@@ -1,4 +1,4 @@
-# PunchWalk for Jira
+# HandoverLens (PunchWalk for Jira)
 
 A Forge app for Atlassian Codegeist 2026. You pin a snag on a flat's floor plan inside Jira, and the ticket can't close until a live photo from the same spot shows the fix and a second person signs it off.
 
