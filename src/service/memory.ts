@@ -116,6 +116,10 @@ export class FakeJira implements Jira {
     issue.status = to === 'done' ? 'Done' : to === 'new' ? 'To Do' : 'In Progress';
     return true;
   }
+  properties = new Map<string, unknown>();
+  async setIssueProperty(key: string, prop: string, value: unknown) {
+    this.properties.set(`${key}/${prop}`, JSON.parse(JSON.stringify(value)));
+  }
   async updateIssue(key: string, summary: string, description: string) {
     const issue = this.issues.get(key);
     if (issue) Object.assign(issue, { summary, description });

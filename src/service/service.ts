@@ -28,6 +28,8 @@ export const DEFAULT_TENANT_UNIT = 'A-12-1204';
 const TENANT_ACTOR = (unitId: string) => `tenant:${unitId}`;
 
 const HOUR = 3600_000;
+/** Jira issue property with a read-only gate snapshot for outside agents (the assignable agent). Never read by the gate. */
+export const GATE_PROPERTY = 'handoverlens.gate';
 
 export class HandoverService {
   constructor(private deps: Deps) {}
@@ -40,6 +42,36 @@ export class HandoverService {
   }
   private get store() {
     return this.deps.store;
+  }
+
+  /**
+   * Writes a chain change, then publishes the gate snapshot on the issue for outside agents. The snapshot is output
+   * only: the panel, the validator and every check here read the chain from Forge storage, never from the property.
+   */
+  private async commit(ops: AtomicOp[]) {
+    await this.store.atomically(ops);
+    const key = ops.find((o) => o.kind === 'snag')?.value.issueKey ?? (ops[0]?.value as { issueKey?: string } | undefined)?.issueKey;
+    if (key) await this.publishGate(key);
+  }
+
+  /** Gate result, missing steps with citations, who it waits on, chain version and time. No notes, names or who pays. */
+  async publishGate(issueKey: string): Promise<void> {
+    try {
+      const c = await this.loadChain(issueKey);
+      if (!c) return;
+      const g = evaluateGate(c);
+      const chainVersion = (await this.store.listAudit(issueKey)).length;
+      await this.deps.jira.setIssueProperty(issueKey, GATE_PROPERTY, {
+        allowed: g.allowed,
+        headline: g.explanationText.split('\n')[0],
+        missing: g.missing.map((m) => ({ code: m.code, step: m.seq ?? null, name: m.name ?? null, why: m.why, citation: m.citation ? { page: m.citation.pageTitle, step: m.citation.stepNo, url: m.citation.url } : null })),
+        waitingOn: c.snag.triage === 'pending' ? 'QA: triage the owner report' : waitingOn(c.snag.state, !!c.plan),
+        chainVersion,
+        updatedAt: this.now(),
+      });
+    } catch {
+      /* the snapshot is a convenience for outside agents; a failed write never blocks the chain */
+    }
   }
 
   /** Wraps a body so nothing ever throws out of a resolver (a throw leaves the panel spinning). */
@@ -404,7 +436,7 @@ export class HandoverService {
       }
       if (typeof p.pinX === 'number') snag.pinX = clamp01(p.pinX);
       if (typeof p.pinY === 'number') snag.pinY = clamp01(p.pinY);
-      await this.store.atomically([
+      await this.commit([
         { kind: 'snag', value: snag },
         { kind: 'audit', value: await this.audit(issueKey, v.actorId, 'raised', { unitId: unit.unitId, room: p.room, woId: wo.woId }) },
       ]);
@@ -505,7 +537,7 @@ export class HandoverService {
         ...(p.causedByWo ? { causedByWo: p.causedByWo } : {}),
       };
       const snag = { ...c.snag, state: 'rca_recorded' as SnagState };
-      await this.store.atomically([
+      await this.commit([
         { kind: 'rca', value: rca },
         { kind: 'snag', value: snag },
         { kind: 'audit', value: await this.audit(snag.issueKey, v.actorId, 'rca_recorded', { causeClass: rca.causeClass, method: rca.method }) },
@@ -540,7 +572,7 @@ export class HandoverService {
         { kind: 'snag', value: { ...c.snag, state } },
         { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, p.decision === 'confirm' ? 'rca_confirmed' : 'rca_returned', p.reason ? { reason: p.reason } : undefined) },
       ];
-      await this.store.atomically(ops);
+      await this.commit(ops);
       return ok({ state });
     });
   }
@@ -591,7 +623,7 @@ export class HandoverService {
         stages: ids.map((stepId, i) => ({ seq: i + 1, stepId })),
       };
       const snag: Snag = { ...c.snag, procedureId: proc.procedureId, procedureVer: String(proc.version) };
-      await this.store.atomically([
+      await this.commit([
         { kind: 'plan', value: plan },
         { kind: 'snag', value: snag },
         { kind: 'audit', value: await this.audit(key, v.actorId, source === 'agent' ? 'plan_proposed_by_agent' : 'plan_proposed', { procedureId: proc.procedureId, steps: ids.length }) },
@@ -650,7 +682,7 @@ export class HandoverService {
       const now = this.now();
       if (p.decision === 'return') {
         const plan: FixPlan = { ...c.plan, status: 'returned' };
-        await this.store.atomically([
+        await this.commit([
           { kind: 'plan', value: plan },
           { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'plan_returned') },
         ]);
@@ -667,7 +699,7 @@ export class HandoverService {
         }),
       };
       const state = nextState(c.snag.state, 'approvePlan')!;
-      await this.store.atomically([
+      await this.commit([
         { kind: 'plan', value: plan },
         { kind: 'snag', value: { ...c.snag, state } },
         { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'plan_approved', { removals: removals.length }) },
@@ -765,7 +797,7 @@ export class HandoverService {
       ops.push({ kind: 'snag', value: { ...c.snag, state } });
       const status = !pass ? 'rejected' : step?.witness ? 'witness_pending' : 'verified';
       ops.push({ kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, `stage_${status}`, { seq, stepId: st.stepId, reading }) });
-      await this.store.atomically(ops);
+      await this.commit(ops);
       return ok({ status, ...(status === 'rejected' ? { missing: g.missing.filter((m) => m.seq === seq) } : {}) });
     });
   }
@@ -799,7 +831,7 @@ export class HandoverService {
       const records = c.records.map((r) => (r.key === rec.key ? updated : r));
       const g = evaluateGate({ ...c, records });
       const state = afterStageChange(g.allowed);
-      await this.store.atomically([
+      await this.commit([
         { kind: 'record', value: updated },
         { kind: 'snag', value: { ...c.snag, state } },
         { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, p.decision === 'witnessed' ? 'stage_witnessed' : 'stage_witness_rejected', { seq: Number(p.seq) }) },
@@ -857,7 +889,7 @@ export class HandoverService {
       if (!canDo(c.snag.state, 'sign')) return fail('INVALID_STATE', `Snag is ${STATE_LABEL[c.snag.state]}.`);
       const now = this.now();
       const signed: Snag = { ...c.snag, state: 'signed', signedBy: v.actorId, signedAt: now };
-      await this.store.atomically([
+      await this.commit([
         { kind: 'snag', value: signed },
         { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'signed') },
       ]);
@@ -868,7 +900,7 @@ export class HandoverService {
         jiraMoved = false;
       }
       const closed: Snag = { ...signed, state: 'closed' };
-      await this.store.atomically([
+      await this.commit([
         { kind: 'snag', value: closed },
         { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'closed', { jiraMoved }) },
       ]);
@@ -917,7 +949,7 @@ export class HandoverService {
         now: this.now(),
       });
       if (!r.ok) return fail('VALIDATION', r.error);
-      await this.store.atomically([
+      await this.commit([
         { kind: 'payer', value: r.draft },
         { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'payer_drafted', { basis: r.draft.basis }) },
       ]);
@@ -934,7 +966,7 @@ export class HandoverService {
       if (!payer) return fail('INVALID_STATE', 'No who-pays draft yet.');
       if (payer.status === 'confirmed') return ok({ payer });
       const next: PayerDraft = { ...payer, status: 'confirmed', confirmedBy: v.actorId, confirmedAt: this.now() };
-      await this.store.atomically([
+      await this.commit([
         { kind: 'payer', value: next },
         { kind: 'audit', value: await this.audit(payer.issueKey, v.actorId, 'payer_confirmed') },
       ]);
@@ -1020,7 +1052,7 @@ export class HandoverService {
         const reason = String(p.reason ?? '').trim();
         if (reason.length < 5) return fail('VALIDATION', 'Tell the owner why, in a sentence they will understand.');
         const next: Snag = { ...snag, triage: 'rejected', triageNote: reason.slice(0, 300), state: 'no_defect' };
-        await this.store.atomically([
+        await this.commit([
           { kind: 'snag', value: next },
           { kind: 'audit', value: await this.audit(snag.issueKey, v.actorId, 'triage_rejected', { reason }) },
         ]);
@@ -1037,7 +1069,7 @@ export class HandoverService {
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
       if (!wo) return fail('VALIDATION', `No work order covers ${discipline} on floor ${unit.floor}.`);
       const next: Snag = { ...snag, triage: 'accepted', discipline, room, woId: wo.woId };
-      await this.store.atomically([
+      await this.commit([
         { kind: 'snag', value: next },
         { kind: 'audit', value: await this.audit(snag.issueKey, v.actorId, 'triage_accepted', { discipline, woId: wo.woId }) },
       ]);
@@ -1141,7 +1173,7 @@ export class HandoverService {
       const snag: Snag = { issueKey, unitId: unit.unitId, room: p.room, discipline, rawText: raw, state: 'raised', raisedBy: tv.actorId, raisedAt: now, woId: wo.woId, source: 'tenant', triage: 'pending', ...(photoKey ? { photoKey } : {}) };
       if (typeof p.pinX === 'number') snag.pinX = clamp01(p.pinX);
       if (typeof p.pinY === 'number') snag.pinY = clamp01(p.pinY);
-      await this.store.atomically([
+      await this.commit([
         { kind: 'snag', value: snag },
         { kind: 'audit', value: await this.audit(issueKey, tv.actorId, 'raised', { source: 'tenant', unitId: unit.unitId, room: p.room }) },
       ]);
@@ -1524,6 +1556,7 @@ export class HandoverService {
         transitions.push(this.deps.jira.transition(key, to).catch(() => false));
       }
       await Promise.all(transitions);
+      await Promise.all(keys.map((k) => this.publishGate(k)));
       await this.store.putSettings({ ...s, seedKeys: keys, seededAt: this.now() });
       return ok({ reset: keys.length, wowIssueKey: s.wowIssueKey });
     });
@@ -1610,6 +1643,7 @@ export class HandoverService {
         else if (['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state)) transitions.push(this.deps.jira.transition(key, 'indeterminate').catch(() => false));
       }
       await Promise.all(transitions);
+      await Promise.all(keys.map((k) => this.publishGate(k)));
       await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey, seedKeys: keys, possessionDate: s.possessionDate ?? new Date(nowMs - 90 * 24 * HOUR).toISOString() });
       return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: keys.length, wowIssueKey, alreadySeeded: false });
     });

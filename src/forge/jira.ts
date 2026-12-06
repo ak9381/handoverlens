@@ -44,6 +44,11 @@ export class ForgeJira implements Jira {
     return keys;
   }
 
+  async setIssueProperty(issueKey: string, propertyKey: string, value: unknown) {
+    const r = await this.call(route`/rest/api/3/issue/${issueKey}/properties/${propertyKey}`, { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+    if (!r.ok) throw new Error(`Jira property write failed (${r.status})`);
+  }
+
   async updateIssue(issueKey: string, summary: string, description: string) {
     const r = await this.call(route`/rest/api/3/issue/${issueKey}`, {
       method: 'PUT',
