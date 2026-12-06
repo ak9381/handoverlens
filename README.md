@@ -1,68 +1,69 @@
-# HandoverLens (PunchWalk for Jira)
+# HandoverLens
 
-A Forge app for Atlassian Codegeist 2026 (Specialized Industries, Best use of Rovo agents).
+**Jira refuses to close a punch item until the repair is proven, step by step, against the builder's own procedure, and signed off by someone who didn't do the work.**
 
-On a residential tower, a snag ("water seeping at the skirting in the master bath of 1204") is easy to close in a spreadsheet and hard to close honestly. HandoverLens pins each snag to a flat on a 3D model of the tower inside Jira, links it to the contractor's work order, and refuses to let the Jira issue reach Done until every step of the company's own method statement, read live from Confluence, has a photo, a reading inside the limit, and a witness signature from someone other than the person who did the work.
+A Forge app for Atlassian Codegeist 2026 (Apps for Specialized Industries, Best Agents).
 
-![Tower view](docs/screenshots/01-tower.png)
+A buyer finds a damp patch in the master bath of Unit 1204. It was punched and marked fixed three weeks ago, on one "after" photo. There's no record of what was done under the new tiles, the repair clock is running again, and the builder and contractor argue about who pays. HandoverLens makes the fix chain the proof: root cause confirmed, the company's repair procedure followed step by step with a photo and a reading, hold points witnessed, and Jira's own Done transition refused until all of it holds.
+
+> **The agent can't close it. The procedure does.**
+
+## What's real today (8 Dec 2026, development site)
+
+Proven live on a real Atlassian site, not in mock mode:
+- Jira's own **Done** transition refused by the HandoverLens workflow validator: "Can't close HL-3: 6 steps not recorded, 4 before closing."
+- The **Rovo agent** explaining the block with every step cited to the live Confluence procedure, and refusing "just close it".
+- **Room scan:** a photo attached in Rovo chat, Rovo's read of it (labelled a suggestion), the matching procedure and contractors, and a one-tap raise.
+- **Chain Auditor** (a remote agent, `rovo:agentConnector`) answering in Rovo chat from the gate snapshot.
+- **Set up DemoDev / Reset DemoDev**, the contractor **portal step** in Jira Service Management, **phone captures** becoming punch items, and a **Local rules** page drafted into Confluence.
+
+Not yet: the public install link, a cold install on a second site (timing not measured yet), assigning a work item to the Chain Auditor from the issue's Agents menu, Teamwork Graph, and the phone app's screens checked on a device.
+
+## Review in 3 minutes
+
+Requirements: an Atlassian Cloud site with **Jira** and **Confluence**, and **Rovo** on. **Jira Service Management** is optional: without it, contractors need a licensed Jira seat. You need to be a **Jira admin** for step 1.
+
+1. Install from the install link, then open **Jira settings → Apps → HandoverLens setup** and press **Set up DemoDev**. It creates the HL project and the DD procedures space if they're missing, attaches the validator to Done, and loads the fictional DemoDev Skyline data. Each step says what it did, or how to do it by hand.
+2. Open **HL-3** and try to move it to **Done**. Jira refuses and lists the missing steps. Open the **Snag chain** panel to see the same list with citations.
+3. Open **Rovo**, pick **HandoverLens**, attach a photo of something in your room and ask "Who fixes this?". Follow its link to raise it.
+4. In Rovo chat, @mention **HandoverLens Chain Auditor** and ask "why can't HL-3 close?".
+5. **Reset DemoDev** on the setup page puts everything back.
 
 ## What it does
 
-- **Building view** (Jira project page, Custom UI with Three.js). The tower is coloured by flat: red has open snags, amber is being fixed, green is verified. Hover a flat for its status. Tap a floor and the floors above lift away so you can see every flat on it with its own card. Tap a flat for its plan, tap a pin for its fix chain. A list picker and a plain grid do the same job without 3D.
-- **Fix chain** (same component in the drawer and in the Jira issue panel). Cause, then plan, then stages, then witness, then sign. Each stage cites the method statement page and step it comes from.
-- **The gate** (`src/core/gate.ts`). One pure function decides whether a snag can close. The panel uses it to explain, and the Jira workflow validator uses the same function to refuse the transition to Done. They can't disagree.
-- **Separation of duties** (`src/core/sod.ts`). The contractor who records a stage can't witness it, the person who proposed a plan can't approve it, and whoever recorded any stage can't sign. In demo mode one person can play every role, and the check runs on person+role.
-- **Rovo agent** "HandoverLens". It reads, proposes, explains and drafts. It never signs, approves or closes. Every claim cites the Confluence page, version and step. It can propose a fix plan from the method statement, explain why a snag is blocked, draft who pays (from a fixed table, never amounts), and create the Confluence handover record once a snag is signed.
-- **Photo checks**. Photos are downscaled in the browser and fingerprinted, so the same photo can't be used for two stages.
-- **RERA note**. Under RERA s.14(3), a structural or workmanship defect reported within five years of possession must be fixed within 30 days. The handover record shows this as information, not legal advice.
+- **One gate** (`src/core/gate.ts`). A pure function decides whether a punch item can close. The issue panel, the Jira workflow validator and both agents use it, so they can't disagree.
+- **Separation of duties** (`src/core/sod.ts`), checked on the server. Nobody confirms their own cause, approves their own plan, witnesses their own step or signs their own work. In demo mode one judge plays all four roles, so the real refusal shows first, then a labelled **"Demo only: continue"** button that is written to the audit log and the handover record.
+- **Photo proof.** Each step needs a photo. The server fingerprints the stored image bytes (it never trusts the browser's hash), so the same photo can't prove two steps.
+- **Procedures from Confluence**, only from the space set in admin. The agent cites page, version and step; a malformed page is refused.
+- **Local rules as cited data.** The default is **California** (Cal. Civ. Code §913, §916, §917 claim timelines; a typical 1-year workmanship warranty, FTC). **India** (RERA s.14(3): five years, 30 days) ships too. For any other country the agent drafts a **Local rules** page in Confluence with a source for every value; nothing applies until the approving engineer approves it. Information only, not legal advice.
+- **Contractor portal.** Contractors record their steps from the JSM customer portal on a phone, one step at a time, without a Jira licence. They can't witness, approve or sign.
+- **Android capture app** (`android/`). Walk a unit, take a photo, tap where the problem is, say or type what's wrong. It lands in Jira and becomes a routed punch item.
+- **Chain Auditor** (`remote-agent/`). Assign or @mention it and it lists what's missing, cited. It reads a read-only snapshot as the asking user; the gate never reads that snapshot back. An optional model only rewords the answer, under a hard daily cap, and its text is used only if it keeps every citation.
 
-## Three views: developer, contractor, flat owner
+## Permissions, and why
 
-Personas are views. Roles (QA, contractor, approver, witness) are still the permissions, and separation of duties still runs on person+role. In demo mode a switch at the top flips between the three views.
-
-- **Developer.** A building-wide overview: open, being fixed and verified counts; snags overdue against the 30-day fix window; a breakdown by trade (structural, architectural, plumbing, electrical, mechanical) and by contractor; a list of everything waiting on the developer's team (triage, agent proposals, confirm cause, approve plan, witness, sign), each one opening the fix chain in the right role; and a table of flats with the owner's sign-off and a "Create" button for the flat's Confluence handover record. The 3D tower, floor slice and flat plan are one tab away.
-- **Contractor.** "My queue" for one company: needs redo first, then to do, then waiting on the site team, sorted by due date. Each card says what to do next and cites the method statement step (for example `MS-WP-03 v1, step 5`). Tapping a card opens the stage recorder: one photo per step, a reading for tests, the step's limit and hold-point note. A contractor only sees snags on their own work orders. The server enforces this, not just the screen.
-- **Flat owner (tenant).** Read-only and scoped to one flat. Plain words ("Being repaired, 3 of 8 repair steps done. Fix due by 27 Dec 2026."), a simple history, and the RERA cover dates. No internal notes, names, work orders or who-pays. The owner can report a new problem (room, description, photo); it lands in Jira as "[Owner report]" and waits for QA triage before any contractor sees it. The owner can also sign the handover; open items stay on the developer's list. Tenants are not Jira users, so this view is demo-mode only for now (see [docs/decisions.md](docs/decisions.md)).
-
-## Screenshots
-
-| | |
-|---|---|
-| ![Developer overview](docs/screenshots/20-developer-overview.png) | ![Contractor queue](docs/screenshots/24-contractor-queue.png) |
-| ![Floor slice](docs/screenshots/03-floor-slice.png) | ![Fix chain](docs/screenshots/05-fix-chain.png) |
-| ![QA triage of an owner report](docs/screenshots/22-qa-triage.png) | ![Signed and closed](docs/screenshots/28-signed-closed.png) |
-
-| Owner (phone) | Contractor (phone) | Developer (phone) |
-|---|---|---|
-| ![Owner](docs/screenshots/35-mobile-tenant.png) | ![Contractor](docs/screenshots/34-mobile-contractor.png) | ![Developer](docs/screenshots/33-mobile-developer-overview.png) |
-
-All demo data is fictional: the developer is "DemoDev", the project "DemoDev Skyline", and the contractors are made up. The method statements draw on public IS codes (IS 3067, IS 2065, IS 732, IS 3043) and CPWD specifications.
+- `read/write:jira-work`, `read:jira-user`: punch items, transitions, the gate snapshot.
+- Confluence page, space and search scopes: read procedures, write handover records and Local rules pages.
+- `manage:jira-configuration`, `write:confluence-space`: used **only** by Set up DemoDev, after a server-side Jira admin check, to create the project, the gated workflow and the procedures space.
+- `read:app-user-token`, `read:app-system-token`: so the Chain Auditor reads as the person who asked.
+- One outside host: the Chain Auditor's Cloudflare Worker. Because of it, this version is not eligible for Runs on Atlassian. Everything else runs on Atlassian.
 
 ## Run it locally (no Atlassian site needed)
 
 ```bash
-npm install
-npm --prefix static/building install
-npm test                 # gate, separation of duties, state machine, end-to-end service flow
-npm run dev:ui           # http://127.0.0.1:5173 runs the real service in the browser on mock data
-npm run e2e              # with dev:ui running: Playwright journey + screenshots
+npm install && npm --prefix static/building install
+npm test          # 84 unit tests: gate, duties, security fixes, rules, portal, capture, setup
+npm run dev:ui    # http://127.0.0.1:5173/?mock runs the real service in the browser on mock data
+npm run e2e       # with dev:ui running: the Playwright journey (70 checks)
 ```
 
-Mock mode keeps its state in the browser (IndexedDB), so a reload carries on where you left off. Add `?reset` to start the demo again.
+Mock mode is for development and tests; the product runs on a real site. Deploying: [DEPLOY.md](DEPLOY.md).
 
-Deep links for demos: `?persona=developer|contractor|tenant`, `&company=AquaSeal%20Contractors`, `&unit=A-12-1204`, `&report` (opens the owner's report form), `?tower`, `?floor=12&flat=A-12-1204` (floor slice), `&plan=1` (flat plan), `&snag=HL-3` (fix chain), `&role=contractor|approver|witness|qa`, `?grid`, `?view=panel&issue=HL-3`, `?view=admin`.
+## Honest notes
 
-The end-to-end run (`npm run e2e`) walks the whole loop across the three views: the owner reports a leak, QA accepts it, the agent proposes a plan, the contractor records the cause and every stage (including a failed pressure test and a reused photo), QA confirms, the approver approves, the witness is refused at the gate, witnesses the hold points and signs, the owner sees "Fixed and checked" and signs the handover, and the developer's counts and flat report update. It also checks the refusals (another contractor, another flat, internal fields), phone layouts, the grid fallback, reload persistence and console errors.
-
-To deploy to a development site, see [DEPLOY.md](DEPLOY.md).
-
-## How it is built
-
-- `src/core`: pure TypeScript. Gate, state machine, separation of duties, payer table, procedure page parser, tower layout. No Forge imports, fully unit tested.
-- `src/service`: `HandoverService`, the only place that changes data. Every method returns a result and never throws. It runs against Forge (KVS custom entities, Jira and Confluence REST) or against in-memory fakes for tests and the mock UI.
-- `src/forge`: thin adapters for `@forge/kvs`, Jira and Confluence. `src/index.ts` wires resolvers, Rovo actions and the workflow validator.
-- `static/building`: one Custom UI bundle (React, React Three Fiber, Three.js; no CDN) used by the project page, issue panel and admin page.
-- Design decisions and deviations from the plan are in [docs/decisions.md](docs/decisions.md).
+- All data is fictional: DemoDev, DemoDev Skyline (a California condo tower) and its contractors are made up. Procedures name public codes only (ANSI A118.10, ASTM D5957, NFPA 70, California Plumbing and Electrical Codes); no code text is copied, and the limits are illustrative.
+- Rovo's read of a photo is a suggestion, never a diagnosis. A person confirms the trade before anything is raised.
+- No prices, savings or comeback rates are claimed. Contractor scorecards and comeback rates per repair method are on the roadmap, not built.
 
 ## Credit
 

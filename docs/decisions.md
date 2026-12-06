@@ -46,3 +46,15 @@ What changed from the original design, and why. Newest first within each section
 | Object Store upload | Not run. Replaced by KVS data URLs (above). |
 | `asUser` Jira/Confluence inside an action | Not run live. Adapters try `asUser` first and fall back to `asApp`. |
 | Validator attached to Done on a real site | Not run: no registered app or dev site yet (see DEPLOY.md). |
+
+## December 2026: live site and second build
+
+- **US first, other countries through Local rules pages.** California is the default rules pack (cited claim timelines); India (RERA) ships as the second pack. Any other country gets a drafted, cited Local rules page that a person must approve before it applies. Rules are data with sources, never constants.
+- **Demo mode keeps the duty check on the person.** One judge can play four roles, but the real refusal shows first; a labelled "Demo only" override continues and is logged in the audit and the handover record.
+- **Set up DemoDev creates a gated workflow.** A project made from the simplified Kanban template can't take validators, so setup creates a workflow with the validator on every transition into Done and switches the project to it. The configuration scope is used only there, after a server-side admin check.
+- **Calls run as the user; a refusal is final.** The app's own rights are used only where there is no user (the workflow validator, triggers) and, in the contractor portal, only after the person's company is checked (portal customers can't call Jira as themselves).
+- **Photo fingerprints come from the server**, from the stored bytes. Stored photo keys avoid "/" (Forge storage keys don't allow it).
+- **Contractors use the JSM portal** as unlicensed customers. Without JSM they need a licensed seat.
+- **Room scan uses Rovo's own reading of the photo.** Forge actions take text only, so Rovo describes the photo and a person confirms the trade before anything is raised. No other vision model.
+- **The Chain Auditor is a remote agent on a Cloudflare Worker.** It reads a read-only gate snapshot (an issue property the gate never reads back). An optional model only rewords the answer under a hard daily cap, and its text is dropped unless it keeps every citation. This outside host means the app is not Runs on Atlassian.
+- **Phone captures are plain Jira issues** (label `handoverlens-capture`, a capture property, the photo as an attachment) that a trigger turns into punch items.
