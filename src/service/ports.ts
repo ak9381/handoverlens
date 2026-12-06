@@ -84,6 +84,8 @@ export interface Jira {
   transition(issueKey: string, toCategory: 'new' | 'indeterminate' | 'done'): Promise<boolean>;
   /** The HL punch item a portal request is linked to (issue links), read with the app's rights after the caller is checked. */
   linkedPunchItem(requestKey: string, projectKey: string): Promise<string | undefined>;
+  /** A phone capture: the issue's labels, the handoverlens.capture property and its first image attachment (as a data URL). */
+  readCapture(issueKey: string): Promise<{ labels: string[]; capture?: unknown; photoDataUrl?: string } | undefined>;
   /** Publish a read-only JSON snapshot on the issue (handoverlens.gate). Nothing in the app reads it back. */
   setIssueProperty(issueKey: string, propertyKey: string, value: unknown): Promise<void>;
   /** Rewrite summary and description (Reset DemoDev only). */

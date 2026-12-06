@@ -808,6 +808,64 @@ export class HandoverService {
     }
   }
 
+  // ---------- Android capture app ----------
+  /**
+   * A punch item captured on the phone arrives as a plain Jira issue labelled handoverlens-capture, with a
+   * handoverlens.capture property (unit, room, trade, words, the marked point) and the photo as an attachment.
+   * This turns it into a punch item: checked against the tower and work orders, the photo fingerprinted from the
+   * attachment bytes. Someone without a HandoverLens role (outside demo mode) gets it queued for QA triage instead.
+   */
+  async ingestCapture(issueKey: string, accountId: string): Promise<Result<{ issueKey: string; woId: string; triage?: 'pending' }>> {
+    return this.safe(async () => {
+      const s = await this.store.getSettings();
+      if (!s.projectKey || !issueKey.startsWith(`${s.projectKey}-`)) return fail('NOT_FOUND', 'Not a HandoverLens project issue.');
+      if (await this.store.getSnag(issueKey)) return fail('INVALID_STATE', 'Already a punch item.');
+      const cap = await this.deps.jira.readCapture(issueKey);
+      if (!cap || !cap.labels.includes('handoverlens-capture')) return fail('NOT_FOUND', 'Not a phone capture.');
+      const c = (cap.capture ?? {}) as { unitId?: string; room?: string; trade?: string; text?: string; pointX?: number; pointY?: number };
+      const unit = await this.store.getUnit(String(c.unitId ?? ''));
+      if (!unit || !unit.rooms.includes(String(c.room))) return fail('VALIDATION', 'Unknown unit or room.');
+      if (!DISCIPLINES.includes(c.trade as Discipline)) return fail('VALIDATION', 'Unknown trade.');
+      const raw = String(c.text ?? '').trim();
+      if (raw.length < 5 || raw.length > 2000) return fail('VALIDATION', 'Describe the problem in 5 to 2000 characters.');
+      const wo = findWorkOrder(await this.store.listWorkOrders(), unit, String(c.trade));
+      if (!wo) return fail('VALIDATION', `No work order covers ${c.trade} on floor ${unit.floor}.`);
+      const role = s.demoMode ? 'qa' : s.roleMap?.[accountId];
+      const snag: Snag = { issueKey, unitId: unit.unitId, room: String(c.room), discipline: String(c.trade), rawText: raw, state: 'raised', raisedBy: actorId(accountId, 'qa', s.demoMode), raisedAt: this.now(), woId: wo.woId, source: 'field' };
+      if (role !== 'qa') snag.triage = 'pending';
+      if (typeof c.pointX === 'number') snag.pinX = clamp01(c.pointX);
+      if (typeof c.pointY === 'number') snag.pinY = clamp01(c.pointY);
+      const sha = cap.photoDataUrl ? await photoSha(cap.photoDataUrl) : undefined;
+      if (sha && cap.photoDataUrl) {
+        snag.photoKey = `${issueKey}/${sha.slice(0, 16)}`;
+        await this.store.putPhoto(snag.photoKey, cap.photoDataUrl);
+      }
+      await this.commit([
+        { kind: 'snag', value: snag },
+        { kind: 'audit', value: await this.audit(issueKey, snag.raisedBy, 'raised', { source: 'field', unitId: unit.unitId, room: snag.room, woId: wo.woId, photo: !!sha }) },
+      ]);
+      return ok({ issueKey, woId: wo.woId, ...(snag.triage ? { triage: 'pending' as const } : {}) });
+    });
+  }
+
+  /** The phone sends the photo just after creating the issue; when it lands (an issue update), attach it to the punch item. */
+  async fillCapturePhoto(issueKey: string): Promise<Result<{ photo: boolean }>> {
+    return this.safe<{ photo: boolean }>(async () => {
+      const snag = await this.store.getSnag(issueKey);
+      if (!snag || snag.source !== 'field' || snag.photoKey) return ok({ photo: false });
+      const cap = await this.deps.jira.readCapture(issueKey);
+      const sha = cap?.photoDataUrl ? await photoSha(cap.photoDataUrl) : undefined;
+      if (!sha || !cap?.photoDataUrl) return ok({ photo: false });
+      const photoKey = `${issueKey}/${sha.slice(0, 16)}`;
+      await this.store.putPhoto(photoKey, cap.photoDataUrl);
+      await this.commit([
+        { kind: 'snag', value: { ...snag, photoKey } },
+        { kind: 'audit', value: await this.audit(issueKey, snag.raisedBy, 'photo_added', { source: 'field' }) },
+      ]);
+      return ok({ photo: true });
+    });
+  }
+
   // ---------- contractor portal (JSM customers, no Jira licence) ----------
   /**
    * Portal customers can't make calls as themselves (Atlassian ECO-838), so this path checks the person first:
@@ -1716,7 +1774,7 @@ export class HandoverService {
 }
 
 // ---------- helpers ----------
-export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; waitingOn: string; source: 'qa' | 'tenant'; triage?: string };
+export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string };
 
 export type SetupStep = { label: string; ok: boolean; detail: string };
 export type PortalView = {
@@ -1744,7 +1802,7 @@ export function rulesSummary(r: RulesPack): RulesSummary {
   const { id, label, dueDays, dueLabel, coverYears, coverLabel, handoverWord, clocks, footer, locale, timeZone } = r;
   return { id, label, dueDays, dueLabel, coverYears, coverLabel, handoverWord, clocks, footer, locale, timeZone };
 }
-export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; stagesTotal: number; citation?: string; source: 'qa' | 'tenant' };
+export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; stagesTotal: number; citation?: string; source: 'qa' | 'tenant' | 'field' };
 export type ContractorQueue = { company: string; companies: string[]; items: QueueItem[] };
 export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string };
 type Tally = { open: number; fixing: number; verified: number; overdue: number; total: number };

@@ -29,6 +29,8 @@ async function all<T>(entity: string, index: string, partition?: unknown[]): Pro
   return out;
 }
 
+export const photoStorageKey = (key: string) => `photo:${key}`.replace(/[^a-zA-Z0-9:._\s#-]/g, '#');
+
 const ENTITY: Record<AtomicOp['kind'], string> = { snag: 'snag', audit: 'audit', record: 'stage_record', rca: 'rca', plan: 'fixplan', payer: 'payer_draft' };
 const keyOf = (op: AtomicOp): string => {
   switch (op.kind) {
@@ -136,11 +138,12 @@ export class KvsStore implements Store {
   async putWorkOrders(w: WorkOrder[]) {
     await kvs.batchSet(w.map((x) => ({ key: x.woId, value: clean(x), entityName: 'workorder' })));
   }
+  // Forge storage keys allow only letters, digits and : . _ - # and spaces, so the "/" in a photo key is stored as "#".
   async putPhoto(key: string, dataUrl: string) {
-    await kvs.set(`photo:${key}`, dataUrl);
+    await kvs.set(photoStorageKey(key), dataUrl);
   }
   async getPhoto(key: string) {
-    return (await kvs.get<string>(`photo:${key}`)) ?? undefined;
+    return (await kvs.get<string>(photoStorageKey(key))) ?? undefined;
   }
   async clearChain(issueKey: string) {
     await Promise.all([kvs.entity('rca').delete(issueKey), kvs.entity('fixplan').delete(issueKey), kvs.entity('payer_draft').delete(issueKey)]);

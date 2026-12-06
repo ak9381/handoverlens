@@ -44,6 +44,19 @@ export class ForgeJira implements Jira {
     return keys;
   }
 
+  async readCapture(issueKey: string) {
+    const r = await this.call(route`/rest/api/3/issue/${issueKey}?fields=labels,attachment&properties=handoverlens.capture`, { headers: { Accept: 'application/json' } });
+    if (!r.ok) return undefined;
+    const b = (await r.json()) as { fields?: { labels?: string[]; attachment?: { id: string; mimeType: string; size: number }[] }; properties?: Record<string, unknown> };
+    const img = (b.fields?.attachment || []).find((a) => /^image\/(jpeg|png|webp)$/.test(a.mimeType) && a.size <= 170_000);
+    let photoDataUrl: string | undefined;
+    if (img) {
+      const a = await this.call(route`/rest/api/3/attachment/content/${img.id}`, { headers: { Accept: '*/*' } });
+      if (a.ok) photoDataUrl = `data:${img.mimeType};base64,${Buffer.from(await a.arrayBuffer()).toString('base64')}`;
+    }
+    return { labels: b.fields?.labels || [], capture: b.properties?.['handoverlens.capture'], photoDataUrl };
+  }
+
   async linkedPunchItem(requestKey: string, projectKey: string) {
     const r = await this.call(route`/rest/api/3/issue/${requestKey}?fields=issuelinks`, { headers: { Accept: 'application/json' } });
     if (!r.ok) return undefined;

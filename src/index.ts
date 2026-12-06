@@ -109,3 +109,16 @@ export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => o
 export const actDraftPayer = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftPayerFor(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionContext) =>
   out(await service().createHandoverReport(actionCaller(ctx), { issueKey: actionIssueKey(p), spaceKey: p.spaceKey ? String(p.spaceKey) : undefined }));
+
+// ---------- Android capture app: issues labelled handoverlens-capture become punch items ----------
+type IssueEvent = { issue?: { key?: string; fields?: { labels?: string[] } }; atlassianId?: string };
+export const captureCreated = async (event: IssueEvent) => {
+  const key = String(event?.issue?.key ?? '');
+  // Cheap filter first: most issue events aren't captures.
+  if (!key || (event.issue?.fields?.labels && !event.issue.fields.labels.includes('handoverlens-capture'))) return;
+  const svc = service('app');
+  const made = await svc.ingestCapture(key, String(event.atlassianId ?? ''));
+  console.log(`capture ${key}: ${made.ok ? 'ingested' : made.error.code + ' ' + made.error.message}`);
+  // Already a punch item (the photo upload is an issue update): pick up the photo if it wasn't there yet.
+  if (!made.ok && made.error.code === 'INVALID_STATE') await svc.fillCapturePhoto(key);
+};

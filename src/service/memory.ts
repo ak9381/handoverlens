@@ -118,6 +118,10 @@ export class FakeJira implements Jira {
   }
   properties = new Map<string, unknown>();
   links = new Map<string, string>();
+  captures = new Map<string, { labels: string[]; capture?: unknown; photoDataUrl?: string }>();
+  async readCapture(key: string) {
+    return this.captures.get(key);
+  }
   async linkedPunchItem(requestKey: string) {
     return this.links.get(requestKey);
   }

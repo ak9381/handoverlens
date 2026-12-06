@@ -64,3 +64,12 @@ describe('Forge adapters', () => {
     expect(await new ForgeConfluence('user').listProcedurePages('DD" OR space = "X')).toEqual([]);
   });
 });
+
+import { photoStorageKey } from '../src/forge/kvsStore';
+describe('Forge storage keys', () => {
+  it('photo keys fit the storage key pattern (no "/")', () => {
+    const k = photoStorageKey('HL-22/0123456789abcdef');
+    expect(k).toMatch(/^(?!\s+$)[a-zA-Z0-9:._\s#-]+$/);
+    expect(k).toBe('photo:HL-22#0123456789abcdef');
+  });
+});

@@ -1,0 +1,19 @@
+plugins { id 'com.android.application' }
+
+// HandoverLens Capture: photo, marked spot, note by voice or text -> a punch item in Jira.
+// Plain Android framework only (no third-party libraries).
+android {
+    namespace 'com.handoverlens.capture'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'com.handoverlens.capture'
+        minSdk 29
+        targetSdk 36
+        versionCode 1
+        versionName '0.1.0'
+    }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}

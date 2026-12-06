@@ -360,6 +360,13 @@ modules:
           enabled: true
         appUserToken:
           enabled: true
+  # Android capture app: a phone-raised issue (label handoverlens-capture) becomes a punch item.
+  trigger:
+    - key: hl-capture-created
+      function: capture-created
+      events:
+        - avi:jira:created:issue
+        - avi:jira:updated:issue
   rovo:skill:
     - key: snag-closure-playbook
       source:
@@ -529,6 +536,8 @@ modules:
       handler: index.actDraftPayer
     - key: act-find-contractors
       handler: index.actFindContractors
+    - key: capture-created
+      handler: index.captureCreated
     - key: act-handover-report
       handler: index.actCreateHandoverReport
 remotes:

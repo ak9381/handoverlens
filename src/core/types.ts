@@ -127,7 +127,8 @@ export type Snag = {
   pinX?: number;
   pinY?: number;
   // Who reported it: QA at inspection (default) or the flat owner through the tenant view.
-  source?: 'qa' | 'tenant';
+  /** qa: raised in Jira; tenant: owner report; field: captured on the Android app. */
+  source?: 'qa' | 'tenant' | 'field';
   // Tenant reports wait for QA triage before anyone works on them.
   triage?: 'pending' | 'accepted' | 'rejected';
   triageNote?: string;
