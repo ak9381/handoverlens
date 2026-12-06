@@ -705,17 +705,19 @@ export class HandoverService {
         }),
       };
       const state = nextState(c.snag.state, 'approvePlan')!;
-      const portalRequestKey = await this.raisePortalFor(c.snag, wosFor(await this.store.listWorkOrders(), c.snag.woId));
+      const snag = { ...c.snag, state };
       await this.commit([
         { kind: 'plan', value: plan },
-        { kind: 'snag', value: { ...c.snag, state, ...(portalRequestKey ? { portalRequestKey } : {}) } },
+        { kind: 'snag', value: snag },
         { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'plan_approved', { removals: removals.length }) },
       ]);
-      try {
-        await this.deps.jira.transition(c.snag.issueKey, 'indeterminate');
-      } catch {
-        /* Jira status is cosmetic here; the app state is the source of truth */
-      }
+      // Both follow the approval and never block it; in parallel so the resolver stays well inside its time limit.
+      const [moved, portalRequestKey] = await Promise.all([
+        this.deps.jira.transition(c.snag.issueKey, 'indeterminate').catch(() => false),
+        this.raisePortalFor(c.snag, wosFor(await this.store.listWorkOrders(), c.snag.woId)),
+      ]);
+      if (!moved) console.warn(`${c.snag.issueKey}: Jira status not moved to In Progress (the app state is still approved)`);
+      if (portalRequestKey) await this.store.atomically([{ kind: 'snag', value: { ...snag, portalRequestKey } }]);
       return ok({ state });
     });
   }
