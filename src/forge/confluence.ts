@@ -70,6 +70,19 @@ export class ForgeConfluence implements Confluence {
     return { pageId: p.id, url: await pageUrl(p), title: p.title };
   }
 
+  async createSpace(spaceKey: string, name: string) {
+    const r = await this.call(route`/wiki/rest/api/space`, { method: 'POST', body: JSON.stringify({ key: spaceKey, name, description: { plain: { value: 'Fictional DemoDev procedures and handover records (HandoverLens).', representation: 'plain' } } }) });
+    if (!r.ok) throw new Error(`Confluence space create failed (${r.status})`);
+  }
+
+  async updatePage(pageId: string, title: string, storage: string) {
+    const cur = await this.call(route`/wiki/api/v2/pages/${pageId}`);
+    if (!cur.ok) throw new Error(`Confluence page read failed (${cur.status})`);
+    const v = ((await cur.json()) as V2Page).version?.number ?? 1;
+    const r = await this.call(route`/wiki/api/v2/pages/${pageId}`, { method: 'PUT', body: JSON.stringify({ id: pageId, status: 'current', title, body: { representation: 'storage', value: storage }, version: { number: v + 1 } }) });
+    if (!r.ok) throw new Error(`Confluence page update failed (${r.status})`);
+  }
+
   async findPageByTitle(spaceKey: string, title: string) {
     const spaceId = await this.spaceId(spaceKey);
     if (!spaceId) return undefined;

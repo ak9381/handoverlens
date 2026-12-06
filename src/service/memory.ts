@@ -1,6 +1,6 @@
 // In-memory adapters: used by unit tests and by the Custom UI's local mock mode (no Forge, no network).
 import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
-import type { AtomicOp, Confluence, ConfluencePage, Jira, Settings, Store } from './ports';
+import type { AtomicOp, Confluence, ConfluencePage, Jira, JiraAdmin, Settings, Store } from './ports';
 
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
 
@@ -72,6 +72,13 @@ export class MemoryStore implements Store {
     this.photos = new Map(d.photos);
     this.meta = new Map(d.meta ?? []);
   }
+  async clearChain(k: string) {
+    this.rcas.delete(k);
+    this.plans.delete(k);
+    this.payers.delete(k);
+    for (const [key, r] of this.records) if (r.issueKey === k) this.records.delete(key);
+    this.audits = this.audits.filter((a) => a.issueKey !== k);
+  }
   async atomically(ops: AtomicOp[]) {
     for (const op of ops) {
       if (op.kind === 'snag') await this.putSnag(op.value);
@@ -99,15 +106,19 @@ export class FakeJira implements Jira {
       return key;
     });
   }
-  async transition(key: string, to: 'indeterminate' | 'done') {
+  async transition(key: string, to: 'new' | 'indeterminate' | 'done') {
     const issue = this.issues.get(key);
     if (!issue) return false;
     if (to === 'done' && this.validator) {
       const v = await this.validator(key);
       if (!v.result) return false;
     }
-    issue.status = to === 'done' ? 'Done' : 'In Progress';
+    issue.status = to === 'done' ? 'Done' : to === 'new' ? 'To Do' : 'In Progress';
     return true;
+  }
+  async updateIssue(key: string, summary: string, description: string) {
+    const issue = this.issues.get(key);
+    if (issue) Object.assign(issue, { summary, description });
   }
   async checkProject(projectKey: string) {
     return { ok: projectKey === this.project, style: 'classic', issueTypes: ['Task', 'Bug'] };
@@ -147,8 +158,57 @@ export class FakeConfluence implements Confluence {
     this.pages.set(pageId, { pageId, title, version: 1, url, body, space, label });
     return { pageId, url, title };
   }
+  /** Every space key exists in the fake (see spaceId), so creating one is a no-op. */
+  async createSpace() {}
+  async updatePage(pageId: string, title: string, body: string) {
+    const p = this.pages.get(pageId);
+    if (p) Object.assign(p, { title, body, version: p.version + 1 });
+  }
   async findPageByTitle(space: string, title: string) {
     const p = [...this.pages.values()].find((x) => x.space === space && x.title === title);
     return p ? { pageId: p.pageId, url: p.url } : undefined;
+  }
+}
+
+/** In-memory Jira configuration, with a call log so tests can prove only setup uses it. */
+export class FakeJiraAdmin implements JiraAdmin {
+  calls: string[] = [];
+  projects = new Map<string, { id: string; issueTypes: { id: string; name: string }[]; scheme: string }>([['HL', { id: '10202', issueTypes: [{ id: '10002', name: 'Task' }], scheme: 'HL: Software Simplified Workflow Scheme' }]]);
+  installed = true;
+  async project(key: string) {
+    this.calls.push(`project ${key}`);
+    const p = this.projects.get(key);
+    return p ? { id: p.id, issueTypes: p.issueTypes } : undefined;
+  }
+  async createProject(key: string) {
+    this.calls.push(`createProject ${key}`);
+    this.projects.set(key, { id: String(10300 + this.projects.size), issueTypes: [{ id: '10002', name: 'Task' }], scheme: `${key}: Software Simplified Workflow Scheme` });
+  }
+  async statuses() {
+    this.calls.push('statuses');
+    return [
+      { id: '10032', name: 'Backlog', category: 'TODO' as const },
+      { id: '3', name: 'In Progress', category: 'IN_PROGRESS' as const },
+      { id: '10002', name: 'Done', category: 'DONE' as const },
+    ];
+  }
+  async validatorRuleId() {
+    this.calls.push('validatorRuleId');
+    return this.installed ? 'ari:cloud:ecosystem::extension/app/env/static/hl-chain-signed' : undefined;
+  }
+  async schemeName(projectId: string) {
+    this.calls.push('schemeName');
+    return [...this.projects.values()].find((p) => p.id === projectId)?.scheme;
+  }
+  gated = new Map<string, string>();
+  async ensureGatedScheme(schemeName: string) {
+    this.calls.push(`ensureGatedScheme ${schemeName}`);
+    if (!this.gated.has(schemeName)) this.gated.set(schemeName, String(10400 + this.gated.size));
+    return this.gated.get(schemeName)!;
+  }
+  async switchScheme(projectId: string, schemeId: string) {
+    this.calls.push(`switchScheme ${projectId} ${schemeId}`);
+    const name = [...this.gated].find(([, id]) => id === schemeId)?.[0];
+    for (const p of this.projects.values()) if (p.id === projectId && name) p.scheme = name;
   }
 }

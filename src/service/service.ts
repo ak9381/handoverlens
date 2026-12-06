@@ -1359,6 +1359,110 @@ export class HandoverService {
     });
   }
 
+  /**
+   * One button for judges: creates what is missing (HL project, procedures space), puts our validator on every
+   * transition into Done through a workflow scheme, saves settings and loads DemoDev. Admin only. This is the only
+   * place the Jira configuration port is used. Each step reports what it did; a failed step says how to do it by hand.
+   */
+  async setupDemoDev(caller: Caller, p: { projectKey?: string; spaceKey?: string } = {}): Promise<Result<{ steps: SetupStep[]; wowIssueKey?: string }>> {
+    return this.safe(async () => {
+      const denied = await this.requireAdmin(caller);
+      if (denied) return denied;
+      const admin = this.deps.jiraAdmin;
+      if (!admin) return fail('INTERNAL', 'Setup is not available here.');
+      const key = String(p.projectKey || 'HL').toUpperCase();
+      const space = String(p.spaceKey || 'DD');
+      if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key) || !/^[A-Za-z0-9~]{1,255}$/.test(space)) return fail('VALIDATION', 'Project or space key looks wrong.');
+      const steps: SetupStep[] = [];
+      const step = async (label: string, fn: () => Promise<string>, manual: string) => {
+        try {
+          steps.push({ label, ok: true, detail: await fn() });
+        } catch (e) {
+          steps.push({ label, ok: false, detail: `${e instanceof Error ? e.message : String(e)}. ${manual}` });
+        }
+      };
+      let project = await admin.project(key);
+      await step('Jira project', async () => {
+        if (project) return `${key} already exists`;
+        await admin.createProject(key, 'DemoDev Skyline punch list', caller.accountId);
+        project = await admin.project(key);
+        if (!project) throw new Error('created, but not readable yet');
+        return `${key} created`;
+      }, `Create a company-managed project with key ${key}.`);
+      await step('Confluence space', async () => {
+        if (await this.deps.confluence.spaceId(space)) return `${space} already exists`;
+        await this.deps.confluence.createSpace(space, 'DemoDev Skyline');
+        return `${space} created`;
+      }, `Create a Confluence space with key ${space} and install HandoverLens in Confluence.`);
+      const s0 = await this.store.getSettings();
+      await this.store.putSettings({ ...s0, projectKey: key, spaceKey: space, demoMode: s0.demoMode ?? true });
+      await step('Validator on Done', async () => {
+        if (!project) throw new Error('no project');
+        const scheme = `${key}: HandoverLens gated`;
+        if ((await admin.schemeName(project.id)) === scheme) return 'already attached';
+        const type = project.issueTypes.find((t) => t.name === (s0.issueTypeName || 'Task')) ?? project.issueTypes[0];
+        const rule = type && (await admin.validatorRuleId(project.id, type.id));
+        if (!rule) throw new Error('Jira does not list the HandoverLens validator for this project yet');
+        const statuses = await admin.statuses(key, type.name);
+        const id = await admin.ensureGatedScheme(scheme, `HandoverLens punch item workflow (${key})`, statuses, rule);
+        await admin.switchScheme(project.id, id);
+        return 'attached to every transition into Done';
+      }, 'Add the validator "Fix chain complete and signed" to the Done transition of the project workflow (the panel gate works either way).');
+      const seeded = await this.seedDemo(caller, {});
+      steps.push({ label: 'Demo data', ok: seeded.ok, detail: seeded.ok ? (seeded.data.alreadySeeded ? 'already loaded' : `${seeded.data.snags} punch items loaded`) : seeded.error.message });
+      const s = await this.store.getSettings();
+      return ok({ steps, wowIssueKey: s.wowIssueKey });
+    });
+  }
+
+  /**
+   * Puts the 20 seeded punch items back to their starting state (stages, causes, plans, who pays, audit) and rewrites
+   * the procedure pages, so a judge or a recording can start over. Items people added stay. Admin only.
+   */
+  async resetDemo(caller: Caller): Promise<Result<{ reset: number; wowIssueKey?: string }>> {
+    return this.safe(async () => {
+      const denied = await this.requireAdmin(caller);
+      if (denied) return denied;
+      const s = await this.store.getSettings();
+      if (!s.seededAt) return fail('INVALID_STATE', 'Load the demo data first.');
+      // Older installs did not store seed keys: the seed created its items in order, raised by the seed QA.
+      const keys = s.seedKeys ?? (await this.store.listSnags()).filter((x) => x.raisedBy === SEED_ACTORS.qa).map((x) => x.issueKey).sort((a, b) => Number(a.split('-')[1]) - Number(b.split('-')[1]));
+      if (keys.length !== SEED_SNAGS.length) return fail('INVALID_STATE', `Found ${keys.length} seeded items, expected ${SEED_SNAGS.length}. Load the demo data on a fresh project instead.`);
+      // Procedure pages back to the current text (and the cache with them).
+      for (const def of PROCEDURES) {
+        const pageId = s.procedurePageIds?.[def.procedureId];
+        if (pageId && !pageId.startsWith('local-')) {
+          await this.deps.confluence.updatePage(pageId, def.title, renderProcedurePage(def));
+          await this.loadProcedure(pageId, true);
+        }
+      }
+      const nowMs = Date.parse(this.now());
+      const transitions: Promise<unknown>[] = [];
+      for (let i = 0; i < keys.length; i++) {
+        const sn = SEED_SNAGS[i];
+        const key = keys[i];
+        const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
+        const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
+        const procedure = proc ? await this.store.getProcedureCache(s.procedurePageIds?.[proc.procedureId] ?? '') : undefined;
+        const chain = buildSeedChain(sn, key, wo, procedure, nowMs);
+        await this.store.clearChain(key);
+        const ops: AtomicOp[] = [{ kind: 'snag', value: chain.snag }];
+        if (chain.rca) ops.push({ kind: 'rca', value: chain.rca });
+        if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
+        for (const r of chain.records) ops.push({ kind: 'record', value: r });
+        if (chain.payer) ops.push({ kind: 'payer', value: chain.payer });
+        ops.push({ kind: 'audit', value: { key: `${key}#${chain.snag.raisedAt}#seed`, issueKey: key, at: chain.snag.raisedAt, actor: SEED_ACTORS.qa, action: 'raised', detail: { seeded: true } } });
+        await this.store.atomically(ops);
+        await this.deps.jira.updateIssue(key, snagSummary(sn.unitId, sn.room, sn.rawText), snagDescription(sn.unitId, sn.room, sn.discipline, wo, sn.rawText)).catch(() => undefined);
+        const to = chain.snag.state === 'closed' ? 'done' : ['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state) ? 'indeterminate' : 'new';
+        transitions.push(this.deps.jira.transition(key, to).catch(() => false));
+      }
+      await Promise.all(transitions);
+      await this.store.putSettings({ ...s, seedKeys: keys, seededAt: this.now() });
+      return ok({ reset: keys.length, wowIssueKey: s.wowIssueKey });
+    });
+  }
+
   /** Loads DemoDev: units, work orders, two procedure pages, 20 snags (HL-3 is the wow snag on a fresh project). Idempotent. */
   async seedDemo(caller: Caller, p: { reset?: boolean } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean }>> {
     return this.safe(async () => {
@@ -1440,7 +1544,7 @@ export class HandoverService {
         else if (['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state)) transitions.push(this.deps.jira.transition(key, 'indeterminate').catch(() => false));
       }
       await Promise.all(transitions);
-      await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey, possessionDate: s.possessionDate ?? new Date(nowMs - 90 * 24 * HOUR).toISOString() });
+      await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey, seedKeys: keys, possessionDate: s.possessionDate ?? new Date(nowMs - 90 * 24 * HOUR).toISOString() });
       return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: keys.length, wowIssueKey, alreadySeeded: false });
     });
   }
@@ -1449,6 +1553,7 @@ export class HandoverService {
 // ---------- helpers ----------
 export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; waitingOn: string; source: 'qa' | 'tenant'; triage?: string };
 
+export type SetupStep = { label: string; ok: boolean; detail: string };
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
 export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; history: { at: string; text: string }[] };
 export type TenantView = { unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };

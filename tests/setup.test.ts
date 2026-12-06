@@ -1,0 +1,69 @@
+// "Set up DemoDev" and "Reset DemoDev": admin only, idempotent, and the only users of the Jira configuration port.
+import { describe, expect, it } from 'vitest';
+import { makeService, photo } from './helpers';
+
+const admin = { accountId: 'akash' };
+const stranger = { accountId: 'mallory' };
+
+describe('Set up DemoDev', () => {
+  it('is refused for a non-admin, before touching Jira configuration', async () => {
+    const { svc, jira, jiraAdmin } = makeService();
+    jira.admins = new Set(['akash']);
+    const r = await svc.setupDemoDev(stranger, {});
+    expect(!r.ok && r.error.code).toBe('FORBIDDEN_ROLE');
+    expect((await svc.resetDemo(stranger)).ok).toBe(false);
+    expect(jiraAdmin.calls).toEqual([]);
+  });
+
+  it('creates what is missing, attaches the validator through a gated scheme, seeds, and is safe to run twice', async () => {
+    const { svc, jiraAdmin, store } = makeService();
+    const first = await svc.setupDemoDev(admin, { projectKey: 'SKY', spaceKey: 'SKYD' });
+    expect(first.ok, JSON.stringify(first)).toBe(true);
+    if (!first.ok) return;
+    expect(first.data.steps.map((x) => [x.label, x.ok])).toEqual([['Jira project', true], ['Confluence space', true], ['Validator on Done', true], ['Demo data', true]]);
+    expect(jiraAdmin.calls).toContain('createProject SKY');
+    expect(jiraAdmin.calls.some((c) => c.startsWith('switchScheme'))).toBe(true);
+    expect((await store.getSettings()).projectKey).toBe('SKY');
+    const again = await svc.setupDemoDev(admin, { projectKey: 'SKY', spaceKey: 'SKYD' });
+    expect(again.ok && again.data.steps.find((x) => x.label === 'Validator on Done')?.detail).toBe('already attached');
+    expect(again.ok && again.data.steps.find((x) => x.label === 'Demo data')?.detail).toBe('already loaded');
+  });
+
+  it('says how to attach the validator by hand when Jira does not list it, and still loads the data', async () => {
+    const { svc, jiraAdmin } = makeService();
+    jiraAdmin.installed = false;
+    const r = await svc.setupDemoDev(admin, {});
+    const v = r.ok ? r.data.steps.find((x) => x.label === 'Validator on Done') : undefined;
+    expect(v?.ok).toBe(false);
+    expect(v?.detail).toContain('Fix chain complete and signed');
+    expect(r.ok && r.data.steps.find((x) => x.label === 'Demo data')?.ok).toBe(true);
+  });
+
+  it('no other action touches the Jira configuration port', async () => {
+    const { svc, jiraAdmin } = makeService();
+    await svc.seedDemo(admin, {});
+    await svc.setActingRole(admin, { role: 'contractor' });
+    await svc.recordStage(admin, { issueKey: 'HL-3', seq: 3, photoKey: await photo(svc, admin, 'HL-3', 'x3') });
+    await svc.getSnagChain(admin, { issueKey: 'HL-3' });
+    await svc.getDashboard(admin);
+    await svc.saveSetup(admin, { issueTypeName: 'Task' });
+    await svc.resetDemo(admin);
+    expect(jiraAdmin.calls).toEqual([]);
+  });
+});
+
+describe('Reset DemoDev', () => {
+  it('puts the seeded items back to their starting state, including demo overrides and Jira status', async () => {
+    const { svc, store, jira } = makeService();
+    await svc.seedDemo(admin, {});
+    await svc.setActingRole(admin, { role: 'contractor' });
+    for (const seq of [3, 4]) expect((await svc.recordStage(admin, { issueKey: 'HL-3', seq, photoKey: await photo(svc, admin, 'HL-3', `r${seq}`) })).ok).toBe(true);
+    expect((await store.listRecords('HL-3')).length).toBe(4);
+    const r = await svc.resetDemo(admin);
+    expect(r.ok && r.data).toMatchObject({ reset: 20, wowIssueKey: 'HL-3' });
+    expect((await store.listRecords('HL-3')).length).toBe(2);
+    const chain = await svc.getSnagChain(admin, { issueKey: 'HL-3' });
+    expect(chain.ok && chain.data.gate.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 steps not recorded, 4 before closing.");
+    expect(jira.issues.get('HL-3')?.status).toBe('In Progress');
+  });
+});

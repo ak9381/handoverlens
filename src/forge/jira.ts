@@ -1,5 +1,5 @@
 import api, { route } from '@forge/api';
-import type { Jira } from '../service/ports';
+import type { Jira, JiraAdmin } from '../service/ports';
 
 const adf = (text: string) => ({
   type: 'doc',
@@ -44,7 +44,16 @@ export class ForgeJira implements Jira {
     return keys;
   }
 
-  async transition(issueKey: string, toCategory: 'indeterminate' | 'done') {
+  async updateIssue(issueKey: string, summary: string, description: string) {
+    const r = await this.call(route`/rest/api/3/issue/${issueKey}`, {
+      method: 'PUT',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { summary, description: adf(description) } }),
+    });
+    if (!r.ok) throw new Error(`Jira update failed (${r.status})`);
+  }
+
+  async transition(issueKey: string, toCategory: 'new' | 'indeterminate' | 'done') {
     const res = await this.call(route`/rest/api/3/issue/${issueKey}/transitions`, { headers: { Accept: 'application/json' } });
     if (!res.ok) return false;
     const body = (await res.json()) as { transitions: { id: string; to: { statusCategory: { key: string } } }[] };
@@ -77,5 +86,103 @@ export class ForgeJira implements Jira {
     const res = await api.asApp().requestJira(route`/rest/api/3/serverInfo`, { headers: { Accept: 'application/json' } });
     const body = (await res.json()) as { baseUrl?: string };
     return body.baseUrl ?? '';
+  }
+}
+
+type Cat = 'TODO' | 'IN_PROGRESS' | 'DONE';
+const CAT: Record<string, Cat> = { new: 'TODO', indeterminate: 'IN_PROGRESS', done: 'DONE' };
+const JSON_HEADERS = { Accept: 'application/json', 'Content-Type': 'application/json' };
+
+/**
+ * Jira configuration for "Set up DemoDev" only. Always as the user: an admin's own rights, never the app's.
+ * Payloads follow the bulk workflow API (POST /rest/api/3/workflows/create), proven by hand on the dev site 8 Dec 2026.
+ */
+export class ForgeJiraAdmin implements JiraAdmin {
+  private call = jiraCall('user');
+
+  async project(key: string) {
+    const r = await this.call(route`/rest/api/3/project/${key}`, { headers: JSON_HEADERS });
+    if (r.status === 404) return undefined;
+    if (!r.ok) throw new Error(`Jira project read failed (${r.status})`);
+    const p = (await r.json()) as { id: string; issueTypes?: { id: string; name: string }[] };
+    return { id: String(p.id), issueTypes: (p.issueTypes || []).map((t) => ({ id: String(t.id), name: t.name })) };
+  }
+
+  async createProject(key: string, name: string, leadAccountId: string) {
+    const r = await this.call(route`/rest/api/3/project`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ key, name, projectTypeKey: 'software', projectTemplateKey: 'com.pyxis.greenhopper.jira:gh-simplified-kanban-classic', leadAccountId, assigneeType: 'UNASSIGNED' }),
+    });
+    if (!r.ok) throw new Error(`Jira project create failed (${r.status}): ${(await r.text()).slice(0, 200)}`);
+  }
+
+  async statuses(projectKey: string, issueTypeName: string) {
+    const r = await this.call(route`/rest/api/3/project/${projectKey}/statuses`, { headers: JSON_HEADERS });
+    if (!r.ok) throw new Error(`Jira statuses read failed (${r.status})`);
+    const types = (await r.json()) as { name: string; statuses: { id: string; name: string; statusCategory?: { key?: string } }[] }[];
+    const t = types.find((x) => x.name === issueTypeName) ?? types[0];
+    return (t?.statuses || []).map((st) => ({ id: String(st.id), name: st.name, category: CAT[st.statusCategory?.key ?? 'new'] ?? 'TODO' }));
+  }
+
+  async validatorRuleId(projectId: string, issueTypeId: string) {
+    const r = await this.call(route`/rest/api/3/workflows/capabilities?projectId=${projectId}&issueTypeId=${issueTypeId}`, { headers: JSON_HEADERS });
+    if (!r.ok) return undefined;
+    const b = (await r.json()) as { forgeRules?: { id: string; ruleKey: string }[] };
+    return (b.forgeRules || []).find((x) => x.ruleKey === 'forge:expression-validator' && x.id.endsWith('/static/hl-chain-signed'))?.id;
+  }
+
+  async schemeName(projectId: string) {
+    const r = await this.call(route`/rest/api/3/workflowscheme/project?projectId=${projectId}`, { headers: JSON_HEADERS });
+    if (!r.ok) return undefined;
+    const b = (await r.json()) as { values?: { workflowScheme?: { name?: string } }[] };
+    return b.values?.[0]?.workflowScheme?.name;
+  }
+
+  async ensureGatedScheme(schemeName: string, workflowName: string, statuses: { id: string; name: string; category: Cat }[], validatorRuleId: string) {
+    const existing = await this.call(route`/rest/api/3/workflowscheme?maxResults=50`, { headers: JSON_HEADERS });
+    if (existing.ok) {
+      const found = ((await existing.json()) as { values?: { id: number; name: string }[] }).values?.find((x) => x.name === schemeName);
+      if (found) return String(found.id);
+    }
+    const ref = (i: number) => `s${i}`;
+    const validator = { ruleKey: 'forge:expression-validator', parameters: { key: validatorRuleId, config: '{}', id: crypto.randomUUID(), disabled: 'false', tag: '' } };
+    const tr = (id: string, name: string, type: 'INITIAL' | 'GLOBAL', to: string, validators: unknown[] = []) => ({ id, name, type, toStatusReference: to, links: [], actions: [], validators, triggers: [], properties: {} });
+    const first = Math.max(0, statuses.findIndex((st) => st.category === 'TODO'));
+    const payload = {
+      scope: { type: 'GLOBAL' },
+      statuses: statuses.map((st, i) => ({ id: st.id, name: st.name, statusCategory: st.category, statusReference: ref(i) })),
+      workflows: [
+        {
+          name: workflowName,
+          description: 'Done is refused until the fix chain is complete and signed (HandoverLens).',
+          statuses: statuses.map((_, i) => ({ statusReference: ref(i), properties: {} })),
+          transitions: [
+            tr('1', 'Create', 'INITIAL', ref(first)),
+            ...statuses.map((st, i) => tr(String(11 + i * 10), st.name, 'GLOBAL', ref(i), st.category === 'DONE' ? [validator] : [])),
+          ],
+        },
+      ],
+    };
+    const wf = await this.call(route`/rest/api/3/workflows/create`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify(payload) });
+    // A rerun after a half-finished setup finds the workflow already there; the scheme below reuses it by name.
+    if (!wf.ok && wf.status !== 409 && !/already exists/i.test(await wf.text())) throw new Error(`Workflow create failed (${wf.status})`);
+    const sc = await this.call(route`/rest/api/3/workflowscheme`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ name: schemeName, description: 'Done needs a complete, signed fix chain (HandoverLens).', defaultWorkflow: workflowName, issueTypeMappings: {} }),
+    });
+    if (!sc.ok) throw new Error(`Workflow scheme create failed (${sc.status})`);
+    return String(((await sc.json()) as { id: number }).id);
+  }
+
+  async switchScheme(projectId: string, schemeId: string) {
+    const r = await this.call(route`/rest/api/3/workflowscheme/project/switch`, {
+      method: 'POST',
+      headers: JSON_HEADERS,
+      body: JSON.stringify({ projectId, targetSchemeId: schemeId, mappingsByIssueTypeOverride: [] }),
+    });
+    // 303 = accepted as an async task (statuses are reused, so no mappings are needed).
+    if (!r.ok && r.status !== 303) throw new Error(`Workflow scheme switch failed (${r.status})`);
   }
 }

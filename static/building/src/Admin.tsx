@@ -11,6 +11,26 @@ export default function Admin() {
   const [form, setForm] = useState({ projectKey: '', spaceKey: '', issueTypeName: 'Task', demoMode: true, possessionDate: '', companies: '', rulesPack: 'US-CA' });
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [steps, setSteps] = useState<{ label: string; ok: boolean; detail: string }[] | null>(null);
+  const setup = async () => {
+    setBusy(true);
+    setSteps(null);
+    setMsg({ kind: 'info', text: 'Setting up DemoDev: project, procedures space, the Done validator, then the demo data. About a minute.' });
+    const r = await call<{ steps: { label: string; ok: boolean; detail: string }[]; wowIssueKey?: string }>('setupDemoDev', { projectKey: form.projectKey || 'HL', spaceKey: form.spaceKey || 'DD' });
+    setBusy(false);
+    if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
+    setSteps(r.data.steps);
+    setMsg(r.data.steps.every((x) => x.ok) ? { kind: 'success', text: `Ready. Open ${r.data.wowIssueKey} and try to move it to Done.` } : { kind: 'warning', text: 'Mostly ready. One step needs doing by hand (below).' });
+    load();
+  };
+  const reset = async () => {
+    setBusy(true);
+    setMsg({ kind: 'info', text: 'Putting the 20 DemoDev items back to their starting state.' });
+    const r = await call<{ reset: number; wowIssueKey?: string }>('resetDemo', {});
+    setBusy(false);
+    setMsg(r.ok ? { kind: 'success', text: `Reset ${r.data.reset} items. ${r.data.wowIssueKey} is back to steps 1 and 2 recorded.` } : { kind: 'error', text: r.error.message });
+    load();
+  };
   const load = async () => {
     const r = await call<Setup>('getSetup');
     if (!r.ok) return setErr(r.error.message);
@@ -35,6 +55,25 @@ export default function Admin() {
     <div className="hl-page" data-testid="admin">
       <div className="hl-brand"><span className="hl-brand-dot" />HandoverLens setup</div>
       <h2 style={{ fontFamily: 'var(--hl-serif)', fontStyle: 'italic', fontWeight: 400, fontSize: 34, margin: '8px 0 16px' }}>Get the demo running</h2>
+      <section className="hl-card-box" data-testid="setup-demodev">
+        <span className="hl-label">One click</span>
+        <p style={{ marginTop: 0 }}>
+          Creates the HL project and the DD procedures space if they're missing, puts the "Fix chain complete and signed" validator on every
+          transition into Done, and loads the fictional DemoDev Skyline data. Needs a Jira admin; that's why HandoverLens asks for the
+          "manage Jira configuration" permission, and only this button uses it.
+        </p>
+        <div className="hl-row">
+          <button className="hl-btn primary" data-testid="setup-btn" disabled={busy} onClick={setup}>Set up DemoDev</button>
+          <button className="hl-btn" data-testid="reset-btn" disabled={busy || !s.settings.seededAt} onClick={reset}>Reset DemoDev</button>
+        </div>
+        {steps && (
+          <ul className="hl-steps" data-testid="setup-steps">
+            {steps.map((x) => (
+              <li key={x.label}><span className={`hl-loz ${x.ok ? 'success' : 'danger'}`}>{x.ok ? 'done' : 'by hand'}</span> <b>{x.label}</b>: {x.detail}</li>
+            ))}
+          </ul>
+        )}
+      </section>
       <section className="hl-card-box">
         <span className="hl-label">Checks</span>
         {s.checks.map((c) => (
@@ -72,7 +111,7 @@ export default function Admin() {
         <button className="hl-btn primary" disabled={busy} onClick={async () => { setBusy(true); const { companies, possessionDate, ...rest } = form; const companyMap = Object.fromEntries(companies.split('\n').map((l) => l.split('=').map((x) => x.trim())).filter((x) => x.length === 2 && x[0] && x[1])); const r = await call('saveSetup', { ...rest, companyMap, ...(possessionDate ? { possessionDate } : {}) }); setBusy(false); setMsg(r.ok ? { kind: 'success', text: 'Saved.' } : { kind: 'error', text: r.error.message }); load(); }}>Save settings</button>
       </section>
       <section className="hl-card-box">
-        <span className="hl-label">Demo data</span>
+        <span className="hl-label">Demo data only</span>
         <p style={{ marginTop: 0 }}>Loads the fictional DemoDev Skyline Tower A, a California condo tower: 80 units, 8 work orders, repair procedures MS-WP-03 and MS-EL-02 as Confluence pages, and 20 punch items. The third one created (HL-3 on a fresh project) is the wow item: plan approved, steps 1 and 2 recorded.</p>
         <button className="hl-btn primary" disabled={busy} onClick={async () => { setBusy(true); setMsg({ kind: 'info', text: 'Loading demo data. This takes about 20 seconds.' }); const r = await call<any>('seedDemo', {}); setBusy(false); setMsg(r.ok ? { kind: 'success', text: r.data.alreadySeeded ? `Already loaded. Wow item: ${r.data.wowIssueKey}.` : `Loaded ${r.data.snags} punch items. Wow item: ${r.data.wowIssueKey}.` } : { kind: 'error', text: r.error.message }); load(); }}>Load demo data</button>
       </section>

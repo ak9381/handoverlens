@@ -11,6 +11,8 @@ export type Settings = {
   wowIssueKey?: string;
   procedurePageIds?: Record<string, string>; // procedureId -> pageId
   geminiHint?: boolean; // off by default; not wired in the MVP (no egress)
+  /** Issue keys created by the DemoDev seed, in seed order (Reset DemoDev rebuilds exactly these). */
+  seedKeys?: string[];
   /** Local rules pack: 'US-CA' (default) or 'IN-RERA'. See src/core/rules.ts. */
   rulesPack?: string;
   /** Handover date (closing in the US, possession in India); the cover window runs from here. */
@@ -58,6 +60,9 @@ export interface Store {
   putPhoto(key: string, dataUrl: string): Promise<void>;
   getPhoto(key: string): Promise<string | undefined>;
 
+  /** Remove everything stored for one punch item except the snag itself (cause, plan, stage records, who pays, audit). Reset only. */
+  clearChain(issueKey: string): Promise<void>;
+
   /** Write the given records atomically where the backend supports it (kvs.transact, max 25 ops). */
   atomically(ops: AtomicOp[]): Promise<void>;
 }
@@ -74,11 +79,32 @@ export type ConfluencePage = { pageId: string; title: string; version: number; u
 
 export interface Jira {
   createIssues(projectKey: string, issueTypeName: string, items: { summary: string; description: string }[]): Promise<string[]>;
-  transition(issueKey: string, toCategory: 'indeterminate' | 'done'): Promise<boolean>;
+  transition(issueKey: string, toCategory: 'new' | 'indeterminate' | 'done'): Promise<boolean>;
+  /** Rewrite summary and description (Reset DemoDev only). */
+  updateIssue(issueKey: string, summary: string, description: string): Promise<void>;
   checkProject(projectKey: string): Promise<{ ok: boolean; style?: string; issueTypes: string[] }>;
   siteUrl(): Promise<string>;
   /** True when the calling user has Jira's global ADMINISTER permission (checked as that user, never as the app). */
   isAdmin(accountId: string): Promise<boolean>;
+}
+
+/**
+ * Jira configuration calls (project, workflow, scheme). They need the manage-configuration scope, so only the
+ * admin-checked "Set up DemoDev" action may use this port (tests/setup.test.ts proves nothing else touches it).
+ */
+export interface JiraAdmin {
+  project(key: string): Promise<{ id: string; issueTypes: { id: string; name: string }[] } | undefined>;
+  createProject(key: string, name: string, leadAccountId: string): Promise<void>;
+  /** Statuses a work type uses in the project, with Jira's category. */
+  statuses(projectKey: string, issueTypeName: string): Promise<{ id: string; name: string; category: 'TODO' | 'IN_PROGRESS' | 'DONE' }[]>;
+  /** The id Jira gives our Forge validator (from /workflows/capabilities), or undefined if the app isn't installed there. */
+  validatorRuleId(projectId: string, issueTypeId: string): Promise<string | undefined>;
+  /** Name of the workflow scheme the project uses now. */
+  schemeName(projectId: string): Promise<string | undefined>;
+  /** Creates (or reuses) a workflow with our validator on every transition into Done, and a scheme for it. Returns the scheme id. */
+  ensureGatedScheme(schemeName: string, workflowName: string, statuses: { id: string; name: string; category: 'TODO' | 'IN_PROGRESS' | 'DONE' }[], validatorRuleId: string): Promise<string>;
+  /** Moves the project to the scheme (Jira runs this as an async task). */
+  switchScheme(projectId: string, schemeId: string): Promise<void>;
 }
 
 export interface Confluence {
@@ -88,11 +114,16 @@ export interface Confluence {
   spaceId(spaceKey: string): Promise<string | undefined>;
   createPage(spaceKey: string, title: string, body: string, label: string): Promise<{ pageId: string; url: string; title: string } | { conflict: true }>;
   findPageByTitle(spaceKey: string, title: string): Promise<{ pageId: string; url: string } | undefined>;
+  /** Setup and reset only. */
+  createSpace(spaceKey: string, name: string): Promise<void>;
+  updatePage(pageId: string, title: string, storage: string): Promise<void>;
 }
 
 export type Deps = {
   store: Store;
   jira: Jira;
+  /** Only "Set up DemoDev" uses this. */
+  jiraAdmin?: JiraAdmin;
   confluence: Confluence;
   now?: () => string;
   rand?: () => string;

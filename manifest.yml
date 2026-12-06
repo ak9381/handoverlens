@@ -490,6 +490,10 @@ permissions:
     - read:confluence-content.all
     - write:confluence-content
     - read:confluence-props
+    # Set up DemoDev only (server-checked Jira admin): create the HL project, workflow and scheme.
+    - manage:jira-configuration
+    # Set up DemoDev only: create the procedures space.
+    - write:confluence-space
   content:
     styles:
       - unsafe-inline

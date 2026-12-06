@@ -142,6 +142,11 @@ export class KvsStore implements Store {
   async getPhoto(key: string) {
     return (await kvs.get<string>(`photo:${key}`)) ?? undefined;
   }
+  async clearChain(issueKey: string) {
+    await Promise.all([kvs.entity('rca').delete(issueKey), kvs.entity('fixplan').delete(issueKey), kvs.entity('payer_draft').delete(issueKey)]);
+    for (const r of await this.listRecords(issueKey)) await kvs.entity('stage_record').delete(r.key);
+    for (const a of await this.listAudit(issueKey)) await kvs.entity('audit').delete(a.key);
+  }
   async atomically(ops: AtomicOp[]) {
     for (let i = 0; i < ops.length; i += 25) {
       let tx = kvs.transact();

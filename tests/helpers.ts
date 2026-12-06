@@ -1,5 +1,5 @@
 import { HandoverService } from '../src/service/service';
-import { FakeConfluence, FakeJira, MemoryStore } from '../src/service/memory';
+import { FakeConfluence, FakeJira, FakeJiraAdmin, MemoryStore } from '../src/service/memory';
 import { parseProcedurePage, renderProcedurePage } from '../src/core/procedure';
 import { PROCEDURES } from '../src/seed/demodev';
 import type { Procedure } from '../src/core/types';
@@ -16,10 +16,11 @@ export function makeService() {
   const store = new MemoryStore();
   const jira = new FakeJira('HL');
   const confluence = new FakeConfluence();
+  const jiraAdmin = new FakeJiraAdmin();
   let n = 0;
-  const svc = new HandoverService({ store, jira, confluence, now: () => new Date((t += 60_000)).toISOString(), rand: () => String(++n) });
+  const svc = new HandoverService({ store, jira, confluence, jiraAdmin, now: () => new Date((t += 60_000)).toISOString(), rand: () => String(++n) });
   jira.validator = (key) => svc.validateClose(key);
-  return { svc, store, jira, confluence };
+  return { svc, store, jira, confluence, jiraAdmin };
 }
 
 export const sha = (c: string) => c.repeat(64).slice(0, 64);

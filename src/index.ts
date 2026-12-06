@@ -2,13 +2,15 @@
 import Resolver from '@forge/resolver';
 import { HandoverService } from './service/service';
 import { KvsStore } from './forge/kvsStore';
-import { ForgeJira } from './forge/jira';
+import { ForgeJira, ForgeJiraAdmin } from './forge/jira';
 import { ForgeConfluence } from './forge/confluence';
 import type { Caller } from './service/ports';
 import type { Result } from './core/types';
 
 // Resolvers and Rovo actions run as the user; the workflow validator has no user, so it runs as the app.
 const service = (mode: 'user' | 'app' = 'user') => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode) });
+// Only "Set up DemoDev" gets the Jira configuration port (manage-configuration scope); the service checks for a Jira admin.
+const setupService = () => new HandoverService({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), jiraAdmin: new ForgeJiraAdmin() });
 
 // ---------------- Custom UI resolver ----------------
 const resolver = new Resolver();
@@ -47,6 +49,8 @@ resolver.define('contractorQueue', async (req: Req) => service().contractorQueue
 resolver.define('getDashboard', async (req: Req) => service().getDashboard(caller(req)));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
 resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), req.payload));
+resolver.define('setupDemoDev', async (req: Req) => setupService().setupDemoDev(caller(req), req.payload ?? {}));
+resolver.define('resetDemo', async (req: Req) => service().resetDemo(caller(req)));
 
 export const handler = resolver.getDefinitions();
 
