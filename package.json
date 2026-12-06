@@ -11,7 +11,8 @@
     "build:ui": "npm --prefix static/building run build",
     "dev:ui": "npm --prefix static/building run dev",
     "check": "bash scripts/check-secrets.sh --all && bash scripts/check-banned.sh --all",
-    "lint:forge": "forge lint"
+    "lint:forge": "forge lint",
+    "e2e": "node e2e/shots.mjs"
   },
   "dependencies": {
     "@forge/api": "^8.5.1",
@@ -20,6 +21,7 @@
     "node-html-parser": "^7.0.1"
   },
   "devDependencies": {
+    "@playwright/test": "^1.65.2",
     "@types/node": "^24.0.0",
     "typescript": "^5.9.0",
     "vitest": "^3.2.0"

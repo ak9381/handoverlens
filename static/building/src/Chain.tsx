@@ -1,0 +1,654 @@
+import { useCallback, useEffect, useState } from 'react';
+import type { GateResult, Role, Missing, CauseClass } from '@app/core/types';
+import { CAUSE_CLASSES, ROLES } from '@app/core/types';
+import { formatLimit } from '@app/core/procedure';
+import type { SnagChain } from '@app/service/service';
+import { askAgent, call, isForge } from './api';
+import { preparePhoto } from './photo';
+import { ErrorMsg, Spinner, StageLozenge, StateLozenge, fmtTime } from './ui';
+
+type Tab = 'chain' | 'cause' | 'plan' | 'record' | 'audit';
+const ROLE_LABEL: Record<Role, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
+
+function Cite({ m }: { m?: Missing['citation'] }) {
+  if (!m) return null;
+  const text = `${m.pageTitle.replace('DemoDev ', '')}, step ${m.stepNo}`;
+  return m.url ? (
+    <a href={m.url} target="_blank" rel="noreferrer">
+      {text}
+    </a>
+  ) : (
+    <span title="Local copy (Confluence not connected)">{text}</span>
+  );
+}
+
+function PhotoThumb({ photoKey }: { photoKey?: string }) {
+  const [src, setSrc] = useState<string | undefined>();
+  useEffect(() => {
+    if (!photoKey || photoKey.startsWith('seed/')) return;
+    call<{ dataUrl?: string }>('getPhoto', { photoKey }).then((r) => r.ok && setSrc(r.data.dataUrl));
+  }, [photoKey]);
+  if (!photoKey) return <span className="hl-photo">no photo</span>;
+  if (src) return <img className="hl-photo" src={src} alt="Stage evidence" />;
+  return <span className="hl-photo">{photoKey.startsWith('seed/') ? 'site photo' : '...'}</span>;
+}
+
+function GateBox({ gate, issueKey, onGoto, onAsk, flash }: { gate: GateResult; issueKey: string; onGoto: (seq?: number) => void; onAsk: () => void; flash: boolean }) {
+  const head = gate.explanationText.split('\n')[0];
+  const firstSeq = gate.missing.find((m) => m.seq)?.seq;
+  return (
+    <section className={`hl-gate ${gate.allowed ? 'ok' : ''}`} aria-live="polite" data-testid="gate" style={flash ? { animation: 'hl-in 0.25s' } : undefined}>
+      <h3>{head}</h3>
+      {!gate.allowed && (
+        <ul>
+          {gate.missing.slice(0, 10).map((m, i) => (
+            <li key={i}>
+              <span className="n">{m.seq ?? '·'}</span>
+              <span>
+                {m.name ?? (m.code === 'RCA_NOT_CONFIRMED' ? 'Root cause' : m.code === 'PLAN_NOT_APPROVED' ? 'Fix plan' : m.code === 'SIGNER_CONFLICT' ? 'Signer' : 'Chain')}: <span className="why">{m.why}</span>
+                {m.citation && (
+                  <>
+                    {' · '}
+                    <Cite m={m.citation} />
+                  </>
+                )}
+              </span>
+            </li>
+          ))}
+          {gate.missing.length > 10 && <li><span className="n">+</span><span>{gate.missing.length - 10} more</span></li>}
+        </ul>
+      )}
+      <div className="hl-row" style={{ marginTop: 10 }}>
+        <button className="hl-btn" onClick={onAsk}>Ask HandoverLens</button>
+        {!gate.allowed && firstSeq && <button className="hl-btn subtle" onClick={() => onGoto(firstSeq)}>Go to step {firstSeq}</button>}
+        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--hl-subtle)' }}>
+          {gate.counts.verified}/{gate.counts.total} verified · {issueKey}
+        </span>
+      </div>
+    </section>
+  );
+}
+
+type AgentReply = { title: string; body: React.ReactNode } | null;
+
+export default function Chain({ issueKey, onChanged, compact }: { issueKey: string; onChanged?: () => void; compact?: boolean }) {
+  const [data, setData] = useState<SnagChain | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info' | 'warning'; text: string } | null>(null);
+  const [tab, setTab] = useState<Tab>('chain');
+  const [busy, setBusy] = useState(false);
+  const [agent, setAgent] = useState<AgentReply>(null);
+  const [flash, setFlash] = useState(false);
+
+  const load = useCallback(async () => {
+    const r = await call<SnagChain>('getSnagChain', { issueKey });
+    if (r.ok) {
+      setData(r.data);
+      setErr(null);
+    } else setErr(r.error.message);
+  }, [issueKey]);
+  useEffect(() => {
+    setData(null);
+    setAgent(null);
+    setMsg(null);
+    load();
+  }, [load]);
+
+  const act = async (name: string, payload: any, success?: string) => {
+    setBusy(true);
+    setMsg(null);
+    const r = await call<any>(name, { issueKey, ...payload });
+    setBusy(false);
+    if (!r.ok) {
+      setMsg({ kind: 'error', text: r.error.message });
+      if ((r.error.details as GateResult | undefined)?.missing) setFlash(true);
+      await load();
+      return null;
+    }
+    if (success) setMsg({ kind: 'success', text: success });
+    await load();
+    onChanged?.();
+    return r.data;
+  };
+
+  const setRole = async (role: Role) => {
+    await call('setActingRole', { role });
+    setMsg(null);
+    await load();
+  };
+
+  if (err) return <ErrorMsg message={err} />;
+  if (!data) return <Spinner />;
+  const { snag, gate, viewer, plan, rca, stages, procedure, workorder } = data;
+  const role = viewer?.role;
+  const done = snag.state === 'closed' || snag.state === 'signed' || snag.state === 'no_defect';
+
+  const runAgent = async (job: 'propose' | 'explain' | 'payer' | 'report') => {
+    const prompts = { propose: 'Propose a fix plan for this snag', explain: "Why can't this snag close?", payer: 'Who pays for this snag?', report: 'Create the handover record for this snag' };
+    const res = await askAgent(`${prompts[job]} (${issueKey})`);
+    if (res === 'opened') {
+      setMsg({ kind: 'info', text: 'Opened HandoverLens in Rovo chat. Refresh this panel after it saves a proposal.' });
+      return;
+    }
+    if (res === 'unavailable' && job === 'propose') {
+      setMsg({ kind: 'warning', text: 'Rovo is not available on this site. Use "Load steps from method statement" instead.' });
+      return;
+    }
+    // Mock mode (or Rovo off for explain): the same actions the agent calls, rendered as its reply.
+    if (job === 'explain') {
+      const r = await call<GateResult>(isForge ? 'requestClose' : 'explainBlock', { issueKey });
+      if (r.ok)
+        setAgent({
+          title: "Why can't this snag close?",
+          body: (
+            <>
+              <p style={{ whiteSpace: 'pre-wrap' }}>{r.data.explanationText.split('\n')[0]}</p>
+              <ol>
+                {r.data.missing.filter((m) => m.seq).slice(0, 8).map((m, i) => (
+                  <li key={i} value={m.seq}>
+                    {m.name}: {m.why}. <Cite m={m.citation} />
+                  </li>
+                ))}
+              </ol>
+              <p>Next: the contractor records the next open step in the Record tab. Hold points need the QA witness.</p>
+            </>
+          ),
+        });
+      return;
+    }
+    if (job === 'propose') {
+      setBusy(true);
+      const found = await call<any>('findProcedure', { query: `${snag.rawText} ${snag.room}`, discipline: snag.discipline });
+      const best = found.ok ? found.data.candidates[0] : undefined;
+      if (!best) {
+        setBusy(false);
+        setAgent({ title: 'Propose a fix plan', body: <p>I couldn't find a DemoDev procedure for this defect. Ask the approving engineer to add a method statement page labelled punchwalk-procedure.</p> });
+        return;
+      }
+      const proc = await call<any>('getProcedure', { pageId: best.pageId });
+      const steps = proc.ok ? proc.data.procedure.steps : [];
+      const cause: CauseClass = snag.discipline === 'electrical' ? 'design' : 'workmanship';
+      const saved = await call<any>('saveProposal', { issueKey, pageId: best.pageId, stepIds: steps.filter((s: any) => s.required).map((s: any) => s.stepId).join(','), causeClass: cause, causeNote: `"${snag.rawText.slice(0, 80)}" matches ${best.procedureId} defect types (${best.defectTypes.slice(0, 2).join(', ')}).` });
+      setBusy(false);
+      setAgent({
+        title: 'Propose a fix plan',
+        body: (
+          <>
+            <p><b>Fit:</b> the snag matches {best.title} defect types: {best.defectTypes.slice(0, 3).join('; ')}.</p>
+            <p><b>Proposed cause:</b> {cause.replace('_', ' ')}. Collect first: {steps[0]?.evidence?.toLowerCase()}.</p>
+            <p><b>Steps:</b></p>
+            <ol>
+              {steps.map((s: any) => (
+                <li key={s.stepId}>
+                  {s.name}{s.limit ? `, ${formatLimit(s.limit)}` : ''}{' '}
+                  <Cite m={{ pageId: best.pageId, pageTitle: best.title, pageVersion: best.version, url: best.url, stepNo: s.stepNo, quote: s.name }} />
+                </li>
+              ))}
+            </ol>
+            <p>{saved.ok ? 'Saved as a proposal. The approving engineer must approve it.' : `Not saved: ${saved.error.message}`}</p>
+          </>
+        ),
+      });
+      await load();
+      onChanged?.();
+      return;
+    }
+    if (job === 'payer') {
+      const r = await call<any>('draftPayer', { issueKey });
+      setAgent({ title: 'Who pays?', body: r.ok ? <p>Basis: {r.data.basis}. Payer: {r.data.payer}. Rule: {r.data.explanation} This is a draft the approving engineer confirms. Indicative, not legal advice.</p> : <p>{r.error.message}</p> });
+      await load();
+    }
+  };
+
+  const nextStage = stages.find((s) => s.status === 'open' || s.status === 'rejected');
+  const pending = stages.filter((s) => s.status === 'witness_pending');
+  const conf = rca && rca.status === 'recorded' && viewer && rca.recordedBy === viewer.actorId;
+  const proposedByMe = plan && viewer && plan.proposedBy === viewer.actorId;
+
+  return (
+    <div className="hl-chain" data-testid="chain">
+      <div className="hl-spread">
+        <div>
+          <div className="hl-row">
+            <h2>{snag.issueKey}</h2>
+            <StateLozenge state={snag.state} />
+            {!gate.allowed && !done && <span className="hl-loz danger">Blocked</span>}
+          </div>
+          <div className="sub">
+            {snag.unitId} › {snag.room} · {String(snag.discipline)} · {workorder ? `${workorder.woId} ${workorder.contractorName}` : snag.woId}
+          </div>
+          <div className="sub">Waiting on {data.waitingOn}</div>
+        </div>
+      </div>
+      {viewer?.demoMode && (
+        <div className="hl-row" style={{ marginTop: 10 }}>
+          <span style={{ fontSize: 12, color: 'var(--hl-subtle)' }}>Acting as</span>
+          <div className="hl-roles" role="group" aria-label="Demo role">
+            {ROLES.map((r) => (
+              <button key={r} aria-pressed={role === r} onClick={() => setRole(r)}>
+                {ROLE_LABEL[r]}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="raw">{snag.rawText}</div>
+      {data.pageChanged && <div className="hl-msg warning">The method statement page changed since this plan was approved.</div>}
+
+      <GateBox gate={gate} issueKey={snag.issueKey} flash={flash} onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')} onGoto={() => setTab('record')} />
+      {msg && <div className={`hl-msg ${msg.kind}`} role="status">{msg.text}</div>}
+      {agent && (
+        <div className="hl-agent" data-testid="agent-reply">
+          <div className="who"><i />HandoverLens agent <span style={{ fontWeight: 400, color: 'var(--hl-subtle)' }}>· {agent.title}{!isForge ? ' (local preview)' : ''}</span></div>
+          {agent.body}
+        </div>
+      )}
+
+      <div className="hl-tabs" role="tablist">
+        {(['chain', 'cause', 'plan', 'record', 'audit'] as Tab[]).map((t) => (
+          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
+            {t[0].toUpperCase() + t.slice(1)}
+          </button>
+        ))}
+      </div>
+
+      <div className="hl-tabpanel" role="tabpanel">
+        {tab === 'chain' && (
+          plan ? (
+            <table className="hl-steps">
+              <thead>
+                <tr><th>#</th><th>Step</th><th>Kind</th><th>Status</th><th>Recorded by</th><th>Reading</th></tr>
+              </thead>
+              <tbody>
+                {stages.map((s) => (
+                  <tr key={s.seq} className={nextStage?.seq === s.seq ? 'current' : ''}>
+                    <td>{s.seq}</td>
+                    <td>
+                      <div>{s.step?.name ?? s.stepId}</div>
+                      <div>
+                        {s.step?.beforeClosing && <span className="hl-flag">Before closing</span>}
+                        {s.step?.witness && <span className="hl-flag">Witness</span>}
+                        {procedure && s.step && <Cite m={{ pageId: procedure.pageId, pageTitle: procedure.title, pageVersion: procedure.version, url: procedure.url, stepNo: s.step.stepNo, quote: s.step.name }} />}
+                      </div>
+                    </td>
+                    <td>{s.step?.kind}</td>
+                    <td><StageLozenge status={s.status} /></td>
+                    <td>{s.record ? <>{s.recordedByName}<div style={{ color: 'var(--hl-subtlest)', fontSize: 11 }}>{fmtTime(s.record.recordedAt)}</div></> : ''}</td>
+                    <td>{s.record?.reading !== undefined ? `${s.record.reading} ${s.step?.limit?.unit ?? ''}` : s.step?.limit ? <span style={{ color: 'var(--hl-subtlest)' }}>{formatLimit(s.step.limit)}</span> : ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <div className="hl-empty">No fix plan yet. Ask HandoverLens to propose one from the method statement (Plan tab).</div>
+          )
+        )}
+
+        {tab === 'cause' && <CauseTab data={data} role={role} busy={busy} act={act} conf={!!conf} />}
+        {tab === 'plan' && <PlanTab data={data} role={role} busy={busy} act={act} proposedByMe={!!proposedByMe} onAgent={() => runAgent('propose')} />}
+        {tab === 'record' && <RecordTab data={data} role={role} busy={busy} act={act} nextStage={nextStage} pending={pending} />}
+        {tab === 'audit' && (
+          <div className="hl-audit">
+            {data.audit.map((a) => (
+              <div key={a.key}>
+                <time>{fmtTime(a.at)}</time>
+                <span>{data.names[a.actor] ?? a.actor} · {a.action.replace(/_/g, ' ')}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {(snag.state === 'closed' || data.payer) && (
+        <div className="hl-card-box" style={{ marginTop: 14 }} data-testid="payer">
+          <div className="hl-spread">
+            <b>Who pays</b>
+            {data.payer && <span className={`hl-loz ${data.payer.status === 'confirmed' ? 'success' : 'information'}`}>{data.payer.status}</span>}
+          </div>
+          {data.payer ? (
+            <p style={{ margin: '6px 0' }}>
+              {data.payer.payer} · {data.payer.payerKind.replace(/_/g, ' ')}. {data.payer.explanation} <span style={{ color: 'var(--hl-subtle)' }}>Indicative, not legal advice.</span>
+            </p>
+          ) : (
+            <p style={{ margin: '6px 0' }}>No draft yet.</p>
+          )}
+          {data.payer?.status === 'draft' && role === 'approver' && (
+            <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewPayer', { decision: 'confirm' }, 'Who pays confirmed.')}>Confirm who pays</button>
+          )}
+        </div>
+      )}
+
+      <div className="hl-row" style={{ marginTop: 16, position: compact ? 'static' : 'sticky', bottom: 0, background: 'var(--hl-surface)', padding: '10px 0', borderTop: '1px solid var(--hl-border)' }}>
+        {!done && (
+          <button
+            className={`hl-btn ${gate.allowed && role === 'witness' ? 'primary' : 'danger'}`}
+            disabled={busy}
+            data-testid="close-snag"
+            onClick={async () => {
+              if (gate.allowed && role === 'witness') {
+                const r = await act('signAndClose', {}, undefined);
+                if (r) setMsg({ kind: 'success', text: `Signed and closed.${r.jiraMoved ? ' Jira moved to Done.' : ''}${r.reportUrl ? ' Handover record written to Confluence.' : ''}` });
+              } else {
+                const r = await call<GateResult>('requestClose', { issueKey });
+                if (r.ok) {
+                  setFlash(true);
+                  setTimeout(() => setFlash(false), 400);
+                  setMsg(r.data.allowed ? { kind: 'info', text: 'The chain is complete. The QA witness signs and closes it.' } : { kind: 'error', text: r.data.explanationText.split('\n')[0] });
+                  await load();
+                }
+              }
+            }}
+          >
+            {gate.allowed && role === 'witness' ? 'Sign and close' : 'Close snag'}
+          </button>
+        )}
+        {snag.state === 'closed' && <HandoverLink issueKey={issueKey} />}
+        <button className="hl-btn subtle" onClick={() => runAgent('explain')}>Explain</button>
+      </div>
+    </div>
+  );
+}
+
+function HandoverLink({ issueKey }: { issueKey: string }) {
+  const [url, setUrl] = useState<string | null>(null);
+  const [m, setM] = useState<string | null>(null);
+  return url ? (
+    <a href={url} target="_blank" rel="noreferrer" className="hl-btn">Open handover record</a>
+  ) : (
+    <>
+      <button
+        className="hl-btn"
+        onClick={async () => {
+          const r = await call<any>('createHandoverReport', { issueKey });
+          if (r.ok) setUrl(r.data.url);
+          else setM(r.error.message);
+        }}
+      >
+        Handover record
+      </button>
+      {m && <span style={{ fontSize: 12, color: 'var(--hl-open-text)' }}>{m}</span>}
+    </>
+  );
+}
+
+type TabProps = { data: SnagChain; role?: Role; busy: boolean; act: (name: string, p: any, success?: string) => Promise<any> };
+
+function usePhoto(issueKey: string) {
+  const [photo, setPhoto] = useState<{ photoKey: string; sha: string; preview: string } | null>(null);
+  const [perr, setPerr] = useState<string | null>(null);
+  const onFile = async (f?: File | null) => {
+    setPerr(null);
+    if (!f) return;
+    try {
+      const p = await preparePhoto(f);
+      const r = await call<{ photoKey: string; sha: string }>('uploadPhoto', { issueKey, dataUrl: p.dataUrl, sha: p.sha });
+      if (r.ok) setPhoto({ photoKey: r.data.photoKey, sha: r.data.sha, preview: p.dataUrl });
+      else setPerr(r.error.message);
+    } catch (e) {
+      setPerr('That file could not be read as a photo.');
+    }
+  };
+  return { photo, setPhoto, perr, onFile };
+}
+
+function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean }) {
+  const { snag, rca } = data;
+  const [method, setMethod] = useState('moisture reading');
+  const [cause, setCause] = useState<CauseClass>('workmanship');
+  const [wo, setWo] = useState('');
+  const [note, setNote] = useState('');
+  const [reason, setReason] = useState('');
+  const { photo, perr, onFile } = usePhoto(snag.issueKey);
+  const canRecord = role === 'contractor' && snag.state === 'raised';
+  return (
+    <div>
+      {rca && rca.status !== 'returned' && (
+        <div className="hl-card-box">
+          <div className="hl-spread"><b>Root cause: {rca.causeClass.replace('_', ' ')}</b><span className={`hl-loz ${rca.status === 'confirmed' ? 'success' : 'default'}`}>{rca.status}</span></div>
+          <p style={{ margin: '6px 0' }}>{rca.note}</p>
+          <div style={{ fontSize: 12, color: 'var(--hl-subtle)' }}>
+            Method: {rca.method} · recorded by {data.names[rca.recordedBy]} {rca.confirmedBy ? `· confirmed by ${data.names[rca.confirmedBy]}` : ''}
+          </div>
+          {rca.status === 'recorded' && (
+            <div className="hl-row" style={{ marginTop: 10 }}>
+              {role === 'qa' && (
+                <>
+                  <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewRca', { decision: 'confirm' }, 'Cause confirmed.')}>Confirm cause</button>
+                  <input className="hl-input" style={{ maxWidth: 220 }} placeholder="Reason to return" value={reason} onChange={(e) => setReason(e.target.value)} />
+                  <button className="hl-btn" disabled={busy} onClick={() => act('reviewRca', { decision: 'return', reason }, 'Returned to the contractor.')}>Return</button>
+                </>
+              )}
+              {conf && (
+                <>
+                  <button className="hl-btn" disabled onClick={() => act('reviewRca', { decision: 'confirm' })}>Confirm cause</button>
+                  <span style={{ fontSize: 12, color: 'var(--hl-open-text)' }}>You recorded this cause, so someone else has to confirm it.</span>
+                </>
+              )}
+            </div>
+          )}
+        </div>
+      )}
+      {rca?.status === 'returned' && <div className="hl-msg warning">Cause returned: {rca.returnReason}</div>}
+      {canRecord ? (
+        <div className="hl-card-box">
+          <b>Record root cause</b>
+          <div className="hl-field" style={{ marginTop: 8 }}>
+            <label htmlFor="m">How you found it</label>
+            <input id="m" className="hl-input" value={method} onChange={(e) => setMethod(e.target.value)} />
+          </div>
+          <div className="hl-field">
+            <label htmlFor="c">Cause class</label>
+            <select id="c" className="hl-select" value={cause} onChange={(e) => setCause(e.target.value as CauseClass)}>
+              {CAUSE_CLASSES.map((c) => <option key={c} value={c}>{c.replace('_', ' ')}</option>)}
+            </select>
+          </div>
+          {cause === 'other_trade' && (
+            <div className="hl-field">
+              <label htmlFor="wo">Work order that caused it</label>
+              <select id="wo" className="hl-select" value={wo} onChange={(e) => setWo(e.target.value)}>
+                <option value="">Pick a work order</option>
+                {data.workorders.map((w) => <option key={w.woId} value={w.woId}>{w.woId} {w.contractorName} ({w.trade})</option>)}
+              </select>
+            </div>
+          )}
+          <div className="hl-field">
+            <label htmlFor="n">Note</label>
+            <textarea id="n" className="hl-textarea" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you found and where" />
+          </div>
+          <div className="hl-field">
+            <label htmlFor="ph">Evidence photo</label>
+            <input id="ph" type="file" accept="image/*" capture="environment" onChange={(e) => onFile(e.target.files?.[0])} />
+            {photo && <img className="hl-photo" src={photo.preview} alt="Evidence" />}
+            {perr && <ErrorMsg message={perr} />}
+          </div>
+          <button className="hl-btn primary" disabled={busy} onClick={() => act('recordRca', { method, causeClass: cause, causedByWo: wo || undefined, note, photoKey: photo?.photoKey, photoSha: photo?.sha }, 'Cause recorded. QA confirms it next.')}>Record cause</button>
+        </div>
+      ) : (
+        !rca && <div className="hl-empty">{role === 'contractor' ? 'The cause can be recorded while the snag is raised.' : "The contractor's engineer records the root cause here."}</div>
+      )}
+    </div>
+  );
+}
+
+function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { proposedByMe: boolean; onAgent: () => void }) {
+  const { plan, procedure } = data;
+  const [removals, setRemovals] = useState<Record<number, string>>({});
+  if (!plan || plan.status === 'returned') {
+    return (
+      <div className="hl-empty">
+        <p>{plan?.status === 'returned' ? 'The plan was returned. Propose a new one.' : 'No fix plan yet.'}</p>
+        <div className="hl-row" style={{ justifyContent: 'center' }}>
+          <button className="hl-btn primary" disabled={busy} onClick={onAgent}>Ask HandoverLens to propose</button>
+          <button className="hl-btn" disabled={busy} onClick={() => act('proposeFromProcedure', {}, 'Plan loaded from the method statement as a proposal.')}>Load steps from method statement</button>
+        </div>
+      </div>
+    );
+  }
+  const steps = new Map((procedure?.steps ?? []).map((s) => [s.stepId, s]));
+  return (
+    <div>
+      <div className="hl-card-box">
+        <div className="hl-spread">
+          <b>
+            {procedure?.url ? <a href={procedure.url} target="_blank" rel="noreferrer">{procedure.title}</a> : procedure?.title ?? plan.procedureId}
+          </b>
+          <span className={`hl-loz ${plan.status === 'approved' ? 'success' : 'information'}`}>{plan.status === 'approved' ? 'Approved' : 'Proposed'}</span>
+        </div>
+        <div style={{ fontSize: 12, color: 'var(--hl-subtle)', marginTop: 4 }}>
+          Page version {plan.pageVersion} · proposed by {data.names[plan.proposedBy]}
+          {plan.proposalSource === 'agent' ? ' via HandoverLens agent' : ''}
+          {plan.approvedBy ? ` · approved by ${data.names[plan.approvedBy]}` : ''}
+          {plan.proposedCause ? ` · proposed cause ${plan.proposedCause.replace('_', ' ')}` : ''}
+        </div>
+        {plan.agentNote && <p style={{ margin: '6px 0 0' }}>{plan.agentNote}</p>}
+      </div>
+      <table className="hl-steps">
+        <thead><tr><th>#</th><th>Step</th><th>Limit</th>{plan.status === 'proposed' && role === 'approver' && <th>Remove</th>}</tr></thead>
+        <tbody>
+          {plan.stages.map((st) => {
+            const s = steps.get(st.stepId);
+            return (
+              <tr key={st.seq} style={st.removed ? { opacity: 0.5 } : undefined}>
+                <td>{st.seq}</td>
+                <td>
+                  {s?.name ?? st.stepId}
+                  <div>
+                    {s?.required && <span className="hl-flag">Required</span>}
+                    {s?.beforeClosing && <span className="hl-flag">Before closing</span>}
+                    {s?.witness && <span className="hl-flag">Witness</span>}
+                    <span className="hl-flag">{st.stepId}</span>
+                  </div>
+                </td>
+                <td>{s?.limit ? formatLimit(s.limit) : ''}</td>
+                {plan.status === 'proposed' && role === 'approver' && (
+                  <td>
+                    <input type="checkbox" aria-label={`Remove step ${st.seq}`} checked={removals[st.seq] !== undefined} onChange={(e) => setRemovals((r) => { const n = { ...r }; if (e.target.checked) n[st.seq] = 'not needed for this snag'; else delete n[st.seq]; return n; })} />
+                  </td>
+                )}
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+      {plan.status === 'proposed' && (
+        <div className="hl-row" style={{ marginTop: 12 }}>
+          {role === 'approver' && !proposedByMe && (
+            <>
+              <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewPlan', { decision: 'approve', removals: Object.entries(removals).map(([seq, reason]) => ({ seq: Number(seq), reason })) }, 'Plan approved. Stage 1 is open for the contractor.')}>
+                {Object.keys(removals).length ? `Approve without ${Object.keys(removals).length} step(s)` : 'Approve plan'}
+              </button>
+              <button className="hl-btn" disabled={busy} onClick={() => act('reviewPlan', { decision: 'return' }, 'Plan returned.')}>Return</button>
+            </>
+          )}
+          {proposedByMe && (
+            <>
+              <button className="hl-btn" disabled>Approve plan</button>
+              <span style={{ fontSize: 12, color: 'var(--hl-open-text)' }}>You proposed this plan, so a different engineer has to approve it.</span>
+            </>
+          )}
+          {data.snag.state !== 'rca_confirmed' && <span style={{ fontSize: 12, color: 'var(--hl-subtle)' }}>Approval needs a confirmed root cause first.</span>}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { nextStage?: SnagChain['stages'][number]; pending: SnagChain['stages'] }) {
+  const { snag } = data;
+  const [reading, setReading] = useState('');
+  const [room, setRoom] = useState(snag.room);
+  const [note, setNote] = useState('');
+  const { photo, setPhoto, perr, onFile } = usePhoto(snag.issueKey);
+  const [reason, setReason] = useState('');
+  const rooms = data.unit?.rooms ?? [snag.room];
+  const recorded = data.stages.filter((s) => s.record);
+  return (
+    <div>
+      {role === 'contractor' && nextStage && (
+        <div className="hl-card-box" data-testid="record-form">
+          <div className="hl-spread">
+            <b>Stage {nextStage.seq}: {nextStage.step?.name}</b>
+            <StageLozenge status={nextStage.status} />
+          </div>
+          <div style={{ fontSize: 12.5, color: 'var(--hl-subtle)', margin: '4px 0 10px' }}>
+            Evidence: {nextStage.step?.evidence}
+            {nextStage.step?.limit ? ` · limit ${formatLimit(nextStage.step.limit)}` : ''}
+            {nextStage.step?.witness ? ' · hold point: the QA witness signs it' : ''}
+          </div>
+          <div className="hl-field">
+            <label htmlFor="sp">Photo</label>
+            <input id="sp" type="file" accept="image/*" capture="environment" onChange={(e) => onFile(e.target.files?.[0])} />
+            {photo && <img className="hl-photo" src={photo.preview} alt="Stage photo" />}
+            {perr && <ErrorMsg message={perr} />}
+          </div>
+          <div className="hl-field">
+            <label htmlFor="pr">Photo taken in</label>
+            <select id="pr" className="hl-select" value={room} onChange={(e) => setRoom(e.target.value)}>
+              {rooms.map((r) => <option key={r}>{r}</option>)}
+            </select>
+          </div>
+          {nextStage.step?.kind === 'test' && (
+            <div className="hl-field">
+              <label htmlFor="rd">Reading ({nextStage.step.limit?.unit})</label>
+              <input id="rd" className="hl-input" inputMode="decimal" value={reading} onChange={(e) => setReading(e.target.value)} placeholder={nextStage.step.limit ? formatLimit(nextStage.step.limit) : ''} />
+            </div>
+          )}
+          <div className="hl-field">
+            <label htmlFor="nt">Note (optional)</label>
+            <input id="nt" className="hl-input" value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          <button
+            className="hl-btn primary"
+            disabled={busy || !photo}
+            onClick={async () => {
+              const r = await act('recordStage', { seq: nextStage.seq, photoKey: photo?.photoKey, photoSha: photo?.sha, pinRoom: room, reading: reading === '' ? undefined : Number(reading), note: note || undefined });
+              if (r) {
+                setPhoto(null);
+                setReading('');
+                setNote('');
+              }
+            }}
+          >
+            Record stage
+          </button>
+        </div>
+      )}
+      {role === 'contractor' && !nextStage && <div className="hl-empty">{data.plan?.status === 'approved' ? 'Every stage is recorded. Hold points wait for the witness.' : 'Stages unlock once the plan is approved.'}</div>}
+      {role === 'witness' && (
+        pending.length ? (
+          pending.map((s) => (
+            <div className="hl-card-box" key={s.seq} data-testid={`witness-${s.seq}`}>
+              <div className="hl-spread"><b>Stage {s.seq}: {s.step?.name}</b><StageLozenge status={s.status} /></div>
+              <div className="hl-row" style={{ margin: '8px 0' }}>
+                <PhotoThumb photoKey={s.record?.photoKey} />
+                <span style={{ fontSize: 12.5 }}>
+                  Recorded by {s.recordedByName} · reading {s.record?.reading} {s.step?.limit?.unit} (limit {formatLimit(s.step?.limit ?? null)})
+                </span>
+              </div>
+              <div className="hl-row">
+                <button className="hl-btn primary" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'witnessed' }, `Stage ${s.seq} witnessed.`)}>Witness</button>
+                <input className="hl-input" style={{ maxWidth: 200 }} placeholder="Reason to reject" value={reason} onChange={(e) => setReason(e.target.value)} />
+                <button className="hl-btn" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'rejected', reason }, `Stage ${s.seq} rejected.`)}>Reject</button>
+              </div>
+            </div>
+          ))
+        ) : (
+          <div className="hl-empty">No hold points waiting for you.</div>
+        )
+      )}
+      {(role === 'qa' || role === 'approver') && <div className="hl-empty">The contractor records stages and the witness signs hold points. Switch role to try it.</div>}
+      {recorded.length > 0 && (
+        <>
+          <span className="hl-label">Recorded</span>
+          {recorded.map((s) => (
+            <div key={s.seq} className="hl-row" style={{ padding: '6px 0', borderBottom: '1px solid var(--hl-border)' }}>
+              <PhotoThumb photoKey={s.record?.photoKey} />
+              <span style={{ flex: 1 }}>{s.seq}. {s.step?.name}</span>
+              <StageLozenge status={s.status} />
+            </div>
+          ))}
+        </>
+      )}
+    </div>
+  );
+}

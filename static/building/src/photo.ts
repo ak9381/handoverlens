@@ -1,0 +1,20 @@
+// Photos are downscaled in the browser (max 640 px JPEG) and fingerprinted with SHA-256 before upload,
+// so the 500 KB invoke limit never bites and a reused photo can be refused by its hash.
+export async function preparePhoto(file: File): Promise<{ dataUrl: string; sha: string }> {
+  const bmp = await createImageBitmap(file);
+  const scale = Math.min(1, 640 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.max(1, Math.round(bmp.width * scale));
+  c.height = Math.max(1, Math.round(bmp.height * scale));
+  c.getContext('2d')!.drawImage(bmp, 0, 0, c.width, c.height);
+  let q = 0.72;
+  let dataUrl = c.toDataURL('image/jpeg', q);
+  while (dataUrl.length > 200_000 && q > 0.3) {
+    q -= 0.12;
+    dataUrl = c.toDataURL('image/jpeg', q);
+  }
+  const bytes = Uint8Array.from(atob(dataUrl.split(',')[1]), (ch) => ch.charCodeAt(0));
+  const digest = await crypto.subtle.digest('SHA-256', bytes);
+  const sha = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return { dataUrl, sha };
+}

@@ -1,0 +1,32 @@
+import { useEffect, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import './styles.css';
+import { moduleContext, type ModuleKind } from './api';
+import Building from './Building';
+import Chain from './Chain';
+import Admin from './Admin';
+import { ErrorMsg, Spinner } from './ui';
+
+function App() {
+  const [ctx, setCtx] = useState<{ kind: ModuleKind; issueKey?: string } | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  useEffect(() => {
+    moduleContext().then(setCtx).catch((e) => setErr(String(e)));
+  }, []);
+  if (err) return <ErrorMsg message={err} />;
+  if (!ctx) return <Spinner />;
+  if (ctx.kind === 'admin') return <Admin />;
+  if (ctx.kind === 'panel') {
+    return ctx.issueKey ? (
+      <div className="hl-panel">
+        <Chain issueKey={ctx.issueKey} compact />
+      </div>
+    ) : (
+      <ErrorMsg message="Open this panel from a Jira issue." />
+    );
+  }
+  return <Building />;
+}
+
+// No StrictMode: drei's <Html> labels lose their inner root under React 19's dev double-mount.
+createRoot(document.getElementById('root')!).render(<App />);
