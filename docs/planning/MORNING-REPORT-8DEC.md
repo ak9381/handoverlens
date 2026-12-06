@@ -11,7 +11,8 @@ Everything below was run on your dev site (`one-atlas-armd.atlassian.net`), not 
 6. **Phone capture path:** an issue made with the Android app's exact REST calls (HL-22, with photo) became a punch item.
 7. **Chain Auditor** (remote agent on Cloudflare) answers in Rovo chat with the cited HL-3 list (`live/13`).
 8. **Local rules:** India draft page written to Confluence from the admin page (`live/14`). Not approved on purpose (demo stays California).
-9. **Production deploy** done (not installed anywhere yet).
+9. **Contractor portal on approval:** Set up DemoDev now creates the DCP portal ("Contractor portal: DCP ready"); approving HL-17's plan raised **DCP-2** and linked it to HL-17.
+10. **Production deploy** of the tip done at ~03:00 (not installed anywhere yet).
 
 ## Bugs found by going live (fixed)
 - Forge storage keys can't contain "/": every live photo write was failing (panel, portal, raise). Fixed with a test.
@@ -24,11 +25,12 @@ Everything below was run on your dev site (`one-atlas-armd.atlassian.net`), not 
 3. **Gemini backup key** (optional): GCP project `handoverlens-516919` has Vertex AI on. Create an API key restricted to the Vertex AI API, then `npx wrangler secret put GEMINI_API_KEY` in the same folder.
 4. **A portal customer account** to prove "no Jira licence": which email should I invite as the test contractor? (I won't use yours without asking.)
 5. **Install link:** production is deployed. In the developer console: HandoverLens → Distribution → Sharing, pick Jira and Confluence, copy the link. Then I'll run the cold-install test on a second site and time it.
-6. **Branches:** six stacked feature branches, tip `docs/readme-live` (contains everything). Nothing merged to `main`. Want one PR from the tip into `build/core-and-3d`?
+6. **Branches:** stacked feature branches, tip **`feat/portal-on-approval`** (contains everything, including the README). Planning docs are on branch `planning` (worktree `../handoverlens-planning`). Nothing merged to `main`. Want one PR from the tip into `build/core-and-3d`?
 
 ## Open issues
+- Approving a plan didn't move the Jira status to In Progress on HL-17 (the transition exists; the call fails silently by design, since app state is the source of truth). Needs a look.
 - **Chain Auditor isn't in the issue's "Agents" menu** for assignment yet (works by @mention in Rovo chat). Might need a Rovo admin setting.
 - **Rovo says "draft-local-rules tool is not available"** although `find-contractors` (added the same way) works. The same function works from the admin page.
-- **Not done tonight:** Teamwork Graph witness suggestion (Teams can't be created from Forge; the query API needs registered persisted queries), auto-creating the portal request when an item is routed, DCP inside Set up DemoDev, the "Snag chain" panel title, procedure limits still metric (bar, mm), screenshots in `docs/screenshots` are still the old mock ones (live ones show your name; you pick).
+- **Not done tonight:** Teamwork Graph witness suggestion (Teams can't be created from Forge; the query API needs registered persisted queries), the "Snag chain" panel title, procedure limits still metric (bar, mm), screenshots in `docs/screenshots` are still the old mock ones (live ones show your name; you pick).
 - **Runs on Atlassian:** lost because of the Worker, as planned.
 - Steps 6 to 8 of the runbook (review, roast, win plan) were moved after the build by you; not started.
