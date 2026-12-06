@@ -11,6 +11,22 @@ export default function Admin() {
   const [form, setForm] = useState({ projectKey: '', spaceKey: '', issueTypeName: 'Task', demoMode: true, possessionDate: '', companies: '', rulesPack: 'US-CA' });
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
+  const [country, setCountry] = useState('India');
+  const [rulesMsg, setRulesMsg] = useState<{ kind: string; text: string; url?: string; override?: boolean } | null>(null);
+  const draftRules = async () => {
+    setBusy(true);
+    const r = await call<{ url: string; title: string; fromLibrary: boolean; problems: string[] }>('draftLocalRules', { country });
+    setBusy(false);
+    setRulesMsg(r.ok ? { kind: r.data.problems.length ? 'warning' : 'success', text: `Drafted "${r.data.title}"${r.data.fromLibrary ? ' from the cited library' : ''}.${r.data.problems.length ? ` Still to fill: ${r.data.problems.join('; ')}.` : ' The approving engineer approves it next.'}`, url: r.data.url } : { kind: 'error', text: r.error.message });
+    load();
+  };
+  const approveRules = async (demoOverride = false) => {
+    setBusy(true);
+    const r = await call<{ label: string; dueDays: number }>('approveLocalRules', { demoOverride });
+    setBusy(false);
+    setRulesMsg(r.ok ? { kind: 'success', text: `Approved. Due dates now follow ${r.data.label} (${r.data.dueDays} days).` } : { kind: 'error', text: r.error.message, override: !!(r.error.details as { demoOverride?: boolean } | undefined)?.demoOverride });
+    load();
+  };
   const [steps, setSteps] = useState<{ label: string; ok: boolean; detail: string }[] | null>(null);
   const setup = async () => {
     setBusy(true);
@@ -72,6 +88,25 @@ export default function Admin() {
               <li key={x.label}><span className={`hl-loz ${x.ok ? 'success' : 'danger'}`}>{x.ok ? 'done' : 'by hand'}</span> <b>{x.label}</b>: {x.detail}</li>
             ))}
           </ul>
+        )}
+      </section>
+      <section className="hl-card-box" data-testid="local-rules">
+        <span className="hl-label">Other countries</span>
+        <p style={{ marginTop: 0 }}>
+          Active rules: <b>{s.settings.rulesPack === 'custom' ? `${s.settings.rulesApproval?.label} (approved Local rules page)` : rulesFor(s.settings.rulesPack).label}</b>.
+          The HandoverLens agent (or this button) drafts a Local rules page in Confluence with a source for every value; nothing changes until the approving engineer approves it.
+        </p>
+        <div className="hl-row">
+          <input className="hl-input" style={{ maxWidth: 220 }} value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country or state" />
+          <button className="hl-btn" disabled={busy || country.trim().length < 2} onClick={draftRules}>Draft local rules</button>
+          {s.settings.rulesDraft && <button className="hl-btn primary" disabled={busy} onClick={() => approveRules()}>Approve "{s.settings.rulesDraft.label}"</button>}
+        </div>
+        {s.settings.rulesDraft && <p style={{ fontSize: 13 }}>Draft waiting: <a href={s.settings.rulesDraft.url} target="_blank" rel="noreferrer">{s.settings.rulesDraft.label}</a></p>}
+        {rulesMsg && (
+          <div className={`hl-msg ${rulesMsg.kind}`}>
+            {rulesMsg.text} {rulesMsg.url && <a href={rulesMsg.url} target="_blank" rel="noreferrer">Open the page</a>}
+            {rulesMsg.override && <div style={{ marginTop: 6 }}><button className="hl-btn" onClick={() => approveRules(true)}>Demo only: continue as the approver</button></div>}
+          </div>
         )}
       </section>
       <section className="hl-card-box">

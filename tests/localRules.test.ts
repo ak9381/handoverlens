@@ -1,0 +1,54 @@
+// Local rules for other countries: drafted into Confluence with sources, approved by a person, then applied.
+import { describe, expect, it } from 'vitest';
+import { makeService } from './helpers';
+import { parseRulesPage, renderRulesPage, blankDraft } from '../src/core/rulesPage';
+
+const me = { accountId: 'akash' };
+
+describe('local rules', () => {
+  it('drafts India from the cited library into Confluence, and changes nothing until approved', async () => {
+    const { svc, confluence } = makeService();
+    await svc.seedDemo(me, {});
+    const d = await svc.draftLocalRules(me, { country: 'India' });
+    expect(d.ok && d.data).toMatchObject({ fromLibrary: true, problems: [] });
+    const page = d.ok ? confluence.pages.get(d.data.pageId) : undefined;
+    expect(page?.label).toBe('handoverlens-rules');
+    expect(page?.body).toContain('Status: Draft');
+    expect(page?.body).toContain('within 30 days');
+    const before = await svc.getDashboard(me);
+    expect(before.ok && before.data.rules.id).toBe('US-CA');
+  });
+
+  it('the drafter cannot approve; a different person (here the approver role, with the logged demo override) can, and due dates switch', async () => {
+    const { svc } = makeService();
+    await svc.seedDemo(me, {});
+    await svc.setActingRole(me, { role: 'qa' });
+    expect((await svc.draftLocalRules(me, { country: 'India' })).ok).toBe(true);
+    expect((await svc.approveLocalRules(me)).ok).toBe(false); // wrong role
+    await svc.setActingRole(me, { role: 'approver' });
+    const refused = await svc.approveLocalRules(me);
+    expect(!refused.ok && (refused.error.details as { demoOverride?: boolean })?.demoOverride).toBe(true);
+    const ok = await svc.approveLocalRules(me, { demoOverride: true });
+    expect(ok.ok && ok.data).toMatchObject({ label: 'India (RERA)', dueDays: 30 });
+    const after = await svc.getDashboard(me);
+    expect(after.ok && after.data.rules.id).toBe('custom');
+    expect(after.ok && after.data.fixDays).toBe(30);
+  });
+
+  it('a place with no library gets "not found" values, which block approval', async () => {
+    const { svc } = makeService();
+    await svc.seedDemo(me, {});
+    const d = await svc.draftLocalRules(me, { country: 'Kenya' });
+    expect(d.ok && d.data.fromLibrary).toBe(false);
+    expect(d.ok && d.data.problems.length).toBeGreaterThan(0);
+    await svc.setActingRole(me, { role: 'approver' });
+    const r = await svc.approveLocalRules(me, { demoOverride: true });
+    expect(r.ok ? '' : r.error.message).toContain('not found');
+  });
+
+  it('parses its own pages and refuses a page without the tables', () => {
+    const blank = parseRulesPage(renderRulesPage(blankDraft('Kenya'), 'Draft', 'x'));
+    expect(blank.ok && blank.problems).toContain('dueDays is not found');
+    expect(parseRulesPage('<p>no tables</p>').ok).toBe(false);
+  });
+});

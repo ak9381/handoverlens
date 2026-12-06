@@ -49,7 +49,8 @@ export default {
     if (body.method === 'CancelTask') return rpcError(body.id, -32002, 'Task already finished');
     if (body.method !== 'SendMessage' && body.method !== 'SendStreamingMessage') return rpcError(body.id, -32004, 'Unsupported operation');
 
-    const contextId = String((body.params?.message as { contextId?: string } | undefined)?.contextId ?? crypto.randomUUID());
+    // Rovo chat sends an empty contextId for a new chat: start a new context then.
+    const contextId = String((body.params?.message as { contextId?: string } | undefined)?.contextId || crypto.randomUUID());
     const id = crypto.randomUUID();
     const inv = readInvocation(body.params);
     let t;

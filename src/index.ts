@@ -65,6 +65,8 @@ resolver.define('createFlatReport', async (req: Req) => service().createFlatRepo
 const portalRequestKey = (req: Req) => String((req.context as { extension?: { request?: { key?: string } } }).extension?.request?.key ?? req.payload?.requestKey ?? '');
 resolver.define('portalView', async (req: Req) => service('app').portalView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('portalRecordStep', async (req: Req) => service('app').portalRecordStep(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
+resolver.define('draftLocalRules', async (req: Req) => service().draftLocalRules(caller(req), req.payload));
+resolver.define('approveLocalRules', async (req: Req) => service().approveLocalRules(caller(req), req.payload ?? {}));
 resolver.define('getScanDraft', async (req: Req) => service().getScanDraft(caller(req)));
 resolver.define('clearScanDraft', async (req: Req) => service().clearScanDraft(caller(req)));
 resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), req.payload));
@@ -105,6 +107,7 @@ export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
   );
 export const actFindContractors = async (p: ActionPayload, ctx: ActionContext) =>
   out(await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined }));
+export const actDraftLocalRules = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftLocalRules(actionCaller(ctx), { country: String(p.country ?? '') }));
 export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out(await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actDraftPayer = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftPayerFor(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionContext) =>

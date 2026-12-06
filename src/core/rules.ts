@@ -6,7 +6,8 @@ export type RulesPackId = 'US-CA' | 'IN-RERA';
 export type RuleClock = { label: string; days: number; source: string; url?: string };
 
 export type RulesPack = {
-  id: RulesPackId;
+  /** 'custom': read from an approved Local rules page in Confluence. */
+  id: RulesPackId | 'custom';
   label: string;
   /** Days from the report to the date the punch item is "due" in this app. */
   dueDays: number;

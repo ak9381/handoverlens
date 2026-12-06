@@ -15,8 +15,14 @@ export type Settings = {
   portalCompanyMap?: Record<string, string>;
   /** Issue keys created by the DemoDev seed, in seed order (Reset DemoDev rebuilds exactly these). */
   seedKeys?: string[];
-  /** Local rules pack: 'US-CA' (default) or 'IN-RERA'. See src/core/rules.ts. */
+  /** Local rules pack: 'US-CA' (default), 'IN-RERA', or 'custom' (an approved Local rules page). See src/core/rules.ts. */
   rulesPack?: string;
+  /** The approved Local rules page's rules, when rulesPack is 'custom'. */
+  customRules?: import('../core/rules').RulesPack;
+  /** The latest drafted Local rules page, waiting for a person to approve it. */
+  rulesDraft?: { pageId: string; url: string; label: string; by: string; at: string };
+  /** Who approved the active Local rules page, and which version. */
+  rulesApproval?: { pageId: string; version: number; label: string; by: string; at: string };
   /** Handover date (closing in the US, possession in India); the cover window runs from here. */
   possessionDate?: string;
   /** Outside demo mode: which contractor company each contractor account works for. */

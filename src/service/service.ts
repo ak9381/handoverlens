@@ -6,6 +6,7 @@ import type {
 import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
 import { dueFor, fmtDate, liabilityEnds, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
+import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPage } from '../core/rulesPage';
 import { buildFlatReport, type FlatReportRow } from '../core/report';
 import { guessDiscipline } from '../core/scope';
 import { evaluateGate, shortGateMessage, stageStatuses, latestRecords } from '../core/gate';
@@ -33,6 +34,11 @@ export const GATE_PROPERTY = 'handoverlens.gate';
 
 export class HandoverService {
   constructor(private deps: Deps) {}
+
+  /** The active rules: an approved Local rules page if there is one, else the chosen shipped pack. */
+  private rulesOf(s: Settings): RulesPack {
+    return s.rulesPack === 'custom' && s.customRules ? s.customRules : rulesFor(s.rulesPack);
+  }
 
   private now() {
     return this.deps.now ? this.deps.now() : new Date().toISOString();
@@ -467,7 +473,7 @@ export class HandoverService {
       const blocked = await this.guard(v, c.snag);
       if (blocked) return blocked;
       const [unit, wos, auditList, settings] = await Promise.all([this.store.getUnit(c.snag.unitId), this.store.listWorkOrders(), this.store.listAudit(key), this.store.getSettings()]);
-      const rules = rulesFor(settings.rulesPack);
+      const rules = this.rulesOf(settings);
       const gate = evaluateGate(c);
       const stages = stageStatuses(c).map((s) => ({
         seq: s.seq,
@@ -808,6 +814,66 @@ export class HandoverService {
     }
   }
 
+  // ---------- local rules for other countries ----------
+  /**
+   * Writes a Local rules page for a country into Confluence (the procedures space), as a draft. Known places come
+   * from the cited library we ship (India RERA, California); anywhere else gets a page with every value "not found"
+   * for a person to fill from a real source. Nothing changes until someone approves it.
+   */
+  async draftLocalRules(caller: Caller, p: { country: string }): Promise<Result<{ pageId: string; url: string; title: string; fromLibrary: boolean; problems: string[] }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.role === 'tenant' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', 'Site staff draft local rules.');
+      const country = String(p?.country ?? '').trim().slice(0, 60);
+      if (country.length < 2) return fail('VALIDATION', 'Which country or state?');
+      const s = await this.store.getSettings();
+      if (!s.spaceKey) return fail('VALIDATION', 'Set the Confluence space first.');
+      const known = /india|rera|^in$/i.test(country) ? RULES['IN-RERA'] : /california|^ca$|us-ca/i.test(country) ? RULES['US-CA'] : undefined;
+      const draft = known ? draftFromPack(known) : blankDraft(country);
+      const note = known ? `Drafted by HandoverLens from its cited library for ${known.label}. Check each source before approving.` : `No cited library for ${country} yet: fill every "not found" value from a real source, then approve.`;
+      const title = `DemoDev local rules: ${draft.label}`;
+      const body = renderRulesPage(draft, 'Draft', note);
+      const existing = await this.deps.confluence.findPageByTitle(s.spaceKey, title);
+      let page: { pageId: string; url: string };
+      if (existing) {
+        await this.deps.confluence.updatePage(existing.pageId, title, body);
+        page = existing;
+      } else {
+        const created = await this.deps.confluence.createPage(s.spaceKey, title, body, 'handoverlens-rules');
+        if ('conflict' in created) return fail('CONFLICT', 'A page with this title already exists.');
+        page = created;
+      }
+      const parsed = parseRulesPage(body);
+      await this.store.putSettings({ ...s, rulesDraft: { pageId: page.pageId, url: page.url, label: draft.label, by: v.actorId, at: this.now() } });
+      return ok({ pageId: page.pageId, url: page.url, title, fromLibrary: !!known, problems: parsed.ok ? parsed.problems : [parsed.error] });
+    });
+  }
+
+  /** A person (the approver, not whoever drafted it) approves the drafted page; from then on due dates follow it. */
+  async approveLocalRules(caller: Caller, p: { demoOverride?: boolean } = {}): Promise<Result<{ label: string; dueDays: number }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
+      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer approves local rules. Switch to Approver ("Acting as" on the HandoverLens page).');
+      const s = await this.store.getSettings();
+      const d = s.rulesDraft;
+      if (!d) return fail('INVALID_STATE', 'There is no drafted Local rules page.');
+      if (v.actorId === d.by) return fail('SOD_VIOLATION', 'You drafted these rules, so someone else approves them.');
+      const demo = await this.demoDutyCheck(v, [d.by], 'approve rules you drafted', d.pageId, p.demoOverride);
+      if (demo) return demo;
+      const page = await this.deps.confluence.getPage(d.pageId);
+      if (!page) return fail('NOT_FOUND', 'The Local rules page is gone.');
+      const allowed = s.spaceKey ? await this.deps.confluence.spaceId(s.spaceKey) : undefined;
+      if (!allowed || page.spaceId !== allowed) return fail('VALIDATION', 'That page is not in the procedures space set in HandoverLens setup.');
+      const parsed = parseRulesPage(page.body);
+      if (!parsed.ok) return fail('VALIDATION', `The page could not be read: ${parsed.error}.`);
+      if (parsed.problems.length) return fail('VALIDATION', `Not approved. Fix these on the page first: ${parsed.problems.join('; ')}.`);
+      const pack = packFromDraft(parsed.draft);
+      await this.store.putSettings({ ...s, rulesPack: 'custom', customRules: pack, rulesDraft: undefined, rulesApproval: { pageId: d.pageId, version: page.version, label: pack.label, by: v.actorId, at: this.now() } });
+      return ok({ label: pack.label, dueDays: pack.dueDays });
+    });
+  }
+
   // ---------- Android capture app ----------
   /**
    * A punch item captured on the phone arrives as a plain Jira issue labelled handoverlens-capture, with a
@@ -905,7 +971,7 @@ export class HandoverService {
         waitingOnWitness: stages.filter((x) => x.status === 'witness_pending').map((x) => x.seq),
         next: next?.step ? { seq: next.seq, name: next.step.name, kind: next.step.kind, evidence: next.step.evidence, limit: next.step.limit ?? null, retry: next.status === 'rejected', citation: c.procedure ? `${c.procedure.title}, step ${next.step.stepNo}` : undefined } : null,
         planApproved: c.plan?.status === 'approved',
-        rules: rulesSummary(rulesFor(settings.rulesPack)),
+        rules: rulesSummary(this.rulesOf(settings)),
       });
     });
   }
@@ -1110,7 +1176,7 @@ export class HandoverService {
       if (!spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page.');
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId);
       const demoOverrides = (await this.store.listAudit(c.snag.issueKey)).filter((a) => a.action === 'demo_override').length;
-      const body = buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: rulesFor(settings.rulesPack), demoOverrides });
+      const body = buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides });
       let title = reportTitle(c.snag);
       const existing = await this.deps.confluence.findPageByTitle(spaceKey, title);
       if (existing) return ok({ pageId: existing.pageId, url: existing.url, title });
@@ -1221,8 +1287,8 @@ export class HandoverService {
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
         const done = stages.filter((x) => x.status === 'verified').length;
-        const due = dueFor(sn, now, s.possessionDate, rulesFor(s.rulesPack));
-        const status = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: done, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, rulesFor(s.rulesPack));
+        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s));
+        const status = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: done, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, this.rulesOf(s));
         // Plain-words history built from the chain itself (works for seeded snags too). No names, notes or costs.
         const h: { at: string; text: string }[] = [];
         const push = (at: string | undefined, action: string, detail?: Record<string, unknown>, stepName?: string) => {
@@ -1259,9 +1325,9 @@ export class HandoverService {
       return ok({
         unit: { unitId: unit.unitId, floor: unit.floor, flat: unit.flat, typeId: unit.typeId, rooms: unit.rooms },
         possessionDate: s.possessionDate,
-        liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, rulesFor(s.rulesPack)) : undefined,
-        fixDays: rulesFor(s.rulesPack).dueDays,
-        rules: rulesSummary(rulesFor(s.rulesPack)),
+        liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, this.rulesOf(s)) : undefined,
+        fixDays: this.rulesOf(s).dueDays,
+        rules: rulesSummary(this.rulesOf(s)),
         snags: out,
         ack,
       });
@@ -1335,7 +1401,7 @@ export class HandoverService {
         if (!mine.has(sn.woId) || sn.triage === 'pending' || sn.triage === 'rejected') continue;
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
-        const due = dueFor(sn, now, s.possessionDate, rulesFor(s.rulesPack));
+        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s));
         const rejected = stages.find((x) => x.status === 'rejected');
         const open = stages.find((x) => x.status === 'open');
         let bucket: QueueItem['bucket'] = 'waiting';
@@ -1343,7 +1409,7 @@ export class HandoverService {
         let next = (sn.state === 'plan_approved' || sn.state === 'in_progress') && wp && !open ? `Waiting on the witness: hold point at stage ${wp.seq}` : waitingWords(waitFor(sn, !!c.plan));
         if (['signed', 'closed', 'no_defect'].includes(sn.state)) {
           bucket = 'done';
-          next = sn.state === 'no_defect' ? 'No defect' : `Signed ${fmtDate(sn.signedAt, rulesFor(s.rulesPack))}`;
+          next = sn.state === 'no_defect' ? 'No defect' : `Signed ${fmtDate(sn.signedAt, this.rulesOf(s))}`;
         } else if (rejected) {
           bucket = 'redo';
           next = `Redo stage ${rejected.seq}: ${rejected.step?.name ?? ''}`;
@@ -1403,7 +1469,7 @@ export class HandoverService {
       for (const sn of snags) {
         if (sn.triage === 'rejected') continue;
         const bucket = statusBucket(sn.state);
-        const due = dueFor(sn, now, s.possessionDate, rulesFor(s.rulesPack));
+        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s));
         const company = woById.get(sn.woId)?.contractorName ?? 'Unassigned';
         const tally = (t: ReturnType<typeof blank>) => {
           t[bucket]++;
@@ -1454,9 +1520,9 @@ export class HandoverService {
         tower: 'A',
         flatsTotal: units.length,
         possessionDate: s.possessionDate,
-        liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, rulesFor(s.rulesPack)) : undefined,
-        fixDays: rulesFor(s.rulesPack).dueDays,
-        rules: rulesSummary(rulesFor(s.rulesPack)),
+        liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, this.rulesOf(s)) : undefined,
+        fixDays: this.rulesOf(s).dueDays,
+        rules: rulesSummary(this.rulesOf(s)),
         stats,
         byDiscipline: [...byDiscipline].map(([key, t]) => ({ key, ...t })),
         byContractor: [...byContractor].map(([key, t]) => ({ key, ...t })).sort((a, b) => b.open + b.fixing - (a.open + a.fixing)),
@@ -1482,8 +1548,8 @@ export class HandoverService {
       for (const sn of (await this.store.listSnags()).filter((x) => x.unitId === unit.unitId).sort((a, b) => a.raisedAt.localeCompare(b.raisedAt))) {
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
-        const due = dueFor(sn, now, s.possessionDate, rulesFor(s.rulesPack));
-        const st = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, rulesFor(s.rulesPack));
+        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s));
+        const st = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, this.rulesOf(s));
         const snagPage = sn.state === 'closed' ? await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(sn)).catch(() => undefined) : undefined;
         rows.push({
           issueKey: sn.issueKey, room: sn.room, discipline: String(sn.discipline), rawText: sn.rawText, source: sn.source ?? 'qa', status: st.label, raisedAt: sn.raisedAt, dueAt: due.dueAt, overdue: due.overdue,
@@ -1492,7 +1558,7 @@ export class HandoverService {
         });
       }
       const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
-      const body = buildFlatReport({ unitId: unit.unitId, generatedAt: now, possessionDate: s.possessionDate, liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, rulesFor(s.rulesPack)) : undefined, rows, ack, rules: rulesFor(s.rulesPack) });
+      const body = buildFlatReport({ unitId: unit.unitId, generatedAt: now, possessionDate: s.possessionDate, liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, this.rulesOf(s)) : undefined, rows, ack, rules: this.rulesOf(s) });
       const base = `${unit.unitId} handover record · ${now.slice(0, 10)}`;
       let res: { pageId: string; url: string; title: string } | { conflict: true } = { conflict: true };
       for (let n = 1; n <= 20 && 'conflict' in res; n++) res = await this.deps.confluence.createPage(spaceKey, n === 1 ? base : `${base} (${n})`, body, 'punchwalk-handover');

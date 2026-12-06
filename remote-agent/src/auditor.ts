@@ -71,6 +71,6 @@ export function task(id: string, contextId: string, state: 'TASK_STATE_COMPLETED
   return {
     id,
     contextId,
-    status: { state, message: { role: 'ROLE_AGENT', parts: [{ text }], messageId: `${id}-m`, taskId: id, contextId }, timestamp: now },
+    status: { state, message: { role: 'ROLE_AGENT', parts: [{ text, mediaType: 'text/markdown' }], messageId: `${id}-m`, taskId: id, contextId }, timestamp: now },
   };
 }
