@@ -44,6 +44,14 @@ export class ForgeJira implements Jira {
     return keys;
   }
 
+  async linkedPunchItem(requestKey: string, projectKey: string) {
+    const r = await this.call(route`/rest/api/3/issue/${requestKey}?fields=issuelinks`, { headers: { Accept: 'application/json' } });
+    if (!r.ok) return undefined;
+    const b = (await r.json()) as { fields?: { issuelinks?: { inwardIssue?: { key: string }; outwardIssue?: { key: string } }[] } };
+    const keys = (b.fields?.issuelinks || []).flatMap((l) => [l.inwardIssue?.key, l.outwardIssue?.key]).filter((k): k is string => !!k);
+    return keys.find((k) => k.startsWith(`${projectKey}-`));
+  }
+
   async setIssueProperty(issueKey: string, propertyKey: string, value: unknown) {
     const r = await this.call(route`/rest/api/3/issue/${issueKey}/properties/${propertyKey}`, { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
     if (!r.ok) throw new Error(`Jira property write failed (${r.status})`);

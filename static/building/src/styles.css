@@ -385,3 +385,9 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-trades { display: flex; flex-wrap: wrap; gap: 8px; }
 .hl-trades button { min-height: 44px; padding: 0 14px; border-radius: 8px; border: 1px solid var(--hl-border); background: var(--hl-surface); font: inherit; cursor: pointer; }
 .hl-trades button[aria-pressed='true'] { background: var(--hl-ink, #172b4d); color: #fff; border-color: transparent; }
+.hl-portal { max-width: 560px; margin: 0 auto; padding: 16px; display: grid; gap: 12px; }
+.hl-portal-progress { color: var(--hl-subtle); font-size: 14px; }
+.hl-portal-card { display: grid; gap: 10px; padding: 14px; border: 1px solid var(--hl-border); border-radius: 12px; background: var(--hl-surface); }
+.hl-portal-card h2 { margin: 0; font-size: 20px; }
+.hl-btn.big { min-height: 52px; font-size: 16px; width: 100%; }
+.hl-portal-thumb { max-height: 160px; border-radius: 8px; object-fit: cover; }

@@ -117,6 +117,10 @@ export class FakeJira implements Jira {
     return true;
   }
   properties = new Map<string, unknown>();
+  links = new Map<string, string>();
+  async linkedPunchItem(requestKey: string) {
+    return this.links.get(requestKey);
+  }
   async setIssueProperty(key: string, prop: string, value: unknown) {
     this.properties.set(`${key}/${prop}`, JSON.parse(JSON.stringify(value)));
   }

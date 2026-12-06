@@ -24,7 +24,7 @@ export async function call<T = any>(name: string, payload: any = {}): Promise<Re
   }
 }
 
-export type ModuleKind = 'building' | 'panel' | 'admin';
+export type ModuleKind = 'building' | 'panel' | 'admin' | 'portal';
 
 export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: string; siteUrl?: string }> {
   if (isForge) {
@@ -37,11 +37,11 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
     }
     const key: string = ctx?.moduleKey ?? '';
     const issueKey = ctx?.extension?.issue?.key;
-    return { kind: key === 'hl-chain' ? 'panel' : key === 'hl-admin' ? 'admin' : 'building', issueKey, siteUrl: ctx?.siteUrl };
+    return { kind: key === 'hl-chain' ? 'panel' : key === 'hl-admin' ? 'admin' : key === 'hl-portal-step' ? 'portal' : 'building', issueKey, siteUrl: ctx?.siteUrl };
   }
   const q = new URLSearchParams(location.search);
   const v = q.get('view');
-  return { kind: v === 'panel' ? 'panel' : v === 'admin' ? 'admin' : 'building', issueKey: q.get('issue') ?? undefined };
+  return { kind: v === 'panel' ? 'panel' : v === 'admin' ? 'admin' : v === 'portal' ? 'portal' : 'building', issueKey: q.get('issue') ?? undefined };
 }
 
 /** Opens the HandoverLens Rovo agent in Jira; in mock mode the UI shows a simulated agent reply instead. */

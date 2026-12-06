@@ -5,6 +5,7 @@ import { moduleContext, type ModuleKind } from './api';
 import PersonaApp from './PersonaApp';
 import Chain from './Chain';
 import Admin from './Admin';
+import PortalStep from './PortalStep';
 import { ErrorMsg, Spinner } from './ui';
 
 function App() {
@@ -16,6 +17,7 @@ function App() {
   if (err) return <ErrorMsg message={err} />;
   if (!ctx) return <Spinner />;
   if (ctx.kind === 'admin') return <Admin />;
+  if (ctx.kind === 'portal') return <PortalStep />;
   if (ctx.kind === 'panel') {
     return ctx.issueKey ? (
       <div className="hl-panel">

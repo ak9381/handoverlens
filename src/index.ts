@@ -60,6 +60,11 @@ resolver.define('tenantAcknowledge', async (req: Req) => service().tenantAcknowl
 resolver.define('contractorQueue', async (req: Req) => service().contractorQueue(caller(req)));
 resolver.define('getDashboard', async (req: Req) => service().getDashboard(caller(req)));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
+// Contractor portal (JSM customers): they can't call Jira as themselves (ECO-838). The service checks the person's
+// company against the work order first, then reads the request's link with the app's rights.
+const portalRequestKey = (req: Req) => String((req.context as { extension?: { request?: { key?: string } } }).extension?.request?.key ?? req.payload?.requestKey ?? '');
+resolver.define('portalView', async (req: Req) => service('app').portalView(caller(req), { requestKey: portalRequestKey(req) }));
+resolver.define('portalRecordStep', async (req: Req) => service('app').portalRecordStep(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('getScanDraft', async (req: Req) => service().getScanDraft(caller(req)));
 resolver.define('clearScanDraft', async (req: Req) => service().clearScanDraft(caller(req)));
 resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), req.payload));

@@ -11,6 +11,8 @@ export type Settings = {
   wowIssueKey?: string;
   procedurePageIds?: Record<string, string>; // procedureId -> pageId
   geminiHint?: boolean; // off by default; not wired in the MVP (no egress)
+  /** Portal: which contractor company each portal customer works for (accountId -> company on the work order). */
+  portalCompanyMap?: Record<string, string>;
   /** Issue keys created by the DemoDev seed, in seed order (Reset DemoDev rebuilds exactly these). */
   seedKeys?: string[];
   /** Local rules pack: 'US-CA' (default) or 'IN-RERA'. See src/core/rules.ts. */
@@ -80,6 +82,8 @@ export type ConfluencePage = { pageId: string; title: string; version: number; u
 export interface Jira {
   createIssues(projectKey: string, issueTypeName: string, items: { summary: string; description: string }[]): Promise<string[]>;
   transition(issueKey: string, toCategory: 'new' | 'indeterminate' | 'done'): Promise<boolean>;
+  /** The HL punch item a portal request is linked to (issue links), read with the app's rights after the caller is checked. */
+  linkedPunchItem(requestKey: string, projectKey: string): Promise<string | undefined>;
   /** Publish a read-only JSON snapshot on the issue (handoverlens.gate). Nothing in the app reads it back. */
   setIssueProperty(issueKey: string, propertyKey: string, value: unknown): Promise<void>;
   /** Rewrite summary and description (Reset DemoDev only). */

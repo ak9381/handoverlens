@@ -749,6 +749,12 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
+      return this.recordStageFor(v, p);
+    });
+  }
+
+  private async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey: string; pinRoom?: string; reading?: number; note?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing'] }>> {
+    {
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown snag');
       const blockedS = await this.guard(v, c.snag);
@@ -799,6 +805,65 @@ export class HandoverService {
       ops.push({ kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, `stage_${status}`, { seq, stepId: st.stepId, reading }) });
       await this.commit(ops);
       return ok({ status, ...(status === 'rejected' ? { missing: g.missing.filter((m) => m.seq === seq) } : {}) });
+    }
+  }
+
+  // ---------- contractor portal (JSM customers, no Jira licence) ----------
+  /**
+   * Portal customers can't make calls as themselves (Atlassian ECO-838), so this path checks the person first:
+   * they must be mapped to the contractor company on the punch item's work order (demo mode: any signed-in person,
+   * as that company). Only then is the linked punch item read with the app's rights. They can only record stages.
+   */
+  private async portalContractor(caller: Caller, requestKey: string): Promise<{ v: Viewer; key: string } | Result<never>> {
+    if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Sign in to the portal first.');
+    const s = await this.store.getSettings();
+    if (!s.projectKey) return fail('INVALID_STATE', 'HandoverLens is not set up yet.');
+    const key = await this.deps.jira.linkedPunchItem(String(requestKey ?? '').toUpperCase(), s.projectKey);
+    if (!key) return fail('NOT_FOUND', 'This request is not linked to a punch item.');
+    const snag = await this.store.getSnag(key);
+    if (!snag) return fail('NOT_FOUND', `${key} is not a HandoverLens punch item.`);
+    const wo = (await this.store.listWorkOrders()).find((w) => w.woId === snag.woId);
+    const company = s.portalCompanyMap?.[caller.accountId] ?? s.companyMap?.[caller.accountId] ?? (s.demoMode ? wo?.contractorName : undefined);
+    if (!wo || company !== wo.contractorName) return fail('FORBIDDEN_ROLE', 'This punch item is on another company\'s work order.');
+    const v: Viewer = { accountId: caller.accountId, role: 'contractor', actorId: actorId(caller.accountId, 'contractor', s.demoMode), demoMode: s.demoMode, persona: 'contractor', company };
+    return { v, key };
+  }
+
+  async portalView(caller: Caller, p: { requestKey: string }): Promise<Result<PortalView>> {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      const c = (await this.loadChain(pc.key))!;
+      const stages = stageStatuses(c);
+      const next = stages.find((x) => x.status === 'open' || x.status === 'rejected');
+      const settings = await this.store.getSettings();
+      return ok({
+        issueKey: pc.key,
+        unitId: c.snag.unitId,
+        room: c.snag.room,
+        company: pc.v.company!,
+        done: stages.filter((x) => x.status === 'verified').length,
+        total: stages.length,
+        waitingOnWitness: stages.filter((x) => x.status === 'witness_pending').map((x) => x.seq),
+        next: next?.step ? { seq: next.seq, name: next.step.name, kind: next.step.kind, evidence: next.step.evidence, limit: next.step.limit ?? null, retry: next.status === 'rejected', citation: c.procedure ? `${c.procedure.title}, step ${next.step.stepNo}` : undefined } : null,
+        planApproved: c.plan?.status === 'approved',
+        rules: rulesSummary(rulesFor(settings.rulesPack)),
+      });
+    });
+  }
+
+  /** One step from the portal: photo (fingerprinted here), reading if it's a test. Same checks as the panel. */
+  async portalRecordStep(caller: Caller, p: { requestKey: string; seq: number; dataUrl: string; reading?: number }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected' }>> {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      if (String(p?.dataUrl ?? '').length > 230_000) return fail('VALIDATION', 'Photo is too large after compression.');
+      const sha = await photoSha(String(p?.dataUrl ?? ''));
+      if (!sha) return fail('VALIDATION', 'Take a photo of this step.');
+      const photoKey = `${pc.key}/${sha.slice(0, 16)}`;
+      await this.store.putPhoto(photoKey, p.dataUrl);
+      const r = await this.recordStageFor(pc.v, { issueKey: pc.key, seq: Number(p.seq), photoKey, reading: p.reading });
+      return r.ok ? ok({ status: r.data.status }) : r;
     });
   }
 
@@ -1654,6 +1719,11 @@ export class HandoverService {
 export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; waitingOn: string; source: 'qa' | 'tenant'; triage?: string };
 
 export type SetupStep = { label: string; ok: boolean; detail: string };
+export type PortalView = {
+  issueKey: string; unitId: string; room: string; company: string; done: number; total: number; waitingOnWitness: number[];
+  next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string } | null;
+  planApproved: boolean; rules: RulesSummary;
+};
 export type ScanDraft = { trade?: string; defect: string; room?: string; at: string };
 export type ScanResult = {
   matched: boolean;
