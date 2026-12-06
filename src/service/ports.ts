@@ -1,0 +1,88 @@
+// Adapters the service needs. Forge implementations live in src/forge; in-memory fakes in ./memory.ts
+import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
+
+export type Settings = {
+  projectKey?: string;
+  spaceKey?: string;
+  issueTypeName?: string;
+  demoMode: boolean;
+  roleMap?: Record<string, Role>;
+  seededAt?: string;
+  wowIssueKey?: string;
+  procedurePageIds?: Record<string, string>; // procedureId -> pageId
+  geminiHint?: boolean; // off by default; not wired in the MVP (no egress)
+};
+
+export interface Store {
+  getSettings(): Promise<Settings>;
+  putSettings(s: Settings): Promise<void>;
+  getPersona(accountId: string): Promise<Role | undefined>;
+  setPersona(accountId: string, role: Role): Promise<void>;
+
+  getSnag(issueKey: string): Promise<Snag | undefined>;
+  putSnag(s: Snag): Promise<void>;
+  listSnags(): Promise<Snag[]>;
+  getRca(issueKey: string): Promise<Rca | undefined>;
+  putRca(r: Rca): Promise<void>;
+  getPlan(issueKey: string): Promise<FixPlan | undefined>;
+  putPlan(p: FixPlan): Promise<void>;
+  listRecords(issueKey: string): Promise<StageRecord[]>;
+  putRecord(r: StageRecord): Promise<void>;
+  findRecordByPhotoSha(sha: string): Promise<StageRecord | undefined>;
+  getPayer(issueKey: string): Promise<PayerDraft | undefined>;
+  putPayer(p: PayerDraft): Promise<void>;
+  listAudit(issueKey: string): Promise<AuditEntry[]>;
+  addAudit(e: AuditEntry): Promise<void>;
+
+  getProcedureCache(pageId: string): Promise<Procedure | undefined>;
+  putProcedureCache(p: Procedure): Promise<void>;
+  listProcedureCache(): Promise<Procedure[]>;
+
+  getUnit(unitId: string): Promise<Unit | undefined>;
+  putUnits(units: Unit[]): Promise<void>;
+  listUnits(): Promise<Unit[]>;
+  listWorkOrders(): Promise<WorkOrder[]>;
+  putWorkOrders(w: WorkOrder[]): Promise<void>;
+
+  /** Photos are stored as small JPEG data URLs keyed by issueKey/sha (fallback path, see docs/decisions.md). */
+  putPhoto(key: string, dataUrl: string): Promise<void>;
+  getPhoto(key: string): Promise<string | undefined>;
+
+  /** Write the given records atomically where the backend supports it (kvs.transact, max 25 ops). */
+  atomically(ops: AtomicOp[]): Promise<void>;
+}
+
+export type AtomicOp =
+  | { kind: 'snag'; value: Snag }
+  | { kind: 'audit'; value: AuditEntry }
+  | { kind: 'record'; value: StageRecord }
+  | { kind: 'rca'; value: Rca }
+  | { kind: 'plan'; value: FixPlan }
+  | { kind: 'payer'; value: PayerDraft };
+
+export type ConfluencePage = { pageId: string; title: string; version: number; url: string; body: string };
+
+export interface Jira {
+  createIssues(projectKey: string, issueTypeName: string, items: { summary: string; description: string }[]): Promise<string[]>;
+  transition(issueKey: string, toCategory: 'indeterminate' | 'done'): Promise<boolean>;
+  checkProject(projectKey: string): Promise<{ ok: boolean; style?: string; issueTypes: string[] }>;
+  siteUrl(): Promise<string>;
+}
+
+export interface Confluence {
+  listProcedurePages(): Promise<ConfluencePage[]>;
+  getPage(pageId: string): Promise<ConfluencePage | undefined>;
+  spaceId(spaceKey: string): Promise<string | undefined>;
+  createPage(spaceKey: string, title: string, body: string, label: string): Promise<{ pageId: string; url: string; title: string } | { conflict: true }>;
+  findPageByTitle(spaceKey: string, title: string): Promise<{ pageId: string; url: string } | undefined>;
+}
+
+export type Deps = {
+  store: Store;
+  jira: Jira;
+  confluence: Confluence;
+  now?: () => string;
+  rand?: () => string;
+};
+
+export type Caller = { accountId: string };

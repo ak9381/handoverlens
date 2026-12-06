@@ -1,0 +1,27 @@
+{
+  "name": "handoverlens",
+  "version": "0.1.0",
+  "private": true,
+  "description": "HandoverLens: snag fix chains for Jira, Confluence and Rovo (Atlassian Forge)",
+  "license": "MIT",
+  "type": "commonjs",
+  "scripts": {
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "build:ui": "npm --prefix static/building run build",
+    "dev:ui": "npm --prefix static/building run dev",
+    "check": "bash scripts/check-secrets.sh --all && bash scripts/check-banned.sh --all",
+    "lint:forge": "forge lint"
+  },
+  "dependencies": {
+    "@forge/api": "^8.5.1",
+    "@forge/kvs": "^2.1.3",
+    "@forge/resolver": "^2.0.2",
+    "node-html-parser": "^7.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  }
+}

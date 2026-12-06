@@ -1,0 +1,360 @@
+app:
+  id: ari:cloud:ecosystem::app/d5f4f906-f7bd-4225-befc-bfed9ec4932e
+  runtime:
+    name: nodejs24.x
+  compatibility:
+    jira:
+      required: true
+    confluence:
+      required: false
+  storage:
+    entities:
+      - name: snag
+        attributes:
+          issueKey: { type: string }
+          unitId: { type: string }
+          room: { type: string }
+          discipline: { type: string }
+          defectType: { type: string }
+          rawText: { type: string }
+          state: { type: string }
+          raisedBy: { type: string }
+          raisedAt: { type: string }
+          woId: { type: string }
+          procedureId: { type: string }
+          procedureVer: { type: string }
+          signedBy: { type: string }
+          signedAt: { type: string }
+          pinX: { type: float }
+          pinY: { type: float }
+        indexes:
+          - name: by-unit
+            partition: [unitId]
+            range: [raisedAt]
+          - name: by-state
+            partition: [state]
+            range: [raisedAt]
+      - name: rca
+        attributes:
+          issueKey: { type: string }
+          method: { type: string }
+          causeClass: { type: string }
+          causedByWo: { type: string }
+          note: { type: string }
+          status: { type: string }
+          recordedBy: { type: string }
+          recordedAt: { type: string }
+          confirmedBy: { type: string }
+          confirmedAt: { type: string }
+          returnReason: { type: string }
+          evidence: { type: any }
+      - name: fixplan
+        attributes:
+          issueKey: { type: string }
+          procedureId: { type: string }
+          pageId: { type: string }
+          pageVersion: { type: string }
+          proposedBy: { type: string }
+          proposalSource: { type: string }
+          status: { type: string }
+          approvedBy: { type: string }
+          approvedAt: { type: string }
+          agentNote: { type: string }
+          proposedCause: { type: string }
+          stages: { type: any }
+          amendments: { type: any }
+      - name: stage_record
+        attributes:
+          key: { type: string }
+          issueKey: { type: string }
+          stepId: { type: string }
+          photoKey: { type: string }
+          photoSha: { type: string }
+          pinRoom: { type: string }
+          readingUnit: { type: string }
+          recordedBy: { type: string }
+          recordedAt: { type: string }
+          witnessBy: { type: string }
+          witnessAt: { type: string }
+          witnessDecision: { type: string }
+          note: { type: string }
+          seq: { type: integer }
+          attempt: { type: integer }
+          reading: { type: float }
+          pass: { type: boolean }
+          seeded: { type: boolean }
+          superseded: { type: boolean }
+        indexes:
+          - name: by-issue
+            partition: [issueKey]
+            range: [seq]
+          - name: by-photo
+            partition: [photoSha]
+            range: [recordedAt]
+      - name: procedure_cache
+        attributes:
+          pageId: { type: string }
+          procedureId: { type: string }
+          title: { type: string }
+          version: { type: string }
+          url: { type: string }
+          discipline: { type: string }
+          fetchedAt: { type: string }
+          defectTypes: { type: any }
+          steps: { type: any }
+        indexes:
+          - name: by-procedure
+            range: [procedureId]
+      - name: unit
+        attributes:
+          unitId: { type: string }
+          tower: { type: string }
+          flat: { type: string }
+          typeId: { type: string }
+          floor: { type: integer }
+          rooms: { type: any }
+        indexes:
+          - name: by-floor
+            partition: [tower]
+            range: [floor]
+      - name: workorder
+        attributes:
+          woId: { type: string }
+          contractorName: { type: string }
+          trade: { type: string }
+          discipline: { type: string }
+          tower: { type: string }
+          floorFrom: { type: integer }
+          floorTo: { type: integer }
+        indexes:
+          - name: by-tower
+            partition: [tower]
+            range: [floorFrom]
+      - name: payer_draft
+        attributes:
+          issueKey: { type: string }
+          basis: { type: string }
+          payerKind: { type: string }
+          payer: { type: string }
+          payerWoId: { type: string }
+          explanation: { type: string }
+          status: { type: string }
+          draftedAt: { type: string }
+          confirmedBy: { type: string }
+          confirmedAt: { type: string }
+      - name: audit
+        attributes:
+          key: { type: string }
+          issueKey: { type: string }
+          at: { type: string }
+          actor: { type: string }
+          action: { type: string }
+          detail: { type: any }
+        indexes:
+          - name: by-issue
+            partition: [issueKey]
+            range: [at]
+
+modules:
+  jira:projectPage:
+    - key: hl-plan
+      title: HandoverLens
+      resource: ui
+      resolver:
+        function: resolver
+      layout: blank
+  jira:issuePanel:
+    - key: hl-chain
+      title: Snag chain
+      icon: resource:ui;hl-icon.svg
+      resource: ui
+      resolver:
+        function: resolver
+  jira:adminPage:
+    - key: hl-admin
+      title: HandoverLens setup
+      resource: ui
+      resolver:
+        function: resolver
+  jira:workflowValidator:
+    - key: hl-chain-signed
+      name: Fix chain complete and signed
+      description: Blocks a HandoverLens snag from moving to Done until its fix chain is complete and signed by a witness. Other issues pass.
+      function: validate-close
+  rovo:agent:
+    - key: hl-agent
+      name: HandoverLens
+      description: Checks a construction snag against the company's Confluence method statements, proposes a cause and fix steps with citations, explains why a snag can't close, and drafts who pays. People sign.
+      prompt: resource:agent-res;prompts/agent.txt
+      conversationStarters:
+        - Why can't this snag close?
+        - Propose a fix plan for this snag
+        - Who pays for this snag?
+        - Create the handover record for this snag
+      skills:
+        - snag-closure-playbook
+      actions:
+        - get-snag
+        - find-procedure
+        - get-procedure
+        - save-proposal
+        - explain-block
+        - draft-payer
+        - create-handover-report
+  rovo:skill:
+    - key: snag-closure-playbook
+      source:
+        dir: skills/snag-closure-playbook
+      dependencies:
+        tools:
+          - explain-block
+          - get-procedure
+          - get-snag
+  action:
+    - key: get-snag
+      name: Get snag
+      function: act-get-snag
+      actionVerb: GET
+      description: Get a HandoverLens snag by Jira issue key, with its root cause, fix plan, stage status and close gate result.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the snag, for example HL-3.
+    - key: find-procedure
+      name: Find procedure
+      function: act-find-procedure
+      actionVerb: GET
+      description: Search the company's Confluence method statements (pages labelled punchwalk-procedure) for ones that match a defect. Returns up to three candidates, or none.
+      inputs:
+        query:
+          title: Defect words
+          type: string
+          required: true
+          description: Words describing the defect, for example "bathroom seepage below shower".
+        discipline:
+          title: Discipline
+          type: string
+          required: false
+          description: One of structural, architectural, plumbing, electrical, mechanical.
+    - key: get-procedure
+      name: Get procedure
+      function: act-get-procedure
+      actionVerb: GET
+      description: Read one method statement page and return its steps with stable step ids, page URL and version.
+      inputs:
+        pageId:
+          title: Page id
+          type: string
+          required: true
+          description: The Confluence page id returned by find-procedure.
+    - key: save-proposal
+      name: Save fix plan proposal
+      function: act-save-proposal
+      actionVerb: CREATE
+      description: Save a proposed fix plan and cause for a snag. Only steps from the procedure are accepted and every required step must be included. Saves a proposal only; an approving engineer must approve it.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the snag.
+        pageId:
+          title: Procedure page id
+          type: string
+          required: true
+          description: The Confluence page id of the procedure.
+        stepIds:
+          title: Step ids
+          type: string
+          required: true
+          description: Comma separated step ids in procedure order, for example MS-WP-03#1,MS-WP-03#2.
+        causeClass:
+          title: Cause class
+          type: string
+          required: true
+          description: One of workmanship, other_trade, design, material, no_defect.
+        causeNote:
+          title: Cause note
+          type: string
+          required: true
+          description: One sentence explaining the proposed cause, 400 characters max.
+    - key: explain-block
+      name: Explain close block
+      function: act-explain-block
+      actionVerb: GET
+      description: Run the close gate for a snag and return the missing steps with citations and a ready-made explanation.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the snag.
+    - key: draft-payer
+      name: Draft who pays
+      function: act-draft-payer
+      actionVerb: CREATE
+      description: Draft who pays for a snag from its confirmed root cause using a fixed table. A draft only; the approving engineer confirms it. No amounts.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the snag.
+    - key: create-handover-report
+      name: Create handover record
+      function: act-handover-report
+      actionVerb: CREATE
+      description: Write the Confluence handover record page for a closed snag.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the snag.
+        spaceKey:
+          title: Space key
+          type: string
+          required: false
+          description: Confluence space key; defaults to the one on the setup page.
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: validate-close
+      handler: index.validateClose
+    - key: act-get-snag
+      handler: index.actGetSnag
+    - key: act-find-procedure
+      handler: index.actFindProcedure
+    - key: act-get-procedure
+      handler: index.actGetProcedure
+    - key: act-save-proposal
+      handler: index.actSaveProposal
+    - key: act-explain-block
+      handler: index.actExplainBlock
+    - key: act-draft-payer
+      handler: index.actDraftPayer
+    - key: act-handover-report
+      handler: index.actCreateHandoverReport
+resources:
+  - key: ui
+    path: static/building/dist
+  - key: agent-res
+    path: resource/agent
+permissions:
+  scopes:
+    - storage:app
+    - read:jira-work
+    - write:jira-work
+    - read:jira-user
+    - read:page:confluence
+    - write:page:confluence
+    - read:space:confluence
+    - search:confluence
+    - read:confluence-content.all
+    - write:confluence-content
+    - read:confluence-props
+  content:
+    styles:
+      - unsafe-inline

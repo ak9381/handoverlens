@@ -1,0 +1,90 @@
+import { describe, expect, it } from 'vitest';
+import { evaluateGate, stageStatuses } from '../src/core/gate';
+import type { FixPlan, Rca, Snag, StageRecord } from '../src/core/types';
+import { procedure } from './helpers';
+
+const proc = procedure('MS-WP-03');
+const snag: Snag = { issueKey: 'HL-3', unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'leak', state: 'in_progress', raisedBy: 'u:qa', raisedAt: '2026-12-01T00:00:00Z', woId: 'WO-113' };
+const rca: Rca = { issueKey: 'HL-3', method: 'm', causeClass: 'workmanship', note: 'n', status: 'confirmed', recordedBy: 'u:contractor', recordedAt: '2026-12-01T01:00:00Z', confirmedBy: 'u:qa', confirmedAt: '2026-12-01T02:00:00Z' };
+const plan: FixPlan = { issueKey: 'HL-3', procedureId: 'MS-WP-03', pageId: proc.pageId, pageVersion: '3', proposedBy: 'u:qa', proposalSource: 'agent', status: 'approved', approvedBy: 'u:approver', approvedAt: '2026-12-01T03:00:00Z', stages: proc.steps.map((s, i) => ({ seq: i + 1, stepId: s.stepId })) };
+
+function rec(seq: number, over: Partial<StageRecord> = {}): StageRecord {
+  const step = proc.steps[seq - 1];
+  const r: StageRecord = { key: `HL-3#${seq}#1`, issueKey: 'HL-3', seq, attempt: 1, stepId: step.stepId, photoKey: `k${seq}`, photoSha: `s${seq}`, pinRoom: 'Master bath', recordedBy: 'u:contractor', recordedAt: `2026-12-02T0${seq}:00:00Z`, pass: true };
+  if (step.limit) r.reading = step.limit.op === '<=' ? step.limit.value / 2 : step.limit.value * 2;
+  if (step.witness) Object.assign(r, { witnessBy: 'u:witness', witnessAt: `2026-12-02T0${seq}:30:00Z`, witnessDecision: 'witnessed' });
+  return { ...r, ...over };
+}
+const full = () => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => rec(n));
+const codes = (g: ReturnType<typeof evaluateGate>) => g.missing.map((m) => m.code);
+
+describe('evaluateGate', () => {
+  it('allows a complete, independent chain', () => {
+    const g = evaluateGate({ snag, rca, plan, records: full(), procedure: proc });
+    expect(g.allowed).toBe(true);
+    expect(g.counts).toEqual({ total: 8, recorded: 8, verified: 8, beforeClosingMissing: 0 });
+  });
+  it('wow: only steps 1-2 recorded lists 6 steps, 4 before closing', () => {
+    const g = evaluateGate({ snag, rca, plan, records: [rec(1), rec(2)], procedure: proc });
+    expect(g.allowed).toBe(false);
+    expect(codes(g).filter((c) => c === 'STEP_NOT_RECORDED')).toHaveLength(6);
+    expect(g.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 steps not recorded, 4 before closing.");
+    expect(g.missing[0].citation?.stepNo).toBe(3);
+    expect(g.missing[0].citation?.url).toContain('MS-WP-03');
+  });
+  it('RCA_NOT_CONFIRMED when missing, unconfirmed or self-confirmed', () => {
+    expect(codes(evaluateGate({ snag, rca: null, plan, records: full(), procedure: proc }))).toContain('RCA_NOT_CONFIRMED');
+    expect(codes(evaluateGate({ snag, rca: { ...rca, status: 'recorded' }, plan, records: full(), procedure: proc }))).toContain('RCA_NOT_CONFIRMED');
+    expect(codes(evaluateGate({ snag, rca: { ...rca, confirmedBy: 'u:contractor' }, plan, records: full(), procedure: proc }))).toContain('RCA_NOT_CONFIRMED');
+  });
+  it('PLAN_NOT_APPROVED when proposed or self-approved', () => {
+    expect(codes(evaluateGate({ snag, rca, plan: { ...plan, status: 'proposed' }, records: full(), procedure: proc }))).toContain('PLAN_NOT_APPROVED');
+    expect(codes(evaluateGate({ snag, rca, plan: { ...plan, approvedBy: 'u:qa' }, records: full(), procedure: proc }))).toContain('PLAN_NOT_APPROVED');
+  });
+  it('REQUIRED_STEP_NOT_IN_PLAN when a required step was removed', () => {
+    const p2 = { ...plan, stages: plan.stages.map((s) => (s.seq === 7 ? { ...s, removed: true } : s)) };
+    expect(codes(evaluateGate({ snag, rca, plan: p2, records: full(), procedure: proc }))).toContain('REQUIRED_STEP_NOT_IN_PLAN');
+  });
+  it('PHOTO_MISSING, WRONG_ROOM, READING_MISSING, READING_OUT_OF_LIMIT', () => {
+    const r = full();
+    r[0] = rec(1, { photoKey: undefined });
+    r[1] = rec(2, { pinRoom: 'Kitchen' });
+    r[4] = rec(5, { reading: undefined });
+    r[6] = rec(7, { reading: 5 });
+    const c = codes(evaluateGate({ snag, rca, plan, records: r, procedure: proc }));
+    expect(c).toEqual(expect.arrayContaining(['PHOTO_MISSING', 'WRONG_ROOM', 'READING_MISSING', 'READING_OUT_OF_LIMIT']));
+  });
+  it('ORDER_VIOLATION when a stage is recorded before the previous one', () => {
+    const r = full();
+    r[3] = rec(4, { recordedAt: '2026-12-02T00:30:00Z' });
+    expect(codes(evaluateGate({ snag, rca, plan, records: r, procedure: proc }))).toContain('ORDER_VIOLATION');
+  });
+  it('WITNESS_PENDING and WITNESS_CONFLICT', () => {
+    const r = full();
+    r[4] = rec(5, { witnessBy: undefined, witnessDecision: undefined, witnessAt: undefined });
+    r[6] = rec(7, { witnessBy: 'u:contractor' });
+    const c = codes(evaluateGate({ snag, rca, plan, records: r, procedure: proc }));
+    expect(c).toContain('WITNESS_PENDING');
+    expect(c).toContain('WITNESS_CONFLICT');
+  });
+  it('SIGNER_CONFLICT only with forSign', () => {
+    const input = { snag, rca, plan, records: full(), procedure: proc };
+    expect(evaluateGate(input, { forSign: 'u:witness' }).allowed).toBe(true);
+    expect(codes(evaluateGate(input, { forSign: 'u:approver' }))).toContain('SIGNER_CONFLICT');
+    expect(codes(evaluateGate(input, { forSign: 'u:qa' }))).toContain('SIGNER_CONFLICT');
+    expect(codes(evaluateGate(input, { forSign: 'u:contractor' }))).toContain('SIGNER_CONFLICT');
+  });
+  it('uses the latest non-superseded attempt', () => {
+    const r = full();
+    r[6] = rec(7, { reading: 9, superseded: true });
+    r.push(rec(7, { key: 'HL-3#7#2', attempt: 2 }));
+    expect(evaluateGate({ snag, rca, plan, records: r, procedure: proc }).allowed).toBe(true);
+  });
+  it('stage statuses unlock in order', () => {
+    const st = stageStatuses({ snag, rca, plan, records: [rec(1)], procedure: proc });
+    expect(st.map((s) => s.status).slice(0, 3)).toEqual(['verified', 'open', 'locked']);
+  });
+  it('no_defect closes without a chain', () => {
+    expect(evaluateGate({ snag: { ...snag, state: 'no_defect' }, records: [] }).allowed).toBe(true);
+  });
+});
