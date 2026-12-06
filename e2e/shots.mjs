@@ -74,6 +74,21 @@ const rec = page.getByTestId('record-form');
 if (await rec.count()) await rec.scrollIntoViewIfNeeded();
 check(await rec.isVisible(), 'contractor sees the record form for the next step');
 await shot(page, '07-record-step');
+// Record stage 3 with a photo, then try to reuse the same photo for stage 4.
+const photoFile = `${OUT[0]}/01-tower.png`;
+await page.locator('#sp').setInputFiles(photoFile);
+await page.waitForTimeout(1200);
+await page.getByRole('button', { name: 'Record stage' }).click();
+await page.waitForTimeout(1200);
+check(/Stage 4/.test(await page.getByTestId('record-form').innerText()), 'stage 3 recorded, stage 4 unlocked');
+await page.locator('#sp').setInputFiles(photoFile);
+await page.waitForTimeout(1200);
+await page.getByRole('button', { name: 'Record stage' }).click();
+await page.waitForTimeout(1200);
+const body = await page.locator('.hl-drawer').innerText();
+check(/already used|same photo|reused/i.test(body), 'reusing the same photo is refused');
+await page.getByTestId('record-form').scrollIntoViewIfNeeded();
+await shot(page, '07b-photo-reuse-refused');
 await page.close();
 
 // 6. Grid fallback, issue panel, admin

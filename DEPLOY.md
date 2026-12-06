@@ -1,0 +1,59 @@
+# Deploying HandoverLens to a development site
+
+This gets the app onto your own Atlassian development site. It does not touch production or the Marketplace.
+
+## What you need first
+
+1. **Node 24** (or 22 LTS) and the Forge CLI: `npm install -g @forge/cli@latest` (tested with 16.0.0).
+2. **Forge login.** `forge login` with your Atlassian email and an API token from id.atlassian.com. Non-interactive alternative: export `FORGE_EMAIL` and `FORGE_API_TOKEN` in the shell (never commit or echo them).
+3. **An Atlassian Developer Space.** New Forge accounts need one before `forge register` works. The CLI asks for a space name and for you to accept the developer terms the first time; do this once, interactively.
+4. **A development site** (`<site>.atlassian.net`) with Jira, Confluence and Rovo turned on, where you are an admin.
+
+## One-time registration
+
+The `app.id` in `manifest.yml` is a placeholder. Register the app under your account to get a real id:
+
+```bash
+forge register --name "HandoverLens"     # rewrites app.id in manifest.yml; commit that change
+```
+
+## Build, lint, deploy
+
+```bash
+npm install
+npm --prefix static/building install
+npm test
+npm run build:ui           # writes static/building/dist, which the manifest's "ui" resource points at
+forge lint                 # needs the registered app id
+forge deploy --non-interactive -e development
+forge storage entities indexes list -e development    # wait until every index is ACTIVE
+forge install --non-interactive --site <site>.atlassian.net --product jira --environment development
+forge install --non-interactive --site <site>.atlassian.net --product confluence --environment development
+```
+
+Before `forge lint` works you can check the manifest offline with `node scripts/validate-manifest.cjs` (uses the CLI's own validator).
+
+## Set up the site
+
+1. Create a **company-managed** Jira project with key **HL**.
+2. Create (or pick) a Confluence space for method statements, for example key **DD**.
+3. Project settings › Workflows › edit the workflow. On the transition to **Done**, add the validator **"Fix chain complete and signed"** and publish.
+4. Apps › **HandoverLens setup**. Enter the project key and space key, keep demo mode on, save, and press **Load demo data**. All checks should be green. The seed creates the two method statement pages in Confluence, 20 snags in Jira, and makes the third snag (HL-3 on a fresh project) the demo snag with steps 1 and 2 recorded.
+5. Open HL-3 and try to move it to Done. The validator refuses with the exact steps missing.
+
+## When something goes wrong
+
+- Panel spins forever: a resolver threw. `forge logs -e development`.
+- `NEEDS_AUTHENTICATION_ERR`: a scope is missing. Run `forge lint`, then redeploy and run `forge install --upgrade`.
+- Install blocked: KVS indexes are still building. Wait and retry.
+- Confluence 403: you don't have access to the space. The setup page names the space it checked.
+- Rovo agent missing: Rovo isn't on for the site, or the Confluence side isn't installed.
+
+## Live development
+
+```bash
+npm run dev:ui &            # optional: mock UI at http://127.0.0.1:5173
+forge tunnel                # live function changes against the dev site
+```
+
+Custom UI changes need `npm run build:ui` before `forge deploy` (the tunnel serves the built bundle).

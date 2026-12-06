@@ -457,7 +457,7 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
           </div>
           <div className="hl-field">
             <label htmlFor="ph">Evidence photo</label>
-            <input id="ph" type="file" accept="image/*" capture="environment" onChange={(e) => onFile(e.target.files?.[0])} />
+            <input id="ph" type="file" accept="image/*" capture="environment" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
             {photo && <img className="hl-photo" src={photo.preview} alt="Evidence" />}
             {perr && <ErrorMsg message={perr} />}
           </div>
@@ -577,7 +577,7 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
           </div>
           <div className="hl-field">
             <label htmlFor="sp">Photo</label>
-            <input id="sp" type="file" accept="image/*" capture="environment" onChange={(e) => onFile(e.target.files?.[0])} />
+            <input id="sp" type="file" accept="image/*" capture="environment" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
             {photo && <img className="hl-photo" src={photo.preview} alt="Stage photo" />}
             {perr && <ErrorMsg message={perr} />}
           </div>
