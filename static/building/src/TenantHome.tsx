@@ -36,8 +36,8 @@ export default function TenantHome() {
         <section className="hl-tcard cover" data-testid="tenant-cover">
           <b>Your defect cover</b>
           <p>
-            {v.possessionDate ? <>You took possession on {fmtDate(v.possessionDate)}. Problems you report until <b>{fmtDate(v.liabilityEnds)}</b> are covered.</> : 'Your possession date is not set yet.'}{' '}
-            The developer has to fix each one within {v.fixDays} days of your report (RERA section 14(3)).
+            {v.possessionDate ? <>Your {v.rules.handoverWord} date was {fmtDate(v.possessionDate, v.rules)}. Problems you report until <b>{fmtDate(v.liabilityEnds, v.rules)}</b> are covered ({v.rules.coverLabel}).</> : `Your ${v.rules.handoverWord} date is not set yet.`}{' '}
+            The clocks that apply ({v.rules.label}): {v.rules.clocks.map((c) => `${c.label.toLowerCase()} within ${c.days} days (${c.source})`).join('; ')}.
           </p>
           <small>Information, not legal advice.</small>
         </section>
@@ -55,7 +55,7 @@ export default function TenantHome() {
             onCancel={() => setReporting(false)}
             onDone={async (ref) => {
               setReporting(false);
-              setMsg({ kind: 'success', text: `Thanks. We logged it as ${ref}. The site team will inspect it, and the 30-day fix clock has started.` });
+              setMsg({ kind: 'success', text: `Thanks. We logged it as ${ref}. The site team will inspect it, and the clock under ${v.rules.label} rules has started.` });
               await load();
             }}
           />
@@ -63,12 +63,12 @@ export default function TenantHome() {
           <button className="hl-btn primary hl-tenant-cta" data-testid="tenant-report-open" onClick={() => { setMsg(null); setReporting(true); }}>Report a problem</button>
         )}
 
-        <h2 className="hl-tenant-h">Your snags</h2>
-        {v.snags.length === 0 && <div className="hl-cq-empty">No problems reported for this flat.</div>}
+        <h2 className="hl-tenant-h">Your reported problems</h2>
+        {v.snags.length === 0 && <div className="hl-cq-empty">No problems reported for this unit.</div>}
         {v.snags.map((s) => <TenantSnagCard key={s.ref} s={s} />)}
 
         <SignOff v={v} onDone={load} />
-        <p className="hl-tenant-foot">You only see your own flat. Internal notes, people's names and costs stay with the site team.</p>
+        <p className="hl-tenant-foot">You only see your own unit. Internal notes, people's names and costs stay with the site team.</p>
       </div>
     </div>
   );

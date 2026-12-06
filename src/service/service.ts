@@ -4,7 +4,8 @@ import type {
   AuditEntry, CauseClass, Discipline, FixPlan, GateResult, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Unit, WorkOrder,
 } from '../core/types';
 import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
-import { dueFor, FIX_DAYS, fmtDate, liabilityEnds, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
+import { dueFor, fmtDate, liabilityEnds, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
+import { RULES, rulesFor, type RulesPack } from '../core/rules';
 import { buildFlatReport, type FlatReportRow } from '../core/report';
 import { guessDiscipline } from '../core/scope';
 import { evaluateGate, shortGateMessage, stageStatuses, latestRecords } from '../core/gate';
@@ -96,6 +97,22 @@ export class HandoverService {
       const s = await this.store.getSettings();
       return ok({ role: null, demoMode: s.demoMode });
     });
+  }
+
+  /**
+   * Demo mode: one account plays all four roles. The duty check still runs on the person: the real refusal comes
+   * first, then a labelled "Demo only" override that is written to the audit log. Outside demo mode actor ids are
+   * account ids, so the normal checks already refuse and no override exists.
+   */
+  private async demoDutyCheck(v: Viewer, others: (string | undefined)[], what: string, issueKey: string, override: unknown): Promise<Result<never> | null> {
+    if (!v.demoMode) return null;
+    const me = personOf(v.actorId);
+    if (!others.some((o) => !!o && o !== v.actorId && personOf(o) === me)) return null;
+    if (override === true) {
+      await this.store.addAudit(await this.audit(issueKey, v.actorId, 'demo_override', { what }));
+      return null;
+    }
+    return fail('SOD_VIOLATION', `You did an earlier step on ${issueKey} yourself, so on a real site you can't ${what}. A different person has to.`, { demoOverride: true, what });
   }
 
   /** Setup, seed and reset change who may do what, so only Jira admins may call them (checked on the server). */
@@ -351,7 +368,8 @@ export class HandoverService {
       const v = await this.viewer(caller);
       const blocked = await this.guard(v, c.snag);
       if (blocked) return blocked;
-      const [unit, wos, auditList] = await Promise.all([this.store.getUnit(c.snag.unitId), this.store.listWorkOrders(), this.store.listAudit(key)]);
+      const [unit, wos, auditList, settings] = await Promise.all([this.store.getUnit(c.snag.unitId), this.store.listWorkOrders(), this.store.listAudit(key), this.store.getSettings()]);
+      const rules = rulesFor(settings.rulesPack);
       const gate = evaluateGate(c);
       const stages = stageStatuses(c).map((s) => ({
         seq: s.seq,
@@ -384,7 +402,8 @@ export class HandoverService {
         names,
         stateLabel: STATE_LABEL[c.snag.state],
         waitingOn: c.snag.triage === 'pending' ? 'QA: triage the owner report' : waitingOnDetailed(c.snag.state, !!c.plan, stages),
-        due: dueFor(c.snag, this.now(), (await this.store.getSettings()).possessionDate),
+        due: dueFor(c.snag, this.now(), settings.possessionDate, rules),
+        rules: rulesSummary(rules),
       });
     });
   }
@@ -429,7 +448,7 @@ export class HandoverService {
     });
   }
 
-  async reviewRca(caller: Caller, p: { issueKey: string; decision: 'confirm' | 'return'; reason?: string }): Promise<Result<{ state: SnagState }>> {
+  async reviewRca(caller: Caller, p: { issueKey: string; decision: 'confirm' | 'return'; reason?: string; demoOverride?: boolean }): Promise<Result<{ state: SnagState }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
@@ -440,6 +459,10 @@ export class HandoverService {
         if (!sod.ok) return fail('SOD_VIOLATION', sod.message);
       }
       if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA confirms or returns the root cause. Switch to QA.');
+      if (c.rca) {
+        const demo = await this.demoDutyCheck(v, [c.rca.recordedBy], 'confirm a cause you recorded', c.snag.issueKey, p.demoOverride);
+        if (demo) return demo;
+      }
       if (!c.rca || !canDo(c.snag.state, p.decision === 'confirm' ? 'confirmRca' : 'returnRca')) return fail('INVALID_STATE', 'There is no recorded cause to review.');
       if (p.decision !== 'confirm' && p.decision !== 'return') return fail('VALIDATION', 'Decision must be confirm or return.');
       if (p.decision === 'return' && !p.reason?.trim()) return fail('VALIDATION', 'Say why you are returning it.');
@@ -532,7 +555,7 @@ export class HandoverService {
   }
 
   // ---------- F5 plan approval ----------
-  async reviewPlan(caller: Caller, p: { issueKey: string; decision: 'approve' | 'return'; removals?: { seq: number; reason: string }[] }): Promise<Result<{ state: SnagState }>> {
+  async reviewPlan(caller: Caller, p: { issueKey: string; decision: 'approve' | 'return'; removals?: { seq: number; reason: string }[]; demoOverride?: boolean }): Promise<Result<{ state: SnagState }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
@@ -543,6 +566,10 @@ export class HandoverService {
         if (!sod.ok) return fail('SOD_VIOLATION', sod.message);
       }
       if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer approves plans. Switch to Approver.');
+      if (c.plan) {
+        const demo = await this.demoDutyCheck(v, [c.plan.proposedBy], 'approve a plan you proposed', c.snag.issueKey, p.demoOverride);
+        if (demo) return demo;
+      }
       if (!c.plan || c.plan.status !== 'proposed') return fail('INVALID_STATE', 'There is no proposed plan to review.');
       if (!canDo(c.snag.state, p.decision === 'approve' ? 'approvePlan' : 'returnPlan')) return fail('INVALID_STATE', 'The root cause must be confirmed before the plan is approved.');
       const steps = new Map((c.procedure?.steps || []).map((s) => [s.stepId, s]));
@@ -678,7 +705,7 @@ export class HandoverService {
   }
 
   // ---------- F7 witness ----------
-  async witnessStage(caller: Caller, p: { issueKey: string; seq: number; decision: 'witnessed' | 'rejected'; reason?: string }): Promise<Result<{ status: string }>> {
+  async witnessStage(caller: Caller, p: { issueKey: string; seq: number; decision: 'witnessed' | 'rejected'; reason?: string; demoOverride?: boolean }): Promise<Result<{ status: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
@@ -690,6 +717,10 @@ export class HandoverService {
         if (!sod.ok) return fail('SOD_VIOLATION', sod.message);
       }
       if (v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'The QA witness signs hold points. Switch to Witness.');
+      if (rec) {
+        const demo = await this.demoDutyCheck(v, [rec.recordedBy], 'witness a step you recorded', c.snag.issueKey, p.demoOverride);
+        if (demo) return demo;
+      }
       if (!canDo(c.snag.state, 'witnessStage')) return fail('INVALID_STATE', 'Nothing to witness yet.');
       const st = stageStatuses(c).find((s) => s.seq === Number(p.seq));
       if (!st || !rec) return fail('VALIDATION', `Stage ${p.seq} has not been recorded.`);
@@ -738,7 +769,7 @@ export class HandoverService {
     });
   }
 
-  async signAndClose(caller: Caller, p: { issueKey: string; spaceKey?: string }): Promise<Result<{ state: SnagState; reportUrl?: string; gate?: GateResult; jiraMoved: boolean }>> {
+  async signAndClose(caller: Caller, p: { issueKey: string; spaceKey?: string; demoOverride?: boolean }): Promise<Result<{ state: SnagState; reportUrl?: string; gate?: GateResult; jiraMoved: boolean }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
@@ -749,6 +780,14 @@ export class HandoverService {
       if (conflict) return fail('SOD_VIOLATION', conflict.why, g);
       if (v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'The QA witness signs and closes. Switch to Witness.', g);
       if (!g.allowed) return fail('GATE_BLOCKED', g.explanationText.split('\n')[0], g);
+      const demo = await this.demoDutyCheck(
+        v,
+        [c.snag.raisedBy, c.rca?.recordedBy, c.plan?.approvedBy, ...[...latestRecords(c.records).values()].map((r) => r.recordedBy)],
+        'sign off work you took part in',
+        c.snag.issueKey,
+        p.demoOverride,
+      );
+      if (demo) return demo;
       if (!canDo(c.snag.state, 'sign')) return fail('INVALID_STATE', `Snag is ${STATE_LABEL[c.snag.state]}.`);
       const now = this.now();
       const signed: Snag = { ...c.snag, state: 'signed', signedBy: v.actorId, signedAt: now };
@@ -849,7 +888,8 @@ export class HandoverService {
       const spaceKey = p.spaceKey || settings.spaceKey;
       if (!spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page.');
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId);
-      const body = buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v) });
+      const demoOverrides = (await this.store.listAudit(c.snag.issueKey)).filter((a) => a.action === 'demo_override').length;
+      const body = buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: rulesFor(settings.rulesPack), demoOverrides });
       let title = reportTitle(c.snag);
       const existing = await this.deps.confluence.findPageByTitle(spaceKey, title);
       if (existing) return ok({ pageId: existing.pageId, url: existing.url, title });
@@ -960,8 +1000,8 @@ export class HandoverService {
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
         const done = stages.filter((x) => x.status === 'verified').length;
-        const due = dueFor(sn, now, s.possessionDate);
-        const status = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: done, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote });
+        const due = dueFor(sn, now, s.possessionDate, rulesFor(s.rulesPack));
+        const status = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: done, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, rulesFor(s.rulesPack));
         // Plain-words history built from the chain itself (works for seeded snags too). No names, notes or costs.
         const h: { at: string; text: string }[] = [];
         const push = (at: string | undefined, action: string, detail?: Record<string, unknown>, stepName?: string) => {
@@ -998,8 +1038,9 @@ export class HandoverService {
       return ok({
         unit: { unitId: unit.unitId, floor: unit.floor, flat: unit.flat, typeId: unit.typeId, rooms: unit.rooms },
         possessionDate: s.possessionDate,
-        liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate) : undefined,
-        fixDays: FIX_DAYS,
+        liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, rulesFor(s.rulesPack)) : undefined,
+        fixDays: rulesFor(s.rulesPack).dueDays,
+        rules: rulesSummary(rulesFor(s.rulesPack)),
         snags: out,
         ack,
       });
@@ -1073,7 +1114,7 @@ export class HandoverService {
         if (!mine.has(sn.woId) || sn.triage === 'pending' || sn.triage === 'rejected') continue;
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
-        const due = dueFor(sn, now, s.possessionDate);
+        const due = dueFor(sn, now, s.possessionDate, rulesFor(s.rulesPack));
         const rejected = stages.find((x) => x.status === 'rejected');
         const open = stages.find((x) => x.status === 'open');
         let bucket: QueueItem['bucket'] = 'waiting';
@@ -1081,7 +1122,7 @@ export class HandoverService {
         let next = (sn.state === 'plan_approved' || sn.state === 'in_progress') && wp && !open ? `Waiting on the witness: hold point at stage ${wp.seq}` : waitingWords(waitFor(sn, !!c.plan));
         if (['signed', 'closed', 'no_defect'].includes(sn.state)) {
           bucket = 'done';
-          next = sn.state === 'no_defect' ? 'No defect' : `Signed ${fmtDate(sn.signedAt)}`;
+          next = sn.state === 'no_defect' ? 'No defect' : `Signed ${fmtDate(sn.signedAt, rulesFor(s.rulesPack))}`;
         } else if (rejected) {
           bucket = 'redo';
           next = `Redo stage ${rejected.seq}: ${rejected.step?.name ?? ''}`;
@@ -1141,7 +1182,7 @@ export class HandoverService {
       for (const sn of snags) {
         if (sn.triage === 'rejected') continue;
         const bucket = statusBucket(sn.state);
-        const due = dueFor(sn, now, s.possessionDate);
+        const due = dueFor(sn, now, s.possessionDate, rulesFor(s.rulesPack));
         const company = woById.get(sn.woId)?.contractorName ?? 'Unassigned';
         const tally = (t: ReturnType<typeof blank>) => {
           t[bucket]++;
@@ -1192,8 +1233,9 @@ export class HandoverService {
         tower: 'A',
         flatsTotal: units.length,
         possessionDate: s.possessionDate,
-        liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate) : undefined,
-        fixDays: FIX_DAYS,
+        liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, rulesFor(s.rulesPack)) : undefined,
+        fixDays: rulesFor(s.rulesPack).dueDays,
+        rules: rulesSummary(rulesFor(s.rulesPack)),
         stats,
         byDiscipline: [...byDiscipline].map(([key, t]) => ({ key, ...t })),
         byContractor: [...byContractor].map(([key, t]) => ({ key, ...t })).sort((a, b) => b.open + b.fixing - (a.open + a.fixing)),
@@ -1219,8 +1261,8 @@ export class HandoverService {
       for (const sn of (await this.store.listSnags()).filter((x) => x.unitId === unit.unitId).sort((a, b) => a.raisedAt.localeCompare(b.raisedAt))) {
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
-        const due = dueFor(sn, now, s.possessionDate);
-        const st = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote });
+        const due = dueFor(sn, now, s.possessionDate, rulesFor(s.rulesPack));
+        const st = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, rulesFor(s.rulesPack));
         const snagPage = sn.state === 'closed' ? await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(sn)).catch(() => undefined) : undefined;
         rows.push({
           issueKey: sn.issueKey, room: sn.room, discipline: String(sn.discipline), rawText: sn.rawText, source: sn.source ?? 'qa', status: st.label, raisedAt: sn.raisedAt, dueAt: due.dueAt, overdue: due.overdue,
@@ -1229,7 +1271,7 @@ export class HandoverService {
         });
       }
       const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
-      const body = buildFlatReport({ unitId: unit.unitId, generatedAt: now, possessionDate: s.possessionDate, liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate) : undefined, rows, ack });
+      const body = buildFlatReport({ unitId: unit.unitId, generatedAt: now, possessionDate: s.possessionDate, liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, rulesFor(s.rulesPack)) : undefined, rows, ack, rules: rulesFor(s.rulesPack) });
       const base = `${unit.unitId} handover record · ${now.slice(0, 10)}`;
       let res: { pageId: string; url: string; title: string } | { conflict: true } = { conflict: true };
       for (let n = 1; n <= 20 && 'conflict' in res; n++) res = await this.deps.confluence.createPage(spaceKey, n === 1 ? base : `${base} (${n})`, body, 'punchwalk-handover');
@@ -1291,6 +1333,10 @@ export class HandoverService {
       if (p.issueTypeName !== undefined) next.issueTypeName = String(p.issueTypeName).trim() || 'Task';
       if (p.demoMode !== undefined) next.demoMode = !!p.demoMode;
       if (p.roleMap !== undefined && typeof p.roleMap === 'object') next.roleMap = p.roleMap;
+      if (p.rulesPack !== undefined) {
+        if (!(String(p.rulesPack) in RULES)) return fail('VALIDATION', `Rules must be one of ${Object.keys(RULES).join(', ')}.`);
+        next.rulesPack = String(p.rulesPack);
+      }
       if (p.possessionDate !== undefined) {
         const d = new Date(String(p.possessionDate));
         if (Number.isNaN(d.getTime())) return fail('VALIDATION', 'Possession date looks wrong (for example 2026-10-07).');
@@ -1394,7 +1440,7 @@ export class HandoverService {
         else if (['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state)) transitions.push(this.deps.jira.transition(key, 'indeterminate').catch(() => false));
       }
       await Promise.all(transitions);
-      await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey, possessionDate: s.possessionDate ?? new Date(nowMs - 60 * 24 * HOUR).toISOString() });
+      await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey, possessionDate: s.possessionDate ?? new Date(nowMs - 90 * 24 * HOUR).toISOString() });
       return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: keys.length, wowIssueKey, alreadySeeded: false });
     });
   }
@@ -1405,13 +1451,19 @@ export type PlanSnag = { issueKey: string; room: string; state: SnagState; state
 
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
 export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; history: { at: string; text: string }[] };
-export type TenantView = { unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; possessionDate?: string; liabilityEnds?: string; fixDays: number; snags: TenantSnag[]; ack?: TenantAck };
+export type TenantView = { unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };
+/** What the UI needs to word dates and the rules footer for the active pack. */
+export type RulesSummary = Pick<RulesPack, 'id' | 'label' | 'dueDays' | 'dueLabel' | 'coverYears' | 'coverLabel' | 'handoverWord' | 'clocks' | 'footer' | 'locale' | 'timeZone'>;
+export function rulesSummary(r: RulesPack): RulesSummary {
+  const { id, label, dueDays, dueLabel, coverYears, coverLabel, handoverWord, clocks, footer, locale, timeZone } = r;
+  return { id, label, dueDays, dueLabel, coverYears, coverLabel, handoverWord, clocks, footer, locale, timeZone };
+}
 export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; stagesTotal: number; citation?: string; source: 'qa' | 'tenant' };
 export type ContractorQueue = { company: string; companies: string[]; items: QueueItem[] };
 export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string };
 type Tally = { open: number; fixing: number; verified: number; overdue: number; total: number };
 export type Dashboard = {
-  projectName: string; tower: string; flatsTotal: number; possessionDate?: string; liabilityEnds?: string; fixDays: number;
+  projectName: string; tower: string; flatsTotal: number; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary;
   stats: { open: number; fixing: number; verified: number; overdue: number; tenantReports: number };
   byDiscipline: ({ key: string } & Tally)[]; byContractor: ({ key: string } & Tally)[]; approvals: Approval[];
   overdue: { issueKey: string; unitId: string; room: string; discipline: string; contractor: string; dueAt: string; daysLate: number; waitingOn: string }[];
@@ -1437,7 +1489,7 @@ export type ChainStage = { seq: number; stepId: string; status: string; step?: i
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;
   stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string } | null;
-  names: Record<string, string>; stateLabel: string; waitingOn: string; due: import('../core/rera').Due;
+  names: Record<string, string>; stateLabel: string; waitingOn: string; due: import('../core/rera').Due; rules: RulesSummary;
 };
 
 function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: ChainStage[]): string {

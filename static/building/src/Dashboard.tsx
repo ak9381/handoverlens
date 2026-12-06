@@ -55,14 +55,14 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
         <div className="hl-kicker">Developer overview</div>
         <h1 className="hl-serif-title big">{d.projectName}</h1>
         <div className="hl-dash-sub">
-          Tower {d.tower} · {d.flatsTotal} flats · possession {fmtDate(d.possessionDate)} · defects reported until {fmtDate(d.liabilityEnds)} are covered · each fixed within {d.fixDays} days (RERA s.14(3))
+          Tower {d.tower} · {d.flatsTotal} units · {d.rules.handoverWord} {fmtDate(d.possessionDate, d.rules)} · cover until {fmtDate(d.liabilityEnds, d.rules)} ({d.rules.coverLabel}) · rules: {d.rules.label}
         </div>
 
         <div className="hl-kpis" data-testid="kpis">
           <div className="hl-kpi open"><b data-testid="kpi-open">{d.stats.open}</b><span>Open</span></div>
           <div className="hl-kpi fixing"><b data-testid="kpi-fixing">{d.stats.fixing}</b><span>Fix in progress</span></div>
           <div className="hl-kpi verified"><b data-testid="kpi-verified">{d.stats.verified}</b><span>Verified</span></div>
-          <div className={`hl-kpi ${d.stats.overdue ? 'late' : ''}`}><b data-testid="kpi-overdue">{d.stats.overdue}</b><span>Overdue (30 days)</span></div>
+          <div className={`hl-kpi ${d.stats.overdue ? 'late' : ''}`}><b data-testid="kpi-overdue">{d.stats.overdue}</b><span>Overdue ({d.fixDays} days)</span></div>
           <div className="hl-kpi info"><b data-testid="kpi-tenant">{d.stats.tenantReports}</b><span>Owner reports to triage</span></div>
         </div>
 
@@ -85,14 +85,14 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
           </section>
 
           <section className="hl-dcard" data-testid="overdue">
-            <h2>Overdue against the 30-day window <span className={d.overdue.length ? 'late' : ''}>{d.overdue.length}</span></h2>
+            <h2>Overdue against the {d.rules.dueLabel.toLowerCase()} date <span className={d.overdue.length ? 'late' : ''}>{d.overdue.length}</span></h2>
             {d.overdue.length === 0 && <div className="hl-cq-empty">Nothing overdue.</div>}
             <ul className="hl-dlist">
               {d.overdue.map((o) => (
                 <li key={o.issueKey}>
                   <button onClick={() => onOpenSnag(o.issueKey, o.unitId)}>
                     <span className="hl-due late">{o.daysLate}d late</span>
-                    <span className="what">Flat {o.unitId.split('-')[2]}, {o.room} · {o.discipline}</span>
+                    <span className="what">Unit {o.unitId.split('-')[2]}, {o.room} · {o.discipline}</span>
                     <span className="where">{o.issueKey} · {o.contractor}</span>
                     <span className="when">waiting on {o.waitingOn}</span>
                   </button>
@@ -112,11 +112,11 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
         </div>
 
         <section className="hl-dcard wide" data-testid="flats">
-          <h2>Flats and handover records <span>{d.flats.length}</span></h2>
+          <h2>Units and handover records <span>{d.flats.length}</span></h2>
           <div className="hl-dtable-wrap">
             <table className="hl-dtable">
               <thead>
-                <tr><th>Flat</th><th>Open</th><th>Fixing</th><th>Verified</th><th>Owner sign-off</th><th>Handover record (Confluence)</th><th /></tr>
+                <tr><th>Unit</th><th>Open</th><th>Fixing</th><th>Verified</th><th>Owner sign-off</th><th>Handover record (Confluence)</th><th /></tr>
               </thead>
               <tbody>
                 {d.flats.map((f) => {

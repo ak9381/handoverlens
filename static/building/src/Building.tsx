@@ -140,7 +140,7 @@ export default function Building() {
           </div>
         </div>
         <div className="hl-side-section">
-          <span className="hl-label">Find a flat</span>
+          <span className="hl-label">Find a unit</span>
           <div className="hl-picker">
             <select className="hl-select" aria-label="Tower" value="A" onChange={() => undefined}>
               <option value="A">{TOWER.name}</option>
@@ -166,7 +166,7 @@ export default function Building() {
         <div className="hl-table-wrap">
           <table className="hl-flats">
             <thead>
-              <tr><th>Flat</th><th>Type</th><th>Open</th><th>Status</th></tr>
+              <tr><th>Unit</th><th>Type</th><th>Open</th><th>Status</th></tr>
             </thead>
             <tbody>
               {rows.map((u) => (
@@ -178,7 +178,7 @@ export default function Building() {
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={4} className="hl-empty">No flats match.</td></tr>
+                <tr><td colSpan={4} className="hl-empty">No units match.</td></tr>
               )}
             </tbody>
           </table>
@@ -206,7 +206,7 @@ export default function Building() {
             {floor && (<><span className="sep">›</span><button onClick={() => { setUnitId(null); setPlanOpen(false); }}>Floor {floor}</button></>)}
             {unit && (<><span className="sep">›</span><button onClick={() => setPlanOpen(true)}>{unit.flat}</button></>)}
           </nav>
-          {!grid && <span className="hl-hint">{floor ? 'Tap a flat card to open its plan' : 'Drag or scroll to turn the tower · tap a flat to slice its floor'}</span>}
+          {!grid && <span className="hl-hint">{floor ? 'Tap a unit card to open its plan' : 'Drag or scroll to turn the tower · tap a unit to slice its floor'}</span>}
           {floor && unit && !planOpen && <button className="hl-btn primary" onClick={() => setPlanOpen(true)}>Open plan {unit.flat}</button>}
         </div>
 

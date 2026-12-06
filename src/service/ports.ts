@@ -11,7 +11,9 @@ export type Settings = {
   wowIssueKey?: string;
   procedurePageIds?: Record<string, string>; // procedureId -> pageId
   geminiHint?: boolean; // off by default; not wired in the MVP (no egress)
-  /** Possession date of the tower; RERA's five-year defect window runs from here. */
+  /** Local rules pack: 'US-CA' (default) or 'IN-RERA'. See src/core/rules.ts. */
+  rulesPack?: string;
+  /** Handover date (closing in the US, possession in India); the cover window runs from here. */
   possessionDate?: string;
   /** Outside demo mode: which contractor company each contractor account works for. */
   companyMap?: Record<string, string>;

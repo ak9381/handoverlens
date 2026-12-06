@@ -1,5 +1,6 @@
 // Fictional DemoDev demo data. No real developer, contractor or project data.
-// Method statements draw on public Indian Standards and CPWD specifications for wording; values are illustrative.
+// DemoDev Skyline is a fictional condo tower in California. Procedures name public codes only (no text copied);
+// steps and limits are illustrative, not engineering advice.
 import type { Step, WorkOrder } from '../core/types';
 
 export type ProcedureDef = {
@@ -41,11 +42,11 @@ export const PROCEDURES: ProcedureDef[] = [
     defectTypes: ['wet-area leak', 'bathroom seepage', 'ceiling damp below bathroom', 'shower leak', 'water stain'],
     version: '3.2',
     intro:
-      'Method statement for repairing a leak in a wet area (bathroom, shower, balcony drain) in DemoDev towers. Find and fix the source before any tile goes back. Hold points need a QA witness.',
+      'Method statement for repairing a leak in a wet area (bathroom, shower, balcony drain) in DemoDev Skyline. Find and fix the source before any tile goes back. Hold points need a QA witness.',
     references: [
-      'IS 3067:1988 Code of practice for general design details and preparatory work for damp-proofing and water-proofing of buildings',
-      'IS 2065:1983 Code of practice for water supply in buildings (pressure testing of lines)',
-      'CPWD General Specifications for Civil Works, waterproofing chapter (membrane laps and upturns)',
+      'ANSI A118.10, waterproof membranes for thin-set tile installations',
+      'ASTM D5957, guide for flood testing horizontal waterproofing installations',
+      'California Plumbing Code, test and inspection requirements',
     ],
     steps: [
       s(1, 'Photograph stain and record moisture reading', 'Waterproofing', 'inspect', {}, 'Photo of the stain with a moisture meter reading in the frame'),
@@ -62,14 +63,13 @@ export const PROCEDURES: ProcedureDef[] = [
     procedureId: 'MS-EL-02',
     title: 'DemoDev MS-EL-02 Electrical point relocation',
     discipline: 'electrical',
-    defectTypes: ['socket position', 'point relocation', 'switch position', 'socket wrong wall', 'light point'],
+    defectTypes: ['outlet position', 'socket position', 'point relocation', 'switch position', 'outlet wrong wall', 'light point'],
     version: '1.4',
     intro:
-      'Method statement for moving a socket, switch or light point to match the current drawing revision in DemoDev towers. Work dead, test before plaster, blank the old point.',
+      'Method statement for moving an outlet, switch or light point to match the current drawing revision in DemoDev Skyline. Work dead, test before plaster, blank the old point.',
     references: [
-      'IS 732:2019 Code of practice for electrical wiring installations (insulation resistance)',
-      'IS 3043:2018 Code of practice for earthing (continuity of protective conductors)',
-      'CPWD General Specifications for Electrical Works, Part I Internal',
+      'NFPA 70, National Electrical Code',
+      'California Electrical Code',
     ],
     steps: [
       s(1, 'Isolate, lock out, prove dead, photograph tag', 'Electrical', 'inspect', {}, 'Photo of the lockout tag on the breaker'),
@@ -77,7 +77,7 @@ export const PROCEDURES: ProcedureDef[] = [
       s(3, 'Chase wall, lay conduit and box, photograph before plaster', 'Electrical', 'work', { beforeClosing: true }, 'Photo of the conduit and box before plaster'),
       s(4, 'Insulation resistance test', 'Electrical', 'test', { beforeClosing: true, witness: true }, 'Tester display photo', { op: '>=', value: 1, unit: 'MOhm' }),
       s(5, 'Make good plaster', 'Civil', 'work', {}, 'Photo of the plastered wall'),
-      s(6, 'Fit socket, earth continuity test', 'Electrical', 'test', { witness: true }, 'Tester display photo', { op: '<=', value: 1, unit: 'Ohm' }),
+      s(6, 'Fit outlet, ground continuity test', 'Electrical', 'test', { witness: true }, 'Tester display photo', { op: '<=', value: 1, unit: 'Ohm' }),
       s(7, 'Blank the old point, photograph', 'Electrical', 'work', {}, 'Photo of the blanked old point'),
     ],
   },
@@ -129,20 +129,20 @@ export type SeedSnag = {
 // Third entry is the wow snag, so on a fresh project it becomes HL-3.
 export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-03-0302', room: 'Kitchen', discipline: 'plumbing', rawText: 'Sink waste trap dripping under the counter', target: 'closed', daysAgo: 21, pinX: 0.3, pinY: 0.6 },
-  { unitId: 'A-07-0701', room: 'Master bath', discipline: 'plumbing', rawText: 'Damp patch on the ceiling below the bathroom of 0801', target: 'in_progress', recorded: 4, daysAgo: 34, pinX: 0.5, pinY: 0.4 },
+  { unitId: 'A-07-0701', room: 'Master bath', discipline: 'plumbing', rawText: 'Damp patch on the ceiling below the bathroom of unit 0801', target: 'in_progress', recorded: 4, daysAgo: 64, pinX: 0.5, pinY: 0.4 },
   { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Water seeping at the skirting outside the shower. Tiles in this corner look recently re-laid.', target: 'in_progress', recorded: 2, wow: true, daysAgo: 9, pinX: 0.35, pinY: 0.3 },
-  { unitId: 'A-12-1201', room: 'Master bedroom', discipline: 'electrical', rawText: 'Socket in master bedroom is on the wrong wall, drawing rev C moved it', target: 'raised', daysAgo: 3, pinX: 0.8, pinY: 0.5 },
+  { unitId: 'A-12-1201', room: 'Master bedroom', discipline: 'electrical', rawText: 'Outlet in master bedroom is on the wrong wall, drawing rev C moved it', target: 'raised', daysAgo: 3, pinX: 0.8, pinY: 0.5 },
   { unitId: 'A-12-1202', room: 'Living', discipline: 'architectural', rawText: 'Hairline crack in plaster above the entrance door', target: 'raised', daysAgo: 2, pinX: 0.6, pinY: 0.85 },
   { unitId: 'A-15-1503', room: 'Bath', discipline: 'plumbing', rawText: 'Shower floor ponding near the drain, water stands after use', target: 'rca_recorded', daysAgo: 6, pinX: 0.4, pinY: 0.6 },
-  { unitId: 'A-18-1804', room: 'Bedroom 2', discipline: 'electrical', rawText: 'Switch board fixed at the wrong height, drawing says 1200 mm', target: 'plan_approved', daysAgo: 5, pinX: 0.2, pinY: 0.3 },
-  { unitId: 'A-05-0504', room: 'Living', discipline: 'electrical', rawText: 'TV point on the wrong wall, drawing rev B moved it', target: 'closed', daysAgo: 25, pinX: 0.1, pinY: 0.5 },
-  { unitId: 'A-09-0903', room: 'Kitchen', discipline: 'electrical', rawText: 'Hob socket needs relocation per kitchen drawing rev D', target: 'closed', daysAgo: 19, pinX: 0.7, pinY: 0.3 },
+  { unitId: 'A-18-1804', room: 'Bedroom 2', discipline: 'electrical', rawText: 'Switch box fixed at the wrong height, drawing says 48 in', target: 'plan_approved', daysAgo: 5, pinX: 0.2, pinY: 0.3 },
+  { unitId: 'A-05-0504', room: 'Living', discipline: 'electrical', rawText: 'TV outlet on the wrong wall, drawing rev B moved it', target: 'closed', daysAgo: 25, pinX: 0.1, pinY: 0.5 },
+  { unitId: 'A-09-0903', room: 'Kitchen', discipline: 'electrical', rawText: 'Cooktop outlet needs relocation per kitchen drawing rev D', target: 'closed', daysAgo: 19, pinX: 0.7, pinY: 0.3 },
   { unitId: 'A-14-1401', room: 'Common bath', discipline: 'plumbing', rawText: 'Leak at the concealed diverter, wall damp outside the bath', target: 'chain_complete', daysAgo: 10, pinX: 0.5, pinY: 0.5 },
   { unitId: 'A-16-1602', room: 'Living', discipline: 'mechanical', rawText: 'AC drain line sweating where it enters the wall', target: 'raised', daysAgo: 1, pinX: 0.9, pinY: 0.2 },
-  { unitId: 'A-02-0201', room: 'Living', discipline: 'structural', rawText: 'Honeycombing visible at the column base near the balcony door', target: 'raised', daysAgo: 38, pinX: 0.15, pinY: 0.15 },
+  { unitId: 'A-02-0201', room: 'Living', discipline: 'structural', rawText: 'Honeycombing visible at the column base near the balcony door', target: 'raised', daysAgo: 70, pinX: 0.15, pinY: 0.15 },
   { unitId: 'A-19-1901', room: 'Master bath', discipline: 'plumbing', rawText: 'Ceiling damp below bathroom, stain growing', target: 'raised', daysAgo: 2, pinX: 0.5, pinY: 0.5 },
   { unitId: 'A-10-1004', room: 'Kitchen', discipline: 'plumbing', rawText: 'Seepage behind the kitchen sink at the wall joint', target: 'closed', daysAgo: 30, pinX: 0.4, pinY: 0.4 },
-  { unitId: 'A-11-1103', room: 'Bedroom 1', discipline: 'electrical', rawText: 'Light point not as per drawing, off centre by 600 mm', target: 'in_progress', recorded: 3, daysAgo: 8, pinX: 0.5, pinY: 0.5 },
+  { unitId: 'A-11-1103', room: 'Bedroom 1', discipline: 'electrical', rawText: 'Light box not as per drawing, off center by 24 in', target: 'in_progress', recorded: 3, daysAgo: 8, pinX: 0.5, pinY: 0.5 },
   { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Wet-area leak at the floor trap', target: 'closed', daysAgo: 28, pinX: 0.6, pinY: 0.7 },
   { unitId: 'A-17-1701', room: 'Balcony', discipline: 'plumbing', rawText: 'Balcony drain slow, water stands near the door sill', target: 'rca_confirmed', daysAgo: 7, pinX: 0.3, pinY: 0.5 },
   { unitId: 'A-20-2004', room: 'Master bedroom', discipline: 'electrical', rawText: 'Bedside switch on the wrong side of the bed per drawing', target: 'closed', daysAgo: 22, pinX: 0.7, pinY: 0.6 },

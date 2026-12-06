@@ -92,3 +92,26 @@ describe('5. procedures come only from the space set in admin', () => {
     expect(got.ok ? '' : got.error.message).toContain('not in the procedures space');
   });
 });
+
+describe('demo mode: the duty check runs on the person, with a logged override', () => {
+  it('refuses first, allows only with the explicit override, and logs it', async () => {
+    const { svc, store, as } = await seeded();
+    await as('contractor');
+    for (const seq of [3, 4]) expect((await svc.recordStage(admin, { issueKey: 'HL-3', seq, photoKey: await photo(svc, admin, 'HL-3', `d${seq}`) })).ok).toBe(true);
+    expect((await svc.recordStage(admin, { issueKey: 'HL-3', seq: 5, photoKey: await photo(svc, admin, 'HL-3', 'd5'), reading: 0.05 })).ok).toBe(true);
+    await as('witness');
+    const refused = await svc.witnessStage(admin, { issueKey: 'HL-3', seq: 5, decision: 'witnessed' });
+    expect(!refused.ok && refused.error.code).toBe('SOD_VIOLATION');
+    expect(!refused.ok && (refused.error.details as { demoOverride?: boolean }).demoOverride).toBe(true);
+    expect((await svc.witnessStage(admin, { issueKey: 'HL-3', seq: 5, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
+    expect((await store.listAudit('HL-3')).some((a) => a.action === 'demo_override')).toBe(true);
+  });
+
+  it('outside demo mode the override flag does nothing: a different account is required', async () => {
+    const { svc, store } = await seeded();
+    await store.putSettings({ ...(await store.getSettings()), demoMode: false, roleMap: { akash: 'witness' } });
+    const r = await svc.witnessStage(admin, { issueKey: 'HL-3', seq: 1, decision: 'witnessed', demoOverride: true });
+    expect(r.ok).toBe(false);
+    expect((await store.listAudit('HL-3')).some((a) => a.action === 'demo_override')).toBe(false);
+  });
+});

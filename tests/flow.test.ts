@@ -75,12 +75,15 @@ describe('Flow A golden journey (doc 05)', () => {
     expect(!self.ok && self.error.message).toContain('You recorded this cause');
     // 5 qa confirms
     await as('qa');
-    expect((await svc.reviewRca(me, { issueKey: key, decision: 'confirm' })).ok).toBe(true);
+    // demo mode: the duty check runs on the person, so the real refusal comes first, then the logged override
+    const demoRefusal = await svc.reviewRca(me, { issueKey: key, decision: 'confirm' });
+    expect(!demoRefusal.ok && (demoRefusal.error.details as { demoOverride?: boolean })?.demoOverride).toBe(true);
+    expect((await svc.reviewRca(me, { issueKey: key, decision: 'confirm', demoOverride: true })).ok).toBe(true);
     // the proposer (qa) cannot approve; approver tries to remove step 7 (refused), then approves
     await as('approver');
-    const rm = await svc.reviewPlan(me, { issueKey: key, decision: 'approve', removals: [{ seq: 7, reason: 'not needed' }] });
+    const rm = await svc.reviewPlan(me, { issueKey: key, decision: 'approve', removals: [{ seq: 7, reason: 'not needed' }], demoOverride: true });
     expect(!rm.ok && rm.error.code).toBe('VALIDATION');
-    const ap = await svc.reviewPlan(me, { issueKey: key, decision: 'approve' });
+    const ap = await svc.reviewPlan(me, { issueKey: key, decision: 'approve', demoOverride: true });
     expect(ap.ok && ap.data.state).toBe('plan_approved');
     expect(jira.issues.get(key)?.status).toBe('In Progress');
     // wow inside the flow: contractor tries to close with nothing recorded
@@ -107,10 +110,10 @@ describe('Flow A golden journey (doc 05)', () => {
     expect(reuse.ok).toBe(false);
     // 10 witness
     await as('witness');
-    expect((await svc.witnessStage(me, { issueKey: key, seq: 5, decision: 'witnessed' })).ok).toBe(true);
-    expect((await svc.witnessStage(me, { issueKey: key, seq: 7, decision: 'witnessed' })).ok).toBe(true);
+    expect((await svc.witnessStage(me, { issueKey: key, seq: 5, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
+    expect((await svc.witnessStage(me, { issueKey: key, seq: 7, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
     // 11 sign and close: Jira moves to Done through the validator
-    const closed = await svc.signAndClose(me, { issueKey: key });
+    const closed = await svc.signAndClose(me, { issueKey: key, demoOverride: true });
     expect(closed.ok).toBe(true);
     expect(jira.issues.get(key)?.status).toBe('Done');
     expect((await store.getSnag(key))?.state).toBe('closed');

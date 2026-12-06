@@ -37,7 +37,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
       <div className="hl-cq-list">
         <div className="hl-kicker">My queue</div>
         <h1 className="hl-serif-title">{company || q.company || 'No company'}</h1>
-        <div className="hl-cq-sub">Only snags on your work orders are shown. Record each step with a photo; the method statement step is cited on every card.</div>
+        <div className="hl-cq-sub">Only punch items on your work orders are shown. Record each step with a photo; the repair procedure step is cited on every card.</div>
         <div className="hl-kpis small">
           <div className="hl-kpi open"><b>{count('redo')}</b><span>Needs redo</span></div>
           <div className="hl-kpi fixing"><b>{count('todo')}</b><span>To do</span></div>

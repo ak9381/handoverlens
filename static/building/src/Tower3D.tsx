@@ -406,7 +406,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
               <span>{hovered.openSnags + hovered.fixingSnags} open snags</span>
               <span className={`hl-tag ${hovered.worst}`}>{BUCKET_LABEL[hovered.worst as Bucket]}</span>
             </div>
-            <div className="wait">{hovered.waitingOn ? `Waiting on ${hovered.waitingOn}` : hovered.verifiedSnags ? `${hovered.verifiedSnags} verified` : 'No snags raised'}</div>
+            <div className="wait">{hovered.waitingOn ? `Waiting on ${hovered.waitingOn}` : hovered.verifiedSnags ? `${hovered.verifiedSnags} verified` : 'No punch items raised'}</div>
           </div>
         </Html>
       )}

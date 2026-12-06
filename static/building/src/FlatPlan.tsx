@@ -23,7 +23,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
 
   return (
-    <div className="hl-plan" role="dialog" aria-label={`Flat plan ${unit.unitId}`} data-testid="flat-plan" onClick={(e) => e.stopPropagation()}>
+    <div className="hl-plan" role="dialog" aria-label={`Unit plan ${unit.unitId}`} data-testid="flat-plan" onClick={(e) => e.stopPropagation()}>
       <button className="close" onClick={onClose} aria-label="Close plan">×</button>
       <div className="kicker"><i />{t.label} · {t.bhk} · {t.carpetSqm} sqm carpet</div>
       <h1>{unit.unitId}</h1>
@@ -40,7 +40,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
             onClick={(e) => {
               const box = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
               if (role !== 'qa') {
-                setHint('Switch to QA in the sidebar to raise a snag here.');
+                setHint('Switch to QA in the sidebar to raise a punch item here.');
                 return;
               }
               setHint(null);
@@ -79,11 +79,11 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
           return <span className="hl-pin draft" style={{ left: pct(r.x + r.w * draft.x, t.w), top: pct(r.y + r.h * draft.y, t.d) }}><span>+</span></span>;
         })()}
       </div>
-      <div className="foot"><span>Plan to scale, rooms in metres</span><span>Click a room to raise a snag · click a pin to open its fix chain</span></div>
+      <div className="foot"><span>Plan to scale, rooms in metres</span><span>Click a room to raise a punch item · click a pin to open its fix chain</span></div>
       {hint && <div className="hl-msg info">{hint}</div>}
       {draft && (
         <div className="hl-card-box" style={{ marginTop: 14 }} data-testid="new-snag">
-          <b>New snag in {draft.room}</b>
+          <b>New punch item in {draft.room}</b>
           <div className="hl-field" style={{ marginTop: 8 }}>
             <label htmlFor="st">What is wrong</label>
             <textarea id="st" className="hl-textarea" value={text} onChange={(e) => { setText(e.target.value); setDisc(guessDiscipline(e.target.value)); }} placeholder="Water stain on wall below shower, damp to touch" />
@@ -129,7 +129,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
             <span className={`hl-tag ${s.bucket}`}>{s.stateLabel}</span>
           </button>
         ))}
-        {unit.snags.length === 0 && <div className="hl-empty">No snags in this flat. {role === 'qa' ? 'Click a room to raise one.' : ''}</div>}
+        {unit.snags.length === 0 && <div className="hl-empty">No punch items in this unit. {role === 'qa' ? 'Click a room to raise one.' : ''}</div>}
       </div>
       <div style={{ marginTop: 10, fontSize: 12, color: 'var(--hl-subtle)' }}>
         Status: <span className={`hl-tag ${unit.worst}`}>{BUCKET_LABEL[unit.worst as Bucket]}</span>

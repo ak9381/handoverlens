@@ -82,7 +82,8 @@ type AgentReply = { title: string; body: React.ReactNode } | null;
 export default function Chain({ issueKey, onChanged, compact, roles = ROLES, defaultTab = 'chain' }: { issueKey: string; onChanged?: () => void; compact?: boolean; roles?: Role[]; defaultTab?: Tab }) {
   const [data, setData] = useState<SnagChain | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info' | 'warning'; text: string } | null>(null);
+  type Override = { name: string; payload: any; success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string }) };
+  const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info' | 'warning'; text: string; override?: Override } | null>(null);
   const [tab, setTab] = useState<Tab>(defaultTab);
   const [busy, setBusy] = useState(false);
   const [agent, setAgent] = useState<AgentReply>(null);
@@ -108,7 +109,9 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
     const r = await call<any>(name, { issueKey, ...payload });
     setBusy(false);
     if (!r.ok) {
-      setMsg({ kind: 'error', text: r.error.message });
+      // Demo mode: the real duty refusal first, then a labelled, logged way to continue as one person.
+      const demo = (r.error.details as { demoOverride?: boolean } | undefined)?.demoOverride;
+      setMsg({ kind: 'error', text: r.error.message, ...(demo ? { override: { name, payload, success } } : {}) });
       if ((r.error.details as GateResult | undefined)?.missing) setFlash(true);
       await load();
       return null;
@@ -134,7 +137,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
   const done = snag.state === 'closed' || snag.state === 'signed' || snag.state === 'no_defect';
 
   const runAgent = async (job: 'propose' | 'explain' | 'payer' | 'report') => {
-    const prompts = { propose: 'Propose a fix plan for this snag', explain: "Why can't this snag close?", payer: 'Who pays for this snag?', report: 'Create the handover record for this snag' };
+    const prompts = { propose: 'Propose a fix plan for this punch item', explain: "Why can't this punch item close?", payer: 'Who pays for this punch item?', report: 'Create the handover record for this punch item' };
     const res = await askAgent(`${prompts[job]} (${issueKey})`);
     if (res === 'opened') {
       setMsg({ kind: 'info', text: 'Opened HandoverLens in Rovo chat. Refresh this panel after it saves a proposal.' });
@@ -149,7 +152,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
       const r = await call<GateResult>(isForge ? 'requestClose' : 'explainBlock', { issueKey });
       if (r.ok)
         setAgent({
-          title: "Why can't this snag close?",
+          title: "Why can't this punch item close?",
           body: (
             <>
               <p style={{ whiteSpace: 'pre-wrap' }}>{r.data.explanationText.split('\n')[0]}</p>
@@ -184,7 +187,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
         title: 'Propose a fix plan',
         body: (
           <>
-            <p><b>Fit:</b> the snag matches {best.title} defect types: {best.defectTypes.slice(0, 3).join('; ')}.</p>
+            <p><b>Fit:</b> the punch item matches {best.title} defect types: {best.defectTypes.slice(0, 3).join('; ')}.</p>
             <p><b>Proposed cause:</b> {cause.replace('_', ' ')}. Collect first: {steps[0]?.evidence?.toLowerCase()}.</p>
             <p><b>Steps:</b></p>
             <ol>
@@ -230,7 +233,9 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
           <div className="sub">Waiting on {data.waitingOn}</div>
           {!done && (
             <div className={`sub ${data.due.overdue ? 'hl-overdue' : ''}`} data-testid="due">
-              {data.due.overdue ? `Overdue by ${-data.due.daysLeft} days: fix was due ${fmtDate(data.due.dueAt)}` : `Fix due ${fmtDate(data.due.dueAt)} (${data.due.daysLeft} days left of the 30-day window)`}
+              {data.due.overdue
+                ? `Overdue by ${-data.due.daysLeft} days: ${data.rules.dueLabel.toLowerCase()} ${fmtDate(data.due.dueAt, data.rules)}`
+                : `${data.rules.dueLabel} ${fmtDate(data.due.dueAt, data.rules)} (${data.due.daysLeft} days left · rules: ${data.rules.label})`}
             </div>
           )}
           {snag.source === 'tenant' && <span className="hl-loz information" style={{ marginTop: 4 }}>Reported by owner</span>}
@@ -248,12 +253,29 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
           </div>
         </div>
       )}
+      {viewer?.demoMode && (
+        <div className="hl-demo-chip" data-testid="demo-chip">
+          Demo mode: you're playing four people. On a real site these are four accounts, and the same person is refused.
+        </div>
+      )}
       <div className="raw">{snag.rawText}</div>
       {snag.triage === 'pending' && <TriageBox data={data} role={role} busy={busy} act={act} />}
       {data.pageChanged && <div className="hl-msg warning">The method statement page changed since this plan was approved.</div>}
 
       <GateBox gate={gate} issueKey={snag.issueKey} flash={flash} short={role === 'contractor'} onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')} onGoto={() => setTab('record')} />
-      {msg && <div className={`hl-msg ${msg.kind}`} role="status">{msg.text}</div>}
+      {msg && (
+        <div className={`hl-msg ${msg.kind}`} role="status">
+          {msg.text}
+          {msg.override && (
+            <div style={{ marginTop: 8 }}>
+              <button className="hl-btn" data-testid="demo-override" disabled={busy} onClick={() => act(msg.override!.name, { ...msg.override!.payload, demoOverride: true }, msg.override!.success)}>
+                Demo only: continue as the {role ? ROLE_LABEL[role].toLowerCase() : 'next role'}
+              </button>
+              <div style={{ fontSize: 12, marginTop: 4 }}>Logged as a demo override. On a real site this needs a different person.</div>
+            </div>
+          )}
+        </div>
+      )}
       {agent && (
         <div className="hl-agent" data-testid="agent-reply">
           <div className="who"><i />HandoverLens agent <span style={{ fontWeight: 400, color: 'var(--hl-subtle)' }}>· {agent.title}{!isForge ? ' (local preview)' : ''}</span></div>
@@ -343,8 +365,8 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
             data-testid="close-snag"
             onClick={async () => {
               if (gate.allowed && role === 'witness') {
-                const r = await act('signAndClose', {}, undefined);
-                if (r) setMsg({ kind: 'success', text: `Signed and closed.${r.jiraMoved ? ' Jira moved to Done.' : ''}${r.reportUrl ? ' Handover record written to Confluence.' : ''}` });
+                // The message travels with the action, so the demo override's retry shows it too.
+                await act('signAndClose', {}, (d: { jiraMoved?: boolean; reportUrl?: string }) => ({ kind: 'success', text: `Signed and closed.${d.jiraMoved ? ' Jira moved to Done.' : ''}${d.reportUrl ? ' Handover record written to Confluence.' : ''}` }));
               } else {
                 const r = await call<GateResult>('requestClose', { issueKey });
                 if (r.ok) {
@@ -356,7 +378,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
               }
             }}
           >
-            {gate.allowed && role === 'witness' ? 'Sign and close' : 'Close snag'}
+            {gate.allowed && role === 'witness' ? 'Sign and close' : 'Close punch item'}
           </button>
         )}
         {snag.state === 'closed' && <HandoverLink issueKey={issueKey} />}
@@ -525,7 +547,7 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
           <button className="hl-btn primary" disabled={busy} onClick={() => act('recordRca', { method, causeClass: cause, causedByWo: wo || undefined, note, photoKey: photo?.photoKey, photoSha: photo?.sha }, 'Cause recorded. QA confirms it next.')}>Record cause</button>
         </div>
       ) : (
-        !rca && <div className="hl-empty">{role === 'contractor' ? 'The cause can be recorded while the snag is raised.' : "The contractor's engineer records the root cause here."}</div>
+        !rca && <div className="hl-empty">{role === 'contractor' ? 'The cause can be recorded while the punch item is raised.' : "The contractor's engineer records the root cause here."}</div>
       )}
     </div>
   );
@@ -583,7 +605,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
                 <td>{s?.limit ? formatLimit(s.limit) : ''}</td>
                 {plan.status === 'proposed' && role === 'approver' && (
                   <td>
-                    <input type="checkbox" aria-label={`Remove step ${st.seq}`} checked={removals[st.seq] !== undefined} onChange={(e) => setRemovals((r) => { const n = { ...r }; if (e.target.checked) n[st.seq] = 'not needed for this snag'; else delete n[st.seq]; return n; })} />
+                    <input type="checkbox" aria-label={`Remove step ${st.seq}`} checked={removals[st.seq] !== undefined} onChange={(e) => setRemovals((r) => { const n = { ...r }; if (e.target.checked) n[st.seq] = 'not needed for this punch item'; else delete n[st.seq]; return n; })} />
                   </td>
                 )}
               </tr>

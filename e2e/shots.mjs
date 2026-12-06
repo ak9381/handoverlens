@@ -70,6 +70,16 @@ async function waitFor(page, sel, ms = 6000) {
     return false;
   }
 }
+/** Demo mode: the real duty refusal shows first with a labelled override. Click it like a judge would. */
+let demoOverrides = 0;
+async function override(page) {
+  const b = page.getByTestId('demo-override');
+  if (await b.count()) {
+    demoOverrides++;
+    await b.click();
+    await page.waitForTimeout(800);
+  }
+}
 async function closeDrawer(page) {
   const btn = page.locator('.hl-drawer button', { hasText: /^Close$|‹ Queue/ }).first();
   if (await btn.count()) await btn.click();
@@ -85,8 +95,8 @@ if (!ONLY || ONLY === 'loop') {
   const v0 = await num(page, 'kpi-verified');
   const t0 = await num(page, 'kpi-tenant');
   const over0 = await num(page, 'kpi-overdue');
-  check(over0 >= 2, `dashboard shows overdue snags against the 30-day window (${over0})`);
-  check(/RERA s\.14\(3\)/.test(await text(page, '.hl-dash-sub')) && !/six years/i.test(await page.innerText('body')), 'dashboard states the RERA window (five years / 30 days), never six years');
+  check(over0 >= 2, `dashboard shows overdue punch items against the repair offer date (${over0})`);
+  check(/rules: California/.test(await text(page, '.hl-dash-sub')) && !/six years/i.test(await page.innerText('body')), 'dashboard states the active rules (California), never six years');
   check((await page.getByTestId('by-trade').innerText()).toLowerCase().includes('mechanical'), 'breakdown by trade lists all five disciplines');
   check((await page.getByTestId('by-contractor').innerText()).includes('AquaSeal Contractors'), 'breakdown by contractor');
   await shot(page, '20-developer-overview');
@@ -163,6 +173,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByRole('tab', { name: 'Cause' }).click();
   await page.getByRole('button', { name: 'Confirm cause' }).click();
   await page.waitForTimeout(700);
+  await override(page);
   check(/Cause confirmed/.test(await page.locator('.hl-drawer').innerText()), 'QA confirmed the cause');
   await closeDrawer(page);
   await page.waitForTimeout(500);
@@ -171,6 +182,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByRole('tab', { name: 'Plan' }).click();
   await page.getByRole('button', { name: 'Approve plan' }).click();
   await page.waitForTimeout(700);
+  await override(page);
   check(/Plan approved/.test(await page.locator('.hl-drawer').innerText()), 'approver approved the plan');
   await closeDrawer(page);
 
@@ -235,9 +247,12 @@ if (!ONLY || ONLY === 'loop') {
     if (!(await w.count())) break;
     await w.click();
     await page.waitForTimeout(700);
+    await override(page);
   }
   await page.getByTestId('close-snag').click();
   await page.waitForTimeout(1200);
+  await override(page);
+  check(demoOverrides >= 1, `demo mode shows the real duty refusal first, then a logged override (${demoOverrides} used)`);
   const signed = await page.locator('.hl-drawer').innerText();
   check(/Signed and closed/.test(signed), 'witness signs and the gate allows the close');
   check(/Jira moved to Done/.test(signed), 'Jira issue moved to Done through the validator');

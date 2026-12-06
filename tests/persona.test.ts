@@ -108,9 +108,9 @@ describe('personas are views; roles stay the permissions', () => {
 
     await persona('developer');
     await as('qa');
-    expect((await svc.reviewRca(me, { issueKey: key, decision: 'confirm' })).ok).toBe(true);
+    expect((await svc.reviewRca(me, { issueKey: key, decision: 'confirm', demoOverride: true })).ok).toBe(true);
     await as('approver');
-    expect((await svc.reviewPlan(me, { issueKey: key, decision: 'approve' })).ok).toBe(true);
+    expect((await svc.reviewPlan(me, { issueKey: key, decision: 'approve', demoOverride: true })).ok).toBe(true);
 
     await persona('contractor', { company: 'AquaSeal Contractors' });
     const readings: Record<number, number> = { 5: 0.05, 7: 1 };
@@ -129,8 +129,8 @@ describe('personas are views; roles stay the permissions', () => {
     // gate refuses before the hold points are witnessed
     const blocked = await svc.signAndClose(me, { issueKey: key });
     expect(!blocked.ok && blocked.error.code).toBe('GATE_BLOCKED');
-    for (const seq of [5, 7]) expect((await svc.witnessStage(me, { issueKey: key, seq, decision: 'witnessed' })).ok).toBe(true);
-    const closed = await svc.signAndClose(me, { issueKey: key });
+    for (const seq of [5, 7]) expect((await svc.witnessStage(me, { issueKey: key, seq, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
+    const closed = await svc.signAndClose(me, { issueKey: key, demoOverride: true });
     expect(closed.ok, JSON.stringify(closed)).toBe(true);
 
     // tenant sees it fixed, with plain history and no internals
@@ -155,7 +155,8 @@ describe('personas are views; roles stay the permissions', () => {
     const page = rep.ok ? confluence.pages.get(rep.data.pageId) : undefined;
     expect(page?.body).toContain(key);
     expect(page?.body).toContain('Asha Rao');
-    expect(page?.body).toContain('within five years of possession');
+    // Default rules pack: California, cited.
+    expect(page?.body).toContain('Civ. Code §913');
     expect(page?.body).not.toMatch(/six years/i);
     const rep2 = await svc.createFlatReport(me, { unitId: 'A-12-1204' });
     expect(rep2.ok && rep2.data.title).toContain('(2)');
@@ -251,5 +252,23 @@ describe('setup saves the persona settings', () => {
     expect(bad.ok).toBe(false);
     const badDate = await svc.saveSetup(me, { possessionDate: 'soon' });
     expect(badDate.ok).toBe(false);
+  });
+});
+
+describe('rules packs', () => {
+  it('India (RERA) is five years and 30 days, never six; California is the default and cited', async () => {
+    const { svc, confluence } = await setup();
+    const ca = await svc.getDashboard(me);
+    expect(ca.ok && ca.data.rules.id).toBe('US-CA');
+    expect(ca.ok && ca.data.rules.clocks.map((c) => c.source)).toEqual(['Cal. Civ. Code §913', 'Cal. Civ. Code §916', 'Cal. Civ. Code §917']);
+    expect((await svc.saveSetup(me, { rulesPack: 'IN-RERA' })).ok).toBe(true);
+    const ind = await svc.getDashboard(me);
+    expect(ind.ok && ind.data.fixDays).toBe(30);
+    const rep = await svc.createFlatReport(me, { unitId: 'A-12-1204' });
+    const page = rep.ok ? confluence.pages.get(rep.data.pageId) : undefined;
+    expect(page?.body).toContain('within five years of possession');
+    expect(page?.body).toContain('within 30 days');
+    expect(page?.body).not.toMatch(/six years/i);
+    expect((await svc.saveSetup(me, { rulesPack: 'XX' })).ok).toBe(false);
   });
 });
