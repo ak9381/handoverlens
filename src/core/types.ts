@@ -126,7 +126,18 @@ export type Snag = {
   // Position of the pin inside the room, 0..1 (UI only; optional)
   pinX?: number;
   pinY?: number;
+  // Who reported it: QA at inspection (default) or the flat owner through the tenant view.
+  source?: 'qa' | 'tenant';
+  // Tenant reports wait for QA triage before anyone works on them.
+  triage?: 'pending' | 'accepted' | 'rejected';
+  triageNote?: string;
+  photoKey?: string;
 };
+
+export type Persona = 'developer' | 'contractor' | 'tenant';
+export const PERSONAS: Persona[] = ['developer', 'contractor', 'tenant'];
+/** A persona is a view, not a permission. Roles (qa/contractor/approver/witness) stay the permission model. */
+export type PersonaView = { persona: Persona; company?: string; unitId?: string };
 
 export type Rca = {
   issueKey: string;

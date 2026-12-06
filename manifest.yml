@@ -27,6 +27,10 @@ app:
           signedAt: { type: string }
           pinX: { type: float }
           pinY: { type: float }
+          source: { type: string }
+          triage: { type: string }
+          triageNote: { type: string }
+          photoKey: { type: string }
         indexes:
           - name: by-unit
             partition: [unitId]

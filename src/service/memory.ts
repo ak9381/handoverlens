@@ -17,6 +17,7 @@ export class MemoryStore implements Store {
   units = new Map<string, Unit>();
   wos = new Map<string, WorkOrder>();
   photos = new Map<string, string>();
+  meta = new Map<string, unknown>();
 
   async getSettings() { return clone(this.settings); }
   async putSettings(s: Settings) { this.settings = clone(s); }
@@ -44,8 +45,33 @@ export class MemoryStore implements Store {
   async listUnits() { return [...this.units.values()].map(clone); }
   async listWorkOrders() { return [...this.wos.values()].map(clone); }
   async putWorkOrders(w: WorkOrder[]) { for (const x of w) this.wos.set(x.woId, clone(x)); }
+  async getMeta<T = unknown>(k: string) { return clone(this.meta.get(k)) as T | undefined; }
+  async putMeta(k: string, v: unknown) { this.meta.set(k, clone(v)); }
   async putPhoto(k: string, d: string) { this.photos.set(k, d); }
   async getPhoto(k: string) { return this.photos.get(k); }
+  /** Mock-mode persistence: a plain JSON snapshot of everything. */
+  snapshot() {
+    return {
+      settings: this.settings, personas: [...this.personas], snags: [...this.snags], rcas: [...this.rcas], plans: [...this.plans],
+      records: [...this.records], payers: [...this.payers], audits: this.audits, procs: [...this.procs], units: [...this.units],
+      wos: [...this.wos], photos: [...this.photos], meta: [...this.meta],
+    };
+  }
+  restore(d: ReturnType<MemoryStore['snapshot']>) {
+    this.settings = d.settings;
+    this.personas = new Map(d.personas);
+    this.snags = new Map(d.snags);
+    this.rcas = new Map(d.rcas);
+    this.plans = new Map(d.plans);
+    this.records = new Map(d.records);
+    this.payers = new Map(d.payers);
+    this.audits = d.audits;
+    this.procs = new Map(d.procs);
+    this.units = new Map(d.units);
+    this.wos = new Map(d.wos);
+    this.photos = new Map(d.photos);
+    this.meta = new Map(d.meta ?? []);
+  }
   async atomically(ops: AtomicOp[]) {
     for (const op of ops) {
       if (op.kind === 'snag') await this.putSnag(op.value);
@@ -64,6 +90,8 @@ export class FakeJira implements Jira {
   /** Optional validator hook so tests can prove a Done transition is refused before signing. */
   validator?: (key: string) => Promise<{ result: boolean; errorMessage?: string }>;
   constructor(private project = 'HL') {}
+  snapshot() { return { counter: this.counter, issues: [...this.issues] }; }
+  restore(d: ReturnType<FakeJira['snapshot']>) { this.counter = d.counter; this.issues = new Map(d.issues); }
   async createIssues(projectKey: string, _type: string, items: { summary: string; description: string }[]) {
     return items.map((it) => {
       const key = `${projectKey || this.project}-${++this.counter}`;
@@ -93,6 +121,8 @@ export class FakeConfluence implements Confluence {
   pages = new Map<string, ConfluencePage & { space: string; label: string }>();
   counter = 1000;
   down = false;
+  snapshot() { return { counter: this.counter, pages: [...this.pages] }; }
+  restore(d: ReturnType<FakeConfluence['snapshot']>) { this.counter = d.counter; this.pages = new Map(d.pages); }
   async listProcedurePages() {
     if (this.down) throw new Error('Confluence unavailable');
     return [...this.pages.values()].filter((p) => p.label === 'punchwalk-procedure');

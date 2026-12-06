@@ -57,6 +57,13 @@ export class KvsStore implements Store {
     await kvs.set(`persona:${accountId}`, role);
   }
 
+  async getMeta<T = unknown>(key: string) {
+    return ((await kvs.get(`meta:${key}`)) ?? undefined) as T | undefined;
+  }
+  async putMeta(key: string, value: unknown) {
+    await kvs.set(`meta:${key}`, value as any);
+  }
+
   async getSnag(k: string) {
     return kvs.entity<Snag>('snag').get(k);
   }

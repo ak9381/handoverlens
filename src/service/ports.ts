@@ -11,6 +11,10 @@ export type Settings = {
   wowIssueKey?: string;
   procedurePageIds?: Record<string, string>; // procedureId -> pageId
   geminiHint?: boolean; // off by default; not wired in the MVP (no egress)
+  /** Possession date of the tower; RERA's five-year defect window runs from here. */
+  possessionDate?: string;
+  /** Outside demo mode: which contractor company each contractor account works for. */
+  companyMap?: Record<string, string>;
 };
 
 export interface Store {
@@ -43,6 +47,10 @@ export interface Store {
   listUnits(): Promise<Unit[]>;
   listWorkOrders(): Promise<WorkOrder[]>;
   putWorkOrders(w: WorkOrder[]): Promise<void>;
+
+  /** Small JSON values: persona views, tenant acknowledgements, flat report links. */
+  getMeta<T = unknown>(key: string): Promise<T | undefined>;
+  putMeta(key: string, value: unknown): Promise<void>;
 
   /** Photos are stored as small JPEG data URLs keyed by issueKey/sha (fallback path, see docs/decisions.md). */
   putPhoto(key: string, dataUrl: string): Promise<void>;

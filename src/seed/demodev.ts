@@ -129,7 +129,7 @@ export type SeedSnag = {
 // Third entry is the wow snag, so on a fresh project it becomes HL-3.
 export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-03-0302', room: 'Kitchen', discipline: 'plumbing', rawText: 'Sink waste trap dripping under the counter', target: 'closed', daysAgo: 21, pinX: 0.3, pinY: 0.6 },
-  { unitId: 'A-07-0701', room: 'Master bath', discipline: 'plumbing', rawText: 'Damp patch on the ceiling below the bathroom of 0801', target: 'in_progress', recorded: 4, daysAgo: 12, pinX: 0.5, pinY: 0.4 },
+  { unitId: 'A-07-0701', room: 'Master bath', discipline: 'plumbing', rawText: 'Damp patch on the ceiling below the bathroom of 0801', target: 'in_progress', recorded: 4, daysAgo: 34, pinX: 0.5, pinY: 0.4 },
   { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Water seeping at the skirting outside the shower. Tiles in this corner look recently re-laid.', target: 'in_progress', recorded: 2, wow: true, daysAgo: 9, pinX: 0.35, pinY: 0.3 },
   { unitId: 'A-12-1201', room: 'Master bedroom', discipline: 'electrical', rawText: 'Socket in master bedroom is on the wrong wall, drawing rev C moved it', target: 'raised', daysAgo: 3, pinX: 0.8, pinY: 0.5 },
   { unitId: 'A-12-1202', room: 'Living', discipline: 'architectural', rawText: 'Hairline crack in plaster above the entrance door', target: 'raised', daysAgo: 2, pinX: 0.6, pinY: 0.85 },
@@ -139,7 +139,7 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-09-0903', room: 'Kitchen', discipline: 'electrical', rawText: 'Hob socket needs relocation per kitchen drawing rev D', target: 'closed', daysAgo: 19, pinX: 0.7, pinY: 0.3 },
   { unitId: 'A-14-1401', room: 'Common bath', discipline: 'plumbing', rawText: 'Leak at the concealed diverter, wall damp outside the bath', target: 'chain_complete', daysAgo: 10, pinX: 0.5, pinY: 0.5 },
   { unitId: 'A-16-1602', room: 'Living', discipline: 'mechanical', rawText: 'AC drain line sweating where it enters the wall', target: 'raised', daysAgo: 1, pinX: 0.9, pinY: 0.2 },
-  { unitId: 'A-02-0201', room: 'Living', discipline: 'structural', rawText: 'Honeycombing visible at the column base near the balcony door', target: 'raised', daysAgo: 4, pinX: 0.15, pinY: 0.15 },
+  { unitId: 'A-02-0201', room: 'Living', discipline: 'structural', rawText: 'Honeycombing visible at the column base near the balcony door', target: 'raised', daysAgo: 38, pinX: 0.15, pinY: 0.15 },
   { unitId: 'A-19-1901', room: 'Master bath', discipline: 'plumbing', rawText: 'Ceiling damp below bathroom, stain growing', target: 'raised', daysAgo: 2, pinX: 0.5, pinY: 0.5 },
   { unitId: 'A-10-1004', room: 'Kitchen', discipline: 'plumbing', rawText: 'Seepage behind the kitchen sink at the wall joint', target: 'closed', daysAgo: 30, pinX: 0.4, pinY: 0.4 },
   { unitId: 'A-11-1103', room: 'Bedroom 1', discipline: 'electrical', rawText: 'Light point not as per drawing, off centre by 600 mm', target: 'in_progress', recorded: 3, daysAgo: 8, pinX: 0.5, pinY: 0.5 },

@@ -1,9 +1,12 @@
 // HandoverLens application service. Every public method returns a Result and never throws.
 // Check order in every write (doc 06): caller known -> separation of duties -> role -> state -> input.
 import type {
-  AuditEntry, CauseClass, Discipline, FixPlan, GateResult, PayerDraft, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Unit, WorkOrder,
+  AuditEntry, CauseClass, Discipline, FixPlan, GateResult, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Unit, WorkOrder,
 } from '../core/types';
-import { CAUSE_CLASSES, DISCIPLINES, ROLES, fail, ok } from '../core/types';
+import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
+import { dueFor, FIX_DAYS, fmtDate, liabilityEnds, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
+import { buildFlatReport, type FlatReportRow } from '../core/report';
+import { guessDiscipline } from '../core/scope';
 import { evaluateGate, shortGateMessage, stageStatuses, latestRecords } from '../core/gate';
 import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf } from '../core/sod';
 import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL } from '../core/state';
@@ -15,7 +18,12 @@ import { allUnits, fakeSha, roomsFor } from '../core/layout';
 import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
 
-export type Viewer = { accountId: string; role: Role; actorId: string; demoMode: boolean };
+/** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
+export type Viewer = { accountId: string; role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; unitId?: string };
+
+export const DEFAULT_COMPANY = 'AquaSeal Contractors';
+export const DEFAULT_TENANT_UNIT = 'A-12-1204';
+const TENANT_ACTOR = (unitId: string) => `tenant:${unitId}`;
 
 const HOUR = 3600_000;
 
@@ -50,7 +58,33 @@ export class HandoverService {
     if (s.demoMode) role = (await this.store.getPersona(caller.accountId)) ?? 'qa';
     else role = s.roleMap?.[caller.accountId];
     if (!role) return undefined;
-    return { accountId: caller.accountId, role, actorId: actorId(caller.accountId, role, s.demoMode), demoMode: s.demoMode };
+    const view = await this.personaView(caller.accountId, role, s);
+    if (view.persona === 'tenant') return { accountId: caller.accountId, role: 'tenant', actorId: TENANT_ACTOR(view.unitId!), demoMode: s.demoMode, ...view };
+    return { accountId: caller.accountId, role, actorId: actorId(caller.accountId, role, s.demoMode), demoMode: s.demoMode, ...view };
+  }
+
+  /** Persona view for an account. Demo mode: whatever was picked. Otherwise contractors get the contractor view. */
+  private async personaView(accountId: string, role: Role, s: Settings): Promise<PersonaView> {
+    if (s.demoMode) {
+      const saved = await this.store.getMeta<PersonaView>(`view:${accountId}`);
+      if (saved?.persona === 'tenant') return { persona: 'tenant', unitId: saved.unitId || DEFAULT_TENANT_UNIT };
+      if (role === 'contractor') return { persona: 'contractor', company: saved?.company || DEFAULT_COMPANY };
+      return { persona: 'developer' };
+    }
+    if (role === 'contractor') return { persona: 'contractor', company: s.companyMap?.[accountId] };
+    return { persona: 'developer' };
+  }
+
+  /** Read/act guard for one snag. Tenants never see internal chains; contractors only see their company's work. */
+  private async guard(v: Viewer | undefined, snag: Snag): Promise<Result<never> | null> {
+    if (!v) return null;
+    if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only. Switch persona to see the site team view.');
+    if (v.persona === 'contractor') {
+      if (snag.triage === 'pending' || snag.triage === 'rejected') return fail('NOT_FOUND', `${snag.issueKey} is not in your queue.`);
+      const wo = (await this.store.listWorkOrders()).find((w) => w.woId === snag.woId);
+      if (!v.company || wo?.contractorName !== v.company) return fail('NOT_FOUND', `${snag.issueKey} is not in your queue.`);
+    }
+    return null;
   }
 
   async whoami(caller: Caller): Promise<Result<Viewer | { role: null; demoMode: boolean }>> {
@@ -62,13 +96,25 @@ export class HandoverService {
     });
   }
 
-  async setActingRole(caller: Caller, p: { role: Role }): Promise<Result<{ role: Role }>> {
+  async setActingRole(caller: Caller, p: { role: Role; issueKey?: string; company?: string }): Promise<Result<{ role: Role }>> {
     return this.safe(async () => {
       if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
       const s = await this.store.getSettings();
       if (!s.demoMode) return fail('FORBIDDEN_ROLE', 'Role switching is only available in demo mode.');
       if (!ROLES.includes(p?.role)) return fail('VALIDATION', 'Role must be qa, contractor, approver or witness.');
       await this.store.setPersona(caller.accountId, p.role);
+      // Keep the persona view in step with the role: contractor role means the contractor view.
+      const saved = (await this.store.getMeta<PersonaView>(`view:${caller.accountId}`)) ?? { persona: 'developer' as Persona };
+      let company = saved.company;
+      if (p.role === 'contractor') {
+        if (p.company) company = p.company;
+        else if (p.issueKey) {
+          const sn = await this.store.getSnag(String(p.issueKey).toUpperCase());
+          const wo = sn && (await this.store.listWorkOrders()).find((w) => w.woId === sn.woId);
+          if (wo) company = wo.contractorName;
+        }
+      }
+      await this.store.putMeta(`view:${caller.accountId}`, { persona: p.role === 'contractor' ? 'contractor' : 'developer', ...(company ? { company } : {}) });
       return ok({ role: p.role });
     });
   }
@@ -147,9 +193,13 @@ export class HandoverService {
   }
 
   // ---------- building / plan view ----------
-  async getPlanView(_caller: Caller, p: { tower?: string; floor?: number } = {}): Promise<Result<PlanView>> {
+  async getPlanView(caller: Caller, p: { tower?: string; floor?: number } = {}): Promise<Result<PlanView>> {
     return this.safe(async () => {
-      const [units, snags, wos, settings] = await Promise.all([this.store.listUnits(), this.store.listSnags(), this.store.listWorkOrders(), this.store.getSettings()]);
+      const v = await this.viewer(caller);
+      if (v?.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only.');
+      const [units, allSnags, wos, settings] = await Promise.all([this.store.listUnits(), this.store.listSnags(), this.store.listWorkOrders(), this.store.getSettings()]);
+      const mine = v?.persona === 'contractor' ? new Set(wos.filter((w) => w.contractorName === v.company).map((w) => w.woId)) : null;
+      const snags = mine ? allSnags.filter((s) => mine.has(s.woId) && s.triage !== 'pending' && s.triage !== 'rejected') : allSnags;
       const tower = p?.tower ?? 'A';
       const plans = new Map<string, FixPlan | undefined>();
       await Promise.all(snags.map(async (s) => plans.set(s.issueKey, await this.store.getPlan(s.issueKey))));
@@ -177,7 +227,7 @@ export class HandoverService {
             fixingSnags: list.filter((s) => statusBucket(s.state) === 'fixing').length,
             verifiedSnags: list.filter((s) => statusBucket(s.state) === 'verified').length,
             worst,
-            waitingOn: focus ? waitingOn(focus.state, !!plans.get(focus.issueKey)) : '',
+            waitingOn: focus ? waitFor(focus, !!plans.get(focus.issueKey)) : '',
             snags: list.map((s) => ({
               issueKey: s.issueKey,
               room: s.room,
@@ -189,7 +239,9 @@ export class HandoverService {
               woId: s.woId,
               pinX: s.pinX,
               pinY: s.pinY,
-              waitingOn: waitingOn(s.state, !!plans.get(s.issueKey)),
+              waitingOn: waitFor(s, !!plans.get(s.issueKey)),
+              source: s.source ?? 'qa',
+              triage: s.triage,
             })),
           };
         });
@@ -210,8 +262,10 @@ export class HandoverService {
     });
   }
 
-  async getUnit(_caller: Caller, p: { unitId: string }): Promise<Result<{ unit: Unit; rooms: { room: string; snags: { issueKey: string; state: SnagState }[] }[] }>> {
+  async getUnit(caller: Caller, p: { unitId: string }): Promise<Result<{ unit: Unit; rooms: { room: string; snags: { issueKey: string; state: SnagState }[] }[] }>> {
     return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (v?.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only.');
       const unit = await this.store.getUnit(String(p?.unitId));
       if (!unit) return fail('NOT_FOUND', 'Unknown unit');
       const snags = (await this.store.listSnags()).filter((s) => s.unitId === unit.unitId);
@@ -224,6 +278,7 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
+      if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Tenants report problems from the tenant view.');
       if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'Only QA raises snags. Switch to QA.');
       const unit = await this.store.getUnit(String(p?.unitId));
       if (!unit) return fail('VALIDATION', 'Pick a flat.');
@@ -270,6 +325,8 @@ export class HandoverService {
       const c = await this.loadChain(key);
       if (!c) return fail('NOT_FOUND', `${key || 'This issue'} is not a HandoverLens snag.`);
       const v = await this.viewer(caller);
+      const blocked = await this.guard(v, c.snag);
+      if (blocked) return blocked;
       const [unit, wos, auditList] = await Promise.all([this.store.getUnit(c.snag.unitId), this.store.listWorkOrders(), this.store.listAudit(key)]);
       const gate = evaluateGate(c);
       const stages = stageStatuses(c).map((s) => ({
@@ -299,10 +356,11 @@ export class HandoverService {
         gate,
         payer: c.payer,
         audit: auditList.sort((a, b) => a.at.localeCompare(b.at)),
-        viewer: v ? { role: v.role, actorId: v.actorId, demoMode: v.demoMode } : null,
+        viewer: v ? { role: v.role, actorId: v.actorId, demoMode: v.demoMode, persona: v.persona, company: v.company } : null,
         names,
         stateLabel: STATE_LABEL[c.snag.state],
-        waitingOn: waitingOnDetailed(c.snag.state, !!c.plan, stages),
+        waitingOn: c.snag.triage === 'pending' ? 'QA: triage the tenant report' : waitingOnDetailed(c.snag.state, !!c.plan, stages),
+        due: dueFor(c.snag, this.now(), (await this.store.getSettings()).possessionDate),
       });
     });
   }
@@ -314,7 +372,10 @@ export class HandoverService {
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown snag');
+      const blockedR = await this.guard(v, c.snag);
+      if (blockedR) return blockedR;
       if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', "The contractor's engineer records the root cause. Switch to Contractor.");
+      if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'QA has to triage this tenant report first.');
       if (!canDo(c.snag.state, 'recordRca')) return fail('INVALID_STATE', `Can't record a cause while the snag is ${STATE_LABEL[c.snag.state]}.`);
       if (!CAUSE_CLASSES.includes(p.causeClass as CauseClass)) return fail('VALIDATION', 'Pick a cause class.');
       if (!p.method?.trim()) return fail('VALIDATION', 'Say how you found the cause (for example "moisture reading").');
@@ -378,6 +439,9 @@ export class HandoverService {
       const key = String(p?.issueKey ?? '').toUpperCase();
       const c = await this.loadChain(key);
       if (!c) return fail('NOT_FOUND', `${key} is not a HandoverLens snag.`);
+      const blockedP = await this.guard(v, c.snag);
+      if (blockedP) return blockedP;
+      if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'QA has to triage this tenant report before a plan is proposed.');
       if (c.plan?.status === 'approved') return fail('INVALID_STATE', 'The plan is already approved; it cannot be replaced.');
       if (!canDo(c.snag.state, 'proposePlan')) return fail('INVALID_STATE', `Can't propose a plan while the snag is ${STATE_LABEL[c.snag.state]}.`);
       if (!CAUSE_CLASSES.includes(String(p.causeClass).replace('-', '_') as CauseClass)) return fail('VALIDATION', `causeClass must be one of ${CAUSE_CLASSES.join(', ')}.`);
@@ -524,6 +588,8 @@ export class HandoverService {
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown snag');
+      const blockedS = await this.guard(v, c.snag);
+      if (blockedS) return blockedS;
       if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', "The contractor's engineer records stages. Switch to Contractor.");
       if (!c.plan || c.plan.status !== 'approved' || !canDo(c.snag.state, 'recordStage')) return fail('INVALID_STATE', 'Stages unlock after the plan is approved.');
       const seq = Number(p.seq);
@@ -612,6 +678,8 @@ export class HandoverService {
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown snag');
       const v = await this.viewer(caller);
+      const blockedC = await this.guard(v, c.snag);
+      if (blockedC) return blockedC;
       const g = evaluateGate(c, v?.role === 'witness' ? { forSign: v.actorId } : {});
       if (!g.allowed && v) {
         const e = await this.audit(c.snag.issueKey, v.actorId, 'close_refused', { missing: g.missing.length });
@@ -734,6 +802,7 @@ export class HandoverService {
       const v = await this.viewer(caller);
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
       if (!c) return fail('NOT_FOUND', 'Unknown snag');
+      if (v?.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only.');
       if (c.snag.state !== 'closed') return fail('INVALID_STATE', 'The handover record is written once the snag is closed.');
       const settings = await this.store.getSettings();
       const spaceKey = p.spaceKey || settings.spaceKey;
@@ -750,6 +819,382 @@ export class HandoverService {
         if ('conflict' in res) return fail('CONFLICT', 'A page with this title already exists.');
       }
       if (v) await this.store.addAudit(await this.audit(c.snag.issueKey, v.actorId, 'handover_report_created', { url: res.url }));
+      return ok(res);
+    });
+  }
+
+  // ---------- personas (views on top of roles) ----------
+  async setPersonaView(caller: Caller, p: { persona: Persona; company?: string; unitId?: string }): Promise<Result<PersonaView>> {
+    return this.safe(async () => {
+      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
+      const s = await this.store.getSettings();
+      if (!s.demoMode) return fail('FORBIDDEN_ROLE', 'Persona switching is only available in demo mode.');
+      if (!PERSONAS.includes(p?.persona)) return fail('VALIDATION', 'Persona must be developer, contractor or tenant.');
+      const saved = (await this.store.getMeta<PersonaView>(`view:${caller.accountId}`)) ?? { persona: 'developer' as Persona };
+      const next: PersonaView = { persona: p.persona };
+      if (p.persona === 'contractor') {
+        const companies = new Set((await this.store.listWorkOrders()).map((w) => w.contractorName));
+        const company = p.company || saved.company || DEFAULT_COMPANY;
+        if (!companies.has(company)) return fail('VALIDATION', `Unknown contractor company ${company}.`);
+        next.company = company;
+        await this.store.setPersona(caller.accountId, 'contractor');
+      } else if (p.persona === 'tenant') {
+        const unitId = p.unitId || saved.unitId || DEFAULT_TENANT_UNIT;
+        if (!(await this.store.getUnit(unitId))) return fail('VALIDATION', `Unknown flat ${unitId}.`);
+        next.unitId = unitId;
+        if (saved.company) next.company = saved.company;
+      } else {
+        const role = await this.store.getPersona(caller.accountId);
+        if (!role || role === 'contractor') await this.store.setPersona(caller.accountId, 'qa');
+        if (saved.company) next.company = saved.company;
+      }
+      if (p.persona !== 'tenant' && saved.unitId) next.unitId = saved.unitId;
+      await this.store.putMeta(`view:${caller.accountId}`, next);
+      return ok(next);
+    });
+  }
+
+  // ---------- QA triage of tenant reports ----------
+  async triageSnag(caller: Caller, p: { issueKey: string; decision: 'accept' | 'reject'; discipline?: string; room?: string; reason?: string }): Promise<Result<{ state: SnagState; woId: string }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
+      const snag = await this.store.getSnag(String(p?.issueKey ?? '').toUpperCase());
+      if (!snag) return fail('NOT_FOUND', 'Unknown snag');
+      const blocked = await this.guard(v, snag);
+      if (blocked) return blocked;
+      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA triages tenant reports. Switch to QA.');
+      if (snag.triage !== 'pending') return fail('INVALID_STATE', 'This report has already been triaged.');
+      if (p.decision !== 'accept' && p.decision !== 'reject') return fail('VALIDATION', 'Decision must be accept or reject.');
+      const unit = await this.store.getUnit(snag.unitId);
+      if (!unit) return fail('NOT_FOUND', 'Unknown flat');
+      const now = this.now();
+      if (p.decision === 'reject') {
+        const reason = String(p.reason ?? '').trim();
+        if (reason.length < 5) return fail('VALIDATION', 'Tell the owner why, in a sentence they will understand.');
+        const next: Snag = { ...snag, triage: 'rejected', triageNote: reason.slice(0, 300), state: 'no_defect' };
+        await this.store.atomically([
+          { kind: 'snag', value: next },
+          { kind: 'audit', value: await this.audit(snag.issueKey, v.actorId, 'triage_rejected', { reason }) },
+        ]);
+        try {
+          await this.deps.jira.transition(snag.issueKey, 'done');
+        } catch {
+          /* the app state is the source of truth */
+        }
+        return ok({ state: next.state, woId: next.woId });
+      }
+      const discipline = String(p.discipline || snag.discipline);
+      if (!DISCIPLINES.includes(discipline as Discipline)) return fail('VALIDATION', 'Pick a discipline.');
+      const room = p.room && unit.rooms.includes(p.room) ? p.room : snag.room;
+      const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
+      if (!wo) return fail('VALIDATION', `No work order covers ${discipline} on floor ${unit.floor}.`);
+      const next: Snag = { ...snag, triage: 'accepted', discipline, room, woId: wo.woId };
+      await this.store.atomically([
+        { kind: 'snag', value: next },
+        { kind: 'audit', value: await this.audit(snag.issueKey, v.actorId, 'triage_accepted', { discipline, woId: wo.woId }) },
+      ]);
+      return ok({ state: next.state, woId: wo.woId });
+    });
+  }
+
+  // ---------- tenant view (demo persona; a real portal is post-hackathon) ----------
+  private async tenantViewer(caller: Caller): Promise<Viewer | Result<never>> {
+    const v = await this.viewer(caller);
+    if (!v || v.persona !== 'tenant' || !v.unitId) return fail('FORBIDDEN_ROLE', 'Switch persona to Tenant to see a flat as its owner.');
+    return v;
+  }
+
+  async tenantView(caller: Caller): Promise<Result<TenantView>> {
+    return this.safe(async () => {
+      const tv = await this.tenantViewer(caller);
+      if ('ok' in tv) return tv;
+      const unit = await this.store.getUnit(tv.unitId!);
+      if (!unit) return fail('NOT_FOUND', 'Unknown flat');
+      const s = await this.store.getSettings();
+      const now = this.now();
+      const snags = (await this.store.listSnags()).filter((x) => x.unitId === unit.unitId).sort((a, b) => b.raisedAt.localeCompare(a.raisedAt));
+      const out: TenantSnag[] = [];
+      for (const sn of snags) {
+        const c = (await this.loadChain(sn.issueKey))!;
+        const stages = stageStatuses(c);
+        const done = stages.filter((x) => x.status === 'verified').length;
+        const due = dueFor(sn, now, s.possessionDate);
+        const status = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: done, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote });
+        // Plain-words history built from the chain itself (works for seeded snags too). No names, notes or costs.
+        const h: { at: string; text: string }[] = [];
+        const push = (at: string | undefined, action: string, detail?: Record<string, unknown>, stepName?: string) => {
+          const text = at ? tenantHistoryWords(action, detail, stepName) : null;
+          if (text) h.push({ at: at!, text });
+        };
+        push(sn.raisedAt, 'raised', { source: sn.source });
+        const audit = await this.store.listAudit(sn.issueKey);
+        const triaged = audit.find((a) => a.action === 'triage_accepted' || a.action === 'triage_rejected');
+        if (triaged) push(triaged.at, triaged.action);
+        if (c.rca?.status === 'confirmed') push(c.rca.confirmedAt, 'rca_confirmed');
+        if (c.plan?.status === 'approved') push(c.plan.approvedAt, 'plan_approved');
+        for (const st of stages) {
+          if (st.status === 'verified') push(st.record?.witnessAt ?? st.record?.recordedAt, 'stage_verified', undefined, st.step?.name);
+        }
+        if (sn.signedAt) push(sn.signedAt, 'signed');
+        h.sort((a, b) => a.at.localeCompare(b.at));
+        out.push({
+          ref: sn.issueKey,
+          room: sn.room,
+          description: sn.rawText,
+          reportedBy: sn.source === 'tenant' ? 'you' : 'inspection',
+          reportedAt: sn.raisedAt,
+          status,
+          dueAt: due.dueAt,
+          overdue: due.overdue,
+          fixedAt: sn.state === 'closed' || sn.state === 'signed' ? sn.signedAt : undefined,
+          pinX: sn.pinX,
+          pinY: sn.pinY,
+          history: h,
+        });
+      }
+      const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
+      return ok({
+        unit: { unitId: unit.unitId, floor: unit.floor, flat: unit.flat, typeId: unit.typeId, rooms: unit.rooms },
+        possessionDate: s.possessionDate,
+        liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate) : undefined,
+        fixDays: FIX_DAYS,
+        snags: out,
+        ack,
+      });
+    });
+  }
+
+  async tenantRaiseSnag(caller: Caller, p: { room: string; description: string; dataUrl?: string; sha?: string; pinX?: number; pinY?: number }): Promise<Result<{ ref: string }>> {
+    return this.safe(async () => {
+      const tv = await this.tenantViewer(caller);
+      if ('ok' in tv) return tv;
+      const unit = await this.store.getUnit(tv.unitId!);
+      if (!unit) return fail('NOT_FOUND', 'Unknown flat');
+      if (!unit.rooms.includes(p?.room)) return fail('VALIDATION', 'Pick the room where you see the problem.');
+      const raw = String(p.description ?? '').trim();
+      if (raw.length < 10 || raw.length > 1000) return fail('VALIDATION', 'Describe the problem in 10 to 1000 characters.');
+      let photoKey: string | undefined;
+      if (p.dataUrl) {
+        if (!/^data:image\/(jpeg|png|webp);base64,/.test(p.dataUrl) || p.dataUrl.length > 230_000) return fail('VALIDATION', 'The photo could not be used. Try a smaller JPEG.');
+        if (!/^[a-f0-9]{64}$/.test(String(p.sha))) return fail('VALIDATION', 'Photo checksum missing.');
+      }
+      const s = await this.store.getSettings();
+      if (!s.projectKey) return fail('VALIDATION', 'The site team has not finished setting up HandoverLens yet.');
+      const discipline = guessDiscipline(raw);
+      const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
+      if (!wo) return fail('VALIDATION', 'No contractor covers this flat yet. The site team has been told.');
+      const [issueKey] = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', [
+        { summary: `[Owner report] ${snagSummary(unit.unitId, p.room, raw)}`, description: `Reported by the flat owner through HandoverLens. Needs QA triage.\n\n${snagDescription(unit.unitId, p.room, discipline, wo, raw)}` },
+      ]);
+      if (p.dataUrl) {
+        photoKey = `${issueKey}/${String(p.sha).slice(0, 16)}`;
+        await this.store.putPhoto(photoKey, p.dataUrl);
+      }
+      const now = this.now();
+      const snag: Snag = { issueKey, unitId: unit.unitId, room: p.room, discipline, rawText: raw, state: 'raised', raisedBy: tv.actorId, raisedAt: now, woId: wo.woId, source: 'tenant', triage: 'pending', ...(photoKey ? { photoKey } : {}) };
+      if (typeof p.pinX === 'number') snag.pinX = clamp01(p.pinX);
+      if (typeof p.pinY === 'number') snag.pinY = clamp01(p.pinY);
+      await this.store.atomically([
+        { kind: 'snag', value: snag },
+        { kind: 'audit', value: await this.audit(issueKey, tv.actorId, 'raised', { source: 'tenant', unitId: unit.unitId, room: p.room }) },
+      ]);
+      return ok({ ref: issueKey });
+    });
+  }
+
+  async tenantAcknowledge(caller: Caller, p: { name: string; accept: boolean }): Promise<Result<TenantAck>> {
+    return this.safe(async () => {
+      const tv = await this.tenantViewer(caller);
+      if ('ok' in tv) return tv;
+      if (p?.accept !== true) return fail('VALIDATION', 'Tick the box to confirm.');
+      const name = String(p.name ?? '').trim();
+      if (name.length < 2 || name.length > 80) return fail('VALIDATION', 'Type your name as it appears on the sale agreement.');
+      const snags = (await this.store.listSnags()).filter((x) => x.unitId === tv.unitId);
+      const open = snags.filter((x) => !['signed', 'closed', 'no_defect'].includes(x.state)).map((x) => x.issueKey);
+      const ack: TenantAck = { unitId: tv.unitId!, at: this.now(), name, openAtSignOff: open.length, openKeys: open };
+      await this.store.putMeta(`ack:${tv.unitId}`, ack);
+      return ok(ack);
+    });
+  }
+
+  // ---------- contractor queue ----------
+  async contractorQueue(caller: Caller): Promise<Result<ContractorQueue>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.persona !== 'contractor') return fail('FORBIDDEN_ROLE', 'Switch persona to Contractor to see a queue.');
+      const s = await this.store.getSettings();
+      const wos = await this.store.listWorkOrders();
+      const companies = [...new Set(wos.map((w) => w.contractorName))];
+      if (!v.company) return ok({ company: '', companies, items: [] });
+      const mine = new Set(wos.filter((w) => w.contractorName === v.company).map((w) => w.woId));
+      const now = this.now();
+      const items: QueueItem[] = [];
+      for (const sn of await this.store.listSnags()) {
+        if (!mine.has(sn.woId) || sn.triage === 'pending' || sn.triage === 'rejected') continue;
+        const c = (await this.loadChain(sn.issueKey))!;
+        const stages = stageStatuses(c);
+        const due = dueFor(sn, now, s.possessionDate);
+        const rejected = stages.find((x) => x.status === 'rejected');
+        const open = stages.find((x) => x.status === 'open');
+        let bucket: QueueItem['bucket'] = 'waiting';
+        let next = waitFor(sn, !!c.plan);
+        if (['signed', 'closed', 'no_defect'].includes(sn.state)) {
+          bucket = 'done';
+          next = sn.state === 'no_defect' ? 'No defect' : `Signed ${fmtDate(sn.signedAt)}`;
+        } else if (rejected) {
+          bucket = 'redo';
+          next = `Redo stage ${rejected.seq}: ${rejected.step?.name ?? ''}`;
+        } else if (c.rca?.status === 'returned' && sn.state === 'raised') {
+          bucket = 'redo';
+          next = `QA returned the cause: ${c.rca.returnReason ?? ''}`;
+        } else if (sn.state === 'raised' && c.plan) {
+          bucket = 'todo';
+          next = 'Investigate and record the cause';
+        } else if ((sn.state === 'plan_approved' || sn.state === 'in_progress') && open) {
+          bucket = 'todo';
+          next = `Record stage ${open.seq}: ${open.step?.name ?? ''}`;
+        }
+        const citeStep = rejected ?? open;
+        items.push({
+          issueKey: sn.issueKey,
+          unitId: sn.unitId,
+          room: sn.room,
+          discipline: String(sn.discipline),
+          rawText: sn.rawText,
+          woId: sn.woId,
+          state: sn.state,
+          stateLabel: STATE_LABEL[sn.state],
+          bucket,
+          next,
+          dueAt: due.dueAt,
+          overdue: due.overdue,
+          daysLeft: due.daysLeft,
+          stagesDone: stages.filter((x) => x.status === 'verified').length,
+          stagesTotal: stages.length,
+          citation: citeStep?.step && c.procedure ? `${c.procedure.procedureId} v${c.procedure.version}, step ${citeStep.step.stepNo}` : undefined,
+          source: sn.source ?? 'qa',
+        });
+      }
+      const order = { redo: 0, todo: 1, waiting: 2, done: 3 } as const;
+      items.sort((a, b) => order[a.bucket] - order[b.bucket] || (a.bucket === 'done' ? b.dueAt.localeCompare(a.dueAt) : a.dueAt.localeCompare(b.dueAt)));
+      return ok({ company: v.company, companies, items });
+    });
+  }
+
+  // ---------- developer dashboard ----------
+  async getDashboard(caller: Caller): Promise<Result<Dashboard>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (v && v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The dashboard is the developer view.');
+      const s = await this.store.getSettings();
+      const [snags, wos, units] = await Promise.all([this.store.listSnags(), this.store.listWorkOrders(), this.store.listUnits()]);
+      const now = this.now();
+      const woById = new Map(wos.map((w) => [w.woId, w]));
+      const blank = () => ({ open: 0, fixing: 0, verified: 0, overdue: 0, total: 0 });
+      const byDiscipline = new Map<string, ReturnType<typeof blank>>(DISCIPLINES.map((d) => [d, blank()]));
+      const byContractor = new Map<string, ReturnType<typeof blank>>();
+      const stats = { open: 0, fixing: 0, verified: 0, overdue: 0, tenantReports: 0 };
+      const approvals: Approval[] = [];
+      const overdue: Dashboard['overdue'] = [];
+      const flats = new Map<string, Dashboard['flats'][number]>();
+      for (const sn of snags) {
+        if (sn.triage === 'rejected') continue;
+        const bucket = statusBucket(sn.state);
+        const due = dueFor(sn, now, s.possessionDate);
+        const company = woById.get(sn.woId)?.contractorName ?? 'Unassigned';
+        const tally = (t: ReturnType<typeof blank>) => {
+          t[bucket]++;
+          t.total++;
+          if (due.overdue) t.overdue++;
+        };
+        if (!byDiscipline.has(String(sn.discipline))) byDiscipline.set(String(sn.discipline), blank());
+        tally(byDiscipline.get(String(sn.discipline))!);
+        if (!byContractor.has(company)) byContractor.set(company, blank());
+        tally(byContractor.get(company)!);
+        stats[bucket]++;
+        if (due.overdue) {
+          stats.overdue++;
+          overdue.push({ issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, discipline: String(sn.discipline), contractor: company, dueAt: due.dueAt, daysLate: -due.daysLeft, waitingOn: waitFor(sn, !!(await this.store.getPlan(sn.issueKey))) });
+        }
+        const f = flats.get(sn.unitId) ?? { unitId: sn.unitId, floor: Number(sn.unitId.split('-')[1]), open: 0, fixing: 0, verified: 0, total: 0 };
+        f[bucket]++;
+        f.total++;
+        flats.set(sn.unitId, f);
+        // What is waiting on the developer's people (QA, approver, witness)
+        const base = { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, since: sn.raisedAt };
+        if (sn.triage === 'pending') {
+          stats.tenantReports++;
+          approvals.push({ ...base, role: 'qa', what: 'Triage the owner report' });
+          continue;
+        }
+        if (bucket === 'verified') {
+          const payer = await this.store.getPayer(sn.issueKey);
+          if (payer && payer.status === 'draft') approvals.push({ ...base, role: 'approver', what: 'Confirm who pays', since: payer.draftedAt });
+          continue;
+        }
+        const c = (await this.loadChain(sn.issueKey))!;
+        if (sn.state === 'raised' && !c.plan) approvals.push({ ...base, role: 'qa', what: 'Ask the agent for a fix plan' });
+        if (sn.state === 'rca_recorded') approvals.push({ ...base, role: 'qa', what: 'Confirm the root cause', since: c.rca?.recordedAt ?? base.since });
+        if (sn.state === 'rca_confirmed' && c.plan?.status === 'proposed') approvals.push({ ...base, role: 'approver', what: 'Approve the fix plan', since: c.rca?.confirmedAt ?? base.since });
+        for (const st of stageStatuses(c)) if (st.status === 'witness_pending') approvals.push({ ...base, role: 'witness', what: `Witness stage ${st.seq}: ${st.step?.name ?? ''}`, since: st.record?.recordedAt ?? base.since });
+        if (sn.state === 'chain_complete') approvals.push({ ...base, role: 'witness', what: 'Sign and close', since: base.since });
+      }
+      approvals.sort((a, b) => a.since.localeCompare(b.since));
+      overdue.sort((a, b) => b.daysLate - a.daysLate);
+      const flatList = [...flats.values()].sort((a, b) => b.open + b.fixing - (a.open + a.fixing) || a.unitId.localeCompare(b.unitId));
+      for (const f of flatList) {
+        f.ack = await this.store.getMeta<TenantAck>(`ack:${f.unitId}`);
+        f.report = await this.store.getMeta<{ url: string; title: string; at: string }>(`flatreport:${f.unitId}`);
+      }
+      return ok({
+        projectName: 'DemoDev Skyline',
+        tower: 'A',
+        flatsTotal: units.length,
+        possessionDate: s.possessionDate,
+        liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate) : undefined,
+        fixDays: FIX_DAYS,
+        stats,
+        byDiscipline: [...byDiscipline].map(([key, t]) => ({ key, ...t })),
+        byContractor: [...byContractor].map(([key, t]) => ({ key, ...t })).sort((a, b) => b.open + b.fixing - (a.open + a.fixing)),
+        approvals,
+        overdue,
+        flats: flatList,
+      });
+    });
+  }
+
+  async createFlatReport(caller: Caller, p: { unitId: string; spaceKey?: string }): Promise<Result<{ pageId: string; url: string; title: string }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
+      if (v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Flat handover records are created from the developer view.');
+      const unit = await this.store.getUnit(String(p?.unitId));
+      if (!unit) return fail('NOT_FOUND', 'Unknown flat');
+      const s = await this.store.getSettings();
+      const spaceKey = p.spaceKey || s.spaceKey;
+      if (!spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page.');
+      const now = this.now();
+      const rows: FlatReportRow[] = [];
+      for (const sn of (await this.store.listSnags()).filter((x) => x.unitId === unit.unitId).sort((a, b) => a.raisedAt.localeCompare(b.raisedAt))) {
+        const c = (await this.loadChain(sn.issueKey))!;
+        const stages = stageStatuses(c);
+        const due = dueFor(sn, now, s.possessionDate);
+        const st = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote });
+        const snagPage = sn.state === 'closed' ? await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(sn)).catch(() => undefined) : undefined;
+        rows.push({
+          issueKey: sn.issueKey, room: sn.room, discipline: String(sn.discipline), rawText: sn.rawText, source: sn.source ?? 'qa', status: st.label, raisedAt: sn.raisedAt, dueAt: due.dueAt, overdue: due.overdue,
+          procedureId: c.plan?.procedureId, stepsVerified: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length,
+          signedBy: sn.signedBy ? this.nameOf(sn.signedBy, v) : undefined, signedAt: sn.signedAt, snagReportUrl: snagPage?.url,
+        });
+      }
+      const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
+      const body = buildFlatReport({ unitId: unit.unitId, generatedAt: now, possessionDate: s.possessionDate, liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate) : undefined, rows, ack });
+      const base = `${unit.unitId} handover record · ${now.slice(0, 10)}`;
+      let res: { pageId: string; url: string; title: string } | { conflict: true } = { conflict: true };
+      for (let n = 1; n <= 20 && 'conflict' in res; n++) res = await this.deps.confluence.createPage(spaceKey, n === 1 ? base : `${base} (${n})`, body, 'punchwalk-handover');
+      if ('conflict' in res) return fail('CONFLICT', 'Too many handover records for this flat today.');
+      await this.store.putMeta(`flatreport:${unit.unitId}`, { url: res.url, title: res.title, at: now });
       return ok(res);
     });
   }
@@ -882,21 +1327,42 @@ export class HandoverService {
         else if (['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state)) transitions.push(this.deps.jira.transition(key, 'indeterminate').catch(() => false));
       }
       await Promise.all(transitions);
-      await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey });
+      await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey, possessionDate: s.possessionDate ?? new Date(nowMs - 60 * 24 * HOUR).toISOString() });
       return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: keys.length, wowIssueKey, alreadySeeded: false });
     });
   }
 }
 
 // ---------- helpers ----------
-export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; waitingOn: string };
+export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; waitingOn: string; source: 'qa' | 'tenant'; triage?: string };
+
+export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
+export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; history: { at: string; text: string }[] };
+export type TenantView = { unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; possessionDate?: string; liabilityEnds?: string; fixDays: number; snags: TenantSnag[]; ack?: TenantAck };
+export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; stagesTotal: number; citation?: string; source: 'qa' | 'tenant' };
+export type ContractorQueue = { company: string; companies: string[]; items: QueueItem[] };
+export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string };
+type Tally = { open: number; fixing: number; verified: number; overdue: number; total: number };
+export type Dashboard = {
+  projectName: string; tower: string; flatsTotal: number; possessionDate?: string; liabilityEnds?: string; fixDays: number;
+  stats: { open: number; fixing: number; verified: number; overdue: number; tenantReports: number };
+  byDiscipline: ({ key: string } & Tally)[]; byContractor: ({ key: string } & Tally)[]; approvals: Approval[];
+  overdue: { issueKey: string; unitId: string; room: string; discipline: string; contractor: string; dueAt: string; daysLate: number; waitingOn: string }[];
+  flats: { unitId: string; floor: number; open: number; fixing: number; verified: number; total: number; ack?: TenantAck; report?: { url: string; title: string; at: string } }[];
+};
+
+/** waitingOn, aware of tenant reports waiting for triage. */
+export function waitFor(s: Snag, hasPlan: boolean): string {
+  if (s.triage === 'pending') return 'QA: triage tenant report';
+  return waitingOn(s.state, hasPlan);
+}
 export type PlanUnit = { unitId: string; floor: number; flat: string; typeId: string; openSnags: number; fixingSnags: number; verifiedSnags: number; worst: 'none' | 'open' | 'fixing' | 'verified'; waitingOn: string; snags: PlanSnag[] };
 export type PlanView = { tower: string; projectKey?: string; seeded: boolean; wowIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; stats: { open: number; fixing: number; verified: number } };
 export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;
-  stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; audit: AuditEntry[]; viewer: { role: Role; actorId: string; demoMode: boolean } | null;
-  names: Record<string, string>; stateLabel: string; waitingOn: string;
+  stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string } | null;
+  names: Record<string, string>; stateLabel: string; waitingOn: string; due: import('../core/rera').Due;
 };
 
 function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: ChainStage[]): string {
