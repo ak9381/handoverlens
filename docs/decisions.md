@@ -1,6 +1,6 @@
 # Decisions and deviations
 
-What changed from the pre-build docs (`prebuild-docs/01`–`08`), and why. Newest first within each section.
+What changed from the original design, and why. Newest first within each section.
 
 ## UI
 
