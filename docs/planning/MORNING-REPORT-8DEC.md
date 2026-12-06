@@ -28,7 +28,7 @@ Everything below was run on your dev site (`one-atlas-armd.atlassian.net`), not 
 6. **Branches:** stacked feature branches, tip **`feat/portal-on-approval`** (contains everything, including the README). Planning docs are on branch `planning` (worktree `../handoverlens-planning`). Nothing merged to `main`. Want one PR from the tip into `build/core-and-3d`?
 
 ## Open issues
-- Approving a plan didn't move the Jira status to In Progress on HL-17 (the transition exists; the call fails silently by design, since app state is the source of truth). Needs a look.
+- Fixed at 03:12: approving a plan now moves Jira to In Progress (verified on HL-17, which also got DCP-3). Reset DemoDev doesn't remove portal requests (DCP-2 is a leftover test request).
 - **Chain Auditor isn't in the issue's "Agents" menu** for assignment yet (works by @mention in Rovo chat). Might need a Rovo admin setting.
 - **Rovo says "draft-local-rules tool is not available"** although `find-contractors` (added the same way) works. The same function works from the admin page.
 - **Not done tonight:** Teamwork Graph witness suggestion (Teams can't be created from Forge; the query API needs registered persisted queries), the "Snag chain" panel title, procedure limits still metric (bar, mm), screenshots in `docs/screenshots` are still the old mock ones (live ones show your name; you pick).
