@@ -1,0 +1,85 @@
+// Forge entry points: Custom UI resolver, Jira workflow validator, Rovo actions.
+import Resolver from '@forge/resolver';
+import { HandoverService } from './service/service';
+import { KvsStore } from './forge/kvsStore';
+import { ForgeJira } from './forge/jira';
+import { ForgeConfluence } from './forge/confluence';
+import type { Caller } from './service/ports';
+import type { Result } from './core/types';
+
+const service = () => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(), confluence: new ForgeConfluence() });
+
+// ---------------- Custom UI resolver ----------------
+const resolver = new Resolver();
+type Req = { payload: any; context: { accountId?: string; extension?: { issue?: { key?: string } } } };
+const caller = (req: Req): Caller => ({ accountId: req.context.accountId ?? '' });
+const issueKeyOf = (req: Req) => String(req.payload?.issueKey ?? req.context.extension?.issue?.key ?? '');
+
+resolver.define('getContextIssue', async (req: Req) => ({ ok: true, data: { issueKey: req.context.extension?.issue?.key ?? null } }));
+resolver.define('whoami', async (req: Req) => service().whoami(caller(req)));
+resolver.define('setActingRole', async (req: Req) => service().setActingRole(caller(req), req.payload));
+resolver.define('getPlanView', async (req: Req) => service().getPlanView(caller(req), req.payload));
+resolver.define('getUnit', async (req: Req) => service().getUnit(caller(req), req.payload));
+resolver.define('createSnag', async (req: Req) => service().createSnag(caller(req), req.payload));
+resolver.define('getSnagChain', async (req: Req) => service().getSnagChain(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('recordRca', async (req: Req) => service().recordRca(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('reviewRca', async (req: Req) => service().reviewRca(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('proposeFromProcedure', async (req: Req) => service().proposeFromProcedure(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('reviewPlan', async (req: Req) => service().reviewPlan(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('uploadPhoto', async (req: Req) => service().uploadPhoto(caller(req), req.payload));
+resolver.define('getPhoto', async (req: Req) => service().getPhoto(caller(req), req.payload));
+resolver.define('recordStage', async (req: Req) => service().recordStage(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('witnessStage', async (req: Req) => service().witnessStage(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('requestClose', async (req: Req) => service().requestClose(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('signAndClose', async (req: Req) => service().signAndClose(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('draftPayer', async (req: Req) => service().draftPayerFor(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('reviewPayer', async (req: Req) => service().reviewPayer(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('createHandoverReport', async (req: Req) => service().createHandoverReport(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('getSetup', async (req: Req) => service().getSetup(caller(req)));
+resolver.define('saveSetup', async (req: Req) => service().saveSetup(caller(req), req.payload));
+resolver.define('setPersonaView', async (req: Req) => service().setPersonaView(caller(req), req.payload));
+resolver.define('triageSnag', async (req: Req) => service().triageSnag(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('tenantView', async (req: Req) => service().tenantView(caller(req)));
+resolver.define('tenantRaiseSnag', async (req: Req) => service().tenantRaiseSnag(caller(req), req.payload));
+resolver.define('tenantAcknowledge', async (req: Req) => service().tenantAcknowledge(caller(req), req.payload));
+resolver.define('contractorQueue', async (req: Req) => service().contractorQueue(caller(req)));
+resolver.define('getDashboard', async (req: Req) => service().getDashboard(caller(req)));
+resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
+resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), req.payload));
+
+export const handler = resolver.getDefinitions();
+
+// ---------------- Jira workflow validator ----------------
+export const validateClose = async (args: { issue?: { key?: string } }) => service().validateClose(String(args?.issue?.key ?? ''));
+
+// ---------------- Rovo actions (manifest key `action`) ----------------
+type ActionPayload = Record<string, unknown> & { context?: { jira?: { issueKey?: unknown } } };
+type ActionContext = { principal?: { accountId?: string }; accountId?: string } | undefined;
+const actionCaller = (ctx: ActionContext): Caller => ({ accountId: ctx?.principal?.accountId ?? ctx?.accountId ?? '' });
+const KEY_RE = /^[A-Z][A-Z0-9]+-\d+$/;
+/** Inputs come from the model and can be wrong: prefer a valid input key, else the issue in view. */
+function actionIssueKey(p: ActionPayload): string {
+  const fromInput = String(p.issueKey ?? '').trim().toUpperCase();
+  if (KEY_RE.test(fromInput)) return fromInput;
+  const fromCtx = String(p.context?.jira?.issueKey ?? '').toUpperCase();
+  return KEY_RE.test(fromCtx) ? fromCtx : fromInput;
+}
+const out = <T>(r: Result<T>) => r; // actions return the Result object as-is (doc 06)
+
+export const actGetSnag = async (p: ActionPayload, ctx: ActionContext) => out(await service().getSnagChain(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actFindProcedure = async (p: ActionPayload) => out(await service().findProcedure({ query: String(p.query ?? ''), discipline: p.discipline ? String(p.discipline) : undefined }));
+export const actGetProcedure = async (p: ActionPayload) => out(await service().getProcedure({ pageId: String(p.pageId ?? '') }));
+export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
+  out(
+    await service().saveProposal(actionCaller(ctx), {
+      issueKey: actionIssueKey(p),
+      pageId: String(p.pageId ?? ''),
+      stepIds: String(p.stepIds ?? ''),
+      causeClass: String(p.causeClass ?? ''),
+      causeNote: String(p.causeNote ?? ''),
+    }),
+  );
+export const actExplainBlock = async (p: ActionPayload) => out(await service().explainBlock({ issueKey: actionIssueKey(p) }));
+export const actDraftPayer = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftPayerFor(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionContext) =>
+  out(await service().createHandoverReport(actionCaller(ctx), { issueKey: actionIssueKey(p), spaceKey: p.spaceKey ? String(p.spaceKey) : undefined }));

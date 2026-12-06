@@ -63,3 +63,9 @@ Thumbs.db
 # Test and coverage leftovers
 *.lcov
 .nyc_output/
+
+# Private lists (never commit)
+docs/private/
+# Playwright
+test-results/
+playwright-report/

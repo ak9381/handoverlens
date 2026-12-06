@@ -1,0 +1,152 @@
+// Custom Entity Store (+ plain kvs for settings, personas and photos). Schema in manifest.yml, frozen per doc 02.
+import { kvs } from '@forge/kvs';
+import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, SnagState, StageRecord, Unit, WorkOrder } from '../core/types';
+import type { AtomicOp, Settings, Store } from '../service/ports';
+
+const STATES: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed', 'no_defect'];
+
+/** Entity attributes must not be empty strings, null or undefined; drop those before writing. */
+function clean<T extends object>(v: T): T {
+  const out: Record<string, unknown> = {};
+  for (const [k, val] of Object.entries(v)) {
+    if (val === undefined || val === null || val === '') continue;
+    out[k] = val;
+  }
+  return out as T;
+}
+
+async function all<T>(entity: string, index: string, partition?: unknown[]): Promise<T[]> {
+  const out: T[] = [];
+  let cursor: string | undefined;
+  for (let page = 0; page < 50; page++) {
+    let q = kvs.entity<T>(entity).query().index(index, partition ? { partition } : undefined).limit(100);
+    if (cursor) q = q.cursor(cursor);
+    const res = await q.getMany();
+    for (const r of res.results) out.push(r.value);
+    cursor = res.nextCursor;
+    if (!cursor) break;
+  }
+  return out;
+}
+
+const ENTITY: Record<AtomicOp['kind'], string> = { snag: 'snag', audit: 'audit', record: 'stage_record', rca: 'rca', plan: 'fixplan', payer: 'payer_draft' };
+const keyOf = (op: AtomicOp): string => {
+  switch (op.kind) {
+    case 'snag':
+    case 'rca':
+    case 'plan':
+    case 'payer':
+      return op.value.issueKey;
+    case 'record':
+    case 'audit':
+      return op.value.key;
+  }
+};
+
+export class KvsStore implements Store {
+  async getSettings(): Promise<Settings> {
+    return (await kvs.get<Settings>('settings')) ?? { demoMode: true, issueTypeName: 'Task' };
+  }
+  async putSettings(s: Settings) {
+    await kvs.set('settings', clean(s));
+  }
+  async getPersona(accountId: string) {
+    return (await kvs.get<Role>(`persona:${accountId}`)) ?? undefined;
+  }
+  async setPersona(accountId: string, role: Role) {
+    await kvs.set(`persona:${accountId}`, role);
+  }
+
+  async getMeta<T = unknown>(key: string) {
+    return ((await kvs.get(`meta:${key}`)) ?? undefined) as T | undefined;
+  }
+  async putMeta(key: string, value: unknown) {
+    await kvs.set(`meta:${key}`, value as any);
+  }
+
+  async getSnag(k: string) {
+    return kvs.entity<Snag>('snag').get(k);
+  }
+  async putSnag(s: Snag) {
+    await kvs.entity<Snag>('snag').set(s.issueKey, clean(s));
+  }
+  async listSnags() {
+    const lists = await Promise.all(STATES.map((st) => all<Snag>('snag', 'by-state', [st])));
+    return lists.flat();
+  }
+  async getRca(k: string) {
+    return kvs.entity<Rca>('rca').get(k);
+  }
+  async putRca(r: Rca) {
+    await kvs.entity<Rca>('rca').set(r.issueKey, clean(r));
+  }
+  async getPlan(k: string) {
+    return kvs.entity<FixPlan>('fixplan').get(k);
+  }
+  async putPlan(p: FixPlan) {
+    await kvs.entity<FixPlan>('fixplan').set(p.issueKey, clean(p));
+  }
+  async listRecords(issueKey: string) {
+    return all<StageRecord>('stage_record', 'by-issue', [issueKey]);
+  }
+  async putRecord(r: StageRecord) {
+    await kvs.entity<StageRecord>('stage_record').set(r.key, clean(r));
+  }
+  async findRecordByPhotoSha(sha: string) {
+    const res = await kvs.entity<StageRecord>('stage_record').query().index('by-photo', { partition: [sha] }).limit(1).getMany();
+    return res.results[0]?.value;
+  }
+  async getPayer(k: string) {
+    return kvs.entity<PayerDraft>('payer_draft').get(k);
+  }
+  async putPayer(p: PayerDraft) {
+    await kvs.entity<PayerDraft>('payer_draft').set(p.issueKey, clean(p));
+  }
+  async listAudit(issueKey: string) {
+    return all<AuditEntry>('audit', 'by-issue', [issueKey]);
+  }
+  async addAudit(e: AuditEntry) {
+    await kvs.entity<AuditEntry>('audit').set(e.key, clean(e));
+  }
+  async getProcedureCache(pageId: string) {
+    const p = await kvs.entity<Procedure>('procedure_cache').get(pageId);
+    return p ? { ...p, version: Number(p.version) } : undefined;
+  }
+  async putProcedureCache(p: Procedure) {
+    await kvs.entity('procedure_cache').set(p.pageId, clean({ ...p, version: String(p.version), fetchedAt: new Date().toISOString() }));
+  }
+  async listProcedureCache() {
+    const list = await all<Procedure>('procedure_cache', 'by-procedure');
+    return list.map((p) => ({ ...p, version: Number(p.version) }));
+  }
+  async getUnit(unitId: string) {
+    return kvs.entity<Unit>('unit').get(unitId);
+  }
+  async putUnits(units: Unit[]) {
+    for (let i = 0; i < units.length; i += 20) {
+      await kvs.batchSet(units.slice(i, i + 20).map((u) => ({ key: u.unitId, value: clean(u), entityName: 'unit' })));
+    }
+  }
+  async listUnits() {
+    return all<Unit>('unit', 'by-floor', ['A']);
+  }
+  async listWorkOrders() {
+    return all<WorkOrder>('workorder', 'by-tower', ['A']);
+  }
+  async putWorkOrders(w: WorkOrder[]) {
+    await kvs.batchSet(w.map((x) => ({ key: x.woId, value: clean(x), entityName: 'workorder' })));
+  }
+  async putPhoto(key: string, dataUrl: string) {
+    await kvs.set(`photo:${key}`, dataUrl);
+  }
+  async getPhoto(key: string) {
+    return (await kvs.get<string>(`photo:${key}`)) ?? undefined;
+  }
+  async atomically(ops: AtomicOp[]) {
+    for (let i = 0; i < ops.length; i += 25) {
+      let tx = kvs.transact();
+      for (const op of ops.slice(i, i + 25)) tx = tx.set(keyOf(op), clean(op.value as object), { entityName: ENTITY[op.kind] });
+      await tx.execute();
+    }
+  }
+}

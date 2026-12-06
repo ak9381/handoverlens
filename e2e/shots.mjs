@@ -1,0 +1,383 @@
+// End-to-end journey + screenshots for the Custom UI in mock mode (the real service runs in the browser).
+// Needs the dev server: npm run dev:ui (http://127.0.0.1:5173). Run: node e2e/shots.mjs
+// Covers all three personas, the cross-persona loop, negative paths, mobile, grid fallback and reload persistence.
+import { chromium } from '@playwright/test';
+import { mkdirSync, copyFileSync } from 'node:fs';
+
+const BASE = process.env.HL_URL ?? 'http://127.0.0.1:5173/';
+const OUT = [process.env.HL_SHOTS ?? '/workspace/handoverlens-shots', 'docs/screenshots'];
+OUT.forEach((d) => mkdirSync(d, { recursive: true }));
+const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome';
+const ONLY = process.env.HL_ONLY; // optional: run one section ("loop", "views", "negative")
+
+const browser = await chromium.launch({ executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const errors = [];
+let failed = 0;
+let passed = 0;
+const check = (cond, msg) => {
+  console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`);
+  if (cond) passed++;
+  else failed++;
+};
+
+async function open(q, { w = 1440, h = 900, wait = 2500 } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', (e) => errors.push(`${q}: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !/unmount|DevTools/i.test(m.text())) errors.push(`${q}: console: ${m.text()}`);
+  });
+  await page.goto(BASE + q);
+  await page.waitForTimeout(wait);
+  return page;
+}
+async function shot(page, name, opts = {}) {
+  const p = `${OUT[0]}/${name}.png`;
+  await page.screenshot({ path: p, ...opts });
+  copyFileSync(p, `${OUT[1]}/${name}.png`);
+}
+/** A unique PNG drawn in the page, so every stage photo has a different fingerprint. */
+let photoN = 0;
+async function photo(page) {
+  const n = ++photoN;
+  const b64 = await page.evaluate((n) => {
+    const c = document.createElement('canvas');
+    c.width = 320;
+    c.height = 240;
+    const g = c.getContext('2d');
+    g.fillStyle = `hsl(${(n * 47) % 360} 45% 70%)`;
+    g.fillRect(0, 0, 320, 240);
+    g.fillStyle = '#222';
+    g.font = '28px sans-serif';
+    g.fillText(`site photo ${n} ${Date.now() % 100000}`, 16, 120);
+    return c.toDataURL('image/png').split(',')[1];
+  }, n);
+  return { name: `photo-${n}.png`, mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') };
+}
+const text = async (page, sel) => (await page.locator(sel).first().innerText().catch(() => ''));
+const num = async (page, id) => Number(await page.getByTestId(id).innerText());
+async function persona(page, p) {
+  await page.getByTestId(`persona-${p}`).click();
+  await page.waitForTimeout(900);
+}
+async function waitFor(page, sel, ms = 6000) {
+  try {
+    await page.locator(sel).first().waitFor({ state: 'visible', timeout: ms });
+    return true;
+  } catch {
+    return false;
+  }
+}
+async function closeDrawer(page) {
+  const btn = page.locator('.hl-drawer button', { hasText: /^Close$|‹ Queue/ }).first();
+  if (await btn.count()) await btn.click();
+  await page.waitForTimeout(300);
+}
+
+// ---------------------------------------------------------------------------------------------
+// 1. Cross-persona loop, one browser profile, persona switcher only
+// ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'loop') {
+  const page = await open('?mock&reset', { wait: 3000 });
+  check(await page.getByTestId('dashboard').isVisible(), 'developer persona opens on the overview dashboard');
+  const v0 = await num(page, 'kpi-verified');
+  const t0 = await num(page, 'kpi-tenant');
+  const over0 = await num(page, 'kpi-overdue');
+  check(over0 >= 2, `dashboard shows overdue snags against the 30-day window (${over0})`);
+  check(/RERA s\.14\(3\)/.test(await text(page, '.hl-dash-sub')) && !/six years/i.test(await page.innerText('body')), 'dashboard states the RERA window (five years / 30 days), never six years');
+  check((await page.getByTestId('by-trade').innerText()).toLowerCase().includes('mechanical'), 'breakdown by trade lists all five disciplines');
+  check((await page.getByTestId('by-contractor').innerText()).includes('AquaSeal Contractors'), 'breakdown by contractor');
+  await shot(page, '20-developer-overview');
+
+  // Tenant raises a snag
+  await persona(page, 'tenant');
+  check(await page.getByTestId('tenant-home').isVisible(), 'tenant persona shows the flat owner view');
+  const tenantText0 = await page.innerText('body');
+  check(!/AquaSeal|WO-1\d\d|Ravi|Priya|Meera|Arun|payer|back charge/i.test(tenantText0), 'tenant view hides contractor names, work orders, people and who-pays');
+  const before = await page.locator('[data-testid^="tsnag-"]').count();
+  await page.getByTestId('tenant-report-open').click();
+  await page.locator('.hl-chips button', { hasText: 'Kitchen' }).click();
+  await page.fill('#t-desc', 'Water drips under the kitchen sink when the tap runs');
+  await page.locator('#t-photo').setInputFiles(await photo(page));
+  await page.waitForTimeout(600);
+  await shot(page, '21-tenant-report-form');
+  await page.getByTestId('tenant-report-submit').click();
+  await page.waitForTimeout(900);
+  const okMsg = await text(page, '.hl-msg.success');
+  const ref = (okMsg.match(/HL-\d+/) || [])[0];
+  check(!!ref, `tenant report logged with a reference (${ref})`);
+  check((await page.locator('[data-testid^="tsnag-"]').count()) === before + 1, 'new report appears in the tenant list');
+  check((await text(page, `[data-testid="tsnag-${ref}"]`)).includes('Reported'), 'tenant sees plain status "Reported"');
+
+  // Contractor can't see it before triage
+  await persona(page, 'contractor');
+  check(await page.getByTestId('contractor-queue').isVisible(), 'contractor persona shows my queue');
+  check((await page.getByTestId(`qcard-${ref}`).count()) === 0, 'contractor does not see an untriaged owner report');
+
+  // Developer / QA triage from the approvals list
+  await persona(page, 'developer');
+  check((await num(page, 'kpi-tenant')) === t0 + 1, 'dashboard counts the owner report waiting for triage');
+  await page.getByTestId(`approval-${ref}`).first().click();
+  check(await waitFor(page, '[data-testid="triage"]'), 'approval opens the chain with the triage box (role switched to QA)');
+  await shot(page, '22-qa-triage');
+  await page.getByRole('button', { name: 'Accept into fix chain' }).click();
+  await page.waitForTimeout(700);
+  check((await page.getByTestId('triage').count()) === 0, 'QA accepted the report');
+  // Rovo-style proposal (mock agent runs the same actions)
+  await page.getByRole('button', { name: 'Ask HandoverLens' }).first().click();
+  check(await waitFor(page, '[data-testid="agent-reply"]'), 'agent reply shown');
+  check(/Saved as a proposal/.test(await text(page, '[data-testid="agent-reply"]')), 'agent proposal saved with citations');
+  check(/MS-WP-03|waterproofing/i.test(await text(page, '[data-testid="agent-reply"]')), 'proposal cites the method statement');
+  await shot(page, '23-agent-proposal');
+  await closeDrawer(page);
+
+  // Contractor of another company can't see it; AquaSeal can
+  await persona(page, 'contractor');
+  await page.getByTestId('company-picker').selectOption('VoltLine Electricals');
+  await page.waitForTimeout(900);
+  check((await page.getByTestId(`qcard-${ref}`).count()) === 0, "another contractor company can't see the snag");
+  check(!(await page.innerText('body')).includes('HL-3 '), 'VoltLine queue does not list AquaSeal snags');
+  await page.getByTestId('company-picker').selectOption('AquaSeal Contractors');
+  await page.waitForTimeout(900);
+  check(await waitFor(page, `[data-testid="qcard-${ref}"]`), 'AquaSeal sees the accepted snag in its queue');
+  check((await text(page, `[data-testid="qcard-${ref}"]`)).includes('record the cause'), 'queue says what to do next');
+  await shot(page, '24-contractor-queue');
+  await page.getByTestId(`qcard-${ref}`).click();
+  await page.waitForTimeout(800);
+  check((await page.locator('.hl-drawer .hl-roles').count()) === 0, 'contractor persona has no role switcher in the chain');
+  await page.getByRole('tab', { name: 'Cause' }).click();
+  await page.fill('#n', 'Waste coupling under the sink is loose; water tracks along the cabinet base.');
+  await page.locator('#ph').setInputFiles(await photo(page));
+  await page.waitForTimeout(700);
+  await page.getByRole('button', { name: 'Record cause' }).click();
+  await page.waitForTimeout(700);
+  check(/someone else has to confirm/.test(await page.locator('.hl-drawer').innerText()), 'separation of duties: the contractor cannot confirm their own cause');
+  await closeDrawer(page);
+
+  // QA confirms, approver approves (both from the dashboard approvals)
+  await persona(page, 'developer');
+  await page.locator(`[data-testid="approval-${ref}"]`, { hasText: 'Confirm the root cause' }).click();
+  await page.waitForTimeout(800);
+  await page.getByRole('tab', { name: 'Cause' }).click();
+  await page.getByRole('button', { name: 'Confirm cause' }).click();
+  await page.waitForTimeout(700);
+  check(/Cause confirmed/.test(await page.locator('.hl-drawer').innerText()), 'QA confirmed the cause');
+  await closeDrawer(page);
+  await page.waitForTimeout(500);
+  await page.locator(`[data-testid="approval-${ref}"]`, { hasText: 'Approve the fix plan' }).click();
+  await page.waitForTimeout(800);
+  await page.getByRole('tab', { name: 'Plan' }).click();
+  await page.getByRole('button', { name: 'Approve plan' }).click();
+  await page.waitForTimeout(700);
+  check(/Plan approved/.test(await page.locator('.hl-drawer').innerText()), 'approver approved the plan');
+  await closeDrawer(page);
+
+  // Contractor records every stage: a failed reading, a redo, a reused photo
+  await persona(page, 'contractor');
+  await page.getByTestId(`qcard-${ref}`).click();
+  await page.waitForTimeout(800);
+  let usedPhoto = null;
+  let rejectedSeen = false;
+  let reuseRefused = false;
+  for (let i = 0; i < 14; i++) {
+    const form = page.getByTestId('record-form');
+    if (!(await form.count())) break;
+    const head = await form.locator('b').first().innerText();
+    const seq = Number((head.match(/Stage (\d+)/) || [])[1]);
+    if (seq === 2 && usedPhoto && !reuseRefused) {
+      await page.locator('#sp').setInputFiles(usedPhoto);
+      await page.waitForTimeout(500);
+      await page.getByTestId('record-form').getByRole('button', { name: 'Record stage' }).click();
+      await page.waitForTimeout(600);
+      reuseRefused = /already used/.test(await page.locator('.hl-drawer').innerText());
+      continue;
+    }
+    const pic = await photo(page);
+    if (seq === 1) usedPhoto = pic;
+    await page.locator('#sp').setInputFiles(pic);
+    await page.waitForTimeout(500);
+    if (await page.locator('#rd').count()) {
+      const ph = await page.locator('#rd').getAttribute('placeholder');
+      const bad = /bar/.test(ph ?? '') && !rejectedSeen;
+      await page.fill('#rd', bad ? '0.4' : /bar/.test(ph ?? '') ? '0.05' : /mm/.test(ph ?? '') ? '1' : '5');
+    }
+    await page.getByTestId('record-form').getByRole('button', { name: 'Record stage' }).click();
+    await page.waitForTimeout(700);
+    if (!rejectedSeen && /rejected|outside|limit/i.test(await text(page, '.hl-drawer .hl-msg'))) {
+      rejectedSeen = true;
+      await closeDrawer(page);
+      check(await waitFor(page, `[data-testid="queue-redo"] [data-testid="qcard-${ref}"]`), 'a reading over the limit puts the snag in "Needs redo"');
+      await shot(page, '25-contractor-redo');
+      await page.getByTestId(`qcard-${ref}`).click();
+      await page.waitForTimeout(800);
+    }
+  }
+  check(reuseRefused, 'reusing the stage 1 photo is refused');
+  check(rejectedSeen, 'pressure test above 0.1 bar was rejected and redone');
+  check((await page.getByTestId('close-snag').count()) === 0, 'contractor gets no Close button (only the witness can sign)');
+  await shot(page, '26-contractor-recorded');
+  await closeDrawer(page);
+  check(await waitFor(page, `[data-testid="queue-waiting"] [data-testid="qcard-${ref}"]`), 'after recording, the snag waits on the site team');
+
+  // Witness: gate refuses first, then witness the hold points and sign
+  await persona(page, 'developer');
+  await page.locator(`[data-testid="approval-${ref}"]`).first().click();
+  await page.waitForTimeout(900);
+  await page.getByTestId('close-snag').click();
+  await page.waitForTimeout(700);
+  check(/Can't close|witness/i.test(await text(page, '.hl-drawer .hl-msg')), 'gate refuses to close while hold points wait for the witness');
+  await shot(page, '27-gate-refusal-witness');
+  await page.getByRole('tab', { name: 'Record' }).click();
+  for (let i = 0; i < 4; i++) {
+    const w = page.locator('[data-testid^="witness-"] button', { hasText: /^Witness$/ }).first();
+    if (!(await w.count())) break;
+    await w.click();
+    await page.waitForTimeout(700);
+  }
+  await page.getByTestId('close-snag').click();
+  await page.waitForTimeout(1200);
+  const signed = await page.locator('.hl-drawer').innerText();
+  check(/Signed and closed/.test(signed), 'witness signs and the gate allows the close');
+  check(/Jira moved to Done/.test(signed), 'Jira issue moved to Done through the validator');
+  await shot(page, '28-signed-closed');
+  await closeDrawer(page);
+
+  // Tenant sees it fixed, signs handover
+  await persona(page, 'tenant');
+  const card = await text(page, `[data-testid="tsnag-${ref}"]`);
+  check(card.includes('Fixed and checked'), 'tenant sees the snag as fixed and checked');
+  await page.locator(`[data-testid="tsnag-${ref}"] button`, { hasText: 'What happened' }).click();
+  const hist = await text(page, `[data-testid="tsnag-${ref}"]`);
+  check(hist.includes('You reported this problem.') && hist.includes('signed it off'), 'tenant history is in plain words');
+  check(!/Waste coupling|AquaSeal|Priya|Arun|payer/i.test(await page.innerText('body')), 'tenant never sees internal notes, names or who-pays');
+  await page.fill('[aria-label="Your full name"]', 'Asha Rao');
+  await page.locator('[data-testid="tenant-signoff"] input[type="checkbox"]').check();
+  await page.getByTestId('signoff-submit').click();
+  check(await waitFor(page, '[data-testid="signoff-done"]'), 'tenant signs the handover');
+  await page.getByTestId(`tsnag-${ref}`).scrollIntoViewIfNeeded();
+  await page.evaluate((r) => document.querySelector(`[data-testid="tsnag-${r}"]`)?.scrollIntoView({ block: 'start' }), ref);
+  await shot(page, '29-tenant-fixed-signed');
+
+  // Developer: counts updated, flat handover record
+  await persona(page, 'developer');
+  check((await num(page, 'kpi-verified')) === v0 + 1, `dashboard verified count went up by one (${v0} → ${await num(page, 'kpi-verified')})`);
+  check((await num(page, 'kpi-tenant')) === t0, 'owner-report triage count back to where it started');
+  check((await text(page, '[data-testid="flat-row-A-12-1204"]')).includes('Signed'), 'flat row shows the owner sign-off');
+  await page.getByTestId('make-report-A-12-1204').click();
+  check(await waitFor(page, '[data-testid="report-link-A-12-1204"]'), 'flat handover record created in Confluence (fake in mock mode)');
+  await page.getByTestId('flats').scrollIntoViewIfNeeded();
+  await shot(page, '30-developer-after-loop');
+
+  // Reload persistence (drop ?reset, which would wipe the demo)
+  await page.goto(BASE + '?mock');
+  await page.waitForTimeout(2500);
+  check((await num(page, 'kpi-verified')) === v0 + 1, 'reload keeps the mock state (IndexedDB)');
+  check(await page.getByTestId('report-link-A-12-1204').isVisible(), 'reload keeps the flat report link');
+  await persona(page, 'tenant');
+  check((await text(page, '[data-testid="signoff-done"]')).includes('Asha Rao'), 'reload keeps the tenant sign-off');
+  await page.context().close();
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2. Views and screenshots (fresh profile each)
+// ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'views') {
+  let page = await open('?mock&reset&tower', { wait: 6000 });
+  check(await page.getByTestId('tower-canvas').isVisible(), 'tower canvas renders');
+  await shot(page, '01-tower');
+  await page.context().close();
+  page = await open('?mock&reset&hover=A-15-1503', { wait: 6000 });
+  check(await page.getByTestId('hover-card').isVisible(), 'hover card shows flat status');
+  await shot(page, '02-tower-hover');
+  await page.context().close();
+  page = await open('?mock&reset&floor=12&flat=A-12-1204', { wait: 6000 });
+  check(await page.locator('[data-flat="A-12-1204"]').isVisible(), 'floor slice shows per-flat card for 1204');
+  await shot(page, '03-floor-slice');
+  await page.locator('[data-flat="A-12-1204"]').click();
+  await page.waitForTimeout(800);
+  check(await page.getByTestId('flat-plan').isVisible(), 'tapping a flat card opens the plan');
+  await shot(page, '04-flat-plan');
+  await page.getByTestId('pin-HL-3').click();
+  await page.waitForTimeout(1200);
+  check(await page.getByTestId('gate').isVisible(), 'pin opens fix chain with gate box');
+  await shot(page, '05-fix-chain');
+  await page.getByTestId('close-snag').click();
+  await page.waitForTimeout(800);
+  const gateText = await page.getByTestId('gate').innerText();
+  check(/Can't close HL-3/.test(gateText) && /MS-WP-03/.test(gateText), 'close is refused with the gate reason and citation');
+  await shot(page, '06-gate-refusal');
+  await page.context().close();
+
+  page = await open('?mock&reset&persona=contractor&company=AquaSeal%20Contractors&snag=HL-3', { wait: 3000 });
+  check(await page.getByTestId('record-form').isVisible(), 'contractor opens HL-3 straight on the record form');
+  check((await page.getByTestId('gate-more').count()) === 1, 'contractor sees a short gate list with "more" so the record form stays near the top');
+  await shot(page, '07-record-step');
+  await page.context().close();
+
+  page = await open('?mock&reset&grid', { wait: 2500 });
+  check(await page.getByTestId('flat-grid').isVisible(), 'flat grid fallback renders');
+  await shot(page, '08-grid-fallback');
+  await page.context().close();
+  page = await open('?mock&reset&view=panel&issue=HL-3', { w: 760, h: 900, wait: 2500 });
+  check(await page.getByTestId('gate').isVisible(), 'issue panel shows the chain');
+  await shot(page, '09-issue-panel');
+  await page.context().close();
+  page = await open('?mock&reset&view=admin', { wait: 2500 });
+  check(await page.getByTestId('admin').isVisible(), 'admin page renders');
+  await shot(page, '10-admin');
+  await page.context().close();
+
+  // Persona views: desktop and phone
+  page = await open('?mock&reset&persona=contractor&company=AquaSeal%20Contractors', { wait: 2500 });
+  await shot(page, '31-contractor-queue-desktop');
+  await page.context().close();
+  page = await open('?mock&reset&persona=tenant&unit=A-12-1204', { wait: 2500 });
+  await shot(page, '32-tenant-desktop');
+  await page.context().close();
+  for (const [name, q] of [
+    ['11-mobile-developer-tower', '?mock&reset&tower'],
+    ['33-mobile-developer-overview', '?mock&reset'],
+    ['34-mobile-contractor', '?mock&reset&persona=contractor&company=AquaSeal%20Contractors'],
+    ['35-mobile-tenant', '?mock&reset&persona=tenant&unit=A-12-1204'],
+    ['36-mobile-tenant-report', '?mock&reset&persona=tenant&unit=A-12-1204&report'],
+  ]) {
+    page = await open(q, { w: 390, h: 844, wait: name.includes('tower') ? 6000 : 2500 });
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(overflow <= 1, `${name}: no horizontal overflow on a 390 px phone (${overflow}px)`);
+    await shot(page, name);
+    await page.context().close();
+  }
+  page = await open('?mock&reset&persona=contractor&company=AquaSeal%20Contractors&snag=HL-3', { w: 390, h: 844, wait: 2500 });
+  check(await page.getByTestId('record-form').isVisible(), 'phone: contractor record form visible');
+  await shot(page, '37-mobile-contractor-record');
+  await page.context().close();
+}
+
+// ---------------------------------------------------------------------------------------------
+// 3. Negative paths at the UI boundary
+// ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'negative') {
+  let page = await open('?mock&reset&persona=tenant&unit=A-12-1204&view=panel&issue=HL-3', { wait: 2500 });
+  check(/tenant view/i.test(await page.innerText('body')) && !(await page.getByTestId('gate').count()), 'tenant cannot open an internal fix chain (panel refused)');
+  await page.context().close();
+  page = await open('?mock&reset&persona=contractor&company=VoltLine%20Electricals&view=panel&issue=HL-3', { wait: 2500 });
+  check(/not in your queue/.test(await page.innerText('body')), "contractor can't open another company's snag");
+  await page.context().close();
+  page = await open('?mock&reset&persona=tenant&unit=A-03-0302', { wait: 2500 });
+  const refs = await page.locator('[data-testid^="tsnag-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
+  check(refs.length === 1 && refs[0] === 'tsnag-HL-1', `tenant of A-03-0302 sees only that flat's snag (${refs.join(',')})`);
+  await page.getByTestId('tenant-report-open').click();
+  check(await page.getByTestId('tenant-report-submit').isDisabled(), 'tenant report needs a room and a description');
+  await page.context().close();
+  page = await open('?mock&reset&floor=12&flat=A-12-1204&snag=HL-3&role=witness', { wait: 3500 });
+  await page.getByTestId('close-snag').click();
+  await page.waitForTimeout(700);
+  check(/Can't close HL-3/.test(await page.getByTestId('gate').innerText()), 'witness is refused while steps are missing');
+  await page.context().close();
+}
+
+await browser.close();
+check(errors.length === 0, `no page or console errors${errors.length ? ': ' + errors.slice(0, 6).join(' | ') : ''}`);
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

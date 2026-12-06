@@ -1,0 +1,255 @@
+import { describe, expect, it } from 'vitest';
+import { makeService, sha } from './helpers';
+import type { Persona, Role } from '../src/core/types';
+import { dueFor, tenantStatus, liabilityEnds, tenantHistoryWords } from '../src/core/rera';
+
+const me = { accountId: 'akash' };
+const JPEG = 'data:image/jpeg;base64,/9j/AAAA';
+
+async function setup() {
+  const ctx = makeService();
+  const seeded = await ctx.svc.seedDemo(me, {});
+  if (!seeded.ok) throw new Error(JSON.stringify(seeded));
+  const persona = async (p: Persona, extra: { company?: string; unitId?: string } = {}) => {
+    const r = await ctx.svc.setPersonaView(me, { persona: p, ...extra });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+  };
+  const as = async (role: Role, issueKey?: string) => {
+    const r = await ctx.svc.setActingRole(me, { role, issueKey });
+    expect(r.ok).toBe(true);
+  };
+  return { ...ctx, persona, as };
+}
+
+describe('RERA timing', () => {
+  it('gives 30 days to fix and five years of cover from possession', () => {
+    expect(liabilityEnds('2026-10-01T00:00:00.000Z').slice(0, 10)).toBe('2031-10-01');
+    const d = dueFor({ raisedAt: '2026-11-01T00:00:00.000Z', state: 'raised' }, '2026-12-06T00:00:00.000Z', '2026-10-01T00:00:00.000Z');
+    expect(d.dueAt.slice(0, 10)).toBe('2026-12-01');
+    expect(d.overdue).toBe(true);
+    expect(d.covered).toBe(true);
+    const done = dueFor({ raisedAt: '2026-11-01T00:00:00.000Z', state: 'closed', signedAt: '2026-11-20T00:00:00.000Z' }, '2026-12-06T00:00:00.000Z');
+    expect(done.overdue).toBe(false);
+    expect(done.covered).toBe(false);
+  });
+  it('uses plain words for tenants and never says six years', () => {
+    const due = dueFor({ raisedAt: '2026-12-01T00:00:00.000Z', state: 'in_progress' }, '2026-12-06T00:00:00.000Z');
+    const st = tenantStatus({ state: 'in_progress', stepsDone: 3, stepsTotal: 8, due });
+    expect(st.label).toBe('Being repaired');
+    expect(st.detail).toContain('3 of 8 repair steps done');
+    expect(tenantStatus({ state: 'raised', triage: 'pending', stepsDone: 0, stepsTotal: 0, due }).label).toBe('Reported');
+    expect(tenantHistoryWords('payer_drafted', {})).toBeNull();
+    expect(JSON.stringify(st)).not.toMatch(/six years|payer|WO-/i);
+  });
+});
+
+describe('personas are views; roles stay the permissions', () => {
+  it('cross-persona loop: tenant reports, QA triages, contractor fixes, witness signs, tenant sees it fixed, dashboard and flat report update', async () => {
+    const { svc, persona, as, confluence, store } = await setup();
+    // developer baseline
+    await persona('developer');
+    const before = await svc.getDashboard(me);
+    expect(before.ok).toBe(true);
+    if (!before.ok) return;
+    expect(before.data.stats.overdue).toBeGreaterThanOrEqual(2);
+    expect(before.data.byDiscipline.map((d) => d.key)).toEqual(['structural', 'architectural', 'plumbing', 'electrical', 'mechanical']);
+    const verified0 = before.data.stats.verified;
+
+    // tenant raises
+    await persona('tenant', { unitId: 'A-12-1204' });
+    const raised = await svc.tenantRaiseSnag(me, { room: 'Kitchen', description: 'Water leaking under the kitchen sink cabinet', dataUrl: JPEG, sha: sha('e') });
+    expect(raised.ok, JSON.stringify(raised)).toBe(true);
+    if (!raised.ok) return;
+    const key = raised.data.ref;
+    let tv = await svc.tenantView(me);
+    expect(tv.ok && tv.data.snags.find((s) => s.ref === key)?.status.label).toBe('Reported');
+    // the tenant can't reach internal chains, building view, other flats or staff actions
+    expect((await svc.getSnagChain(me, { issueKey: key })).ok).toBe(false);
+    expect((await svc.getPlanView(me, {})).ok).toBe(false);
+    expect((await svc.getDashboard(me)).ok).toBe(false);
+    expect((await svc.reviewRca(me, { issueKey: 'HL-6', decision: 'confirm' })).ok).toBe(false);
+    expect((await svc.triageSnag(me, { issueKey: key, decision: 'accept' })).ok).toBe(false);
+    const tvJson = JSON.stringify(tv);
+    expect(tvJson).not.toMatch(/WO-1|AquaSeal|payer|Priya|Ravi|Meera|Arun|demo:/);
+    expect(tv.ok && tv.data.snags.every((s) => true)).toBe(true);
+
+    // contractor can't see an untriaged report
+    await persona('contractor', { company: 'AquaSeal Contractors' });
+    let q = await svc.contractorQueue(me);
+    expect(q.ok && q.data.items.some((i) => i.issueKey === key)).toBe(false);
+    expect((await svc.getSnagChain(me, { issueKey: key })).ok).toBe(false);
+
+    // QA triages (and can't propose before triage)
+    await persona('developer');
+    await as('qa');
+    const early = await svc.proposeFromProcedure(me, { issueKey: key });
+    expect(!early.ok && early.error.message).toContain('triage');
+    expect((await svc.getDashboard(me)).ok && (await svc.getDashboard(me) as any).data.approvals.some((a: any) => a.issueKey === key && a.what.includes('Triage'))).toBe(true);
+    const tri = await svc.triageSnag(me, { issueKey: key, decision: 'accept', discipline: 'plumbing' });
+    expect(tri.ok && tri.data.woId).toBe('WO-113');
+    // Rovo-style proposal (same action path the agent uses)
+    const found = await svc.findProcedure({ query: 'kitchen sink leak water', discipline: 'plumbing' });
+    const pageId = found.ok ? found.data.candidates[0].pageId : '';
+    expect((await svc.saveProposal(me, { issueKey: key, pageId, stepIds: '1,2,3,4,5,6,7,8', causeClass: 'workmanship', causeNote: 'Leak under sink matches MS-WP-03.' })).ok).toBe(true);
+
+    // contractor (other company) can't see it; AquaSeal can
+    await persona('contractor', { company: 'VoltLine Electricals' });
+    q = await svc.contractorQueue(me);
+    expect(q.ok && q.data.items.every((i) => i.woId === 'WO-121' || i.woId === 'WO-122')).toBe(true);
+    const other = await svc.getSnagChain(me, { issueKey: key });
+    expect(!other.ok && other.error.message).toContain('not in your queue');
+    expect((await svc.recordRca(me, { issueKey: key, method: 'x', causeClass: 'workmanship', note: 'x', photoKey: 'k' })).ok).toBe(false);
+    await persona('contractor', { company: 'AquaSeal Contractors' });
+    q = await svc.contractorQueue(me);
+    const item = q.ok ? q.data.items.find((i) => i.issueKey === key) : undefined;
+    expect(item?.bucket).toBe('todo');
+    expect(item?.next).toContain('cause');
+    expect((await svc.recordRca(me, { issueKey: key, method: 'visual and moisture reading', causeClass: 'workmanship', note: 'Loose waste coupling', photoKey: 'k', photoSha: sha('b') })).ok).toBe(true);
+
+    await persona('developer');
+    await as('qa');
+    expect((await svc.reviewRca(me, { issueKey: key, decision: 'confirm' })).ok).toBe(true);
+    await as('approver');
+    expect((await svc.reviewPlan(me, { issueKey: key, decision: 'approve' })).ok).toBe(true);
+
+    await persona('contractor', { company: 'AquaSeal Contractors' });
+    const readings: Record<number, number> = { 5: 0.05, 7: 1 };
+    for (let seq = 1; seq <= 8; seq++) {
+      const r = await svc.recordStage(me, { issueKey: key, seq, photoKey: `k${seq}`, photoSha: sha(`${seq}f`), reading: readings[seq] });
+      expect(r.ok, JSON.stringify(r)).toBe(true);
+    }
+    q = await svc.contractorQueue(me);
+    expect(q.ok && q.data.items.find((i) => i.issueKey === key)?.bucket).toBe('waiting');
+
+    // separation of duties holds across personas: the contractor's work can't be witnessed by the same actor
+    expect((await svc.witnessStage(me, { issueKey: key, seq: 5, decision: 'witnessed' })).ok).toBe(false);
+
+    await persona('developer');
+    await as('witness');
+    // gate refuses before the hold points are witnessed
+    const blocked = await svc.signAndClose(me, { issueKey: key });
+    expect(!blocked.ok && blocked.error.code).toBe('GATE_BLOCKED');
+    for (const seq of [5, 7]) expect((await svc.witnessStage(me, { issueKey: key, seq, decision: 'witnessed' })).ok).toBe(true);
+    const closed = await svc.signAndClose(me, { issueKey: key });
+    expect(closed.ok, JSON.stringify(closed)).toBe(true);
+
+    // tenant sees it fixed, with plain history and no internals
+    await persona('tenant', { unitId: 'A-12-1204' });
+    tv = await svc.tenantView(me);
+    const mine = tv.ok ? tv.data.snags.find((s) => s.ref === key) : undefined;
+    expect(mine?.status.label).toBe('Fixed and checked');
+    expect(mine?.history.map((h) => h.text)).toContain('You reported this problem.');
+    expect(mine?.history.at(-1)?.text).toBe('An inspector checked the repair and signed it off.');
+    expect(JSON.stringify(tv)).not.toMatch(/WO-1|AquaSeal|payer|back_charge|Loose waste coupling|demo:|akash/);
+    const ack = await svc.tenantAcknowledge(me, { name: 'Asha Rao', accept: true });
+    expect(ack.ok && ack.data.openAtSignOff).toBe(1); // HL-3 is still open in this flat
+
+    // developer: counts moved, report per flat
+    await persona('developer');
+    const after = await svc.getDashboard(me);
+    expect(after.ok && after.data.stats.verified).toBe(verified0 + 1);
+    const flat = after.ok ? after.data.flats.find((f) => f.unitId === 'A-12-1204') : undefined;
+    expect(flat?.ack?.name).toBe('Asha Rao');
+    const rep = await svc.createFlatReport(me, { unitId: 'A-12-1204' });
+    expect(rep.ok, JSON.stringify(rep)).toBe(true);
+    const page = rep.ok ? confluence.pages.get(rep.data.pageId) : undefined;
+    expect(page?.body).toContain(key);
+    expect(page?.body).toContain('Asha Rao');
+    expect(page?.body).toContain('within five years of possession');
+    expect(page?.body).not.toMatch(/six years/i);
+    const rep2 = await svc.createFlatReport(me, { unitId: 'A-12-1204' });
+    expect(rep2.ok && rep2.data.title).toContain('(2)');
+    expect((await store.getMeta<any>('flatreport:A-12-1204'))?.title).toContain('(2)');
+  });
+
+  it('tenant can only report in their own flat and with a real description', async () => {
+    const { svc, persona } = await setup();
+    await persona('tenant', { unitId: 'A-03-0302' });
+    expect((await svc.tenantRaiseSnag(me, { room: 'Master bath', description: 'Leak' })).ok).toBe(false);
+    const wrongRoom = await svc.tenantRaiseSnag(me, { room: 'Rooftop', description: 'Something is broken here for sure' });
+    expect(wrongRoom.ok).toBe(false);
+    const tv = await svc.tenantView(me);
+    expect(tv.ok && tv.data.snags.every((s) => s.ref)).toBe(true);
+    expect(tv.ok && tv.data.unit.unitId).toBe('A-03-0302');
+    // A-03-0302 has exactly its own seeded snag
+    expect(tv.ok && tv.data.snags).toHaveLength(1);
+    expect((await svc.createSnag(me, { unitId: 'A-12-1204', room: 'Kitchen', discipline: 'plumbing', rawText: 'sneaky report' })).ok).toBe(false);
+  });
+
+  it('QA can reject an owner report with a reason the owner sees', async () => {
+    const { svc, persona, as } = await setup();
+    await persona('tenant', { unitId: 'A-05-0504' });
+    const r = await svc.tenantRaiseSnag(me, { room: 'Living', description: 'Small scuff on the wall paint near the window' });
+    if (!r.ok) throw new Error('raise failed');
+    await persona('developer');
+    await as('qa');
+    expect((await svc.triageSnag(me, { issueKey: r.data.ref, decision: 'reject' })).ok).toBe(false);
+    expect((await svc.triageSnag(me, { issueKey: r.data.ref, decision: 'reject', reason: 'Paint touch-up is covered at the final clean before keys.' })).ok).toBe(true);
+    expect((await svc.validateClose(r.data.ref)).result).toBe(true);
+    await persona('tenant', { unitId: 'A-05-0504' });
+    const tv = await svc.tenantView(me);
+    const s = tv.ok ? tv.data.snags.find((x) => x.ref === r.data.ref) : undefined;
+    expect(s?.status.label).toBe('Not a defect');
+    expect(s?.status.detail).toContain('Paint touch-up');
+  });
+
+  it('switching roles keeps persona and company in step', async () => {
+    const { svc, as } = await setup();
+    await as('contractor', 'HL-3');
+    let who = await svc.whoami(me);
+    expect(who.ok && (who.data as any).persona).toBe('contractor');
+    expect(who.ok && (who.data as any).company).toBe('AquaSeal Contractors');
+    await as('qa');
+    who = await svc.whoami(me);
+    expect(who.ok && (who.data as any).persona).toBe('developer');
+    // the contractor view only lists the company's snags
+    await svc.setPersonaView(me, { persona: 'contractor', company: 'VoltLine Electricals' });
+    const q = await svc.contractorQueue(me);
+    expect(q.ok && q.data.items.length).toBeGreaterThan(0);
+    expect(q.ok && q.data.items.every((i) => i.discipline === 'electrical')).toBe(true);
+    const pv = await svc.getPlanView(me, {});
+    expect(pv.ok && pv.data.units.flatMap((u) => u.snags).every((s) => s.discipline === 'electrical')).toBe(true);
+    expect((await svc.setPersonaView(me, { persona: 'contractor', company: 'Nobody Ltd' })).ok).toBe(false);
+  });
+});
+
+describe('UI wording bugs found in the end-to-end run', () => {
+  it('contractor queue says who it is waiting on in a full sentence', async () => {
+    const { waitingWords } = await import('../src/service/service');
+    expect(waitingWords('witness: sign')).toBe('Waiting on the witness to sign');
+    expect(waitingWords('QA: confirm cause')).toBe('Waiting on QA to confirm cause');
+    expect(waitingWords('QA: fix plan proposal')).toBe('Waiting on QA to propose a fix plan');
+    const { svc, persona } = await setup();
+    await persona('contractor', { company: 'AquaSeal Contractors' });
+    const q = await svc.contractorQueue(me);
+    expect(q.ok).toBe(true);
+    if (!q.ok) return;
+    const waiting = q.data.items.filter((i) => i.bucket === 'waiting');
+    expect(waiting.length).toBeGreaterThan(0);
+    for (const i of waiting) expect(i.next).toMatch(/^Waiting on (QA|the \w+)/);
+    expect(q.data.items.every((i) => /^A-\d\d-\d{4}$/.test(i.unitId))).toBe(true);
+  });
+  it('a hold point waiting for the witness is not shown as "contractor: record stages"', async () => {
+    const { svc, persona } = await setup();
+    await persona('contractor', { company: 'AquaSeal Contractors' });
+    const q = await svc.contractorQueue(me);
+    if (!q.ok) throw new Error('queue');
+    expect(q.data.items.some((i) => /contractor: record/.test(i.next))).toBe(false);
+  });
+});
+
+describe('setup saves the persona settings', () => {
+  it('stores possession date and contractor companies, and refuses unknown companies', async () => {
+    const { svc } = await setup();
+    const okSave = await svc.saveSetup(me, { possessionDate: '2026-10-07', companyMap: { 'acc-1': 'AquaSeal Contractors' } });
+    expect(okSave.ok, JSON.stringify(okSave)).toBe(true);
+    if (okSave.ok) {
+      expect(okSave.data.possessionDate?.slice(0, 10)).toBe('2026-10-07');
+      expect(okSave.data.companyMap).toEqual({ 'acc-1': 'AquaSeal Contractors' });
+    }
+    const bad = await svc.saveSetup(me, { companyMap: { 'acc-2': 'Nobody Builders' } });
+    expect(bad.ok).toBe(false);
+    const badDate = await svc.saveSetup(me, { possessionDate: 'soon' });
+    expect(badDate.ok).toBe(false);
+  });
+});

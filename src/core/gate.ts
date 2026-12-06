@@ -1,0 +1,178 @@
+// The one close gate. Called by the panel resolver, the Jira workflow validator and the explain-block action,
+// so they can never disagree. Pure function, templates only, no model.
+import type { Citation, FixPlan, GateResult, Missing, Procedure, Rca, Snag, StageRecord, Step } from './types';
+import { formatLimit, readingPasses } from './procedure';
+import { sameActor, signerConflicts } from './sod';
+
+export type GateInput = {
+  snag: Snag;
+  rca?: Rca | null;
+  plan?: FixPlan | null;
+  records: StageRecord[];
+  procedure?: Procedure | null;
+};
+
+export function citationFor(proc: Procedure | null | undefined, step: Step | undefined): Citation | undefined {
+  if (!proc || !step) return undefined;
+  const lim = formatLimit(step.limit);
+  return {
+    pageId: proc.pageId,
+    pageTitle: proc.title,
+    pageVersion: proc.version,
+    url: proc.url,
+    stepNo: step.stepNo,
+    quote: lim ? `${step.name}, ${lim}` : step.name,
+  };
+}
+
+/** Latest non-superseded record per seq (highest attempt). */
+export function latestRecords(records: StageRecord[]): Map<number, StageRecord> {
+  const out = new Map<number, StageRecord>();
+  for (const r of records) {
+    if (r.superseded) continue;
+    const cur = out.get(r.seq);
+    if (!cur || r.attempt > cur.attempt) out.set(r.seq, r);
+  }
+  return out;
+}
+
+export type StageStatus = 'locked' | 'open' | 'recorded' | 'witness_pending' | 'rejected' | 'verified';
+
+/** Per-stage status for the chain table. Order rule: a stage opens once the previous one is verified or witness-pending. */
+export function stageStatuses(input: GateInput): { seq: number; stepId: string; status: StageStatus; record?: StageRecord; step?: Step }[] {
+  const plan = input.plan;
+  if (!plan) return [];
+  const latest = latestRecords(input.records);
+  const steps = new Map((input.procedure?.steps || []).map((s) => [s.stepId, s]));
+  const active = plan.stages.filter((s) => !s.removed).sort((a, b) => a.seq - b.seq);
+  let prevDone = plan.status === 'approved';
+  return active.map((st) => {
+    const step = steps.get(st.stepId);
+    const rec = latest.get(st.seq);
+    let status: StageStatus;
+    if (rec) {
+      const okReading = step ? readingPasses(step.limit, rec.reading) : rec.pass;
+      if (!okReading || !rec.pass || rec.witnessDecision === 'rejected') status = 'rejected';
+      else if (step?.witness && rec.witnessDecision !== 'witnessed') status = 'witness_pending';
+      else status = 'verified';
+    } else status = prevDone ? 'open' : 'locked';
+    prevDone = !!rec && (status === 'verified' || status === 'witness_pending');
+    return { seq: st.seq, stepId: st.stepId, status, record: rec, step };
+  });
+}
+
+export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}): GateResult {
+  const { snag, rca, plan, procedure } = input;
+  const missing: Missing[] = [];
+  const stepsById = new Map((procedure?.steps || []).map((s) => [s.stepId, s]));
+
+  if (snag.state === 'no_defect') {
+    return { allowed: true, state: snag.state, missing: [], counts: { total: 0, recorded: 0, verified: 0, beforeClosingMissing: 0 }, explanationText: `${snag.issueKey} was closed as no defect.` };
+  }
+
+  // (1) Root cause confirmed by someone other than the recorder.
+  if (!rca || rca.status !== 'confirmed' || !rca.confirmedBy || sameActor(rca.confirmedBy, rca.recordedBy)) {
+    missing.push({ code: 'RCA_NOT_CONFIRMED', why: !rca ? 'no root cause recorded' : rca.status === 'confirmed' ? 'cause confirmed by the person who recorded it' : 'root cause not confirmed by QA' });
+  }
+
+  // (2) Plan approved by someone other than the proposer, with every required step.
+  if (!plan || plan.status !== 'approved' || !plan.approvedBy || sameActor(plan.approvedBy, plan.proposedBy)) {
+    missing.push({ code: 'PLAN_NOT_APPROVED', why: !plan ? 'no fix plan yet' : plan.status === 'approved' ? 'plan approved by its proposer' : 'fix plan not approved' });
+  }
+  if (plan && procedure) {
+    const inPlan = new Set(plan.stages.filter((s) => !s.removed).map((s) => s.stepId));
+    for (const step of procedure.steps) {
+      if (step.required && !inPlan.has(step.stepId)) {
+        missing.push({ code: 'REQUIRED_STEP_NOT_IN_PLAN', stepId: step.stepId, name: step.name, beforeClosing: step.beforeClosing, why: 'required step missing from the plan', citation: citationFor(procedure, step) });
+      }
+    }
+  }
+
+  // (3) Every plan stage recorded, in order, with evidence.
+  const active = (plan?.stages || []).filter((s) => !s.removed).sort((a, b) => a.seq - b.seq);
+  const latest = latestRecords(input.records);
+  let recorded = 0;
+  let verified = 0;
+  let beforeClosingMissing = 0;
+  let prevAt: string | undefined;
+  for (const st of active) {
+    const step = stepsById.get(st.stepId);
+    const rec = latest.get(st.seq);
+    const base = { seq: st.seq, stepId: st.stepId, name: step?.name, beforeClosing: step?.beforeClosing, citation: citationFor(procedure, step) };
+    const bc = step?.beforeClosing ? 'before closing: ' : '';
+    const issues: Missing[] = [];
+    if (!rec) {
+      issues.push({ ...base, code: 'STEP_NOT_RECORDED', why: `${bc}not recorded` });
+    } else {
+      recorded++;
+      if (!rec.photoKey) issues.push({ ...base, code: 'PHOTO_MISSING', why: `${bc}no photo` });
+      if (rec.pinRoom !== snag.room) issues.push({ ...base, code: 'WRONG_ROOM', why: `photo pinned in ${rec.pinRoom}, snag is in ${snag.room}` });
+      if (step?.kind === 'test' && (rec.reading === undefined || rec.reading === null)) issues.push({ ...base, code: 'READING_MISSING', why: `${bc}no test reading` });
+      else if (step && step.limit && !readingPasses(step.limit, rec.reading)) issues.push({ ...base, code: 'READING_OUT_OF_LIMIT', why: `reading ${rec.reading} ${step.limit.unit} is outside ${formatLimit(step.limit)}` });
+      if (prevAt && rec.recordedAt < prevAt) issues.push({ ...base, code: 'ORDER_VIOLATION', why: 'recorded before the previous step' });
+      if (step?.witness) {
+        if (rec.witnessBy && sameActor(rec.witnessBy, rec.recordedBy)) issues.push({ ...base, code: 'WITNESS_CONFLICT', why: 'witnessed by the person who recorded it' });
+        else if (rec.witnessDecision !== 'witnessed') issues.push({ ...base, code: 'WITNESS_PENDING', why: rec.witnessDecision === 'rejected' ? 'witness rejected this stage; record it again' : 'witness pending' });
+      }
+      prevAt = rec.recordedAt;
+    }
+    if (issues.length === 0) verified++;
+    else if (step?.beforeClosing) beforeClosingMissing++;
+    missing.push(...issues);
+  }
+
+  // (4) Signer independence.
+  if (opts.forSign) {
+    const conflicts = signerConflicts(opts.forSign, {
+      raisedBy: snag.raisedBy,
+      rcaRecordedBy: rca?.recordedBy,
+      planApprovedBy: plan?.approvedBy,
+      stageRecorders: [...latest.values()].map((r) => r.recordedBy),
+    });
+    if (conflicts.length) missing.push({ code: 'SIGNER_CONFLICT', why: `You can't sign: ${conflicts.join(', ')}.` });
+  }
+
+  const counts = { total: active.length, recorded, verified, beforeClosingMissing };
+  const allowed = missing.length === 0;
+  return { allowed, state: snag.state, missing, counts, explanationText: explain(snag.issueKey, allowed, missing, counts) };
+}
+
+export function gateHeadline(issueKey: string, allowed: boolean, missing: Missing[], counts: GateResult['counts']): string {
+  if (allowed) return `${issueKey} can close: all ${counts.total} steps are recorded and verified.`;
+  const notRecorded = counts.total - counts.recorded;
+  if (notRecorded > 0) {
+    const s = notRecorded === 1 ? 'step' : 'steps';
+    return `Can't close ${issueKey}: ${notRecorded} ${s} not recorded${counts.beforeClosingMissing ? `, ${counts.beforeClosingMissing} before closing` : ''}.`;
+  }
+  const n = missing.length;
+  return `Can't close ${issueKey}: ${n} ${n === 1 ? 'item' : 'items'} still open.`;
+}
+
+function explain(issueKey: string, allowed: boolean, missing: Missing[], counts: GateResult['counts']): string {
+  const head = gateHeadline(issueKey, allowed, missing, counts);
+  if (allowed) return `${head} A witness can sign.`;
+  const lines = missing.map((m) => {
+    const what = m.seq ? `Step ${m.seq}${m.name ? ` ${m.name}` : ''}` : labelFor(m.code);
+    const cite = m.citation ? ` [${m.citation.pageTitle}, step ${m.citation.stepNo}](${m.citation.url})` : '';
+    return `- ${what}: ${m.why}.${cite}`;
+  });
+  return [head, ...lines, 'Open Snag chain to record the missing steps.'].join('\n');
+}
+
+function labelFor(code: Missing['code']): string {
+  switch (code) {
+    case 'RCA_NOT_CONFIRMED':
+      return 'Root cause';
+    case 'PLAN_NOT_APPROVED':
+      return 'Fix plan';
+    case 'SIGNER_CONFLICT':
+      return 'Signer';
+    default:
+      return 'Chain';
+  }
+}
+
+/** Short form for the Jira validator error message. */
+export function shortGateMessage(issueKey: string, g: GateResult): string {
+  return `${gateHeadline(issueKey, g.allowed, g.missing, g.counts)} Open Snag chain.`;
+}

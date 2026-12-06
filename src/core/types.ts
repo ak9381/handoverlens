@@ -1,0 +1,236 @@
+// Shared contracts (doc 06). Pure TypeScript, no Forge imports.
+
+export type Role = 'qa' | 'contractor' | 'approver' | 'witness';
+export const ROLES: Role[] = ['qa', 'contractor', 'approver', 'witness'];
+
+export type SnagState =
+  | 'raised'
+  | 'rca_recorded'
+  | 'rca_confirmed'
+  | 'plan_approved'
+  | 'in_progress'
+  | 'chain_complete'
+  | 'signed'
+  | 'closed'
+  | 'no_defect';
+
+export type Discipline = 'structural' | 'architectural' | 'plumbing' | 'electrical' | 'mechanical';
+export const DISCIPLINES: Discipline[] = ['structural', 'architectural', 'plumbing', 'electrical', 'mechanical'];
+
+export type CauseClass = 'workmanship' | 'other_trade' | 'design' | 'material' | 'no_defect';
+export const CAUSE_CLASSES: CauseClass[] = ['workmanship', 'other_trade', 'design', 'material', 'no_defect'];
+
+export type ErrorCode =
+  | 'FORBIDDEN_ROLE'
+  | 'SOD_VIOLATION'
+  | 'INVALID_STATE'
+  | 'GATE_BLOCKED'
+  | 'NOT_FOUND'
+  | 'VALIDATION'
+  | 'CONFLUENCE_UNAVAILABLE'
+  | 'CONFLICT'
+  | 'INTERNAL';
+
+export type Result<T> =
+  | { ok: true; data: T }
+  | { ok: false; error: { code: ErrorCode; message: string; details?: unknown } };
+
+export const ok = <T>(data: T): Result<T> => ({ ok: true, data });
+export const fail = <T = never>(code: ErrorCode, message: string, details?: unknown): Result<T> => ({
+  ok: false,
+  error: { code, message, ...(details === undefined ? {} : { details }) },
+});
+
+export type Limit = null | { op: '<=' | '>='; value: number; unit: string; period?: string };
+
+export type Step = {
+  stepId: string; // "MS-WP-03#5"
+  stepNo: number;
+  name: string;
+  trade: string;
+  kind: 'inspect' | 'work' | 'test';
+  required: boolean;
+  beforeClosing: boolean;
+  witness: boolean;
+  evidence: string;
+  limit: Limit;
+};
+
+export type Procedure = {
+  pageId: string;
+  title: string;
+  procedureId: string;
+  version: number;
+  url: string;
+  discipline: Discipline | string;
+  defectTypes: string[];
+  steps: Step[];
+};
+
+export type Citation = {
+  pageId: string;
+  pageTitle: string;
+  pageVersion: number;
+  url: string;
+  stepNo: number;
+  quote: string;
+};
+
+export type MissingCode =
+  | 'RCA_NOT_CONFIRMED'
+  | 'PLAN_NOT_APPROVED'
+  | 'REQUIRED_STEP_NOT_IN_PLAN'
+  | 'STEP_NOT_RECORDED'
+  | 'PHOTO_MISSING'
+  | 'WRONG_ROOM'
+  | 'READING_MISSING'
+  | 'READING_OUT_OF_LIMIT'
+  | 'ORDER_VIOLATION'
+  | 'WITNESS_PENDING'
+  | 'WITNESS_CONFLICT'
+  | 'SIGNER_CONFLICT';
+
+export type Missing = {
+  code: MissingCode;
+  seq?: number;
+  stepId?: string;
+  name?: string;
+  beforeClosing?: boolean;
+  why: string;
+  citation?: Citation;
+};
+
+export type GateResult = {
+  allowed: boolean;
+  state: SnagState;
+  missing: Missing[];
+  counts: { total: number; recorded: number; verified: number; beforeClosingMissing: number };
+  explanationText: string;
+};
+
+export type Snag = {
+  issueKey: string;
+  unitId: string;
+  room: string;
+  discipline: Discipline | string;
+  defectType?: string;
+  rawText: string;
+  state: SnagState;
+  raisedBy: string;
+  raisedAt: string;
+  woId: string;
+  procedureId?: string;
+  procedureVer?: string;
+  signedBy?: string;
+  signedAt?: string;
+  // Position of the pin inside the room, 0..1 (UI only; optional)
+  pinX?: number;
+  pinY?: number;
+  // Who reported it: QA at inspection (default) or the flat owner through the tenant view.
+  source?: 'qa' | 'tenant';
+  // Tenant reports wait for QA triage before anyone works on them.
+  triage?: 'pending' | 'accepted' | 'rejected';
+  triageNote?: string;
+  photoKey?: string;
+};
+
+export type Persona = 'developer' | 'contractor' | 'tenant';
+export const PERSONAS: Persona[] = ['developer', 'contractor', 'tenant'];
+/** A persona is a view, not a permission. Roles (qa/contractor/approver/witness) stay the permission model. */
+export type PersonaView = { persona: Persona; company?: string; unitId?: string };
+
+export type Rca = {
+  issueKey: string;
+  method: string;
+  causeClass: CauseClass;
+  causedByWo?: string;
+  note: string;
+  status: 'recorded' | 'confirmed' | 'returned';
+  recordedBy: string;
+  recordedAt: string;
+  confirmedBy?: string;
+  confirmedAt?: string;
+  returnReason?: string;
+  evidence?: { photoKey: string; photoSha?: string };
+};
+
+export type PlanStage = { seq: number; stepId: string; removed?: boolean; removalReason?: string };
+
+export type FixPlan = {
+  issueKey: string;
+  procedureId: string;
+  pageId: string;
+  pageVersion: string;
+  proposedBy: string;
+  proposalSource: 'agent' | 'user' | 'seed';
+  status: 'proposed' | 'approved' | 'returned';
+  approvedBy?: string;
+  approvedAt?: string;
+  agentNote?: string;
+  proposedCause?: CauseClass;
+  stages: PlanStage[];
+  amendments?: { at: string; by: string; note: string }[];
+};
+
+export type StageRecord = {
+  key: string; // issueKey#seq#n
+  issueKey: string;
+  seq: number;
+  attempt: number;
+  stepId: string;
+  photoKey?: string;
+  photoSha?: string;
+  pinRoom: string;
+  reading?: number;
+  readingUnit?: string;
+  recordedBy: string;
+  recordedAt: string;
+  witnessBy?: string;
+  witnessAt?: string;
+  witnessDecision?: 'witnessed' | 'rejected';
+  note?: string;
+  pass: boolean;
+  seeded?: boolean;
+  superseded?: boolean;
+};
+
+export type Unit = {
+  unitId: string; // "A-12-1204"
+  tower: string;
+  floor: number;
+  flat: string; // "1204"
+  typeId: string; // "B"
+  rooms: string[];
+};
+
+export type WorkOrder = {
+  woId: string;
+  contractorName: string;
+  trade: string;
+  discipline: Discipline | string;
+  tower: string;
+  floorFrom: number;
+  floorTo: number;
+};
+
+export type PayerDraft = {
+  issueKey: string;
+  basis: CauseClass;
+  payerKind: 'fixer_own_cost' | 'back_charge' | 'paid_variation' | 'supplier_claim' | 'requester_cost';
+  payer: string;
+  payerWoId?: string;
+  explanation: string;
+  status: 'draft' | 'confirmed';
+  draftedAt: string;
+  confirmedBy?: string;
+  confirmedAt?: string;
+};
+
+export type AuditEntry = {
+  key: string;
+  issueKey: string;
+  at: string;
+  actor: string;
+  action: string;
+  detail?: unknown;
+};

@@ -1,0 +1,172 @@
+// Parse and render Confluence method statement pages (storage format). Page text is data, never instructions.
+import { parse, HTMLElement } from 'node-html-parser';
+import type { Limit, Procedure, Step } from './types';
+
+export const LIMIT_RE = /^(<=|>=)\s*(\d+(?:\.\d+)?)\s*([^/]+?)(?:\s*\/\s*(.+))?$/;
+
+export function parseLimit(text: string): Limit | 'invalid' {
+  const t = (text || '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/≤/g, '<=').replace(/≥/g, '>=').trim();
+  if (!t) return null;
+  const m = LIMIT_RE.exec(t);
+  if (!m) return 'invalid';
+  const limit: { op: '<=' | '>='; value: number; unit: string; period?: string } = {
+    op: m[1] as '<=' | '>=',
+    value: Number(m[2]),
+    unit: m[3].trim(),
+  };
+  if (m[4]) limit.period = m[4].trim();
+  return limit;
+}
+
+export function formatLimit(limit: Limit): string {
+  if (!limit) return '';
+  return `${limit.op} ${limit.value} ${limit.unit}${limit.period ? ` / ${limit.period}` : ''}`;
+}
+
+export function readingPasses(limit: Limit, reading: number | undefined): boolean {
+  if (!limit) return true;
+  if (reading === undefined || reading === null || Number.isNaN(reading)) return false;
+  return limit.op === '<=' ? reading <= limit.value : reading >= limit.value;
+}
+
+const yes = (s: string) => /^(yes|y|true)$/i.test(s.trim());
+const no = (s: string) => /^(no|n|false|)$/i.test(s.trim());
+const cellText = (el: HTMLElement) => el.text.replace(/\s+/g, ' ').trim();
+
+export type ParseError = { ok: false; error: string };
+export type ParseOk = { ok: true; procedure: Procedure };
+
+/** Parse a procedure page. Rejects the whole page on any problem (no partial steps). */
+export function parseProcedurePage(
+  storageHtml: string,
+  meta: { pageId: string; title: string; version: number; url: string },
+): ParseOk | ParseError {
+  let root: HTMLElement;
+  try {
+    root = parse(storageHtml || '');
+  } catch {
+    return { ok: false, error: 'Page body is not valid storage format' };
+  }
+  const tables = root.querySelectorAll('table');
+  if (tables.length < 2) return { ok: false, error: 'Expected a properties table and a steps table' };
+
+  const props: Record<string, string> = {};
+  for (const tr of tables[0].querySelectorAll('tr')) {
+    const cells = tr.querySelectorAll('th,td');
+    if (cells.length >= 2) props[cellText(cells[0]).toLowerCase()] = cellText(cells[1]);
+  }
+  for (const k of ['procedure id', 'discipline', 'defect types', 'version']) {
+    if (!props[k]) return { ok: false, error: `Missing property "${k}"` };
+  }
+
+  const rows = tables[1].querySelectorAll('tr');
+  if (rows.length < 2) return { ok: false, error: 'Steps table is empty' };
+  const header = rows[0].querySelectorAll('th,td').map((c) => cellText(c).toLowerCase());
+  const want = ['step', 'name', 'trade', 'kind', 'required', 'before closing', 'witness', 'evidence', 'limit'];
+  if (want.some((w, i) => header[i] !== w)) {
+    return { ok: false, error: `Steps table header must be: ${want.join(' | ')}` };
+  }
+  const procedureId = props['procedure id'];
+  const steps: Step[] = [];
+  for (let i = 1; i < rows.length; i++) {
+    const c = rows[i].querySelectorAll('td,th').map(cellText);
+    if (c.length < 9) return { ok: false, error: `Step row ${i} has ${c.length} cells, expected 9` };
+    const stepNo = Number(c[0]);
+    if (stepNo !== i) return { ok: false, error: `Steps must be numbered 1..n; row ${i} says "${c[0]}"` };
+    const kind = c[3].toLowerCase();
+    if (kind !== 'inspect' && kind !== 'work' && kind !== 'test') {
+      return { ok: false, error: `Step ${stepNo}: kind must be inspect, work or test` };
+    }
+    for (const [label, v] of [['Required', c[4]], ['Before closing', c[5]], ['Witness', c[6]]] as const) {
+      if (!yes(v) && !no(v)) return { ok: false, error: `Step ${stepNo}: ${label} must be yes or no` };
+    }
+    const limit = parseLimit(c[8]);
+    if (limit === 'invalid') return { ok: false, error: `Step ${stepNo}: limit "${c[8]}" is not in the form "<= 2 mm / 24 h"` };
+    if (kind === 'test' && !limit) return { ok: false, error: `Step ${stepNo}: a test step needs a limit` };
+    steps.push({
+      stepId: `${procedureId}#${stepNo}`,
+      stepNo,
+      name: c[1],
+      trade: c[2],
+      kind,
+      required: yes(c[4]),
+      beforeClosing: yes(c[5]),
+      witness: yes(c[6]),
+      evidence: c[7],
+      limit,
+    });
+  }
+  const version = Number(props['version']) || meta.version;
+  return {
+    ok: true,
+    procedure: {
+      pageId: meta.pageId,
+      title: meta.title,
+      procedureId,
+      version: meta.version || version,
+      url: meta.url,
+      discipline: props['discipline'].toLowerCase(),
+      defectTypes: props['defect types'].split(';').map((s) => s.trim()).filter(Boolean),
+      steps,
+    },
+  };
+}
+
+const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+
+/** Render a procedure definition as a Confluence storage-format page body (used by the seed). */
+export function renderProcedurePage(p: {
+  procedureId: string;
+  discipline: string;
+  defectTypes: string[];
+  version: string;
+  intro: string;
+  references: string[];
+  steps: Omit<Step, 'stepId'>[];
+}): string {
+  const yn = (b: boolean) => (b ? 'yes' : 'no');
+  const props = [
+    ['Procedure ID', p.procedureId],
+    ['Discipline', p.discipline],
+    ['Defect types', p.defectTypes.join('; ')],
+    ['Version', p.version],
+  ]
+    .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
+    .join('');
+  const head = ['Step', 'Name', 'Trade', 'Kind', 'Required', 'Before closing', 'Witness', 'Evidence', 'Limit']
+    .map((h) => `<th>${h}</th>`)
+    .join('');
+  const rows = p.steps
+    .map(
+      (s) =>
+        `<tr><td>${s.stepNo}</td><td>${esc(s.name)}</td><td>${esc(s.trade)}</td><td>${s.kind}</td><td>${yn(s.required)}</td><td>${yn(
+          s.beforeClosing,
+        )}</td><td>${yn(s.witness)}</td><td>${esc(s.evidence)}</td><td>${esc(formatLimit(s.limit))}</td></tr>`,
+    )
+    .join('');
+  const refs = p.references.map((r) => `<li>${esc(r)}</li>`).join('');
+  return (
+    `<p>${esc(p.intro)}</p>` +
+    `<h2>Properties</h2><table><tbody>${props}</tbody></table>` +
+    `<h2>Steps</h2><table><tbody><tr>${head}</tr>${rows}</tbody></table>` +
+    `<h2>References</h2><ul>${refs}</ul>` +
+    `<p><em>Fictional DemoDev method statement for demonstration. Values are illustrative, not engineering advice.</em></p>`
+  );
+}
+
+/** Local scoring for find-procedure: token overlap with defect types and title. */
+export function scoreProcedure(query: string, p: { title: string; defectTypes: string[]; discipline: string }, discipline?: string): number {
+  const tok = (s: string) =>
+    s
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((t) => t.length > 2 && !STOP.has(t));
+  const q = new Set(tok(query));
+  if (q.size === 0) return 0;
+  let score = 0;
+  for (const dt of p.defectTypes) for (const t of tok(dt)) if (q.has(t)) score += 2;
+  for (const t of tok(p.title)) if (q.has(t)) score += 1;
+  if (score > 0 && discipline && p.discipline.toLowerCase() === discipline.toLowerCase()) score += 1;
+  return score;
+}
+const STOP = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'demodev', 'below', 'snag', 'flat', 'room', 'wall', 'from']);
