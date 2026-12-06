@@ -15,6 +15,7 @@ import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure 
 import { findWorkOrder } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
 import { allUnits, fakeSha, roomsFor } from '../core/layout';
+import { photoSha } from '../core/photo';
 import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
 
@@ -77,7 +78,8 @@ export class HandoverService {
 
   /** Read/act guard for one snag. Tenants never see internal chains; contractors only see their company's work. */
   private async guard(v: Viewer | undefined, snag: Snag): Promise<Result<never> | null> {
-    if (!v) return null;
+    // No HandoverLens role means no access to fix chains (internal notes, names, who pays).
+    if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role. Ask a Jira admin to add you in HandoverLens setup.');
     if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only. Switch persona to see the site team view.');
     if (v.persona === 'contractor') {
       if (snag.triage === 'pending' || snag.triage === 'rejected') return fail('NOT_FOUND', `${snag.issueKey} is not in your queue.`);
@@ -94,6 +96,13 @@ export class HandoverService {
       const s = await this.store.getSettings();
       return ok({ role: null, demoMode: s.demoMode });
     });
+  }
+
+  /** Setup, seed and reset change who may do what, so only Jira admins may call them (checked on the server). */
+  private async requireAdmin(caller: Caller): Promise<Result<never> | null> {
+    if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
+    if (!(await this.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'Only a Jira admin can change HandoverLens setup.');
+    return null;
   }
 
   async setActingRole(caller: Caller, p: { role: Role; issueKey?: string; company?: string }): Promise<Result<{ role: Role }>> {
@@ -139,6 +148,10 @@ export class HandoverService {
       try {
         const page = await this.deps.confluence.getPage(pageId);
         if (page) {
+          // Only pages in the procedures space set in admin count as the company's own procedure.
+          const s = await this.store.getSettings();
+          const allowed = s.spaceKey ? await this.deps.confluence.spaceId(s.spaceKey) : undefined;
+          if (!allowed || page.spaceId !== allowed) return { source: 'live', error: 'that page is not in the procedures space set in HandoverLens setup' };
           const parsed = parseProcedurePage(page.body, { pageId: page.pageId, title: page.title, version: page.version, url: page.url });
           if (!parsed.ok) return { source: 'live', error: parsed.error };
           await this.store.putProcedureCache(parsed.procedure);
@@ -159,7 +172,8 @@ export class HandoverService {
       let procs: Procedure[] = [];
       let source: 'live' | 'cache' = 'live';
       try {
-        const pages = await this.deps.confluence.listProcedurePages();
+        const { spaceKey } = await this.store.getSettings();
+        const pages = spaceKey ? await this.deps.confluence.listProcedurePages(spaceKey) : [];
         for (const page of pages.slice(0, 25)) {
           const parsed = parseProcedurePage(page.body, { pageId: page.pageId, title: page.title, version: page.version, url: page.url });
           if (parsed.ok) {
@@ -190,6 +204,16 @@ export class HandoverService {
       if (!r.procedure) return fail('NOT_FOUND', 'No procedure with that page id.');
       return ok({ procedure: r.procedure, source: r.source });
     });
+  }
+
+  /** Rovo actions: procedures are company documents, so the caller needs a HandoverLens role. */
+  async findProcedureFor(caller: Caller, p: { query: string; discipline?: string }) {
+    if (!(await this.viewer(caller))) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
+    return this.findProcedure(p);
+  }
+  async getProcedureFor(caller: Caller, p: { pageId: string }) {
+    if (!(await this.viewer(caller))) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
+    return this.getProcedure(p);
   }
 
   // ---------- building / plan view ----------
@@ -366,7 +390,7 @@ export class HandoverService {
   }
 
   // ---------- F4 root cause ----------
-  async recordRca(caller: Caller, p: { issueKey: string; method: string; causeClass: string; causedByWo?: string; note: string; photoKey?: string; photoSha?: string }): Promise<Result<{ state: SnagState }>> {
+  async recordRca(caller: Caller, p: { issueKey: string; method: string; causeClass: string; causedByWo?: string; note: string; photoKey?: string }): Promise<Result<{ state: SnagState }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
@@ -380,7 +404,8 @@ export class HandoverService {
       if (!CAUSE_CLASSES.includes(p.causeClass as CauseClass)) return fail('VALIDATION', 'Pick a cause class.');
       if (!p.method?.trim()) return fail('VALIDATION', 'Say how you found the cause (for example "moisture reading").');
       if (!p.note?.trim() || p.note.length > 1000) return fail('VALIDATION', 'Add a short note (up to 1000 characters).');
-      if (!p.photoKey) return fail('VALIDATION', 'Add one evidence photo.');
+      const evidence = await this.storedPhoto(c.snag.issueKey, p.photoKey);
+      if (!evidence) return fail('VALIDATION', 'Add one evidence photo.');
       if (p.causeClass === 'other_trade' && !p.causedByWo) return fail('VALIDATION', 'Other trade needs the work order that caused it.');
       const now = this.now();
       const rca: Rca = {
@@ -391,7 +416,7 @@ export class HandoverService {
         status: 'recorded',
         recordedBy: v.actorId,
         recordedAt: now,
-        evidence: { photoKey: p.photoKey, ...(p.photoSha ? { photoSha: p.photoSha } : {}) },
+        evidence: { photoKey: evidence.photoKey, photoSha: evidence.sha },
         ...(p.causedByWo ? { causedByWo: p.causedByWo } : {}),
       };
       const snag = { ...c.snag, state: 'rca_recorded' as SnagState };
@@ -564,25 +589,38 @@ export class HandoverService {
   }
 
   // ---------- photos ----------
-  async uploadPhoto(caller: Caller, p: { issueKey: string; dataUrl: string; sha: string }): Promise<Result<{ photoKey: string; sha: string }>> {
+  /** The fingerprint is computed here from the stored bytes; any hash the browser sends is ignored. */
+  async uploadPhoto(caller: Caller, p: { issueKey: string; dataUrl: string }): Promise<Result<{ photoKey: string; sha: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
-      if (!/^data:image\/(jpeg|png|webp);base64,/.test(String(p?.dataUrl))) return fail('VALIDATION', 'Photo must be a JPEG, PNG or WebP image.');
-      if (p.dataUrl.length > 230_000) return fail('VALIDATION', 'Photo is too large after compression (max about 170 KB).');
-      if (!/^[a-f0-9]{64}$/.test(String(p.sha))) return fail('VALIDATION', 'Photo checksum must be a SHA-256 hex string.');
-      const key = `${String(p.issueKey || 'new').toUpperCase()}/${p.sha.slice(0, 16)}`;
+      if (String(p?.dataUrl ?? '').length > 230_000) return fail('VALIDATION', 'Photo is too large after compression (max about 170 KB).');
+      const sha = await photoSha(String(p?.dataUrl ?? ''));
+      if (!sha) return fail('VALIDATION', 'Photo must be a JPEG, PNG or WebP image.');
+      const key = `${String(p.issueKey || 'new').toUpperCase()}/${sha.slice(0, 16)}`;
       await this.store.putPhoto(key, p.dataUrl);
-      return ok({ photoKey: key, sha: p.sha });
+      return ok({ photoKey: key, sha });
     });
   }
 
-  async getPhoto(_caller: Caller, p: { photoKey: string }): Promise<Result<{ dataUrl?: string }>> {
-    return this.safe(async () => ok({ dataUrl: await this.store.getPhoto(String(p?.photoKey)) }));
+  /** Loads a stored photo for this punch item and returns the server's fingerprint of it. */
+  private async storedPhoto(issueKey: string, photoKey: unknown): Promise<{ photoKey: string; sha: string } | null> {
+    const key = String(photoKey ?? '');
+    if (!key.startsWith(`${issueKey}/`)) return null; // a photo uploaded for another punch item can't be reused here
+    const dataUrl = await this.store.getPhoto(key);
+    const sha = dataUrl ? await photoSha(dataUrl) : undefined;
+    return sha ? { photoKey: key, sha } : null;
+  }
+
+  async getPhoto(caller: Caller, p: { photoKey: string }): Promise<Result<{ dataUrl?: string }>> {
+    return this.safe(async () => {
+      if (!(await this.viewer(caller))) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
+      return ok({ dataUrl: await this.store.getPhoto(String(p?.photoKey)) });
+    });
   }
 
   // ---------- F6 stage recording ----------
-  async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey: string; photoSha: string; pinRoom?: string; reading?: number; note?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing'] }>> {
+  async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey: string; pinRoom?: string; reading?: number; note?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing'] }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
@@ -598,8 +636,9 @@ export class HandoverService {
       if (!st) return fail('VALIDATION', `Plan has no stage ${p.seq}.`);
       if (st.status === 'locked') return fail('VALIDATION', `Stage ${seq} is locked. Record stage ${statuses.find((s) => s.status === 'open' || s.status === 'rejected')?.seq ?? seq - 1} first.`);
       if (st.status === 'verified' || st.status === 'witness_pending') return fail('INVALID_STATE', `Stage ${seq} is already recorded.`);
-      if (!p.photoKey || !/^[a-f0-9]{64}$/.test(String(p.photoSha))) return fail('VALIDATION', 'Each stage needs a photo.');
-      const reused = await this.store.findRecordByPhotoSha(p.photoSha);
+      const photo = await this.storedPhoto(c.snag.issueKey, p.photoKey);
+      if (!photo) return fail('VALIDATION', 'Each stage needs a photo uploaded for this punch item.');
+      const reused = await this.store.findRecordByPhotoSha(photo.sha);
       if (reused) return fail('VALIDATION', `This photo was already used for ${reused.issueKey} stage ${reused.seq}. Take a new photo.`);
       const pinRoom = p.pinRoom || c.snag.room;
       const step = st.step;
@@ -614,8 +653,8 @@ export class HandoverService {
         seq,
         attempt,
         stepId: st.stepId,
-        photoKey: p.photoKey,
-        photoSha: p.photoSha,
+        photoKey: photo.photoKey,
+        photoSha: photo.sha,
         pinRoom,
         recordedBy: v.actorId,
         recordedAt: now,
@@ -689,10 +728,12 @@ export class HandoverService {
     });
   }
 
-  async explainBlock(p: { issueKey: string }): Promise<Result<GateResult>> {
+  async explainBlock(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult>> {
     return this.safe(async () => {
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
       if (!c) return fail('NOT_FOUND', `${p?.issueKey} is not a HandoverLens snag.`);
+      const blocked = await this.guard(await this.viewer(caller), c.snag);
+      if (blocked) return blocked;
       return ok(evaluateGate(c));
     });
   }
@@ -965,7 +1006,7 @@ export class HandoverService {
     });
   }
 
-  async tenantRaiseSnag(caller: Caller, p: { room: string; description: string; dataUrl?: string; sha?: string; pinX?: number; pinY?: number }): Promise<Result<{ ref: string }>> {
+  async tenantRaiseSnag(caller: Caller, p: { room: string; description: string; dataUrl?: string; pinX?: number; pinY?: number }): Promise<Result<{ ref: string }>> {
     return this.safe(async () => {
       const tv = await this.tenantViewer(caller);
       if ('ok' in tv) return tv;
@@ -975,10 +1016,8 @@ export class HandoverService {
       const raw = String(p.description ?? '').trim();
       if (raw.length < 10 || raw.length > 1000) return fail('VALIDATION', 'Describe the problem in 10 to 1000 characters.');
       let photoKey: string | undefined;
-      if (p.dataUrl) {
-        if (!/^data:image\/(jpeg|png|webp);base64,/.test(p.dataUrl) || p.dataUrl.length > 230_000) return fail('VALIDATION', 'The photo could not be used. Try a smaller JPEG.');
-        if (!/^[a-f0-9]{64}$/.test(String(p.sha))) return fail('VALIDATION', 'Photo checksum missing.');
-      }
+      const tenantSha = p.dataUrl ? await photoSha(p.dataUrl) : undefined;
+      if (p.dataUrl && (!tenantSha || p.dataUrl.length > 230_000)) return fail('VALIDATION', 'The photo could not be used. Try a smaller JPEG.');
       const s = await this.store.getSettings();
       if (!s.projectKey) return fail('VALIDATION', 'The site team has not finished setting up HandoverLens yet.');
       const discipline = guessDiscipline(raw);
@@ -988,7 +1027,7 @@ export class HandoverService {
         { summary: `[Owner report] ${snagSummary(unit.unitId, p.room, raw)}`, description: `Reported by the flat owner through HandoverLens. Needs QA triage.\n\n${snagDescription(unit.unitId, p.room, discipline, wo, raw)}` },
       ]);
       if (p.dataUrl) {
-        photoKey = `${issueKey}/${String(p.sha).slice(0, 16)}`;
+        photoKey = `${issueKey}/${tenantSha!.slice(0, 16)}`;
         await this.store.putPhoto(photoKey, p.dataUrl);
       }
       const now = this.now();
@@ -1201,8 +1240,10 @@ export class HandoverService {
   }
 
   // ---------- setup and seed ----------
-  async getSetup(_caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[] }>> {
+  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[] }>> {
     return this.safe(async () => {
+      const denied = await this.requireAdmin(caller);
+      if (denied) return denied;
       const s = await this.store.getSettings();
       const checks: { id: string; label: string; ok: boolean; hint: string }[] = [];
       let project: { ok: boolean; style?: string; issueTypes: string[] } = { ok: false, issueTypes: [] };
@@ -1232,15 +1273,21 @@ export class HandoverService {
     });
   }
 
-  async saveSetup(_caller: Caller, p: Partial<Settings>): Promise<Result<Settings>> {
+  async saveSetup(caller: Caller, p: Partial<Settings>): Promise<Result<Settings>> {
     return this.safe(async () => {
+      const denied = await this.requireAdmin(caller);
+      if (denied) return denied;
       const s = await this.store.getSettings();
       const next: Settings = { ...s };
       if (p.projectKey !== undefined) {
         if (!/^[A-Z][A-Z0-9]{1,9}$/.test(String(p.projectKey))) return fail('VALIDATION', 'Project key looks wrong (for example HL).');
         next.projectKey = String(p.projectKey);
       }
-      if (p.spaceKey !== undefined) next.spaceKey = String(p.spaceKey).trim() || undefined;
+      if (p.spaceKey !== undefined) {
+        const sk = String(p.spaceKey).trim();
+        if (sk && !/^[A-Za-z0-9~]{1,255}$/.test(sk)) return fail('VALIDATION', 'Space key looks wrong (letters and numbers, for example DD).');
+        next.spaceKey = sk || undefined;
+      }
       if (p.issueTypeName !== undefined) next.issueTypeName = String(p.issueTypeName).trim() || 'Task';
       if (p.demoMode !== undefined) next.demoMode = !!p.demoMode;
       if (p.roleMap !== undefined && typeof p.roleMap === 'object') next.roleMap = p.roleMap;
@@ -1267,8 +1314,10 @@ export class HandoverService {
   }
 
   /** Loads DemoDev: units, work orders, two procedure pages, 20 snags (HL-3 is the wow snag on a fresh project). Idempotent. */
-  async seedDemo(_caller: Caller, p: { reset?: boolean } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean }>> {
+  async seedDemo(caller: Caller, p: { reset?: boolean } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean }>> {
     return this.safe(async () => {
+      const denied = await this.requireAdmin(caller);
+      if (denied) return denied;
       const s = await this.store.getSettings();
       const units: Unit[] = allUnits();
       await this.store.putUnits(units);

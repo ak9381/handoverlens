@@ -7,7 +7,8 @@ import { ForgeConfluence } from './forge/confluence';
 import type { Caller } from './service/ports';
 import type { Result } from './core/types';
 
-const service = () => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(), confluence: new ForgeConfluence() });
+// Resolvers and Rovo actions run as the user; the workflow validator has no user, so it runs as the app.
+const service = (mode: 'user' | 'app' = 'user') => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode) });
 
 // ---------------- Custom UI resolver ----------------
 const resolver = new Resolver();
@@ -50,7 +51,7 @@ resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), 
 export const handler = resolver.getDefinitions();
 
 // ---------------- Jira workflow validator ----------------
-export const validateClose = async (args: { issue?: { key?: string } }) => service().validateClose(String(args?.issue?.key ?? ''));
+export const validateClose = async (args: { issue?: { key?: string } }) => service('app').validateClose(String(args?.issue?.key ?? ''));
 
 // ---------------- Rovo actions (manifest key `action`) ----------------
 type ActionPayload = Record<string, unknown> & { context?: { jira?: { issueKey?: unknown } } };
@@ -67,8 +68,8 @@ function actionIssueKey(p: ActionPayload): string {
 const out = <T>(r: Result<T>) => r; // actions return the Result object as-is (doc 06)
 
 export const actGetSnag = async (p: ActionPayload, ctx: ActionContext) => out(await service().getSnagChain(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
-export const actFindProcedure = async (p: ActionPayload) => out(await service().findProcedure({ query: String(p.query ?? ''), discipline: p.discipline ? String(p.discipline) : undefined }));
-export const actGetProcedure = async (p: ActionPayload) => out(await service().getProcedure({ pageId: String(p.pageId ?? '') }));
+export const actFindProcedure = async (p: ActionPayload, ctx: ActionContext) => out(await service().findProcedureFor(actionCaller(ctx), { query: String(p.query ?? ''), discipline: p.discipline ? String(p.discipline) : undefined }));
+export const actGetProcedure = async (p: ActionPayload, ctx: ActionContext) => out(await service().getProcedureFor(actionCaller(ctx), { pageId: String(p.pageId ?? '') }));
 export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
   out(
     await service().saveProposal(actionCaller(ctx), {
@@ -79,7 +80,7 @@ export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
       causeNote: String(p.causeNote ?? ''),
     }),
   );
-export const actExplainBlock = async (p: ActionPayload) => out(await service().explainBlock({ issueKey: actionIssueKey(p) }));
+export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out(await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actDraftPayer = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftPayerFor(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionContext) =>
   out(await service().createHandoverReport(actionCaller(ctx), { issueKey: actionIssueKey(p), spaceKey: p.spaceKey ? String(p.spaceKey) : undefined }));

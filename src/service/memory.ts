@@ -115,6 +115,11 @@ export class FakeJira implements Jira {
   async siteUrl() {
     return 'https://demodev.example.atlassian.net';
   }
+  /** Mock mode treats everyone as an admin; tests set `admins` to check the refusal. */
+  admins?: Set<string>;
+  async isAdmin(accountId: string) {
+    return this.admins ? this.admins.has(accountId) : true;
+  }
 }
 
 export class FakeConfluence implements Confluence {
@@ -123,13 +128,14 @@ export class FakeConfluence implements Confluence {
   down = false;
   snapshot() { return { counter: this.counter, pages: [...this.pages] }; }
   restore(d: ReturnType<FakeConfluence['snapshot']>) { this.counter = d.counter; this.pages = new Map(d.pages); }
-  async listProcedurePages() {
+  async listProcedurePages(spaceKey: string) {
     if (this.down) throw new Error('Confluence unavailable');
-    return [...this.pages.values()].filter((p) => p.label === 'punchwalk-procedure');
+    return [...this.pages.values()].filter((p) => p.label === 'punchwalk-procedure' && p.space === spaceKey).map((p) => ({ ...p, spaceId: `space-${p.space}` }));
   }
   async getPage(id: string) {
     if (this.down) throw new Error('Confluence unavailable');
-    return this.pages.get(id);
+    const p = this.pages.get(id);
+    return p ? { ...p, spaceId: `space-${p.space}` } : undefined;
   }
   async spaceId(spaceKey: string) {
     return spaceKey ? `space-${spaceKey}` : undefined;

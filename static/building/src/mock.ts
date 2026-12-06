@@ -77,7 +77,7 @@ export async function createMock() {
     findProcedure: (p) => svc.findProcedure(p),
     getProcedure: (p) => svc.getProcedure(p),
     saveProposal: (p) => svc.saveProposal(me, p, 'agent'),
-    explainBlock: (p) => svc.explainBlock(p),
+    explainBlock: (p) => svc.explainBlock(me, p),
     resetDemo: async () => {
       await clear();
       return { ok: true, data: {} };

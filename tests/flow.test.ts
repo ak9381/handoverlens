@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeService, sha } from './helpers';
+import { makeService, photo } from './helpers';
 import type { Role } from '../src/core/types';
 
 const me = { accountId: 'akash' };
@@ -67,9 +67,9 @@ describe('Flow A golden journey (doc 05)', () => {
     expect(prop.ok && prop.data).toMatchObject({ status: 'proposed', stageCount: 8 });
     // 3 contractor records cause, 4 tries to confirm
     await as('contractor');
-    const photo = await svc.uploadPhoto(me, { issueKey: key, dataUrl: 'data:image/jpeg;base64,AAAA', sha: sha('a') });
-    expect(photo.ok).toBe(true);
-    expect((await svc.recordRca(me, { issueKey: key, method: 'moisture reading', causeClass: 'workmanship', note: 'Grout gap at shower tray', photoKey: 'k', photoSha: sha('a') })).ok).toBe(true);
+    const upload = await svc.uploadPhoto(me, { issueKey: key, dataUrl: 'data:image/jpeg;base64,AAAA' });
+    expect(upload.ok).toBe(true);
+    expect((await svc.recordRca(me, { issueKey: key, method: 'moisture reading', causeClass: 'workmanship', note: 'Grout gap at shower tray', photoKey: await photo(svc, me, key, 'a') })).ok).toBe(true);
     const self = await svc.reviewRca(me, { issueKey: key, decision: 'confirm' });
     expect(!self.ok && self.error.code).toBe('SOD_VIOLATION');
     expect(!self.ok && self.error.message).toContain('You recorded this cause');
@@ -89,11 +89,11 @@ describe('Flow A golden journey (doc 05)', () => {
     expect(early.ok && early.data.allowed).toBe(false);
     expect((await svc.signAndClose(me, { issueKey: key })).ok).toBe(false);
     // 8-9 stages; stage 3 locked before 2
-    const locked = await svc.recordStage(me, { issueKey: key, seq: 3, photoKey: 'p', photoSha: sha('3') });
+    const locked = await svc.recordStage(me, { issueKey: key, seq: 3, photoKey: await photo(svc, me, key, 'locked3') });
     expect(!locked.ok && locked.error.message).toContain('locked');
     const readings: Record<number, number> = { 5: 0.0, 7: 1 };
     for (let seq = 1; seq <= 8; seq++) {
-      const r = await svc.recordStage(me, { issueKey: key, seq, photoKey: `p${seq}`, photoSha: sha(String(seq)), reading: readings[seq] });
+      const r = await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, String(seq)), reading: readings[seq] });
       expect(r.ok).toBe(true);
       if (r.ok) expect(r.data.status).toBe(seq === 5 || seq === 7 ? 'witness_pending' : 'verified');
       if (seq === 5) {
@@ -103,7 +103,7 @@ describe('Flow A golden journey (doc 05)', () => {
       }
     }
     // reused photo refused
-    const reuse = await svc.recordStage(me, { issueKey: key, seq: 8, photoKey: 'x', photoSha: sha('1') });
+    const reuse = await svc.recordStage(me, { issueKey: key, seq: 8, photoKey: await photo(svc, me, key, '1') });
     expect(reuse.ok).toBe(false);
     // 10 witness
     await as('witness');
@@ -131,10 +131,10 @@ describe('Flow A golden journey (doc 05)', () => {
     const { svc, as } = await setup();
     // HL-3: steps 1-2 recorded by seed; step 3, 4 then 5 is the pressure test
     await as('contractor');
-    for (const seq of [3, 4]) expect((await svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: `p${seq}`, photoSha: sha(`c${seq}`) })).ok).toBe(true);
-    const r = await svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: 'p5', photoSha: sha('e5'), reading: 0.4 });
+    for (const seq of [3, 4]) expect((await svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: await photo(svc, me, 'HL-3', `c${seq}`) })).ok).toBe(true);
+    const r = await svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(svc, me, 'HL-3', 'e5'), reading: 0.4 });
     expect(r.ok && r.data.status).toBe('rejected');
-    const again = await svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: 'p5b', photoSha: sha('d5'), reading: 0.05 });
+    const again = await svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(svc, me, 'HL-3', 'd5'), reading: 0.05 });
     expect(again.ok && again.data.status).toBe('witness_pending');
   });
 

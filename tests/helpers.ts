@@ -23,3 +23,13 @@ export function makeService() {
 }
 
 export const sha = (c: string) => c.repeat(64).slice(0, 64);
+
+/** A small, distinct fake JPEG per seed; the service fingerprints its bytes on the server. */
+export const jpeg = (seed: string) => `data:image/jpeg;base64,${btoa(`fake-jpeg-${seed}`)}`;
+
+/** Uploads a photo for one punch item and returns its photoKey, as the UI does before recording. */
+export async function photo(svc: HandoverService, caller: { accountId: string }, issueKey: string, seed: string): Promise<string> {
+  const r = await svc.uploadPhoto(caller, { issueKey, dataUrl: jpeg(seed) });
+  if (!r.ok) throw new Error(JSON.stringify(r));
+  return r.data.photoKey;
+}

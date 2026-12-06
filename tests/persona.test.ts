@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { makeService, sha } from './helpers';
+import { makeService, photo, sha } from './helpers';
 import type { Persona, Role } from '../src/core/types';
 import { dueFor, tenantStatus, liabilityEnds, tenantHistoryWords } from '../src/core/rera';
 
@@ -57,7 +57,7 @@ describe('personas are views; roles stay the permissions', () => {
 
     // tenant raises
     await persona('tenant', { unitId: 'A-12-1204' });
-    const raised = await svc.tenantRaiseSnag(me, { room: 'Kitchen', description: 'Water leaking under the kitchen sink cabinet', dataUrl: JPEG, sha: sha('e') });
+    const raised = await svc.tenantRaiseSnag(me, { room: 'Kitchen', description: 'Water leaking under the kitchen sink cabinet', dataUrl: JPEG });
     expect(raised.ok, JSON.stringify(raised)).toBe(true);
     if (!raised.ok) return;
     const key = raised.data.ref;
@@ -104,7 +104,7 @@ describe('personas are views; roles stay the permissions', () => {
     const item = q.ok ? q.data.items.find((i) => i.issueKey === key) : undefined;
     expect(item?.bucket).toBe('todo');
     expect(item?.next).toContain('cause');
-    expect((await svc.recordRca(me, { issueKey: key, method: 'visual and moisture reading', causeClass: 'workmanship', note: 'Loose waste coupling', photoKey: 'k', photoSha: sha('b') })).ok).toBe(true);
+    expect((await svc.recordRca(me, { issueKey: key, method: 'visual and moisture reading', causeClass: 'workmanship', note: 'Loose waste coupling', photoKey: await photo(svc, me, key, 'b') })).ok).toBe(true);
 
     await persona('developer');
     await as('qa');
@@ -115,7 +115,7 @@ describe('personas are views; roles stay the permissions', () => {
     await persona('contractor', { company: 'AquaSeal Contractors' });
     const readings: Record<number, number> = { 5: 0.05, 7: 1 };
     for (let seq = 1; seq <= 8; seq++) {
-      const r = await svc.recordStage(me, { issueKey: key, seq, photoKey: `k${seq}`, photoSha: sha(`${seq}f`), reading: readings[seq] });
+      const r = await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `${seq}f`), reading: readings[seq] });
       expect(r.ok, JSON.stringify(r)).toBe(true);
     }
     q = await svc.contractorQueue(me);

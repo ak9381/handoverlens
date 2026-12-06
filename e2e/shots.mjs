@@ -5,7 +5,8 @@ import { chromium } from '@playwright/test';
 import { mkdirSync, copyFileSync } from 'node:fs';
 
 const BASE = process.env.HL_URL ?? 'http://127.0.0.1:5173/';
-const OUT = [process.env.HL_SHOTS ?? '/workspace/handoverlens-shots', 'docs/screenshots'];
+// docs/screenshots (tracked) only when asked, so a normal test run leaves the repo clean.
+const OUT = [process.env.HL_SHOTS ?? 'e2e/.shots', ...(process.env.HL_UPDATE_SHOTS === '1' ? ['docs/screenshots'] : [])];
 OUT.forEach((d) => mkdirSync(d, { recursive: true }));
 const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome';
 const ONLY = process.env.HL_ONLY; // optional: run one section ("loop", "views", "negative")
@@ -35,7 +36,7 @@ async function open(q, { w = 1440, h = 900, wait = 2500 } = {}) {
 async function shot(page, name, opts = {}) {
   const p = `${OUT[0]}/${name}.png`;
   await page.screenshot({ path: p, ...opts });
-  copyFileSync(p, `${OUT[1]}/${name}.png`);
+  for (const d of OUT.slice(1)) copyFileSync(p, `${d}/${name}.png`);
 }
 /** A unique PNG drawn in the page, so every stage photo has a different fingerprint. */
 let photoN = 0;

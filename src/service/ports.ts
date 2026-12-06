@@ -68,17 +68,20 @@ export type AtomicOp =
   | { kind: 'plan'; value: FixPlan }
   | { kind: 'payer'; value: PayerDraft };
 
-export type ConfluencePage = { pageId: string; title: string; version: number; url: string; body: string };
+export type ConfluencePage = { pageId: string; title: string; version: number; url: string; body: string; spaceId?: string };
 
 export interface Jira {
   createIssues(projectKey: string, issueTypeName: string, items: { summary: string; description: string }[]): Promise<string[]>;
   transition(issueKey: string, toCategory: 'indeterminate' | 'done'): Promise<boolean>;
   checkProject(projectKey: string): Promise<{ ok: boolean; style?: string; issueTypes: string[] }>;
   siteUrl(): Promise<string>;
+  /** True when the calling user has Jira's global ADMINISTER permission (checked as that user, never as the app). */
+  isAdmin(accountId: string): Promise<boolean>;
 }
 
 export interface Confluence {
-  listProcedurePages(): Promise<ConfluencePage[]>;
+  /** Procedure pages in one space only (the space set in admin settings). */
+  listProcedurePages(spaceKey: string): Promise<ConfluencePage[]>;
   getPage(pageId: string): Promise<ConfluencePage | undefined>;
   spaceId(spaceKey: string): Promise<string | undefined>;
   createPage(spaceKey: string, title: string, body: string, label: string): Promise<{ pageId: string; url: string; title: string } | { conflict: true }>;
