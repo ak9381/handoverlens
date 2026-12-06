@@ -1,0 +1,14 @@
+# HandoverLens Chain Auditor (Forge remote agent). Secrets (never in this file): ANTHROPIC_API_KEY, GEMINI_API_KEY,
+# set with `npx wrangler secret put <NAME>` by the account owner.
+name = "handoverlens-auditor"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+FORGE_APP_ID = "73a636f3-6033-49a2-9506-a71d123cc880"
+DAILY_USD_CAP = "1"
+DAILY_CALLS_CAP = "200"
+
+[[kv_namespaces]]
+binding = "STATE"
+id = "c4f8244dfa0a45c68e19ff31939b5c32"

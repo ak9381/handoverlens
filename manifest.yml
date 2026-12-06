@@ -336,6 +336,30 @@ modules:
         - draft-payer
         - create-handover-report
         - find-contractors
+  # Assignable agent: assign a punch item to "HandoverLens Chain Auditor" (or @mention it) and it replies with what's
+  # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
+  rovo:agentConnector:
+    - key: hl-chain-auditor
+      name: HandoverLens Chain Auditor
+      description: Assign a punch item to me and I list what its fix chain is missing, cited to your procedure. I can't close, sign or skip anything.
+      productContexts:
+        - jira
+      protocols:
+        agent2Agent:
+          version: "1.0"
+          jsonRpcTransport:
+            endpoint: a2a-json-rpc
+            streaming: false
+  endpoint:
+    - key: a2a-json-rpc
+      remote: chain-auditor
+      route:
+        path: /a2a/json-rpc
+      auth:
+        appSystemToken:
+          enabled: true
+        appUserToken:
+          enabled: true
   rovo:skill:
     - key: snag-closure-playbook
       source:
@@ -507,6 +531,9 @@ modules:
       handler: index.actFindContractors
     - key: act-handover-report
       handler: index.actCreateHandoverReport
+remotes:
+  - key: chain-auditor
+    baseUrl: https://handoverlens-auditor.told-you-so.workers.dev
 resources:
   - key: ui
     path: static/building/dist
@@ -525,6 +552,9 @@ permissions:
     - read:confluence-content.all
     - write:confluence-content
     - read:confluence-props
+    # Assignable agent: Jira forwards these tokens so the remote agent reads the gate snapshot as the user.
+    - read:app-user-token
+    - read:app-system-token
     # Set up DemoDev only (server-checked Jira admin): create the HL project, workflow and scheme.
     - manage:jira-configuration
     # Set up DemoDev only: create the procedures space.
