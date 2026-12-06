@@ -41,6 +41,12 @@ Before `forge lint` works you can check the manifest offline with `node scripts/
 4. Apps › **HandoverLens setup**. Enter the project key and space key, keep demo mode on, save, and press **Load demo data**. All checks should be green. The seed creates the two method statement pages in Confluence, 20 snags in Jira, and makes the third snag (HL-3 on a fresh project) the demo snag with steps 1 and 2 recorded.
 5. Open HL-3 and try to move it to Done. The validator refuses with the exact steps missing.
 
+## Personas on a real site
+
+- Staff pick their role in the admin page (or the role chips in demo mode). The contractor view needs each contractor's company: fill in "Contractor companies" on the admin page (one line per person: Atlassian accountId = company name exactly as on the work order). It is saved as `companyMap`.
+- "Possession date" on the admin page (`possessionDate`) sets the RERA cover window (five years) and is used for due dates (30 days per snag).
+- The flat owner view only works in demo mode. Owners are not Jira users; a real owner portal is planned after the hackathon.
+
 ## When something goes wrong
 
 - Panel spins forever: a resolver threw. `forge logs -e development`.

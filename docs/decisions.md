@@ -9,10 +9,20 @@ What changed from the pre-build docs (`prebuild-docs/01`–`08`), and why. Newes
 - **No React StrictMode.** drei's `<Html>` labels lose their inner root under React 19's dev double-mount. Production is unaffected either way.
 - **"Load steps from method statement" button.** When Rovo is off or slow, the plan tab can build the proposal straight from the Confluence page. The same validation runs as for the agent's proposal.
 
+## Personas
+
+- **Personas are views, roles are permissions.** Developer, contractor and flat owner are three screens over the same data. Every write still checks the acting role and separation of duties (person+role). Switching to the contractor role sets the contractor view; any other staff role sets the developer view.
+- **Contractor scoping is server-side.** `getPlanView`, `getSnagChain`, `getUnit` and every write refuse snags outside the contractor's company (from the work order). Owner reports waiting for triage are hidden from contractors. Outside demo mode the company comes from `settings.companyMap` (accountId to company).
+- **Flat owner view is demo-mode only.** Owners are not Jira users. In the app the owner is a fixed actor (`tenant:{flat}`), so every staff check refuses them. A real owner portal, through Jira Service Management or a separate external page with its own sign-in, is post-hackathon work.
+- **Owner reports go through QA triage.** A report lands as source `tenant`, triage `pending`, with "[Owner report]" in the Jira summary. QA accepts it (picking the trade and room, which picks the work order) or marks it "not a defect" with a reason the owner sees.
+- **Due dates.** Each snag is due 30 days after it was raised. It is covered if raised within five years of possession (`settings.possessionDate`). Overdue snags show on the developer overview and in the contractor queue.
+- **Owner sign-off and flat records** are stored in KVS meta keys (`ack:{flat}`, `flatreport:{flat}`). A regenerated flat record gets " (2)" and so on in its title, because Confluence titles must be unique in a space.
+
 ## Data and storage
 
+- **Mock mode persists to IndexedDB** (`handoverlens-mock`), so the demo survives a reload. Read-only calls don't write. `?reset` clears it.
 - **Photos are stored as compressed JPEG data URLs in KVS** (`photo:{key}`), downscaled to 640 px in the browser, instead of the Object Store (Preview). Avoids a preview API and keeps under the invoke payload limit. The SHA-256 fingerprint of the stored image is what the reuse check compares.
-- **Entity attributes added:** `snag.pinX/pinY` (pin position in the room), `stage_record.key/attempt` (a failed reading can be retried; the latest attempt wins), `fixplan.proposedCause`, `procedure_cache` index `by-procedure`. Procedure cache `version` is stored as a string.
+- **Entity attributes added:** `snag.source/triage/triageNote/photoKey` (owner reports), `snag.pinX/pinY` (pin position in the room), `stage_record.key/attempt` (a failed reading can be retried; the latest attempt wins), `fixplan.proposedCause`, `procedure_cache` index `by-procedure`. Procedure cache `version` is stored as a string.
 - **Procedure pages fall back to local ids** in mock mode and in tests, so the same seed works without Confluence. On a real site the seed creates real pages.
 - **Seeded electrical snags use the "design" cause**, so the payer table shows a non-contractor case in the demo.
 

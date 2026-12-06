@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
 import { moduleContext, type ModuleKind } from './api';
-import Building from './Building';
+import PersonaApp from './PersonaApp';
 import Chain from './Chain';
 import Admin from './Admin';
 import { ErrorMsg, Spinner } from './ui';
@@ -25,7 +25,7 @@ function App() {
       <ErrorMsg message="Open this panel from a Jira issue." />
     );
   }
-  return <Building />;
+  return <PersonaApp />;
 }
 
 // No StrictMode: drei's <Html> labels lose their inner root under React 19's dev double-mount.

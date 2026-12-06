@@ -1,10 +1,10 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Role } from '@app/core/types';
-import { ROLES } from '@app/core/types';
 import { TOWER } from '@app/core/layout';
 import type { PlanUnit, PlanView } from '@app/service/service';
 import { call } from './api';
 import Chain from './Chain';
+import Dashboard from './Dashboard';
 import FlatPlan from './FlatPlan';
 import { BUCKET_LABEL, type Bucket } from './colors';
 import { ErrorMsg, Spinner } from './ui';
@@ -12,11 +12,18 @@ import { webglAvailable } from './webgl';
 
 const Tower3D = lazy(() => import('./Tower3D'));
 const ROLE_LABEL: Record<Role, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
+/** Roles the developer's people play. The contractor role lives in the Contractor persona. */
+const DEV_ROLES: Role[] = ['qa', 'approver', 'witness'];
 type Filter = 'all' | 'open' | 'fixing' | 'verified';
 
 export default function Building() {
   const [view, setView] = useState<PlanView | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [mode, setMode] = useState<'overview' | 'tower'>(() => {
+    const q = new URLSearchParams(location.search);
+    return ['floor', 'flat', 'plan', 'snag', 'hover', 'grid', 'tower'].some((k) => q.has(k)) ? 'tower' : 'overview';
+  });
+  const [dashKey, setDashKey] = useState(0);
   const [floor, setFloor] = useState<number | null>(null);
   const [unitId, setUnitId] = useState<string | null>(null);
   const [hover, setHover] = useState<string | null>(null);
@@ -87,6 +94,17 @@ export default function Building() {
     const res = await call('setActingRole', { role: r });
     if (res.ok) setRole(r);
   };
+  const refresh = async () => {
+    await load();
+    setDashKey((k) => k + 1);
+  };
+  const openSnagFrom = async (issueKey: string, id: string, asRole?: Role) => {
+    if (asRole && demo && asRole !== role) await changeRole(asRole);
+    const u = byId.get(id);
+    if (u) setFloor(u.floor);
+    setUnitId(id);
+    setSnag(issueKey);
+  };
 
   if (err) return <div className="hl-page"><ErrorMsg message={err} /></div>;
   if (!view) return <Spinner />;
@@ -108,6 +126,10 @@ export default function Building() {
           <div className="hl-brand"><span className="hl-brand-dot" />HandoverLens</div>
           <div className="hl-project">{TOWER.project}</div>
           <div className="hl-project-sub">{TOWER.name} · {TOWER.floors} floors · {units.length} flats</div>
+          <div className="hl-modes" role="tablist" aria-label="Developer view">
+            <button role="tab" aria-selected={mode === 'overview'} data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); }}>Overview</button>
+            <button role="tab" aria-selected={mode === 'tower'} data-testid="mode-tower" onClick={() => setMode('tower')}>Tower</button>
+          </div>
           <div className="hl-stats">
             {(['open', 'fixing', 'verified'] as const).map((b) => (
               <button key={b} className="hl-stat" aria-pressed={filter === b} onClick={() => setFilter(filter === b ? 'all' : b)}>
@@ -134,7 +156,7 @@ export default function Building() {
             <>
               <span className="hl-label">Acting as (demo mode)</span>
               <div className="hl-roles" role="group" aria-label="Demo role">
-                {ROLES.map((r) => (
+                {DEV_ROLES.map((r) => (
                   <button key={r} aria-pressed={role === r} onClick={() => changeRole(r)}>{ROLE_LABEL[r]}</button>
                 ))}
               </div>
@@ -148,7 +170,7 @@ export default function Building() {
             </thead>
             <tbody>
               {rows.map((u) => (
-                <tr key={u.unitId} aria-selected={u.unitId === unitId} onClick={() => pickUnit(u.unitId, u.floor)} onDoubleClick={() => openPlan(u.unitId)} onMouseEnter={() => setHover(u.unitId)} onMouseLeave={() => setHover(null)}>
+                <tr key={u.unitId} aria-selected={u.unitId === unitId} onClick={() => { setMode('tower'); pickUnit(u.unitId, u.floor); }} onDoubleClick={() => openPlan(u.unitId)} onMouseEnter={() => setHover(u.unitId)} onMouseLeave={() => setHover(null)}>
                   <td><b>{u.flat}</b></td>
                   <td>{u.typeId}</td>
                   <td>{u.openSnags + u.fixingSnags || ''}</td>
@@ -167,7 +189,9 @@ export default function Building() {
         </div>
       </aside>
 
-      <main className="hl-main">
+      <main className={`hl-main ${mode}`}>
+        {mode === 'overview' && <Dashboard refreshKey={dashKey} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
+        {mode === 'tower' && (<>
         {!grid ? (
           <Suspense fallback={<Spinner />}>
             <Tower3D units={units} selectedFloor={floor} selectedUnit={unitId} hoverUnit={hover} onHover={setHover} onPickUnit={pickUnit} onOpenPlan={openPlan} onSlow={() => setSlowNote(true)} dragState={dragState} rotation={rotation} />
@@ -212,6 +236,7 @@ export default function Building() {
           </div>
         )}
 
+        </>)}
         {planOpen && unit && (
           <div className="hl-scrim" onClick={() => { setPlanOpen(false); setSnag(null); }}>
             <FlatPlan
@@ -221,7 +246,7 @@ export default function Building() {
               selectedSnag={snag}
               onPickSnag={setSnag}
               onClose={() => { setPlanOpen(false); setSnag(null); }}
-              onCreated={async (key) => { await load(); setSnag(key); }}
+              onCreated={async (key) => { await refresh(); setSnag(key); }}
             />
           </div>
         )}
@@ -232,7 +257,7 @@ export default function Building() {
               <button className="hl-btn subtle" onClick={() => setSnag(null)}>Close</button>
             </div>
             <div className="hl-drawer-body">
-              <Chain issueKey={snag} onChanged={load} />
+              <Chain issueKey={snag} onChanged={refresh} roles={DEV_ROLES} />
             </div>
           </aside>
         )}

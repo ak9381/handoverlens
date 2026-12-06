@@ -1,6 +1,48 @@
 // Local mock backend: the real HandoverService with in-memory Jira, Confluence and storage.
+// State is saved to IndexedDB after every call, so a reload keeps your demo where you left it.
+// ?reset starts again from the seed.
 import { HandoverService } from '@app/service/service';
 import { FakeConfluence, FakeJira, MemoryStore } from '@app/service/memory';
+
+const DB = 'handoverlens-mock';
+const KEY = 'state-v2';
+
+function idb(): Promise<IDBDatabase | null> {
+  return new Promise((resolve) => {
+    try {
+      const req = indexedDB.open(DB, 1);
+      req.onupgradeneeded = () => req.result.createObjectStore('kv');
+      req.onsuccess = () => resolve(req.result);
+      req.onerror = () => resolve(null);
+    } catch {
+      resolve(null);
+    }
+  });
+}
+async function load(): Promise<any> {
+  const db = await idb();
+  if (!db) return undefined;
+  return new Promise((resolve) => {
+    const r = db.transaction('kv').objectStore('kv').get(KEY);
+    r.onsuccess = () => resolve(r.result);
+    r.onerror = () => resolve(undefined);
+  });
+}
+async function save(v: unknown): Promise<void> {
+  const db = await idb();
+  if (!db) return;
+  await new Promise<void>((resolve) => {
+    const tx = db.transaction('kv', 'readwrite');
+    tx.objectStore('kv').put(v, KEY);
+    tx.oncomplete = () => resolve();
+    tx.onerror = () => resolve();
+  });
+}
+async function clear(): Promise<void> {
+  await save(undefined);
+}
+
+const READS = new Set(['whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard']);
 
 export async function createMock() {
   const store = new MemoryStore();
@@ -9,45 +51,46 @@ export async function createMock() {
   const svc = new HandoverService({ store, jira, confluence });
   jira.validator = (k) => svc.validateClose(k);
   const me = { accountId: 'local-demo-user' };
-  await svc.seedDemo(me, {});
-  const role = new URLSearchParams(location.search).get('role');
-  if (role) await svc.setActingRole(me, { role: role as any });
+  const q = new URLSearchParams(location.search);
+  if (q.has('reset')) await clear();
+  const saved = await load();
+  if (saved?.store) {
+    store.restore(saved.store);
+    jira.restore(saved.jira);
+    confluence.restore(saved.confluence);
+  } else {
+    await svc.seedDemo(me, {});
+  }
+  const persist = () => save({ store: store.snapshot(), jira: jira.snapshot(), confluence: confluence.snapshot() });
+
+  // Deep links for demos and tests
+  const role = q.get('role');
+  const persona = q.get('persona');
+  if (persona) await svc.setPersonaView(me, { persona: persona as any, company: q.get('company') ?? undefined, unitId: q.get('unit') ?? undefined });
+  if (role) await svc.setActingRole(me, { role: role as any, issueKey: q.get('snag') ?? q.get('issue') ?? undefined, company: q.get('company') ?? undefined });
+  await persist();
+
   const S = svc as any;
   const map: Record<string, (p: any) => Promise<any>> = {
-    whoami: () => svc.whoami(me),
-    setActingRole: (p) => svc.setActingRole(me, p),
-    getPlanView: (p) => svc.getPlanView(me, p),
-    getUnit: (p) => svc.getUnit(me, p),
-    createSnag: (p) => svc.createSnag(me, p),
-    getSnagChain: (p) => svc.getSnagChain(me, p),
-    recordRca: (p) => svc.recordRca(me, p),
-    reviewRca: (p) => svc.reviewRca(me, p),
-    proposeFromProcedure: (p) => svc.proposeFromProcedure(me, p),
-    reviewPlan: (p) => svc.reviewPlan(me, p),
-    uploadPhoto: (p) => svc.uploadPhoto(me, p),
-    getPhoto: (p) => svc.getPhoto(me, p),
-    recordStage: (p) => svc.recordStage(me, p),
-    witnessStage: (p) => svc.witnessStage(me, p),
-    requestClose: (p) => svc.requestClose(me, p),
-    signAndClose: (p) => svc.signAndClose(me, p),
     draftPayer: (p) => svc.draftPayerFor(me, p),
-    reviewPayer: (p) => svc.reviewPayer(me, p),
-    createHandoverReport: (p) => svc.createHandoverReport(me, p),
-    getSetup: () => svc.getSetup(me),
-    saveSetup: (p) => svc.saveSetup(me, p),
-    seedDemo: (p) => svc.seedDemo(me, p),
     // agent simulation (mock only): the same action calls the Rovo agent makes
     findProcedure: (p) => svc.findProcedure(p),
     getProcedure: (p) => svc.getProcedure(p),
     saveProposal: (p) => svc.saveProposal(me, p, 'agent'),
     explainBlock: (p) => svc.explainBlock(p),
+    resetDemo: async () => {
+      await clear();
+      return { ok: true, data: {} };
+    },
   };
   return {
     call: async (name: string, payload: any) => {
-      await new Promise((r) => setTimeout(r, 60));
-      const fn = map[name] ?? (S[name] ? (p: any) => S[name](me, p) : null);
+      await new Promise((r) => setTimeout(r, 40));
+      const fn = map[name] ?? (typeof S[name] === 'function' ? (p: any) => S[name](me, p) : null);
       if (!fn) return { ok: false, error: { code: 'NOT_FOUND', message: `No mock for ${name}` } };
-      return fn(payload);
+      const out = await fn(payload);
+      if (!READS.has(name) && name !== 'resetDemo') await persist();
+      return out;
     },
   };
 }

@@ -212,3 +212,44 @@ describe('personas are views; roles stay the permissions', () => {
     expect((await svc.setPersonaView(me, { persona: 'contractor', company: 'Nobody Ltd' })).ok).toBe(false);
   });
 });
+
+describe('UI wording bugs found in the end-to-end run', () => {
+  it('contractor queue says who it is waiting on in a full sentence', async () => {
+    const { waitingWords } = await import('../src/service/service');
+    expect(waitingWords('witness: sign')).toBe('Waiting on the witness to sign');
+    expect(waitingWords('QA: confirm cause')).toBe('Waiting on QA to confirm cause');
+    expect(waitingWords('QA: fix plan proposal')).toBe('Waiting on QA to propose a fix plan');
+    const { svc, persona } = await setup();
+    await persona('contractor', { company: 'AquaSeal Contractors' });
+    const q = await svc.contractorQueue(me);
+    expect(q.ok).toBe(true);
+    if (!q.ok) return;
+    const waiting = q.data.items.filter((i) => i.bucket === 'waiting');
+    expect(waiting.length).toBeGreaterThan(0);
+    for (const i of waiting) expect(i.next).toMatch(/^Waiting on (QA|the \w+)/);
+    expect(q.data.items.every((i) => /^A-\d\d-\d{4}$/.test(i.unitId))).toBe(true);
+  });
+  it('a hold point waiting for the witness is not shown as "contractor: record stages"', async () => {
+    const { svc, persona } = await setup();
+    await persona('contractor', { company: 'AquaSeal Contractors' });
+    const q = await svc.contractorQueue(me);
+    if (!q.ok) throw new Error('queue');
+    expect(q.data.items.some((i) => /contractor: record/.test(i.next))).toBe(false);
+  });
+});
+
+describe('setup saves the persona settings', () => {
+  it('stores possession date and contractor companies, and refuses unknown companies', async () => {
+    const { svc } = await setup();
+    const okSave = await svc.saveSetup(me, { possessionDate: '2026-10-07', companyMap: { 'acc-1': 'AquaSeal Contractors' } });
+    expect(okSave.ok, JSON.stringify(okSave)).toBe(true);
+    if (okSave.ok) {
+      expect(okSave.data.possessionDate?.slice(0, 10)).toBe('2026-10-07');
+      expect(okSave.data.companyMap).toEqual({ 'acc-1': 'AquaSeal Contractors' });
+    }
+    const bad = await svc.saveSetup(me, { companyMap: { 'acc-2': 'Nobody Builders' } });
+    expect(bad.ok).toBe(false);
+    const badDate = await svc.saveSetup(me, { possessionDate: 'soon' });
+    expect(badDate.ok).toBe(false);
+  });
+});

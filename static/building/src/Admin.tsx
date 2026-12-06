@@ -7,14 +7,22 @@ type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; 
 export default function Admin() {
   const [s, setS] = useState<Setup | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [form, setForm] = useState({ projectKey: '', spaceKey: '', issueTypeName: 'Task', demoMode: true });
+  const [form, setForm] = useState({ projectKey: '', spaceKey: '', issueTypeName: 'Task', demoMode: true, possessionDate: '', companies: '' });
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const load = async () => {
     const r = await call<Setup>('getSetup');
     if (!r.ok) return setErr(r.error.message);
     setS(r.data);
-    setForm({ projectKey: r.data.settings.projectKey ?? '', spaceKey: r.data.settings.spaceKey ?? '', issueTypeName: r.data.settings.issueTypeName ?? 'Task', demoMode: r.data.settings.demoMode !== false });
+    const st = r.data.settings;
+    setForm({
+      projectKey: st.projectKey ?? '',
+      spaceKey: st.spaceKey ?? '',
+      issueTypeName: st.issueTypeName ?? 'Task',
+      demoMode: st.demoMode !== false,
+      possessionDate: st.possessionDate ? String(st.possessionDate).slice(0, 10) : '',
+      companies: Object.entries(st.companyMap ?? {}).map(([id, co]) => `${id} = ${co}`).join('\n'),
+    });
   };
   useEffect(() => {
     load();
@@ -42,11 +50,18 @@ export default function Admin() {
           <div className="hl-field"><label htmlFor="sk">Confluence space key</label><input id="sk" className="hl-input" value={form.spaceKey} onChange={(e) => setForm({ ...form, spaceKey: e.target.value })} placeholder="DD" /></div>
           <div className="hl-field"><label htmlFor="it">Issue type for snags</label><input id="it" className="hl-input" value={form.issueTypeName} onChange={(e) => setForm({ ...form, issueTypeName: e.target.value })} /></div>
         </div>
+        <div className="hl-picker" style={{ gridTemplateColumns: '1fr 2fr' }}>
+          <div className="hl-field"><label htmlFor="pd">Possession date</label><input id="pd" type="date" className="hl-input" value={form.possessionDate} onChange={(e) => setForm({ ...form, possessionDate: e.target.value })} /></div>
+          <div className="hl-field">
+            <label htmlFor="cm">Contractor companies (one per line: accountId = company on the work order)</label>
+            <textarea id="cm" className="hl-input" rows={3} value={form.companies} onChange={(e) => setForm({ ...form, companies: e.target.value })} placeholder="5b10ac8d82e05b22cc7d4ef5 = AquaSeal Contractors" />
+          </div>
+        </div>
         <label className="hl-row" style={{ marginBottom: 10 }}>
           <input type="checkbox" checked={form.demoMode} onChange={(e) => setForm({ ...form, demoMode: e.target.checked })} />
           Demo mode: one person can play QA, contractor, approver and witness. Separation of duties still holds per role.
         </label>
-        <button className="hl-btn primary" disabled={busy} onClick={async () => { setBusy(true); const r = await call('saveSetup', form); setBusy(false); setMsg(r.ok ? { kind: 'success', text: 'Saved.' } : { kind: 'error', text: r.error.message }); load(); }}>Save settings</button>
+        <button className="hl-btn primary" disabled={busy} onClick={async () => { setBusy(true); const { companies, possessionDate, ...rest } = form; const companyMap = Object.fromEntries(companies.split('\n').map((l) => l.split('=').map((x) => x.trim())).filter((x) => x.length === 2 && x[0] && x[1])); const r = await call('saveSetup', { ...rest, companyMap, ...(possessionDate ? { possessionDate } : {}) }); setBusy(false); setMsg(r.ok ? { kind: 'success', text: 'Saved.' } : { kind: 'error', text: r.error.message }); load(); }}>Save settings</button>
       </section>
       <section className="hl-card-box">
         <span className="hl-label">Demo data</span>

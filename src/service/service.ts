@@ -359,7 +359,7 @@ export class HandoverService {
         viewer: v ? { role: v.role, actorId: v.actorId, demoMode: v.demoMode, persona: v.persona, company: v.company } : null,
         names,
         stateLabel: STATE_LABEL[c.snag.state],
-        waitingOn: c.snag.triage === 'pending' ? 'QA: triage the tenant report' : waitingOnDetailed(c.snag.state, !!c.plan, stages),
+        waitingOn: c.snag.triage === 'pending' ? 'QA: triage the owner report' : waitingOnDetailed(c.snag.state, !!c.plan, stages),
         due: dueFor(c.snag, this.now(), (await this.store.getSettings()).possessionDate),
       });
     });
@@ -1038,7 +1038,8 @@ export class HandoverService {
         const rejected = stages.find((x) => x.status === 'rejected');
         const open = stages.find((x) => x.status === 'open');
         let bucket: QueueItem['bucket'] = 'waiting';
-        let next = waitFor(sn, !!c.plan);
+        const wp = stages.find((x) => x.status === 'witness_pending');
+        let next = (sn.state === 'plan_approved' || sn.state === 'in_progress') && wp && !open ? `Waiting on the witness: hold point at stage ${wp.seq}` : waitingWords(waitFor(sn, !!c.plan));
         if (['signed', 'closed', 'no_defect'].includes(sn.state)) {
           bucket = 'done';
           next = sn.state === 'no_defect' ? 'No defect' : `Signed ${fmtDate(sn.signedAt)}`;
@@ -1243,6 +1244,23 @@ export class HandoverService {
       if (p.issueTypeName !== undefined) next.issueTypeName = String(p.issueTypeName).trim() || 'Task';
       if (p.demoMode !== undefined) next.demoMode = !!p.demoMode;
       if (p.roleMap !== undefined && typeof p.roleMap === 'object') next.roleMap = p.roleMap;
+      if (p.possessionDate !== undefined) {
+        const d = new Date(String(p.possessionDate));
+        if (Number.isNaN(d.getTime())) return fail('VALIDATION', 'Possession date looks wrong (for example 2026-10-07).');
+        next.possessionDate = d.toISOString();
+      }
+      if (p.companyMap !== undefined) {
+        if (!p.companyMap || typeof p.companyMap !== 'object') return fail('VALIDATION', 'Company map must be accountId to company name.');
+        const known = new Set((await this.store.listWorkOrders()).map((w) => w.contractorName));
+        const map: Record<string, string> = {};
+        for (const [id, co] of Object.entries(p.companyMap)) {
+          const c = String(co).trim();
+          if (!id.trim() || !c) continue;
+          if (known.size && !known.has(c)) return fail('VALIDATION', `No work order is assigned to "${c}". Use the contractor name exactly as on the work order.`);
+          map[id.trim()] = c;
+        }
+        next.companyMap = map;
+      }
       await this.store.putSettings(next);
       return ok(next);
     });
@@ -1352,8 +1370,16 @@ export type Dashboard = {
 };
 
 /** waitingOn, aware of tenant reports waiting for triage. */
+/** "witness: sign" -> "Waiting on the witness to sign" (contractor queue wording). */
+export function waitingWords(w: string): string {
+  const m = /^(\w+): (.+)$/.exec(w);
+  if (!m) return w === 'nobody' ? 'Nothing to wait for' : `Waiting: ${w}`;
+  const who = m[1] === 'QA' ? 'QA' : `the ${m[1]}`;
+  const what = m[2] === 'fix plan proposal' ? 'propose a fix plan' : m[2];
+  return `Waiting on ${who} to ${what}`;
+}
 export function waitFor(s: Snag, hasPlan: boolean): string {
-  if (s.triage === 'pending') return 'QA: triage tenant report';
+  if (s.triage === 'pending') return 'QA: triage the owner report';
   return waitingOn(s.state, hasPlan);
 }
 export type PlanUnit = { unitId: string; floor: number; flat: string; typeId: string; openSnags: number; fixingSnags: number; verifiedSnags: number; worst: 'none' | 'open' | 'fixing' | 'verified'; waitingOn: string; snags: PlanSnag[] };

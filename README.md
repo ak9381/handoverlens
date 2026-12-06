@@ -16,12 +16,25 @@ On a residential tower, a snag ("water seeping at the skirting in the master bat
 - **Photo checks**. Photos are downscaled in the browser and fingerprinted, so the same photo can't be used for two stages.
 - **RERA note**. Under RERA s.14(3), a structural or workmanship defect reported within five years of possession must be fixed within 30 days. The handover record shows this as information, not legal advice.
 
+## Three views: developer, contractor, flat owner
+
+Personas are views. Roles (QA, contractor, approver, witness) are still the permissions, and separation of duties still runs on person+role. In demo mode a switch at the top flips between the three views.
+
+- **Developer.** A building-wide overview: open, being fixed and verified counts; snags overdue against the 30-day fix window; a breakdown by trade (structural, architectural, plumbing, electrical, mechanical) and by contractor; a list of everything waiting on the developer's team (triage, agent proposals, confirm cause, approve plan, witness, sign), each one opening the fix chain in the right role; and a table of flats with the owner's sign-off and a "Create" button for the flat's Confluence handover record. The 3D tower, floor slice and flat plan are one tab away.
+- **Contractor.** "My queue" for one company: needs redo first, then to do, then waiting on the site team, sorted by due date. Each card says what to do next and cites the method statement step (for example `MS-WP-03 v1, step 5`). Tapping a card opens the stage recorder: one photo per step, a reading for tests, the step's limit and hold-point note. A contractor only sees snags on their own work orders. The server enforces this, not just the screen.
+- **Flat owner (tenant).** Read-only and scoped to one flat. Plain words ("Being repaired, 3 of 8 repair steps done. Fix due by 27 Dec 2026."), a simple history, and the RERA cover dates. No internal notes, names, work orders or who-pays. The owner can report a new problem (room, description, photo); it lands in Jira as "[Owner report]" and waits for QA triage before any contractor sees it. The owner can also sign the handover; open items stay on the developer's list. Tenants are not Jira users, so this view is demo-mode only for now (see [docs/decisions.md](docs/decisions.md)).
+
 ## Screenshots
 
 | | |
 |---|---|
-| ![Floor slice](docs/screenshots/03-floor-slice.png) | ![Flat plan](docs/screenshots/04-flat-plan.png) |
-| ![Fix chain](docs/screenshots/05-fix-chain.png) | ![Photo reuse refused](docs/screenshots/07b-photo-reuse-refused.png) |
+| ![Developer overview](docs/screenshots/20-developer-overview.png) | ![Contractor queue](docs/screenshots/24-contractor-queue.png) |
+| ![Floor slice](docs/screenshots/03-floor-slice.png) | ![Fix chain](docs/screenshots/05-fix-chain.png) |
+| ![QA triage of an owner report](docs/screenshots/22-qa-triage.png) | ![Signed and closed](docs/screenshots/28-signed-closed.png) |
+
+| Owner (phone) | Contractor (phone) | Developer (phone) |
+|---|---|---|
+| ![Owner](docs/screenshots/35-mobile-tenant.png) | ![Contractor](docs/screenshots/34-mobile-contractor.png) | ![Developer](docs/screenshots/33-mobile-developer-overview.png) |
 
 All demo data is fictional: the developer is "DemoDev", the project "DemoDev Skyline", and the contractors are made up. The method statements draw on public IS codes (IS 3067, IS 2065, IS 732, IS 3043) and CPWD specifications.
 
@@ -35,7 +48,11 @@ npm run dev:ui           # http://127.0.0.1:5173 runs the real service in the br
 npm run e2e              # with dev:ui running: Playwright journey + screenshots
 ```
 
-Deep links for demos: `?floor=12&flat=A-12-1204` (floor slice), `&plan=1` (flat plan), `&snag=HL-3` (fix chain), `&role=contractor|approver|witness|qa`, `?grid`, `?view=panel&issue=HL-3`, `?view=admin`.
+Mock mode keeps its state in the browser (IndexedDB), so a reload carries on where you left off. Add `?reset` to start the demo again.
+
+Deep links for demos: `?persona=developer|contractor|tenant`, `&company=AquaSeal%20Contractors`, `&unit=A-12-1204`, `&report` (opens the owner's report form), `?tower`, `?floor=12&flat=A-12-1204` (floor slice), `&plan=1` (flat plan), `&snag=HL-3` (fix chain), `&role=contractor|approver|witness|qa`, `?grid`, `?view=panel&issue=HL-3`, `?view=admin`.
+
+The end-to-end run (`npm run e2e`) walks the whole loop across the three views: the owner reports a leak, QA accepts it, the agent proposes a plan, the contractor records the cause and every stage (including a failed pressure test and a reused photo), QA confirms, the approver approves, the witness is refused at the gate, witnesses the hold points and signs, the owner sees "Fixed and checked" and signs the handover, and the developer's counts and flat report update. It also checks the refusals (another contractor, another flat, internal fields), phone layouts, the grid fallback, reload persistence and console errors.
 
 To deploy to a development site, see [DEPLOY.md](DEPLOY.md).
 
