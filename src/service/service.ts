@@ -705,9 +705,10 @@ export class HandoverService {
         }),
       };
       const state = nextState(c.snag.state, 'approvePlan')!;
+      const portalRequestKey = await this.raisePortalFor(c.snag, wosFor(await this.store.listWorkOrders(), c.snag.woId));
       await this.commit([
         { kind: 'plan', value: plan },
-        { kind: 'snag', value: { ...c.snag, state } },
+        { kind: 'snag', value: { ...c.snag, state, ...(portalRequestKey ? { portalRequestKey } : {}) } },
         { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'plan_approved', { removals: removals.length }) },
       ]);
       try {
@@ -933,6 +934,22 @@ export class HandoverService {
   }
 
   // ---------- contractor portal (JSM customers, no Jira licence) ----------
+  /** When a plan is approved, the contractor gets a portal request for the repair steps (the normal JSM email link). Never blocks approval. */
+  private async raisePortalFor(snag: Snag, contractor: string | undefined): Promise<string | undefined> {
+    const s = await this.store.getSettings();
+    if (!s.portal || snag.portalRequestKey) return snag.portalRequestKey;
+    try {
+      return await this.deps.jira.raisePortalRequest(
+        s.portal,
+        snag.issueKey,
+        `${snag.issueKey} repair steps · Unit ${snag.unitId} ${snag.room}${contractor ? ` (${contractor})` : ''}`,
+        `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approving engineer approved the plan; a witness checks the hold points.`,
+      );
+    } catch {
+      return undefined;
+    }
+  }
+
   /**
    * Portal customers can't make calls as themselves (Atlassian ECO-838), so this path checks the person first:
    * they must be mapped to the contractor company on the punch item's work order (demo mode: any signed-in person,
@@ -1695,6 +1712,13 @@ export class HandoverService {
         await admin.switchScheme(project.id, id);
         return 'attached to every transition into Done';
       }, 'Add the validator "Fix chain complete and signed" to the Done transition of the project workflow (the panel gate works either way).');
+      await step('Contractor portal', async () => {
+        const portal = await admin.ensurePortal('DCP', 'DemoDev Contractor Portal', caller.accountId);
+        if (!portal) return 'no Jira Service Management on this site: contractors need a licensed Jira seat';
+        const cur = await this.store.getSettings();
+        await this.store.putSettings({ ...cur, portal });
+        return `${portal.projectKey} ready`;
+      }, 'Create a Jira Service Management project with key DCP, or skip it: contractors then use a licensed seat.');
       const seeded = await this.seedDemo(caller, {});
       steps.push({ label: 'Demo data', ok: seeded.ok, detail: seeded.ok ? (seeded.data.alreadySeeded ? 'already loaded' : `${seeded.data.snags} punch items loaded`) : seeded.error.message });
       const s = await this.store.getSettings();
@@ -1913,6 +1937,8 @@ function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: ChainStag
 }
 
 const clamp01 = (n: number) => Math.max(0.05, Math.min(0.95, Number(n)));
+
+const wosFor = (wos: WorkOrder[], woId: string) => wos.find((w) => w.woId === woId)?.contractorName;
 
 function unitOf(unitId: string) {
   const m = /^([A-Z])-(\d{2})-/.exec(unitId)!;

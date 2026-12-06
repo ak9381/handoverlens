@@ -44,6 +44,23 @@ export class ForgeJira implements Jira {
     return keys;
   }
 
+  async raisePortalRequest(portal: { serviceDeskId: string; requestTypeId: string }, punchKey: string, summary: string, description: string) {
+    const r = await this.call(route`/rest/servicedeskapi/request`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ serviceDeskId: portal.serviceDeskId, requestTypeId: portal.requestTypeId, requestFieldValues: { summary, description } }),
+    });
+    if (!r.ok) throw new Error(`Portal request failed (${r.status})`);
+    const key = ((await r.json()) as { issueKey: string }).issueKey;
+    const l = await this.call(route`/rest/api/3/issueLink`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: { name: 'Relates' }, inwardIssue: { key }, outwardIssue: { key: punchKey } }),
+    });
+    if (!l.ok) throw new Error(`Portal link failed (${l.status})`);
+    return key;
+  }
+
   async readCapture(issueKey: string) {
     const r = await this.call(route`/rest/api/3/issue/${issueKey}?fields=labels,attachment&properties=handoverlens.capture`, { headers: { Accept: 'application/json' } });
     if (!r.ok) return undefined;
@@ -200,6 +217,33 @@ export class ForgeJiraAdmin implements JiraAdmin {
     });
     if (!sc.ok) throw new Error(`Workflow scheme create failed (${sc.status})`);
     return String(((await sc.json()) as { id: number }).id);
+  }
+
+  async ensurePortal(key: string, name: string, leadAccountId: string) {
+    const desks = async () => {
+      const r = await this.call(route`/rest/servicedeskapi/servicedesk?limit=100`, { headers: JSON_HEADERS });
+      if (!r.ok) return undefined; // no JSM on this site
+      return ((await r.json()) as { values?: { id: string; projectKey: string }[] }).values ?? [];
+    };
+    let list = await desks();
+    if (!list) return undefined;
+    if (!list.find((d) => d.projectKey === key)) {
+      const c = await this.call(route`/rest/api/3/project`, {
+        method: 'POST',
+        headers: JSON_HEADERS,
+        body: JSON.stringify({ key, name, projectTypeKey: 'service_desk', projectTemplateKey: 'com.atlassian.servicedesk:company-managed-general-service-project', leadAccountId, assigneeType: 'UNASSIGNED' }),
+      });
+      if (!c.ok) throw new Error(`Portal project create failed (${c.status})`);
+      list = (await desks()) ?? [];
+    }
+    const desk = list.find((d) => d.projectKey === key);
+    if (!desk) throw new Error('Portal created, but not readable yet');
+    const rt = await this.call(route`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype`, { headers: JSON_HEADERS });
+    const types = rt.ok ? (((await rt.json()) as { values?: { id: string; name: string }[] }).values ?? []) : [];
+    const pick = types.find((t) => /submit a request/i.test(t.name)) ?? types[0];
+    if (!pick) throw new Error('The portal has no request types');
+    const base = await new ForgeJira('user').siteUrl();
+    return { projectKey: key, serviceDeskId: String(desk.id), requestTypeId: String(pick.id), url: `${base}/servicedesk/customer/portal/${desk.id}` };
   }
 
   async switchScheme(projectId: string, schemeId: string) {

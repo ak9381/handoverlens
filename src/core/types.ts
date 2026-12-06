@@ -127,6 +127,8 @@ export type Snag = {
   pinX?: number;
   pinY?: number;
   // Who reported it: QA at inspection (default) or the flat owner through the tenant view.
+  /** The contractor portal request for this item's repair steps (JSM), once the plan is approved. */
+  portalRequestKey?: string;
   /** qa: raised in Jira; tenant: owner report; field: captured on the Android app. */
   source?: 'qa' | 'tenant' | 'field';
   // Tenant reports wait for QA triage before anyone works on them.

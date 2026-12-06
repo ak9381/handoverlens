@@ -576,6 +576,9 @@ permissions:
     - read:confluence-content.all
     - write:confluence-content
     - read:confluence-props
+    # Contractor portal (JSM): raise the repair-steps request when a plan is approved.
+    - read:servicedesk-request
+    - write:servicedesk-request
     # Assignable agent: Jira forwards these tokens so the remote agent reads the gate snapshot as the user.
     - read:app-user-token
     - read:app-system-token

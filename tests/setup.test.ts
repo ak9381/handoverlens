@@ -20,7 +20,7 @@ describe('Set up DemoDev', () => {
     const first = await svc.setupDemoDev(admin, { projectKey: 'SKY', spaceKey: 'SKYD' });
     expect(first.ok, JSON.stringify(first)).toBe(true);
     if (!first.ok) return;
-    expect(first.data.steps.map((x) => [x.label, x.ok])).toEqual([['Jira project', true], ['Confluence space', true], ['Validator on Done', true], ['Demo data', true]]);
+    expect(first.data.steps.map((x) => [x.label, x.ok])).toEqual([['Jira project', true], ['Confluence space', true], ['Validator on Done', true], ['Contractor portal', true], ['Demo data', true]]);
     expect(jiraAdmin.calls).toContain('createProject SKY');
     expect(jiraAdmin.calls.some((c) => c.startsWith('switchScheme'))).toBe(true);
     expect((await store.getSettings()).projectKey).toBe('SKY');
@@ -65,5 +65,14 @@ describe('Reset DemoDev', () => {
     const chain = await svc.getSnagChain(admin, { issueKey: 'HL-3' });
     expect(chain.ok && chain.data.gate.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 steps not recorded, 4 before closing.");
     expect(jira.issues.get('HL-3')?.status).toBe('In Progress');
+  });
+});
+
+describe('contractor portal from setup', () => {
+  it('says plainly when the site has no JSM', async () => {
+    const { svc, jiraAdmin } = makeService();
+    jiraAdmin.hasJsm = false;
+    const r = await svc.setupDemoDev(admin, {});
+    expect(r.ok && r.data.steps.find((x) => x.label === 'Contractor portal')?.detail).toContain('contractors need a licensed Jira seat');
   });
 });

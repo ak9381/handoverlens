@@ -40,3 +40,23 @@ describe('contractor portal', () => {
     expect((await svc.portalRecordStep(sub, { requestKey: 'DCP-1', seq: 3, dataUrl: 'data:text/plain;base64,aGk=' })).ok).toBe(false);
   });
 });
+
+describe('portal request on plan approval', () => {
+  it('raises one linked repair-steps request when the plan is approved, and the portal then shows its steps', async () => {
+    const { svc, store, jira } = makeService();
+    const me = { accountId: 'akash' };
+    await svc.seedDemo(me, {});
+    await store.putSettings({ ...(await store.getSettings()), portal: { projectKey: 'DCP', serviceDeskId: '14', requestTypeId: '320', url: 'x' } });
+    // HL-17 is seeded with a confirmed cause and a proposed plan waiting for the approver.
+    const chain = await svc.getSnagChain(me, { issueKey: 'HL-17' });
+    const key = chain.ok && chain.data.plan?.status === 'proposed' ? 'HL-17' : '';
+    expect(key).toBe('HL-17');
+    await svc.setActingRole(me, { role: 'approver' });
+    expect((await svc.reviewPlan(me, { issueKey: key, decision: 'approve', demoOverride: true })).ok).toBe(true);
+    expect(jira.portalRequests.map((r) => r.punchKey)).toEqual([key]);
+    const req = jira.portalRequests[0].key;
+    expect((await store.getSnag(key))?.portalRequestKey).toBe(req);
+    const v = await svc.portalView({ accountId: 'sub' }, { requestKey: req });
+    expect(v.ok && v.data.issueKey).toBe(key);
+  });
+});

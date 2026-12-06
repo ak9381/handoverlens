@@ -11,6 +11,8 @@ export type Settings = {
   wowIssueKey?: string;
   procedurePageIds?: Record<string, string>; // procedureId -> pageId
   geminiHint?: boolean; // off by default; not wired in the MVP (no egress)
+  /** Contractor portal (JSM): where repair-step requests are raised. Set by Set up DemoDev when the site has JSM. */
+  portal?: { projectKey: string; serviceDeskId: string; requestTypeId: string; url: string };
   /** Portal: which contractor company each portal customer works for (accountId -> company on the work order). */
   portalCompanyMap?: Record<string, string>;
   /** Issue keys created by the DemoDev seed, in seed order (Reset DemoDev rebuilds exactly these). */
@@ -90,6 +92,8 @@ export interface Jira {
   transition(issueKey: string, toCategory: 'new' | 'indeterminate' | 'done'): Promise<boolean>;
   /** The HL punch item a portal request is linked to (issue links), read with the app's rights after the caller is checked. */
   linkedPunchItem(requestKey: string, projectKey: string): Promise<string | undefined>;
+  /** Raises a request in the contractor portal and links it to the punch item; returns the request key. */
+  raisePortalRequest(portal: { serviceDeskId: string; requestTypeId: string }, punchKey: string, summary: string, description: string): Promise<string>;
   /** A phone capture: the issue's labels, the handoverlens.capture property and its first image attachment (as a data URL). */
   readCapture(issueKey: string): Promise<{ labels: string[]; capture?: unknown; photoDataUrl?: string } | undefined>;
   /** Publish a read-only JSON snapshot on the issue (handoverlens.gate). Nothing in the app reads it back. */
@@ -117,6 +121,8 @@ export interface JiraAdmin {
   schemeName(projectId: string): Promise<string | undefined>;
   /** Creates (or reuses) a workflow with our validator on every transition into Done, and a scheme for it. Returns the scheme id. */
   ensureGatedScheme(schemeName: string, workflowName: string, statuses: { id: string; name: string; category: 'TODO' | 'IN_PROGRESS' | 'DONE' }[], validatorRuleId: string): Promise<string>;
+  /** Creates the contractor portal (a JSM service project) if missing; undefined when the site has no JSM. */
+  ensurePortal(key: string, name: string, leadAccountId: string): Promise<{ projectKey: string; serviceDeskId: string; requestTypeId: string; url: string } | undefined>;
   /** Moves the project to the scheme (Jira runs this as an async task). */
   switchScheme(projectId: string, schemeId: string): Promise<void>;
 }
