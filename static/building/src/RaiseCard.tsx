@@ -1,0 +1,119 @@
+// Raise a punch item in a few taps: unit, room, trade (5 buttons), words, one-tap photo.
+// When the HandoverLens agent has just looked at a photo in Rovo chat, its read is offered here as a draft.
+import { useEffect, useRef, useState } from 'react';
+import type { ScanDraft } from '@app/service/service';
+import { DISCIPLINES } from '@app/core/types';
+import { call } from './api';
+import { preparePhoto } from './photo';
+
+const TRADE_LABEL: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'Mechanical' };
+
+export default function RaiseCard({ units, onRaised }: { units: string[]; onRaised: (issueKey: string, unitId: string) => void }) {
+  const [draft, setDraft] = useState<ScanDraft | null>(null);
+  const [open, setOpen] = useState(false);
+  const [unitId, setUnitId] = useState('');
+  const [rooms, setRooms] = useState<string[]>([]);
+  const [room, setRoom] = useState('');
+  const [trade, setTrade] = useState('');
+  const [text, setText] = useState('');
+  const [photo, setPhoto] = useState<{ dataUrl: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    call<ScanDraft | null>('getScanDraft').then((r) => {
+      if (r.ok && r.data) {
+        setDraft(r.data);
+        setTrade(r.data.trade ?? '');
+        setText(r.data.defect);
+      }
+    });
+  }, []);
+  useEffect(() => {
+    if (!unitId) return setRooms([]);
+    call<{ rooms: { room: string }[] }>('getUnit', { unitId }).then((r) => {
+      const list = r.ok ? r.data.rooms.map((x) => x.room) : [];
+      setRooms(list);
+      const want = draft?.room?.toLowerCase();
+      setRoom(list.find((x) => want && x.toLowerCase().includes(want)) ?? '');
+    });
+  }, [unitId, draft]);
+
+  const takePhoto = async (f?: File) => {
+    if (!f) return;
+    setPhoto(await preparePhoto(f));
+  };
+  const submit = async () => {
+    setBusy(true);
+    setMsg(null);
+    const r = await call<{ issueKey: string }>('createSnag', { unitId, room, discipline: trade, rawText: text, ...(photo ? { dataUrl: photo.dataUrl } : {}) });
+    setBusy(false);
+    if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
+    await call('clearScanDraft');
+    setDraft(null);
+    setOpen(false);
+    setMsg({ kind: 'success', text: `Raised ${r.data.issueKey}. It's routed to the contractor on that floor's work order.` });
+    onRaised(r.data.issueKey, unitId);
+  };
+
+  return (
+    <section className="hl-raise" data-testid="raise-card">
+      {!open ? (
+        <div className="hl-row" style={{ justifyContent: 'space-between' }}>
+          <div>
+            {draft ? (
+              <span data-testid="scan-draft">
+                <b>From your Rovo photo scan:</b> {draft.trade ? TRADE_LABEL[draft.trade] : 'trade not sure'} · “{draft.defect}”
+              </span>
+            ) : (
+              <span>Found a problem? Raise it here, or attach a photo in Rovo chat and ask “Who fixes this?”</span>
+            )}
+          </div>
+          <button className="hl-btn primary" data-testid="raise-open" onClick={() => setOpen(true)}>{draft ? 'Raise it' : 'Raise a punch item'}</button>
+        </div>
+      ) : (
+        <div className="hl-raise-form">
+          {draft && <div className="hl-msg info">Rovo's read of your photo is a suggestion. Check the trade before you raise it.</div>}
+          <div className="hl-picker" style={{ gridTemplateColumns: '1fr 1fr' }}>
+            <div className="hl-field">
+              <label htmlFor="ru">Unit</label>
+              <select id="ru" className="hl-input" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+                <option value="">Pick a unit</option>
+                {units.map((u) => <option key={u} value={u}>{u}</option>)}
+              </select>
+            </div>
+            <div className="hl-field">
+              <label htmlFor="rr">Room</label>
+              <select id="rr" className="hl-input" value={room} onChange={(e) => setRoom(e.target.value)} disabled={!rooms.length}>
+                <option value="">Pick a room</option>
+                {rooms.map((x) => <option key={x} value={x}>{x}</option>)}
+              </select>
+            </div>
+          </div>
+          <div className="hl-field">
+            <label>Trade</label>
+            <div className="hl-trades" role="group" aria-label="Trade">
+              {DISCIPLINES.map((d) => (
+                <button key={d} type="button" aria-pressed={trade === d} data-testid={`trade-${d}`} onClick={() => setTrade(d)}>{TRADE_LABEL[d]}</button>
+              ))}
+            </div>
+          </div>
+          <div className="hl-field">
+            <label htmlFor="rt">What's wrong</label>
+            <textarea id="rt" className="hl-input" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Damp patch on the wall below the window" />
+          </div>
+          <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => takePhoto(e.target.files?.[0])} data-testid="raise-file" />
+          <div className="hl-row">
+            <button type="button" className="hl-btn" data-testid="raise-photo" onClick={() => file.current?.click()}>{photo ? 'Photo added ✓ (tap to change)' : 'Add photo'}</button>
+            {photo && <img src={photo.dataUrl} alt="Your photo" style={{ height: 44, borderRadius: 4 }} />}
+            <span style={{ flex: 1 }} />
+            <button className="hl-btn" onClick={() => setOpen(false)}>Cancel</button>
+            <button className="hl-btn primary" data-testid="raise-submit" disabled={busy || !unitId || !room || !trade || text.trim().length < 5} onClick={submit}>Raise punch item</button>
+          </div>
+        </div>
+      )}
+      {msg && <div className={`hl-msg ${msg.kind}`} role="status" style={{ marginTop: 8 }}>{msg.text}</div>}
+    </section>
+  );
+}

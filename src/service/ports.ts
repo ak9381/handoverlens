@@ -124,6 +124,8 @@ export type Deps = {
   jira: Jira;
   /** Only "Set up DemoDev" uses this. */
   jiraAdmin?: JiraAdmin;
+  /** Link to this app's project page on the site (for the room scan's "raise it" link). */
+  appPageUrl?: (projectKey: string) => Promise<string | undefined>;
   confluence: Confluence;
   now?: () => string;
   rand?: () => string;

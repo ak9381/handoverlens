@@ -233,6 +233,66 @@ export class HandoverService {
     return this.getProcedure(p);
   }
 
+  // ---------- room scan (Rovo reads the photo; this action does the lookup) ----------
+  /**
+   * Rovo describes the user's photo and calls this with a trade and the defect words. Returns the matching DemoDev
+   * procedure (cited) and the contractors on work orders for that trade, and keeps a prefilled draft so the raise form
+   * can offer it. Rovo's read is a suggestion; a person confirms the trade before anything is created.
+   */
+  async findContractors(caller: Caller, p: { trade: string; defect: string; room?: string }): Promise<Result<ScanResult>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
+      const trade = String(p?.trade ?? '').toLowerCase().trim();
+      const defect = String(p?.defect ?? '').slice(0, 300).trim();
+      if (!defect) return fail('VALIDATION', 'defect is required: a few words for what the photo shows.');
+      const s = await this.store.getSettings();
+      const raiseLink = s.projectKey && this.deps.appPageUrl ? await this.deps.appPageUrl(s.projectKey) : undefined;
+      await this.store.putMeta(`scan:${v.accountId}`, { trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, defect, room: p.room ? String(p.room).slice(0, 60) : undefined, at: this.now() });
+      const found = DISCIPLINES.includes(trade as Discipline) ? await this.findProcedure({ query: defect, discipline: trade }) : undefined;
+      const best = found?.ok ? found.data.candidates[0] : undefined;
+      if (!best) {
+        return ok({ matched: false, message: "I couldn't find a DemoDev procedure for this. Raise it and pick the trade yourself.", trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, contractors: [], raiseLink, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
+      }
+      const proc = (await this.loadProcedure(best.pageId)).procedure;
+      const first = proc?.steps[0];
+      const byCompany = new Map<string, { name: string; workOrders: string[]; floors: string[] }>();
+      for (const w of (await this.store.listWorkOrders()).filter((x) => x.discipline === trade)) {
+        const c = byCompany.get(w.contractorName) ?? { name: w.contractorName, workOrders: [], floors: [] };
+        c.workOrders.push(w.woId);
+        c.floors.push(`${w.floorFrom} to ${w.floorTo}`);
+        byCompany.set(w.contractorName, c);
+      }
+      return ok({
+        matched: true,
+        trade,
+        procedure: { title: best.title, url: best.url, version: best.version, stepCount: best.stepCount, firstStep: first ? { stepNo: first.stepNo, name: first.name, citation: `[${best.title}, step ${first.stepNo}](${best.url})` } : undefined },
+        contractors: [...byCompany.values()],
+        fictional: 'DemoDev contractors are fictional. On a real site these come from your own work orders.',
+        raiseLink,
+        suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis. QA confirms the trade when raising it.",
+      });
+    });
+  }
+
+  async getScanDraft(caller: Caller): Promise<Result<ScanDraft | null>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return ok(null);
+      const d = await this.store.getMeta<ScanDraft>(`scan:${v.accountId}`);
+      // A scan is offered for a day, then forgotten.
+      return ok(d && Date.parse(this.now()) - Date.parse(d.at) < 24 * HOUR ? d : null);
+    });
+  }
+
+  async clearScanDraft(caller: Caller): Promise<Result<{ cleared: true }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (v) await this.store.putMeta(`scan:${v.accountId}`, null);
+      return ok({ cleared: true as const });
+    });
+  }
+
   // ---------- building / plan view ----------
   async getPlanView(caller: Caller, p: { tower?: string; floor?: number } = {}): Promise<Result<PlanView>> {
     return this.safe(async () => {
@@ -315,7 +375,7 @@ export class HandoverService {
   }
 
   // ---------- F1 raise ----------
-  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; photoKey?: string }): Promise<Result<{ issueKey: string; woId: string }>> {
+  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; dataUrl?: string }): Promise<Result<{ issueKey: string; woId: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
@@ -327,6 +387,8 @@ export class HandoverService {
       if (!DISCIPLINES.includes(p.discipline as Discipline)) return fail('VALIDATION', 'Pick a discipline.');
       const raw = String(p.rawText ?? '');
       if (raw.trim().length < 5 || raw.length > 2000) return fail('VALIDATION', 'Describe the snag in 5 to 2000 characters.');
+      const photoHash = p.dataUrl ? await photoSha(p.dataUrl) : undefined;
+      if (p.dataUrl && (!photoHash || p.dataUrl.length > 230_000)) return fail('VALIDATION', 'The photo could not be used. Try a smaller JPEG.');
       const settings = await this.store.getSettings();
       if (!settings.projectKey) return fail('VALIDATION', 'Set the Jira project key on the setup page first.');
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, p.discipline);
@@ -336,6 +398,10 @@ export class HandoverService {
       ]);
       const now = this.now();
       const snag: Snag = { issueKey, unitId: unit.unitId, room: p.room, discipline: p.discipline, rawText: raw, state: 'raised', raisedBy: v.actorId, raisedAt: now, woId: wo.woId };
+      if (p.dataUrl && photoHash) {
+        snag.photoKey = `${issueKey}/${photoHash.slice(0, 16)}`;
+        await this.store.putPhoto(snag.photoKey, p.dataUrl);
+      }
       if (typeof p.pinX === 'number') snag.pinX = clamp01(p.pinX);
       if (typeof p.pinY === 'number') snag.pinY = clamp01(p.pinY);
       await this.store.atomically([
@@ -1554,6 +1620,17 @@ export class HandoverService {
 export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; waitingOn: string; source: 'qa' | 'tenant'; triage?: string };
 
 export type SetupStep = { label: string; ok: boolean; detail: string };
+export type ScanDraft = { trade?: string; defect: string; room?: string; at: string };
+export type ScanResult = {
+  matched: boolean;
+  message?: string;
+  trade?: string;
+  procedure?: { title: string; url: string; version: number; stepCount: number; firstStep?: { stepNo: number; name: string; citation: string } };
+  contractors: { name: string; workOrders: string[]; floors: string[] }[];
+  fictional?: string;
+  raiseLink?: string;
+  suggestion: string;
+};
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
 export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; history: { at: string; text: string }[] };
 export type TenantView = { unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };

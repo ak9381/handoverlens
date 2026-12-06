@@ -1,5 +1,6 @@
 // Forge entry points: Custom UI resolver, Jira workflow validator, Rovo actions.
 import Resolver from '@forge/resolver';
+import { getAppContext } from '@forge/api';
 import { HandoverService } from './service/service';
 import { KvsStore } from './forge/kvsStore';
 import { ForgeJira, ForgeJiraAdmin } from './forge/jira';
@@ -8,7 +9,18 @@ import type { Caller } from './service/ports';
 import type { Result } from './core/types';
 
 // Resolvers and Rovo actions run as the user; the workflow validator has no user, so it runs as the app.
-const service = (mode: 'user' | 'app' = 'user') => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode) });
+/** The app's project page on this site: /jira/software/projects/{key}/apps/{appId}/{environmentId}. */
+async function appPageUrl(projectKey: string) {
+  try {
+    const ctx = getAppContext();
+    const id = (ari: string) => ari.split('/').pop() ?? '';
+    const base = await new ForgeJira('app').siteUrl();
+    return `${base}/jira/software/projects/${projectKey}/apps/${id(String(ctx.appAri))}/${id(String(ctx.environmentAri))}`;
+  } catch {
+    return undefined;
+  }
+}
+const service = (mode: 'user' | 'app' = 'user') => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl });
 // Only "Set up DemoDev" gets the Jira configuration port (manage-configuration scope); the service checks for a Jira admin.
 const setupService = () => new HandoverService({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), jiraAdmin: new ForgeJiraAdmin() });
 
@@ -48,6 +60,8 @@ resolver.define('tenantAcknowledge', async (req: Req) => service().tenantAcknowl
 resolver.define('contractorQueue', async (req: Req) => service().contractorQueue(caller(req)));
 resolver.define('getDashboard', async (req: Req) => service().getDashboard(caller(req)));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
+resolver.define('getScanDraft', async (req: Req) => service().getScanDraft(caller(req)));
+resolver.define('clearScanDraft', async (req: Req) => service().clearScanDraft(caller(req)));
 resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), req.payload));
 resolver.define('setupDemoDev', async (req: Req) => setupService().setupDemoDev(caller(req), req.payload ?? {}));
 resolver.define('resetDemo', async (req: Req) => service().resetDemo(caller(req)));
@@ -84,6 +98,8 @@ export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
       causeNote: String(p.causeNote ?? ''),
     }),
   );
+export const actFindContractors = async (p: ActionPayload, ctx: ActionContext) =>
+  out(await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined }));
 export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out(await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actDraftPayer = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftPayerFor(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionContext) =>

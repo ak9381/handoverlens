@@ -1,0 +1,57 @@
+// Room scan: Rovo reads the photo and calls find-contractors; a person raises the punch item.
+import { describe, expect, it } from 'vitest';
+import { jpeg, makeService } from './helpers';
+
+const me = { accountId: 'judge' };
+
+async function seeded() {
+  const ctx = makeService();
+  await ctx.svc.seedDemo(me, {});
+  return ctx;
+}
+
+describe('find-contractors', () => {
+  it('matches a damp patch to the cited plumbing procedure and the plumbing contractors, labelled fictional, and keeps a draft', async () => {
+    const { svc } = await seeded();
+    const r = await svc.findContractors(me, { trade: 'plumbing', defect: 'damp patch on bathroom wall, water stain', room: 'Bath' });
+    expect(r.ok && r.data.matched).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.procedure?.title).toContain('MS-WP-03');
+    expect(r.data.procedure?.firstStep?.citation).toMatch(/^\[DemoDev MS-WP-03 .*, step 1\]\(.+\)$/);
+    expect(r.data.contractors.map((c) => c.name)).toEqual(['AquaSeal Contractors']);
+    expect(r.data.fictional).toContain('fictional');
+    expect(r.data.suggestion).toContain('not a diagnosis');
+    const draft = await svc.getScanDraft(me);
+    expect(draft.ok && draft.data).toMatchObject({ trade: 'plumbing', room: 'Bath' });
+  });
+
+  it('with no matching procedure it lists no contractors and says so', async () => {
+    const { svc } = await seeded();
+    const crack = await svc.findContractors(me, { trade: 'architectural', defect: 'hairline crack in plaster' });
+    expect(crack.ok && crack.data).toMatchObject({ matched: false, contractors: [] });
+    expect(crack.ok && crack.data.message).toContain("I couldn't find a DemoDev procedure");
+    const junk = await svc.findContractors(me, { trade: 'astrology', defect: 'something odd' });
+    expect(junk.ok && junk.data).toMatchObject({ matched: false, contractors: [] });
+  });
+
+  it('needs a HandoverLens role', async () => {
+    const { svc, store } = await seeded();
+    await store.putSettings({ ...(await store.getSettings()), demoMode: false, roleMap: {} });
+    expect((await svc.findContractors(me, { trade: 'plumbing', defect: 'leak' })).ok).toBe(false);
+  });
+});
+
+describe('raise with a photo', () => {
+  it('stores the photo under the server fingerprint, and clears the scan draft on request', async () => {
+    const { svc, store } = await seeded();
+    await svc.findContractors(me, { trade: 'plumbing', defect: 'damp patch' });
+    const r = await svc.createSnag(me, { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Damp patch on the wall by the shower', dataUrl: jpeg('scan') });
+    expect(r.ok).toBe(true);
+    const snag = r.ok ? await store.getSnag(r.data.issueKey) : undefined;
+    expect(snag?.photoKey).toMatch(new RegExp(`^${r.ok ? r.data.issueKey : ''}/[a-f0-9]{16}$`));
+    expect((await svc.createSnag(me, { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Not an image here', dataUrl: 'data:text/plain;base64,aGk=' })).ok).toBe(false);
+    await svc.clearScanDraft(me);
+    const d = await svc.getScanDraft(me);
+    expect(d.ok && d.data).toBeNull();
+  });
+});

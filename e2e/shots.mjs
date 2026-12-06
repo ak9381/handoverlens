@@ -97,6 +97,17 @@ if (!ONLY || ONLY === 'loop') {
   const over0 = await num(page, 'kpi-overdue');
   check(over0 >= 2, `dashboard shows overdue punch items against the repair offer date (${over0})`);
   check(/rules: California/.test(await text(page, '.hl-dash-sub')) && !/six years/i.test(await page.innerText('body')), 'dashboard states the active rules (California), never six years');
+  // Raise a punch item in a few taps (the room scan's last step): unit, room, one-tap trade, words.
+  await page.getByTestId('raise-open').click();
+  await page.selectOption('#ru', 'A-19-1901');
+  await page.waitForTimeout(400);
+  await page.selectOption('#rr', { index: 1 });
+  await page.getByTestId('trade-plumbing').click();
+  await page.fill('#rt', 'Damp patch on the wall below the window');
+  await page.getByTestId('raise-submit').click();
+  await page.waitForTimeout(1200);
+  check(/Raised HL-\d+/.test(await page.innerText('body')), 'raise form creates a punch item from unit, room, one-tap trade and words');
+  await closeDrawer(page);
   check((await page.getByTestId('by-trade').innerText()).toLowerCase().includes('mechanical'), 'breakdown by trade lists all five disciplines');
   check((await page.getByTestId('by-contractor').innerText()).includes('AquaSeal Contractors'), 'breakdown by contractor');
   await shot(page, '20-developer-overview');

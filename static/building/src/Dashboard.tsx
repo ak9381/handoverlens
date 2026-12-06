@@ -1,4 +1,4 @@
-// Developer overview: the whole building at a glance, what is late against the 30-day window,
+// Developer overview: the whole building at a glance, what is late against the local rules,
 // who it is waiting on, and the handover record per flat.
 import { useCallback, useEffect, useState } from 'react';
 import type { Dashboard as Data } from '@app/service/service';
@@ -6,6 +6,7 @@ import type { Role } from '@app/core/types';
 import { fmtDate } from '@app/core/rera';
 import { call } from './api';
 import { ErrorMsg, Spinner } from './ui';
+import RaiseCard from './RaiseCard';
 
 const ROLE_LABEL: Record<string, string> = { qa: 'QA', approver: 'Approver', witness: 'Witness', contractor: 'Contractor' };
 
@@ -54,6 +55,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
       <div className="hl-dash-inner">
         <div className="hl-kicker">Developer overview</div>
         <h1 className="hl-serif-title big">{d.projectName}</h1>
+        <RaiseCard units={d.flats.map((f) => f.unitId)} onRaised={(key, unitId) => { load(); onOpenSnag(key, unitId, 'qa'); }} />
         <div className="hl-dash-sub">
           Tower {d.tower} · {d.flatsTotal} units · {d.rules.handoverWord} {fmtDate(d.possessionDate, d.rules)} · cover until {fmtDate(d.liabilityEnds, d.rules)} ({d.rules.coverLabel}) · rules: {d.rules.label}
         </div>

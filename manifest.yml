@@ -311,6 +311,7 @@ modules:
         a snag can't close, and drafts who pays. People sign.
       prompt: resource:agent-res;prompts/agent.txt
       conversationStarters:
+        - Who fixes this? (attach a photo of the problem)
         - Why can't this snag close?
         - Propose a fix plan for this snag
         - Who pays for this snag?
@@ -325,6 +326,7 @@ modules:
         - explain-block
         - draft-payer
         - create-handover-report
+        - find-contractors
   rovo:skill:
     - key: snag-closure-playbook
       source:
@@ -335,6 +337,28 @@ modules:
           - get-procedure
           - get-snag
   action:
+    - key: find-contractors
+      name: Find contractors for a defect
+      function: act-find-contractors
+      actionVerb: GET
+      description: After describing a user's photo of a defect, look up the matching DemoDev repair procedure
+        (cited) and the contractors on work orders for that trade. The user confirms before anything is raised.
+      inputs:
+        trade:
+          title: Trade
+          type: string
+          required: true
+          description: One of plumbing, electrical, architectural, structural, mechanical.
+        defect:
+          title: Defect
+          type: string
+          required: true
+          description: A few plain words for what the photo shows, for example "damp patch on wall below window".
+        room:
+          title: Room
+          type: string
+          required: false
+          description: The room, if the user said it.
     - key: get-snag
       name: Get snag
       function: act-get-snag
@@ -470,6 +494,8 @@ modules:
       handler: index.actExplainBlock
     - key: act-draft-payer
       handler: index.actDraftPayer
+    - key: act-find-contractors
+      handler: index.actFindContractors
     - key: act-handover-report
       handler: index.actCreateHandoverReport
 resources:
