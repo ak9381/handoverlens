@@ -379,7 +379,7 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-reading { white-space: nowrap; }
 .hl-gate li .hl-link { justify-self: start; text-align: left; }
 .hl-demo-chip { margin-top: 8px; padding: 6px 10px; border-radius: 6px; background: var(--hl-info-bg, #e9f2ff); color: var(--hl-info-fg, #0c3a7a); font-size: 12px; line-height: 1.4; }
-.hl-steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; font-size: 13px; }
+ul.hl-steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap: 6px; font-size: 13px; }
 .hl-raise { margin: 12px 0 16px; padding: 12px 14px; border: 1px solid var(--hl-border); border-radius: 10px; background: var(--hl-surface); }
 .hl-raise-form { display: grid; gap: 10px; }
 .hl-trades { display: flex; flex-wrap: wrap; gap: 8px; }
