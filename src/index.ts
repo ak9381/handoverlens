@@ -68,6 +68,7 @@ const portalRequestKey = (req: Req) => String((req.context as { extension?: { re
 resolver.define('portalView', async (req: Req) => service('app').portalView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('portalDispute', async (req: Req) => service('app').portalDispute(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('portalNeedAccess', async (req: Req) => service('app').portalNeedAccess(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
+resolver.define('setLane', async (req: Req) => service().setLane(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('suggestChecker', async (req: Req) => service().suggestChecker(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('disputeItem', async (req: Req) => service().disputeItem(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('needAccess', async (req: Req) => service().needAccess(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));

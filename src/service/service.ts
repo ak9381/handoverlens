@@ -4,7 +4,7 @@ import type {
   AuditEntry, CauseClass, Discipline, FixPlan, GateResult, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Unit, WorkOrder,
 } from '../core/types';
 import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
-import { dueFor, dueWords, fmtDate, liabilityEnds, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
+import { dueFor, dueWords, externalView, fmtDate, liabilityEnds, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
 import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPage } from '../core/rulesPage';
 import { buildFlatReport, type FlatReportRow } from '../core/report';
@@ -80,7 +80,7 @@ export class HandoverService {
     const recs = latestRecords(await this.store.listRecords(sn.issueKey));
     const plan = await this.store.getPlan(sn.issueKey);
     const total = sn.lane === 'quick' ? 1 : (plan?.stages.filter((x) => !x.removed).length ?? 0);
-    const due = dueFor(sn, this.now(), unit?.handoverDate ?? s.possessionDate, rules, s.serviceTargetDays);
+    const due = dueFor(externalView(sn), this.now(), unit?.handoverDate ?? s.possessionDate, rules, s.serviceTargetDays);
     const t = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: [...recs.values()].filter((r) => r.pass).length, stepsTotal: total, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, rules);
     return t.label === 'Fixed and checked' ? { label: t.label, detail: `${t.detail} Is it fixed? Open this request to say yes or no.` } : t;
   }
@@ -1086,8 +1086,9 @@ export class HandoverService {
       const field = p.field ?? 'notice';
       const key = field === 'notice' ? 'noticeAt' : field === 'offer' ? 'offerAt' : 'acceptedAt';
       if (p.date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(p.date))) return fail('VALIDATION', 'Pick a date.');
-      const at = p.date ? `${p.date}T00:00:00.000Z` : undefined;
-      if (at && at > this.now()) return fail('VALIDATION', "The date can't be in the future.");
+      // Noon UTC: the same calendar day in every US and Indian time zone.
+      const at = p.date ? `${p.date}T12:00:00.000Z` : undefined;
+      if (at && at.slice(0, 10) > this.now().slice(0, 10)) return fail('VALIDATION', "The date can't be in the future.");
       if (at && field === 'offer' && (!sn.noticeAt || at < sn.noticeAt)) return fail('VALIDATION', 'Record the formal notice first; the offer comes after it.');
       if (at && field === 'accepted' && (!sn.offerAt || at < sn.offerAt)) return fail('VALIDATION', 'Record the offer first; acceptance comes after it.');
       const next: Snag = { ...sn, stage: 'warranty' };
@@ -1100,6 +1101,23 @@ export class HandoverService {
       }
       await this.commit([{ kind: 'snag', value: next }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, at ? `formal_${field}` : `formal_${field}_cleared`, { date: p.date }) }]);
       return ok({ noticeAt: next.noticeAt, offerAt: next.offerAt, acceptedAt: next.acceptedAt });
+    });
+  }
+
+  /** QA switches the lane before work starts (a reason is kept). A proven repair can't go back to quick once a step is recorded. */
+  async setLane(caller: Caller, p: { issueKey: string; lane: 'quick' | 'proven'; reason: string }): Promise<Result<{ lane: 'quick' | 'proven' }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA sets the lane.');
+      const sn = await this.store.getSnag(String(p?.issueKey));
+      if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
+      if (p.lane !== 'quick' && p.lane !== 'proven') return fail('VALIDATION', 'Pick quick fix or proven repair.');
+      if (sn.state !== 'raised' || (await this.store.listRecords(sn.issueKey)).length) return fail('INVALID_STATE', 'Work has started; the lane is fixed now.');
+      const reason = String(p.reason ?? '').trim();
+      if (reason.length < 3) return fail('VALIDATION', 'Say why.');
+      await this.commit([{ kind: 'snag', value: { ...sn, lane: p.lane } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'lane_set', { lane: p.lane, reason: reason.slice(0, 200) }) }]);
+      if (p.lane === 'quick') await this.portalForQuick({ ...sn, lane: 'quick' }, (await this.store.listWorkOrders()).find((w) => w.woId === sn.woId)?.contractorName);
+      return ok({ lane: p.lane });
     });
   }
 
@@ -1258,7 +1276,7 @@ export class HandoverService {
       return await this.deps.jira.raisePortalRequest(
         s.portal,
         snag.issueKey,
-        `${snag.issueKey} ${snag.lane === 'quick' ? 'after photo' : 'repair steps'} · Unit ${snag.unitId} ${snag.room}${contractor ? ` (${contractor})` : ''}`,
+        `${snag.issueKey} ${snag.lane === 'quick' ? 'after photo' : 'repair steps'} · Unit ${snag.unitId.split('-').pop()} ${snag.room}${contractor ? ` (${contractor})` : ''}`,
         snag.lane === 'quick'
           ? `Fix it, then take an after photo here. Someone from the builder's team checks it.`
           : `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approving engineer approved the plan; a witness checks the hold points.`,
@@ -1649,7 +1667,7 @@ export class HandoverService {
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
         const done = stages.filter((x) => x.status === 'verified').length;
-        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
+        const due = dueFor(externalView(sn), now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
         const status = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: done, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, this.rulesOf(s));
         // Plain-words history built from the chain itself (works for seeded snags too). No names, notes or costs.
         const h: { at: string; text: string }[] = [];
@@ -1763,7 +1781,7 @@ export class HandoverService {
         if (!mine.has(sn.woId) || sn.triage === 'pending' || sn.triage === 'rejected') continue;
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
-        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
+        const due = dueFor(externalView(sn), now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
         const rejected = stages.find((x) => x.status === 'rejected');
         const open = stages.find((x) => x.status === 'open');
         let bucket: QueueItem['bucket'] = 'waiting';

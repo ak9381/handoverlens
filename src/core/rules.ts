@@ -7,7 +7,7 @@ export type RulesPackId = 'US-TX' | 'US-CA' | 'IN-RERA';
 
 /** days: the clock's own length, as the statute says it. atDay: its deadline counted from the claim (when it has one). */
 /** afterAcceptance: this clock runs from the day the owner accepts the builder's offer (the repair deadline). */
-export type RuleClock = { label: string; days: number; source: string; url?: string; atDay?: number; afterAcceptance?: boolean };
+export type RuleClock = { label: string; days: number; source: string; url?: string; atDay?: number; afterAcceptance?: boolean; afterOffer?: boolean };
 
 /** Default due date for a before-handover item when the unit has no handover date yet. Our default, not law. */
 export const BEFORE_HANDOVER_DAYS = 30;
@@ -47,6 +47,7 @@ export const RULES: Record<RulesPackId, RulesPack> = {
     clocks: [
       { label: 'Inspect the claimed defect (up to 3 times)', days: 35, atDay: 35, source: 'Tex. Prop. Code §27.004(a)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
       { label: 'Written repair or settlement offer', days: 60, atDay: 60, source: 'Tex. Prop. Code §27.004(b)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
+      { label: 'Owner answers the offer (no answer counts as a rejection)', days: 25, afterOffer: true, source: 'Tex. Prop. Code §27.004(b)(1), (i)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
       { label: 'Finish repairs after the owner accepts', days: 60, afterAcceptance: true, source: 'Tex. Prop. Code §27.004(b)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
     ],
     footer:

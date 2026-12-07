@@ -43,7 +43,7 @@ export function stageOf(snag: { raisedAt: string; stage?: Due['stage']; source?:
 }
 
 export function dueFor(
-  snag: { raisedAt: string; state: SnagState; signedAt?: string; stage?: Due['stage']; source?: string; noticeAt?: string; urgent?: boolean; acceptedAt?: string },
+  snag: { raisedAt: string; state: SnagState; signedAt?: string; stage?: Due['stage']; source?: string; noticeAt?: string; urgent?: boolean; acceptedAt?: string; offerAt?: string },
   nowIso: string,
   possessionIso?: string,
   pack: RulesPack = RULES['IN-RERA'],
@@ -70,7 +70,10 @@ export function dueFor(
   const end = done && snag.signedAt ? new Date(snag.signedAt).getTime() : new Date(nowIso).getTime();
   const daysLeft = Math.floor((new Date(dueAt).getTime() - end) / DAY);
   let next: Due['next'];
+  const offerClock = basis === 'statute' && snag.offerAt && !snag.acceptedAt ? pack.clocks.find((k) => k.afterOffer) : undefined;
   if (repairClock && !done) next = { label: repairClock.label, at: dueAt, source: repairClock.source };
+  else if (offerClock && !done) next = { label: offerClock.label, at: addDays(snag.offerAt!, offerClock.days), source: offerClock.source };
+  else if (basis === 'statute' && snag.offerAt && !done) next = undefined;
   else if (basis === 'statute' && !done) {
     const c = pack.clocks.filter((k) => typeof k.atDay === 'number').map((k) => ({ label: k.label, at: addDays(snag.noticeAt!, k.atDay!), source: k.source })).find((k) => new Date(k.at).getTime() >= new Date(nowIso).getTime());
     if (c) next = c;
@@ -129,4 +132,9 @@ export function tenantHistoryWords(action: string, detail: Record<string, unknow
     default:
       return null;
   }
+}
+
+/** What owners and contractors are shown: the builder's own target, never a statute's offer deadline as a fix promise. An accepted offer's repair deadline is a real promise, so it stays. */
+export function externalView<T extends { noticeAt?: string; acceptedAt?: string }>(snag: T): T {
+  return snag.acceptedAt ? snag : { ...snag, noticeAt: undefined };
 }

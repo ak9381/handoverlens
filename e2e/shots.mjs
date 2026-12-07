@@ -248,7 +248,7 @@ if (!ONLY || ONLY === 'loop') {
   await persona(page, 'developer');
   await page.locator(`[data-testid="approval-${ref}"]`).first().click();
   await page.waitForTimeout(900);
-  check((await page.getByTestId('close-snag').isDisabled()) && /steps left/.test(await page.getByTestId('close-snag').innerText()), 'close is disabled with "steps left" while hold points wait for the witness');
+  check((await page.getByTestId('close-snag').isDisabled()) && /witness|left/i.test(await page.getByTestId('gate').innerText()), 'close is disabled while hold points wait for the witness; the gate says why');
   await shot(page, '27-gate-refusal-witness');
   await page.getByRole('tab', { name: 'Record' }).click();
   for (let i = 0; i < 4; i++) {
@@ -327,7 +327,6 @@ if (!ONLY || ONLY === 'views') {
   await page.waitForTimeout(1200);
   check(await page.getByTestId('gate').isVisible(), 'pin opens fix chain with gate box');
   await shot(page, '05-fix-chain');
-  await page.getByTestId('gate-more').click();
   const gateText = await page.getByTestId('gate').innerText();
   check(/Can't close HL-3/.test(gateText) && /MS-WP-03/.test(gateText) && (await page.getByTestId('close-snag').isDisabled()), 'close is disabled; the gate gives the reason, cited, under "Why"');
   await shot(page, '06-gate-refusal');
@@ -335,7 +334,7 @@ if (!ONLY || ONLY === 'views') {
 
   page = await open('?mock&reset&persona=contractor&company=AquaSeal%20Contractors&snag=HL-3', { wait: 3000 });
   check(await page.getByTestId('record-form').isVisible(), 'contractor opens HL-3 straight on the record form');
-  check((await page.getByTestId('gate-more').count()) === 1, 'contractor sees a short gate list with "more" so the record form stays near the top');
+  check((await page.getByTestId('gate').innerText()).split('\n').filter(Boolean).length <= 5, 'contractor sees a short gate box (headline, next step, source) so the record form stays near the top');
   await shot(page, '07-record-step');
   await page.context().close();
 

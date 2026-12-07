@@ -157,3 +157,25 @@ describe('after the owner accepts the offer', () => {
     expect(d.next?.label).toBe('Finish repairs after the owner accepts');
   });
 });
+
+describe('lane keywords, round 3', () => {
+  it.each([
+    ['Trip hazard at the threshold', 'quick'],
+    ['Wood stain uneven on the stair rail', 'quick'],
+    ['Burn mark on the countertop', 'quick'],
+    ['Smoke detector chirping', 'quick'],
+    ['Sewage backs up in the shower', 'proven'],
+    ['AC not cooling upstairs', 'proven'],
+    ['Breaker trips when the dryer runs', 'proven'],
+  ])('%s → %s', (text, lane) => expect(laneFor('architectural', text)).toBe(lane));
+  it('a hairline drywall crack under Structure is a quick fix', () => expect(laneFor('structural', 'Hairline drywall crack above the door')).toBe('quick'));
+});
+describe('after the offer is sent (Texas)', () => {
+  it('next is the owner answering within 25 days; owners and contractors never see the offer date', async () => {
+    const { externalView } = await import('../src/core/rera');
+    const sn = { raisedAt: '2026-10-20T12:00:00.000Z', noticeAt: '2026-11-01T12:00:00.000Z', offerAt: '2026-11-20T12:00:00.000Z', state: 'in_progress' as const };
+    const d = dueFor(sn, '2026-11-21T00:00:00.000Z', '2026-10-01T00:00:00.000Z', RULES['US-TX']);
+    expect(d.next?.source).toBe('Tex. Prop. Code §27.004(b)(1), (i)');
+    expect(dueFor(externalView(sn), '2026-11-21T00:00:00.000Z', '2026-10-01T00:00:00.000Z', RULES['US-TX']).basis).toBe('service');
+  });
+});

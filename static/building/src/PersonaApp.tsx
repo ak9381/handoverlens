@@ -76,7 +76,7 @@ export default function PersonaApp() {
             <label>
               <span>Owner of</span>
               <select className="hl-select" data-testid="flat-picker" value={who.unitId ?? ''} onChange={(e) => switchTo('tenant', { unitId: e.target.value })}>
-                {flats.map((u) => <option key={u.unitId} value={u.unitId}>{u.flat}</option>)}
+                {(flats.length ? flats : who.unitId ? [{ unitId: who.unitId, flat: who.unitId.split('-').pop() ?? who.unitId }] : []).map((u) => <option key={u.unitId} value={u.unitId}>{/^\d/.test(u.flat) ? `Unit ${u.flat}` : u.flat}</option>)}
               </select>
             </label>
           )}

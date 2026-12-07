@@ -11,7 +11,7 @@ export default function Admin() {
   const [form, setForm] = useState({ projectKey: '', spaceKey: '', issueTypeName: 'Task', demoMode: true, possessionDate: '', companies: '', rulesPack: 'US-TX' });
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
-  const [country, setCountry] = useState('India');
+  const [country, setCountry] = useState('');
   const [rulesMsg, setRulesMsg] = useState<{ kind: string; text: string; url?: string; override?: boolean } | null>(null);
   const draftRules = async () => {
     setBusy(true);
@@ -70,7 +70,7 @@ export default function Admin() {
   return (
     <div className="hl-page hl-admin" data-testid="admin">
       <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint setup</div>
-      <h2 className="hl-admin-title">Demo</h2>
+      <h2 className="hl-admin-title">Holdpoint setup</h2>
       <section className="hl-card-box" data-testid="setup-demodev">
         <div className="hl-row">
           <button className="hl-btn primary" data-testid="setup-btn" disabled={busy} onClick={setup}>Set up the demo</button>
@@ -89,7 +89,7 @@ export default function Admin() {
       <section className="hl-card-box" data-testid="local-rules">
         <span className="hl-label">Rules: {s.settings.rulesPack === 'custom' ? s.settings.rulesApproval?.label : rulesFor(s.settings.rulesPack).label}</span>
         <div className="hl-row">
-          <input className="hl-input" style={{ maxWidth: 220 }} value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country or state" placeholder="Another state or country" />
+          <input className="hl-input" style={{ maxWidth: 220 }} value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Draft rules for another place" placeholder="Draft rules for another place, e.g. Oregon" />
           <button className="hl-btn" disabled={busy || country.trim().length < 2} onClick={draftRules}>Draft its rules</button>
           {s.settings.rulesDraft && <button className="hl-btn primary" disabled={busy} onClick={() => approveRules()}>Approve "{s.settings.rulesDraft.label}"</button>}
         </div>
@@ -102,7 +102,7 @@ export default function Admin() {
         )}
       </section>
       <details className="hl-card-box">
-        <summary className="hl-label">Advanced</summary>
+        <summary className="hl-label">Advanced settings</summary>
         {s.checks.map((c) => (
           <div className="hl-check" key={c.id}>
             <span className={`hl-dot ${c.ok ? 'verified' : 'open'}`} style={{ marginTop: 5 }} />

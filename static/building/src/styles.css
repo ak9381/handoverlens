@@ -449,3 +449,4 @@ table.hl-steps td.st { width: 1%; white-space: nowrap; text-align: right; }
 .hl-admin-title { font-family: var(--hl-serif); font-weight: 400; font-size: 30px; margin: 8px 0 14px; } details.hl-card-box summary { cursor: pointer; }
 .hl-raise-bare { display: flex; gap: 10px; align-items: center; margin: 8px 0 14px; } .hl-raise-bare .hl-msg { margin: 0; }
 .hl-cq-unit { font-size: 11px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--hl-subtle); margin: 10px 0 4px; }
+.hl-helper { font-size: 12.5px; color: var(--hl-subtle); } .hl-gate-cite { font-size: 12px; color: var(--hl-subtle); margin: 4px 0 0; }

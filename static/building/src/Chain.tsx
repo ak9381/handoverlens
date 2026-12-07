@@ -37,7 +37,6 @@ function PhotoThumb({ photoKey }: { photoKey?: string }) {
 }
 
 function GateBox({ gate, waitingOn, onGoto, onAsk, flash, closed, contractor }: { gate: GateResult; waitingOn: string; onGoto: (seq?: number) => void; onAsk: () => void; flash: boolean; closed?: string; contractor?: boolean }) {
-  const [open, setOpen] = useState(false);
   const first = gate.missing[0];
   const firstSeq = gate.missing.find((m) => m.seq)?.seq;
   const head = closed ?? gate.explanationText.split('\n')[0];
@@ -46,24 +45,10 @@ function GateBox({ gate, waitingOn, onGoto, onAsk, flash, closed, contractor }: 
     <section className={`hl-gate ${gate.allowed || closed ? 'ok' : ''}`} aria-live="polite" data-testid="gate" style={flash ? { animation: 'hl-in 0.25s' } : undefined}>
       <h3>{head}</h3>
       {!closed && <p className="hl-gate-next">{gate.allowed ? `Next: ${waitingOn}` : `Next: ${first?.seq ? `step ${first.seq}, ` : ''}${nextName.toLowerCase()} · waiting on ${waitingOn.replace(/:.*/, '')}`}</p>}
-      {!gate.allowed && !closed && open && (
-        <ul>
-          {gate.missing.map((m, i) => (
-            <li key={i}>
-              <span className="n">{m.seq ?? '·'}</span>
-              <span>
-                {m.name ?? (m.code === 'RCA_NOT_CONFIRMED' ? 'Cause' : m.code === 'PLAN_NOT_APPROVED' ? 'Fix plan' : 'Sign-off')}
-                {!/not recorded/.test(m.why) && <span className="why"> · {m.why}</span>}
-              </span>
-            </li>
-          ))}
-          {gate.missing.find((m) => m.citation) && <li className="hl-gate-cite">From <Cite m={gate.missing.find((m) => m.citation)!.citation} /></li>}
-        </ul>
-      )}
+      {!gate.allowed && !closed && first?.citation && <p className="hl-gate-cite">From <Cite m={first.citation} /></p>}
       {!closed && (
         <div className="hl-row" style={{ marginTop: 8 }}>
           {!gate.allowed && firstSeq && <button className="hl-btn" onClick={() => onGoto(firstSeq)}>Go to step {firstSeq}</button>}
-          {!gate.allowed && gate.missing.length > 0 && <button className="hl-btn subtle" data-testid="gate-more" onClick={() => setOpen(!open)}>{open ? 'Hide' : `Why (${gate.missing.length})`}</button>}
           {!contractor && <button className="hl-btn subtle" onClick={onAsk}>Ask Holdpoint</button>}
         </div>
       )}
@@ -223,11 +208,12 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
             <h2>{snag.issueKey}</h2>
             <StateLozenge state={snag.state} />
             {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
-            {!gate.allowed && !done && <span className="hl-loz danger">Blocked</span>}
+
           </div>
           <div className="sub">
             {data.unit?.flat ? (/^\d/.test(data.unit.flat) ? `Unit ${data.unit.flat}` : data.unit.flat) : snag.unitId} · {snag.room} · {workorder ? workorder.contractorName : 'no contractor yet'}
             {' · '}<span className="hl-lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Proven repair'}</span>
+            {(role === 'qa' || role === 'approver') && snag.state === 'raised' && !data.quickRecord && <LaneSwitch to={snag.lane === 'quick' ? 'proven' : 'quick'} busy={busy} act={act} />}
           </div>
           {!done && (
             <div className={`sub ${data.due.overdue ? 'hl-overdue' : ''}`} data-testid="due" title={data.due.next ? `${data.due.next.label} (${data.due.next.source}). ${dueWords(data.due, data.rules)} ${fmtDate(data.due.dueAt, data.rules)}.` : undefined}>
@@ -273,7 +259,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
       )}
       {data.pageChanged && <div className="hl-msg warning">The method statement page changed since this plan was approved.</div>}
 
-      <GateBox gate={gate} waitingOn={data.waitingOn} flash={flash} contractor={role === 'contractor'} closed={done ? `Closed${snag.signedAt ? ` ${fmtDate(snag.signedAt, data.rules)}` : ''}: verified by ${data.names[snag.signedBy ?? ''] ?? 'someone who did no work on it'}` : undefined} onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')} onGoto={() => setTab('record')} />
+      <GateBox gate={gate} waitingOn={data.waitingOn} flash={flash} contractor={role === 'contractor'} closed={done ? `Closed${snag.signedAt ? ` ${new Date(snag.signedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}: verified by ${data.names[snag.signedBy ?? ''] ?? 'someone who did no work on it'}` : undefined} onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')} onGoto={() => setTab('record')} />
       {msg && (
         <div className={`hl-msg ${msg.kind}`} role="status">
           {msg.text}
@@ -373,7 +359,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
             title={!gate.allowed ? gate.explanationText.split('\n')[0] : role !== 'witness' ? 'Someone who did none of the work signs it off.' : undefined}
             onClick={() => act('signAndClose', {}, (d: { jiraMoved?: boolean; reportUrl?: string }) => ({ kind: 'success', text: `Signed and closed.${d.jiraMoved ? ' Jira moved to Done.' : ''}${d.reportUrl ? ' Handover record written to Confluence.' : ''}` }))}
           >
-            {gate.allowed ? (role === 'witness' ? (snag.lane === 'quick' ? 'Verify and close' : 'Sign and close') : 'Ready for sign-off') : gate.counts.total ? `${gate.counts.total - gate.counts.verified} of ${gate.counts.total} steps left` : 'Not ready to close'}
+            {gate.allowed ? (role === 'witness' ? (snag.lane === 'quick' ? 'Verify and close' : 'Sign and close') : 'Ready for sign-off') : 'Close'}
           </button>
         )}
         {snag.state === 'closed' && <HandoverLink issueKey={issueKey} />}
@@ -531,8 +517,10 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
             <textarea id="n" className="hl-textarea" value={note} onChange={(e) => setNote(e.target.value)} placeholder="What you found and where" />
           </div>
           <div className="hl-field">
-            <label htmlFor="ph">Evidence photo</label>
-            <input id="ph" type="file" accept="image/*" capture="environment" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+            <label className="hl-btn" style={{ justifySelf: 'start' }}>
+              {photo ? 'Retake photo' : 'Take photo'}
+              <input id="ph" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
             {photo && <img className="hl-photo" src={photo.preview} alt="Evidence" />}
             {perr && <ErrorMsg message={perr} />}
           </div>
@@ -651,9 +639,11 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
             {nextStage.step?.witness ? ' · hold point: the QA witness signs it' : ''}
           </div>
           <div className="hl-field">
-            <label htmlFor="sp">Photo</label>
-            <input id="sp" type="file" accept="image/*" capture="environment" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
-            {photo && <img className="hl-photo" src={photo.preview} alt="Stage photo" />}
+            <label className="hl-btn" style={{ justifySelf: 'start' }}>
+              {photo ? 'Retake photo' : 'Take photo'}
+              <input id="sp" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+            </label>
+            {photo && <img className="hl-photo" src={photo.preview} alt="Step photo" />}
             {perr && <ErrorMsg message={perr} />}
           </div>
           <div className="hl-field">
@@ -755,9 +745,7 @@ function QuickFix({ data, role, busy, act }: TabProps) {
               <button className="hl-btn" data-testid="quick-reject" disabled={busy || reason.trim().length < 3} onClick={() => act('rejectQuickFix', { reason }, (d: { lane: string }) => ({ kind: 'warning', text: d.lane === 'proven' ? 'Sent back as a proven repair: your procedure applies now.' : 'Sent back to the contractor with your reason.' }))}>Send back</button>
             </div>
           </>
-        ) : (
-          <p className="hl-hint">Waiting for someone else to check it.</p>
-        )}
+        ) : null}
       </div>
     );
   }
@@ -844,4 +832,16 @@ function Checkers({ issueKey }: { issueKey: string }) {
   }, [issueKey]);
   if (!list.length) return null;
   return <div className="hl-notice" data-testid="checkers">Who can check it: {list.map((p) => `${p.name} (${p.why})`).join(', ')}. Not anyone who worked on it.</div>;
+}
+
+function LaneSwitch({ to, busy, act }: { to: 'quick' | 'proven'; busy: boolean; act: TabProps['act'] }) {
+  const [open, setOpen] = useState(false);
+  const [why, setWhy] = useState('');
+  if (!open) return <button className="hl-btn subtle" data-testid="lane-switch" onClick={() => setOpen(true)}>Make it a {to === 'quick' ? 'quick fix' : 'proven repair'}</button>;
+  return (
+    <span className="hl-row" style={{ display: 'inline-flex', marginLeft: 6 }}>
+      <input className="hl-input" style={{ width: 180 }} autoFocus placeholder="Why?" value={why} onChange={(e) => setWhy(e.target.value)} />
+      <button className="hl-btn" disabled={busy || why.trim().length < 3} onClick={async () => { await act('setLane', { lane: to, reason: why }, 'Lane changed.'); setOpen(false); }}>Save</button>
+    </span>
+  );
 }

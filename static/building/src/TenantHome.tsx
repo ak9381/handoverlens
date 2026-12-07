@@ -69,7 +69,7 @@ function TenantSnagCard({ s }: { s: TenantSnag }) {
       <p className="desc">{s.description}</p>
       <p className="detail">{s.status.detail}</p>
       <div className="hl-spread">
-        <small>{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'} · {fmtDate(s.reportedAt)} · ref {s.ref}</small>
+        <small>{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'} · {fmtDate(s.reportedAt)}</small>
         <button className="hl-btn subtle" style={{ whiteSpace: 'nowrap' }} onClick={() => setOpenHist(!openHist)} aria-expanded={openHist}>{openHist ? 'Hide history' : 'What happened'}</button>
       </div>
       {openHist && (
