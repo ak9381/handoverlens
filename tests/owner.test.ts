@@ -1,0 +1,89 @@
+// Homeowners in the JSM portal: report a problem, follow it, say whether it's fixed. No Jira licence.
+import { describe, expect, it } from 'vitest';
+import { PropertySetup } from '../src/service/propertySetup';
+import { makeService, photo } from './helpers';
+
+const admin = { accountId: 'akash' };
+const owner = { accountId: 'owner-1' };
+const stranger = { accountId: 'someone-else' };
+
+async function world() {
+  const m = makeService();
+  const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });
+  await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'building', floors: 2, unitsPerFloor: 2, rooms: ['Kitchen', 'Bath'] }, handoverDate: '2026-10-01' });
+  await ps.saveContractor(admin, { company: 'Lone Star', trades: ['plumbing', 'architectural'], area: { kind: 'all' }, emails: [] });
+  await ps.saveOwners(admin, { owners: [{ unitId: 'A-02-201', email: 'pat@example.test' }] });
+  await m.store.putSettings({ ...(await m.store.getSettings()), projectKey: 'HL', demoMode: true, portal: { projectKey: 'DCP', serviceDeskId: '14', requestTypeId: '320', ownerRequestTypeId: '321', url: 'u' } });
+  const report = (key: string, r: Partial<{ email: string; summary: string; description: string; type: string; reporter: string }>) =>
+    m.jira.ownerRequests.set(key, { requestTypeId: r.type ?? '321', reporterAccountId: r.reporter ?? owner.accountId, ...(r.email ? { reporterEmail: r.email } : {}), summary: r.summary ?? 'Leak', description: r.description ?? '' });
+  return { ...m, ps, report };
+}
+
+describe('owner reports from the portal', () => {
+  it('matched by the owner list email: a warranty item waiting for QA, linked, with a received note', async () => {
+    const w = await world();
+    w.report('DCP-9', { email: 'pat@example.test', summary: 'Water under the kitchen sink', description: 'It drips when the tap runs.' });
+    const r = await w.svc.ingestOwnerReport('DCP-9');
+    expect(r.ok && r.data.issueKey).toBeTruthy();
+    const sn = await w.store.getSnag(r.ok ? r.data.issueKey! : '');
+    expect(sn).toMatchObject({ unitId: 'A-02-201', room: 'Kitchen', source: 'tenant', triage: 'pending', stage: 'warranty', ownerRequestKey: 'DCP-9', woId: 'C-lone-star-plumbing' });
+    expect(w.jira.comments.at(-1)).toMatchObject({ key: 'DCP-9' });
+    expect((await w.svc.ingestOwnerReport('DCP-9')).ok).toBe(false);
+  });
+
+  it('matched by a unit number in the words; unknown unit: we ask instead of guessing', async () => {
+    const w = await world();
+    w.report('DCP-10', { summary: 'Unit 102 bath fan is noisy' });
+    const r = await w.svc.ingestOwnerReport('DCP-10');
+    expect(r.ok && (await w.store.getSnag(r.data.issueKey!))?.unitId).toBe('A-01-102');
+    w.report('DCP-11', { summary: 'My door sticks' });
+    const ask = await w.svc.ingestOwnerReport('DCP-11');
+    expect(ask.ok && ask.data.asked).toBe(true);
+    expect(w.jira.comments.at(-1)?.body).toMatch(/unit number/);
+  });
+
+  it('repair-step requests (our own type) are not owner reports', async () => {
+    const w = await world();
+    w.report('DCP-12', { type: '320', summary: 'HL-1 repair steps' });
+    expect((await w.svc.ingestOwnerReport('DCP-12')).ok).toBe(false);
+  });
+
+  it('the owner sees plain status; only the reporter can answer; "not fixed" opens a proven-repair comeback', async () => {
+    const w = await world();
+    w.report('DCP-20', { email: 'pat@example.test', summary: 'Scuffed paint in the bath' });
+    const key = (await w.svc.ingestOwnerReport('DCP-20')) as { ok: true; data: { issueKey: string } };
+    const k = key.data.issueKey;
+    expect((await w.svc.ownerView(stranger, { requestKey: 'DCP-20' })).ok).toBe(false);
+    const v1 = await w.svc.ownerView(owner, { requestKey: 'DCP-20' });
+    expect(v1.ok && v1.data).toMatchObject({ label: 'Reported', canConfirm: false });
+    // QA accepts, contractor fixes, someone else verifies
+    await w.svc.setActingRole(admin, { role: 'qa' });
+    expect((await w.svc.triageSnag(admin, { issueKey: k, decision: 'accept', discipline: 'architectural', room: 'Bath' })).ok).toBe(true);
+    await w.svc.setActingRole(admin, { role: 'contractor', issueKey: k });
+    await w.svc.recordStage(admin, { issueKey: k, seq: 1, photoKey: await photo(w.svc, admin, k, 'o1') });
+    const qa2 = { accountId: 'qa-2' };
+    await w.svc.setActingRole(qa2, { role: 'witness' });
+    expect((await w.svc.signAndClose(qa2, { issueKey: k })).ok).toBe(true);
+    expect(w.jira.comments.filter((c) => c.key === 'DCP-20').map((c) => c.body.split('.')[0])).toContain('Fixed and checked');
+    const v2 = await w.svc.ownerView(owner, { requestKey: 'DCP-20' });
+    expect(v2.ok && v2.data.canConfirm).toBe(true);
+    const no = await w.svc.ownerConfirm(owner, { requestKey: 'DCP-20', fixed: false, note: 'Still marked' });
+    expect(no.ok && no.data.comeback).toBeTruthy();
+    const back = await w.store.getSnag(no.ok ? no.data.comeback! : '');
+    expect(back).toMatchObject({ lane: 'proven', comebackOf: k, ownerRequestKey: 'DCP-20' });
+    expect((await w.svc.ownerView(owner, { requestKey: 'DCP-20' })).ok && (await w.svc.ownerView(owner, { requestKey: 'DCP-20' }) as any).data.issueKey).toBe(back!.issueKey);
+  });
+});
+
+describe('quick fixes reach the contractor portal', () => {
+  it('a routed quick fix gets a portal request at once; the portal asks for one after photo', async () => {
+    const w = await world();
+    await w.svc.setActingRole(admin, { role: 'qa' });
+    const r = await w.svc.createSnag(admin, { unitId: 'A-01-101', room: 'Bath', discipline: 'architectural', rawText: 'Chipped tile edge' });
+    const k = r.ok ? r.data.issueKey : '';
+    const sn = await w.store.getSnag(k);
+    expect(sn?.portalRequestKey).toMatch(/^DCP-/);
+    const view = await w.svc.portalView(admin, { requestKey: sn!.portalRequestKey! });
+    expect(view.ok && view.data.next).toMatchObject({ seq: 1, name: 'After photo' });
+  });
+});

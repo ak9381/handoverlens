@@ -12,7 +12,7 @@ export type Settings = {
   procedurePageIds?: Record<string, string>; // procedureId -> pageId
   geminiHint?: boolean; // off by default; not wired in the MVP (no egress)
   /** Contractor portal (JSM): where repair-step requests are raised. Set by Set up DemoDev when the site has JSM. */
-  portal?: { projectKey: string; serviceDeskId: string; requestTypeId: string; url: string };
+  portal?: { projectKey: string; serviceDeskId: string; requestTypeId: string; url: string; ownerRequestTypeId?: string };
   /** Portal: which contractor company each portal customer works for (accountId -> company on the work order). */
   portalCompanyMap?: Record<string, string>;
   /** Issue keys created by the DemoDev seed, in seed order (Reset DemoDev rebuilds exactly these). */
@@ -105,6 +105,11 @@ export interface Jira {
   linkedPunchItem(requestKey: string, projectKey: string): Promise<string | undefined>;
   /** Raises a request in the contractor portal and links it to the punch item; returns the request key. */
   raisePortalRequest(portal: { serviceDeskId: string; requestTypeId: string }, punchKey: string, summary: string, description: string): Promise<string>;
+  /** A customer's portal request (owners): who raised it, its type, words and first photo. Read with the app's rights. */
+  readPortalRequest(requestKey: string): Promise<{ requestTypeId: string; reporterAccountId: string; reporterEmail?: string; summary: string; description: string; photoDataUrl?: string } | undefined>;
+  /** A public comment on a portal request: JSM emails it to the customer. */
+  commentOnRequest(requestKey: string, body: string): Promise<void>;
+  linkIssues(a: string, b: string): Promise<void>;
   /** A phone capture: the issue's labels, the handoverlens.capture property and its first image attachment (as a data URL). */
   readCapture(issueKey: string): Promise<{ labels: string[]; capture?: unknown; photoDataUrl?: string } | undefined>;
   /** Publish a read-only JSON snapshot on the issue (handoverlens.gate). Nothing in the app reads it back. */
@@ -133,7 +138,7 @@ export interface JiraAdmin {
   /** Creates (or reuses) a workflow with our validator on every transition into Done, and a scheme for it. Returns the scheme id. */
   ensureGatedScheme(schemeName: string, workflowName: string, statuses: { id: string; name: string; category: 'TODO' | 'IN_PROGRESS' | 'DONE' }[], validatorRuleId: string): Promise<string>;
   /** Creates the contractor portal (a JSM service project) if missing; undefined when the site has no JSM. */
-  ensurePortal(key: string, name: string, leadAccountId: string): Promise<{ projectKey: string; serviceDeskId: string; requestTypeId: string; url: string } | undefined>;
+  ensurePortal(key: string, name: string, leadAccountId: string): Promise<{ projectKey: string; serviceDeskId: string; requestTypeId: string; url: string; ownerRequestTypeId?: string } | undefined>;
   /** Moves the project to the scheme (Jira runs this as an async task). */
   switchScheme(projectId: string, schemeId: string): Promise<void>;
 }

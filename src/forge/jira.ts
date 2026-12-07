@@ -74,6 +74,38 @@ export class ForgeJira implements Jira {
     return { labels: b.fields?.labels || [], capture: b.properties?.['handoverlens.capture'], photoDataUrl };
   }
 
+  async readPortalRequest(requestKey: string) {
+    const r = await this.call(route`/rest/servicedeskapi/request/${requestKey}`, { headers: { Accept: 'application/json' } });
+    if (!r.ok) return undefined;
+    const b = (await r.json()) as { requestTypeId?: string; reporter?: { accountId?: string; emailAddress?: string }; requestFieldValues?: { fieldId: string; value?: unknown }[] };
+    const field = (id: string) => b.requestFieldValues?.find((f) => f.fieldId === id)?.value;
+    const text = (v: unknown) => (typeof v === 'string' ? v : '');
+    const cap = await this.readCapture(requestKey);
+    return {
+      requestTypeId: String(b.requestTypeId ?? ''),
+      reporterAccountId: String(b.reporter?.accountId ?? ''),
+      ...(b.reporter?.emailAddress ? { reporterEmail: b.reporter.emailAddress.toLowerCase() } : {}),
+      summary: text(field('summary')),
+      description: text(field('description')),
+      ...(cap?.photoDataUrl ? { photoDataUrl: cap.photoDataUrl } : {}),
+    };
+  }
+  async commentOnRequest(requestKey: string, body: string) {
+    const r = await this.call(route`/rest/servicedeskapi/request/${requestKey}/comment`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body, public: true }),
+    });
+    if (!r.ok) throw new Error(`Portal comment failed (${r.status})`);
+  }
+  async linkIssues(a: string, b: string) {
+    const l = await this.call(route`/rest/api/3/issueLink`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ type: { name: 'Relates' }, inwardIssue: { key: a }, outwardIssue: { key: b } }),
+    });
+    if (!l.ok) throw new Error(`Link failed (${l.status})`);
+  }
   async linkedPunchItem(requestKey: string, projectKey: string) {
     const r = await this.call(route`/rest/api/3/issue/${requestKey}?fields=issuelinks`, { headers: { Accept: 'application/json' } });
     if (!r.ok) return undefined;
@@ -239,11 +271,24 @@ export class ForgeJiraAdmin implements JiraAdmin {
     const desk = list.find((d) => d.projectKey === key);
     if (!desk) throw new Error('Portal created, but not readable yet');
     const rt = await this.call(route`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype`, { headers: JSON_HEADERS });
-    const types = rt.ok ? (((await rt.json()) as { values?: { id: string; name: string }[] }).values ?? []) : [];
+    const types = rt.ok ? (((await rt.json()) as { values?: { id: string; name: string; issueTypeId?: string }[] }).values ?? []) : [];
     const pick = types.find((t) => /submit a request/i.test(t.name)) ?? types[0];
     if (!pick) throw new Error('The portal has no request types');
+    // Owners report problems with their own request type, so the app can tell them from repair-step requests.
+    let owner = types.find((t) => /report a problem in my home/i.test(t.name));
+    if (!owner) {
+      const issueTypeId = (pick.issueTypeId ?? types.find((t) => t.issueTypeId)?.issueTypeId) ?? '';
+      const c = issueTypeId
+        ? await this.call(route`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype`, {
+            method: 'POST',
+            headers: JSON_HEADERS,
+            body: JSON.stringify({ issueTypeId, name: 'Report a problem in my home', description: 'Tell your builder what is wrong. Start with your unit number.', helpText: 'Your unit number, the room, what you see, and a photo if you can.' }),
+          })
+        : undefined;
+      if (c?.ok) owner = (await c.json()) as { id: string; name: string };
+    }
     const base = await new ForgeJira('user').siteUrl();
-    return { projectKey: key, serviceDeskId: String(desk.id), requestTypeId: String(pick.id), url: `${base}/servicedesk/customer/portal/${desk.id}` };
+    return { projectKey: key, serviceDeskId: String(desk.id), requestTypeId: String(pick.id), ...(owner ? { ownerRequestTypeId: String(owner.id) } : {}), url: `${base}/servicedesk/customer/portal/${desk.id}` };
   }
 
   async switchScheme(projectId: string, schemeId: string) {

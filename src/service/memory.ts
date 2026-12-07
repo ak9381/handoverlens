@@ -132,6 +132,18 @@ export class FakeJira implements Jira {
   async readCapture(key: string) {
     return this.captures.get(key);
   }
+  /** Owner requests customers raised in the portal (tests add them). */
+  ownerRequests = new Map<string, { requestTypeId: string; reporterAccountId: string; reporterEmail?: string; summary: string; description: string; photoDataUrl?: string }>();
+  comments: { key: string; body: string }[] = [];
+  async readPortalRequest(key: string) {
+    return this.ownerRequests.get(key);
+  }
+  async commentOnRequest(key: string, body: string) {
+    this.comments.push({ key, body });
+  }
+  async linkIssues(a: string, b: string) {
+    this.links.set(a, b);
+  }
   async linkedPunchItem(requestKey: string) {
     return this.links.get(requestKey);
   }
@@ -225,7 +237,7 @@ export class FakeJiraAdmin implements JiraAdmin {
   hasJsm = true;
   async ensurePortal(key: string) {
     this.calls.push(`ensurePortal ${key}`);
-    return this.hasJsm ? { projectKey: key, serviceDeskId: '14', requestTypeId: '320', url: 'https://demodev.example.atlassian.net/servicedesk/customer/portal/14' } : undefined;
+    return this.hasJsm ? { projectKey: key, serviceDeskId: '14', requestTypeId: '320', ownerRequestTypeId: '321', url: 'https://demodev.example.atlassian.net/servicedesk/customer/portal/14' } : undefined;
   }
   gated = new Map<string, string>();
   async ensureGatedScheme(schemeName: string) {

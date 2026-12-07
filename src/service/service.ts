@@ -57,7 +57,123 @@ export class HandoverService {
   private async commit(ops: AtomicOp[]) {
     await this.store.atomically(ops);
     const key = ops.find((o) => o.kind === 'snag')?.value.issueKey ?? (ops[0]?.value as { issueKey?: string } | undefined)?.issueKey;
-    if (key) await this.publishGate(key);
+    if (key) {
+      await this.publishGate(key);
+      await this.tellOwner(key).catch(() => undefined);
+    }
+  }
+
+  /** Owner reports: when the owner-facing status changes, post it on their portal request (JSM emails them). */
+  private async tellOwner(issueKey: string): Promise<void> {
+    const sn = await this.store.getSnag(issueKey);
+    if (!sn?.ownerRequestKey) return;
+    const st = await this.ownerStatus(sn);
+    if (st.label === sn.ownerNotified) return;
+    await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `${st.label}. ${st.detail}`);
+    await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerNotified: st.label } }]);
+  }
+
+  private async ownerStatus(sn: Snag): Promise<{ label: string; detail: string }> {
+    const s = await this.store.getSettings();
+    const unit = await this.store.getUnit(sn.unitId);
+    const rules = this.rulesOf(s);
+    const recs = latestRecords(await this.store.listRecords(sn.issueKey));
+    const plan = await this.store.getPlan(sn.issueKey);
+    const total = sn.lane === 'quick' ? 1 : (plan?.stages.filter((x) => !x.removed).length ?? 0);
+    const due = dueFor(sn, this.now(), unit?.handoverDate ?? s.possessionDate, rules, s.serviceTargetDays);
+    const t = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: [...recs.values()].filter((r) => r.pass).length, stepsTotal: total, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, rules);
+    return t.label === 'Fixed and checked' ? { label: t.label, detail: `${t.detail} Is it fixed? Open this request to say yes or no.` } : t;
+  }
+
+  /**
+   * A homeowner's portal request ("Report a problem in my home") becomes a punch item waiting for QA. The unit comes
+   * from the owner's email (owner list) or a unit number in their words; if neither matches we ask, never guess.
+   */
+  async ingestOwnerReport(requestKey: string): Promise<Result<{ issueKey?: string; asked?: boolean }>> {
+    return this.safe(async () => {
+      const s = await this.store.getSettings();
+      if (!s.portal || !s.projectKey || !requestKey.startsWith(`${s.portal.projectKey}-`)) return fail('NOT_FOUND', 'Not a portal request.');
+      const req = await this.deps.jira.readPortalRequest(requestKey);
+      if (!req) return fail('NOT_FOUND', 'Request not readable.');
+      // Only the owner request type; repair-step requests are ours.
+      if (!s.portal.ownerRequestTypeId || req.requestTypeId !== s.portal.ownerRequestTypeId) return fail('NOT_FOUND', 'Not an owner report.');
+      if ((await this.store.listSnags()).some((x) => x.ownerRequestKey === requestKey)) return fail('INVALID_STATE', 'Already a punch item.');
+      const units = (await this.store.listUnits()).filter((u) => u.typeId !== 'common');
+      const words = `${req.summary}\n${req.description}`;
+      const byEmail = req.reporterEmail ? units.filter((u) => u.ownerEmail === req.reporterEmail) : [];
+      const tokens = new Set(words.toLowerCase().match(/[a-z0-9-]+/g) ?? []);
+      const byText = units.filter((u) => tokens.has(u.flat.toLowerCase()));
+      const unit = byEmail.length === 1 ? byEmail[0] : byText.length === 1 ? byText[0] : byEmail.find((u) => byText.includes(u));
+      if (!unit) {
+        await this.deps.jira.commentOnRequest(requestKey, 'Thanks. Which home is this? Reply with your unit number (for example 1204) so we can send it to the right team.');
+        return ok({ asked: true });
+      }
+      const room = unit.rooms.find((r) => words.toLowerCase().includes(r.toLowerCase())) ?? unit.rooms[0];
+      const discipline = guessDiscipline(words);
+      const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
+      const raw = (req.description || req.summary).trim().slice(0, 2000) || req.summary;
+      const [issueKey] = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', [
+        { summary: snagSummary(unit.unitId, room, req.summary || raw), description: snagDescription(unit.unitId, room, discipline, wo, raw) },
+      ]);
+      const now = this.now();
+      const snag: Snag = { issueKey, unitId: unit.unitId, room, discipline, rawText: raw, state: 'raised', raisedBy: TENANT_ACTOR(unit.unitId), raisedAt: now, woId: wo?.woId ?? '', source: 'tenant', triage: 'pending', stage: 'warranty', lane: laneFor(discipline, raw), ownerRequestKey: requestKey };
+      if (req.photoDataUrl) {
+        const sha = await photoSha(req.photoDataUrl);
+        if (sha) {
+          snag.photoKey = `${issueKey}/${sha.slice(0, 16)}`;
+          await this.store.putPhoto(snag.photoKey, req.photoDataUrl);
+        }
+      }
+      await this.deps.jira.linkIssues(requestKey, issueKey).catch(() => undefined);
+      await this.commit([{ kind: 'snag', value: snag }, { kind: 'audit', value: await this.audit(issueKey, snag.raisedBy, 'raised', { source: 'tenant', requestKey, unitId: unit.unitId, matchedBy: byEmail.includes(unit) ? 'email' : 'unit number' }) }]);
+      return ok({ issueKey });
+    });
+  }
+
+  /** The owner, in the portal, on their own request: status, and "is it fixed?" once it is verified. */
+  private async ownerOf(caller: Caller, requestKey: string): Promise<{ sn: Snag } | Result<never>> {
+    if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Sign in to the portal first.');
+    const key = String(requestKey ?? '').toUpperCase();
+    const sn = (await this.store.listSnags()).find((x) => x.ownerRequestKey === key);
+    if (!sn) return fail('NOT_FOUND', 'Not an owner report.');
+    const req = await this.deps.jira.readPortalRequest(key);
+    if (!req || req.reporterAccountId !== caller.accountId) return fail('FORBIDDEN_ROLE', 'Only the person who reported it can answer.');
+    return { sn };
+  }
+
+  async ownerView(caller: Caller, p: { requestKey: string }): Promise<Result<{ issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string }>> {
+    return this.safe(async () => {
+      const o = await this.ownerOf(caller, p?.requestKey);
+      if ('ok' in o) return o;
+      const st = await this.ownerStatus(o.sn);
+      const comeback = (await this.store.listSnags()).find((x) => x.comebackOf === o.sn.issueKey)?.issueKey;
+      return ok({ issueKey: o.sn.issueKey, room: o.sn.room, label: st.label, detail: st.detail, canConfirm: DONE_STATES.includes(o.sn.state) && o.sn.state !== 'no_defect' && !o.sn.ownerConfirmedAt && !comeback, confirmed: !!o.sn.ownerConfirmedAt, ...(comeback ? { comeback } : {}) });
+    });
+  }
+
+  /** "Is it fixed?" Yes is recorded. No opens a comeback punch item (proven repair) linked to the closed one. */
+  async ownerConfirm(caller: Caller, p: { requestKey: string; fixed: boolean; note?: string }): Promise<Result<{ comeback?: string }>> {
+    return this.safe(async () => {
+      const o = await this.ownerOf(caller, p?.requestKey);
+      if ('ok' in o) return o;
+      const sn = o.sn;
+      if (!DONE_STATES.includes(sn.state) || sn.state === 'no_defect') return fail('INVALID_STATE', 'It is not marked fixed yet.');
+      const actor = TENANT_ACTOR(sn.unitId);
+      if (p.fixed) {
+        await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerConfirmedAt: this.now() } }, { kind: 'audit', value: await this.audit(sn.issueKey, actor, 'owner_confirmed') }]);
+        return ok({});
+      }
+      const s = await this.store.getSettings();
+      const note = String(p.note ?? '').trim().slice(0, 1000);
+      const raw = `Came back after ${sn.issueKey}: ${note || sn.rawText}`.slice(0, 2000);
+      const [issueKey] = await this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', [{ summary: snagSummary(sn.unitId, sn.room, raw), description: `${raw}\n\nThe owner says ${sn.issueKey} is not fixed. Proven repair: the full procedure applies.` }]);
+      const back: Snag = { issueKey, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: raw, state: 'raised', raisedBy: actor, raisedAt: this.now(), woId: sn.woId, source: 'tenant', stage: 'warranty', lane: 'proven', comebackOf: sn.issueKey, ownerRequestKey: sn.ownerRequestKey, ownerNotified: 'Reported again' };
+      await this.deps.jira.linkIssues(sn.issueKey, issueKey).catch(() => undefined);
+      await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerRequestKey: undefined } }, { kind: 'audit', value: await this.audit(sn.issueKey, actor, 'owner_not_fixed', { comeback: issueKey }) }]);
+      await this.commit([{ kind: 'snag', value: back }, { kind: 'audit', value: await this.audit(issueKey, actor, 'raised', { source: 'tenant', comebackOf: sn.issueKey }) }]);
+      await this.deps.jira.commentOnRequest(sn.ownerRequestKey!, `Thanks for telling us. We reopened it as ${issueKey}; this time every repair step is checked.`).catch(() => undefined);
+      return ok({ comeback: issueKey });
+    });
   }
 
   /** Gate result, missing steps with citations, who it waits on, chain version and time. No notes, names or who pays. */
@@ -452,6 +568,7 @@ export class HandoverService {
         { kind: 'snag', value: snag },
         { kind: 'audit', value: await this.audit(issueKey, v.actorId, 'raised', { unitId: unit.unitId, room: p.room, woId: snag.woId, lane: snag.lane }) },
       ]);
+      await this.portalForQuick(snag, wo?.contractorName);
       return ok({ issueKey, woId: snag.woId, lane: snag.lane!, contractor: wo?.contractorName });
     });
   }
@@ -894,6 +1011,7 @@ export class HandoverService {
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId === p.woId);
       if (!wo) return fail('VALIDATION', 'Pick a contractor.');
       await this.commit([{ kind: 'snag', value: { ...sn, woId: wo.woId, discipline: wo.discipline } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'contractor_assigned', { woId: wo.woId, from: sn.woId }) }]);
+      await this.portalForQuick({ ...sn, woId: wo.woId }, wo.contractorName);
       return ok({ woId: wo.woId, contractor: wo.contractorName });
     });
   }
@@ -979,9 +1097,10 @@ export class HandoverService {
       const raw = String(c.text ?? '').trim();
       if (raw.length < 5 || raw.length > 2000) return fail('VALIDATION', 'Describe the problem in 5 to 2000 characters.');
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, String(c.trade));
-      if (!wo) return fail('VALIDATION', `No work order covers ${c.trade} on floor ${unit.floor}.`);
       const role = s.demoMode ? 'qa' : s.roleMap?.[accountId];
-      const snag: Snag = { issueKey, unitId: unit.unitId, room: String(c.room), discipline: String(c.trade), rawText: raw, state: 'raised', raisedBy: actorId(accountId, 'qa', s.demoMode), raisedAt: this.now(), woId: wo.woId, source: 'field' };
+      const now = this.now();
+      const handover = unit.handoverDate ?? s.possessionDate;
+      const snag: Snag = { issueKey, unitId: unit.unitId, room: String(c.room), discipline: String(c.trade), rawText: raw, state: 'raised', raisedBy: actorId(accountId, 'qa', s.demoMode), raisedAt: now, woId: wo?.woId ?? '', source: 'field', lane: laneFor(String(c.trade), raw), stage: handover && now >= handover ? 'warranty' : 'before_handover' };
       if (role !== 'qa') snag.triage = 'pending';
       if (typeof c.pointX === 'number') snag.pinX = clamp01(c.pointX);
       if (typeof c.pointY === 'number') snag.pinY = clamp01(c.pointY);
@@ -992,9 +1111,10 @@ export class HandoverService {
       }
       await this.commit([
         { kind: 'snag', value: snag },
-        { kind: 'audit', value: await this.audit(issueKey, snag.raisedBy, 'raised', { source: 'field', unitId: unit.unitId, room: snag.room, woId: wo.woId, photo: !!sha }) },
+        { kind: 'audit', value: await this.audit(issueKey, snag.raisedBy, 'raised', { source: 'field', unitId: unit.unitId, room: snag.room, woId: snag.woId, photo: !!sha }) },
       ]);
-      return ok({ issueKey, woId: wo.woId, ...(snag.triage ? { triage: 'pending' as const } : {}) });
+      await this.portalForQuick(snag, wo?.contractorName);
+      return ok({ issueKey, woId: snag.woId, ...(snag.triage ? { triage: 'pending' as const } : {}) });
     });
   }
 
@@ -1018,6 +1138,16 @@ export class HandoverService {
 
   // ---------- contractor portal (JSM customers, no Jira licence) ----------
   /** When a plan is approved, the contractor gets a portal request for the repair steps (the normal JSM email link). Never blocks approval. */
+  /** A quick fix needs no plan: its portal request goes to the contractor as soon as it is routed. */
+  private async portalForQuick(snag: Snag, contractor: string | undefined): Promise<void> {
+    if (snag.lane !== 'quick' || !snag.woId || snag.triage === 'pending') return;
+    const key = await this.raisePortalFor(snag, contractor);
+    if (key && key !== snag.portalRequestKey) {
+      const cur = await this.store.getSnag(snag.issueKey);
+      if (cur) await this.store.atomically([{ kind: 'snag', value: { ...cur, portalRequestKey: key } }]);
+    }
+  }
+
   private async raisePortalFor(snag: Snag, contractor: string | undefined): Promise<string | undefined> {
     const s = await this.store.getSettings();
     if (!s.portal || snag.portalRequestKey) return snag.portalRequestKey;
@@ -1025,8 +1155,10 @@ export class HandoverService {
       return await this.deps.jira.raisePortalRequest(
         s.portal,
         snag.issueKey,
-        `${snag.issueKey} repair steps · Unit ${snag.unitId} ${snag.room}${contractor ? ` (${contractor})` : ''}`,
-        `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approving engineer approved the plan; a witness checks the hold points.`,
+        `${snag.issueKey} ${snag.lane === 'quick' ? 'after photo' : 'repair steps'} · Unit ${snag.unitId} ${snag.room}${contractor ? ` (${contractor})` : ''}`,
+        snag.lane === 'quick'
+          ? `Fix it, then take an after photo here. Someone from the builder's team checks it.`
+          : `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approving engineer approved the plan; a witness checks the hold points.`,
       );
     } catch {
       return undefined;
@@ -1058,9 +1190,18 @@ export class HandoverService {
       const pc = await this.portalContractor(caller, p?.requestKey);
       if ('ok' in pc) return pc;
       const c = (await this.loadChain(pc.key))!;
+      const settings = await this.store.getSettings();
+      if (c.snag.lane === 'quick') {
+        const rec = latestRecords(c.records).get(1);
+        const done = !!rec && rec.pass && rec.witnessDecision !== 'rejected';
+        return ok<PortalView>({
+          issueKey: pc.key, unitId: c.snag.unitId, room: c.snag.room, company: pc.v.company!, done: done ? 1 : 0, total: 1, waitingOnWitness: done && c.snag.state === 'chain_complete' ? [1] : [],
+          next: done ? null : { seq: 1, name: 'After photo', kind: 'work', evidence: rec?.witnessDecision === 'rejected' ? `Sent back: ${rec.note ?? ''}` : 'A clear photo of the fixed area', limit: null, retry: rec?.witnessDecision === 'rejected' },
+          planApproved: true, rules: rulesSummary(this.rulesOf(settings)),
+        });
+      }
       const stages = stageStatuses(c);
       const next = stages.find((x) => x.status === 'open' || x.status === 'rejected');
-      const settings = await this.store.getSettings();
       return ok({
         issueKey: pc.key,
         unitId: c.snag.unitId,

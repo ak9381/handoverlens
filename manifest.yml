@@ -59,6 +59,14 @@ app:
             type: string
           noticeAt:
             type: string
+          ownerRequestKey:
+            type: string
+          ownerNotified:
+            type: string
+          comebackOf:
+            type: string
+          ownerConfirmedAt:
+            type: string
         indexes:
           - name: by-unit
             partition:

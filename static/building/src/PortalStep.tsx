@@ -7,7 +7,59 @@ import { call } from './api';
 import { preparePhoto } from './photo';
 import { ErrorMsg, Spinner } from './ui';
 
+type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string };
+const requestParam = () => new URLSearchParams(location.search).get('request') ?? undefined;
+
+/** The portal request decides the screen: an owner's own report, or a contractor's repair steps. */
 export default function PortalStep() {
+  const [owner, setOwner] = useState<OwnerView | null | undefined>(undefined);
+  useEffect(() => {
+    call<OwnerView>('ownerView', { requestKey: requestParam() }).then((r) => setOwner(r.ok ? r.data : null));
+  }, []);
+  if (owner === undefined) return <Spinner />;
+  if (owner) return <OwnerScreen v={owner} onChange={setOwner} />;
+  return <ContractorStep />;
+}
+
+function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) => void }) {
+  const [note, setNote] = useState('');
+  const [no, setNo] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const answer = async (fixed: boolean) => {
+    setBusy(true);
+    setErr(null);
+    const r = await call<{ comeback?: string }>('ownerConfirm', { requestKey: requestParam(), fixed, note });
+    setBusy(false);
+    if (!r.ok) return setErr(r.error.message);
+    const again = await call<OwnerView>('ownerView', { requestKey: requestParam() });
+    if (again.ok) onChange(again.data);
+  };
+  return (
+    <div className="hl-portal" data-testid="owner-portal">
+      <div className="hl-portal-head"><span className="hl-brand-dot" /> {v.room} · {v.issueKey}</div>
+      <h2 className="hl-portal-title">{v.label}</h2>
+      <p>{v.detail}</p>
+      {v.comeback && <div className="hl-msg info">We reopened it as {v.comeback}. Every repair step is checked this time.</div>}
+      {v.confirmed && <div className="hl-msg success">Thanks for confirming it's fixed.</div>}
+      {v.canConfirm && !no && (
+        <div className="hl-row">
+          <button className="hl-btn primary big" disabled={busy} data-testid="owner-yes" onClick={() => answer(true)}>Yes, it's fixed</button>
+          <button className="hl-btn big" disabled={busy} data-testid="owner-no" onClick={() => setNo(true)}>No, still a problem</button>
+        </div>
+      )}
+      {v.canConfirm && no && (
+        <div>
+          <textarea className="hl-textarea" rows={3} placeholder="What's still wrong?" value={note} onChange={(e) => setNote(e.target.value)} />
+          <button className="hl-btn primary big" disabled={busy} onClick={() => answer(false)}>Send</button>
+        </div>
+      )}
+      {err && <ErrorMsg message={err} />}
+    </div>
+  );
+}
+
+function ContractorStep() {
   const [v, setV] = useState<PortalView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);

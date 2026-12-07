@@ -35,6 +35,9 @@ describe('storage entities declare every field we write', () => {
     await m.svc.setNotice(admin, { issueKey: r.data.issueKey, date: '2026-12-01' });
     await m.svc.setActingRole(admin, { role: 'contractor', issueKey: r.data.issueKey });
     await m.svc.recordStage(admin, { issueKey: r.data.issueKey, seq: 1, photoKey: await photo(m.svc, admin, r.data.issueKey, 'q') });
+    await m.store.putSettings({ ...(await m.store.getSettings()), projectKey: 'HL', portal: { projectKey: 'DCP', serviceDeskId: '1', requestTypeId: '1', ownerRequestTypeId: '2', url: 'u' } });
+    m.jira.ownerRequests.set('DCP-5', { requestTypeId: '2', reporterAccountId: 'o', reporterEmail: 'o@x.test', summary: 'Bath leak', description: '' });
+    expect((await m.svc.ingestOwnerReport('DCP-5')).ok).toBe(true);
     const missing = (name: string, objs: object[]) => [...new Set(objs.flatMap((o) => Object.keys(o)))].filter((k) => !entities[name].has(k));
     expect(missing('snag', [...demoSnags, ...(await m.store.listSnags())])).toEqual([]);
     expect(missing('unit', await m.store.listUnits())).toEqual([]);

@@ -428,3 +428,5 @@ ul.hl-steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap
 .hl-notice { margin: 10px 0; padding: 8px 12px; border: 1px dashed var(--hl-border); border-radius: 8px; font-size: 13px; }
 .hl-room[aria-pressed='true'] { outline: 2px solid var(--hl-text); outline-offset: -2px; }
 .hl-startover { margin-top: 18px; border-top: 1px solid var(--hl-border); padding-top: 10px; }
+.hl-portal-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--hl-subtle); text-transform: uppercase; letter-spacing: 0.06em; }
+.hl-portal-title { font-family: var(--hl-serif); font-weight: 400; font-size: 28px; margin: 0; }

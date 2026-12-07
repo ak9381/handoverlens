@@ -65,6 +65,8 @@ resolver.define('createFlatReport', async (req: Req) => service().createFlatRepo
 // company against the work order first, then reads the request's link with the app's rights.
 const portalRequestKey = (req: Req) => String((req.context as { extension?: { request?: { key?: string } } }).extension?.request?.key ?? req.payload?.requestKey ?? '');
 resolver.define('portalView', async (req: Req) => service('app').portalView(caller(req), { requestKey: portalRequestKey(req) }));
+resolver.define('ownerView', async (req: Req) => service('app').ownerView(caller(req), { requestKey: portalRequestKey(req) }));
+resolver.define('ownerConfirm', async (req: Req) => service('app').ownerConfirm(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('portalRecordStep', async (req: Req) => service('app').portalRecordStep(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('draftLocalRules', async (req: Req) => service().draftLocalRules(caller(req), req.payload));
 resolver.define('approveLocalRules', async (req: Req) => service().approveLocalRules(caller(req), req.payload ?? {}));
@@ -131,9 +133,14 @@ export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionConte
 type IssueEvent = { issue?: { key?: string; fields?: { labels?: string[] } }; atlassianId?: string };
 export const captureCreated = async (event: IssueEvent) => {
   const key = String(event?.issue?.key ?? '');
-  // Cheap filter first: most issue events aren't captures.
-  if (!key || (event.issue?.fields?.labels && !event.issue.fields.labels.includes('handoverlens-capture'))) return;
+  if (!key) return;
   const svc = service('app');
+  // Not a phone capture: maybe a homeowner's "Report a problem in my home" request in the portal.
+  if (event.issue?.fields?.labels && !event.issue.fields.labels.includes('handoverlens-capture')) {
+    const owner = await svc.ingestOwnerReport(key);
+    if (owner.ok) console.log(`owner report ${key}: ${owner.data.issueKey ?? 'asked for the unit'}`);
+    return;
+  }
   const made = await svc.ingestCapture(key, String(event.atlassianId ?? ''));
   console.log(`capture ${key}: ${made.ok ? 'ingested' : made.error.code + ' ' + made.error.message}`);
   // Already a punch item (the photo upload is an issue update): pick up the photo if it wasn't there yet.

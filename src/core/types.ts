@@ -141,6 +141,13 @@ export type Snag = {
   lane?: 'quick' | 'proven';
   /** When the builder received the owner's formal written notice (warranty claims). Only this starts the state's clocks. */
   noticeAt?: string;
+  /** The owner's portal request this item came from; status changes are posted there. */
+  ownerRequestKey?: string;
+  /** The last owner-facing status we posted on that request. */
+  ownerNotified?: string;
+  /** The owner said a closed item is not fixed: this item is the comeback of that one. */
+  comebackOf?: string;
+  ownerConfirmedAt?: string;
 };
 
 export type Persona = 'developer' | 'contractor' | 'tenant';
