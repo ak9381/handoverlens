@@ -45,6 +45,9 @@ export class MemoryStore implements Store {
   async listUnits() { return [...this.units.values()].map(clone); }
   async listWorkOrders() { return [...this.wos.values()].map(clone); }
   async putWorkOrders(w: WorkOrder[]) { for (const x of w) this.wos.set(x.woId, clone(x)); }
+  async deleteUnits(ids: string[]) { for (const id of ids) this.units.delete(id); }
+  async deleteWorkOrders(ids: string[]) { for (const id of ids) this.wos.delete(id); }
+  async removeSnag(k: string) { await this.clearChain(k); this.snags.delete(k); }
   async getMeta<T = unknown>(k: string) { return clone(this.meta.get(k)) as T | undefined; }
   async putMeta(k: string, v: unknown) { this.meta.set(k, clone(v)); }
   async putPhoto(k: string, d: string) { this.photos.set(k, d); }

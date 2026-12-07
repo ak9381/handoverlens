@@ -86,7 +86,7 @@ export function buildProperty(spec: PropertySpec): Built {
 }
 
 /**
- * Units from a unit list. Header row: building,floor,unit,layout,rooms (rooms separated by ";").
+ * Units from a unit list. Header row: building,floor,unit,layout,rooms,owner_email,handover_date (rooms separated by ";").
  * layout and rooms are optional; a row without rooms gets the rooms of its layout preset, or of the first row.
  */
 export function parseUnitCsv(name: string, csv: string): Built {
@@ -121,7 +121,11 @@ export function parseUnitCsv(name: string, csv: string): Built {
     const unitId = `${bid}-${pad2(Math.max(floor, 0))}-${slug(flat)}`;
     if (seen.has(unitId)) return void problems.push(`Row ${i + 2}: unit ${flat} appears twice.`);
     seen.add(unitId);
-    units.push({ unitId, tower: bid, floor, flat, typeId: lid, rooms: rooms.length ? rooms : layouts.get(lid)!.rooms });
+    const email = get('owner_email').toLowerCase();
+    const hd = get('handover_date');
+    if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return void problems.push(`Row ${i + 2}: owner_email is not an email.`);
+    if (hd && !isDate(hd)) return void problems.push(`Row ${i + 2}: handover_date must be YYYY-MM-DD.`);
+    units.push({ unitId, tower: bid, floor, flat, typeId: lid, rooms: rooms.length ? rooms : layouts.get(lid)!.rooms, ...(email ? { ownerEmail: email } : {}), ...(hd ? { handoverDate: `${hd}T00:00:00.000Z` } : {}) });
   });
   if (problems.length) return { ok: false, error: problems.slice(0, 5).join(' ') };
   const buildings = [...bNames].map(([n, id]) => {
@@ -131,6 +135,16 @@ export function parseUnitCsv(name: string, csv: string): Built {
     return { id, name: n, floors, unitsPerFloor: perFloor };
   });
   return { ok: true, property: { name: pname, kind: units.length === 1 ? 'home' : 'building', buildings, layouts: [...layouts.values()] }, units };
+}
+
+export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+
+export const COMMON_ROOMS = ['Lobby', 'Corridors', 'Stairs', 'Elevators', 'Roof', 'Exterior', 'Parking'];
+
+/** One "Common areas" location per building, where leaks often start. Floor 0 so it sorts first. */
+export function commonAreas(p: Property): Unit[] {
+  if (p.kind !== 'building') return [];
+  return p.buildings.map((b) => ({ unitId: `${b.id}-00-common`, tower: b.id, floor: 0, flat: p.buildings.length > 1 ? `${b.name} common areas` : 'Common areas', typeId: 'common', rooms: COMMON_ROOMS }));
 }
 
 function slug(s: string) {

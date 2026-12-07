@@ -70,6 +70,8 @@ export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}):
     return { allowed: true, state: snag.state, missing: [], counts: { total: 0, recorded: 0, verified: 0, beforeClosingMissing: 0 }, explanationText: `${snag.issueKey} was closed as no defect.` };
   }
 
+  if (snag.lane === 'quick') return quickGate(input, opts);
+
   // (1) Root cause confirmed by someone other than the recorder.
   if (!rca || rca.status !== 'confirmed' || !rca.confirmedBy || sameActor(rca.confirmedBy, rca.recordedBy)) {
     missing.push({ code: 'RCA_NOT_CONFIRMED', why: !rca ? 'no root cause recorded' : rca.status === 'confirmed' ? 'cause confirmed by the person who recorded it' : 'root cause not confirmed by QA' });
@@ -156,7 +158,7 @@ function explain(issueKey: string, allowed: boolean, missing: Missing[], counts:
     const cite = m.citation ? ` [${m.citation.pageTitle}, step ${m.citation.stepNo}](${m.citation.url})` : '';
     return `- ${what}: ${m.why}.${cite}`;
   });
-  return [head, ...lines, 'Open Snag chain to record the missing steps.'].join('\n');
+  return [head, ...lines, 'Open the punch item to record the missing steps.'].join('\n');
 }
 
 function labelFor(code: Missing['code']): string {
@@ -174,5 +176,31 @@ function labelFor(code: Missing['code']): string {
 
 /** Short form for the Jira validator error message. */
 export function shortGateMessage(issueKey: string, g: GateResult): string {
-  return `${gateHeadline(issueKey, g.allowed, g.missing, g.counts)} Open Snag chain.`;
+  return `${g.counts.total === 1 && g.missing[0]?.stepId === QUICK_STEP ? g.explanationText : gateHeadline(issueKey, g.allowed, g.missing, g.counts)} Open the punch item in HandoverLens.`;
+}
+
+export const QUICK_STEP = 'QUICK#1';
+
+/** Quick fix lane: one after photo from the contractor, verified by someone who did not take it. */
+function quickGate(input: GateInput, opts: { forSign?: string }): GateResult {
+  const { snag } = input;
+  const rec = latestRecords(input.records).get(1);
+  const missing: Missing[] = [];
+  const base = { seq: 1, stepId: QUICK_STEP, name: 'After photo' };
+  if (!rec) missing.push({ ...base, code: 'STEP_NOT_RECORDED', why: 'not recorded' });
+  else {
+    if (!rec.photoKey) missing.push({ ...base, code: 'PHOTO_MISSING', why: 'no photo' });
+    if (!rec.pass || rec.witnessDecision === 'rejected') missing.push({ ...base, code: 'STEP_NOT_RECORDED', why: 'rejected; take it again' });
+  }
+  if (opts.forSign && rec && sameActor(opts.forSign, rec.recordedBy)) missing.push({ code: 'SIGNER_CONFLICT', why: "You can't verify your own fix." });
+  const counts = { total: 1, recorded: rec ? 1 : 0, verified: missing.some((m) => m.seq === 1) ? 0 : 1, beforeClosingMissing: 0 };
+  const allowed = missing.length === 0;
+  const head = allowed ? `${snag.issueKey} can close: the after photo is in.` : `Can't close ${snag.issueKey}: ${missing[0].code === 'SIGNER_CONFLICT' ? missing[0].why : `after photo ${missing[0].why}`}.`;
+  return { allowed, state: snag.state, missing, counts, explanationText: allowed ? `${head} Someone who did not fix it can verify.` : head };
+}
+
+/** Proven repair for active leaks, live electrical faults, structural cracks and anything reopened; quick fix otherwise. */
+export function laneFor(discipline: string, text: string): 'quick' | 'proven' {
+  if (discipline === 'structural') return 'proven';
+  return /(leak|water|damp|seep|wet|flood|mold|mould|spark|shock|burn|smoke|no power|trip|tripping|hot outlet|gas|structural|foundation|crack in (the )?(slab|beam|column|wall))/i.test(text) ? 'proven' : 'quick';
 }

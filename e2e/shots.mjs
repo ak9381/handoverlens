@@ -224,7 +224,7 @@ if (!ONLY || ONLY === 'loop') {
     if (await page.locator('#rd').count()) {
       const ph = await page.locator('#rd').getAttribute('placeholder');
       const bad = /bar/.test(ph ?? '') && !rejectedSeen;
-      await page.fill('#rd', bad ? '0.4' : /bar/.test(ph ?? '') ? '0.05' : /mm/.test(ph ?? '') ? '1' : '5');
+      await page.fill('#rd', bad ? '3' : /psi/.test(ph ?? '') ? '0.5' : /in/.test(ph ?? '') ? '0.02' : '5');
     }
     await page.getByTestId('record-form').getByRole('button', { name: 'Record stage' }).click();
     await page.waitForTimeout(700);
@@ -238,7 +238,7 @@ if (!ONLY || ONLY === 'loop') {
     }
   }
   check(reuseRefused, 'reusing the stage 1 photo is refused');
-  check(rejectedSeen, 'pressure test above 0.1 bar was rejected and redone');
+  check(rejectedSeen, 'pressure test above 1.5 psi was rejected and redone');
   check((await page.getByTestId('close-snag').count()) === 0, 'contractor gets no Close button (only the witness can sign)');
   await shot(page, '26-contractor-recorded');
   await closeDrawer(page);

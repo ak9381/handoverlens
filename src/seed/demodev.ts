@@ -53,9 +53,9 @@ export const PROCEDURES: ProcedureDef[] = [
       s(2, 'Hack out tiles and screed over the area', 'Waterproofing', 'work', {}, 'Photo of the opened area'),
       s(3, 'Open up and photograph the leak source', 'Plumbing', 'inspect', { beforeClosing: true }, 'Photo of the source: joint, trap or pipe'),
       s(4, 'Repair the source: joint, trap or pipe', 'Plumbing', 'work', {}, 'Photo of the repaired joint before covering'),
-      s(5, 'Pressure test the repaired line', 'Plumbing', 'test', { beforeClosing: true, witness: true }, 'Gauge photo at start and end of the test', { op: '<=', value: 0.1, unit: 'bar', period: '2 h' }),
-      s(6, 'Apply membrane, two coats, 100 mm up the wall', 'Waterproofing', 'work', { beforeClosing: true }, 'Photo of both coats with the upturn visible'),
-      s(7, 'Ponding test', 'Waterproofing', 'test', { beforeClosing: true, witness: true }, 'Photo of the marked water level at start and after 24 h', { op: '<=', value: 2, unit: 'mm', period: '24 h' }),
+      s(5, 'Pressure test the repaired line', 'Plumbing', 'test', { beforeClosing: true, witness: true }, 'Gauge photo at start and end of the test', { op: '<=', value: 1.5, unit: 'psi', period: '2 h' }),
+      s(6, 'Apply membrane, two coats, 4 in up the wall', 'Waterproofing', 'work', { beforeClosing: true }, 'Photo of both coats with the upturn visible'),
+      s(7, 'Ponding test', 'Waterproofing', 'test', { beforeClosing: true, witness: true }, 'Photo of the marked water level at start and after 24 h', { op: '<=', value: 0.08, unit: 'in', period: '24 h' }),
       s(8, 'Screed, re-tile, grout, photograph the finished area', 'Tiling', 'work', {}, 'Photo of the finished area'),
     ],
   },
@@ -68,8 +68,7 @@ export const PROCEDURES: ProcedureDef[] = [
     intro:
       'Method statement for moving an outlet, switch or light point to match the current drawing revision in DemoDev Skyline. Work dead, test before plaster, blank the old point.',
     references: [
-      'NFPA 70, National Electrical Code',
-      'NFPA 70 (National Electrical Code), as adopted in Texas',
+      'NFPA 70, National Electrical Code (as adopted locally)',
     ],
     steps: [
       s(1, 'Isolate, lock out, prove dead, photograph tag', 'Electrical', 'inspect', {}, 'Photo of the lockout tag on the breaker'),

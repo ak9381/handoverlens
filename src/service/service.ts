@@ -9,7 +9,7 @@ import { RULES, rulesFor, type RulesPack } from '../core/rules';
 import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPage } from '../core/rulesPage';
 import { buildFlatReport, type FlatReportRow } from '../core/report';
 import { guessDiscipline } from '../core/scope';
-import { evaluateGate, shortGateMessage, stageStatuses, latestRecords } from '../core/gate';
+import { evaluateGate, shortGateMessage, stageStatuses, latestRecords, laneFor, QUICK_STEP } from '../core/gate';
 import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf } from '../core/sod';
 import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL } from '../core/state';
 import { draftPayer } from '../core/payer';
@@ -413,7 +413,7 @@ export class HandoverService {
   }
 
   // ---------- F1 raise ----------
-  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; dataUrl?: string }): Promise<Result<{ issueKey: string; woId: string }>> {
+  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; dataUrl?: string }): Promise<Result<{ issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
@@ -429,13 +429,15 @@ export class HandoverService {
       if (p.dataUrl && (!photoHash || p.dataUrl.length > 230_000)) return fail('VALIDATION', 'The photo could not be used. Try a smaller JPEG.');
       const settings = await this.store.getSettings();
       if (!settings.projectKey) return fail('VALIDATION', 'Set the Jira project key on the setup page first.');
+      // No contractor covers it yet: it is still raised, and waits in "Needs a contractor".
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, p.discipline);
-      if (!wo) return fail('VALIDATION', `No work order covers ${p.discipline} on floor ${unit.floor}.`);
       const [issueKey] = await this.deps.jira.createIssues(settings.projectKey, settings.issueTypeName || 'Task', [
         { summary: snagSummary(unit.unitId, p.room, raw), description: snagDescription(unit.unitId, p.room, p.discipline, wo, raw) },
       ]);
       const now = this.now();
-      const snag: Snag = { issueKey, unitId: unit.unitId, room: p.room, discipline: p.discipline, rawText: raw, state: 'raised', raisedBy: v.actorId, raisedAt: now, woId: wo.woId };
+      const handover = unit.handoverDate ?? settings.possessionDate;
+      const stage = handover && now >= handover ? 'warranty' : 'before_handover';
+      const snag: Snag = { issueKey, unitId: unit.unitId, room: p.room, discipline: p.discipline, rawText: raw, state: 'raised', raisedBy: v.actorId, raisedAt: now, woId: wo?.woId ?? '', lane: laneFor(p.discipline, raw), stage };
       if (p.dataUrl && photoHash) {
         snag.photoKey = `${issueKey}/${photoHash.slice(0, 16)}`;
         await this.store.putPhoto(snag.photoKey, p.dataUrl);
@@ -444,9 +446,9 @@ export class HandoverService {
       if (typeof p.pinY === 'number') snag.pinY = clamp01(p.pinY);
       await this.commit([
         { kind: 'snag', value: snag },
-        { kind: 'audit', value: await this.audit(issueKey, v.actorId, 'raised', { unitId: unit.unitId, room: p.room, woId: wo.woId }) },
+        { kind: 'audit', value: await this.audit(issueKey, v.actorId, 'raised', { unitId: unit.unitId, room: p.room, woId: snag.woId, lane: snag.lane }) },
       ]);
-      return ok({ issueKey, woId: wo.woId });
+      return ok({ issueKey, woId: snag.woId, lane: snag.lane!, contractor: wo?.contractorName });
     });
   }
 
@@ -769,6 +771,7 @@ export class HandoverService {
       const blockedS = await this.guard(v, c.snag);
       if (blockedS) return blockedS;
       if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', "The contractor's engineer records stages. Switch to Contractor.");
+      if (c.snag.lane === 'quick') return this.recordQuickFix(v, c, p);
       if (!c.plan || c.plan.status !== 'approved' || !canDo(c.snag.state, 'recordStage')) return fail('INVALID_STATE', 'Stages unlock after the plan is approved.');
       const seq = Number(p.seq);
       const statuses = stageStatuses(c);
@@ -815,6 +818,47 @@ export class HandoverService {
       await this.commit(ops);
       return ok({ status, ...(status === 'rejected' ? { missing: g.missing.filter((m) => m.seq === seq) } : {}) });
     }
+  }
+
+  /** Quick fix lane: the contractor's after photo. A different person verifies it (signAndClose) or rejects it. */
+  private async recordQuickFix(v: Viewer, c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, p: { photoKey: string; note?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected' }>> {
+    if (!['raised', 'in_progress'].includes(c.snag.state)) return fail('INVALID_STATE', `${c.snag.issueKey} is ${STATE_LABEL[c.snag.state]}.`);
+    const photo = await this.storedPhoto(c.snag.issueKey, p.photoKey);
+    if (!photo) return fail('VALIDATION', 'Take an after photo first.');
+    const reused = await this.store.findRecordByPhotoSha(photo.sha);
+    if (reused) return fail('VALIDATION', `This photo was already used for ${reused.issueKey}. Take a new photo.`);
+    const attempt = c.records.filter((r) => r.seq === 1).length + 1;
+    const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: this.now(), pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}) };
+    const ops: AtomicOp[] = c.records.filter((r) => r.seq === 1 && !r.superseded).map((old) => ({ kind: 'record' as const, value: { ...old, superseded: true } }));
+    ops.push({ kind: 'record', value: rec }, { kind: 'snag', value: { ...c.snag, state: 'chain_complete' } }, { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'quick_fix_recorded') });
+    await this.commit(ops);
+    return ok({ status: 'verified' });
+  }
+
+  /**
+   * Rejects a quick fix's after photo with a reason. If the company has a repair procedure for this trade, the item
+   * becomes a proven repair (the full chain); otherwise it goes back to the contractor as a quick fix.
+   */
+  async rejectQuickFix(caller: Caller, p: { issueKey: string; reason: string }): Promise<Result<{ lane: 'quick' | 'proven'; state: SnagState }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
+      if (v.role !== 'qa' && v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'QA checks fixes. Switch to QA.');
+      const c = await this.loadChain(String(p?.issueKey));
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
+      if (c.snag.lane !== 'quick' || c.snag.state !== 'chain_complete') return fail('INVALID_STATE', 'Only a quick fix waiting for a check can be rejected.');
+      const reason = String(p.reason ?? '').trim();
+      if (reason.length < 3) return fail('VALIDATION', 'Say why, so the contractor knows what to redo.');
+      const rec = latestRecords(c.records).get(1);
+      const hasProcedure = (await this.store.listProcedureCache()).some((x) => x.discipline === c.snag.discipline);
+      const lane: 'quick' | 'proven' = hasProcedure ? 'proven' : 'quick';
+      const state: SnagState = hasProcedure ? 'raised' : 'in_progress';
+      const ops: AtomicOp[] = [];
+      if (rec) ops.push({ kind: 'record', value: { ...rec, witnessBy: v.actorId, witnessAt: this.now(), witnessDecision: 'rejected', note: reason.slice(0, 500), ...(hasProcedure ? { superseded: true } : {}) } });
+      ops.push({ kind: 'snag', value: { ...c.snag, lane, state } }, { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'quick_fix_rejected', { reason: reason.slice(0, 200), lane }) });
+      await this.commit(ops);
+      return ok({ lane, state });
+    });
   }
 
   // ---------- local rules for other countries ----------
@@ -1112,8 +1156,8 @@ export class HandoverService {
         { kind: 'snag', value: closed },
         { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'closed', { jiraMoved }) },
       ]);
-      // Who pays draft (F9) and the handover record (F10) follow the close.
-      await this.draftPayerFor(caller, { issueKey: c.snag.issueKey });
+      // Who pays draft (F9) and the handover record (F10) follow the close. A quick fix has no confirmed cause to draft from.
+      if (c.snag.lane !== 'quick') await this.draftPayerFor(caller, { issueKey: c.snag.issueKey });
       let reportUrl: string | undefined;
       const rep = await this.createHandoverReport(caller, { issueKey: c.snag.issueKey, spaceKey: p.spaceKey });
       if (rep.ok) reportUrl = rep.data.url;

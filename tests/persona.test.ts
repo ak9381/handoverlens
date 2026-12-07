@@ -113,7 +113,7 @@ describe('personas are views; roles stay the permissions', () => {
     expect((await svc.reviewPlan(me, { issueKey: key, decision: 'approve', demoOverride: true })).ok).toBe(true);
 
     await persona('contractor', { company: 'AquaSeal Contractors' });
-    const readings: Record<number, number> = { 5: 0.05, 7: 1 };
+    const readings: Record<number, number> = { 5: 0.05, 7: 0.02 };
     for (let seq = 1; seq <= 8; seq++) {
       const r = await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `${seq}f`), reading: readings[seq] });
       expect(r.ok, JSON.stringify(r)).toBe(true);

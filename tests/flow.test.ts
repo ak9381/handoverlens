@@ -94,7 +94,7 @@ describe('Flow A golden journey (doc 05)', () => {
     // 8-9 stages; stage 3 locked before 2
     const locked = await svc.recordStage(me, { issueKey: key, seq: 3, photoKey: await photo(svc, me, key, 'locked3') });
     expect(!locked.ok && locked.error.message).toContain('locked');
-    const readings: Record<number, number> = { 5: 0.0, 7: 1 };
+    const readings: Record<number, number> = { 5: 0.0, 7: 0.02 };
     for (let seq = 1; seq <= 8; seq++) {
       const r = await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, String(seq)), reading: readings[seq] });
       expect(r.ok).toBe(true);
@@ -135,7 +135,7 @@ describe('Flow A golden journey (doc 05)', () => {
     // HL-3: steps 1-2 recorded by seed; step 3, 4 then 5 is the pressure test
     await as('contractor');
     for (const seq of [3, 4]) expect((await svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: await photo(svc, me, 'HL-3', `c${seq}`) })).ok).toBe(true);
-    const r = await svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(svc, me, 'HL-3', 'e5'), reading: 0.4 });
+    const r = await svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(svc, me, 'HL-3', 'e5'), reading: 3 });
     expect(r.ok && r.data.status).toBe('rejected');
     const again = await svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(svc, me, 'HL-3', 'd5'), reading: 0.05 });
     expect(again.ok && again.data.status).toBe('witness_pending');

@@ -56,7 +56,7 @@ describe('procedure parser', () => {
   it('accepts both DemoDev procedures', () => {
     const wp = procedure('MS-WP-03');
     expect(wp.steps).toHaveLength(8);
-    expect(wp.steps[4]).toMatchObject({ stepId: 'MS-WP-03#5', kind: 'test', witness: true, beforeClosing: true, limit: { op: '<=', value: 0.1, unit: 'bar', period: '2 h' } });
+    expect(wp.steps[4]).toMatchObject({ stepId: 'MS-WP-03#5', kind: 'test', witness: true, beforeClosing: true, limit: { op: '<=', value: 1.5, unit: 'psi', period: '2 h' } });
     const el = procedure('MS-EL-02');
     expect(el.steps).toHaveLength(7);
     expect(el.steps[3].limit).toEqual({ op: '>=', value: 1, unit: 'MOhm' });
@@ -67,8 +67,8 @@ describe('procedure parser', () => {
   it.each([
     ['missing property', good.replace('<tr><th>Discipline</th><td>plumbing</td></tr>', '')],
     ['steps not 1..n', good.replace('<tr><td>2</td>', '<tr><td>9</td>')],
-    ['test without limit', good.replace('&lt;= 2 mm / 24 h', '')],
-    ['bad limit', good.replace('&lt;= 2 mm / 24 h', 'about two mm')],
+    ['test without limit', good.replace('&lt;= 0.08 in / 24 h', '')],
+    ['bad limit', good.replace('&lt;= 0.08 in / 24 h', 'about two mm')],
     ['bad kind', good.replace('<td>inspect</td>', '<td>look</td>')],
     ['bad header', good.replace('<th>Witness</th>', '<th>Witnessed</th>')],
     ['one table', '<table><tr><th>Procedure ID</th><td>X</td></tr></table>'],

@@ -29,6 +29,8 @@ export type Settings = {
   possessionDate?: string;
   /** The builder's own response target for a warranty claim before any formal notice (days). Default 30. */
   serviceTargetDays?: number;
+  /** The builder's own property (generated or from a unit list). Absent: the DemoDev tower, if seeded. */
+  property?: import('../core/property').Property;
   /** Outside demo mode: which contractor company each contractor account works for. */
   companyMap?: Record<string, string>;
 };
@@ -63,6 +65,11 @@ export interface Store {
   listUnits(): Promise<Unit[]>;
   listWorkOrders(): Promise<WorkOrder[]>;
   putWorkOrders(w: WorkOrder[]): Promise<void>;
+  /** Setup only: remove units and contractor scopes that are no longer in the property. */
+  deleteUnits(unitIds: string[]): Promise<void>;
+  deleteWorkOrders(woIds: string[]): Promise<void>;
+  /** Setup only: forget a punch item (the Jira issue stays). Used when a property replaces the demo. */
+  removeSnag(issueKey: string): Promise<void>;
 
   /** Small JSON values: persona views, tenant acknowledgements, flat report links. */
   getMeta<T = unknown>(key: string): Promise<T | undefined>;

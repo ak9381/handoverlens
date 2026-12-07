@@ -124,16 +124,35 @@ export class KvsStore implements Store {
   async getUnit(unitId: string) {
     return kvs.entity<Unit>('unit').get(unitId);
   }
+  // Units and contractor scopes are partitioned by building; a property lists its buildings (the demo is "A").
+  private async buildingIds(): Promise<string[]> {
+    const p = (await this.getSettings()).property;
+    return p ? p.buildings.map((b) => b.id) : ['A'];
+  }
   async putUnits(units: Unit[]) {
-    for (let i = 0; i < units.length; i += 20) {
-      await kvs.batchSet(units.slice(i, i + 20).map((u) => ({ key: u.unitId, value: clean(u), entityName: 'unit' })));
+    const chunks: Unit[][] = [];
+    for (let i = 0; i < units.length; i += 20) chunks.push(units.slice(i, i + 20));
+    for (let i = 0; i < chunks.length; i += 5) {
+      await Promise.all(chunks.slice(i, i + 5).map((c) => kvs.batchSet(c.map((u) => ({ key: u.unitId, value: clean(u), entityName: 'unit' })))));
     }
   }
   async listUnits() {
-    return all<Unit>('unit', 'by-floor', ['A']);
+    const lists = await Promise.all((await this.buildingIds()).map((b) => all<Unit>('unit', 'by-floor', [b])));
+    return lists.flat();
   }
   async listWorkOrders() {
-    return all<WorkOrder>('workorder', 'by-tower', ['A']);
+    const lists = await Promise.all([...(await this.buildingIds()), '*'].map((b) => all<WorkOrder>('workorder', 'by-tower', [b])));
+    return lists.flat();
+  }
+  async deleteUnits(ids: string[]) {
+    for (let i = 0; i < ids.length; i += 20) await Promise.all(ids.slice(i, i + 20).map((id) => kvs.entity('unit').delete(id)));
+  }
+  async deleteWorkOrders(ids: string[]) {
+    await Promise.all(ids.map((id) => kvs.entity('workorder').delete(id)));
+  }
+  async removeSnag(issueKey: string) {
+    await this.clearChain(issueKey);
+    await kvs.entity('snag').delete(issueKey);
   }
   async putWorkOrders(w: WorkOrder[]) {
     await kvs.batchSet(w.map((x) => ({ key: x.woId, value: clean(x), entityName: 'workorder' })));
