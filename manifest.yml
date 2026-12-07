@@ -337,6 +337,7 @@ modules:
         - draft-payer
         - create-handover-report
         - find-contractors
+        - draft-local-rules
   # Assignable agent: assign a punch item to "HandoverLens Chain Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
