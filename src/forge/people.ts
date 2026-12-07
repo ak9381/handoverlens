@@ -5,6 +5,14 @@ import type { People } from '../service/ports';
 
 const idOf = (ari: string) => String(ari ?? '').split('/').pop() ?? '';
 
+/**
+ * Service and integration accounts often have accountType "atlassian" too (e.g. "config-fy26-bot", "OneAtlassian Bitbucket").
+ * shortcut: name-based; a person literally named "...bot" would be hidden from suggestions (they can still be picked by hand).
+ */
+export const looksLikeBot = (name: string) => /(^|[\s_-])bot\d*($|[\s_-])|bitbucket|automation|integration|service account|\[app\]/i.test(name);
+const isPerson = (u: { accountType?: string; active?: boolean; displayName?: string }) =>
+  u.accountType === 'atlassian' && u.active !== false && !!u.displayName && !looksLikeBot(u.displayName);
+
 async function graph(query: string, variables: Record<string, unknown>): Promise<any> {
   const r = await api.asUser().requestTeamworkGraph(query, variables);
   if (!r.ok) return undefined;
@@ -37,7 +45,7 @@ export class ForgePeople implements People {
     const r = await api.asUser().requestJira(route`/rest/api/3/user/assignable/search?project=${projectKey}&maxResults=50`, { headers: { Accept: 'application/json' } });
     if (!r.ok) return [];
     const list = (await r.json()) as { accountId: string; displayName: string; accountType?: string; active?: boolean }[];
-    return list.filter((u) => u.accountType === 'atlassian' && u.active !== false).map((u) => ({ accountId: u.accountId, name: u.displayName }));
+    return list.filter(isPerson).map((u) => ({ accountId: u.accountId, name: u.displayName }));
   }
 
   async names(accountIds: string[]): Promise<Record<string, string>> {
@@ -47,7 +55,7 @@ export class ForgePeople implements People {
       if (!r.ok) continue;
       const u = (await r.json()) as { displayName?: string; accountType?: string; active?: boolean };
       // People only: no bots, apps or deactivated accounts.
-      if (u.accountType === 'atlassian' && u.active !== false && u.displayName) out[id] = u.displayName;
+      if (isPerson(u)) out[id] = u.displayName!;
     }
     return out;
   }
