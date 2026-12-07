@@ -44,15 +44,18 @@ export default function ContractorQueue({ company }: { company?: string }) {
           {overdue > 0 && <span className="open"><b>{overdue}</b> overdue</span>}
         </div>
         {SECTIONS.filter((s) => s.key !== 'done' || showDone || count('done') === 0).map((s) => {
-          const items = q.items.filter((i) => i.bucket === s.key);
+          // Crews work unit by unit: group the list by unit, overdue units first.
+          const items = q.items.filter((i) => i.bucket === s.key).sort((a, b) => a.unitId.localeCompare(b.unitId) || a.dueAt.localeCompare(b.dueAt));
           return (
             <section key={s.key} className="hl-cq-section" data-testid={`queue-${s.key}`}>
               <h2>{s.title} <span>{items.length}</span></h2>
               {items.length === 0 && <div className="hl-cq-empty">{s.empty}</div>}
-              {items.map((i) => (
-                <button key={i.issueKey} className={`hl-qcard ${i.bucket} ${open === i.issueKey ? 'active' : ''}`} data-testid={`qcard-${i.issueKey}`} onClick={() => setOpen(i.issueKey)}>
+              {items.map((i, n) => (
+                <div key={i.issueKey} style={{ display: 'contents' }}>
+                {(n === 0 || items[n - 1].unitId !== i.unitId) && <div className="hl-cq-unit">Unit {i.unitId.split('-')[2] ?? i.unitId}</div>}
+                <button className={`hl-qcard ${i.bucket} ${open === i.issueKey ? 'active' : ''}`} data-testid={`qcard-${i.issueKey}`} onClick={() => setOpen(i.issueKey)}>
                   <div className="hl-spread">
-                    <b>Unit {i.unitId.split('-')[2] ?? i.unitId} · {i.room}</b>
+                    <b>{i.room} · {i.issueKey}</b>
                     <span className={`hl-due ${i.overdue ? 'late' : i.daysLeft <= 7 && i.bucket !== 'done' ? 'soon' : ''}`}>
                       {i.bucket === 'done' ? i.next : i.overdue ? `${-i.daysLeft}d overdue` : `due ${fmtDate(i.dueAt)}`}
                     </span>
@@ -70,6 +73,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
                     {i.source === 'tenant' && <span className="hl-loz information">Owner report</span>}
                   </div>
                 </button>
+                </div>
               ))}
             </section>
           );

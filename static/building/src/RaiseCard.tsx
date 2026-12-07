@@ -57,6 +57,13 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
     onRaised(r.data.issueKey, unitId);
   };
 
+  // No Rovo photo scan waiting: just the button, no card.
+  if (!draft && !open) return (
+    <div className="hl-raise-bare">
+      <button className="hl-btn primary" data-testid="raise-open" onClick={() => setOpen(true)}>Raise a punch item</button>
+      {msg && <span className={`hl-msg ${msg.kind}`} role="status">{msg.text}</span>}
+    </div>
+  );
   return (
     <section className="hl-raise" data-testid="raise-card">
       {!open ? (
