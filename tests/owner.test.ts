@@ -131,3 +131,38 @@ describe('suggested checker (Teamwork Graph, then the project)', () => {
     expect(s.ok && s.data.people.map((x) => [x.accountId, x.why])).toEqual([['priya', 'on your team'], ['sam', 'in this project']]);
   });
 });
+
+describe('portal access without a Jira licence', () => {
+  it('crew emails become portal customers mapped to their company and see their own repair requests; owners are invited too', async () => {
+    const w = await world();
+    const saved = await w.ps.saveContractor(admin, { company: 'Lone Star', trades: ['plumbing', 'architectural'], area: { kind: 'all' }, emails: ['mike@lonestar.test'] }, 'Lone Star');
+    expect(saved.ok && saved.data.invited).toBe(1);
+    const mike = w.jira.customers.get('mike@lonestar.test')!;
+    expect((await w.store.getSettings()).portalCompanyMap?.[mike]).toBe('Lone Star');
+    await w.svc.setActingRole(admin, { role: 'qa' });
+    const r = await w.svc.createSnag(admin, { unitId: 'A-01-101', room: 'Bath', discipline: 'architectural', rawText: 'Chipped tile edge' });
+    const req = (await w.store.getSnag(r.ok ? r.data.issueKey : ''))!.portalRequestKey!;
+    expect(w.jira.participants.get(req)).toContain(mike);
+    // Mike, as a portal customer (no Holdpoint role), can open his request and record the after photo.
+    const view = await w.svc.portalView({ accountId: mike }, { requestKey: req });
+    expect(view.ok && view.data.company).toBe('Lone Star');
+    const own = await w.ps.saveOwners(admin, { owners: [{ unitId: 'A-01-102', email: 'jo@home.test' }] });
+    expect(own.ok && own.data.invited).toBe(1);
+  });
+});
+
+describe('daily overdue nudge', () => {
+  it('one comment per overdue item per day, on the contractor request and the owner request', async () => {
+    const w = await world();
+    w.report('DCP-40', { email: 'pat@example.test', summary: 'Kitchen tap drips' });
+    const r = (await w.svc.ingestOwnerReport('DCP-40')) as { ok: true; data: { issueKey: string } };
+    await w.svc.setActingRole(admin, { role: 'qa' });
+    await w.svc.triageSnag(admin, { issueKey: r.data.issueKey, decision: 'accept', discipline: 'plumbing', room: 'Kitchen' });
+    const sn = (await w.store.getSnag(r.data.issueKey))!;
+    await w.store.putSnag({ ...sn, raisedAt: '2026-10-01T12:00:00.000Z', portalRequestKey: 'DCP-41' });
+    const before = w.jira.comments.length;
+    expect((await w.svc.nudgeOverdue()).nudged).toBe(1);
+    expect(w.jira.comments.slice(before).map((c) => c.key).sort()).toEqual(['DCP-40', 'DCP-41']);
+    expect((await w.svc.nudgeOverdue()).nudged).toBe(0);
+  });
+});

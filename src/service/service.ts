@@ -1274,6 +1274,29 @@ export class HandoverService {
     return r?.ok ? r.data.procedureId : undefined;
   }
 
+  /**
+   * Daily: every overdue item gets one public comment on its contractor's portal request (JSM emails the crew), and the
+   * owner's request gets a softer note. Once a day at most per item.
+   */
+  async nudgeOverdue(): Promise<{ nudged: number }> {
+    const s = await this.store.getSettings();
+    const today = this.now().slice(0, 10);
+    const units = new Map((await this.store.listUnits()).map((u) => [u.unitId, u]));
+    let nudged = 0;
+    for (const sn of await this.store.listSnags()) {
+      if (DONE_STATES.includes(sn.state) || sn.triage === 'pending' || sn.nudgedOn === today) continue;
+      const due = dueFor(externalView(sn), this.now(), units.get(sn.unitId)?.handoverDate ?? s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
+      if (!due.overdue) continue;
+      const late = -due.daysLeft;
+      if (sn.portalRequestKey) await this.deps.jira.commentOnRequest(sn.portalRequestKey, `Overdue by ${late} day${late === 1 ? '' : 's'}. ${sn.issueKey} is waiting on your next step.`).catch(() => undefined);
+      if (sn.ownerRequestKey) await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `This is taking longer than we aimed for. We've reminded the repair team.`).catch(() => undefined);
+      if (!sn.portalRequestKey && !sn.ownerRequestKey) continue;
+      await this.store.atomically([{ kind: 'snag', value: { ...sn, nudgedOn: today } }]);
+      nudged++;
+    }
+    return { nudged };
+  }
+
   /** A quick fix needs no plan: its portal request goes to the contractor as soon as it is routed. */
   private async portalForQuick(snag: Snag, contractor: string | undefined): Promise<void> {
     if (snag.lane !== 'quick' || !snag.woId || snag.triage === 'pending') return;
@@ -1288,7 +1311,7 @@ export class HandoverService {
     const s = await this.store.getSettings();
     if (!s.portal || snag.portalRequestKey) return snag.portalRequestKey;
     try {
-      return await this.deps.jira.raisePortalRequest(
+      const key = await this.deps.jira.raisePortalRequest(
         s.portal,
         snag.issueKey,
         `${snag.issueKey} ${snag.lane === 'quick' ? 'after photo' : 'repair steps'} · Unit ${snag.unitId.split('-').pop()} ${snag.room}${contractor ? ` (${contractor})` : ''}`,
@@ -1296,6 +1319,10 @@ export class HandoverService {
           ? `Fix it, then take an after photo here. Someone from the builder's team checks it.`
           : `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approving engineer approved the plan; a witness checks the hold points.`,
       );
+      // The contractor's crew see their own repair request in the portal.
+      const crew = Object.entries(s.portalCompanyMap ?? {}).filter(([, co]) => co === contractor).map(([id]) => id);
+      await this.deps.jira.addRequestParticipants(key, crew).catch(() => undefined);
+      return key;
     } catch {
       return undefined;
     }

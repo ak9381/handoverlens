@@ -158,3 +158,9 @@ export const captureCreated = async (event: IssueEvent) => {
   // Already a punch item (the photo upload is an issue update): pick up the photo if it wasn't there yet.
   if (!made.ok && made.error.code === 'INVALID_STATE') await svc.fillCapturePhoto(key);
 };
+
+// ---------- daily overdue nudge (scheduled trigger) ----------
+export const dailyNudge = async () => {
+  const r = await service('app').nudgeOverdue();
+  console.log(`daily nudge: ${r.nudged} overdue item(s)`);
+};

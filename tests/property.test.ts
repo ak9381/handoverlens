@@ -218,3 +218,13 @@ describe('units for the phone app', () => {
     expect(JSON.stringify(c0).length).toBeLessThan(32_000);
   });
 });
+
+describe('starter procedures respect the company’s own', () => {
+  it('a space that already has procedures gets no starters', async () => {
+    const { ps, store, svc } = setup();
+    await svc.seedDemo(admin);
+    await store.putSettings({ ...(await store.getSettings()), spaceKey: 'DD' });
+    const r = await ps.createStarterProcedures(admin);
+    expect(r.ok && r.data.created).toBe(0);
+  });
+});

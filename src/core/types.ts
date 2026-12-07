@@ -155,6 +155,8 @@ export type Snag = {
   /** Formal claims: when the builder sent its written offer, and when the owner accepted it. */
   offerAt?: string;
   acceptedAt?: string;
+  /** Day (YYYY-MM-DD) the daily overdue nudge last went out, so it is sent once a day at most. */
+  nudgedOn?: string;
 };
 
 export type Persona = 'developer' | 'contractor' | 'tenant';

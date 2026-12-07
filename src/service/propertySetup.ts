@@ -102,7 +102,7 @@ export class PropertySetup {
     });
   }
 
-  async saveContractor(caller: Caller, c: Contractor, previousCompany?: string): Promise<Result<{ contractors: Contractor[] }>> {
+  async saveContractor(caller: Caller, c: Contractor, previousCompany?: string): Promise<Result<{ contractors: Contractor[]; invited?: number }>> {
     return this.safe(async () => {
       const denied = await this.admin(caller);
       if (denied) return denied;
@@ -130,11 +130,31 @@ export class PropertySetup {
       const replaced = all.filter((w) => w.contractorName === (previousCompany || company));
       await this.store.deleteWorkOrders(replaced.map((w) => w.woId));
       const phone = String(c.phone ?? '').trim().slice(0, 30);
+      const invited = await this.invite(emails, company);
       await this.store.putWorkOrders(
         trades.map((t) => ({ woId: `C-${slug(company)}-${t}`, contractorName: company, trade: TRADE_LABEL[t] ?? t, discipline: t, ...scope, ...(emails.length ? { email: emails.join(',') } : {}), ...(phone ? { phone } : {}) })),
       );
-      return ok({ contractors: contractorsOf(await this.store.listWorkOrders()) });
+      return ok({ contractors: contractorsOf(await this.store.listWorkOrders()), invited });
     });
+  }
+
+  /**
+   * Portal access, no Jira licence: each email becomes a customer of the portal. Crew are mapped to their company, so
+   * the server knows whose repair requests they may record steps on. No portal: nothing to do.
+   */
+  private async invite(emails: string[], company?: string): Promise<number> {
+    const s = await this.store.getSettings();
+    if (!s.portal || !emails.length) return 0;
+    const map = { ...(s.portalCompanyMap ?? {}) };
+    let n = 0;
+    for (const e of emails) {
+      const id = await this.deps.jira.ensurePortalCustomer(s.portal.serviceDeskId, e).catch(() => undefined);
+      if (!id) continue;
+      n++;
+      if (company) map[id] = company;
+    }
+    if (company) await this.store.putSettings({ ...(await this.store.getSettings()), portalCompanyMap: map });
+    return n;
   }
 
   async deleteContractor(caller: Caller, p: { company: string }): Promise<Result<{ contractors: Contractor[] }>> {
@@ -151,7 +171,7 @@ export class PropertySetup {
   }
 
   /** Owners and handover dates for units, from Settings or a list. Emails are only used for the owner portal. */
-  async saveOwners(caller: Caller, p: { owners: { unitId: string; email?: string; handoverDate?: string }[] }): Promise<Result<{ owners: number }>> {
+  async saveOwners(caller: Caller, p: { owners: { unitId: string; email?: string; handoverDate?: string }[] }): Promise<Result<{ owners: number; invited: number }>> {
     return this.safe(async () => {
       const denied = await this.admin(caller);
       if (denied) return denied;
@@ -165,7 +185,8 @@ export class PropertySetup {
         changed.push({ ...u, ...(email ? { ownerEmail: email } : { ownerEmail: undefined }), ...(o.handoverDate ? { handoverDate: `${o.handoverDate}T00:00:00.000Z` } : {}) });
       }
       await this.store.putUnits(changed);
-      return ok({ owners: (await this.store.listUnits()).filter((u) => u.ownerEmail).length });
+      const invited = await this.invite(changed.map((u) => u.ownerEmail).filter((e): e is string => !!e));
+      return ok({ owners: (await this.store.listUnits()).filter((u) => u.ownerEmail).length, invited });
     });
   }
 
@@ -196,6 +217,9 @@ export class PropertySetup {
       if (denied) return denied;
       const s = await this.store.getSettings();
       if (!s.spaceKey) return fail('VALIDATION', 'Set the Confluence space first.');
+      // The company's own procedures win: starters only go into a space that has none yet.
+      const own = (await this.deps.confluence.listProcedurePages(s.spaceKey).catch(() => [])).filter((pg) => !pg.title.startsWith('Starter '));
+      if (own.length) return ok({ created: 0, kept: own.length, pages: own.map((pg) => ({ title: pg.title, url: pg.url })) });
       const pages: { title: string; url: string }[] = [];
       let created = 0;
       for (const def of STARTER_PROCEDURES) {

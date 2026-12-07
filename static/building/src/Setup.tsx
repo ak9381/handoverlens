@@ -73,7 +73,7 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
     mark(1, ws.ok && !bad ? 'ok' : 'fail', ws.ok ? (bad ? `${bad.label}: ${bad.detail}` : ws.data.steps.map((s) => s.detail).join(' · ')) : ws.error.message);
     mark(2, 'busy');
     const pr = await call<{ created: number; kept: number }>('createStarterProcedures');
-    mark(2, pr.ok ? 'ok' : 'fail', pr.ok ? `${pr.data.created + pr.data.kept} starter procedures` : pr.error.message);
+    mark(2, pr.ok ? 'ok' : 'fail', pr.ok ? (pr.data.created ? `${pr.data.created} starter procedures` : `Using your ${pr.data.kept} procedures`) : pr.error.message);
     setStep('done');
   };
 

@@ -103,6 +103,25 @@ export class ForgeJira implements Jira {
     const r = await jiraCall('app')(route`/rest/api/3/project/${projectKey}/properties/${propertyKey}`, { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
     if (!r.ok) throw new Error(`Project property failed (${r.status})`);
   }
+  async ensurePortalCustomer(serviceDeskId: string, email: string) {
+    const json = { Accept: 'application/json', 'Content-Type': 'application/json' };
+    // New people get a portal-only customer account; people who already have an Atlassian account are found by email.
+    let accountId: string | undefined;
+    const c = await jiraCall('app')(route`/rest/servicedeskapi/customer`, { method: 'POST', headers: json, body: JSON.stringify({ email, displayName: email.split('@')[0] }) });
+    if (c.ok) accountId = ((await c.json()) as { accountId?: string }).accountId;
+    else {
+      const f = await jiraCall('app')(route`/rest/api/3/user/search?query=${email}`, { headers: { Accept: 'application/json' } });
+      if (f.ok) accountId = ((await f.json()) as { accountId: string }[])[0]?.accountId;
+    }
+    if (!accountId) return undefined;
+    await jiraCall('app')(route`/rest/servicedeskapi/servicedesk/${serviceDeskId}/customer`, { method: 'POST', headers: { ...json, 'X-ExperimentalApi': 'opt-in' }, body: JSON.stringify({ accountIds: [accountId] }) });
+    return accountId;
+  }
+  async addRequestParticipants(requestKey: string, accountIds: string[]) {
+    if (!accountIds.length) return;
+    const r = await jiraCall('app')(route`/rest/servicedeskapi/request/${requestKey}/participant`, { method: 'POST', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify({ accountIds }) });
+    if (!r.ok) throw new Error(`Participants failed (${r.status})`);
+  }
   async linkIssues(a: string, b: string) {
     const l = await this.call(route`/rest/api/3/issueLink`, {
       method: 'POST',

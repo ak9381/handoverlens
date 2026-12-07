@@ -2,6 +2,13 @@ app:
   id: ari:cloud:ecosystem::app/73a636f3-6033-49a2-9506-a71d123cc880
   runtime:
     name: nodejs24.x
+  rovo:
+    tag: holdpt
+    description: Proof-checked construction repairs. Explains what blocks a close, cites the procedure.
+    keywords:
+      - punch list
+      - warranty
+      - construction
   compatibility:
     jira:
       required: true
@@ -74,6 +81,8 @@ app:
           offerAt:
             type: string
           acceptedAt:
+            type: string
+          nudgedOn:
             type: string
         indexes:
           - name: by-unit
@@ -413,6 +422,11 @@ modules:
           enabled: true
         appUserToken:
           enabled: true
+  # Once a day: overdue items get a comment on their contractor's portal request (JSM emails the crew).
+  scheduledTrigger:
+    - key: hl-daily-nudge
+      function: daily-nudge
+      interval: day
   # Android capture app: a phone-raised issue (label handoverlens-capture) becomes a punch item.
   trigger:
     - key: hl-capture-created
@@ -603,6 +617,8 @@ modules:
       handler: index.actDraftLocalRules
     - key: act-find-contractors
       handler: index.actFindContractors
+    - key: daily-nudge
+      handler: index.dailyNudge
     - key: capture-created
       handler: index.captureCreated
     - key: act-handover-report
@@ -631,6 +647,8 @@ permissions:
     # Contractor portal (JSM): raise the repair-steps request when a plan is approved.
     - read:servicedesk-request
     - write:servicedesk-request
+    # Contractor crews and homeowners become portal customers (no Jira licence) when their emails are saved in Settings.
+    - manage:servicedesk-customer
     # Assignable agent: Jira forwards these tokens so the remote agent reads the gate snapshot as the user.
     - read:app-user-token
     - read:app-system-token

@@ -112,6 +112,10 @@ export interface Jira {
   /** A public comment on a portal request: JSM emails it to the customer. */
   commentOnRequest(requestKey: string, body: string): Promise<void>;
   linkIssues(a: string, b: string): Promise<void>;
+  /** A portal customer for this email on the service desk (created if new); returns their account id. */
+  ensurePortalCustomer(serviceDeskId: string, email: string): Promise<string | undefined>;
+  /** Lets these people see a portal request (the contractor's crew on their own repair requests). */
+  addRequestParticipants(requestKey: string, accountIds: string[]): Promise<void>;
   /** A phone capture: the issue's labels, the handoverlens.capture property and its first image attachment (as a data URL). */
   readCapture(issueKey: string): Promise<{ labels: string[]; capture?: unknown; photoDataUrl?: string } | undefined>;
   /** A project property (the phone app reads the units list from here with the user's own token). */

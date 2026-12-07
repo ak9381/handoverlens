@@ -145,6 +145,15 @@ export class FakeJira implements Jira {
   async setProjectProperty(project: string, key: string, value: unknown) {
     this.projectProps.set(`${project}/${key}`, JSON.parse(JSON.stringify(value)));
   }
+  customers = new Map<string, string>();
+  participants = new Map<string, string[]>();
+  async ensurePortalCustomer(_desk: string, email: string) {
+    if (!this.customers.has(email)) this.customers.set(email, `cust-${this.customers.size + 1}`);
+    return this.customers.get(email);
+  }
+  async addRequestParticipants(key: string, ids: string[]) {
+    this.participants.set(key, [...new Set([...(this.participants.get(key) ?? []), ...ids])]);
+  }
   async linkIssues(a: string, b: string) {
     this.links.set(a, b);
   }
