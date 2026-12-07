@@ -37,12 +37,11 @@ export default function ContractorQueue({ company }: { company?: string }) {
       <div className="hl-cq-list">
         <div className="hl-kicker">My queue</div>
         <h1 className="hl-serif-title">{company || q.company || 'No company'}</h1>
-        <div className="hl-cq-sub">Only punch items on your work orders are shown. Record each step with a photo; the repair procedure step is cited on every card.</div>
-        <div className="hl-kpis small">
-          <div className="hl-kpi open"><b>{count('redo')}</b><span>Needs redo</span></div>
-          <div className="hl-kpi fixing"><b>{count('todo')}</b><span>To do</span></div>
-          <div className="hl-kpi"><b>{count('waiting')}</b><span>Waiting</span></div>
-          <div className={`hl-kpi ${overdue ? 'open' : ''}`}><b>{overdue}</b><span>Overdue</span></div>
+        <div className="hl-cq-chips">
+          <span className="open"><b>{count('redo')}</b> redo</span>
+          <span><b>{count('todo')}</b> to do</span>
+          <span><b>{count('waiting')}</b> waiting</span>
+          {overdue > 0 && <span className="open"><b>{overdue}</b> overdue</span>}
         </div>
         {SECTIONS.filter((s) => s.key !== 'done' || showDone || count('done') === 0).map((s) => {
           const items = q.items.filter((i) => i.bucket === s.key);
@@ -53,7 +52,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
               {items.map((i) => (
                 <button key={i.issueKey} className={`hl-qcard ${i.bucket} ${open === i.issueKey ? 'active' : ''}`} data-testid={`qcard-${i.issueKey}`} onClick={() => setOpen(i.issueKey)}>
                   <div className="hl-spread">
-                    <b>{i.issueKey} · flat {i.unitId.split('-')[2]}, {i.room}</b>
+                    <b>Unit {i.unitId.split('-')[2] ?? i.unitId} · {i.room}</b>
                     <span className={`hl-due ${i.overdue ? 'late' : i.daysLeft <= 7 && i.bucket !== 'done' ? 'soon' : ''}`}>
                       {i.bucket === 'done' ? i.next : i.overdue ? `${-i.daysLeft}d overdue` : `due ${fmtDate(i.dueAt)}`}
                     </span>
@@ -83,7 +82,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
         <aside className="hl-drawer hl-cq-drawer" aria-label="Fix chain">
           <div className="hl-spread" style={{ padding: '12px 20px', borderBottom: '1px solid var(--hl-border)' }}>
             <button className="hl-btn subtle" onClick={() => setOpen(null)} data-testid="back-to-queue">‹ Queue</button>
-            <span className="hl-label" style={{ margin: 0 }}>Fix chain</span>
+
           </div>
           <div className="hl-drawer-body">
             <Chain issueKey={open} onChanged={load} roles={['contractor']} defaultTab="record" />

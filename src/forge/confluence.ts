@@ -1,4 +1,4 @@
-// Confluence adapter. Needs HandoverLens installed in Confluence on the same site (app.compatibility).
+// Confluence adapter. Needs Holdpoint installed in Confluence on the same site (app.compatibility).
 import api, { route } from '@forge/api';
 import type { Confluence, ConfluencePage } from '../service/ports';
 
@@ -71,7 +71,7 @@ export class ForgeConfluence implements Confluence {
   }
 
   async createSpace(spaceKey: string, name: string) {
-    const r = await this.call(route`/wiki/rest/api/space`, { method: 'POST', body: JSON.stringify({ key: spaceKey, name, description: { plain: { value: 'Fictional DemoDev procedures and handover records (HandoverLens).', representation: 'plain' } } }) });
+    const r = await this.call(route`/wiki/rest/api/space`, { method: 'POST', body: JSON.stringify({ key: spaceKey, name, description: { plain: { value: 'Fictional DemoDev procedures and handover records (Holdpoint).', representation: 'plain' } } }) });
     if (!r.ok) throw new Error(`Confluence space create failed (${r.status})`);
   }
 

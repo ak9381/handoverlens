@@ -150,6 +150,8 @@ export type Snag = {
   ownerConfirmedAt?: string;
   /** The contractor asked for access to the home: when, and what they proposed. */
   accessRequest?: string;
+  /** Needs someone today (water running, no power, no heat): a one-day target. */
+  urgent?: boolean;
 };
 
 export type Persona = 'developer' | 'contractor' | 'tenant';

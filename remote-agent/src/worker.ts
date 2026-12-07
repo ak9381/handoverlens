@@ -1,4 +1,4 @@
-// HandoverLens Chain Auditor: a Forge remote agent (rovo:agentConnector, A2A 1.0 JSON-RPC) on Cloudflare Workers.
+// Holdpoint Auditor: a Forge remote agent (rovo:agentConnector, A2A 1.0 JSON-RPC) on Cloudflare Workers.
 // Assign a punch item to it, or @mention it: it reads the item's handoverlens.gate snapshot with the user's own
 // Jira token and replies with what is missing, cited. It can't change anything in Jira.
 import { createRemoteJWKSet, jwtVerify } from 'jose';
@@ -59,7 +59,7 @@ export default {
     } else {
       const snap = await readSnapshot(req, fit, inv.issueKey);
       if (!snap) {
-        t = task(id, contextId, 'TASK_STATE_COMPLETED', `I can't see a HandoverLens snapshot for ${inv.issueKey}. Open its Snag chain panel once, or ask a Jira admin to run Set up DemoDev.`, now);
+        t = task(id, contextId, 'TASK_STATE_COMPLETED', `I can't see a Holdpoint snapshot for ${inv.issueKey}. Open its Snag chain panel once, or ask a Jira admin to run Set up DemoDev.`, now);
       } else {
         const plain = plainAnswer(inv.issueKey, snap);
         t = task(id, contextId, 'TASK_STATE_COMPLETED', acceptRewrite(plain, snap, await reword(env, plain, now)), now);

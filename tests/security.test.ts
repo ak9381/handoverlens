@@ -65,7 +65,7 @@ describe('2. the photo fingerprint is computed on the server', () => {
 });
 
 describe('4. no role, no fix chain', () => {
-  it('a user with no HandoverLens role (demo mode off) cannot read a chain, the block explanation or a photo', async () => {
+  it('a user with no Holdpoint role (demo mode off) cannot read a chain, the block explanation or a photo', async () => {
     const { svc, store } = await seeded();
     await store.putSettings({ ...(await store.getSettings()), demoMode: false, roleMap: { akash: 'qa' } });
     const chain = await svc.getSnagChain(stranger, { issueKey: 'HL-3' });

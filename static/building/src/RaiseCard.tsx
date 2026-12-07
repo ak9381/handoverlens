@@ -1,5 +1,5 @@
 // Raise a punch item in a few taps: unit, room, trade (5 buttons), words, one-tap photo.
-// When the HandoverLens agent has just looked at a photo in Rovo chat, its read is offered here as a draft.
+// When the Holdpoint agent has just looked at a photo in Rovo chat, its read is offered here as a draft.
 import { useEffect, useRef, useState } from 'react';
 import type { ScanDraft } from '@app/service/service';
 import { DISCIPLINES } from '@app/core/types';
@@ -67,14 +67,14 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
                 <b>From your Rovo photo scan:</b> {draft.trade ? TRADE_LABEL[draft.trade] : 'trade not sure'} · “{draft.defect}”
               </span>
             ) : (
-              <span>Found a problem? Raise it here, or attach a photo in Rovo chat and ask “Who fixes this?”</span>
+              <span />
             )}
           </div>
           <button className="hl-btn primary" data-testid="raise-open" onClick={() => setOpen(true)}>{draft ? 'Raise it' : 'Raise a punch item'}</button>
         </div>
       ) : (
         <div className="hl-raise-form">
-          {draft && <div className="hl-msg info">Rovo's read of your photo is a suggestion. Check the trade before you raise it.</div>}
+          {draft && <div className="hl-msg info">Rovo's read is a suggestion. Check the trade.</div>}
           <div className="hl-picker" style={{ gridTemplateColumns: '1fr 1fr' }}>
             <div className="hl-field">
               <label htmlFor="ru">Unit</label>

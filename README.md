@@ -1,4 +1,4 @@
-# HandoverLens
+# Holdpoint
 
 **Jira refuses to close a punch item until the repair is proven, by someone who didn't do it, inside the deadlines your state's law sets.**
 
@@ -6,7 +6,7 @@ A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian
 
 **The problem.** A homeowner reports a leak. The contractor "fixes" it with one after-photo, it comes back, and nobody can prove what was done, by when, or who pays.
 
-**How HandoverLens solves it.** Each punch item is routed to the contractor who covers that unit and trade. Small items need an after photo that someone else checks. Leaks, live electrical faults and structural cracks follow the builder's own Confluence repair procedure, step by step, with photos and readings, witnessed and signed by someone who did none of the work. Jira's own Done transition refuses anything less.
+**How Holdpoint solves it.** Each punch item is routed to the contractor who covers that unit and trade. Small items need an after photo that someone else checks. Leaks, live electrical faults and structural cracks follow the builder's own Confluence repair procedure, step by step, with photos and readings, witnessed and signed by someone who did none of the work. Jira's own Done transition refuses anything less.
 
 > **The agent can't close it. The procedure does.**
 
@@ -14,15 +14,15 @@ A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian
 
 Needs an Atlassian Cloud site with Jira, Confluence and Rovo. Jira Service Management is optional (without it, contractors and owners need a Jira seat). Be a Jira admin.
 
-1. Install from the install link. Open **Apps → HandoverLens** and press **Try the demo**: a 20-floor tower in Austin, Texas, with 20 punch items, the gated workflow on Done and a contractor portal.
-2. Open **HL-3** and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 steps not recorded, 4 before closing." The **HandoverLens** panel shows the same list, each step cited to the Confluence procedure, and the Texas deadline: "Repair offer due … · next: inspect the claimed defect by … (Tex. Prop. Code §27.004(a))".
-3. In **Rovo**, pick **HandoverLens**, attach a photo of something in your room and ask "Who fixes this?".
+1. Install from the install link. Open **Apps → Holdpoint** and press **Try the demo**: a 20-floor tower in Austin, Texas, with 20 punch items, the gated workflow on Done and a contractor portal.
+2. Open **HL-3** and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 steps not recorded, 4 before closing." The **Holdpoint** panel shows the same list, each step cited to the Confluence procedure, and the Texas deadline: "Repair offer due … · next: inspect the claimed defect by … (Tex. Prop. Code §27.004(a))".
+3. In **Rovo**, pick **Holdpoint**, attach a photo of something in your room and ask "Who fixes this?".
 4. On HL-3, open **Agents**, search "Chain Auditor", press **Enable** once, and it lists what's missing.
 5. **Set up my own property** (link at the bottom of the demo sidebar): one home, several homes, or a building, in two screens. No drawings needed.
 
 ## What it does
 
-- **Set up anything, from one flat to a developer's towers.** Pick one home, several homes or a building, type a few numbers (or upload the unit list with owners and handover dates), and HandoverLens creates the units, rooms and common areas, the Jira project with the gate on Done, the contractor portal, and five starter repair procedures in Confluence.
+- **Set up anything, from one flat to a developer's towers.** Pick one home, several homes or a building, type a few numbers (or upload the unit list with owners and handover dates), and Holdpoint creates the units, rooms and common areas, the Jira project with the gate on Done, the contractor portal, and five starter repair procedures in Confluence.
 - **Contractors and routing.** A contractor covers trades and an area (the whole property, floors, or units). A new item goes to the narrowest match; if nobody covers it, it waits for QA to pick one.
 - **Walk and raise.** Tap a room, take a photo, a few words, trade, **Raise · next**. The room stays picked.
 - **Two lanes.** A **quick fix** (paint, trim, a chipped tile) needs one after photo, checked by someone else. A **proven repair** (leaks, live electrical faults, structural cracks, anything reopened) needs every step of the company's procedure. A quick fix sent back becomes a proven repair when a procedure exists.
@@ -31,7 +31,7 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo. Jira Service Manag
 - **Contractors in the portal, no Jira licence.** One step per screen on a phone: photo, reading if it's a test, save. **Not our work** sends it back to QA; **Need access** asks the owner.
 - **Owners in the portal, no Jira licence.** "Report a problem in my home" becomes a punch item waiting for QA, matched to the unit by the owner's email or unit number (or the owner is asked). Every status change is posted on their request, so JSM emails them. When it's verified they're asked **Is it fixed?**; "No" opens a linked comeback item as a proven repair.
 - **Android capture app** (`android/`). Sign in with your site, email and API token; pick a unit and room from your property; photo, tap where the problem is, say or type what's wrong.
-- **Rovo.** The HandoverLens agent explains blocks with citations, proposes fix plans from the procedure, reads a room photo ("Who fixes this?"), and drafts local rules. The **Chain Auditor** (`remote-agent/`, `rovo:agentConnector`) can be assigned a work item and lists what's missing.
+- **Rovo.** The Holdpoint agent explains blocks with citations, proposes fix plans from the procedure, reads a room photo ("Who fixes this?"), and drafts local rules. The **Chain Auditor** (`remote-agent/`, `rovo:agentConnector`) can be assigned a work item and lists what's missing.
 
 ## Permissions, and why
 
@@ -66,7 +66,7 @@ Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/di
 
 ## Credit
 
-The idea comes from [Punchwalk](https://github.com/lucianobogo/punchwalk) by Luciano Bogomolni, released under the MIT licence. HandoverLens is a fresh TypeScript rebuild for Atlassian Forge and shares no code with it.
+The idea comes from [Punchwalk](https://github.com/lucianobogo/punchwalk) by Luciano Bogomolni, released under the MIT licence. Holdpoint is a fresh TypeScript rebuild for Atlassian Forge and shares no code with it.
 
 ## Licence
 

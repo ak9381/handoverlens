@@ -105,7 +105,7 @@ export const SEED_NAMES: Record<string, string> = {
   'demo:ravi:contractor': 'Ravi K. (contractor)',
   'demo:meera:approver': 'Meera S. (approver)',
   'demo:arun:witness': 'Arun P. (witness)',
-  agent: 'HandoverLens agent',
+  agent: 'Holdpoint agent',
 };
 
 export type SeedTarget = 'raised' | 'rca_recorded' | 'rca_confirmed' | 'plan_approved' | 'in_progress' | 'chain_complete' | 'closed';

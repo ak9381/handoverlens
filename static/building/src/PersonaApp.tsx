@@ -10,7 +10,7 @@ import { ErrorMsg, Spinner } from './ui';
 
 export type Who = { role: string | null; demoMode: boolean; persona?: Persona; company?: string; unitId?: string };
 
-const PERSONA_LABEL: Record<Persona, string> = { developer: 'Developer', contractor: 'Contractor', tenant: 'Tenant' };
+const PERSONA_LABEL: Record<Persona, string> = { developer: 'Builder', contractor: 'Contractor', tenant: 'Owner' };
 
 export default function PersonaApp() {
   const [who, setWho] = useState<Who | null>(null);
@@ -52,7 +52,7 @@ export default function PersonaApp() {
   return (
     <div className={`hl-shell persona-${persona}`} data-persona={persona}>
       <header className="hl-personabar">
-        <div className="hl-brand"><span className="hl-brand-dot" />HandoverLens</div>
+        <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint</div>
         {who.demoMode && (
           <div className="hl-persona-switch" role="group" aria-label="Demo persona">
             {(['developer', 'contractor', 'tenant'] as Persona[]).map((p) => (

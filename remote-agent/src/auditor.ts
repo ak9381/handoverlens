@@ -1,4 +1,4 @@
-// Chain Auditor: the logic of HandoverLens's assignable agent, with no network and no secrets (unit tested).
+// Chain Auditor: the logic of Holdpoint's assignable agent, with no network and no secrets (unit tested).
 // The gate decides; this only words the answer. A model may reword it, but its text is used only if it keeps
 // the exact headline and every citation link. Otherwise the plain answer goes out.
 
@@ -37,7 +37,7 @@ export function plainAnswer(issueKey: string, s: GateSnapshot): string {
     if (s.missing.length > 12) lines.push(`- and ${s.missing.length - 12} more in the Snag chain panel.`);
     lines.push(`Waiting on: ${s.waitingOn}.`);
   }
-  lines.push(`I can't close, sign or skip anything. Based on the HandoverLens snapshot from ${when} (chain version ${s.chainVersion}); Jira's own Done check is the final word on ${issueKey}.`);
+  lines.push(`I can't close, sign or skip anything. Based on the Holdpoint snapshot from ${when} (chain version ${s.chainVersion}); Jira's own Done check is the final word on ${issueKey}.`);
   return lines.join('\n');
 }
 
@@ -51,7 +51,7 @@ export function acceptRewrite(plain: string, s: GateSnapshot, rewrite: string | 
 }
 
 export const REWRITE_PROMPT =
-  'Rewrite this HandoverLens gate report as a short, plain note to a construction site team. Keep the first bold line exactly. ' +
+  'Rewrite this Holdpoint gate report as a short, plain note to a construction site team. Keep the first bold line exactly. ' +
   'Keep every bullet, step number and every link exactly as written. Keep the last sentence exactly. Do not add steps, advice, ' +
   'dates or promises. You cannot close, sign, approve or skip anything; never say you did. No emojis.\n\n';
 

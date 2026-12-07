@@ -30,24 +30,7 @@ export default function TenantHome() {
     <div className="hl-tenant" data-testid="tenant-home">
       <div className="hl-tenant-col">
         <div className="hl-kicker">Your home</div>
-        <h1 className="hl-serif-title big">{v.unit.unitId}</h1>
-        <div className="hl-tenant-meta">DemoDev Skyline · Tower A · Floor {v.unit.floor} · Type {v.unit.typeId}</div>
-
-        <section className="hl-tcard cover" data-testid="tenant-cover">
-          <b>Your defect cover</b>
-          <p>
-            {v.possessionDate ? <>Your {v.rules.handoverWord} date was {fmtDate(v.possessionDate, v.rules)}. Problems you report until <b>{fmtDate(v.liabilityEnds, v.rules)}</b> are covered ({v.rules.coverLabel}).</> : `Your ${v.rules.handoverWord} date is not set yet.`}{' '}
-            The clocks that apply ({v.rules.label}): {v.rules.clocks.map((c) => `${c.label.toLowerCase()} within ${c.days} days (${c.source})`).join('; ')}.
-          </p>
-          <small>Information, not legal advice.</small>
-        </section>
-
-        <div className="hl-kpis small">
-          <div className="hl-kpi fixing"><b>{open.length}</b><span>Being fixed</span></div>
-          <div className="hl-kpi verified"><b>{fixed.length}</b><span>Fixed</span></div>
-          <div className="hl-kpi"><b>{v.snags.length}</b><span>Total</span></div>
-        </div>
-
+        <h1 className="hl-serif-title big">{/^\d/.test(v.unit.flat) ? `Unit ${v.unit.flat}` : v.unit.flat}</h1>
         {msg && <div className={`hl-msg ${msg.kind}`} role="status">{msg.text}</div>}
         {reporting ? (
           <ReportForm
@@ -55,20 +38,20 @@ export default function TenantHome() {
             onCancel={() => setReporting(false)}
             onDone={async (ref) => {
               setReporting(false);
-              setMsg({ kind: 'success', text: `Thanks. We logged it as ${ref}. The site team will inspect it, and the clock under ${v.rules.label} rules has started.` });
+              setMsg({ kind: 'success', text: `Thanks. We logged it as ${ref}. The site team will look at it.` });
               await load();
             }}
           />
         ) : (
-          <button className="hl-btn primary hl-tenant-cta" data-testid="tenant-report-open" onClick={() => { setMsg(null); setReporting(true); }}>Report a problem</button>
+          <button className="hl-btn primary big hl-tenant-cta" data-testid="tenant-report-open" onClick={() => { setMsg(null); setReporting(true); }}>Report a problem</button>
         )}
 
-        <h2 className="hl-tenant-h">Your reported problems</h2>
+        <h2 className="hl-tenant-h">Your problems</h2>
         {v.snags.length === 0 && <div className="hl-cq-empty">No problems reported for this unit.</div>}
         {v.snags.map((s) => <TenantSnagCard key={s.ref} s={s} />)}
 
         <SignOff v={v} onDone={load} />
-        <p className="hl-tenant-foot">You only see your own unit. Internal notes, people's names and costs stay with the site team.</p>
+
       </div>
     </div>
   );

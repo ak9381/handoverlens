@@ -43,7 +43,7 @@ export function stageOf(snag: { raisedAt: string; stage?: Due['stage']; source?:
 }
 
 export function dueFor(
-  snag: { raisedAt: string; state: SnagState; signedAt?: string; stage?: Due['stage']; source?: string; noticeAt?: string },
+  snag: { raisedAt: string; state: SnagState; signedAt?: string; stage?: Due['stage']; source?: string; noticeAt?: string; urgent?: boolean },
   nowIso: string,
   possessionIso?: string,
   pack: RulesPack = RULES['IN-RERA'],
@@ -53,8 +53,9 @@ export function dueFor(
   const raised = new Date(snag.raisedAt).getTime();
   // An owner's report is not a statutory notice: the state's clocks start only from the formal notice date.
   const basis: Due['basis'] = stage === 'before_handover' ? 'handover' : snag.noticeAt ? 'statute' : 'service';
-  const dueAt =
-    basis === 'statute'
+  const dueAt = snag.urgent && !snag.noticeAt
+    ? addDays(snag.raisedAt, 1)
+    : basis === 'statute'
       ? addDays(snag.noticeAt!, pack.dueDays)
       : basis === 'service'
         ? addDays(snag.raisedAt, serviceTargetDays)

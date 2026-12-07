@@ -69,6 +69,8 @@ app:
             type: string
           accessRequest:
             type: string
+          urgent:
+            type: boolean
         indexes:
           - name: by-unit
             partition:
@@ -307,15 +309,15 @@ app:
 modules:
   jira:projectPage:
     - key: hl-plan
-      title: HandoverLens
+      title: Holdpoint
       resource: ui
       resolver:
         function: resolver
       layout: blank
-  # First open, before any project exists: Apps > HandoverLens. Same app as the project page.
+  # First open, before any project exists: Apps > Holdpoint. Same app as the project page.
   jira:globalPage:
     - key: hl-home
-      title: HandoverLens
+      title: Holdpoint
       icon: resource:ui;hl-icon.svg
       resource: ui
       resolver:
@@ -323,20 +325,20 @@ modules:
       layout: blank
   jira:issuePanel:
     - key: hl-chain
-      title: HandoverLens
+      title: Holdpoint
       icon: resource:ui;hl-icon.svg
       resource: ui
       resolver:
         function: resolver
   jira:adminPage:
     - key: hl-admin
-      title: HandoverLens setup
+      title: Holdpoint setup
       resource: ui
       resolver:
         function: resolver
   jiraServiceManagement:portalRequestDetail:
     - key: hl-portal-step
-      title: HandoverLens
+      title: Holdpoint
       resource: ui
       resolver:
         function: resolver
@@ -346,12 +348,12 @@ modules:
   jira:workflowValidator:
     - key: hl-chain-signed
       name: Fix chain complete and signed
-      description: Blocks a HandoverLens punch item from moving to Done until its fix chain
+      description: Blocks a Holdpoint punch item from moving to Done until its fix chain
         is complete and signed by a witness. Other issues pass.
       function: validate-close
   rovo:agent:
     - key: hl-agent
-      name: HandoverLens
+      name: Holdpoint
       description: Checks a construction snag against the company's Confluence method
         statements, proposes a cause and fix steps with citations, explains why
         a snag can't close, and drafts who pays. People sign.
@@ -375,11 +377,11 @@ modules:
         - create-handover-report
         - find-contractors
         - draft-local-rules
-  # Assignable agent: assign a punch item to "HandoverLens Chain Auditor" (or @mention it) and it replies with what's
+  # Assignable agent: assign a punch item to "Holdpoint Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
     - key: hl-chain-auditor
-      name: HandoverLens Chain Auditor
+      name: Holdpoint Auditor
       description: Assign a punch item to me and I list what its fix chain is missing, cited to your procedure. I can't close, sign or skip anything.
       productContexts:
         - jira
@@ -421,7 +423,7 @@ modules:
       function: act-draft-local-rules
       actionVerb: CREATE
       description: Write a draft Local rules page (defect cover, fix deadlines, local words, each with its source) for a
-        country or state into the company's Confluence space. A person approves it in HandoverLens before it applies.
+        country or state into the company's Confluence space. A person approves it in Holdpoint before it applies.
       inputs:
         country:
           title: Country or state
@@ -454,7 +456,7 @@ modules:
       name: Get snag
       function: act-get-snag
       actionVerb: GET
-      description: Get a HandoverLens snag by Jira issue key, with its root cause, fix
+      description: Get a Holdpoint snag by Jira issue key, with its root cause, fix
         plan, stage status and close gate result.
       inputs:
         issueKey:

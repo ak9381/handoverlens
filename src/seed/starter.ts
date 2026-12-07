@@ -1,5 +1,5 @@
 // Starter repair procedures a new property gets in its Confluence space, one per "proven repair" type. The builder
-// edits them in Confluence; HandoverLens reads whatever the page says. Public codes are named, never quoted; steps and
+// edits them in Confluence; Holdpoint reads whatever the page says. Public codes are named, never quoted; steps and
 // limits are illustrative starting points, not engineering advice.
 import type { Step } from '../core/types';
 import type { ProcedureDef } from './demodev';
@@ -16,7 +16,7 @@ const s = (stepNo: number, name: string, trade: string, kind: Step['kind'], flag
   limit,
 });
 
-const NOTE = 'Starter procedure from HandoverLens. Edit it to match how your company works; HandoverLens follows this page.';
+const NOTE = 'Starter procedure from Holdpoint. Edit it to match how your company works; Holdpoint follows this page.';
 
 export const STARTER_PROCEDURES: ProcedureDef[] = [
   {

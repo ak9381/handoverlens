@@ -4,8 +4,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The property's units and rooms. Loaded from the HandoverLens project in Jira (the app publishes them as project
- * properties); the built-in DemoDev Skyline list is only a fallback when no HandoverLens project is found.
+ * The property's units and rooms. Loaded from the Holdpoint project in Jira (the app publishes them as project
+ * properties); the built-in DemoDev Skyline list is only a fallback when no Holdpoint project is found.
  */
 final class Units {
     static final String[] TRADES = {"plumbing", "electrical", "architectural", "structural", "mechanical"};
@@ -13,7 +13,7 @@ final class Units {
     private static final String[] BIG = {"Balcony", "Kitchen", "Living", "Bedroom 2", "Master bedroom", "Master bath", "Common bath"};
     private static final String[] SMALL = {"Balcony", "Kitchen", "Living", "Bath", "Bedroom 1", "Bedroom 2"};
 
-    /** One unit: its id (what HandoverLens routes by), the label people know it by, and its rooms. */
+    /** One unit: its id (what Holdpoint routes by), the label people know it by, and its rooms. */
     static final class Unit {
         final String id, label;
         final String[] rooms;

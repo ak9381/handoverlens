@@ -167,7 +167,7 @@ export class PropertySetup {
   }
 
   /**
-   * Start over: HandoverLens forgets the property, its units, contractors and punch items (the Jira issues and
+   * Start over: Holdpoint forgets the property, its units, contractors and punch items (the Jira issues and
    * Confluence pages stay). Admin only; the UI asks the admin to type the property's name first.
    */
   async clearProperty(caller: Caller, p: { confirmName: string }): Promise<Result<{ removed: number }>> {

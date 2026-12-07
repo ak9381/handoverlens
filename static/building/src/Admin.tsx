@@ -69,13 +69,13 @@ export default function Admin() {
   if (!s) return <Spinner />;
   return (
     <div className="hl-page" data-testid="admin">
-      <div className="hl-brand"><span className="hl-brand-dot" />HandoverLens setup</div>
+      <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint setup</div>
       <h2 style={{ fontFamily: 'var(--hl-serif)', fontStyle: 'italic', fontWeight: 400, fontSize: 34, margin: '8px 0 16px' }}>Get the demo running</h2>
       <section className="hl-card-box" data-testid="setup-demodev">
         <span className="hl-label">One click</span>
         <p style={{ marginTop: 0 }}>
           Creates the HL project and the DD procedures space if they're missing, puts the "Fix chain complete and signed" validator on every
-          transition into Done, and loads the fictional DemoDev Skyline data. Needs a Jira admin; that's why HandoverLens asks for the
+          transition into Done, and loads the fictional DemoDev Skyline data. Needs a Jira admin; that's why Holdpoint asks for the
           "manage Jira configuration" permission, and only this button uses it.
         </p>
         <div className="hl-row">
@@ -94,7 +94,7 @@ export default function Admin() {
         <span className="hl-label">Other countries</span>
         <p style={{ marginTop: 0 }}>
           Active rules: <b>{s.settings.rulesPack === 'custom' ? `${s.settings.rulesApproval?.label} (approved Local rules page)` : rulesFor(s.settings.rulesPack).label}</b>.
-          The HandoverLens agent (or this button) drafts a Local rules page in Confluence with a source for every value; nothing changes until the approving engineer approves it.
+          The Holdpoint agent (or this button) drafts a Local rules page in Confluence with a source for every value; nothing changes until the approving engineer approves it.
         </p>
         <div className="hl-row">
           <input className="hl-input" style={{ maxWidth: 220 }} value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country or state" />

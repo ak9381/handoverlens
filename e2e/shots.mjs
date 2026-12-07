@@ -143,11 +143,11 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByTestId(`approval-${ref}`).first().click();
   check(await waitFor(page, '[data-testid="triage"]'), 'approval opens the chain with the triage box (role switched to QA)');
   await shot(page, '22-qa-triage');
-  await page.getByRole('button', { name: 'Accept into fix chain' }).click();
+  await page.getByRole('button', { name: 'Accept', exact: true }).click();
   await page.waitForTimeout(700);
   check((await page.getByTestId('triage').count()) === 0, 'QA accepted the report');
   // Rovo-style proposal (mock agent runs the same actions)
-  await page.getByRole('button', { name: 'Ask HandoverLens' }).first().click();
+  await page.getByRole('button', { name: 'Ask Holdpoint' }).first().click();
   check(await waitFor(page, '[data-testid="agent-reply"]'), 'agent reply shown');
   check(/Saved as a proposal/.test(await text(page, '[data-testid="agent-reply"]')), 'agent proposal saved with citations');
   check(/MS-WP-03|waterproofing/i.test(await text(page, '[data-testid="agent-reply"]')), 'proposal cites the method statement');
@@ -212,7 +212,7 @@ if (!ONLY || ONLY === 'loop') {
     if (seq === 2 && usedPhoto && !reuseRefused) {
       await page.locator('#sp').setInputFiles(usedPhoto);
       await page.waitForTimeout(500);
-      await page.getByTestId('record-form').getByRole('button', { name: 'Record stage' }).click();
+      await page.getByTestId('record-form').getByRole('button', { name: 'Record step' }).click();
       await page.waitForTimeout(600);
       reuseRefused = /already used/.test(await page.locator('.hl-drawer').innerText());
       continue;
@@ -226,7 +226,7 @@ if (!ONLY || ONLY === 'loop') {
       const bad = /psi/.test(ph ?? '') && !rejectedSeen;
       await page.fill('#rd', bad ? '3' : /psi/.test(ph ?? '') ? '0.5' : /in/.test(ph ?? '') ? '0.02' : '5');
     }
-    await page.getByTestId('record-form').getByRole('button', { name: 'Record stage' }).click();
+    await page.getByTestId('record-form').getByRole('button', { name: 'Record step' }).click();
     await page.waitForTimeout(700);
     if (!rejectedSeen && /rejected|outside|limit/i.test(await text(page, '.hl-drawer .hl-msg'))) {
       rejectedSeen = true;
@@ -248,9 +248,7 @@ if (!ONLY || ONLY === 'loop') {
   await persona(page, 'developer');
   await page.locator(`[data-testid="approval-${ref}"]`).first().click();
   await page.waitForTimeout(900);
-  await page.getByTestId('close-snag').click();
-  await page.waitForTimeout(700);
-  check(/Can't close|witness/i.test(await text(page, '.hl-drawer .hl-msg')), 'gate refuses to close while hold points wait for the witness');
+  check((await page.getByTestId('close-snag').isDisabled()) && /steps left/.test(await page.getByTestId('close-snag').innerText()), 'close is disabled with "steps left" while hold points wait for the witness');
   await shot(page, '27-gate-refusal-witness');
   await page.getByRole('tab', { name: 'Record' }).click();
   for (let i = 0; i < 4; i++) {
@@ -329,10 +327,9 @@ if (!ONLY || ONLY === 'views') {
   await page.waitForTimeout(1200);
   check(await page.getByTestId('gate').isVisible(), 'pin opens fix chain with gate box');
   await shot(page, '05-fix-chain');
-  await page.getByTestId('close-snag').click();
-  await page.waitForTimeout(800);
+  await page.getByTestId('gate-more').click();
   const gateText = await page.getByTestId('gate').innerText();
-  check(/Can't close HL-3/.test(gateText) && /MS-WP-03/.test(gateText), 'close is refused with the gate reason and citation');
+  check(/Can't close HL-3/.test(gateText) && /MS-WP-03/.test(gateText) && (await page.getByTestId('close-snag').isDisabled()), 'close is disabled; the gate gives the reason, cited, under "Why"');
   await shot(page, '06-gate-refusal');
   await page.context().close();
 
@@ -398,9 +395,7 @@ if (!ONLY || ONLY === 'negative') {
   check(await page.getByTestId('tenant-report-submit').isDisabled(), 'tenant report needs a room and a description');
   await page.context().close();
   page = await open('?mock&reset&floor=12&flat=A-12-1204&snag=HL-3&role=witness', { wait: 3500 });
-  await page.getByTestId('close-snag').click();
-  await page.waitForTimeout(700);
-  check(/Can't close HL-3/.test(await page.getByTestId('gate').innerText()), 'witness is refused while steps are missing');
+  check(/Can't close HL-3/.test(await page.getByTestId('gate').innerText()) && (await page.getByTestId('close-snag').isDisabled()), 'witness cannot close while steps are missing');
   await page.context().close();
 }
 

@@ -17,7 +17,8 @@ const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Elect
 function autoType(rooms: string[]): FlatType {
   const cols = Math.max(2, Math.ceil(Math.sqrt(rooms.length)));
   const rows = Math.ceil(rooms.length / cols);
-  return { typeId: 'auto', label: 'Rooms', bhk: '', w: cols * 4, d: rows * 3, carpetSqm: 0, rooms: rooms.map((room, i) => ({ room, x: (i % cols) * 4, y: Math.floor(i / cols) * 3, w: 4, h: 3 })) };
+  const last = rooms.length - 1;
+  return { typeId: 'auto', label: 'Rooms', bhk: '', w: cols * 4, d: rows * 3, carpetSqm: 0, rooms: rooms.map((room, i) => ({ room, x: (i % cols) * 4, y: Math.floor(i / cols) * 3, w: i === last ? (cols - (i % cols)) * 4 : 4, h: 3 })) };
 }
 
 export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, onClose, onCreated, onActAsQa }: Props) {
@@ -29,6 +30,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
   const [text, setText] = useState('');
   const [disc, setDisc] = useState<Discipline | ''>('');
   const [photo, setPhoto] = useState<string | null>(null);
+  const [urgent, setUrgent] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -45,16 +47,17 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
     if (!draft || !disc) return;
     setBusy(true);
     setErr(null);
-    const r = await call<{ issueKey: string; woId: string; lane: string; contractor?: string }>('createSnag', { unitId: unit.unitId, room: draft.room, discipline: disc, rawText: text, pinX: draft.x, pinY: draft.y, ...(photo ? { dataUrl: photo } : {}) });
+    const r = await call<{ issueKey: string; woId: string; lane: string; contractor?: string; due?: string }>('createSnag', { unitId: unit.unitId, room: draft.room, discipline: disc, rawText: text, pinX: draft.x, pinY: draft.y, urgent, ...(photo ? { dataUrl: photo } : {}) });
     setBusy(false);
     if (!r.ok) return setErr(r.error.message);
     setWalked((n) => n + 1);
-    setToast(r.data.contractor ? `${r.data.issueKey} → ${r.data.contractor} · ${r.data.lane === 'quick' ? 'quick fix' : 'proven repair'}` : `${r.data.issueKey} raised. No ${TRADE[disc].toLowerCase()} contractor covers this unit yet: add one in Settings.`);
+    setToast(r.data.contractor ? `${r.data.issueKey} → ${r.data.contractor} · ${r.data.lane === 'quick' ? 'quick fix' : 'proven repair'}${r.data.due ? ` · ${r.data.due}` : ''}` : `${r.data.issueKey} raised. No ${TRADE[disc].toLowerCase()} contractor yet: add one in Settings.`);
     // Stay in the room for the next photo; the next pin goes beside this one, not on top of it.
     setDraft({ ...draft, x: draft.x + 0.15 > 0.9 ? 0.15 : draft.x + 0.15, y: draft.x + 0.15 > 0.9 ? Math.min(0.85, draft.y + 0.2) : draft.y });
     setText('');
     setPhoto(null);
     setDisc('');
+    setUrgent(false);
     onCreated(r.data.issueKey);
   };
 
@@ -66,7 +69,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
       <div className="meta">
         {view.property?.kind === 'home' ? '' : `${building} · ${unit.floor === 0 ? 'Common areas' : `Floor ${unit.floor}`} · `}{unit.openSnags + unit.fixingSnags} open{walked ? ` · ${walked} raised on this walk` : ''}
       </div>
-      <div className="hl-planbox" style={{ aspectRatio: `${t.w} / ${t.d}`, width: `min(100%, calc(46vh * ${t.w / t.d}))` }}>
+      <div className="hl-planbox" style={{ aspectRatio: `${t.w} / ${t.d}`, width: `min(100%, calc(${draft ? 24 : 46}vh * ${t.w / t.d}))` }}>
         {t.rooms.map((r) => (
           <div
             key={r.room}
@@ -107,7 +110,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
           return <span className="hl-pin draft" style={{ left: pct(r.x + r.w * draft.x, t.w), top: pct(r.y + r.h * draft.y, t.d) }}><span>+</span></span>;
         })()}
       </div>
-      <div className="foot"><span>{demoType ? 'Plan to scale' : 'Rooms (no drawing needed)'}</span><span>Tap a room to raise · tap a pin to open it</span></div>
+      {!draft && <div className="foot"><span /><span>Tap a room to raise · tap a pin to open it</span></div>}
       {hint && <div className="hl-msg info">{hint}</div>}
       {toast && <div className="hl-msg success" role="status" data-testid="raise-toast">{toast}</div>}
       {draft && (
@@ -125,10 +128,11 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
           <div className="hl-trades" role="group" aria-label="Trade">
             {DISCIPLINES.map((d) => <button key={d} type="button" aria-pressed={disc === d} data-testid={`trade-${d}`} onClick={() => setDisc(d)}>{TRADE[d]}</button>)}
           </div>
+          <label className="hl-urgent"><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Urgent: water running, no power or no heat</label>
           {lane && <p className="hl-hint" style={{ margin: '8px 0 0' }}>{lane === 'quick' ? 'Quick fix: an after photo, checked by someone else.' : 'Proven repair: every step of your procedure, with photos.'}</p>}
           {err && <div className="hl-msg error">{err}</div>}
           <div className="hl-row" style={{ marginTop: 10 }}>
-            <button className="hl-btn primary" data-testid="raise-next" disabled={busy || !disc || text.trim().length < 5} onClick={raise}>Raise · next</button>
+            <button className="hl-btn primary" data-testid="raise-next" disabled={busy || !disc || text.trim().length < 5} onClick={raise}>{text.trim().length < 5 ? 'Say what’s wrong' : !disc ? 'Pick a trade' : 'Raise · next'}</button>
             <button className="hl-btn" onClick={() => setDraft(null)}>Done in this room</button>
           </div>
         </div>

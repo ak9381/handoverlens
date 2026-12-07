@@ -161,10 +161,10 @@ export default function Building() {
   }
 
   return (
-    <div className="hl-app" data-testid="building">
+    <div className={`hl-app ${view.property?.kind === 'home' ? 'home' : ''}`} data-testid="building">
       <aside className="hl-side" aria-label="Tower picker">
         <div className="hl-side-head">
-          <div className="hl-brand"><span className="hl-brand-dot" />HandoverLens</div>
+          <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint</div>
           <div className="hl-spread"><div className="hl-project">{projectName}</div>{!isDemo && <button className="hl-btn subtle" data-testid="open-settings" onClick={() => setSettingsOpen(true)}>Settings</button>}</div>
           <div className="hl-project-sub">{isHomes ? `${units.length} ${units.length === 1 ? 'home' : 'homes'}` : `${bMeta?.name} · ${bMeta?.floors} floors · ${units.filter((u) => u.typeId !== 'common').length} units`}</div>
           <div className="hl-modes" role="tablist" aria-label="Developer view">
@@ -233,6 +233,13 @@ export default function Building() {
       </aside>
 
       <main className={`hl-main ${mode}`}>
+        {view.property?.kind === 'home' && (
+          <div className="hl-homebar">
+            <b>{projectName}</b>
+            <button className="hl-btn subtle" onClick={() => setSettingsOpen(true)}>Settings</button>
+            {!planOpen && unit && <button className="hl-btn primary" onClick={() => setPlanOpen(true)}>Open rooms</button>}
+          </div>
+        )}
         {mode === 'overview' && <Dashboard refreshKey={dashKey} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>
         {!grid && isDemo ? (

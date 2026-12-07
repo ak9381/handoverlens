@@ -1,4 +1,4 @@
-# Deploying HandoverLens to a development site
+# Deploying Holdpoint to a development site
 
 This gets the app onto your own Atlassian development site. It does not touch production or the Marketplace.
 
@@ -14,7 +14,7 @@ This gets the app onto your own Atlassian development site. It does not touch pr
 The `app.id` in `manifest.yml` is a placeholder. Register the app under your account to get a real id:
 
 ```bash
-forge register --name "HandoverLens"     # rewrites app.id in manifest.yml; commit that change
+forge register --name "Holdpoint"     # rewrites app.id in manifest.yml; commit that change
 ```
 
 ## Build, lint, deploy
@@ -38,7 +38,7 @@ Before `forge lint` works you can check the manifest offline with `node scripts/
 1. Create a **company-managed** Jira project with key **HL**.
 2. Create (or pick) a Confluence space for method statements, for example key **DD**.
 3. Project settings › Workflows › edit the workflow. On the transition to **Done**, add the validator **"Fix chain complete and signed"** and publish.
-4. Apps › **HandoverLens setup**. Enter the project key and space key, keep demo mode on, save, and press **Load demo data**. All checks should be green. The seed creates the two method statement pages in Confluence, 20 snags in Jira, and makes the third snag (HL-3 on a fresh project) the demo snag with steps 1 and 2 recorded.
+4. Apps › **Holdpoint setup**. Enter the project key and space key, keep demo mode on, save, and press **Load demo data**. All checks should be green. The seed creates the two method statement pages in Confluence, 20 snags in Jira, and makes the third snag (HL-3 on a fresh project) the demo snag with steps 1 and 2 recorded.
 5. Open HL-3 and try to move it to Done. The validator refuses with the exact steps missing.
 
 ## Personas on a real site

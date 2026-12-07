@@ -144,7 +144,7 @@ function Owners({ units, owners, onSaved, setMsg }: { units: { unitId: string; f
   };
   return (
     <div data-testid="owners">
-      <p className="hl-onboard-note">{owners} {owners === 1 ? 'unit has' : 'units have'} an owner. Owners report problems from the portal, no Jira licence needed.</p>
+      <p className="hl-onboard-note">{owners} {owners === 1 ? 'unit has' : 'units have'} an owner.</p>
       <div className="hl-picker" style={{ gridTemplateColumns: '1fr 2fr 1fr' }}>
         <select className="hl-select" aria-label="Unit" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
           <option value="">Unit</option>
@@ -177,13 +177,14 @@ function Rules({ current, serviceTarget, onSaved, setMsg }: { current?: string; 
         <div className="hl-field"><label htmlFor="st2">Your service target (days)</label><input id="st2" type="number" min={1} max={365} className="hl-input" value={days} onChange={(e) => setDays(Number(e.target.value))} /></div>
       </div>
       <table className="hl-flats">
+        <thead><tr><th>When</th><th>Deadline</th><th>Source</th></tr></thead>
         <tbody>
           <tr><td>Before handover</td><td>Due by the unit's handover date</td><td>Your schedule</td></tr>
           <tr><td>Owner reports a problem</td><td>{days} days</td><td>Your service target</td></tr>
           {r.clocks.map((c) => <tr key={c.label}><td>After formal notice: {c.label.toLowerCase()}</td><td>{c.atDay ?? c.days} days</td><td>{c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.source}</a> : c.source}</td></tr>)}
         </tbody>
       </table>
-      <p className="hl-onboard-note">Information only, not legal advice. Somewhere else? Ask HandoverLens in Rovo: "Set up the local rules for Oregon".</p>
+      <p className="hl-onboard-note">Information only, not legal advice. Elsewhere? Ask Holdpoint in Rovo.</p>
       <button className="hl-btn primary" onClick={save}>Save rules</button>
     </div>
   );
@@ -192,7 +193,7 @@ function Rules({ current, serviceTarget, onSaved, setMsg }: { current?: string; 
 function Procedures({ list, onSaved, setMsg }: { list: { title: string; url: string }[]; onSaved: () => void; setMsg: SetMsg }) {
   return (
     <div data-testid="procedures">
-      <p className="hl-onboard-note">Proven repairs follow these Confluence pages, step by step. Edit them in Confluence; HandoverLens reads the page.</p>
+      <p className="hl-onboard-note">Proven repairs follow these pages. Edit them in Confluence.</p>
       <ul className="hl-runlist">{list.map((p) => <li key={p.title} className="ok"><i /><span>{p.url ? <a href={p.url} target="_blank" rel="noreferrer">{p.title}</a> : p.title}</span></li>)}</ul>
       <button className="hl-btn" onClick={async () => { const r = await call<{ created: number }>('createStarterProcedures'); setMsg(r.ok ? { kind: 'success', text: `${r.data.created} starter pages added.` } : { kind: 'error', text: r.error.message }); onSaved(); }}>Add the starter procedures</button>
     </div>
@@ -205,7 +206,7 @@ function StartOver({ name, setMsg }: { name: string; setMsg: SetMsg }) {
   if (!open) return <div className="hl-startover"><button className="hl-btn subtle" onClick={() => setOpen(true)}>Start over…</button></div>;
   return (
     <div className="hl-startover hl-card-box">
-      <p>HandoverLens forgets {name}, its units, contractors and punch items. Jira issues and Confluence pages stay. Type the name to confirm.</p>
+      <p>Holdpoint forgets {name}, its units, contractors and punch items. Jira issues and Confluence pages stay. Type the name to confirm.</p>
       <div className="hl-row">
         <input className="hl-input" style={{ flex: 1 }} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} />
         <button className="hl-btn danger" disabled={typed.trim() !== name} onClick={async () => { const r = await call('clearProperty', { confirmName: typed }); if (!r.ok) return setMsg({ kind: 'error', text: r.error.message }); location.reload(); }}>Start over</button>

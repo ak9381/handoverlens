@@ -44,13 +44,13 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
   return { kind: v === 'panel' ? 'panel' : v === 'admin' ? 'admin' : v === 'portal' ? 'portal' : 'building', issueKey: q.get('issue') ?? undefined };
 }
 
-/** Opens the HandoverLens Rovo agent in Jira; in mock mode the UI shows a simulated agent reply instead. */
+/** Opens the Holdpoint Rovo agent in Jira; in mock mode the UI shows a simulated agent reply instead. */
 export async function askAgent(prompt: string): Promise<'opened' | 'mock' | 'unavailable'> {
   if (!isForge) return 'mock';
   try {
     const { rovo } = await import('@forge/bridge');
     if (!(await rovo.isEnabled())) return 'unavailable';
-    await rovo.open({ type: 'forge', agentName: 'HandoverLens', agentKey: 'hl-agent', prompt });
+    await rovo.open({ type: 'forge', agentName: 'Holdpoint', agentKey: 'hl-agent', prompt });
     return 'opened';
   } catch {
     return 'unavailable';

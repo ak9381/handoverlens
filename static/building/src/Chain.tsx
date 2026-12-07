@@ -15,7 +15,7 @@ const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Elect
 
 function Cite({ m }: { m?: Missing['citation'] }) {
   if (!m) return null;
-  const text = `${m.pageTitle.replace('DemoDev ', '')}, step ${m.stepNo}`;
+  const text = `${(m.pageTitle.replace('DemoDev ', '').match(/^[A-Z]{2}-[A-Z]{2}-\d+/) ?? [m.pageTitle])[0]} · step ${m.stepNo}`;
   return m.url ? (
     <a href={m.url} target="_blank" rel="noreferrer">
       {text}
@@ -36,45 +36,36 @@ function PhotoThumb({ photoKey }: { photoKey?: string }) {
   return <span className="hl-photo">{photoKey.startsWith('seed/') ? 'site photo' : '...'}</span>;
 }
 
-function GateBox({ gate, issueKey, onGoto, onAsk, flash, short }: { gate: GateResult; issueKey: string; onGoto: (seq?: number) => void; onAsk: () => void; flash: boolean; short?: boolean }) {
-  const head = gate.explanationText.split('\n')[0];
-  const [all, setAll] = useState(!short);
-  const shown = all ? 10 : 2;
+function GateBox({ gate, waitingOn, onGoto, onAsk, flash, closed, contractor }: { gate: GateResult; waitingOn: string; onGoto: (seq?: number) => void; onAsk: () => void; flash: boolean; closed?: string; contractor?: boolean }) {
+  const [open, setOpen] = useState(false);
+  const first = gate.missing[0];
   const firstSeq = gate.missing.find((m) => m.seq)?.seq;
+  const head = closed ?? gate.explanationText.split('\n')[0];
+  const nextName = first ? (first.name ?? (first.code === 'RCA_NOT_CONFIRMED' ? 'Confirm the cause' : first.code === 'PLAN_NOT_APPROVED' ? 'Approve the fix plan' : 'Sign off')) : '';
   return (
-    <section className={`hl-gate ${gate.allowed ? 'ok' : ''}`} aria-live="polite" data-testid="gate" style={flash ? { animation: 'hl-in 0.25s' } : undefined}>
+    <section className={`hl-gate ${gate.allowed || closed ? 'ok' : ''}`} aria-live="polite" data-testid="gate" style={flash ? { animation: 'hl-in 0.25s' } : undefined}>
       <h3>{head}</h3>
-      {!gate.allowed && (
+      {!closed && <p className="hl-gate-next">{gate.allowed ? `Next: ${waitingOn}` : `Next: ${first?.seq ? `step ${first.seq}, ` : ''}${nextName.toLowerCase()} · waiting on ${waitingOn.replace(/:.*/, '')}`}</p>}
+      {!gate.allowed && !closed && open && (
         <ul>
-          {gate.missing.slice(0, shown).map((m, i) => (
+          {gate.missing.map((m, i) => (
             <li key={i}>
               <span className="n">{m.seq ?? '·'}</span>
               <span>
-                {m.name ?? (m.code === 'RCA_NOT_CONFIRMED' ? 'Root cause' : m.code === 'PLAN_NOT_APPROVED' ? 'Fix plan' : m.code === 'SIGNER_CONFLICT' ? 'Signer' : 'Chain')}: <span className="why">{m.why}</span>
-                {m.citation && (
-                  <>
-                    {' · '}
-                    <Cite m={m.citation} />
-                  </>
-                )}
+                {m.name ?? (m.code === 'RCA_NOT_CONFIRMED' ? 'Cause' : m.code === 'PLAN_NOT_APPROVED' ? 'Fix plan' : 'Sign-off')}: <span className="why">{m.why}</span>
+                {m.citation && <> · <Cite m={m.citation} /></>}
               </span>
             </li>
           ))}
-          {gate.missing.length > shown && (
-            <li>
-              <span className="n">+</span>
-              {all ? <span>{gate.missing.length - shown} more</span> : <button className="hl-link" data-testid="gate-more" onClick={() => setAll(true)}>{gate.missing.length - shown} more</button>}
-            </li>
-          )}
         </ul>
       )}
-      <div className="hl-row" style={{ marginTop: 10 }}>
-        <button className="hl-btn" onClick={onAsk}>Ask HandoverLens</button>
-        {!gate.allowed && firstSeq && <button className="hl-btn subtle" onClick={() => onGoto(firstSeq)}>Go to step {firstSeq}</button>}
-        <span style={{ marginLeft: 'auto', fontSize: 12, color: 'var(--hl-subtle)' }}>
-          {gate.counts.verified}/{gate.counts.total} verified · {issueKey}
-        </span>
-      </div>
+      {!closed && (
+        <div className="hl-row" style={{ marginTop: 8 }}>
+          {!gate.allowed && firstSeq && <button className="hl-btn" onClick={() => onGoto(firstSeq)}>Go to step {firstSeq}</button>}
+          {!gate.allowed && gate.missing.length > 0 && <button className="hl-btn subtle" data-testid="gate-more" onClick={() => setOpen(!open)}>{open ? 'Hide' : `Why (${gate.missing.length})`}</button>}
+          {!contractor && <button className="hl-btn subtle" onClick={onAsk}>Ask Holdpoint</button>}
+        </div>
+      )}
     </section>
   );
 }
@@ -145,7 +136,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
     const prompts = { propose: 'Propose a fix plan for this punch item', explain: "Why can't this punch item close?", payer: 'Who pays for this punch item?', report: 'Create the handover record for this punch item' };
     const res = await askAgent(`${prompts[job]} (${issueKey})`);
     if (res === 'opened') {
-      setMsg({ kind: 'info', text: 'Opened HandoverLens in Rovo chat. Refresh this panel after it saves a proposal.' });
+      setMsg({ kind: 'info', text: 'Opened Holdpoint in Rovo chat. Refresh this panel after it saves a proposal.' });
       return;
     }
     if (res === 'unavailable' && job === 'propose') {
@@ -230,19 +221,20 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
           <div className="hl-row">
             <h2>{snag.issueKey}</h2>
             <StateLozenge state={snag.state} />
+            {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
             {!gate.allowed && !done && <span className="hl-loz danger">Blocked</span>}
           </div>
           <div className="sub">
-            {data.unit?.flat ?? snag.unitId} › {snag.room} · {TRADE[String(snag.discipline)] ?? String(snag.discipline)} · {workorder ? workorder.contractorName : 'no contractor yet'}
+            {data.unit?.flat ? (/^\d/.test(data.unit.flat) ? `Unit ${data.unit.flat}` : data.unit.flat) : snag.unitId} · {snag.room} · {workorder ? workorder.contractorName : 'no contractor yet'}
             {' · '}<span className="hl-lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Proven repair'}</span>
           </div>
-          <div className="sub" data-testid="waiting">Waiting on {data.waitingOn}</div>
           {!done && (
-            <div className={`sub ${data.due.overdue ? 'hl-overdue' : ''}`} data-testid="due">
+            <div className={`sub ${data.due.overdue ? 'hl-overdue' : ''}`} data-testid="due" title={data.due.next ? `${data.due.next.label} (${data.due.next.source}). ${dueWords(data.due, data.rules)} ${fmtDate(data.due.dueAt, data.rules)}.` : undefined}>
               {data.due.overdue
-                ? `Overdue by ${-data.due.daysLeft} days: ${dueWords(data.due, data.rules).toLowerCase()} ${fmtDate(data.due.dueAt, data.rules)}`
-                : `${dueWords(data.due, data.rules)} ${fmtDate(data.due.dueAt, data.rules)} (${data.due.daysLeft} days left)`}
-              {data.due.next && <> · next: {data.due.next.label.toLowerCase()} by {fmtDate(data.due.next.at, data.rules)} ({data.due.next.source})</>}
+                ? `Overdue ${-data.due.daysLeft} days`
+                : data.due.next
+                  ? `${data.due.next.label.replace(/ \(.*\)/, '')} by ${fmtDate(data.due.next.at, data.rules)} · ${data.due.next.source}`
+                  : `${dueWords(data.due, data.rules)} ${fmtDate(data.due.dueAt, data.rules)}`}
             </div>
           )}
           {snag.source === 'tenant' && <span className="hl-loz information" style={{ marginTop: 4 }}>Reported by owner</span>}
@@ -250,7 +242,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
       </div>
       {viewer?.demoMode && roles.length > 1 && (
         <div className="hl-row" style={{ marginTop: 10 }}>
-          <span style={{ fontSize: 12, color: 'var(--hl-subtle)' }}>Acting as</span>
+          <span style={{ fontSize: 12, color: 'var(--hl-subtle)' }} title="Demo: one person plays every role. On a real site these are different people, and the same person is refused.">Demo · acting as</span>
           <div className="hl-roles" role="group" aria-label="Demo role">
             {roles.map((r) => (
               <button key={r} aria-pressed={role === r} onClick={() => setRole(r)}>
@@ -260,11 +252,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
           </div>
         </div>
       )}
-      {viewer?.demoMode && (
-        <div className="hl-demo-chip" data-testid="demo-chip">
-          Demo mode: you're playing four people. On a real site these are four accounts, and the same person is refused.
-        </div>
-      )}
+
       <div className="raw">{snag.rawText}</div>
       {snag.triage === 'pending' && <TriageBox data={data} role={role} busy={busy} act={act} />}
       {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
@@ -275,7 +263,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
       )}
       {data.pageChanged && <div className="hl-msg warning">The method statement page changed since this plan was approved.</div>}
 
-      <GateBox gate={gate} issueKey={snag.issueKey} flash={flash} short={role === 'contractor'} onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')} onGoto={() => setTab('record')} />
+      <GateBox gate={gate} waitingOn={data.waitingOn} flash={flash} contractor={role === 'contractor'} closed={done ? `Closed${snag.signedAt ? ` ${fmtDate(snag.signedAt, data.rules)}` : ''}: verified by ${data.names[snag.signedBy ?? ''] ?? 'someone who did no work on it'}` : undefined} onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')} onGoto={() => setTab('record')} />
       {msg && (
         <div className={`hl-msg ${msg.kind}`} role="status">
           {msg.text}
@@ -291,7 +279,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
       )}
       {agent && (
         <div className="hl-agent" data-testid="agent-reply">
-          <div className="who"><i />HandoverLens agent <span style={{ fontWeight: 400, color: 'var(--hl-subtle)' }}>· {agent.title}{!isForge ? ' (local preview)' : ''}</span></div>
+          <div className="who"><i />Holdpoint agent <span style={{ fontWeight: 400, color: 'var(--hl-subtle)' }}>· {agent.title}{!isForge ? ' (local preview)' : ''}</span></div>
           {agent.body}
         </div>
       )}
@@ -334,7 +322,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
               </tbody>
             </table>
           ) : (
-            <div className="hl-empty">No fix plan yet. Ask HandoverLens to propose one from the method statement (Plan tab).</div>
+            <div className="hl-empty">No fix plan yet. Ask Holdpoint to propose one from the method statement (Plan tab).</div>
           )
         )}
 
@@ -353,7 +341,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
         )}
       </div>
 
-      {(snag.state === 'closed' || data.payer) && (
+      {snag.lane !== 'quick' && (snag.state === 'closed' || data.payer) && (
         <div className="hl-card-box" style={{ marginTop: 14 }} data-testid="payer">
           <div className="hl-spread">
             <b>Who pays</b>
@@ -375,29 +363,17 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
       <div className="hl-row" style={{ marginTop: 16, position: compact ? 'static' : 'sticky', bottom: 0, background: 'var(--hl-surface)', padding: '10px 0', borderTop: '1px solid var(--hl-border)' }}>
         {!done && role !== 'contractor' && (
           <button
-            className={`hl-btn ${gate.allowed && role === 'witness' ? 'primary' : 'danger'}`}
-            disabled={busy}
+            className={`hl-btn ${gate.allowed && role === 'witness' ? 'primary' : ''}`}
+            disabled={busy || !gate.allowed || role !== 'witness'}
             data-testid="close-snag"
-            onClick={async () => {
-              if (gate.allowed && role === 'witness') {
-                // The message travels with the action, so the demo override's retry shows it too.
-                await act('signAndClose', {}, (d: { jiraMoved?: boolean; reportUrl?: string }) => ({ kind: 'success', text: `Signed and closed.${d.jiraMoved ? ' Jira moved to Done.' : ''}${d.reportUrl ? ' Handover record written to Confluence.' : ''}` }));
-              } else {
-                const r = await call<GateResult>('requestClose', { issueKey });
-                if (r.ok) {
-                  setFlash(true);
-                  setTimeout(() => setFlash(false), 400);
-                  setMsg(r.data.allowed ? { kind: 'info', text: 'The chain is complete. The QA witness signs and closes it.' } : { kind: 'error', text: r.data.explanationText.split('\n')[0] });
-                  await load();
-                }
-              }
-            }}
+            title={!gate.allowed ? gate.explanationText.split('\n')[0] : role !== 'witness' ? 'Someone who did none of the work signs it off.' : undefined}
+            onClick={() => act('signAndClose', {}, (d: { jiraMoved?: boolean; reportUrl?: string }) => ({ kind: 'success', text: `Signed and closed.${d.jiraMoved ? ' Jira moved to Done.' : ''}${d.reportUrl ? ' Handover record written to Confluence.' : ''}` }))}
           >
-            {gate.allowed && role === 'witness' ? (snag.lane === 'quick' ? 'Verify and close' : 'Sign and close') : gate.allowed ? 'Close punch item' : gate.counts.total ? `Close · ${gate.counts.total - gate.counts.verified} of ${gate.counts.total} steps left` : 'Close · not ready'}
+            {gate.allowed ? (role === 'witness' ? (snag.lane === 'quick' ? 'Verify and close' : 'Sign and close') : 'Ready for sign-off') : gate.counts.total ? `${gate.counts.total - gate.counts.verified} of ${gate.counts.total} steps left` : 'Not ready to close'}
           </button>
         )}
         {snag.state === 'closed' && <HandoverLink issueKey={issueKey} />}
-        <button className="hl-btn subtle" onClick={() => runAgent('explain')}>Explain</button>
+
       </div>
     </div>
   );
@@ -433,31 +409,28 @@ function TriageBox({ data, role, busy, act }: TabProps) {
   return (
     <section className="hl-card-box hl-triage" data-testid="triage">
       <div className="hl-spread">
-        <b>Owner report: needs triage</b>
-        <span className="hl-loz information">Reported by owner</span>
+        <b>Owner report · check it</b>
       </div>
-      <div className="hl-row" style={{ margin: '8px 0', alignItems: 'flex-start' }}>
-        {snag.photoKey && <PhotoThumb photoKey={snag.photoKey} />}
-        <span style={{ fontSize: 12.5, color: 'var(--hl-subtle)' }}>Reported {fmtDate(snag.raisedAt)} from the owner's phone. Check it, set the trade and room, then accept it into the fix chain or explain why it is not a defect.</span>
-      </div>
+      {snag.photoKey && <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={snag.photoKey} /></div>}
       {role === 'qa' ? (
         <>
           <div className="hl-picker">
             <div className="hl-field">
               <label htmlFor="tri-d">Trade</label>
               <select id="tri-d" className="hl-select" value={discipline} onChange={(e) => setDiscipline(e.target.value)}>
-                {DISCIPLINES.map((d) => <option key={d} value={d}>{d}</option>)}
+                {DISCIPLINES.map((d) => <option key={d} value={d}>{TRADE[d]}</option>)}
               </select>
             </div>
             <div className="hl-field">
               <label htmlFor="tri-r">Room</label>
               <select id="tri-r" className="hl-select" value={room} onChange={(e) => setRoom(e.target.value)}>
+                {!room && <option value="">Owner didn't say</option>}
                 {(unit?.rooms ?? [snag.room]).map((r) => <option key={r}>{r}</option>)}
               </select>
             </div>
           </div>
           <div className="hl-row">
-            <button className="hl-btn primary" disabled={busy} onClick={() => act('triageSnag', { decision: 'accept', discipline, room }, 'Accepted. It now goes to the contractor once a fix plan is approved.')}>Accept into fix chain</button>
+            <button className="hl-btn primary" disabled={busy || !room} onClick={() => act('triageSnag', { decision: 'accept', discipline, room }, 'Accepted.')}>Accept</button>
             <input className="hl-input" style={{ flex: 1, minWidth: 160 }} placeholder="Reason (the owner sees it)" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rejecting" />
             <button className="hl-btn" disabled={busy} onClick={() => act('triageSnag', { decision: 'reject', reason }, 'Marked as not a defect. The owner sees your reason.')}>Not a defect</button>
           </div>
@@ -576,7 +549,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
       <div className="hl-empty">
         <p>{plan?.status === 'returned' ? 'The plan was returned. Propose a new one.' : 'No fix plan yet.'}</p>
         <div className="hl-row" style={{ justifyContent: 'center' }}>
-          <button className="hl-btn primary" disabled={busy} onClick={onAgent}>Ask HandoverLens to propose</button>
+          <button className="hl-btn primary" disabled={busy} onClick={onAgent}>Ask Holdpoint to propose</button>
           <button className="hl-btn" disabled={busy} onClick={() => act('proposeFromProcedure', {}, 'Plan loaded from the method statement as a proposal.')}>Load steps from method statement</button>
         </div>
       </div>
@@ -594,7 +567,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
         </div>
         <div style={{ fontSize: 12, color: 'var(--hl-subtle)', marginTop: 4 }}>
           Page version {plan.pageVersion} · proposed by {data.names[plan.proposedBy]}
-          {plan.proposalSource === 'agent' ? ' via HandoverLens agent' : ''}
+          {plan.proposalSource === 'agent' ? ' via Holdpoint agent' : ''}
           {plan.approvedBy ? ` · approved by ${data.names[plan.approvedBy]}` : ''}
           {plan.proposedCause ? ` · proposed cause ${plan.proposedCause.replace('_', ' ')}` : ''}
         </div>
@@ -632,7 +605,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
         <div className="hl-row" style={{ marginTop: 12 }}>
           {role === 'approver' && !proposedByMe && (
             <>
-              <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewPlan', { decision: 'approve', removals: Object.entries(removals).map(([seq, reason]) => ({ seq: Number(seq), reason })) }, 'Plan approved. Stage 1 is open for the contractor.')}>
+              <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewPlan', { decision: 'approve', removals: Object.entries(removals).map(([seq, reason]) => ({ seq: Number(seq), reason })) }, 'Plan approved. Step 1 is open for the contractor.')}>
                 {Object.keys(removals).length ? `Approve without ${Object.keys(removals).length} step(s)` : 'Approve plan'}
               </button>
               <button className="hl-btn" disabled={busy} onClick={() => act('reviewPlan', { decision: 'return' }, 'Plan returned.')}>Return</button>
@@ -703,10 +676,10 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
               const lim = nextStage.step?.limit ? formatLimit(nextStage.step.limit) : '';
               const r = await act('recordStage', { seq, photoKey: photo?.photoKey, photoSha: photo?.sha, pinRoom: room, reading: reading === '' ? undefined : Number(reading), note: note || undefined }, (d: { status: string }) =>
                 d.status === 'rejected'
-                  ? { kind: 'error', text: room !== snag.room ? `Stage ${seq} rejected: the photo was taken in ${room}, not ${snag.room}. Record it again.` : `Stage ${seq} rejected: reading ${reading} is outside the limit ${lim}. Fix it and record again.` }
+                  ? { kind: 'error', text: room !== snag.room ? `Step ${seq} rejected: the photo was taken in ${room}, not ${snag.room}. Record it again.` : `Step ${seq} rejected: reading ${reading} is outside the limit ${lim}. Fix it and record again.` }
                   : d.status === 'witness_pending'
-                    ? { kind: 'success', text: `Stage ${seq} recorded. It is a hold point, so it now waits for the witness.` }
-                    : { kind: 'success', text: `Stage ${seq} recorded and checked.` },
+                    ? { kind: 'success', text: `Step ${seq} recorded. It is a hold point, so it now waits for the witness.` }
+                    : { kind: 'success', text: `Step ${seq} recorded and checked.` },
               );
               if (r) {
                 setPhoto(null);
@@ -715,7 +688,7 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
               }
             }}
           >
-            Record stage
+            Record step
           </button>
         </div>
       )}
@@ -732,9 +705,9 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
                 </span>
               </div>
               <div className="hl-row">
-                <button className="hl-btn primary" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'witnessed' }, `Stage ${s.seq} witnessed.`)}>Witness</button>
+                <button className="hl-btn primary" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'witnessed' }, `Step ${s.seq} witnessed.`)}>Witness</button>
                 <input className="hl-input" style={{ maxWidth: 200 }} placeholder="Reason to reject" value={reason} onChange={(e) => setReason(e.target.value)} />
-                <button className="hl-btn" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'rejected', reason }, `Stage ${s.seq} rejected.`)}>Reject</button>
+                <button className="hl-btn" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'rejected', reason }, `Step ${s.seq} rejected.`)}>Reject</button>
               </div>
             </div>
           ))

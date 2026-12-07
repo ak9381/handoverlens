@@ -11,9 +11,9 @@ import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
- * Raises the capture as a Jira issue in the HandoverLens project, as the signed-in person (their own API token).
+ * Raises the capture as a Jira issue in the Holdpoint project, as the signed-in person (their own API token).
  * The unit, room, trade, words and marked point travel as the handoverlens.capture property in the create call,
- * so HandoverLens can route it the moment it exists. The photo follows as an attachment.
+ * so Holdpoint can route it the moment it exists. The photo follows as an attachment.
  */
 final class JiraClient {
     private final String base;
@@ -29,7 +29,7 @@ final class JiraClient {
         JSONObject capture = new JSONObject().put("unitId", unit).put("room", room).put("trade", trade).put("text", text).put("pointX", px).put("pointY", py);
         String summary = "[" + unit + " · " + room + "] " + (text.length() > 80 ? text.substring(0, 80) + "…" : text);
         JSONObject doc = new JSONObject().put("type", "doc").put("version", 1).put("content", new JSONArray().put(
-                new JSONObject().put("type", "paragraph").put("content", new JSONArray().put(new JSONObject().put("type", "text").put("text", text + "\n\nCaptured on the HandoverLens Capture app.")))));
+                new JSONObject().put("type", "paragraph").put("content", new JSONArray().put(new JSONObject().put("type", "text").put("text", text + "\n\nCaptured on the Holdpoint Capture app.")))));
         JSONObject fields = new JSONObject().put("project", new JSONObject().put("key", project)).put("issuetype", new JSONObject().put("name", "Task"))
                 .put("summary", summary).put("description", doc).put("labels", new JSONArray().put("handoverlens-capture"));
         JSONObject body = new JSONObject().put("fields", fields).put("properties", new JSONArray().put(new JSONObject().put("key", "handoverlens.capture").put("value", capture)));
@@ -56,7 +56,7 @@ final class JiraClient {
     }
 
     /**
-     * Finds the HandoverLens project (the one with the handoverlens.units property) and reads its units and rooms.
+     * Finds the Holdpoint project (the one with the handoverlens.units property) and reads its units and rooms.
      * Returns null when none is found, so the app can fall back to its built-in demo list.
      */
     Units.Catalog loadUnits() throws Exception {

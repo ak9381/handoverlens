@@ -53,11 +53,11 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
   return (
     <div className="hl-dash" data-testid="dashboard">
       <div className="hl-dash-inner">
-        <div className="hl-kicker">Developer overview</div>
+        <div className="hl-kicker">Overview</div>
         <h1 className="hl-serif-title big">{d.projectName}</h1>
         <RaiseCard units={d.flats.map((f) => f.unitId)} onRaised={(key, unitId) => { load(); onOpenSnag(key, unitId, 'qa'); }} />
         <div className="hl-dash-sub">
-          Tower {d.tower} · {d.flatsTotal} units · {d.rules.handoverWord} {fmtDate(d.possessionDate, d.rules)} · cover until {fmtDate(d.liabilityEnds, d.rules)} ({d.rules.coverLabel}) · rules: {d.rules.label}
+          {d.flatsTotal} units · rules: {d.rules.label}
         </div>
 
         <div className="hl-kpis" data-testid="kpis">

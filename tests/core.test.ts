@@ -129,3 +129,23 @@ describe('due dates by stage', () => {
     expect(d.dueAt.slice(0, 10)).toBe('2026-12-01');
   });
 });
+
+import { laneFor } from '../src/core/gate';
+describe('lanes by symptom, whole words only', () => {
+  it.each([
+    ['Gasket on the oven door is torn', 'quick'],
+    ['Paint strip peeling on the trim', 'quick'],
+    ['Burner knob loose', 'quick'],
+    ['Stain on the ceiling below the bath', 'proven'],
+    ['Tap drips all night', 'proven'],
+    ['Dead outlet in the kitchen', 'proven'],
+    ['GFCI keeps tripping', 'proven'],
+    ['Smell of gas near the stove', 'proven'],
+  ])('%s → %s', (text, lane) => expect(laneFor('architectural', text)).toBe(lane));
+});
+describe('urgent items', () => {
+  it('get a one-day target unless formal notice is recorded', () => {
+    const d = dueFor({ raisedAt: '2026-11-01T00:00:00.000Z', state: 'raised', urgent: true, source: 'tenant' }, '2026-11-01T01:00:00.000Z', '2026-10-01T00:00:00.000Z', RULES['US-TX']);
+    expect(d.dueAt.slice(0, 10)).toBe('2026-11-02');
+  });
+});

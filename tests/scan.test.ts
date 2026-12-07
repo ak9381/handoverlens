@@ -34,7 +34,7 @@ describe('find-contractors', () => {
     expect(junk.ok && junk.data).toMatchObject({ matched: false, contractors: [] });
   });
 
-  it('needs a HandoverLens role', async () => {
+  it('needs a Holdpoint role', async () => {
     const { svc, store } = await seeded();
     await store.putSettings({ ...(await store.getSettings()), demoMode: false, roleMap: {} });
     expect((await svc.findContractors(me, { trade: 'plumbing', defect: 'leak' })).ok).toBe(false);

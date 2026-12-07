@@ -176,7 +176,7 @@ function labelFor(code: Missing['code']): string {
 
 /** Short form for the Jira validator error message. */
 export function shortGateMessage(issueKey: string, g: GateResult): string {
-  return `${g.counts.total === 1 && g.missing[0]?.stepId === QUICK_STEP ? g.explanationText : gateHeadline(issueKey, g.allowed, g.missing, g.counts)} Open the punch item in HandoverLens.`;
+  return `${g.counts.total === 1 && g.missing[0]?.stepId === QUICK_STEP ? g.explanationText : gateHeadline(issueKey, g.allowed, g.missing, g.counts)} Open the punch item in Holdpoint.`;
 }
 
 export const QUICK_STEP = 'QUICK#1';
@@ -200,7 +200,12 @@ function quickGate(input: GateInput, opts: { forSign?: string }): GateResult {
 }
 
 /** Proven repair for active leaks, live electrical faults, structural cracks and anything reopened; quick fix otherwise. */
+export const PROVEN_SIGNS = /\b(leak(s|ing|ed)?|water|damp(ness)?|seep(s|ing|age)?|wet|flood(s|ing|ed)?|mou?ld|drip(s|ping)?|stain(s|ed)?|spark(s|ing)?|shock(s|ed)?|burn(s|ing|t)?|smoke|scorch(ed)?|no power|dead outlet|gfci|breaker|trip(s|ping|ped)?|hot outlet|gas leak|smell of gas|gas smell|structural|foundation|crack(s|ed)? in (the )?(slab|beam|column|wall|foundation|ceiling))\b/i;
+
 export function laneFor(discipline: string, text: string): 'quick' | 'proven' {
   if (discipline === 'structural') return 'proven';
-  return /(leak|water|damp|seep|wet|flood|mold|mould|spark|shock|burn|smoke|no power|trip|tripping|hot outlet|gas|structural|foundation|crack in (the )?(slab|beam|column|wall))/i.test(text) ? 'proven' : 'quick';
+  return PROVEN_SIGNS.test(text) ? 'proven' : 'quick';
 }
+
+/** Needs someone today: water running, no power, no heat, sparks, gas. Sets a one-day target. */
+export const URGENT_SIGNS = /\b(water (is )?(running|pouring|gushing)|flood(ing|ed)?|burst|no (power|heat|heating|hot water|water)|spark(s|ing)?|smell of gas|gas smell|gas leak|smoke)\b/i;

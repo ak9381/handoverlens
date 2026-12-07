@@ -70,8 +70,8 @@ export const STATE_LABEL: Record<SnagState, string> = {
   rca_confirmed: 'Cause confirmed',
   plan_approved: 'Plan approved',
   in_progress: 'In progress',
-  chain_complete: 'Chain complete',
-  signed: 'Signed',
+  chain_complete: 'Ready for sign-off',
+  signed: 'Signed off',
   closed: 'Closed',
   no_defect: 'No defect',
 };

@@ -1,4 +1,4 @@
-/* HandoverLens Custom UI. Colours come from Atlassian design tokens (var(--ds-*)) when Jira provides them,
+/* Holdpoint Custom UI. Colours come from Atlassian design tokens (var(--ds-*)) when Jira provides them,
    with a light fallback for local mock mode. Status colours carry meaning only and always come with a word. */
 :root {
   --hl-bg: var(--ds-surface-sunken, #eeece7);
@@ -431,3 +431,11 @@ ul.hl-steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap
 .hl-portal-head { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--hl-subtle); text-transform: uppercase; letter-spacing: 0.06em; }
 .hl-portal-title { font-family: var(--hl-serif); font-weight: 400; font-size: 28px; margin: 0; }
 .hl-cactions { margin-top: 8px; }
+.hl-cq-chips { display: flex; gap: 14px; flex-wrap: wrap; font-size: 13px; color: var(--hl-subtle); margin: 6px 0 12px; }
+.hl-cq-chips b { color: var(--hl-text); }
+.hl-cq-chips .open b { color: var(--hl-open-text); }
+.hl-gate-next { margin: 4px 0 0; font-size: 13px; color: var(--hl-subtle); }
+.hl-csv { display: block; font-size: 13px; margin: -6px 0 14px; }
+.hl-urgent { display: flex; gap: 6px; align-items: center; font-size: 13px; margin-top: 10px; color: var(--hl-open-text); }
+.hl-app.home .hl-side { display: none; }
+.hl-homebar { position: absolute; top: 14px; left: 16px; z-index: 4; display: flex; gap: 10px; align-items: center; font-family: var(--hl-serif); font-size: 20px; }

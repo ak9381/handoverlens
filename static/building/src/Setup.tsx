@@ -2,7 +2,7 @@
 import { useState } from 'react';
 import { LAYOUTS, type PropertyKind } from '@app/core/property';
 import { RULES } from '@app/core/rules';
-import { call, isForge } from './api';
+import { call } from './api';
 
 type Step = 'start' | 'what' | 'units' | 'run' | 'done';
 type RunLine = { label: string; state: 'wait' | 'busy' | 'ok' | 'fail'; detail?: string };
@@ -11,13 +11,13 @@ export function Start({ onDemo, onSetup, busy, error }: { onDemo: () => void; on
   return (
     <div className="hl-onboard" data-testid="start">
       <div className="hl-onboard-card">
-        <div className="hl-brand"><span className="hl-brand-dot" />HandoverLens</div>
+        <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint</div>
         <h1>Prove every repair before it closes.</h1>
         <div className="hl-onboard-actions">
           <button className="hl-btn primary big" data-testid="try-demo" disabled={busy} onClick={onDemo}>{busy ? 'Loading the demo…' : 'Try the demo'}</button>
           <button className="hl-btn big" data-testid="setup-own" disabled={busy} onClick={onSetup}>Set up my property</button>
         </div>
-        <p className="hl-onboard-note">The demo is a 20-floor tower with 20 punch items. You can reset it any time.</p>
+        <p className="hl-onboard-note">The demo: a 20-floor tower with 20 punch items.</p>
         {error && <div className="hl-msg error">{error}</div>}
       </div>
     </div>
@@ -44,7 +44,6 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
   const [handover, setHandover] = useState('');
   const [csv, setCsv] = useState<string | null>(null);
   const [lines, setLines] = useState<RunLine[]>([]);
-  const [summary, setSummary] = useState<string>('');
 
   const pickLayout = (id: string) => {
     setLayout(id);
@@ -75,7 +74,6 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
     mark(2, 'busy');
     const pr = await call<{ created: number; kept: number }>('createStarterProcedures');
     mark(2, pr.ok ? 'ok' : 'fail', pr.ok ? `${pr.data.created + pr.data.kept} starter procedures` : pr.error.message);
-    setSummary(`Rules: ${RULES[pack as keyof typeof RULES]?.label ?? pack} · Procedures: ${pr.ok ? pr.data.created + pr.data.kept : 0} · Contractors: none yet`);
     setStep('done');
   };
 
@@ -151,19 +149,19 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
             </>
           )}
           <div className="hl-field" style={{ maxWidth: 220 }}>
-            <label htmlFor="hd">{kind === 'home' ? 'Handover date (optional)' : 'Handover date (optional)'}</label>
+            <label htmlFor="hd">Handover date (optional)</label>
             <input id="hd" type="date" className="hl-input" value={handover} onChange={(e) => setHandover(e.target.value)} />
           </div>
           <p className="hl-onboard-note" data-testid="preview">
-            {csv ? 'From your unit list' : `${unitsCount} ${unitsCount === 1 ? 'unit' : 'units'} · ${unitsCount * rooms.length} rooms${kind === 'building' ? ' · plus common areas' : ''}`}
+            {csv ? 'From your unit list' : `${unitsCount} ${unitsCount === 1 ? 'unit' : 'units'} · ${unitsCount * rooms.length} rooms${kind === 'building' ? ' + 7 common areas' : ''}`}
             {tooMany && ' · too many: upload a unit list instead'}
-            {kind !== 'home' && (
-              <label className="hl-linkish">
-                {' · '}Upload a unit list (CSV)
-                <input type="file" accept=".csv,text/csv" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCsv(await f.text()); }} />
-              </label>
-            )}
           </p>
+          {kind !== 'home' && !csv && (
+            <label className="hl-linkish hl-csv">
+              Or upload a unit list (CSV)
+              <input type="file" accept=".csv,text/csv" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCsv(await f.text()); }} />
+            </label>
+          )}
           <div className="hl-row" style={{ justifyContent: 'space-between' }}>
             <button className="hl-btn subtle" onClick={() => setStep('what')}>Back</button>
             <button className="hl-btn primary" data-testid="create" disabled={(!csv && (!rooms.length || tooMany || unitsCount < 1))} onClick={run}>Create</button>
@@ -187,7 +185,6 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
         {step === 'run' && lines.some((l) => l.state === 'fail') && <button className="hl-btn" onClick={() => setStep('units')}>Back</button>}
         {step === 'done' && (
           <>
-            <p className="hl-onboard-note">{summary}{isForge ? '' : ' (local mode)'}. Change any of it in Settings.</p>
             <button className="hl-btn primary big" data-testid="first-raise" onClick={onDone}>Raise your first punch item</button>
           </>
         )}
