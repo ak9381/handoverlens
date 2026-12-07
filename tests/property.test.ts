@@ -189,3 +189,15 @@ describe('start over', () => {
     expect((await store.getSnag(keys[2]))?.unitId).toBe('A-12-1204');
   });
 });
+
+describe('replacing a property', () => {
+  it('a real property with items on removed units is protected; demo items are not', async () => {
+    const { ps, svc, store } = setup();
+    await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'building', floors: 2, unitsPerFloor: 1, rooms: ['Bath'] } });
+    await ps.saveContractor(admin, { company: 'Acme', trades: ['plumbing'], area: { kind: 'all' }, emails: [] });
+    await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL' });
+    await svc.createSnag(admin, { unitId: 'A-02-201', room: 'Bath', discipline: 'plumbing', rawText: 'Leak at the trap' });
+    const smaller = await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'building', floors: 1, unitsPerFloor: 1, rooms: ['Bath'] } });
+    expect(!smaller.ok && smaller.error.code).toBe('CONFLICT');
+  });
+});

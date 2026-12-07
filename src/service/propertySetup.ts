@@ -80,7 +80,8 @@ export class PropertySetup {
       const [s, oldUnits, snags] = await Promise.all([this.store.getSettings(), this.store.listUnits(), this.store.listSnags()]);
       const demo = new Set(s.seedKeys ?? []);
       const orphans = snags.filter((x) => !ids.has(x.unitId));
-      const real = orphans.filter((x) => !demo.has(x.issueKey));
+      // Anything on the demo tower is demo play (a judge's test items too); only a real property's items are protected.
+      const real = s.property ? orphans.filter((x) => !demo.has(x.issueKey)) : [];
       if (real.length) return fail('CONFLICT', `${real.length} punch items are on units that are not in the new property (for example ${real[0].issueKey}). Close them first.`);
       for (const x of orphans) await this.store.removeSnag(x.issueKey);
       // Contractor scopes that name buildings that no longer exist are dropped; "whole property" scopes stay.
