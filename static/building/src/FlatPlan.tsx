@@ -10,7 +10,7 @@ import { call } from './api';
 import { BUCKET_LABEL, type Bucket } from './colors';
 import { preparePhoto } from './photo';
 
-type Props = { unit: PlanUnit; view: PlanView; role?: string; selectedSnag: string | null; onPickSnag: (k: string) => void; onClose: () => void; onCreated: (key: string) => void };
+type Props = { unit: PlanUnit; view: PlanView; role?: string; selectedSnag: string | null; onPickSnag: (k: string) => void; onClose: () => void; onCreated: (key: string) => void; onActAsQa?: () => Promise<void> };
 const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'Mechanical' };
 
 /** Rooms laid out as a grid of equal tiles when there is no drawing. */
@@ -20,7 +20,7 @@ function autoType(rooms: string[]): FlatType {
   return { typeId: 'auto', label: 'Rooms', bhk: '', w: cols * 4, d: rows * 3, carpetSqm: 0, rooms: rooms.map((room, i) => ({ room, x: (i % cols) * 4, y: Math.floor(i / cols) * 3, w: 4, h: 3 })) };
 }
 
-export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, onClose, onCreated }: Props) {
+export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, onClose, onCreated, onActAsQa }: Props) {
   const p = !view.property ? parseUnitId(unit.unitId) : null;
   const slot = p && FLAT_SLOTS.find((s) => s.suffix === p.suffix);
   const demoType = slot ? FLAT_TYPES[slot.typeId] : undefined;
@@ -76,7 +76,12 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
             aria-pressed={draft?.room === r.room}
             onClick={(e) => {
               const box = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-              if (role !== 'qa') return setHint('Switch to QA in the sidebar to raise a punch item.');
+              const at = { room: r.room, x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height };
+              if (role !== 'qa') {
+                if (!onActAsQa) return setHint('Only QA raises punch items.');
+                // Demo mode: one tap to play QA, then raise right here.
+                return void onActAsQa().then(() => { setHint(null); setDraft(at); });
+              }
               setHint(null);
               setToast(null);
               setDraft({ room: r.room, x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height });

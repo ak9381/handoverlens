@@ -139,7 +139,7 @@ export default function Building() {
   if (err) return <div className="hl-page"><ErrorMsg message={err} /></div>;
   if (!view) return <Spinner />;
   if ((!view.seeded && allUnits.length === 0) || onboard) {
-    if (onboard === 'wizard') return <SetupWizard onCancel={() => setOnboard('start')} onDone={async () => { setOnboard(null); await load(); setMode('tower'); setOpenFirst(true); }} />;
+    if (onboard === 'wizard') return <SetupWizard onCancel={() => setOnboard('start')} onDone={async () => { await call('setActingRole', { role: 'qa' }); setOnboard(null); await load(); setMode('tower'); setOpenFirst(true); }} />;
     return (
       <Start
         busy={startBusy}
@@ -291,6 +291,7 @@ export default function Building() {
               onPickSnag={setSnag}
               onClose={() => { setPlanOpen(false); setSnag(null); }}
               onCreated={async () => { await refresh(); }}
+              onActAsQa={demo ? async () => { await changeRole('qa'); } : undefined}
             />
           </div>
         )}

@@ -51,6 +51,14 @@ app:
             type: string
           photoKey:
             type: string
+          portalRequestKey:
+            type: string
+          stage:
+            type: string
+          lane:
+            type: string
+          noticeAt:
+            type: string
         indexes:
           - name: by-unit
             partition:
@@ -205,6 +213,10 @@ app:
             type: integer
           rooms:
             type: any
+          handoverDate:
+            type: string
+          ownerEmail:
+            type: string
         indexes:
           - name: by-floor
             partition:
@@ -227,6 +239,12 @@ app:
             type: integer
           floorTo:
             type: integer
+          units:
+            type: any
+          email:
+            type: string
+          phone:
+            type: string
         indexes:
           - name: by-tower
             partition:

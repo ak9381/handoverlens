@@ -13,3 +13,32 @@ describe('manifest', () => {
     expect([...listed].filter((k) => !actions.includes(k))).toEqual([]);
   });
 });
+
+// Forge custom entities refuse attributes the manifest doesn't declare ("semantic errors" on a live site only).
+import { PropertySetup } from '../src/service/propertySetup';
+import { makeService, photo } from './helpers';
+const entities: Record<string, Set<string>> = Object.fromEntries(
+  parse(readFileSync('manifest.yml', 'utf8')).app.storage.entities.map((e: { name: string; attributes: Record<string, unknown> }) => [e.name, new Set(Object.keys(e.attributes))]),
+);
+describe('storage entities declare every field we write', () => {
+  it('snag, unit and workorder after a property, a contractor, a quick fix, a formal notice and the demo', async () => {
+    const m = makeService();
+    const admin = { accountId: 'akash' };
+    const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });
+    await m.svc.seedDemo(admin);
+    const demoSnags = await m.store.listSnags();
+    await ps.createProperty(admin, { spec: { name: 'X', kind: 'building', floors: 1, unitsPerFloor: 2, rooms: ['Bath'] }, handoverDate: '2026-01-01' });
+    await ps.saveOwners(admin, { owners: [{ unitId: 'A-01-101', email: 'o@x.test' }] });
+    await ps.saveContractor(admin, { company: 'Acme', trades: ['architectural'], area: { kind: 'units', units: ['A-01-101'] }, emails: ['a@x.test'], phone: '555' });
+    const r = await m.svc.createSnag(admin, { unitId: 'A-01-101', room: 'Bath', discipline: 'architectural', rawText: 'Scuffed door frame', pinX: 0.5, pinY: 0.5 });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    await m.svc.setNotice(admin, { issueKey: r.data.issueKey, date: '2026-12-01' });
+    await m.svc.setActingRole(admin, { role: 'contractor', issueKey: r.data.issueKey });
+    await m.svc.recordStage(admin, { issueKey: r.data.issueKey, seq: 1, photoKey: await photo(m.svc, admin, r.data.issueKey, 'q') });
+    const missing = (name: string, objs: object[]) => [...new Set(objs.flatMap((o) => Object.keys(o)))].filter((k) => !entities[name].has(k));
+    expect(missing('snag', [...demoSnags, ...(await m.store.listSnags())])).toEqual([]);
+    expect(missing('unit', await m.store.listUnits())).toEqual([]);
+    expect(missing('workorder', await m.store.listWorkOrders())).toEqual([]);
+    expect(missing('stage_record', await m.store.listRecords(r.data.issueKey))).toEqual([]);
+  });
+});

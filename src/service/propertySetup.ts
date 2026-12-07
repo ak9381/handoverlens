@@ -87,7 +87,8 @@ export class PropertySetup {
       // Contractor scopes that name buildings that no longer exist are dropped; "whole property" scopes stay.
       const bIds = new Set(built.property.buildings.map((b) => b.id));
       const oldWos = await this.store.listWorkOrders();
-      await this.store.deleteWorkOrders(oldWos.filter((w) => w.tower !== '*' && !bIds.has(w.tower)).map((w) => w.woId));
+      // Replacing the demo (no property yet) drops the demo's contractors; a real property keeps its own.
+      await this.store.deleteWorkOrders(oldWos.filter((w) => !s.property || (w.tower !== '*' && !bIds.has(w.tower))).map((w) => w.woId));
       await this.store.putSettings({ ...s, property: built.property, seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined, parkedDemo: s.seedKeys ? { seedKeys: s.seedKeys, wowIssueKey: s.wowIssueKey } : s.parkedDemo });
       await this.store.deleteUnits(oldUnits.filter((u) => !ids.has(u.unitId)).map((u) => u.unitId));
       await this.store.putUnits(units);

@@ -72,6 +72,7 @@ describe('PropertySetup service', () => {
     expect(units.map((u) => u.unitId).sort()).toEqual(['A-00-common', 'A-01-101', 'A-01-102', 'A-02-201', 'A-02-202']);
     expect(units.find((u) => u.unitId === 'A-01-101')?.handoverDate).toBe('2027-01-15T00:00:00.000Z');
     expect((await store.getSettings()).seedKeys).toBeUndefined();
+    expect(await store.listWorkOrders()).toEqual([]);
   });
 
   it('contractors: one company, two trades, a floor range; routing uses it; delete is refused with open items', async () => {
