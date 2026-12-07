@@ -192,13 +192,13 @@ export class HandoverService {
         headline: g.explanationText.split('\n')[0],
         missing: g.missing.map((m) => ({ code: m.code, step: m.seq ?? null, name: m.name ?? null, why: m.why, citation: m.citation ? { page: m.citation.pageTitle, step: m.citation.stepNo, url: m.citation.url } : null })),
         waitingOn: c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stageStatuses(c)),
-        // Claims over the allowance, with the reviewer as a role only (the snapshot carries no names).
+        // Claims over the allowance, with the reviewer as a role only. No names and no engineer's note: anyone who can
+        // browse the issue reads this property (other contractors, outside agents). list-claims shows the note by role.
         claims: claimLines(c).map((l) => ({
           step: l.seq,
           claimed: l.claimed,
           status: l.status,
           by: l.reviewedBy ? reviewerRole(l.reviewedBy, settings) : null,
-          reason: l.reason ?? null,
           citation: l.citation ? { page: l.citation.pageTitle, step: l.citation.stepNo, url: l.citation.url } : null,
         })),
         chainVersion,

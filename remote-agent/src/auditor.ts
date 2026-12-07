@@ -18,16 +18,18 @@ export type SnapshotClaim = {
   claimed: string;
   status: 'waiting' | 'accepted' | 'sent_back';
   by: string | null;
-  reason: string | null;
   citation: { page: string; step: number; url: string } | null;
 };
 
 const cite = (c: { page: string; step: number; url: string } | null) => (c ? ` ([${c.page}, step ${c.step}](${c.url}))` : '');
 
-/** "Step 6: claimed 5 crew, allowance 2 · accepted by QA: <reason>" or "· waiting on QA". An engineer decides, never this agent. */
+/**
+ * "Step 6: claimed 5 crew, allowance 2 · accepted by QA" or "· waiting on QA". An engineer decides, never this agent.
+ * No engineer's note: the snapshot carries none, and older snapshots that did are never printed.
+ */
 export function claimLine(c: SnapshotClaim): string {
   const by = c.by ?? 'an engineer';
-  const what = c.status === 'waiting' ? 'waiting on QA' : `${c.status === 'accepted' ? 'accepted' : 'sent back'} by ${by}: ${c.reason ?? ''}`;
+  const what = c.status === 'waiting' ? 'waiting on QA' : `${c.status === 'accepted' ? 'accepted' : 'sent back'} by ${by}`;
   return `Step ${c.step}: ${c.claimed} · ${what}${cite(c.citation)}`;
 }
 
