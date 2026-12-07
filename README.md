@@ -17,7 +17,7 @@ Proven live on a real Atlassian site, not in mock mode:
 - **Chain Auditor** (a remote agent, `rovo:agentConnector`) answering in Rovo chat from the gate snapshot.
 - **Set up DemoDev / Reset DemoDev**, the contractor **portal step** in Jira Service Management, **phone captures** becoming punch items, and a **Local rules** page drafted into Confluence.
 
-Not yet: the public install link, a cold install on a second site (timing not measured yet), assigning a work item to the Chain Auditor from the issue's Agents menu, Teamwork Graph, and the phone app's screens checked on a device.
+Not yet: the public install link, a cold install on a second site (timing not measured yet), Teamwork Graph, and the phone app's screens checked on a device.
 
 ## Review in 3 minutes
 
@@ -26,7 +26,7 @@ Requirements: an Atlassian Cloud site with **Jira** and **Confluence**, and **Ro
 1. Install from the install link, then open **Jira settings → Apps → HandoverLens setup** and press **Set up DemoDev**. It creates the HL project and the DD procedures space if they're missing, attaches the validator to Done, and loads the fictional DemoDev Skyline data. Each step says what it did, or how to do it by hand.
 2. Open **HL-3** and try to move it to **Done**. Jira refuses and lists the missing steps. Open the **Snag chain** panel to see the same list with citations.
 3. Open **Rovo**, pick **HandoverLens**, attach a photo of something in your room and ask "Who fixes this?". Follow its link to raise it.
-4. In Rovo chat, @mention **HandoverLens Chain Auditor** and ask "why can't HL-3 close?".
+4. On **HL-3**, open **Agents**, search "Chain Auditor" and press **Enable** (once per site). It starts a session on the work item and lists what's missing, cited. You can also @mention it in Rovo chat.
 5. **Reset DemoDev** on the setup page puts everything back.
 
 ## What it does
