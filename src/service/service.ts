@@ -1652,7 +1652,12 @@ export class HandoverService {
   async validateClose(issueKey: string): Promise<{ result: boolean; errorMessage?: string }> {
     try {
       const c = await this.loadChain(String(issueKey));
-      if (!c) return { result: true };
+      if (!c) {
+        // A demo build that stopped part way leaves seeded issues with no chain yet: they must not close ungated.
+        const { seedKeys } = await this.store.getSettings();
+        if (seedKeys?.includes(String(issueKey))) return { result: false, errorMessage: 'Holdpoint is still building this demo item. Open Holdpoint setup and press Reset the demo.' };
+        return { result: true };
+      }
       if (c.snag.state === 'no_defect') return { result: true };
       const g = evaluateGate(c);
       const signedOrClosed = c.snag.state === 'signed' || c.snag.state === 'closed';
@@ -2395,6 +2400,15 @@ export class HandoverService {
 
       if (s.seededAt && !p?.reset) {
         await this.store.putSettings({ ...s, procedurePageIds: pageIds });
+        // A batched build that stopped part way: finish the chains (in batches when the page asks for them).
+        const keys = s.seedKeys ?? [];
+        const unbuilt = (await Promise.all(keys.map((k) => this.store.getSnag(k)))).some((x) => !x);
+        if (unbuilt && p.deferChains) return ok({ units: units.length, workorders: WORK_ORDERS.length, procedures: procCount, snags: keys.length, wowIssueKey: s.wowIssueKey, alreadySeeded: false, chainsPending: true });
+        if (unbuilt) {
+          const built = await this.resetDemo(caller);
+          if (!built.ok) return built;
+          return ok({ units: units.length, workorders: WORK_ORDERS.length, procedures: procCount, snags: built.data.reset, wowIssueKey: built.data.wowIssueKey, alreadySeeded: false });
+        }
         return ok({ units: units.length, workorders: WORK_ORDERS.length, procedures: procCount, snags: SEED_SNAGS.length, wowIssueKey: s.wowIssueKey, alreadySeeded: true });
       }
       if (!s.projectKey) return fail('VALIDATION', 'Set the Jira project key first.');

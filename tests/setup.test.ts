@@ -99,3 +99,36 @@ describe('demo in batches (Forge stops calls at 25 s)', () => {
     expect(g.ok && g.data.gate.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 of 8 steps left.");
   });
 });
+
+describe('a demo build that stopped part way', () => {
+  /** Issues created and seed keys saved, but the batched chain build never ran (the page was closed). */
+  async function interrupted() {
+    const m = makeService();
+    const s = await m.svc.seedDemo(admin, { deferChains: true });
+    expect(s.ok && s.data.chainsPending).toBe(true);
+    return m;
+  }
+
+  it('Done is refused on a demo item that has no chain yet', async () => {
+    const m = await interrupted();
+    const keys = (await m.store.getSettings()).seedKeys!;
+    expect(await m.store.getSnag(keys[0])).toBeUndefined();
+    expect(await m.svc.validateClose(keys[0])).toEqual({ result: false, errorMessage: 'Holdpoint is still building this demo item. Open Holdpoint setup and press Reset the demo.' });
+    // Issues Holdpoint never seeded still pass.
+    expect((await m.svc.validateClose('OTHER-1')).result).toBe(true);
+  });
+
+  it('loading the demo again finishes the build instead of saying it is already loaded', async () => {
+    const m = await interrupted();
+    const again = await m.svc.seedDemo(admin, { deferChains: true });
+    expect(again.ok && again.data).toMatchObject({ alreadySeeded: false, chainsPending: true });
+    const setup = await m.svc.setupDemoDev(admin, { deferChains: true });
+    expect(setup.ok && setup.data.chainsPending).toBe(true);
+    // Without batches, the seed finishes the chains itself.
+    const direct = await m.svc.seedDemo(admin, {});
+    expect(direct.ok && direct.data.alreadySeeded).toBe(false);
+    const keys = (await m.store.getSettings()).seedKeys!;
+    for (const k of keys) expect(await m.store.getSnag(k)).toBeDefined();
+    expect((await m.svc.seedDemo(admin, { deferChains: true })).ok && (await m.svc.seedDemo(admin, {}))).toMatchObject({ ok: true, data: { alreadySeeded: true } });
+  });
+});
