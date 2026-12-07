@@ -1,7 +1,7 @@
 // Holdpoint application service. Every public method returns a Result and never throws.
 // Check order in every write (doc 06): caller known -> separation of duties -> role -> state -> input.
 import type {
-  AuditEntry, CauseClass, Discipline, FixPlan, GateResult, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Unit, WorkOrder,
+  AuditEntry, CauseClass, Discipline, FixPlan, GateResult, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
 } from '../core/types';
 import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
 import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
@@ -10,9 +10,10 @@ import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPa
 import { buildFlatReport, type FlatReportRow } from '../core/report';
 import { guessDiscipline } from '../core/scope';
 import { evaluateGate, shortGateMessage, stageStatuses, latestRecords, laneFor, QUICK_STEP, URGENT_SIGNS } from '../core/gate';
-import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf, roleOf } from '../core/sod';
+import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, sameActor } from '../core/sod';
 import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL, DONE_STATES } from '../core/state';
 import { draftPayer } from '../core/payer';
+import { checkClaim, claimPending } from '../core/claim';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
 import { findWorkOrder } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
@@ -188,7 +189,7 @@ export class HandoverService {
         allowed: g.allowed,
         headline: g.explanationText.split('\n')[0],
         missing: g.missing.map((m) => ({ code: m.code, step: m.seq ?? null, name: m.name ?? null, why: m.why, citation: m.citation ? { page: m.citation.pageTitle, step: m.citation.stepNo, url: m.citation.url } : null })),
-        waitingOn: c.snag.triage === 'pending' ? 'QA: triage the owner report' : waitingOn(c.snag.state, !!c.plan),
+        waitingOn: c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stageStatuses(c)),
         chainVersion,
         updatedAt: this.now(),
       });
@@ -884,7 +885,7 @@ export class HandoverService {
   }
 
   // ---------- F6 stage recording ----------
-  async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey: string; pinRoom?: string; reading?: number; note?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing'] }>> {
+  async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing']; claim?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
@@ -892,7 +893,7 @@ export class HandoverService {
     });
   }
 
-  private async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey: string; pinRoom?: string; reading?: number; note?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing'] }>> {
+  private async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing']; claim?: string }>> {
     {
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
@@ -906,7 +907,7 @@ export class HandoverService {
       const st = statuses.find((s) => s.seq === seq);
       if (!st) return fail('VALIDATION', `Plan has no stage ${p.seq}.`);
       if (st.status === 'locked') return fail('VALIDATION', `Stage ${seq} is locked. Record stage ${statuses.find((s) => s.status === 'open' || s.status === 'rejected')?.seq ?? seq - 1} first.`);
-      if (st.status === 'verified' || st.status === 'witness_pending') return fail('INVALID_STATE', `Stage ${seq} is already recorded.`);
+      if (st.status === 'verified' || st.status === 'witness_pending' || st.status === 'claim_pending') return fail('INVALID_STATE', `Stage ${seq} is already recorded.`);
       const photo = await this.storedPhoto(c.snag.issueKey, p.photoKey);
       if (!photo) return fail('VALIDATION', 'Each stage needs a photo uploaded for this punch item.');
       const reused = await this.store.findRecordByPhotoSha(photo.sha);
@@ -915,6 +916,9 @@ export class HandoverService {
       const step = st.step;
       const reading = p.reading === undefined || p.reading === null || (p.reading as unknown) === '' ? undefined : Number(p.reading);
       if (step?.kind === 'test' && (reading === undefined || Number.isNaN(reading))) return fail('VALIDATION', `Stage ${seq} is a test: enter the reading${step.limit ? ` (${step.limit.unit})` : ''}.`);
+      // Over the allowance keeps the photo; the claim waits for an engineer instead.
+      const claim = checkClaim(step, p);
+      if (!claim.ok) return fail('VALIDATION', claim.message);
       const pass = pinRoom === c.snag.room && (!step?.limit || readingPasses(step.limit, reading));
       const attempt = c.records.filter((r) => r.seq === seq).length + 1;
       const now = this.now();
@@ -932,6 +936,7 @@ export class HandoverService {
         pass,
         ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}),
         ...(p.note ? { note: String(p.note).slice(0, 500) } : {}),
+        ...claim.fields,
       };
       const ops: AtomicOp[] = [];
       // a previous rejected attempt is superseded by this one
@@ -942,9 +947,9 @@ export class HandoverService {
       const state = afterStageChange(g.allowed);
       ops.push({ kind: 'snag', value: { ...c.snag, state } });
       const status = !pass ? 'rejected' : step?.witness ? 'witness_pending' : 'verified';
-      ops.push({ kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, `stage_${status}`, { seq, stepId: st.stepId, reading }) });
+      ops.push({ kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, `stage_${status}`, { seq, stepId: st.stepId, reading, ...claim.fields }) });
       await this.commit(ops);
-      return ok({ status, ...(status === 'rejected' ? { missing: g.missing.filter((m) => m.seq === seq) } : {}) });
+      return ok({ status, ...(status === 'rejected' ? { missing: g.missing.filter((m) => m.seq === seq) } : {}), ...(claim.fields.claimReason ? { claim: claim.fields.claimReason } : {}) });
     }
   }
 
@@ -1373,7 +1378,16 @@ export class HandoverService {
         done: stages.filter((x) => x.status === 'verified').length,
         total: stages.length,
         waitingOnWitness: stages.filter((x) => x.status === 'witness_pending').map((x) => x.seq),
-        next: next?.step ? { seq: next.seq, name: next.step.name, kind: next.step.kind, evidence: next.step.evidence, limit: next.step.limit ?? null, retry: next.status === 'rejected', citation: c.procedure ? `${c.procedure.title}, step ${next.step.stepNo}` : undefined } : null,
+        next: next?.step
+          ? {
+              seq: next.seq, name: next.step.name, kind: next.step.kind, evidence: next.step.evidence, limit: next.step.limit ?? null, retry: next.status === 'rejected',
+              citation: c.procedure ? `${c.procedure.title}, step ${next.step.stepNo}` : undefined,
+              ...(next.step.crewMax !== undefined ? { crewMax: next.step.crewMax } : {}),
+              ...(next.step.material ? { material: next.step.material } : {}),
+              ...(next.record?.claimDecision === 'sent_back' ? { sentBack: next.record.claimNote ?? '' } : {}),
+            }
+          : null,
+        claims: stages.filter((x) => x.status === 'claim_pending').map((x) => ({ seq: x.seq, reason: x.record?.claimReason ?? '' })),
         planApproved: c.plan?.status === 'approved',
         rules: rulesSummary(this.rulesOf(settings)),
       });
@@ -1396,7 +1410,7 @@ export class HandoverService {
   }
 
   /** One step from the portal: photo (fingerprinted here), reading if it's a test. Same checks as the panel. */
-  async portalRecordStep(caller: Caller, p: { requestKey: string; seq: number; dataUrl: string; reading?: number }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected' }>> {
+  async portalRecordStep(caller: Caller, p: { requestKey: string; seq: number; dataUrl: string; reading?: number; crew?: number; materialQty?: number }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; claim?: string }>> {
     return this.safe(async () => {
       const pc = await this.portalContractor(caller, p?.requestKey);
       if ('ok' in pc) return pc;
@@ -1405,8 +1419,8 @@ export class HandoverService {
       if (!sha) return fail('VALIDATION', 'Take a photo of this step.');
       const photoKey = `${pc.key}/${sha.slice(0, 16)}`;
       await this.store.putPhoto(photoKey, p.dataUrl);
-      const r = await this.recordStageFor(pc.v, { issueKey: pc.key, seq: Number(p.seq), photoKey, reading: p.reading });
-      return r.ok ? ok({ status: r.data.status }) : r;
+      const r = await this.recordStageFor(pc.v, { issueKey: pc.key, seq: Number(p.seq), photoKey, reading: p.reading, crew: p.crew, materialQty: p.materialQty });
+      return r.ok ? ok({ status: r.data.status, ...(r.data.claim ? { claim: r.data.claim } : {}) }) : r;
     });
   }
 
@@ -1445,6 +1459,51 @@ export class HandoverService {
         { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, p.decision === 'witnessed' ? 'stage_witnessed' : 'stage_witness_rejected', { seq: Number(p.seq) }) },
       ]);
       return ok({ status: p.decision === 'witnessed' ? 'verified' : 'rejected' });
+    });
+  }
+
+  /**
+   * Claimed vs proven: an engineer (QA or approver) who did not record the step accepts a claim over the allowance
+   * with a reason, or sends it back so the contractor records the step again.
+   */
+  async reviewClaim(caller: Caller, p: { issueKey: string; seq: number; decision: 'accept' | 'send_back'; reason: string; demoOverride?: boolean }): Promise<Result<{ status: string; state: SnagState }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
+      const blocked = await this.guard(v, c.snag);
+      if (blocked) return blocked;
+      const seq = Number(p?.seq);
+      const rec = latestRecords(c.records).get(seq);
+      if (rec && sameActor(v.actorId, rec.recordedBy)) return fail('SOD_VIOLATION', 'You recorded this step, so an engineer who did not has to check the claim.');
+      if (v.role !== 'qa' && v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'An engineer (QA or approver) checks claims. Switch to QA.');
+      if (rec) {
+        const demo = await this.demoDutyCheck(v, [rec.recordedBy], 'check a claim you made', c.snag.issueKey, p.demoOverride);
+        if (demo) return demo;
+      }
+      if (!canDo(c.snag.state, 'reviewClaim')) return fail('INVALID_STATE', 'Nothing to check here.');
+      if (!rec || !claimPending(rec)) return fail('INVALID_STATE', `Step ${p?.seq} has no claim waiting for a check.`);
+      if (p.decision !== 'accept' && p.decision !== 'send_back') return fail('VALIDATION', 'Decision must be accept or send back.');
+      const reason = String(p.reason ?? '').trim();
+      if (reason.length < 3) return fail('VALIDATION', p.decision === 'accept' ? 'Say why the extra is fine, for the record.' : 'Say why, so the contractor knows what to fix.');
+      const now = this.now();
+      const updated: StageRecord = {
+        ...rec,
+        claimDecision: p.decision === 'accept' ? 'accepted' : 'sent_back',
+        claimReviewedBy: v.actorId,
+        claimReviewedAt: now,
+        claimNote: reason.slice(0, 500),
+        ...(p.decision === 'send_back' ? { pass: false } : {}),
+      };
+      const records = c.records.map((r) => (r.key === rec.key ? updated : r));
+      const state = afterStageChange(evaluateGate({ ...c, records }).allowed);
+      await this.commit([
+        { kind: 'record', value: updated },
+        { kind: 'snag', value: { ...c.snag, state } },
+        { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, p.decision === 'accept' ? 'claim_accepted' : 'claim_sent_back', { seq, reason: reason.slice(0, 200) }) },
+      ]);
+      return ok({ status: p.decision === 'accept' ? 'verified' : 'rejected', state });
     });
   }
 
@@ -1829,7 +1888,9 @@ export class HandoverService {
         const open = stages.find((x) => x.status === 'open');
         let bucket: QueueItem['bucket'] = 'waiting';
         const wp = stages.find((x) => x.status === 'witness_pending');
-        let next = (sn.state === 'plan_approved' || sn.state === 'in_progress') && wp && !open ? `Waiting on the witness: hold point at stage ${wp.seq}` : waitingWords(waitFor(sn, !!c.plan));
+        const working = sn.state === 'plan_approved' || sn.state === 'in_progress';
+        const claimWait = working && !open && !wp && stages.some((x) => x.status === 'claim_pending');
+        let next = working && wp && !open ? `Waiting on the witness: hold point at stage ${wp.seq}` : claimWait ? 'Waiting on the engineer to check your claim' : waitingWords(waitFor(sn, !!c.plan));
         if (['signed', 'closed', 'no_defect'].includes(sn.state)) {
           bucket = 'done';
           next = sn.state === 'no_defect' ? 'No defect' : `Signed ${fmtDate(sn.signedAt, this.rulesOf(s))}`;
@@ -1928,7 +1989,10 @@ export class HandoverService {
         if (sn.state === 'raised' && !c.plan) approvals.push({ ...base, role: 'qa', what: 'Ask the agent for a fix plan' });
         if (sn.state === 'rca_recorded') approvals.push({ ...base, role: 'qa', what: 'Confirm the root cause', since: c.rca?.recordedAt ?? base.since });
         if (sn.state === 'rca_confirmed' && c.plan?.status === 'proposed') approvals.push({ ...base, role: 'approver', what: 'Approve the fix plan', since: c.rca?.confirmedAt ?? base.since });
-        for (const st of stageStatuses(c)) if (st.status === 'witness_pending') approvals.push({ ...base, role: 'witness', what: `Witness stage ${st.seq}: ${st.step?.name ?? ''}`, since: st.record?.recordedAt ?? base.since });
+        for (const st of stageStatuses(c)) {
+          if (st.status === 'witness_pending') approvals.push({ ...base, role: 'witness', what: `Witness stage ${st.seq}: ${st.step?.name ?? ''}`, since: st.record?.recordedAt ?? base.since });
+          if (claimPending(st.record) && st.status !== 'rejected') approvals.push({ ...base, role: 'qa', what: `Check the claim on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
+        }
         if (sn.state === 'chain_complete') approvals.push({ ...base, role: 'witness', what: 'Sign and close', since: base.since });
       }
       approvals.sort((a, b) => a.since.localeCompare(b.since));
@@ -2306,8 +2370,10 @@ export type PlanSnag = { issueKey: string; room: string; state: SnagState; state
 export type SetupStep = { label: string; ok: boolean; detail: string };
 export type PortalView = {
   issueKey: string; unitId: string; room: string; company: string; done: number; total: number; waitingOnWitness: number[];
-  next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string } | null;
+  next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string; crewMax?: number; material?: Step['material']; sentBack?: string } | null;
   planApproved: boolean; rules: RulesSummary;
+  /** The contractor's own claims over the allowance, waiting on the engineer (contractor portal only). */
+  claims?: { seq: number; reason: string }[];
 };
 export type ScanDraft = { trade?: string; defect: string; room?: string; at: string };
 export type ScanResult = {
@@ -2368,12 +2434,14 @@ export type SnagChain = {
   cover: ReturnType<typeof coverFor>;
 };
 
-function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: ChainStage[]): string {
+function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: { seq: number; status: string }[]): string {
   if (state === 'plan_approved' || state === 'in_progress') {
     const wp = stages.find((s) => s.status === 'witness_pending');
     const next = stages.find((s) => s.status === 'open' || s.status === 'rejected');
+    const cp = stages.find((s) => s.status === 'claim_pending');
     if (wp && !next) return `witness: hold point at step ${wp.seq}`;
     if (next) return `contractor: record step ${next.seq}${wp ? `; witness: step ${wp.seq}` : ''}`;
+    if (cp) return `QA: check the claim on step ${cp.seq}`;
   }
   return waitingOn(state, hasPlan);
 }
@@ -2394,6 +2462,15 @@ export function snagSummary(unitId: string, room: string, raw: string): string {
 
 export function snagDescription(unitId: string, room: string, discipline: string, wo: WorkOrder | undefined, raw: string): string {
   return `${raw}\n\nUnit: ${unitId}\nRoom: ${room}\nDiscipline: ${discipline}\nWork order: ${wo ? `${wo.woId} (${wo.contractorName}, ${wo.trade})` : 'none'}\n\nRaised with Holdpoint. This issue closes only when its fix chain is complete and signed (see the Holdpoint panel).`;
+}
+
+/** Seeded claims sit at the allowance (most of the material) unless the seed asks for a variance. */
+function seedClaim(step: Step, variance?: { crew?: number; materialQty?: number }): Partial<StageRecord> {
+  const r = checkClaim(step, {
+    crew: variance?.crew ?? step.crewMax,
+    materialQty: variance?.materialQty ?? (step.material ? Number((step.material.max * 0.8).toFixed(1)) : undefined),
+  });
+  return r.ok ? r.fields : {};
 }
 
 /** Builds a consistent seeded chain for a target state. */
@@ -2482,6 +2559,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
       pass: true,
       seeded: true,
       ...(reading !== undefined ? { reading, readingUnit: step.limit!.unit } : {}),
+      ...seedClaim(step, sn.claim?.seq === st.seq ? sn.claim : undefined),
     };
     if (step.witness) {
       r.witnessBy = SEED_ACTORS.witness;
@@ -2492,6 +2570,8 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
   }
   if (n > 0) snag.state = 'in_progress';
   if (target === 'in_progress' || target === 'plan_approved') return { snag, rca, plan, records, payer };
+  // A claim over the allowance holds the chain until an engineer checks it.
+  if (records.some((r) => claimPending(r))) return { snag, rca, plan, records, payer };
   snag.state = 'chain_complete';
   if (target === 'chain_complete') return { snag, rca, plan, records, payer };
   snag.state = 'closed';

@@ -1,6 +1,6 @@
 // Fictional DemoDev demo data. No real developer, contractor or project data.
 // DemoDev Skyline is a fictional condo tower in Austin, Texas. Procedures name public codes only (no text copied);
-// steps and limits are illustrative, not engineering advice.
+// steps, limits and crew or material allowances are illustrative, not engineering or estimating advice.
 import type { Step, WorkOrder } from '../core/types';
 
 export type ProcedureDef = {
@@ -22,6 +22,7 @@ const s = (
   flags: { required?: boolean; beforeClosing?: boolean; witness?: boolean },
   evidence: string,
   limit: Step['limit'] = null,
+  allow: Allowance = {},
 ): Omit<Step, 'stepId'> => ({
   stepNo,
   name,
@@ -32,7 +33,13 @@ const s = (
   witness: !!flags.witness,
   evidence,
   limit,
+  ...(allow.crew !== undefined ? { crewMax: allow.crew } : {}),
+  ...(allow.material ? { material: allow.material } : {}),
 });
+
+/** Crew and material allowance for a work step. Illustrative numbers for the fictional demo, not estimating advice. */
+export type Allowance = { crew?: number; material?: Step['material'] };
+const gal = (name: string, max: number) => ({ name, max, unit: 'gal' });
 
 export const PROCEDURES: ProcedureDef[] = [
   {
@@ -50,13 +57,13 @@ export const PROCEDURES: ProcedureDef[] = [
     ],
     steps: [
       s(1, 'Photograph stain and record moisture reading', 'Waterproofing', 'inspect', {}, 'Photo of the stain with a moisture meter reading in the frame'),
-      s(2, 'Hack out the tiles around the damp area', 'Waterproofing', 'work', {}, 'Photo of the opened area'),
+      s(2, 'Hack out the tiles around the damp area', 'Waterproofing', 'work', {}, 'Photo of the opened area', null, { crew: 2 }),
       s(3, 'Open up and photograph the leak source', 'Plumbing', 'inspect', { beforeClosing: true }, 'Photo of the source: joint, trap or pipe'),
       s(4, 'Repair the source: joint, trap or pipe', 'Plumbing', 'work', {}, 'Photo of the repaired joint before covering'),
       s(5, 'Pressure test the repaired line', 'Plumbing', 'test', { beforeClosing: true, witness: true }, 'Gauge photo at start and end of the test', { op: '<=', value: 1.5, unit: 'psi', period: '2 h' }),
-      s(6, 'Apply membrane, two coats, 4 in up the wall', 'Waterproofing', 'work', { beforeClosing: true }, 'Photo of both coats with the upturn visible'),
+      s(6, 'Apply membrane, two coats, 4 in up the wall', 'Waterproofing', 'work', { beforeClosing: true }, 'Photo of both coats with the upturn visible', null, { crew: 2, material: gal('Membrane', 1.5) }),
       s(7, 'Ponding test', 'Waterproofing', 'test', { beforeClosing: true, witness: true }, 'Photo of the marked water level at start and after 24 h', { op: '<=', value: 0.08, unit: 'in', period: '24 h' }),
-      s(8, 'Screed, re-tile, grout, photograph the finished area', 'Tiling', 'work', {}, 'Photo of the finished area'),
+      s(8, 'Screed, re-tile, grout, photograph the finished area', 'Tiling', 'work', {}, 'Photo of the finished area', null, { crew: 2, material: { name: 'Thinset', max: 1, unit: 'bag' } }),
     ],
   },
   {
@@ -73,11 +80,11 @@ export const PROCEDURES: ProcedureDef[] = [
     steps: [
       s(1, 'Isolate, lock out, prove dead, photograph tag', 'Electrical', 'inspect', {}, 'Photo of the lockout tag on the breaker'),
       s(2, 'Mark new position per current drawing revision', 'Electrical', 'inspect', {}, 'Photo of the marked position with the drawing revision visible'),
-      s(3, 'Chase wall, lay conduit and box, photograph before plaster', 'Electrical', 'work', { beforeClosing: true }, 'Photo of the conduit and box before plaster'),
+      s(3, 'Chase wall, lay conduit and box, photograph before plaster', 'Electrical', 'work', { beforeClosing: true }, 'Photo of the conduit and box before plaster', null, { crew: 2, material: { name: 'Conduit', max: 10, unit: 'ft' } }),
       s(4, 'Insulation resistance test', 'Electrical', 'test', { beforeClosing: true, witness: true }, 'Tester display photo', { op: '>=', value: 1, unit: 'MOhm' }),
-      s(5, 'Make good plaster', 'Civil', 'work', {}, 'Photo of the plastered wall'),
+      s(5, 'Make good plaster', 'Civil', 'work', {}, 'Photo of the plastered wall', null, { crew: 1, material: { name: 'Patching plaster', max: 5, unit: 'lb' } }),
       s(6, 'Fit outlet, ground continuity test', 'Electrical', 'test', { witness: true }, 'Tester display photo', { op: '<=', value: 1, unit: 'Ohm' }),
-      s(7, 'Blank the old point, photograph', 'Electrical', 'work', {}, 'Photo of the blanked old point'),
+      s(7, 'Blank the old point, photograph', 'Electrical', 'work', {}, 'Photo of the blanked old point', null, { crew: 1 }),
     ],
   },
 ];
@@ -125,6 +132,8 @@ export type SeedSnag = {
   daysAgo: number;
   /** The owner's formal written notice arrived the day it was reported: the state's claim clocks run. */
   notice?: boolean;
+  /** One recorded step whose crew or material claim is over the allowance, so the demo has a variance to check. */
+  claim?: { seq: number; crew?: number; materialQty?: number };
 };
 
 // Third entry is the wow snag, so on a fresh project it becomes HL-3.
@@ -138,7 +147,8 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-18-1804', room: 'Bedroom 2', discipline: 'electrical', rawText: 'Switch box fixed at the wrong height, drawing says 48 in', target: 'plan_approved', daysAgo: 5, pinX: 0.2, pinY: 0.3 },
   { unitId: 'A-05-0504', room: 'Living', discipline: 'electrical', rawText: 'TV outlet on the wrong wall, drawing rev B moved it', target: 'closed', daysAgo: 25, pinX: 0.1, pinY: 0.5 },
   { unitId: 'A-09-0903', room: 'Kitchen', discipline: 'electrical', rawText: 'Cooktop outlet needs relocation per kitchen drawing rev D', target: 'closed', daysAgo: 19, pinX: 0.7, pinY: 0.3 },
-  { unitId: 'A-14-1401', room: 'Common bath', discipline: 'plumbing', rawText: 'Leak at the concealed diverter, wall damp outside the bath', target: 'chain_complete', daysAgo: 10, pinX: 0.5, pinY: 0.5 },
+  // Every step recorded, but step 6 claims 5 crew against an allowance of 2: it waits on an engineer's check.
+  { unitId: 'A-14-1401', room: 'Common bath', discipline: 'plumbing', rawText: 'Leak at the concealed diverter, wall damp outside the bath', target: 'chain_complete', claim: { seq: 6, crew: 5 }, daysAgo: 10, pinX: 0.5, pinY: 0.5 },
   { unitId: 'A-16-1602', room: 'Living', discipline: 'mechanical', rawText: 'AC drain line sweating where it enters the wall', target: 'raised', daysAgo: 1, pinX: 0.9, pinY: 0.2 },
   { unitId: 'A-02-0201', room: 'Living', discipline: 'structural', rawText: 'Honeycombing visible at the column base near the balcony door', target: 'raised', daysAgo: 70, pinX: 0.15, pinY: 0.15 },
   { unitId: 'A-19-1901', room: 'Master bath', discipline: 'plumbing', rawText: 'Ceiling damp below bathroom, stain growing', target: 'raised', daysAgo: 2, pinX: 0.5, pinY: 0.5 },

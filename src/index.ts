@@ -47,6 +47,7 @@ resolver.define('uploadPhoto', async (req: Req) => service().uploadPhoto(caller(
 resolver.define('getPhoto', async (req: Req) => service().getPhoto(caller(req), req.payload));
 resolver.define('recordStage', async (req: Req) => service().recordStage(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('witnessStage', async (req: Req) => service().witnessStage(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('reviewClaim', async (req: Req) => service().reviewClaim(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('requestClose', async (req: Req) => service().requestClose(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('signAndClose', async (req: Req) => service().signAndClose(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('draftPayer', async (req: Req) => service().draftPayerFor(caller(req), { issueKey: issueKeyOf(req) }));

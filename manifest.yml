@@ -189,6 +189,24 @@ app:
             type: boolean
           superseded:
             type: boolean
+          crew:
+            type: integer
+          materialQty:
+            type: float
+          materialUnit:
+            type: string
+          claimFlag:
+            type: string
+          claimReason:
+            type: string
+          claimDecision:
+            type: string
+          claimReviewedBy:
+            type: string
+          claimReviewedAt:
+            type: string
+          claimNote:
+            type: string
         indexes:
           - name: by-issue
             partition:

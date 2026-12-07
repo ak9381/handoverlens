@@ -115,7 +115,7 @@ describe('personas are views; roles stay the permissions', () => {
     await persona('contractor', { company: 'AquaSeal Contractors' });
     const readings: Record<number, number> = { 5: 0.05, 7: 0.02 };
     for (let seq = 1; seq <= 8; seq++) {
-      const r = await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `${seq}f`), reading: readings[seq] });
+      const r = await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `${seq}f`), reading: readings[seq], crew: 2, materialQty: 1 });
       expect(r.ok, JSON.stringify(r)).toBe(true);
     }
     q = await svc.contractorQueue(me);

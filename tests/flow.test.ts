@@ -97,7 +97,7 @@ describe('Flow A golden journey (doc 05)', () => {
     expect(!locked.ok && locked.error.message).toContain('locked');
     const readings: Record<number, number> = { 5: 0.0, 7: 0.02 };
     for (let seq = 1; seq <= 8; seq++) {
-      const r = await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, String(seq)), reading: readings[seq] });
+      const r = await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, String(seq)), reading: readings[seq], crew: 2, materialQty: 1 });
       expect(r.ok).toBe(true);
       if (r.ok) expect(r.data.status).toBe(seq === 5 || seq === 7 ? 'witness_pending' : 'verified');
       if (seq === 5) {

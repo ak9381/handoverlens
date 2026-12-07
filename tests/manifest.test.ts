@@ -17,15 +17,26 @@ describe('manifest', () => {
 // Forge custom entities refuse attributes the manifest doesn't declare ("semantic errors" on a live site only).
 import { PropertySetup } from '../src/service/propertySetup';
 import { makeService, photo } from './helpers';
+import { SEED_SNAGS } from '../src/seed/demodev';
 const entities: Record<string, Set<string>> = Object.fromEntries(
   parse(readFileSync('manifest.yml', 'utf8')).app.storage.entities.map((e: { name: string; attributes: Record<string, unknown> }) => [e.name, new Set(Object.keys(e.attributes))]),
 );
 describe('storage entities declare every field we write', () => {
-  it('snag, unit and workorder after a property, a contractor, a quick fix, a formal notice and the demo', async () => {
+  it('snag, unit, workorder and stage record after a property, a contractor, a quick fix, a formal notice, a reviewed claim and the demo', async () => {
     const m = makeService();
     const admin = { accountId: 'akash' };
     const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });
     await m.svc.seedDemo(admin);
+    // Claimed vs proven: send the seeded variance back, record it again over the allowance, then accept it.
+    const variance = `HL-${SEED_SNAGS.findIndex((x) => x.claim) + 1}`;
+    await m.svc.setActingRole(admin, { role: 'qa' });
+    if (!(await m.svc.reviewClaim(admin, { issueKey: variance, seq: 6, decision: 'send_back', reason: 'Too many people' })).ok) throw new Error('send back');
+    await m.svc.setActingRole(admin, { role: 'contractor', issueKey: variance });
+    if (!(await m.svc.recordStage(admin, { issueKey: variance, seq: 6, photoKey: await photo(m.svc, admin, variance, 'c6'), crew: 4, materialQty: 2.5 })).ok) throw new Error('record');
+    await m.svc.setActingRole(admin, { role: 'approver' });
+    if (!(await m.svc.reviewClaim(admin, { issueKey: variance, seq: 6, decision: 'accept', reason: 'Big bathroom', demoOverride: true })).ok) throw new Error('accept');
+    await m.svc.setActingRole(admin, { role: 'qa' });
+    const claimRecords = await m.store.listRecords(variance);
     const demoSnags = await m.store.listSnags();
     await ps.createProperty(admin, { spec: { name: 'X', kind: 'building', floors: 1, unitsPerFloor: 2, rooms: ['Bath'] }, handoverDate: '2026-01-01' });
     await ps.saveOwners(admin, { owners: [{ unitId: 'A-01-101', email: 'o@x.test' }] });
@@ -42,6 +53,7 @@ describe('storage entities declare every field we write', () => {
     expect(missing('snag', [...demoSnags, ...(await m.store.listSnags())])).toEqual([]);
     expect(missing('unit', await m.store.listUnits())).toEqual([]);
     expect(missing('workorder', await m.store.listWorkOrders())).toEqual([]);
-    expect(missing('stage_record', await m.store.listRecords(r.data.issueKey))).toEqual([]);
+    expect(missing('stage_record', [...claimRecords, ...(await m.store.listRecords(r.data.issueKey))])).toEqual([]);
+    expect(Object.keys(claimRecords.find((x) => x.claimDecision === 'accepted') ?? {})).toEqual(expect.arrayContaining(['crew', 'materialQty', 'materialUnit', 'claimFlag', 'claimReason', 'claimReviewedBy', 'claimReviewedAt', 'claimNote']));
   });
 });
