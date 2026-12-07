@@ -59,7 +59,7 @@ export default {
     } else {
       const snap = await readSnapshot(req, fit, inv.issueKey);
       if (!snap) {
-        t = task(id, contextId, 'TASK_STATE_COMPLETED', `I can't see a Holdpoint snapshot for ${inv.issueKey}. Open its Snag chain panel once, or ask a Jira admin to run Set up DemoDev.`, now);
+        t = task(id, contextId, 'TASK_STATE_COMPLETED', `I can't see a Holdpoint snapshot for ${inv.issueKey}. Open its Holdpoint panel once, or ask a Jira admin to open Holdpoint setup.`, now);
       } else {
         const plain = plainAnswer(inv.issueKey, snap);
         t = task(id, contextId, 'TASK_STATE_COMPLETED', acceptRewrite(plain, snap, await reword(env, plain, now)), now);

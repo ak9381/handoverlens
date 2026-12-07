@@ -54,7 +54,7 @@ export function plainAnswer(issueKey: string, s: GateSnapshot): string {
       const what = m.step ? `Step ${m.step}${m.name ? ` ${m.name}` : ''}` : 'Chain';
       lines.push(`- ${what}: ${m.why}${m.citation ? ` ([${m.citation.page}, step ${m.citation.step}](${m.citation.url}))` : ''}`);
     }
-    if (s.missing.length > 12) lines.push(`- and ${s.missing.length - 12} more in the Snag chain panel.`);
+    if (s.missing.length > 12) lines.push(`- and ${s.missing.length - 12} more in the Holdpoint panel.`);
     lines.push(`Waiting on: ${s.waitingOn}.`);
   }
   const claims = s.claims ?? [];

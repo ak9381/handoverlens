@@ -480,7 +480,7 @@ modules:
       name: Find contractors for a defect
       function: act-find-contractors
       actionVerb: GET
-      description: After describing a user's photo of a defect, look up the matching DemoDev repair procedure
+      description: After describing a user's photo of a defect, look up the matching repair procedure
         (cited) and the contractors on work orders for that trade. The user confirms before anything is raised.
       inputs:
         trade:

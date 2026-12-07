@@ -53,7 +53,7 @@ describe('payer table', () => {
 });
 
 describe('procedure parser', () => {
-  it('accepts both DemoDev procedures', () => {
+  it('accepts both repair procedures', () => {
     const wp = procedure('MS-WP-03');
     expect(wp.steps).toHaveLength(8);
     expect(wp.steps[4]).toMatchObject({ stepId: 'MS-WP-03#5', kind: 'test', witness: true, beforeClosing: true, limit: { op: '<=', value: 1.5, unit: 'psi', period: '2 h' } });

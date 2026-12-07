@@ -20,7 +20,7 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo. Jira Service Manag
 2. Open **HL-3** and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 of 8 steps left." The **Holdpoint** panel shows the same list, each step cited to the Confluence procedure, and the Texas deadline: "Repair offer due … · next: inspect the claimed defect by … (Tex. Prop. Code §27.004(a))".
 3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2** from the procedure. Jira refuses Done until an engineer (not the contractor) accepts the claim with a reason or sends it back. Accept it and the item can be signed.
 4. In **Rovo**, pick **Holdpoint**, attach a photo of something in your room and ask "Who fixes this?".
-5. On HL-3, open **Agents**, search "Chain Auditor", press **Enable** once, and it lists what's missing.
+5. On HL-3, open **Agents**, search "Holdpoint Auditor", press **Enable** once, and it lists what's missing.
 6. **Set up my own property** (link at the bottom of the demo sidebar): one home, several homes, or a building, in two screens. No drawings needed.
 
 ## What it does
@@ -35,7 +35,7 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo. Jira Service Manag
 - **Contractors in the portal, no Jira licence.** One step per screen on a phone: photo, reading if it's a test, crew and material if the procedure asks, save. **Not our work** sends it back to QA; **Need access** asks the owner.
 - **Owners in the portal, no Jira licence.** "Report a problem in my home" becomes a punch item waiting for QA, matched to the unit by the owner's email or unit number (or the owner is asked). Every status change is posted on their request, so JSM emails them. When it's verified they're asked **Is it fixed?**; "No" opens a linked comeback item as a proven repair.
 - **Android capture app** (`android/`). Sign in with your site, email and API token; pick a unit and room from your property; photo, tap where the problem is, say or type what's wrong.
-- **Rovo.** The Holdpoint agent explains blocks with citations, proposes fix plans from the procedure, lists claims waiting for an engineer ("Which claims are waiting for a check?"), reads a room photo ("Who fixes this?"), and drafts local rules. It can't accept a claim or close anything. The **Chain Auditor** (`remote-agent/`, `rovo:agentConnector`) can be assigned a work item and lists what's missing, claims included.
+- **Rovo.** The Holdpoint agent explains blocks with citations, proposes fix plans from the procedure, lists claims waiting for an engineer ("Which claims are waiting for a check?"), reads a room photo ("Who fixes this?"), and drafts local rules. It can't accept a claim or close anything. The **Holdpoint Auditor** (`remote-agent/`, `rovo:agentConnector`) can be assigned a work item and lists what's missing, claims included.
 
 ## Permissions, and why
 
@@ -45,8 +45,8 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo. Jira Service Manag
 - `read/write:servicedesk-request`: the contractor and owner portal requests and their status comments.
 - `write:project.property:jira`: publishes the property's units for the Android app.
 - `read:graph:user:atlassian`, `read:graph:team:atlassian`: Teamwork Graph (Preview, read-only, as the user) to suggest an independent checker.
-- `read:app-user-token`, `read:app-system-token`: so the Chain Auditor reads as the person who asked.
-- One outside host: the Chain Auditor's Cloudflare Worker. Because of it, this version is not eligible for Runs on Atlassian.
+- `read:app-user-token`, `read:app-system-token`: so the Holdpoint Auditor reads as the person who asked.
+- One outside host: the Holdpoint Auditor's Cloudflare Worker. Because of it, this version is not eligible for Runs on Atlassian.
 
 ## Run it locally (no Atlassian site needed)
 

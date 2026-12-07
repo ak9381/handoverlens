@@ -421,7 +421,7 @@ export class HandoverService {
       const found = DISCIPLINES.includes(trade as Discipline) ? await this.findProcedure({ query: defect, discipline: trade }) : undefined;
       const best = found?.ok ? found.data.candidates[0] : undefined;
       if (!best) {
-        return ok({ matched: false, message: "I couldn't find a DemoDev procedure for this. Raise it and pick the trade yourself.", trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, contractors: [], raiseLink, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
+        return ok({ matched: false, message: "I couldn't find a repair procedure for this. Raise it and pick the trade yourself.", trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, contractors: [], raiseLink, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
       }
       const proc = (await this.loadProcedure(best.pageId)).procedure;
       const first = proc?.steps[0];
@@ -788,7 +788,7 @@ export class HandoverService {
       const found = await this.findProcedure({ query: `${c.snag.rawText} ${c.snag.room}`, discipline: String(c.snag.discipline) });
       if (!found.ok) return found as Result<never>;
       const best = found.data.candidates[0];
-      if (!best) return fail('NOT_FOUND', "I couldn't find a DemoDev procedure for this defect. Ask the approving engineer to add a method statement page labelled punchwalk-procedure.");
+      if (!best) return fail('NOT_FOUND', "I couldn't find a repair procedure for this defect. Ask the approving engineer to add a method statement page labelled punchwalk-procedure.");
       const proc = (await this.loadProcedure(best.pageId)).procedure!;
       const r = await this.saveProposal(
         caller,

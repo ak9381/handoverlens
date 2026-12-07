@@ -221,7 +221,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, defaultTab =
       const best = found.ok ? found.data.candidates[0] : undefined;
       if (!best) {
         setBusy(false);
-        setAgent({ title: 'Propose a fix plan', body: <p>I couldn't find a DemoDev procedure for this defect. Ask the approving engineer to add a method statement page labelled punchwalk-procedure.</p> });
+        setAgent({ title: 'Propose a fix plan', body: <p>I couldn't find a repair procedure for this defect. Ask the approving engineer to add a method statement page labelled punchwalk-procedure.</p> });
         return;
       }
       const proc = await call<any>('getProcedure', { pageId: best.pageId });
