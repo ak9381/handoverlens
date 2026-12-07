@@ -161,6 +161,26 @@ export class PropertySetup {
     });
   }
 
+  /**
+   * Start over: HandoverLens forgets the property, its units, contractors and punch items (the Jira issues and
+   * Confluence pages stay). Admin only; the UI asks the admin to type the property's name first.
+   */
+  async clearProperty(caller: Caller, p: { confirmName: string }): Promise<Result<{ removed: number }>> {
+    return this.safe(async () => {
+      const denied = await this.admin(caller);
+      if (denied) return denied;
+      const s = await this.store.getSettings();
+      const name = s.property?.name ?? 'DemoDev Skyline';
+      if (String(p?.confirmName ?? '').trim() !== name) return fail('VALIDATION', `Type "${name}" to confirm.`);
+      const [units, wos, snags] = await Promise.all([this.store.listUnits(), this.store.listWorkOrders(), this.store.listSnags()]);
+      for (const x of snags) await this.store.removeSnag(x.issueKey);
+      await this.store.deleteWorkOrders(wos.map((w) => w.woId));
+      await this.store.deleteUnits(units.map((u) => u.unitId));
+      await this.store.putSettings({ ...s, property: undefined, seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined });
+      return ok({ removed: snags.length });
+    });
+  }
+
   /** Writes the starter procedures into the property's Confluence space (once; existing pages are kept as they are). */
   async createStarterProcedures(caller: Caller): Promise<Result<{ created: number; kept: number; pages: { title: string; url: string }[] }>> {
     return this.safe(async () => {

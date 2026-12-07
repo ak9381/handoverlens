@@ -227,7 +227,7 @@ export default function Building() {
           </table>
         </div>
         <div className="hl-side-foot">
-          <span>{isDemo ? 'Fictional DemoDev data' : ''}</span>
+          <span>{isDemo ? <>Fictional DemoDev data · <button className="hl-btn subtle" data-testid="own-from-demo" onClick={() => setOnboard('wizard')}>Set up my own property</button></> : ''}</span>
           <span>{view.projectKey ? `Jira ${view.projectKey}` : ''}</span>
         </div>
       </aside>

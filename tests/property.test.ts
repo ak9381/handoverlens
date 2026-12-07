@@ -163,3 +163,15 @@ describe('quick fix lane', () => {
     expect(r.ok && r.data).toMatchObject({ woId: '', lane: 'quick' });
   });
 });
+
+describe('start over', () => {
+  it('needs the exact name; forgets units, contractors and items; then the demo can load', async () => {
+    const { ps, svc, store } = setup();
+    await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'home', rooms: ['Bath'] } });
+    expect((await svc.seedDemo(admin)).ok).toBe(false);
+    expect((await ps.clearProperty(admin, { confirmName: 'maple' })).ok).toBe(false);
+    expect((await ps.clearProperty(admin, { confirmName: 'Maple Court' })).ok).toBe(true);
+    expect(await store.listUnits()).toEqual([]);
+    expect((await svc.seedDemo(admin)).ok).toBe(true);
+  });
+});

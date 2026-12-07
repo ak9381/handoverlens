@@ -37,6 +37,7 @@ export default function Settings({ onClose, units, start = 'contractors' }: { on
         {sum && tab === 'owners' && <Owners units={units} onSaved={load} setMsg={setMsg} owners={sum.owners} />}
         {sum && tab === 'rules' && <Rules current={sum.rulesPack} serviceTarget={sum.serviceTargetDays} onSaved={load} setMsg={setMsg} />}
         {sum && tab === 'procedures' && <Procedures list={sum.procedures} onSaved={load} setMsg={setMsg} />}
+        {sum?.property && <StartOver name={sum.property.name} setMsg={setMsg} />}
       </div>
     </div>
   );
@@ -194,6 +195,22 @@ function Procedures({ list, onSaved, setMsg }: { list: { title: string; url: str
       <p className="hl-onboard-note">Proven repairs follow these Confluence pages, step by step. Edit them in Confluence; HandoverLens reads the page.</p>
       <ul className="hl-runlist">{list.map((p) => <li key={p.title} className="ok"><i /><span>{p.url ? <a href={p.url} target="_blank" rel="noreferrer">{p.title}</a> : p.title}</span></li>)}</ul>
       <button className="hl-btn" onClick={async () => { const r = await call<{ created: number }>('createStarterProcedures'); setMsg(r.ok ? { kind: 'success', text: `${r.data.created} starter pages added.` } : { kind: 'error', text: r.error.message }); onSaved(); }}>Add the starter procedures</button>
+    </div>
+  );
+}
+
+function StartOver({ name, setMsg }: { name: string; setMsg: SetMsg }) {
+  const [open, setOpen] = useState(false);
+  const [typed, setTyped] = useState('');
+  if (!open) return <div className="hl-startover"><button className="hl-btn subtle" onClick={() => setOpen(true)}>Start over…</button></div>;
+  return (
+    <div className="hl-startover hl-card-box">
+      <p>HandoverLens forgets {name}, its units, contractors and punch items. Jira issues and Confluence pages stay. Type the name to confirm.</p>
+      <div className="hl-row">
+        <input className="hl-input" style={{ flex: 1 }} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} />
+        <button className="hl-btn danger" disabled={typed.trim() !== name} onClick={async () => { const r = await call('clearProperty', { confirmName: typed }); if (!r.ok) return setMsg({ kind: 'error', text: r.error.message }); location.reload(); }}>Start over</button>
+        <button className="hl-btn" onClick={() => setOpen(false)}>Cancel</button>
+      </div>
     </div>
   );
 }

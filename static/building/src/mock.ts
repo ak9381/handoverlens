@@ -90,6 +90,7 @@ export async function createMock() {
     saveContractor: (p) => ps.saveContractor(me, p?.contractor, p?.previousCompany),
     deleteContractor: (p) => ps.deleteContractor(me, p),
     saveOwners: (p) => ps.saveOwners(me, p),
+    clearProperty: (p) => ps.clearProperty(me, p),
     setupDemoDev: async () => {
       const r = await svc.seedDemo(me, {});
       return r.ok ? { ok: true, data: { steps: [{ label: 'Demo data', ok: true, detail: `${r.data.snags} punch items loaded` }], wowIssueKey: r.data.wowIssueKey } } : r;

@@ -81,6 +81,7 @@ resolver.define('setupWorkspace', async (req: Req) => setupService().setupDemoDe
 resolver.define('createStarterProcedures', async (req: Req) => property().createStarterProcedures(caller(req)));
 resolver.define('saveContractor', async (req: Req) => property().saveContractor(caller(req), req.payload?.contractor, req.payload?.previousCompany));
 resolver.define('deleteContractor', async (req: Req) => property().deleteContractor(caller(req), req.payload));
+resolver.define('clearProperty', async (req: Req) => property().clearProperty(caller(req), req.payload));
 resolver.define('saveOwners', async (req: Req) => property().saveOwners(caller(req), req.payload));
 resolver.define('rejectQuickFix', async (req: Req) => service().rejectQuickFix(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('setNotice', async (req: Req) => service().setNotice(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
