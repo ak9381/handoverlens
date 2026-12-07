@@ -171,7 +171,8 @@ export default function Building() {
             <button role="tab" aria-selected={mode === 'overview'} data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); }}>Overview</button>
             <button role="tab" aria-selected={mode === 'tower'} data-testid="mode-tower" onClick={() => setMode('tower')}>{isDemo ? 'Tower' : isHomes ? 'Homes' : 'Building'}</button>
           </div>
-          <div className="hl-stats" hidden={mode === 'overview'}>
+{mode !== 'overview' && (
+          <div className="hl-stats">
             {(['open', 'fixing', 'verified'] as const).map((b) => (
               <button key={b} className="hl-stat" aria-pressed={filter === b} onClick={() => setFilter(filter === b ? 'all' : b)}>
                 <b>{view.stats[b]}</b>
@@ -179,6 +180,7 @@ export default function Building() {
               </button>
             ))}
           </div>
+          )}
         </div>
         <div className="hl-side-section">
           <span className="hl-label">Find a unit</span>

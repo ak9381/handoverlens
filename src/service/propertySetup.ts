@@ -71,7 +71,7 @@ export class PropertySetup {
    * Creates (or replaces) the property from a few numbers or a unit list. Refuses when a punch item that is not demo
    * data sits on a unit that would disappear. Demo items are forgotten (their Jira issues stay).
    */
-  async createProperty(caller: Caller, p: { spec?: PropertySpec; csv?: string; name?: string; handoverDate?: string }): Promise<Result<{ units: number; rooms: number; removedDemoItems: number }>> {
+  async createProperty(caller: Caller, p: { spec?: PropertySpec; csv?: string; name?: string; handoverDate?: string }): Promise<Result<{ units: number; rooms: number; common: number; removedDemoItems: number }>> {
     return this.safe(async () => {
       const denied = await this.admin(caller);
       if (denied) return denied;
@@ -97,7 +97,8 @@ export class PropertySetup {
       await this.store.deleteUnits(oldUnits.filter((u) => !ids.has(u.unitId)).map((u) => u.unitId));
       await this.store.putUnits(units);
       if (s.projectKey) await this.publish?.().catch(() => undefined);
-      return ok({ units: built.units.length, rooms: units.reduce((n, u) => n + u.rooms.length, 0), removedDemoItems: orphans.length });
+      const common = units.filter((u) => u.typeId === 'common').reduce((n, u) => n + u.rooms.length, 0);
+      return ok({ units: built.units.length, rooms: built.units.reduce((n, u) => n + u.rooms.length, 0), common, removedDemoItems: orphans.length });
     });
   }
 

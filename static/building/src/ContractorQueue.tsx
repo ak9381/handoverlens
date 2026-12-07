@@ -43,7 +43,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
           <span><b>{count('waiting')}</b> waiting</span>
           {overdue > 0 && <span className="open"><b>{overdue}</b> overdue</span>}
         </div>
-        {SECTIONS.filter((s) => s.key !== 'done' || showDone || count('done') === 0).map((s) => {
+        {SECTIONS.filter((s) => count(s.key) > 0 && (s.key !== 'done' || showDone)).map((s) => {
           // Crews work unit by unit: group the list by unit, overdue units first.
           const items = q.items.filter((i) => i.bucket === s.key).sort((a, b) => a.unitId.localeCompare(b.unitId) || a.dueAt.localeCompare(b.dueAt));
           return (

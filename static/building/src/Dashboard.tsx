@@ -105,7 +105,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
 
           <section className="hl-dcard">
             <h2>By trade <small>open / fixing / verified</small></h2>
-            <Bars rows={d.byDiscipline.map((r) => ({ ...r, key: ({ plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'Mechanical' } as Record<string, string>)[r.key] ?? r.key }))} testid="by-trade" />
+            <Bars rows={d.byDiscipline.map((r) => ({ ...r, key: ({ plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' } as Record<string, string>)[r.key] ?? r.key }))} testid="by-trade" />
           </section>
           <section className="hl-dcard">
             <h2>By contractor <small>open / fixing / verified</small></h2>

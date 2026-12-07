@@ -6,7 +6,7 @@ import { DISCIPLINES } from '@app/core/types';
 import { call } from './api';
 import { preparePhoto } from './photo';
 
-const TRADE_LABEL: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'Mechanical' };
+const TRADE_LABEL: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
 
 export default function RaiseCard({ units, onRaised }: { units: string[]; onRaised: (issueKey: string, unitId: string) => void }) {
   const [draft, setDraft] = useState<ScanDraft | null>(null);

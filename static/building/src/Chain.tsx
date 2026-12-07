@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { GateResult, Role, Missing, CauseClass } from '@app/core/types';
 import { CAUSE_CLASSES, DISCIPLINES, ROLES } from '@app/core/types';
 import { dueWords, fmtDate } from '@app/core/rera';
+import { laneReason } from '@app/core/gate';
 import { formatLimit } from '@app/core/procedure';
 import type { SnagChain } from '@app/service/service';
 import { askAgent, call, isForge } from './api';
@@ -11,7 +12,7 @@ import ContractorActions from './ContractorActions';
 
 type Tab = 'chain' | 'cause' | 'plan' | 'record' | 'audit';
 const ROLE_LABEL: Record<Role, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
-const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'Mechanical' };
+const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
 
 function Cite({ m }: { m?: Missing['citation'] }) {
   if (!m) return null;
@@ -212,7 +213,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
           </div>
           <div className="sub">
             {data.unit?.flat ? (/^\d/.test(data.unit.flat) ? `Unit ${data.unit.flat}` : data.unit.flat) : snag.unitId} · {snag.room} · {workorder ? workorder.contractorName : 'no contractor yet'}
-            {' · '}<span className="hl-lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Proven repair'}</span>
+            {' · '}<span className="hl-lane" data-testid="lane" title={snag.lane !== 'quick' && laneReason(String(snag.discipline), snag.rawText) ? `Proven because: “${laneReason(String(snag.discipline), snag.rawText)}”` : undefined}>{snag.lane === 'quick' ? 'Quick fix' : 'Proven repair'}</span>
             {(role === 'qa' || role === 'approver') && snag.state === 'raised' && !data.quickRecord && <LaneSwitch to={snag.lane === 'quick' ? 'proven' : 'quick'} busy={busy} act={act} />}
           </div>
           {data.due.stage === 'warranty' && data.cover.inside !== null && !done && (
@@ -329,7 +330,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
             {data.audit.map((a) => (
               <div key={a.key}>
                 <time>{fmtTime(a.at)}</time>
-                <span>{data.names[a.actor] ?? a.actor} · {a.action.replace(/_/g, ' ')}</span>
+                <span>{(data.names[a.actor] ?? a.actor).replace(/ \((\w+)\)$/, (_m, r) => ` as ${r === 'qa' ? 'QA' : r[0].toUpperCase() + r.slice(1)}`)} · {a.action === 'demo_override' ? 'demo: played a second role (a real site refuses the same person)' : a.action.replace(/_/g, ' ')}</span>
               </div>
             ))}
           </div>
@@ -426,7 +427,13 @@ function TriageBox({ data, role, busy, act }: TabProps) {
           </div>
           <div className="hl-row">
             <button className="hl-btn primary" disabled={busy || !room} onClick={() => act('triageSnag', { decision: 'accept', discipline, room }, 'Accepted.')}>Accept</button>
-            <input className="hl-input" style={{ flex: 1, minWidth: 160 }} placeholder="Reason (the owner sees it)" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rejecting" />
+            <input className="hl-input" style={{ flex: 1, minWidth: 160 }} placeholder="Reason (the owner sees it)" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rejecting" list="hl-reject-reasons" />
+            <datalist id="hl-reject-reasons">
+              <option value="Homeowner maintenance, not a defect in the work." />
+              <option value="Outside the warranty period for this kind of work." />
+              <option value="Damage after handover, not covered." />
+              <option value="Checked on site: no defect found." />
+            </datalist>
             <button className="hl-btn" disabled={busy} onClick={() => act('triageSnag', { decision: 'reject', reason }, 'Marked as not a defect. The owner sees your reason.')}>Not a defect</button>
           </div>
         </>
@@ -808,13 +815,13 @@ function NoticeBox({ data, busy, act }: TabProps) {
   const { snag } = data;
   const [date, setDate] = useState('');
   const step: { field: 'notice' | 'offer' | 'accepted'; label: string } | null = !snag.noticeAt
-    ? { field: 'notice', label: 'Formal notice received?' }
+    ? { field: 'notice', label: 'Formal notice received on' }
     : !snag.offerAt
-      ? { field: 'offer', label: 'Written offer sent?' }
+      ? { field: 'offer', label: 'Written offer sent on' }
       : !snag.acceptedAt
-        ? { field: 'accepted', label: 'Owner accepted the offer?' }
+        ? { field: 'accepted', label: 'Owner accepted on' }
         : null;
-  const done = [snag.noticeAt && `Notice ${fmtDate(snag.noticeAt, data.rules)}`, snag.offerAt && `offer ${fmtDate(snag.offerAt, data.rules)}`, snag.acceptedAt && `accepted ${fmtDate(snag.acceptedAt, data.rules)}`].filter(Boolean).join(' · ');
+  const done = [snag.noticeAt && `Notice received ${fmtDate(snag.noticeAt, data.rules)}`, snag.offerAt && `offer ${fmtDate(snag.offerAt, data.rules)}`, snag.acceptedAt && `accepted ${fmtDate(snag.acceptedAt, data.rules)}`].filter(Boolean).join(' · ');
   return (
     <div className="hl-row hl-notice" data-testid="notice">
       {done && <span>{done}</span>}

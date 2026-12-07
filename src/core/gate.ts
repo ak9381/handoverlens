@@ -197,7 +197,7 @@ function quickGate(input: GateInput, opts: { forSign?: string }): GateResult {
 }
 
 /** Proven repair for active leaks, live electrical faults, structural cracks and anything reopened; quick fix otherwise. */
-export const PROVEN_SIGNS = /\b(leak(s|ing|ed)?|water|damp(ness)?|seep(s|ing|age)?|wet|flood(s|ing|ed)?|mou?ld|drip(s|ping)?|(water|ceiling) stains?|stains? on the ceiling|sewage|sewer|backs? up|backing up|spark(s|ing)?|shock(s|ed)?|burning smell|smell of burning|scorch(ed)?|no power|dead outlet|gfci|breaker (trips|tripping|tripped)|(trips|tripping|tripped) the breaker|hot outlet|gas leak|smell of gas|gas smell|(ac|a\/c|air) (not|isn't|is not) cooling|no (cooling|heat)|roof|structural|foundation|crack(s|ed)? in (the )?(slab|beam|column|foundation))\b/i;
+export const PROVEN_SIGNS = /\b(leak(s|ing|ed)?|water (on|under|in|coming|leaking|damage|dripping|running|pooling)|damp(ness)?|seep(s|ing|age)?|wet (wall|floor|ceiling|carpet|drywall)|flood(s|ing|ed)?|mou?ld|drip(s|ping)?|(water|ceiling) stains?|stains? on the ceiling|sewage|sewer|backs? up|backing up|spark(s|ing)?|shock(s|ed)?|burning smell|smell of burning|scorch(ed)?|no power|dead outlet|gfci|breaker (trips|tripping|tripped)|(trips|tripping|tripped) the breaker|hot outlet|gas leak|smell of gas|gas smell|(ac|a\/c|air) (not|isn't|is not) cooling|no (cooling|heat)|roof leak|smoke alarm (not working|missing|dead)|guard ?rail (loose|missing)|handrail loose|fire door|egress|structural|foundation|crack(s|ed)? in (the )?(slab|beam|column|foundation))\b/i;
 
 export function laneFor(discipline: string, text: string): 'quick' | 'proven' {
   if (discipline === 'structural' && !/\b(drywall|hairline|nail pop|plaster)\b/i.test(text)) return 'proven';
@@ -206,3 +206,9 @@ export function laneFor(discipline: string, text: string): 'quick' | 'proven' {
 
 /** Needs someone today: water running, no power, no heat, sparks, gas. Sets a one-day target. */
 export const URGENT_SIGNS = /\b(water (is )?(running|pouring|gushing)|flood(ing|ed)?|burst|sewage|no (power|heat|heating|hot water|water)|spark(s|ing)?|smell of gas|gas smell|gas leak|smoke (from|coming))\b/i;
+
+/** The words that made it a proven repair, for the lane's tooltip. */
+export function laneReason(discipline: string, text: string): string | undefined {
+  if (discipline === 'structural' && !/\b(drywall|hairline|nail pop|plaster)\b/i.test(text)) return 'structure';
+  return PROVEN_SIGNS.exec(text)?.[0];
+}

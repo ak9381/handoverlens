@@ -67,7 +67,7 @@ describe('PropertySetup service', () => {
     expect((await svc.seedDemo(admin)).ok).toBe(true);
     const demoItems = (await store.listSnags()).length;
     const r = await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'building', floors: 2, unitsPerFloor: 2, rooms: ['Living', 'Bath'] }, handoverDate: '2027-01-15' });
-    expect(r.ok && r.data).toEqual({ units: 4, rooms: 4 * 2 + 7, removedDemoItems: demoItems });
+    expect(r.ok && r.data).toEqual({ units: 4, rooms: 4 * 2, common: 7, removedDemoItems: demoItems });
     const units = await store.listUnits();
     expect(units.map((u) => u.unitId).sort()).toEqual(['A-00-common', 'A-01-101', 'A-01-102', 'A-02-201', 'A-02-202']);
     expect(units.find((u) => u.unitId === 'A-01-101')?.handoverDate).toBe('2027-01-15T00:00:00.000Z');

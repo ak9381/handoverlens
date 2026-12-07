@@ -11,7 +11,7 @@ import { BUCKET_LABEL, type Bucket } from './colors';
 import { preparePhoto } from './photo';
 
 type Props = { unit: PlanUnit; view: PlanView; role?: string; selectedSnag: string | null; onPickSnag: (k: string) => void; onClose: () => void; onCreated: (key: string) => void; onActAsQa?: () => Promise<void> };
-const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'Mechanical' };
+const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
 
 /** Rooms laid out as a grid of equal tiles when there is no drawing. */
 function autoType(rooms: string[]): FlatType {

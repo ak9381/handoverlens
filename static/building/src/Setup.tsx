@@ -56,16 +56,16 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
     setStep('run');
     const plan: RunLine[] = [
       { label: 'Units and rooms', state: 'wait' },
-      { label: 'Jira project, gate on Done, portal', state: 'wait' },
-      { label: 'Repair procedures in Confluence', state: 'wait' },
+      { label: 'Jira: closing needs proof', state: 'wait' },
+      { label: 'Repair procedures', state: 'wait' },
     ];
     setLines(plan);
     const mark = (i: number, state: RunLine['state'], detail?: string) => setLines((l) => l.map((x, j) => (j === i ? { ...x, state, detail } : x)));
     mark(0, 'busy');
     const spec = { name: name.trim(), kind, rooms, layoutLabel: LAYOUTS.find((l) => l.id === layout)?.label, count, prefix: 'Home ', floors, unitsPerFloor: perFloor };
-    const made = await call<{ units: number; rooms: number }>('createProperty', csv ? { name: name.trim(), csv, handoverDate: handover || undefined } : { spec, handoverDate: handover || undefined });
+    const made = await call<{ units: number; rooms: number; common: number }>('createProperty', csv ? { name: name.trim(), csv, handoverDate: handover || undefined } : { spec, handoverDate: handover || undefined });
     if (!made.ok) return mark(0, 'fail', made.error.message);
-    mark(0, 'ok', `${made.data.units} units · ${made.data.rooms} rooms`);
+    mark(0, 'ok', `${made.data.units} ${made.data.units === 1 ? 'unit' : 'units'} · ${made.data.rooms} rooms${made.data.common ? ` + ${made.data.common} common areas` : ''}`);
     await call('saveSetup', { rulesPack: pack });
     mark(1, 'busy');
     const ws = await call<{ steps: { label: string; ok: boolean; detail: string }[] }>('setupWorkspace', {});

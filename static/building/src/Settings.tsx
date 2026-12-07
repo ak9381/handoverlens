@@ -5,7 +5,7 @@ import { DISCIPLINES } from '@app/core/types';
 import type { Contractor, PropertySummary } from '@app/service/propertySetup';
 import { call } from './api';
 
-const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'Mechanical' };
+const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
 type Tab = 'contractors' | 'owners' | 'rules' | 'procedures';
 
 export default function Settings({ onClose, units, start = 'contractors' }: { onClose: () => void; units: { unitId: string; flat: string; tower: string; floor: number }[]; start?: Tab }) {
@@ -209,13 +209,13 @@ function Procedures({ list, onSaved, setMsg }: { list: { title: string; url: str
 function StartOver({ name, setMsg }: { name: string; setMsg: SetMsg }) {
   const [open, setOpen] = useState(false);
   const [typed, setTyped] = useState('');
-  if (!open) return <div className="hl-startover"><button className="hl-btn subtle" onClick={() => setOpen(true)}>Start over…</button></div>;
+  if (!open) return <div className="hl-startover"><button className="hl-btn subtle" onClick={() => setOpen(true)}>Delete this property…</button></div>;
   return (
     <div className="hl-startover hl-card-box">
       <p>Holdpoint forgets {name}, its units, contractors and punch items. Jira issues and Confluence pages stay. Type the name to confirm.</p>
       <div className="hl-row">
         <input className="hl-input" style={{ flex: 1 }} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} />
-        <button className="hl-btn danger" disabled={typed.trim() !== name} onClick={async () => { const r = await call('clearProperty', { confirmName: typed }); if (!r.ok) return setMsg({ kind: 'error', text: r.error.message }); location.reload(); }}>Start over</button>
+        <button className="hl-btn danger" disabled={typed.trim() !== name} onClick={async () => { const r = await call('clearProperty', { confirmName: typed }); if (!r.ok) return setMsg({ kind: 'error', text: r.error.message }); location.reload(); }}>Delete</button>
         <button className="hl-btn" onClick={() => setOpen(false)}>Cancel</button>
       </div>
     </div>

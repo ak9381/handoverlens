@@ -108,7 +108,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.waitForTimeout(1200);
   check(/Raised HL-\d+/.test(await page.innerText('body')), 'raise form creates a punch item from unit, room, one-tap trade and words');
   await closeDrawer(page);
-  check((await page.getByTestId('by-trade').innerText()).toLowerCase().includes('mechanical'), 'breakdown by trade lists all five disciplines');
+  check((await page.getByTestId('by-trade').innerText()).includes('HVAC'), 'breakdown by trade lists all five trades');
   check((await page.getByTestId('by-contractor').innerText()).includes('AquaSeal Contractors'), 'breakdown by contractor');
   await shot(page, '20-developer-overview');
 

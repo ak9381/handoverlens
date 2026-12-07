@@ -2358,11 +2358,21 @@ export function snagDescription(unitId: string, room: string, discipline: string
 
 /** Builds a consistent seeded chain for a target state. */
 export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedure: Procedure | undefined, nowMs: number) {
-  const t0 = nowMs - sn.daysAgo * 24 * HOUR;
+  // Seeded work happens in site hours: 8 AM Central (14:00 UTC) on the report day.
+  const day0 = nowMs - sn.daysAgo * 24 * HOUR;
+  const t0 = Date.UTC(new Date(day0).getUTCFullYear(), new Date(day0).getUTCMonth(), new Date(day0).getUTCDate(), 14);
   let t = t0;
-  const at = (hours = 3) => new Date((t += hours * HOUR)).toISOString();
+  // Next slot in site hours: two hours later, or 8 AM Central the next day after 4 PM.
+  const at = (_hours = 3) => {
+    t += 2 * HOUR;
+    if (new Date(t).getUTCHours() >= 22) {
+      const d = new Date(t + 24 * HOUR);
+      t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 14);
+    }
+    return new Date(Math.min(t, nowMs - HOUR)).toISOString();
+  };
   const raisedAt = new Date(t0).toISOString();
-  const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt } : {}) };
+  const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
   const order: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed'];
   const target = sn.target === 'closed' ? 'closed' : (sn.target as SnagState);
   const reach = (s: SnagState) => order.indexOf(target) >= order.indexOf(s);

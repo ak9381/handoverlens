@@ -75,7 +75,7 @@ export default function Admin() {
         <div className="hl-row">
           <button className="hl-btn primary" data-testid="setup-btn" disabled={busy} onClick={setup}>Set up the demo</button>
           <button className="hl-btn" data-testid="reset-btn" disabled={busy || !s.settings.seededAt} onClick={reset}>Reset the demo</button>
-          <span className="hl-hint">Your own property: Apps → Holdpoint → Set up my property.</span>
+          <span className="hl-helper">Your own property: Apps → Holdpoint → Set up my property.</span>
         </div>
         {steps && (
           <ul className="hl-steps" data-testid="setup-steps">
@@ -89,7 +89,7 @@ export default function Admin() {
       <section className="hl-card-box" data-testid="local-rules">
         <span className="hl-label">Rules: {s.settings.rulesPack === 'custom' ? s.settings.rulesApproval?.label : rulesFor(s.settings.rulesPack).label}</span>
         <div className="hl-row">
-          <input className="hl-input" style={{ maxWidth: 220 }} value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Draft rules for another place" placeholder="Draft rules for another place, e.g. Oregon" />
+          <input className="hl-input" style={{ maxWidth: 320 }} value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Draft rules for another place" placeholder="Draft rules for another place, e.g. Oregon" />
           <button className="hl-btn" disabled={busy || country.trim().length < 2} onClick={draftRules}>Draft its rules</button>
           {s.settings.rulesDraft && <button className="hl-btn primary" disabled={busy} onClick={() => approveRules()}>Approve "{s.settings.rulesDraft.label}"</button>}
         </div>

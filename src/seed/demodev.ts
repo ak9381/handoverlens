@@ -50,7 +50,7 @@ export const PROCEDURES: ProcedureDef[] = [
     ],
     steps: [
       s(1, 'Photograph stain and record moisture reading', 'Waterproofing', 'inspect', {}, 'Photo of the stain with a moisture meter reading in the frame'),
-      s(2, 'Hack out tiles and screed over the area', 'Waterproofing', 'work', {}, 'Photo of the opened area'),
+      s(2, 'Hack out the tiles around the damp area', 'Waterproofing', 'work', {}, 'Photo of the opened area'),
       s(3, 'Open up and photograph the leak source', 'Plumbing', 'inspect', { beforeClosing: true }, 'Photo of the source: joint, trap or pipe'),
       s(4, 'Repair the source: joint, trap or pipe', 'Plumbing', 'work', {}, 'Photo of the repaired joint before covering'),
       s(5, 'Pressure test the repaired line', 'Plumbing', 'test', { beforeClosing: true, witness: true }, 'Gauge photo at start and end of the test', { op: '<=', value: 1.5, unit: 'psi', period: '2 h' }),
