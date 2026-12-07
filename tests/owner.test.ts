@@ -110,3 +110,24 @@ describe('contractor: not ours, need access', () => {
     expect(chain.ok && chain.data.waitingOn).toBe('QA: pick a contractor');
   });
 });
+
+import { FakePeople } from '../src/service/memory';
+import { HandoverService } from '../src/service/service';
+describe('suggested checker (Teamwork Graph, then the project)', () => {
+  it('teammates first, then project people; never anyone who did work on it', async () => {
+    const w = await world();
+    const people = new FakePeople();
+    people.team.set('akash', ['priya', 'ravi']);
+    people.project = [{ accountId: 'sam', name: 'Sam' }, { accountId: 'akash', name: 'Akash' }];
+    const svc = new HandoverService({ store: w.store, jira: w.jira, confluence: w.confluence, people });
+    await svc.setActingRole(admin, { role: 'qa' });
+    const r = await svc.createSnag(admin, { unitId: 'A-01-101', room: 'Bath', discipline: 'architectural', rawText: 'Chipped tile edge' });
+    const k = r.ok ? r.data.issueKey : '';
+    // ravi records the after photo: he can't be suggested
+    const ravi = { accountId: 'ravi' };
+    await svc.setActingRole(ravi, { role: 'contractor', issueKey: k });
+    await svc.recordStage(ravi, { issueKey: k, seq: 1, photoKey: await photo(svc, ravi, k, 'r1') });
+    const s = await svc.suggestChecker(admin, { issueKey: k });
+    expect(s.ok && s.data.people.map((x) => [x.accountId, x.why])).toEqual([['priya', 'on your team'], ['sam', 'in this project']]);
+  });
+});

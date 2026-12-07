@@ -983,6 +983,29 @@ export class HandoverService {
     });
   }
 
+  /**
+   * Who could check this independently? Teammates of the person asking (Teamwork Graph), then people in the Jira project,
+   * minus everyone who raised, diagnosed, approved or recorded work on it. A suggestion: the gate still decides.
+   */
+  async suggestChecker(caller: Caller, p: { issueKey: string }): Promise<Result<{ people: { accountId: string; name: string; why: string }[] }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
+      const c = await this.loadChain(String(p?.issueKey));
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
+      const people = this.deps.people;
+      const s = await this.store.getSettings();
+      if (!people || !s.projectKey) return ok({ people: [] });
+      const took = new Set([c.snag.raisedBy, c.rca?.recordedBy, c.rca?.confirmedBy, c.plan?.approvedBy, ...c.records.map((r) => r.recordedBy)].filter(Boolean).map((a) => personOf(a!)));
+      const [team, project] = await Promise.all([people.teammates(caller.accountId), people.projectPeople(s.projectKey)]);
+      const names = { ...Object.fromEntries(project.map((x) => [x.accountId, x.name])), ...(await people.names(team.filter((t) => !project.some((x) => x.accountId === t)))) };
+      const out: { accountId: string; name: string; why: string }[] = [];
+      for (const id of team) if (!took.has(id)) out.push({ accountId: id, name: names[id] ?? id, why: 'on your team' });
+      for (const x of project) if (!took.has(x.accountId) && !out.some((o) => o.accountId === x.accountId)) out.push({ ...x, why: 'in this project' });
+      return ok({ people: out.slice(0, 5) });
+    });
+  }
+
   /** "Not our work": the contractor hands the item back; QA re-routes it. The reason stays on the record. */
   async disputeItem(caller: Caller, p: { issueKey: string; reason: string }): Promise<Result<{ woId: string }>> {
     return this.safe(async () => {

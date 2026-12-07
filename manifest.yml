@@ -622,6 +622,9 @@ permissions:
     - read:app-system-token
     # Set up DemoDev only (server-checked Jira admin): create the HL project, workflow and scheme.
     - manage:jira-configuration
+    # Teamwork Graph (Preview, read-only, as the user): suggest a teammate who did none of the work to check it.
+    - read:graph:user:atlassian
+    - read:graph:team:atlassian
     # Set up DemoDev only: create the procedures space.
     - write:confluence-space
   content:

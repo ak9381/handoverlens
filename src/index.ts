@@ -6,6 +6,7 @@ import { KvsStore } from './forge/kvsStore';
 import { ForgeJira, ForgeJiraAdmin } from './forge/jira';
 import { ForgeConfluence } from './forge/confluence';
 import { PropertySetup } from './service/propertySetup';
+import { ForgePeople } from './forge/people';
 import type { Caller } from './service/ports';
 import type { Result } from './core/types';
 
@@ -21,7 +22,7 @@ async function appPageUrl(projectKey: string) {
     return undefined;
   }
 }
-const service = (mode: 'user' | 'app' = 'user') => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl });
+const service = (mode: 'user' | 'app' = 'user') => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, ...(mode === 'user' ? { people: new ForgePeople() } : {}) });
 // Only "Set up DemoDev" gets the Jira configuration port (manage-configuration scope); the service checks for a Jira admin.
 const setupService = () => new HandoverService({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), jiraAdmin: new ForgeJiraAdmin() });
 
@@ -67,6 +68,7 @@ const portalRequestKey = (req: Req) => String((req.context as { extension?: { re
 resolver.define('portalView', async (req: Req) => service('app').portalView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('portalDispute', async (req: Req) => service('app').portalDispute(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('portalNeedAccess', async (req: Req) => service('app').portalNeedAccess(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
+resolver.define('suggestChecker', async (req: Req) => service().suggestChecker(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('disputeItem', async (req: Req) => service().disputeItem(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('needAccess', async (req: Req) => service().needAccess(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('ownerView', async (req: Req) => service('app').ownerView(caller(req), { requestKey: portalRequestKey(req) }));

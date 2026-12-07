@@ -297,6 +297,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
       )}
 
       {snag.lane === 'quick' && !done && <QuickFix data={data} role={role} busy={busy} act={act} />}
+      {!done && (snag.state === 'chain_complete' || pending.length > 0) && <Checkers issueKey={snag.issueKey} />}
       <div className="hl-tabs" role="tablist">
         {(snag.lane === 'quick' ? (['audit'] as Tab[]) : (['chain', 'cause', 'plan', 'record', 'audit'] as Tab[])).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
@@ -852,4 +853,14 @@ function NoticeBox({ data, busy, act }: TabProps) {
       )}
     </div>
   );
+}
+
+/** People who could check it and did none of the work (Teamwork Graph teammates, then the project). A suggestion only. */
+function Checkers({ issueKey }: { issueKey: string }) {
+  const [list, setList] = useState<{ accountId: string; name: string; why: string }[]>([]);
+  useEffect(() => {
+    call<{ people: { accountId: string; name: string; why: string }[] }>('suggestChecker', { issueKey }).then((r) => r.ok && setList(r.data.people));
+  }, [issueKey]);
+  if (!list.length) return null;
+  return <div className="hl-notice" data-testid="checkers">Who can check it: {list.map((p) => `${p.name} (${p.why})`).join(', ')}. Not anyone who worked on it.</div>;
 }

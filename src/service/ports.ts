@@ -155,6 +155,13 @@ export interface Confluence {
   updatePage(pageId: string, title: string, storage: string): Promise<void>;
 }
 
+/** Suggestions for an independent checker: teammates (Teamwork Graph) and people in the project. */
+export interface People {
+  teammates(accountId: string): Promise<string[]>;
+  projectPeople(projectKey: string): Promise<{ accountId: string; name: string }[]>;
+  names(accountIds: string[]): Promise<Record<string, string>>;
+}
+
 export type Deps = {
   store: Store;
   jira: Jira;
@@ -163,6 +170,7 @@ export type Deps = {
   /** Link to this app's project page on the site (for the room scan's "raise it" link). */
   appPageUrl?: (projectKey: string) => Promise<string | undefined>;
   confluence: Confluence;
+  people?: People;
   now?: () => string;
   rand?: () => string;
 };
