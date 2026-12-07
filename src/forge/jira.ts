@@ -99,7 +99,8 @@ export class ForgeJira implements Jira {
     if (!r.ok) throw new Error(`Portal comment failed (${r.status})`);
   }
   async setProjectProperty(projectKey: string, propertyKey: string, value: unknown) {
-    const r = await this.call(route`/rest/api/3/project/${projectKey}/properties/${propertyKey}`, { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
+    // The app's own published data: written with the app's rights (only setup and seeding call this, after their checks).
+    const r = await jiraCall('app')(route`/rest/api/3/project/${projectKey}/properties/${propertyKey}`, { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
     if (!r.ok) throw new Error(`Project property failed (${r.status})`);
   }
   async linkIssues(a: string, b: string) {

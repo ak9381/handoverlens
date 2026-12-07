@@ -622,6 +622,8 @@ permissions:
     - read:app-system-token
     # Set up DemoDev only (server-checked Jira admin): create the HL project, workflow and scheme.
     - manage:jira-configuration
+    # Publish the property's units for the Android app (a project property it reads with the user's own token).
+    - write:project.property:jira
     # Teamwork Graph (Preview, read-only, as the user): suggest a teammate who did none of the work to check it.
     - read:graph:user:atlassian
     - read:graph:team:atlassian
