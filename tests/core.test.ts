@@ -179,3 +179,12 @@ describe('after the offer is sent (Texas)', () => {
     expect(dueFor(externalView(sn), '2026-11-21T00:00:00.000Z', '2026-10-01T00:00:00.000Z', RULES['US-TX']).basis).toBe('service');
   });
 });
+
+import { personOf } from '../src/core/sod';
+describe('people behind actor ids', () => {
+  it("Atlassian ids with ':' are distinct people; only a role suffix is stripped", () => {
+    expect(personOf('712020:aaaa-1111:witness')).toBe('712020:aaaa-1111');
+    expect(personOf('712020:aaaa-1111')).toBe('712020:aaaa-1111');
+    expect(personOf('712020:aaaa-1111:qa')).not.toBe(personOf('712020:bbbb-2222:qa'));
+  });
+});

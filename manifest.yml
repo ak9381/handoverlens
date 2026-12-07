@@ -334,6 +334,14 @@ modules:
       resource: ui
       resolver:
         function: resolver
+  # Shows on every work item's details, so a judge never has to add the panel by hand.
+  jira:issueContext:
+    - key: hl-context
+      title: Holdpoint
+      label: Holdpoint
+      resource: ui
+      resolver:
+        function: resolver
   jira:adminPage:
     - key: hl-admin
       title: Holdpoint setup

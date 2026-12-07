@@ -10,7 +10,7 @@ import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPa
 import { buildFlatReport, type FlatReportRow } from '../core/report';
 import { guessDiscipline } from '../core/scope';
 import { evaluateGate, shortGateMessage, stageStatuses, latestRecords, laneFor, QUICK_STEP, URGENT_SIGNS } from '../core/gate';
-import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf } from '../core/sod';
+import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf, roleOf } from '../core/sod';
 import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL, DONE_STATES } from '../core/state';
 import { draftPayer } from '../core/payer';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
@@ -303,9 +303,11 @@ export class HandoverService {
   nameOf(actor: string | undefined, viewer?: Viewer): string {
     if (!actor) return '';
     if (SEED_NAMES[actor]) return SEED_NAMES[actor];
-    const [person, role] = actor.split(':');
+    const person = personOf(actor);
+    const role = roleOf(actor);
+    if (person.startsWith('tenant')) return 'Owner';
     if (viewer && person === viewer.accountId) return role ? `You (${role})` : 'You';
-    return role ? `Engineer …${person.slice(-4)} (${role})` : `Engineer …${person.slice(-4)}`;
+    return role ? `Teammate …${person.slice(-4)} (${role})` : `Teammate …${person.slice(-4)}`;
   }
 
   private async audit(issueKey: string, actor: string, action: string, detail?: unknown): Promise<AuditEntry> {

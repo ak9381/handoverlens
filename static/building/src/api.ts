@@ -37,7 +37,7 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
     }
     const key: string = ctx?.moduleKey ?? '';
     const issueKey = ctx?.extension?.issue?.key;
-    return { kind: key === 'hl-chain' ? 'panel' : key === 'hl-admin' ? 'admin' : key === 'hl-portal-step' ? 'portal' : 'building', issueKey, siteUrl: ctx?.siteUrl };
+    return { kind: key === 'hl-chain' || key === 'hl-context' ? 'panel' : key === 'hl-admin' ? 'admin' : key === 'hl-portal-step' ? 'portal' : 'building', issueKey, siteUrl: ctx?.siteUrl };
   }
   const q = new URLSearchParams(location.search);
   const v = q.get('view');

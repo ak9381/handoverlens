@@ -44,11 +44,11 @@ function GateBox({ gate, waitingOn, onGoto, onAsk, flash, closed, contractor }: 
   return (
     <section className={`hl-gate ${gate.allowed || closed ? 'ok' : ''}`} aria-live="polite" data-testid="gate" style={flash ? { animation: 'hl-in 0.25s' } : undefined}>
       <h3>{head}</h3>
-      {!closed && <p className="hl-gate-next">{gate.allowed ? `Next: ${waitingOn}` : `Next: ${first?.seq ? `step ${first.seq}, ` : ''}${nextName.toLowerCase()} · waiting on ${waitingOn.replace(/:.*/, '')}`}</p>}
+      {!closed && <p className="hl-gate-next">{gate.allowed ? `Next: ${waitingOn}` : `Next: ${first?.seq && first.stepId !== 'QUICK#1' ? `step ${first.seq}, ` : ''}${nextName.toLowerCase()} · waiting on ${waitingOn.replace(/:.*/, '')}`}</p>}
       {!gate.allowed && !closed && first?.citation && <p className="hl-gate-cite">From <Cite m={first.citation} /></p>}
       {!closed && (
         <div className="hl-row" style={{ marginTop: 8 }}>
-          {!gate.allowed && firstSeq && <button className="hl-btn" onClick={() => onGoto(firstSeq)}>Go to step {firstSeq}</button>}
+          {!gate.allowed && firstSeq && first?.stepId !== 'QUICK#1' && <button className="hl-btn" onClick={() => onGoto(firstSeq)}>Go to step {firstSeq}</button>}
           {!contractor && <button className="hl-btn subtle" onClick={onAsk}>Ask Holdpoint</button>}
         </div>
       )}
@@ -252,7 +252,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
       })()}
       {snag.triage === 'pending' && <TriageBox data={data} role={role} busy={busy} act={act} />}
       {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
-      {data.due.stage === 'warranty' && !done && (role === 'qa' || role === 'approver') && <NoticeBox data={data} role={role} busy={busy} act={act} />}
+      {data.due.stage === 'warranty' && !done && (snag.source === 'tenant' || snag.noticeAt) && (role === 'qa' || role === 'approver') && <NoticeBox data={data} role={role} busy={busy} act={act} />}
       {snag.accessRequest && !done && <div className="hl-notice">Access requested: {snag.accessRequest}</div>}
       {role === 'contractor' && !done && snag.woId && snag.state !== 'chain_complete' && (
         <ContractorActions busy={busy} onDispute={(reason) => act('disputeItem', { reason }, 'Sent back to the site team to re-route.')} onAccess={(when) => act('needAccess', { when }, 'Access requested.')} />

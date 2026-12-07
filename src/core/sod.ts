@@ -5,8 +5,15 @@ export function actorId(accountId: string, role: Role, demoMode: boolean): strin
   return demoMode ? `${accountId}:${role}` : accountId;
 }
 
+const ROLE_SUFFIX = /:(qa|contractor|approver|witness)$/;
+
+/** The person behind an actor id. Atlassian account ids can contain ':' (e.g. 712020:5f49…), so only a trailing role is stripped. */
 export function personOf(actor: string | undefined): string {
-  return (actor || '').split(':')[0];
+  return (actor || '').replace(ROLE_SUFFIX, '');
+}
+
+export function roleOf(actor: string | undefined): string | undefined {
+  return ROLE_SUFFIX.exec(actor || '')?.[1];
 }
 
 export function sameActor(a: string | undefined, b: string | undefined): boolean {
