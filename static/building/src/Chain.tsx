@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GateResult, Role, Missing, CauseClass } from '@app/core/types';
 import { CAUSE_CLASSES, DISCIPLINES, ROLES } from '@app/core/types';
 import { dueWords, fmtDate } from '@app/core/rera';
@@ -7,8 +7,9 @@ import { formatLimit } from '@app/core/procedure';
 import type { SnagChain } from '@app/service/service';
 import { askAgent, call, isForge } from './api';
 import { preparePhoto } from './photo';
-import { ErrorMsg, Spinner, StageLozenge, StateLozenge, fmtTime } from './ui';
+import { ErrorMsg, Spinner, StageLozenge, StateLozenge, Stepper, WhyDisabled, fmtTime } from './ui';
 import ContractorActions from './ContractorActions';
+import { illustrationUrl, isSeedPhoto } from '@app/seed/illustrations';
 
 type Tab = 'chain' | 'cause' | 'plan' | 'record' | 'audit';
 const ROLE_LABEL: Record<Role, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
@@ -26,31 +27,93 @@ function Cite({ m }: { m?: Missing['citation'] }) {
   );
 }
 
-function PhotoThumb({ photoKey }: { photoKey?: string }) {
+/**
+ * A stored photo, or for seeded demo evidence a drawn illustration labelled as one (never passed off as a photo).
+ * hint is the step name or defect text that picks the drawing.
+ */
+function PhotoThumb({ photoKey, hint, big }: { photoKey?: string; hint?: string; big?: boolean }) {
   const [src, setSrc] = useState<string | undefined>();
   useEffect(() => {
-    if (!photoKey || photoKey.startsWith('seed/')) return;
+    if (!photoKey || isSeedPhoto(photoKey)) return;
     call<{ dataUrl?: string }>('getPhoto', { photoKey }).then((r) => r.ok && setSrc(r.data.dataUrl));
   }, [photoKey]);
-  if (!photoKey) return <span className="hl-photo">no photo</span>;
-  if (src) return <img className="hl-photo" src={src} alt="Stage evidence" />;
-  return <span className="hl-photo">{photoKey.startsWith('seed/') ? 'site photo' : '...'}</span>;
+  const cls = `hl-photo${big ? ' big' : ''}`;
+  if (!photoKey) return <span className={cls}>no photo</span>;
+  if (isSeedPhoto(photoKey))
+    return (
+      <span className={`hl-illus${big ? ' big' : ''}`} data-testid="illustration">
+        <img className={cls} src={illustrationUrl(hint)} alt={`Illustration${hint ? `: ${hint}` : ''}`} />
+        <span className="hl-illus-tag" aria-hidden="true">Illustration</span>
+      </span>
+    );
+  if (src) return <img className={cls} src={src} alt="Step evidence" />;
+  return <span className={cls}>...</span>;
 }
 
-function GateBox({ gate, waitingOn, onGoto, onAsk, flash, closed, contractor }: { gate: GateResult; waitingOn: string; onGoto: (seq?: number) => void; onAsk: () => void; flash: boolean; closed?: string; contractor?: boolean }) {
+type Who = 'contractor' | 'QA' | 'approver' | 'witness' | string;
+type GateGo = { label: string; to: Tab | 'claim' };
+
+/**
+ * What the gate box asks of the person looking at it: one verb when it's their turn, otherwise who it's waiting on.
+ * The witness's sign-off button lives here too, so there is one close control, not two.
+ */
+function gateFor(data: SnagChain, role: Role | undefined) {
+  const { gate, waitingOn, stages, snag } = data;
   const first = gate.missing[0];
-  const firstSeq = gate.missing.find((m) => m.seq)?.seq;
+  const who: Who = waitingOn.replace(/:.*/, '');
+  const rest = waitingOn.includes(':') ? waitingOn.replace(/^[^:]*:\s*/, '').replace(/;.*/, '') : '';
+  const whoName = who === 'contractor' ? data.workorder?.contractorName ?? 'the contractor' : who === 'witness' ? 'the witness' : who === 'approver' ? 'the approving engineer' : who;
+  const claimSeq = first?.code === 'CLAIM_NOT_REVIEWED' ? first.seq : undefined;
+  const openSeq = stages.find((s) => s.status === 'open' || s.status === 'rejected')?.seq;
+  const witnessSeq = stages.find((s) => s.status === 'witness_pending')?.seq;
+  const stepName = first?.name && first.stepId !== 'QUICK#1' ? first.name.toLowerCase() : '';
+  let what = rest;
+  if (!gate.allowed && first) {
+    if (claimSeq) what = `check the claim on step ${claimSeq}`;
+    else if (first.seq && stepName) what = `step ${first.seq}, ${stepName}`;
+    else if (first.code === 'RCA_NOT_CONFIRMED') what = /no root cause/.test(first.why) ? 'record the cause' : 'confirm the cause';
+    else if (first.code === 'PLAN_NOT_APPROVED') what = 'approve the fix plan';
+  }
+  let go: GateGo | undefined;
+  if (role === 'contractor' && who === 'contractor') {
+    if (openSeq && snag.lane !== 'quick') go = { label: `Record step ${openSeq}`, to: 'record' };
+    else if (snag.state === 'raised' && data.plan) go = { label: 'Record the cause', to: 'cause' };
+  }
+  if ((role === 'qa' || role === 'approver') && claimSeq) go = { label: `Check the claim on step ${claimSeq}`, to: 'claim' };
+  else if (role === 'qa' && snag.state === 'rca_recorded') go = { label: 'Check the cause', to: 'cause' };
+  else if (role === 'approver' && snag.state === 'rca_confirmed' && data.plan?.status === 'proposed') go = { label: 'Review the fix plan', to: 'plan' };
+  if (role === 'witness' && witnessSeq) go = { label: `Witness step ${witnessSeq}`, to: 'record' };
+  // Your turn: the button says what. Someone else's turn: say who, in words.
+  const mine = role && ({ contractor: 'contractor', qa: 'QA', approver: 'approver', witness: 'witness' } as Record<Role, Who>)[role] === who;
+  const next = go ? (stepName && !claimSeq ? `Next: ${stepName}` : '') : mine ? (what ? `Next: ${what}` : '') : what ? `Waiting on ${whoName}: ${what}` : `Waiting on ${whoName}`;
+  return { go, next, cite: !gate.allowed ? first?.citation : undefined };
+}
+
+function GateBox({ data, role, busy, onGo, onAsk, onSign, flash, closed }: { data: SnagChain; role?: Role; busy: boolean; onGo: (to: GateGo['to']) => void; onAsk: () => void; onSign: () => void; flash: boolean; closed?: string }) {
+  const { gate, snag } = data;
   const head = closed ?? gate.explanationText.split('\n')[0];
-  const nextName = first ? (first.name ?? (first.code === 'RCA_NOT_CONFIRMED' ? (/no root cause/.test(first.why) ? 'Record the cause' : 'Confirm the cause') : first.code === 'PLAN_NOT_APPROVED' ? 'Approve the fix plan' : 'Sign off')) : '';
+  const { go, next, cite } = gateFor(data, role);
+  const signs = role === 'witness' && !closed;
   return (
     <section className={`hl-gate ${gate.allowed || closed ? 'ok' : ''}`} aria-live="polite" data-testid="gate" style={flash ? { animation: 'hl-in 0.25s' } : undefined}>
       <h3>{head}</h3>
-      {!closed && <p className="hl-gate-next">{gate.allowed ? `Next: ${waitingOn}` : first?.code === 'CLAIM_NOT_REVIEWED' ? `Next: check the claim on step ${first.seq} · waiting on QA` : `Next: ${first?.seq && first.stepId !== 'QUICK#1' ? `step ${first.seq}, ` : ''}${nextName.toLowerCase()} · waiting on ${waitingOn.replace(/:.*/, '')}`}</p>}
-      {!gate.allowed && !closed && first?.citation && <p className="hl-gate-cite">From <Cite m={first.citation} /></p>}
-      {!closed && (
-        <div className="hl-row" style={{ marginTop: 8 }}>
-          {!gate.allowed && firstSeq && first?.stepId !== 'QUICK#1' && first?.code !== 'CLAIM_NOT_REVIEWED' && !gate.missing.some((m) => m.code === 'PLAN_NOT_APPROVED') && <button className="hl-btn" onClick={() => onGoto(firstSeq)}>Go to step {firstSeq}</button>}
-          {!contractor && <button className="hl-btn subtle" onClick={onAsk}>Ask Holdpoint</button>}
+      {!closed && next && <p className="hl-gate-next">{next}</p>}
+      {!closed && cite && <p className="hl-gate-cite">From <Cite m={cite} /></p>}
+      {!closed && (go || signs || role !== 'contractor') && (
+        <div className="hl-row hl-gate-actions">
+          {go && <button className="hl-btn primary" data-testid="gate-go" onClick={() => onGo(go.to)}>{go.label}</button>}
+          {signs && (
+            <button
+              className={`hl-btn ${gate.allowed && !go ? 'primary' : ''}`}
+              disabled={busy || !gate.allowed}
+              data-testid="close-snag"
+              title={!gate.allowed ? head : undefined}
+              onClick={onSign}
+            >
+              {snag.lane === 'quick' ? 'Verify and close' : 'Sign and close'}
+            </button>
+          )}
+          {role !== 'contractor' && <button className="hl-btn subtle" onClick={onAsk}>Ask Holdpoint</button>}
         </div>
       )}
     </section>
@@ -59,7 +122,7 @@ function GateBox({ gate, waitingOn, onGoto, onAsk, flash, closed, contractor }: 
 
 type AgentReply = { title: string; body: React.ReactNode } | null;
 
-export default function Chain({ issueKey, onChanged, compact, roles = ROLES, defaultTab = 'chain', hideRoles }: { issueKey: string; onChanged?: () => void; compact?: boolean; roles?: Role[]; defaultTab?: Tab; hideRoles?: boolean }) {
+export default function Chain({ issueKey, onChanged, roles = ROLES, defaultTab = 'chain', hideRoles }: { issueKey: string; onChanged?: () => void; roles?: Role[]; defaultTab?: Tab; hideRoles?: boolean }) {
   const [data, setData] = useState<SnagChain | null>(null);
   const [err, setErr] = useState<string | null>(null);
   type Override = { name: string; payload: any; success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string }) };
@@ -200,42 +263,71 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
   const pending = stages.filter((s) => s.status === 'witness_pending');
   const conf = rca && rca.status === 'recorded' && viewer && rca.recordedBy === viewer.actorId;
   const proposedByMe = plan && viewer && plan.proposedBy === viewer.actorId;
+  const contractor = role === 'contractor';
+  // The contractor's record form is the screen's one job: no gate box repeated above it, the step card first.
+  const recording = contractor && tab === 'record' && !!nextStage && !done && snag.lane !== 'quick';
+  // A contractor with nothing left to do sees the status lozenge, not a second "waiting" box.
+  const showGate = !recording && !(contractor && gate.allowed && !done);
+  const claimStages = (role === 'qa' || role === 'approver') && !done ? stages.filter((x) => x.status === 'claim_pending') : [];
+  const unitLabel = data.unit?.flat ? (/^\d/.test(data.unit.flat) ? `Unit ${data.unit.flat}` : data.unit.flat) : snag.unitId;
+  const hintFor = (photoKey?: string) => stages.find((x) => x.record?.photoKey === photoKey)?.step?.name ?? snag.rawText;
+  const goTo = (to: Tab | 'claim') => {
+    if (to !== 'claim') return setTab(to);
+    const card = document.querySelector<HTMLElement>('.hl-claim');
+    card?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    card?.querySelector<HTMLElement>('input')?.focus({ preventScroll: true });
+  };
+  const sign = () => act('signAndClose', {}, (d: { jiraMoved?: boolean; reportUrl?: string }) => ({ kind: 'success', text: `Signed and closed.${d.jiraMoved ? ' Jira moved to Done.' : ''}${d.reportUrl ? ' Handover record written to Confluence.' : ''}` }));
+  const laneWhy = snag.lane !== 'quick' ? laneReason(String(snag.discipline), snag.rawText) : null;
+
+  const noticeDone = [snag.noticeAt && `Notice received ${fmtDate(snag.noticeAt, data.rules)}`, snag.offerAt && `offer ${fmtDate(snag.offerAt, data.rules)}`, snag.acceptedAt && `accepted ${fmtDate(snag.acceptedAt, data.rules)}`].filter(Boolean).join(' · ');
+  const details = [
+    laneWhy && <div key="lane">Proven repair because: “{laneWhy}”</div>,
+    data.due.stage === 'warranty' && data.cover.inside !== null && !done && (
+      <div key="cover" className={data.cover.inside ? '' : 'hl-overdue'} data-testid="cover">
+        {data.cover.inside ? `Inside ${data.cover.kind} cover (${data.cover.years} yr, to ${fmtDate(data.cover.ends, data.rules)})` : `Outside ${data.cover.kind} cover: it ended ${fmtDate(data.cover.ends, data.rules)}`}
+      </div>
+    ),
+    !done && (
+      <div key="due" className={data.due.overdue ? 'hl-overdue' : ''} data-testid="due">
+        {data.due.next
+          ? `${data.due.next.label.replace(/ \(.*\)/, '')} by ${fmtDate(data.due.next.at, data.rules)} · ${data.due.next.source}`
+          : `${dueWords(data.due, data.rules)} ${fmtDate(data.due.dueAt, data.rules)}`}
+      </div>
+    ),
+    snag.source === 'tenant' && <div key="owner"><span className="hl-loz information">Reported by owner</span></div>,
+    noticeDone && <div key="notice">{noticeDone}</div>,
+    (role === 'qa' || role === 'approver') && snag.state === 'raised' && !data.quickRecord && <div key="switch"><LaneSwitch to={snag.lane === 'quick' ? 'proven' : 'quick'} busy={busy} act={act} /></div>,
+  ].filter(Boolean);
+  const detailRow = (details.length > 0 || ((role === 'qa' || role === 'approver') && data.due.stage === 'warranty' && !done)) && (
+    <div className="hl-detail-row">
+      {details.length > 0 && (
+        <details className="hl-details" data-testid="details">
+          <summary>Details</summary>
+          <div className="hl-details-body">{details}</div>
+        </details>
+      )}
+      {data.due.stage === 'warranty' && !done && (snag.source === 'tenant' || snag.noticeAt) && (role === 'qa' || role === 'approver') && <NoticeBox data={data} role={role} busy={busy} act={act} />}
+    </div>
+  );
+  const after = data.quickRecord?.photoKey ?? [...stages].reverse().find((x) => x.record?.photoKey)?.record?.photoKey;
+  const context = (
+    <>
+      <div className="raw">{snag.rawText}</div>
+      {(snag.photoKey || after) && (
+        <div className="hl-beforeafter" data-testid="before-after">
+          {snag.photoKey && <figure><PhotoThumb photoKey={snag.photoKey} hint={snag.rawText} /><figcaption>Before</figcaption></figure>}
+          {after && <figure><PhotoThumb photoKey={after} hint={hintFor(after)} /><figcaption>{done ? 'After' : 'Latest'}</figcaption></figure>}
+        </div>
+      )}
+    </>
+  );
 
   return (
     <div className="hl-chain" data-testid="chain">
-      <div className="hl-spread">
-        <div>
-          <div className="hl-row">
-            <h2>{snag.issueKey}</h2>
-            <StateLozenge state={snag.state} />
-            {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
-
-          </div>
-          <div className="sub">
-            {data.unit?.flat ? (/^\d/.test(data.unit.flat) ? `Unit ${data.unit.flat}` : data.unit.flat) : snag.unitId} · {snag.room} · {workorder ? workorder.contractorName : 'no contractor yet'}
-            {' · '}<span className="hl-lane" data-testid="lane" title={snag.lane !== 'quick' && laneReason(String(snag.discipline), snag.rawText) ? `Proven because: “${laneReason(String(snag.discipline), snag.rawText)}”` : undefined}>{snag.lane === 'quick' ? 'Quick fix' : 'Proven repair'}</span>
-            {(role === 'qa' || role === 'approver') && snag.state === 'raised' && !data.quickRecord && <LaneSwitch to={snag.lane === 'quick' ? 'proven' : 'quick'} busy={busy} act={act} />}
-          </div>
-          {data.due.stage === 'warranty' && data.cover.inside !== null && !done && (
-            <div className={`sub ${data.cover.inside ? '' : 'hl-overdue'}`} data-testid="cover">
-              {data.cover.inside ? `Inside ${data.cover.kind} cover (${data.cover.years} yr, to ${fmtDate(data.cover.ends, data.rules)})` : `Outside ${data.cover.kind} cover: it ended ${fmtDate(data.cover.ends, data.rules)}`}
-            </div>
-          )}
-          {!done && (
-            <div className={`sub ${data.due.overdue ? 'hl-overdue' : ''}`} data-testid="due" title={data.due.next ? `${data.due.next.label} (${data.due.next.source}). ${dueWords(data.due, data.rules)} ${fmtDate(data.due.dueAt, data.rules)}.` : undefined}>
-              {data.due.overdue
-                ? `Overdue ${-data.due.daysLeft} days`
-                : data.due.next
-                  ? `${data.due.next.label.replace(/ \(.*\)/, '')} by ${fmtDate(data.due.next.at, data.rules)} · ${data.due.next.source}`
-                  : `${dueWords(data.due, data.rules)} ${fmtDate(data.due.dueAt, data.rules)}`}
-            </div>
-          )}
-          {snag.source === 'tenant' && <span className="hl-loz information" style={{ marginTop: 4 }}>Reported by owner</span>}
-        </div>
-      </div>
       {viewer?.demoMode && roles.length > 1 && !hideRoles && (
-        <div className="hl-row" style={{ marginTop: 10 }}>
-          <span style={{ fontSize: 12, color: 'var(--hl-subtle)' }} title="Demo: one person plays every role. On a real site these are different people, and the same person is refused.">Demo · acting as</span>
+        <div className="hl-row hl-rolebar">
+          <span title="Demo: one person plays every role. On a real site these are different people, and the same person is refused.">Demo · acting as</span>
           <div className="hl-roles" role="group" aria-label="Demo role">
             {roles.map((r) => (
               <button key={r} aria-pressed={role === r} onClick={() => setRole(r)}>
@@ -245,27 +337,31 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
           </div>
         </div>
       )}
+      <div className="hl-chain-head">
+        <div className="hl-row">
+          <h2>{snag.issueKey}</h2>
+          <StateLozenge state={snag.state} />
+          {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
+          {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} days</span>}
+        </div>
+        <div className="sub" data-testid="meta">
+          {unitLabel} · {snag.room} · {workorder ? workorder.contractorName : 'no contractor yet'} · <span className="hl-lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Proven repair'}</span>
+        </div>
+      </div>
 
-      <div className="raw">{snag.rawText}</div>
-      {(() => {
-        const after = data.quickRecord?.photoKey ?? [...stages].reverse().find((x) => x.record?.photoKey)?.record?.photoKey;
-        return snag.photoKey || after ? (
-          <div className="hl-beforeafter" data-testid="before-after">
-            {snag.photoKey && <figure><PhotoThumb photoKey={snag.photoKey} /><figcaption>Before</figcaption></figure>}
-            {after && <figure><PhotoThumb photoKey={after} /><figcaption>{done ? 'After' : 'Latest'}</figcaption></figure>}
-          </div>
-        ) : null;
-      })()}
-      {snag.triage === 'pending' && <TriageBox data={data} role={role} busy={busy} act={act} />}
-      {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
-      {data.due.stage === 'warranty' && !done && (snag.source === 'tenant' || snag.noticeAt) && (role === 'qa' || role === 'approver') && <NoticeBox data={data} role={role} busy={busy} act={act} />}
-      {snag.accessRequest && !done && <div className="hl-notice">Access requested: {snag.accessRequest}</div>}
-      {role === 'contractor' && !done && snag.woId && snag.state !== 'chain_complete' && (
-        <ContractorActions busy={busy} onDispute={(reason) => act('disputeItem', { reason }, 'Sent back to the site team to re-route.')} onAccess={(when) => act('needAccess', { when }, 'Access requested.')} />
+      {showGate && (
+        <GateBox
+          data={data}
+          role={role}
+          busy={busy}
+          flash={flash}
+          closed={done ? `Closed${snag.signedAt ? ` ${new Date(snag.signedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}: verified by ${data.names[snag.signedBy ?? ''] ?? 'someone who did no work on it'}` : undefined}
+          onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')}
+          onGo={goTo}
+          onSign={sign}
+        />
       )}
-      {data.pageChanged && <div className="hl-msg warning">The method statement page changed since this plan was approved.</div>}
-
-      <GateBox gate={gate} waitingOn={data.waitingOn} flash={flash} contractor={role === 'contractor'} closed={done ? `Closed${snag.signedAt ? ` ${new Date(snag.signedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}: verified by ${data.names[snag.signedBy ?? ''] ?? 'someone who did no work on it'}` : undefined} onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')} onGoto={() => setTab('record')} />
+      {snag.state === 'closed' && <div className="hl-row" style={{ marginBottom: 10 }}><HandoverLink issueKey={issueKey} /></div>}
       {msg && (
         <div className={`hl-msg ${msg.kind}`} role="status">
           {msg.text}
@@ -286,8 +382,14 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
         </div>
       )}
 
-      {(role === 'qa' || role === 'approver') && !done && stages.filter((x) => x.status === 'claim_pending').map((x) => <ClaimCard key={x.seq} stage={x} busy={busy} act={act} />)}
+      {claimStages.map((x) => <ClaimCard key={x.seq} stage={x} data={data} busy={busy} act={act} />)}
+      {snag.triage === 'pending' && <TriageBox data={data} role={role} busy={busy} act={act} />}
+      {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
       {snag.lane === 'quick' && !done && <QuickFix data={data} role={role} busy={busy} act={act} />}
+      {!contractor && detailRow}
+      {!contractor && context}
+      {snag.accessRequest && !done && <div className="hl-notice">Access requested: {snag.accessRequest}</div>}
+      {data.pageChanged && <div className="hl-msg warning">The method statement page changed since this plan was approved.</div>}
       {!done && (snag.state === 'chain_complete' || pending.length > 0) && <Checkers issueKey={snag.issueKey} />}
       <div className="hl-tabs" role="tablist">
         {(snag.lane === 'quick' ? (['audit'] as Tab[]) : (['chain', 'cause', 'plan', 'record', 'audit'] as Tab[])).map((t) => (
@@ -331,12 +433,17 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
             {data.audit.map((a) => (
               <div key={a.key}>
                 <time>{fmtTime(a.at)}</time>
-                <span>{(data.names[a.actor] ?? a.actor).replace(/ \((\w+)\)$/, (_m, r) => ` as ${r === 'qa' ? 'QA' : r[0].toUpperCase() + r.slice(1)}`)} · {a.action === 'demo_override' ? 'demo: played a second role (a real site refuses the same person)' : a.action.replace(/_/g, ' ')}</span>
+                <span>{(data.names[a.actor] ?? a.actor).replace(/ \((\w+)\)$/, (_m, r) => ` as ${r === 'qa' ? 'QA' : r[0].toUpperCase() + r.slice(1)}`)} · {a.action === 'demo_override' ? 'demo: played a second role (a real site refuses the same person)' : a.action.replace(/_/g, ' ').replace(/\bstage\b/g, 'step')}</span>
               </div>
             ))}
           </div>
         )}
       </div>
+      {contractor && !done && snag.woId && snag.state !== 'chain_complete' && (
+        <ContractorActions busy={busy} onDispute={(reason) => act('disputeItem', { reason }, 'Sent back to the site team to re-route.')} onAccess={(when) => act('needAccess', { when }, 'Access requested.')} />
+      )}
+      {contractor && context}
+      {contractor && detailRow}
 
       {snag.lane !== 'quick' && (snag.state === 'closed' || data.payer) && (
         <div className="hl-card-box" style={{ marginTop: 14 }} data-testid="payer">
@@ -356,22 +463,6 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
           )}
         </div>
       )}
-
-      <div className="hl-row" style={{ marginTop: 16, position: compact ? 'static' : 'sticky', bottom: 0, background: 'var(--hl-surface)', padding: '10px 0', borderTop: '1px solid var(--hl-border)' }}>
-        {!done && role !== 'contractor' && (
-          <button
-            className={`hl-btn ${gate.allowed && role === 'witness' ? 'primary' : ''}`}
-            disabled={busy || !gate.allowed || role !== 'witness'}
-            data-testid="close-snag"
-            title={!gate.allowed ? gate.explanationText.split('\n')[0] : role !== 'witness' ? 'Someone who did none of the work signs it off.' : undefined}
-            onClick={() => act('signAndClose', {}, (d: { jiraMoved?: boolean; reportUrl?: string }) => ({ kind: 'success', text: `Signed and closed.${d.jiraMoved ? ' Jira moved to Done.' : ''}${d.reportUrl ? ' Handover record written to Confluence.' : ''}` }))}
-          >
-            {gate.allowed ? (role === 'witness' ? (snag.lane === 'quick' ? 'Verify and close' : 'Sign and close') : 'Ready for sign-off') : 'Close'}
-          </button>
-        )}
-        {snag.state === 'closed' && <HandoverLink issueKey={issueKey} />}
-
-      </div>
     </div>
   );
 }
@@ -632,21 +723,60 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
 /** "Claimed 5 crew, allowance 2" -> "Claimed 5 crew · allowance 2" */
 const claimLine = (reason?: string) => (reason ?? '').replace(/, allowance/g, ' · allowance');
 
-/** One flagged claim for the engineer: the step photo, a reason, accept or send back. */
-function ClaimCard({ stage, busy, act }: { stage: SnagChain['stages'][number]; busy: boolean; act: TabProps['act'] }) {
+const num = (n: number) => String(Number(n.toFixed(2)));
+const CLAIM_REASONS = ['Extra area opened', 'Access delay', 'Not justified'];
+
+/** Claimed against allowed, one row per quantity over the procedure's allowance. Plain arithmetic, nothing read from the photo. */
+function claimRows(stage: SnagChain['stages'][number]) {
+  const r = stage.record;
+  const s = stage.step;
+  const rows: { claimed: string; allowed: string; over: string }[] = [];
+  if (r?.crew !== undefined && s?.crewMax !== undefined && r.crew > s.crewMax) rows.push({ claimed: `${r.crew} crew`, allowed: `${s.crewMax}`, over: `+${r.crew - s.crewMax} over` });
+  if (r?.materialQty !== undefined && s?.material && r.materialQty > s.material.max) {
+    const m = s.material;
+    rows.push({ claimed: `${num(r.materialQty)} ${m.unit} ${m.name.toLowerCase()}`, allowed: `${num(m.max)} ${m.unit}`, over: `+${num(r.materialQty - m.max)} ${m.unit} over` });
+  }
+  return rows;
+}
+
+/** One flagged claim for the engineer: claimed against allowed, the step photo, a reason, accept or send back. */
+function ClaimCard({ stage, data, busy, act }: { stage: SnagChain['stages'][number]; data: SnagChain; busy: boolean; act: TabProps['act'] }) {
   const [reason, setReason] = useState('');
   const short = reason.trim().length < 3;
+  const rows = claimRows(stage);
+  const cite =
+    data.gate.missing.find((m) => m.code === 'CLAIM_NOT_REVIEWED' && m.seq === stage.seq)?.citation ??
+    (data.procedure && stage.step ? { pageId: data.procedure.pageId, pageTitle: data.procedure.title, pageVersion: data.procedure.version, url: data.procedure.url, stepNo: stage.step.stepNo, quote: stage.step.name } : undefined);
+  const reasonId = `claim-reason-${stage.seq}`;
   return (
-    <section className="hl-card-box" data-testid={`claim-${stage.seq}`} style={{ marginTop: 10 }}>
-      <b>Step {stage.seq} · {claimLine(stage.record?.claimReason)}</b>
-      <div className="hl-row" style={{ margin: '8px 0' }}>
-        <PhotoThumb photoKey={stage.record?.photoKey} />
-        <input className="hl-input" style={{ flex: 1, minWidth: 160 }} placeholder="Reason" aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+    <section className="hl-card-box hl-claim" data-testid={`claim-${stage.seq}`}>
+      <div className="hl-claim-title">Step {stage.seq} · {stage.step?.name ?? 'claim'}</div>
+      {rows.length ? (
+        rows.map((row) => (
+          <div key={row.claimed} className="hl-claim-nums">
+            <div><span>Claimed</span><b>{row.claimed}</b></div>
+            <div><span>Procedure allows</span><b>{row.allowed}</b></div>
+            <span className="hl-chip-over">{row.over}</span>
+          </div>
+        ))
+      ) : (
+        <b>{claimLine(stage.record?.claimReason)}</b>
+      )}
+      {cite && <div className="hl-claim-cite"><Cite m={cite} /></div>}
+      <div className="hl-claim-note">Arithmetic against your procedure. Nothing is counted from the photo.</div>
+      <PhotoThumb photoKey={stage.record?.photoKey} hint={stage.step?.name} big />
+      <div className="hl-chips hl-claim-reasons" role="group" aria-label="Quick reasons">
+        {CLAIM_REASONS.map((r) => (
+          <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>
+        ))}
       </div>
-      <div className="hl-row">
-        <button className="hl-btn primary" disabled={busy || short} onClick={() => act('reviewClaim', { seq: stage.seq, decision: 'accept', reason }, `Claim on step ${stage.seq} accepted.`)}>Accept</button>
+      <label className="hl-sr" htmlFor={reasonId}>Reason</label>
+      <input id={reasonId} className="hl-input" placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <div className="hl-claim-actions">
+        <button className="hl-btn primary" disabled={busy || short} onClick={() => act('reviewClaim', { seq: stage.seq, decision: 'accept', reason }, `Claim on step ${stage.seq} accepted.`)}>Accept with reason</button>
         <button className="hl-btn" disabled={busy || short} onClick={() => act('reviewClaim', { seq: stage.seq, decision: 'send_back', reason }, `Step ${stage.seq} sent back to the contractor.`)}>Send back</button>
       </div>
+      {short && <div className="hl-why">Add a reason</div>}
     </section>
   );
 }
@@ -657,6 +787,7 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
   const [room, setRoom] = useState(snag.room);
   const [note, setNote] = useState('');
   const { photo, setPhoto, perr, onFile } = usePhoto(snag.issueKey);
+  const file = useRef<HTMLInputElement>(null);
   const [reason, setReason] = useState('');
   const [crew, setCrew] = useState('');
   const [mat, setMat] = useState('');
@@ -664,47 +795,47 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
   const recorded = data.stages.filter((s) => s.record);
   const claims = data.stages.filter((s) => s.status === 'claim_pending');
   const allow = nextStage?.step;
+  // The crew starts at the allowance, so the usual case is one tap less. Still editable.
+  useEffect(() => {
+    setCrew(allow?.crewMax !== undefined ? String(allow.crewMax) : '');
+  }, [nextStage?.seq, allow?.crewMax]);
   const needs = (allow?.crewMax !== undefined && crew === '') || (!!allow?.material && mat === '');
+  const over = (allow?.crewMax !== undefined && crew !== '' && Number(crew) > allow.crewMax) || (!!allow?.material && mat !== '' && Number(mat) > allow.material.max);
+  const why = !photo ? 'Add a photo first' : needs ? `Add the ${allow?.material && mat === '' ? `${allow.material.name.toLowerCase()} used` : 'crew'}` : undefined;
   return (
     <div>
       {role === 'contractor' && nextStage && (
-        <div className="hl-card-box" data-testid="record-form">
-          <div className="hl-spread">
-            <b>Stage {nextStage.seq}: {nextStage.step?.name}</b>
-            <StageLozenge status={nextStage.status} />
-          </div>
-          <div style={{ fontSize: 12.5, color: 'var(--hl-subtle)', margin: '4px 0 10px' }}>
-            Evidence: {nextStage.step?.evidence}
+        <div className="hl-card-box hl-step-card" data-testid="record-form">
+          <div className="hl-step-count">Step {nextStage.seq} of {data.stages.length}{nextStage.status === 'rejected' ? ' · record it again' : ''}</div>
+          <b className="hl-step-title">{nextStage.step?.name}</b>
+          <div className="hl-helper">
+            {nextStage.step?.evidence}
             {nextStage.step?.limit ? ` · limit ${formatLimit(nextStage.step.limit)}` : ''}
-            {nextStage.step?.witness ? ' · hold point: the QA witness signs it' : ''}
+            {nextStage.step?.witness ? ' · hold point: the witness checks it' : ''}
           </div>
-          <div className="hl-field">
-            <label className="hl-btn" style={{ justifySelf: 'start' }}>
-              {photo ? 'Retake photo' : 'Take photo'}
-              <input id="sp" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
-            </label>
-            {photo && <img className="hl-photo" src={photo.preview} alt="Step photo" />}
-            {perr && <ErrorMsg message={perr} />}
-          </div>
+          {nextStage.record?.claimDecision === 'sent_back' && <div className="hl-msg warning">Claim sent back: {nextStage.record.claimNote}</div>}
+          <input ref={file} id="sp" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+          <button type="button" className={`hl-btn big ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
+          {photo && <img className="hl-photo big" src={photo.preview} alt="Step photo" />}
+          {perr && <ErrorMsg message={perr} />}
           <div className="hl-field">
             <label htmlFor="pr">Photo taken in</label>
             <select id="pr" className="hl-select" value={room} onChange={(e) => setRoom(e.target.value)}>
               {rooms.map((r) => <option key={r}>{r}</option>)}
             </select>
           </div>
-          {nextStage.record?.claimDecision === 'sent_back' && <div className="hl-msg warning">Claim sent back: {nextStage.record.claimNote}</div>}
           {allow?.crewMax !== undefined && (
             <div className="hl-field">
               <label htmlFor="crew">Crew on this step</label>
-              <input id="crew" className="hl-input" inputMode="numeric" value={crew} onChange={(e) => setCrew(e.target.value)} aria-describedby="crew-h" />
-              <span id="crew-h" className="hl-helper">allowance {allow.crewMax}</span>
+              <Stepper id="crew" label="crew" value={crew} onChange={setCrew} min={1} describedBy="crew-h" />
+              <span id="crew-h" className="hl-helper">Procedure allows {allow.crewMax}</span>
             </div>
           )}
           {allow?.material && (
             <div className="hl-field">
               <label htmlFor="mat">{allow.material.name} used ({allow.material.unit})</label>
               <input id="mat" className="hl-input" inputMode="decimal" value={mat} onChange={(e) => setMat(e.target.value)} aria-describedby="mat-h" />
-              <span id="mat-h" className="hl-helper">allowance {allow.material.max} {allow.material.unit}</span>
+              <span id="mat-h" className="hl-helper">Procedure allows {allow.material.max} {allow.material.unit}</span>
             </div>
           )}
           {nextStage.step?.kind === 'test' && (
@@ -717,8 +848,9 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
             <label htmlFor="nt">Note (optional)</label>
             <input id="nt" className="hl-input" value={note} onChange={(e) => setNote(e.target.value)} />
           </div>
+          {over && <div className="hl-msg warning" data-testid="over-allowance">Over the allowance: the engineer will check this step.</div>}
           <button
-            className="hl-btn primary"
+            className={`hl-btn big ${photo ? 'primary' : ''}`}
             disabled={busy || !photo || needs}
             onClick={async () => {
               const seq = nextStage.seq;
@@ -737,26 +869,26 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
                 setPhoto(null);
                 setReading('');
                 setNote('');
-                setCrew('');
                 setMat('');
               }
             }}
           >
             Record step
           </button>
+          <WhyDisabled why={busy ? undefined : why} />
         </div>
       )}
       {role === 'contractor' && claims.map((c) => (
         <div key={c.seq} className="hl-notice" data-testid={`my-claim-${c.seq}`}>Step {c.seq} · {claimLine(c.record?.claimReason)}. Waiting on the engineer to check your claim.</div>
       ))}
-      {role === 'contractor' && !nextStage && <div className="hl-empty">{data.plan?.status === 'approved' ? 'Every stage is recorded. Hold points wait for the witness.' : 'Stages unlock once the plan is approved.'}</div>}
+      {role === 'contractor' && !nextStage && <div className="hl-empty">{data.plan?.status === 'approved' ? 'Every step is recorded. Hold points wait for the witness.' : 'Steps unlock once the plan is approved.'}</div>}
       {role === 'witness' && (
         pending.length ? (
           pending.map((s) => (
             <div className="hl-card-box" key={s.seq} data-testid={`witness-${s.seq}`}>
-              <div className="hl-spread"><b>Stage {s.seq}: {s.step?.name}</b><StageLozenge status={s.status} /></div>
+              <div className="hl-spread"><b>Step {s.seq}: {s.step?.name}</b><StageLozenge status={s.status} /></div>
               <div className="hl-row" style={{ margin: '8px 0' }}>
-                <PhotoThumb photoKey={s.record?.photoKey} />
+                <PhotoThumb photoKey={s.record?.photoKey} hint={s.step?.name} />
                 <span style={{ fontSize: 12.5 }}>
                   Recorded by {s.recordedByName} · reading {s.record?.reading} {s.step?.limit?.unit} (limit {formatLimit(s.step?.limit ?? null)})
                 </span>
@@ -772,13 +904,13 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
           <div className="hl-empty">No hold points waiting for you.</div>
         )
       )}
-      {(role === 'qa' || role === 'approver') && <div className="hl-empty">The contractor records stages and the witness signs hold points. Switch role to try it.</div>}
+      {(role === 'qa' || role === 'approver') && <div className="hl-empty">The contractor records steps and the witness signs hold points. Switch role to try it.</div>}
       {recorded.length > 0 && (
         <>
           <span className="hl-label">Recorded</span>
           {recorded.map((s) => (
             <div key={s.seq} className="hl-row" style={{ padding: '6px 0', borderBottom: '1px solid var(--hl-border)' }}>
-              <PhotoThumb photoKey={s.record?.photoKey} />
+              <PhotoThumb photoKey={s.record?.photoKey} hint={s.step?.name} />
               <span style={{ flex: 1 }}>{s.seq}. {s.step?.name}</span>
               <StageLozenge status={s.status} />
             </div>
@@ -793,18 +925,21 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
 function QuickFix({ data, role, busy, act }: TabProps) {
   const { snag } = data;
   const { photo, setPhoto, perr, onFile } = usePhoto(snag.issueKey);
+  const file = useRef<HTMLInputElement>(null);
   const [reason, setReason] = useState('');
   const r = data.quickRecord;
   if (snag.state === 'chain_complete') {
+    // The contractor already sees the photo and the status; a third "waiting" box adds nothing.
+    if (role === 'contractor') return null;
     return (
       <div className="hl-card-box" data-testid="quick-check">
         <b>After photo</b>
-        <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={r?.photoKey} /></div>
+        <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={r?.photoKey} hint={snag.rawText} big /></div>
         {role === 'qa' || role === 'witness' ? (
           <>
-            <p className="hl-hint">Looks fixed? Verify and close below. Not fixed? Say why and send it back.</p>
+            <p className="hl-hint">Not fixed? Say why and send it back.</p>
             <div className="hl-row">
-              <input className="hl-input" style={{ flex: 1 }} placeholder="Why it's not fixed" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <input className="hl-input" style={{ flex: 1 }} placeholder="Why it's not fixed" aria-label="Why it's not fixed" value={reason} onChange={(e) => setReason(e.target.value)} />
               <button className="hl-btn" data-testid="quick-reject" disabled={busy || reason.trim().length < 3} onClick={() => act('rejectQuickFix', { reason }, (d: { lane: string }) => ({ kind: 'warning', text: d.lane === 'proven' ? 'Sent back as a proven repair: your procedure applies now.' : 'Sent back to the contractor with your reason.' }))}>Send back</button>
             </div>
           </>
@@ -813,20 +948,17 @@ function QuickFix({ data, role, busy, act }: TabProps) {
     );
   }
   return (
-    <div className="hl-card-box" data-testid="quick-fix">
-      <b>After photo</b>
+    <div className="hl-card-box hl-step-card" data-testid="quick-fix">
+      <b className="hl-step-title">After photo</b>
       {r?.witnessDecision === 'rejected' && <div className="hl-msg warning">Sent back: {r.note}</div>}
       {role === 'contractor' ? (
         <>
-          <div className="hl-row" style={{ margin: '8px 0' }}>
-            <label className="hl-btn">
-              {photo ? 'Retake photo' : 'Take photo'}
-              <input type="file" accept="image/*" capture="environment" hidden data-testid="quick-file" onChange={(e) => onFile(e.target.files?.[0])} />
-            </label>
-            {photo && <img className="hl-photo" src={photo.preview} alt="After" />}
-          </div>
+          <input ref={file} type="file" accept="image/*" capture="environment" hidden data-testid="quick-file" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+          <button type="button" className={`hl-btn big ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
+          {photo && <img className="hl-photo big" src={photo.preview} alt="After" />}
           {perr && <div className="hl-msg error">{perr}</div>}
-          <button className="hl-btn primary" data-testid="quick-save" disabled={busy || !photo} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey }, 'After photo sent. QA checks it next.'); if (d) setPhoto(null); }}>Save after photo</button>
+          <button className={`hl-btn big ${photo ? 'primary' : ''}`} data-testid="quick-save" disabled={busy || !photo} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey }, 'After photo sent. QA checks it next.'); if (d) setPhoto(null); }}>Save after photo</button>
+          <WhyDisabled why={!photo && !busy ? 'Add a photo first' : undefined} />
         </>
       ) : (
         <p className="hl-hint">The contractor takes an after photo when it's fixed.</p>
@@ -861,28 +993,29 @@ function AssignBox({ data, role, busy, act }: TabProps) {
   );
 }
 
-/** An owner's report is not a statutory notice. QA records the formal notice, the offer and the acceptance. */
+/**
+ * An owner's report is not a statutory notice. QA records the formal notice, the offer and the acceptance.
+ * One quiet link until it's needed; the dates already recorded sit under Details.
+ */
 function NoticeBox({ data, busy, act }: TabProps) {
   const { snag } = data;
   const [date, setDate] = useState('');
-  const step: { field: 'notice' | 'offer' | 'accepted'; label: string } | null = !snag.noticeAt
-    ? { field: 'notice', label: 'Formal notice received on' }
+  const [open, setOpen] = useState(false);
+  const step: { field: 'notice' | 'offer' | 'accepted'; link: string; label: string } | null = !snag.noticeAt
+    ? { field: 'notice', link: 'Record formal notice date', label: 'Formal notice received on' }
     : !snag.offerAt
-      ? { field: 'offer', label: 'Written offer sent on' }
+      ? { field: 'offer', link: 'Record written offer date', label: 'Written offer sent on' }
       : !snag.acceptedAt
-        ? { field: 'accepted', label: 'Owner accepted on' }
+        ? { field: 'accepted', link: 'Record owner acceptance date', label: 'Owner accepted on' }
         : null;
-  const done = [snag.noticeAt && `Notice received ${fmtDate(snag.noticeAt, data.rules)}`, snag.offerAt && `offer ${fmtDate(snag.offerAt, data.rules)}`, snag.acceptedAt && `accepted ${fmtDate(snag.acceptedAt, data.rules)}`].filter(Boolean).join(' · ');
+  if (!step) return null;
+  if (!open) return <button className="hl-btn subtle" data-testid="notice-open" onClick={() => setOpen(true)}>{step.link}</button>;
   return (
     <div className="hl-row hl-notice" data-testid="notice">
-      {done && <span>{done}</span>}
-      {step && (
-        <>
-          <span>{step.label}</span>
-          <input type="date" className="hl-input" style={{ width: 150 }} value={date} onChange={(e) => setDate(e.target.value)} />
-          <button className="hl-btn" disabled={busy || !date} onClick={async () => { await act('setNotice', { date, field: step.field }, 'Saved.'); setDate(''); }}>Save</button>
-        </>
-      )}
+      <label htmlFor="notice-date">{step.label}</label>
+      <input id="notice-date" type="date" className="hl-input" style={{ width: 150 }} autoFocus value={date} onChange={(e) => setDate(e.target.value)} />
+      <button className="hl-btn" disabled={busy || !date} onClick={async () => { await act('setNotice', { date, field: step.field }, 'Saved.'); setDate(''); setOpen(false); }}>Save</button>
+      <button className="hl-btn subtle" onClick={() => setOpen(false)}>Cancel</button>
     </div>
   );
 }

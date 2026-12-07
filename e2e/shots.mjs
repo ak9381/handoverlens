@@ -163,7 +163,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByTestId('company-picker').selectOption('AquaSeal Contractors');
   await page.waitForTimeout(900);
   check(await waitFor(page, `[data-testid="qcard-${ref}"]`), 'AquaSeal sees the accepted snag in its queue');
-  check((await text(page, `[data-testid="qcard-${ref}"]`)).includes('record the cause'), 'queue says what to do next');
+  check(/record the cause/i.test(await text(page, `[data-testid="qcard-${ref}"]`)), 'queue says what to do next');
   await shot(page, '24-contractor-queue');
   await page.getByTestId(`qcard-${ref}`).click();
   await page.waitForTimeout(800);
@@ -207,8 +207,8 @@ if (!ONLY || ONLY === 'loop') {
   for (let i = 0; i < 14; i++) {
     const form = page.getByTestId('record-form');
     if (!(await form.count())) break;
-    const head = await form.locator('b').first().innerText();
-    const seq = Number((head.match(/Stage (\d+)/) || [])[1]);
+    const head = await form.locator('.hl-step-count').first().innerText();
+    const seq = Number((head.match(/Step (\d+)/) || [])[1]);
     // Steps with a crew or material allowance ask for the claim; stay within it here.
     const claim = async () => {
       if (await page.locator('#crew').count()) await page.fill('#crew', '1');
@@ -334,23 +334,33 @@ if (!ONLY || ONLY === 'views') {
   await page.waitForTimeout(1200);
   check(await page.getByTestId('gate').isVisible(), 'pin opens fix chain with gate box');
   await shot(page, '05-fix-chain');
+  // The person who signs (the witness) tries to close: the button is there but refused, with the cited reason.
+  await page.locator('.hl-roles button', { hasText: 'Witness' }).click();
+  await page.waitForTimeout(900);
   const gateText = await page.getByTestId('gate').innerText();
   check(/Can't close HL-3/.test(gateText) && /MS-WP-03/.test(gateText) && (await page.getByTestId('close-snag').isDisabled()), 'close is disabled; the gate gives the reason, cited, under "Why"');
+  await page.getByTestId('close-snag').hover({ force: true });
   await shot(page, '06-gate-refusal');
   await page.context().close();
 
   page = await open('?mock&reset&persona=contractor&company=AquaSeal%20Contractors&snag=HL-3', { wait: 3000 });
   check(await page.getByTestId('record-form').isVisible(), 'contractor opens HL-3 straight on the record form');
-  check((await page.getByTestId('gate').innerText()).split('\n').filter(Boolean).length <= 5, 'contractor sees a short gate box (headline, next step, source) so the record form stays near the top');
+  const formTop = (await page.getByTestId('record-form').boundingBox())?.y ?? 9999;
+  check((await page.getByTestId('gate').count()) === 0 && formTop < 260, `contractor's step card comes first: no gate box repeated above the form (form at ${Math.round(formTop)} px)`);
   await shot(page, '07-record-step');
   await page.context().close();
 
   // Claimed vs proven: the seeded variance (HL-10, 5 crew against an allowance of 2) waits on QA
   page = await open('?mock&reset&view=panel&issue=HL-10&role=qa', { w: 760, h: 900, wait: 2500 });
   const card = page.getByTestId('claim-6');
-  check((await card.isVisible()) && /Step 6 · Claimed 5 crew · allowance 2/.test(await card.innerText()), 'QA sees the claim card on the seeded variance');
-  check(/Next: check the claim on step 6 · waiting on QA/.test(await page.getByTestId('gate').innerText()), 'the gate says the next thing is the claim check, waiting on QA');
+  const cardText = await card.innerText();
+  check((await card.isVisible()) && /Step 6/.test(cardText) && /Claimed\s*5 crew/.test(cardText) && /Procedure allows\s*2/.test(cardText) && /\+3 over/.test(cardText) && /MS-WP-03 · step 6/.test(cardText), 'QA sees the claim card on the seeded variance: claimed 5 against 2 allowed, cited');
+  check(/Check the claim on step 6/.test(await page.getByTestId('gate').innerText()), 'the gate says the next thing is the claim check, for QA');
   await shot(page, '11-claim-check');
+  const accept = card.getByRole('button', { name: 'Accept with reason' });
+  const wasDisabled = (await accept.isDisabled()) && /Add a reason/.test(cardText);
+  await card.getByRole('button', { name: 'Extra area opened' }).click();
+  check(wasDisabled && (await card.getByPlaceholder('Reason').inputValue()) === 'Extra area opened' && !(await accept.isDisabled()), 'accept needs a reason; one tap on a reason chip fills it');
   await card.getByPlaceholder('Reason').fill('Extra hand needed to carry tiles');
   await card.getByRole('button', { name: 'Accept' }).click();
   await page.waitForTimeout(700);
@@ -394,6 +404,17 @@ if (!ONLY || ONLY === 'views') {
   page = await open('?mock&reset&persona=contractor&company=AquaSeal%20Contractors&snag=HL-3', { w: 390, h: 844, wait: 2500 });
   check(await page.getByTestId('record-form').isVisible(), 'phone: contractor record form visible');
   await shot(page, '37-mobile-contractor-record');
+  await page.context().close();
+
+  // Contractor portal on a phone (mock deep link links request DCP-1 to HL-19, next step 6 with a crew allowance)
+  page = await open('?mock&reset&view=portal&request=DCP-1&snag=HL-19', { w: 390, h: 844, wait: 2500 });
+  const take = await page.getByTestId('portal-photo').boundingBox();
+  check(!!take && take.height >= 56 && take.y + take.height <= 844 && /Step 6 of 8/.test(await page.getByTestId('portal-progress').innerText()), 'portal: "Step 6 of 8" and a big Take photo button on the first screen');
+  check((await page.getByTestId('portal-crew').inputValue()) === '2' && (await page.getByTestId('portal-save').isDisabled()) && /Add a photo first/.test(await page.getByTestId('portal-step').innerText()), 'portal: crew starts at the allowance; Save says why it is disabled');
+  await page.getByRole('button', { name: 'More: crew' }).click();
+  check(await page.getByTestId('portal-over').isVisible(), 'portal: over the allowance warns that the engineer will check the step');
+  await page.getByRole('button', { name: 'Fewer: crew' }).click();
+  await shot(page, '38-mobile-portal-step');
   await page.context().close();
 }
 

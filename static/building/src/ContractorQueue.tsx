@@ -13,6 +13,17 @@ const SECTIONS: { key: QueueItem['bucket']; title: string; empty: string }[] = [
   { key: 'done', title: 'Done', empty: '' },
 ];
 
+/** The server's "stage" wording, in the UI's words. */
+const stepWords = (s: string) => s.replace(/\bstage\b/g, 'step').replace(/\bStage\b/g, 'Step');
+
+/** The queue card's one button: "Record step 3", "Redo step 5", "Record the cause". Null when it's not the contractor's move. */
+function goLabel(next: string): string | null {
+  const m = /^(Record|Redo) stage (\d+)/.exec(next);
+  if (m) return `${m[1]} step ${m[2]}`;
+  if (/record the cause|returned the cause/i.test(next)) return 'Record the cause';
+  return null;
+}
+
 export default function ContractorQueue({ company }: { company?: string }) {
   const [q, setQ] = useState<Queue | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -60,16 +71,18 @@ export default function ContractorQueue({ company }: { company?: string }) {
                       {i.bucket === 'done' ? i.next : i.overdue ? `${-i.daysLeft}d overdue` : `due ${fmtDate(i.dueAt)}`}
                     </span>
                   </div>
-                  <div className="raw">{i.rawText}</div>
-                  {i.bucket !== 'done' && <div className="next">{i.next}</div>}
-                  <div className="meta">
-                    {i.stagesTotal > 0 && (
-                      <span className="hl-progress" aria-label={`${i.stagesDone} of ${i.stagesTotal} steps verified`}>
-                        <i style={{ width: `${(i.stagesDone / i.stagesTotal) * 100}%` }} />
-                      </span>
-                    )}
-                    <span>{i.stagesTotal ? `${i.stagesDone}/${i.stagesTotal} steps` : i.stateLabel}</span>
-                    {i.source === 'tenant' && <span className="hl-loz information">Owner report</span>}
+                  {(i.bucket === 'waiting' || (i.bucket !== 'done' && (!goLabel(i.next) || /returned/.test(i.next)))) && <div className="hl-qwait">{stepWords(i.next)}</div>}
+                  <div className="hl-qrow">
+                    <div className="meta" style={{ marginTop: 0 }}>
+                      {i.stagesTotal > 0 && (
+                        <span className="hl-progress" aria-label={`${i.stagesDone} of ${i.stagesTotal} steps verified`}>
+                          <i style={{ width: `${(i.stagesDone / i.stagesTotal) * 100}%` }} />
+                        </span>
+                      )}
+                      <span>{i.stagesTotal ? `${i.stagesDone}/${i.stagesTotal} steps` : i.stateLabel}</span>
+                      {i.source === 'tenant' && <span className="hl-loz information">Owner report</span>}
+                    </div>
+                    {(i.bucket === 'todo' || i.bucket === 'redo') && goLabel(i.next) && <span className="hl-qgo">{goLabel(i.next)} ›</span>}
                   </div>
                 </button>
                 </div>
