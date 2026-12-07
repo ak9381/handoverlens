@@ -21,7 +21,7 @@ function App() {
   if (ctx.kind === 'panel') {
     return ctx.issueKey ? (
       <div className="hl-panel">
-        <Chain issueKey={ctx.issueKey} compact />
+        <Chain issueKey={ctx.issueKey} />
       </div>
     ) : (
       <ErrorMsg message="Open this panel from a Jira issue." />

@@ -77,7 +77,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
                 <li key={`${a.issueKey}-${i}`}>
                   <button onClick={() => onOpenSnag(a.issueKey, a.unitId, a.role)} data-testid={`approval-${a.issueKey}`}>
                     <span className={`hl-rolechip ${a.role}`}>{ROLE_LABEL[a.role]}</span>
-                    <span className="what">{a.what}</span>
+                    <span className="what">{a.what.replace(/\bstage\b/g, 'step')}</span>
                     <span className="where">{a.issueKey} · Unit {a.unitId.split('-')[2]}, {a.room}</span>
                     <span className="when">since {fmtDate(a.since)}</span>
                   </button>
