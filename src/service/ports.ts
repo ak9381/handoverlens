@@ -112,6 +112,8 @@ export interface Jira {
   linkIssues(a: string, b: string): Promise<void>;
   /** A phone capture: the issue's labels, the handoverlens.capture property and its first image attachment (as a data URL). */
   readCapture(issueKey: string): Promise<{ labels: string[]; capture?: unknown; photoDataUrl?: string } | undefined>;
+  /** A project property (the phone app reads the units list from here with the user's own token). */
+  setProjectProperty(projectKey: string, propertyKey: string, value: unknown): Promise<void>;
   /** Publish a read-only JSON snapshot on the issue (handoverlens.gate). Nothing in the app reads it back. */
   setIssueProperty(issueKey: string, propertyKey: string, value: unknown): Promise<void>;
   /** Rewrite summary and description (Reset DemoDev only). */

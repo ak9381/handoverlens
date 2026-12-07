@@ -202,3 +202,19 @@ describe('replacing a property', () => {
     expect(!smaller.ok && smaller.error.code).toBe('CONFLICT');
   });
 });
+
+describe('units for the phone app', () => {
+  it('published as project properties, rooms de-duplicated, in chunks', async () => {
+    const { svc, store, jira, ps } = setup();
+    await ps.createProperty(admin, { spec: { name: 'Big', kind: 'building', buildings: 2, floors: 20, unitsPerFloor: 20, rooms: ['Living', 'Bath'] } });
+    await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL' });
+    const r = await svc.publishUnits();
+    expect(r.chunks).toBe(2);
+    const idx = jira.projectProps.get('HL/handoverlens.units') as { chunks: number; rooms: string[][]; name: string };
+    expect(idx).toMatchObject({ chunks: 2, name: 'Big' });
+    expect(idx.rooms.length).toBe(2);
+    const c0 = jira.projectProps.get('HL/handoverlens.units.0') as { units: unknown[] };
+    expect(c0.units.length).toBe(600);
+    expect(JSON.stringify(c0).length).toBeLessThan(32_000);
+  });
+});

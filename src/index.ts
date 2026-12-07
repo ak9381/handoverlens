@@ -82,7 +82,11 @@ resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), 
 resolver.define('setupDemoDev', async (req: Req) => setupService().setupDemoDev(caller(req), req.payload ?? {}));
 resolver.define('resetDemo', async (req: Req) => service().resetDemo(caller(req)));
 // Your own property: each call checks for a Jira admin on the server. The UI runs them in order with a progress bar.
-const property = () => new PropertySetup({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user') });
+const property = () => {
+  const ps = new PropertySetup({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user') });
+  ps.publish = () => service().publishUnits();
+  return ps;
+};
 resolver.define('propertySummary', async (req: Req) => property().summary(caller(req)));
 resolver.define('createProperty', async (req: Req) => property().createProperty(caller(req), req.payload));
 resolver.define('setupWorkspace', async (req: Req) => setupService().setupDemoDev(caller(req), { ...(req.payload ?? {}), withDemo: false }));

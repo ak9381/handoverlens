@@ -26,6 +26,8 @@ const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(
 const TRADE_LABEL: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'Mechanical' };
 
 export class PropertySetup {
+  /** Publishes the units for the phone app (HandoverService.publishUnits), when the project exists. */
+  publish?: () => Promise<unknown>;
   constructor(private deps: Deps) {}
 
   private get store() {
@@ -92,6 +94,7 @@ export class PropertySetup {
       await this.store.putSettings({ ...s, property: built.property, seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined, parkedDemo: s.seedKeys ? { seedKeys: s.seedKeys, wowIssueKey: s.wowIssueKey } : s.parkedDemo });
       await this.store.deleteUnits(oldUnits.filter((u) => !ids.has(u.unitId)).map((u) => u.unitId));
       await this.store.putUnits(units);
+      if (s.projectKey) await this.publish?.().catch(() => undefined);
       return ok({ units: built.units.length, rooms: units.reduce((n, u) => n + u.rooms.length, 0), removedDemoItems: orphans.length });
     });
   }

@@ -141,6 +141,10 @@ export class FakeJira implements Jira {
   async commentOnRequest(key: string, body: string) {
     this.comments.push({ key, body });
   }
+  projectProps = new Map<string, unknown>();
+  async setProjectProperty(project: string, key: string, value: unknown) {
+    this.projectProps.set(`${project}/${key}`, JSON.parse(JSON.stringify(value)));
+  }
   async linkIssues(a: string, b: string) {
     this.links.set(a, b);
   }

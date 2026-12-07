@@ -55,6 +55,47 @@ final class JiraClient {
         if (c.getResponseCode() >= 300) throw new Exception("Photo upload failed (" + c.getResponseCode() + "): " + res.substring(0, Math.min(200, res.length())));
     }
 
+    /**
+     * Finds the HandoverLens project (the one with the handoverlens.units property) and reads its units and rooms.
+     * Returns null when none is found, so the app can fall back to its built-in demo list.
+     */
+    Units.Catalog loadUnits() throws Exception {
+        HttpURLConnection c = open("/rest/api/3/project/search?maxResults=50", "GET");
+        String res = read(c);
+        if (c.getResponseCode() >= 300) return null;
+        JSONArray projects = new JSONObject(res).optJSONArray("values");
+        if (projects == null) return null;
+        for (int i = 0; i < projects.length(); i++) {
+            String key = projects.getJSONObject(i).optString("key");
+            JSONObject idx = property(key, "handoverlens.units");
+            if (idx == null) continue;
+            JSONArray rooms = idx.getJSONArray("rooms");
+            java.util.List<Units.Unit> units = new java.util.ArrayList<>();
+            for (int k = 0; k < idx.optInt("chunks", 1); k++) {
+                JSONObject chunk = property(key, "handoverlens.units." + k);
+                if (chunk == null) continue;
+                JSONArray rows = chunk.getJSONArray("units");
+                for (int r = 0; r < rows.length(); r++) {
+                    JSONArray row = rows.getJSONArray(r);
+                    JSONArray rr = rooms.getJSONArray(row.getInt(2));
+                    String[] names = new String[rr.length()];
+                    for (int n = 0; n < rr.length(); n++) names[n] = rr.getString(n);
+                    String flat = row.getString(1);
+                    units.add(new Units.Unit(row.getString(0), flat.matches("\\d+.*") ? "Unit " + flat : flat, names));
+                }
+            }
+            if (!units.isEmpty()) return new Units.Catalog(key, idx.optString("name", key), units, true);
+        }
+        return null;
+    }
+
+    private JSONObject property(String project, String key) throws Exception {
+        HttpURLConnection c = open("/rest/api/3/project/" + project + "/properties/" + key, "GET");
+        String res = read(c);
+        if (c.getResponseCode() >= 300) return null;
+        return new JSONObject(res).optJSONObject("value");
+    }
+
     /** Signed-in check: who am I on this site. */
     String whoami() throws Exception {
         HttpURLConnection c = open("/rest/api/3/myself", "GET");

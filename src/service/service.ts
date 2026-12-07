@@ -1049,6 +1049,28 @@ export class HandoverService {
     return ok({ askedOwner });
   }
 
+  /**
+   * The units and rooms, as Jira project properties, so the phone app can offer them (it reads them with the user's own
+   * token). Chunks of 600 units keep each property well under Jira's 32 KB limit.
+   */
+  async publishUnits(): Promise<{ chunks: number }> {
+    const s = await this.store.getSettings();
+    if (!s.projectKey) return { chunks: 0 };
+    const units = (await this.store.listUnits()).sort((a, b) => a.tower.localeCompare(b.tower) || a.floor - b.floor || a.flat.localeCompare(b.flat));
+    const rooms: string[][] = [];
+    const roomIdx = (r: string[]) => {
+      const k = JSON.stringify(r);
+      let i = rooms.findIndex((x) => JSON.stringify(x) === k);
+      if (i < 0) i = rooms.push(r) - 1;
+      return i;
+    };
+    const rows = units.map((u) => [u.unitId, u.flat, roomIdx(u.rooms)] as const);
+    const chunks = Math.max(1, Math.ceil(rows.length / 600));
+    for (let i = 0; i < chunks; i++) await this.deps.jira.setProjectProperty(s.projectKey, `handoverlens.units.${i}`, { units: rows.slice(i * 600, (i + 1) * 600) });
+    await this.deps.jira.setProjectProperty(s.projectKey, 'handoverlens.units', { v: 1, name: s.property?.name ?? 'DemoDev Skyline', projectKey: s.projectKey, chunks, rooms });
+    return { chunks };
+  }
+
   /** QA records the day the builder received the owner's formal written notice: the state's clocks start from it. */
   async setNotice(caller: Caller, p: { issueKey: string; date: string | null }): Promise<Result<{ noticeAt?: string }>> {
     return this.safe(async () => {
@@ -2033,9 +2055,14 @@ export class HandoverService {
         await this.store.putSettings({ ...cur, portal });
         return portal.ownerRequestTypeId ? `${portal.projectKey} ready, with "Report a problem in my home" for owners` : `${portal.projectKey} ready. For owner reports, add a request type named "Report a problem in my home" in the portal settings, then run this again`;
       }, 'Create a Jira Service Management project with key DCP, or skip it: contractors then use a licensed seat.');
-      if (!withDemo) return ok({ steps });
+      const phone = () => step('Phone app units', async () => `${(await this.publishUnits()).chunks} list(s) published on ${key}`, 'The Android app falls back to its built-in demo list.');
+      if (!withDemo) {
+        await phone();
+        return ok({ steps });
+      }
       const seeded = await this.seedDemo(caller, {});
       steps.push({ label: 'Demo data', ok: seeded.ok, detail: seeded.ok ? (seeded.data.alreadySeeded ? 'already loaded' : `${seeded.data.snags} punch items loaded`) : seeded.error.message });
+      await phone();
       const s = await this.store.getSettings();
       return ok({ steps, wowIssueKey: s.wowIssueKey });
     });

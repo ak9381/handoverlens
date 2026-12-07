@@ -40,6 +40,7 @@ public class MainActivity extends Activity {
     private SecretStore secrets;
     private LinearLayout root;
     private Spinner unit, room;
+    private Units.Catalog catalog;
     private String trade = "";
     private final List<Button> tradeButtons = new ArrayList<>();
     private PinImageView photoView;
@@ -91,18 +92,30 @@ public class MainActivity extends Activity {
     private void showCapture() {
         root.removeAllViews();
         title("New punch item");
+        TextView where = text("Loading your property…", 13, 0xFF44546F);
         label("Unit");
         unit = new Spinner(this);
-        unit.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, Units.all()));
         root.addView(unit);
         label("Room");
         room = new Spinner(this);
         root.addView(room);
         unit.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
             @Override public void onItemSelected(AdapterView<?> a, View v, int pos, long id) {
-                room.setAdapter(new ArrayAdapter<>(MainActivity.this, android.R.layout.simple_spinner_dropdown_item, Units.rooms((String) unit.getSelectedItem())));
+                Units.Unit u = (Units.Unit) unit.getSelectedItem();
+                room.setAdapter(new ArrayAdapter<>(MainActivity.this, android.R.layout.simple_spinner_dropdown_item, u.rooms));
             }
             @Override public void onNothingSelected(AdapterView<?> a) {}
+        });
+        // Units and rooms come from the HandoverLens project in Jira; the demo list is only a fallback.
+        io.execute(() -> {
+            Units.Catalog found = null;
+            try { found = new JiraClient(secrets.site(), secrets.email(), secrets.token()).loadUnits(); } catch (Exception ignored) { }
+            final Units.Catalog cat = found != null ? found : Units.demo();
+            runOnUiThread(() -> {
+                catalog = cat;
+                where.setText(cat.fromJira ? cat.name + " · " + cat.units.size() + " units" : "No HandoverLens project found: using the built-in demo list.");
+                unit.setAdapter(new ArrayAdapter<>(MainActivity.this, android.R.layout.simple_spinner_dropdown_item, cat.units));
+            });
         });
         label("Trade");
         LinearLayout row1 = new LinearLayout(this), row2 = new LinearLayout(this);
@@ -216,14 +229,16 @@ public class MainActivity extends Activity {
         if (photoView.px < 0) { say("Tap the photo to mark where the problem is."); return; }
         send.setEnabled(false);
         say("Sending…");
-        String u = (String) unit.getSelectedItem(), r = (String) room.getSelectedItem();
+        if (catalog == null || unit.getSelectedItem() == null) { say("Still loading the units."); return; }
+        String u = ((Units.Unit) unit.getSelectedItem()).id, r = (String) room.getSelectedItem();
+        String project = catalog.projectKey;
         io.execute(() -> {
             try {
                 JiraClient j = new JiraClient(secrets.site(), secrets.email(), secrets.token());
-                String key = j.raise("HL", u, r, trade, text, photoView.px, photoView.py);
+                String key = j.raise(project, u, r, trade, text, photoView.px, photoView.py);
                 j.attach(key, jpeg);
                 runOnUiThread(() -> {
-                    say("Sent " + key + ". HandoverLens routes it to the contractor on that floor's work order.");
+                    say("Sent " + key + ". HandoverLens routes it to the contractor who covers that unit and trade.");
                     note.setText("");
                     jpeg = null;
                     photoView.setImageDrawable(null);
