@@ -393,18 +393,18 @@ modules:
   rovo:agent:
     - key: hl-agent
       name: Holdpoint
-      description: Checks a construction snag against the company's Confluence method
+      description: Checks a construction punch item against the company's Confluence method
         statements, proposes a cause and fix steps with citations, explains why
-        a snag can't close, and drafts who pays. People sign.
+        a punch item can't close, and drafts who pays. People sign.
       prompt: resource:agent-res;prompts/agent.txt
       conversationStarters:
         - Who fixes this? (attach a photo of the problem)
         - Set up the local rules for India
-        - Why can't this snag close?
+        - Why can't this punch item close?
         - Which claims are waiting for a check?
-        - Propose a fix plan for this snag
-        - Who pays for this snag?
-        - Create the handover record for this snag
+        - Propose a fix plan for this punch item
+        - Who pays for this punch item?
+        - Create the handover record for this punch item
       skills:
         - snag-closure-playbook
       actions:
@@ -499,17 +499,17 @@ modules:
           required: false
           description: The room, if the user said it.
     - key: get-snag
-      name: Get snag
+      name: Get punch item
       function: act-get-snag
       actionVerb: GET
-      description: Get a Holdpoint snag by Jira issue key, with its root cause, fix
+      description: Get a Holdpoint punch item by Jira issue key, with its root cause, fix
         plan, stage status and close gate result.
       inputs:
         issueKey:
           title: Issue key
           type: string
           required: true
-          description: The Jira issue key of the snag, for example HL-3.
+          description: The Jira issue key of the punch item, for example HL-3.
     - key: find-procedure
       name: Find procedure
       function: act-find-procedure
@@ -545,7 +545,7 @@ modules:
       name: Save fix plan proposal
       function: act-save-proposal
       actionVerb: CREATE
-      description: Save a proposed fix plan and cause for a snag. Only steps from the
+      description: Save a proposed fix plan and cause for a punch item. Only steps from the
         procedure are accepted and every required step must be included. Saves a
         proposal only; an approving engineer must approve it.
       inputs:
@@ -553,7 +553,7 @@ modules:
           title: Issue key
           type: string
           required: true
-          description: The Jira issue key of the snag.
+          description: The Jira issue key of the punch item.
         pageId:
           title: Procedure page id
           type: string
@@ -579,14 +579,14 @@ modules:
       name: Explain close block
       function: act-explain-block
       actionVerb: GET
-      description: Run the close gate for a snag and return the missing steps with
+      description: Run the close gate for a punch item and return the missing steps with
         citations and a ready-made explanation.
       inputs:
         issueKey:
           title: Issue key
           type: string
           required: true
-          description: The Jira issue key of the snag.
+          description: The Jira issue key of the punch item.
     - key: list-claims
       name: List crew and material claims
       function: act-list-claims
@@ -603,7 +603,7 @@ modules:
       name: Draft who pays
       function: act-draft-payer
       actionVerb: CREATE
-      description: Draft who pays for a snag from its confirmed root cause using a
+      description: Draft who pays for a punch item from its confirmed root cause using a
         fixed table. A draft only; the approving engineer confirms it. No
         amounts.
       inputs:
@@ -611,12 +611,12 @@ modules:
           title: Issue key
           type: string
           required: true
-          description: The Jira issue key of the snag.
+          description: The Jira issue key of the punch item.
     - key: create-handover-report
       name: Create handover record
       function: act-handover-report
       actionVerb: CREATE
-      description: Write the Confluence handover record page for a closed snag.
+      description: Write the Confluence handover record page for a closed punch item.
       inputs:
         issueKey:
           title: Issue key
