@@ -68,19 +68,14 @@ export default function Admin() {
   if (err) return <div className="hl-page"><ErrorMsg message={err} /></div>;
   if (!s) return <Spinner />;
   return (
-    <div className="hl-page" data-testid="admin">
+    <div className="hl-page hl-admin" data-testid="admin">
       <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint setup</div>
-      <h2 style={{ fontFamily: 'var(--hl-serif)', fontStyle: 'italic', fontWeight: 400, fontSize: 34, margin: '8px 0 16px' }}>Get the demo running</h2>
+      <h2 className="hl-admin-title">Demo</h2>
       <section className="hl-card-box" data-testid="setup-demodev">
-        <span className="hl-label">One click</span>
-        <p style={{ marginTop: 0 }}>
-          Creates the HL project and the DD procedures space if they're missing, puts the "Fix chain complete and signed" validator on every
-          transition into Done, and loads the fictional DemoDev Skyline data. Needs a Jira admin; that's why Holdpoint asks for the
-          "manage Jira configuration" permission, and only this button uses it.
-        </p>
         <div className="hl-row">
-          <button className="hl-btn primary" data-testid="setup-btn" disabled={busy} onClick={setup}>Set up DemoDev</button>
-          <button className="hl-btn" data-testid="reset-btn" disabled={busy || !s.settings.seededAt} onClick={reset}>Reset DemoDev</button>
+          <button className="hl-btn primary" data-testid="setup-btn" disabled={busy} onClick={setup}>Set up the demo</button>
+          <button className="hl-btn" data-testid="reset-btn" disabled={busy || !s.settings.seededAt} onClick={reset}>Reset the demo</button>
+          <span className="hl-hint">Your own property: Apps → Holdpoint → Set up my property.</span>
         </div>
         {steps && (
           <ul className="hl-steps" data-testid="setup-steps">
@@ -89,16 +84,13 @@ export default function Admin() {
             ))}
           </ul>
         )}
+        {msg && <div className={`hl-msg ${msg.kind}`}>{msg.text}</div>}
       </section>
       <section className="hl-card-box" data-testid="local-rules">
-        <span className="hl-label">Other countries</span>
-        <p style={{ marginTop: 0 }}>
-          Active rules: <b>{s.settings.rulesPack === 'custom' ? `${s.settings.rulesApproval?.label} (approved Local rules page)` : rulesFor(s.settings.rulesPack).label}</b>.
-          The Holdpoint agent (or this button) drafts a Local rules page in Confluence with a source for every value; nothing changes until the approving engineer approves it.
-        </p>
+        <span className="hl-label">Rules: {s.settings.rulesPack === 'custom' ? s.settings.rulesApproval?.label : rulesFor(s.settings.rulesPack).label}</span>
         <div className="hl-row">
-          <input className="hl-input" style={{ maxWidth: 220 }} value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country or state" />
-          <button className="hl-btn" disabled={busy || country.trim().length < 2} onClick={draftRules}>Draft local rules</button>
+          <input className="hl-input" style={{ maxWidth: 220 }} value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Country or state" placeholder="Another state or country" />
+          <button className="hl-btn" disabled={busy || country.trim().length < 2} onClick={draftRules}>Draft its rules</button>
           {s.settings.rulesDraft && <button className="hl-btn primary" disabled={busy} onClick={() => approveRules()}>Approve "{s.settings.rulesDraft.label}"</button>}
         </div>
         {s.settings.rulesDraft && <p style={{ fontSize: 13 }}>Draft waiting: <a href={s.settings.rulesDraft.url} target="_blank" rel="noreferrer">{s.settings.rulesDraft.label}</a></p>}
@@ -109,49 +101,30 @@ export default function Admin() {
           </div>
         )}
       </section>
-      <section className="hl-card-box">
-        <span className="hl-label">Checks</span>
+      <details className="hl-card-box">
+        <summary className="hl-label">Advanced</summary>
         {s.checks.map((c) => (
           <div className="hl-check" key={c.id}>
             <span className={`hl-dot ${c.ok ? 'verified' : 'open'}`} style={{ marginTop: 5 }} />
-            <b>{c.label} <span className={`hl-loz ${c.ok ? 'success' : 'danger'}`}>{c.ok ? 'pass' : 'fail'}</span></b>
+            <b>{c.label}</b>
             <span style={{ color: 'var(--hl-subtle)' }}>{c.hint}</span>
           </div>
         ))}
-      </section>
-      <section className="hl-card-box">
-        <span className="hl-label">Settings</span>
-        <div className="hl-picker" style={{ gridTemplateColumns: '1fr 1fr 1fr' }}>
+        <div className="hl-picker" style={{ gridTemplateColumns: '1fr 1fr 1fr', marginTop: 12 }}>
           <div className="hl-field"><label htmlFor="pk">Jira project key</label><input id="pk" className="hl-input" value={form.projectKey} onChange={(e) => setForm({ ...form, projectKey: e.target.value.toUpperCase() })} placeholder="HL" /></div>
           <div className="hl-field"><label htmlFor="sk">Confluence space key</label><input id="sk" className="hl-input" value={form.spaceKey} onChange={(e) => setForm({ ...form, spaceKey: e.target.value })} placeholder="DD" /></div>
-          <div className="hl-field"><label htmlFor="it">Issue type for punch items</label><input id="it" className="hl-input" value={form.issueTypeName} onChange={(e) => setForm({ ...form, issueTypeName: e.target.value })} /></div>
+          <div className="hl-field"><label htmlFor="it">Work type</label><input id="it" className="hl-input" value={form.issueTypeName} onChange={(e) => setForm({ ...form, issueTypeName: e.target.value })} /></div>
         </div>
-        <div className="hl-picker" style={{ gridTemplateColumns: '1fr 1fr 2fr' }}>
-          <div className="hl-field">
-            <label htmlFor="rp">Local rules</label>
-            <select id="rp" className="hl-input" value={form.rulesPack} onChange={(e) => setForm({ ...form, rulesPack: e.target.value })}>
-              {Object.values(RULES).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
-            </select>
-          </div>
-          <div className="hl-field"><label htmlFor="pd">{rulesFor(form.rulesPack).handoverWord === 'closing' ? 'Closing date' : 'Possession date'}</label><input id="pd" type="date" className="hl-input" value={form.possessionDate} onChange={(e) => setForm({ ...form, possessionDate: e.target.value })} /></div>
-          <div className="hl-field">
-            <label htmlFor="cm">Contractor companies (one per line: accountId = company on the work order)</label>
-            <textarea id="cm" className="hl-input" rows={3} value={form.companies} onChange={(e) => setForm({ ...form, companies: e.target.value })} placeholder="5b10ac8d82e05b22cc7d4ef5 = AquaSeal Contractors" />
-          </div>
+        <div className="hl-field">
+          <label htmlFor="cm">Portal contractors (accountId = company)</label>
+          <textarea id="cm" className="hl-input" rows={2} value={form.companies} onChange={(e) => setForm({ ...form, companies: e.target.value })} placeholder="5b10ac8d82e05b22cc7d4ef5 = AquaSeal Contractors" />
         </div>
         <label className="hl-row" style={{ marginBottom: 10 }}>
           <input type="checkbox" checked={form.demoMode} onChange={(e) => setForm({ ...form, demoMode: e.target.checked })} />
-          Demo mode: one person can play QA, contractor, approver and witness. The duty check still refuses the same person; a logged "Demo only" button lets one judge continue.
+          Demo mode (one person plays every role; the real refusal still shows first)
         </label>
-        <button className="hl-btn primary" disabled={busy} onClick={async () => { setBusy(true); const { companies, possessionDate, ...rest } = form; const companyMap = Object.fromEntries(companies.split('\n').map((l) => l.split('=').map((x) => x.trim())).filter((x) => x.length === 2 && x[0] && x[1])); const r = await call('saveSetup', { ...rest, companyMap, ...(possessionDate ? { possessionDate } : {}) }); setBusy(false); setMsg(r.ok ? { kind: 'success', text: 'Saved.' } : { kind: 'error', text: r.error.message }); load(); }}>Save settings</button>
-      </section>
-      <section className="hl-card-box">
-        <span className="hl-label">Demo data only</span>
-        <p style={{ marginTop: 0 }}>Loads the fictional DemoDev Skyline Tower A, a condo tower in Austin, Texas: 80 units, 8 work orders, repair procedures MS-WP-03 and MS-EL-02 as Confluence pages, and 20 punch items. The third one created (HL-3 on a fresh project) is the wow item: plan approved, steps 1 and 2 recorded.</p>
-        <button className="hl-btn primary" disabled={busy} onClick={async () => { setBusy(true); setMsg({ kind: 'info', text: 'Loading demo data. This takes about 20 seconds.' }); const r = await call<any>('seedDemo', {}); setBusy(false); setMsg(r.ok ? { kind: 'success', text: r.data.alreadySeeded ? `Already loaded. Wow item: ${r.data.wowIssueKey}.` : `Loaded ${r.data.snags} punch items. Wow item: ${r.data.wowIssueKey}.` } : { kind: 'error', text: r.error.message }); load(); }}>Load demo data</button>
-      </section>
-      {msg && <div className={`hl-msg ${msg.kind}`}>{msg.text}</div>}
-      <p style={{ fontSize: 12, color: 'var(--hl-subtle)' }}>{rulesFor(form.rulesPack).footer}</p>
+        <button className="hl-btn" disabled={busy} onClick={async () => { setBusy(true); const { companies, possessionDate, ...rest } = form; const companyMap = Object.fromEntries(companies.split('\n').map((l) => l.split('=').map((x) => x.trim())).filter((x) => x.length === 2 && x[0] && x[1])); const r = await call('saveSetup', { ...rest, companyMap, ...(possessionDate ? { possessionDate } : {}) }); setBusy(false); setMsg(r.ok ? { kind: 'success', text: 'Saved.' } : { kind: 'error', text: r.error.message }); load(); }}>Save</button>
+      </details>
     </div>
   );
 }

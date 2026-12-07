@@ -446,3 +446,4 @@ table.hl-steps td.n { width: 22px; color: var(--hl-subtle); }
 table.hl-steps td.st { width: 1%; white-space: nowrap; text-align: right; }
 .hl-step-meta { font-size: 11.5px; color: var(--hl-subtle); margin-top: 2px; display: flex; gap: 4px; flex-wrap: wrap; align-items: center; }
 .hl-gate-cite { font-size: 12px; color: var(--hl-subtle); list-style: none; }
+.hl-admin-title { font-family: var(--hl-serif); font-weight: 400; font-size: 30px; margin: 8px 0 14px; } details.hl-card-box summary { cursor: pointer; }
