@@ -7,6 +7,7 @@ import type { SnagChain } from '@app/service/service';
 import { askAgent, call, isForge } from './api';
 import { preparePhoto } from './photo';
 import { ErrorMsg, Spinner, StageLozenge, StateLozenge, fmtTime } from './ui';
+import ContractorActions from './ContractorActions';
 
 type Tab = 'chain' | 'cause' | 'plan' | 'record' | 'audit';
 const ROLE_LABEL: Record<Role, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
@@ -268,6 +269,10 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
       {snag.triage === 'pending' && <TriageBox data={data} role={role} busy={busy} act={act} />}
       {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
       {data.due.stage === 'warranty' && !done && (role === 'qa' || role === 'approver') && <NoticeBox data={data} role={role} busy={busy} act={act} />}
+      {snag.accessRequest && !done && <div className="hl-notice">Access requested: {snag.accessRequest}</div>}
+      {role === 'contractor' && !done && snag.woId && snag.state !== 'chain_complete' && (
+        <ContractorActions busy={busy} onDispute={(reason) => act('disputeItem', { reason }, 'Sent back to the site team to re-route.')} onAccess={(when) => act('needAccess', { when }, 'Access requested.')} />
+      )}
       {data.pageChanged && <div className="hl-msg warning">The method statement page changed since this plan was approved.</div>}
 
       <GateBox gate={gate} issueKey={snag.issueKey} flash={flash} short={role === 'contractor'} onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')} onGoto={() => setTab('record')} />

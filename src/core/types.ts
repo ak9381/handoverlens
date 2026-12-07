@@ -148,6 +148,8 @@ export type Snag = {
   /** The owner said a closed item is not fixed: this item is the comeback of that one. */
   comebackOf?: string;
   ownerConfirmedAt?: string;
+  /** The contractor asked for access to the home: when, and what they proposed. */
+  accessRequest?: string;
 };
 
 export type Persona = 'developer' | 'contractor' | 'tenant';

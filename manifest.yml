@@ -67,6 +67,8 @@ app:
             type: string
           ownerConfirmedAt:
             type: string
+          accessRequest:
+            type: string
         indexes:
           - name: by-unit
             partition:

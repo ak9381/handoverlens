@@ -65,6 +65,10 @@ resolver.define('createFlatReport', async (req: Req) => service().createFlatRepo
 // company against the work order first, then reads the request's link with the app's rights.
 const portalRequestKey = (req: Req) => String((req.context as { extension?: { request?: { key?: string } } }).extension?.request?.key ?? req.payload?.requestKey ?? '');
 resolver.define('portalView', async (req: Req) => service('app').portalView(caller(req), { requestKey: portalRequestKey(req) }));
+resolver.define('portalDispute', async (req: Req) => service('app').portalDispute(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
+resolver.define('portalNeedAccess', async (req: Req) => service('app').portalNeedAccess(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
+resolver.define('disputeItem', async (req: Req) => service().disputeItem(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('needAccess', async (req: Req) => service().needAccess(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('ownerView', async (req: Req) => service('app').ownerView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('ownerConfirm', async (req: Req) => service('app').ownerConfirm(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('portalRecordStep', async (req: Req) => service('app').portalRecordStep(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));

@@ -983,6 +983,49 @@ export class HandoverService {
     });
   }
 
+  /** "Not our work": the contractor hands the item back; QA re-routes it. The reason stays on the record. */
+  async disputeItem(caller: Caller, p: { issueKey: string; reason: string }): Promise<Result<{ woId: string }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
+      return this.disputeFor(v, p);
+    });
+  }
+  private async disputeFor(v: Viewer, p: { issueKey: string; reason: string }): Promise<Result<{ woId: string }>> {
+    if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', 'The contractor says this.');
+    const sn = await this.store.getSnag(String(p?.issueKey));
+    if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
+    const blocked = await this.guard(v, sn);
+    if (blocked) return blocked;
+    if (DONE_STATES.includes(sn.state) || sn.state === 'chain_complete') return fail('INVALID_STATE', 'Too late: the work is already recorded.');
+    const reason = String(p.reason ?? '').trim();
+    if (reason.length < 3) return fail('VALIDATION', 'Say whose work it is, or why it is not yours.');
+    await this.commit([{ kind: 'snag', value: { ...sn, woId: '' } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'contractor_disputed', { from: sn.woId, reason: reason.slice(0, 300) }) }]);
+    return ok({ woId: '' });
+  }
+
+  /** "Need access": after handover the owner is asked on their portal request; before, the site lead (QA) sees it. */
+  async needAccess(caller: Caller, p: { issueKey: string; when: string }): Promise<Result<{ askedOwner: boolean }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
+      return this.needAccessFor(v, p);
+    });
+  }
+  private async needAccessFor(v: Viewer, p: { issueKey: string; when: string }): Promise<Result<{ askedOwner: boolean }>> {
+    if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', 'The contractor asks for access.');
+    const sn = await this.store.getSnag(String(p?.issueKey));
+    if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
+    const blocked = await this.guard(v, sn);
+    if (blocked) return blocked;
+    const when = String(p.when ?? '').trim().slice(0, 120);
+    if (when.length < 3) return fail('VALIDATION', 'Suggest a day and time.');
+    const askedOwner = !!sn.ownerRequestKey;
+    if (sn.ownerRequestKey) await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `The repair crew needs to get into your home for this. They suggest: ${when}. Reply here if that doesn't suit you.`).catch(() => undefined);
+    await this.commit([{ kind: 'snag', value: { ...sn, accessRequest: `${when} (asked ${this.now().slice(0, 10)})` } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'access_requested', { when, askedOwner }) }]);
+    return ok({ askedOwner });
+  }
+
   /** QA records the day the builder received the owner's formal written notice: the state's clocks start from it. */
   async setNotice(caller: Caller, p: { issueKey: string; date: string | null }): Promise<Result<{ noticeAt?: string }>> {
     return this.safe(async () => {
@@ -1214,6 +1257,21 @@ export class HandoverService {
         planApproved: c.plan?.status === 'approved',
         rules: rulesSummary(this.rulesOf(settings)),
       });
+    });
+  }
+
+  async portalDispute(caller: Caller, p: { requestKey: string; reason: string }): Promise<Result<{ woId: string }>> {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      return this.disputeFor(pc.v, { issueKey: pc.key, reason: p.reason });
+    });
+  }
+  async portalNeedAccess(caller: Caller, p: { requestKey: string; when: string }): Promise<Result<{ askedOwner: boolean }>> {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      return this.needAccessFor(pc.v, { issueKey: pc.key, when: p.when });
     });
   }
 

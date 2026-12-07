@@ -87,3 +87,26 @@ describe('quick fixes reach the contractor portal', () => {
     expect(view.ok && view.data.next).toMatchObject({ seq: 1, name: 'After photo' });
   });
 });
+
+describe('contractor: not ours, need access', () => {
+  it('not ours: back to QA with the reason; need access: the owner is asked on their request', async () => {
+    const w = await world();
+    w.report('DCP-30', { email: 'pat@example.test', summary: 'Kitchen tap drips' });
+    const r = (await w.svc.ingestOwnerReport('DCP-30')) as { ok: true; data: { issueKey: string } };
+    const k = r.data.issueKey;
+    await w.svc.setActingRole(admin, { role: 'qa' });
+    await w.svc.triageSnag(admin, { issueKey: k, decision: 'accept', discipline: 'plumbing', room: 'Kitchen' });
+    await w.svc.setActingRole(admin, { role: 'contractor', issueKey: k });
+    expect((await w.svc.needAccess(admin, { issueKey: k, when: 'Tue 9–11am' })).ok).toBe(true);
+    expect(w.jira.comments.at(-1)).toMatchObject({ key: 'DCP-30' });
+    expect(w.jira.comments.at(-1)?.body).toMatch(/Tue 9–11am/);
+    expect((await w.svc.disputeItem(admin, { issueKey: k, reason: '' })).ok).toBe(false);
+    expect((await w.svc.disputeItem(admin, { issueKey: k, reason: 'Tiling crew laid this' })).ok).toBe(true);
+    const sn = await w.store.getSnag(k);
+    expect(sn?.woId).toBe('');
+    await w.svc.setActingRole(admin, { role: 'qa' });
+    await w.svc.setPersonaView(admin, { persona: 'developer' });
+    const chain = await w.svc.getSnagChain(admin, { issueKey: k });
+    expect(chain.ok && chain.data.waitingOn).toBe('QA: pick a contractor');
+  });
+});

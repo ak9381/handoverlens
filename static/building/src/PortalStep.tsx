@@ -6,6 +6,7 @@ import { formatLimit } from '@app/core/procedure';
 import { call } from './api';
 import { preparePhoto } from './photo';
 import { ErrorMsg, Spinner } from './ui';
+import ContractorActions from './ContractorActions';
 
 type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string };
 const requestParam = () => new URLSearchParams(location.search).get('request') ?? undefined;
@@ -100,7 +101,7 @@ function ContractorStep() {
     <div className="hl-portal" data-testid="portal-step">
       <div className="hl-kicker">{v.company} · {v.issueKey}</div>
       <h1 className="hl-serif-title">Unit {v.unitId}, {v.room}</h1>
-      <div className="hl-portal-progress">{v.done} of {v.total} steps done{v.waitingOnWitness.length ? ` · waiting on the witness for step ${v.waitingOnWitness.join(', ')}` : ''}</div>
+      <div className="hl-portal-progress">{v.total === 1 ? (v.done ? 'After photo saved' : 'Quick fix: one after photo') : `${v.done} of ${v.total} steps done`}{v.waitingOnWitness.length ? (v.total === 1 ? ' · the site team checks it next' : ` · waiting on the witness for step ${v.waitingOnWitness.join(', ')}`) : ''}</div>
       {msg && <div className={`hl-msg ${msg.kind}`} role="status">{msg.text}</div>}
       {!v.planApproved ? (
         <p>The repair plan isn't approved yet. You'll get the steps here once it is.</p>
@@ -124,6 +125,11 @@ function ContractorStep() {
           <button className="hl-btn primary big" data-testid="portal-save" disabled={busy || !photo || (step.kind === 'test' && reading === '')} onClick={save}>Save step {step.seq}</button>
         </section>
       )}
+      <ContractorActions
+        busy={busy}
+        onDispute={async (reason) => { const r = await call('portalDispute', { reason, requestKey: requestParam() }); setMsg(r.ok ? { kind: 'success', text: 'Sent back to the site team to re-route.' } : { kind: 'error', text: r.error.message }); }}
+        onAccess={async (when) => { const r = await call<{ askedOwner: boolean }>('portalNeedAccess', { when, requestKey: requestParam() }); setMsg(r.ok ? { kind: 'success', text: r.data.askedOwner ? 'The owner has been asked.' : 'The site team has been told.' } : { kind: 'error', text: r.error.message }); }}
+      />
     </div>
   );
 }
