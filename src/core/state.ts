@@ -11,6 +11,7 @@ export type SnagAction =
   | 'returnPlan'
   | 'recordStage'
   | 'witnessStage'
+  | 'reviewClaim'
   | 'sign'
   | 'close';
 
@@ -24,6 +25,7 @@ const TABLE: Record<SnagAction, SnagState[]> = {
   returnPlan: ['rca_confirmed'],
   recordStage: ['plan_approved', 'in_progress'],
   witnessStage: ['plan_approved', 'in_progress', 'chain_complete'],
+  reviewClaim: ['plan_approved', 'in_progress', 'chain_complete'],
   sign: ['chain_complete'],
   close: ['signed'],
 };

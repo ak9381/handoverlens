@@ -29,6 +29,28 @@ export function readingPasses(limit: Limit, reading: number | undefined): boolea
   return limit.op === '<=' ? reading <= limit.value : reading >= limit.value;
 }
 
+type Material = NonNullable<Step['material']>;
+
+/** "Membrane <= 1.5 gal": one material allowance, same number and unit syntax as a limit, always a maximum. */
+export function parseMaterial(text: string): Material | null | 'invalid' {
+  const t = (text || '').replace(/&lt;/g, '<').replace(/≤/g, '<=').trim();
+  if (!t) return null;
+  const m = /^(.+?)\s*(<=.*)$/.exec(t);
+  if (!m) return 'invalid';
+  const lim = parseLimit(m[2]);
+  if (!lim || lim === 'invalid' || lim.period) return 'invalid';
+  return { name: m[1].trim(), max: lim.value, unit: lim.unit };
+}
+
+export const formatMaterial = (m: Step['material']): string => (m ? `${m.name} <= ${m.max} ${m.unit}` : '');
+
+/** Crew allowance: a whole number of people, at least 1. */
+function parseCrew(text: string): number | null | 'invalid' {
+  const t = (text || '').trim();
+  if (!t) return null;
+  return /^\d+$/.test(t) && Number(t) >= 1 ? Number(t) : 'invalid';
+}
+
 const yes = (s: string) => /^(yes|y|true)$/i.test(s.trim());
 const no = (s: string) => /^(no|n|false|)$/i.test(s.trim());
 const cellText = (el: HTMLElement) => el.text.replace(/\s+/g, ' ').trim();
@@ -66,6 +88,9 @@ export function parseProcedurePage(
   if (want.some((w, i) => header[i] !== w)) {
     return { ok: false, error: `Steps table header must be: ${want.join(' | ')}` };
   }
+  // Optional allowance columns after Limit. Pages without them parse exactly as before.
+  const crewCol = header.findIndex((h, i) => i >= want.length && h.startsWith('crew'));
+  const matCol = header.findIndex((h, i) => i >= want.length && h.startsWith('material'));
   const procedureId = props['procedure id'];
   const steps: Step[] = [];
   for (let i = 1; i < rows.length; i++) {
@@ -83,6 +108,10 @@ export function parseProcedurePage(
     const limit = parseLimit(c[8]);
     if (limit === 'invalid') return { ok: false, error: `Step ${stepNo}: limit "${c[8]}" is not in the form "<= 2 mm / 24 h"` };
     if (kind === 'test' && !limit) return { ok: false, error: `Step ${stepNo}: a test step needs a limit` };
+    const crewMax = crewCol >= 0 ? parseCrew(c[crewCol] ?? '') : null;
+    if (crewMax === 'invalid') return { ok: false, error: `Step ${stepNo}: crew allowance "${c[crewCol]}" must be a whole number of people, like 2` };
+    const material = matCol >= 0 ? parseMaterial(c[matCol] ?? '') : null;
+    if (material === 'invalid') return { ok: false, error: `Step ${stepNo}: material allowance "${c[matCol]}" is not in the form "Membrane <= 1.5 gal"` };
     steps.push({
       stepId: `${procedureId}#${stepNo}`,
       stepNo,
@@ -94,6 +123,8 @@ export function parseProcedurePage(
       witness: yes(c[6]),
       evidence: c[7],
       limit,
+      ...(crewMax !== null ? { crewMax } : {}),
+      ...(material ? { material } : {}),
     });
   }
   const version = Number(props['version']) || meta.version;
@@ -133,7 +164,9 @@ export function renderProcedurePage(p: {
   ]
     .map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`)
     .join('');
-  const head = ['Step', 'Name', 'Trade', 'Kind', 'Required', 'Before closing', 'Witness', 'Evidence', 'Limit']
+  // Allowance columns only when a step has one, so older pages keep their exact layout.
+  const allowances = p.steps.some((s) => s.crewMax !== undefined || s.material);
+  const head = ['Step', 'Name', 'Trade', 'Kind', 'Required', 'Before closing', 'Witness', 'Evidence', 'Limit', ...(allowances ? ['Crew allowance', 'Material allowance'] : [])]
     .map((h) => `<th>${h}</th>`)
     .join('');
   const rows = p.steps
@@ -141,7 +174,9 @@ export function renderProcedurePage(p: {
       (s) =>
         `<tr><td>${s.stepNo}</td><td>${esc(s.name)}</td><td>${esc(s.trade)}</td><td>${s.kind}</td><td>${yn(s.required)}</td><td>${yn(
           s.beforeClosing,
-        )}</td><td>${yn(s.witness)}</td><td>${esc(s.evidence)}</td><td>${esc(formatLimit(s.limit))}</td></tr>`,
+        )}</td><td>${yn(s.witness)}</td><td>${esc(s.evidence)}</td><td>${esc(formatLimit(s.limit))}</td>${
+          allowances ? `<td>${s.crewMax ?? ''}</td><td>${esc(formatMaterial(s.material))}</td>` : ''
+        }</tr>`,
     )
     .join('');
   const refs = p.references.map((r) => `<li>${esc(r)}</li>`).join('');

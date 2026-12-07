@@ -3,6 +3,7 @@
 import type { Citation, FixPlan, GateResult, Missing, Procedure, Rca, Snag, StageRecord, Step } from './types';
 import { formatLimit, readingPasses } from './procedure';
 import { sameActor, signerConflicts } from './sod';
+import { claimPending } from './claim';
 
 export type GateInput = {
   snag: Snag;
@@ -36,7 +37,7 @@ export function latestRecords(records: StageRecord[]): Map<number, StageRecord> 
   return out;
 }
 
-export type StageStatus = 'locked' | 'open' | 'recorded' | 'witness_pending' | 'rejected' | 'verified';
+export type StageStatus = 'locked' | 'open' | 'recorded' | 'witness_pending' | 'claim_pending' | 'rejected' | 'verified';
 
 /** Per-stage status for the chain table. Order rule: a stage opens once the previous one is verified or witness-pending. */
 export function stageStatuses(input: GateInput): { seq: number; stepId: string; status: StageStatus; record?: StageRecord; step?: Step }[] {
@@ -52,13 +53,24 @@ export function stageStatuses(input: GateInput): { seq: number; stepId: string; 
     let status: StageStatus;
     if (rec) {
       const okReading = step ? readingPasses(step.limit, rec.reading) : rec.pass;
-      if (!okReading || !rec.pass || rec.witnessDecision === 'rejected') status = 'rejected';
+      if (!okReading || !rec.pass || rec.witnessDecision === 'rejected' || rec.claimDecision === 'sent_back') status = 'rejected';
       else if (step?.witness && rec.witnessDecision !== 'witnessed') status = 'witness_pending';
+      else if (claimPending(rec)) status = 'claim_pending';
       else status = 'verified';
     } else status = prevDone ? 'open' : 'locked';
-    prevDone = !!rec && (status === 'verified' || status === 'witness_pending');
+    // A step waiting on a witness or a claim check doesn't hold up the next step.
+    prevDone = !!rec && (status === 'verified' || status === 'witness_pending' || status === 'claim_pending');
     return { seq: st.seq, stepId: st.stepId, status, record: rec, step };
   });
+}
+
+/**
+ * When the step's work happened, for the order check. A claim the engineer sent back is a correction of the numbers,
+ * not new work, so the step keeps the time of its first sent-back attempt and later steps stay in order.
+ */
+function workedAt(records: StageRecord[], rec: StageRecord): string {
+  const sentBack = records.filter((r) => r.seq === rec.seq && r.attempt < rec.attempt && r.claimDecision === 'sent_back').map((r) => r.recordedAt);
+  return sentBack.length ? sentBack.sort()[0] : rec.recordedAt;
 }
 
 export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}): GateResult {
@@ -111,12 +123,19 @@ export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}):
       if (rec.pinRoom !== snag.room) issues.push({ ...base, code: 'WRONG_ROOM', why: `photo pinned in ${rec.pinRoom}, the item is in ${snag.room}` });
       if (step?.kind === 'test' && (rec.reading === undefined || rec.reading === null)) issues.push({ ...base, code: 'READING_MISSING', why: `${bc}no test reading` });
       else if (step && step.limit && !readingPasses(step.limit, rec.reading)) issues.push({ ...base, code: 'READING_OUT_OF_LIMIT', why: `reading ${rec.reading} ${step.limit.unit} is outside ${formatLimit(step.limit)}` });
-      if (prevAt && rec.recordedAt < prevAt) issues.push({ ...base, code: 'ORDER_VIOLATION', why: 'recorded before the previous step' });
+      const at = workedAt(input.records, rec);
+      if (prevAt && at < prevAt) issues.push({ ...base, code: 'ORDER_VIOLATION', why: 'recorded before the previous step' });
       if (step?.witness) {
         if (rec.witnessBy && sameActor(rec.witnessBy, rec.recordedBy)) issues.push({ ...base, code: 'WITNESS_CONFLICT', why: 'witnessed by the person who recorded it' });
         else if (rec.witnessDecision !== 'witnessed') issues.push({ ...base, code: 'WITNESS_PENDING', why: rec.witnessDecision === 'rejected' ? 'witness rejected this stage; record it again' : 'witness pending' });
       }
-      prevAt = rec.recordedAt;
+      // Claimed vs proven: over the procedure's crew or material allowance needs an engineer's decision.
+      if (rec.claimDecision === 'sent_back') issues.push({ ...base, code: 'STEP_NOT_RECORDED', why: 'the engineer sent the claim back; record it again' });
+      else if (claimPending(rec)) {
+        const r = rec.claimReason || 'claim over the allowance';
+        issues.push({ ...base, code: 'CLAIM_NOT_REVIEWED', why: `${r[0].toLowerCase()}${r.slice(1)}; the engineer has to accept or send it back` });
+      }
+      prevAt = at;
     }
     if (issues.length === 0) verified++;
     else if (step?.beforeClosing) beforeClosingMissing++;

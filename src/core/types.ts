@@ -54,6 +54,10 @@ export type Step = {
   witness: boolean;
   evidence: string;
   limit: Limit;
+  /** Most people the procedure allows on this step. The contractor's claim is checked against it, never a photo. */
+  crewMax?: number;
+  /** One material allowance for the step, e.g. Membrane <= 1.5 gal. */
+  material?: { name: string; max: number; unit: string };
 };
 
 export type Procedure = {
@@ -88,7 +92,8 @@ export type MissingCode =
   | 'ORDER_VIOLATION'
   | 'WITNESS_PENDING'
   | 'WITNESS_CONFLICT'
-  | 'SIGNER_CONFLICT';
+  | 'SIGNER_CONFLICT'
+  | 'CLAIM_NOT_REVIEWED';
 
 export type Missing = {
   code: MissingCode;
@@ -217,6 +222,18 @@ export type StageRecord = {
   pass: boolean;
   seeded?: boolean;
   superseded?: boolean;
+  /** The contractor's claim for this step (builder side only; never shown to owners). */
+  crew?: number;
+  materialQty?: number;
+  materialUnit?: string;
+  /** Set when the claim is over the procedure's allowance; the photo still counts. */
+  claimFlag?: 'over';
+  claimReason?: string;
+  /** The engineer's check of a flagged claim. sent_back means the step is recorded again. */
+  claimDecision?: 'accepted' | 'sent_back';
+  claimReviewedBy?: string;
+  claimReviewedAt?: string;
+  claimNote?: string;
 };
 
 export type Unit = {
