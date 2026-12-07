@@ -536,7 +536,7 @@ export class HandoverService {
   }
 
   // ---------- F1 raise ----------
-  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; dataUrl?: string; urgent?: boolean }): Promise<Result<{ issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string }>> {
+  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; dataUrl?: string; urgent?: boolean }): Promise<Result<{ issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string; planFrom?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
@@ -572,8 +572,9 @@ export class HandoverService {
         { kind: 'audit', value: await this.audit(issueKey, v.actorId, 'raised', { unitId: unit.unitId, room: p.room, woId: snag.woId, lane: snag.lane }) },
       ]);
       await this.portalForQuick(snag, wo?.contractorName);
+      const planFrom = await this.autoPlan(caller, snag);
       const due = dueFor(snag, now, handover, this.rulesOf(settings), settings.serviceTargetDays);
-      return ok({ issueKey, woId: snag.woId, lane: snag.lane!, contractor: wo?.contractorName, due: `${dueWords(due, this.rulesOf(settings)).toLowerCase()} ${fmtDate(due.dueAt, this.rulesOf(settings))}` });
+      return ok({ issueKey, woId: snag.woId, lane: snag.lane!, contractor: wo?.contractorName, due: `${dueWords(due, this.rulesOf(settings)).toLowerCase()} ${fmtDate(due.dueAt, this.rulesOf(settings))}`, ...(planFrom ? { planFrom } : {}) });
     });
   }
 
@@ -1238,6 +1239,7 @@ export class HandoverService {
         { kind: 'audit', value: await this.audit(issueKey, snag.raisedBy, 'raised', { source: 'field', unitId: unit.unitId, room: snag.room, woId: snag.woId, photo: !!sha }) },
       ]);
       await this.portalForQuick(snag, wo?.contractorName);
+      await this.autoPlan({ accountId }, snag);
       return ok({ issueKey, woId: snag.woId, ...(snag.triage ? { triage: 'pending' as const } : {}) });
     });
   }
@@ -1262,6 +1264,16 @@ export class HandoverService {
 
   // ---------- contractor portal (JSM customers, no Jira licence) ----------
   /** When a plan is approved, the contractor gets a portal request for the repair steps (the normal JSM email link). Never blocks approval. */
+  /**
+   * A proven repair gets its fix plan straight away: the steps of the company's matching Confluence procedure, cited,
+   * waiting for the cause to be confirmed and an approver to approve. No match: nothing is invented; it waits for a person.
+   */
+  private async autoPlan(caller: Caller, snag: Snag): Promise<string | undefined> {
+    if (snag.lane !== 'proven' || snag.triage === 'pending') return undefined;
+    const r = await this.proposeFromProcedure(caller, { issueKey: snag.issueKey }).catch(() => undefined);
+    return r?.ok ? r.data.procedureId : undefined;
+  }
+
   /** A quick fix needs no plan: its portal request goes to the contractor as soon as it is routed. */
   private async portalForQuick(snag: Snag, contractor: string | undefined): Promise<void> {
     if (snag.lane !== 'quick' || !snag.woId || snag.triage === 'pending') return;
@@ -1645,6 +1657,7 @@ export class HandoverService {
         { kind: 'audit', value: await this.audit(snag.issueKey, v.actorId, 'triage_accepted', { discipline, woId: next.woId }) },
       ]);
       await this.portalForQuick(next, wo?.contractorName);
+      await this.autoPlan(caller, next);
       return ok({ state: next.state, woId: next.woId });
     });
   }

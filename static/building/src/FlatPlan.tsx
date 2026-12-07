@@ -47,11 +47,11 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
     if (!draft || !disc) return;
     setBusy(true);
     setErr(null);
-    const r = await call<{ issueKey: string; woId: string; lane: string; contractor?: string; due?: string }>('createSnag', { unitId: unit.unitId, room: draft.room, discipline: disc, rawText: text, pinX: draft.x, pinY: draft.y, urgent, ...(photo ? { dataUrl: photo } : {}) });
+    const r = await call<{ issueKey: string; woId: string; lane: string; contractor?: string; due?: string; planFrom?: string }>('createSnag', { unitId: unit.unitId, room: draft.room, discipline: disc, rawText: text, pinX: draft.x, pinY: draft.y, urgent, ...(photo ? { dataUrl: photo } : {}) });
     setBusy(false);
     if (!r.ok) return setErr(r.error.message);
     setWalked((n) => n + 1);
-    setToast(r.data.contractor ? `${r.data.issueKey} → ${r.data.contractor} · ${r.data.lane === 'quick' ? 'quick fix' : 'proven repair'}${r.data.due ? ` · ${r.data.due}` : ''}` : `${r.data.issueKey} raised. No ${TRADE[disc].toLowerCase()} contractor yet: add one in Settings.`);
+    setToast(r.data.contractor ? `${r.data.issueKey} → ${r.data.contractor} · ${r.data.lane === 'quick' ? 'quick fix' : r.data.planFrom ? `plan ready from ${r.data.planFrom}` : 'proven repair'}${r.data.due ? ` · ${r.data.due}` : ''}` : `${r.data.issueKey} raised. No ${TRADE[disc].toLowerCase()} contractor yet: add one in Settings.`);
     // Stay in the room for the next photo; the next pin goes beside this one, not on top of it.
     setDraft({ ...draft, x: draft.x + 0.15 > 0.9 ? 0.15 : draft.x + 0.15, y: draft.x + 0.15 > 0.9 ? Math.min(0.85, draft.y + 0.2) : draft.y });
     setText('');

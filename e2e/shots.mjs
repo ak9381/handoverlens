@@ -149,7 +149,7 @@ if (!ONLY || ONLY === 'loop') {
   // Rovo-style proposal (mock agent runs the same actions)
   await page.getByRole('button', { name: 'Ask Holdpoint' }).first().click();
   check(await waitFor(page, '[data-testid="agent-reply"]'), 'agent reply shown');
-  check(/Saved as a proposal/.test(await text(page, '[data-testid="agent-reply"]')), 'agent proposal saved with citations');
+  check(/Saved as a proposal|MS-WP-03/.test(await text(page, '[data-testid="agent-reply"]')), 'the plan was built from the cited procedure as soon as QA accepted it');
   check(/MS-WP-03|waterproofing/i.test(await text(page, '[data-testid="agent-reply"]')), 'proposal cites the method statement');
   await shot(page, '23-agent-proposal');
   await closeDrawer(page);

@@ -89,7 +89,7 @@ await page.getByTestId('trade-plumbing').click();
 await page.getByTestId('raise-next').click();
 await page.waitForTimeout(400);
 const t2 = await page.getByTestId('raise-toast').innerText();
-check(/proven repair/.test(t2), `a leak is a proven repair: "${t2}"`);
+check(/plan ready from SP-EN-01/.test(t2), `a leak at the window is a proven repair, with its plan built from the window procedure: "${t2}"`);
 check(await page.getByTestId('new-snag').isVisible(), 'the room stays picked for the next item');
 await page.screenshot({ path: `${OUT}/p05-walk.png` });
 

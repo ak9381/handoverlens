@@ -60,7 +60,8 @@ describe('Flow A golden journey (doc 05)', () => {
     const bad = await svc.saveProposal(me, { issueKey: key, pageId, stepIds: 'MS-WP-03#1,MS-WP-03#99', causeClass: 'workmanship', causeNote: 'x' });
     expect(bad.ok).toBe(false);
     expect(!bad.ok && bad.error.code).toBe('VALIDATION');
-    expect(await store.getPlan(key)).toBeUndefined();
+    // The plan was built from the procedure the moment it was raised; a bad proposal never replaces it.
+    expect((await store.getPlan(key))?.agentNote).toMatch(/Matches MS-WP-03/);
     const dropped = await svc.saveProposal(me, { issueKey: key, pageId, stepIds: '1,2,3,4,5,6,8', causeClass: 'workmanship', causeNote: 'x' });
     expect(!dropped.ok && dropped.error.message).toContain('MS-WP-03#7');
     const prop = await svc.saveProposal(me, { issueKey: key, pageId, stepIds: '1,2,3,4,5,6,7,8', causeClass: 'workmanship', causeNote: 'Stain below shower matches wet-area leak.' });
