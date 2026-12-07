@@ -50,6 +50,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
     setReports((m) => ({ ...m, [unitId]: r.ok ? r.data : `error:${r.error.message}` }));
     if (r.ok) load();
   };
+  // Derived from the team's queue: one entry per step whose claim waits on an engineer.
+  const claimsToCheck = d.approvals.filter((a) => a.what.startsWith('Check the claim')).length;
   return (
     <div className="hl-dash" data-testid="dashboard">
       <div className="hl-dash-inner">
@@ -66,6 +68,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
           <div className="hl-kpi verified"><b data-testid="kpi-verified">{d.stats.verified}</b><span>Verified</span></div>
           <div className={`hl-kpi ${d.stats.overdue ? 'late' : ''}`}><b data-testid="kpi-overdue">{d.stats.overdue}</b><span>Overdue</span></div>
           <div className="hl-kpi info"><b data-testid="kpi-tenant">{d.stats.tenantReports}</b><span>Owner reports to triage</span></div>
+          <div className={`hl-kpi ${claimsToCheck ? 'claim' : ''}`}><b data-testid="kpi-claims">{claimsToCheck}</b><span>Claims over allowance</span></div>
         </div>
 
         <div className="hl-dash-grid">
