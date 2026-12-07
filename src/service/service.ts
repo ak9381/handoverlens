@@ -1000,7 +1000,7 @@ export class HandoverService {
       const [team, project] = await Promise.all([people.teammates(caller.accountId), people.projectPeople(s.projectKey)]);
       const names = { ...Object.fromEntries(project.map((x) => [x.accountId, x.name])), ...(await people.names(team.filter((t) => !project.some((x) => x.accountId === t)))) };
       const out: { accountId: string; name: string; why: string }[] = [];
-      for (const id of team) if (!took.has(id)) out.push({ accountId: id, name: names[id] ?? id, why: 'on your team' });
+      for (const id of team) if (!took.has(id) && names[id]) out.push({ accountId: id, name: names[id], why: 'on your team' });
       for (const x of project) if (!took.has(x.accountId) && !out.some((o) => o.accountId === x.accountId)) out.push({ ...x, why: 'in this project' });
       return ok({ people: out.slice(0, 5) });
     });

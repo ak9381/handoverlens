@@ -44,7 +44,10 @@ export class ForgePeople implements People {
     const out: Record<string, string> = {};
     for (const id of accountIds.slice(0, 10)) {
       const r = await api.asUser().requestJira(route`/rest/api/3/user?accountId=${id}`, { headers: { Accept: 'application/json' } });
-      if (r.ok) out[id] = ((await r.json()) as { displayName?: string }).displayName ?? id;
+      if (!r.ok) continue;
+      const u = (await r.json()) as { displayName?: string; accountType?: string; active?: boolean };
+      // People only: no bots, apps or deactivated accounts.
+      if (u.accountType === 'atlassian' && u.active !== false && u.displayName) out[id] = u.displayName;
     }
     return out;
   }
