@@ -4,7 +4,7 @@ import type {
   AuditEntry, CauseClass, Discipline, FixPlan, GateResult, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Unit, WorkOrder,
 } from '../core/types';
 import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
-import { dueFor, dueWords, externalView, fmtDate, liabilityEnds, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
+import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
 import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPage } from '../core/rulesPage';
 import { buildFlatReport, type FlatReportRow } from '../core/report';
@@ -628,6 +628,7 @@ export class HandoverService {
         stages,
         gate,
         ...(c.snag.lane === 'quick' ? { quickRecord: latestRecords(c.records).get(1) } : {}),
+        cover: coverFor(String(c.snag.discipline), c.snag.raisedAt, unit?.handoverDate ?? settings.possessionDate, settings.warranty),
         payer: c.payer,
         audit: auditList.sort((a, b) => a.at.localeCompare(b.at)),
         viewer: v ? { role: v.role, actorId: v.actorId, demoMode: v.demoMode, persona: v.persona, company: v.company } : null,
@@ -2006,6 +2007,12 @@ export class HandoverService {
         if (!(String(p.rulesPack) in RULES)) return fail('VALIDATION', `Rules must be one of ${Object.keys(RULES).join(', ')}.`);
         next.rulesPack = String(p.rulesPack);
       }
+      if (p.warranty !== undefined) {
+        const w = p.warranty as Record<string, unknown>;
+        const ok3 = ['workmanship', 'systems', 'structural'].every((k) => Number.isInteger(Number(w?.[k])) && Number(w[k]) >= 0 && Number(w[k]) <= 30);
+        if (!ok3) return fail('VALIDATION', 'Warranty years must be 0 to 30.');
+        next.warranty = { workmanship: Number(w.workmanship), systems: Number(w.systems), structural: Number(w.structural) };
+      }
       if (p.serviceTargetDays !== undefined) {
         const n = Math.floor(Number(p.serviceTargetDays));
         if (!(n >= 1 && n <= 365)) return fail('VALIDATION', 'Service target must be 1 to 365 days.');
@@ -2318,6 +2325,7 @@ export type SnagChain = {
   names: Record<string, string>; stateLabel: string; waitingOn: string; due: import('../core/rera').Due; rules: RulesSummary;
   /** Quick fix lane: the latest after photo record. */
   quickRecord?: StageRecord;
+  cover: ReturnType<typeof coverFor>;
 };
 
 function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: ChainStage[]): string {

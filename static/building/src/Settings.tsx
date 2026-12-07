@@ -35,7 +35,7 @@ export default function Settings({ onClose, units, start = 'contractors' }: { on
         {msg && <div className={`hl-msg ${msg.kind}`}>{msg.text}</div>}
         {sum && tab === 'contractors' && <Contractors list={sum.contractors} buildings={sum.property?.buildings ?? [{ id: 'A', name: 'Tower A', floors: 20, unitsPerFloor: 4 }]} units={units} onSaved={load} setMsg={setMsg} />}
         {sum && tab === 'owners' && <Owners units={units} onSaved={load} setMsg={setMsg} owners={sum.owners} />}
-        {sum && tab === 'rules' && <Rules current={sum.rulesPack} serviceTarget={sum.serviceTargetDays} onSaved={load} setMsg={setMsg} />}
+        {sum && tab === 'rules' && <Rules current={sum.rulesPack} serviceTarget={sum.serviceTargetDays} warranty={sum.warranty} onSaved={load} setMsg={setMsg} />}
         {sum && tab === 'procedures' && <Procedures list={sum.procedures} onSaved={load} setMsg={setMsg} />}
         {sum?.property && <StartOver name={sum.property.name} setMsg={setMsg} />}
       </div>
@@ -158,12 +158,13 @@ function Owners({ units, owners, onSaved, setMsg }: { units: { unitId: string; f
   );
 }
 
-function Rules({ current, serviceTarget, onSaved, setMsg }: { current?: string; serviceTarget: number; onSaved: () => void; setMsg: SetMsg }) {
+function Rules({ current, serviceTarget, warranty, onSaved, setMsg }: { current?: string; serviceTarget: number; warranty?: { workmanship: number; systems: number; structural: number }; onSaved: () => void; setMsg: SetMsg }) {
   const [pack, setPack] = useState(current && current in RULES ? current : 'US-TX');
   const [days, setDays] = useState(serviceTarget);
+  const [w, setW] = useState(warranty ?? { workmanship: 1, systems: 2, structural: 10 });
   const r = RULES[pack as keyof typeof RULES];
   const save = async () => {
-    const res = await call('saveSetup', { rulesPack: pack, serviceTargetDays: days });
+    const res = await call('saveSetup', { rulesPack: pack, serviceTargetDays: days, warranty: w });
     if (!res.ok) return setMsg({ kind: 'error', text: res.error.message });
     setMsg({ kind: 'success', text: `Rules: ${r.label}. Open items show their new dates.` });
     onSaved();
@@ -184,6 +185,11 @@ function Rules({ current, serviceTarget, onSaved, setMsg }: { current?: string; 
           {r.clocks.map((c) => <tr key={c.label}><td>{c.afterAcceptance ? 'Owner accepts offer' : 'Formal notice'}: {c.label.replace(/,? after .*| \(.*\)/, '').toLowerCase()}</td><td>{c.atDay ?? c.days} days</td><td>{c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.source}</a> : c.source}</td></tr>)}
         </tbody>
       </table>
+      <div className="hl-picker" style={{ gridTemplateColumns: '1fr 1fr 1fr', marginTop: 12 }}>
+        {(['workmanship', 'systems', 'structural'] as const).map((k) => (
+          <div className="hl-field" key={k}><label htmlFor={`w-${k}`}>Your warranty: {k} (years)</label><input id={`w-${k}`} type="number" min={0} max={30} className="hl-input" value={w[k]} onChange={(e) => setW({ ...w, [k]: Number(e.target.value) })} /></div>
+        ))}
+      </div>
       <p className="hl-onboard-note">Information only, not legal advice. Elsewhere? Ask Holdpoint in Rovo.</p>
       <button className="hl-btn primary" onClick={save}>Save rules</button>
     </div>

@@ -29,6 +29,8 @@ export type Settings = {
   possessionDate?: string;
   /** The builder's own response target for a warranty claim before any formal notice (days). Default 30. */
   serviceTargetDays?: number;
+  /** The builder's warranty in years by kind of work (default 1/2/10). */
+  warranty?: import('../core/rera').Warranty;
   /** The builder's own property (generated or from a unit list). Absent: the DemoDev tower, if seeded. */
   property?: import('../core/property').Property;
   /** The demo's Jira issue keys, kept while a property replaces it, so loading the demo again reuses HL-3 and friends. */

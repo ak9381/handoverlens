@@ -215,6 +215,11 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
             {' · '}<span className="hl-lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Proven repair'}</span>
             {(role === 'qa' || role === 'approver') && snag.state === 'raised' && !data.quickRecord && <LaneSwitch to={snag.lane === 'quick' ? 'proven' : 'quick'} busy={busy} act={act} />}
           </div>
+          {data.due.stage === 'warranty' && data.cover.inside !== null && !done && (
+            <div className={`sub ${data.cover.inside ? '' : 'hl-overdue'}`} data-testid="cover">
+              {data.cover.inside ? `Inside ${data.cover.kind} cover (${data.cover.years} yr, to ${fmtDate(data.cover.ends, data.rules)})` : `Outside ${data.cover.kind} cover: it ended ${fmtDate(data.cover.ends, data.rules)}`}
+            </div>
+          )}
           {!done && (
             <div className={`sub ${data.due.overdue ? 'hl-overdue' : ''}`} data-testid="due" title={data.due.next ? `${data.due.next.label} (${data.due.next.source}). ${dueWords(data.due, data.rules)} ${fmtDate(data.due.dueAt, data.rules)}.` : undefined}>
               {data.due.overdue

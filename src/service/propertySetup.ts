@@ -19,6 +19,7 @@ export type PropertySummary = {
   procedures: { title: string; url: string }[];
   rulesPack?: string;
   serviceTargetDays: number;
+  warranty?: { workmanship: number; systems: number; structural: number };
 };
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -61,6 +62,7 @@ export class PropertySetup {
         procedures: procs.map((p) => ({ title: p.title, url: p.url })),
         rulesPack: s.rulesPack,
         serviceTargetDays: s.serviceTargetDays ?? 30,
+        ...(s.warranty ? { warranty: s.warranty } : {}),
       });
     });
   }

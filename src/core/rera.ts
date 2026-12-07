@@ -138,3 +138,18 @@ export function tenantHistoryWords(action: string, detail: Record<string, unknow
 export function externalView<T extends { noticeAt?: string; acceptedAt?: string }>(snag: T): T {
   return snag.acceptedAt ? snag : { ...snag, noticeAt: undefined };
 }
+
+/** The builder's own warranty, by kind of work. Default: the common 1-2-10 (FTC: workmanship usually 1 year, systems 2, major structural up to 10). */
+export type Warranty = { workmanship: number; systems: number; structural: number };
+export const DEFAULT_WARRANTY: Warranty = { workmanship: 1, systems: 2, structural: 10 };
+const KIND: Record<string, keyof Warranty> = { architectural: 'workmanship', plumbing: 'systems', electrical: 'systems', mechanical: 'systems', structural: 'structural' };
+
+/** Is a report covered by the builder's warranty for its kind of work, counted from the unit's handover date? */
+export function coverFor(discipline: string, raisedAt: string, handoverIso: string | undefined, w: Warranty = DEFAULT_WARRANTY): { kind: keyof Warranty; years: number; ends?: string; inside: boolean | null } {
+  const kind = KIND[discipline] ?? 'workmanship';
+  const years = w[kind];
+  if (!handoverIso) return { kind, years, inside: null };
+  const d = new Date(handoverIso);
+  d.setUTCFullYear(d.getUTCFullYear() + years);
+  return { kind, years, ends: d.toISOString(), inside: new Date(raisedAt).getTime() <= d.getTime() };
+}

@@ -188,3 +188,14 @@ describe('people behind actor ids', () => {
     expect(personOf('712020:aaaa-1111:qa')).not.toBe(personOf('712020:bbbb-2222:qa'));
   });
 });
+
+import { coverFor } from '../src/core/rera';
+describe('warranty cover by kind of work (1-2-10 by default)', () => {
+  it('a paint scuff in year 2 is outside workmanship cover; a leak in year 2 is inside systems cover', () => {
+    const handover = '2025-01-15T12:00:00.000Z';
+    expect(coverFor('architectural', '2026-06-01T00:00:00.000Z', handover)).toMatchObject({ kind: 'workmanship', inside: false });
+    expect(coverFor('plumbing', '2026-06-01T00:00:00.000Z', handover)).toMatchObject({ kind: 'systems', inside: true });
+    expect(coverFor('structural', '2034-06-01T00:00:00.000Z', handover)).toMatchObject({ inside: true });
+    expect(coverFor('plumbing', '2026-06-01T00:00:00.000Z', undefined).inside).toBeNull();
+  });
+});
