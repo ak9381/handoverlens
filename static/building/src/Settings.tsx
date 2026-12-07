@@ -1,0 +1,199 @@
+// Settings for your own property: contractors, owners, local rules, procedures. One tab, one job.
+import { useEffect, useState } from 'react';
+import { RULES } from '@app/core/rules';
+import { DISCIPLINES } from '@app/core/types';
+import type { Contractor, PropertySummary } from '@app/service/propertySetup';
+import { call } from './api';
+
+const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'Mechanical' };
+type Tab = 'contractors' | 'owners' | 'rules' | 'procedures';
+
+export default function Settings({ onClose, units, start = 'contractors' }: { onClose: () => void; units: { unitId: string; flat: string; tower: string; floor: number }[]; start?: Tab }) {
+  const [tab, setTab] = useState<Tab>(start);
+  const [sum, setSum] = useState<PropertySummary | null>(null);
+  const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  const load = async () => {
+    const r = await call<PropertySummary>('propertySummary');
+    if (r.ok) setSum(r.data);
+    else setMsg({ kind: 'error', text: r.error.message });
+  };
+  useEffect(() => {
+    load();
+  }, []);
+  return (
+    <div className="hl-scrim" onClick={onClose}>
+      <div className="hl-settings" role="dialog" aria-label="Settings" data-testid="settings" onClick={(e) => e.stopPropagation()}>
+        <div className="hl-spread">
+          <h2>Settings{sum?.property ? ` · ${sum.property.name}` : ''}</h2>
+          <button className="hl-btn subtle" onClick={onClose}>Close</button>
+        </div>
+        <div className="hl-tabs" role="tablist">
+          {(['contractors', 'owners', 'rules', 'procedures'] as Tab[]).map((t) => (
+            <button key={t} role="tab" aria-selected={tab === t} data-testid={`tab-${t}`} onClick={() => { setTab(t); setMsg(null); }}>{t[0].toUpperCase() + t.slice(1)}</button>
+          ))}
+        </div>
+        {msg && <div className={`hl-msg ${msg.kind}`}>{msg.text}</div>}
+        {sum && tab === 'contractors' && <Contractors list={sum.contractors} buildings={sum.property?.buildings ?? [{ id: 'A', name: 'Tower A', floors: 20, unitsPerFloor: 4 }]} units={units} onSaved={load} setMsg={setMsg} />}
+        {sum && tab === 'owners' && <Owners units={units} onSaved={load} setMsg={setMsg} owners={sum.owners} />}
+        {sum && tab === 'rules' && <Rules current={sum.rulesPack} serviceTarget={sum.serviceTargetDays} onSaved={load} setMsg={setMsg} />}
+        {sum && tab === 'procedures' && <Procedures list={sum.procedures} onSaved={load} setMsg={setMsg} />}
+      </div>
+    </div>
+  );
+}
+
+type SetMsg = (m: { kind: string; text: string } | null) => void;
+
+function Contractors({ list, buildings, units, onSaved, setMsg }: { list: Contractor[]; buildings: { id: string; name: string; floors: number }[]; units: { unitId: string; flat: string }[]; onSaved: () => void; setMsg: SetMsg }) {
+  const blank: Contractor = { company: '', trades: [], area: { kind: 'all' }, emails: [] };
+  const [edit, setEdit] = useState<{ c: Contractor; prev?: string } | null>(list.length ? null : { c: blank });
+  const [emails, setEmails] = useState('');
+  const open = (c: Contractor, prev?: string) => {
+    setEdit({ c, prev });
+    setEmails(c.emails.join(', '));
+  };
+  const save = async () => {
+    if (!edit) return;
+    const r = await call('saveContractor', { contractor: { ...edit.c, emails: emails.split(/[,\s]+/).filter(Boolean) }, previousCompany: edit.prev });
+    if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
+    setMsg({ kind: 'success', text: `Saved ${edit.c.company}.` });
+    setEdit(null);
+    onSaved();
+  };
+  const areaText = (c: Contractor) => (c.area.kind === 'all' ? 'Whole property' : c.area.kind === 'floors' ? `${buildings.find((b) => b.id === (c.area as any).building)?.name ?? ''} floors ${(c.area as any).from}–${(c.area as any).to}` : `${(c.area as any).units.length} units`);
+  return (
+    <div data-testid="contractors">
+      {!edit && (
+        <>
+          <table className="hl-flats">
+            <tbody>
+              {list.map((c) => (
+                <tr key={c.company} onClick={() => open(c, c.company)}>
+                  <td><b>{c.company}</b></td>
+                  <td>{c.trades.map((t) => TRADE[t] ?? t).join(', ')}</td>
+                  <td>{areaText(c)}</td>
+                  <td>{c.emails.length ? `${c.emails.length} crew` : ''}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <button className="hl-btn primary" data-testid="add-contractor" style={{ marginTop: 12 }} onClick={() => open(blank)}>Add contractor</button>
+        </>
+      )}
+      {edit && (
+        <div className="hl-card-box">
+          <div className="hl-field"><label htmlFor="cc">Company</label><input id="cc" data-testid="c-company" className="hl-input" value={edit.c.company} onChange={(e) => setEdit({ ...edit, c: { ...edit.c, company: e.target.value } })} /></div>
+          <div className="hl-field">
+            <label>Trades</label>
+            <div className="hl-trades" role="group" aria-label="Trades">
+              {DISCIPLINES.map((d) => (
+                <button key={d} type="button" data-testid={`c-trade-${d}`} aria-pressed={edit.c.trades.includes(d)} onClick={() => setEdit({ ...edit, c: { ...edit.c, trades: edit.c.trades.includes(d) ? edit.c.trades.filter((x) => x !== d) : [...edit.c.trades, d] } })}>{TRADE[d]}</button>
+              ))}
+            </div>
+          </div>
+          <div className="hl-field">
+            <label>Covers</label>
+            <div className="hl-trades" role="radiogroup" aria-label="Covers">
+              <button type="button" aria-pressed={edit.c.area.kind === 'all'} onClick={() => setEdit({ ...edit, c: { ...edit.c, area: { kind: 'all' } } })}>Everything</button>
+              <button type="button" aria-pressed={edit.c.area.kind === 'floors'} onClick={() => setEdit({ ...edit, c: { ...edit.c, area: { kind: 'floors', building: buildings[0].id, from: 1, to: buildings[0].floors } } })}>Floors</button>
+              <button type="button" aria-pressed={edit.c.area.kind === 'units'} onClick={() => setEdit({ ...edit, c: { ...edit.c, area: { kind: 'units', units: [] } } })}>Some units</button>
+            </div>
+            {edit.c.area.kind === 'floors' && (() => {
+              const a = edit.c.area;
+              return (
+                <div className="hl-row" style={{ marginTop: 6 }}>
+                  {buildings.length > 1 && <select className="hl-select" style={{ width: 'auto' }} value={a.building} onChange={(e) => setEdit({ ...edit, c: { ...edit.c, area: { ...a, building: e.target.value } } })}>{buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}
+                  <input type="number" className="hl-input" style={{ width: 80 }} value={a.from} onChange={(e) => setEdit({ ...edit, c: { ...edit.c, area: { ...a, from: Number(e.target.value) } } })} />
+                  <span>to</span>
+                  <input type="number" className="hl-input" style={{ width: 80 }} value={a.to} onChange={(e) => setEdit({ ...edit, c: { ...edit.c, area: { ...a, to: Number(e.target.value) } } })} />
+                </div>
+              );
+            })()}
+            {edit.c.area.kind === 'units' && (() => {
+              const a = edit.c.area;
+              return (
+                <select multiple className="hl-select" style={{ marginTop: 6, height: 120 }} value={a.units} onChange={(e) => setEdit({ ...edit, c: { ...edit.c, area: { kind: 'units', units: [...e.target.selectedOptions].map((o) => o.value) } } })}>
+                  {units.map((u) => <option key={u.unitId} value={u.unitId}>{u.flat}</option>)}
+                </select>
+              );
+            })()}
+          </div>
+          <div className="hl-field"><label htmlFor="ce">Crew emails (they get the contractor portal)</label><input id="ce" className="hl-input" value={emails} placeholder="lead@company.com, crew@company.com" onChange={(e) => setEmails(e.target.value)} /></div>
+          <div className="hl-row">
+            <button className="hl-btn primary" data-testid="c-save" disabled={!edit.c.company.trim() || !edit.c.trades.length} onClick={save}>Save contractor</button>
+            {list.length > 0 && <button className="hl-btn" onClick={() => setEdit(null)}>Cancel</button>}
+            {edit.prev && <button className="hl-btn subtle" onClick={async () => { const r = await call('deleteContractor', { company: edit.prev }); if (!r.ok) return setMsg({ kind: 'error', text: r.error.message }); setEdit(null); onSaved(); }}>Remove</button>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Owners({ units, owners, onSaved, setMsg }: { units: { unitId: string; flat: string }[]; owners: number; onSaved: () => void; setMsg: SetMsg }) {
+  const [unitId, setUnitId] = useState('');
+  const [email, setEmail] = useState('');
+  const [date, setDate] = useState('');
+  const save = async () => {
+    const r = await call('saveOwners', { owners: [{ unitId, email, handoverDate: date || undefined }] });
+    if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
+    setMsg({ kind: 'success', text: 'Saved. The owner can report problems from the portal.' });
+    setEmail('');
+    onSaved();
+  };
+  return (
+    <div data-testid="owners">
+      <p className="hl-onboard-note">{owners} {owners === 1 ? 'unit has' : 'units have'} an owner. Owners report problems from the portal, no Jira licence needed.</p>
+      <div className="hl-picker" style={{ gridTemplateColumns: '1fr 2fr 1fr' }}>
+        <select className="hl-select" aria-label="Unit" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
+          <option value="">Unit</option>
+          {units.map((u) => <option key={u.unitId} value={u.unitId}>{u.flat}</option>)}
+        </select>
+        <input className="hl-input" aria-label="Owner email" placeholder="owner@email.com" value={email} onChange={(e) => setEmail(e.target.value)} />
+        <input className="hl-input" aria-label="Handover date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
+      </div>
+      <button className="hl-btn primary" style={{ marginTop: 10 }} disabled={!unitId} onClick={save}>Save owner</button>
+    </div>
+  );
+}
+
+function Rules({ current, serviceTarget, onSaved, setMsg }: { current?: string; serviceTarget: number; onSaved: () => void; setMsg: SetMsg }) {
+  const [pack, setPack] = useState(current && current in RULES ? current : 'US-TX');
+  const [days, setDays] = useState(serviceTarget);
+  const r = RULES[pack as keyof typeof RULES];
+  const save = async () => {
+    const res = await call('saveSetup', { rulesPack: pack, serviceTargetDays: days });
+    if (!res.ok) return setMsg({ kind: 'error', text: res.error.message });
+    setMsg({ kind: 'success', text: `Rules: ${r.label}. Open items show their new dates.` });
+    onSaved();
+  };
+  return (
+    <div data-testid="rules">
+      <div className="hl-picker" style={{ gridTemplateColumns: '2fr 1fr' }}>
+        <div className="hl-field"><label htmlFor="rp2">Where the property is</label>
+          <select id="rp2" className="hl-select" value={pack} onChange={(e) => setPack(e.target.value)}>{Object.values(RULES).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+        </div>
+        <div className="hl-field"><label htmlFor="st2">Your service target (days)</label><input id="st2" type="number" min={1} max={365} className="hl-input" value={days} onChange={(e) => setDays(Number(e.target.value))} /></div>
+      </div>
+      <table className="hl-flats">
+        <tbody>
+          <tr><td>Before handover</td><td>Due by the unit's handover date</td><td>Your schedule</td></tr>
+          <tr><td>Owner reports a problem</td><td>{days} days</td><td>Your service target</td></tr>
+          {r.clocks.map((c) => <tr key={c.label}><td>After formal notice: {c.label.toLowerCase()}</td><td>{c.atDay ?? c.days} days</td><td>{c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.source}</a> : c.source}</td></tr>)}
+        </tbody>
+      </table>
+      <p className="hl-onboard-note">Information only, not legal advice. Somewhere else? Ask HandoverLens in Rovo: "Set up the local rules for Oregon".</p>
+      <button className="hl-btn primary" onClick={save}>Save rules</button>
+    </div>
+  );
+}
+
+function Procedures({ list, onSaved, setMsg }: { list: { title: string; url: string }[]; onSaved: () => void; setMsg: SetMsg }) {
+  return (
+    <div data-testid="procedures">
+      <p className="hl-onboard-note">Proven repairs follow these Confluence pages, step by step. Edit them in Confluence; HandoverLens reads the page.</p>
+      <ul className="hl-runlist">{list.map((p) => <li key={p.title} className="ok"><i /><span>{p.url ? <a href={p.url} target="_blank" rel="noreferrer">{p.title}</a> : p.title}</span></li>)}</ul>
+      <button className="hl-btn" onClick={async () => { const r = await call<{ created: number }>('createStarterProcedures'); setMsg(r.ok ? { kind: 'success', text: `${r.data.created} starter pages added.` } : { kind: 'error', text: r.error.message }); onSaved(); }}>Add the starter procedures</button>
+    </div>
+  );
+}

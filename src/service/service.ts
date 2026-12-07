@@ -11,7 +11,7 @@ import { buildFlatReport, type FlatReportRow } from '../core/report';
 import { guessDiscipline } from '../core/scope';
 import { evaluateGate, shortGateMessage, stageStatuses, latestRecords, laneFor, QUICK_STEP } from '../core/gate';
 import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf } from '../core/sod';
-import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL } from '../core/state';
+import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL, DONE_STATES } from '../core/state';
 import { draftPayer } from '../core/payer';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
 import { findWorkOrder } from '../core/scope';
@@ -339,14 +339,15 @@ export class HandoverService {
       const [units, allSnags, wos, settings] = await Promise.all([this.store.listUnits(), this.store.listSnags(), this.store.listWorkOrders(), this.store.getSettings()]);
       const mine = v?.persona === 'contractor' ? new Set(wos.filter((w) => w.contractorName === v.company).map((w) => w.woId)) : null;
       const snags = mine ? allSnags.filter((s) => mine.has(s.woId) && s.triage !== 'pending' && s.triage !== 'rejected') : allSnags;
-      const tower = p?.tower ?? 'A';
+      // Every building of the property (the demo is tower A); a caller may ask for one building.
+      const tower = p?.tower ?? '';
       const plans = new Map<string, FixPlan | undefined>();
       await Promise.all(snags.map(async (s) => plans.set(s.issueKey, await this.store.getPlan(s.issueKey))));
       const byUnit = new Map<string, Snag[]>();
       for (const s of snags) byUnit.set(s.unitId, [...(byUnit.get(s.unitId) || []), s]);
       const rank = { open: 3, fixing: 2, verified: 1 } as const;
       const out: PlanUnit[] = units
-        .filter((u) => u.tower === tower && (p?.floor === undefined || u.floor === p.floor))
+        .filter((u) => (!tower || u.tower === tower) && (p?.floor === undefined || u.floor === p.floor))
         .sort((a, b) => a.floor - b.floor || a.flat.localeCompare(b.flat))
         .map((u) => {
           const list = (byUnit.get(u.unitId) || []).sort((a, b) => a.raisedAt.localeCompare(b.raisedAt));
@@ -359,9 +360,11 @@ export class HandoverService {
           const focus = openList.find((s) => statusBucket(s.state) === 'open') ?? openList[0];
           return {
             unitId: u.unitId,
+            tower: u.tower,
             floor: u.floor,
             flat: u.flat,
             typeId: u.typeId,
+            rooms: u.rooms,
             openSnags: list.filter((s) => statusBucket(s.state) === 'open').length,
             fixingSnags: list.filter((s) => statusBucket(s.state) === 'fixing').length,
             verifiedSnags: list.filter((s) => statusBucket(s.state) === 'verified').length,
@@ -386,7 +389,8 @@ export class HandoverService {
         });
       const all = out.flatMap((u) => u.snags);
       return ok({
-        tower,
+        tower: tower || 'A',
+        property: settings.property,
         projectKey: settings.projectKey,
         seeded: !!settings.seededAt,
         wowIssueKey: settings.wowIssueKey,
@@ -418,13 +422,13 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
       if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Tenants report problems from the tenant view.');
-      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'Only QA raises snags. Switch to QA.');
+      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'Only QA raises punch items. Switch to QA.');
       const unit = await this.store.getUnit(String(p?.unitId));
       if (!unit) return fail('VALIDATION', 'Pick a flat.');
       if (!unit.rooms.includes(p.room)) return fail('VALIDATION', `Pick a room in ${unit.unitId}.`);
       if (!DISCIPLINES.includes(p.discipline as Discipline)) return fail('VALIDATION', 'Pick a discipline.');
       const raw = String(p.rawText ?? '');
-      if (raw.trim().length < 5 || raw.length > 2000) return fail('VALIDATION', 'Describe the snag in 5 to 2000 characters.');
+      if (raw.trim().length < 5 || raw.length > 2000) return fail('VALIDATION', 'Describe the problem in 5 to 2000 characters.');
       const photoHash = p.dataUrl ? await photoSha(p.dataUrl) : undefined;
       if (p.dataUrl && (!photoHash || p.dataUrl.length > 230_000)) return fail('VALIDATION', 'The photo could not be used. Try a smaller JPEG.');
       const settings = await this.store.getSettings();
@@ -502,13 +506,14 @@ export class HandoverService {
         pageChanged: !!(c.plan && latestCache && String(latestCache.version) !== String(c.plan.pageVersion) && c.plan.status === 'approved'),
         stages,
         gate,
+        ...(c.snag.lane === 'quick' ? { quickRecord: latestRecords(c.records).get(1) } : {}),
         payer: c.payer,
         audit: auditList.sort((a, b) => a.at.localeCompare(b.at)),
         viewer: v ? { role: v.role, actorId: v.actorId, demoMode: v.demoMode, persona: v.persona, company: v.company } : null,
         names,
         stateLabel: STATE_LABEL[c.snag.state],
-        waitingOn: c.snag.triage === 'pending' ? 'QA: triage the owner report' : waitingOnDetailed(c.snag.state, !!c.plan, stages),
-        due: dueFor(c.snag, this.now(), settings.possessionDate, rules, settings.serviceTargetDays),
+        waitingOn: c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stages),
+        due: dueFor(c.snag, this.now(), unit?.handoverDate ?? settings.possessionDate, rules, settings.serviceTargetDays),
         rules: rulesSummary(rules),
       });
     });
@@ -520,12 +525,12 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
       const c = await this.loadChain(String(p?.issueKey));
-      if (!c) return fail('NOT_FOUND', 'Unknown snag');
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const blockedR = await this.guard(v, c.snag);
       if (blockedR) return blockedR;
       if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', "The contractor's engineer records the root cause. Switch to Contractor.");
       if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'QA has to triage this tenant report first.');
-      if (!canDo(c.snag.state, 'recordRca')) return fail('INVALID_STATE', `Can't record a cause while the snag is ${STATE_LABEL[c.snag.state]}.`);
+      if (!canDo(c.snag.state, 'recordRca')) return fail('INVALID_STATE', `Can't record a cause while the punch item is ${STATE_LABEL[c.snag.state]}.`);
       if (!CAUSE_CLASSES.includes(p.causeClass as CauseClass)) return fail('VALIDATION', 'Pick a cause class.');
       if (!p.method?.trim()) return fail('VALIDATION', 'Say how you found the cause (for example "moisture reading").');
       if (!p.note?.trim() || p.note.length > 1000) return fail('VALIDATION', 'Add a short note (up to 1000 characters).');
@@ -559,7 +564,7 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
       const c = await this.loadChain(String(p?.issueKey));
-      if (!c) return fail('NOT_FOUND', 'Unknown snag');
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       if (c.rca) {
         const sod = canConfirmRca(v.actorId, c.rca.recordedBy);
         if (!sod.ok) return fail('SOD_VIOLATION', sod.message);
@@ -597,7 +602,7 @@ export class HandoverService {
       if (blockedP) return blockedP;
       if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'QA has to triage this tenant report before a plan is proposed.');
       if (c.plan?.status === 'approved') return fail('INVALID_STATE', 'The plan is already approved; it cannot be replaced.');
-      if (!canDo(c.snag.state, 'proposePlan')) return fail('INVALID_STATE', `Can't propose a plan while the snag is ${STATE_LABEL[c.snag.state]}.`);
+      if (!canDo(c.snag.state, 'proposePlan')) return fail('INVALID_STATE', `Can't propose a plan while the punch item is ${STATE_LABEL[c.snag.state]}.`);
       if (!CAUSE_CLASSES.includes(String(p.causeClass).replace('-', '_') as CauseClass)) return fail('VALIDATION', `causeClass must be one of ${CAUSE_CLASSES.join(', ')}.`);
       const note = String(p.causeNote ?? '');
       if (!note.trim() || note.length > 400) return fail('VALIDATION', 'causeNote is required, 400 characters max.');
@@ -644,7 +649,7 @@ export class HandoverService {
   async proposeFromProcedure(caller: Caller, p: { issueKey: string }): Promise<Result<{ status: 'proposed'; stageCount: number; procedureVer: number; procedureId: string }>> {
     return this.safe(async () => {
       const c = await this.loadChain(String(p?.issueKey));
-      if (!c) return fail('NOT_FOUND', 'Unknown snag');
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const found = await this.findProcedure({ query: `${c.snag.rawText} ${c.snag.room}`, discipline: String(c.snag.discipline) });
       if (!found.ok) return found as Result<never>;
       const best = found.data.candidates[0];
@@ -666,7 +671,7 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
       const c = await this.loadChain(String(p?.issueKey));
-      if (!c) return fail('NOT_FOUND', 'Unknown snag');
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       if (c.plan) {
         const sod = canApprovePlan(v.actorId, c.plan.proposedBy);
         if (!sod.ok) return fail('SOD_VIOLATION', sod.message);
@@ -767,7 +772,7 @@ export class HandoverService {
   private async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey: string; pinRoom?: string; reading?: number; note?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing'] }>> {
     {
       const c = await this.loadChain(String(p?.issueKey));
-      if (!c) return fail('NOT_FOUND', 'Unknown snag');
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const blockedS = await this.guard(v, c.snag);
       if (blockedS) return blockedS;
       if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', "The contractor's engineer records stages. Switch to Contractor.");
@@ -858,6 +863,38 @@ export class HandoverService {
       ops.push({ kind: 'snag', value: { ...c.snag, lane, state } }, { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'quick_fix_rejected', { reason: reason.slice(0, 200), lane }) });
       await this.commit(ops);
       return ok({ lane, state });
+    });
+  }
+
+  /** QA records the day the builder received the owner's formal written notice: the state's clocks start from it. */
+  async setNotice(caller: Caller, p: { issueKey: string; date: string | null }): Promise<Result<{ noticeAt?: string }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA records a formal notice.');
+      const sn = await this.store.getSnag(String(p?.issueKey));
+      if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
+      if (p.date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(p.date))) return fail('VALIDATION', 'Pick the date the notice arrived.');
+      const noticeAt = p.date ? `${p.date}T00:00:00.000Z` : undefined;
+      if (noticeAt && noticeAt > this.now()) return fail('VALIDATION', "The notice date can't be in the future.");
+      const next: Snag = { ...sn, stage: 'warranty', ...(noticeAt ? { noticeAt } : {}) };
+      if (!noticeAt) delete next.noticeAt;
+      await this.commit([{ kind: 'snag', value: next }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, noticeAt ? 'formal_notice' : 'formal_notice_cleared', { date: p.date }) }]);
+      return ok({ noticeAt });
+    });
+  }
+
+  /** Points a punch item at a contractor (when routing found none, or the contractor said "not our work"). */
+  async assignContractor(caller: Caller, p: { issueKey: string; woId: string }): Promise<Result<{ woId: string; contractor: string }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA assigns contractors.');
+      const sn = await this.store.getSnag(String(p?.issueKey));
+      if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
+      if (DONE_STATES.includes(sn.state)) return fail('INVALID_STATE', `${sn.issueKey} is already closed.`);
+      const wo = (await this.store.listWorkOrders()).find((w) => w.woId === p.woId);
+      if (!wo) return fail('VALIDATION', 'Pick a contractor.');
+      await this.commit([{ kind: 'snag', value: { ...sn, woId: wo.woId, discipline: wo.discipline } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'contractor_assigned', { woId: wo.woId, from: sn.woId }) }]);
+      return ok({ woId: wo.woId, contractor: wo.contractorName });
     });
   }
 
@@ -1060,7 +1097,7 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
       const c = await this.loadChain(String(p?.issueKey));
-      if (!c) return fail('NOT_FOUND', 'Unknown snag');
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const rec = latestRecords(c.records).get(Number(p.seq));
       if (rec) {
         const sod = canWitness(v.actorId, rec.recordedBy);
@@ -1096,7 +1133,7 @@ export class HandoverService {
   async requestClose(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult>> {
     return this.safe(async () => {
       const c = await this.loadChain(String(p?.issueKey));
-      if (!c) return fail('NOT_FOUND', 'Unknown snag');
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const v = await this.viewer(caller);
       const blockedC = await this.guard(v, c.snag);
       if (blockedC) return blockedC;
@@ -1124,7 +1161,7 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
       const c = await this.loadChain(String(p?.issueKey));
-      if (!c) return fail('NOT_FOUND', 'Unknown snag');
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const g = evaluateGate(c, { forSign: v.actorId });
       const conflict = g.missing.find((m) => m.code === 'SIGNER_CONFLICT');
       if (conflict) return fail('SOD_VIOLATION', conflict.why, g);
@@ -1138,7 +1175,7 @@ export class HandoverService {
         p.demoOverride,
       );
       if (demo) return demo;
-      if (!canDo(c.snag.state, 'sign')) return fail('INVALID_STATE', `Snag is ${STATE_LABEL[c.snag.state]}.`);
+      if (!canDo(c.snag.state, 'sign')) return fail('INVALID_STATE', `The punch item is ${STATE_LABEL[c.snag.state]}.`);
       const now = this.now();
       const signed: Snag = { ...c.snag, state: 'signed', signedBy: v.actorId, signedAt: now };
       await this.commit([
@@ -1174,7 +1211,7 @@ export class HandoverService {
       const g = evaluateGate(c);
       const signedOrClosed = c.snag.state === 'signed' || c.snag.state === 'closed';
       if (signedOrClosed && g.allowed) return { result: true };
-      if (g.allowed) return { result: false, errorMessage: `${issueKey}: the chain is complete but no witness has signed. Sign it in the Snag chain panel.` };
+      if (g.allowed) return { result: false, errorMessage: `${issueKey}: the chain is complete but no witness has signed. Sign it in the HandoverLens panel.` };
       return { result: false, errorMessage: shortGateMessage(issueKey, g) };
     } catch {
       return { result: false, errorMessage: 'HandoverLens could not check the fix chain. Try again.' };
@@ -1187,7 +1224,7 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
-      if (!c) return fail('NOT_FOUND', 'Unknown snag');
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       if (!c.rca || c.rca.status !== 'confirmed') return fail('INVALID_STATE', 'Who pays is drafted from a confirmed root cause. The cause is not confirmed yet.');
       if (c.payer?.status === 'confirmed') return ok(c.payer);
       const wos = await this.store.listWorkOrders();
@@ -1231,9 +1268,9 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
-      if (!c) return fail('NOT_FOUND', 'Unknown snag');
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       if (v?.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only.');
-      if (c.snag.state !== 'closed') return fail('INVALID_STATE', 'The handover record is written once the snag is closed.');
+      if (c.snag.state !== 'closed') return fail('INVALID_STATE', 'The handover record is written once the punch item is closed.');
       const settings = await this.store.getSettings();
       const spaceKey = p.spaceKey || settings.spaceKey;
       if (!spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page.');
@@ -1265,12 +1302,13 @@ export class HandoverService {
       const next: PersonaView = { persona: p.persona };
       if (p.persona === 'contractor') {
         const companies = new Set((await this.store.listWorkOrders()).map((w) => w.contractorName));
-        const company = p.company || saved.company || DEFAULT_COMPANY;
-        if (!companies.has(company)) return fail('VALIDATION', `Unknown contractor company ${company}.`);
+        const company = p.company || (saved.company && companies.has(saved.company) ? saved.company : companies.has(DEFAULT_COMPANY) ? DEFAULT_COMPANY : [...companies][0] ?? DEFAULT_COMPANY);
+        if (!companies.has(company)) return fail('VALIDATION', companies.size ? `Unknown contractor company ${company}.` : 'Add a contractor in Settings first.');
         next.company = company;
         await this.store.setPersona(caller.accountId, 'contractor');
       } else if (p.persona === 'tenant') {
-        const unitId = p.unitId || saved.unitId || DEFAULT_TENANT_UNIT;
+        const fallback = (await this.store.getUnit(DEFAULT_TENANT_UNIT)) ? DEFAULT_TENANT_UNIT : (await this.store.listUnits()).find((u) => u.typeId !== 'common')?.unitId ?? DEFAULT_TENANT_UNIT;
+        const unitId = p.unitId || (saved.unitId && (await this.store.getUnit(saved.unitId)) ? saved.unitId : fallback);
         if (!(await this.store.getUnit(unitId))) return fail('VALIDATION', `Unknown flat ${unitId}.`);
         next.unitId = unitId;
         if (saved.company) next.company = saved.company;
@@ -1291,7 +1329,7 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no HandoverLens role.');
       const snag = await this.store.getSnag(String(p?.issueKey ?? '').toUpperCase());
-      if (!snag) return fail('NOT_FOUND', 'Unknown snag');
+      if (!snag) return fail('NOT_FOUND', 'Unknown punch item');
       const blocked = await this.guard(v, snag);
       if (blocked) return blocked;
       if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA triages tenant reports. Switch to QA.');
@@ -1648,7 +1686,7 @@ export class HandoverService {
       }
       checks.push({ id: 'project', label: 'Jira project', ok: project.ok, hint: project.ok ? `${s.projectKey} found` : 'Create a company-managed Jira project (key HL) and enter its key.' });
       checks.push({ id: 'company', label: 'Company-managed (validator)', ok: project.style === 'classic', hint: project.style === 'classic' ? 'Validator can be attached to the Done transition.' : 'Team-managed projects cannot use the validator. The panel gate still works.' });
-      checks.push({ id: 'issuetype', label: 'Issue type', ok: project.issueTypes.includes(s.issueTypeName || 'Task'), hint: `Snags are created as "${s.issueTypeName || 'Task'}".` });
+      checks.push({ id: 'issuetype', label: 'Issue type', ok: project.issueTypes.includes(s.issueTypeName || 'Task'), hint: `Punch items are created as "${s.issueTypeName || 'Task'}".` });
       let space = false;
       if (s.spaceKey) {
         try {
@@ -1687,6 +1725,11 @@ export class HandoverService {
         if (!(String(p.rulesPack) in RULES)) return fail('VALIDATION', `Rules must be one of ${Object.keys(RULES).join(', ')}.`);
         next.rulesPack = String(p.rulesPack);
       }
+      if (p.serviceTargetDays !== undefined) {
+        const n = Math.floor(Number(p.serviceTargetDays));
+        if (!(n >= 1 && n <= 365)) return fail('VALIDATION', 'Service target must be 1 to 365 days.');
+        next.serviceTargetDays = n;
+      }
       if (p.possessionDate !== undefined) {
         const d = new Date(String(p.possessionDate));
         if (Number.isNaN(d.getTime())) return fail('VALIDATION', 'Possession date looks wrong (for example 2026-10-07).');
@@ -1714,7 +1757,7 @@ export class HandoverService {
    * transition into Done through a workflow scheme, saves settings and loads DemoDev. Admin only. This is the only
    * place the Jira configuration port is used. Each step reports what it did; a failed step says how to do it by hand.
    */
-  async setupDemoDev(caller: Caller, p: { projectKey?: string; spaceKey?: string } = {}): Promise<Result<{ steps: SetupStep[]; wowIssueKey?: string }>> {
+  async setupDemoDev(caller: Caller, p: { projectKey?: string; spaceKey?: string; withDemo?: boolean } = {}): Promise<Result<{ steps: SetupStep[]; wowIssueKey?: string }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
@@ -1723,6 +1766,9 @@ export class HandoverService {
       const key = String(p.projectKey || 'HL').toUpperCase();
       const space = String(p.spaceKey || 'DD');
       if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key) || !/^[A-Za-z0-9~]{1,255}$/.test(space)) return fail('VALIDATION', 'Project or space key looks wrong.');
+      // The same workspace serves the demo and a builder's own property (withDemo: false skips the DemoDev data).
+      const withDemo = p.withDemo !== false;
+      const name = withDemo ? 'DemoDev Skyline' : ((await this.store.getSettings()).property?.name ?? 'HandoverLens');
       const steps: SetupStep[] = [];
       const step = async (label: string, fn: () => Promise<string>, manual: string) => {
         try {
@@ -1734,14 +1780,14 @@ export class HandoverService {
       let project = await admin.project(key);
       await step('Jira project', async () => {
         if (project) return `${key} already exists`;
-        await admin.createProject(key, 'DemoDev Skyline punch list', caller.accountId);
+        await admin.createProject(key, `${name} punch list`.slice(0, 80), caller.accountId);
         project = await admin.project(key);
         if (!project) throw new Error('created, but not readable yet');
         return `${key} created`;
       }, `Create a company-managed project with key ${key}.`);
       await step('Confluence space', async () => {
         if (await this.deps.confluence.spaceId(space)) return `${space} already exists`;
-        await this.deps.confluence.createSpace(space, 'DemoDev Skyline');
+        await this.deps.confluence.createSpace(space, name.slice(0, 200));
         return `${space} created`;
       }, `Create a Confluence space with key ${space} and install HandoverLens in Confluence.`);
       const s0 = await this.store.getSettings();
@@ -1759,12 +1805,13 @@ export class HandoverService {
         return 'attached to every transition into Done';
       }, 'Add the validator "Fix chain complete and signed" to the Done transition of the project workflow (the panel gate works either way).');
       await step('Contractor portal', async () => {
-        const portal = await admin.ensurePortal('DCP', 'DemoDev Contractor Portal', caller.accountId);
+        const portal = await admin.ensurePortal('DCP', withDemo ? 'DemoDev Contractor Portal' : `${name} portal`.slice(0, 80), caller.accountId);
         if (!portal) return 'no Jira Service Management on this site: contractors need a licensed Jira seat';
         const cur = await this.store.getSettings();
         await this.store.putSettings({ ...cur, portal });
         return `${portal.projectKey} ready`;
       }, 'Create a Jira Service Management project with key DCP, or skip it: contractors then use a licensed seat.');
+      if (!withDemo) return ok({ steps });
       const seeded = await this.seedDemo(caller, {});
       steps.push({ label: 'Demo data', ok: seeded.ok, detail: seeded.ok ? (seeded.data.alreadySeeded ? 'already loaded' : `${seeded.data.snags} punch items loaded`) : seeded.error.message });
       const s = await this.store.getSettings();
@@ -1827,6 +1874,8 @@ export class HandoverService {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
       const s = await this.store.getSettings();
+      // A builder's own property and the demo would mix; the demo needs its own site (or a fresh project).
+      if (s.property) return fail('CONFLICT', `${s.property.name} is set up here, so the demo can't load on top of it. Try the demo on another site.`);
       const units: Unit[] = allUnits();
       await this.store.putUnits(units);
       await this.store.putWorkOrders(WORK_ORDERS);
@@ -1961,15 +2010,19 @@ export function waitingWords(w: string): string {
 }
 export function waitFor(s: Snag, hasPlan: boolean): string {
   if (s.triage === 'pending') return 'QA: triage the owner report';
+  if (!s.woId && !DONE_STATES.includes(s.state)) return 'QA: pick a contractor';
+  if (s.lane === 'quick') return s.state === 'chain_complete' ? 'QA: check the after photo' : DONE_STATES.includes(s.state) || s.state === 'signed' ? 'nobody' : 'contractor: after photo';
   return waitingOn(s.state, hasPlan);
 }
-export type PlanUnit = { unitId: string; floor: number; flat: string; typeId: string; openSnags: number; fixingSnags: number; verifiedSnags: number; worst: 'none' | 'open' | 'fixing' | 'verified'; waitingOn: string; snags: PlanSnag[] };
-export type PlanView = { tower: string; projectKey?: string; seeded: boolean; wowIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; stats: { open: number; fixing: number; verified: number } };
+export type PlanUnit = { unitId: string; tower: string; floor: number; flat: string; typeId: string; rooms: string[]; openSnags: number; fixingSnags: number; verifiedSnags: number; worst: 'none' | 'open' | 'fixing' | 'verified'; waitingOn: string; snags: PlanSnag[] };
+export type PlanView = { tower: string; property?: import('../core/property').Property; projectKey?: string; seeded: boolean; wowIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; stats: { open: number; fixing: number; verified: number } };
 export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;
   stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string } | null;
   names: Record<string, string>; stateLabel: string; waitingOn: string; due: import('../core/rera').Due; rules: RulesSummary;
+  /** Quick fix lane: the latest after photo record. */
+  quickRecord?: StageRecord;
 };
 
 function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: ChainStage[]): string {
@@ -1997,7 +2050,7 @@ export function snagSummary(unitId: string, room: string, raw: string): string {
 }
 
 export function snagDescription(unitId: string, room: string, discipline: string, wo: WorkOrder | undefined, raw: string): string {
-  return `${raw}\n\nUnit: ${unitId}\nRoom: ${room}\nDiscipline: ${discipline}\nWork order: ${wo ? `${wo.woId} (${wo.contractorName}, ${wo.trade})` : 'none'}\n\nRaised with HandoverLens. This issue closes only when its fix chain is complete and signed (see the Snag chain panel).`;
+  return `${raw}\n\nUnit: ${unitId}\nRoom: ${room}\nDiscipline: ${discipline}\nWork order: ${wo ? `${wo.woId} (${wo.contractorName}, ${wo.trade})` : 'none'}\n\nRaised with HandoverLens. This issue closes only when its fix chain is complete and signed (see the HandoverLens panel).`;
 }
 
 /** Builds a consistent seeded chain for a target state. */

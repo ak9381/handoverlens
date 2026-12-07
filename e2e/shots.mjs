@@ -223,7 +223,7 @@ if (!ONLY || ONLY === 'loop') {
     await page.waitForTimeout(500);
     if (await page.locator('#rd').count()) {
       const ph = await page.locator('#rd').getAttribute('placeholder');
-      const bad = /bar/.test(ph ?? '') && !rejectedSeen;
+      const bad = /psi/.test(ph ?? '') && !rejectedSeen;
       await page.fill('#rd', bad ? '3' : /psi/.test(ph ?? '') ? '0.5' : /in/.test(ph ?? '') ? '0.02' : '5');
     }
     await page.getByTestId('record-form').getByRole('button', { name: 'Record stage' }).click();

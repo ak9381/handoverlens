@@ -3,6 +3,7 @@
 // ?reset starts again from the seed.
 import { HandoverService } from '@app/service/service';
 import { FakeConfluence, FakeJira, MemoryStore } from '@app/service/memory';
+import { PropertySetup } from '@app/service/propertySetup';
 
 const DB = 'handoverlens-mock';
 const KEY = 'state-v2';
@@ -42,7 +43,7 @@ async function clear(): Promise<void> {
   await save(undefined);
 }
 
-const READS = new Set(['whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard']);
+const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard']);
 
 export async function createMock() {
   const store = new MemoryStore();
@@ -58,9 +59,13 @@ export async function createMock() {
     store.restore(saved.store);
     jira.restore(saved.jira);
     confluence.restore(saved.confluence);
-  } else {
+  } else if (!q.has('fresh')) {
     await svc.seedDemo(me, {});
+  } else {
+    // ?fresh: an empty site, as a judge or builder first sees it.
+    await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL', spaceKey: 'DD', demoMode: true });
   }
+  const ps = new PropertySetup({ store, jira, confluence });
   const persist = () => save({ store: store.snapshot(), jira: jira.snapshot(), confluence: confluence.snapshot() });
 
   // Deep links for demos and tests
@@ -78,6 +83,21 @@ export async function createMock() {
     getProcedure: (p) => svc.getProcedure(p),
     saveProposal: (p) => svc.saveProposal(me, p, 'agent'),
     explainBlock: (p) => svc.explainBlock(me, p),
+    propertySummary: () => ps.summary(me),
+    createProperty: (p) => ps.createProperty(me, p),
+    setupWorkspace: async () => ({ ok: true, data: { steps: [{ label: 'Jira project', ok: true, detail: 'HL (local)' }] } }),
+    createStarterProcedures: () => ps.createStarterProcedures(me),
+    saveContractor: (p) => ps.saveContractor(me, p?.contractor, p?.previousCompany),
+    deleteContractor: (p) => ps.deleteContractor(me, p),
+    saveOwners: (p) => ps.saveOwners(me, p),
+    setupDemoDev: async () => {
+      const r = await svc.seedDemo(me, {});
+      return r.ok ? { ok: true, data: { steps: [{ label: 'Demo data', ok: true, detail: `${r.data.snags} punch items loaded` }], wowIssueKey: r.data.wowIssueKey } } : r;
+    },
+    seedDemo: async (p) => {
+      const r = await svc.seedDemo(me, p);
+      return r;
+    },
     resetDemo: async () => {
       await clear();
       return { ok: true, data: {} };

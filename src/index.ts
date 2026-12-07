@@ -5,6 +5,7 @@ import { HandoverService } from './service/service';
 import { KvsStore } from './forge/kvsStore';
 import { ForgeJira, ForgeJiraAdmin } from './forge/jira';
 import { ForgeConfluence } from './forge/confluence';
+import { PropertySetup } from './service/propertySetup';
 import type { Caller } from './service/ports';
 import type { Result } from './core/types';
 
@@ -72,6 +73,18 @@ resolver.define('clearScanDraft', async (req: Req) => service().clearScanDraft(c
 resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), req.payload));
 resolver.define('setupDemoDev', async (req: Req) => setupService().setupDemoDev(caller(req), req.payload ?? {}));
 resolver.define('resetDemo', async (req: Req) => service().resetDemo(caller(req)));
+// Your own property: each call checks for a Jira admin on the server. The UI runs them in order with a progress bar.
+const property = () => new PropertySetup({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user') });
+resolver.define('propertySummary', async (req: Req) => property().summary(caller(req)));
+resolver.define('createProperty', async (req: Req) => property().createProperty(caller(req), req.payload));
+resolver.define('setupWorkspace', async (req: Req) => setupService().setupDemoDev(caller(req), { ...(req.payload ?? {}), withDemo: false }));
+resolver.define('createStarterProcedures', async (req: Req) => property().createStarterProcedures(caller(req)));
+resolver.define('saveContractor', async (req: Req) => property().saveContractor(caller(req), req.payload?.contractor, req.payload?.previousCompany));
+resolver.define('deleteContractor', async (req: Req) => property().deleteContractor(caller(req), req.payload));
+resolver.define('saveOwners', async (req: Req) => property().saveOwners(caller(req), req.payload));
+resolver.define('rejectQuickFix', async (req: Req) => service().rejectQuickFix(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('setNotice', async (req: Req) => service().setNotice(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('assignContractor', async (req: Req) => service().assignContractor(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 
 export const handler = resolver.getDefinitions();
 

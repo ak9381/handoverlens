@@ -108,7 +108,7 @@ export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}):
     } else {
       recorded++;
       if (!rec.photoKey) issues.push({ ...base, code: 'PHOTO_MISSING', why: `${bc}no photo` });
-      if (rec.pinRoom !== snag.room) issues.push({ ...base, code: 'WRONG_ROOM', why: `photo pinned in ${rec.pinRoom}, snag is in ${snag.room}` });
+      if (rec.pinRoom !== snag.room) issues.push({ ...base, code: 'WRONG_ROOM', why: `photo pinned in ${rec.pinRoom}, the item is in ${snag.room}` });
       if (step?.kind === 'test' && (rec.reading === undefined || rec.reading === null)) issues.push({ ...base, code: 'READING_MISSING', why: `${bc}no test reading` });
       else if (step && step.limit && !readingPasses(step.limit, rec.reading)) issues.push({ ...base, code: 'READING_OUT_OF_LIMIT', why: `reading ${rec.reading} ${step.limit.unit} is outside ${formatLimit(step.limit)}` });
       if (prevAt && rec.recordedAt < prevAt) issues.push({ ...base, code: 'ORDER_VIOLATION', why: 'recorded before the previous step' });

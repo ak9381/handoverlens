@@ -11,14 +11,22 @@ import { ErrorMsg, Spinner } from './ui';
 export type Who = { role: string | null; demoMode: boolean; persona?: Persona; company?: string; unitId?: string };
 
 const PERSONA_LABEL: Record<Persona, string> = { developer: 'Developer', contractor: 'Contractor', tenant: 'Tenant' };
-const COMPANIES = ['AquaSeal Contractors', 'VoltLine Electricals', 'Finecraft Interiors', 'Bedrock Structures', 'AirFlow MEP'];
-const TENANT_FLATS = ['A-12-1204', 'A-12-1201', 'A-15-1503', 'A-03-0302', 'A-07-0701', 'A-19-1901'];
 
 export default function PersonaApp() {
   const [who, setWho] = useState<Who | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [epoch, setEpoch] = useState(0);
+  // Contractor companies and units come from the property (or the demo), never a fixed list.
+  const [companies, setCompanies] = useState<string[]>([]);
+  const [flats, setFlats] = useState<{ unitId: string; flat: string }[]>([]);
+  useEffect(() => {
+    call<{ workorders: { contractorName: string }[]; units: { unitId: string; flat: string; typeId: string }[] }>('getPlanView', {}).then((r) => {
+      if (!r.ok) return;
+      setCompanies([...new Set(r.data.workorders.map((w) => w.contractorName))]);
+      setFlats(r.data.units.filter((u) => u.typeId !== 'common').slice(0, 200).map((u) => ({ unitId: u.unitId, flat: u.flat })));
+    });
+  }, [epoch]);
 
   const load = useCallback(async () => {
     const r = await call<Who>('whoami');
@@ -59,7 +67,8 @@ export default function PersonaApp() {
             <label>
               <span>Company</span>
               <select className="hl-select" data-testid="company-picker" value={who.company ?? ''} onChange={(e) => switchTo('contractor', { company: e.target.value })}>
-                {COMPANIES.map((c) => <option key={c}>{c}</option>)}
+                {!who.company && <option value="">Pick a contractor</option>}
+                {companies.map((c) => <option key={c}>{c}</option>)}
               </select>
             </label>
           )}
@@ -67,7 +76,7 @@ export default function PersonaApp() {
             <label>
               <span>Owner of</span>
               <select className="hl-select" data-testid="flat-picker" value={who.unitId ?? ''} onChange={(e) => switchTo('tenant', { unitId: e.target.value })}>
-                {[...new Set([who.unitId ?? 'A-12-1204', ...TENANT_FLATS])].map((u) => <option key={u}>{u}</option>)}
+                {flats.map((u) => <option key={u.unitId} value={u.unitId}>{u.flat}</option>)}
               </select>
             </label>
           )}

@@ -6,6 +6,8 @@ import { call } from './api';
 import Chain from './Chain';
 import Dashboard from './Dashboard';
 import FlatPlan from './FlatPlan';
+import Settings from './Settings';
+import { SetupWizard, Start } from './Setup';
 import { BUCKET_LABEL, type Bucket } from './colors';
 import { ErrorMsg, Spinner } from './ui';
 import { webglAvailable } from './webgl';
@@ -34,11 +36,17 @@ export default function Building() {
   const [demo, setDemo] = useState(false);
   const [grid, setGrid] = useState(() => !webglAvailable() || new URLSearchParams(location.search).has('grid'));
   const [slowNote, setSlowNote] = useState(false);
+  const [onboard, setOnboard] = useState<'start' | 'wizard' | null>(null);
+  const [startBusy, setStartBusy] = useState(false);
+  const [startErr, setStartErr] = useState<string | undefined>();
+  const [settingsOpen, setSettingsOpen] = useState(false);
+  const [building, setBuilding] = useState<string>('');
+  const [openFirst, setOpenFirst] = useState(false);
   const dragState = useRef({ moved: false });
   const rotation = useRef({ target: -0.55, idleSince: performance.now() });
 
   const load = useCallback(async () => {
-    const [v, w] = await Promise.all([call<PlanView>('getPlanView', { tower: 'A' }), call<any>('whoami')]);
+    const [v, w] = await Promise.all([call<PlanView>('getPlanView', {}), call<any>('whoami')]);
     if (v.ok) setView(v.data);
     else setErr(v.error.message);
     if (w.ok) {
@@ -64,7 +72,16 @@ export default function Building() {
     }
   }, []);
 
-  const units = view?.units ?? [];
+  // The demo tower has a real 3D layout; a builder's own property is drawn as a grid from its numbers.
+  const isDemo = !view?.property;
+  const buildings = view?.property?.buildings ?? [{ id: 'A', name: TOWER.name, floors: TOWER.floors, unitsPerFloor: 4 }];
+  const bId = building || buildings[0]?.id || 'A';
+  const bMeta = buildings.find((b) => b.id === bId) ?? buildings[0];
+  const projectName = view?.property?.name ?? TOWER.project;
+  const isHomes = view?.property?.kind === 'home' || view?.property?.kind === 'homes';
+  const allUnits = view?.units ?? [];
+  const units = allUnits.filter((u) => u.tower === bId);
+  const floorList = [...new Set(units.map((u) => u.floor))].sort((a, b) => b - a);
   const byId = useMemo(() => new Map(units.map((u) => [u.unitId, u])), [units]);
   const unit = unitId ? byId.get(unitId) : undefined;
   const floorUnits = (f: number) => units.filter((u) => u.floor === f);
@@ -77,7 +94,7 @@ export default function Building() {
   };
   const rows = units
     .filter((u) => (floor ? u.floor === floor : true))
-    .filter((u) => (filter === 'all' ? (floor ? true : u.snags.length > 0) : u.snags.some((s) => s.bucket === filter)))
+    .filter((u) => (filter === 'all' ? (floor || !units.some((x) => x.snags.length) ? true : u.snags.length > 0) : u.snags.some((s) => s.bucket === filter)))
     .sort((a, b) => b.floor - a.floor || a.flat.localeCompare(b.flat));
 
   const pickUnit = (id: string, f: number) => {
@@ -106,16 +123,40 @@ export default function Building() {
     setSnag(issueKey);
   };
 
+  // After setup, or for a single home: go straight to the first unit's rooms, ready to raise.
+  useEffect(() => {
+    if (!view?.property) return;
+    const first = view.units.find((u) => u.typeId !== 'common');
+    if (first && (openFirst || (view.property.kind === 'home' && !unitId))) {
+      setOpenFirst(false);
+      setMode('tower');
+      setUnitId(first.unitId);
+      setPlanOpen(true);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, openFirst]);
+
   if (err) return <div className="hl-page"><ErrorMsg message={err} /></div>;
   if (!view) return <Spinner />;
-  if (!view.seeded && units.length === 0) {
+  if ((!view.seeded && allUnits.length === 0) || onboard) {
+    if (onboard === 'wizard') return <SetupWizard onCancel={() => setOnboard('start')} onDone={async () => { setOnboard(null); await load(); setMode('tower'); setOpenFirst(true); }} />;
     return (
-      <div className="hl-page">
-        <div className="hl-empty">
-          <h2>No building data yet</h2>
-          <p>Open Apps › HandoverLens setup, enter the project and space keys, then press Load demo data.</p>
-        </div>
-      </div>
+      <Start
+        busy={startBusy}
+        error={startErr}
+        onSetup={() => setOnboard('wizard')}
+        onDemo={async () => {
+          setStartBusy(true);
+          setStartErr(undefined);
+          const r = await call<{ steps?: { ok: boolean; label: string; detail: string }[] }>('setupDemoDev', {});
+          setStartBusy(false);
+          if (!r.ok) return setStartErr(r.error.message);
+          const bad = r.data.steps?.find((x) => !x.ok && x.label === 'Demo data');
+          if (bad) return setStartErr(bad.detail);
+          setOnboard(null);
+          await load();
+        }}
+      />
     );
   }
 
@@ -124,11 +165,11 @@ export default function Building() {
       <aside className="hl-side" aria-label="Tower picker">
         <div className="hl-side-head">
           <div className="hl-brand"><span className="hl-brand-dot" />HandoverLens</div>
-          <div className="hl-project">{TOWER.project}</div>
-          <div className="hl-project-sub">{TOWER.name} · {TOWER.floors} floors · {units.length} flats</div>
+          <div className="hl-spread"><div className="hl-project">{projectName}</div>{!isDemo && <button className="hl-btn subtle" data-testid="open-settings" onClick={() => setSettingsOpen(true)}>Settings</button>}</div>
+          <div className="hl-project-sub">{isHomes ? `${units.length} ${units.length === 1 ? 'home' : 'homes'}` : `${bMeta?.name} · ${bMeta?.floors} floors · ${units.filter((u) => u.typeId !== 'common').length} units`}</div>
           <div className="hl-modes" role="tablist" aria-label="Developer view">
             <button role="tab" aria-selected={mode === 'overview'} data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); }}>Overview</button>
-            <button role="tab" aria-selected={mode === 'tower'} data-testid="mode-tower" onClick={() => setMode('tower')}>Tower</button>
+            <button role="tab" aria-selected={mode === 'tower'} data-testid="mode-tower" onClick={() => setMode('tower')}>{isDemo ? 'Tower' : isHomes ? 'Homes' : 'Building'}</button>
           </div>
           <div className="hl-stats">
             {(['open', 'fixing', 'verified'] as const).map((b) => (
@@ -142,15 +183,17 @@ export default function Building() {
         <div className="hl-side-section">
           <span className="hl-label">Find a unit</span>
           <div className="hl-picker">
-            <select className="hl-select" aria-label="Tower" value="A" onChange={() => undefined}>
-              <option value="A">{TOWER.name}</option>
+            <select className="hl-select" aria-label="Building" value={bId} disabled={buildings.length < 2} onChange={(e) => { setBuilding(e.target.value); setFloor(null); setUnitId(null); }}>
+              {buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
             </select>
-            <select className="hl-select" aria-label="Floor" value={floor ?? ''} onChange={(e) => { const f = e.target.value ? Number(e.target.value) : null; setFloor(f); setUnitId(null); }}>
-              <option value="">All floors</option>
-              {Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i).map((f) => (
-                <option key={f} value={f}>Floor {f}</option>
-              ))}
-            </select>
+            {!isHomes && (
+              <select className="hl-select" aria-label="Floor" value={floor ?? ''} onChange={(e) => { const f = e.target.value ? Number(e.target.value) : null; setFloor(f); setUnitId(null); }}>
+                <option value="">All floors</option>
+                {floorList.map((f) => (
+                  <option key={f} value={f}>{f === 0 ? 'Common areas' : `Floor ${f}`}</option>
+                ))}
+              </select>
+            )}
           </div>
           {demo && role && (
             <>
@@ -172,7 +215,7 @@ export default function Building() {
               {rows.map((u) => (
                 <tr key={u.unitId} aria-selected={u.unitId === unitId} onClick={() => { setMode('tower'); pickUnit(u.unitId, u.floor); }} onDoubleClick={() => openPlan(u.unitId)} onMouseEnter={() => setHover(u.unitId)} onMouseLeave={() => setHover(null)}>
                   <td><b>{u.flat}</b></td>
-                  <td>{u.typeId}</td>
+                  <td>{isDemo ? u.typeId : u.floor === 0 ? 'Common' : ''}</td>
                   <td>{u.openSnags + u.fixingSnags || ''}</td>
                   <td><span className={`hl-tag ${u.worst}`}>{BUCKET_LABEL[u.worst as Bucket]}</span></td>
                 </tr>
@@ -184,7 +227,7 @@ export default function Building() {
           </table>
         </div>
         <div className="hl-side-foot">
-          <span>Fictional DemoDev data</span>
+          <span>{isDemo ? 'Fictional DemoDev data' : ''}</span>
           <span>{view.projectKey ? `Jira ${view.projectKey}` : ''}</span>
         </div>
       </aside>
@@ -192,25 +235,25 @@ export default function Building() {
       <main className={`hl-main ${mode}`}>
         {mode === 'overview' && <Dashboard refreshKey={dashKey} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>
-        {!grid ? (
+        {!grid && isDemo ? (
           <Suspense fallback={<Spinner />}>
             <Tower3D units={units} selectedFloor={floor} selectedUnit={unitId} hoverUnit={hover} onHover={setHover} onPickUnit={pickUnit} onOpenPlan={openPlan} onSlow={() => setSlowNote(true)} dragState={dragState} rotation={rotation} />
           </Suspense>
         ) : (
-          <FlatGrid units={units} floor={floor} onPick={(id) => openPlan(id)} />
+          <FlatGrid units={units} floors={floorList} floor={floor} homes={isHomes} onPick={(id) => openPlan(id)} />
         )}
 
         <div className="hl-topbar">
           <nav className="hl-crumbs" aria-label="Breadcrumbs">
-            <button onClick={() => { setFloor(null); setUnitId(null); setPlanOpen(false); }}>{TOWER.name}</button>
+            <button onClick={() => { setFloor(null); setUnitId(null); setPlanOpen(false); }}>{isDemo ? TOWER.name : projectName}</button>
             {floor && (<><span className="sep">›</span><button onClick={() => { setUnitId(null); setPlanOpen(false); }}>Floor {floor}</button></>)}
             {unit && (<><span className="sep">›</span><button onClick={() => setPlanOpen(true)}>{unit.flat}</button></>)}
           </nav>
-          {!grid && <span className="hl-hint">{floor ? 'Tap a unit card to open its plan' : 'Drag or scroll to turn the tower · tap a unit to slice its floor'}</span>}
+          {!grid && isDemo && <span className="hl-hint">{floor ? 'Tap a unit card to open its plan' : 'Drag or scroll to turn the tower · tap a unit to slice its floor'}</span>}
           {floor && unit && !planOpen && <button className="hl-btn primary" onClick={() => setPlanOpen(true)}>Open plan {unit.flat}</button>}
         </div>
 
-        <div className="hl-pill" aria-label="Floors">
+        {isDemo && !grid && <div className="hl-pill" aria-label="Floors">
           <span className="cap">ROOF</span>
           {Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i).map((f) => {
             const b = floorBucket(f);
@@ -222,13 +265,13 @@ export default function Building() {
             );
           })}
           <span className="cap">G</span>
-        </div>
+        </div>}
 
         <div className="hl-legend">
           {(['open', 'fixing', 'verified', 'none'] as Bucket[]).map((b) => (
             <span key={b}><i className={`hl-dot ${b}`} />{BUCKET_LABEL[b]}</span>
           ))}
-          <button className="hl-toggle" onClick={() => setGrid(!grid)}>{grid ? '3D view' : 'Grid view'}</button>
+          {isDemo && <button className="hl-toggle" onClick={() => setGrid(!grid)}>{grid ? '3D view' : 'Grid view'}</button>}
         </div>
         {slowNote && !grid && (
           <div className="hl-msg warning" style={{ position: 'absolute', top: 64, left: 16, zIndex: 3 }}>
@@ -237,6 +280,7 @@ export default function Building() {
         )}
 
         </>)}
+        {settingsOpen && <Settings units={allUnits} onClose={async () => { setSettingsOpen(false); await refresh(); }} />}
         {planOpen && unit && (
           <div className="hl-scrim" onClick={() => { setPlanOpen(false); setSnag(null); }}>
             <FlatPlan
@@ -246,7 +290,7 @@ export default function Building() {
               selectedSnag={snag}
               onPickSnag={setSnag}
               onClose={() => { setPlanOpen(false); setSnag(null); }}
-              onCreated={async (key) => { await refresh(); setSnag(key); }}
+              onCreated={async () => { await refresh(); }}
             />
           </div>
         )}
@@ -266,19 +310,21 @@ export default function Building() {
   );
 }
 
-function FlatGrid({ units, floor, onPick }: { units: PlanUnit[]; floor: number | null; onPick: (id: string) => void }) {
-  const floors = Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i).filter((f) => !floor || f === floor);
+function FlatGrid({ units, floors, floor, homes, onPick }: { units: PlanUnit[]; floors: number[]; floor: number | null; homes: boolean; onPick: (id: string) => void }) {
+  const shown = floors.filter((f) => floor === null || f === floor);
+  const cell = (u: PlanUnit) => (
+    <button key={u.unitId} className={`hl-grid-cell ${u.worst === 'none' ? '' : u.worst}`} data-testid={`cell-${u.unitId}`} onClick={() => onPick(u.unitId)} title={u.waitingOn}>
+      <b>{u.flat}</b> {u.openSnags + u.fixingSnags ? `· ${u.openSnags + u.fixingSnags} open` : u.verifiedSnags ? '· verified' : ''}
+    </button>
+  );
+  if (homes) return <div className="hl-grid" data-testid="flat-grid"><div className="hl-grid-cards">{units.map(cell)}</div></div>;
   return (
     <div className="hl-grid" data-testid="flat-grid">
-      <div className="hl-grid-inner">
-        {floors.map((f) => (
+      <div className="hl-grid-inner" style={{ gridTemplateColumns: `56px repeat(${Math.max(1, ...shown.map((f) => units.filter((u) => u.floor === f).length))}, minmax(72px, 130px))` }}>
+        {shown.map((f) => (
           <div key={f} style={{ display: 'contents' }}>
-            <span className="hl-grid-floor">{f}</span>
-            {units.filter((u) => u.floor === f).map((u) => (
-              <button key={u.unitId} className={`hl-grid-cell ${u.worst === 'none' ? '' : u.worst}`} onClick={() => onPick(u.unitId)} title={u.waitingOn}>
-                <b>{u.flat}</b> {u.openSnags + u.fixingSnags ? `· ${u.openSnags + u.fixingSnags} open` : u.verifiedSnags ? '· verified' : ''}
-              </button>
-            ))}
+            <span className="hl-grid-floor">{f === 0 ? 'Common' : f}</span>
+            {units.filter((u) => u.floor === f).map(cell)}
           </div>
         ))}
       </div>

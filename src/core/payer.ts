@@ -20,7 +20,7 @@ export function draftPayer(input: {
           payerKind: 'fixer_own_cost',
           payer: `${input.snagWoId}${input.snagContractor ? ` (${input.snagContractor})` : ''}`,
           payerWoId: input.snagWoId,
-          explanation: 'Workmanship defect: the contractor on the snag work order fixes it at its own cost.',
+          explanation: 'Workmanship defect: the contractor who did the work fixes it at its own cost.',
         },
       };
     case 'other_trade':

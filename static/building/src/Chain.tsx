@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { GateResult, Role, Missing, CauseClass } from '@app/core/types';
 import { CAUSE_CLASSES, DISCIPLINES, ROLES } from '@app/core/types';
-import { fmtDate } from '@app/core/rera';
+import { dueWords, fmtDate } from '@app/core/rera';
 import { formatLimit } from '@app/core/procedure';
 import type { SnagChain } from '@app/service/service';
 import { askAgent, call, isForge } from './api';
@@ -10,6 +10,7 @@ import { ErrorMsg, Spinner, StageLozenge, StateLozenge, fmtTime } from './ui';
 
 type Tab = 'chain' | 'cause' | 'plan' | 'record' | 'audit';
 const ROLE_LABEL: Record<Role, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
+const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'Mechanical' };
 
 function Cite({ m }: { m?: Missing['citation'] }) {
   if (!m) return null;
@@ -85,6 +86,9 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
   type Override = { name: string; payload: any; success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string }) };
   const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info' | 'warning'; text: string; override?: Override } | null>(null);
   const [tab, setTab] = useState<Tab>(defaultTab);
+  useEffect(() => {
+    if (data?.snag.lane === 'quick') setTab('audit');
+  }, [data?.snag.lane]);
   const [busy, setBusy] = useState(false);
   const [agent, setAgent] = useState<AgentReply>(null);
   const [flash, setFlash] = useState(false);
@@ -228,14 +232,16 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
             {!gate.allowed && !done && <span className="hl-loz danger">Blocked</span>}
           </div>
           <div className="sub">
-            {snag.unitId} › {snag.room} · {String(snag.discipline)} · {workorder ? `${workorder.woId} ${workorder.contractorName}` : snag.woId}
+            {data.unit?.flat ?? snag.unitId} › {snag.room} · {TRADE[String(snag.discipline)] ?? String(snag.discipline)} · {workorder ? workorder.contractorName : 'no contractor yet'}
+            {' · '}<span className="hl-lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Proven repair'}</span>
           </div>
-          <div className="sub">Waiting on {data.waitingOn}</div>
+          <div className="sub" data-testid="waiting">Waiting on {data.waitingOn}</div>
           {!done && (
             <div className={`sub ${data.due.overdue ? 'hl-overdue' : ''}`} data-testid="due">
               {data.due.overdue
-                ? `Overdue by ${-data.due.daysLeft} days: ${data.rules.dueLabel.toLowerCase()} ${fmtDate(data.due.dueAt, data.rules)}`
-                : `${data.rules.dueLabel} ${fmtDate(data.due.dueAt, data.rules)} (${data.due.daysLeft} days left · rules: ${data.rules.label})`}
+                ? `Overdue by ${-data.due.daysLeft} days: ${dueWords(data.due, data.rules).toLowerCase()} ${fmtDate(data.due.dueAt, data.rules)}`
+                : `${dueWords(data.due, data.rules)} ${fmtDate(data.due.dueAt, data.rules)} (${data.due.daysLeft} days left)`}
+              {data.due.next && <> · next: {data.due.next.label.toLowerCase()} by {fmtDate(data.due.next.at, data.rules)} ({data.due.next.source})</>}
             </div>
           )}
           {snag.source === 'tenant' && <span className="hl-loz information" style={{ marginTop: 4 }}>Reported by owner</span>}
@@ -260,6 +266,8 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
       )}
       <div className="raw">{snag.rawText}</div>
       {snag.triage === 'pending' && <TriageBox data={data} role={role} busy={busy} act={act} />}
+      {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
+      {data.due.stage === 'warranty' && !done && (role === 'qa' || role === 'approver') && <NoticeBox data={data} role={role} busy={busy} act={act} />}
       {data.pageChanged && <div className="hl-msg warning">The method statement page changed since this plan was approved.</div>}
 
       <GateBox gate={gate} issueKey={snag.issueKey} flash={flash} short={role === 'contractor'} onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')} onGoto={() => setTab('record')} />
@@ -283,8 +291,9 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
         </div>
       )}
 
+      {snag.lane === 'quick' && !done && <QuickFix data={data} role={role} busy={busy} act={act} />}
       <div className="hl-tabs" role="tablist">
-        {(['chain', 'cause', 'plan', 'record', 'audit'] as Tab[]).map((t) => (
+        {(snag.lane === 'quick' ? (['audit'] as Tab[]) : (['chain', 'cause', 'plan', 'record', 'audit'] as Tab[])).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
             {t[0].toUpperCase() + t.slice(1)}
           </button>
@@ -378,7 +387,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
               }
             }}
           >
-            {gate.allowed && role === 'witness' ? 'Sign and close' : 'Close punch item'}
+            {gate.allowed && role === 'witness' ? (snag.lane === 'quick' ? 'Verify and close' : 'Sign and close') : gate.allowed ? 'Close punch item' : gate.counts.total ? `Close · ${gate.counts.total - gate.counts.verified} of ${gate.counts.total} steps left` : 'Close · not ready'}
           </button>
         )}
         {snag.state === 'closed' && <HandoverLink issueKey={issueKey} />}
@@ -738,6 +747,102 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
               <StageLozenge status={s.status} />
             </div>
           ))}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Quick fix: the contractor's after photo; then someone who didn't take it verifies (Sign) or sends it back. */
+function QuickFix({ data, role, busy, act }: TabProps) {
+  const { snag } = data;
+  const { photo, setPhoto, perr, onFile } = usePhoto(snag.issueKey);
+  const [reason, setReason] = useState('');
+  const r = data.quickRecord;
+  if (snag.state === 'chain_complete') {
+    return (
+      <div className="hl-card-box" data-testid="quick-check">
+        <b>After photo</b>
+        <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={r?.photoKey} /></div>
+        {role === 'qa' || role === 'witness' ? (
+          <>
+            <p className="hl-hint">Looks fixed? Verify and close below. Not fixed? Say why and send it back.</p>
+            <div className="hl-row">
+              <input className="hl-input" style={{ flex: 1 }} placeholder="Why it's not fixed" value={reason} onChange={(e) => setReason(e.target.value)} />
+              <button className="hl-btn" data-testid="quick-reject" disabled={busy || reason.trim().length < 3} onClick={() => act('rejectQuickFix', { reason }, (d: { lane: string }) => ({ kind: 'warning', text: d.lane === 'proven' ? 'Sent back as a proven repair: your procedure applies now.' : 'Sent back to the contractor with your reason.' }))}>Send back</button>
+            </div>
+          </>
+        ) : (
+          <p className="hl-hint">Waiting for someone else to check it.</p>
+        )}
+      </div>
+    );
+  }
+  return (
+    <div className="hl-card-box" data-testid="quick-fix">
+      <b>After photo</b>
+      {r?.witnessDecision === 'rejected' && <div className="hl-msg warning">Sent back: {r.note}</div>}
+      {role === 'contractor' ? (
+        <>
+          <div className="hl-row" style={{ margin: '8px 0' }}>
+            <label className="hl-btn">
+              {photo ? 'Retake photo' : 'Take photo'}
+              <input type="file" accept="image/*" capture="environment" hidden data-testid="quick-file" onChange={(e) => onFile(e.target.files?.[0])} />
+            </label>
+            {photo && <img className="hl-photo" src={photo.preview} alt="After" />}
+          </div>
+          {perr && <div className="hl-msg error">{perr}</div>}
+          <button className="hl-btn primary" data-testid="quick-save" disabled={busy || !photo} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey }, 'Saved. Someone else will check it.'); if (d) setPhoto(null); }}>Save after photo</button>
+        </>
+      ) : (
+        <p className="hl-hint">The contractor takes an after photo when it's fixed.</p>
+      )}
+    </div>
+  );
+}
+
+function AssignBox({ data, role, busy, act }: TabProps) {
+  const [wo, setWo] = useState('');
+  const options = data.workorders.filter((w) => w.discipline === data.snag.discipline);
+  const list = options.length ? options : data.workorders;
+  return (
+    <div className="hl-card-box" data-testid="assign">
+      <b>No contractor covers this yet</b>
+      {role === 'qa' || role === 'approver' ? (
+        list.length ? (
+          <div className="hl-row" style={{ marginTop: 8 }}>
+            <select className="hl-select" style={{ flex: 1 }} value={wo} onChange={(e) => setWo(e.target.value)}>
+              <option value="">Pick a contractor</option>
+              {list.map((w) => <option key={w.woId} value={w.woId}>{w.contractorName} · {w.trade}</option>)}
+            </select>
+            <button className="hl-btn primary" disabled={busy || !wo} onClick={() => act('assignContractor', { woId: wo }, 'Contractor assigned.')}>Assign</button>
+          </div>
+        ) : (
+          <p className="hl-hint">Add contractors in Settings first.</p>
+        )
+      ) : (
+        <p className="hl-hint">QA picks one.</p>
+      )}
+    </div>
+  );
+}
+
+/** An owner's report is not a statutory notice. When the formal written notice arrives, QA records its date. */
+function NoticeBox({ data, busy, act }: TabProps) {
+  const [date, setDate] = useState('');
+  const has = !!data.snag.noticeAt;
+  return (
+    <div className="hl-row hl-notice" data-testid="notice">
+      {has ? (
+        <>
+          <span>Formal notice received {fmtDate(data.snag.noticeAt, data.rules)}. {data.rules.label} clocks apply.</span>
+          <button className="hl-btn subtle" disabled={busy} onClick={() => act('setNotice', { date: null }, 'Formal notice cleared.')}>Clear</button>
+        </>
+      ) : (
+        <>
+          <span>Formal written notice received?</span>
+          <input type="date" className="hl-input" style={{ width: 160 }} value={date} onChange={(e) => setDate(e.target.value)} />
+          <button className="hl-btn" disabled={busy || !date} onClick={() => act('setNotice', { date }, `Notice recorded. ${data.rules.label} clocks run from it.`)}>Record</button>
         </>
       )}
     </div>

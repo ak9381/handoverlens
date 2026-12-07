@@ -284,9 +284,18 @@ modules:
       resolver:
         function: resolver
       layout: blank
+  # First open, before any project exists: Apps > HandoverLens. Same app as the project page.
+  jira:globalPage:
+    - key: hl-home
+      title: HandoverLens
+      icon: resource:ui;hl-icon.svg
+      resource: ui
+      resolver:
+        function: resolver
+      layout: blank
   jira:issuePanel:
     - key: hl-chain
-      title: Snag chain
+      title: HandoverLens
       icon: resource:ui;hl-icon.svg
       resource: ui
       resolver:
@@ -309,7 +318,7 @@ modules:
   jira:workflowValidator:
     - key: hl-chain-signed
       name: Fix chain complete and signed
-      description: Blocks a HandoverLens snag from moving to Done until its fix chain
+      description: Blocks a HandoverLens punch item from moving to Done until its fix chain
         is complete and signed by a witness. Other issues pass.
       function: validate-close
   rovo:agent:
