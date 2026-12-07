@@ -97,22 +97,26 @@ function ContractorStep() {
       setPerr('That file could not be read as a photo. Take it again.');
     }
   };
+  // A claim sent back keeps its photo and reading: only the numbers are entered again.
+  const numbersOnly = !!step?.numbersOnly;
   const save = async () => {
-    if (!step || !photo) return;
+    if (!step || (!photo && !numbersOnly)) return;
     setBusy(true);
     setMsg(null);
     setFailed(null);
     const claim = { ...(crew !== '' ? { crew: Number(crew) } : {}), ...(mat !== '' ? { materialQty: Number(mat) } : {}) };
-    const r = await call<{ status: string; claim?: string }>('portalRecordStep', { seq: step.seq, dataUrl: photo, reading: reading === '' ? undefined : Number(reading), ...claim, requestKey: new URLSearchParams(location.search).get('request') ?? undefined });
+    const evidence = numbersOnly ? { dataUrl: '' } : { dataUrl: photo, reading: reading === '' ? undefined : Number(reading) };
+    const r = await call<{ status: string; claim?: string }>('portalRecordStep', { seq: step.seq, ...evidence, ...claim, requestKey: new URLSearchParams(location.search).get('request') ?? undefined });
     setBusy(false);
     if (!r.ok) return setFailed(r.error.message);
+    // A rejection (reading out of limit) comes first: a claim on a rejected step is not what holds it.
     setMsg(
-      r.data.claim
+      r.data.status === 'rejected'
+        ? { kind: 'error', text: `Step ${step.seq} saved but outside the limit. Fix it and record it again.` }
+        : r.data.claim
         ? { kind: 'warning', text: `Step ${step.seq} saved. Waiting on the engineer to check your claim.` }
         : r.data.status === 'witness_pending'
-        ? { kind: 'success', text: `Step ${step.seq} saved. It's a hold point: waiting on the witness.` }
-        : r.data.status === 'rejected'
-          ? { kind: 'error', text: `Step ${step.seq} saved but outside the limit. Fix it and record it again.` }
+          ? { kind: 'success', text: `Step ${step.seq} saved. It's a hold point: waiting on the witness.` }
           : { kind: 'success', text: `Step ${step.seq} saved.` },
     );
     setPhoto(null);
@@ -121,12 +125,12 @@ function ContractorStep() {
     load();
   };
   const quick = v.total === 1;
-  const over = !!step && ((step.crewMax !== undefined && crew !== '' && Number(crew) > step.crewMax) || (!!step.material && mat !== '' && Number(mat) > step.material.max));
+  const over = !!step && ((step.crewMax !== undefined && crew !== '' && Number(crew) > step.crewMax) || (!!step.material && mat !== '' && Number(Number(mat).toFixed(2)) > step.material.max));
   const why = !step
     ? undefined
-    : !photo
+    : !photo && !numbersOnly
       ? 'Add a photo first'
-      : step.kind === 'test' && reading === ''
+      : step.kind === 'test' && reading === '' && !numbersOnly
         ? 'Add the reading'
         : step.crewMax !== undefined && crew === ''
           ? 'Add the crew'
@@ -153,11 +157,20 @@ function ContractorStep() {
           <h2>{step.retry ? 'Again: ' : ''}{step.name}</h2>
           {step.evidence && <div className="hl-helper">{step.evidence}{step.citation ? ` · ${step.citation}` : ''}</div>}
           {step.sentBack !== undefined && <div className="hl-msg warning">Claim sent back: {step.sentBack}</div>}
-          <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { await onFile(e.target.files?.[0]); e.target.value = ''; }} />
-          <button className={`hl-btn big ${photo ? '' : 'primary'}`} data-testid="portal-photo" onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
-          {photo && <img src={photo} alt="Your photo for this step" className="hl-portal-thumb" data-testid="portal-thumb" />}
-          {perr && <ErrorMsg message={perr} />}
-          {step.kind === 'test' && (
+          {numbersOnly ? (
+            <div data-testid="portal-kept-photo">
+              {step.keptPhoto && <img src={step.keptPhoto} alt="Your photo from the first time" className="hl-portal-thumb" />}
+              <div className="hl-helper">Your photo stays. The engineer sent back the numbers only.</div>
+            </div>
+          ) : (
+            <>
+              <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { await onFile(e.target.files?.[0]); e.target.value = ''; }} />
+              <button className={`hl-btn big ${photo ? '' : 'primary'}`} data-testid="portal-photo" onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
+              {photo && <img src={photo} alt="Your photo for this step" className="hl-portal-thumb" data-testid="portal-thumb" />}
+              {perr && <ErrorMsg message={perr} />}
+            </>
+          )}
+          {step.kind === 'test' && !numbersOnly && (
             <div className="hl-field">
               <label htmlFor="p-reading">Reading{step.limit ? ` (limit ${formatLimit(step.limit)})` : ''}</label>
               <input id="p-reading" className="hl-input" inputMode="decimal" value={reading} onChange={(e) => setReading(e.target.value)} />
@@ -184,7 +197,7 @@ function ContractorStep() {
               <div style={{ marginTop: 8 }}><button className="hl-btn" disabled={busy} onClick={save}>Retry</button></div>
             </div>
           )}
-          <button className={`hl-btn big ${photo ? 'primary' : ''}`} data-testid="portal-save" disabled={busy || !!why} onClick={save}>{busy ? 'Saving...' : `Save step ${step.seq}`}</button>
+          <button className={`hl-btn big ${photo || numbersOnly ? 'primary' : ''}`} data-testid="portal-save" disabled={busy || !!why} onClick={save}>{busy ? 'Saving...' : `Save step ${step.seq}`}</button>
           <WhyDisabled why={busy ? undefined : why} />
         </section>
       )}

@@ -4,6 +4,7 @@ import { CAUSE_CLASSES, DISCIPLINES, ROLES } from '@app/core/types';
 import { dueWords, fmtDate } from '@app/core/rera';
 import { laneReason } from '@app/core/gate';
 import { formatLimit } from '@app/core/procedure';
+import { numbersOnlyRedo } from '@app/core/claim';
 import type { SnagChain } from '@app/service/service';
 import { askAgent, call, isForge } from './api';
 import { preparePhoto } from './photo';
@@ -799,14 +800,16 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
   useEffect(() => {
     setCrew(allow?.crewMax !== undefined ? String(allow.crewMax) : '');
   }, [nextStage?.seq, allow?.crewMax]);
+  // A claim sent back keeps its photo, room and reading: the contractor enters the numbers only.
+  const redo = nextStage?.status === 'rejected' ? numbersOnlyRedo(nextStage.record, nextStage.step, snag.room) : undefined;
   const needs = (allow?.crewMax !== undefined && crew === '') || (!!allow?.material && mat === '');
-  const over = (allow?.crewMax !== undefined && crew !== '' && Number(crew) > allow.crewMax) || (!!allow?.material && mat !== '' && Number(mat) > allow.material.max);
-  const why = !photo ? 'Add a photo first' : needs ? `Add the ${allow?.material && mat === '' ? `${allow.material.name.toLowerCase()} used` : 'crew'}` : undefined;
+  const over = (allow?.crewMax !== undefined && crew !== '' && Number(crew) > allow.crewMax) || (!!allow?.material && mat !== '' && Number(Number(mat).toFixed(2)) > allow.material.max);
+  const why = !photo && !redo ? 'Add a photo first' : needs ? `Add the ${allow?.material && mat === '' ? `${allow.material.name.toLowerCase()} used` : 'crew'}` : undefined;
   return (
     <div>
       {role === 'contractor' && nextStage && (
         <div className="hl-card-box hl-step-card" data-testid="record-form">
-          <div className="hl-step-count">Step {nextStage.seq} of {data.stages.length}{nextStage.status === 'rejected' ? ' · record it again' : ''}</div>
+          <div className="hl-step-count">Step {nextStage.seq} of {data.stages.length}{redo ? ' · enter the numbers again' : nextStage.status === 'rejected' ? ' · record it again' : ''}</div>
           <b className="hl-step-title">{nextStage.step?.name}</b>
           <div className="hl-helper">
             {nextStage.step?.evidence}
@@ -814,16 +817,25 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
             {nextStage.step?.witness ? ' · hold point: the witness checks it' : ''}
           </div>
           {nextStage.record?.claimDecision === 'sent_back' && <div className="hl-msg warning">Claim sent back: {nextStage.record.claimNote}</div>}
-          <input ref={file} id="sp" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
-          <button type="button" className={`hl-btn big ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
-          {photo && <img className="hl-photo big" src={photo.preview} alt="Step photo" />}
-          {perr && <ErrorMsg message={perr} />}
-          <div className="hl-field">
-            <label htmlFor="pr">Photo taken in</label>
-            <select id="pr" className="hl-select" value={room} onChange={(e) => setRoom(e.target.value)}>
-              {rooms.map((r) => <option key={r}>{r}</option>)}
-            </select>
-          </div>
+          {redo ? (
+            <div data-testid="kept-photo">
+              <PhotoThumb photoKey={redo.photoKey} hint={nextStage.step?.name} big />
+              <div className="hl-helper">The photo stays. The engineer sent back the numbers only.</div>
+            </div>
+          ) : (
+            <>
+              <input ref={file} id="sp" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+              <button type="button" className={`hl-btn big ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
+              {photo && <img className="hl-photo big" src={photo.preview} alt="Step photo" />}
+              {perr && <ErrorMsg message={perr} />}
+              <div className="hl-field">
+                <label htmlFor="pr">Photo taken in</label>
+                <select id="pr" className="hl-select" value={room} onChange={(e) => setRoom(e.target.value)}>
+                  {rooms.map((r) => <option key={r}>{r}</option>)}
+                </select>
+              </div>
+            </>
+          )}
           {allow?.crewMax !== undefined && (
             <div className="hl-field">
               <label htmlFor="crew">Crew on this step</label>
@@ -838,29 +850,34 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
               <span id="mat-h" className="hl-helper">Procedure allows {allow.material.max} {allow.material.unit}</span>
             </div>
           )}
-          {nextStage.step?.kind === 'test' && (
+          {nextStage.step?.kind === 'test' && !redo && (
             <div className="hl-field">
               <label htmlFor="rd">Reading ({nextStage.step.limit?.unit})</label>
               <input id="rd" className="hl-input" inputMode="decimal" value={reading} onChange={(e) => setReading(e.target.value)} placeholder={nextStage.step.limit ? formatLimit(nextStage.step.limit) : ''} />
             </div>
           )}
-          <div className="hl-field">
-            <label htmlFor="nt">Note (optional)</label>
-            <input id="nt" className="hl-input" value={note} onChange={(e) => setNote(e.target.value)} />
-          </div>
+          {!redo && (
+            <div className="hl-field">
+              <label htmlFor="nt">Note (optional)</label>
+              <input id="nt" className="hl-input" value={note} onChange={(e) => setNote(e.target.value)} />
+            </div>
+          )}
           {over && <div className="hl-msg warning" data-testid="over-allowance">Over the allowance: the engineer will check this step.</div>}
+          {redo && !over && <div className="hl-msg info">A corrected claim goes back to the engineer to check.</div>}
           <button
-            className={`hl-btn big ${photo ? 'primary' : ''}`}
-            disabled={busy || !photo || needs}
+            className={`hl-btn big ${photo || redo ? 'primary' : ''}`}
+            disabled={busy || (!photo && !redo) || needs}
             onClick={async () => {
               const seq = nextStage.seq;
               const lim = nextStage.step?.limit ? formatLimit(nextStage.step.limit) : '';
               const claim = { ...(crew !== '' ? { crew: Number(crew) } : {}), ...(mat !== '' ? { materialQty: Number(mat) } : {}) };
-              const r = await act('recordStage', { seq, photoKey: photo?.photoKey, photoSha: photo?.sha, pinRoom: room, reading: reading === '' ? undefined : Number(reading), note: note || undefined, ...claim }, (d: { status: string; claim?: string }) =>
-                d.claim
-                  ? { kind: 'warning', text: `Step ${seq} recorded. ${claimLine(d.claim)}: waiting on the engineer to check your claim.` }
-                  : d.status === 'rejected'
+              const body = redo ? { seq, ...claim } : { seq, photoKey: photo?.photoKey, photoSha: photo?.sha, pinRoom: room, reading: reading === '' ? undefined : Number(reading), note: note || undefined, ...claim };
+              // A rejection (wrong room, reading out of limit) comes first: a claim on a rejected step is not what holds it.
+              const r = await act('recordStage', body, (d: { status: string; claim?: string }) =>
+                d.status === 'rejected'
                   ? { kind: 'error', text: room !== snag.room ? `Step ${seq} rejected: the photo was taken in ${room}, not ${snag.room}. Record it again.` : `Step ${seq} rejected: reading ${reading} is outside the limit ${lim}. Fix it and record again.` }
+                  : d.claim
+                  ? { kind: 'warning', text: `Step ${seq} recorded. ${claimLine(d.claim)}: waiting on the engineer to check your claim.` }
                   : d.status === 'witness_pending'
                     ? { kind: 'success', text: `Step ${seq} recorded. It is a hold point, so it now waits for the witness.` }
                     : { kind: 'success', text: `Step ${seq} recorded and checked.` },
