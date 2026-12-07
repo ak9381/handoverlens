@@ -64,7 +64,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
           <div className="hl-kpi open"><b data-testid="kpi-open">{d.stats.open}</b><span>Open</span></div>
           <div className="hl-kpi fixing"><b data-testid="kpi-fixing">{d.stats.fixing}</b><span>Fix in progress</span></div>
           <div className="hl-kpi verified"><b data-testid="kpi-verified">{d.stats.verified}</b><span>Verified</span></div>
-          <div className={`hl-kpi ${d.stats.overdue ? 'late' : ''}`}><b data-testid="kpi-overdue">{d.stats.overdue}</b><span>Overdue ({d.fixDays} days)</span></div>
+          <div className={`hl-kpi ${d.stats.overdue ? 'late' : ''}`}><b data-testid="kpi-overdue">{d.stats.overdue}</b><span>Overdue</span></div>
           <div className="hl-kpi info"><b data-testid="kpi-tenant">{d.stats.tenantReports}</b><span>Owner reports to triage</span></div>
         </div>
 
@@ -87,7 +87,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
           </section>
 
           <section className="hl-dcard" data-testid="overdue">
-            <h2>Overdue against the {d.rules.dueLabel.toLowerCase()} date <span className={d.overdue.length ? 'late' : ''}>{d.overdue.length}</span></h2>
+            <h2>Overdue <span className={d.overdue.length ? 'late' : ''}>{d.overdue.length}</span></h2>
             {d.overdue.length === 0 && <div className="hl-cq-empty">Nothing overdue.</div>}
             <ul className="hl-dlist">
               {d.overdue.map((o) => (

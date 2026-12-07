@@ -123,13 +123,15 @@ export type SeedSnag = {
   pinX?: number;
   pinY?: number;
   daysAgo: number;
+  /** The owner's formal written notice arrived the day it was reported: the state's claim clocks run. */
+  notice?: boolean;
 };
 
 // Third entry is the wow snag, so on a fresh project it becomes HL-3.
 export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-03-0302', room: 'Kitchen', discipline: 'plumbing', rawText: 'Sink waste trap dripping under the counter', target: 'closed', daysAgo: 21, pinX: 0.3, pinY: 0.6 },
   { unitId: 'A-07-0701', room: 'Master bath', discipline: 'plumbing', rawText: 'Damp patch on the ceiling below the bathroom of unit 0801', target: 'in_progress', recorded: 4, daysAgo: 64, pinX: 0.5, pinY: 0.4 },
-  { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Water seeping at the skirting outside the shower. Tiles in this corner look recently re-laid.', target: 'in_progress', recorded: 2, wow: true, daysAgo: 9, pinX: 0.35, pinY: 0.3 },
+  { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Water seeping at the skirting outside the shower. Tiles in this corner look recently re-laid.', target: 'in_progress', recorded: 2, wow: true, notice: true, daysAgo: 9, pinX: 0.35, pinY: 0.3 },
   { unitId: 'A-12-1201', room: 'Master bedroom', discipline: 'electrical', rawText: 'Outlet in master bedroom is on the wrong wall, drawing rev C moved it', target: 'raised', daysAgo: 3, pinX: 0.8, pinY: 0.5 },
   { unitId: 'A-12-1202', room: 'Living', discipline: 'architectural', rawText: 'Hairline crack in plaster above the entrance door', target: 'raised', daysAgo: 2, pinX: 0.6, pinY: 0.85 },
   { unitId: 'A-15-1503', room: 'Bath', discipline: 'plumbing', rawText: 'Shower floor ponding near the drain, water stands after use', target: 'rca_recorded', daysAgo: 6, pinX: 0.4, pinY: 0.6 },

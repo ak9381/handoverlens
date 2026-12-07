@@ -2068,7 +2068,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
   let t = t0;
   const at = (hours = 3) => new Date((t += hours * HOUR)).toISOString();
   const raisedAt = new Date(t0).toISOString();
-  const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY };
+  const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt } : {}) };
   const order: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed'];
   const target = sn.target === 'closed' ? 'closed' : (sn.target as SnagState);
   const reach = (s: SnagState) => order.indexOf(target) >= order.indexOf(s);
