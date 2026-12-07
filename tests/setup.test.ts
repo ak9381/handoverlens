@@ -76,3 +76,26 @@ describe('contractor portal from setup', () => {
     expect(r.ok && r.data.steps.find((x) => x.label === 'Contractor portal')?.detail).toContain('contractors need a licensed Jira seat');
   });
 });
+
+describe('demo in batches (Forge stops calls at 25 s)', () => {
+  it('seeding with deferred chains, then resetting 5 at a time, gives the same demo as a one-shot seed', async () => {
+    const a = makeService();
+    await a.svc.seedDemo(admin);
+    const b = makeService();
+    const s = await b.svc.seedDemo(admin, { deferChains: true });
+    expect(s.ok && s.data.chainsPending).toBe(true);
+    let from: number | undefined = 0;
+    let calls = 0;
+    while (from !== undefined) {
+      const r = await b.svc.resetDemo(admin, { from, count: 5 });
+      if (!r.ok) throw new Error(JSON.stringify(r));
+      from = r.data.next;
+      calls++;
+    }
+    expect(calls).toBe(4);
+    const states = async (m: typeof a) => (await m.store.listSnags()).map((x) => [x.issueKey, x.state]).sort();
+    expect(await states(b)).toEqual(await states(a));
+    const g = await b.svc.getSnagChain(admin, { issueKey: 'HL-3' });
+    expect(g.ok && g.data.gate.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 of 8 steps left.");
+  });
+});

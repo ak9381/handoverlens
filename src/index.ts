@@ -82,7 +82,7 @@ resolver.define('getScanDraft', async (req: Req) => service().getScanDraft(calle
 resolver.define('clearScanDraft', async (req: Req) => service().clearScanDraft(caller(req)));
 resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), req.payload));
 resolver.define('setupDemoDev', async (req: Req) => setupService().setupDemoDev(caller(req), req.payload ?? {}));
-resolver.define('resetDemo', async (req: Req) => service().resetDemo(caller(req)));
+resolver.define('resetDemo', async (req: Req) => service().resetDemo(caller(req), req.payload ?? {}));
 // Your own property: each call checks for a Jira admin on the server. The UI runs them in order with a progress bar.
 const property = () => {
   const ps = new PropertySetup({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user') });

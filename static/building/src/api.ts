@@ -63,3 +63,20 @@ export async function openIssue(issueKey: string, siteUrl?: string) {
     await router.open(`/browse/${issueKey}`);
   } else if (siteUrl) window.open(`${siteUrl}/browse/${issueKey}`, '_blank');
 }
+
+/**
+ * Builds or resets the demo's 20 punch items in batches of 5, so no single call hits Forge's 25-second limit.
+ * Calls onProgress with (done, total) after each batch. Returns an error message, or null when finished.
+ */
+export async function resetDemoInBatches(onProgress?: (done: number, total: number) => void): Promise<string | null> {
+  let from = 0;
+  for (let guard = 0; guard < 10; guard++) {
+    const r = await call<{ reset: number; next?: number; total?: number }>('resetDemo', { from, count: 5 });
+    if (!r.ok) return r.error.message;
+    const total = r.data.total ?? 20;
+    onProgress?.(Math.min(total, (r.data.next ?? total)), total);
+    if (r.data.next === undefined) return null;
+    from = r.data.next;
+  }
+  return 'Reset did not finish. Press it again.';
+}

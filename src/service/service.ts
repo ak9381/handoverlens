@@ -2149,7 +2149,7 @@ export class HandoverService {
    * transition into Done through a workflow scheme, saves settings and loads DemoDev. Admin only. This is the only
    * place the Jira configuration port is used. Each step reports what it did; a failed step says how to do it by hand.
    */
-  async setupDemoDev(caller: Caller, p: { projectKey?: string; spaceKey?: string; withDemo?: boolean } = {}): Promise<Result<{ steps: SetupStep[]; wowIssueKey?: string }>> {
+  async setupDemoDev(caller: Caller, p: { projectKey?: string; spaceKey?: string; withDemo?: boolean; deferChains?: boolean } = {}): Promise<Result<{ steps: SetupStep[]; wowIssueKey?: string; chainsPending?: boolean }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
@@ -2208,11 +2208,11 @@ export class HandoverService {
         await phone();
         return ok({ steps });
       }
-      const seeded = await this.seedDemo(caller, {});
+      const seeded = await this.seedDemo(caller, { deferChains: !!p.deferChains });
       steps.push({ label: 'Demo data', ok: seeded.ok, detail: seeded.ok ? (seeded.data.alreadySeeded ? 'already loaded' : `${seeded.data.snags} punch items loaded`) : seeded.error.message });
       await phone();
       const s = await this.store.getSettings();
-      return ok({ steps, wowIssueKey: s.wowIssueKey });
+      return ok({ steps, wowIssueKey: s.wowIssueKey, ...(seeded.ok && seeded.data.chainsPending ? { chainsPending: true } : {}) });
     });
   }
 
@@ -2220,7 +2220,7 @@ export class HandoverService {
    * Puts the 20 seeded punch items back to their starting state (stages, causes, plans, who pays, audit) and rewrites
    * the procedure pages, so a judge or a recording can start over. Items people added stay. Admin only.
    */
-  async resetDemo(caller: Caller): Promise<Result<{ reset: number; wowIssueKey?: string }>> {
+  async resetDemo(caller: Caller, p: { from?: number; count?: number } = {}): Promise<Result<{ reset: number; wowIssueKey?: string; next?: number; total: number }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
@@ -2229,8 +2229,12 @@ export class HandoverService {
       // Older installs did not store seed keys: the seed created its items in order, raised by the seed QA.
       const keys = s.seedKeys ?? (await this.store.listSnags()).filter((x) => x.raisedBy === SEED_ACTORS.qa).map((x) => x.issueKey).sort((a, b) => Number(a.split('-')[1]) - Number(b.split('-')[1]));
       if (keys.length !== SEED_SNAGS.length) return fail('INVALID_STATE', `Found ${keys.length} seeded items, expected ${SEED_SNAGS.length}. Load the demo data on a fresh project instead.`);
+      // Forge calls stop at 25 s, so the page resets in batches: pages first (batch 0), then 5 items per call.
+      const from = Math.max(0, Math.floor(Number(p?.from ?? 0)));
+      const count = p?.count === undefined ? keys.length : Math.max(1, Math.floor(Number(p.count)));
+      const to = Math.min(keys.length, from + count);
       // Procedure pages back to the current text (and the cache with them).
-      for (const def of PROCEDURES) {
+      for (const def of from === 0 ? PROCEDURES : []) {
         const pageId = s.procedurePageIds?.[def.procedureId];
         if (pageId && !pageId.startsWith('local-')) {
           await this.deps.confluence.updatePage(pageId, def.title, renderProcedurePage(def));
@@ -2239,7 +2243,7 @@ export class HandoverService {
       }
       const nowMs = Date.parse(this.now());
       const transitions: Promise<unknown>[] = [];
-      for (let i = 0; i < keys.length; i++) {
+      for (let i = from; i < to; i++) {
         const sn = SEED_SNAGS[i];
         const key = keys[i];
         const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
@@ -2259,14 +2263,14 @@ export class HandoverService {
         transitions.push(this.deps.jira.transition(key, to).catch(() => false));
       }
       await Promise.all(transitions);
-      await Promise.all(keys.map((k) => this.publishGate(k)));
-      await this.store.putSettings({ ...s, seedKeys: keys, seededAt: this.now() });
-      return ok({ reset: keys.length, wowIssueKey: s.wowIssueKey });
+      await Promise.all(keys.slice(from, to).map((k) => this.publishGate(k)));
+      if (to >= keys.length) await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys, seededAt: this.now() });
+      return ok({ reset: to - from, wowIssueKey: s.wowIssueKey, total: keys.length, ...(to < keys.length ? { next: to } : {}) });
     });
   }
 
   /** Loads DemoDev: units, work orders, two procedure pages, 20 snags (HL-3 is the wow snag on a fresh project). Idempotent. */
-  async seedDemo(caller: Caller, p: { reset?: boolean } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean }>> {
+  async seedDemo(caller: Caller, p: { reset?: boolean; deferChains?: boolean } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean; chainsPending?: boolean }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
@@ -2278,6 +2282,7 @@ export class HandoverService {
         await this.store.putUnits(allUnits());
         await this.store.putWorkOrders(WORK_ORDERS);
         await this.store.putSettings({ ...s, seedKeys: s.parkedDemo.seedKeys, wowIssueKey: s.parkedDemo.wowIssueKey, seededAt: this.now(), parkedDemo: undefined });
+        if (p.deferChains) return ok({ units: allUnits().length, workorders: WORK_ORDERS.length, procedures: PROCEDURES.length, snags: SEED_SNAGS.length, wowIssueKey: s.parkedDemo.wowIssueKey, alreadySeeded: false, chainsPending: true });
         const back = await this.resetDemo(caller);
         if (!back.ok) return back;
         return ok({ units: allUnits().length, workorders: WORK_ORDERS.length, procedures: PROCEDURES.length, snags: back.data.reset, wowIssueKey: back.data.wowIssueKey, alreadySeeded: false });
@@ -2337,6 +2342,12 @@ export class HandoverService {
       );
       const nowMs = Date.parse(this.now());
       let wowIssueKey: string | undefined;
+      // Under Forge's 25 s limit: the page builds the 20 chains in batches through resetDemo.
+      if (p.deferChains) {
+        wowIssueKey = keys[SEED_SNAGS.findIndex((sn) => sn.wow)];
+        await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey, seedKeys: keys, possessionDate: s.possessionDate ?? new Date(nowMs - 90 * 24 * HOUR).toISOString() });
+        return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: keys.length, wowIssueKey, alreadySeeded: false, chainsPending: true });
+      }
       const transitions: Promise<unknown>[] = [];
       for (let i = 0; i < SEED_SNAGS.length; i++) {
         const sn = SEED_SNAGS[i];

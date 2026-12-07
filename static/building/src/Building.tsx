@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { Role } from '@app/core/types';
 import { TOWER } from '@app/core/layout';
 import type { PlanUnit, PlanView } from '@app/service/service';
-import { call } from './api';
+import { call, resetDemoInBatches } from './api';
 import Chain from './Chain';
 import Dashboard from './Dashboard';
 import FlatPlan from './FlatPlan';
@@ -148,7 +148,11 @@ export default function Building() {
         onDemo={async () => {
           setStartBusy(true);
           setStartErr(undefined);
-          const r = await call<{ steps?: { ok: boolean; label: string; detail: string }[] }>('setupDemoDev', {});
+          const r = await call<{ steps?: { ok: boolean; label: string; detail: string }[]; chainsPending?: boolean }>('setupDemoDev', { deferChains: true });
+          if (r.ok && r.data.chainsPending) {
+            const e = await resetDemoInBatches();
+            if (e) { setStartBusy(false); return setStartErr(e); }
+          }
           setStartBusy(false);
           if (!r.ok) return setStartErr(r.error.message);
           const bad = r.data.steps?.find((x) => !x.ok && x.label === 'Demo data');
