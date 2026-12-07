@@ -155,8 +155,8 @@ describe('personas are views; roles stay the permissions', () => {
     const page = rep.ok ? confluence.pages.get(rep.data.pageId) : undefined;
     expect(page?.body).toContain(key);
     expect(page?.body).toContain('Asha Rao');
-    // Default rules pack: California, cited.
-    expect(page?.body).toContain('Civ. Code §913');
+    // Default rules pack: Texas, cited.
+    expect(page?.body).toContain('Prop. Code §27.004');
     expect(page?.body).not.toMatch(/six years/i);
     const rep2 = await svc.createFlatReport(me, { unitId: 'A-12-1204' });
     expect(rep2.ok && rep2.data.title).toContain('(2)');
@@ -256,10 +256,14 @@ describe('setup saves the persona settings', () => {
 });
 
 describe('rules packs', () => {
-  it('India (RERA) is five years and 30 days, never six; California is the default and cited', async () => {
+  it('India (RERA) is five years and 30 days, never six; Texas is the default and cited; California ships too', async () => {
     const { svc, confluence } = await setup();
+    const tx = await svc.getDashboard(me);
+    expect(tx.ok && tx.data.rules.id).toBe('US-TX');
+    expect(tx.ok && tx.data.fixDays).toBe(60);
+    expect(tx.ok && tx.data.rules.clocks.map((c) => c.source)).toEqual(['Tex. Prop. Code §27.004(a)', 'Tex. Prop. Code §27.004(b)', 'Tex. Prop. Code §27.004(b)']);
+    expect((await svc.saveSetup(me, { rulesPack: 'US-CA' })).ok).toBe(true);
     const ca = await svc.getDashboard(me);
-    expect(ca.ok && ca.data.rules.id).toBe('US-CA');
     expect(ca.ok && ca.data.rules.clocks.map((c) => c.source)).toEqual(['Cal. Civ. Code §913', 'Cal. Civ. Code §916', 'Cal. Civ. Code §917']);
     expect((await svc.saveSetup(me, { rulesPack: 'IN-RERA' })).ok).toBe(true);
     const ind = await svc.getDashboard(me);

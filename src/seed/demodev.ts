@@ -1,5 +1,5 @@
 // Fictional DemoDev demo data. No real developer, contractor or project data.
-// DemoDev Skyline is a fictional condo tower in California. Procedures name public codes only (no text copied);
+// DemoDev Skyline is a fictional condo tower in Austin, Texas. Procedures name public codes only (no text copied);
 // steps and limits are illustrative, not engineering advice.
 import type { Step, WorkOrder } from '../core/types';
 
@@ -46,7 +46,7 @@ export const PROCEDURES: ProcedureDef[] = [
     references: [
       'ANSI A118.10, waterproof membranes for thin-set tile installations',
       'ASTM D5957, guide for flood testing horizontal waterproofing installations',
-      'California Plumbing Code, test and inspection requirements',
+      'International Plumbing Code (as adopted locally), test and inspection requirements',
     ],
     steps: [
       s(1, 'Photograph stain and record moisture reading', 'Waterproofing', 'inspect', {}, 'Photo of the stain with a moisture meter reading in the frame'),
@@ -69,7 +69,7 @@ export const PROCEDURES: ProcedureDef[] = [
       'Method statement for moving an outlet, switch or light point to match the current drawing revision in DemoDev Skyline. Work dead, test before plaster, blank the old point.',
     references: [
       'NFPA 70, National Electrical Code',
-      'California Electrical Code',
+      'NFPA 70 (National Electrical Code), as adopted in Texas',
     ],
     steps: [
       s(1, 'Isolate, lock out, prove dead, photograph tag', 'Electrical', 'inspect', {}, 'Photo of the lockout tag on the breaker'),

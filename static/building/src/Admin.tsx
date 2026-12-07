@@ -8,7 +8,7 @@ type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; 
 export default function Admin() {
   const [s, setS] = useState<Setup | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [form, setForm] = useState({ projectKey: '', spaceKey: '', issueTypeName: 'Task', demoMode: true, possessionDate: '', companies: '', rulesPack: 'US-CA' });
+  const [form, setForm] = useState({ projectKey: '', spaceKey: '', issueTypeName: 'Task', demoMode: true, possessionDate: '', companies: '', rulesPack: 'US-TX' });
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [country, setCountry] = useState('India');
@@ -57,7 +57,7 @@ export default function Admin() {
       spaceKey: st.spaceKey ?? '',
       issueTypeName: st.issueTypeName ?? 'Task',
       demoMode: st.demoMode !== false,
-      rulesPack: st.rulesPack ?? 'US-CA',
+      rulesPack: st.rulesPack ?? 'US-TX',
       possessionDate: st.possessionDate ? String(st.possessionDate).slice(0, 10) : '',
       companies: Object.entries(st.companyMap ?? {}).map(([id, co]) => `${id} = ${co}`).join('\n'),
     });
@@ -147,7 +147,7 @@ export default function Admin() {
       </section>
       <section className="hl-card-box">
         <span className="hl-label">Demo data only</span>
-        <p style={{ marginTop: 0 }}>Loads the fictional DemoDev Skyline Tower A, a California condo tower: 80 units, 8 work orders, repair procedures MS-WP-03 and MS-EL-02 as Confluence pages, and 20 punch items. The third one created (HL-3 on a fresh project) is the wow item: plan approved, steps 1 and 2 recorded.</p>
+        <p style={{ marginTop: 0 }}>Loads the fictional DemoDev Skyline Tower A, a condo tower in Austin, Texas: 80 units, 8 work orders, repair procedures MS-WP-03 and MS-EL-02 as Confluence pages, and 20 punch items. The third one created (HL-3 on a fresh project) is the wow item: plan approved, steps 1 and 2 recorded.</p>
         <button className="hl-btn primary" disabled={busy} onClick={async () => { setBusy(true); setMsg({ kind: 'info', text: 'Loading demo data. This takes about 20 seconds.' }); const r = await call<any>('seedDemo', {}); setBusy(false); setMsg(r.ok ? { kind: 'success', text: r.data.alreadySeeded ? `Already loaded. Wow item: ${r.data.wowIssueKey}.` : `Loaded ${r.data.snags} punch items. Wow item: ${r.data.wowIssueKey}.` } : { kind: 'error', text: r.error.message }); load(); }}>Load demo data</button>
       </section>
       {msg && <div className={`hl-msg ${msg.kind}`}>{msg.text}</div>}

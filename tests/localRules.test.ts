@@ -16,7 +16,7 @@ describe('local rules', () => {
     expect(page?.body).toContain('Status: Draft');
     expect(page?.body).toContain('within 30 days');
     const before = await svc.getDashboard(me);
-    expect(before.ok && before.data.rules.id).toBe('US-CA');
+    expect(before.ok && before.data.rules.id).toBe('US-TX');
   });
 
   it('the drafter cannot approve; a different person (here the approver role, with the logged demo override) can, and due dates switch', async () => {

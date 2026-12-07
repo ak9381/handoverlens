@@ -96,7 +96,7 @@ if (!ONLY || ONLY === 'loop') {
   const t0 = await num(page, 'kpi-tenant');
   const over0 = await num(page, 'kpi-overdue');
   check(over0 >= 2, `dashboard shows overdue punch items against the repair offer date (${over0})`);
-  check(/rules: California/.test(await text(page, '.hl-dash-sub')) && !/six years/i.test(await page.innerText('body')), 'dashboard states the active rules (California), never six years');
+  check(/rules: Texas/.test(await text(page, '.hl-dash-sub')) && !/six years/i.test(await page.innerText('body')), 'dashboard states the active rules (Texas), never six years');
   // Raise a punch item in a few taps (the room scan's last step): unit, room, one-tap trade, words.
   await page.getByTestId('raise-open').click();
   await page.selectOption('#ru', 'A-19-1901');

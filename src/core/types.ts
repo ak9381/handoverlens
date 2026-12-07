@@ -135,6 +135,12 @@ export type Snag = {
   triage?: 'pending' | 'accepted' | 'rejected';
   triageNote?: string;
   photoKey?: string;
+  /** before_handover: found before closing, due by the handover date. warranty: an owner's claim after closing (claim clocks). */
+  stage?: 'before_handover' | 'warranty';
+  /** quick: after photo + a different person verifies. proven: the full chain from the Confluence procedure. */
+  lane?: 'quick' | 'proven';
+  /** When the builder received the owner's formal written notice (warranty claims). Only this starts the state's clocks. */
+  noticeAt?: string;
 };
 
 export type Persona = 'developer' | 'contractor' | 'tenant';
@@ -204,8 +210,15 @@ export type Unit = {
   flat: string; // "1204"
   typeId: string; // "B"
   rooms: string[];
+  /** Closing (US) or possession date; claim clocks and cover run from here. */
+  handoverDate?: string;
+  ownerEmail?: string;
 };
 
+/**
+ * One contractor's scope: a company, one trade, and the area it covers. A contractor with two trades has two.
+ * Area: tower '*' means every building; units (when set) narrows it to those units.
+ */
 export type WorkOrder = {
   woId: string;
   contractorName: string;
@@ -214,6 +227,10 @@ export type WorkOrder = {
   tower: string;
   floorFrom: number;
   floorTo: number;
+  units?: string[];
+  /** Contact for the portal invite and the repair request. */
+  email?: string;
+  phone?: string;
 };
 
 export type PayerDraft = {

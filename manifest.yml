@@ -390,7 +390,7 @@ modules:
           title: Country or state
           type: string
           required: true
-          description: For example India, California.
+          description: For example Oregon, India.
     - key: find-contractors
       name: Find contractors for a defect
       function: act-find-contractors

@@ -27,6 +27,8 @@ export type Settings = {
   rulesApproval?: { pageId: string; version: number; label: string; by: string; at: string };
   /** Handover date (closing in the US, possession in India); the cover window runs from here. */
   possessionDate?: string;
+  /** The builder's own response target for a warranty claim before any formal notice (days). Default 30. */
+  serviceTargetDays?: number;
   /** Outside demo mode: which contractor company each contractor account works for. */
   companyMap?: Record<string, string>;
 };

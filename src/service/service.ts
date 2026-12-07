@@ -506,7 +506,7 @@ export class HandoverService {
         names,
         stateLabel: STATE_LABEL[c.snag.state],
         waitingOn: c.snag.triage === 'pending' ? 'QA: triage the owner report' : waitingOnDetailed(c.snag.state, !!c.plan, stages),
-        due: dueFor(c.snag, this.now(), settings.possessionDate, rules),
+        due: dueFor(c.snag, this.now(), settings.possessionDate, rules, settings.serviceTargetDays),
         rules: rulesSummary(rules),
       });
     });
@@ -820,7 +820,7 @@ export class HandoverService {
   // ---------- local rules for other countries ----------
   /**
    * Writes a Local rules page for a country into Confluence (the procedures space), as a draft. Known places come
-   * from the cited library we ship (India RERA, California); anywhere else gets a page with every value "not found"
+   * from the cited library we ship (Texas, California, India RERA); anywhere else gets a page with every value "not found"
    * for a person to fill from a real source. Nothing changes until someone approves it.
    */
   async draftLocalRules(caller: Caller, p: { country: string }): Promise<Result<{ pageId: string; url: string; title: string; fromLibrary: boolean; problems: string[] }>> {
@@ -831,7 +831,7 @@ export class HandoverService {
       if (country.length < 2) return fail('VALIDATION', 'Which country or state?');
       const s = await this.store.getSettings();
       if (!s.spaceKey) return fail('VALIDATION', 'Set the Confluence space first.');
-      const known = /india|rera|^in$/i.test(country) ? RULES['IN-RERA'] : /california|^ca$|us-ca/i.test(country) ? RULES['US-CA'] : undefined;
+      const known = /india|rera|^in$/i.test(country) ? RULES['IN-RERA'] : /california|^ca$|us-ca/i.test(country) ? RULES['US-CA'] : /texas|^tx$|us-tx/i.test(country) ? RULES['US-TX'] : undefined;
       const draft = known ? draftFromPack(known) : blankDraft(country);
       const note = known ? `Drafted by HandoverLens from its cited library for ${known.label}. Check each source before approving.` : `No cited library for ${country} yet: fill every "not found" value from a real source, then approve.`;
       const title = `DemoDev local rules: ${draft.label}`;
@@ -1306,7 +1306,7 @@ export class HandoverService {
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
         const done = stages.filter((x) => x.status === 'verified').length;
-        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s));
+        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
         const status = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: done, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, this.rulesOf(s));
         // Plain-words history built from the chain itself (works for seeded snags too). No names, notes or costs.
         const h: { at: string; text: string }[] = [];
@@ -1420,7 +1420,7 @@ export class HandoverService {
         if (!mine.has(sn.woId) || sn.triage === 'pending' || sn.triage === 'rejected') continue;
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
-        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s));
+        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
         const rejected = stages.find((x) => x.status === 'rejected');
         const open = stages.find((x) => x.status === 'open');
         let bucket: QueueItem['bucket'] = 'waiting';
@@ -1488,7 +1488,7 @@ export class HandoverService {
       for (const sn of snags) {
         if (sn.triage === 'rejected') continue;
         const bucket = statusBucket(sn.state);
-        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s));
+        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
         const company = woById.get(sn.woId)?.contractorName ?? 'Unassigned';
         const tally = (t: ReturnType<typeof blank>) => {
           t[bucket]++;
@@ -1567,7 +1567,7 @@ export class HandoverService {
       for (const sn of (await this.store.listSnags()).filter((x) => x.unitId === unit.unitId).sort((a, b) => a.raisedAt.localeCompare(b.raisedAt))) {
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
-        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s));
+        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
         const st = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, this.rulesOf(s));
         const snagPage = sn.state === 'closed' ? await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(sn)).catch(() => undefined) : undefined;
         rows.push({

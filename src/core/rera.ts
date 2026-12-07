@@ -1,9 +1,9 @@
-// Due dates and cover windows from the active rules pack (src/core/rules.ts). Default: California.
+// Due dates and cover windows from the active rules pack (src/core/rules.ts). Default: Texas.
 // India's RERA s.14(3): defects reported within five years of possession are fixed within 30 days.
 // Used for due dates, overdue counts and the plain-language owner view. Information, not legal advice.
 import type { SnagState } from './types';
 import { DONE_STATES } from './state';
-import { RULES, rulesFor, type RulesPack } from './rules';
+import { BEFORE_HANDOVER_DAYS, SERVICE_TARGET_DAYS, RULES, rulesFor, type RulesPack } from './rules';
 
 /** India (RERA) values, kept as named constants because tests assert them: 30 days, five years (never six). */
 export const FIX_DAYS = RULES['IN-RERA'].dueDays;
@@ -22,21 +22,60 @@ export function liabilityEnds(possessionIso: string, pack: RulesPack = RULES['IN
 
 export type Due = {
   dueAt: string;
-  /** true when the defect was reported after possession and inside the five-year window */
+  /** true when the defect was reported after handover and inside the cover window */
   covered: boolean;
   overdue: boolean;
   daysLeft: number; // negative when overdue
   done: boolean;
+  /** warranty: an owner's claim after handover (the rules' claim clocks). before_handover: due by the handover date. */
+  stage: 'before_handover' | 'warranty';
+  /** The next deadline still ahead (formal claims), e.g. "Inspect the claimed defect" on 12 Jan, with its source. */
+  next?: { label: string; at: string; source: string };
+  /** handover: due by handover. service: the builder's own target for a claim. statute: the state's clock from formal notice. */
+  basis: 'handover' | 'service' | 'statute';
 };
 
-export function dueFor(snag: { raisedAt: string; state: SnagState; signedAt?: string }, nowIso: string, possessionIso?: string, pack: RulesPack = RULES['IN-RERA']): Due {
-  const dueAt = addDays(snag.raisedAt, pack.dueDays);
-  const done = DONE_STATES.includes(snag.state);
+/** Stage: as set on the item, else a report on or after the handover date is a warranty claim. */
+export function stageOf(snag: { raisedAt: string; stage?: Due['stage']; source?: string }, handoverIso?: string): Due['stage'] {
+  if (snag.stage) return snag.stage;
+  if (snag.source === 'tenant') return 'warranty';
+  return handoverIso && new Date(snag.raisedAt).getTime() >= new Date(handoverIso).getTime() ? 'warranty' : 'before_handover';
+}
+
+export function dueFor(
+  snag: { raisedAt: string; state: SnagState; signedAt?: string; stage?: Due['stage']; source?: string; noticeAt?: string },
+  nowIso: string,
+  possessionIso?: string,
+  pack: RulesPack = RULES['IN-RERA'],
+  serviceTargetDays: number = SERVICE_TARGET_DAYS,
+): Due {
+  const stage = stageOf(snag, possessionIso);
   const raised = new Date(snag.raisedAt).getTime();
+  // An owner's report is not a statutory notice: the state's clocks start only from the formal notice date.
+  const basis: Due['basis'] = stage === 'before_handover' ? 'handover' : snag.noticeAt ? 'statute' : 'service';
+  const dueAt =
+    basis === 'statute'
+      ? addDays(snag.noticeAt!, pack.dueDays)
+      : basis === 'service'
+        ? addDays(snag.raisedAt, serviceTargetDays)
+        : possessionIso && new Date(possessionIso).getTime() > raised
+          ? new Date(possessionIso).toISOString()
+          : addDays(snag.raisedAt, BEFORE_HANDOVER_DAYS);
+  const done = DONE_STATES.includes(snag.state);
   const covered = !!possessionIso && raised >= new Date(possessionIso).getTime() && raised <= new Date(liabilityEnds(possessionIso, pack)).getTime();
   const end = done && snag.signedAt ? new Date(snag.signedAt).getTime() : new Date(nowIso).getTime();
   const daysLeft = Math.floor((new Date(dueAt).getTime() - end) / DAY);
-  return { dueAt, covered, overdue: !done && daysLeft < 0, daysLeft, done };
+  let next: Due['next'];
+  if (basis === 'statute' && !done) {
+    const c = pack.clocks.filter((k) => typeof k.atDay === 'number').map((k) => ({ label: k.label, at: addDays(snag.noticeAt!, k.atDay!), source: k.source })).find((k) => new Date(k.at).getTime() >= new Date(nowIso).getTime());
+    if (c) next = c;
+  }
+  return { dueAt, covered, overdue: !done && daysLeft < 0, daysLeft, done, stage, basis, ...(next ? { next } : {}) };
+}
+
+/** How a due date is worded: "Due by handover", "Service target", or the state's label ("Repair offer due"). */
+export function dueWords(d: Pick<Due, 'basis'>, pack: Pick<RulesPack, 'dueLabel'>): string {
+  return d.basis === 'statute' ? pack.dueLabel : d.basis === 'service' ? 'Service target' : 'Due by handover';
 }
 
 export const fmtDate = (iso?: string, pack: Pick<RulesPack, 'locale' | 'timeZone'> = rulesFor()) =>
@@ -48,15 +87,16 @@ export type TenantStatus = { label: string; tone: 'open' | 'fixing' | 'verified'
 export function tenantStatus(input: { state: SnagState; triage?: string; stepsDone: number; stepsTotal: number; due: Due; signedAt?: string; triageNote?: string }, pack: RulesPack = RULES['IN-RERA']): TenantStatus {
   const { state, triage, stepsDone, stepsTotal, due } = input;
   const f = (iso?: string) => fmtDate(iso, pack);
-  const dueWords = due.overdue ? `Overdue: ${pack.dueLabel.toLowerCase()} ${f(due.dueAt)}. The builder has been flagged.` : `${pack.dueLabel} by ${f(due.dueAt)}.`;
-  if (triage === 'pending') return { label: 'Reported', tone: 'open', detail: `The site team will inspect it. ${dueWords}` };
+  const label = dueWords(due, pack);
+  const dueWords_ = due.overdue ? `Overdue: ${label.toLowerCase()} ${f(due.dueAt)}. The builder has been flagged.` : `${label} ${f(due.dueAt)}.`;
+  if (triage === 'pending') return { label: 'Reported', tone: 'open', detail: `The site team will inspect it. ${dueWords_}` };
   if (triage === 'rejected') return { label: 'Not a defect', tone: 'neutral', detail: input.triageNote ? `The site team checked it: ${input.triageNote}` : 'The site team checked it and found no defect.' };
   if (state === 'no_defect') return { label: 'Not a defect', tone: 'neutral', detail: 'The site team checked it and found no defect.' };
   if (state === 'signed' || state === 'closed') return { label: 'Fixed and checked', tone: 'verified', detail: `Repaired and signed off by an inspector${input.signedAt ? ` on ${f(input.signedAt)}` : ''}.` };
-  if (state === 'chain_complete') return { label: 'Final check', tone: 'fixing', detail: `The repair is done and waiting for the inspector's sign-off. ${dueWords}` };
-  if (state === 'in_progress') return { label: 'Being repaired', tone: 'fixing', detail: `${stepsDone} of ${stepsTotal} repair steps done. ${dueWords}` };
-  if (state === 'plan_approved') return { label: 'Repair scheduled', tone: 'fixing', detail: `The repair plan is approved. ${dueWords}` };
-  return { label: 'Being inspected', tone: 'open', detail: `The site team is finding the cause and planning the repair. ${dueWords}` };
+  if (state === 'chain_complete') return { label: 'Final check', tone: 'fixing', detail: `The repair is done and waiting for the inspector's sign-off. ${dueWords_}` };
+  if (state === 'in_progress') return { label: 'Being repaired', tone: 'fixing', detail: `${stepsDone} of ${stepsTotal} repair steps done. ${dueWords_}` };
+  if (state === 'plan_approved') return { label: 'Repair scheduled', tone: 'fixing', detail: `The repair plan is approved. ${dueWords_}` };
+  return { label: 'Being inspected', tone: 'open', detail: `The site team is finding the cause and planning the repair. ${dueWords_}` };
 }
 
 /** Audit actions turned into plain words for the tenant. Anything not listed is not shown. */
