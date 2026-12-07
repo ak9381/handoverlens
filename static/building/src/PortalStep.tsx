@@ -65,6 +65,8 @@ function ContractorStep() {
   const [err, setErr] = useState<string | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
   const [reading, setReading] = useState('');
+  const [crew, setCrew] = useState('');
+  const [mat, setMat] = useState('');
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
@@ -83,11 +85,14 @@ function ContractorStep() {
     if (!step || !photo) return;
     setBusy(true);
     setMsg(null);
-    const r = await call<{ status: string }>('portalRecordStep', { seq: step.seq, dataUrl: photo, reading: reading === '' ? undefined : Number(reading), requestKey: new URLSearchParams(location.search).get('request') ?? undefined });
+    const claim = { ...(crew !== '' ? { crew: Number(crew) } : {}), ...(mat !== '' ? { materialQty: Number(mat) } : {}) };
+    const r = await call<{ status: string; claim?: string }>('portalRecordStep', { seq: step.seq, dataUrl: photo, reading: reading === '' ? undefined : Number(reading), ...claim, requestKey: new URLSearchParams(location.search).get('request') ?? undefined });
     setBusy(false);
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
     setMsg(
-      r.data.status === 'witness_pending'
+      r.data.claim
+        ? { kind: 'warning', text: `Step ${step.seq} saved. Waiting on the engineer to check your claim.` }
+        : r.data.status === 'witness_pending'
         ? { kind: 'success', text: `Step ${step.seq} saved. It's a hold point: waiting on the witness.` }
         : r.data.status === 'rejected'
           ? { kind: 'error', text: `Step ${step.seq} saved but outside the limit. Fix it and record it again.` }
@@ -95,6 +100,8 @@ function ContractorStep() {
     );
     setPhoto(null);
     setReading('');
+    setCrew('');
+    setMat('');
     load();
   };
   return (
@@ -103,6 +110,9 @@ function ContractorStep() {
       <h1 className="hl-serif-title">Unit {v.unitId}, {v.room}</h1>
       <div className="hl-portal-progress">{v.total === 1 ? (v.done ? 'After photo saved' : 'Quick fix: one after photo') : `${v.done} of ${v.total} steps done`}{v.waitingOnWitness.length ? (v.total === 1 ? ' · the site team checks it next' : ` · waiting on the witness for step ${v.waitingOnWitness.join(', ')}`) : ''}</div>
       {msg && <div className={`hl-msg ${msg.kind}`} role="status">{msg.text}</div>}
+      {v.claims?.map((c) => (
+        <div key={c.seq} className="hl-notice" data-testid={`portal-claim-${c.seq}`}>Step {c.seq} · {c.reason.replace(/, allowance/g, ' · allowance')}. Waiting on the engineer to check your claim.</div>
+      ))}
       {!v.planApproved ? (
         <p>The repair plan isn't approved yet. You'll get the steps here once it is.</p>
       ) : !step ? (
@@ -112,6 +122,7 @@ function ContractorStep() {
           <div className="hl-label">{step.retry ? 'Record again' : 'Next step'}</div>
           <h2>Step {step.seq}: {step.name}</h2>
           {step.citation && <div className="sub">From {step.citation}</div>}
+          {step.sentBack !== undefined && <div className="hl-msg warning">Claim sent back: {step.sentBack}</div>}
           {step.evidence && <p>Photo: {step.evidence}</p>}
           <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setPhoto((await preparePhoto(f)).dataUrl); }} />
           <button className="hl-btn big" data-testid="portal-photo" onClick={() => file.current?.click()}>{photo ? 'Photo added ✓ (tap to retake)' : 'Take photo'}</button>
@@ -122,7 +133,21 @@ function ContractorStep() {
               <input className="hl-input" inputMode="decimal" value={reading} onChange={(e) => setReading(e.target.value)} />
             </label>
           )}
-          <button className="hl-btn primary big" data-testid="portal-save" disabled={busy || !photo || (step.kind === 'test' && reading === '')} onClick={save}>Save step {step.seq}</button>
+          {step.crewMax !== undefined && (
+            <label className="hl-field">
+              Crew on this step
+              <input className="hl-input" data-testid="portal-crew" inputMode="numeric" value={crew} onChange={(e) => setCrew(e.target.value)} />
+              <span className="hl-helper">allowance {step.crewMax}</span>
+            </label>
+          )}
+          {step.material && (
+            <label className="hl-field">
+              {step.material.name} used ({step.material.unit})
+              <input className="hl-input" data-testid="portal-mat" inputMode="decimal" value={mat} onChange={(e) => setMat(e.target.value)} />
+              <span className="hl-helper">allowance {step.material.max} {step.material.unit}</span>
+            </label>
+          )}
+          <button className="hl-btn primary big" data-testid="portal-save" disabled={busy || !photo || (step.kind === 'test' && reading === '') || (step.crewMax !== undefined && crew === '') || (!!step.material && mat === '')} onClick={save}>Save step {step.seq}</button>
         </section>
       )}
       <ContractorActions

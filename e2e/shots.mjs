@@ -209,9 +209,15 @@ if (!ONLY || ONLY === 'loop') {
     if (!(await form.count())) break;
     const head = await form.locator('b').first().innerText();
     const seq = Number((head.match(/Stage (\d+)/) || [])[1]);
+    // Steps with a crew or material allowance ask for the claim; stay within it here.
+    const claim = async () => {
+      if (await page.locator('#crew').count()) await page.fill('#crew', '1');
+      if (await page.locator('#mat').count()) await page.fill('#mat', '0.5');
+    };
     if (seq === 2 && usedPhoto && !reuseRefused) {
       await page.locator('#sp').setInputFiles(usedPhoto);
       await page.waitForTimeout(500);
+      await claim();
       await page.getByTestId('record-form').getByRole('button', { name: 'Record step' }).click();
       await page.waitForTimeout(600);
       reuseRefused = /already used/.test(await page.locator('.hl-drawer').innerText());
@@ -226,6 +232,7 @@ if (!ONLY || ONLY === 'loop') {
       const bad = /psi/.test(ph ?? '') && !rejectedSeen;
       await page.fill('#rd', bad ? '3' : /psi/.test(ph ?? '') ? '0.5' : /in/.test(ph ?? '') ? '0.02' : '5');
     }
+    await claim();
     await page.getByTestId('record-form').getByRole('button', { name: 'Record step' }).click();
     await page.waitForTimeout(700);
     if (!rejectedSeen && /rejected|outside|limit/i.test(await text(page, '.hl-drawer .hl-msg'))) {
@@ -336,6 +343,19 @@ if (!ONLY || ONLY === 'views') {
   check(await page.getByTestId('record-form').isVisible(), 'contractor opens HL-3 straight on the record form');
   check((await page.getByTestId('gate').innerText()).split('\n').filter(Boolean).length <= 5, 'contractor sees a short gate box (headline, next step, source) so the record form stays near the top');
   await shot(page, '07-record-step');
+  await page.context().close();
+
+  // Claimed vs proven: the seeded variance (HL-10, 5 crew against an allowance of 2) waits on QA
+  page = await open('?mock&reset&view=panel&issue=HL-10&role=qa', { w: 760, h: 900, wait: 2500 });
+  const card = page.getByTestId('claim-6');
+  check((await card.isVisible()) && /Step 6 · Claimed 5 crew · allowance 2/.test(await card.innerText()), 'QA sees the claim card on the seeded variance');
+  check(/Next: check the claim on step 6 · waiting on QA/.test(await page.getByTestId('gate').innerText()), 'the gate says the next thing is the claim check, waiting on QA');
+  await shot(page, '11-claim-check');
+  await card.getByPlaceholder('Reason').fill('Extra hand needed to carry tiles');
+  await card.getByRole('button', { name: 'Accept' }).click();
+  await page.waitForTimeout(700);
+  await override(page);
+  check((await page.getByTestId('claim-6').count()) === 0 && /can close/.test(await page.getByTestId('gate').innerText()), 'accepting with a reason clears the claim and the gate opens');
   await page.context().close();
 
   page = await open('?mock&reset&grid', { wait: 2500 });

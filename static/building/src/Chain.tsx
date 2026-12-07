@@ -45,11 +45,11 @@ function GateBox({ gate, waitingOn, onGoto, onAsk, flash, closed, contractor }: 
   return (
     <section className={`hl-gate ${gate.allowed || closed ? 'ok' : ''}`} aria-live="polite" data-testid="gate" style={flash ? { animation: 'hl-in 0.25s' } : undefined}>
       <h3>{head}</h3>
-      {!closed && <p className="hl-gate-next">{gate.allowed ? `Next: ${waitingOn}` : `Next: ${first?.seq && first.stepId !== 'QUICK#1' ? `step ${first.seq}, ` : ''}${nextName.toLowerCase()} · waiting on ${waitingOn.replace(/:.*/, '')}`}</p>}
+      {!closed && <p className="hl-gate-next">{gate.allowed ? `Next: ${waitingOn}` : first?.code === 'CLAIM_NOT_REVIEWED' ? `Next: check the claim on step ${first.seq} · waiting on QA` : `Next: ${first?.seq && first.stepId !== 'QUICK#1' ? `step ${first.seq}, ` : ''}${nextName.toLowerCase()} · waiting on ${waitingOn.replace(/:.*/, '')}`}</p>}
       {!gate.allowed && !closed && first?.citation && <p className="hl-gate-cite">From <Cite m={first.citation} /></p>}
       {!closed && (
         <div className="hl-row" style={{ marginTop: 8 }}>
-          {!gate.allowed && firstSeq && first?.stepId !== 'QUICK#1' && !gate.missing.some((m) => m.code === 'PLAN_NOT_APPROVED') && <button className="hl-btn" onClick={() => onGoto(firstSeq)}>Go to step {firstSeq}</button>}
+          {!gate.allowed && firstSeq && first?.stepId !== 'QUICK#1' && first?.code !== 'CLAIM_NOT_REVIEWED' && !gate.missing.some((m) => m.code === 'PLAN_NOT_APPROVED') && <button className="hl-btn" onClick={() => onGoto(firstSeq)}>Go to step {firstSeq}</button>}
           {!contractor && <button className="hl-btn subtle" onClick={onAsk}>Ask Holdpoint</button>}
         </div>
       )}
@@ -286,6 +286,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
         </div>
       )}
 
+      {(role === 'qa' || role === 'approver') && !done && stages.filter((x) => x.status === 'claim_pending').map((x) => <ClaimCard key={x.seq} stage={x} busy={busy} act={act} />)}
       {snag.lane === 'quick' && !done && <QuickFix data={data} role={role} busy={busy} act={act} />}
       {!done && (snag.state === 'chain_complete' || pending.length > 0) && <Checkers issueKey={snag.issueKey} />}
       <div className="hl-tabs" role="tablist">
@@ -628,6 +629,28 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
   );
 }
 
+/** "Claimed 5 crew, allowance 2" -> "Claimed 5 crew · allowance 2" */
+const claimLine = (reason?: string) => (reason ?? '').replace(/, allowance/g, ' · allowance');
+
+/** One flagged claim for the engineer: the step photo, a reason, accept or send back. */
+function ClaimCard({ stage, busy, act }: { stage: SnagChain['stages'][number]; busy: boolean; act: TabProps['act'] }) {
+  const [reason, setReason] = useState('');
+  const short = reason.trim().length < 3;
+  return (
+    <section className="hl-card-box" data-testid={`claim-${stage.seq}`} style={{ marginTop: 10 }}>
+      <b>Step {stage.seq} · {claimLine(stage.record?.claimReason)}</b>
+      <div className="hl-row" style={{ margin: '8px 0' }}>
+        <PhotoThumb photoKey={stage.record?.photoKey} />
+        <input className="hl-input" style={{ flex: 1, minWidth: 160 }} placeholder="Reason" aria-label="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+      </div>
+      <div className="hl-row">
+        <button className="hl-btn primary" disabled={busy || short} onClick={() => act('reviewClaim', { seq: stage.seq, decision: 'accept', reason }, `Claim on step ${stage.seq} accepted.`)}>Accept</button>
+        <button className="hl-btn" disabled={busy || short} onClick={() => act('reviewClaim', { seq: stage.seq, decision: 'send_back', reason }, `Step ${stage.seq} sent back to the contractor.`)}>Send back</button>
+      </div>
+    </section>
+  );
+}
+
 function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { nextStage?: SnagChain['stages'][number]; pending: SnagChain['stages'] }) {
   const { snag } = data;
   const [reading, setReading] = useState('');
@@ -635,8 +658,13 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
   const [note, setNote] = useState('');
   const { photo, setPhoto, perr, onFile } = usePhoto(snag.issueKey);
   const [reason, setReason] = useState('');
+  const [crew, setCrew] = useState('');
+  const [mat, setMat] = useState('');
   const rooms = data.unit?.rooms ?? [snag.room];
   const recorded = data.stages.filter((s) => s.record);
+  const claims = data.stages.filter((s) => s.status === 'claim_pending');
+  const allow = nextStage?.step;
+  const needs = (allow?.crewMax !== undefined && crew === '') || (!!allow?.material && mat === '');
   return (
     <div>
       {role === 'contractor' && nextStage && (
@@ -664,6 +692,21 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
               {rooms.map((r) => <option key={r}>{r}</option>)}
             </select>
           </div>
+          {nextStage.record?.claimDecision === 'sent_back' && <div className="hl-msg warning">Claim sent back: {nextStage.record.claimNote}</div>}
+          {allow?.crewMax !== undefined && (
+            <div className="hl-field">
+              <label htmlFor="crew">Crew on this step</label>
+              <input id="crew" className="hl-input" inputMode="numeric" value={crew} onChange={(e) => setCrew(e.target.value)} aria-describedby="crew-h" />
+              <span id="crew-h" className="hl-helper">allowance {allow.crewMax}</span>
+            </div>
+          )}
+          {allow?.material && (
+            <div className="hl-field">
+              <label htmlFor="mat">{allow.material.name} used ({allow.material.unit})</label>
+              <input id="mat" className="hl-input" inputMode="decimal" value={mat} onChange={(e) => setMat(e.target.value)} aria-describedby="mat-h" />
+              <span id="mat-h" className="hl-helper">allowance {allow.material.max} {allow.material.unit}</span>
+            </div>
+          )}
           {nextStage.step?.kind === 'test' && (
             <div className="hl-field">
               <label htmlFor="rd">Reading ({nextStage.step.limit?.unit})</label>
@@ -676,12 +719,15 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
           </div>
           <button
             className="hl-btn primary"
-            disabled={busy || !photo}
+            disabled={busy || !photo || needs}
             onClick={async () => {
               const seq = nextStage.seq;
               const lim = nextStage.step?.limit ? formatLimit(nextStage.step.limit) : '';
-              const r = await act('recordStage', { seq, photoKey: photo?.photoKey, photoSha: photo?.sha, pinRoom: room, reading: reading === '' ? undefined : Number(reading), note: note || undefined }, (d: { status: string }) =>
-                d.status === 'rejected'
+              const claim = { ...(crew !== '' ? { crew: Number(crew) } : {}), ...(mat !== '' ? { materialQty: Number(mat) } : {}) };
+              const r = await act('recordStage', { seq, photoKey: photo?.photoKey, photoSha: photo?.sha, pinRoom: room, reading: reading === '' ? undefined : Number(reading), note: note || undefined, ...claim }, (d: { status: string; claim?: string }) =>
+                d.claim
+                  ? { kind: 'warning', text: `Step ${seq} recorded. ${claimLine(d.claim)}: waiting on the engineer to check your claim.` }
+                  : d.status === 'rejected'
                   ? { kind: 'error', text: room !== snag.room ? `Step ${seq} rejected: the photo was taken in ${room}, not ${snag.room}. Record it again.` : `Step ${seq} rejected: reading ${reading} is outside the limit ${lim}. Fix it and record again.` }
                   : d.status === 'witness_pending'
                     ? { kind: 'success', text: `Step ${seq} recorded. It is a hold point, so it now waits for the witness.` }
@@ -691,6 +737,8 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
                 setPhoto(null);
                 setReading('');
                 setNote('');
+                setCrew('');
+                setMat('');
               }
             }}
           >
@@ -698,6 +746,9 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
           </button>
         </div>
       )}
+      {role === 'contractor' && claims.map((c) => (
+        <div key={c.seq} className="hl-notice" data-testid={`my-claim-${c.seq}`}>Step {c.seq} · {claimLine(c.record?.claimReason)}. Waiting on the engineer to check your claim.</div>
+      ))}
       {role === 'contractor' && !nextStage && <div className="hl-empty">{data.plan?.status === 'approved' ? 'Every stage is recorded. Hold points wait for the witness.' : 'Stages unlock once the plan is approved.'}</div>}
       {role === 'witness' && (
         pending.length ? (

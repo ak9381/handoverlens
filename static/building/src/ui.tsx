@@ -9,7 +9,7 @@ export const StateLozenge = ({ state }: { state: SnagState }) => <span className
 
 const STAGE: Record<string, [string, string]> = {
   locked: ['Locked', 'default'], open: ['Open', 'default'], recorded: ['Recorded', 'inprogress'], witness_pending: ['Witness pending', 'warning'],
-  rejected: ['Rejected', 'danger'], verified: ['Verified', 'success'],
+  claim_pending: ['Claim check', 'warning'], rejected: ['Rejected', 'danger'], verified: ['Verified', 'success'],
 };
 export const StageLozenge = ({ status }: { status: string }) => {
   const [t, a] = STAGE[status] ?? [status, 'default'];
