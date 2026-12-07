@@ -1875,7 +1875,16 @@ export class HandoverService {
       if (denied) return denied;
       const s = await this.store.getSettings();
       // A builder's own property and the demo would mix; the demo needs its own site (or a fresh project).
-      if (s.property) return fail('CONFLICT', `${s.property.name} is set up here, so the demo can't load on top of it. Try the demo on another site.`);
+      if (s.property) return fail('CONFLICT', `${s.property.name} is set up here, so the demo can't load on top of it. Start over in Settings first, or try the demo on another site.`);
+      // The demo was here before a property replaced it: bring back the same Jira issues instead of creating new ones.
+      if (s.parkedDemo && !s.seededAt && s.parkedDemo.seedKeys.length === SEED_SNAGS.length) {
+        await this.store.putUnits(allUnits());
+        await this.store.putWorkOrders(WORK_ORDERS);
+        await this.store.putSettings({ ...s, seedKeys: s.parkedDemo.seedKeys, wowIssueKey: s.parkedDemo.wowIssueKey, seededAt: this.now(), parkedDemo: undefined });
+        const back = await this.resetDemo(caller);
+        if (!back.ok) return back;
+        return ok({ units: allUnits().length, workorders: WORK_ORDERS.length, procedures: PROCEDURES.length, snags: back.data.reset, wowIssueKey: back.data.wowIssueKey, alreadySeeded: false });
+      }
       const units: Unit[] = allUnits();
       await this.store.putUnits(units);
       await this.store.putWorkOrders(WORK_ORDERS);

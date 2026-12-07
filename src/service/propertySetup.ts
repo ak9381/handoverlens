@@ -87,7 +87,7 @@ export class PropertySetup {
       const bIds = new Set(built.property.buildings.map((b) => b.id));
       const oldWos = await this.store.listWorkOrders();
       await this.store.deleteWorkOrders(oldWos.filter((w) => w.tower !== '*' && !bIds.has(w.tower)).map((w) => w.woId));
-      await this.store.putSettings({ ...s, property: built.property, seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined });
+      await this.store.putSettings({ ...s, property: built.property, seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined, parkedDemo: s.seedKeys ? { seedKeys: s.seedKeys, wowIssueKey: s.wowIssueKey } : s.parkedDemo });
       await this.store.deleteUnits(oldUnits.filter((u) => !ids.has(u.unitId)).map((u) => u.unitId));
       await this.store.putUnits(units);
       return ok({ units: built.units.length, rooms: units.reduce((n, u) => n + u.rooms.length, 0), removedDemoItems: orphans.length });
@@ -176,7 +176,7 @@ export class PropertySetup {
       for (const x of snags) await this.store.removeSnag(x.issueKey);
       await this.store.deleteWorkOrders(wos.map((w) => w.woId));
       await this.store.deleteUnits(units.map((u) => u.unitId));
-      await this.store.putSettings({ ...s, property: undefined, seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined });
+      await this.store.putSettings({ ...s, property: undefined, seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined, parkedDemo: s.seedKeys ? { seedKeys: s.seedKeys, wowIssueKey: s.wowIssueKey } : s.parkedDemo });
       return ok({ removed: snags.length });
     });
   }

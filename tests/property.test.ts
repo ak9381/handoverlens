@@ -174,4 +174,18 @@ describe('start over', () => {
     expect(await store.listUnits()).toEqual([]);
     expect((await svc.seedDemo(admin)).ok).toBe(true);
   });
+
+  it('the demo comes back on the same Jira issues after a property replaced it', async () => {
+    const { ps, svc, store, jira } = setup();
+    await svc.seedDemo(admin);
+    const keys = (await store.getSettings()).seedKeys!;
+    await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'home', rooms: ['Bath'] } });
+    await ps.clearProperty(admin, { confirmName: 'Maple Court' });
+    const before = jira.snapshot().counter;
+    const back = await svc.seedDemo(admin);
+    expect(back.ok && back.data.snags).toBe(20);
+    expect((await store.getSettings()).seedKeys).toEqual(keys);
+    expect(jira.snapshot().counter).toBe(before);
+    expect((await store.getSnag(keys[2]))?.unitId).toBe('A-12-1204');
+  });
 });

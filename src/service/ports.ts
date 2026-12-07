@@ -31,6 +31,8 @@ export type Settings = {
   serviceTargetDays?: number;
   /** The builder's own property (generated or from a unit list). Absent: the DemoDev tower, if seeded. */
   property?: import('../core/property').Property;
+  /** The demo's Jira issue keys, kept while a property replaces it, so loading the demo again reuses HL-3 and friends. */
+  parkedDemo?: { seedKeys: string[]; wowIssueKey?: string };
   /** Outside demo mode: which contractor company each contractor account works for. */
   companyMap?: Record<string, string>;
 };
