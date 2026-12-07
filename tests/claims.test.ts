@@ -1,7 +1,7 @@
 // Claimed vs proven: the contractor's crew and material claims are checked against the procedure's allowances,
 // by rules (no counting people in photos). Over allowance keeps the photo but holds the close until an engineer
 // accepts it with a reason or sends it back.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { parseProcedurePage, renderProcedurePage } from '../src/core/procedure';
 import { PROCEDURES, SEED_SNAGS } from '../src/seed/demodev';
 import { jpeg, makeService, photo } from './helpers';
@@ -234,5 +234,75 @@ describe('contractor portal', () => {
     expect(r.ok && r.data.claim).toBe('Claimed 3 crew, allowance 2');
     const after = await m.svc.portalView(sub, { requestKey: 'DCP-1' });
     expect(after.ok && after.data.claims).toEqual([{ seq: 6, reason: 'Claimed 3 crew, allowance 2' }]);
+  });
+});
+
+describe('list-claims (read only, for the Rovo agent)', () => {
+  /** Spies on every store and Jira write so a read can prove it changed nothing. */
+  function spyWrites(m: ReturnType<typeof makeService>) {
+    const writes = /^(put|add|set|delete|remove|atomically|clear|transition|create|comment|link)/;
+    const proto = (o: object) => Object.getOwnPropertyNames(Object.getPrototypeOf(o)).filter((k) => writes.test(k));
+    const spies = [...proto(m.store).map((k) => vi.spyOn(m.store as never, k as never)), ...proto(m.jira).map((k) => vi.spyOn(m.jira as never, k as never))];
+    return () => spies.reduce((n, s) => n + s.mock.calls.length, 0);
+  }
+
+  it('lists the seeded variance as waiting, oldest first, with the step, allowance and citation', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    const writes = spyWrites(m);
+    const r = await m.svc.listClaims(me, {});
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    if (!r.ok) return;
+    expect(r.data.items?.map((i) => i.issueKey)).toEqual([VARIANCE]);
+    expect(r.data.items?.[0].claims[0]).toMatchObject({ step: 6, claimed: 'claimed 5 crew, allowance 2', crew: 5, crewAllowance: 2, status: 'waiting' });
+    expect(r.data.items?.[0].claims[0].citation?.stepNo).toBe(6);
+    expect(r.data.note).toMatch(/engineer/i);
+    const one = await m.svc.listClaims(me, { issueKey: VARIANCE.toLowerCase() });
+    expect(one.ok && one.data.claims?.[0]).toMatchObject({ step: 6, status: 'waiting', statusText: 'waiting on an engineer (QA or approver)' });
+    const none = await m.svc.listClaims(me, { issueKey: 'HL-3' });
+    expect(none.ok && none.data.claims).toEqual([]);
+    expect(writes()).toBe(0);
+  });
+
+  it('after an engineer accepts, the item shows accepted with who and why, and leaves the waiting list', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    await m.svc.setActingRole(me, { role: 'qa' });
+    expect((await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Extra hand needed to carry tiles' })).ok).toBe(true);
+    const writes = spyWrites(m);
+    const one = await m.svc.listClaims(me, { issueKey: VARIANCE });
+    expect(one.ok && one.data.claims?.[0]).toMatchObject({
+      step: 6, status: 'accepted', reviewedBy: 'You (qa)', reason: 'Extra hand needed to carry tiles', statusText: 'accepted by You (qa): Extra hand needed to carry tiles',
+    });
+    const all = await m.svc.listClaims(me, {});
+    expect(all.ok && all.data.items).toEqual([]);
+    expect(writes()).toBe(0);
+  });
+
+  it('refuses owners (tenant persona), people with no role, and unknown items', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    const unitId = (await m.store.getSnag(VARIANCE))!.unitId;
+    await m.svc.setPersonaView(me, { persona: 'tenant', unitId });
+    const writes = spyWrites(m);
+    for (const p of [{}, { issueKey: VARIANCE }]) {
+      const r = await m.svc.listClaims(me, p);
+      expect(!r.ok && r.error.code).toBe('FORBIDDEN_ROLE');
+      expect(JSON.stringify(r)).not.toMatch(/crew|allowance/i);
+    }
+    await m.store.putSettings({ ...(await m.store.getSettings()), demoMode: false, roleMap: {} });
+    const stranger = await m.svc.listClaims({ accountId: 'nobody' }, {});
+    expect(!stranger.ok && stranger.error.code).toBe('FORBIDDEN_ROLE');
+    expect(writes()).toBe(1); // the putSettings above
+  });
+
+  it('a contractor only sees their own company\'s claims', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    await m.svc.setActingRole(me, { role: 'contractor', company: 'Nobody Builds Ltd' });
+    const r = await m.svc.listClaims(me, {});
+    expect(r.ok && r.data.items).toEqual([]);
+    const one = await m.svc.listClaims(me, { issueKey: VARIANCE });
+    expect(!one.ok && one.error.code).toBe('NOT_FOUND');
   });
 });

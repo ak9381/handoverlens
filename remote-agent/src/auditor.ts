@@ -7,9 +7,29 @@ export type GateSnapshot = {
   headline: string;
   missing: { code: string; step: number | null; name: string | null; why: string; citation: { page: string; step: number; url: string } | null }[];
   waitingOn: string;
+  /** Claims over the procedure's allowance. Missing on snapshots written before claims existed. */
+  claims?: SnapshotClaim[];
   chainVersion: number;
   updatedAt: string;
 };
+
+export type SnapshotClaim = {
+  step: number;
+  claimed: string;
+  status: 'waiting' | 'accepted' | 'sent_back';
+  by: string | null;
+  reason: string | null;
+  citation: { page: string; step: number; url: string } | null;
+};
+
+const cite = (c: { page: string; step: number; url: string } | null) => (c ? ` ([${c.page}, step ${c.step}](${c.url}))` : '');
+
+/** "Step 6: claimed 5 crew, allowance 2 · accepted by QA: <reason>" or "· waiting on QA". An engineer decides, never this agent. */
+export function claimLine(c: SnapshotClaim): string {
+  const by = c.by ?? 'an engineer';
+  const what = c.status === 'waiting' ? 'waiting on QA' : `${c.status === 'accepted' ? 'accepted' : 'sent back'} by ${by}: ${c.reason ?? ''}`;
+  return `Step ${c.step}: ${c.claimed} · ${what}${cite(c.citation)}`;
+}
 
 export type Invocation = { issueKey?: string; invocationType?: string; text: string };
 
@@ -37,6 +57,8 @@ export function plainAnswer(issueKey: string, s: GateSnapshot): string {
     if (s.missing.length > 12) lines.push(`- and ${s.missing.length - 12} more in the Snag chain panel.`);
     lines.push(`Waiting on: ${s.waitingOn}.`);
   }
+  const claims = s.claims ?? [];
+  if (claims.length) lines.push('Crew and material claims over the allowance (an engineer decides each one):', ...claims.map((c) => `- ${claimLine(c)}`));
   lines.push(`I can't close, sign or skip anything. Based on the Holdpoint snapshot from ${when} (chain version ${s.chainVersion}); Jira's own Done check is the final word on ${issueKey}.`);
   return lines.join('\n');
 }
@@ -44,8 +66,9 @@ export function plainAnswer(issueKey: string, s: GateSnapshot): string {
 /** The model's wording is used only if it keeps the headline and every citation link exactly. */
 export function acceptRewrite(plain: string, s: GateSnapshot, rewrite: string | undefined): string {
   if (!rewrite) return plain;
-  const urls = s.missing.flatMap((m) => (m.citation ? [m.citation.url] : []));
-  const keeps = rewrite.includes(s.headline) && urls.every((u) => rewrite.includes(u)) && /final word/i.test(rewrite);
+  const urls = [...s.missing, ...(s.claims ?? [])].flatMap((m) => (m.citation ? [m.citation.url] : []));
+  const claims = (s.claims ?? []).map((c) => c.claimed);
+  const keeps = rewrite.includes(s.headline) && urls.every((u) => rewrite.includes(u)) && claims.every((c) => rewrite.includes(c)) && /final word/i.test(rewrite);
   const overclaims = /\b(i have|i've|i will|i'll) (closed|signed|approved|witnessed|skipped)\b/i.test(rewrite);
   return keeps && !overclaims && rewrite.length < 4000 ? rewrite : plain;
 }

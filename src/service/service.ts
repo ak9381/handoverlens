@@ -14,6 +14,7 @@ import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, s
 import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL, DONE_STATES } from '../core/state';
 import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending } from '../core/claim';
+import { claimLines, type ClaimLine } from '../core/claimLines';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
 import { findWorkOrder } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
@@ -185,11 +186,21 @@ export class HandoverService {
       if (!c) return;
       const g = evaluateGate(c);
       const chainVersion = (await this.store.listAudit(issueKey)).length;
+      const settings = await this.store.getSettings();
       await this.deps.jira.setIssueProperty(issueKey, GATE_PROPERTY, {
         allowed: g.allowed,
         headline: g.explanationText.split('\n')[0],
         missing: g.missing.map((m) => ({ code: m.code, step: m.seq ?? null, name: m.name ?? null, why: m.why, citation: m.citation ? { page: m.citation.pageTitle, step: m.citation.stepNo, url: m.citation.url } : null })),
         waitingOn: c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stageStatuses(c)),
+        // Claims over the allowance, with the reviewer as a role only (the snapshot carries no names).
+        claims: claimLines(c).map((l) => ({
+          step: l.seq,
+          claimed: l.claimed,
+          status: l.status,
+          by: l.reviewedBy ? reviewerRole(l.reviewedBy, settings) : null,
+          reason: l.reason ?? null,
+          citation: l.citation ? { page: l.citation.pageTitle, step: l.citation.stepNo, url: l.citation.url } : null,
+        })),
         chainVersion,
         updatedAt: this.now(),
       });
@@ -1507,6 +1518,47 @@ export class HandoverService {
     });
   }
 
+  /**
+   * Claimed vs proven, read only (Rovo list-claims). With an issue key: that item's claims over the allowance and
+   * the engineer's decision. Without: items with claims waiting on an engineer, oldest first (20 at most).
+   * Owners never see claims. Nothing here writes: an engineer decides each claim in the punch item.
+   */
+  async listClaims(caller: Caller, p: { issueKey?: string }): Promise<Result<ClaimsList>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
+      if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Claims are for the site team only.');
+      const view = (l: ClaimLine): ClaimView => {
+        const { seq, recordedAt: _r, reviewedBy, ...rest } = l;
+        const by = this.nameOf(reviewedBy, v);
+        const statusText = l.status === 'waiting' ? 'waiting on an engineer (QA or approver)' : `${l.status === 'accepted' ? 'accepted' : 'sent back'} by ${by}: ${l.reason ?? ''}`;
+        return { step: seq, ...rest, ...(by ? { reviewedBy: by } : {}), statusText };
+      };
+      const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      if (key) {
+        const c = await this.loadChain(key);
+        if (!c) return fail('NOT_FOUND', `${key} is not a Holdpoint punch item.`);
+        const blocked = await this.guard(v, c.snag);
+        if (blocked) return blocked;
+        return ok({ issueKey: key, claims: claimLines(c).map(view), note: CLAIMS_NOTE });
+      }
+      const { projectKey } = await this.store.getSettings();
+      // Only proven repairs in progress can hold a claim waiting for a check.
+      const open = (await this.store.listSnags()).filter((sn) => sn.lane !== 'quick' && !DONE_STATES.includes(sn.state) && (!projectKey || sn.issueKey.startsWith(`${projectKey}-`)));
+      const found = await Promise.all(
+        open.map(async (sn) => {
+          if (await this.guard(v, sn)) return undefined;
+          const c = await this.loadChain(sn.issueKey);
+          const waiting = c ? claimLines(c).filter((l) => l.status === 'waiting') : [];
+          if (!waiting.length) return undefined;
+          return { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, waitingSince: waiting.map((l) => l.recordedAt).sort()[0], claims: waiting.map(view) };
+        }),
+      );
+      const items = found.filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => a.waitingSince.localeCompare(b.waitingSince));
+      return ok({ items: items.slice(0, 20), total: items.length, note: CLAIMS_NOTE });
+    });
+  }
+
   // ---------- F8 gate ----------
   async requestClose(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult>> {
     return this.safe(async () => {
@@ -2376,6 +2428,22 @@ export class HandoverService {
 }
 
 // ---------- helpers ----------
+const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. Holdpoint only shows them.';
+export type ClaimView = Omit<ClaimLine, 'seq' | 'recordedAt' | 'reviewedBy'> & { step: number; reviewedBy?: string; statusText: string };
+export type ClaimsList = {
+  issueKey?: string;
+  claims?: ClaimView[];
+  items?: { issueKey: string; unitId: string; room: string; waitingSince: string; claims: ClaimView[] }[];
+  total?: number;
+  note: string;
+};
+
+/** The reviewer's role for the gate snapshot, which outside agents read: never a person's name. */
+function reviewerRole(actor: string, s: Settings): string {
+  const role = roleOf(actor) ?? s.roleMap?.[actor];
+  return role === 'qa' ? 'QA' : role === 'approver' ? 'the approver' : 'an engineer';
+}
+
 export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string };
 
 export type SetupStep = { label: string; ok: boolean; detail: string };
