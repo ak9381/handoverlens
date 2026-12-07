@@ -254,6 +254,15 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
       )}
 
       <div className="raw">{snag.rawText}</div>
+      {(() => {
+        const after = data.quickRecord?.photoKey ?? [...stages].reverse().find((x) => x.record?.photoKey)?.record?.photoKey;
+        return snag.photoKey || after ? (
+          <div className="hl-beforeafter" data-testid="before-after">
+            {snag.photoKey && <figure><PhotoThumb photoKey={snag.photoKey} /><figcaption>Before</figcaption></figure>}
+            {after && <figure><PhotoThumb photoKey={after} /><figcaption>{done ? 'After' : 'Latest'}</figcaption></figure>}
+          </div>
+        ) : null;
+      })()}
       {snag.triage === 'pending' && <TriageBox data={data} role={role} busy={busy} act={act} />}
       {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
       {data.due.stage === 'warranty' && !done && (role === 'qa' || role === 'approver') && <NoticeBox data={data} role={role} busy={busy} act={act} />}
