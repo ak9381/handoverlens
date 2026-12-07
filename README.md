@@ -4,11 +4,13 @@
 
 A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian Codegeist 2026 (Apps for Specialized Industries, Best Agents).
 
-**The problem.** A homeowner reports a leak. The contractor "fixes" it with one after-photo, it comes back, and nobody can prove what was done, by when, or who pays.
+**The problem.** On a building site the developer's engineers hand punch items to contractors in a spreadsheet and a chat group. A contractor writes "done", ticks the row, and bills five labourers for a job three did. The leak comes back, and nobody can prove what was done, by whom, or what it cost.
 
-**How Holdpoint solves it.** Each punch item is routed to the contractor who covers that unit and trade. Small items need an after photo that someone else checks. Leaks, live electrical faults and structural cracks follow the builder's own Confluence repair procedure, step by step, with photos and readings, witnessed and signed by someone who did none of the work. Jira's own Done transition refuses anything less.
+**How Holdpoint solves it.** Each punch item goes to the contractor who covers that unit and trade. A leak, a live electrical fault or a structural crack follows the builder's own Confluence repair procedure, step by step: a photo and reading for each step, and the crew and material used, checked against the allowance in the procedure. Someone who did none of the work signs it off. Jira's own Done transition refuses anything less.
 
-> **The agent can't close it. The procedure does.**
+> **Rovo explains. The gate decides.**
+
+*Why this exists:* Holdpoint is built by a former site civil engineer. On those sites, punch lists lived in Excel and chat groups, "done" was a tick, and the labour and material on a bill couldn't be checked.
 
 ## Try it (about 3 minutes)
 
@@ -16,9 +18,10 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo. Jira Service Manag
 
 1. Install from the install link. Open **Apps → Holdpoint** and press **Try the demo**: a 20-floor tower in Austin, Texas, with 20 punch items, the gated workflow on Done and a contractor portal.
 2. Open **HL-3** and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 of 8 steps left." The **Holdpoint** panel shows the same list, each step cited to the Confluence procedure, and the Texas deadline: "Repair offer due … · next: inspect the claimed defect by … (Tex. Prop. Code §27.004(a))".
-3. In **Rovo**, pick **Holdpoint**, attach a photo of something in your room and ask "Who fixes this?".
-4. On HL-3, open **Agents**, search "Chain Auditor", press **Enable** once, and it lists what's missing.
-5. **Set up my own property** (link at the bottom of the demo sidebar): one home, several homes, or a building, in two screens. No drawings needed.
+3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2** from the procedure. Jira refuses Done until an engineer (not the contractor) accepts the claim with a reason or sends it back. Accept it and the item can be signed.
+4. In **Rovo**, pick **Holdpoint**, attach a photo of something in your room and ask "Who fixes this?".
+5. On HL-3, open **Agents**, search "Chain Auditor", press **Enable** once, and it lists what's missing.
+6. **Set up my own property** (link at the bottom of the demo sidebar): one home, several homes, or a building, in two screens. No drawings needed.
 
 ## What it does
 
@@ -28,10 +31,11 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo. Jira Service Manag
 - **Two lanes.** A **quick fix** (paint, trim, a chipped tile) needs one after photo, checked by someone else. A **proven repair** (leaks, live electrical faults, structural cracks, anything reopened) needs every step of the company's procedure. A quick fix sent back becomes a proven repair when a procedure exists.
 - **Separation of duties, on the server.** Nobody confirms their own cause, approves their own plan, witnesses their own step or checks their own fix. **Teamwork Graph** suggests teammates who did none of the work; Jira's project members are the fallback. In demo mode one person plays every role: the real refusal shows first, then a labelled, logged "Demo only" button.
 - **Deadlines from cited rules, not guesses.** Before handover, items are due by the unit's handover date. After handover, an owner's report gets the builder's own service target. The **state's clocks start only when the formal written notice is recorded** (Texas: inspect within 35 days, written offer within 60, Prop. Code §27.004; California: 14/14/30, Civ. Code §913/916/917; India: RERA s.14(3), 30 days within five years). Other places: Rovo drafts a Local rules page in Confluence with a source for every value, and nothing applies until a person approves it. Information only, not legal advice.
-- **Contractors in the portal, no Jira licence.** One step per screen on a phone: photo, reading if it's a test, save. **Not our work** sends it back to QA; **Need access** asks the owner.
+- **Claimed vs proven.** A procedure step can carry a crew allowance and a material allowance (e.g. "Membrane <= 1.5 gal"). The contractor can't save that step without saying how many people and how much material it took. Over the allowance, the photo still counts but the step waits for an engineer, never the person who recorded it, to accept with a reason or send it back. Plain arithmetic, no AI guessing from photos. Owners never see claims.
+- **Contractors in the portal, no Jira licence.** One step per screen on a phone: photo, reading if it's a test, crew and material if the procedure asks, save. **Not our work** sends it back to QA; **Need access** asks the owner.
 - **Owners in the portal, no Jira licence.** "Report a problem in my home" becomes a punch item waiting for QA, matched to the unit by the owner's email or unit number (or the owner is asked). Every status change is posted on their request, so JSM emails them. When it's verified they're asked **Is it fixed?**; "No" opens a linked comeback item as a proven repair.
 - **Android capture app** (`android/`). Sign in with your site, email and API token; pick a unit and room from your property; photo, tap where the problem is, say or type what's wrong.
-- **Rovo.** The Holdpoint agent explains blocks with citations, proposes fix plans from the procedure, reads a room photo ("Who fixes this?"), and drafts local rules. The **Chain Auditor** (`remote-agent/`, `rovo:agentConnector`) can be assigned a work item and lists what's missing.
+- **Rovo.** The Holdpoint agent explains blocks with citations, proposes fix plans from the procedure, lists claims waiting for an engineer ("Which claims are waiting for a check?"), reads a room photo ("Who fixes this?"), and drafts local rules. It can't accept a claim or close anything. The **Chain Auditor** (`remote-agent/`, `rovo:agentConnector`) can be assigned a work item and lists what's missing, claims included.
 
 ## Permissions, and why
 
@@ -48,9 +52,9 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo. Jira Service Manag
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 116 unit tests: gate, lanes, duties, rules and clocks, property setup, routing, owners, portal, security
+npm test           # 162 unit tests: gate, claims, lanes, duties, rules and clocks, property setup, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
-npm run e2e        # with dev:ui running: the demo journey (70 checks)
+npm run e2e        # with dev:ui running: the demo journey (73 checks)
 node e2e/property.mjs   # your own property: setup, contractor, walk, quick fix, verify (14 checks)
 ```
 
@@ -62,6 +66,7 @@ Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/di
 - Rule numbers come from statute mirrors (texas.public.law, california.public.law); the official legislature pages did not load for us. Information only, not legal advice.
 - Rovo's read of a photo is a suggestion, never a diagnosis; a person confirms the trade.
 - Setup can't create the owner request type through the API (it needs rights the app doesn't ask for); setup says how to add "Report a problem in my home" by hand in one minute.
+- Crew and material allowances in the demo procedures are illustrative, not industry figures.
 - No prices, savings or comeback rates are claimed. Contractor scorecards and comeback rates are on the roadmap.
 
 ## Credit
