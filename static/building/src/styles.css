@@ -399,9 +399,9 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-onboard-card h2 { font-family: var(--hl-serif); font-weight: 400; font-size: 26px; margin: 10px 0 18px; }
 .hl-onboard-actions { display: grid; gap: 10px; }
 .hl-onboard-note { color: var(--hl-subtle); font-size: 13px; margin: 14px 0; }
-.hl-steps { display: flex; gap: 6px; }
-.hl-steps i { width: 26px; height: 4px; border-radius: 2px; background: var(--hl-border); }
-.hl-steps i.on { background: var(--hl-text); }
+.hl-stepdots { display: flex; gap: 6px; }
+.hl-stepdots i { width: 26px; height: 4px; border-radius: 2px; background: var(--hl-border); }
+.hl-stepdots i.on { background: var(--hl-text); }
 .hl-choice { display: grid; gap: 8px; margin-bottom: 16px; }
 .hl-choice button { text-align: left; border: 1px solid var(--hl-border); border-radius: 10px; padding: 12px 14px; background: var(--hl-surface); cursor: pointer; font: inherit; color: var(--hl-text); display: grid; gap: 2px; }
 .hl-choice button span { color: var(--hl-subtle); font-size: 12.5px; }

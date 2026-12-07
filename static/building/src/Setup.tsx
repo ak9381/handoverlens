@@ -80,7 +80,7 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
   };
 
   const dots = (n: number) => (
-    <div className="hl-steps" aria-label={`Step ${n} of 2`}>
+    <div className="hl-stepdots" aria-label={`Step ${n} of 2`}>
       <i className={n >= 1 ? 'on' : ''} /><i className={n >= 2 ? 'on' : ''} />
     </div>
   );
