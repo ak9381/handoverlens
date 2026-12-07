@@ -138,10 +138,10 @@ function SignOff({ v, onDone }: { v: TenantView; onDone: () => void }) {
     <section className="hl-tcard signoff" data-testid="tenant-signoff">
       <b>Handover sign-off</b>
       {v.ack ? (
-        <p data-testid="signoff-done">Signed by <b>{v.ack.name}</b> on {fmtDate(v.ack.at)}. {v.ack.openAtSignOff ? `${v.ack.openAtSignOff} item${v.ack.openAtSignOff > 1 ? 's were' : ' was'} still open and stay${v.ack.openAtSignOff > 1 ? '' : 's'} on the developer's list.` : 'Nothing was open.'}</p>
+        <p data-testid="signoff-done">Signed by <b>{v.ack.name}</b> on {fmtDate(v.ack.at)}. {v.ack.openAtSignOff ? `${v.ack.openAtSignOff} item${v.ack.openAtSignOff > 1 ? 's were' : ' was'} still open and stay${v.ack.openAtSignOff > 1 ? '' : 's'} on the builder's list.` : 'Nothing was open.'}</p>
       ) : (
         <>
-          <p>Signing confirms you received the keys to {v.unit.unitId}. {open ? `The ${open} open item${open > 1 ? 's' : ''} above stay${open > 1 ? '' : 's'} on the developer's list and are still covered.` : 'Every reported item is fixed.'}</p>
+          <p>Signing confirms you received the keys. {open ? `${open === 1 ? 'The open item above stays' : `The ${open} open items above stay`} on the builder's list and ${open === 1 ? 'is' : 'are'} still covered.` : 'Every reported item is fixed.'}</p>
           <input className="hl-input" placeholder="Your full name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Your full name" />
           <label className="hl-row" style={{ margin: '8px 0', fontSize: 13 }}>
             <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} /> I confirm the handover of {v.unit.unitId}.

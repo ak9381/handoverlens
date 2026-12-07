@@ -305,11 +305,11 @@ export default function Building() {
         {snag && (
           <aside className="hl-drawer" aria-label="Fix chain">
             <div className="hl-spread" style={{ padding: '12px 24px', borderBottom: '1px solid var(--hl-border)' }}>
-              <span className="hl-label" style={{ margin: 0 }}>Fix chain</span>
+              <span className="hl-label" style={{ margin: 0 }}>Punch item</span>
               <button className="hl-btn subtle" onClick={() => setSnag(null)}>Close</button>
             </div>
             <div className="hl-drawer-body">
-              <Chain issueKey={snag} onChanged={refresh} roles={DEV_ROLES} />
+              <Chain key={`${snag}-${role}`} issueKey={snag} onChanged={refresh} roles={DEV_ROLES} hideRoles />
             </div>
           </aside>
         )}

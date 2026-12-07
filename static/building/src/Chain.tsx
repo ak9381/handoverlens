@@ -52,11 +52,12 @@ function GateBox({ gate, waitingOn, onGoto, onAsk, flash, closed, contractor }: 
             <li key={i}>
               <span className="n">{m.seq ?? '·'}</span>
               <span>
-                {m.name ?? (m.code === 'RCA_NOT_CONFIRMED' ? 'Cause' : m.code === 'PLAN_NOT_APPROVED' ? 'Fix plan' : 'Sign-off')}: <span className="why">{m.why}</span>
-                {m.citation && <> · <Cite m={m.citation} /></>}
+                {m.name ?? (m.code === 'RCA_NOT_CONFIRMED' ? 'Cause' : m.code === 'PLAN_NOT_APPROVED' ? 'Fix plan' : 'Sign-off')}
+                {!/not recorded/.test(m.why) && <span className="why"> · {m.why}</span>}
               </span>
             </li>
           ))}
+          {gate.missing.find((m) => m.citation) && <li className="hl-gate-cite">From <Cite m={gate.missing.find((m) => m.citation)!.citation} /></li>}
         </ul>
       )}
       {!closed && (
@@ -72,7 +73,7 @@ function GateBox({ gate, waitingOn, onGoto, onAsk, flash, closed, contractor }: 
 
 type AgentReply = { title: string; body: React.ReactNode } | null;
 
-export default function Chain({ issueKey, onChanged, compact, roles = ROLES, defaultTab = 'chain' }: { issueKey: string; onChanged?: () => void; compact?: boolean; roles?: Role[]; defaultTab?: Tab }) {
+export default function Chain({ issueKey, onChanged, compact, roles = ROLES, defaultTab = 'chain', hideRoles }: { issueKey: string; onChanged?: () => void; compact?: boolean; roles?: Role[]; defaultTab?: Tab; hideRoles?: boolean }) {
   const [data, setData] = useState<SnagChain | null>(null);
   const [err, setErr] = useState<string | null>(null);
   type Override = { name: string; payload: any; success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string }) };
@@ -240,7 +241,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
           {snag.source === 'tenant' && <span className="hl-loz information" style={{ marginTop: 4 }}>Reported by owner</span>}
         </div>
       </div>
-      {viewer?.demoMode && roles.length > 1 && (
+      {viewer?.demoMode && roles.length > 1 && !hideRoles && (
         <div className="hl-row" style={{ marginTop: 10 }}>
           <span style={{ fontSize: 12, color: 'var(--hl-subtle)' }} title="Demo: one person plays every role. On a real site these are different people, and the same person is refused.">Demo · acting as</span>
           <div className="hl-roles" role="group" aria-label="Demo role">
@@ -298,7 +299,7 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
       <div className="hl-tabs" role="tablist">
         {(snag.lane === 'quick' ? (['audit'] as Tab[]) : (['chain', 'cause', 'plan', 'record', 'audit'] as Tab[])).map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}>
-            {t[0].toUpperCase() + t.slice(1)}
+            {t === 'chain' ? 'Steps' : t === 'audit' ? 'History' : t[0].toUpperCase() + t.slice(1)}
           </button>
         ))}
       </div>
@@ -307,25 +308,19 @@ export default function Chain({ issueKey, onChanged, compact, roles = ROLES, def
         {tab === 'chain' && (
           plan ? (
             <table className="hl-steps">
-              <thead>
-                <tr><th>#</th><th>Step</th><th>Kind</th><th>Status</th><th>Recorded by</th><th>Reading</th></tr>
-              </thead>
               <tbody>
                 {stages.map((s) => (
                   <tr key={s.seq} className={nextStage?.seq === s.seq ? 'current' : ''}>
-                    <td>{s.seq}</td>
+                    <td className="n">{s.seq}</td>
                     <td>
                       <div>{s.step?.name ?? s.stepId}</div>
-                      <div>
-                        {s.step?.beforeClosing && <span className="hl-flag">Before closing</span>}
+                      <div className="hl-step-meta">
                         {s.step?.witness && <span className="hl-flag">Witness</span>}
-                        {procedure && s.step && <Cite m={{ pageId: procedure.pageId, pageTitle: procedure.title, pageVersion: procedure.version, url: procedure.url, stepNo: s.step.stepNo, quote: s.step.name }} />}
+                        {s.record ? <>{s.recordedByName} · {fmtTime(s.record.recordedAt)}</> : null}
+                        {s.record?.reading !== undefined ? <> · {s.record.reading} {s.step?.limit?.unit ?? ''}</> : s.step?.limit ? <> · {formatLimit(s.step.limit)}</> : null}
                       </div>
                     </td>
-                    <td>{s.step?.kind}</td>
-                    <td><StageLozenge status={s.status} /></td>
-                    <td>{s.record ? <>{s.recordedByName}<div style={{ color: 'var(--hl-subtlest)', fontSize: 11 }}>{fmtTime(s.record.recordedAt)}</div></> : ''}</td>
-                    <td className="hl-reading">{s.record?.reading !== undefined ? `${s.record.reading} ${s.step?.limit?.unit ?? ''}` : s.step?.limit ? <span style={{ color: 'var(--hl-subtlest)' }}>{formatLimit(s.step.limit)}</span> : ''}</td>
+                    <td className="st"><StageLozenge status={s.status} /></td>
                   </tr>
                 ))}
               </tbody>
@@ -780,7 +775,7 @@ function QuickFix({ data, role, busy, act }: TabProps) {
             {photo && <img className="hl-photo" src={photo.preview} alt="After" />}
           </div>
           {perr && <div className="hl-msg error">{perr}</div>}
-          <button className="hl-btn primary" data-testid="quick-save" disabled={busy || !photo} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey }, 'Saved. Someone else will check it.'); if (d) setPhoto(null); }}>Save after photo</button>
+          <button className="hl-btn primary" data-testid="quick-save" disabled={busy || !photo} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey }, 'After photo sent. QA checks it next.'); if (d) setPhoto(null); }}>Save after photo</button>
         </>
       ) : (
         <p className="hl-hint">The contractor takes an after photo when it's fixed.</p>

@@ -92,7 +92,8 @@ export type TenantStatus = { label: string; tone: 'open' | 'fixing' | 'verified'
 export function tenantStatus(input: { state: SnagState; triage?: string; stepsDone: number; stepsTotal: number; due: Due; signedAt?: string; triageNote?: string }, pack: RulesPack = RULES['IN-RERA']): TenantStatus {
   const { state, triage, stepsDone, stepsTotal, due } = input;
   const f = (iso?: string) => fmtDate(iso, pack);
-  const label = dueWords(due, pack);
+  // Owners get plain words, never a statute's name for the deadline.
+  const label = due.basis === 'handover' ? 'Due by' : 'We aim to fix it by';
   const dueWords_ = due.overdue ? `Overdue: ${label.toLowerCase()} ${f(due.dueAt)}. The builder has been flagged.` : `${label} ${f(due.dueAt)}.`;
   if (triage === 'pending') return { label: 'Reported', tone: 'open', detail: `The site team will inspect it. ${dueWords_}` };
   if (triage === 'rejected') return { label: 'Not a defect', tone: 'neutral', detail: input.triageNote ? `The site team checked it: ${input.triageNote}` : 'The site team checked it and found no defect.' };

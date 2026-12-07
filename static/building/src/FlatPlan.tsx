@@ -67,7 +67,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
       {demoType && <div className="kicker"><i />{t.label} · {t.bhk}</div>}
       <h1>{unit.typeId === 'common' ? unit.flat : view.property?.kind === 'home' || view.property?.kind === 'homes' ? unit.flat : `Unit ${unit.flat}`}</h1>
       <div className="meta">
-        {view.property?.kind === 'home' ? '' : `${building} · ${unit.floor === 0 ? 'Common areas' : `Floor ${unit.floor}`} · `}{unit.openSnags + unit.fixingSnags} open{walked ? ` · ${walked} raised on this walk` : ''}
+        {view.property?.kind === 'home' ? '' : `${building} · ${unit.floor === 0 ? 'Common areas' : `Floor ${unit.floor}`}`}{unit.openSnags + unit.fixingSnags ? ` · ${unit.openSnags + unit.fixingSnags} open` : ''}{walked ? ` · ${walked} raised on this walk` : ''}
       </div>
       <div className="hl-planbox" style={{ aspectRatio: `${t.w} / ${t.d}`, width: `min(100%, calc(${draft ? 24 : 46}vh * ${t.w / t.d}))` }}>
         {t.rooms.map((r) => (
@@ -118,7 +118,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
           <div className="hl-spread"><b>{draft.room}</b>{inRoom.length > 0 && <span className="hl-hint">{inRoom.length} open in this room: {inRoom.map((s) => s.issueKey).join(', ')}</span>}</div>
           <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setPhoto((await preparePhoto(f)).dataUrl); }} data-testid="walk-file" />
           <div className="hl-row" style={{ margin: '10px 0' }}>
-            <button type="button" className="hl-btn" data-testid="walk-photo" onClick={() => file.current?.click()}>{photo ? 'Photo ✓ (tap to retake)' : 'Take photo'}</button>
+            <button type="button" className={`hl-btn ${photo ? '' : 'primary'}`} data-testid="walk-photo" onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
             {photo && <img src={photo} alt="" style={{ height: 44, borderRadius: 4 }} />}
           </div>
           <div className="hl-field">
@@ -132,7 +132,8 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
           {lane && <p className="hl-hint" style={{ margin: '8px 0 0' }}>{lane === 'quick' ? 'Quick fix: an after photo, checked by someone else.' : 'Proven repair: every step of your procedure, with photos.'}</p>}
           {err && <div className="hl-msg error">{err}</div>}
           <div className="hl-row" style={{ marginTop: 10 }}>
-            <button className="hl-btn primary" data-testid="raise-next" disabled={busy || !disc || text.trim().length < 5} onClick={raise}>{text.trim().length < 5 ? 'Say what’s wrong' : !disc ? 'Pick a trade' : 'Raise · next'}</button>
+            <button className="hl-btn primary" data-testid="raise-next" disabled={busy || !disc || text.trim().length < 5} onClick={raise}>Raise · next</button>
+            {(text.trim().length < 5 || !disc) && <span className="hl-hint">{text.trim().length < 5 ? 'Add a few words' : 'Pick a trade'}</span>}
             <button className="hl-btn" onClick={() => setDraft(null)}>Done in this room</button>
           </div>
         </div>
@@ -150,11 +151,9 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
             <span className={`hl-tag ${s.bucket}`}>{s.stateLabel}</span>
           </button>
         ))}
-        {unit.snags.length === 0 && !draft && <div className="hl-empty">No punch items here. {role === 'qa' ? 'Tap a room to raise one.' : ''}</div>}
+
       </div>
-      <div style={{ marginTop: 10, fontSize: 12, color: 'var(--hl-subtle)' }}>
-        Status: <span className={`hl-tag ${unit.worst}`}>{BUCKET_LABEL[unit.worst as Bucket]}</span>
-      </div>
+
     </div>
   );
 }

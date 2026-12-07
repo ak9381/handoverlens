@@ -28,7 +28,7 @@ describe('evaluateGate', () => {
     const g = evaluateGate({ snag, rca, plan, records: [rec(1), rec(2)], procedure: proc });
     expect(g.allowed).toBe(false);
     expect(codes(g).filter((c) => c === 'STEP_NOT_RECORDED')).toHaveLength(6);
-    expect(g.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 steps not recorded, 4 before closing.");
+    expect(g.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 of 8 steps left.");
     expect(g.missing[0].citation?.stepNo).toBe(3);
     expect(g.missing[0].citation?.url).toContain('MS-WP-03');
   });

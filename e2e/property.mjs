@@ -101,7 +101,7 @@ await page.getByTestId('quick-file').setInputFiles(await photo(page));
 await page.waitForTimeout(300);
 await page.getByTestId('quick-save').click();
 await page.waitForTimeout(400);
-check(/Saved\. Someone else will check it/.test(await page.locator('[role="status"]').first().innerText()), 'contractor saves the after photo');
+check(/After photo sent/.test(await page.locator('[role="status"]').first().innerText()), 'contractor saves the after photo');
 await page.screenshot({ path: `${OUT}/p06-contractor.png` });
 
 // developer: the fixer can't verify their own work; demo override is labelled and logged
@@ -111,7 +111,7 @@ await page.getByTestId('mode-tower').click();
 await page.getByTestId('cell-A-02-201').click();
 await page.getByTestId('pin-HL-1').click();
 await page.getByTestId('quick-check').waitFor();
-await page.locator('.hl-drawer').getByRole('button', { name: 'Witness' }).click();
+await page.locator('.hl-side').getByRole('button', { name: 'Witness' }).click();
 await page.waitForTimeout(300);
 await page.getByTestId('close-snag').click();
 await page.waitForTimeout(400);

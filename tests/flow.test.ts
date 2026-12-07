@@ -24,7 +24,7 @@ describe('seed', () => {
     expect(again.ok && again.data.alreadySeeded).toBe(true);
     expect(jira.issues.size).toBe(20);
     const chain = await svc.getSnagChain(me, { issueKey: 'HL-3' });
-    expect(chain.ok && chain.data.gate.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 steps not recorded, 4 before closing.");
+    expect(chain.ok && chain.data.gate.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 of 8 steps left.");
     const view = await svc.getPlanView(me, {});
     expect(view.ok && view.data.units.find((u) => u.unitId === 'A-12-1204')?.worst).toBe('fixing');
     expect(view.ok && view.data.stats.verified).toBeGreaterThan(3);
@@ -36,7 +36,7 @@ describe('wow moment', () => {
     const { svc, jira } = await setup();
     const v = await svc.validateClose('HL-3');
     expect(v.result).toBe(false);
-    expect(v.errorMessage).toContain("Can't close HL-3: 6 steps not recorded");
+    expect(v.errorMessage).toContain("Can't close HL-3: 6 of 8 steps left");
     expect(await jira.transition('HL-3', 'done')).toBe(false);
     expect((await svc.validateClose('OTHER-1')).result).toBe(true);
   });

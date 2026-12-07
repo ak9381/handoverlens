@@ -63,7 +63,7 @@ describe('Reset DemoDev', () => {
     expect(r.ok && r.data).toMatchObject({ reset: 20, wowIssueKey: 'HL-3' });
     expect((await store.listRecords('HL-3')).length).toBe(2);
     const chain = await svc.getSnagChain(admin, { issueKey: 'HL-3' });
-    expect(chain.ok && chain.data.gate.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 steps not recorded, 4 before closing.");
+    expect(chain.ok && chain.data.gate.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 of 8 steps left.");
     expect(jira.issues.get('HL-3')?.status).toBe('In Progress');
   });
 });

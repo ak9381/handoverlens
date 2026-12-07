@@ -87,7 +87,7 @@ export function waitingOn(state: SnagState, hasProposal: boolean): string {
       return 'approver: approve plan';
     case 'plan_approved':
     case 'in_progress':
-      return 'contractor: record stages';
+      return 'contractor: record the steps';
     case 'chain_complete':
       return 'witness: sign';
     case 'signed':

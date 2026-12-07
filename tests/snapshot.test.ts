@@ -10,13 +10,13 @@ describe('gate snapshot (issue property)', () => {
     const { svc, jira } = makeService();
     await svc.seedDemo(me, {});
     const snap = jira.properties.get(`HL-3/${GATE_PROPERTY}`) as Record<string, unknown>;
-    expect(snap).toMatchObject({ allowed: false, headline: "Can't close HL-3: 6 steps not recorded, 4 before closing." });
+    expect(snap).toMatchObject({ allowed: false, headline: "Can't close HL-3: 6 of 8 steps left." });
     expect(Object.keys(snap).sort()).toEqual(['allowed', 'chainVersion', 'headline', 'missing', 'updatedAt', 'waitingOn']);
     expect(JSON.stringify(snap)).not.toMatch(/payer|note|priya|ravi|meera|arun|demo:/i);
     await svc.setActingRole(me, { role: 'contractor' });
     await svc.recordStage(me, { issueKey: 'HL-3', seq: 3, photoKey: await photo(svc, me, 'HL-3', 's3') });
     const after = jira.properties.get(`HL-3/${GATE_PROPERTY}`) as { chainVersion: number; headline: string };
-    expect(after.headline).toBe("Can't close HL-3: 5 steps not recorded, 3 before closing.");
+    expect(after.headline).toBe("Can't close HL-3: 5 of 8 steps left.");
     expect(after.chainVersion).toBeGreaterThan((snap as { chainVersion: number }).chainVersion);
   });
 

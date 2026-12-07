@@ -78,7 +78,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
                   <button onClick={() => onOpenSnag(a.issueKey, a.unitId, a.role)} data-testid={`approval-${a.issueKey}`}>
                     <span className={`hl-rolechip ${a.role}`}>{ROLE_LABEL[a.role]}</span>
                     <span className="what">{a.what}</span>
-                    <span className="where">{a.issueKey} · flat {a.unitId.split('-')[2]}, {a.room}</span>
+                    <span className="where">{a.issueKey} · Unit {a.unitId.split('-')[2]}, {a.room}</span>
                     <span className="when">since {fmtDate(a.since)}</span>
                   </button>
                 </li>
@@ -105,7 +105,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
 
           <section className="hl-dcard">
             <h2>By trade <small>open / fixing / verified</small></h2>
-            <Bars rows={d.byDiscipline} testid="by-trade" />
+            <Bars rows={d.byDiscipline.map((r) => ({ ...r, key: ({ plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'Mechanical' } as Record<string, string>)[r.key] ?? r.key }))} testid="by-trade" />
           </section>
           <section className="hl-dcard">
             <h2>By contractor <small>open / fixing / verified</small></h2>

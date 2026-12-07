@@ -15,7 +15,7 @@ A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian
 Needs an Atlassian Cloud site with Jira, Confluence and Rovo. Jira Service Management is optional (without it, contractors and owners need a Jira seat). Be a Jira admin.
 
 1. Install from the install link. Open **Apps → Holdpoint** and press **Try the demo**: a 20-floor tower in Austin, Texas, with 20 punch items, the gated workflow on Done and a contractor portal.
-2. Open **HL-3** and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 steps not recorded, 4 before closing." The **Holdpoint** panel shows the same list, each step cited to the Confluence procedure, and the Texas deadline: "Repair offer due … · next: inspect the claimed defect by … (Tex. Prop. Code §27.004(a))".
+2. Open **HL-3** and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 of 8 steps left." The **Holdpoint** panel shows the same list, each step cited to the Confluence procedure, and the Texas deadline: "Repair offer due … · next: inspect the claimed defect by … (Tex. Prop. Code §27.004(a))".
 3. In **Rovo**, pick **Holdpoint**, attach a photo of something in your room and ask "Who fixes this?".
 4. On HL-3, open **Agents**, search "Chain Auditor", press **Enable** once, and it lists what's missing.
 5. **Set up my own property** (link at the bottom of the demo sidebar): one home, several homes, or a building, in two screens. No drawings needed.

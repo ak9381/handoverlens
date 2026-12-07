@@ -8,7 +8,7 @@ export const FLAT_TYPES: Record<string, FlatType> = {
   B: {
     typeId: 'B',
     label: 'Type B',
-    bhk: '2 BHK + study',
+    bhk: '2 bed + study',
     w: 12,
     d: 10,
     carpetSqm: 104,
@@ -25,7 +25,7 @@ export const FLAT_TYPES: Record<string, FlatType> = {
   A: {
     typeId: 'A',
     label: 'Type A',
-    bhk: '2 BHK',
+    bhk: '2 bed',
     w: 10,
     d: 10,
     carpetSqm: 86,

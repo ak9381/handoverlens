@@ -4,7 +4,7 @@ import { acceptRewrite, addSpend, plainAnswer, readInvocation, underCap, type Ga
 
 const snap: GateSnapshot = {
   allowed: false,
-  headline: "Can't close HL-3: 6 steps not recorded, 4 before closing.",
+  headline: "Can't close HL-3: 6 of 8 steps left.",
   missing: [
     { code: 'STEP_NOT_RECORDED', step: 3, name: 'Open up and photograph the leak source', why: 'before closing: not recorded', citation: { page: 'DemoDev MS-WP-03', step: 3, url: 'https://x/wiki/p/1' } },
     { code: 'STEP_NOT_RECORDED', step: 5, name: 'Pressure test the repaired line', why: 'before closing: not recorded', citation: { page: 'DemoDev MS-WP-03', step: 5, url: 'https://x/wiki/p/1#5' } },
