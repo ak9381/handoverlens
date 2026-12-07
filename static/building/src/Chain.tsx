@@ -41,7 +41,7 @@ function GateBox({ gate, waitingOn, onGoto, onAsk, flash, closed, contractor }: 
   const first = gate.missing[0];
   const firstSeq = gate.missing.find((m) => m.seq)?.seq;
   const head = closed ?? gate.explanationText.split('\n')[0];
-  const nextName = first ? (first.name ?? (first.code === 'RCA_NOT_CONFIRMED' ? 'Confirm the cause' : first.code === 'PLAN_NOT_APPROVED' ? 'Approve the fix plan' : 'Sign off')) : '';
+  const nextName = first ? (first.name ?? (first.code === 'RCA_NOT_CONFIRMED' ? (/no root cause/.test(first.why) ? 'Record the cause' : 'Confirm the cause') : first.code === 'PLAN_NOT_APPROVED' ? 'Approve the fix plan' : 'Sign off')) : '';
   return (
     <section className={`hl-gate ${gate.allowed || closed ? 'ok' : ''}`} aria-live="polite" data-testid="gate" style={flash ? { animation: 'hl-in 0.25s' } : undefined}>
       <h3>{head}</h3>
@@ -49,7 +49,7 @@ function GateBox({ gate, waitingOn, onGoto, onAsk, flash, closed, contractor }: 
       {!gate.allowed && !closed && first?.citation && <p className="hl-gate-cite">From <Cite m={first.citation} /></p>}
       {!closed && (
         <div className="hl-row" style={{ marginTop: 8 }}>
-          {!gate.allowed && firstSeq && first?.stepId !== 'QUICK#1' && <button className="hl-btn" onClick={() => onGoto(firstSeq)}>Go to step {firstSeq}</button>}
+          {!gate.allowed && firstSeq && first?.stepId !== 'QUICK#1' && !gate.missing.some((m) => m.code === 'PLAN_NOT_APPROVED') && <button className="hl-btn" onClick={() => onGoto(firstSeq)}>Go to step {firstSeq}</button>}
           {!contractor && <button className="hl-btn subtle" onClick={onAsk}>Ask Holdpoint</button>}
         </div>
       )}
