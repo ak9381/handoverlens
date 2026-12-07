@@ -137,6 +137,9 @@ export const actFindContractors = async (p: ActionPayload, ctx: ActionContext) =
   out(await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined }));
 export const actDraftLocalRules = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftLocalRules(actionCaller(ctx), { country: String(p.country ?? '') }));
 export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out(await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+// Optional key: only the model's explicit input picks one item. Blank lists every item waiting on an engineer.
+export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>
+  out(await service().listClaims(actionCaller(ctx), { issueKey: String(p.issueKey ?? '').trim() ? actionIssueKey(p) : undefined }));
 export const actDraftPayer = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftPayerFor(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionContext) =>
   out(await service().createHandoverReport(actionCaller(ctx), { issueKey: actionIssueKey(p), spaceKey: p.spaceKey ? String(p.spaceKey) : undefined }));

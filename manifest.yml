@@ -401,6 +401,7 @@ modules:
         - Who fixes this? (attach a photo of the problem)
         - Set up the local rules for India
         - Why can't this snag close?
+        - Which claims are waiting for a check?
         - Propose a fix plan for this snag
         - Who pays for this snag?
         - Create the handover record for this snag
@@ -412,6 +413,7 @@ modules:
         - get-procedure
         - save-proposal
         - explain-block
+        - list-claims
         - draft-payer
         - create-handover-report
         - find-contractors
@@ -585,6 +587,18 @@ modules:
           type: string
           required: true
           description: The Jira issue key of the snag.
+    - key: list-claims
+      name: List crew and material claims
+      function: act-list-claims
+      actionVerb: GET
+      description: Read only. Crew and material claims over the procedure's allowance, with the engineer's
+        decision and a citation, for one punch item, or every item waiting on a check. Never decides a claim.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: false
+          description: The Jira issue key of the punch item. Leave blank to list items waiting for a check.
     - key: draft-payer
       name: Draft who pays
       function: act-draft-payer
@@ -629,6 +643,8 @@ modules:
       handler: index.actSaveProposal
     - key: act-explain-block
       handler: index.actExplainBlock
+    - key: act-list-claims
+      handler: index.actListClaims
     - key: act-draft-payer
       handler: index.actDraftPayer
     - key: act-draft-local-rules
