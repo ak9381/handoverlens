@@ -13,7 +13,7 @@ import { evaluateGate, shortGateMessage, stageStatuses, latestRecords, laneFor, 
 import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, sameActor } from '../core/sod';
 import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL, DONE_STATES } from '../core/state';
 import { draftPayer } from '../core/payer';
-import { checkClaim, claimPending } from '../core/claim';
+import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo } from '../core/claim';
 import { claimLines, type ClaimLine } from '../core/claimLines';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
 import { findWorkOrder } from '../core/scope';
@@ -896,7 +896,7 @@ export class HandoverService {
   }
 
   // ---------- F6 stage recording ----------
-  async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing']; claim?: string }>> {
+  async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing']; claim?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
@@ -904,14 +904,14 @@ export class HandoverService {
     });
   }
 
-  private async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing']; claim?: string }>> {
+  private async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing']; claim?: string }>> {
     {
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const blockedS = await this.guard(v, c.snag);
       if (blockedS) return blockedS;
       if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', "The contractor's engineer records stages. Switch to Contractor.");
-      if (c.snag.lane === 'quick') return this.recordQuickFix(v, c, p);
+      if (c.snag.lane === 'quick') return this.recordQuickFix(v, c, { ...p, photoKey: String(p.photoKey ?? '') });
       if (!c.plan || c.plan.status !== 'approved' || !canDo(c.snag.state, 'recordStage')) return fail('INVALID_STATE', 'Stages unlock after the plan is approved.');
       const seq = Number(p.seq);
       const statuses = stageStatuses(c);
@@ -919,16 +919,26 @@ export class HandoverService {
       if (!st) return fail('VALIDATION', `Plan has no stage ${p.seq}.`);
       if (st.status === 'locked') return fail('VALIDATION', `Stage ${seq} is locked. Record stage ${statuses.find((s) => s.status === 'open' || s.status === 'rejected')?.seq ?? seq - 1} first.`);
       if (st.status === 'verified' || st.status === 'witness_pending' || st.status === 'claim_pending') return fail('INVALID_STATE', `Stage ${seq} is already recorded.`);
-      const photo = await this.storedPhoto(c.snag.issueKey, p.photoKey);
-      if (!photo) return fail('VALIDATION', 'Each stage needs a photo uploaded for this punch item.');
-      const reused = await this.store.findRecordByPhotoSha(photo.sha);
-      if (reused) return fail('VALIDATION', `This photo was already used for ${reused.issueKey} stage ${reused.seq}. Take a new photo.`);
-      const pinRoom = p.pinRoom || c.snag.room;
       const step = st.step;
-      const reading = p.reading === undefined || p.reading === null || (p.reading as unknown) === '' ? undefined : Number(p.reading);
-      if (step?.kind === 'test' && (reading === undefined || Number.isNaN(reading))) return fail('VALIDATION', `Stage ${seq} is a test: enter the reading${step.limit ? ` (${step.limit.unit})` : ''}.`);
-      // Over the allowance keeps the photo; the claim waits for an engineer instead.
-      const claim = checkClaim(step, p);
+      // A claim sent back is a correction of the numbers: the photo, room and reading of that attempt stay, so the
+      // evidence can't be swapped for a photo taken after later steps (the order check keeps the first attempt's time).
+      const redo = st.status === 'rejected' ? numbersOnlyRedo(st.record, step, c.snag.room) : undefined;
+      let evidence: Pick<StageRecord, 'photoKey' | 'photoSha' | 'pinRoom' | 'reading' | 'readingUnit' | 'note'>;
+      if (redo) {
+        if (p.photoKey && p.photoKey !== redo.photoKey) return fail('VALIDATION', numbersOnlyMessage(step));
+        evidence = { photoKey: redo.photoKey, photoSha: redo.photoSha, pinRoom: redo.pinRoom, ...(redo.reading !== undefined ? { reading: redo.reading, readingUnit: redo.readingUnit } : {}), ...(redo.note ? { note: redo.note } : {}) };
+      } else {
+        const photo = await this.storedPhoto(c.snag.issueKey, String(p.photoKey ?? ''));
+        if (!photo) return fail('VALIDATION', 'Each stage needs a photo uploaded for this punch item.');
+        const reused = await this.store.findRecordByPhotoSha(photo.sha);
+        if (reused) return fail('VALIDATION', `This photo was already used for ${reused.issueKey} stage ${reused.seq}. Take a new photo.`);
+        const reading = p.reading === undefined || p.reading === null || (p.reading as unknown) === '' ? undefined : Number(p.reading);
+        if (step?.kind === 'test' && (reading === undefined || Number.isNaN(reading))) return fail('VALIDATION', `Stage ${seq} is a test: enter the reading${step.limit ? ` (${step.limit.unit})` : ''}.`);
+        evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}) };
+      }
+      const { pinRoom, reading } = evidence;
+      // Over the allowance keeps the photo; the claim waits for an engineer instead. A corrected claim always does.
+      const claim = checkClaim(step, p, { corrected: st.record?.claimDecision === 'sent_back' });
       if (!claim.ok) return fail('VALIDATION', claim.message);
       const pass = pinRoom === c.snag.room && (!step?.limit || readingPasses(step.limit, reading));
       const attempt = c.records.filter((r) => r.seq === seq).length + 1;
@@ -939,14 +949,10 @@ export class HandoverService {
         seq,
         attempt,
         stepId: st.stepId,
-        photoKey: photo.photoKey,
-        photoSha: photo.sha,
-        pinRoom,
+        ...evidence,
         recordedBy: v.actorId,
         recordedAt: now,
         pass,
-        ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}),
-        ...(p.note ? { note: String(p.note).slice(0, 500) } : {}),
         ...claim.fields,
       };
       const ops: AtomicOp[] = [];
@@ -1396,6 +1402,7 @@ export class HandoverService {
               ...(next.step.crewMax !== undefined ? { crewMax: next.step.crewMax } : {}),
               ...(next.step.material ? { material: next.step.material } : {}),
               ...(next.record?.claimDecision === 'sent_back' ? { sentBack: next.record.claimNote ?? '' } : {}),
+              ...(numbersOnlyRedo(next.record, next.step, c.snag.room) ? { numbersOnly: true, keptPhoto: await this.store.getPhoto(next.record!.photoKey!) } : {}),
             }
           : null,
         claims: stages.filter((x) => x.status === 'claim_pending').map((x) => ({ seq: x.seq, reason: x.record?.claimReason ?? '' })),
@@ -1425,16 +1432,25 @@ export class HandoverService {
     return this.safe(async () => {
       const pc = await this.portalContractor(caller, p?.requestKey);
       if ('ok' in pc) return pc;
-      if (String(p?.dataUrl ?? '').length > 230_000) return fail('VALIDATION', 'Photo is too large after compression.');
-      const sha = await photoSha(String(p?.dataUrl ?? ''));
+      const dataUrl = String(p?.dataUrl ?? '');
+      const claim = { issueKey: pc.key, seq: Number(p.seq), crew: p.crew, materialQty: p.materialQty };
+      // A claim sent back takes the numbers only: the step keeps its first photo and a new one is refused.
+      const c = await this.loadChain(pc.key);
+      const st = c ? stageStatuses(c).find((x) => x.seq === claim.seq) : undefined;
+      const numbersOnly = !!c && st?.status === 'rejected' && !!numbersOnlyRedo(st.record, st.step, c.snag.room);
+      if (numbersOnly && dataUrl) return fail('VALIDATION', numbersOnlyMessage(st?.step));
+      if (numbersOnly) return this.portalRecordResult(await this.recordStageFor(pc.v, claim));
+      if (dataUrl.length > 230_000) return fail('VALIDATION', 'Photo is too large after compression.');
+      const sha = await photoSha(dataUrl);
       if (!sha) return fail('VALIDATION', 'Take a photo of this step.');
       const photoKey = `${pc.key}/${sha.slice(0, 16)}`;
-      await this.store.putPhoto(photoKey, p.dataUrl);
-      const r = await this.recordStageFor(pc.v, { issueKey: pc.key, seq: Number(p.seq), photoKey, reading: p.reading, crew: p.crew, materialQty: p.materialQty });
-      return r.ok ? ok({ status: r.data.status, ...(r.data.claim ? { claim: r.data.claim } : {}) }) : r;
+      await this.store.putPhoto(photoKey, dataUrl);
+      return this.portalRecordResult(await this.recordStageFor(pc.v, { ...claim, photoKey, reading: p.reading }));
     });
   }
-
+  private portalRecordResult(r: Awaited<ReturnType<HandoverService['recordStageFor']>>): Result<{ status: 'verified' | 'witness_pending' | 'rejected'; claim?: string }> {
+    return r.ok ? ok({ status: r.data.status, ...(r.data.claim ? { claim: r.data.claim } : {}) }) : r;
+  }
   // ---------- F7 witness ----------
   async witnessStage(caller: Caller, p: { issueKey: string; seq: number; decision: 'witnessed' | 'rejected'; reason?: string; demoOverride?: boolean }): Promise<Result<{ status: string }>> {
     return this.safe(async () => {
@@ -2449,7 +2465,7 @@ export type PlanSnag = { issueKey: string; room: string; state: SnagState; state
 export type SetupStep = { label: string; ok: boolean; detail: string };
 export type PortalView = {
   issueKey: string; unitId: string; room: string; company: string; done: number; total: number; waitingOnWitness: number[];
-  next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string; crewMax?: number; material?: Step['material']; sentBack?: string } | null;
+  next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string; crewMax?: number; material?: Step['material']; sentBack?: string; numbersOnly?: boolean; keptPhoto?: string } | null;
   planApproved: boolean; rules: RulesSummary;
   /** The contractor's own claims over the allowance, waiting on the engineer (contractor portal only). */
   claims?: { seq: number; reason: string }[];

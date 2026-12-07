@@ -27,12 +27,12 @@ describe('storage entities declare every field we write', () => {
     const admin = { accountId: 'akash' };
     const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });
     await m.svc.seedDemo(admin);
-    // Claimed vs proven: send the seeded variance back, record it again over the allowance, then accept it.
+    // Claimed vs proven: send the seeded variance back, enter the numbers again, then accept it.
     const variance = `HL-${SEED_SNAGS.findIndex((x) => x.claim) + 1}`;
     await m.svc.setActingRole(admin, { role: 'qa' });
     if (!(await m.svc.reviewClaim(admin, { issueKey: variance, seq: 6, decision: 'send_back', reason: 'Too many people' })).ok) throw new Error('send back');
     await m.svc.setActingRole(admin, { role: 'contractor', issueKey: variance });
-    if (!(await m.svc.recordStage(admin, { issueKey: variance, seq: 6, photoKey: await photo(m.svc, admin, variance, 'c6'), crew: 4, materialQty: 2.5 })).ok) throw new Error('record');
+    if (!(await m.svc.recordStage(admin, { issueKey: variance, seq: 6, crew: 4, materialQty: 2.5 })).ok) throw new Error('record');
     await m.svc.setActingRole(admin, { role: 'approver' });
     if (!(await m.svc.reviewClaim(admin, { issueKey: variance, seq: 6, decision: 'accept', reason: 'Big bathroom', demoOverride: true })).ok) throw new Error('accept');
     await m.svc.setActingRole(admin, { role: 'qa' });

@@ -137,9 +137,10 @@ describe('the seeded variance and the close gate', () => {
     expect((await m.svc.signAndClose(w2, { issueKey: VARIANCE })).ok).toBe(true);
   });
 
-  it('send back makes the contractor record the step again', async () => {
+  it('send back makes the contractor enter the numbers again, keeping the photo, and the engineer checks it again', async () => {
     const m = makeService();
     await m.svc.seedDemo(me, {});
+    const first = await latest(m, VARIANCE, 6);
     await m.svc.setActingRole(me, { role: 'approver' });
     expect((await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'send_back', reason: 'Two people do one coat' })).ok).toBe(true);
     const chain = await m.svc.getSnagChain(me, { issueKey: VARIANCE });
@@ -148,11 +149,18 @@ describe('the seeded variance and the close gate', () => {
     await m.svc.setActingRole(me, { role: 'contractor', issueKey: VARIANCE });
     const q = await m.svc.contractorQueue(me);
     expect(q.ok && q.data.items.find((i) => i.issueKey === VARIANCE)?.bucket).toBe('redo');
-    const again = await m.svc.recordStage(me, { issueKey: VARIANCE, seq: 6, photoKey: await photo(m.svc, me, VARIANCE, 'redo6'), crew: 2, materialQty: 1.2 });
+    const again = await m.svc.recordStage(me, { issueKey: VARIANCE, seq: 6, crew: 2, materialQty: 1.2 });
     expect(again.ok, JSON.stringify(again)).toBe(true);
     const rec = await latest(m, VARIANCE, 6);
-    expect(rec.attempt).toBe(2);
-    expect(rec.claimFlag).toBeUndefined();
+    expect(rec).toMatchObject({ attempt: 2, crew: 2, materialQty: 1.2, photoKey: first.photoKey, photoSha: first.photoSha, pinRoom: first.pinRoom });
+    // A corrected claim always goes back to an engineer, even within the allowance.
+    expect(rec).toMatchObject({ claimFlag: 'over', claimReason: 'Corrected after send-back: claimed 2 crew, allowance 2; claimed 1.2 gal membrane, allowance 1.5 gal' });
+    expect(rec.claimDecision).toBeUndefined();
+    const held = await m.svc.explainBlock(me, { issueKey: VARIANCE });
+    expect(held.ok && held.data.missing.map((x) => x.code)).toEqual(['CLAIM_NOT_REVIEWED']);
+    const qa2 = { accountId: 'qa-2' };
+    await m.svc.setActingRole(qa2, { role: 'qa' });
+    expect((await m.svc.reviewClaim(qa2, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Back within the allowance' })).ok).toBe(true);
     const g = await m.svc.explainBlock(me, { issueKey: VARIANCE });
     expect(g.ok && g.data.allowed).toBe(true);
   });
@@ -163,6 +171,75 @@ describe('the seeded variance and the close gate', () => {
     await m.svc.setActingRole(me, { role: 'contractor', issueKey: VARIANCE });
     const q = await m.svc.contractorQueue(me);
     expect(q.ok && q.data.items.find((i) => i.issueKey === VARIANCE)?.next).toBe('Waiting on the engineer to check your claim');
+  });
+});
+
+describe('a sent-back claim is numbers only', () => {
+  /** HL-3: membrane (step 6) claimed over, then the ponding test (7) and tiling (8), then the engineer sends 6 back. */
+  async function sentBackAfterTiling() {
+    const m = await toMembrane();
+    expect((await m.step6({ crew: 5, materialQty: 1 })).ok).toBe(true);
+    expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 7, photoKey: await photo(m.svc, me, 'HL-3', 'm7'), reading: 0.02 })).ok).toBe(true);
+    expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 8, photoKey: await photo(m.svc, me, 'HL-3', 'm8'), crew: 2, materialQty: 1 })).ok).toBe(true);
+    const qa2 = { accountId: 'qa-2' };
+    await m.svc.setActingRole(qa2, { role: 'qa' });
+    expect((await m.svc.reviewClaim(qa2, { issueKey: 'HL-3', seq: 6, decision: 'send_back', reason: 'Two people do one coat' })).ok).toBe(true);
+    return { ...m, qa2 };
+  }
+
+  it('refuses a new photo taken after tiling, so the membrane evidence can never post-date the ponding test', async () => {
+    const m = await sentBackAfterTiling();
+    const before = await latest(m, 'HL-3', 6);
+    const r = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 6, photoKey: await photo(m.svc, me, 'HL-3', 'after-tiling'), crew: 2, materialQty: 1 });
+    expect(!r.ok && r.error.message).toBe('The engineer sent back the numbers only. Enter the crew and material again.');
+    expect(await latest(m, 'HL-3', 6)).toEqual(before);
+  });
+
+  it('the portal refuses a new photo the same way', async () => {
+    const m = await sentBackAfterTiling();
+    m.jira.links.set('DCP-1', 'HL-3');
+    const sub = { accountId: 'portal-customer-1' };
+    const view = await m.svc.portalView(sub, { requestKey: 'DCP-1' });
+    expect(view.ok && view.data.next).toMatchObject({ seq: 6, numbersOnly: true, sentBack: 'Two people do one coat' });
+    const r = await m.svc.portalRecordStep(sub, { requestKey: 'DCP-1', seq: 6, dataUrl: jpeg('after-tiling'), crew: 2, materialQty: 1 });
+    expect(!r.ok && r.error.message).toBe('The engineer sent back the numbers only. Enter the crew and material again.');
+    const ok = await m.svc.portalRecordStep(sub, { requestKey: 'DCP-1', seq: 6, dataUrl: '', crew: 2, materialQty: 1 });
+    expect(ok.ok, JSON.stringify(ok)).toBe(true);
+  });
+
+  it('the numbers-only correction keeps the first photo and time, and opens the gate only after an engineer accepts it', async () => {
+    const m = await sentBackAfterTiling();
+    const first = (await m.store.listRecords('HL-3')).find((x) => x.seq === 6 && x.attempt === 1)!;
+    const r = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 6, crew: 2, materialQty: 1 });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(r.ok && r.data.claim).toBe('Corrected after send-back: claimed 2 crew, allowance 2; claimed 1 gal membrane, allowance 1.5 gal');
+    const rec = await latest(m, 'HL-3', 6);
+    expect(rec).toMatchObject({ attempt: 2, photoKey: first.photoKey, photoSha: first.photoSha, pinRoom: first.pinRoom, crew: 2, materialQty: 1, claimFlag: 'over' });
+    const g = await m.svc.explainBlock(me, { issueKey: 'HL-3' });
+    expect(g.ok && g.data.missing.map((x) => x.code)).not.toContain('ORDER_VIOLATION');
+    expect(g.ok && g.data.missing.find((x) => x.seq === 6)?.code).toBe('CLAIM_NOT_REVIEWED');
+    expect((await m.svc.reviewClaim(m.qa2, { issueKey: 'HL-3', seq: 6, decision: 'accept', reason: 'Back within the allowance' })).ok).toBe(true);
+    const after = await m.svc.explainBlock(me, { issueKey: 'HL-3' });
+    expect(after.ok && after.data.missing.map((x) => x.code)).toEqual(['WITNESS_PENDING', 'WITNESS_PENDING']);
+  });
+});
+
+describe('claim input limits', () => {
+  it('refuses absurd crew and material numbers with a plain message', async () => {
+    const m = await toMembrane();
+    const crew = await m.step6({ crew: 1001, materialQty: 1 });
+    expect(!crew.ok && crew.error.message).toMatch(/1000/);
+    const mat = await m.step6({ crew: 2, materialQty: 100001 });
+    expect(!mat.ok && mat.error.message).toMatch(/100000/);
+    expect((await m.step6({ crew: 1000, materialQty: 100000 })).ok).toBe(true);
+  });
+
+  it('compares with the allowance at the precision it shows, so 1.504 gal is not over 1.5 gal', async () => {
+    const m = await toMembrane();
+    expect((await m.step6({ crew: 2, materialQty: 1.504 })).ok).toBe(true);
+    const rec = await latest(m, 'HL-3', 6);
+    expect(rec.materialQty).toBe(1.5);
+    expect(rec.claimFlag).toBeUndefined();
   });
 });
 
@@ -227,13 +304,14 @@ describe('contractor portal', () => {
     await m.svc.setActingRole(me, { role: 'approver' });
     await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'send_back', reason: 'Two people do one coat' });
     const v = await m.svc.portalView(sub, { requestKey: 'DCP-1' });
-    expect(v.ok && v.data.next).toMatchObject({ seq: 6, retry: true, crewMax: 2, material: { name: 'Membrane', max: 1.5, unit: 'gal' }, sentBack: 'Two people do one coat' });
-    const missing = await m.svc.portalRecordStep(sub, { requestKey: 'DCP-1', seq: 6, dataUrl: jpeg('p6a') });
+    expect(v.ok && v.data.next).toMatchObject({ seq: 6, retry: true, numbersOnly: true, crewMax: 2, material: { name: 'Membrane', max: 1.5, unit: 'gal' }, sentBack: 'Two people do one coat' });
+    const missing = await m.svc.portalRecordStep(sub, { requestKey: 'DCP-1', seq: 6, dataUrl: '' });
     expect(!missing.ok && missing.error.message).toMatch(/crew/i);
-    const r = await m.svc.portalRecordStep(sub, { requestKey: 'DCP-1', seq: 6, dataUrl: jpeg('p6b'), crew: 3, materialQty: 1 });
-    expect(r.ok && r.data.claim).toBe('Claimed 3 crew, allowance 2');
+    const r = await m.svc.portalRecordStep(sub, { requestKey: 'DCP-1', seq: 6, dataUrl: '', crew: 3, materialQty: 1 });
+    const reason = 'Corrected after send-back: claimed 3 crew, allowance 2; claimed 1 gal membrane, allowance 1.5 gal';
+    expect(r.ok && r.data.claim).toBe(reason);
     const after = await m.svc.portalView(sub, { requestKey: 'DCP-1' });
-    expect(after.ok && after.data.claims).toEqual([{ seq: 6, reason: 'Claimed 3 crew, allowance 2' }]);
+    expect(after.ok && after.data.claims).toEqual([{ seq: 6, reason }]);
   });
 });
 

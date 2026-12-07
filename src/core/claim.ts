@@ -1,6 +1,7 @@
 // Claimed vs proven: a contractor's crew and material claim checked against the procedure step's allowance.
 // Plain rules on numbers the contractor typed; nothing is counted from photos. Pure, no Forge imports.
 import type { StageRecord, Step } from './types';
+import { readingPasses } from './procedure';
 
 export type ClaimInput = { crew?: unknown; materialQty?: unknown };
 export type ClaimCheck =
@@ -8,33 +9,67 @@ export type ClaimCheck =
   | { ok: true; fields: Pick<StageRecord, 'crew' | 'materialQty' | 'materialUnit' | 'claimFlag' | 'claimReason'> };
 
 const blank = (v: unknown) => v === undefined || v === null || v === '';
-const trim = (n: number) => String(Number(n.toFixed(2)));
+/** Two decimals, the precision every screen shows, so what is compared is what people see. */
+const round2 = (n: number) => Number(n.toFixed(2));
+const trim = (n: number) => String(round2(n));
+export const CREW_CAP = 1000;
+export const MATERIAL_CAP = 100000;
 
-/** Validates the claim the step asks for and flags it when it is over the allowance. Steps without allowances take nothing. */
-export function checkClaim(step: Step | undefined, p: ClaimInput): ClaimCheck {
+/**
+ * Validates the claim the step asks for and flags it when it is over the allowance. Steps without allowances take nothing.
+ * A correction after an engineer sent the claim back is always flagged, so an engineer checks it again.
+ */
+export function checkClaim(step: Step | undefined, p: ClaimInput, opts: { corrected?: boolean } = {}): ClaimCheck {
   if (!step || (step.crewMax === undefined && !step.material)) return { ok: true, fields: {} };
   const fields: Extract<ClaimCheck, { ok: true }>['fields'] = {};
   const over: string[] = [];
+  const all: string[] = [];
   if (step.crewMax !== undefined) {
     const crew = Number(p.crew);
     if (blank(p.crew) || !Number.isInteger(crew) || crew < 1) return { ok: false, message: `Enter the crew on this step (whole people, 1 or more). Allowance ${step.crewMax}.` };
+    if (crew > CREW_CAP) return { ok: false, message: `That crew looks wrong. Enter at most ${CREW_CAP} people.` };
     fields.crew = crew;
-    if (crew > step.crewMax) over.push(`claimed ${crew} crew, allowance ${step.crewMax}`);
+    const line = `claimed ${crew} crew, allowance ${step.crewMax}`;
+    all.push(line);
+    if (crew > step.crewMax) over.push(line);
   }
   if (step.material) {
     const m = step.material;
-    const qty = Number(p.materialQty);
-    if (blank(p.materialQty) || !Number.isFinite(qty) || qty < 0) return { ok: false, message: `Enter the ${m.name.toLowerCase()} used in ${m.unit} (0 or more). Allowance ${m.max} ${m.unit}.` };
+    const raw = Number(p.materialQty);
+    if (blank(p.materialQty) || !Number.isFinite(raw) || raw < 0) return { ok: false, message: `Enter the ${m.name.toLowerCase()} used in ${m.unit} (0 or more). Allowance ${m.max} ${m.unit}.` };
+    if (raw > MATERIAL_CAP) return { ok: false, message: `That amount looks wrong. Enter at most ${MATERIAL_CAP} ${m.unit}.` };
+    const qty = round2(raw);
     fields.materialQty = qty;
     fields.materialUnit = m.unit;
-    if (qty > m.max) over.push(`claimed ${trim(qty)} ${m.unit} ${m.name.toLowerCase()}, allowance ${m.max} ${m.unit}`);
+    const line = `claimed ${trim(qty)} ${m.unit} ${m.name.toLowerCase()}, allowance ${m.max} ${m.unit}`;
+    all.push(line);
+    if (qty > round2(m.max)) over.push(line);
   }
-  if (over.length) {
+  if (opts.corrected) {
+    fields.claimFlag = 'over';
+    fields.claimReason = `Corrected after send-back: ${all.join('; ')}`;
+  } else if (over.length) {
     const reason = over.join('; ');
     fields.claimFlag = 'over';
     fields.claimReason = reason[0].toUpperCase() + reason.slice(1);
   }
   return { ok: true, fields };
+}
+
+/**
+ * The record a contractor corrects by numbers only: the engineer sent its claim back and its evidence (photo, room,
+ * reading, witness) still stands. Undefined when the step needs a full new recording.
+ */
+export function numbersOnlyRedo(rec: StageRecord | undefined, step: Step | undefined, room: string): StageRecord | undefined {
+  if (!rec || rec.claimDecision !== 'sent_back' || !rec.photoKey) return undefined;
+  const evidenceOk = rec.pinRoom === room && (!step?.limit || readingPasses(step.limit, rec.reading)) && rec.witnessDecision !== 'rejected';
+  return evidenceOk ? rec : undefined;
+}
+
+/** "Enter the crew and material again." for the step's allowances. */
+export function numbersOnlyMessage(step: Step | undefined): string {
+  const what = step?.crewMax !== undefined && step.material ? 'crew and material' : step?.material ? step.material.name.toLowerCase() : 'crew';
+  return `The engineer sent back the numbers only. Enter the ${what} again.`;
 }
 
 /** A flagged claim still waiting for the engineer (accepted or sent back clears it). */

@@ -66,10 +66,13 @@ export function stageStatuses(input: GateInput): { seq: number; stepId: string; 
 
 /**
  * When the step's work happened, for the order check. A claim the engineer sent back is a correction of the numbers,
- * not new work, so the step keeps the time of its first sent-back attempt and later steps stay in order.
+ * not new work, so the step keeps the time of its first sent-back attempt and later steps stay in order. Only while it
+ * keeps that attempt's photo: a new photo is new work and is timed when it was recorded.
  */
 function workedAt(records: StageRecord[], rec: StageRecord): string {
-  const sentBack = records.filter((r) => r.seq === rec.seq && r.attempt < rec.attempt && r.claimDecision === 'sent_back').map((r) => r.recordedAt);
+  const sentBack = records
+    .filter((r) => r.seq === rec.seq && r.attempt < rec.attempt && r.claimDecision === 'sent_back' && !!rec.photoSha && r.photoSha === rec.photoSha)
+    .map((r) => r.recordedAt);
   return sentBack.length ? sentBack.sort()[0] : rec.recordedAt;
 }
 
@@ -130,7 +133,8 @@ export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}):
         else if (rec.witnessDecision !== 'witnessed') issues.push({ ...base, code: 'WITNESS_PENDING', why: rec.witnessDecision === 'rejected' ? 'witness rejected this stage; record it again' : 'witness pending' });
       }
       // Claimed vs proven: over the procedure's crew or material allowance needs an engineer's decision.
-      if (rec.claimDecision === 'sent_back') issues.push({ ...base, code: 'STEP_NOT_RECORDED', why: 'the engineer sent the claim back; record it again' });
+      if (rec.claimDecision === 'accepted' && sameActor(rec.claimReviewedBy, rec.recordedBy)) issues.push({ ...base, code: 'CLAIM_CONFLICT', why: 'claim accepted by the person who recorded it' });
+      else if (rec.claimDecision === 'sent_back') issues.push({ ...base, code: 'STEP_NOT_RECORDED', why: 'the engineer sent the claim back; record it again' });
       else if (claimPending(rec)) {
         const r = rec.claimReason || 'claim over the allowance';
         issues.push({ ...base, code: 'CLAIM_NOT_REVIEWED', why: `${r[0].toLowerCase()}${r.slice(1)}; the engineer has to accept or send it back` });

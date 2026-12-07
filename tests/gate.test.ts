@@ -88,3 +88,35 @@ describe('evaluateGate', () => {
     expect(evaluateGate({ snag: { ...snag, state: 'no_defect' }, records: [] }).allowed).toBe(true);
   });
 });
+
+describe('claims sent back and corrected', () => {
+  // Step 6 claimed over, steps 7 and 8 recorded after it, then the engineer sent step 6 back.
+  const sentBack = () => rec(6, { crew: 5, claimFlag: 'over', claimReason: 'x', claimDecision: 'sent_back', claimReviewedBy: 'u:qa', pass: false, superseded: true });
+  const corrected = (over: Partial<StageRecord>) =>
+    rec(6, { key: 'HL-3#6#2', attempt: 2, recordedAt: '2026-12-02T09:00:00Z', crew: 2, claimFlag: 'over', claimReason: 'Corrected', claimDecision: 'accepted', claimReviewedBy: 'u:qa', ...over });
+  const chain = (r6: StageRecord) => {
+    const r = full();
+    r[5] = sentBack();
+    r.push(r6);
+    return evaluateGate({ snag, rca, plan, records: r, procedure: proc });
+  };
+
+  it('a numbers-only correction (same photo) keeps the first attempt time, so later steps stay in order', () => {
+    const g = chain(corrected({}));
+    expect(codes(g)).toEqual([]);
+  });
+
+  it('a new photo after a send-back is new work: it is timed now, after the ponding test, so the order check fails', () => {
+    const g = chain(corrected({ photoKey: 'k6-new', photoSha: 's6-new' }));
+    expect(g.allowed).toBe(false);
+    expect(g.missing.find((m) => m.code === 'ORDER_VIOLATION')?.seq).toBe(7);
+  });
+
+  it('a claim accepted by the person who recorded it never opens the gate', () => {
+    const r = full();
+    r[5] = rec(6, { crew: 5, claimFlag: 'over', claimReason: 'x', claimDecision: 'accepted', claimReviewedBy: 'u:contractor' });
+    const g = evaluateGate({ snag, rca, plan, records: r, procedure: proc });
+    expect(g.allowed).toBe(false);
+    expect(g.missing.find((m) => m.code === 'CLAIM_CONFLICT')?.seq).toBe(6);
+  });
+});

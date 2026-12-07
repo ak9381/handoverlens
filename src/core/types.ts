@@ -93,7 +93,8 @@ export type MissingCode =
   | 'WITNESS_PENDING'
   | 'WITNESS_CONFLICT'
   | 'SIGNER_CONFLICT'
-  | 'CLAIM_NOT_REVIEWED';
+  | 'CLAIM_NOT_REVIEWED'
+  | 'CLAIM_CONFLICT';
 
 export type Missing = {
   code: MissingCode;
