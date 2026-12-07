@@ -72,6 +72,8 @@ export async function createMock() {
   const role = q.get('role');
   const persona = q.get('persona');
   if (persona) await svc.setPersonaView(me, { persona: persona as any, company: q.get('company') ?? undefined, unitId: q.get('unit') ?? undefined });
+  // Portal preview: ?view=portal&request=DCP-1&snag=HL-3 links a fake portal request to a punch item.
+  if (q.get('view') === 'portal' && q.get('request') && q.get('snag')) await jira.linkIssues(q.get('request')!.toUpperCase(), q.get('snag')!);
   if (role) await svc.setActingRole(me, { role: role as any, issueKey: q.get('snag') ?? q.get('issue') ?? undefined, company: q.get('company') ?? undefined });
   await persist();
 
