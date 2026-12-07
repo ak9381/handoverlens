@@ -1950,7 +1950,7 @@ export class HandoverService {
         if (!portal) return 'no Jira Service Management on this site: contractors need a licensed Jira seat';
         const cur = await this.store.getSettings();
         await this.store.putSettings({ ...cur, portal });
-        return `${portal.projectKey} ready`;
+        return portal.ownerRequestTypeId ? `${portal.projectKey} ready, with "Report a problem in my home" for owners` : `${portal.projectKey} ready. For owner reports, add a request type named "Report a problem in my home" in the portal settings, then run this again`;
       }, 'Create a Jira Service Management project with key DCP, or skip it: contractors then use a licensed seat.');
       if (!withDemo) return ok({ steps });
       const seeded = await this.seedDemo(caller, {});

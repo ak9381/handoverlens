@@ -334,7 +334,7 @@ modules:
         function: resolver
   jiraServiceManagement:portalRequestDetail:
     - key: hl-portal-step
-      title: Repair steps
+      title: HandoverLens
       resource: ui
       resolver:
         function: resolver

@@ -278,12 +278,13 @@ export class ForgeJiraAdmin implements JiraAdmin {
     let owner = types.find((t) => /report a problem in my home/i.test(t.name));
     if (!owner) {
       const issueTypeId = (pick.issueTypeId ?? types.find((t) => t.issueTypeId)?.issueTypeId) ?? '';
+      // Creating a request type can need rights the app does not ask for; then setup says how to add it by hand.
       const c = issueTypeId
         ? await this.call(route`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype`, {
             method: 'POST',
             headers: JSON_HEADERS,
             body: JSON.stringify({ issueTypeId, name: 'Report a problem in my home', description: 'Tell your builder what is wrong. Start with your unit number.', helpText: 'Your unit number, the room, what you see, and a photo if you can.' }),
-          })
+          }).catch(() => undefined)
         : undefined;
       if (c?.ok) owner = (await c.json()) as { id: string; name: string };
     }

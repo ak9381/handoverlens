@@ -135,10 +135,11 @@ export const captureCreated = async (event: IssueEvent) => {
   const key = String(event?.issue?.key ?? '');
   if (!key) return;
   const svc = service('app');
-  // Not a phone capture: maybe a homeowner's "Report a problem in my home" request in the portal.
-  if (event.issue?.fields?.labels && !event.issue.fields.labels.includes('handoverlens-capture')) {
+  // Portal issues: maybe a homeowner's "Report a problem in my home" request. Event payloads don't always carry labels.
+  const s = await new KvsStore().getSettings();
+  if (s.portal && key.startsWith(`${s.portal.projectKey}-`)) {
     const owner = await svc.ingestOwnerReport(key);
-    if (owner.ok) console.log(`owner report ${key}: ${owner.data.issueKey ?? 'asked for the unit'}`);
+    console.log(`owner report ${key}: ${owner.ok ? (owner.data.issueKey ?? 'asked for the unit') : owner.error.code}`);
     return;
   }
   const made = await svc.ingestCapture(key, String(event.atlassianId ?? ''));
