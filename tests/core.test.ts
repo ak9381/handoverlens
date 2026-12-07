@@ -149,3 +149,11 @@ describe('urgent items', () => {
     expect(d.dueAt.slice(0, 10)).toBe('2026-11-02');
   });
 });
+
+describe('after the owner accepts the offer', () => {
+  it('Texas: the repair is due 60 days from acceptance (§27.004(b))', () => {
+    const d = dueFor({ raisedAt: '2026-10-20T00:00:00.000Z', noticeAt: '2026-11-01T00:00:00.000Z', acceptedAt: '2026-12-01T00:00:00.000Z', state: 'in_progress' }, '2026-12-02T00:00:00.000Z', '2026-10-01T00:00:00.000Z', RULES['US-TX']);
+    expect(d.dueAt.slice(0, 10)).toBe('2027-01-30');
+    expect(d.next?.label).toBe('Finish repairs after the owner accepts');
+  });
+});

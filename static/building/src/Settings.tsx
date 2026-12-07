@@ -181,7 +181,7 @@ function Rules({ current, serviceTarget, onSaved, setMsg }: { current?: string; 
         <tbody>
           <tr><td>Before handover</td><td>Due by the unit's handover date</td><td>Your schedule</td></tr>
           <tr><td>Owner reports a problem</td><td>{days} days</td><td>Your service target</td></tr>
-          {r.clocks.map((c) => <tr key={c.label}><td>After formal notice: {c.label.toLowerCase()}</td><td>{c.atDay ?? c.days} days</td><td>{c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.source}</a> : c.source}</td></tr>)}
+          {r.clocks.map((c) => <tr key={c.label}><td>{c.afterAcceptance ? 'Owner accepts offer' : 'Formal notice'}: {c.label.replace(/,? after .*| \(.*\)/, '').toLowerCase()}</td><td>{c.atDay ?? c.days} days</td><td>{c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.source}</a> : c.source}</td></tr>)}
         </tbody>
       </table>
       <p className="hl-onboard-note">Information only, not legal advice. Elsewhere? Ask Holdpoint in Rovo.</p>

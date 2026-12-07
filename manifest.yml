@@ -71,6 +71,10 @@ app:
             type: string
           urgent:
             type: boolean
+          offerAt:
+            type: string
+          acceptedAt:
+            type: string
         indexes:
           - name: by-unit
             partition:

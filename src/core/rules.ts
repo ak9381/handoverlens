@@ -6,7 +6,8 @@
 export type RulesPackId = 'US-TX' | 'US-CA' | 'IN-RERA';
 
 /** days: the clock's own length, as the statute says it. atDay: its deadline counted from the claim (when it has one). */
-export type RuleClock = { label: string; days: number; source: string; url?: string; atDay?: number };
+/** afterAcceptance: this clock runs from the day the owner accepts the builder's offer (the repair deadline). */
+export type RuleClock = { label: string; days: number; source: string; url?: string; atDay?: number; afterAcceptance?: boolean };
 
 /** Default due date for a before-handover item when the unit has no handover date yet. Our default, not law. */
 export const BEFORE_HANDOVER_DAYS = 30;
@@ -46,7 +47,7 @@ export const RULES: Record<RulesPackId, RulesPack> = {
     clocks: [
       { label: 'Inspect the claimed defect (up to 3 times)', days: 35, atDay: 35, source: 'Tex. Prop. Code §27.004(a)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
       { label: 'Written repair or settlement offer', days: 60, atDay: 60, source: 'Tex. Prop. Code §27.004(b)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
-      { label: 'Finish repairs after the owner accepts', days: 60, source: 'Tex. Prop. Code §27.004(b)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
+      { label: 'Finish repairs after the owner accepts', days: 60, afterAcceptance: true, source: 'Tex. Prop. Code §27.004(b)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
     ],
     footer:
       'Information only, not legal advice. Texas Residential Construction Liability Act (Prop. Code §27.004): after receiving an owner\'s written claim, the builder may inspect within 35 days and may make a written offer within 60 days; accepted repairs are finished within 60 days of the acceptance. Limit to sue: 10 years from substantial completion (Civ. Prac. & Rem. Code §16.009). Dates count from the day the claim is received.',
@@ -67,6 +68,7 @@ export const RULES: Record<RulesPackId, RulesPack> = {
       { label: 'Acknowledge the claim in writing', days: 14, atDay: 14, source: 'Cal. Civ. Code §913', url: 'https://california.public.law/codes/civil_code_section_913' },
       { label: 'Inspect, after acknowledging', days: 14, atDay: 28, source: 'Cal. Civ. Code §916', url: 'https://california.public.law/codes/civil_code_section_916' },
       { label: 'Written repair offer, after the inspection', days: 30, atDay: 58, source: 'Cal. Civ. Code §917', url: 'https://california.public.law/codes/civil_code_section_917' },
+      { label: 'Finish repairs after the owner accepts (every effort)', days: 120, afterAcceptance: true, source: 'Cal. Civ. Code §921', url: 'https://california.public.law/codes/civil_code_section_921' },
     ],
     footer:
       'Information only, not legal advice. California SB 800: the builder acknowledges an owner\'s claim within 14 days (Civ. Code §913), inspects within 14 days of acknowledging (§916) and makes a written repair offer within 30 days of the inspection (§917); repairs start within 14 days of acceptance, with every effort to finish within 120 days (§921). A builder may use its own process instead, chosen in the sales contract (§914). Limit to sue: 10 years (§941), shorter for some items (§896).',

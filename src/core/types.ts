@@ -152,6 +152,9 @@ export type Snag = {
   accessRequest?: string;
   /** Needs someone today (water running, no power, no heat): a one-day target. */
   urgent?: boolean;
+  /** Formal claims: when the builder sent its written offer, and when the owner accepted it. */
+  offerAt?: string;
+  acceptedAt?: string;
 };
 
 export type Persona = 'developer' | 'contractor' | 'tenant';

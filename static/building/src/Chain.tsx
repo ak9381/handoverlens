@@ -806,22 +806,26 @@ function AssignBox({ data, role, busy, act }: TabProps) {
   );
 }
 
-/** An owner's report is not a statutory notice. When the formal written notice arrives, QA records its date. */
+/** An owner's report is not a statutory notice. QA records the formal notice, the offer and the acceptance. */
 function NoticeBox({ data, busy, act }: TabProps) {
+  const { snag } = data;
   const [date, setDate] = useState('');
-  const has = !!data.snag.noticeAt;
+  const step: { field: 'notice' | 'offer' | 'accepted'; label: string } | null = !snag.noticeAt
+    ? { field: 'notice', label: 'Formal notice received?' }
+    : !snag.offerAt
+      ? { field: 'offer', label: 'Written offer sent?' }
+      : !snag.acceptedAt
+        ? { field: 'accepted', label: 'Owner accepted the offer?' }
+        : null;
+  const done = [snag.noticeAt && `Notice ${fmtDate(snag.noticeAt, data.rules)}`, snag.offerAt && `offer ${fmtDate(snag.offerAt, data.rules)}`, snag.acceptedAt && `accepted ${fmtDate(snag.acceptedAt, data.rules)}`].filter(Boolean).join(' · ');
   return (
     <div className="hl-row hl-notice" data-testid="notice">
-      {has ? (
+      {done && <span>{done}</span>}
+      {step && (
         <>
-          <span>Formal notice received {fmtDate(data.snag.noticeAt, data.rules)}. {data.rules.label} clocks apply.</span>
-          <button className="hl-btn subtle" disabled={busy} onClick={() => act('setNotice', { date: null }, 'Formal notice cleared.')}>Clear</button>
-        </>
-      ) : (
-        <>
-          <span>Formal written notice received?</span>
-          <input type="date" className="hl-input" style={{ width: 160 }} value={date} onChange={(e) => setDate(e.target.value)} />
-          <button className="hl-btn" disabled={busy || !date} onClick={() => act('setNotice', { date }, `Notice recorded. ${data.rules.label} clocks run from it.`)}>Record</button>
+          <span>{step.label}</span>
+          <input type="date" className="hl-input" style={{ width: 150 }} value={date} onChange={(e) => setDate(e.target.value)} />
+          <button className="hl-btn" disabled={busy || !date} onClick={async () => { await act('setNotice', { date, field: step.field }, 'Saved.'); setDate(''); }}>Save</button>
         </>
       )}
     </div>

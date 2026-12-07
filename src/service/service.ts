@@ -1073,20 +1073,33 @@ export class HandoverService {
     return { chunks };
   }
 
-  /** QA records the day the builder received the owner's formal written notice: the state's clocks start from it. */
-  async setNotice(caller: Caller, p: { issueKey: string; date: string | null }): Promise<Result<{ noticeAt?: string }>> {
+  /**
+   * QA records the dates that drive the state's clocks: the owner's formal written notice (clocks start), the builder's
+   * written offer, and the owner's acceptance (the repair deadline then runs from acceptance). null clears one.
+   */
+  async setNotice(caller: Caller, p: { issueKey: string; date: string | null; field?: 'notice' | 'offer' | 'accepted' }): Promise<Result<{ noticeAt?: string; offerAt?: string; acceptedAt?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA records a formal notice.');
+      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA records these dates.');
       const sn = await this.store.getSnag(String(p?.issueKey));
       if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
-      if (p.date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(p.date))) return fail('VALIDATION', 'Pick the date the notice arrived.');
-      const noticeAt = p.date ? `${p.date}T00:00:00.000Z` : undefined;
-      if (noticeAt && noticeAt > this.now()) return fail('VALIDATION', "The notice date can't be in the future.");
-      const next: Snag = { ...sn, stage: 'warranty', ...(noticeAt ? { noticeAt } : {}) };
-      if (!noticeAt) delete next.noticeAt;
-      await this.commit([{ kind: 'snag', value: next }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, noticeAt ? 'formal_notice' : 'formal_notice_cleared', { date: p.date }) }]);
-      return ok({ noticeAt });
+      const field = p.field ?? 'notice';
+      const key = field === 'notice' ? 'noticeAt' : field === 'offer' ? 'offerAt' : 'acceptedAt';
+      if (p.date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(p.date))) return fail('VALIDATION', 'Pick a date.');
+      const at = p.date ? `${p.date}T00:00:00.000Z` : undefined;
+      if (at && at > this.now()) return fail('VALIDATION', "The date can't be in the future.");
+      if (at && field === 'offer' && (!sn.noticeAt || at < sn.noticeAt)) return fail('VALIDATION', 'Record the formal notice first; the offer comes after it.');
+      if (at && field === 'accepted' && (!sn.offerAt || at < sn.offerAt)) return fail('VALIDATION', 'Record the offer first; acceptance comes after it.');
+      const next: Snag = { ...sn, stage: 'warranty' };
+      if (at) next[key] = at;
+      else {
+        delete next[key];
+        // Clearing an earlier date clears the ones that depend on it.
+        if (field === 'notice') (delete next.offerAt, delete next.acceptedAt);
+        if (field === 'offer') delete next.acceptedAt;
+      }
+      await this.commit([{ kind: 'snag', value: next }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, at ? `formal_${field}` : `formal_${field}_cleared`, { date: p.date }) }]);
+      return ok({ noticeAt: next.noticeAt, offerAt: next.offerAt, acceptedAt: next.acceptedAt });
     });
   }
 

@@ -264,7 +264,7 @@ describe('rules packs', () => {
     expect(tx.ok && tx.data.rules.clocks.map((c) => c.source)).toEqual(['Tex. Prop. Code §27.004(a)', 'Tex. Prop. Code §27.004(b)', 'Tex. Prop. Code §27.004(b)']);
     expect((await svc.saveSetup(me, { rulesPack: 'US-CA' })).ok).toBe(true);
     const ca = await svc.getDashboard(me);
-    expect(ca.ok && ca.data.rules.clocks.map((c) => c.source)).toEqual(['Cal. Civ. Code §913', 'Cal. Civ. Code §916', 'Cal. Civ. Code §917']);
+    expect(ca.ok && ca.data.rules.clocks.map((c) => c.source)).toEqual(['Cal. Civ. Code §913', 'Cal. Civ. Code §916', 'Cal. Civ. Code §917', 'Cal. Civ. Code §921']);
     expect((await svc.saveSetup(me, { rulesPack: 'IN-RERA' })).ok).toBe(true);
     const ind = await svc.getDashboard(me);
     expect(ind.ok && ind.data.fixDays).toBe(30);
