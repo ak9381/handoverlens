@@ -12,7 +12,8 @@
     "dev:ui": "npm --prefix static/building run dev",
     "check": "bash scripts/check-secrets.sh --all && bash scripts/check-banned.sh --all",
     "lint:forge": "forge lint",
-    "e2e": "node e2e/shots.mjs"
+    "e2e": "node e2e/shots.mjs",
+    "e2e:room3d": "node e2e/room3d.mjs"
   },
   "dependencies": {
     "@forge/api": "^8.5.1",
