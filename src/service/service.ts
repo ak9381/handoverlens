@@ -263,6 +263,12 @@ export class HandoverService {
     return null;
   }
 
+  /** QA, the approver or a Jira admin, in the developer view: sees the money on every work order (forViewer). */
+  private async moneyViewer(caller: Caller, v: Viewer | undefined): Promise<boolean> {
+    if (!v || v.persona !== 'developer') return false;
+    return v.role === 'qa' || v.role === 'approver' || (await this.deps.jira.isAdmin(caller.accountId));
+  }
+
   /** ownProperty: a builder's own property is set up (not the DemoDev demo), so the UI hides every demo aid. */
   async whoami(caller: Caller): Promise<Result<(Viewer | { role: null; demoMode: boolean }) & { ownProperty: boolean }>> {
     return this.safe<(Viewer | { role: null; demoMode: boolean }) & { ownProperty: boolean }>(async () => {
@@ -495,7 +501,8 @@ export class HandoverService {
   async getPlanView(caller: Caller, p: { tower?: string; floor?: number } = {}): Promise<Result<PlanView>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (v?.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
+      if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only.');
       const [units, allSnags, wos, settings] = await Promise.all([this.store.listUnits(), this.store.listSnags(), this.store.listWorkOrders(), this.store.getSettings()]);
       const mine = v?.persona === 'contractor' ? new Set(wos.filter((w) => w.contractorName === v.company).map((w) => w.woId)) : null;
       const snags = mine ? allSnags.filter((s) => mine.has(s.woId) && s.triage !== 'pending' && s.triage !== 'rejected') : allSnags;
@@ -549,13 +556,14 @@ export class HandoverService {
           };
         });
       const all = out.flatMap((u) => u.snags);
+      const seeAll = await this.moneyViewer(caller, v);
       return ok({
         tower: tower || 'A',
         property: settings.property,
         projectKey: settings.projectKey,
         seeded: !!settings.seededAt,
         wowIssueKey: settings.wowIssueKey,
-        workorders: wos.map(withoutCrew),
+        workorders: wos.map((w) => forViewer(w, v, seeAll)),
         units: out,
         plans: Object.fromEntries(Object.entries(planRefs(settings)).map(([t, r]) => [t, { at: r.at, ...(r.illustration ? { illustration: true } : {}) }])),
         stats: {
@@ -688,11 +696,13 @@ export class HandoverService {
         if (a) names[a] = this.nameOf(a, v);
       }
       const latestCache = c.plan ? await this.store.getProcedureCache(c.plan.pageId) : undefined;
+      const seeAll = await this.moneyViewer(caller, v);
+      const shown = wos.map((w) => forViewer(w, v, seeAll));
       return ok({
         snag: c.snag,
         unit,
-        workorder: wos.map(withoutCrew).find((w) => w.woId === c.snag.woId),
-        workorders: wos.map(withoutCrew),
+        workorder: shown.find((w) => w.woId === c.snag.woId),
+        workorders: shown,
         rca: c.rca,
         plan: c.plan,
         procedure: c.procedure,
@@ -2920,7 +2930,18 @@ function roomIn(unit: Unit, words: string): string {
 const clamp01 = (n: number) => Math.max(0.05, Math.min(0.95, Number(n)));
 
 /** Crew phones stay with the builder's setup screens; every other view gets the work order without them. */
-const withoutCrew = ({ crew: _crew, roster: _roster, ...w }: WorkOrder): WorkOrder => w;
+/**
+ * A work order as this viewer may see it. Crew phones and the roster never leave the server. The customer's money
+ * (labour and material rates, the BOQ with its rates and norms, retention) only for QA, the approver and a Jira admin,
+ * or a contractor on their own work order. seeAll: the viewer is site staff or a Jira admin (moneyViewer).
+ */
+export function forViewer(w: WorkOrder, v: Viewer | undefined, seeAll: boolean): WorkOrder {
+  const { crew: _crew, roster: _roster, ...rest } = w;
+  const own = v?.persona === 'contractor' && !!v.company && v.company === w.contractorName;
+  if (own || (seeAll && v?.persona === 'developer')) return rest;
+  const { labourRate: _l, materialRates: _m, boq: _b, retentionPct: _r, ...shown } = rest;
+  return shown;
+}
 const wosFor = (wos: WorkOrder[], woId: string) => wos.find((w) => w.woId === woId)?.contractorName;
 
 function unitOf(unitId: string) {
