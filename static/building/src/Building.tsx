@@ -171,7 +171,7 @@ export default function Building() {
   }
 
   return (
-    <div className={`hl-app ${view.property?.kind === 'home' ? 'home' : ''}`} data-testid="building">
+    <div className={`hl-app ${view.property?.kind === 'home' ? 'home' : ''} ${mode === 'overview' ? 'overview' : ''}`} data-testid="building">
       <aside className="hl-side" aria-label="Tower picker">
         <div className="hl-side-head">
           <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint</div>
