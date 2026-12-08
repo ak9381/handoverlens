@@ -19,6 +19,9 @@ describe('handover record certificate', () => {
     const html = buildHandoverReport({ ...base, snag: { ...base.snag, signedBy: 'priya', signedAt: '2026-12-09T21:30:00Z' }, records: [rec(1, 'ravi'), rec(2, 'priya')] });
     expect(html).toContain('2 of 2 steps proven. Signed by Priya N., Dec 9');
     expect(html).not.toContain('recorded none');
+    // Demo mode: the same account in two roles is one person.
+    const demo = buildHandoverReport({ ...base, snag: { ...base.snag, signedBy: 'acc:witness', signedAt: '2026-12-09T21:30:00Z' }, records: [rec(1, 'acc:contractor'), rec(2, 'acc:contractor')] });
+    expect(demo).not.toContain('recorded none');
   });
   it('before signing it says so', () => {
     const html = buildHandoverReport({ ...base, records: [rec(1, 'ravi')] });

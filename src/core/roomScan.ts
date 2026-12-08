@@ -159,3 +159,74 @@ export const SOURCE_LABEL: Record<RoomScanSource, string> = {
   sample: 'Sample 3D room',
   iphone: 'iPhone LiDAR scan',
 };
+
+/** The most points or vertices a room may claim, far above a phone scan (VGGT about 100k, LiDAR mesh a few 100k). */
+const MAX_ELEMENTS = 5_000_000;
+const PLY_SIZE: Record<string, number> = { char: 1, uchar: 1, int8: 1, uint8: 1, short: 2, ushort: 2, int16: 2, uint16: 2, int: 4, uint: 4, int32: 4, uint32: 4, float: 4, float32: 4, double: 8, float64: 8 };
+
+/**
+ * Checks a .glb or .ply header before any parser sees it, so a small crafted file can't make the 3D loaders allocate
+ * millions of empty entries or loop forever (three's PLYLoader does on an element with a big count and no properties).
+ * Returns a short reason, or undefined when the counts it claims fit in the bytes it has.
+ */
+export function modelProblem(bytes: Uint8Array): string | undefined {
+  const fmt = modelFormat(bytes);
+  if (fmt === 'glb') {
+    const dv = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    if (bytes.length < 20) return 'the file is cut short';
+    const jsonLen = dv.getUint32(12, true);
+    if (dv.getUint32(16, true) !== 0x4e4f534a || jsonLen > 4_000_000 || 20 + jsonLen > bytes.length) return 'its glTF header is not valid';
+    let doc: { accessors?: { count?: unknown; bufferView?: unknown; sparse?: unknown }[]; bufferViews?: { byteLength?: unknown }[] };
+    try {
+      doc = JSON.parse(new TextDecoder().decode(bytes.subarray(20, 20 + jsonLen)));
+    } catch {
+      return 'its glTF header is not valid';
+    }
+    const accessors = Array.isArray(doc.accessors) ? doc.accessors : [];
+    if (accessors.length > 10_000) return 'it has too many parts';
+    let total = 0;
+    for (const a of accessors) {
+      const n = a?.count;
+      if (typeof n !== 'number' || !Number.isInteger(n) || n < 0 || n > MAX_ELEMENTS) return 'it claims too many points';
+      // An accessor with no data behind it is allocated in full by the loader: only allow small ones.
+      if (a.bufferView === undefined && n > 100_000) return 'it claims points it does not contain';
+      total += n;
+    }
+    if (total > 4 * MAX_ELEMENTS) return 'it claims too many points';
+    for (const v of Array.isArray(doc.bufferViews) ? doc.bufferViews : []) {
+      if (typeof v?.byteLength !== 'number' || v.byteLength < 0 || v.byteLength > bytes.length) return 'it claims more data than it has';
+    }
+    return undefined;
+  }
+  if (fmt === 'ply') {
+    const head = new TextDecoder().decode(bytes.subarray(0, Math.min(bytes.length, 8192)));
+    const end = head.indexOf('end_header');
+    if (end < 0) return 'its PLY header is not valid';
+    const nl = head.indexOf('\n', end);
+    const body = bytes.length - (nl < 0 ? end + 10 : nl + 1);
+    const lines = head.slice(0, end).split(/\r?\n/).map((l) => l.trim().split(/\s+/));
+    const binary = lines.some((l) => l[0] === 'format' && /^binary_/.test(l[1] ?? ''));
+    const elements: { count: number; size: number; props: number; list: boolean }[] = [];
+    for (const l of lines) {
+      if (l[0] === 'element') {
+        const count = Number(l[2]);
+        if (!Number.isInteger(count) || count < 0 || count > MAX_ELEMENTS) return 'it claims too many points';
+        elements.push({ count, size: 0, props: 0, list: false });
+      } else if (l[0] === 'property' && elements.length) {
+        const e = elements[elements.length - 1];
+        e.props++;
+        if (l[1] === 'list') e.list = true;
+        else e.size += PLY_SIZE[l[1] ?? ''] ?? 0;
+      }
+    }
+    let need = 0;
+    for (const e of elements) {
+      if (e.count > 0 && e.props === 0) return 'its PLY header is not valid';
+      // Binary: fixed-size rows must fit. ASCII or lists: at least one byte per value.
+      need += binary && !e.list ? e.count * e.size : e.count * e.props;
+    }
+    if (need > body) return 'it claims more points than it has';
+    return undefined;
+  }
+  return 'it is not a .glb or .ply file';
+}

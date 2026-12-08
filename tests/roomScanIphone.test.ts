@@ -7,9 +7,17 @@ import { bytesToBase64, MAX_FILE_BYTES, toParts } from '../src/core/roomScan';
 import { LAYOUT_FORMAT, PHONE_SCAN_PROPERTY } from '../src/core/roomLayout';
 
 const me = { accountId: 'judge' };
+/** A minimal real glTF binary (header and an empty model), padded to `size`, so the header check accepts it. */
 const glb = (size = 64) => {
-  const b = new Uint8Array(size);
-  b.set([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0]);
+  const json = new TextEncoder().encode('{"asset":{"version":"2.0"}}   '.slice(0, 28));
+  const b = new Uint8Array(Math.max(size, 20 + json.length));
+  const dv = new DataView(b.buffer);
+  b.set([0x67, 0x6c, 0x54, 0x46]);
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, b.length, true);
+  dv.setUint32(12, json.length, true);
+  dv.setUint32(16, 0x4e4f534a, true);
+  b.set(json, 20);
   return b;
 };
 const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.2, -0.9, 1];

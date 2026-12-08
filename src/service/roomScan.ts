@@ -7,7 +7,7 @@
 import { HandoverService, type Viewer } from './service';
 import { fail, ok, type Result, type Snag } from '../core/types';
 import {
-  base64Bytes, base64ToBytes, bytesToBase64, checkFrames, cleanIssueKey, cleanPin, isBase64, MAX_FILE_BYTES, MAX_PARTS, MAX_SCAN_BYTES, modelFormat,
+  base64Bytes, base64ToBytes, bytesToBase64, checkFrames, cleanIssueKey, cleanPin, isBase64, MAX_FILE_BYTES, MAX_PARTS, MAX_SCAN_BYTES, modelFormat, modelProblem,
   PART_CHARS, READ_PART_CHARS, scanFileName, splitFrames, UPLOAD_ID, VGGT_MODEL, type RoomScan,
 } from '../core/roomScan';
 import { checkPhoneScan, MAX_LAYOUT_BYTES, parseLayout, PHONE_SCAN_PROPERTY, type PhoneScan, type RoomLayout } from '../core/roomLayout';
@@ -113,6 +113,7 @@ export class RoomScanDesk extends HandoverService {
     if (!bytes) return 'its 3D file could not be read';
     if (bytes.length > MAX_FILE_BYTES) return 'its 3D file is too large';
     if (modelFormat(bytes) !== 'glb') return 'its 3D file is not a glTF model';
+    if (modelProblem(bytes)) return 'its 3D file could not be read';
     if (layout) {
       if (layout.size > MAX_LAYOUT_BYTES) return 'its room layout is too large';
       const text = await this.deps.jira.readAttachment(layout.id);
@@ -219,7 +220,7 @@ export class RoomScanDesk extends HandoverService {
         if (Date.parse(this.now()) - Date.parse(job.at) > JOB_MAX_MS) return end('The scan took too long. Try again with a shorter video.');
         return ok({ state: 'running' as const });
       }
-      if (modelFormat(r.glb) !== 'glb') return end('The scan came back in a form Holdpoint cannot show. Try again.');
+      if (modelFormat(r.glb) !== 'glb' || modelProblem(r.glb)) return end('The scan came back in a form Holdpoint cannot show. Try again.');
       if (r.glb.length > MAX_SCAN_BYTES) return end('Scan too large, try a shorter video.');
       const at = this.now();
       const fileName = scanFileName('glb', at);
@@ -247,6 +248,8 @@ export class RoomScanDesk extends HandoverService {
       const bytes = base64ToBytes(b64);
       const format = modelFormat(bytes);
       if (!format) return fail('VALIDATION', 'Pick a .glb or .ply file.');
+      const why = modelProblem(bytes);
+      if (why) return fail('VALIDATION', `This 3D file can't be used: ${why}. Export it again from the scanner app.`);
       const at = this.now();
       const fileName = scanFileName(format, at, p.fileName);
       const { id } = await this.deps.jira.addAttachment(key, fileName, bytes, MIME[format]);

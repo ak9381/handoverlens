@@ -167,6 +167,19 @@ public class MainActivity extends Activity {
         startActivityForResult(new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, photoUri), PHOTO);
     }
 
+    /** The camera was cancelled: remove the empty gallery entry this app made for it. */
+    private void dropOriginal() {
+        Uri u = photoUri;
+        photoUri = null;
+        deleteQuietly(u);
+    }
+
+    /** Deletes a gallery entry this app inserted (the full-size photo the camera wrote into). */
+    private void deleteQuietly(Uri u) {
+        if (u == null) return;
+        try { getContentResolver().delete(u, null, null); } catch (Exception ignored) { /* already gone, or the user removed it */ }
+    }
+
     private void listen() {
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
@@ -177,7 +190,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (res != RESULT_OK) return;
+        if (res != RESULT_OK) {
+            // The camera was cancelled: remove the empty gallery entry this app made for it.
+            if (req == PHOTO) dropOriginal();
+            return;
+        }
         if (req == SPEECH && data != null) {
             ArrayList<String> said = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (said != null && !said.isEmpty()) {
@@ -185,14 +202,19 @@ public class MainActivity extends Activity {
                 note.setText(cur.isEmpty() ? said.get(0) : cur + " " + said.get(0));
             }
         } else if (req == PHOTO && photoUri != null) {
+            final Uri shot = photoUri;
+            photoUri = null;
             io.execute(() -> {
                 try {
-                    byte[] small = shrink(photoUri);
+                    byte[] small = shrink(shot);
                     jpeg = small;
                     Bitmap bmp = BitmapFactory.decodeByteArray(small, 0, small.length);
                     runOnUiThread(() -> { photoView.px = -1; photoView.setImageBitmap(bmp); say("Photo ready. Tap it to mark the spot."); });
                 } catch (Exception e) {
                     runOnUiThread(() -> say("Couldn't read the photo: " + e.getMessage()));
+                } finally {
+                    // Only the shrunk copy (no EXIF, no GPS) is kept; the full-size original leaves the phone's gallery.
+                    deleteQuietly(shot);
                 }
             });
         }

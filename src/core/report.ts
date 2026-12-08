@@ -3,6 +3,7 @@ import type { FixPlan, PayerDraft, Procedure, Rca, Snag, StageRecord, WorkOrder 
 import { latestRecords } from './gate';
 import { formatLimit } from './procedure';
 import { rulesFor, type RulesPack } from './rules';
+import { personOf } from './sod';
 
 const esc = (s: unknown) =>
   String(s ?? '')
@@ -55,8 +56,9 @@ export function buildHandoverReport(input: {
   // The certificate at the top: what was proven and who released the hold, in one line, from the records alone.
   const live = (plan?.stages || []).filter((s) => !s.removed);
   const proven = live.filter((s) => latest.get(s.seq)?.pass).length;
-  const recorders = new Set(live.map((s) => latest.get(s.seq)?.recordedBy).filter(Boolean));
-  const signerDidNone = !!snag.signedBy && recorders.size > 0 && !recorders.has(snag.signedBy);
+  // People, not roles: in demo mode one person plays every role under one account.
+  const recorders = new Set(live.map((s) => latest.get(s.seq)?.recordedBy).filter(Boolean).map((a) => personOf(a)));
+  const signerDidNone = !!snag.signedBy && recorders.size > 0 && !recorders.has(personOf(snag.signedBy));
   const certificate = snag.signedBy
     ? `<ac:structured-macro ac:name="tip"><ac:rich-text-body><p><strong>Hold released.</strong> ${proven} of ${live.length} steps proven. Signed by ${esc(name(snag.signedBy))}${signerDidNone ? ', who recorded none of them' : ''}, ${esc(when(snag.signedAt, rules))}.</p></ac:rich-text-body></ac:structured-macro>`
     : `<ac:structured-macro ac:name="info"><ac:rich-text-body><p><strong>Not signed yet.</strong> ${proven} of ${live.length} steps proven.</p></ac:rich-text-body></ac:structured-macro>`;

@@ -8,7 +8,7 @@ import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
-import { base64ToBytes, hasLayout, splatColours, type RoomScan } from '@app/core/roomScan';
+import { base64ToBytes, hasLayout, modelProblem, splatColours, type RoomScan } from '@app/core/roomScan';
 import { parseLayout, type RoomLayout } from '@app/core/roomLayout';
 import { call } from './api';
 import { Spinner } from './ui';
@@ -69,6 +69,8 @@ async function layoutOf(issueKey: string, scan: RoomScan): Promise<RoomLayout> {
 const pointsMaterial = (colours: boolean) => new THREE.PointsMaterial({ size: 1, vertexColors: colours, color: colours ? 0xffffff : 0x8a8f99, sizeAttenuation: true, toneMapped: false });
 
 async function buildRoom(buf: ArrayBuffer, scan: RoomScan): Promise<Loaded> {
+  // The same header check the server runs, again here: the loaders must never see counts the bytes can't back.
+  if (modelProblem(new Uint8Array(buf))) throw new Error('This 3D file could not be shown.');
   const root = new THREE.Group();
   if (scan.format === 'glb') {
     const gltf = await new GLTFLoader().parseAsync(buf, '');

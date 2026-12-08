@@ -74,6 +74,8 @@ function Card({ r, onSaved }: { r: MusterToday['rows'][number]; onSaved: () => v
     const res = await call('recordMuster', { woId: r.woId, headcount: Number(n || 0), ...(ticked.length ? { names: ticked } : {}), ...(adds.length ? { add: adds } : {}), ...(shot ? { dataUrl: shot } : {}) });
     setBusy(false);
     if (!res.ok) return setErr(res.error.message);
+    // The new names are on the roster now: a later save must not send them again (that would re-tick them).
+    setAdds([]);
     onSaved();
   };
   const id = `muster-${r.woId}`;

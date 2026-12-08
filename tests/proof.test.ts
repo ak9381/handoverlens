@@ -248,5 +248,7 @@ describe('proofFacts', () => {
     expect(proofFacts([st('verified', 'ravi'), st('verified', 'priya')], 'priya').signerRecordedNone).toBe(false);
     expect(proofFacts([st('open')], 'priya').signerRecordedNone).toBe(false);
     expect(proofFacts([st('verified', 'ravi')]).signerRecordedNone).toBe(false);
+    // Demo mode: one account plays contractor and witness; it is the same person, so never "recorded none".
+    expect(proofFacts([st('verified', '712020:abc:contractor')], '712020:abc:witness').signerRecordedNone).toBe(false);
   });
 });

@@ -878,6 +878,7 @@ if (!ONLY || ONLY === 'negative') {
   check(await page.getByTestId('tenant-report-submit').isDisabled(), 'tenant report needs a room and a description');
   await page.context().close();
   page = await open('?mock&reset&floor=12&flat=A-12-1204&snag=HL-3&role=witness', { wait: 3500 });
+  await page.getByTestId('gate').waitFor({ timeout: 20000 }).catch(() => {});
   check(/Can't close HL-3/.test(await page.getByTestId('gate').innerText()) && (await page.getByTestId('close-snag').isDisabled()), 'witness cannot close while steps are missing');
   await page.context().close();
 }

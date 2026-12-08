@@ -1,10 +1,11 @@
 // Room in 3D: input checks, the upload in parts, the scan record and pin, who may change it, and the PLY colours.
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { RoomScanDesk } from '../src/service/roomScan';
 import { FakeConfluence, FakeJira, MemoryStore } from '../src/service/memory';
 import type { RoomScanner, ScanPoll } from '../src/service/ports';
 import {
-  base64ToBytes, bytesToBase64, checkFrames, cleanPin, isJpegDataUrl, joinFrames, MAX_FRAMES, MAX_FRAMES_CHARS, MIN_FRAMES, modelFormat, PART_CHARS,
+  base64ToBytes, bytesToBase64, checkFrames, cleanPin, isJpegDataUrl, joinFrames, MAX_FRAMES, MAX_FRAMES_CHARS, MIN_FRAMES, modelFormat, modelProblem, PART_CHARS,
   scanFileName, shToColour, splatColours, splitFrames, toParts,
 } from '../src/core/roomScan';
 
@@ -12,9 +13,17 @@ const me = { accountId: 'judge' };
 // A tiny real JPEG header (FF D8 FF E0) plus filler, as a data URL.
 const frame = (i: number) => `data:image/jpeg;base64,${bytesToBase64(new Uint8Array([0xff, 0xd8, 0xff, 0xe0, i, 1, 2, 3, 4]))}`;
 const frames = (n: number) => Array.from({ length: n }, (_, i) => frame(i));
+/** A minimal real glTF binary (header and an empty model), padded to `size`, so the header check accepts it. */
 const glb = (size = 64) => {
-  const b = new Uint8Array(size);
-  b.set([0x67, 0x6c, 0x54, 0x46, 2, 0, 0, 0]);
+  const json = new TextEncoder().encode('{"asset":{"version":"2.0"}}   '.slice(0, 28));
+  const b = new Uint8Array(Math.max(size, 20 + json.length));
+  const dv = new DataView(b.buffer);
+  b.set([0x67, 0x6c, 0x54, 0x46]);
+  dv.setUint32(4, 2, true);
+  dv.setUint32(8, b.length, true);
+  dv.setUint32(12, json.length, true);
+  dv.setUint32(16, 0x4e4f534a, true);
+  b.set(json, 20);
   return b;
 };
 const ply = () => new TextEncoder().encode('ply\nformat binary_little_endian 1.0\nend_header\n');
@@ -204,7 +213,7 @@ describe('upload a 3D file', () => {
   it('a big file is read back in parts', async () => {
     const { desk, key } = await setup();
     const big = glb(3_000_000);
-    for (let i = 8; i < big.length; i++) big[i] = i % 256;
+    for (let i = 48; i < big.length; i++) big[i] = i % 256; // after the glTF header
     const up = await send(desk, key, bytesToBase64(big));
     expect((await desk.saveRoomScanFile(me, { issueKey: key, ...up })).ok).toBe(true);
     const first = await desk.getRoomScanModel(me, { issueKey: key, part: 0 });
@@ -268,5 +277,39 @@ describe('room scan on a demo site', () => {
     await store.putSettings({ ...s, demoMode: false });
     const off = await desk.getRoomScan(me, { issueKey: key });
     expect(off.ok ? off.data.scan : null).toBeNull();
+  });
+});
+
+describe('modelProblem: 3D headers are checked before any loader sees them', () => {
+  const ply = (header: string, body = 0) => new Uint8Array([...new TextEncoder().encode(header), ...new Uint8Array(body)]);
+  const glb = (json: object, bin = 0) => {
+    const j = new TextEncoder().encode(JSON.stringify(json));
+    const pad = (4 - (j.length % 4)) % 4;
+    const out = new Uint8Array(20 + j.length + pad + bin);
+    const dv = new DataView(out.buffer);
+    out.set([0x67, 0x6c, 0x54, 0x46]);
+    dv.setUint32(4, 2, true);
+    dv.setUint32(8, out.length, true);
+    dv.setUint32(12, j.length + pad, true);
+    dv.setUint32(16, 0x4e4f534a, true);
+    out.set(j, 20);
+    out.fill(0x20, 20 + j.length, 20 + j.length + pad);
+    return out;
+  };
+  it('refuses a tiny PLY that claims millions of elements with no properties (the loader would loop forever)', () => {
+    expect(modelProblem(ply('ply\nformat binary_little_endian 1.0\nelement vertex 4000000\nend_header\n'))).toBeTruthy();
+  });
+  it('refuses a binary PLY whose rows do not fit in its bytes', () => {
+    expect(modelProblem(ply('ply\nformat binary_little_endian 1.0\nelement vertex 1000\nproperty float x\nproperty float y\nproperty float z\nend_header\n', 100))).toBe('it claims more points than it has');
+  });
+  it('accepts a binary PLY whose rows fit', () => {
+    expect(modelProblem(ply('ply\nformat binary_little_endian 1.0\nelement vertex 10\nproperty float x\nproperty float y\nproperty float z\nend_header\n', 120))).toBeUndefined();
+  });
+  it('refuses a GLB accessor with a huge count and no data behind it', () => {
+    expect(modelProblem(glb({ asset: { version: '2.0' }, accessors: [{ count: 3_000_000, componentType: 5126, type: 'VEC3' }] }))).toBe('it claims points it does not contain');
+  });
+  it('accepts the shipped sample room', () => {
+    const bytes = new Uint8Array(readFileSync('static/building/public/seed/sample-room.glb'));
+    expect(modelProblem(bytes)).toBeUndefined();
   });
 });

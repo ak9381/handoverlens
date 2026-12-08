@@ -2,6 +2,7 @@
 // Pure rules, no Forge imports.
 import type { StageRecord, Step } from './types';
 import { sha256Hex } from './photo';
+import { personOf } from './sod';
 
 /** FNV-1a with a murmur finish (similar keys like HL-1#2 and HL-1#3 land far apart). Stable; not for secrets. */
 function fnv(s: string): number {
@@ -82,8 +83,8 @@ export function crewLine(c: CrewSources): string {
 export type ProofFacts = { steps: number; proven: number; photos: number; witnessed: number; crewConfirmed: number; signerRecordedNone: boolean };
 
 /**
- * Counts what the chain proves. `signer` is the person about to sign (or who signed): signerRecordedNone is true only
- * when there are recorded steps and that person recorded none of them.
+ * Counts what the chain proves. `signer` is the actor about to sign (or who signed): signerRecordedNone is true only
+ * when there are recorded steps and the person behind that actor recorded none of them in any role.
  */
 export function proofFacts(
   stages: { status: string; record?: Pick<StageRecord, 'photoKey' | 'recordedBy' | 'witnessDecision'>; crew?: CrewSources }[],
@@ -96,6 +97,7 @@ export function proofFacts(
     photos: recs.filter((r) => !!r.photoKey).length,
     witnessed: recs.filter((r) => r.witnessDecision === 'witnessed').length,
     crewConfirmed: stages.filter((s) => s.crew?.confirmed !== undefined).length,
-    signerRecordedNone: !!signer && recs.length > 0 && recs.every((r) => r.recordedBy !== signer),
+    // The person, not the role: in demo mode one person plays every role, so "recorded none" must compare people.
+    signerRecordedNone: !!signer && recs.length > 0 && recs.every((r) => personOf(r.recordedBy) !== personOf(signer)),
   };
 }
