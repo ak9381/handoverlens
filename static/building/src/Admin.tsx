@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { call, resetDemoInBatches } from './api';
 import { ErrorMsg, Spinner } from './ui';
+import WhatsAppConnect from './WhatsAppConnect';
 import { RULES, rulesFor } from '@app/core/rules';
 
 type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[] };
@@ -104,6 +105,10 @@ export default function Admin() {
             {rulesMsg.override && <div style={{ marginTop: 6 }}><button className="hl-btn" onClick={() => approveRules(true)}>Demo only: continue as the approver</button></div>}
           </div>
         )}
+      </section>
+      <section className="hl-card-box">
+        <div className="hl-label">WhatsApp for contractors</div>
+        <WhatsAppConnect setMsg={setMsg} />
       </section>
       <details className="hl-card-box">
         <summary className="hl-label">Advanced settings</summary>
