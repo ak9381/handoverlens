@@ -14,6 +14,7 @@ import { DoorField, useDoorCode } from './DoorField';
 import ContractorActions from './ContractorActions';
 import { illustrationUrl, isSeedPhoto } from '@app/seed/illustrations';
 import { PlanThumb, pinOnImage } from './PlanImage';
+import { cardFor, useScorecards } from './Scorecards';
 
 /** What sits under "More": everything that isn't the next action. */
 type Section = 'cause' | 'plan' | 'history';
@@ -1097,18 +1098,27 @@ function AssignBox({ data, role, busy, act }: TabProps) {
   const [wo, setWo] = useState('');
   const options = data.workorders.filter((w) => w.discipline === data.snag.discipline);
   const list = options.length ? options : data.workorders;
+  // Each contractor's record, counted from stored items, so QA picks with the history in view (staff only).
+  const scores = useScorecards(role === 'qa' || role === 'approver' ? data.snag.issueKey : null);
+  const picked = cardFor(scores, wo);
   return (
     <div className="hl-card-box" data-testid="assign">
       <b>No contractor covers this yet</b>
       {role === 'qa' || role === 'approver' ? (
         list.length ? (
+          <>
           <div className="hl-row" style={{ marginTop: 8 }}>
             <select className="hl-select" style={{ flex: 1 }} value={wo} onChange={(e) => setWo(e.target.value)}>
               <option value="">Pick a contractor</option>
-              {list.map((w) => <option key={w.woId} value={w.woId}>{w.contractorName} · {w.trade}</option>)}
+              {list.map((w) => {
+                const c = cardFor(scores, w.woId);
+                return <option key={w.woId} value={w.woId}>{w.contractorName} · {w.trade}{c ? ` · ${c.line}` : ''}</option>;
+              })}
             </select>
             <button className="hl-btn primary" disabled={busy || !wo} onClick={() => act('assignContractor', { woId: wo }, 'Contractor assigned.')}>Assign</button>
           </div>
+          {picked && <p className="hl-assign-record" data-testid="assign-record">{picked.contractor}: {picked.line} · {picked.detail}{picked.withheld !== undefined && scores?.ratesNote ? ` (${scores.ratesNote.toLowerCase()})` : ''}</p>}
+          </>
         ) : (
           <p className="hl-hint">Add contractors in Settings first.</p>
         )

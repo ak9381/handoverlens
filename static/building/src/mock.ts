@@ -43,7 +43,7 @@ async function clear(): Promise<void> {
   await save(undefined);
 }
 
-const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'getLayoutDraft', 'getPlanImage', 'doorCodes']);
+const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes']);
 
 export async function createMock() {
   const store = new MemoryStore();

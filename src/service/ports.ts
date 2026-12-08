@@ -43,6 +43,8 @@ export type Settings = {
   plans?: Record<string, PlanImageRef>;
   /** Steps need the unit's door code (printed on a sheet for each door). Off by default; on for the demo tower. */
   doorCodes?: boolean;
+  /** ISO currency code for the property's rates (default USD). Shown as a symbol; nothing is converted. */
+  currency?: string;
 };
 
 export type LayoutDraft = { types: import('../core/property').DraftType[]; notes?: string; proposedAt: string; proposedBy: string };

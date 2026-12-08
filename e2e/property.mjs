@@ -69,6 +69,14 @@ await page.getByTestId('c-trade-plumbing').click();
 await page.getByTestId('c-save').click();
 await page.getByTestId('contractors').getByText('Whole property').waitFor();
 check(/Lone Star Finishes[\s\S]*Whole property/.test(await page.getByTestId('contractors').innerText()), 'contractor saved with trades and area');
+// Rates: the customer's own, per work order. Blank means no rate.
+check(/Labour: no rate/.test(await page.getByTestId('rates').innerText()), 'a new contractor has no rates until someone enters them');
+await page.getByTestId('rates-edit-C-lone-star-finishes-plumbing').click();
+await page.getByTestId('rate-labour').fill('300');
+await page.getByTestId('rate-save').click();
+await page.getByTestId('rates-C-lone-star-finishes-plumbing').getByText('Labour $300 per person-day').waitFor();
+check(/Labour \$300 per person-day/.test(await page.getByTestId('rates-C-lone-star-finishes-plumbing').innerText()) && !/Fictional/.test(await page.getByTestId('rates').innerText()), 'an admin enters a labour rate for one work order (no demo label on your own property)');
+await page.screenshot({ path: `${OUT}/p04-settings-rates.png` });
 await page.getByTestId('tab-rules').click();
 check(/Tex\. Prop\. Code §27\.004\(b\)/.test(await page.getByTestId('rules').innerText()), 'rules tab shows Texas clocks with sources');
 await page.screenshot({ path: `${OUT}/p04-settings-rules.png` });
@@ -92,6 +100,11 @@ const t2 = await page.getByTestId('raise-toast').innerText();
 check(/plan ready from SP-EN-01/.test(t2), `a leak at the window is a proven repair, with its plan built from the window procedure: "${t2}"`);
 check(await page.getByTestId('new-snag').isVisible(), 'the room stays picked for the next item');
 await page.screenshot({ path: `${OUT}/p05-walk.png` });
+// No contractor covers electrical here: it waits for QA to pick one.
+await page.locator('#st').fill('Outlet by the window has no power');
+await page.getByTestId('trade-electrical').click();
+await page.getByTestId('raise-next').click();
+await page.waitForTimeout(400);
 
 // contractor: after photo
 await page.getByTestId('demo-pill-open').click();
@@ -124,6 +137,15 @@ await page.getByTestId('demo-override').click();
 await page.waitForTimeout(500);
 check(/closed/i.test(await page.locator('.hl-drawer').innerText()), 'verified and closed');
 await page.screenshot({ path: `${OUT}/p07-verified.png` });
+// QA picks a contractor for the unrouted item, with each contractor's record on its option.
+await page.goto(BASE + '?mock&view=panel&issue=HL-3&role=qa');
+await page.getByTestId('assign').waitFor();
+await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="assign"] option')].some((o) => / closed /.test(o.textContent ?? '')), null, { timeout: 5000 }).catch(() => undefined);
+const assignOpts = await page.getByTestId('assign').locator('option').allInnerTexts();
+check(assignOpts.some((o) => /^Lone Star Finishes · Finishes · 1 closed · 0 comebacks · no claims over allowance$/.test(o)), `each contractor option carries its record (${assignOpts.slice(1).join(' | ')})`);
+await page.getByTestId('assign').locator('select').selectOption('C-lone-star-finishes-architectural');
+check(/Lone Star Finishes: 1 closed[\s\S]*1 assigned/.test(await page.getByTestId('assign-record').innerText()), 'the picked contractor\'s record shows under the list');
+await page.screenshot({ path: `${OUT}/p07b-assign.png` });
 await page.context().close();
 
 // ---------- one home: straight to its rooms ----------

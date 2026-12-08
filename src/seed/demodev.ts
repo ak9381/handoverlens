@@ -89,15 +89,20 @@ export const PROCEDURES: ProcedureDef[] = [
   },
 ];
 
+// Fictional demo rates (USD), made up for the demo and labelled as such wherever an amount shows: labour per
+// person-day, material per unit. Thinset has no rate on purpose, so the bill check shows "no rate" instead of guessing.
+const AQUA = { labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }] };
+const VOLT = { labourRate: 360, materialRates: [{ name: 'Conduit', unit: 'ft', rate: 1.5 }, { name: 'Patching plaster', unit: 'lb', rate: 2 }] };
+
 export const WORK_ORDERS: WorkOrder[] = [
-  { woId: 'WO-101', contractorName: 'Bedrock Structures', trade: 'Structure', discipline: 'structural', tower: 'A', floorFrom: 1, floorTo: 20 },
-  { woId: 'WO-111', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 1, floorTo: 10 },
-  { woId: 'WO-112', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 11, floorTo: 20 },
-  { woId: 'WO-114', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 1, floorTo: 10 },
-  { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20 },
-  { woId: 'WO-121', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 1, floorTo: 10 },
-  { woId: 'WO-122', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 11, floorTo: 20 },
-  { woId: 'WO-131', contractorName: 'AirFlow MEP', trade: 'Mechanical', discipline: 'mechanical', tower: 'A', floorFrom: 1, floorTo: 20 },
+  { woId: 'WO-101', contractorName: 'Bedrock Structures', trade: 'Structure', discipline: 'structural', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 340 },
+  { woId: 'WO-111', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 1, floorTo: 10, labourRate: 280 },
+  { woId: 'WO-112', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 11, floorTo: 20, labourRate: 280 },
+  { woId: 'WO-114', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 1, floorTo: 10, ...AQUA },
+  { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20, ...AQUA },
+  { woId: 'WO-121', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 1, floorTo: 10, ...VOLT },
+  { woId: 'WO-122', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 11, floorTo: 20, ...VOLT },
+  { woId: 'WO-131', contractorName: 'AirFlow MEP', trade: 'Mechanical', discipline: 'mechanical', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 350 },
 ];
 
 /** Fictional seed people. Actor ids start with "demo:" so they never match a real account. */
@@ -134,6 +139,8 @@ export type SeedSnag = {
   notice?: boolean;
   /** One recorded step whose crew or material claim is over the allowance, so the demo has a variance to check. */
   claim?: { seq: number; crew?: number; materialQty?: number };
+  /** Index (in SEED_SNAGS) of the closed item this one came back after: the owner said it was not fixed. */
+  comebackOf?: number;
 };
 
 // Third entry is the wow snag, so on a fresh project it becomes HL-3.
@@ -152,11 +159,12 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-16-1602', room: 'Living', discipline: 'mechanical', rawText: 'AC drain line sweating where it enters the wall', target: 'raised', daysAgo: 1, pinX: 0.9, pinY: 0.2 },
   { unitId: 'A-02-0201', room: 'Living', discipline: 'structural', rawText: 'Honeycombing visible at the column base near the balcony door', target: 'raised', daysAgo: 70, pinX: 0.15, pinY: 0.15 },
   { unitId: 'A-19-1901', room: 'Master bath', discipline: 'plumbing', rawText: 'Ceiling damp below bathroom, stain growing', target: 'raised', daysAgo: 2, pinX: 0.5, pinY: 0.5 },
-  { unitId: 'A-10-1004', room: 'Kitchen', discipline: 'plumbing', rawText: 'Seepage behind the kitchen sink at the wall joint', target: 'closed', daysAgo: 30, pinX: 0.4, pinY: 0.4 },
+  // Closed a month ago; the same seepage came back in the same kitchen (the comeback below).
+  { unitId: 'A-13-1302', room: 'Kitchen', discipline: 'plumbing', rawText: 'Seepage behind the kitchen sink at the wall joint', target: 'closed', daysAgo: 30, pinX: 0.4, pinY: 0.4 },
   { unitId: 'A-11-1103', room: 'Bedroom 1', discipline: 'electrical', rawText: 'Light box not as per drawing, off center by 24 in', target: 'in_progress', recorded: 3, daysAgo: 8, pinX: 0.5, pinY: 0.5 },
   { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Wet-area leak at the floor trap', target: 'closed', daysAgo: 28, pinX: 0.6, pinY: 0.7 },
   { unitId: 'A-17-1701', room: 'Balcony', discipline: 'plumbing', rawText: 'Balcony drain slow, water stands near the door sill', target: 'rca_confirmed', daysAgo: 7, pinX: 0.3, pinY: 0.5 },
   { unitId: 'A-20-2004', room: 'Master bedroom', discipline: 'electrical', rawText: 'Bedside switch on the wrong side of the bed per drawing', target: 'closed', daysAgo: 22, pinX: 0.7, pinY: 0.6 },
-  { unitId: 'A-13-1302', room: 'Kitchen', discipline: 'plumbing', rawText: 'Seepage behind the kitchen sink, skirting swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6 },
+  { unitId: 'A-13-1302', room: 'Kitchen', discipline: 'plumbing', rawText: 'Seepage behind the kitchen sink, skirting swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13 },
   { unitId: 'A-08-0801', room: 'Living', discipline: 'electrical', rawText: 'Socket position clashes with the wardrobe on the drawing', target: 'raised', daysAgo: 1, pinX: 0.85, pinY: 0.7 },
 ];

@@ -279,7 +279,13 @@ export type WorkOrder = {
   /** Contact for the portal invite and the repair request. */
   email?: string;
   phone?: string;
+  /** The customer's own labour rate per person-day (property currency). Never a default: absent means "no rate". */
+  labourRate?: number;
+  /** The customer's own rate per unit for each material, e.g. Membrane per gal. */
+  materialRates?: MaterialRate[];
 };
+
+export type MaterialRate = { name: string; unit: string; rate: number };
 
 export type PayerDraft = {
   issueKey: string;

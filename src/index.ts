@@ -66,6 +66,8 @@ resolver.define('tenantRaiseSnag', async (req: Req) => service().tenantRaiseSnag
 resolver.define('tenantAcknowledge', async (req: Req) => service().tenantAcknowledge(caller(req), req.payload));
 resolver.define('contractorQueue', async (req: Req) => service().contractorQueue(caller(req)));
 resolver.define('billStatement', async (req: Req) => service().billStatement(caller(req), req.payload ?? {}));
+resolver.define('getRates', async (req: Req) => service().getRates(caller(req)));
+resolver.define('saveRates', async (req: Req) => service().saveRates(caller(req), req.payload ?? {}));
 resolver.define('getDashboard', async (req: Req) => service().getDashboard(caller(req)));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
 // Contractor portal (JSM customers): they can't call Jira as themselves (ECO-838). The service checks the person's
@@ -156,6 +158,9 @@ export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>
 // Read only; who may see which work order comes from the caller's role and company, never from the inputs.
 export const actBillStatement = async (p: ActionPayload, ctx: ActionContext) =>
   out(await service().billStatement(actionCaller(ctx), { woId: String(p.woId ?? '').trim() || undefined, contractor: String(p.contractor ?? '').trim() || undefined }));
+// Read only; the caller's role and company decide which contractors show, never the inputs.
+export const actContractorScorecard = async (p: ActionPayload, ctx: ActionContext) =>
+  out(await service().contractorScorecard(actionCaller(ctx), { contractor: String(p.contractor ?? '').trim() || undefined, woId: String(p.woId ?? '').trim() || undefined }));
 export const actDraftPayer = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftPayerFor(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionContext) =>
   out(await service().createHandoverReport(actionCaller(ctx), { issueKey: actionIssueKey(p), spaceKey: p.spaceKey ? String(p.spaceKey) : undefined }));

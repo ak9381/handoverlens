@@ -1,7 +1,7 @@
 // Holdpoint application service. Every public method returns a Result and never throws.
 // Check order in every write (doc 06): caller known -> separation of duties -> role -> state -> input.
 import type {
-  AuditEntry, CauseClass, Discipline, FixPlan, GateResult, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
+  AuditEntry, CauseClass, Discipline, FixPlan, GateResult, MaterialRate, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
 } from '../core/types';
 import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
 import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
@@ -15,6 +15,7 @@ import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABE
 import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, witnessHeadcount } from '../core/claim';
 import { claimLines, type ClaimLine } from '../core/claimLines';
+import { scorecards, type Scorecard } from '../core/scorecard';
 import { BILL_NOTE, billRange, billRows, billStatement as buildBillStatement, type BillRow, type BillStatement } from '../core/bill';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
 import { findWorkOrder } from '../core/scope';
@@ -1760,37 +1761,124 @@ export class HandoverService {
 
   /**
    * Bill check, read only: per work order, every recorded step with a crew or material claim, against the allowance
-   * and the engineer's decision. Quantities only. QA, approvers and Jira admins see every work order; a contractor
-   * sees only their own company's; owners never. The agent may summarise it but decides nothing.
+   * and the engineer's decision, priced with the rates the customer entered on the work order (none: "no rate").
+   * QA, approvers and Jira admins see every work order; a contractor sees only their own company's; owners never.
+   * The agent may state the totals but decides nothing.
    */
   async billStatement(caller: Caller, p: { woId?: string; contractor?: string; from?: string; to?: string }): Promise<Result<BillStatements>> {
     return this.safe(async () => {
-      const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
-      if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The bill check is for the site team only.');
-      const staff = v.role === 'qa' || v.role === 'approver';
-      const contractor = v.persona === 'contractor';
-      if (!staff && !contractor && !(await this.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'An engineer (QA or approver) or a Jira admin checks bills. Switch to QA.');
+      const v = await this.billViewer(caller, 'The bill check');
+      if ('ok' in v) return v;
       const range = billRange(p?.from, p?.to);
       if (!range) return fail('VALIDATION', 'Dates must look like 2026-12-31.');
       const woId = String(p?.woId ?? '').trim().toUpperCase();
       const name = String(p?.contractor ?? '').trim().toLowerCase();
-      let wos = await this.store.listWorkOrders();
-      if (contractor) wos = wos.filter((w) => !!v.company && w.contractorName === v.company);
+      let wos = await this.visibleWorkOrders(v);
       if (woId) wos = wos.filter((w) => w.woId.toUpperCase() === woId);
       else if (name) wos = wos.filter((w) => w.contractorName.toLowerCase().includes(name));
       if (!wos.length && (woId || name)) return fail('NOT_FOUND', `No work order ${woId || `for "${p.contractor}"`} that you can see.`);
       const settings = await this.store.getSettings();
-      const ids = new Set(wos.map((w) => w.woId));
-      const snags = (await this.store.listSnags()).filter((sn) => ids.has(sn.woId) && sn.lane !== 'quick' && sn.triage !== 'pending' && sn.triage !== 'rejected');
-      const rowsByWo = new Map<string, BillRow[]>();
-      for (const sn of snags) {
-        const c = await this.loadChain(sn.issueKey);
-        if (!c?.plan) continue;
-        const rows = billRows(c, (actor) => reviewerRole(actor, settings), range);
-        rowsByWo.set(sn.woId, [...(rowsByWo.get(sn.woId) ?? []), ...rows]);
-      }
-      return ok({ statements: wos.map((w) => buildBillStatement(w, rowsByWo.get(w.woId) ?? [], range)), note: BILL_NOTE });
+      return ok({ statements: await this.statementsFor(wos, settings, range), note: BILL_NOTE, ...ratesNote(settings) });
+    });
+  }
+
+  /** Site staff, a Jira admin, or a contractor (their own work orders only). Owners and witnesses never. */
+  private async billViewer(caller: Caller, what: string): Promise<Viewer | Result<never>> {
+    const v = await this.viewer(caller);
+    if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
+    if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', `${what} is for the site team only.`);
+    const staff = v.role === 'qa' || v.role === 'approver';
+    if (!staff && v.persona !== 'contractor' && !(await this.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', `An engineer (QA or approver) or a Jira admin sees ${what.toLowerCase()}. Switch to QA.`);
+    return v;
+  }
+
+  private async visibleWorkOrders(v: Viewer): Promise<WorkOrder[]> {
+    const wos = await this.store.listWorkOrders();
+    return v.persona === 'contractor' ? wos.filter((w) => !!v.company && w.contractorName === v.company) : wos;
+  }
+
+  private async statementsFor(wos: WorkOrder[], settings: Settings, range: { from?: string; to?: string } = {}): Promise<BillStatement[]> {
+    const ids = new Set(wos.map((w) => w.woId));
+    const snags = (await this.store.listSnags()).filter((sn) => ids.has(sn.woId) && sn.lane !== 'quick' && sn.triage !== 'pending' && sn.triage !== 'rejected');
+    const rowsByWo = new Map<string, BillRow[]>();
+    for (const sn of snags) {
+      const c = await this.loadChain(sn.issueKey);
+      if (!c?.plan) continue;
+      const rows = billRows(c, (actor) => reviewerRole(actor, settings), range);
+      rowsByWo.set(sn.woId, [...(rowsByWo.get(sn.woId) ?? []), ...rows]);
+    }
+    return wos.map((w) => buildBillStatement(w, rowsByWo.get(w.woId) ?? [], range, settings.currency ?? 'USD'));
+  }
+
+  /**
+   * Contractor records, read only (Overview, assigning a contractor, bill check, Rovo contractor-scorecard): per
+   * contractor and trade, counted from stored items and claims. Who sees what is the bill check's rule: site staff and
+   * Jira admins see every contractor, a contractor only their own, owners never. The contractor or work order in the
+   * input only narrows the list; it never widens what the caller may see.
+   */
+  async contractorScorecard(caller: Caller, p: { contractor?: string; woId?: string } = {}): Promise<Result<Scorecards>> {
+    return this.safe(async () => {
+      const v = await this.billViewer(caller, 'Contractor records');
+      if ('ok' in v) return v;
+      const all = await this.visibleWorkOrders(v);
+      const woId = String(p?.woId ?? '').trim().toUpperCase();
+      const name = String(p?.contractor ?? '').trim().toLowerCase();
+      // A work order picks its contractor and trade (all of that contractor's work orders in the trade count).
+      const picked = woId ? all.find((w) => w.woId.toUpperCase() === woId) : undefined;
+      const wos = woId ? all.filter((w) => !!picked && w.contractorName === picked.contractorName && w.discipline === picked.discipline) : name ? all.filter((w) => w.contractorName.toLowerCase().includes(name)) : all;
+      if (!wos.length && (woId || name)) return fail('NOT_FOUND', `No contractor ${woId || `"${p.contractor}"`} that you can see.`);
+      const settings = await this.store.getSettings();
+      const currency = settings.currency ?? 'USD';
+      const cards = scorecards(wos, await this.store.listSnags(), await this.statementsFor(wos, settings), currency);
+      return ok({ cards, currency, note: SCORE_NOTE, ...ratesNote(settings) });
+    });
+  }
+
+  /** The rates editor: each work order the caller may see, its rates, and the materials its trade's procedures name. */
+  async getRates(caller: Caller): Promise<Result<RatesView>> {
+    return this.safe(async () => {
+      const v = await this.billViewer(caller, 'Rates');
+      if ('ok' in v) return v;
+      const settings = await this.store.getSettings();
+      const procs = await this.store.listProcedureCache();
+      const materialsOf = (discipline: string) => {
+        const seen = new Map<string, { name: string; unit: string }>();
+        for (const st of procs.filter((pr) => pr.discipline === discipline).flatMap((pr) => pr.steps)) if (st.material) seen.set(`${st.material.name.toLowerCase()}|${st.material.unit}`, { name: st.material.name, unit: st.material.unit });
+        return [...seen.values()];
+      };
+      const canEdit = v.persona === 'developer' && (v.role === 'approver' || (await this.deps.jira.isAdmin(caller.accountId)));
+      const workorders = (await this.visibleWorkOrders(v)).map((w) => ({
+        woId: w.woId,
+        contractor: w.contractorName,
+        trade: w.trade,
+        ...(w.labourRate !== undefined ? { labourRate: w.labourRate } : {}),
+        materialRates: w.materialRates ?? [],
+        materials: materialsOf(String(w.discipline)),
+      }));
+      return ok({ currency: settings.currency ?? 'USD', canEdit, workorders, ...ratesNote(settings) });
+    });
+  }
+
+  /**
+   * The customer's own rates on one work order: labour per person-day and a rate per unit for each material, and the
+   * property's currency. Only an approver or a Jira admin sets them. Blank removes a rate; nothing is defaulted.
+   */
+  async saveRates(caller: Caller, p: { woId: string; labourRate?: number | string | null; materialRates?: unknown; currency?: string }): Promise<Result<{ workorder: WorkOrder; currency: string }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.persona === 'tenant' || v.persona === 'contractor') return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets rates.');
+      if (v.role !== 'approver' && !(await this.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets rates. Switch to Approver.');
+      const wo = (await this.store.listWorkOrders()).find((w) => w.woId === String(p?.woId ?? ''));
+      if (!wo) return fail('NOT_FOUND', 'Unknown work order.');
+      const rates = parseRates(p);
+      if ('error' in rates) return fail('VALIDATION', rates.error);
+      const s = await this.store.getSettings();
+      const currency = rates.currency ?? s.currency ?? 'USD';
+      const { labourRate: _l, materialRates: _m, ...rest } = wo;
+      const next: WorkOrder = { ...rest, ...(rates.labourRate !== undefined ? { labourRate: rates.labourRate } : {}), ...(rates.materialRates.length ? { materialRates: rates.materialRates } : {}) };
+      await this.store.putWorkOrders([next]);
+      if (rates.currency && rates.currency !== s.currency) await this.store.putSettings({ ...s, currency: rates.currency });
+      return ok({ workorder: next, currency });
     });
   }
 
@@ -1907,6 +1995,7 @@ export class HandoverService {
         snagContractor: wos.find((w) => w.woId === c.snag.woId)?.contractorName,
         causedByWo: c.rca.causedByWo,
         causedByContractor: wos.find((w) => w.woId === c.rca!.causedByWo)?.contractorName,
+        comebackOf: c.snag.comebackOf,
         now: this.now(),
       });
       if (!r.ok) return fail('VALIDATION', r.error);
@@ -2546,7 +2635,7 @@ export class HandoverService {
         const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
         const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
         const procedure = proc ? await this.store.getProcedureCache(s.procedurePageIds?.[proc.procedureId] ?? '') : undefined;
-        const chain = buildSeedChain(sn, key, wo, procedure, nowMs);
+        const chain = buildSeedChain(sn, key, wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined);
         await this.store.clearChain(key);
         const ops: AtomicOp[] = [{ kind: 'snag', value: chain.snag }];
         if (chain.rca) ops.push({ kind: 'rca', value: chain.rca });
@@ -2666,7 +2755,7 @@ export class HandoverService {
         const wo = findWorkOrder(wos, unitOf(sn.unitId), sn.discipline)!;
         const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
         const procedure = proc ? await this.store.getProcedureCache(pageIds[proc.procedureId]) : undefined;
-        const chain = buildSeedChain(sn, key, wo, procedure, nowMs);
+        const chain = buildSeedChain(sn, key, wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined);
         const ops: AtomicOp[] = [{ kind: 'snag', value: chain.snag }];
         if (chain.rca) ops.push({ kind: 'rca', value: chain.rca });
         if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
@@ -2687,7 +2776,42 @@ export class HandoverService {
 
 // ---------- helpers ----------
 const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. Holdpoint only shows them.';
-export type BillStatements = { statements: BillStatement[]; note: string };
+export type BillStatements = { statements: BillStatement[]; note: string; ratesNote?: string };
+export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
+export type Scorecards = { cards: Scorecard[]; currency: string; note: string; ratesNote?: string };
+const SCORE_NOTE = 'Counted from punch items and claims stored in Holdpoint. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Withheld uses only rates entered on the work order.';
+
+/** The demo's rates are made up: say so wherever an amount shows. */
+function ratesNote(s: Settings): { ratesNote?: string } {
+  return s.seededAt && !s.property ? { ratesNote: 'Fictional demo rates' } : {};
+}
+
+const RATE_CAP = 1_000_000;
+const rateOf = (v: unknown): number | undefined | 'bad' => {
+  if (v === undefined || v === null || String(v).trim() === '') return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 && n <= RATE_CAP ? Number(n.toFixed(2)) : 'bad';
+};
+
+/** Checks the rates a person typed. Never fills a missing one. */
+export function parseRates(p: { labourRate?: unknown; materialRates?: unknown; currency?: unknown }): { labourRate?: number; materialRates: MaterialRate[]; currency?: string } | { error: string } {
+  const labourRate = rateOf(p.labourRate);
+  if (labourRate === 'bad') return { error: `Labour rate must be a number from 0 to ${RATE_CAP}.` };
+  const list = Array.isArray(p.materialRates) ? p.materialRates.slice(0, 20) : [];
+  const materialRates: MaterialRate[] = [];
+  for (const m of list as { name?: unknown; unit?: unknown; rate?: unknown }[]) {
+    const name = String(m?.name ?? '').trim().slice(0, 40);
+    const unit = String(m?.unit ?? '').trim().slice(0, 12);
+    const rate = rateOf(m?.rate);
+    if (!name || !unit) return { error: 'Each material rate needs a material name and a unit, for example Membrane, gal.' };
+    if (rate === undefined || rate === 'bad') return { error: `The rate for ${name} must be a number from 0 to ${RATE_CAP}.` };
+    if (materialRates.some((x) => x.name.toLowerCase() === name.toLowerCase() && x.unit.toLowerCase() === unit.toLowerCase())) return { error: `${name} (${unit}) is listed twice.` };
+    materialRates.push({ name, unit, rate });
+  }
+  const cur = String(p.currency ?? '').trim().toUpperCase();
+  if (cur && !/^[A-Z]{3}$/.test(cur)) return { error: 'Currency is a three-letter code, for example USD.' };
+  return { ...(labourRate !== undefined ? { labourRate } : {}), materialRates, ...(cur ? { currency: cur } : {}) };
+}
 export type ClaimView = Omit<ClaimLine, 'seq' | 'recordedAt' | 'reviewedBy'> & { step: number; reviewedBy?: string; statusText: string };
 export type ClaimsList = {
   issueKey?: string;
@@ -2834,7 +2958,7 @@ function seedClaim(step: Step, variance?: { crew?: number; materialQty?: number 
 }
 
 /** Builds a consistent seeded chain for a target state. */
-export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedure: Procedure | undefined, nowMs: number) {
+export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedure: Procedure | undefined, nowMs: number, comebackOf?: string) {
   // Seeded work happens in site hours: 8 AM Central (14:00 UTC) on the report day.
   const day0 = nowMs - sn.daysAgo * 24 * HOUR;
   const t0 = Date.UTC(new Date(day0).getUTCFullYear(), new Date(day0).getUTCMonth(), new Date(day0).getUTCDate(), 14);
@@ -2849,7 +2973,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
     return new Date(Math.min(t, nowMs - HOUR)).toISOString();
   };
   const raisedAt = new Date(t0).toISOString();
-  const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
+  const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(comebackOf ? { comebackOf } : {}), ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
   const order: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed'];
   const target = sn.target === 'closed' ? 'closed' : (sn.target as SnagState);
   const reach = (s: SnagState) => order.indexOf(target) >= order.indexOf(s);

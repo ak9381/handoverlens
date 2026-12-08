@@ -8,8 +8,16 @@ export function draftPayer(input: {
   snagContractor?: string;
   causedByWo?: string;
   causedByContractor?: string;
+  /** The closed item this one came back after: noted in the draft; the table still decides who pays. */
+  comebackOf?: string;
   now: string;
 }): { ok: true; draft: PayerDraft } | { ok: false; error: string } {
+  const r = fromTable(input);
+  if (r.ok && input.comebackOf) r.draft.explanation = `${r.draft.explanation} Comeback of ${input.comebackOf}.`;
+  return r;
+}
+
+function fromTable(input: Parameters<typeof draftPayer>[0]): { ok: true; draft: PayerDraft } | { ok: false; error: string } {
   const base = { issueKey: input.issueKey, basis: input.causeClass, status: 'draft' as const, draftedAt: input.now };
   switch (input.causeClass) {
     case 'workmanship':

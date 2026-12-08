@@ -1,6 +1,14 @@
 // Bill check: one contractor work order's recorded crew and material claims, set against the procedure's allowance
 // and the engineer's decision, for the billing engineer to hold against the contractor's running bill.
-// Quantities only: no rates, prices or amounts (the bill and its rates are the billing engineer's). Pure, no Forge imports.
+// Money comes only from rates the customer entered on the work order. Pure, no Forge imports.
+//
+// Rate model (what a site billing engineer prices a running bill with):
+// - labour: rate per person-day. Each recorded step counts as one day of the crew claimed on it (procedure steps carry
+//   no duration today, so one step is one day).
+// - material: rate per unit for each material name, e.g. Membrane per gal. A different unit is not converted.
+// Claimed = claimed quantities x rates. Certified = accepted quantities x rates (within the allowance, or extra an
+// engineer accepted). Withheld = claimed - certified. A row with any claim that has no rate is "no rate" and stays out
+// of the totals: Holdpoint never invents a rate and never claims a saving.
 import type { Snag, WorkOrder } from './types';
 import { stageStatuses, type GateInput } from './gate';
 
@@ -32,7 +40,15 @@ export type BillRow = {
   reason?: string;
   /** Role of the engineer who decided (never a name). */
   reviewer?: string;
+  /** Amounts from the work order's rates (property currency). Absent when a claim on the row has no rate. */
+  claimedAmount?: number;
+  certifiedAmount?: number;
+  withheldAmount?: number;
+  /** "no rate for crew, membrane (gal)": the row is not priced and not in the totals. */
+  noRate?: string;
 };
+
+export type BillAmounts = { claimed: number; certified: number; withheld: number; priced: number; noRate: number };
 
 export type MaterialTotal = { name: string; unit: string; claimed: number; accepted: number; over: number };
 
@@ -45,10 +61,14 @@ export type BillStatement = {
   rows: BillRow[];
   totals: { crewClaimed: number; crewAccepted: number; crewOver: number; material: MaterialTotal[] };
   counts: Record<BillStatus, number>;
+  /** ISO code of the property's currency; a symbol only, never converted. */
+  currency: string;
+  /** Sums over priced rows only; noRate counts the rows left out. */
+  amounts: BillAmounts;
 };
 
 export const BILL_NOTE =
-  'Quantities only, no rates or prices. Accepted means within the procedure allowance, or extra an engineer accepted with a reason. Over means claimed above the allowance and not accepted.';
+  'Accepted means within the procedure allowance, or extra an engineer accepted with a reason. Over means claimed above the allowance and not accepted. Amounts use only the rates entered on the work order: certified is accepted quantities times rates, withheld is claimed minus certified. Rows with no rate are not in the totals.';
 
 const round2 = (n: number) => Number(n.toFixed(2));
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -102,14 +122,65 @@ export function billRows(input: GateInput, reviewer: (actor: string) => string, 
   });
 }
 
-/** Totals and counts for one work order's rows. */
-export function billStatement(wo: WorkOrder, rows: BillRow[], range: { from?: string; to?: string } = {}): BillStatement {
-  const sorted = [...rows].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt) || a.issueKey.localeCompare(b.issueKey) || a.seq - b.seq);
+const lower = (s?: string) => (s ?? '').trim().toLowerCase();
+
+/** The row's amounts from the work order's rates, or why it has none. */
+export function priceRow(r: BillRow, wo: Pick<WorkOrder, 'labourRate' | 'materialRates'>): Pick<BillRow, 'claimedAmount' | 'certifiedAmount' | 'withheldAmount' | 'noRate'> {
+  const missing: string[] = [];
+  let claimed = 0;
+  let certified = 0;
+  if (r.crewClaimed !== undefined) {
+    if (wo.labourRate === undefined) missing.push('crew');
+    else {
+      claimed += r.crewClaimed * wo.labourRate;
+      certified += (r.crewAccepted ?? 0) * wo.labourRate;
+    }
+  }
+  if (r.materialClaimed !== undefined) {
+    const name = lower(r.materialName ?? 'material');
+    const rate = wo.materialRates?.find((m) => lower(m.name) === name && lower(m.unit) === lower(r.materialUnit));
+    if (!rate) missing.push(`${name} (${r.materialUnit ?? 'no unit'})`);
+    else {
+      claimed += r.materialClaimed * rate.rate;
+      certified += (r.materialAccepted ?? 0) * rate.rate;
+    }
+  }
+  if (missing.length) return { noRate: `no rate for ${missing.join(', ')}` };
+  return { claimedAmount: round2(claimed), certifiedAmount: round2(certified), withheldAmount: round2(claimed - certified) };
+}
+
+/** "$1,548" or "$12.50": the property's currency symbol, no conversion. */
+export function money(n: number, currency = 'USD'): string {
+  const digits = Number.isInteger(round2(n)) ? 0 : 2;
+  try {
+    return new Intl.NumberFormat('en-US', { style: 'currency', currency, minimumFractionDigits: digits, maximumFractionDigits: digits }).format(n);
+  } catch {
+    return `${currency} ${n.toFixed(digits)}`;
+  }
+}
+
+/** "Claimed $X · Certified $Y · Withheld $Z", or undefined when nothing on the work order is priced. */
+export function amountsLine(a: BillAmounts, currency: string): string | undefined {
+  if (!a.priced) return undefined;
+  return `Claimed ${money(a.claimed, currency)} · Certified ${money(a.certified, currency)} · Withheld ${money(a.withheld, currency)}`;
+}
+
+/** Totals and counts for one work order's rows, priced with the work order's rates. */
+export function billStatement(wo: WorkOrder, rows: BillRow[], range: { from?: string; to?: string } = {}, currency = 'USD'): BillStatement {
+  const sorted = [...rows].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt) || a.issueKey.localeCompare(b.issueKey) || a.seq - b.seq).map((r) => ({ ...r, ...priceRow(r, wo) }));
   const counts: Record<BillStatus, number> = { within: 0, waiting: 0, accepted: 0, sent_back: 0 };
   const totals = { crewClaimed: 0, crewAccepted: 0, crewOver: 0 };
+  const amounts: BillAmounts = { claimed: 0, certified: 0, withheld: 0, priced: 0, noRate: 0 };
   const mats = new Map<string, MaterialTotal>();
   for (const r of sorted) {
     counts[r.status]++;
+    if (r.noRate) amounts.noRate++;
+    else if (r.claimedAmount !== undefined) {
+      amounts.priced++;
+      amounts.claimed = round2(amounts.claimed + r.claimedAmount);
+      amounts.certified = round2(amounts.certified + (r.certifiedAmount ?? 0));
+      amounts.withheld = round2(amounts.withheld + (r.withheldAmount ?? 0));
+    }
     totals.crewClaimed += r.crewClaimed ?? 0;
     totals.crewAccepted += r.crewAccepted ?? 0;
     totals.crewOver += r.crewOver ?? 0;
@@ -124,7 +195,7 @@ export function billStatement(wo: WorkOrder, rows: BillRow[], range: { from?: st
       mats.set(k, t);
     }
   }
-  return { woId: wo.woId, contractor: wo.contractorName, trade: wo.trade, ...range, rows: sorted, totals: { ...totals, material: [...mats.values()] }, counts };
+  return { woId: wo.woId, contractor: wo.contractorName, trade: wo.trade, ...range, rows: sorted, totals: { ...totals, material: [...mats.values()] }, counts, currency, amounts };
 }
 
 /** "1 claim over allowance waiting · 0 sent back" */
@@ -149,15 +220,17 @@ export const BILL_CSV_HEADER = [
   'Crew claimed', 'Crew allowed', 'Crew accepted', 'Crew over not accepted',
   'Material', 'Unit of measure', 'Material claimed', 'Material allowed', 'Material accepted', 'Material over not accepted',
   'Status', 'Engineer', 'Reason',
+  'Currency', 'Claimed amount', 'Certified amount', 'Withheld amount', 'Rate note',
 ];
 
-/** Plain CSV of one statement: a header row, then one row per step. No money columns. */
+/** Plain CSV of one statement: a header row, then one row per step, with amounts where the work order has rates. */
 export function billCsv(s: BillStatement): string {
   const lines = [BILL_CSV_HEADER, ...s.rows.map((r) => [
     s.woId, s.contractor, r.issueKey, r.unitId, r.room, r.seq, r.stepName, r.cite, r.recordedAt.slice(0, 10),
     r.crewClaimed, r.crewAllowed, r.crewAccepted, r.crewOver,
     r.materialName, r.materialUnit, r.materialClaimed, r.materialAllowed, r.materialAccepted, r.materialOver,
     STATUS_TEXT[r.status], r.reviewer, r.reason,
+    s.currency, r.claimedAmount, r.certifiedAmount, r.withheldAmount, r.noRate,
   ])];
   return lines.map((l) => l.map(csvField).join(',')).join('\r\n') + '\r\n';
 }
