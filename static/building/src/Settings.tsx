@@ -4,9 +4,12 @@ import { RULES } from '@app/core/rules';
 import { DISCIPLINES } from '@app/core/types';
 import type { Contractor, PropertySummary } from '@app/service/propertySetup';
 import { call } from './api';
+import { preparePlan } from './photo';
+import { usePlanImage } from './PlanImage';
+import type { Layout } from '@app/core/property';
 
 const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
-type Tab = 'contractors' | 'owners' | 'rules' | 'procedures';
+type Tab = 'contractors' | 'layouts' | 'owners' | 'rules' | 'procedures';
 
 export default function Settings({ onClose, units, start = 'contractors' }: { onClose: () => void; units: { unitId: string; flat: string; tower: string; floor: number }[]; start?: Tab }) {
   const [tab, setTab] = useState<Tab>(start);
@@ -28,12 +31,13 @@ export default function Settings({ onClose, units, start = 'contractors' }: { on
           <button className="hl-btn subtle" onClick={onClose}>Close</button>
         </div>
         <div className="hl-tabs" role="tablist">
-          {(['contractors', 'owners', 'rules', 'procedures'] as Tab[]).map((t) => (
+          {(['contractors', 'layouts', 'owners', 'rules', 'procedures'] as Tab[]).map((t) => (
             <button key={t} role="tab" aria-selected={tab === t} data-testid={`tab-${t}`} onClick={() => { setTab(t); setMsg(null); }}>{t[0].toUpperCase() + t.slice(1)}</button>
           ))}
         </div>
         {msg && <div className={`hl-msg ${msg.kind}`}>{msg.text}</div>}
         {sum && tab === 'contractors' && <Contractors list={sum.contractors} buildings={sum.property?.buildings ?? [{ id: 'A', name: 'Tower A', floors: 20, unitsPerFloor: 4 }]} units={units} onSaved={load} setMsg={setMsg} />}
+        {sum && tab === 'layouts' && <Layouts layouts={sum.property?.layouts} plans={sum.plans} onSaved={load} setMsg={setMsg} />}
         {sum && tab === 'owners' && <Owners units={units} onSaved={load} setMsg={setMsg} owners={sum.owners} />}
         {sum && tab === 'rules' && <Rules current={sum.rulesPack} serviceTarget={sum.serviceTargetDays} warranty={sum.warranty} onSaved={load} setMsg={setMsg} />}
         {sum && tab === 'procedures' && <Procedures list={sum.procedures} onSaved={load} setMsg={setMsg} />}
@@ -129,6 +133,44 @@ function Contractors({ list, buildings, units, onSaved, setMsg }: { list: Contra
       )}
     </div>
   );
+}
+
+/** Unit types and their plan images: the drawing becomes the walk screen for every unit of that type. */
+function Layouts({ layouts, plans, onSaved, setMsg }: { layouts?: Layout[]; plans: Record<string, string>; onSaved: () => void; setMsg: SetMsg }) {
+  const [busy, setBusy] = useState('');
+  if (!layouts) return <p className="hl-onboard-note" data-testid="layouts">The demo's Type A units walk on a drawn plan (an illustration). Set up your own property to add your plans.</p>;
+  const add = async (l: Layout, f?: File) => {
+    if (!f) return;
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) return setMsg({ kind: 'warning', text: 'That is a PDF. Open it, export page 1 as a PNG or JPEG, then add that image.' });
+    setBusy(l.id);
+    const r = await call('savePlanImage', { typeId: l.id, dataUrl: await preparePlan(f) }).finally(() => setBusy(''));
+    if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
+    setMsg({ kind: 'success', text: `Plan added. ${l.label} units now walk on it: tap the plan, then pick the room.` });
+    onSaved();
+  };
+  return (
+    <div data-testid="layouts" className="hl-layouts-list">
+      {layouts.map((l) => (
+        <div key={l.id} className="hl-card-box" data-testid={`layout-${l.id}`}>
+          <div className="hl-spread"><b>{l.label}</b>{plans[l.id] && <PlanPreview typeId={l.id} at={plans[l.id]} />}</div>
+          <p style={{ margin: '4px 0 10px', fontSize: 13, color: 'var(--hl-subtle)' }}>{l.rooms.join(', ')}</p>
+          <div className="hl-row">
+            <label className="hl-btn">
+              {busy === l.id ? 'Adding…' : plans[l.id] ? 'Replace the plan image' : 'Add the plan image'}
+              <input type="file" hidden accept="image/png,image/jpeg,application/pdf" data-testid={`plan-file-${l.id}`} onChange={(e) => add(l, e.target.files?.[0])} />
+            </label>
+            {plans[l.id] && <button className="hl-btn subtle" onClick={async () => { const r = await call('removePlanImage', { typeId: l.id }); if (!r.ok) return setMsg({ kind: 'error', text: r.error.message }); onSaved(); }}>Remove</button>}
+          </div>
+        </div>
+      ))}
+      <p className="hl-onboard-note">PNG or JPEG. Have a PDF? Open it and export page 1 as an image, then add that.</p>
+    </div>
+  );
+}
+
+function PlanPreview({ typeId, at }: { typeId: string; at: string }) {
+  const src = usePlanImage(typeId, { at });
+  return src ? <span className="hl-planimg"><img src={src} alt="Plan image" /></span> : null;
 }
 
 function Owners({ units, owners, onSaved, setMsg }: { units: { unitId: string; flat: string }[]; owners: number; onSaved: () => void; setMsg: SetMsg }) {

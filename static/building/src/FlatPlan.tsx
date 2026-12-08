@@ -1,5 +1,6 @@
 // One unit: its rooms (the demo's to-scale plan, or a room grid for any property) and its punch items.
 // Raising is a walk: pick a room, photo first, a few words, trade, "Raise · next". The room stays picked.
+// When the unit's type has a plan image, the walk is on the drawing: tap the spot, then pick the room.
 import { useRef, useState } from 'react';
 import { FLAT_TYPES, parseUnitId, FLAT_SLOTS, TOWER, type FlatType } from '@app/core/layout';
 import { DISCIPLINES, type Discipline } from '@app/core/types';
@@ -9,6 +10,7 @@ import type { PlanUnit, PlanView } from '@app/service/service';
 import { call } from './api';
 import { BUCKET_LABEL, type Bucket } from './colors';
 import { preparePhoto } from './photo';
+import { pinOnImage, usePlanImage } from './PlanImage';
 
 type Props = { unit: PlanUnit; view: PlanView; role?: string; selectedSnag: string | null; onPickSnag: (k: string) => void; onClose: () => void; onCreated: (key: string) => void; onActAsQa?: () => Promise<void> };
 const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
@@ -26,7 +28,9 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
   const slot = p && FLAT_SLOTS.find((s) => s.suffix === p.suffix);
   const demoType = slot ? FLAT_TYPES[slot.typeId] : undefined;
   const t = demoType ?? autoType(unit.rooms);
-  const [draft, setDraft] = useState<{ room: string; x: number; y: number } | null>(null);
+  const planRef = view.plans?.[unit.typeId];
+  const planSrc = usePlanImage(unit.typeId, planRef);
+  const [draft, setDraft] = useState<{ room: string; x: number; y: number; onPlan?: boolean } | null>(null);
   const [text, setText] = useState('');
   const [disc, setDisc] = useState<Discipline | ''>('');
   const [photo, setPhoto] = useState<string | null>(null);
@@ -40,25 +44,37 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
   const contractor = (woId: string) => view.workorders.find((w) => w.woId === woId)?.contractorName;
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
   const building = view.property?.buildings.find((b) => b.id === unit.tower)?.name ?? TOWER.name;
-  const inRoom = draft ? unit.snags.filter((s) => s.room === draft.room && s.bucket !== 'verified') : [];
+  const inRoom = draft?.room ? unit.snags.filter((s) => s.room === draft.room && s.bucket !== 'verified') : [];
   const lane = disc ? laneFor(disc, text) : undefined;
 
   const raise = async () => {
-    if (!draft || !disc) return;
+    if (!draft?.room || !disc) return;
     setBusy(true);
     setErr(null);
-    const r = await call<{ issueKey: string; woId: string; lane: string; contractor?: string; due?: string; planFrom?: string }>('createSnag', { unitId: unit.unitId, room: draft.room, discipline: disc, rawText: text, pinX: draft.x, pinY: draft.y, urgent, ...(photo ? { dataUrl: photo } : {}) });
+    const r = await call<{ issueKey: string; woId: string; lane: string; contractor?: string; due?: string; planFrom?: string }>('createSnag', { unitId: unit.unitId, room: draft.room, discipline: disc, rawText: text, pinX: draft.x, pinY: draft.y, ...(draft.onPlan ? { onPlan: true } : {}), urgent, ...(photo ? { dataUrl: photo } : {}) });
     setBusy(false);
     if (!r.ok) return setErr(r.error.message);
     setWalked((n) => n + 1);
     setToast(r.data.contractor ? `${r.data.issueKey} → ${r.data.contractor} · ${r.data.lane === 'quick' ? 'quick fix' : r.data.planFrom ? `plan ready from ${r.data.planFrom}` : 'proven repair'}${r.data.due ? ` · ${r.data.due}` : ''}` : `${r.data.issueKey} raised. No ${TRADE[disc].toLowerCase()} contractor yet: add one in Settings.`);
     // Stay in the room for the next photo; the next pin goes beside this one, not on top of it.
-    setDraft({ ...draft, x: draft.x + 0.15 > 0.9 ? 0.15 : draft.x + 0.15, y: draft.x + 0.15 > 0.9 ? Math.min(0.85, draft.y + 0.2) : draft.y });
+    const step = draft.onPlan ? 0.04 : 0.15;
+    setDraft({ ...draft, x: draft.x + step > 0.9 ? step : draft.x + step, y: draft.x + step > 0.9 ? Math.min(0.85, draft.y + (draft.onPlan ? 0.04 : 0.2)) : draft.y });
     setText('');
     setPhoto(null);
     setDisc('');
     setUrgent(false);
     onCreated(r.data.issueKey);
+  };
+
+  /** A tap on a room or on the drawing starts a new punch item there (QA only; demo mode offers to play QA). */
+  const startAt = (at: { room: string; x: number; y: number; onPlan?: boolean }) => {
+    if (role !== 'qa') {
+      if (!onActAsQa) return setHint('Only QA raises punch items.');
+      return void onActAsQa().then(() => { setHint(null); setDraft(at); });
+    }
+    setHint(null);
+    setToast(null);
+    setDraft(at);
   };
 
   return (
@@ -69,6 +85,35 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
       <div className="meta">
         {view.property?.kind === 'home' ? '' : `${building} · ${unit.floor === 0 ? 'Common areas' : `Floor ${unit.floor}`}`}{unit.openSnags + unit.fixingSnags ? ` · ${unit.openSnags + unit.fixingSnags} open` : ''}
       </div>
+      {planRef ? (
+        <div className="hl-planwrap" data-testid="plan-walk">
+          {planSrc ? (
+            <span className={`hl-planimg tap${draft ? ' small' : ''}`}>
+              <img
+                src={planSrc}
+                alt={`Plan of unit ${unit.flat}`}
+                data-testid="plan-image"
+                onClick={(e) => {
+                  const box = e.currentTarget.getBoundingClientRect();
+                  startAt({ room: draft?.onPlan ? draft.room : '', x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height, onPlan: true });
+                }}
+              />
+              {unit.snags.map((s, i) => {
+                const at = pinOnImage(s, planRef.illustration);
+                if (!at) return null;
+                return (
+                  <button key={s.issueKey} className={`hl-pin ${s.bucket}`} aria-pressed={selectedSnag === s.issueKey} aria-label={`${s.issueKey} ${s.stateLabel}`} title={`${s.issueKey}: ${s.rawText}`} data-testid={`pin-${s.issueKey}`} style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }} onClick={(e) => { e.stopPropagation(); onPickSnag(s.issueKey); }}>
+                    <span>{i + 1}</span>
+                  </button>
+                );
+              })}
+              {draft?.onPlan && <span className="hl-pin draft" data-testid="plan-draft-pin" style={{ left: `${draft.x * 100}%`, top: `${draft.y * 100}%` }}><span>+</span></span>}
+            </span>
+          ) : (
+            <p className="hl-onboard-note">Loading the plan…</p>
+          )}
+        </div>
+      ) : (
       <div className="hl-planbox" style={{ aspectRatio: `${t.w} / ${t.d}`, width: `min(100%, calc(${draft ? 24 : 46}vh * ${t.w / t.d}))` }}>
         {t.rooms.map((r) => (
           <div
@@ -79,15 +124,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
             aria-pressed={draft?.room === r.room}
             onClick={(e) => {
               const box = (e.currentTarget as HTMLDivElement).getBoundingClientRect();
-              const at = { room: r.room, x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height };
-              if (role !== 'qa') {
-                if (!onActAsQa) return setHint('Only QA raises punch items.');
-                // Demo mode: one tap to play QA, then raise right here.
-                return void onActAsQa().then(() => { setHint(null); setDraft(at); });
-              }
-              setHint(null);
-              setToast(null);
-              setDraft({ room: r.room, x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height });
+              startAt({ room: r.room, x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height });
             }}
           >
             <span className="name">
@@ -106,16 +143,23 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
           );
         })}
         {draft && (() => {
-          const r = t.rooms.find((x) => x.room === draft.room)!;
+          const r = !draft.onPlan && t.rooms.find((x) => x.room === draft.room);
+          if (!r) return null;
           return <span className="hl-pin draft" style={{ left: pct(r.x + r.w * draft.x, t.w), top: pct(r.y + r.h * draft.y, t.d) }}><span>+</span></span>;
         })()}
       </div>
-      {!draft && <div className="foot"><span /><span>Tap a room to raise · tap a pin to open it</span></div>}
+      )}
+      {!draft && <div className="foot"><span /><span>{planRef ? 'Tap the plan to raise · tap a pin to open it' : 'Tap a room to raise · tap a pin to open it'}</span></div>}
       {hint && <div className="hl-msg info">{hint}</div>}
       {toast && <div className="hl-msg success" role="status" data-testid="raise-toast">{toast}</div>}
       {draft && (
         <div className="hl-card-box" style={{ marginTop: 14 }} data-testid="new-snag">
-          <div className="hl-spread"><b>{draft.room}</b>{inRoom.length > 0 && <span className="hl-hint">{inRoom.length} open in this room: {inRoom.map((s) => s.issueKey).join(', ')}</span>}</div>
+          <div className="hl-spread"><b>{draft.room || 'Which room?'}</b>{inRoom.length > 0 && <span className="hl-hint">{inRoom.length} open in this room: {inRoom.map((s) => s.issueKey).join(', ')}</span>}</div>
+          {draft.onPlan && (
+            <div className="hl-chips" role="group" aria-label="Room" data-testid="plan-rooms" style={{ marginTop: 8 }}>
+              {unit.rooms.map((r) => <button key={r} type="button" aria-pressed={draft.room === r} onClick={() => setDraft({ ...draft, room: r })}>{r}</button>)}
+            </div>
+          )}
           <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setPhoto((await preparePhoto(f)).dataUrl); }} data-testid="walk-file" />
           <div className="hl-row" style={{ margin: '10px 0' }}>
             <button type="button" className="hl-btn" data-testid="walk-photo" onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
@@ -132,9 +176,9 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
           {lane && <p className="hl-hint" style={{ margin: '8px 0 0' }}>{lane === 'quick' ? 'Quick fix: an after photo, checked by someone else.' : 'Proven repair: every step of your procedure, with photos.'}</p>}
           {err && <div className="hl-msg error">{err}</div>}
           <div className="hl-row" style={{ marginTop: 10 }}>
-            <button className="hl-btn primary" data-testid="raise-next" disabled={busy || !disc || text.trim().length < 5} onClick={raise}>Raise · next</button>
-            {(text.trim().length < 5 || !disc) && <span className="hl-helper">{text.trim().length < 5 ? 'Add a few words' : 'Pick a trade'}</span>}
-            <button className="hl-btn" onClick={() => setDraft(null)}>Done in this room</button>
+            <button className="hl-btn primary" data-testid="raise-next" disabled={busy || !draft.room || !disc || text.trim().length < 5} onClick={raise}>Raise · next</button>
+            {(!draft.room || text.trim().length < 5 || !disc) && <span className="hl-helper">{!draft.room ? 'Pick the room' : text.trim().length < 5 ? 'Add a few words' : 'Pick a trade'}</span>}
+            <button className="hl-btn" onClick={() => setDraft(null)}>{draft.onPlan ? 'Done here' : 'Done in this room'}</button>
           </div>
         </div>
       )}

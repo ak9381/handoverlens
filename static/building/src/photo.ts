@@ -31,3 +31,28 @@ export async function preparePhoto(file: File): Promise<{ dataUrl: string; sha: 
   const sha = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
   return { dataUrl, sha, ...(capturedAt ? { capturedAt } : {}) };
 }
+
+/**
+ * A plan image for a unit type: at most 1600 px on the longest side, JPEG about 0.75, and under 450,000 characters
+ * so it fits one invoke (500 KB). The server stores it in chunks under the 240 KiB storage value limit.
+ */
+export async function preparePlan(file: File): Promise<string> {
+  const bmp = await createImageBitmap(file);
+  let side = Math.min(1600, Math.max(bmp.width, bmp.height));
+  for (;;) {
+    const scale = side / Math.max(bmp.width, bmp.height);
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(bmp.width * scale));
+    c.height = Math.max(1, Math.round(bmp.height * scale));
+    const g = c.getContext('2d')!;
+    // Drawings often have a transparent background; JPEG would turn it black.
+    g.fillStyle = '#fff';
+    g.fillRect(0, 0, c.width, c.height);
+    g.drawImage(bmp, 0, 0, c.width, c.height);
+    for (let q = 0.75; q >= 0.45; q -= 0.1) {
+      const url = c.toDataURL('image/jpeg', q);
+      if (url.length <= 450_000) return url;
+    }
+    side = Math.round(side * 0.8);
+  }
+}

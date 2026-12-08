@@ -11,6 +11,7 @@ import { preparePhoto } from './photo';
 import { ErrorMsg, Spinner, StageLozenge, StateLozenge, Stepper, WhyDisabled, fmtTime } from './ui';
 import ContractorActions from './ContractorActions';
 import { illustrationUrl, isSeedPhoto } from '@app/seed/illustrations';
+import { PlanThumb, pinOnImage } from './PlanImage';
 
 type Tab = 'chain' | 'cause' | 'plan' | 'record' | 'audit';
 const ROLE_LABEL: Record<Role, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
@@ -324,6 +325,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, defaultTab =
           {after && <figure><PhotoThumb photoKey={after} hint={hintFor(after)} /><figcaption>{done ? 'After' : 'Latest'}</figcaption></figure>}
         </div>
       )}
+      {data.drawing && <PlanThumb typeId={data.drawing.typeId} plan={data.drawing} pin={pinOnImage(snag, data.drawing.illustration)} label={`${snag.room}`} />}
     </>
   );
 
