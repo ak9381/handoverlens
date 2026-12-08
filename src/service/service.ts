@@ -14,6 +14,7 @@ import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, s
 import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL, DONE_STATES } from '../core/state';
 import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, witnessHeadcount } from '../core/claim';
+import { boqCodeFor, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
 import { BillingDesk, reviewerRole } from './billing';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
@@ -25,7 +26,7 @@ import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount } from '../core/proof';
 import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
-import { DEMO_RA1_CSV } from '../seed/runningBill';
+import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
@@ -930,7 +931,7 @@ export class HandoverService {
   }
 
   // ---------- F6 stage recording ----------
-  async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
+  async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; qty?: number | string; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
@@ -939,7 +940,7 @@ export class HandoverService {
   }
 
   /** opts.channel comes only from trusted server code (the WhatsApp webtrigger), never from a resolver payload. */
-  protected async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; capturedAt?: string; doorCode?: string }, opts: { channel?: 'whatsapp' } = {}): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
+  protected async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; qty?: number | string; capturedAt?: string; doorCode?: string }, opts: { channel?: 'whatsapp' } = {}): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
     {
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
@@ -981,6 +982,10 @@ export class HandoverService {
       // Over the allowance keeps the photo; the claim waits for an engineer instead. A corrected claim always does.
       const claim = checkClaim(step, p, { corrected: st.record?.claimDecision === 'sent_back' });
       if (!claim.ok) return fail('VALIDATION', claim.message);
+      // The quantity the step covers (a Quantity column on a work step): it counts toward the work order's BOQ item.
+      const qty = checkQty(step, p.qty);
+      if (!qty.ok) return fail('VALIDATION', qty.message);
+      const boqCode = qty.fields.qty !== undefined ? boqCodeFor((await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId)?.boq, c.procedure?.procedureId, qty.fields.qtyUnit) : undefined;
       const pass = pinRoom === c.snag.room && (!step?.limit || readingPasses(step.limit, reading));
       const attempt = c.records.filter((r) => r.seq === seq).length + 1;
       const now = this.now();
@@ -995,6 +1000,8 @@ export class HandoverService {
         recordedAt: now,
         pass,
         ...claim.fields,
+        ...qty.fields,
+        ...(boqCode ? { boqCode } : {}),
       };
       const ops: AtomicOp[] = [];
       // a previous rejected attempt is superseded by this one
@@ -1005,7 +1012,7 @@ export class HandoverService {
       const state = afterStageChange(g.allowed);
       ops.push({ kind: 'snag', value: { ...c.snag, state } });
       const status: RecordStatus = !pass ? 'rejected' : step?.witness ? 'witness_pending' : headcountPending(step, rec) ? 'headcount_pending' : 'verified';
-      ops.push({ kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, `stage_${status}`, { seq, stepId: st.stepId, reading, ...claim.fields }) });
+      ops.push({ kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, `stage_${status}`, { seq, stepId: st.stepId, reading, ...claim.fields, ...qty.fields }) });
       await this.commit(ops);
       return ok({ status, ...(status === 'rejected' ? { missing: g.missing.filter((m) => m.seq === seq) } : {}), ...(claim.fields.claimReason ? { claim: claim.fields.claimReason } : {}) });
     }
@@ -1512,12 +1519,12 @@ export class HandoverService {
   }
 
   /** One step from the portal: photo (fingerprinted here), reading if it's a test. Same checks as the panel. */
-  async portalRecordStep(caller: Caller, p: { requestKey: string; seq: number; dataUrl: string; reading?: number; crew?: number; materialQty?: number; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus; claim?: string }>> {
+  async portalRecordStep(caller: Caller, p: { requestKey: string; seq: number; dataUrl: string; reading?: number; crew?: number; materialQty?: number; qty?: number; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus; claim?: string }>> {
     return this.safe(async () => {
       const pc = await this.portalContractor(caller, p?.requestKey);
       if ('ok' in pc) return pc;
       const dataUrl = String(p?.dataUrl ?? '');
-      const claim = { issueKey: pc.key, seq: Number(p.seq), crew: p.crew, materialQty: p.materialQty };
+      const claim = { issueKey: pc.key, seq: Number(p.seq), crew: p.crew, materialQty: p.materialQty, qty: p.qty };
       // A claim sent back takes the numbers only: the step keeps its first photo and a new one is refused.
       const c = await this.loadChain(pc.key);
       const st = c ? stageStatuses(c).find((x) => x.seq === claim.seq) : undefined;
@@ -1536,7 +1543,7 @@ export class HandoverService {
     return r.ok ? ok({ status: r.data.status, ...(r.data.claim ? { claim: r.data.claim } : {}) }) : r;
   }
   // ---------- F7 witness ----------
-  async witnessStage(caller: Caller, p: { issueKey: string; seq: number; decision: 'witnessed' | 'rejected'; reason?: string; crewSeen?: number; demoOverride?: boolean }): Promise<Result<{ status: string }>> {
+  async witnessStage(caller: Caller, p: { issueKey: string; seq: number; decision: 'witnessed' | 'rejected'; reason?: string; crewSeen?: number; measuredQty?: number | string; demoOverride?: boolean }): Promise<Result<{ status: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
@@ -1562,8 +1569,12 @@ export class HandoverService {
       // The witness counts the crew on a step with a crew allowance; a different number goes to an engineer as a claim.
       const head = p.decision === 'witnessed' ? witnessHeadcount(st.step, rec, p.crewSeen) : { ok: true as const, fields: {} };
       if (!head.ok) return fail('VALIDATION', head.message);
+      // The witness may measure the quantity at the hold point (optional); it wins over the contractor's number.
+      const hasMeasure = p.decision === 'witnessed' && p.measuredQty !== undefined && p.measuredQty !== null && String(p.measuredQty).trim() !== '';
+      const measure = hasMeasure ? checkMeasured(st.step, p.measuredQty) : undefined;
+      if (measure && !measure.ok) return fail('VALIDATION', measure.message);
       const now = this.now();
-      let updated: StageRecord = { ...rec, witnessBy: v.actorId, witnessAt: now, witnessDecision: p.decision, ...(p.reason ? { note: `${rec.note ? rec.note + ' | ' : ''}Witness: ${p.reason}` } : {}) };
+      let updated: StageRecord = { ...rec, witnessBy: v.actorId, witnessAt: now, witnessDecision: p.decision, ...(p.reason ? { note: `${rec.note ? rec.note + ' | ' : ''}Witness: ${p.reason}` } : {}), ...(measure?.ok ? { measuredQty: measure.measuredQty, measuredBy: v.actorId, measuredAt: now } : {}) };
       if (head.fields.claimFlag) {
         // A mismatch reopens any earlier decision on the claim: the engineer decides with the witness's count in view.
         const { claimDecision: _d, claimReviewedBy: _b, claimReviewedAt: _a, claimNote: _n, ...rest } = updated;
@@ -1576,7 +1587,7 @@ export class HandoverService {
       await this.commit([
         { kind: 'record', value: updated },
         { kind: 'snag', value: { ...c.snag, state } },
-        { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, p.decision === 'witnessed' ? 'stage_witnessed' : 'stage_witness_rejected', { seq: Number(p.seq), ...(head.fields.witnessCrew !== undefined ? { crewSeen: head.fields.witnessCrew } : {}), ...(head.fields.claimFlag ? { headcountMismatch: true } : {}) }) },
+        { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, p.decision === 'witnessed' ? 'stage_witnessed' : 'stage_witness_rejected', { seq: Number(p.seq), ...(head.fields.witnessCrew !== undefined ? { crewSeen: head.fields.witnessCrew } : {}), ...(head.fields.claimFlag ? { headcountMismatch: true } : {}), ...(measure?.ok ? { measuredQty: measure.measuredQty } : {}) }) },
       ]);
       return ok({ status: p.decision === 'witnessed' ? (head.fields.claimFlag ? 'claim_pending' : 'verified') : 'rejected' });
     });
@@ -1622,6 +1633,38 @@ export class HandoverService {
       ]);
       const after = stageStatuses({ ...c, records }).find((s) => s.seq === rec.seq)?.status ?? 'verified';
       return ok({ status: after });
+    });
+  }
+
+  /**
+   * The site engineer's measure of the quantity on an inspection, test or witnessed step (e.g. "measured 40 sq ft").
+   * QA or the witness, never the person who recorded the step. It wins over the contractor's quantity on the bill.
+   */
+  async measureStep(caller: Caller, p: { issueKey: string; seq: number; measuredQty: number | string; demoOverride?: boolean }): Promise<Result<{ measuredQty: number }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
+      const blocked = await this.guard(v, c.snag);
+      if (blocked) return blocked;
+      const st = stageStatuses(c).find((s) => s.seq === Number(p?.seq));
+      const rec = st?.record;
+      if (rec && sameActor(v.actorId, rec.recordedBy)) return fail('SOD_VIOLATION', 'You recorded this step, so someone else on site measures it.');
+      if (v.role !== 'qa' && v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'The site engineer (QA) or the witness measures the quantity. Switch to QA.');
+      if (rec) {
+        const demo = await this.demoDutyCheck(v, [rec.recordedBy], 'measure a step you recorded', c.snag.issueKey, p.demoOverride);
+        if (demo) return demo;
+      }
+      if (!st || !rec || st.status === 'rejected') return fail('INVALID_STATE', `Step ${p?.seq} has no recording to measure.`);
+      const m = checkMeasured(st.step, p.measuredQty);
+      if (!m.ok) return fail('VALIDATION', m.message);
+      const now = this.now();
+      await this.commit([
+        { kind: 'record', value: { ...rec, measuredQty: m.measuredQty, measuredBy: v.actorId, measuredAt: now } },
+        { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'quantity_measured', { seq: rec.seq, measuredQty: m.measuredQty, ...(rec.measuredQty !== undefined ? { was: rec.measuredQty } : {}) }) },
+      ]);
+      return ok({ measuredQty: m.measuredQty });
     });
   }
 
@@ -1792,6 +1835,9 @@ export class HandoverService {
   certifyRunningBill(caller: Caller, p: Parameters<BillingDesk['certifyRunningBill']>[1]) { return this.billing.certifyRunningBill(caller, p); }
   writeCertificationPage(caller: Caller, p: { woId: string; billNo: string }) { return this.billing.writeCertificationPage(caller, p); }
   certificationSummary(caller: Caller, p: { woId: string; billNo: string }) { return this.billing.certificationSummary(caller, p); }
+  boqItems(caller: Caller, p: { woId: string }) { return this.billing.boqItems(caller, p); }
+  saveBoqItems(caller: Caller, p: Parameters<BillingDesk['saveBoqItems']>[1]) { return this.billing.saveBoqItems(caller, p); }
+  boqStatus(caller: Caller, p: Parameters<BillingDesk['boqStatus']>[1]) { return this.billing.boqStatus(caller, p); }
 
   // ---------- F8 gate ----------
   async requestClose(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult>> {
@@ -2533,6 +2579,8 @@ export class HandoverService {
       // Procedure pages back to the current text (and the cache with them).
       // Work orders back to the demo's too, rates included (a site seeded before rates existed has none).
       if (from === 0) await this.store.putWorkOrders(WORK_ORDERS);
+      // The BOQ rides on the work orders; its two-part RA-2 goes back with them, in the first batch.
+      if (from === 0) await this.seedBoqBill();
       for (const def of from === 0 ? PROCEDURES : []) {
         const pageId = s.procedurePageIds?.[def.procedureId];
         if (pageId && !pageId.startsWith('local-')) {
@@ -2569,6 +2617,13 @@ export class HandoverService {
       }
       return ok({ reset: to - from, wowIssueKey: s.wowIssueKey, total: keys.length, ...(to < keys.length ? { next: to } : {}) });
     });
+  }
+
+  /** AquaSeal's fictional RA-2 for WO-113 (BOQ part and labour part for WP-02), over the same period as RA-1. */
+  private async seedBoqBill(onlyIfMissing = false): Promise<void> {
+    if (onlyIfMissing && (await this.store.getRunningBill('WO-113#RA-2'))) return;
+    const dayOf = this.billing.dayOf(await this.store.getSettings());
+    await this.billing.seedBoqBill(DEMO_RA2_CSV, 'WO-113', dayOf(new Date(Date.parse(this.now()) - 20 * 24 * HOUR).toISOString()), dayOf(this.now()), SEED_ACTORS.approver);
   }
 
   /** The demo's crew musters for every seeded day and AquaSeal's RA-1 (all fictional). */
@@ -2616,6 +2671,8 @@ export class HandoverService {
       const units: Unit[] = allUnits();
       await this.store.putUnits(units);
       await this.store.putWorkOrders(WORK_ORDERS);
+      // Loading again on a seeded site keeps a bill someone certified; only Reset puts RA-2 back.
+      await this.seedBoqBill(!!s.seededAt && !p?.reset);
 
       // Procedures: Confluence pages when a space is set, else a local cache (still cited, marked local).
       const pageIds: Record<string, string> = { ...(s.procedurePageIds || {}) };
@@ -2713,7 +2770,7 @@ export class HandoverService {
 
 // ---------- helpers ----------
 const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. Holdpoint only shows them.';
-export type { BillStatements, RatesView, Scorecards, MusterToday, MusterRow, RunningBillList, RunningBillSheet } from './billing';
+export type { BillStatements, RatesView, Scorecards, MusterToday, MusterRow, RunningBillList, RunningBillSheet, BoqView, BoqStatus } from './billing';
 export { parseRates } from './billing';
 export type ClaimView = Omit<ClaimLine, 'seq' | 'recordedAt' | 'reviewedBy'> & { step: number; reviewedBy?: string; statusText: string };
 export type ClaimsList = {
@@ -2952,6 +3009,14 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
       r.witnessBy = SEED_ACTORS.witness;
       r.witnessAt = at(1);
       r.witnessDecision = 'witnessed';
+    }
+    // Quantities the seed asks for: the contractor's on the work step, the witness's measure at the hold point.
+    const q = sn.qty?.find((x) => x.seq === st.seq);
+    if (q && step.quantity) {
+      const boqCode = boqCodeFor(wo.boq, procedure.procedureId, step.quantity.unit);
+      if (q.qty !== undefined) Object.assign(r, { qty: q.qty, qtyUnit: step.quantity.unit });
+      if (q.measuredQty !== undefined) Object.assign(r, { measuredQty: q.measuredQty, measuredBy: SEED_ACTORS.witness, measuredAt: r.witnessAt ?? at(1) });
+      if (boqCode) r.boqCode = boqCode;
     }
     // Sampled or over-allowance crew claims were counted on site by QA (the same number the contractor claimed).
     if (needsHeadcount(step, r)) {

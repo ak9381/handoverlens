@@ -223,6 +223,18 @@ app:
             type: string
           claimNote:
             type: string
+          qty:
+            type: float
+          qtyUnit:
+            type: string
+          boqCode:
+            type: string
+          measuredQty:
+            type: float
+          measuredBy:
+            type: string
+          measuredAt:
+            type: string
         indexes:
           - name: by-issue
             partition:
@@ -310,6 +322,10 @@ app:
             type: any
           crew:
             type: any
+          boq:
+            type: any
+          boqTolerance:
+            type: float
         indexes:
           - name: by-tower
             partition:
@@ -726,8 +742,8 @@ modules:
       function: act-bill-statement
       actionVerb: GET
       description: Read only. A work order's labour by day against the crew muster, claims against the allowance,
-        and claimed, certified and withheld amounts from its rates. With a bill number, that running bill's
-        certification sheet. Never decides.
+        amounts from its rates, and BOQ cards (done, labour seen and justified). With a bill number, that running
+        bill's certification sheet. Never decides.
       inputs:
         woId:
           title: Work order

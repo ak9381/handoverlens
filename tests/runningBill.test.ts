@@ -132,7 +132,8 @@ describe('running bill (service)', () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'approver' });
     const list = await m.svc.runningBills(me, { woId: 'WO-113' });
-    expect(list.ok && list.data).toMatchObject({ canImport: true, nextBillNo: 'RA-2', bills: [{ billNo: 'RA-1', status: 'imported', sample: true, lines: 4 }] });
+    // RA-2 is the demo's two-part BOQ and labour bill (tests/boq.test.ts), so the next number is RA-3.
+    expect(list.ok && list.data).toMatchObject({ canImport: true, nextBillNo: 'RA-3', bills: [{ billNo: 'RA-1', status: 'imported', sample: true, lines: 4 }, { billNo: 'RA-2', status: 'imported', sample: true, lines: 2 }] });
     const r = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
     if (!r.ok) throw new Error(JSON.stringify(r));
     expect(sheetTotalsLine(r.data.sheet)).toBe('Billed $2,754 · Certifiable $1,144 · Hold $1,610');
@@ -152,21 +153,21 @@ describe('running bill (service)', () => {
     const m = await seeded();
     m.jira.admins = new Set();
     await m.svc.setActingRole(me, { role: 'contractor', company: 'AquaSeal Contractors' });
-    const c = await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-2', lines: ra2 });
+    const c = await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', lines: ra2 });
     expect(!c.ok && c.error.message).toMatch(/contractor can't import/);
     await m.svc.setActingRole(me, { role: 'qa' });
-    expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-2', lines: ra2 })).ok).toBe(false);
+    expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', lines: ra2 })).ok).toBe(false);
     await m.svc.setActingRole(me, { role: 'approver' });
     expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'bill 2', lines: ra2 })).ok).toBe(false);
-    expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-2', lines: [{ description: 'x', quantity: 'many', amount: 1 }] })).ok).toBe(false);
-    expect((await m.svc.importRunningBill(me, { woId: 'WO-999', billNo: 'RA-2', lines: ra2 })).ok).toBe(false);
-    const ok2 = await m.svc.importRunningBill(me, { woId: 'wo-113', billNo: 'ra-2', from: '2026-11-01', to: '2026-12-31', fileName: 'ra2.csv', lines: ra2 });
-    expect(ok2.ok && ok2.data).toEqual({ billNo: 'RA-2', lines: 2 });
+    expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', lines: [{ description: 'x', quantity: 'many', amount: 1 }] })).ok).toBe(false);
+    expect((await m.svc.importRunningBill(me, { woId: 'WO-999', billNo: 'RA-3', lines: ra2 })).ok).toBe(false);
+    const ok2 = await m.svc.importRunningBill(me, { woId: 'wo-113', billNo: 'ra-3', from: '2026-11-01', to: '2026-12-31', fileName: 'ra2.csv', lines: ra2 });
+    expect(ok2.ok && ok2.data).toEqual({ billNo: 'RA-3', lines: 2 });
     // Not certified yet: it can be imported again.
-    expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-2', lines: ra2.slice(0, 1) })).ok).toBe(true);
+    expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', lines: ra2.slice(0, 1) })).ok).toBe(true);
     expect((await m.store.listAudit('bill:WO-113')).map((a) => a.action)).toEqual(['running_bill_imported', 'running_bill_reimported']);
     await m.svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-12-1204' });
-    const owner = await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', lines: ra2 });
+    const owner = await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-4', lines: ra2 });
     expect(!owner.ok && owner.error.code).toBe('FORBIDDEN_ROLE');
     const ownerSheet = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
     expect(!ownerSheet.ok && ownerSheet.error.code).toBe('FORBIDDEN_ROLE');

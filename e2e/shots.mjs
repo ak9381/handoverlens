@@ -466,7 +466,7 @@ if (!ONLY || ONLY === 'loop') {
 // 2. Views and screenshots (fresh profile each)
 // ---------------------------------------------------------------------------------------------
 if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
-  // The contractor's running bill: the billing engineer (approver) reads the demo RA-1 sheet, imports RA-2 from a CSV
+  // The contractor's running bill: the billing engineer (approver) reads the demo RA-1 sheet, imports RA-3 from a CSV
   // with a column mapping, then certifies RA-1 with one override that needs a reason. The sheet is then read only.
   let page = await open('?mock&reset&role=approver', { wait: 3000 });
   check((await page.getByTestId('dash-tab-bills').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('bill-check').isVisible()), 'the approver (billing engineer) opens on the Bills tab');
@@ -483,6 +483,9 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await tab(page, 'bills');
   await page.getByTestId('bill-WO-113').click();
   await page.getByTestId('ra-sheet').waitFor();
+  // The demo also has RA-2 (its two-part BOQ and labour bill), which opens first: pick RA-1.
+  await page.getByTestId('ra-RA-1').click();
+  await page.waitForFunction(() => /2,754/.test(document.querySelector('[data-testid="ra-totals"]')?.textContent ?? ''));
   check(/Billed \$2,754 · Certifiable \$1,144 · Hold \$1,610/.test(await text(page, '[data-testid="ra-totals"]')) && (await page.getByTestId('ra-sample').isVisible()), `the demo RA-1 (fictional sample) reads Billed, Certifiable, Hold (${await text(page, '[data-testid="ra-totals"]')})`);
   const l1 = (await text(page, '[data-testid="ra-line-1"]')).replace(/\s+/g, ' ');
   check(/2 not seen on site; 1 over allowance not accepted/.test(l1) && /\$960/.test(l1), `RA-1 line 1 (5 person-days billed) holds $960: 2 not seen on site, 1 over allowance (${l1})`);
@@ -491,15 +494,15 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   check(firstRows[0] === 'ra-line-1' && firstRows[1] === 'ra-line-4', `lines with a difference come first (${firstRows.join(',')})`);
   await page.getByTestId('ra-sheet').scrollIntoViewIfNeeded();
   await shot(page, '45-running-bill-sheet');
-  // Import RA-2 from a CSV with its own column names.
+  // Import RA-3 from a CSV with its own column names.
   const csv = 'Item,Description,Quantity,UOM,Unit price,Total\r\n1,"Labour, tiling crew",2,person-day,$320.00,$640.00\r\n\r\n2,"Thinset, 50 lb",1,bags,$30.00,$30.00\r\n';
   await page.getByTestId('ra-file').setInputFiles({ name: 'aquaseal-ra2.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await page.getByTestId('ra-mapping').waitFor();
-  check((await page.getByTestId('ra-map-unit').inputValue()) === '3' && (await page.getByTestId('ra-map-rate').inputValue()) === '4' && /^2 lines read\.$/.test(await text(page, '[data-testid="ra-preview"]')) && (await page.getByTestId('ra-billno').inputValue()) === 'RA-2', 'the CSV columns are guessed for a person to check; 2 lines read; the next number is RA-2');
+  check((await page.getByTestId('ra-map-unit').inputValue()) === '3' && (await page.getByTestId('ra-map-rate').inputValue()) === '4' && /^2 lines read\.$/.test(await text(page, '[data-testid="ra-preview"]')) && (await page.getByTestId('ra-billno').inputValue()) === 'RA-3', 'the CSV columns are guessed for a person to check; 2 lines read; the next number is RA-3');
   await shot(page, '46-running-bill-import');
   await page.getByTestId('ra-import-go').click();
-  await page.getByTestId('ra-RA-2').waitFor();
-  check(/Billed \$670/.test(await text(page, '[data-testid="ra-totals"]')), `RA-2 imported and reconciled (${await text(page, '[data-testid="ra-totals"]')})`);
+  await page.getByTestId('ra-RA-3').waitFor();
+  check(/Billed \$670/.test(await text(page, '[data-testid="ra-totals"]')), `RA-3 imported and reconciled (${await text(page, '[data-testid="ra-totals"]')})`);
   // Certify RA-1: line 1 certified at 3 (above the 2 recommended) needs a reason.
   await page.getByTestId('ra-RA-1').click();
   await page.waitForTimeout(500);

@@ -150,9 +150,9 @@ export class PropertySetup {
       const invited = await this.invite(emails, company);
       await this.store.putWorkOrders(
         trades.map((t) => {
-          // Editing a contractor keeps the rates an approver entered for that trade.
+          // Editing a contractor keeps the rates and the BOQ an approver entered for that trade.
           const was = replaced.find((w) => w.discipline === t);
-          const rates = { ...(was?.labourRate !== undefined ? { labourRate: was.labourRate } : {}), ...(was?.materialRates?.length ? { materialRates: was.materialRates } : {}) };
+          const rates = { ...(was?.labourRate !== undefined ? { labourRate: was.labourRate } : {}), ...(was?.materialRates?.length ? { materialRates: was.materialRates } : {}), ...(was?.boq?.length ? { boq: was.boq } : {}), ...(was?.boqTolerance !== undefined ? { boqTolerance: was.boqTolerance } : {}) };
           return { woId: `C-${slug(company)}-${t}`, contractorName: company, trade: TRADE_LABEL[t] ?? t, discipline: t, ...scope, ...(emails.length ? { email: emails.join(',') } : {}), ...(phone ? { phone } : {}), ...(crew.length ? { crew: crew as { name: string; phone: string }[] } : {}), ...rates };
         }),
       );

@@ -49,6 +49,7 @@ resolver.define('getPhoto', async (req: Req) => service().getPhoto(caller(req), 
 resolver.define('recordStage', async (req: Req) => service().recordStage(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('witnessStage', async (req: Req) => service().witnessStage(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('confirmCrew', async (req: Req) => service().confirmCrew(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('measureStep', async (req: Req) => service().measureStep(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('doorCodes', async (req: Req) => service().doorCodes(caller(req)));
 resolver.define('setDoorCodes', async (req: Req) => service().setDoorCodes(caller(req), req.payload));
 resolver.define('reviewClaim', async (req: Req) => service().reviewClaim(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
@@ -78,6 +79,9 @@ resolver.define('runningBills', async (req: Req) => service().runningBills(calle
 resolver.define('runningBillSheet', async (req: Req) => service().runningBillSheet(caller(req), req.payload ?? {}));
 resolver.define('certifyRunningBill', async (req: Req) => service().certifyRunningBill(caller(req), req.payload ?? {}));
 resolver.define('writeCertificationPage', async (req: Req) => service().writeCertificationPage(caller(req), req.payload ?? {}));
+resolver.define('boqItems', async (req: Req) => service().boqItems(caller(req), req.payload ?? {}));
+resolver.define('saveBoqItems', async (req: Req) => service().saveBoqItems(caller(req), req.payload ?? {}));
+resolver.define('boqStatus', async (req: Req) => service().boqStatus(caller(req), req.payload ?? {}));
 resolver.define('getDashboard', async (req: Req) => service().getDashboard(caller(req)));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
 // Contractor portal (JSM customers): they can't call Jira as themselves (ECO-838). The service checks the person's
@@ -170,6 +174,7 @@ export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>
   out(await service().listClaims(actionCaller(ctx), { issueKey: String(p.issueKey ?? '').trim() ? actionIssueKey(p) : undefined }));
 // Read only; who may see which work order comes from the caller's role and company, never from the inputs.
 // With a bill number and a work order: a summary of that running bill's certification sheet (still read only).
+// A work order with a BOQ also gets its BOQ cards (done, labour billed, seen and justified, certifiable and hold).
 export const actBillStatement = async (p: ActionPayload, ctx: ActionContext) => {
   const woId = String(p.woId ?? '').trim();
   const billNo = String(p.billNo ?? '').trim();

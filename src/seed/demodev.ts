@@ -35,10 +35,13 @@ const s = (
   limit,
   ...(allow.crew !== undefined ? { crewMax: allow.crew } : {}),
   ...(allow.material ? { material: allow.material } : {}),
+  ...(allow.qty ? { quantity: allow.qty } : {}),
 });
 
 /** Crew and material allowance for a work step. Illustrative numbers for the fictional demo, not estimating advice. */
-export type Allowance = { crew?: number; material?: Step['material'] };
+export type Allowance = { crew?: number; material?: Step['material']; qty?: Step['quantity'] };
+/** The membrane area a repair covers: the contractor enters it on step 6, the witness measures it at the ponding test. */
+const AREA = { name: 'Membrane area', unit: 'sq ft' };
 const gal = (name: string, max: number) => ({ name, max, unit: 'gal' });
 
 export const PROCEDURES: ProcedureDef[] = [
@@ -61,8 +64,8 @@ export const PROCEDURES: ProcedureDef[] = [
       s(3, 'Open up and photograph the leak source', 'Plumbing', 'inspect', { beforeClosing: true }, 'Photo of the source: joint, trap or pipe'),
       s(4, 'Repair the source: joint, trap or pipe', 'Plumbing', 'work', {}, 'Photo of the repaired joint before covering'),
       s(5, 'Pressure test the repaired line', 'Plumbing', 'test', { beforeClosing: true, witness: true }, 'Gauge photo at start and end of the test', { op: '<=', value: 1.5, unit: 'psi', period: '2 h' }),
-      s(6, 'Apply membrane, two coats, 4 in up the wall', 'Waterproofing', 'work', { beforeClosing: true }, 'Photo of both coats with the upturn visible', null, { crew: 2, material: gal('Membrane', 1.5) }),
-      s(7, 'Ponding test', 'Waterproofing', 'test', { beforeClosing: true, witness: true }, 'Photo of the marked water level at start and after 24 h', { op: '<=', value: 0.08, unit: 'in', period: '24 h' }),
+      s(6, 'Apply membrane, two coats, 4 in up the wall', 'Waterproofing', 'work', { beforeClosing: true }, 'Photo of both coats with the upturn visible', null, { crew: 2, material: gal('Membrane', 1.5), qty: AREA }),
+      s(7, 'Ponding test', 'Waterproofing', 'test', { beforeClosing: true, witness: true }, 'Photo of the marked water level at start and after 24 h', { op: '<=', value: 0.08, unit: 'in', period: '24 h' }, { qty: AREA }),
       s(8, 'Screed, re-tile, grout, photograph the finished area', 'Tiling', 'work', {}, 'Photo of the finished area', null, { crew: 2, material: { name: 'Thinset', max: 1, unit: 'bag' } }),
     ],
   },
@@ -93,6 +96,9 @@ export const PROCEDURES: ProcedureDef[] = [
 // person-day, material per unit. Thinset has no rate on purpose, so the bill check shows "no rate" instead of guessing.
 // The AquaSeal crew's WhatsApp number is fictional (US 555-01xx, reserved for fiction) so tests and e2e can use it.
 const AQUA = { labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }], crew: [{ name: 'Sample Crew A', phone: '15555550100' }] };
+// WO-113's bill of quantities (fictional): the membrane in sq ft at a made-up rate, proven by MS-WP-03, with a made-up
+// norm of 60 sq ft per person-day ("your norm"). The labour tolerance is the default 1.2.
+const WO113_BOQ = [{ code: 'WP-02', description: 'Waterproofing membrane', unit: 'sq ft', contractQty: 120, rate: 6.5, procedureId: 'MS-WP-03', norm: { qty: 60, unit: 'sq ft', perPersonDay: 1 } }];
 const VOLT = { labourRate: 360, materialRates: [{ name: 'Conduit', unit: 'ft', rate: 1.5 }, { name: 'Patching plaster', unit: 'lb', rate: 2 }] };
 
 export const WORK_ORDERS: WorkOrder[] = [
@@ -100,7 +106,7 @@ export const WORK_ORDERS: WorkOrder[] = [
   { woId: 'WO-111', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 1, floorTo: 10, labourRate: 280 },
   { woId: 'WO-112', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 11, floorTo: 20, labourRate: 280 },
   { woId: 'WO-114', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 1, floorTo: 10, ...AQUA },
-  { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20, ...AQUA },
+  { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20, ...AQUA, boq: WO113_BOQ },
   { woId: 'WO-121', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 1, floorTo: 10, ...VOLT },
   { woId: 'WO-122', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 11, floorTo: 20, ...VOLT },
   { woId: 'WO-131', contractorName: 'AirFlow MEP', trade: 'Mechanical', discipline: 'mechanical', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 350 },
@@ -143,6 +149,8 @@ export type SeedSnag = {
    * seen: the crew the site engineer counted at that day's muster, when fewer people were on site than claimed.
    */
   claim?: { seq: number; crew?: number; materialQty?: number; seen?: number };
+  /** Quantities on steps: the contractor's on a work step (qty), the engineer's measure on a test or witnessed step. */
+  qty?: { seq: number; qty?: number; measuredQty?: number }[];
   /** Index (in SEED_SNAGS) of the closed item this one came back after: the owner said it was not fixed. */
   comebackOf?: number;
 };
@@ -159,8 +167,9 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-05-0504', room: 'Living', discipline: 'electrical', rawText: 'TV outlet on the wrong wall, drawing rev B moved it', target: 'closed', daysAgo: 25, pinX: 0.1, pinY: 0.5 },
   { unitId: 'A-09-0903', room: 'Kitchen', discipline: 'electrical', rawText: 'Cooktop outlet needs relocation per kitchen drawing rev D', target: 'closed', daysAgo: 19, pinX: 0.7, pinY: 0.3 },
   // Every step recorded, but step 6 claims 5 crew against an allowance of 2 and the muster counted 3 on site that day:
-  // it waits on an engineer's check, and the bill check certifies at most what was seen.
-  { unitId: 'A-14-1401', room: 'Common bath', discipline: 'plumbing', rawText: 'Leak at the concealed diverter, wall damp outside the bath', target: 'chain_complete', claim: { seq: 6, crew: 5, seen: 3 }, daysAgo: 13, pinX: 0.5, pinY: 0.5 },
+  // it waits on an engineer's check, and the bill check certifies at most what was seen. The membrane covers 40 sq ft,
+  // and the witness measured 40 sq ft at the ponding test (WO-113's BOQ item WP-02).
+  { unitId: 'A-14-1401', room: 'Common bath', discipline: 'plumbing', rawText: 'Leak at the concealed diverter, wall damp outside the bath', target: 'chain_complete', claim: { seq: 6, crew: 5, seen: 3 }, qty: [{ seq: 6, qty: 40 }, { seq: 7, measuredQty: 40 }], daysAgo: 13, pinX: 0.5, pinY: 0.5 },
   { unitId: 'A-16-1602', room: 'Living', discipline: 'mechanical', rawText: 'AC drain line sweating where it enters the wall', target: 'raised', daysAgo: 1, pinX: 0.9, pinY: 0.2 },
   { unitId: 'A-02-0201', room: 'Living', discipline: 'structural', rawText: 'Honeycombing visible at the column base near the balcony door', target: 'raised', daysAgo: 70, pinX: 0.15, pinY: 0.15 },
   { unitId: 'A-19-1901', room: 'Master bath', discipline: 'plumbing', rawText: 'Ceiling damp below bathroom, stain growing', target: 'raised', daysAgo: 2, pinX: 0.5, pinY: 0.5 },
