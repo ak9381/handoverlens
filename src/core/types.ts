@@ -235,6 +235,10 @@ export type StageRecord = {
   claimReviewedBy?: string;
   claimReviewedAt?: string;
   claimNote?: string;
+  /** The witness's own count of the crew on a witnessed step with a crew allowance. */
+  witnessCrew?: number;
+  /** When the photo was taken, from the photo's own data (EXIF) in the browser. Absent: capture time unknown. */
+  capturedAt?: string;
 };
 
 export type Unit = {

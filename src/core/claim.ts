@@ -74,3 +74,17 @@ export function numbersOnlyMessage(step: Step | undefined): string {
 
 /** A flagged claim still waiting for the engineer (accepted or sent back clears it). */
 export const claimPending = (r: StageRecord | undefined): boolean => !!r && r.claimFlag === 'over' && !r.claimDecision;
+
+/**
+ * The witness's own count of the crew on a witnessed step with a crew allowance. When it differs from the
+ * contractor's claim the claim is flagged for an engineer, like a claim over the allowance. Other steps take nothing.
+ */
+export function witnessHeadcount(step: Step | undefined, rec: StageRecord, crewSeen: unknown): { ok: false; message: string } | { ok: true; fields: Pick<StageRecord, 'witnessCrew' | 'claimFlag' | 'claimReason'> } {
+  if (step?.crewMax === undefined || rec.crew === undefined) return { ok: true, fields: {} };
+  const seen = Number(crewSeen);
+  if (blank(crewSeen)) return { ok: false, message: 'Enter the crew you saw on this step.' };
+  if (!Number.isInteger(seen) || seen < 0 || seen > CREW_CAP) return { ok: false, message: `Enter the crew you saw as whole people (0 to ${CREW_CAP}).` };
+  if (seen === rec.crew) return { ok: true, fields: { witnessCrew: seen } };
+  const line = `Witness saw ${seen} crew, contractor claimed ${rec.crew}`;
+  return { ok: true, fields: { witnessCrew: seen, claimFlag: 'over', claimReason: rec.claimFlag === 'over' && rec.claimReason ? `${line}; ${rec.claimReason[0].toLowerCase()}${rec.claimReason.slice(1)}` : line } };
+}

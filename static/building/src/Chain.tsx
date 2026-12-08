@@ -788,6 +788,7 @@ function ClaimCard({ stage, data, busy, act }: { stage: SnagChain['stages'][numb
       ) : (
         <b>{claimLine(stage.record?.claimReason)}</b>
       )}
+      {rows.length > 0 && stage.record?.witnessCrew !== undefined && stage.record.witnessCrew !== stage.record.crew && <b data-testid={`witness-count-${stage.seq}`}>Witness counted {stage.record.witnessCrew} crew</b>}
       {cite && <div className="hl-claim-cite"><Cite m={cite} /></div>}
       <div className="hl-claim-note">Arithmetic against your procedure. Nothing is counted from the photo.</div>
       <PhotoThumb photoKey={stage.record?.photoKey} hint={stage.step?.name} big />
@@ -817,6 +818,7 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
   const [reason, setReason] = useState('');
   const [crew, setCrew] = useState('');
   const [mat, setMat] = useState('');
+  const [seen, setSeen] = useState<Record<number, string>>({});
   const rooms = data.unit?.rooms ?? [snag.room];
   const recorded = data.stages.filter((s) => s.record);
   const claims = data.stages.filter((s) => s.status === 'claim_pending');
@@ -935,8 +937,15 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
                   Recorded by {s.recordedByName} · reading {s.record?.reading} {s.step?.limit?.unit} (limit {formatLimit(s.step?.limit ?? null)})
                 </span>
               </div>
+              {/* The witness counts the crew without seeing the contractor's number; a different count goes to an engineer. */}
+              {s.step?.crewMax !== undefined && s.record?.crew !== undefined && (
+                <div className="hl-field" style={{ maxWidth: 220, marginBottom: 8 }}>
+                  <label htmlFor={`seen-${s.seq}`}>Crew you saw</label>
+                  <input id={`seen-${s.seq}`} className="hl-input" inputMode="numeric" value={seen[s.seq] ?? ''} onChange={(e) => setSeen((m) => ({ ...m, [s.seq]: e.target.value }))} />
+                </div>
+              )}
               <div className="hl-row">
-                <button className="hl-btn primary" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'witnessed' }, `Step ${s.seq} witnessed.`)}>Witness</button>
+                <button className="hl-btn primary" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'witnessed', ...(seen[s.seq] ? { crewSeen: Number(seen[s.seq]) } : {}) }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${s.seq} witnessed. Your crew count differs from the claim, so an engineer checks it.` } : { kind: 'success', text: `Step ${s.seq} witnessed.` }))}>Witness</button>
                 <input className="hl-input" style={{ maxWidth: 200 }} placeholder="Reason to reject" value={reason} onChange={(e) => setReason(e.target.value)} />
                 <button className="hl-btn" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'rejected', reason }, `Step ${s.seq} rejected.`)}>Reject</button>
               </div>

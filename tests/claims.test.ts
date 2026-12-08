@@ -400,3 +400,55 @@ describe('a step photo is used once', () => {
     expect(!portal.ok && portal.error.message).toBe('This photo was already used on HL-3 step 3. Take a new one.');
   });
 });
+
+describe('the witness confirms the headcount', () => {
+  /** HL-3 with a crew allowance of 2 on step 5 (the witnessed pressure test), recorded with 2 crew. */
+  async function witnessedWithCrew() {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    const plan = (await m.store.getPlan('HL-3'))!;
+    const proc = (await m.store.getProcedureCache(plan.pageId))!;
+    proc.steps[4] = { ...proc.steps[4], crewMax: 2 };
+    await m.store.putProcedureCache(proc);
+    await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
+    for (const seq of [3, 4]) expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: await photo(m.svc, me, 'HL-3', `w${seq}`) })).ok).toBe(true);
+    const r5 = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(m.svc, me, 'HL-3', 'w5'), reading: 0.05, crew: 2 });
+    expect(r5.ok && r5.data.status, JSON.stringify(r5)).toBe('witness_pending');
+    const w = { accountId: 'witness-2' };
+    await m.svc.setActingRole(w, { role: 'witness' });
+    return { ...m, w };
+  }
+
+  it('asks the witness for the crew they saw', async () => {
+    const m = await witnessedWithCrew();
+    const none = await m.svc.witnessStage(m.w, { issueKey: 'HL-3', seq: 5, decision: 'witnessed' });
+    expect(!none.ok && none.error.message).toBe('Enter the crew you saw on this step.');
+    expect((await m.svc.witnessStage(m.w, { issueKey: 'HL-3', seq: 5, decision: 'witnessed', crewSeen: 1.5 })).ok).toBe(false);
+    // Rejecting needs no headcount.
+    expect((await m.svc.witnessStage(m.w, { issueKey: 'HL-3', seq: 5, decision: 'rejected', reason: 'Gauge not visible' })).ok).toBe(true);
+  });
+
+  it('same headcount: witnessed, nothing flagged', async () => {
+    const m = await witnessedWithCrew();
+    const r = await m.svc.witnessStage(m.w, { issueKey: 'HL-3', seq: 5, decision: 'witnessed', crewSeen: 2 });
+    expect(r.ok && r.data.status).toBe('verified');
+    const rec = await latest(m, 'HL-3', 5);
+    expect(rec).toMatchObject({ witnessDecision: 'witnessed', witnessCrew: 2 });
+    expect(rec.claimFlag).toBeUndefined();
+  });
+
+  it('a different headcount flags the claim for an engineer, even within the allowance', async () => {
+    const m = await witnessedWithCrew();
+    const r = await m.svc.witnessStage(m.w, { issueKey: 'HL-3', seq: 5, decision: 'witnessed', crewSeen: 1 });
+    expect(r.ok && r.data.status).toBe('claim_pending');
+    const rec = await latest(m, 'HL-3', 5);
+    expect(rec).toMatchObject({ witnessDecision: 'witnessed', witnessCrew: 1, crew: 2, claimFlag: 'over', claimReason: 'Witness saw 1 crew, contractor claimed 2' });
+    const g = await m.svc.explainBlock(me, { issueKey: 'HL-3' });
+    expect(g.ok && g.data.missing.find((x) => x.seq === 5)).toMatchObject({ code: 'CLAIM_NOT_REVIEWED', why: expect.stringMatching(/^witness saw 1 crew, contractor claimed 2/) });
+    // An engineer decides it, as any claim.
+    const qa = { accountId: 'qa-3' };
+    await m.svc.setActingRole(qa, { role: 'qa' });
+    expect((await m.svc.reviewClaim(qa, { issueKey: 'HL-3', seq: 5, decision: 'accept', reason: 'Second fitter left before the witness came' })).ok).toBe(true);
+    expect((await latest(m, 'HL-3', 5)).claimDecision).toBe('accepted');
+  });
+});

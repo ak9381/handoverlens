@@ -193,6 +193,10 @@ app:
             type: integer
           materialQty:
             type: float
+          witnessCrew:
+            type: integer
+          capturedAt:
+            type: string
           materialUnit:
             type: string
           claimFlag:

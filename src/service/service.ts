@@ -13,7 +13,7 @@ import { evaluateGate, shortGateMessage, stageStatuses, latestRecords, laneFor, 
 import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, sameActor } from '../core/sod';
 import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL, DONE_STATES } from '../core/state';
 import { draftPayer } from '../core/payer';
-import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo } from '../core/claim';
+import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, witnessHeadcount } from '../core/claim';
 import { claimLines, type ClaimLine } from '../core/claimLines';
 import { BILL_NOTE, billRange, billRows, billStatement as buildBillStatement, type BillRow, type BillStatement } from '../core/bill';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
@@ -1487,7 +1487,7 @@ export class HandoverService {
     return r.ok ? ok({ status: r.data.status, ...(r.data.claim ? { claim: r.data.claim } : {}) }) : r;
   }
   // ---------- F7 witness ----------
-  async witnessStage(caller: Caller, p: { issueKey: string; seq: number; decision: 'witnessed' | 'rejected'; reason?: string; demoOverride?: boolean }): Promise<Result<{ status: string }>> {
+  async witnessStage(caller: Caller, p: { issueKey: string; seq: number; decision: 'witnessed' | 'rejected'; reason?: string; crewSeen?: number; demoOverride?: boolean }): Promise<Result<{ status: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
@@ -1510,17 +1510,26 @@ export class HandoverService {
       if (st.status !== 'witness_pending') return fail('INVALID_STATE', `Stage ${p.seq} is ${st.status.replace('_', ' ')}.`);
       if (p.decision !== 'witnessed' && p.decision !== 'rejected') return fail('VALIDATION', 'Decision must be witnessed or rejected.');
       if (p.decision === 'rejected' && !p.reason?.trim()) return fail('VALIDATION', 'Say why you are rejecting it.');
+      // The witness counts the crew on a step with a crew allowance; a different number goes to an engineer as a claim.
+      const head = p.decision === 'witnessed' ? witnessHeadcount(st.step, rec, p.crewSeen) : { ok: true as const, fields: {} };
+      if (!head.ok) return fail('VALIDATION', head.message);
       const now = this.now();
-      const updated: StageRecord = { ...rec, witnessBy: v.actorId, witnessAt: now, witnessDecision: p.decision, ...(p.reason ? { note: `${rec.note ? rec.note + ' | ' : ''}Witness: ${p.reason}` } : {}) };
+      let updated: StageRecord = { ...rec, witnessBy: v.actorId, witnessAt: now, witnessDecision: p.decision, ...(p.reason ? { note: `${rec.note ? rec.note + ' | ' : ''}Witness: ${p.reason}` } : {}) };
+      if (head.fields.claimFlag) {
+        // A mismatch reopens any earlier decision on the claim: the engineer decides with the witness's count in view.
+        const { claimDecision: _d, claimReviewedBy: _b, claimReviewedAt: _a, claimNote: _n, ...rest } = updated;
+        updated = rest;
+      }
+      updated = { ...updated, ...head.fields };
       const records = c.records.map((r) => (r.key === rec.key ? updated : r));
       const g = evaluateGate({ ...c, records });
       const state = afterStageChange(g.allowed);
       await this.commit([
         { kind: 'record', value: updated },
         { kind: 'snag', value: { ...c.snag, state } },
-        { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, p.decision === 'witnessed' ? 'stage_witnessed' : 'stage_witness_rejected', { seq: Number(p.seq) }) },
+        { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, p.decision === 'witnessed' ? 'stage_witnessed' : 'stage_witness_rejected', { seq: Number(p.seq), ...(head.fields.witnessCrew !== undefined ? { crewSeen: head.fields.witnessCrew } : {}), ...(head.fields.claimFlag ? { headcountMismatch: true } : {}) }) },
       ]);
-      return ok({ status: p.decision === 'witnessed' ? 'verified' : 'rejected' });
+      return ok({ status: p.decision === 'witnessed' ? (head.fields.claimFlag ? 'claim_pending' : 'verified') : 'rejected' });
     });
   }
 

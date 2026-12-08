@@ -22,7 +22,7 @@ const entities: Record<string, Set<string>> = Object.fromEntries(
   parse(readFileSync('manifest.yml', 'utf8')).app.storage.entities.map((e: { name: string; attributes: Record<string, unknown> }) => [e.name, new Set(Object.keys(e.attributes))]),
 );
 describe('storage entities declare every field we write', () => {
-  it('snag, unit, workorder and stage record after a property, a contractor, a quick fix, a formal notice, a reviewed claim and the demo', async () => {
+  it('snag, unit, workorder and stage record after a property, a contractor, a quick fix, a formal notice, a reviewed claim, a witness headcount and the demo', async () => {
     const m = makeService();
     const admin = { accountId: 'akash' };
     const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });
@@ -37,6 +37,21 @@ describe('storage entities declare every field we write', () => {
     if (!(await m.svc.reviewClaim(admin, { issueKey: variance, seq: 6, decision: 'accept', reason: 'Big bathroom', demoOverride: true })).ok) throw new Error('accept');
     await m.svc.setActingRole(admin, { role: 'qa' });
     const claimRecords = await m.store.listRecords(variance);
+    // The witness's headcount: HL-3 step 5 (a hold point) gets a crew allowance, the witness counts a different crew.
+    const plan = (await m.store.getPlan('HL-3'))!;
+    const proc = (await m.store.getProcedureCache(plan.pageId))!;
+    proc.steps[4] = { ...proc.steps[4], crewMax: 2 };
+    await m.store.putProcedureCache(proc);
+    await m.svc.setActingRole(admin, { role: 'contractor', issueKey: 'HL-3' });
+    for (const seq of [3, 4, 5]) {
+      const rec = await m.svc.recordStage(admin, { issueKey: 'HL-3', seq, photoKey: await photo(m.svc, admin, 'HL-3', `mf${seq}`), ...(seq === 5 ? { reading: 0.05, crew: 2 } : {}) });
+      if (!rec.ok) throw new Error(JSON.stringify(rec));
+    }
+    const witness = { accountId: 'witness-9' };
+    await m.svc.setActingRole(witness, { role: 'witness' });
+    if (!(await m.svc.witnessStage(witness, { issueKey: 'HL-3', seq: 5, decision: 'witnessed', crewSeen: 3 })).ok) throw new Error('witness');
+    const witnessRecords = await m.store.listRecords('HL-3');
+    await m.svc.setActingRole(admin, { role: 'qa' });
     const demoSnags = await m.store.listSnags();
     await ps.createProperty(admin, { spec: { name: 'X', kind: 'building', floors: 1, unitsPerFloor: 2, rooms: ['Bath'] }, handoverDate: '2026-01-01' });
     await ps.saveOwners(admin, { owners: [{ unitId: 'A-01-101', email: 'o@x.test' }] });
@@ -53,7 +68,8 @@ describe('storage entities declare every field we write', () => {
     expect(missing('snag', [...demoSnags, ...(await m.store.listSnags())])).toEqual([]);
     expect(missing('unit', await m.store.listUnits())).toEqual([]);
     expect(missing('workorder', await m.store.listWorkOrders())).toEqual([]);
-    expect(missing('stage_record', [...claimRecords, ...(await m.store.listRecords(r.data.issueKey))])).toEqual([]);
+    expect(missing('stage_record', [...claimRecords, ...witnessRecords, ...(await m.store.listRecords(r.data.issueKey))])).toEqual([]);
+    expect(witnessRecords.some((x) => x.witnessCrew === 3 && x.claimFlag === 'over')).toBe(true);
     expect(Object.keys(claimRecords.find((x) => x.claimDecision === 'accepted') ?? {})).toEqual(expect.arrayContaining(['crew', 'materialQty', 'materialUnit', 'claimFlag', 'claimReason', 'claimReviewedBy', 'claimReviewedAt', 'claimNote']));
   });
 });
