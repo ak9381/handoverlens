@@ -105,6 +105,8 @@ resolver.define('clearScanDraft', async (req: Req) => service().clearScanDraft(c
 resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), req.payload));
 resolver.define('setupDemoDev', async (req: Req) => setupService().setupDemoDev(caller(req), req.payload ?? {}));
 resolver.define('resetDemo', async (req: Req) => service().resetDemo(caller(req), req.payload ?? {}));
+// Demo mode, Jira admin only (checked in the service): one item, HL-10, put into each state the demo video films.
+resolver.define('videoStory', async (req: Req) => service().videoStory(caller(req), req.payload ?? {}));
 // Your own property: each call checks for a Jira admin on the server. The UI runs them in order with a progress bar.
 const property = () => {
   const ps = new PropertySetup({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user') });

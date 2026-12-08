@@ -2622,23 +2622,9 @@ export class HandoverService {
       const nowMs = Date.parse(this.now());
       const transitions: Promise<unknown>[] = [];
       for (let i = from; i < to; i++) {
-        const sn = SEED_SNAGS[i];
-        const key = keys[i];
-        const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
-        const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
-        const procedure = proc ? await this.store.getProcedureCache(s.procedurePageIds?.[proc.procedureId] ?? '') : undefined;
-        const chain = buildSeedChain(sn, key, wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined);
-        await this.store.clearChain(key);
-        const ops: AtomicOp[] = [{ kind: 'snag', value: chain.snag }];
-        if (chain.rca) ops.push({ kind: 'rca', value: chain.rca });
-        if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
-        for (const r of chain.records) ops.push({ kind: 'record', value: r });
-        if (chain.payer) ops.push({ kind: 'payer', value: chain.payer });
-        ops.push({ kind: 'audit', value: { key: `${key}#${chain.snag.raisedAt}#seed`, issueKey: key, at: chain.snag.raisedAt, actor: SEED_ACTORS.qa, action: 'raised', detail: { seeded: true } } });
-        await this.store.atomically(ops);
-        await this.deps.jira.updateIssue(key, snagSummary(sn.unitId, sn.room, sn.rawText), snagDescription(sn.unitId, sn.room, sn.discipline, wo, sn.rawText)).catch(() => undefined);
-        const to = chain.snag.state === 'closed' ? 'done' : ['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state) ? 'indeterminate' : 'new';
-        transitions.push(this.deps.jira.transition(key, to).catch(() => false));
+        const { wo, chain } = await this.seedChainAt(i, keys, s, nowMs);
+        const to = await this.writeSeedChain(SEED_SNAGS[i], wo, chain);
+        transitions.push(this.deps.jira.transition(keys[i], to).catch(() => false));
       }
       await Promise.all(transitions);
       await Promise.all(keys.slice(from, to).map((k) => this.publishGate(k)));
@@ -2647,6 +2633,78 @@ export class HandoverService {
         await this.seedBilling(keys);
       }
       return ok({ reset: to - from, wowIssueKey: s.wowIssueKey, total: keys.length, ...(to < keys.length ? { next: to } : {}) });
+    });
+  }
+
+  /** Seeded item i as buildSeedChain makes it (sn: that item with another target, for the video story). */
+  private async seedChainAt(i: number, keys: string[], s: Settings, nowMs: number, sn: SeedSnag = SEED_SNAGS[i]) {
+    const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
+    const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
+    const procedure = proc ? await this.store.getProcedureCache(s.procedurePageIds?.[proc.procedureId] ?? '') : undefined;
+    return { wo, chain: buildSeedChain(sn, keys[i], wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined) };
+  }
+
+  /** Replaces a seeded item's stored chain and its Jira text; returns the Jira status it belongs in (the caller moves it). */
+  private async writeSeedChain(sn: SeedSnag, wo: WorkOrder, chain: ReturnType<typeof buildSeedChain>): Promise<'new' | 'indeterminate' | 'done'> {
+    const key = chain.snag.issueKey;
+    await this.store.clearChain(key);
+    const ops: AtomicOp[] = [{ kind: 'snag', value: chain.snag }];
+    if (chain.rca) ops.push({ kind: 'rca', value: chain.rca });
+    if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
+    for (const r of chain.records) ops.push({ kind: 'record', value: r });
+    if (chain.payer) ops.push({ kind: 'payer', value: chain.payer });
+    ops.push({ kind: 'audit', value: { key: `${key}#${chain.snag.raisedAt}#seed`, issueKey: key, at: chain.snag.raisedAt, actor: SEED_ACTORS.qa, action: 'raised', detail: { seeded: true } } });
+    await this.store.atomically(ops);
+    await this.deps.jira.updateIssue(key, snagSummary(sn.unitId, sn.room, sn.rawText), snagDescription(sn.unitId, sn.room, sn.discipline, wo, sn.rawText)).catch(() => undefined);
+    return chain.snag.state === 'closed' ? 'done' : ['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state) ? 'indeterminate' : 'new';
+  }
+
+  /**
+   * For recording the demo video (demo mode, Jira admin): puts HL-10, the item the video follows from raise to bill, into
+   * a known state for each part of the film, and touches nothing else: its chain and Jira status (part 0), then WO-113's
+   * work order, its two bills and its musters on HL-10's days (part 1). Two calls, each well inside Forge's 25 s. The
+   * timeline is the seed's, so the bill numbers read the same whichever button ran last. 'normal' is what Reset gives.
+   */
+  async videoStory(caller: Caller, p: { story: VideoStory; part?: number }): Promise<Result<{ issueKey: string; story: VideoStory; next?: number; filmNext: string; headline: string }>> {
+    return this.safe(async () => {
+      const denied = await this.requireAdmin(caller);
+      if (denied) return denied;
+      const s = await this.store.getSettings();
+      if (!s.demoMode) return fail('INVALID_STATE', 'The video story only works in demo mode.');
+      const keys = s.seedKeys ?? [];
+      if (!s.seededAt || keys.length !== SEED_SNAGS.length) return fail('INVALID_STATE', 'Load the demo data first.');
+      const story = String(p?.story ?? '') as VideoStory;
+      const def = Object.hasOwn(VIDEO_STORIES, story) ? VIDEO_STORIES[story] : undefined;
+      if (!def) return fail('VALIDATION', `story must be one of ${Object.keys(VIDEO_STORIES).join(', ')}.`);
+      const part = Number(p?.part ?? 0);
+      if (part !== 0 && part !== 1) return fail('VALIDATION', 'part must be 0 or 1.');
+      const i = SEED_SNAGS.findIndex((sn) => sn.claim?.seen !== undefined);
+      const key = keys[i];
+      const nowMs = Date.parse(this.now());
+      const full = await this.seedChainAt(i, keys, s, nowMs);
+      if (part === 0) {
+        const sn = { ...SEED_SNAGS[i], ...def.seed };
+        const { chain } = await this.seedChainAt(i, keys, s, nowMs, sn);
+        // Raised by the site engineer with a photo: seeded evidence, so the panel shows a labelled illustration.
+        if (def.photo) chain.snag.photoKey = `seed/${key}/raised`;
+        const to = await this.writeSeedChain(sn, full.wo, chain);
+        await this.deps.jira.transition(key, to).catch(() => false);
+        await this.publishGate(key);
+      } else {
+        const wo = WORK_ORDERS.find((w) => w.woId === full.wo.woId)!;
+        await this.store.putWorkOrders([wo]);
+        const dayOf = this.billing.dayOf(s);
+        const from = dayOf(new Date(nowMs - 20 * 24 * HOUR).toISOString());
+        const step6 = full.chain.records.find((r) => r.seq === 6)!;
+        await this.billing.seedBoqBill(DEMO_RA2_CSV, wo.woId, from, dayOf(this.now()), SEED_ACTORS.approver);
+        await this.billing.seedRunningBill(ra1Csv(keys, dayOf(step6.recordedAt)), wo.woId, from, dayOf(this.now()), SEED_ACTORS.approver);
+        const days = new Set(full.chain.records.filter((r) => r.crew !== undefined).map((r) => dayOf(r.recordedAt)));
+        await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa, { woId: wo.woId, days });
+        await this.billing.refreshSnapshot(wo, await this.store.getSettings());
+      }
+      const c = await this.loadChain(key);
+      const headline = c ? evaluateGate(c).explanationText.split('\n')[0] : '';
+      return ok({ issueKey: key, story, filmNext: def.filmNext(key), headline, ...(part === 0 ? { next: 1 } : {}) });
     });
   }
 
@@ -2660,11 +2718,7 @@ export class HandoverService {
 
   /** The demo's crew musters for every seeded day and AquaSeal's RA-1 (all fictional). */
   private async seedBilling(keys: string[]): Promise<void> {
-    const seen = new Map<string, { seq: number; crew: number; seen: number }>();
-    SEED_SNAGS.forEach((sn, i) => {
-      if (sn.claim?.seen !== undefined && sn.claim.crew !== undefined) seen.set(keys[i], { seq: sn.claim.seq, crew: sn.claim.crew, seen: sn.claim.seen });
-    });
-    await this.billing.seedMusters(keys, seen, SEED_ACTORS.qa);
+    await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa);
     // The fictional RA-1 from AquaSeal for WO-113: its labour line is dated the day HL-10 step 6 was recorded.
     const variance = keys[SEED_SNAGS.findIndex((sn) => sn.claim?.seen !== undefined)];
     const rec = (await this.store.listRecords(variance)).find((r) => r.seq === 6);
@@ -2672,10 +2726,7 @@ export class HandoverService {
     if (!rec || !variance) return this.billing.refreshAll();
     const dayOf = this.billing.dayOf(s);
     const now = Date.parse(this.now());
-    // HL-19 came back after HL-14 (closed): one lump sum line each, so the sheet pays one and holds the other.
-    const comeback = SEED_SNAGS.find((sn) => sn.comebackOf !== undefined)!;
-    const csv = DEMO_RA1_CSV.replace(/\{DAY\}/g, dayOf(rec.recordedAt)).replace(/\{HL10\}/g, variance).replace(/\{HL14\}/g, keys[comeback.comebackOf!]).replace(/\{HL19\}/g, keys[SEED_SNAGS.indexOf(comeback)]);
-    await this.billing.seedRunningBill(csv, 'WO-113', dayOf(new Date(now - 20 * 24 * HOUR).toISOString()), dayOf(this.now()), SEED_ACTORS.approver);
+    await this.billing.seedRunningBill(ra1Csv(keys, dayOf(rec.recordedAt)), 'WO-113', dayOf(new Date(now - 20 * 24 * HOUR).toISOString()), dayOf(this.now()), SEED_ACTORS.approver);
     await this.billing.refreshAll();
   }
 
@@ -2802,6 +2853,31 @@ export class HandoverService {
 }
 
 // ---------- helpers ----------
+/** The video story's buttons (Holdpoint setup, demo mode): the seed target HL-10 gets for each, and what to film next. */
+export type VideoStory = 'raised' | 'two_steps' | 'claim' | 'normal';
+const VIDEO_STORIES: Record<VideoStory, { seed: Partial<SeedSnag>; photo: boolean; filmNext: (key: string) => string }> = {
+  raised: { seed: { target: 'raised' }, photo: true, filmNext: (k) => `${k} is raised and sent to AquaSeal WO-113. Film next: Rovo proposes the cause and plan, then the engineer approves.` },
+  two_steps: { seed: { target: 'in_progress', recorded: 2 }, photo: true, filmNext: (k) => `${k} has an approved plan and 2 of 8 steps in. Film next: press Done in Jira and read the refusal.` },
+  claim: { seed: {}, photo: true, filmNext: (k) => `${k} has all 8 steps in and the claim on step 6 waiting. Film next: decide the claim, sign, then the bill and RA-2.` },
+  normal: { seed: {}, photo: false, filmNext: (k) => `${k} is back to the normal demo.` },
+};
+
+/** The seeded crew claim that the muster saw fewer of (HL-10 step 6: claimed 5, seen 3), by issue key. */
+function seededSeen(keys: string[]): Map<string, { seq: number; crew: number; seen: number }> {
+  const seen = new Map<string, { seq: number; crew: number; seen: number }>();
+  SEED_SNAGS.forEach((sn, i) => {
+    if (sn.claim?.seen !== undefined && sn.claim.crew !== undefined) seen.set(keys[i], { seq: sn.claim.seq, crew: sn.claim.crew, seen: sn.claim.seen });
+  });
+  return seen;
+}
+
+/** AquaSeal's fictional RA-1 with the demo's keys filled in; day is the site date of HL-10 step 6. */
+function ra1Csv(keys: string[], day: string): string {
+  const variance = keys[SEED_SNAGS.findIndex((sn) => sn.claim?.seen !== undefined)];
+  // HL-19 came back after HL-14 (closed): one lump sum line each, so the sheet pays one and holds the other.
+  const comeback = SEED_SNAGS.find((sn) => sn.comebackOf !== undefined)!;
+  return DEMO_RA1_CSV.replace(/\{DAY\}/g, day).replace(/\{HL10\}/g, variance).replace(/\{HL14\}/g, keys[comeback.comebackOf!]).replace(/\{HL19\}/g, keys[SEED_SNAGS.indexOf(comeback)]);
+}
 const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. Holdpoint only shows them.';
 export type { BillStatements, RatesView, Scorecards, MusterToday, MusterRow, RunningBillList, RunningBillSheet, BoqView, BoqStatus } from './billing';
 export { parseRates } from './billing';

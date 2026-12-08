@@ -61,6 +61,7 @@ export class MemoryStore implements Store {
   async putSecret(k: string, v: string) { this.meta.set(`secret:${k}`, v); }
   async getMuster(k: string) { return clone(this.musters.get(k)); }
   async putMuster(m: Muster) { this.musters.set(m.key, clone(m)); }
+  async deleteMuster(k: string) { this.musters.delete(k); }
   async listMusters(woId: string) { return [...this.musters.values()].filter((m) => m.woId === woId).sort((a, b) => a.day.localeCompare(b.day)).map(clone); }
   async getRunningBill(k: string) { return clone(this.bills.get(k)); }
   async putRunningBill(b: RaBill) { this.bills.set(b.key, clone(b)); }

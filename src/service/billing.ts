@@ -785,19 +785,21 @@ export class BillingDesk {
 
   /**
    * The demo's musters: for each work order and seeded day, the crew the site engineer counted. Honest except where a
-   * seeded claim says fewer were seen (HL-10 step 6: claimed 5, seen 3). Fictional demo data.
+   * seeded claim says fewer were seen (HL-10 step 6: claimed 5, seen 3). Fictional demo data. only: just these days
+   * of one work order (the video story puts back one item's days).
    */
-  async seedMusters(keys: string[], seen: Map<string, { seq: number; crew: number; seen: number }>, by: string): Promise<number> {
+  async seedMusters(keys: string[], seen: Map<string, { seq: number; crew: number; seen: number }>, by: string, only?: { woId: string; days: Set<string> }): Promise<number> {
     const s = await this.store.getSettings();
     const dayOf = this.dayOf(s);
     const tally = new Map<string, { woId: string; day: string; crew: number; first: string }>();
     for (const k of keys) {
       const sn = await this.store.getSnag(k);
-      if (!sn) continue;
+      if (!sn || (only && sn.woId !== only.woId)) continue;
       const variance = seen.get(k);
       for (const r of await this.store.listRecords(k)) {
         if (r.crew === undefined || r.superseded) continue;
         const day = dayOf(r.recordedAt);
+        if (only && !only.days.has(day)) continue;
         const id = musterKey(sn.woId, day);
         const t = tally.get(id) ?? { woId: sn.woId, day, crew: 0, first: r.recordedAt };
         t.crew += variance && variance.seq === r.seq ? variance.seen : r.crew;
@@ -810,6 +812,8 @@ export class BillingDesk {
       const at = new Date(Date.parse(t.first) - 3600_000).toISOString();
       await this.store.putMuster({ key, woId: t.woId, day: t.day, headcount: t.crew, recordedBy: by, recordedAt: at });
     }
+    // Only those days (the video story): a day no seeded item worked any more has no seeded muster either.
+    for (const day of only?.days ?? []) if (!tally.has(musterKey(only!.woId, day))) await this.store.deleteMuster(musterKey(only!.woId, day));
     return tally.size;
   }
 }

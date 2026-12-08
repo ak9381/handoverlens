@@ -174,6 +174,9 @@ export class KvsStore implements Store {
   async putMuster(m: Muster) {
     await kvs.entity<Muster>('muster').set(m.key, clean(m));
   }
+  async deleteMuster(key: string) {
+    await kvs.entity('muster').delete(key);
+  }
   async listMusters(woId: string) {
     return all<Muster>('muster', 'by-wo', [woId]);
   }

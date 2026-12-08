@@ -96,6 +96,8 @@ export interface Store {
   getMuster(key: string): Promise<Muster | undefined>;
   putMuster(m: Muster): Promise<void>;
   listMusters(woId: string): Promise<Muster[]>;
+  /** Demo only: the video story takes back a seeded muster on a day its item no longer worked. */
+  deleteMuster(key: string): Promise<void>;
   /** The contractor's running bills (src/core/runningBill.ts): one per work order per bill number. */
   getRunningBill(key: string): Promise<RaBill | undefined>;
   putRunningBill(b: RaBill): Promise<void>;
