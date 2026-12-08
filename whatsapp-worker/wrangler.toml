@@ -1,0 +1,19 @@
+# Holdpoint on WhatsApp (Meta webhook -> Holdpoint Forge webtrigger). See README.md and CONTRACT.md.
+# Secrets (never in this file), set by the account owner with `npx wrangler secret put <NAME>`:
+#   WHATSAPP_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, HOLDPOINT_WEBTRIGGER_URL, HOLDPOINT_HMAC_SECRET
+name = "holdpoint-whatsapp"
+main = "src/worker.ts"
+compatibility_date = "2026-12-01"
+
+[vars]
+GRAPH_API_VERSION = "v27.0"
+# Optional: the WhatsApp "Phone number ID" from Meta's API Setup page (not a secret). When set, webhooks for any
+# other number are ignored.
+WHATSAPP_PHONE_NUMBER_ID = ""
+
+# Chat state per phone (24 h TTL) and seen message ids. Create it first:
+#   npx wrangler kv namespace create CHAT
+# then paste the id it prints below (placeholder until then; deploy fails with it).
+[[kv_namespaces]]
+binding = "CHAT"
+id = "b611031a87e746ecb16b0afa79901ce9"
