@@ -126,7 +126,8 @@ describe('suggested checker (Teamwork Graph, then the project)', () => {
     // ravi records the after photo: he can't be suggested
     const ravi = { accountId: 'ravi' };
     await svc.setActingRole(ravi, { role: 'contractor', issueKey: k });
-    await svc.recordStage(ravi, { issueKey: k, seq: 1, photoKey: await photo(svc, ravi, k, 'r1') });
+    // This service is built here, outside the test helper, so it stamps the capture time the way the app does.
+    await svc.recordStage(ravi, { issueKey: k, seq: 1, photoKey: await photo(svc, ravi, k, 'r1'), capturedAt: new Date().toISOString() });
     const s = await svc.suggestChecker(admin, { issueKey: k });
     expect(s.ok && s.data.people.map((x) => [x.accountId, x.why])).toEqual([['priya', 'on your team'], ['sam', 'in this project']]);
   });

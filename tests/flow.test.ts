@@ -1,3 +1,4 @@
+import { sampledForHeadcount } from '../src/core/proof';
 import { describe, expect, it } from 'vitest';
 import { makeService, photo } from './helpers';
 import type { Role } from '../src/core/types';
@@ -99,7 +100,8 @@ describe('Flow A golden journey (doc 05)', () => {
     for (let seq = 1; seq <= 8; seq++) {
       const r = await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, String(seq)), reading: readings[seq], crew: 2, materialQty: 1 });
       expect(r.ok).toBe(true);
-      if (r.ok) expect(r.data.status).toBe(seq === 5 || seq === 7 ? 'witness_pending' : 'verified');
+      // Hold points wait for the witness; a crew claim sampled 1 in 5 waits for someone else's headcount.
+      if (r.ok) expect(r.data.status).toBe(seq === 5 || seq === 7 ? 'witness_pending' : sampledForHeadcount(key, seq) && [2, 6, 8].includes(seq) ? 'headcount_pending' : 'verified');
       if (seq === 5) {
         // contractor can't witness own stage
         const w = await svc.witnessStage(me, { issueKey: key, seq: 5, decision: 'witnessed' });
@@ -113,6 +115,7 @@ describe('Flow A golden journey (doc 05)', () => {
     await as('witness');
     expect((await svc.witnessStage(me, { issueKey: key, seq: 5, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
     expect((await svc.witnessStage(me, { issueKey: key, seq: 7, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
+    for (const seq of [2, 6, 8]) if (sampledForHeadcount(key, seq)) expect((await svc.confirmCrew(me, { issueKey: key, seq, crewSeen: 2, demoOverride: true })).ok).toBe(true);
     // 11 sign and close: Jira moves to Done through the validator
     const closed = await svc.signAndClose(me, { issueKey: key, demoOverride: true });
     expect(closed.ok).toBe(true);

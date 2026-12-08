@@ -1,18 +1,24 @@
 // Photos are downscaled in the browser (max 640 px JPEG) and fingerprinted with SHA-256 before upload,
 // so the 500 KB invoke limit never bites and a reused photo can be refused by its hash.
-// The capture time is read from the original file's EXIF first: re-encoding drops it.
+// Evidence photos come from the camera input. The app stamps the moment the photo reached it; the photo's own EXIF
+// time (read from the original file first: re-encoding drops it) or the file's date wins when either is older, so a
+// picked old photo is refused by the server, never passed off as new.
 import { exifCapturedAt } from '@app/core/exif';
 
-/** When the photo was taken, from its EXIF data; undefined when the file has none (capture time unknown). */
-async function captureTime(file: File): Promise<string | undefined> {
+/** When the photo was taken: its EXIF time, else the older of the file's date and now (the moment the app got it). */
+async function captureTime(file: File): Promise<string> {
+  let exif: string | undefined;
   try {
-    return exifCapturedAt(new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer()));
+    exif = exifCapturedAt(new Uint8Array(await file.slice(0, 256 * 1024).arrayBuffer()));
   } catch {
-    return undefined;
+    exif = undefined;
   }
+  if (exif) return exif;
+  const now = Date.now();
+  return new Date(file.lastModified > 0 ? Math.min(file.lastModified, now) : now).toISOString();
 }
 
-export async function preparePhoto(file: File): Promise<{ dataUrl: string; sha: string; capturedAt?: string }> {
+export async function preparePhoto(file: File): Promise<{ dataUrl: string; sha: string; capturedAt: string }> {
   const capturedAt = await captureTime(file);
   const bmp = await createImageBitmap(file);
   const scale = Math.min(1, 640 / Math.max(bmp.width, bmp.height));
@@ -29,7 +35,7 @@ export async function preparePhoto(file: File): Promise<{ dataUrl: string; sha: 
   const bytes = Uint8Array.from(atob(dataUrl.split(',')[1]), (ch) => ch.charCodeAt(0));
   const digest = await crypto.subtle.digest('SHA-256', bytes);
   const sha = [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-  return { dataUrl, sha, ...(capturedAt ? { capturedAt } : {}) };
+  return { dataUrl, sha, capturedAt };
 }
 
 /**

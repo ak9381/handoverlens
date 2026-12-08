@@ -101,7 +101,7 @@ export class PropertySetup {
       await this.store.deleteWorkOrders(oldWos.filter((w) => !s.property || (w.tower !== '*' && !bIds.has(w.tower))).map((w) => w.woId));
       // Plan images belong to the unit types they were added for; a new property starts without them. A drawing's
       // draft is spent once a person has used it.
-      await this.store.putSettings({ ...s, property: built.property, plans: undefined, ...(p.usedDraft ? { layoutDraft: undefined } : {}), seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined, parkedDemo: s.seedKeys ? { seedKeys: s.seedKeys, wowIssueKey: s.wowIssueKey } : s.parkedDemo });
+      await this.store.putSettings({ ...s, property: built.property, plans: undefined, doorCodes: undefined, ...(p.usedDraft ? { layoutDraft: undefined } : {}), seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined, parkedDemo: s.seedKeys ? { seedKeys: s.seedKeys, wowIssueKey: s.wowIssueKey } : s.parkedDemo });
       await this.store.deleteUnits(oldUnits.filter((u) => !ids.has(u.unitId)).map((u) => u.unitId));
       await this.store.putUnits(units);
       if (s.projectKey) await this.publish?.().catch(() => undefined);
@@ -213,7 +213,7 @@ export class PropertySetup {
       for (const x of snags) await this.store.removeSnag(x.issueKey);
       await this.store.deleteWorkOrders(wos.map((w) => w.woId));
       await this.store.deleteUnits(units.map((u) => u.unitId));
-      await this.store.putSettings({ ...s, property: undefined, plans: undefined, seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined, parkedDemo: s.seedKeys ? { seedKeys: s.seedKeys, wowIssueKey: s.wowIssueKey } : s.parkedDemo });
+      await this.store.putSettings({ ...s, property: undefined, plans: undefined, doorCodes: undefined, seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined, parkedDemo: s.seedKeys ? { seedKeys: s.seedKeys, wowIssueKey: s.wowIssueKey } : s.parkedDemo });
       return ok({ removed: snags.length });
     });
   }

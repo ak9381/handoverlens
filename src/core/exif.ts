@@ -82,11 +82,18 @@ export const CAPTURE_MAX_AGE_HOURS = 48;
 /** A phone's clock can lag the server's: a photo up to 10 minutes "before" the item was raised still counts. */
 const CLOCK_SKEW_MS = 10 * 60_000;
 
-/** Why a step photo's capture time is refused, or undefined when it is fine (or unknown: unknown never blocks). */
+/** The phone's clock may run a little ahead of the server's; more than this is refused. */
+const FUTURE_SKEW_MS = 5 * 60_000;
+
+/**
+ * Why a step photo's capture time is refused, or undefined when it is fine. The app stamps every photo it takes, so
+ * a missing time means the photo did not come through Holdpoint's camera.
+ */
 export function captureTimeProblem(capturedAt: unknown, raisedAt: string, now: string): string | undefined {
-  if (capturedAt === undefined || capturedAt === null || capturedAt === '') return undefined;
+  if (capturedAt === undefined || capturedAt === null || capturedAt === '') return 'Take the photo in Holdpoint so its time is recorded.';
   const at = Date.parse(String(capturedAt));
   if (Number.isNaN(at)) return 'The photo capture time could not be read. Take the photo again.';
+  if (at > Date.parse(now) + FUTURE_SKEW_MS) return "This photo's time is in the future. Check the phone's clock and take it again.";
   if (at < Date.parse(raisedAt) - CLOCK_SKEW_MS) return 'This photo was taken before this punch item was raised. Take a new one.';
   if (at < Date.parse(now) - CAPTURE_MAX_AGE_HOURS * 3600_000) return `This photo was taken more than ${CAPTURE_MAX_AGE_HOURS} hours ago. Take a new one.`;
   return undefined;

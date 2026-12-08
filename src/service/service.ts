@@ -23,10 +23,12 @@ import { allUnits, fakeSha, roomsFor } from '../core/layout';
 import { photoSha } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem } from '../core/exif';
+import { cleanDoorCode, doorCode, headcountPending, needsHeadcount } from '../core/proof';
 import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
+export type RecordStatus = 'verified' | 'witness_pending' | 'headcount_pending' | 'rejected';
 export type Viewer = { accountId: string; role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; unitId?: string };
 
 export const DEFAULT_COMPANY = 'AquaSeal Contractors';
@@ -677,6 +679,7 @@ export class HandoverService {
         waitingOn: c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stages),
         due: dueFor(c.snag, this.now(), unit?.handoverDate ?? settings.possessionDate, rules, settings.serviceTargetDays),
         rules: rulesSummary(rules),
+        ...(await this.doorView(c.snag.unitId, !!v?.demoMode)),
       });
     });
   }
@@ -923,7 +926,7 @@ export class HandoverService {
   }
 
   // ---------- F6 stage recording ----------
-  async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; capturedAt?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing']; claim?: string }>> {
+  async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
@@ -931,7 +934,7 @@ export class HandoverService {
     });
   }
 
-  private async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; capturedAt?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing']; claim?: string }>> {
+  private async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
     {
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
@@ -945,15 +948,17 @@ export class HandoverService {
       const st = statuses.find((s) => s.seq === seq);
       if (!st) return fail('VALIDATION', `Plan has no stage ${p.seq}.`);
       if (st.status === 'locked') return fail('VALIDATION', `Stage ${seq} is locked. Record stage ${statuses.find((s) => s.status === 'open' || s.status === 'rejected')?.seq ?? seq - 1} first.`);
-      if (st.status === 'verified' || st.status === 'witness_pending' || st.status === 'claim_pending') return fail('INVALID_STATE', `Stage ${seq} is already recorded.`);
+      if (st.status === 'verified' || st.status === 'witness_pending' || st.status === 'headcount_pending' || st.status === 'claim_pending') return fail('INVALID_STATE', `Stage ${seq} is already recorded.`);
       const step = st.step;
       // A claim sent back is a correction of the numbers: the photo, room and reading of that attempt stay, so the
       // evidence can't be swapped for a photo taken after later steps (the order check keeps the first attempt's time).
       const redo = st.status === 'rejected' ? numbersOnlyRedo(st.record, step, c.snag.room) : undefined;
-      let evidence: Pick<StageRecord, 'photoKey' | 'photoSha' | 'pinRoom' | 'reading' | 'readingUnit' | 'note' | 'capturedAt'>;
+      let evidence: Pick<StageRecord, 'photoKey' | 'photoSha' | 'pinRoom' | 'reading' | 'readingUnit' | 'note' | 'capturedAt' | 'receivedAt' | 'doorCheck' | 'witnessCrew' | 'headcountBy' | 'headcountAt'>;
       if (redo) {
         if (p.photoKey && p.photoKey !== redo.photoKey) return fail('VALIDATION', numbersOnlyMessage(step));
-        evidence = { photoKey: redo.photoKey, photoSha: redo.photoSha, pinRoom: redo.pinRoom, ...(redo.reading !== undefined ? { reading: redo.reading, readingUnit: redo.readingUnit } : {}), ...(redo.note ? { note: redo.note } : {}), ...(redo.capturedAt ? { capturedAt: redo.capturedAt } : {}) };
+        // The photo, its times, the door check and any headcount on site stay with the evidence they belong to.
+        const { photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt } = redo;
+        evidence = Object.fromEntries(Object.entries({ photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt }).filter(([, x]) => x !== undefined)) as typeof evidence;
       } else {
         const photo = await this.storedPhoto(c.snag.issueKey, String(p.photoKey ?? ''));
         if (!photo) return fail('VALIDATION', 'Each stage needs a photo uploaded for this punch item.');
@@ -961,9 +966,11 @@ export class HandoverService {
         if (reused) return fail('VALIDATION', `This photo was already used on ${reused.issueKey} step ${reused.seq}. Take a new one.`);
         const late = captureTimeProblem(p.capturedAt, c.snag.raisedAt, this.now());
         if (late) return fail('VALIDATION', late);
+        const door = await this.doorProblem(c.snag.unitId, p.doorCode);
+        if (door) return fail('VALIDATION', door);
         const reading = p.reading === undefined || p.reading === null || (p.reading as unknown) === '' ? undefined : Number(p.reading);
         if (step?.kind === 'test' && (reading === undefined || Number.isNaN(reading))) return fail('VALIDATION', `Stage ${seq} is a test: enter the reading${step.limit ? ` (${step.limit.unit})` : ''}.`);
-        evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), ...(p.capturedAt ? { capturedAt: new Date(String(p.capturedAt)).toISOString() } : {}) };
+        evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(p.capturedAt)).toISOString(), receivedAt: this.now(), ...(door === null ? { doorCheck: 'ok' as const } : {}) };
       }
       const { pinRoom, reading } = evidence;
       // Over the allowance keeps the photo; the claim waits for an engineer instead. A corrected claim always does.
@@ -992,7 +999,7 @@ export class HandoverService {
       const g = evaluateGate({ ...c, records: nextRecords });
       const state = afterStageChange(g.allowed);
       ops.push({ kind: 'snag', value: { ...c.snag, state } });
-      const status = !pass ? 'rejected' : step?.witness ? 'witness_pending' : 'verified';
+      const status: RecordStatus = !pass ? 'rejected' : step?.witness ? 'witness_pending' : headcountPending(step, rec) ? 'headcount_pending' : 'verified';
       ops.push({ kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, `stage_${status}`, { seq, stepId: st.stepId, reading, ...claim.fields }) });
       await this.commit(ops);
       return ok({ status, ...(status === 'rejected' ? { missing: g.missing.filter((m) => m.seq === seq) } : {}), ...(claim.fields.claimReason ? { claim: claim.fields.claimReason } : {}) });
@@ -1000,7 +1007,7 @@ export class HandoverService {
   }
 
   /** Quick fix lane: the contractor's after photo. A different person verifies it (signAndClose) or rejects it. */
-  private async recordQuickFix(v: Viewer, c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, p: { photoKey: string; note?: string; capturedAt?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected' }>> {
+  private async recordQuickFix(v: Viewer, c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, p: { photoKey: string; note?: string; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus }>> {
     if (!['raised', 'in_progress'].includes(c.snag.state)) return fail('INVALID_STATE', `${c.snag.issueKey} is ${STATE_LABEL[c.snag.state]}.`);
     const photo = await this.storedPhoto(c.snag.issueKey, p.photoKey);
     if (!photo) return fail('VALIDATION', 'Take an after photo first.');
@@ -1009,8 +1016,10 @@ export class HandoverService {
     const now = this.now();
     const late = captureTimeProblem(p.capturedAt, c.snag.raisedAt, now);
     if (late) return fail('VALIDATION', late);
+    const door = await this.doorProblem(c.snag.unitId, p.doorCode);
+    if (door) return fail('VALIDATION', door);
     const attempt = c.records.filter((r) => r.seq === 1).length + 1;
-    const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: now, pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), ...(p.capturedAt ? { capturedAt: new Date(String(p.capturedAt)).toISOString() } : {}) };
+    const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: now, pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(p.capturedAt)).toISOString(), receivedAt: now, ...(door === null ? { doorCheck: 'ok' as const } : {}) };
     const ops: AtomicOp[] = c.records.filter((r) => r.seq === 1 && !r.superseded).map((old) => ({ kind: 'record' as const, value: { ...old, superseded: true } }));
     ops.push({ kind: 'record', value: rec }, { kind: 'snag', value: { ...c.snag, state: 'chain_complete' } }, { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'quick_fix_recorded') });
     await this.commit(ops);
@@ -1451,7 +1460,7 @@ export class HandoverService {
         return ok<PortalView>({
           issueKey: pc.key, unitId: c.snag.unitId, room: c.snag.room, company: pc.v.company!, done: done ? 1 : 0, total: 1, waitingOnWitness: done && c.snag.state === 'chain_complete' ? [1] : [],
           next: done ? null : { seq: 1, name: 'After photo', kind: 'work', evidence: rec?.witnessDecision === 'rejected' ? `Sent back: ${rec.note ?? ''}` : 'A clear photo of the fixed area', limit: null, retry: rec?.witnessDecision === 'rejected' },
-          planApproved: true, rules: rulesSummary(this.rulesOf(settings)),
+          planApproved: true, rules: rulesSummary(this.rulesOf(settings)), ...(await this.doorView(c.snag.unitId, pc.v.demoMode)),
         });
       }
       const stages = stageStatuses(c);
@@ -1477,6 +1486,7 @@ export class HandoverService {
         claims: stages.filter((x) => x.status === 'claim_pending').map((x) => ({ seq: x.seq, reason: x.record?.claimReason ?? '' })),
         planApproved: c.plan?.status === 'approved',
         rules: rulesSummary(this.rulesOf(settings)),
+        ...(await this.doorView(c.snag.unitId, pc.v.demoMode)),
       });
     });
   }
@@ -1497,7 +1507,7 @@ export class HandoverService {
   }
 
   /** One step from the portal: photo (fingerprinted here), reading if it's a test. Same checks as the panel. */
-  async portalRecordStep(caller: Caller, p: { requestKey: string; seq: number; dataUrl: string; reading?: number; crew?: number; materialQty?: number; capturedAt?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; claim?: string }>> {
+  async portalRecordStep(caller: Caller, p: { requestKey: string; seq: number; dataUrl: string; reading?: number; crew?: number; materialQty?: number; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus; claim?: string }>> {
     return this.safe(async () => {
       const pc = await this.portalContractor(caller, p?.requestKey);
       if ('ok' in pc) return pc;
@@ -1514,10 +1524,10 @@ export class HandoverService {
       if (!sha) return fail('VALIDATION', 'Take a photo of this step.');
       const photoKey = `${pc.key}/${sha.slice(0, 16)}`;
       await this.store.putPhoto(photoKey, dataUrl);
-      return this.portalRecordResult(await this.recordStageFor(pc.v, { ...claim, photoKey, reading: p.reading, ...(p.capturedAt ? { capturedAt: p.capturedAt } : {}) }));
+      return this.portalRecordResult(await this.recordStageFor(pc.v, { ...claim, photoKey, reading: p.reading, capturedAt: p.capturedAt, doorCode: p.doorCode }));
     });
   }
-  private portalRecordResult(r: Awaited<ReturnType<HandoverService['recordStageFor']>>): Result<{ status: 'verified' | 'witness_pending' | 'rejected'; claim?: string }> {
+  private portalRecordResult(r: Awaited<ReturnType<HandoverService['recordStageFor']>>): Result<{ status: RecordStatus; claim?: string }> {
     return r.ok ? ok({ status: r.data.status, ...(r.data.claim ? { claim: r.data.claim } : {}) }) : r;
   }
   // ---------- F7 witness ----------
@@ -1565,6 +1575,101 @@ export class HandoverService {
       ]);
       return ok({ status: p.decision === 'witnessed' ? (head.fields.claimFlag ? 'claim_pending' : 'verified') : 'rejected' });
     });
+  }
+
+  /**
+   * Crew seen on site: on an over-allowance or sampled crew claim, QA or the witness, never the person who recorded the
+   * step, enters the crew they saw. A different number goes to an engineer as a claim, as on a hold point.
+   */
+  async confirmCrew(caller: Caller, p: { issueKey: string; seq: number; crewSeen: number; demoOverride?: boolean }): Promise<Result<{ status: string }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
+      const blocked = await this.guard(v, c.snag);
+      if (blocked) return blocked;
+      const st = stageStatuses(c).find((s) => s.seq === Number(p?.seq));
+      const rec = st?.record;
+      if (rec && sameActor(v.actorId, rec.recordedBy)) return fail('SOD_VIOLATION', 'You recorded this step, so someone else on site confirms the crew.');
+      if (v.role !== 'qa' && v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'QA or the witness confirms the crew they saw. Switch to QA.');
+      if (rec) {
+        const demo = await this.demoDutyCheck(v, [rec.recordedBy], 'confirm the crew on a step you recorded', c.snag.issueKey, p.demoOverride);
+        if (demo) return demo;
+      }
+      if (!st || !rec || st.status !== 'headcount_pending') return fail('INVALID_STATE', `Step ${p?.seq} has no crew waiting to be confirmed.`);
+      const head = witnessHeadcount(st.step, rec, p.crewSeen);
+      if (!head.ok) return fail('VALIDATION', head.message);
+      const now = this.now();
+      let updated: StageRecord = { ...rec, headcountBy: v.actorId, headcountAt: now };
+      if (head.fields.claimFlag) {
+        // A mismatch reopens any earlier decision on the claim: the engineer decides with the count in view.
+        const { claimDecision: _d, claimReviewedBy: _b, claimReviewedAt: _a, claimNote: _n, ...rest } = updated;
+        updated = rest;
+      }
+      updated = { ...updated, ...head.fields };
+      const records = c.records.map((r) => (r.key === rec.key ? updated : r));
+      const g = evaluateGate({ ...c, records });
+      await this.commit([
+        { kind: 'record', value: updated },
+        { kind: 'snag', value: { ...c.snag, state: afterStageChange(g.allowed) } },
+        { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'crew_confirmed', { seq: rec.seq, crewSeen: head.fields.witnessCrew, ...(head.fields.claimFlag && rec.crew !== head.fields.witnessCrew ? { headcountMismatch: true } : {}) }) },
+      ]);
+      const after = stageStatuses({ ...c, records }).find((s) => s.seq === rec.seq)?.status ?? 'verified';
+      return ok({ status: after });
+    });
+  }
+
+  // ---------- door codes ----------
+  /** The site's door code secret, made once on first use. Kept apart from settings so no settings screen returns it. */
+  private async doorSecret(): Promise<string> {
+    const have = await this.store.getMeta<string>('doorSecret');
+    if (have) return have;
+    const bytes = globalThis.crypto.getRandomValues(new Uint8Array(24));
+    const secret = [...bytes].map((b) => b.toString(16).padStart(2, '0')).join('');
+    await this.store.putMeta('doorSecret', secret);
+    return secret;
+  }
+
+  private async doorCodeOf(unitId: string): Promise<string> {
+    return doorCode(await this.doorSecret(), (await this.store.getSettings()).projectKey ?? '', unitId);
+  }
+
+  /** undefined: door codes are off. null: the code matches the unit. A string: why it is refused. */
+  private async doorProblem(unitId: string, entered: unknown): Promise<string | null | undefined> {
+    if (!(await this.store.getSettings()).doorCodes) return undefined;
+    const code = cleanDoorCode(entered);
+    if (!code) return 'Enter the door code from this unit\'s door.';
+    if (code !== (await this.doorCodeOf(unitId))) return "That door code doesn't match this unit. Use the code on this unit's door.";
+    return null;
+  }
+
+  /** The printable sheet: every unit's door code. The builder's staff only; a contractor never gets codes. */
+  async doorCodes(caller: Caller): Promise<Result<{ on: boolean; codes: { unitId: string; label: string; code: string }[] }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', "Door codes are for the builder's site team.");
+      const settings = await this.store.getSettings();
+      const units = await this.store.listUnits();
+      const codes = await Promise.all(units.map(async (u) => ({ unitId: u.unitId, label: u.typeId === 'common' || !/^\d/.test(u.flat) ? u.flat : `Unit ${u.flat}`, code: await this.doorCodeOf(u.unitId) })));
+      return ok({ on: !!settings.doorCodes, codes });
+    });
+  }
+
+  async setDoorCodes(caller: Caller, p: { on: boolean }): Promise<Result<{ on: boolean }>> {
+    return this.safe(async () => {
+      const denied = await this.requireAdmin(caller);
+      if (denied) return denied;
+      if (p?.on === true) await this.doorSecret();
+      await this.store.putSettings({ ...(await this.store.getSettings()), doorCodes: p?.on === true });
+      return ok({ on: p?.on === true });
+    });
+  }
+
+  /** Door codes on, and in demo mode the code itself: one person plays every role, so the code on the door is shown. */
+  private async doorView(unitId: string, demoMode: boolean): Promise<{ doorCodes: boolean; demoDoorCode?: string }> {
+    if (!(await this.store.getSettings()).doorCodes) return { doorCodes: false };
+    return { doorCodes: true, ...(demoMode ? { demoDoorCode: await this.doorCodeOf(unitId) } : {}) };
   }
 
   /**
@@ -2182,6 +2287,7 @@ export class HandoverService {
         if (sn.state === 'rca_confirmed' && c.plan?.status === 'proposed') approvals.push({ ...base, role: 'approver', what: 'Approve the fix plan', since: c.rca?.confirmedAt ?? base.since });
         for (const st of stageStatuses(c)) {
           if (st.status === 'witness_pending') approvals.push({ ...base, role: 'witness', what: `Witness stage ${st.seq}: ${st.step?.name ?? ''}`, since: st.record?.recordedAt ?? base.since });
+          if (st.status === 'headcount_pending') approvals.push({ ...base, role: 'qa', what: `Confirm the crew on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
           if (claimPending(st.record) && st.status !== 'rejected') approvals.push({ ...base, role: 'qa', what: `Check the claim on step ${st.seq}`, since: st.record?.recordedAt ?? base.since });
         }
         if (sn.state === 'chain_complete') approvals.push({ ...base, role: 'witness', what: 'Sign and close', since: base.since });
@@ -2465,9 +2571,13 @@ export class HandoverService {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
-      const s = await this.store.getSettings();
+      const s0 = await this.store.getSettings();
       // A builder's own property and the demo would mix; the demo needs its own site (or a fresh project).
-      if (s.property) return fail('CONFLICT', `${s.property.name} is set up here, so the demo can't load on top of it. Start over in Settings first, or try the demo on another site.`);
+      if (s0.property) return fail('CONFLICT', `${s0.property.name} is set up here, so the demo can't load on top of it. Start over in Settings first, or try the demo on another site.`);
+      // The demo tower has door codes on, so the sheet and the check can be tried.
+      await this.doorSecret();
+      const s: Settings = { ...s0, doorCodes: true };
+      await this.store.putSettings(s);
       // The demo was here before a property replaced it: bring back the same Jira issues instead of creating new ones.
       if (s.parkedDemo && !s.seededAt && s.parkedDemo.seedKeys.length === SEED_SNAGS.length) {
         await this.store.putUnits(allUnits());
@@ -2602,6 +2712,8 @@ export type PortalView = {
   planApproved: boolean; rules: RulesSummary;
   /** The contractor's own claims over the allowance, waiting on the engineer (contractor portal only). */
   claims?: { seq: number; reason: string }[];
+  doorCodes?: boolean;
+  demoDoorCode?: string;
 };
 export type ScanDraft = { trade?: string; defect: string; room?: string; at: string };
 export type ScanResult = {
@@ -2662,6 +2774,9 @@ export type SnagChain = {
   cover: ReturnType<typeof coverFor>;
   /** The unit type has a plan image: the punch item's pin can be shown on it. */
   drawing?: { typeId: string; at: string; illustration?: boolean };
+  /** Steps need the unit's door code. demoDoorCode: demo mode only, the code printed on the door. */
+  doorCodes?: boolean;
+  demoDoorCode?: string;
 };
 
 function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: { seq: number; status: string }[]): string {
@@ -2669,7 +2784,9 @@ function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: { seq: nu
     const wp = stages.find((s) => s.status === 'witness_pending');
     const next = stages.find((s) => s.status === 'open' || s.status === 'rejected');
     const cp = stages.find((s) => s.status === 'claim_pending');
+    const hp = stages.find((s) => s.status === 'headcount_pending');
     if (wp && !next) return `witness: hold point at step ${wp.seq}`;
+    if (hp && !next) return `QA: confirm the crew on step ${hp.seq}`;
     if (next) return `contractor: record step ${next.seq}${wp ? `; witness: step ${wp.seq}` : ''}`;
     if (cp) return `QA: check the claim on step ${cp.seq}`;
   }
@@ -2806,10 +2923,18 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
       ...(reading !== undefined ? { reading, readingUnit: step.limit!.unit } : {}),
       ...seedClaim(step, sn.claim?.seq === st.seq ? sn.claim : undefined),
     };
+    r.doorCheck = 'ok';
+    r.receivedAt = recordedAt;
     if (step.witness) {
       r.witnessBy = SEED_ACTORS.witness;
       r.witnessAt = at(1);
       r.witnessDecision = 'witnessed';
+    }
+    // Sampled or over-allowance crew claims were counted on site by QA (the same number the contractor claimed).
+    if (needsHeadcount(step, r)) {
+      r.witnessCrew = r.crew;
+      r.headcountBy = SEED_ACTORS.qa;
+      r.headcountAt = at(1);
     }
     records.push(r);
   }

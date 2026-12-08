@@ -199,6 +199,14 @@ app:
             type: integer
           capturedAt:
             type: string
+          receivedAt:
+            type: string
+          doorCheck:
+            type: string
+          headcountBy:
+            type: string
+          headcountAt:
+            type: string
           materialUnit:
             type: string
           claimFlag:

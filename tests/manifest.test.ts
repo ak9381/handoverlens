@@ -22,7 +22,7 @@ const entities: Record<string, Set<string>> = Object.fromEntries(
   parse(readFileSync('manifest.yml', 'utf8')).app.storage.entities.map((e: { name: string; attributes: Record<string, unknown> }) => [e.name, new Set(Object.keys(e.attributes))]),
 );
 describe('storage entities declare every field we write', () => {
-  it('snag, unit, workorder and stage record after a property, a contractor, a pin on a plan image, a quick fix, a formal notice, a reviewed claim, a witness headcount and the demo', async () => {
+  it('snag, unit, workorder and stage record after a property, a contractor, a pin on a plan image, a quick fix, a formal notice, a reviewed claim, a witness headcount, a crew confirmed on site, a door code and the demo', async () => {
     const m = makeService();
     const admin = { accountId: 'akash' };
     const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });
@@ -50,6 +50,10 @@ describe('storage entities declare every field we write', () => {
     const witness = { accountId: 'witness-9' };
     await m.svc.setActingRole(witness, { role: 'witness' });
     if (!(await m.svc.witnessStage(witness, { issueKey: 'HL-3', seq: 5, decision: 'witnessed', crewSeen: 3 })).ok) throw new Error('witness');
+    // Crew seen on site: an over-allowance claim on step 6 (not a hold point) is confirmed by someone who did not record it.
+    await m.svc.setActingRole(admin, { role: 'contractor', issueKey: 'HL-3' });
+    if (!(await m.svc.recordStage(admin, { issueKey: 'HL-3', seq: 6, photoKey: await photo(m.svc, admin, 'HL-3', 'mf6'), crew: 5, materialQty: 1 })).ok) throw new Error('step 6');
+    if (!(await m.svc.confirmCrew(witness, { issueKey: 'HL-3', seq: 6, crewSeen: 5 })).ok) throw new Error('crew');
     const witnessRecords = await m.store.listRecords('HL-3');
     await m.svc.setActingRole(admin, { role: 'qa' });
     const demoSnags = await m.store.listSnags();
@@ -75,6 +79,7 @@ describe('storage entities declare every field we write', () => {
     expect(missing('stage_record', [...claimRecords, ...witnessRecords, ...(await m.store.listRecords(r.data.issueKey))])).toEqual([]);
     expect(witnessRecords.some((x) => x.witnessCrew === 3 && x.claimFlag === 'over')).toBe(true);
     expect(witnessRecords.some((x) => x.capturedAt)).toBe(true);
+    expect(witnessRecords.some((x) => x.headcountBy && x.headcountAt && x.doorCheck === 'ok' && x.receivedAt)).toBe(true);
     expect(Object.keys(claimRecords.find((x) => x.claimDecision === 'accepted') ?? {})).toEqual(expect.arrayContaining(['crew', 'materialQty', 'materialUnit', 'claimFlag', 'claimReason', 'claimReviewedBy', 'claimReviewedAt', 'claimNote']));
   });
 });

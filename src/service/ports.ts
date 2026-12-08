@@ -41,6 +41,8 @@ export type Settings = {
   layoutDraft?: LayoutDraft;
   /** A plan image per unit type (typeId) of the current property or the demo, stored in chunks under photo keys. */
   plans?: Record<string, PlanImageRef>;
+  /** Steps need the unit's door code (printed on a sheet for each door). Off by default; on for the demo tower. */
+  doorCodes?: boolean;
 };
 
 export type LayoutDraft = { types: import('../core/property').DraftType[]; notes?: string; proposedAt: string; proposedBy: string };

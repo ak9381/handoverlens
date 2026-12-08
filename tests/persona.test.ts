@@ -1,3 +1,4 @@
+import { sampledForHeadcount } from '../src/core/proof';
 import { describe, expect, it } from 'vitest';
 import { makeService, photo, sha } from './helpers';
 import type { Persona, Role } from '../src/core/types';
@@ -130,6 +131,8 @@ describe('personas are views; roles stay the permissions', () => {
     const blocked = await svc.signAndClose(me, { issueKey: key });
     expect(!blocked.ok && blocked.error.code).toBe('GATE_BLOCKED');
     for (const seq of [5, 7]) expect((await svc.witnessStage(me, { issueKey: key, seq, decision: 'witnessed', demoOverride: true })).ok).toBe(true);
+    // A crew claim sampled for a headcount: the witness confirms the crew they saw.
+    for (const seq of [2, 6, 8]) if (sampledForHeadcount(key, seq)) expect((await svc.confirmCrew(me, { issueKey: key, seq, crewSeen: 2, demoOverride: true })).ok).toBe(true);
     const closed = await svc.signAndClose(me, { issueKey: key, demoOverride: true });
     expect(closed.ok, JSON.stringify(closed)).toBe(true);
 

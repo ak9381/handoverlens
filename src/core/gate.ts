@@ -4,6 +4,7 @@ import type { Citation, FixPlan, GateResult, Missing, Procedure, Rca, Snag, Stag
 import { formatLimit, readingPasses } from './procedure';
 import { sameActor, signerConflicts } from './sod';
 import { claimPending } from './claim';
+import { headcountPending } from './proof';
 
 export type GateInput = {
   snag: Snag;
@@ -37,7 +38,7 @@ export function latestRecords(records: StageRecord[]): Map<number, StageRecord> 
   return out;
 }
 
-export type StageStatus = 'locked' | 'open' | 'recorded' | 'witness_pending' | 'claim_pending' | 'rejected' | 'verified';
+export type StageStatus = 'locked' | 'open' | 'recorded' | 'witness_pending' | 'headcount_pending' | 'claim_pending' | 'rejected' | 'verified';
 
 /** Per-stage status for the chain table. Order rule: a stage opens once the previous one is verified or witness-pending. */
 export function stageStatuses(input: GateInput): { seq: number; stepId: string; status: StageStatus; record?: StageRecord; step?: Step }[] {
@@ -55,11 +56,12 @@ export function stageStatuses(input: GateInput): { seq: number; stepId: string; 
       const okReading = step ? readingPasses(step.limit, rec.reading) : rec.pass;
       if (!okReading || !rec.pass || rec.witnessDecision === 'rejected' || rec.claimDecision === 'sent_back') status = 'rejected';
       else if (step?.witness && rec.witnessDecision !== 'witnessed') status = 'witness_pending';
+      else if (headcountPending(step, rec)) status = 'headcount_pending';
       else if (claimPending(rec)) status = 'claim_pending';
       else status = 'verified';
     } else status = prevDone ? 'open' : 'locked';
-    // A step waiting on a witness or a claim check doesn't hold up the next step.
-    prevDone = !!rec && (status === 'verified' || status === 'witness_pending' || status === 'claim_pending');
+    // A step waiting on a witness, a headcount or a claim check doesn't hold up the next step.
+    prevDone = !!rec && (status === 'verified' || status === 'witness_pending' || status === 'headcount_pending' || status === 'claim_pending');
     return { seq: st.seq, stepId: st.stepId, status, record: rec, step };
   });
 }
@@ -132,6 +134,9 @@ export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}):
         if (rec.witnessBy && sameActor(rec.witnessBy, rec.recordedBy)) issues.push({ ...base, code: 'WITNESS_CONFLICT', why: 'witnessed by the person who recorded it' });
         else if (rec.witnessDecision !== 'witnessed') issues.push({ ...base, code: 'WITNESS_PENDING', why: rec.witnessDecision === 'rejected' ? 'witness rejected this stage; record it again' : 'witness pending' });
       }
+      // Crew seen on site: an over-allowance or sampled crew claim needs someone else's count first.
+      if (headcountPending(step, rec)) issues.push({ ...base, code: 'HEADCOUNT_PENDING', why: `${bc}claimed ${rec.crew} crew; someone on site who did not record it confirms the crew they saw` });
+      else if (rec.headcountBy && sameActor(rec.headcountBy, rec.recordedBy)) issues.push({ ...base, code: 'HEADCOUNT_PENDING', why: 'crew confirmed by the person who recorded it' });
       // Claimed vs proven: over the procedure's crew or material allowance needs an engineer's decision.
       if (rec.claimDecision === 'accepted' && sameActor(rec.claimReviewedBy, rec.recordedBy)) issues.push({ ...base, code: 'CLAIM_CONFLICT', why: 'claim accepted by the person who recorded it' });
       else if (rec.claimDecision === 'sent_back') issues.push({ ...base, code: 'STEP_NOT_RECORDED', why: 'the engineer sent the claim back; record it again' });

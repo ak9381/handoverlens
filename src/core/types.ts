@@ -94,7 +94,8 @@ export type MissingCode =
   | 'WITNESS_CONFLICT'
   | 'SIGNER_CONFLICT'
   | 'CLAIM_NOT_REVIEWED'
-  | 'CLAIM_CONFLICT';
+  | 'CLAIM_CONFLICT'
+  | 'HEADCOUNT_PENDING';
 
 export type Missing = {
   code: MissingCode;
@@ -239,8 +240,15 @@ export type StageRecord = {
   claimNote?: string;
   /** The witness's own count of the crew on a witnessed step with a crew allowance. */
   witnessCrew?: number;
-  /** When the photo was taken, from the photo's own data (EXIF) in the browser. Absent: capture time unknown. */
+  /** When the photo was taken: stamped by the app when the camera returns it (or the photo's EXIF time). Required on new records. */
   capturedAt?: string;
+  /** When the server received the photo (its own clock, never the client's). */
+  receivedAt?: string;
+  /** The contractor entered this unit's door code with the step (door codes on). */
+  doorCheck?: 'ok';
+  /** Someone other than the recorder confirmed the crew they saw (witnessCrew) on a sampled or over-allowance claim. */
+  headcountBy?: string;
+  headcountAt?: string;
 };
 
 export type Unit = {
