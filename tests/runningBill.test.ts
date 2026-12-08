@@ -343,6 +343,37 @@ describe('running bill (service)', () => {
     expect(r.data.sheet.lines.find((l) => l.no === 1)).toMatchObject({ certifiable: 3, certified: 3, reasons: ['2 not seen on site'] });
   });
 
+  it('bill numbers are canonical (RA-01 is RA-1), and a bill is certified only after every lower-numbered one', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'approver' });
+    const early = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' });
+    expect(!early.ok && early.error).toMatchObject({ code: 'INVALID_STATE', message: 'Certify RA-1 first.' });
+    expect((await m.store.listRunningBills('WO-113')).find((b) => b.billNo === 'RA-2')?.status).toBe('imported');
+    expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'ra-01' })).ok).toBe(true);
+    const again = await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-001', lines: ra2 });
+    expect(!again.ok && again.error.code).toBe('CONFLICT');
+    const three = await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-03', lines: ra2 });
+    expect(three.ok && three.data.billNo).toBe('RA-3');
+    expect((await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-003' })).ok).toBe(true);
+    expect((await m.store.listRunningBills('WO-113')).map((b) => b.billNo)).toEqual(['RA-1', 'RA-2', 'RA-3']);
+    // A bill stored under an older spelling is the same bill: a new import of that number is refused.
+    await m.store.putRunningBill({ ...(await m.store.getRunningBill('WO-113#RA-3'))!, key: 'WO-113#RA-07', billNo: 'RA-07' });
+    const dup = await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-7', lines: ra2 });
+    expect(!dup.ok && dup.error).toMatchObject({ code: 'CONFLICT', message: expect.stringMatching(/RA-07/) });
+    const three2 = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-3' });
+    expect(!three2.ok && three2.error.message).toBe('Certify RA-2 first.');
+  });
+
+  it('the walkthrough: RA-1 certified with 3 person-days on the membrane day leaves none of that day for RA-2', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'approver' });
+    expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1', overrides: [{ no: 1, quantity: 3, reason: 'Third man signed in late at the gate' }] })).ok).toBe(true);
+    const r = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-2' });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    expect(cumulativeLine(r.data.sheet.cumulative!, 'USD')).toBe('Previous certified $1,464 · This bill $260 · To date $1,724');
+    expect(r.data.sheet.lines.find((l) => l.part === 'labour')?.reasons.slice(0, 2)).toEqual(['3 person-days already certified on RA-1', '3 person-days not seen on site']);
+  });
+
   it('Rovo summarises a sheet, read only', async () => {
     const m = await seeded();
     const writes = (await m.store.listRunningBills('WO-113'))[0];

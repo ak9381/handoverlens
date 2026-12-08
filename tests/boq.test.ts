@@ -313,6 +313,8 @@ describe('BOQ items and status (service)', () => {
   it('certifying RA-2 counts toward the contract: the next bill has 80 sq ft of contract left', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'approver' });
+    // The running account goes in order: RA-1 first.
+    expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' })).ok).toBe(true);
     expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' })).ok).toBe(true);
     expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', lines: [{ description: 'Membrane', quantity: 100, unit: 'sq ft', rate: 6.5, amount: 650, part: 'boq', boqCode: 'WP-02' }] })).ok).toBe(true);
     const s = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-3' });
@@ -326,13 +328,15 @@ describe('BOQ items and status (service)', () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'approver' });
     await m.svc.saveBoqItems(me, { woId: 'WO-113', items: [] });
+    await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' });
     await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' });
     const first = await m.svc.resetDemo(me, { from: 0, count: 5 });
     expect(first.ok && first.data.next).toBe(5);
     expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')?.boq?.[0].code).toBe('WP-02');
     expect(await m.store.getRunningBill('WO-113#RA-2')).toMatchObject({ status: 'imported', sample: true, lines: [{ part: 'boq' }, { part: 'labour' }] });
     // Loading the demo again on a seeded site keeps a certified RA-2.
-    await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' });
+    await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' });
+    expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' })).ok).toBe(true);
     await m.svc.seedDemo(me, {});
     expect((await m.store.getRunningBill('WO-113#RA-2'))?.status).toBe('certified');
   });

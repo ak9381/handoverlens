@@ -675,3 +675,9 @@ export type RaBill = {
 };
 export const raKey = (woId: string, billNo: string) => `${woId}#${billNo}`;
 export const BILL_NO = /^RA-\d{1,4}$/;
+
+/** "RA-1", "ra-01", "RA 1" and "RA1" are all "RA-1"; undefined when it is not a bill number (RA-1 up). */
+export function canonBillNo(raw: unknown): string | undefined {
+  const m = /^RA[-\s]?0*(\d{1,4})$/.exec(String(raw ?? '').trim().toUpperCase());
+  return m && Number(m[1]) >= 1 ? `RA-${Number(m[1])}` : undefined;
+}
