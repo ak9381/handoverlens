@@ -137,12 +137,20 @@ function Days({ s }: { s: BillStatement }) {
   if (!s.labour) return null;
   const list = s.labour.days;
   const days = list.filter((d) => all || dayException(d));
+  // What is held comes first, in one sentence: how much, on which days, and why when it is one day.
+  const held = list.filter(dayException);
+  const heldMoney = held.reduce((t, d) => t + (d.withheldAmount ?? 0), 0);
+  const what = heldMoney > 0 ? `${money(heldMoney, s.currency)} held` : 'Not certified';
+  const heldLine = held.length === 1
+    ? `${what} on ${shortDay(held[0].day)}${dayReasons(held[0]).length ? `: ${dayReasons(held[0]).join(' and ')}` : ''}.`
+    : `${what} on ${plural(held.length, 'day')}: ${held.map((d) => shortDay(d.day)).join(', ')}.`;
   // One scale for every day shown, so a long bar means more people on any day.
   const max = Math.max(1, ...days.flatMap((d) => [d.claimed, d.seen ?? 0, d.allowed ?? 0]));
   return (
     <>
       <h3 className="hl-bill-sub"><Icon name="crew" size={15} /> Labour by day</h3>
       {!list.length && <div className="hl-cq-empty">No crew claimed yet.</div>}
+      {held.length > 0 && <p className="hl-bill-lead" data-testid={`bill-held-${s.woId}`}>{heldLine}</p>}
       {days.length > 0 && (
         <ul className="hl-days" data-testid={`bill-days-${s.woId}`}>
           {days.map((d) => <Day key={d.day} d={d} max={max} currency={s.currency} />)}
