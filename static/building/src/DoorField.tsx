@@ -49,10 +49,10 @@ export function DoorField({ door, demoCode, idPrefix = '' }: { door: ReturnType<
       <label htmlFor={`${idPrefix}door`}>Door code</label>
       <input id={`${idPrefix}door`} data-testid={`${idPrefix}door-code`} className="hl-input hl-door-input" autoCapitalize="characters" autoComplete="off" spellCheck={false} maxLength={8} value={door.code} onChange={(e) => door.setCode(e.target.value.toUpperCase())} placeholder="6 characters" aria-describedby={`${idPrefix}door-h`} />
       <span id={`${idPrefix}door-h`} className="hl-helper">
-        On the sheet inside this unit's door.
+        On the sheet inside the door.
         {demoCode && (
           <>
-            {' '}Demo: this door's code is <b>{demoCode}</b>. <button type="button" className="hl-btn subtle" data-testid={`${idPrefix}door-demo-use`} onClick={() => door.setCode(demoCode)}>Use it</button>
+            {' '}Demo code <b>{demoCode}</b> <button type="button" className="hl-btn subtle" data-testid={`${idPrefix}door-demo-use`} onClick={() => door.setCode(demoCode)}>Use it</button>
           </>
         )}
       </span>

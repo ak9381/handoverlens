@@ -2,6 +2,7 @@
 // it shows once, to paste into the Worker. The webtrigger URL is this site's own (Forge webTrigger.getUrl).
 import { useEffect, useState } from 'react';
 import { call } from './api';
+import { Why } from './viz';
 
 type Status = { connected: boolean; since?: string; url?: string };
 
@@ -31,7 +32,7 @@ export default function WhatsAppConnect({ setMsg }: { setMsg: (m: { kind: string
   return (
     <div className="hl-rates" data-testid="whatsapp">
       <h3>WhatsApp</h3>
-      <p className="hl-onboard-note" data-testid="whatsapp-summary">Contractors can record steps by WhatsApp: <b>{s.connected ? 'connected' : 'not connected'}</b>. The same checks apply as in the portal; they can't close, sign or approve anything.</p>
+      <div className="hl-onboard-note"><span data-testid="whatsapp-summary">Contractors can record steps by WhatsApp: <b>{s.connected ? 'connected' : 'not connected'}</b>.</span> <Why>The same checks apply as in the portal; contractors can't close, sign or approve anything by WhatsApp.</Why></div>
       <details className="hl-dev-details" data-testid="whatsapp-dev" open={!!secret}>
         <summary>For your developer</summary>
         <ol className="hl-onboard-note">

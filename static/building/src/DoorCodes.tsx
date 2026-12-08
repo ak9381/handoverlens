@@ -2,6 +2,7 @@
 // the first step of a visit, so a step photo is tied to being at that unit. The site team only; contractors never get it.
 import { useEffect, useState } from 'react';
 import { call } from './api';
+import { Why } from './viz';
 import { ErrorMsg, Spinner } from './ui';
 
 type Sheet = { on: boolean; codes: { unitId: string; label: string; code: string }[] };
@@ -34,9 +35,9 @@ export default function DoorCodes({ onClose }: { onClose: () => void }) {
           <h2>Door codes</h2>
           <button className="hl-btn subtle" onClick={onClose}>Close</button>
         </div>
-        <p className="hl-hint hl-noprint">
-          Print this sheet and put each code inside the unit's door. When door codes are on, the contractor enters the code with each step, and the step shows "door ✓". Off: steps need no code.
-        </p>
+        <div className="hl-hint hl-noprint">
+          Print it and put each code inside its unit's door. <Why>When door codes are on, the contractor enters the code with each step, and the step shows "door ✓". Off: steps need no code.</Why>
+        </div>
         {err && <ErrorMsg message={err} />}
         {!sheet ? (
           !err && <Spinner />

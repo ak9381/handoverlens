@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react';
 import type { RatesView } from '@app/service/service';
 import { money } from '@app/core/bill';
 import { call } from './api';
+import { Why } from './viz';
 
 type Wo = RatesView['workorders'][number];
 const CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'INR'];
@@ -53,7 +54,7 @@ export default function Rates({ setMsg }: { setMsg: (m: { kind: string; text: st
   return (
     <div className="hl-rates" data-testid="rates">
       <h3>Rates {d.ratesNote && <span className="hl-tag none">{d.ratesNote}</span>}</h3>
-      <p className="hl-onboard-note">Your own rates. Labour is per person-day: each day, the crew claimed up to the crew counted on site at the muster. Material is per unit. Blank means no rate; the bill check leaves those rows out of its totals.</p>
+      <div className="hl-onboard-note">Your own rates. Blank means no rate. <Why>Labour is per person-day: each day, the crew claimed up to the crew counted on site at the muster. Material is per unit. Rows with no rate stay out of the bill check totals.</Why></div>
       {d.canEdit && (
         <div className="hl-row" style={{ marginBottom: 8 }}>
           <label htmlFor="rate-cur">Currency</label>

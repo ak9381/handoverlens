@@ -7,6 +7,7 @@ import { call } from './api';
 import { preparePhoto } from './photo';
 import { ErrorMsg, Spinner, Stepper, WhyDisabled } from './ui';
 import ContractorActions from './ContractorActions';
+import { Icon } from './icons';
 import { DoorField, useDoorCode } from './DoorField';
 
 type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string };
@@ -165,7 +166,8 @@ function ContractorStep() {
       ) : (
         <section className="hl-portal-card">
           <h2>{step.retry ? 'Again: ' : ''}{step.name}</h2>
-          {step.evidence && <div className="hl-helper">{step.evidence}{step.citation ? ` · ${step.citation}` : ''}</div>}
+          {step.evidence && <div className="hl-helper hl-evidence"><Icon name="camera" size={14} /> <span>{step.evidence}</span></div>}
+          {step.citation && <small className="hl-cite-tag">{step.citation}</small>}
           {step.sentBack !== undefined && <div className="hl-msg warning">Claim sent back: {step.sentBack}</div>}
           {numbersOnly ? (
             <div data-testid="portal-kept-photo">
@@ -176,7 +178,7 @@ function ContractorStep() {
             <>
               {v.doorCodes && <DoorField door={door} demoCode={v.demoDoorCode} idPrefix="p-" />}
               <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { await onFile(e.target.files?.[0]); e.target.value = ''; }} />
-              <button className={`hl-btn big ${photo ? '' : 'primary'}`} data-testid="portal-photo" onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
+              <button className={`hl-btn big ${photo ? '' : 'primary'}`} data-testid="portal-photo" onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
               {photo && <img src={photo} alt="Your photo for this step" className="hl-portal-thumb" data-testid="portal-thumb" />}
               {photo && capturedAt && <div className="hl-helper">Taken {new Date(capturedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>}
               {perr && <ErrorMsg message={perr} />}

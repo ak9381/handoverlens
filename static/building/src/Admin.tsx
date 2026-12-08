@@ -120,7 +120,7 @@ export default function Admin() {
       {s.settings.demoMode !== false && s.settings.seededAt && (
         <section className="hl-card-box" data-testid="video-story">
           <div className="hl-label">Video story ({s.settings.seedKeys?.[STORY_INDEX] ?? 'HL-10'})</div>
-          <p className="hl-helper">For recording the demo video. Each button puts only this item, its bills and its crew counts into one state.</p>
+          <p className="hl-helper" title="Each button puts only this item, its bills and its crew counts into one state.">For recording the demo video.</p>
           <div className="hl-row">
             {STORY.map((x) => <button key={x.id} className="hl-btn" data-testid={`video-story-${x.id}`} disabled={busy} onClick={() => videoStory(x.id)}>{x.label}</button>)}
           </div>

@@ -66,7 +66,7 @@ function MusterSetting({ on, onSaved, setMsg }: { on: boolean; onSaved: () => vo
   return (
     <div className="hl-rates" data-testid="muster-setting">
       <h3>Crew muster</h3>
-      <label className="hl-urgent"><input type="checkbox" checked={on} data-testid="muster-on" onChange={(e) => flip(e.target.checked)} /> The site engineer counts each contractor's crew on site once a day (Site tab). Labour on the bill check is certified up to that count.</label>
+      <label className="hl-urgent hl-muster-setting" title="The site engineer counts each contractor's crew on site once a day (Site tab). Labour on the bill check is certified up to that count."><input type="checkbox" checked={on} data-testid="muster-on" onChange={(e) => flip(e.target.checked)} /> Count each crew once a day; bills certify up to it.</label>
     </div>
   );
 }
@@ -283,7 +283,7 @@ function StartOver({ name, setMsg }: { name: string; setMsg: SetMsg }) {
   if (!open) return <div className="hl-startover"><button className="hl-btn subtle" onClick={() => setOpen(true)}>Delete this property…</button></div>;
   return (
     <div className="hl-startover hl-card-box">
-      <p>Holdpoint forgets {name}, its units, contractors and punch items. Jira issues and Confluence pages stay. Type the name to confirm.</p>
+      <p title={`Holdpoint forgets ${name}, its units, contractors and punch items. Jira issues and Confluence pages stay.`}>Holdpoint forgets {name}; Jira and Confluence stay. Type the name to confirm.</p>
       <div className="hl-row">
         <input className="hl-input" style={{ flex: 1 }} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} />
         <button className="hl-btn danger" disabled={typed.trim() !== name} onClick={async () => { const r = await call('clearProperty', { confirmName: typed }); if (!r.ok) return setMsg({ kind: 'error', text: r.error.message }); location.reload(); }}>Delete</button>
