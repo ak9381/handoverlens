@@ -181,6 +181,34 @@ export class ForgeJira implements Jira {
     return b.permissions?.ADMINISTER?.havePermission === true;
   }
 
+  /**
+   * Room in 3D: multipart upload (field "file", X-Atlassian-Token: no-check, per Jira's REST docs). The form is turned
+   * into bytes with its boundary header first, the same way @forge/api's own sendEmail sends multipart, so nothing
+   * depends on Forge's fetch accepting a FormData body.
+   */
+  async addAttachment(issueKey: string, fileName: string, bytes: Uint8Array, mimeType: string) {
+    const form = new FormData();
+    form.append('file', new Blob([new Uint8Array(bytes)], { type: mimeType }), fileName);
+    const packed = new Response(form);
+    const contentType = packed.headers.get('content-type');
+    if (!contentType) throw new Error('Could not build the upload.');
+    const r = await this.call(route`/rest/api/3/issue/${issueKey}/attachments`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': contentType, 'X-Atlassian-Token': 'no-check' },
+      body: await packed.arrayBuffer(),
+    });
+    if (r.status === 413) throw new Error('Jira refused the file as too large.');
+    if (!r.ok) throw new Error(`Jira attachment failed (${r.status})`);
+    const id = ((await r.json()) as { id?: string }[])[0]?.id;
+    if (!id) throw new Error('Jira did not return the attachment.');
+    return { id: String(id) };
+  }
+
+  async readAttachment(attachmentId: string) {
+    const r = await this.call(route`/rest/api/3/attachment/content/${attachmentId}?redirect=false`, { headers: { Accept: '*/*' } });
+    return r.ok ? new Uint8Array(await r.arrayBuffer()) : undefined;
+  }
+
   async siteUrl() {
     const res = await api.asApp().requestJira(route`/rest/api/3/serverInfo`, { headers: { Accept: 'application/json' } });
     const body = (await res.json()) as { baseUrl?: string };

@@ -18,6 +18,7 @@ const PATHS = {
   wrench: <path d="M14.8 3.6a5 5 0 0 0-4.4 7.1l-6.3 6.4a1.9 1.9 0 0 0 2.7 2.7l6.4-6.3a5 5 0 0 0 7.1-4.4l-2.9 1.6-2.4-.6-.6-2.4z" />,
   x: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
   info: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5M12 7.8v.2" /></>,
+  cube: <><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" /></>,
 } as const;
 
 export type IconName = keyof typeof PATHS;

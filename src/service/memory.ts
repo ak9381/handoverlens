@@ -3,6 +3,7 @@ import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, Stage
 import type { Muster } from '../core/muster';
 import type { RaBill } from '../core/runningBill';
 import type { BillPart } from '../core/billPart';
+import { base64ToBytes, bytesToBase64 } from '../core/roomScan';
 import type { AtomicOp, Confluence, ConfluencePage, Jira, JiraAdmin, Settings, Store } from './ports';
 
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
@@ -127,8 +128,20 @@ export class FakeJira implements Jira {
   /** Optional validator hook so tests can prove a Done transition is refused before signing. */
   validator?: (key: string) => Promise<{ result: boolean; errorMessage?: string }>;
   constructor(private project = 'HL') {}
-  snapshot() { return { counter: this.counter, issues: [...this.issues] }; }
-  restore(d: ReturnType<FakeJira['snapshot']>) { this.counter = d.counter; this.issues = new Map(d.issues); }
+  /** Attachments by id: issue key, file name and the bytes as base64 (so mock mode can save them as JSON). */
+  attachments = new Map<string, { issueKey: string; fileName: string; mimeType: string; base64: string }>();
+  snapshot() { return { counter: this.counter, issues: [...this.issues], attachments: [...this.attachments] }; }
+  restore(d: ReturnType<FakeJira['snapshot']>) { this.counter = d.counter; this.issues = new Map(d.issues); this.attachments = new Map(d.attachments ?? []); }
+  async addAttachment(issueKey: string, fileName: string, bytes: Uint8Array, mimeType: string) {
+    if (!this.issues.has(issueKey)) throw new Error(`No issue ${issueKey}`);
+    const id = String(10_000 + this.attachments.size + 1);
+    this.attachments.set(id, { issueKey, fileName, mimeType, base64: bytesToBase64(bytes) });
+    return { id };
+  }
+  async readAttachment(id: string) {
+    const a = this.attachments.get(id);
+    return a ? base64ToBytes(a.base64) : undefined;
+  }
   async createIssues(projectKey: string, _type: string, items: { summary: string; description: string }[]) {
     return items.map((it) => {
       const key = `${projectKey || this.project}-${++this.counter}`;

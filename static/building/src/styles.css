@@ -988,3 +988,13 @@ span.hl-ra-note { margin-left: 8px; }
   .hl-flatlist .r { grid-column: 1 / -1; justify-content: flex-start; }
   .hl-flatlist .r .hl-btn { min-height: 44px; }
 }
+
+/* Room in 3D (step 1): the room as points with the punch item pinned. The view is the card; words stay short. */
+.hl-room3d { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--hl-border); border-radius: 8px; background: var(--hl-raised); display: flex; flex-direction: column; gap: 8px; }
+.hl-room3d-view { height: 240px; border-radius: 6px; overflow: hidden; background: linear-gradient(180deg, #1f2430, #2c3340); touch-action: none; cursor: crosshair; }
+.hl-room3d-empty { min-height: 120px; border: 1px dashed var(--hl-border); border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; color: var(--hl-subtle); text-align: center; font-size: 13px; }
+.hl-room3d-empty progress { width: 70%; max-width: 240px; }
+.hl-room3d-hint { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--hl-subtle); }
+.hl-room3d-pin { background: #e2483d; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
+.hl-room3d-stage { position: relative; width: 100%; height: 100%; }
+.hl-room3d-stage .hl-room3d-pin { position: absolute; left: 0; top: 0; z-index: 1; }

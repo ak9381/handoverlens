@@ -251,7 +251,7 @@ export class HandoverService {
   }
 
   /** Read/act guard for one snag. Tenants never see internal chains; contractors only see their company's work. */
-  private async guard(v: Viewer | undefined, snag: Snag): Promise<Result<never> | null> {
+  protected async guard(v: Viewer | undefined, snag: Snag): Promise<Result<never> | null> {
     // No Holdpoint role means no access to fix chains (internal notes, names, who pays).
     if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
     if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only. Switch persona to see the site team view.');
@@ -338,7 +338,7 @@ export class HandoverService {
     return role ? `Teammate …${person.slice(-4)} (${role})` : `Teammate …${person.slice(-4)}`;
   }
 
-  private async audit(issueKey: string, actor: string, action: string, detail?: unknown): Promise<AuditEntry> {
+  protected async audit(issueKey: string, actor: string, action: string, detail?: unknown): Promise<AuditEntry> {
     const at = this.now();
     const e: AuditEntry = { key: `${issueKey}#${at}#${this.rand()}`, issueKey, at, actor, action, ...(detail === undefined ? {} : { detail }) };
     return e;

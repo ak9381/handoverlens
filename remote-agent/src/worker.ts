@@ -1,8 +1,14 @@
 // Holdpoint Auditor: a Forge remote agent (rovo:agentConnector, A2A 1.0 JSON-RPC) on Cloudflare Workers.
 // Assign a punch item to it, or @mention it: it reads the item's handoverlens.gate snapshot with the user's own
 // Jira token and replies with what is missing, cited. It can't change anything in Jira.
+// Room in 3D (/scan): Holdpoint's resolver sends a phone video's still frames (invokeRemote, same token check); this
+// passes them to Meta's VGGT on fal under a daily cap and hands the point cloud (GLB) back. It keeps only job ids.
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import { acceptRewrite, addSpend, plainAnswer, readInvocation, REWRITE_PROMPT, task, underCap, type GateSnapshot, type Spend } from './auditor';
+import {
+  addScan, checkFrames, FAL_SUBMIT_URL, falInput, MAX_GLB_BYTES, NOT_SET_UP, readPointCloud, readStatus, readSubmit, SCAN_ID, SCAN_TTL_S, TOO_LARGE, underScanCap,
+  type ScanCount, type ScanJob,
+} from './scan';
 
 export interface Env {
   FORGE_APP_ID: string;
@@ -15,8 +21,14 @@ export interface Env {
   // Conservative per-million-token estimates for the cap (not quoted prices): high on purpose, so the cap trips early.
   EST_USD_PER_M_IN?: string;
   EST_USD_PER_M_OUT?: string;
+  /** Room in 3D: fal's API key (a secret), scans per day, and a high per-scan estimate for the shared USD cap. */
+  FAL_KEY?: string;
+  DAILY_SCANS_CAP?: string;
+  EST_USD_PER_SCAN?: string;
   STATE: KVNamespace;
 }
+
+type Fit = { app?: { apiBaseUrl?: string; installationId?: string }; context?: { cloudId?: string } };
 
 const JWKS = createRemoteJWKSet(new URL('https://forge.cdn.prod.atlassian-dev.net/.well-known/jwks.json'));
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
@@ -26,17 +38,16 @@ export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/healthz') return new Response('ok');
-    if (url.pathname !== '/a2a/json-rpc' || req.method !== 'POST') return new Response('Not found', { status: 404 });
+    const scanRoute = url.pathname === '/scan' ? 'start' : /^\/scan\/[^/]+$/.test(url.pathname) ? 'poll' : undefined;
+    if (scanRoute === 'start' && req.method !== 'POST') return new Response('Not found', { status: 404 });
+    if (scanRoute === 'poll' && req.method !== 'GET') return new Response('Not found', { status: 404 });
+    if (!scanRoute && (url.pathname !== '/a2a/json-rpc' || req.method !== 'POST')) return new Response('Not found', { status: 404 });
 
     // Every call must carry a Forge Invocation Token for this app.
-    let fit: { app?: { apiBaseUrl?: string } };
-    try {
-      const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
-      const { payload } = await jwtVerify(token, JWKS, { issuer: 'forge/invocation-token', audience: `ari:cloud:ecosystem::app/${env.FORGE_APP_ID}` });
-      fit = payload as typeof fit;
-    } catch {
-      return new Response('Unauthorized', { status: 401 });
-    }
+    const fit = await verifyFit(req, env);
+    if (!fit) return new Response('Unauthorized', { status: 401 });
+    if (scanRoute === 'start') return startScan(req, env, fit);
+    if (scanRoute === 'poll') return pollScan(url.pathname.slice('/scan/'.length), env, fit);
 
     const body = (await req.json().catch(() => null)) as { id?: unknown; method?: string; params?: Record<string, unknown> } | null;
     if (!body?.method) return rpcError(null, -32600, 'Invalid request');
@@ -70,8 +81,72 @@ export default {
   },
 };
 
+async function verifyFit(req: Request, env: Env): Promise<Fit | undefined> {
+  try {
+    const token = (req.headers.get('authorization') ?? '').replace(/^Bearer\s+/i, '');
+    const { payload } = await jwtVerify(token, JWKS, { issuer: 'forge/invocation-token', audience: `ari:cloud:ecosystem::app/${env.FORGE_APP_ID}` });
+    return payload as Fit;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Which installation a scan belongs to: one site can never poll another site's scan. */
+const installOf = (fit: Fit) => String(fit.app?.installationId ?? fit.context?.cloudId ?? '');
+const falHeaders = (env: Env) => ({ Authorization: `Key ${env.FAL_KEY}`, 'Content-Type': 'application/json', Accept: 'application/json' });
+
+async function startScan(req: Request, env: Env, fit: Fit): Promise<Response> {
+  if (!env.FAL_KEY) return json({ error: NOT_SET_UP }, 503);
+  const install = installOf(fit);
+  if (!install) return json({ error: 'Unknown site.' }, 400);
+  const body = (await req.json().catch(() => null)) as { frames?: unknown } | null;
+  const bad = checkFrames(body?.frames);
+  if (bad) return json({ error: bad }, 400);
+  const frames = body!.frames as string[];
+
+  const today = new Date().toISOString().slice(0, 10);
+  const count = ((await env.STATE.get('scans', 'json')) as ScanCount | null) ?? undefined;
+  if (!underScanCap(count, today, Number(env.DAILY_SCANS_CAP ?? '20'))) return json({ error: "Today's room scans are used up. Try again tomorrow." }, 429);
+  const spend = ((await env.STATE.get('spend', 'json')) as Spend | null) ?? undefined;
+  if (!underCap(spend, today, Number(env.DAILY_USD_CAP ?? '1'), Number(env.DAILY_CALLS_CAP ?? '200'))) return json({ error: "Today's room scans are used up. Try again tomorrow." }, 429);
+
+  const r = await fetch(FAL_SUBMIT_URL, { method: 'POST', signal: AbortSignal.timeout(20_000), headers: falHeaders(env), body: JSON.stringify(falInput(frames)) }).catch(() => undefined);
+  const sub = r?.ok ? readSubmit(await r.json().catch(() => null)) : undefined;
+  if (!sub) return json({ error: 'The 3D service is busy. Try again in a minute.' }, 502);
+  await env.STATE.put('scans', JSON.stringify(addScan(count, today)), { expirationTtl: 2 * SCAN_TTL_S });
+  await env.STATE.put('spend', JSON.stringify(addSpend(spend, today, Number(env.EST_USD_PER_SCAN ?? '0.04'))));
+  const scanId = crypto.randomUUID();
+  const job: ScanJob = { install, ...sub, at: new Date().toISOString() };
+  await env.STATE.put(`scan:${scanId}`, JSON.stringify(job), { expirationTtl: SCAN_TTL_S });
+  return json({ scanId });
+}
+
+/** Running, failed, or done: then the GLB itself (raw bytes, model/gltf-binary), straight from fal's file. */
+async function pollScan(scanId: string, env: Env, fit: Fit): Promise<Response> {
+  if (!env.FAL_KEY) return json({ error: NOT_SET_UP }, 503);
+  const job = SCAN_ID.test(scanId) ? ((await env.STATE.get(`scan:${scanId}`, 'json')) as ScanJob | null) : null;
+  if (!job || job.install !== installOf(fit)) return json({ error: 'Unknown scan. Start it again.' }, 404);
+  const st = await fetch(job.statusUrl, { headers: falHeaders(env), signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
+  // A hiccup on fal's side is not the end of the scan: the panel asks again in a few seconds.
+  if (!st || st.status >= 500) return json({ state: 'running' });
+  if (!st.ok) return json({ state: 'failed', message: 'The 3D service lost this scan. Try again.' });
+  const status = readStatus(await st.json().catch(() => null));
+  if (status.state !== 'completed') return json(status);
+  const res = await fetch(job.responseUrl, { headers: falHeaders(env), signal: AbortSignal.timeout(10_000) }).catch(() => undefined);
+  if (!res?.ok) return json({ state: 'running' });
+  const pc = readPointCloud(await res.json().catch(() => null));
+  if ('error' in pc) return json({ state: 'failed', message: pc.error });
+  const file = await fetch(pc.url, { signal: AbortSignal.timeout(15_000) }).catch(() => undefined);
+  if (!file?.ok) return json({ state: 'running' });
+  const declared = Number(file.headers.get('content-length') ?? '0');
+  if (declared > MAX_GLB_BYTES) return json({ state: 'failed', message: TOO_LARGE });
+  const glb = await file.arrayBuffer();
+  if (glb.byteLength > MAX_GLB_BYTES) return json({ state: 'failed', message: TOO_LARGE });
+  return new Response(glb, { headers: { 'Content-Type': 'model/gltf-binary' } });
+}
+
 /** The gate snapshot, read as the user who asked (their Jira permissions apply); the system token only if no user. */
-async function readSnapshot(req: Request, fit: { app?: { apiBaseUrl?: string } }, issueKey: string): Promise<GateSnapshot | undefined> {
+async function readSnapshot(req: Request, fit: Fit, issueKey: string): Promise<GateSnapshot | undefined> {
   const token = req.headers.get('x-forge-oauth-user') ?? req.headers.get('x-forge-oauth-system');
   const base = fit.app?.apiBaseUrl;
   if (!token || !base || !/^[A-Z][A-Z0-9]{1,9}-\d+$/.test(issueKey)) return undefined;

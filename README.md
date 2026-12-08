@@ -44,6 +44,8 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 
 **Also built:** a quick-fix lane (one after photo, checked by someone else) for paint and trim; **Teamwork Graph** suggestions for an independent checker; Rovo drafting a cited Local rules page for another state or country (India's RERA s.14(3) is the worked example), applied only after a person approves it; a handover record page in Confluence; an **Android capture app** (`android/`): unit and room from your property, photo, tap the spot, say what's wrong.
 
+**Room in 3D (step 1):** film the room for about 10 seconds and the punch item gets a 3D room with a red pin where the problem is. The browser reads about 24 still frames (518 px JPEG); only those frames leave Atlassian, never the video. They go through the Holdpoint Worker to Meta's VGGT model on fal (cents per scan, a daily cap), and the 3D file comes back as an attachment on the Jira work item, so Jira's permissions apply. Or upload a .glb or .ply from a free scanner app such as Scaniverse (up to 3.5 MB). VGGT has no true scale, so Holdpoint makes no measurements from it. The demo's HL-10 shows a generated room labelled "Sample 3D room". To switch it on, the owner of the Worker sets the fal key once: `cd remote-agent && npx wrangler secret put FAL_KEY` (without it, "Scan the room" says it is not set up; uploads still work).
+
 ## Permissions, and why
 
 - `read/write:jira-work`, `read:jira-user`: punch items, transitions, the gate snapshot.
@@ -53,7 +55,7 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 - `write:project.property:jira`: publishes the property's units for the Android app.
 - `read:graph:user:atlassian`, `read:graph:team:atlassian`: Teamwork Graph (Preview, read-only, as the user) to suggest an independent checker.
 - `read:app-user-token`, `read:app-system-token`: so the Holdpoint Auditor reads as the person who asked.
-- One outside host: the Holdpoint Auditor's Cloudflare Worker. Because of it, this version is not eligible for Runs on Atlassian.
+- One outside host: the Holdpoint Worker (the Auditor, and Room in 3D, which passes video frames on to fal). Because of it, this version is not eligible for Runs on Atlassian.
 
 ## Run it locally (no Atlassian site needed)
 
@@ -62,6 +64,7 @@ npm install && npm --prefix static/building install
 npm test           # 333 unit tests: gate, claims, proof, rates, BOQ and labour, crew musters, running bills, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, drawings, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
 npm run e2e        # with dev:ui running: the demo journey (153 checks)
+npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view
 node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify, assign with records, no demo aids on a real property (46 checks)
 ```
 

@@ -1,0 +1,147 @@
+// Room in 3D (step 1) in mock mode: the seeded sample room on HL-10 with its pin, tap to move the pin, upload a
+// .glb, film a (generated) video, and the contractor's look-only view. Needs the dev server (npm run dev:ui).
+// Run: node e2e/room3d.mjs   (HL_URL and CHROME_PATH as for e2e/shots.mjs)
+import { chromium } from '@playwright/test';
+import { copyFileSync, mkdirSync, readFileSync } from 'node:fs';
+
+const BASE = process.env.HL_URL ?? 'http://127.0.0.1:5173/';
+const OUT = [process.env.HL_SHOTS ?? 'e2e/.shots', ...(process.env.HL_UPDATE_SHOTS === '1' ? ['docs/screenshots'] : [])];
+OUT.forEach((d) => mkdirSync(d, { recursive: true }));
+const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome';
+const SAMPLE = readFileSync(new URL('../static/building/public/seed/sample-room.glb', import.meta.url));
+
+const browser = await chromium.launch({ executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
+const errors = [];
+let failed = 0;
+let passed = 0;
+const check = (cond, msg) => {
+  console.log(`${cond ? 'ok  ' : 'FAIL'} ${msg}`);
+  if (cond) passed++;
+  else failed++;
+};
+async function open(q, { w = 760, h = 1000, wait = 2500 } = {}) {
+  const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(10000);
+  page.on('pageerror', (e) => errors.push(`${q}: ${e.message}`));
+  page.on('console', (m) => {
+    if (m.type() === 'error' && !/unmount|DevTools/i.test(m.text())) errors.push(`${q}: console: ${m.text()}`);
+  });
+  await page.goto(BASE + q);
+  await page.waitForTimeout(wait);
+  return page;
+}
+async function shot(page, name, el) {
+  const p = `${OUT[0]}/${name}.png`;
+  await (el ?? page).screenshot({ path: p });
+  for (const d of OUT.slice(1)) copyFileSync(p, `${d}/${name}.png`);
+}
+/** A 3-second webm of a moving, coloured scene, made in the page (MediaRecorder), as a phone video stand-in. */
+async function makeVideo(page) {
+  const b64 = await page.evaluate(async () => {
+    const c = document.createElement('canvas');
+    c.width = 480;
+    c.height = 320;
+    const g = c.getContext('2d');
+    const rec = new MediaRecorder(c.captureStream(20), { mimeType: 'video/webm' });
+    const parts = [];
+    rec.ondataavailable = (e) => parts.push(e.data);
+    rec.start(200);
+    const t0 = performance.now();
+    await new Promise((resolve) => {
+      const draw = () => {
+        const t = (performance.now() - t0) / 1000;
+        g.fillStyle = '#d9d4c8';
+        g.fillRect(0, 0, 480, 320);
+        g.fillStyle = '#8fa3b0';
+        g.fillRect(40 + t * 40, 180, 220, 90);
+        g.fillStyle = '#96764e';
+        g.beginPath();
+        g.arc(300 - t * 30, 120, 40, 0, 7);
+        g.fill();
+        if (t < 3) requestAnimationFrame(draw);
+        else resolve();
+      };
+      draw();
+    });
+    rec.stop();
+    await new Promise((r) => (rec.onstop = r));
+    const buf = new Uint8Array(await new Blob(parts, { type: 'video/webm' }).arrayBuffer());
+    let s = '';
+    for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return btoa(s);
+  });
+  return Buffer.from(b64, 'base64');
+}
+
+// 1. The seeded sample room on HL-10, pinned at the damp patch, clearly labelled sample.
+let page = await open('?mock&reset&view=panel&issue=HL-10&role=qa', { wait: 3500 });
+const card = page.getByTestId('room3d');
+check((await card.count()) === 1, 'HL-10 shows the Room in 3D card on the raise step');
+check((await page.getByTestId('room3d-chip').textContent()) === 'Sample 3D room', 'the seeded room is labelled "Sample 3D room"');
+await page.getByTestId('room3d-canvas').first().waitFor();
+await page.waitForTimeout(1500);
+check((await page.getByTestId('room3d-pin').innerText().catch(() => '')) === 'HL-10', 'the red pin carries the punch item key');
+check(/Pinned\. Tap to move it\./.test(await card.innerText()), 'QA sees one short line: tap to move the pin');
+await card.scrollIntoViewIfNeeded();
+await shot(page, 'room3d-sample', card);
+
+// 2. A still tap on the room moves the pin and saves it.
+const box = await page.locator('.hl-room3d-view canvas').boundingBox();
+const before = await page.evaluate(() => document.querySelector('[data-testid="room3d-pin"]')?.getBoundingClientRect().x ?? 0);
+let moved = false;
+for (const [fx, fy] of [[0.3, 0.7], [0.5, 0.75], [0.4, 0.6], [0.6, 0.5]]) {
+  await page.mouse.click(box.x + box.width * fx, box.y + box.height * fy);
+  await page.waitForTimeout(700);
+  const after = await page.evaluate(() => document.querySelector('[data-testid="room3d-pin"]')?.getBoundingClientRect().x ?? 0);
+  if (Math.abs(after - before) > 4) {
+    moved = true;
+    break;
+  }
+}
+check(moved, 'a tap on the points moves the pin');
+// Reload without ?reset, so the saved mock state comes back.
+await page.goto(BASE + '?mock&view=panel&issue=HL-10&role=qa');
+await page.waitForTimeout(3500);
+const reloaded = await page.evaluate(() => document.querySelector('[data-testid="room3d-pin"]')?.getBoundingClientRect().x ?? 0);
+check(moved && Math.abs(reloaded - before) > 4, 'the moved pin is saved (still there after a reload)');
+
+// 3. Upload a 3D file: attached to the work item, labelled "Uploaded 3D file".
+await page.getByTestId('room3d-details').locator('summary').click();
+await page.getByTestId('room3d-file-input').setInputFiles({ name: 'bath.glb', mimeType: 'model/gltf-binary', buffer: SAMPLE });
+await page.waitForFunction(() => document.querySelector('[data-testid="room3d-chip"]')?.textContent === 'Uploaded 3D file', null, { timeout: 15000 }).catch(() => {});
+check((await page.getByTestId('room3d-chip').textContent()) === 'Uploaded 3D file', 'an uploaded .glb shows as "Uploaded 3D file"');
+check(/bath\.glb/.test(await page.getByTestId('room3d-details').innerText()), 'details show the file name');
+check((await page.getByTestId('room3d-pin').count()) === 0, 'a new room starts without a pin');
+await page.getByTestId('room3d-file-input').setInputFiles({ name: 'notes.txt', mimeType: 'text/plain', buffer: Buffer.from('not a model') });
+check(/\.glb or \.ply/.test(await card.innerText()), 'a file that is not .glb or .ply is refused in plain words');
+
+// 4. Scan the room from a video: frames read in the browser, then the mock returns the sample room, labelled sample.
+page = await open('?mock&reset&view=panel&issue=HL-3&role=qa', { wait: 3500 });
+check((await page.getByTestId('room3d-scan').count()) === 1 && (await page.getByTestId('room3d-upload').count()) === 1, 'an item with no room offers "Scan the room" and "Upload 3D file"');
+await shot(page, 'room3d-empty', page.getByTestId('room3d'));
+const video = await makeVideo(page);
+await page.getByTestId('room3d-video-input').setInputFiles({ name: 'room.webm', mimeType: 'video/webm', buffer: video });
+const sawBusy = await page.getByTestId('room3d-busy').waitFor({ timeout: 5000 }).then(() => true).catch(() => false);
+check(sawBusy, 'the card shows progress while it reads frames and builds');
+await page.waitForFunction(() => /Building 3D/.test(document.querySelector('[data-testid="room3d-busy"]')?.textContent ?? ''), null, { timeout: 30000 }).catch(() => {});
+check(/Building 3D, about a minute/.test(await page.getByTestId('room3d').innerText().catch(() => '')), 'then "Building 3D, about a minute"');
+await page.getByTestId('room3d-chip').waitFor({ timeout: 30000 }).catch(() => {});
+check((await page.getByTestId('room3d-chip').textContent().catch(() => '')) === 'Sample 3D room', 'in mock mode the scan comes back as the labelled sample room, never "from your video"');
+check(/24 frames/.test(await page.getByTestId('room3d-details').textContent().catch(() => '')), 'the record keeps the 24 frames sent');
+
+// 5. The contractor looks, but has no buttons and no pin hint.
+page = await open('?mock&reset&view=panel&issue=HL-10&role=contractor&company=AquaSeal%20Contractors', { wait: 3500 });
+const cText = await page.getByTestId('room3d').textContent().catch(() => '');
+check(/Sample 3D room/.test(cText) && !/Tap the room|Pinned/.test(cText) && (await page.getByTestId('room3d-scan').count()) === 0, 'the contractor sees the room but cannot replace it or move the pin');
+
+// 6. Phone width: the card fits.
+page = await open('?mock&reset&view=panel&issue=HL-10&role=qa', { w: 390, h: 844, wait: 3500 });
+const wide = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
+check(wide, 'phone width: no sideways scroll with the 3D card');
+
+const relevant = errors.filter((e) => !/WebGL|GPU stall|Automatic fallback to software/i.test(e));
+check(relevant.length === 0, `no page errors${relevant.length ? `: ${relevant.slice(0, 3).join(' | ')}` : ''}`);
+await browser.close();
+console.log(`\n${passed} passed, ${failed} failed`);
+process.exit(failed ? 1 : 0);

@@ -9,6 +9,8 @@ import { PropertySetup } from './service/propertySetup';
 import { ForgePeople } from './forge/people';
 import type { Caller } from './service/ports';
 import { whatsappDesk } from './forge/whatsapp';
+import { RoomScanDesk } from './service/roomScan';
+import { ForgeRoomScanner } from './forge/roomScanner';
 import type { Result } from './core/types';
 
 // Resolvers and Rovo actions run as the user; the workflow validator has no user, so it runs as the app.
@@ -131,6 +133,16 @@ resolver.define('setNotice', async (req: Req) => service().setNotice(caller(req)
 // Connect WhatsApp (Settings): Jira admins only, checked in the service. The secret is returned once, on generate.
 resolver.define('whatsappSetup', async (req: Req) => whatsappDesk('user').whatsappSetup(caller(req)));
 resolver.define('whatsappGenerateSecret', async (req: Req) => whatsappDesk('user').whatsappGenerateSecret(caller(req)));
+// Room in 3D (step 1): big uploads arrive in parts (Forge's invoke request limit is 500 KB); the service checks the
+// caller's role and the punch item on every call. The 3D file is attached to the work item as the user.
+const roomScan = () => new RoomScanDesk({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), scanner: new ForgeRoomScanner() });
+resolver.define('getRoomScan', async (req: Req) => roomScan().getRoomScan(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('roomScanPart', async (req: Req) => roomScan().roomScanPart(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('startRoomScan', async (req: Req) => roomScan().startRoomScan(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('roomScanStatus', async (req: Req) => roomScan().roomScanStatus(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('saveRoomScanFile', async (req: Req) => roomScan().saveRoomScanFile(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('getRoomScanModel', async (req: Req) => roomScan().getRoomScanModel(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('setRoomScanPin', async (req: Req) => roomScan().setRoomScanPin(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('assignContractor', async (req: Req) => service().assignContractor(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 
 export const handler = resolver.getDefinitions();

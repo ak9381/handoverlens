@@ -29,6 +29,7 @@ export type ErrorCode =
   | 'VALIDATION'
   | 'CONFLUENCE_UNAVAILABLE'
   | 'CONFLICT'
+  | 'UNAVAILABLE'
   | 'INTERNAL';
 
 export type Result<T> =
