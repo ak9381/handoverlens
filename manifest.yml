@@ -207,6 +207,8 @@ app:
             type: string
           headcountAt:
             type: string
+          channel:
+            type: string
           materialUnit:
             type: string
           claimFlag:
@@ -305,6 +307,8 @@ app:
           labourRate:
             type: float
           materialRates:
+            type: any
+          crew:
             type: any
         indexes:
           - name: by-tower
@@ -476,6 +480,13 @@ modules:
       events:
         - avi:jira:created:issue
         - avi:jira:updated:issue
+  # WhatsApp for contractors: the holdpoint-whatsapp Worker posts here. Forge does not authenticate webtriggers, so the
+  # function checks an HMAC signature (shared secret made in Settings) and a 5-minute clock window on every call.
+  webtrigger:
+    - key: hl-whatsapp
+      function: whatsapp-hook
+      response:
+        type: dynamic
   rovo:skill:
     - key: snag-closure-playbook
       source:
@@ -741,6 +752,8 @@ modules:
       handler: index.captureCreated
     - key: act-handover-report
       handler: index.actCreateHandoverReport
+    - key: whatsapp-hook
+      handler: index.whatsappHook
 remotes:
   - key: chain-auditor
     baseUrl: https://handoverlens-auditor.told-you-so.workers.dev

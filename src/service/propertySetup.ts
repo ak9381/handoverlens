@@ -2,6 +2,7 @@
 // setup change, so the caller must be a Jira admin (checked as that user, never as the app).
 import { buildProperty, cleanNotes, commonAreas, isDate, parseLayoutTypes, parseUnitCsv, type Property, type PropertySpec } from '../core/property';
 import { photoSha } from '../core/photo';
+import { normalisePhone } from '../core/phone';
 import { isPlanImage, PLAN_MAX_CHARS, putPlanImage } from './planImage';
 import type { LayoutDraft, PlanImageRef } from './ports';
 import { parseProcedurePage, renderProcedurePage } from '../core/procedure';
@@ -12,7 +13,8 @@ import type { Caller, Deps } from './ports';
 export const PROCEDURE_LABEL = 'punchwalk-procedure';
 
 export type ContractorArea = { kind: 'all' } | { kind: 'floors'; building: string; from: number; to: number } | { kind: 'units'; units: string[] };
-export type Contractor = { company: string; trades: string[]; area: ContractorArea; emails: string[]; phone?: string };
+/** crew: people who record steps on WhatsApp (phone as E.164 digits). Only Jira admins read it back. */
+export type Contractor = { company: string; trades: string[]; area: ContractorArea; emails: string[]; phone?: string; crew?: { name: string; phone: string }[] };
 export type PropertySummary = {
   property?: Property;
   units: number;
@@ -58,11 +60,13 @@ export class PropertySetup {
     return this.safe(async () => {
       if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
       const [s, units, wos, procs] = await Promise.all([this.store.getSettings(), this.store.listUnits(), this.store.listWorkOrders(), this.store.listProcedureCache()]);
+      // Crew phones are who may record by WhatsApp: only an admin (who sets them) reads them back.
+      const admin = await this.deps.jira.isAdmin(caller.accountId).catch(() => false);
       return ok({
         property: s.property,
         units: units.filter((u) => u.typeId !== 'common').length,
         rooms: units.reduce((n, u) => n + u.rooms.length, 0),
-        contractors: contractorsOf(wos),
+        contractors: contractorsOf(wos).map(({ crew, ...c }) => (admin && crew ? { ...c, crew } : c)),
         owners: units.filter((u) => u.ownerEmail).length,
         procedures: procs.map((p) => ({ title: p.title, url: p.url })),
         rulesPack: s.rulesPack,
@@ -120,6 +124,8 @@ export class PropertySetup {
       if (!trades.length) return fail('VALIDATION', 'Pick at least one trade.');
       const emails = [...new Set((c.emails ?? []).map((e) => String(e).trim().toLowerCase()).filter(Boolean))].slice(0, 10);
       if (emails.some((e) => !EMAIL.test(e))) return fail('VALIDATION', 'One of the emails is not an email.');
+      const crew = (Array.isArray(c.crew) ? c.crew : []).slice(0, 20).map((m) => ({ name: String(m?.name ?? '').trim().slice(0, 60), phone: normalisePhone(m?.phone) }));
+      if (crew.some((m) => !m.phone)) return fail('VALIDATION', 'One of the crew phones is not a phone number. Use the full number with the country code, for example +1 555 555 0100.');
       const units = await this.store.listUnits();
       const area = c.area ?? { kind: 'all' };
       let scope: Pick<WorkOrder, 'tower' | 'floorFrom' | 'floorTo' | 'units'>;
@@ -144,7 +150,7 @@ export class PropertySetup {
           // Editing a contractor keeps the rates an approver entered for that trade.
           const was = replaced.find((w) => w.discipline === t);
           const rates = { ...(was?.labourRate !== undefined ? { labourRate: was.labourRate } : {}), ...(was?.materialRates?.length ? { materialRates: was.materialRates } : {}) };
-          return { woId: `C-${slug(company)}-${t}`, contractorName: company, trade: TRADE_LABEL[t] ?? t, discipline: t, ...scope, ...(emails.length ? { email: emails.join(',') } : {}), ...(phone ? { phone } : {}), ...rates };
+          return { woId: `C-${slug(company)}-${t}`, contractorName: company, trade: TRADE_LABEL[t] ?? t, discipline: t, ...scope, ...(emails.length ? { email: emails.join(',') } : {}), ...(phone ? { phone } : {}), ...(crew.length ? { crew: crew as { name: string; phone: string }[] } : {}), ...rates };
         }),
       );
       return ok({ contractors: contractorsOf(await this.store.listWorkOrders()), invited });
@@ -333,6 +339,6 @@ export function contractorsOf(wos: WorkOrder[]): Contractor[] {
   return [...by].map(([company, list]) => {
     const w = list[0];
     const area: ContractorArea = w.units?.length ? { kind: 'units', units: w.units } : w.tower === '*' ? { kind: 'all' } : { kind: 'floors', building: w.tower, from: Math.min(...list.map((x) => x.floorFrom)), to: Math.max(...list.map((x) => x.floorTo)) };
-    return { company, trades: [...new Set(list.map((x) => String(x.discipline)))], area, emails: (w.email ?? '').split(',').filter(Boolean), ...(w.phone ? { phone: w.phone } : {}) };
+    return { company, trades: [...new Set(list.map((x) => String(x.discipline)))], area, emails: (w.email ?? '').split(',').filter(Boolean), ...(w.phone ? { phone: w.phone } : {}), ...(w.crew?.length ? { crew: w.crew } : {}) };
   });
 }

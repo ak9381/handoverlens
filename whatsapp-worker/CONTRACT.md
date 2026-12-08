@@ -21,7 +21,7 @@ The Worker is one more way in, like the portal: the Forge side runs the **same r
 4. Parse JSON; unknown `op` or bad fields: `400`.
 5. Business results, including refusals, are `200` with `ok: false`. Any non-2xx reply makes the Worker tell the contractor "Holdpoint is not reachable right now. Nothing was saved."
 
-The secret is stored in Forge with `forge variables set --encrypt HOLDPOINT_HMAC_SECRET` and in the Worker with `npx wrangler secret put HOLDPOINT_HMAC_SECRET` (same value, Akash sets both).
+The secret is made by a Jira admin in Holdpoint: **Settings > Contractors > WhatsApp > Make the shared secret**. Holdpoint keeps it in Forge's encrypted secret storage and shows it once; Akash pastes it into the Worker with `npx wrangler secret put HOLDPOINT_HMAC_SECRET`. The same panel shows this site's webtrigger URL (Forge `webTrigger.getUrl('hl-whatsapp')`) for `npx wrangler secret put HOLDPOINT_WEBTRIGGER_URL`. Making a new secret stops the old one at once.
 
 ### Limits
 
@@ -105,6 +105,7 @@ Request:
 - `sentAt` is **Meta's message timestamp** for the photo (WhatsApp strips photo metadata, so capture time can't be read). Record it as the step's time with source `whatsapp`, shown to QA as "WhatsApp 2:14 PM", a weaker mark than "photo in app". The 48 h and before-raised rules use it.
 - Ranges the Worker already enforces (the Forge side must check again): `crew` integer 1 to 50, `materialQty` 0 to 10,000 with at most 3 decimals, `doorCode` 1 to 32 characters. Over the allowance is **not** an error: record it and flag it for an engineer, exactly like the portal.
 - The Forge side must re-resolve `phone`, check that `issueKey` is on that crew member's work order and that `seq` is the next open step, then run the existing portal record path. The gate decides.
+- A step of kind `test` needs a reading, which this contract does not carry. `openSteps` lists it with "This step needs a reading: record it in the contractor portal." in `instruction`, and `recordStep` refuses it with that advice. A claim sent back for numbers only is also done in the portal, so `openSteps` leaves that item out.
 
 Response, saved:
 

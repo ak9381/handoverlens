@@ -91,7 +91,8 @@ export const PROCEDURES: ProcedureDef[] = [
 
 // Fictional demo rates (USD), made up for the demo and labelled as such wherever an amount shows: labour per
 // person-day, material per unit. Thinset has no rate on purpose, so the bill check shows "no rate" instead of guessing.
-const AQUA = { labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }] };
+// The AquaSeal crew's WhatsApp number is fictional (US 555-01xx, reserved for fiction) so tests and e2e can use it.
+const AQUA = { labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }], crew: [{ name: 'Sample Crew A', phone: '15555550100' }] };
 const VOLT = { labourRate: 360, materialRates: [{ name: 'Conduit', unit: 'ft', rate: 1.5 }, { name: 'Patching plaster', unit: 'lb', rate: 2 }] };
 
 export const WORK_ORDERS: WorkOrder[] = [

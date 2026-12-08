@@ -88,3 +88,38 @@ describe('storage entities declare every field we write', () => {
     expect(Object.keys(claimRecords.find((x) => x.claimDecision === 'accepted') ?? {})).toEqual(expect.arrayContaining(['crew', 'materialQty', 'materialUnit', 'claimFlag', 'claimReason', 'claimReviewedBy', 'claimReviewedAt', 'claimNote']));
   });
 });
+
+// WhatsApp: the webtrigger is wired to its function, and a step recorded by WhatsApp writes only declared fields.
+import { createHash } from 'node:crypto';
+import { WhatsAppDesk } from '../src/service/whatsapp';
+import { FakeConfluence, FakeJira, MemoryStore } from '../src/service/memory';
+import { doorCode } from '../src/core/proof';
+describe('WhatsApp webtrigger and fields', () => {
+  it('hl-whatsapp runs whatsapp-hook (index.whatsappHook) with a dynamic response', () => {
+    const doc = parse(readFileSync('manifest.yml', 'utf8'));
+    const wt = doc.modules.webtrigger.find((w: { key: string }) => w.key === 'hl-whatsapp');
+    expect(wt).toMatchObject({ function: 'whatsapp-hook', response: { type: 'dynamic' } });
+    expect(wt.function.length).toBeLessThanOrEqual(23);
+    expect(doc.modules.function.find((f: { key: string }) => f.key === 'whatsapp-hook').handler).toBe('index.whatsappHook');
+    expect(readFileSync('src/index.ts', 'utf8')).toMatch(/export \{ whatsappHook \}/);
+  });
+
+  it('a WhatsApp step record and crew phones on the work order are declared', async () => {
+    let t = Date.parse('2026-12-06T06:00:00.000Z');
+    const store = new MemoryStore();
+    const desk = new WhatsAppDesk({ store, jira: new FakeJira('HL'), confluence: new FakeConfluence(), now: () => new Date((t += 1000)).toISOString() });
+    await desk.seedDemo({ accountId: 'akash' }, {});
+    const bytes = Buffer.from([0xff, 0xd8, 0xff, 0xe0, 1, 2, 3]);
+    const sn = (await store.getSnag('HL-3'))!;
+    const code = await doorCode((await store.getMeta<string>('doorSecret'))!, (await store.getSettings()).projectKey ?? '', sn.unitId);
+    const r = await desk.whatsappRecordStep({ phone: '15555550100', issueKey: 'HL-3', seq: 3, photo: { base64: bytes.toString('base64'), mime: 'image/jpeg', sha256: createHash('sha256').update(bytes).digest('hex') }, sentAt: new Date(t).toISOString(), doorCode: code, waMessageId: 'wamid.M' });
+    expect(r.ok).toBe(true);
+    const recs = await store.listRecords('HL-3');
+    expect(recs.some((x) => x.channel === 'whatsapp')).toBe(true);
+    const missing = (name: string, objs: object[]) => [...new Set(objs.flatMap((o) => Object.keys(o)))].filter((k) => !entities[name].has(k));
+    expect(missing('stage_record', recs)).toEqual([]);
+    const wos = await store.listWorkOrders();
+    expect(wos.some((w) => w.crew?.length)).toBe(true);
+    expect(missing('workorder', wos)).toEqual([]);
+  });
+});

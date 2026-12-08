@@ -41,20 +41,20 @@ const HOUR = 3600_000;
 export const GATE_PROPERTY = 'handoverlens.gate';
 
 export class HandoverService {
-  constructor(private deps: Deps) {}
+  constructor(protected deps: Deps) {}
 
   /** The active rules: an approved Local rules page if there is one, else the chosen shipped pack. */
   private rulesOf(s: Settings): RulesPack {
     return s.rulesPack === 'custom' && s.customRules ? s.customRules : rulesFor(s.rulesPack);
   }
 
-  private now() {
+  protected now() {
     return this.deps.now ? this.deps.now() : new Date().toISOString();
   }
   private rand() {
     return this.deps.rand ? this.deps.rand() : Math.random().toString(36).slice(2, 8);
   }
-  private get store() {
+  protected get store() {
     return this.deps.store;
   }
 
@@ -213,7 +213,7 @@ export class HandoverService {
   }
 
   /** Wraps a body so nothing ever throws out of a resolver (a throw leaves the panel spinning). */
-  private async safe<T>(fn: () => Promise<Result<T>>): Promise<Result<T>> {
+  protected async safe<T>(fn: () => Promise<Result<T>>): Promise<Result<T>> {
     try {
       return await fn();
     } catch (e) {
@@ -286,7 +286,7 @@ export class HandoverService {
   }
 
   /** Setup, seed and reset change who may do what, so only Jira admins may call them (checked on the server). */
-  private async requireAdmin(caller: Caller): Promise<Result<never> | null> {
+  protected async requireAdmin(caller: Caller): Promise<Result<never> | null> {
     if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
     if (!(await this.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'Only a Jira admin can change Holdpoint setup.');
     return null;
@@ -321,6 +321,7 @@ export class HandoverService {
     const person = personOf(actor);
     const role = roleOf(actor);
     if (person.startsWith('tenant')) return 'Owner';
+    if (person.startsWith('wa:')) return `WhatsApp crew …${person.slice(3)}`;
     if (viewer && person === viewer.accountId) return role ? `You (${role})` : 'You';
     return role ? `Teammate …${person.slice(-4)} (${role})` : `Teammate …${person.slice(-4)}`;
   }
@@ -549,7 +550,7 @@ export class HandoverService {
         projectKey: settings.projectKey,
         seeded: !!settings.seededAt,
         wowIssueKey: settings.wowIssueKey,
-        workorders: wos,
+        workorders: wos.map(withoutCrew),
         units: out,
         plans: Object.fromEntries(Object.entries(planRefs(settings)).map(([t, r]) => [t, { at: r.at, ...(r.illustration ? { illustration: true } : {}) }])),
         stats: {
@@ -620,7 +621,7 @@ export class HandoverService {
   }
 
   // ---------- chain ----------
-  private async loadChain(issueKey: string) {
+  protected async loadChain(issueKey: string) {
     const snag = await this.store.getSnag(issueKey);
     if (!snag) return undefined;
     const [rca, plan, records, payer] = await Promise.all([
@@ -661,8 +662,8 @@ export class HandoverService {
       return ok({
         snag: c.snag,
         unit,
-        workorder: wos.find((w) => w.woId === c.snag.woId),
-        workorders: wos,
+        workorder: wos.map(withoutCrew).find((w) => w.woId === c.snag.woId),
+        workorders: wos.map(withoutCrew),
         rca: c.rca,
         plan: c.plan,
         procedure: c.procedure,
@@ -935,14 +936,15 @@ export class HandoverService {
     });
   }
 
-  private async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
+  /** opts.channel comes only from trusted server code (the WhatsApp webtrigger), never from a resolver payload. */
+  protected async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; capturedAt?: string; doorCode?: string }, opts: { channel?: 'whatsapp' } = {}): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
     {
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const blockedS = await this.guard(v, c.snag);
       if (blockedS) return blockedS;
       if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', "The contractor's engineer records stages. Switch to Contractor.");
-      if (c.snag.lane === 'quick') return this.recordQuickFix(v, c, { ...p, photoKey: String(p.photoKey ?? '') });
+      if (c.snag.lane === 'quick') return this.recordQuickFix(v, c, { ...p, photoKey: String(p.photoKey ?? '') }, opts);
       if (!c.plan || c.plan.status !== 'approved' || !canDo(c.snag.state, 'recordStage')) return fail('INVALID_STATE', 'Stages unlock after the plan is approved.');
       const seq = Number(p.seq);
       const statuses = stageStatuses(c);
@@ -954,12 +956,12 @@ export class HandoverService {
       // A claim sent back is a correction of the numbers: the photo, room and reading of that attempt stay, so the
       // evidence can't be swapped for a photo taken after later steps (the order check keeps the first attempt's time).
       const redo = st.status === 'rejected' ? numbersOnlyRedo(st.record, step, c.snag.room) : undefined;
-      let evidence: Pick<StageRecord, 'photoKey' | 'photoSha' | 'pinRoom' | 'reading' | 'readingUnit' | 'note' | 'capturedAt' | 'receivedAt' | 'doorCheck' | 'witnessCrew' | 'headcountBy' | 'headcountAt'>;
+      let evidence: Pick<StageRecord, 'photoKey' | 'photoSha' | 'pinRoom' | 'reading' | 'readingUnit' | 'note' | 'capturedAt' | 'receivedAt' | 'doorCheck' | 'witnessCrew' | 'headcountBy' | 'headcountAt' | 'channel'>;
       if (redo) {
         if (p.photoKey && p.photoKey !== redo.photoKey) return fail('VALIDATION', numbersOnlyMessage(step));
         // The photo, its times, the door check and any headcount on site stay with the evidence they belong to.
-        const { photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt } = redo;
-        evidence = Object.fromEntries(Object.entries({ photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt }).filter(([, x]) => x !== undefined)) as typeof evidence;
+        const { photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel } = redo;
+        evidence = Object.fromEntries(Object.entries({ photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel }).filter(([, x]) => x !== undefined)) as typeof evidence;
       } else {
         const photo = await this.storedPhoto(c.snag.issueKey, String(p.photoKey ?? ''));
         if (!photo) return fail('VALIDATION', 'Each stage needs a photo uploaded for this punch item.');
@@ -971,7 +973,7 @@ export class HandoverService {
         if (door) return fail('VALIDATION', door);
         const reading = p.reading === undefined || p.reading === null || (p.reading as unknown) === '' ? undefined : Number(p.reading);
         if (step?.kind === 'test' && (reading === undefined || Number.isNaN(reading))) return fail('VALIDATION', `Stage ${seq} is a test: enter the reading${step.limit ? ` (${step.limit.unit})` : ''}.`);
-        evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(p.capturedAt)).toISOString(), receivedAt: this.now(), ...(door === null ? { doorCheck: 'ok' as const } : {}) };
+        evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(p.capturedAt)).toISOString(), receivedAt: this.now(), ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}) };
       }
       const { pinRoom, reading } = evidence;
       // Over the allowance keeps the photo; the claim waits for an engineer instead. A corrected claim always does.
@@ -1008,7 +1010,7 @@ export class HandoverService {
   }
 
   /** Quick fix lane: the contractor's after photo. A different person verifies it (signAndClose) or rejects it. */
-  private async recordQuickFix(v: Viewer, c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, p: { photoKey: string; note?: string; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus }>> {
+  private async recordQuickFix(v: Viewer, c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, p: { photoKey: string; note?: string; capturedAt?: string; doorCode?: string }, opts: { channel?: 'whatsapp' } = {}): Promise<Result<{ status: RecordStatus }>> {
     if (!['raised', 'in_progress'].includes(c.snag.state)) return fail('INVALID_STATE', `${c.snag.issueKey} is ${STATE_LABEL[c.snag.state]}.`);
     const photo = await this.storedPhoto(c.snag.issueKey, p.photoKey);
     if (!photo) return fail('VALIDATION', 'Take an after photo first.');
@@ -1020,7 +1022,7 @@ export class HandoverService {
     const door = await this.doorProblem(c.snag.unitId, p.doorCode);
     if (door) return fail('VALIDATION', door);
     const attempt = c.records.filter((r) => r.seq === 1).length + 1;
-    const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: now, pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(p.capturedAt)).toISOString(), receivedAt: now, ...(door === null ? { doorCheck: 'ok' as const } : {}) };
+    const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: now, pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(p.capturedAt)).toISOString(), receivedAt: now, ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}) };
     const ops: AtomicOp[] = c.records.filter((r) => r.seq === 1 && !r.superseded).map((old) => ({ kind: 'record' as const, value: { ...old, superseded: true } }));
     ops.push({ kind: 'record', value: rec }, { kind: 'snag', value: { ...c.snag, state: 'chain_complete' } }, { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'quick_fix_recorded') });
     await this.commit(ops);
@@ -1878,7 +1880,7 @@ export class HandoverService {
       const next: WorkOrder = { ...rest, ...(rates.labourRate !== undefined ? { labourRate: rates.labourRate } : {}), ...(rates.materialRates.length ? { materialRates: rates.materialRates } : {}) };
       await this.store.putWorkOrders([next]);
       if (rates.currency && rates.currency !== s.currency) await this.store.putSettings({ ...s, currency: rates.currency });
-      return ok({ workorder: next, currency });
+      return ok({ workorder: withoutCrew(next), currency });
     });
   }
 
@@ -2934,6 +2936,8 @@ function roomIn(unit: Unit, words: string): string {
 
 const clamp01 = (n: number) => Math.max(0.05, Math.min(0.95, Number(n)));
 
+/** Crew phones stay with the builder's setup screens; every other view gets the work order without them. */
+const withoutCrew = ({ crew: _crew, ...w }: WorkOrder): WorkOrder => w;
 const wosFor = (wos: WorkOrder[], woId: string) => wos.find((w) => w.woId === woId)?.contractorName;
 
 function unitOf(unitId: string) {

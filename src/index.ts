@@ -8,6 +8,7 @@ import { ForgeConfluence } from './forge/confluence';
 import { PropertySetup } from './service/propertySetup';
 import { ForgePeople } from './forge/people';
 import type { Caller } from './service/ports';
+import { whatsappDesk } from './forge/whatsapp';
 import type { Result } from './core/types';
 
 // Resolvers and Rovo actions run as the user; the workflow validator has no user, so it runs as the app.
@@ -112,6 +113,9 @@ resolver.define('removePlanImage', async (req: Req) => property().removePlanImag
 resolver.define('getPlanImage', async (req: Req) => service().getPlanImage(caller(req), req.payload));
 resolver.define('rejectQuickFix', async (req: Req) => service().rejectQuickFix(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('setNotice', async (req: Req) => service().setNotice(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+// Connect WhatsApp (Settings): Jira admins only, checked in the service. The secret is returned once, on generate.
+resolver.define('whatsappSetup', async (req: Req) => whatsappDesk('user').whatsappSetup(caller(req)));
+resolver.define('whatsappGenerateSecret', async (req: Req) => whatsappDesk('user').whatsappGenerateSecret(caller(req)));
 resolver.define('assignContractor', async (req: Req) => service().assignContractor(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 
 export const handler = resolver.getDefinitions();
@@ -184,6 +188,9 @@ export const captureCreated = async (event: IssueEvent) => {
   // Already a punch item (the photo upload is an issue update): pick up the photo if it wasn't there yet.
   if (!made.ok && made.error.code === 'INVALID_STATE') await svc.fillCapturePhoto(key);
 };
+
+// ---------- WhatsApp webtrigger (signed by the holdpoint-whatsapp Worker) ----------
+export { whatsappHook } from './forge/whatsapp';
 
 // ---------- daily overdue nudge (scheduled trigger) ----------
 export const dailyNudge = async () => {

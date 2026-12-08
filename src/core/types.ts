@@ -249,6 +249,8 @@ export type StageRecord = {
   /** Someone other than the recorder confirmed the crew they saw (witnessCrew) on a sampled or over-allowance claim. */
   headcountBy?: string;
   headcountAt?: string;
+  /** How the step came in. whatsapp: capturedAt is the WhatsApp message time (WhatsApp strips photo metadata). */
+  channel?: 'whatsapp';
 };
 
 export type Unit = {
@@ -279,6 +281,8 @@ export type WorkOrder = {
   /** Contact for the portal invite and the repair request. */
   email?: string;
   phone?: string;
+  /** Crew who record steps on WhatsApp: phone as E.164 digits without the plus. Builder staff only; never sent to other screens. */
+  crew?: { name: string; phone: string }[];
   /** The customer's own labour rate per person-day (property currency). Never a default: absent means "no rate". */
   labourRate?: number;
   /** The customer's own rate per unit for each material, e.g. Membrane per gal. */
