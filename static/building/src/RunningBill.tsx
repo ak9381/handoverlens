@@ -82,13 +82,13 @@ function Lines({ lines, currency, edit, overrides, setOverrides }: { lines: Reco
           const o = overrides[l.no];
           return (
             <tr key={l.no} className={l.difference > 0 || l.override ? 'hl-bill-over' : ''} data-testid={`ra-line-${l.no}`}>
-              <td><b>{l.no}. {l.description}</b><small className="hl-bill-where">{[l.issueKey && `${l.issueKey}${l.seq ? ` step ${l.seq}` : ''}`, l.day && fmtDate(`${l.day}T12:00:00Z`), l.kind].filter(Boolean).join(' · ')}</small></td>
-              <td className="hl-nowrap">{l.quantity} {l.unit}<small className="hl-bill-where">{m(l.amount)}</small></td>
-              <td>{l.proven}</td>
-              <td>{l.certified}{l.override ? <small className="hl-bill-where">recommended {l.certifiable}</small> : null}<small className="hl-bill-where">{m(l.certifiedAmount)}</small></td>
-              <td>{l.holdAmount > 0 ? <b>{m(l.holdAmount)}</b> : '-'}<small className="hl-bill-where">{[...l.reasons, ...(l.override ? [`override: ${l.override.reason}`] : [])].join('; ')}</small></td>
+              <td data-label="Line"><b>{l.no}. {l.description}</b><small className="hl-bill-where">{[l.issueKey && `${l.issueKey}${l.seq ? ` step ${l.seq}` : ''}`, l.day && fmtDate(`${l.day}T12:00:00Z`), l.kind].filter(Boolean).join(' · ')}</small></td>
+              <td data-label="Billed" className="hl-nowrap">{l.quantity} {l.unit}<small className="hl-bill-where">{m(l.amount)}</small></td>
+              <td data-label="Proven">{l.proven}</td>
+              <td data-label="Certifiable">{l.certified}{l.override ? <small className="hl-bill-where">recommended {l.certifiable}</small> : null}<small className="hl-bill-where">{m(l.certifiedAmount)}</small></td>
+              <td data-label="Hold, why">{l.holdAmount > 0 ? <b>{m(l.holdAmount)}</b> : '-'}<small className="hl-bill-where">{[...l.reasons, ...(l.override ? [`override: ${l.override.reason}`] : [])].join('; ')}</small></td>
               {edit && (
-                <td className="hl-ra-override">
+                <td data-label="Certify instead" className="hl-ra-override">
                   <input className="hl-input" inputMode="decimal" aria-label={`Certify line ${l.no} instead`} value={o?.quantity ?? ''} data-testid={`ra-ov-${l.no}`} onChange={(e) => setOverrides({ ...overrides, [l.no]: { quantity: e.target.value, reason: o?.reason ?? '' } })} />
                   {o?.quantity && <input className="hl-input" placeholder="Reason" aria-label={`Reason for line ${l.no}`} value={o.reason} data-testid={`ra-ov-why-${l.no}`} onChange={(e) => setOverrides({ ...overrides, [l.no]: { ...o, reason: e.target.value } })} />}
                 </td>
@@ -168,7 +168,7 @@ export default function RunningBill({ woId, refreshKey }: { woId: string; refres
             </div>
           )}
           {msg && <div className={`hl-msg ${msg.kind}`} data-testid="ra-msg">{msg.text}</div>}
-          <p className="hl-bill-note">{sheet.note}</p>
+          <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{sheet.note}</p></details>
         </div>
       )}
     </div>
