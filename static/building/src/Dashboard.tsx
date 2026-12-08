@@ -7,6 +7,7 @@ import { fmtDate } from '@app/core/rera';
 import { call } from './api';
 import { ErrorMsg, Spinner } from './ui';
 import RaiseCard from './RaiseCard';
+import BillCheck from './BillCheck';
 
 const ROLE_LABEL: Record<string, string> = { qa: 'QA', approver: 'Approver', witness: 'Witness', contractor: 'Contractor' };
 
@@ -115,6 +116,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
             <Bars rows={d.byContractor} testid="by-contractor" />
           </section>
         </div>
+
+        <BillCheck refreshKey={refreshKey} />
 
         <section className="hl-dcard wide" data-testid="flats">
           <h2>Units and handover records <span>{d.flats.length}</span></h2>

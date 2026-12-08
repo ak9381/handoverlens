@@ -98,6 +98,17 @@ if (!ONLY || ONLY === 'loop') {
   check((await num(page, 'kpi-claims')) === 1, 'overview counts the one claim over allowance (HL-10 step 6)');
   check(over0 >= 2, `dashboard shows overdue punch items against the repair offer date (${over0})`);
   check(/rules: Texas/.test(await text(page, '.hl-dash-sub')) && !/six years/i.test(await page.innerText('body')), 'dashboard states the active rules (Texas), never six years');
+  // Bill check: one line per contractor work order, a table per work order, a CSV download, no prices.
+  const billLine = await text(page, '[data-testid="bill-WO-113"]');
+  check(/AquaSeal Contractors · WO-113/.test(billLine) && /1 claim over allowance waiting · 0 sent back/.test(billLine), `bill check lists AquaSeal WO-113 with the waiting claim (${billLine.replace(/\n/g, ' ')})`);
+  await page.getByTestId('bill-WO-113').click();
+  const billRow = page.getByTestId('bill-table-WO-113').locator('tr', { hasText: 'HL-10' }).filter({ hasText: 'step 6' });
+  check((await billRow.count()) === 1 && /5 \/ 2 \/ 2/.test(await billRow.innerText()) && /waiting on an engineer/.test(await billRow.innerText()), 'bill table shows HL-10 step 6: 5 crew claimed, 2 allowed, 2 accepted, waiting');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('bill-csv').click()]);
+  const csv = await dl.createReadStream().then((s) => new Promise((res) => { let b = ''; s.on('data', (d) => (b += d)); s.on('end', () => res(b)); }));
+  check(dl.suggestedFilename() === 'bill-check-WO-113.csv' && /^Work order,Contractor,Punch item/.test(csv) && /HL-10/.test(csv) && !/price|rate|\$/i.test(csv), 'bill check downloads a plain CSV with no prices');
+  await page.getByTestId('bill-open').scrollIntoViewIfNeeded();
+  await shot(page, '35-bill-check');
   // Raise a punch item in a few taps (the room scan's last step): unit, room, one-tap trade, words.
   await page.getByTestId('raise-open').click();
   await page.selectOption('#ru', 'A-19-1901');

@@ -15,6 +15,7 @@ import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABE
 import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo } from '../core/claim';
 import { claimLines, type ClaimLine } from '../core/claimLines';
+import { BILL_NOTE, billRange, billRows, billStatement as buildBillStatement, type BillRow, type BillStatement } from '../core/bill';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
 import { findWorkOrder } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
@@ -1575,6 +1576,42 @@ export class HandoverService {
     });
   }
 
+  /**
+   * Bill check, read only: per work order, every recorded step with a crew or material claim, against the allowance
+   * and the engineer's decision. Quantities only. QA, approvers and Jira admins see every work order; a contractor
+   * sees only their own company's; owners never. The agent may summarise it but decides nothing.
+   */
+  async billStatement(caller: Caller, p: { woId?: string; contractor?: string; from?: string; to?: string }): Promise<Result<BillStatements>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
+      if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The bill check is for the site team only.');
+      const staff = v.role === 'qa' || v.role === 'approver';
+      const contractor = v.persona === 'contractor';
+      if (!staff && !contractor && !(await this.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'An engineer (QA or approver) or a Jira admin checks bills. Switch to QA.');
+      const range = billRange(p?.from, p?.to);
+      if (!range) return fail('VALIDATION', 'Dates must look like 2026-12-31.');
+      const woId = String(p?.woId ?? '').trim().toUpperCase();
+      const name = String(p?.contractor ?? '').trim().toLowerCase();
+      let wos = await this.store.listWorkOrders();
+      if (contractor) wos = wos.filter((w) => !!v.company && w.contractorName === v.company);
+      if (woId) wos = wos.filter((w) => w.woId.toUpperCase() === woId);
+      else if (name) wos = wos.filter((w) => w.contractorName.toLowerCase().includes(name));
+      if (!wos.length && (woId || name)) return fail('NOT_FOUND', `No work order ${woId || `for "${p.contractor}"`} that you can see.`);
+      const settings = await this.store.getSettings();
+      const ids = new Set(wos.map((w) => w.woId));
+      const snags = (await this.store.listSnags()).filter((sn) => ids.has(sn.woId) && sn.lane !== 'quick' && sn.triage !== 'pending' && sn.triage !== 'rejected');
+      const rowsByWo = new Map<string, BillRow[]>();
+      for (const sn of snags) {
+        const c = await this.loadChain(sn.issueKey);
+        if (!c?.plan) continue;
+        const rows = billRows(c, (actor) => reviewerRole(actor, settings), range);
+        rowsByWo.set(sn.woId, [...(rowsByWo.get(sn.woId) ?? []), ...rows]);
+      }
+      return ok({ statements: wos.map((w) => buildBillStatement(w, rowsByWo.get(w.woId) ?? [], range)), note: BILL_NOTE });
+    });
+  }
+
   // ---------- F8 gate ----------
   async requestClose(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult>> {
     return this.safe(async () => {
@@ -2459,6 +2496,7 @@ export class HandoverService {
 
 // ---------- helpers ----------
 const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. Holdpoint only shows them.';
+export type BillStatements = { statements: BillStatement[]; note: string };
 export type ClaimView = Omit<ClaimLine, 'seq' | 'recordedAt' | 'reviewedBy'> & { step: number; reviewedBy?: string; statusText: string };
 export type ClaimsList = {
   issueKey?: string;

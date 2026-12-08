@@ -414,6 +414,7 @@ modules:
         - save-proposal
         - explain-block
         - list-claims
+        - bill-statement
         - draft-payer
         - create-handover-report
         - find-contractors
@@ -599,6 +600,23 @@ modules:
           type: string
           required: false
           description: The Jira issue key of the punch item. Leave blank to list items waiting for a check.
+    - key: bill-statement
+      name: Bill check for a contractor
+      function: act-bill-statement
+      actionVerb: GET
+      description: Read only. A contractor work order's recorded crew and material claims against the procedure
+        allowance and the engineer's decision. Quantities only, no prices. Never decides a claim.
+      inputs:
+        woId:
+          title: Work order
+          type: string
+          required: false
+          description: The work order ID, for example WO-113. Leave blank to use the contractor name.
+        contractor:
+          title: Contractor
+          type: string
+          required: false
+          description: The contractor company name, or part of it. Leave both blank for every work order.
     - key: draft-payer
       name: Draft who pays
       function: act-draft-payer
@@ -645,6 +663,8 @@ modules:
       handler: index.actExplainBlock
     - key: act-list-claims
       handler: index.actListClaims
+    - key: act-bill-statement
+      handler: index.actBillStatement
     - key: act-draft-payer
       handler: index.actDraftPayer
     - key: act-draft-local-rules
