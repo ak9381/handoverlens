@@ -374,6 +374,47 @@ describe('running bill (service)', () => {
     expect(r.data.sheet.lines.find((l) => l.part === 'labour')?.reasons.slice(0, 2)).toEqual(['3 person-days already certified on RA-1', '3 person-days not seen on site']);
   });
 
+  it('certify and import refuse when the bill changed under them: "This bill changed, reload"', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'approver' });
+    const seen = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
+    if (!seen.ok) throw new Error(JSON.stringify(seen));
+    // Someone imports RA-1 again after the engineer read the sheet: certifying what they read is refused.
+    expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-1', lines: ra2 })).ok).toBe(true);
+    const stale = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1', importedAt: seen.data.importedAt });
+    expect(!stale.ok && stale.error).toMatchObject({ code: 'CONFLICT', message: 'This bill changed, reload.' });
+    // A re-import while the certification is being worked out: the write is refused, the new import stands.
+    const parts = m.store.listBillParts.bind(m.store);
+    let once = true;
+    m.store.listBillParts = async (woId: string) => {
+      if (once) {
+        once = false;
+        await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-1', lines: ra2.slice(0, 1) });
+      }
+      return parts(woId);
+    };
+    const raced = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' });
+    expect(!raced.ok && raced.error).toMatchObject({ code: 'CONFLICT', message: 'This bill changed, reload.' });
+    expect(await m.store.getRunningBill('WO-113#RA-1')).toMatchObject({ status: 'imported', lines: [expect.objectContaining({ description: 'Labour, membrane crew' })] });
+    expect((await m.store.getRunningBill('WO-113#RA-1'))?.lines).toHaveLength(1);
+    m.store.listBillParts = parts;
+    // An import that finds the bill certified meanwhile is refused and leaves the certified bill alone.
+    const get = m.store.getRunningBill.bind(m.store);
+    let first = true;
+    m.store.getRunningBill = async (k: string) => {
+      const b = await get(k);
+      if (first && b) {
+        first = false;
+        await m.store.putRunningBill({ ...b, status: 'certified', certifiedAt: '2026-12-06T07:00:00.000Z', certifiedBy: 'x' });
+      }
+      return b;
+    };
+    const late = await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-1', lines: ra2 });
+    m.store.getRunningBill = get;
+    expect(!late.ok && late.error).toMatchObject({ code: 'CONFLICT', message: 'This bill changed, reload.' });
+    expect((await m.store.getRunningBill('WO-113#RA-1'))?.status).toBe('certified');
+  });
+
   it('Rovo summarises a sheet, read only', async () => {
     const m = await seeded();
     const writes = (await m.store.listRunningBills('WO-113'))[0];

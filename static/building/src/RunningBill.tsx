@@ -155,7 +155,7 @@ export default function RunningBill({ woId, refreshKey }: { woId: string; refres
     setBusy(true);
     setMsg(null);
     const ov = Object.entries(overrides).filter(([, o]) => o.quantity.trim() !== '').map(([no, o]) => ({ no: Number(no), quantity: o.quantity, reason: o.reason }));
-    const r = await call<{ pageUrl?: string; pageError?: string }>('certifyRunningBill', { woId, billNo: sheet.sheet.billNo, overrides: ov });
+    const r = await call<{ pageUrl?: string; pageError?: string }>('certifyRunningBill', { woId, billNo: sheet.sheet.billNo, overrides: ov, importedAt: sheet.importedAt });
     setBusy(false);
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
     setMsg(r.data.pageError ? { kind: 'warning', text: `Certified. ${r.data.pageError}` } : { kind: 'success', text: `${sheet.sheet.billNo} certified and written to Confluence.` });

@@ -100,6 +100,10 @@ export function parseRates(p: { labourRate?: unknown; materialRates?: unknown; c
 
 const withoutCrew = ({ crew: _crew, roster: _roster, ...w }: WorkOrder): WorkOrder => w;
 
+/** What a running bill write is conditional on: its status, when it was imported and when certified. */
+const billMark = (b: RaBill | undefined) => (b ? `${b.status}|${b.importedAt}|${b.certifiedAt ?? ''}|${b.lines.length}` : 'none');
+const CHANGED = 'This bill changed, reload.';
+
 export class BillingDesk {
   constructor(private h: BillingHost) {}
 
@@ -561,6 +565,8 @@ export class BillingDesk {
       const s = await this.store.getSettings();
       const now = this.h.now();
       const fileName = String(p?.fileName ?? '').trim().slice(0, 80);
+      // Read again just before the write: a bill certified or imported meanwhile is never overwritten.
+      if (billMark(await this.store.getRunningBill(raKey(wo.woId, billNo))) !== billMark(before)) return fail('CONFLICT', CHANGED);
       await this.store.putRunningBill({ key: raKey(wo.woId, billNo), woId: wo.woId, billNo, ...range, ...(fileName ? { fileName } : {}), currency: s.currency ?? 'USD', lines: checked.lines, importedBy: v.actorId, importedAt: now, status: 'imported' });
       await this.store.addAudit(await this.h.audit(`bill:${wo.woId}`, v.actorId, before ? 'running_bill_reimported' : 'running_bill_imported', { billNo, lines: checked.lines.length }));
       await this.refreshSnapshot(wo, s);
@@ -618,7 +624,7 @@ export class BillingDesk {
    * The billing engineer certifies the sheet: Holdpoint's recommendation per line, or an override with a reason.
    * The sheet is then frozen (who, when) and written to Confluence. The machine recommends; a person signs.
    */
-  async certifyRunningBill(caller: Caller, p: { woId: string; billNo: string; overrides?: unknown }): Promise<Result<{ sheet: CertSheet; pageUrl?: string; pageError?: string }>> {
+  async certifyRunningBill(caller: Caller, p: { woId: string; billNo: string; overrides?: unknown; importedAt?: string }): Promise<Result<{ sheet: CertSheet; pageUrl?: string; pageError?: string }>> {
     return this.h.safe(async () => {
       const v = await this.billingEngineer(caller, 'certify');
       if ('ok' in v) return v;
@@ -627,6 +633,8 @@ export class BillingDesk {
       const bill = await this.findBill(wo.woId, p?.billNo);
       if (!bill) return fail('NOT_FOUND', `No running bill ${String(p?.billNo ?? '')} on ${wo.woId}.`);
       if (bill.status === 'certified') return fail('INVALID_STATE', `${bill.billNo} was certified on ${bill.certifiedAt?.slice(0, 10)} and can't change.`);
+      // The engineer certifies the import they read: one imported again since then is refused.
+      if (p?.importedAt !== undefined && String(p.importedAt) !== bill.importedAt) return fail('CONFLICT', CHANGED);
       // The running account goes in order: each bill builds on every lower-numbered one, certified first.
       const num = (b: RaBill) => Number(canonBillNo(b.billNo)?.slice(3) ?? 0);
       const waiting = (await this.store.listRunningBills(wo.woId)).filter((b) => b.status !== 'certified' && num(b) < num(bill)).sort((a, b) => num(a) - num(b))[0];
@@ -640,6 +648,8 @@ export class BillingDesk {
       const sheet = this.withCumulative(data, buildSheet({ woId: live.woId, contractor: live.contractor, billNo: live.billNo, ...(live.from ? { from: live.from } : {}), ...(live.to ? { to: live.to } : {}), currency: live.currency }, applied.lines));
       const now = this.h.now();
       const certified: RaBill = { ...bill, status: 'certified', certifiedBy: v.actorId, certifiedAt: now, sheet };
+      // Read again just before the write: imported again or certified meanwhile, this sheet is not what is stored.
+      if (billMark(await this.store.getRunningBill(bill.key)) !== billMark(bill)) return fail('CONFLICT', CHANGED);
       await this.store.putRunningBill(certified);
       await this.store.addAudit(await this.h.audit(`bill:${wo.woId}`, v.actorId, 'running_bill_certified', { billNo: bill.billNo, certified: sheet.totals.certified, hold: sheet.totals.hold, overrides: sheet.overrides }));
       const page = await this.writePage(certified, v);
