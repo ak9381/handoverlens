@@ -70,6 +70,9 @@ resolver.define('billStatement', async (req: Req) => service().billStatement(cal
 resolver.define('getRates', async (req: Req) => service().getRates(caller(req)));
 resolver.define('contractorScorecard', async (req: Req) => service().contractorScorecard(caller(req), req.payload ?? {}));
 resolver.define('saveRates', async (req: Req) => service().saveRates(caller(req), req.payload ?? {}));
+resolver.define('musterToday', async (req: Req) => service().musterToday(caller(req)));
+resolver.define('recordMuster', async (req: Req) => service().recordMuster(caller(req), req.payload ?? {}));
+resolver.define('setMusters', async (req: Req) => service().setMusters(caller(req), req.payload ?? {}));
 resolver.define('getDashboard', async (req: Req) => service().getDashboard(caller(req)));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
 // Contractor portal (JSM customers): they can't call Jira as themselves (ECO-838). The service checks the person's

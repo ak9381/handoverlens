@@ -15,8 +15,7 @@ import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABE
 import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, witnessHeadcount } from '../core/claim';
 import { claimLines, type ClaimLine } from '../core/claimLines';
-import { scorecards, type Scorecard } from '../core/scorecard';
-import { BILL_NOTE, billRange, billRows, billStatement as buildBillStatement, type BillRow, type BillStatement } from '../core/bill';
+import { BillingDesk, reviewerRole } from './billing';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
 import { findWorkOrder } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
@@ -1761,128 +1760,28 @@ export class HandoverService {
     });
   }
 
-  /**
-   * Bill check, read only: per work order, every recorded step with a crew or material claim, against the allowance
-   * and the engineer's decision, priced with the rates the customer entered on the work order (none: "no rate").
-   * QA, approvers and Jira admins see every work order; a contractor sees only their own company's; owners never.
-   * The agent may state the totals but decides nothing.
-   */
-  async billStatement(caller: Caller, p: { woId?: string; contractor?: string; from?: string; to?: string }): Promise<Result<BillStatements>> {
-    return this.safe(async () => {
-      const v = await this.billViewer(caller, 'The bill check');
-      if ('ok' in v) return v;
-      const range = billRange(p?.from, p?.to);
-      if (!range) return fail('VALIDATION', 'Dates must look like 2026-12-31.');
-      const woId = String(p?.woId ?? '').trim().toUpperCase();
-      const name = String(p?.contractor ?? '').trim().toLowerCase();
-      let wos = await this.visibleWorkOrders(v);
-      if (woId) wos = wos.filter((w) => w.woId.toUpperCase() === woId);
-      else if (name) wos = wos.filter((w) => w.contractorName.toLowerCase().includes(name));
-      if (!wos.length && (woId || name)) return fail('NOT_FOUND', `No work order ${woId || `for "${p.contractor}"`} that you can see.`);
-      const settings = await this.store.getSettings();
-      return ok({ statements: await this.statementsFor(wos, settings, range), note: BILL_NOTE, ...ratesNote(settings) });
+  // ---------- billing (src/service/billing.ts) ----------
+  /** Billing runs on the service's own helpers; they stay private here and are handed over in one place. */
+  protected get billing(): BillingDesk {
+    return new BillingDesk({
+      deps: this.deps,
+      store: this.store,
+      now: () => this.now(),
+      viewer: (c) => this.viewer(c),
+      safe: (fn) => this.safe(fn),
+      loadChain: (k) => this.loadChain(k),
+      nameOf: (a, v) => this.nameOf(a, v),
+      rules: (s) => this.rulesOf(s),
+      audit: (k, a, act, d) => this.audit(k, a, act, d),
     });
   }
-
-  /** Site staff, a Jira admin, or a contractor (their own work orders only). Owners and witnesses never. */
-  private async billViewer(caller: Caller, what: string): Promise<Viewer | Result<never>> {
-    const v = await this.viewer(caller);
-    if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
-    if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', `${what} is for the site team only.`);
-    const staff = v.role === 'qa' || v.role === 'approver';
-    if (!staff && v.persona !== 'contractor' && !(await this.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', `An engineer (QA or approver) or a Jira admin sees ${what.toLowerCase()}. Switch to QA.`);
-    return v;
-  }
-
-  private async visibleWorkOrders(v: Viewer): Promise<WorkOrder[]> {
-    const wos = await this.store.listWorkOrders();
-    return v.persona === 'contractor' ? wos.filter((w) => !!v.company && w.contractorName === v.company) : wos;
-  }
-
-  private async statementsFor(wos: WorkOrder[], settings: Settings, range: { from?: string; to?: string } = {}): Promise<BillStatement[]> {
-    const ids = new Set(wos.map((w) => w.woId));
-    const snags = (await this.store.listSnags()).filter((sn) => ids.has(sn.woId) && sn.lane !== 'quick' && sn.triage !== 'pending' && sn.triage !== 'rejected');
-    const rowsByWo = new Map<string, BillRow[]>();
-    for (const sn of snags) {
-      const c = await this.loadChain(sn.issueKey);
-      if (!c?.plan) continue;
-      const rows = billRows(c, (actor) => reviewerRole(actor, settings), range);
-      rowsByWo.set(sn.woId, [...(rowsByWo.get(sn.woId) ?? []), ...rows]);
-    }
-    return wos.map((w) => buildBillStatement(w, rowsByWo.get(w.woId) ?? [], range, settings.currency ?? 'USD'));
-  }
-
-  /**
-   * Contractor records, read only (Overview, assigning a contractor, bill check, Rovo contractor-scorecard): per
-   * contractor and trade, counted from stored items and claims. Who sees what is the bill check's rule: site staff and
-   * Jira admins see every contractor, a contractor only their own, owners never. The contractor or work order in the
-   * input only narrows the list; it never widens what the caller may see.
-   */
-  async contractorScorecard(caller: Caller, p: { contractor?: string; woId?: string } = {}): Promise<Result<Scorecards>> {
-    return this.safe(async () => {
-      const v = await this.billViewer(caller, 'Contractor records');
-      if ('ok' in v) return v;
-      const all = await this.visibleWorkOrders(v);
-      const woId = String(p?.woId ?? '').trim().toUpperCase();
-      const name = String(p?.contractor ?? '').trim().toLowerCase();
-      // A work order picks its contractor and trade (all of that contractor's work orders in the trade count).
-      const picked = woId ? all.find((w) => w.woId.toUpperCase() === woId) : undefined;
-      const wos = woId ? all.filter((w) => !!picked && w.contractorName === picked.contractorName && w.discipline === picked.discipline) : name ? all.filter((w) => w.contractorName.toLowerCase().includes(name)) : all;
-      if (!wos.length && (woId || name)) return fail('NOT_FOUND', `No contractor ${woId || `"${p.contractor}"`} that you can see.`);
-      const settings = await this.store.getSettings();
-      const currency = settings.currency ?? 'USD';
-      const cards = scorecards(wos, await this.store.listSnags(), await this.statementsFor(wos, settings), currency);
-      return ok({ cards, currency, note: SCORE_NOTE, ...ratesNote(settings) });
-    });
-  }
-
-  /** The rates editor: each work order the caller may see, its rates, and the materials its trade's procedures name. */
-  async getRates(caller: Caller): Promise<Result<RatesView>> {
-    return this.safe(async () => {
-      const v = await this.billViewer(caller, 'Rates');
-      if ('ok' in v) return v;
-      const settings = await this.store.getSettings();
-      const procs = await this.store.listProcedureCache();
-      const materialsOf = (discipline: string) => {
-        const seen = new Map<string, { name: string; unit: string }>();
-        for (const st of procs.filter((pr) => pr.discipline === discipline).flatMap((pr) => pr.steps)) if (st.material) seen.set(`${st.material.name.toLowerCase()}|${st.material.unit}`, { name: st.material.name, unit: st.material.unit });
-        return [...seen.values()];
-      };
-      const canEdit = v.persona === 'developer' && (v.role === 'approver' || (await this.deps.jira.isAdmin(caller.accountId)));
-      const workorders = (await this.visibleWorkOrders(v)).map((w) => ({
-        woId: w.woId,
-        contractor: w.contractorName,
-        trade: w.trade,
-        ...(w.labourRate !== undefined ? { labourRate: w.labourRate } : {}),
-        materialRates: w.materialRates ?? [],
-        materials: materialsOf(String(w.discipline)),
-      }));
-      return ok({ currency: settings.currency ?? 'USD', canEdit, workorders, ...ratesNote(settings) });
-    });
-  }
-
-  /**
-   * The customer's own rates on one work order: labour per person-day and a rate per unit for each material, and the
-   * property's currency. Only an approver or a Jira admin sets them. Blank removes a rate; nothing is defaulted.
-   */
-  async saveRates(caller: Caller, p: { woId: string; labourRate?: number | string | null; materialRates?: unknown; currency?: string }): Promise<Result<{ workorder: WorkOrder; currency: string }>> {
-    return this.safe(async () => {
-      const v = await this.viewer(caller);
-      if (!v || v.persona === 'tenant' || v.persona === 'contractor') return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets rates.');
-      if (v.role !== 'approver' && !(await this.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets rates. Switch to Approver.');
-      const wo = (await this.store.listWorkOrders()).find((w) => w.woId === String(p?.woId ?? ''));
-      if (!wo) return fail('NOT_FOUND', 'Unknown work order.');
-      const rates = parseRates(p);
-      if ('error' in rates) return fail('VALIDATION', rates.error);
-      const s = await this.store.getSettings();
-      const currency = rates.currency ?? s.currency ?? 'USD';
-      const { labourRate: _l, materialRates: _m, ...rest } = wo;
-      const next: WorkOrder = { ...rest, ...(rates.labourRate !== undefined ? { labourRate: rates.labourRate } : {}), ...(rates.materialRates.length ? { materialRates: rates.materialRates } : {}) };
-      await this.store.putWorkOrders([next]);
-      if (rates.currency && rates.currency !== s.currency) await this.store.putSettings({ ...s, currency: rates.currency });
-      return ok({ workorder: withoutCrew(next), currency });
-    });
-  }
+  billStatement(caller: Caller, p: Parameters<BillingDesk['billStatement']>[1]) { return this.billing.billStatement(caller, p); }
+  contractorScorecard(caller: Caller, p: Parameters<BillingDesk['contractorScorecard']>[1] = {}) { return this.billing.contractorScorecard(caller, p); }
+  getRates(caller: Caller) { return this.billing.getRates(caller); }
+  saveRates(caller: Caller, p: Parameters<BillingDesk['saveRates']>[1]) { return this.billing.saveRates(caller, p); }
+  musterToday(caller: Caller) { return this.billing.musterToday(caller); }
+  recordMuster(caller: Caller, p: Parameters<BillingDesk['recordMuster']>[1]) { return this.billing.recordMuster(caller, p); }
+  setMusters(caller: Caller, p: { on: boolean }) { return this.billing.setMusters(caller, p); }
 
   // ---------- F8 gate ----------
   async requestClose(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult>> {
@@ -2654,9 +2553,21 @@ export class HandoverService {
       }
       await Promise.all(transitions);
       await Promise.all(keys.slice(from, to).map((k) => this.publishGate(k)));
-      if (to >= keys.length) await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys, seededAt: this.now() });
+      if (to >= keys.length) {
+        await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys, seededAt: this.now() });
+        await this.seedMusters(keys);
+      }
       return ok({ reset: to - from, wowIssueKey: s.wowIssueKey, total: keys.length, ...(to < keys.length ? { next: to } : {}) });
     });
+  }
+
+  /** The demo's crew musters for every seeded day (fictional), counted by the seed QA. */
+  private async seedMusters(keys: string[]): Promise<void> {
+    const seen = new Map<string, { seq: number; crew: number; seen: number }>();
+    SEED_SNAGS.forEach((sn, i) => {
+      if (sn.claim?.seen !== undefined && sn.claim.crew !== undefined) seen.set(keys[i], { seq: sn.claim.seq, crew: sn.claim.crew, seen: sn.claim.seen });
+    });
+    await this.billing.seedMusters(keys, seen, SEED_ACTORS.qa);
   }
 
   /** Loads DemoDev: units, work orders, two procedure pages, 20 snags (HL-3 is the wow snag on a fresh project). Idempotent. */
@@ -2773,6 +2684,7 @@ export class HandoverService {
       await Promise.all(transitions);
       await Promise.all(keys.map((k) => this.publishGate(k)));
       await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey, seedKeys: keys, possessionDate: s.possessionDate ?? new Date(nowMs - 90 * 24 * HOUR).toISOString() });
+      await this.seedMusters(keys);
       return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: keys.length, wowIssueKey, alreadySeeded: false });
     });
   }
@@ -2780,42 +2692,8 @@ export class HandoverService {
 
 // ---------- helpers ----------
 const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. Holdpoint only shows them.';
-export type BillStatements = { statements: BillStatement[]; note: string; ratesNote?: string };
-export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
-export type Scorecards = { cards: Scorecard[]; currency: string; note: string; ratesNote?: string };
-const SCORE_NOTE = 'Counted from punch items and claims stored in Holdpoint. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Withheld uses only rates entered on the work order.';
-
-/** The demo's rates are made up: say so wherever an amount shows. */
-function ratesNote(s: Settings): { ratesNote?: string } {
-  return s.seededAt && !s.property ? { ratesNote: 'Fictional demo rates' } : {};
-}
-
-const RATE_CAP = 1_000_000;
-const rateOf = (v: unknown): number | undefined | 'bad' => {
-  if (v === undefined || v === null || String(v).trim() === '') return undefined;
-  const n = Number(v);
-  return Number.isFinite(n) && n >= 0 && n <= RATE_CAP ? Number(n.toFixed(2)) : 'bad';
-};
-
-/** Checks the rates a person typed. Never fills a missing one. */
-export function parseRates(p: { labourRate?: unknown; materialRates?: unknown; currency?: unknown }): { labourRate?: number; materialRates: MaterialRate[]; currency?: string } | { error: string } {
-  const labourRate = rateOf(p.labourRate);
-  if (labourRate === 'bad') return { error: `Labour rate must be a number from 0 to ${RATE_CAP}.` };
-  const list = Array.isArray(p.materialRates) ? p.materialRates.slice(0, 20) : [];
-  const materialRates: MaterialRate[] = [];
-  for (const m of list as { name?: unknown; unit?: unknown; rate?: unknown }[]) {
-    const name = String(m?.name ?? '').trim().slice(0, 40);
-    const unit = String(m?.unit ?? '').trim().slice(0, 12);
-    const rate = rateOf(m?.rate);
-    if (!name || !unit) return { error: 'Each material rate needs a material name and a unit, for example Membrane, gal.' };
-    if (rate === undefined || rate === 'bad') return { error: `The rate for ${name} must be a number from 0 to ${RATE_CAP}.` };
-    if (materialRates.some((x) => x.name.toLowerCase() === name.toLowerCase() && x.unit.toLowerCase() === unit.toLowerCase())) return { error: `${name} (${unit}) is listed twice.` };
-    materialRates.push({ name, unit, rate });
-  }
-  const cur = String(p.currency ?? '').trim().toUpperCase();
-  if (cur && !/^[A-Z]{3}$/.test(cur)) return { error: 'Currency is a three-letter code, for example USD.' };
-  return { ...(labourRate !== undefined ? { labourRate } : {}), materialRates, ...(cur ? { currency: cur } : {}) };
-}
+export type { BillStatements, RatesView, Scorecards, MusterToday, MusterRow } from './billing';
+export { parseRates } from './billing';
 export type ClaimView = Omit<ClaimLine, 'seq' | 'recordedAt' | 'reviewedBy'> & { step: number; reviewedBy?: string; statusText: string };
 export type ClaimsList = {
   issueKey?: string;
@@ -2824,12 +2702,6 @@ export type ClaimsList = {
   total?: number;
   note: string;
 };
-
-/** The reviewer's role for the gate snapshot, which outside agents read: never a person's name. */
-function reviewerRole(actor: string, s: Settings): string {
-  const role = roleOf(actor) ?? s.roleMap?.[actor];
-  return role === 'qa' ? 'QA' : role === 'approver' ? 'the approver' : 'an engineer';
-}
 
 export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string };
 

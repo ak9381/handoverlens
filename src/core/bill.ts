@@ -3,14 +3,17 @@
 // Money comes only from rates the customer entered on the work order. Pure, no Forge imports.
 //
 // Rate model (what a site billing engineer prices a running bill with):
-// - labour: rate per person-day. Each recorded step counts as one day of the crew claimed on it (procedure steps carry
-//   no duration today, so one step is one day).
+// - labour: rate per person-day. Every step records its site date; per work order and day, the person-days are the
+//   crew claimed across that day's steps, capped by the headcount on the day's crew muster (src/core/muster.ts) and
+//   by the procedure allowance unless an engineer accepted the extra. A day with steps and no muster certifies nothing.
+//   With musters turned off for a property, each recorded step counts as one day of its crew (the old fallback).
 // - material: rate per unit for each material name, e.g. Membrane per gal. A different unit is not converted.
-// Claimed = claimed quantities x rates. Certified = accepted quantities x rates (within the allowance, or extra an
-// engineer accepted). Withheld = claimed - certified. A row with any claim that has no rate is "no rate" and stays out
-// of the totals: Holdpoint never invents a rate and never claims a saving.
+// Claimed = claimed quantities x rates. Certified = accepted quantities x rates. Withheld = claimed - certified.
+// A row with any claim that has no rate is "no rate" and stays out of the totals: Holdpoint never invents a rate and
+// never claims a saving.
 import type { Snag, WorkOrder } from './types';
 import { stageStatuses, type GateInput } from './gate';
+import { labourDays, type LabourDay, type Muster } from './muster';
 
 export type BillStatus = 'within' | 'waiting' | 'accepted' | 'sent_back';
 
@@ -19,6 +22,8 @@ export type BillRow = {
   unitId: string;
   room: string;
   seq: number;
+  /** The site date the step was recorded (YYYY-MM-DD, the rules' time zone). */
+  day?: string;
   stepName?: string;
   /** "MS-WP-03 v3, step 6" */
   cite?: string;
@@ -65,10 +70,14 @@ export type BillStatement = {
   currency: string;
   /** Sums over priced rows only; noRate counts the rows left out. */
   amounts: BillAmounts;
+  /** Labour by day from the crew musters; absent when musters are off (labour is then priced on each step row). */
+  labour?: { days: LabourDay[]; claimed: number; certified: number; notSeen: number; overAllowance: number; noMuster: number };
 };
 
 export const BILL_NOTE =
   'Accepted means within the procedure allowance, or extra an engineer accepted with a reason. Over means claimed above the allowance and not accepted. Amounts use only the rates entered on the work order: certified is accepted quantities times rates, withheld is claimed minus certified. Rows with no rate are not in the totals.';
+export const BILL_NOTE_MUSTER =
+  'Labour is per person-day: for each day, the lower of the crew claimed on that day\'s steps and the crew the site engineer counted at the muster, and within the procedure allowance unless an engineer accepted the extra. A day with steps but no muster is not certified. Material is accepted quantities times the rates on the work order. Rows with no rate are not in the totals.';
 
 const round2 = (n: number) => Number(n.toFixed(2));
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -85,10 +94,12 @@ export function billRange(from?: unknown, to?: unknown): { from?: string; to?: s
 const inRange = (at: string, r: { from?: string; to?: string }) => (!r.from || at.slice(0, 10) >= r.from) && (!r.to || at.slice(0, 10) <= r.to);
 
 /** One row per active plan step (latest attempt) on this punch item that carries a crew or material claim. */
-export function billRows(input: GateInput, reviewer: (actor: string) => string, range: { from?: string; to?: string } = {}): BillRow[] {
+export function billRows(input: GateInput, reviewer: (actor: string) => string, range: { from?: string; to?: string } = {}, dayOf: (iso: string) => string = (iso) => iso.slice(0, 10)): BillRow[] {
   const snag: Snag = input.snag;
   return stageStatuses(input).flatMap(({ seq, record: r, step }) => {
-    if (!r || (r.crew === undefined && r.materialQty === undefined) || !inRange(r.recordedAt, range)) return [];
+    if (!r || (r.crew === undefined && r.materialQty === undefined)) return [];
+    const day = dayOf(r.recordedAt);
+    if (!inRange(day, range)) return [];
     const status: BillStatus = r.claimFlag !== 'over' ? 'within' : r.claimDecision === 'accepted' ? 'accepted' : r.claimDecision === 'sent_back' ? 'sent_back' : 'waiting';
     const settled = status === 'within' || status === 'accepted';
     const row: BillRow = {
@@ -96,6 +107,7 @@ export function billRows(input: GateInput, reviewer: (actor: string) => string, 
       unitId: snag.unitId,
       room: snag.room,
       seq,
+      day,
       ...(step ? { stepName: step.name } : {}),
       ...(input.procedure && step ? { cite: `${input.procedure.procedureId} v${input.procedure.version}, step ${step.stepNo}` } : {}),
       recordedAt: r.recordedAt,
@@ -125,11 +137,12 @@ export function billRows(input: GateInput, reviewer: (actor: string) => string, 
 const lower = (s?: string) => (s ?? '').trim().toLowerCase();
 
 /** The row's amounts from the work order's rates, or why it has none. */
-export function priceRow(r: BillRow, wo: Pick<WorkOrder, 'labourRate' | 'materialRates'>): Pick<BillRow, 'claimedAmount' | 'certifiedAmount' | 'withheldAmount' | 'noRate'> {
+export function priceRow(r: BillRow, wo: Pick<WorkOrder, 'labourRate' | 'materialRates'>, withLabour = true): Pick<BillRow, 'claimedAmount' | 'certifiedAmount' | 'withheldAmount' | 'noRate'> {
   const missing: string[] = [];
   let claimed = 0;
   let certified = 0;
-  if (r.crewClaimed !== undefined) {
+  if (!withLabour && r.materialClaimed === undefined) return {};
+  if (r.crewClaimed !== undefined && withLabour) {
     if (wo.labourRate === undefined) missing.push('crew');
     else {
       claimed += r.crewClaimed * wo.labourRate;
@@ -165,22 +178,39 @@ export function amountsLine(a: BillAmounts, currency: string): string | undefine
   return `Claimed ${money(a.claimed, currency)} · Certified ${money(a.certified, currency)} · Withheld ${money(a.withheld, currency)}`;
 }
 
-/** Totals and counts for one work order's rows, priced with the work order's rates. */
-export function billStatement(wo: WorkOrder, rows: BillRow[], range: { from?: string; to?: string } = {}, currency = 'USD'): BillStatement {
-  const sorted = [...rows].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt) || a.issueKey.localeCompare(b.issueKey) || a.seq - b.seq).map((r) => ({ ...r, ...priceRow(r, wo) }));
+/** One labour day priced at the work order's rate per person-day, or "no rate". */
+export function priceDay(d: LabourDay, wo: Pick<WorkOrder, 'labourRate'>): LabourDay {
+  if (wo.labourRate === undefined) return { ...d, noRate: 'no rate for crew' };
+  const claimed = round2(d.claimed * wo.labourRate);
+  const certified = round2(d.certified * wo.labourRate);
+  return { ...d, claimedAmount: claimed, certifiedAmount: certified, withheldAmount: round2(claimed - certified) };
+}
+
+/**
+ * Totals and counts for one work order's rows, priced with the work order's rates. With musters (musters on for the
+ * property, even an empty list), labour is priced per day from the musters and step rows carry material amounts only.
+ */
+export function billStatement(wo: WorkOrder, rows: BillRow[], range: { from?: string; to?: string } = {}, currency = 'USD', musters?: Muster[]): BillStatement {
+  const byDay = !!musters;
+  const sorted = [...rows].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt) || a.issueKey.localeCompare(b.issueKey) || a.seq - b.seq).map((r) => ({ ...r, ...priceRow(r, wo, !byDay) }));
   const counts: Record<BillStatus, number> = { within: 0, waiting: 0, accepted: 0, sent_back: 0 };
   const totals = { crewClaimed: 0, crewAccepted: 0, crewOver: 0 };
   const amounts: BillAmounts = { claimed: 0, certified: 0, withheld: 0, priced: 0, noRate: 0 };
   const mats = new Map<string, MaterialTotal>();
+  const add = (x: { noRate?: string; claimedAmount?: number; certifiedAmount?: number; withheldAmount?: number }) => {
+    if (x.noRate) amounts.noRate++;
+    else if (x.claimedAmount !== undefined) {
+      amounts.priced++;
+      amounts.claimed = round2(amounts.claimed + x.claimedAmount);
+      amounts.certified = round2(amounts.certified + (x.certifiedAmount ?? 0));
+      amounts.withheld = round2(amounts.withheld + (x.withheldAmount ?? 0));
+    }
+  };
+  const days = byDay ? labourDays(sorted, musters!.filter((m) => m.woId === wo.woId)).map((d) => priceDay(d, wo)) : [];
+  for (const d of days) add(d);
   for (const r of sorted) {
     counts[r.status]++;
-    if (r.noRate) amounts.noRate++;
-    else if (r.claimedAmount !== undefined) {
-      amounts.priced++;
-      amounts.claimed = round2(amounts.claimed + r.claimedAmount);
-      amounts.certified = round2(amounts.certified + (r.certifiedAmount ?? 0));
-      amounts.withheld = round2(amounts.withheld + (r.withheldAmount ?? 0));
-    }
+    add(r);
     totals.crewClaimed += r.crewClaimed ?? 0;
     totals.crewAccepted += r.crewAccepted ?? 0;
     totals.crewOver += r.crewOver ?? 0;
@@ -195,7 +225,9 @@ export function billStatement(wo: WorkOrder, rows: BillRow[], range: { from?: st
       mats.set(k, t);
     }
   }
-  return { woId: wo.woId, contractor: wo.contractorName, trade: wo.trade, ...range, rows: sorted, totals: { ...totals, material: [...mats.values()] }, counts, currency, amounts };
+  const sum = (k: 'claimed' | 'certified' | 'notSeen' | 'overAllowance') => days.reduce((n, d) => n + d[k], 0);
+  const labour = byDay ? { labour: { days, claimed: sum('claimed'), certified: sum('certified'), notSeen: sum('notSeen'), overAllowance: sum('overAllowance'), noMuster: days.filter((d) => d.noMuster).reduce((n, d) => n + d.claimed, 0) } } : {};
+  return { woId: wo.woId, contractor: wo.contractorName, trade: wo.trade, ...range, rows: sorted, totals: { ...totals, material: [...mats.values()] }, counts, currency, amounts, ...labour };
 }
 
 /** "1 claim over allowance waiting · 0 sent back" */
@@ -223,9 +255,16 @@ export const BILL_CSV_HEADER = [
   'Currency', 'Claimed amount', 'Certified amount', 'Withheld amount', 'Rate note',
 ];
 
-/** Plain CSV of one statement: a header row, then one row per step, with amounts where the work order has rates. */
+/** Plain CSV of one statement: a header row, one row per step, then one row per labour day when musters are on. */
 export function billCsv(s: BillStatement): string {
-  const lines = [BILL_CSV_HEADER, ...s.rows.map((r) => [
+  const days = (s.labour?.days ?? []).map((d) => [
+    s.woId, s.contractor, 'Labour day', '', '', '', d.steps.map((x) => `${x.issueKey} step ${x.seq}`).join('; '), '', d.day,
+    d.claimed, '', d.certified, d.claimed - d.certified,
+    '', '', '', '', '', '',
+    d.noMuster ? 'no muster, not certified' : `seen on site ${d.seen}`, '', [d.notSeen ? `${d.notSeen} not seen on site` : '', d.overAllowance ? `${d.overAllowance} over allowance not accepted` : ''].filter(Boolean).join('; '),
+    s.currency, d.claimedAmount, d.certifiedAmount, d.withheldAmount, d.noRate,
+  ]);
+  const lines = [BILL_CSV_HEADER, ...days, ...s.rows.map((r) => [
     s.woId, s.contractor, r.issueKey, r.unitId, r.room, r.seq, r.stepName, r.cite, r.recordedAt.slice(0, 10),
     r.crewClaimed, r.crewAllowed, r.crewAccepted, r.crewOver,
     r.materialName, r.materialUnit, r.materialClaimed, r.materialAllowed, r.materialAccepted, r.materialOver,

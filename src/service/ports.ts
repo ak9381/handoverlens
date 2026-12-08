@@ -1,5 +1,6 @@
 // Adapters the service needs. Forge implementations live in src/forge; in-memory fakes in ./memory.ts
 import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
+import type { Muster } from '../core/muster';
 
 export type Settings = {
   projectKey?: string;
@@ -45,6 +46,8 @@ export type Settings = {
   doorCodes?: boolean;
   /** ISO currency code for the property's rates (default USD). Shown as a symbol; nothing is converted. */
   currency?: string;
+  /** Daily crew musters drive labour on the bill check. On unless set to false (then each step is one day of its crew). */
+  crewMusters?: boolean;
 };
 
 export type LayoutDraft = { types: import('../core/property').DraftType[]; notes?: string; proposedAt: string; proposedBy: string };
@@ -86,6 +89,11 @@ export interface Store {
   deleteWorkOrders(woIds: string[]): Promise<void>;
   /** Setup only: forget a punch item (the Jira issue stays). Used when a property replaces the demo. */
   removeSnag(issueKey: string): Promise<void>;
+
+  /** Daily crew musters (src/core/muster.ts): one per work order per day. */
+  getMuster(key: string): Promise<Muster | undefined>;
+  putMuster(m: Muster): Promise<void>;
+  listMusters(woId: string): Promise<Muster[]>;
 
   /** Small JSON values: persona views, tenant acknowledgements, flat report links. */
   getMeta<T = unknown>(key: string): Promise<T | undefined>;

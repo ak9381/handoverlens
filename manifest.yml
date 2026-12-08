@@ -338,6 +338,32 @@ app:
             type: string
           confirmedAt:
             type: string
+      - name: muster
+        attributes:
+          key:
+            type: string
+          woId:
+            type: string
+          day:
+            type: string
+          headcount:
+            type: integer
+          names:
+            type: any
+          photoKey:
+            type: string
+          recordedBy:
+            type: string
+          recordedAt:
+            type: string
+          edits:
+            type: any
+        indexes:
+          - name: by-wo
+            partition:
+              - woId
+            range:
+              - day
       - name: audit
         attributes:
           key:

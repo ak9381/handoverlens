@@ -16,13 +16,13 @@ describe('manifest', () => {
 
 // Forge custom entities refuse attributes the manifest doesn't declare ("semantic errors" on a live site only).
 import { PropertySetup } from '../src/service/propertySetup';
-import { makeService, photo } from './helpers';
+import { jpeg, makeService, photo } from './helpers';
 import { SEED_SNAGS, WORK_ORDERS } from '../src/seed/demodev';
 const entities: Record<string, Set<string>> = Object.fromEntries(
   parse(readFileSync('manifest.yml', 'utf8')).app.storage.entities.map((e: { name: string; attributes: Record<string, unknown> }) => [e.name, new Set(Object.keys(e.attributes))]),
 );
 describe('storage entities declare every field we write', () => {
-  it('snag, unit, workorder and stage record after a property, a contractor with rates, a pin on a plan image, a quick fix, a formal notice, a reviewed claim, a witness headcount, a crew confirmed on site, a door code and the demo', async () => {
+  it('snag, unit, workorder and stage record after a property, a contractor with rates, a pin on a plan image, a quick fix, a formal notice, a reviewed claim, a witness headcount, a crew confirmed on site, a door code, a crew muster and the demo', async () => {
     const m = makeService();
     const admin = { accountId: 'akash' };
     const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });
@@ -57,6 +57,10 @@ describe('storage entities declare every field we write', () => {
     const witnessRecords = await m.store.listRecords('HL-3');
     await m.svc.setActingRole(admin, { role: 'qa' });
     const demoSnags = await m.store.listSnags();
+    // Crew muster: seeded days, then today's count with names and a photo, edited once the same day.
+    if (!(await m.svc.recordMuster(admin, { woId: 'WO-113', headcount: 2, names: ['Sam', 'Lee'], dataUrl: jpeg('gate') })).ok) throw new Error('muster');
+    if (!(await m.svc.recordMuster(admin, { woId: 'WO-113', headcount: 3, names: 'Sam, Lee, Ana' })).ok) throw new Error('muster edit');
+    const musters = await m.store.listMusters('WO-113');
     await ps.createProperty(admin, { spec: { name: 'X', kind: 'building', floors: 1, unitsPerFloor: 2, rooms: ['Bath'] }, handoverDate: '2026-01-01' });
     await ps.saveOwners(admin, { owners: [{ unitId: 'A-01-101', email: 'o@x.test' }] });
     await ps.saveContractor(admin, { company: 'Acme', trades: ['architectural'], area: { kind: 'units', units: ['A-01-101'] }, emails: ['a@x.test'], phone: '555' });
@@ -79,6 +83,9 @@ describe('storage entities declare every field we write', () => {
     expect(missing('snag', [...demoSnags, ...(await m.store.listSnags())])).toEqual([]);
     expect((await m.store.getSnag(r.data.issueKey))?.pinOnPlan).toBe(true);
     expect(missing('unit', await m.store.listUnits())).toEqual([]);
+    expect(missing('muster', musters)).toEqual([]);
+    expect(Object.keys(musters.find((x) => x.edits) ?? {})).toEqual(expect.arrayContaining(['key', 'woId', 'day', 'headcount', 'names', 'photoKey', 'recordedBy', 'recordedAt', 'edits']));
+    expect(musters.length).toBeGreaterThan(1);
     expect(missing('workorder', [...WORK_ORDERS, ...(await m.store.listWorkOrders())])).toEqual([]);
     expect(Object.keys((await m.store.listWorkOrders()).find((w) => w.woId === acmeWo) ?? {})).toEqual(expect.arrayContaining(['labourRate', 'materialRates']));
     expect(missing('stage_record', [...claimRecords, ...witnessRecords, ...(await m.store.listRecords(r.data.issueKey))])).toEqual([]);

@@ -1,5 +1,6 @@
 // In-memory adapters: used by unit tests and by the Custom UI's local mock mode (no Forge, no network).
 import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
+import type { Muster } from '../core/muster';
 import type { AtomicOp, Confluence, ConfluencePage, Jira, JiraAdmin, Settings, Store } from './ports';
 
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
@@ -18,6 +19,7 @@ export class MemoryStore implements Store {
   wos = new Map<string, WorkOrder>();
   photos = new Map<string, string>();
   meta = new Map<string, unknown>();
+  musters = new Map<string, Muster>();
 
   async getSettings() { return clone(this.settings); }
   async putSettings(s: Settings) { this.settings = clone(s); }
@@ -52,6 +54,9 @@ export class MemoryStore implements Store {
   async putMeta(k: string, v: unknown) { this.meta.set(k, clone(v)); }
   async getSecret(k: string) { return this.meta.get(`secret:${k}`) as string | undefined; }
   async putSecret(k: string, v: string) { this.meta.set(`secret:${k}`, v); }
+  async getMuster(k: string) { return clone(this.musters.get(k)); }
+  async putMuster(m: Muster) { this.musters.set(m.key, clone(m)); }
+  async listMusters(woId: string) { return [...this.musters.values()].filter((m) => m.woId === woId).sort((a, b) => a.day.localeCompare(b.day)).map(clone); }
   async putPhoto(k: string, d: string) { this.photos.set(k, d); }
   async getPhoto(k: string) { return this.photos.get(k); }
   /** Mock-mode persistence: a plain JSON snapshot of everything. */
@@ -59,7 +64,7 @@ export class MemoryStore implements Store {
     return {
       settings: this.settings, personas: [...this.personas], snags: [...this.snags], rcas: [...this.rcas], plans: [...this.plans],
       records: [...this.records], payers: [...this.payers], audits: this.audits, procs: [...this.procs], units: [...this.units],
-      wos: [...this.wos], photos: [...this.photos], meta: [...this.meta],
+      wos: [...this.wos], photos: [...this.photos], meta: [...this.meta], musters: [...this.musters],
     };
   }
   restore(d: ReturnType<MemoryStore['snapshot']>) {
@@ -76,6 +81,7 @@ export class MemoryStore implements Store {
     this.wos = new Map(d.wos);
     this.photos = new Map(d.photos);
     this.meta = new Map(d.meta ?? []);
+    this.musters = new Map(d.musters ?? []);
   }
   async clearChain(k: string) {
     this.rcas.delete(k);

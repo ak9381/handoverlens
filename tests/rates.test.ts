@@ -1,5 +1,6 @@
 // Rates to a payment certificate: the customer's own rates times the quantities an engineer accepted.
-// Labour is per person-day (each recorded step is one day of the claimed crew); material is per unit, by name.
+// Labour is per person-day (by day from the crew muster; with musters off, each recorded step is one day of its crew);
+// material is per unit, by name.
 // No rate means "no rate" and the row stays out of the totals. Holdpoint never invents a rate.
 import { describe, expect, it } from 'vitest';
 import { billCsv, billStatement, money, type BillRow } from '../src/core/bill';
@@ -75,7 +76,8 @@ describe('rates in the bill check (service)', () => {
     const d = await statements(m);
     expect(d.ratesNote).toBe('Fictional demo rates');
     const s = d.statements[0];
-    const v = s.rows.find((r) => r.issueKey === VARIANCE && r.seq === 6)!;
+    // Labour is priced by day from the crew muster: claimed 5, seen on site 3, allowance 2 (waiting): 3 withheld.
+    const v = s.labour!.days.find((d) => d.steps.some((x) => x.issueKey === VARIANCE && x.seq === 6))!;
     expect(v.withheldAmount).toBe(3 * rate);
     expect(s.amounts.withheld).toBe(3 * rate);
     expect(s.amounts.claimed).toBe(s.amounts.certified + s.amounts.withheld);

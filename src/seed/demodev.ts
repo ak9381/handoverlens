@@ -138,8 +138,11 @@ export type SeedSnag = {
   daysAgo: number;
   /** The owner's formal written notice arrived the day it was reported: the state's claim clocks run. */
   notice?: boolean;
-  /** One recorded step whose crew or material claim is over the allowance, so the demo has a variance to check. */
-  claim?: { seq: number; crew?: number; materialQty?: number };
+  /**
+   * One recorded step whose crew or material claim is over the allowance, so the demo has a variance to check.
+   * seen: the crew the site engineer counted at that day's muster, when fewer people were on site than claimed.
+   */
+  claim?: { seq: number; crew?: number; materialQty?: number; seen?: number };
   /** Index (in SEED_SNAGS) of the closed item this one came back after: the owner said it was not fixed. */
   comebackOf?: number;
 };
@@ -155,8 +158,9 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-18-1804', room: 'Bedroom 2', discipline: 'electrical', rawText: 'Switch box fixed at the wrong height, drawing says 48 in', target: 'plan_approved', daysAgo: 5, pinX: 0.2, pinY: 0.3 },
   { unitId: 'A-05-0504', room: 'Living', discipline: 'electrical', rawText: 'TV outlet on the wrong wall, drawing rev B moved it', target: 'closed', daysAgo: 25, pinX: 0.1, pinY: 0.5 },
   { unitId: 'A-09-0903', room: 'Kitchen', discipline: 'electrical', rawText: 'Cooktop outlet needs relocation per kitchen drawing rev D', target: 'closed', daysAgo: 19, pinX: 0.7, pinY: 0.3 },
-  // Every step recorded, but step 6 claims 5 crew against an allowance of 2: it waits on an engineer's check.
-  { unitId: 'A-14-1401', room: 'Common bath', discipline: 'plumbing', rawText: 'Leak at the concealed diverter, wall damp outside the bath', target: 'chain_complete', claim: { seq: 6, crew: 5 }, daysAgo: 10, pinX: 0.5, pinY: 0.5 },
+  // Every step recorded, but step 6 claims 5 crew against an allowance of 2 and the muster counted 3 on site that day:
+  // it waits on an engineer's check, and the bill check certifies at most what was seen.
+  { unitId: 'A-14-1401', room: 'Common bath', discipline: 'plumbing', rawText: 'Leak at the concealed diverter, wall damp outside the bath', target: 'chain_complete', claim: { seq: 6, crew: 5, seen: 3 }, daysAgo: 13, pinX: 0.5, pinY: 0.5 },
   { unitId: 'A-16-1602', room: 'Living', discipline: 'mechanical', rawText: 'AC drain line sweating where it enters the wall', target: 'raised', daysAgo: 1, pinX: 0.9, pinY: 0.2 },
   { unitId: 'A-02-0201', room: 'Living', discipline: 'structural', rawText: 'Honeycombing visible at the column base near the balcony door', target: 'raised', daysAgo: 70, pinX: 0.15, pinY: 0.15 },
   { unitId: 'A-19-1901', room: 'Master bath', discipline: 'plumbing', rawText: 'Ceiling damp below bathroom, stain growing', target: 'raised', daysAgo: 2, pinX: 0.5, pinY: 0.5 },

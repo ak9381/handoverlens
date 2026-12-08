@@ -27,6 +27,8 @@ export type PropertySummary = {
   warranty?: { workmanship: number; systems: number; structural: number };
   /** Unit types that have a plan image (typeId to when it was added). */
   plans: Record<string, string>;
+  /** Daily crew musters drive labour on the bill check (on unless turned off). */
+  crewMusters: boolean;
 };
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -73,6 +75,7 @@ export class PropertySetup {
         serviceTargetDays: s.serviceTargetDays ?? 30,
         ...(s.warranty ? { warranty: s.warranty } : {}),
         plans: Object.fromEntries(Object.entries(s.plans ?? {}).map(([t, r]) => [t, r.at])),
+        crewMusters: s.crewMusters !== false,
       });
     });
   }
