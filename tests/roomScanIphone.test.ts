@@ -47,6 +47,7 @@ describe('iPhone scan intake', () => {
     const ids = await phoneSends(jira, key);
     const v = await view(desk, key);
     expect(v.note).toBeUndefined();
+    expect(v.videoScan).toBe(false); // no scanner set up: the panel hides "Scan the room"
     expect(v.scan).toMatchObject({ source: 'iphone', attachmentId: ids.glb, layoutAttachmentId: ids.layout, pin: [0.45, 0.95, -0.9], capturedAt: '2026-12-08T06:30:00.000Z', app: 'Holdpoint Scan 1.0' });
     expect((await store.listAudit(key)).filter((a) => a.action === 'room_scan_iphone')).toHaveLength(1);
     const lay = await desk.getRoomScanLayout(me, { issueKey: key });

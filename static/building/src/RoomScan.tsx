@@ -136,12 +136,15 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
       <input ref={fileIn} type="file" accept=".glb,.ply" hidden data-testid="room3d-file-input" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
     </>
   );
+  const video = view.videoScan;
   const buttons = (primary: boolean) => (
     <div className="hl-row" style={{ gap: 8, flexWrap: 'wrap' }}>
-      <button type="button" className={`hl-btn${primary ? ' primary' : ''}`} disabled={!!busy} onClick={() => videoIn.current?.click()} data-testid="room3d-scan">
-        <Icon name="camera" /> Scan the room
-      </button>
-      <button type="button" className="hl-btn" disabled={!!busy} onClick={() => fileIn.current?.click()} data-testid="room3d-upload">
+      {video && (
+        <button type="button" className={`hl-btn${primary ? ' primary' : ''}`} disabled={!!busy} onClick={() => videoIn.current?.click()} data-testid="room3d-scan">
+          <Icon name="camera" /> Scan the room
+        </button>
+      )}
+      <button type="button" className={`hl-btn${primary && !video ? ' primary' : ''}`} disabled={!!busy} onClick={() => fileIn.current?.click()} data-testid="room3d-upload">
         <Icon name="cube" /> Upload 3D file
       </button>
     </div>
@@ -174,7 +177,7 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
       ) : (
         <div className="hl-room3d-empty">
           <Icon name="cube" size={28} />
-          <span>Film the room for 10 seconds.</span>
+          <span>{video ? 'Film the room for 10 seconds.' : 'Add the room as a 3D file.'}</span>
           {buttons(true)}
         </div>
       )}
@@ -194,8 +197,8 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
             </>
           ) : (
             <>
-              <div>Holdpoint sends about 24 still frames to Meta's VGGT model, never the video, and saves the 3D file on this work item.</div>
-              <div>Free apps such as Scaniverse also export .glb or .ply from a phone video.</div>
+              {video && <div>Holdpoint sends about 24 still frames to Meta's VGGT model, never the video, and saves the 3D file on this work item.</div>}
+              <div>Free scanner apps export .glb or .ply from a phone video. On a LiDAR iPhone, Holdpoint Scan sends the room here.</div>
               {view.note && <div data-testid="room3d-note">{view.note}</div>}
             </>
           )}

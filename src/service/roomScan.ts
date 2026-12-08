@@ -36,7 +36,8 @@ export const SAMPLE_LAYOUT_URL = 'seed/sample-room.layout.json';
 const MIME = { glb: 'model/gltf-binary', ply: 'application/octet-stream' } as const;
 
 /** `note`: one quiet line for Details when an iPhone scan was sent but not used. */
-export type RoomScanView = { scan: RoomScan | null; scanning: boolean; canEdit: boolean; note?: string };
+/** `videoScan`: "Scan the room" (phone video → 3D) is set up on this site. */
+export type RoomScanView = { scan: RoomScan | null; scanning: boolean; canEdit: boolean; videoScan: boolean; note?: string };
 
 export class RoomScanDesk extends HandoverService {
   /** The caller may see this punch item (and edit its scan when `edit`). */
@@ -58,7 +59,7 @@ export class RoomScanDesk extends HandoverService {
       if ('ok' in a) return a;
       const note = await this.phoneIntake(a.sn.issueKey);
       const job = await this.store.getMeta<Job>(jobKey(a.sn.issueKey));
-      return ok({ scan: (await this.scanOf(a.sn.issueKey)) ?? null, scanning: !!job && !job.done, canEdit: canEditScan(a.v), ...(note ? { note } : {}) });
+      return ok({ scan: (await this.scanOf(a.sn.issueKey)) ?? null, scanning: !!job && !job.done, canEdit: canEditScan(a.v), videoScan: !!this.deps.scanner, ...(note ? { note } : {}) });
     });
   }
 

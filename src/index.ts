@@ -135,7 +135,8 @@ resolver.define('whatsappSetup', async (req: Req) => whatsappDesk('user').whatsa
 resolver.define('whatsappGenerateSecret', async (req: Req) => whatsappDesk('user').whatsappGenerateSecret(caller(req)));
 // Room in 3D (step 1): big uploads arrive in parts (Forge's invoke request limit is 500 KB); the service checks the
 // caller's role and the punch item on every call. The 3D file is attached to the work item as the user.
-const roomScan = () => new RoomScanDesk({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), scanner: new ForgeRoomScanner() });
+const roomScan = () => new RoomScanDesk({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), // Video → 3D uses a paid outside model (fal), so it is off unless the site turns it on: forge variables set ROOM_SCAN_VIDEO on
+  scanner: process.env.ROOM_SCAN_VIDEO === 'on' ? new ForgeRoomScanner() : undefined });
 resolver.define('getRoomScan', async (req: Req) => roomScan().getRoomScan(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('roomScanPart', async (req: Req) => roomScan().roomScanPart(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('startRoomScan', async (req: Req) => roomScan().startRoomScan(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));

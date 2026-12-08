@@ -120,7 +120,7 @@ describe('scan the room (video)', () => {
     const start = await desk.startRoomScan(me, { issueKey: key, ...up });
     expect(start).toEqual({ ok: true, data: { scanning: true, frames: 24 } });
     expect(scanner.sent[0]).toHaveLength(24);
-    expect((await desk.getRoomScan(me, { issueKey: key })).ok && (await desk.getRoomScan(me, { issueKey: key }))).toMatchObject({ data: { scan: null, scanning: true, canEdit: true } });
+    expect((await desk.getRoomScan(me, { issueKey: key })).ok && (await desk.getRoomScan(me, { issueKey: key }))).toMatchObject({ data: { scan: null, scanning: true, canEdit: true, videoScan: true } });
     expect(await desk.roomScanStatus(me, { issueKey: key })).toEqual({ ok: true, data: { state: 'running' } });
 
     scanner.next = { state: 'done', glb: glb(128) };
