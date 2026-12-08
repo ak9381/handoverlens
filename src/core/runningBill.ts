@@ -457,7 +457,7 @@ export function reconcile(lines: RaLine[], proof: Proof): ReconLine[] {
       const before = ok ? Math.min(proven, was?.qty ?? 0) : 0;
       certifiable = round2(proven - before);
       if (before > 0) why.push([`already certified on ${was!.on}`, before]);
-      if (certifiable > 0) items.set(k, { qty: round2((was?.qty ?? 0) - before + certifiable), on: was?.on ? `${was.on}, line ${l.no}` : `line ${l.no}` });
+      if (certifiable > 0) items.set(k, { qty: round2((was?.qty ?? 0) + certifiable), on: was?.on ? `${was.on}, line ${l.no}` : `line ${l.no}` });
       why.push(['step not verified', ok ? 0 : l.quantity]);
     } else {
       kind = l.issueKey ? 'item' : 'other';
