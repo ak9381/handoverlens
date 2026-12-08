@@ -1,0 +1,196 @@
+// Room in 3D viewer: its own lazily loaded chunk (three's loaders and the canvas), so the panel opens as fast as before.
+// Shows a GLB (points or mesh) or a PLY (points or mesh, Gaussian splat colours from f_dc_*), fits the camera to it,
+// orbits, and places a red pin where the user taps a point. The pin is saved in the model's own coordinates.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { OrbitControls } from '@react-three/drei';
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
+import { base64ToBytes, splatColours, type RoomScan } from '@app/core/roomScan';
+import { call } from './api';
+import { Spinner } from './ui';
+
+type Loaded = { root: THREE.Group; radius: number; center: THREE.Vector3 };
+
+/** The file's bytes: the shipped sample from the app's own files, anything else from the Jira attachment in parts. */
+async function modelBytes(issueKey: string, scan: RoomScan): Promise<ArrayBuffer> {
+  if (!scan.attachmentId && scan.sampleUrl) {
+    const r = await fetch(scan.sampleUrl);
+    if (!r.ok) throw new Error('The sample room is missing.');
+    return r.arrayBuffer();
+  }
+  const parts: string[] = [];
+  for (let part = 0, total = 1; part < total && part < 8; part++) {
+    const r = await call<{ data: string; parts: number }>('getRoomScanModel', { issueKey, part });
+    if (!r.ok) throw new Error(r.error.message);
+    parts.push(r.data.data);
+    total = r.data.parts;
+  }
+  const bytes = base64ToBytes(parts.join(''));
+  return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+const pointsMaterial = (colours: boolean) => new THREE.PointsMaterial({ size: 1, vertexColors: colours, color: colours ? 0xffffff : 0x8a8f99, sizeAttenuation: true });
+
+async function buildRoom(buf: ArrayBuffer, scan: RoomScan): Promise<Loaded> {
+  const root = new THREE.Group();
+  if (scan.format === 'glb') {
+    const gltf = await new GLTFLoader().parseAsync(buf, '');
+    gltf.scene.updateMatrixWorld(true);
+    if (scan.source === 'video') {
+      // VGGT's GLB holds the fused points and a cone per camera: keep only the points.
+      gltf.scene.traverse((o) => {
+        const p = o as THREE.Points;
+        if (!p.isPoints) return;
+        const g = p.geometry.clone();
+        g.applyMatrix4(p.matrixWorld);
+        root.add(new THREE.Points(g, pointsMaterial(!!g.getAttribute('color'))));
+      });
+    } else {
+      gltf.scene.traverse((o) => {
+        const p = o as THREE.Points;
+        if (p.isPoints) p.material = pointsMaterial(!!p.geometry.getAttribute('color'));
+      });
+      root.add(gltf.scene);
+    }
+  } else {
+    const loader = new PLYLoader();
+    loader.setCustomPropertyNameMapping({ f_dc: ['f_dc_0', 'f_dc_1', 'f_dc_2'] });
+    const g = loader.parse(buf);
+    const dc = g.getAttribute('f_dc');
+    if (!g.getAttribute('color') && dc) {
+      const c = splatColours(dc.array as Float32Array);
+      if (c) {
+        const lin = new THREE.Color();
+        for (let i = 0; i < c.length; i += 3) {
+          lin.setRGB(c[i], c[i + 1], c[i + 2], THREE.SRGBColorSpace);
+          c[i] = lin.r;
+          c[i + 1] = lin.g;
+          c[i + 2] = lin.b;
+        }
+        g.setAttribute('color', new THREE.Float32BufferAttribute(c, 3));
+      }
+    }
+    if (dc) g.deleteAttribute('f_dc');
+    const colours = !!g.getAttribute('color');
+    if (g.index) {
+      g.computeVertexNormals();
+      root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: colours, color: colours ? 0xffffff : 0xb8bcc4, side: THREE.DoubleSide })));
+    } else root.add(new THREE.Points(g, pointsMaterial(colours)));
+  }
+  // VGGT works in OpenCV camera axes (y down, z forward): turn it over so up is up.
+  if (scan.source === 'video') root.rotation.x = Math.PI;
+  root.updateMatrixWorld(true);
+  const box = new THREE.Box3().setFromObject(root);
+  const sphere = box.getBoundingSphere(new THREE.Sphere());
+  const radius = Math.max(sphere.radius, 1e-3);
+  // Point size from the room's size (whatever the units), so dense and sparse scans both read.
+  root.traverse((o) => {
+    const p = o as THREE.Points;
+    if (p.isPoints) (p.material as THREE.PointsMaterial).size = radius / 140;
+  });
+  return { root, radius, center: sphere.center };
+}
+
+function Fit({ center, radius }: { center: THREE.Vector3; radius: number }) {
+  const { camera, controls } = useThree() as unknown as { camera: THREE.PerspectiveCamera; controls?: { target: THREE.Vector3; update(): void } };
+  useEffect(() => {
+    const dist = radius / Math.sin(THREE.MathUtils.degToRad(camera.fov / 2)) * 0.78;
+    camera.position.copy(center).add(new THREE.Vector3(0.3, 0.38, 1).normalize().multiplyScalar(dist));
+    camera.near = radius / 200;
+    camera.far = radius * 50;
+    camera.updateProjectionMatrix();
+    camera.lookAt(center);
+    if (controls) {
+      controls.target.copy(center);
+      controls.update();
+    }
+  }, [camera, controls, center, radius]);
+  return null;
+}
+
+/** Keeps the pin's label (plain HTML over the canvas) on the pin as the room turns. */
+function PinLabel({ root, at, label }: { root: THREE.Object3D; at: THREE.Vector3 | null; label: React.RefObject<HTMLSpanElement | null> }) {
+  const { camera, size } = useThree();
+  const v = useMemo(() => new THREE.Vector3(), []);
+  useFrame(() => {
+    const el = label.current;
+    if (!el) return;
+    if (!at) {
+      el.style.display = 'none';
+      return;
+    }
+    v.copy(at);
+    root.localToWorld(v);
+    v.project(camera);
+    el.style.display = v.z > 1 ? 'none' : 'block';
+    el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px) translate(-50%, -150%)`;
+  });
+  return null;
+}
+
+export default function RoomViewer({ issueKey, scan, canPin, onPin }: { issueKey: string; scan: RoomScan; canPin: boolean; onPin: (pin: [number, number, number]) => void }) {
+  const [room, setRoom] = useState<Loaded | null>(null);
+  const [err, setErr] = useState<string | null>(null);
+  const down = useRef<{ x: number; y: number } | null>(null);
+  const label = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    let live = true;
+    setRoom(null);
+    setErr(null);
+    modelBytes(issueKey, scan)
+      .then((b) => buildRoom(b, scan))
+      .then((r) => live && setRoom(r))
+      .catch((e) => live && setErr(e instanceof Error && e.message ? e.message : 'The 3D file could not be shown.'));
+    return () => {
+      live = false;
+    };
+    // A new file (attachment or sample) means a new room; a moved pin does not.
+  }, [issueKey, scan.attachmentId, scan.sampleUrl, scan.at]);
+
+  // The pin lives in the room's own coordinates, so it turns with the room.
+  const pinAt = useMemo(() => (scan.pin ? new THREE.Vector3(...scan.pin) : null), [scan.pin]);
+
+  if (err) return <div className="hl-room3d-empty" role="alert">{err}</div>;
+  if (!room) return <div className="hl-room3d-empty"><Spinner /></div>;
+
+  const tap = (e: ThreeEvent<MouseEvent>) => {
+    if (!canPin || !e.point) return;
+    const start = down.current;
+    // A drag turns the room; only a still tap places the pin.
+    if (start && Math.hypot(e.nativeEvent.clientX - start.x, e.nativeEvent.clientY - start.y) > 6) return;
+    e.stopPropagation();
+    const local = room.root.worldToLocal(e.point.clone());
+    onPin([local.x, local.y, local.z].map((n) => Math.round(n * 1000) / 1000) as [number, number, number]);
+  };
+
+  return (
+    <div className="hl-room3d-stage">
+    <Canvas
+      data-testid="room3d-canvas"
+      dpr={[1, 1.75]}
+      camera={{ fov: 50 }}
+      gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }}
+      raycaster={{ params: { Points: { threshold: room.radius / 60 }, Mesh: {}, Line: { threshold: 1 }, LOD: {}, Sprite: {} } }}
+      onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
+    >
+      <ambientLight intensity={1.4} />
+      <directionalLight position={[3, 6, 4]} intensity={1.2} />
+      <primitive object={room.root} onClick={tap}>
+        {pinAt && (
+          <mesh position={pinAt}>
+            <sphereGeometry args={[room.radius / 32, 16, 12]} />
+            <meshBasicMaterial color="#e2483d" />
+          </mesh>
+        )}
+      </primitive>
+      <OrbitControls makeDefault enableDamping />
+      <Fit center={room.center} radius={room.radius} />
+      <PinLabel root={room.root} at={pinAt} label={label} />
+    </Canvas>
+    {pinAt && <span ref={label} className="hl-room3d-pin" data-testid="room3d-pin">{issueKey}</span>}
+    </div>
+  );
+}

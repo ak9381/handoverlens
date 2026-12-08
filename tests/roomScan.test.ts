@@ -5,7 +5,7 @@ import { FakeConfluence, FakeJira, MemoryStore } from '../src/service/memory';
 import type { RoomScanner, ScanPoll } from '../src/service/ports';
 import {
   base64ToBytes, bytesToBase64, checkFrames, cleanPin, isJpegDataUrl, joinFrames, MAX_FRAMES, MAX_FRAMES_CHARS, MIN_FRAMES, modelFormat, PART_CHARS,
-  scanFileName, shToColour, splitFrames, toParts,
+  scanFileName, shToColour, splatColours, splitFrames, toParts,
 } from '../src/core/roomScan';
 
 const me = { accountId: 'judge' };
@@ -95,6 +95,11 @@ describe('room scan inputs', () => {
     expect(shToColour(1)).toBeCloseTo(0.78209, 4);
     expect(shToColour(10)).toBe(1);
     expect(shToColour(-10)).toBe(0);
+    const c = splatColours(new Float32Array([0, 1, -10, 10, 0, NaN]))!;
+    expect([...c].map((x) => Number(x.toFixed(3)))).toEqual([0.5, 0.782, 0, 1, 0.5, 0.5]);
+    // A PLY without splat terms: PLYLoader fills the mapped attribute with NaN.
+    expect(splatColours(new Float32Array([NaN, NaN, NaN]))).toBeUndefined();
+    expect(splatColours([])).toBeUndefined();
   });
 
   it('names files safely', () => {

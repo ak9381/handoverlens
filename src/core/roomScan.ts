@@ -134,6 +134,13 @@ export function cleanPin(v: unknown): [number, number, number] | undefined {
 /** Gaussian splat PLY files keep colour as spherical-harmonic DC terms; this is the usual conversion to 0..1. */
 export const SH_C0 = 0.28209479177387814;
 export const shToColour = (fdc: number) => Math.min(1, Math.max(0, 0.5 + SH_C0 * fdc));
+/** f_dc_0..2 per point (r, g, b terms in a row) to sRGB colours 0..1; undefined when the file has no usable terms. */
+export function splatColours(fdc: ArrayLike<number>): Float32Array | undefined {
+  if (fdc.length === 0 || fdc.length % 3 !== 0 || !Number.isFinite(fdc[0])) return undefined;
+  const out = new Float32Array(fdc.length);
+  for (let i = 0; i < fdc.length; i++) out[i] = Number.isFinite(fdc[i]) ? shToColour(fdc[i]) : 0.5;
+  return out;
+}
 
 export const SOURCE_LABEL: Record<RoomScanSource, string> = {
   video: '3D from your video · Meta VGGT',

@@ -4,6 +4,32 @@
 import { WhatsAppDesk } from '@app/service/whatsapp';
 import { FakeConfluence, FakeJira, MemoryStore } from '@app/service/memory';
 import { PropertySetup } from '@app/service/propertySetup';
+import { RoomScanDesk } from '@app/service/roomScan';
+import type { RoomScanner, ScanPoll } from '@app/service/ports';
+
+/** The generated sample room in public/seed (scripts/make-sample-room.mjs), and where its damp patch is. */
+const SAMPLE_ROOM = 'seed/sample-room.glb';
+const SAMPLE_PIN: [number, number, number] = [0.45, 0.95, -0.9];
+
+/**
+ * Mock mode has no Worker and no model: "Scan the room" really reads the frames from the video, waits a few seconds,
+ * then returns the generated sample room, labelled "Sample 3D room" (never "from your video").
+ */
+class SampleScanner implements RoomScanner {
+  private started = new Map<string, number>();
+  async start(frames: string[]) {
+    const scanId = crypto.randomUUID();
+    this.started.set(scanId, Date.now() + Math.min(6000, 2000 + frames.length * 100));
+    return { scanId };
+  }
+  async poll(scanId: string): Promise<ScanPoll> {
+    const ready = this.started.get(scanId);
+    if (ready === undefined) return { state: 'failed', message: 'Unknown scan. Start it again.' };
+    if (Date.now() < ready) return { state: 'running' };
+    const r = await fetch(SAMPLE_ROOM);
+    return r.ok ? { state: 'done', glb: new Uint8Array(await r.arrayBuffer()), sample: true } : { state: 'failed', message: 'The sample room is missing.' };
+  }
+}
 
 const DB = 'handoverlens-mock';
 const KEY = 'state-v2';
@@ -43,7 +69,7 @@ async function clear(): Promise<void> {
   await save(undefined);
 }
 
-const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet']);
+const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel']);
 
 export async function createMock() {
   const store = new MemoryStore();
@@ -52,6 +78,7 @@ export async function createMock() {
   // WhatsAppDesk is the service plus the WhatsApp methods (Settings > Connect WhatsApp).
   const svc = new WhatsAppDesk({ store, jira, confluence });
   jira.validator = (k) => svc.validateClose(k);
+  const rooms = new RoomScanDesk({ store, jira, confluence, scanner: new SampleScanner() });
   const q = new URLSearchParams(location.search);
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
   const as = q.get('as');
@@ -64,6 +91,8 @@ export async function createMock() {
     confluence.restore(saved.confluence);
   } else if (!q.has('fresh')) {
     await svc.seedDemo(me, {});
+    // HL-10 (the leak the video films) shows the generated sample room, pinned at its damp patch.
+    if (await store.getSnag('HL-10')) await rooms.seedSampleScan('HL-10', SAMPLE_ROOM, 224_648, SAMPLE_PIN);
   } else {
     // ?fresh: an empty site, as a judge or builder first sees it.
     await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL', spaceKey: 'DD', demoMode: true });
@@ -110,6 +139,13 @@ export async function createMock() {
       const r = await svc.seedDemo(me, p);
       return r;
     },
+    getRoomScan: (p) => rooms.getRoomScan(me, p),
+    roomScanPart: (p) => rooms.roomScanPart(me, p),
+    startRoomScan: (p) => rooms.startRoomScan(me, p),
+    roomScanStatus: (p) => rooms.roomScanStatus(me, p),
+    saveRoomScanFile: (p) => rooms.saveRoomScanFile(me, p),
+    getRoomScanModel: (p) => rooms.getRoomScanModel(me, p),
+    setRoomScanPin: (p) => rooms.setRoomScanPin(me, p),
     resetDemo: async () => {
       await clear();
       return { ok: true, data: {} };

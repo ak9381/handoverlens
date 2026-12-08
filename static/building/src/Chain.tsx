@@ -18,6 +18,7 @@ import { illustrationUrl, isSeedPhoto, samplePhotoUrl } from '@app/seed/illustra
 import { PlanThumb, pinOnImage } from './PlanImage';
 import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
+import RoomScanCard from './RoomScan';
 
 /** What sits under "More": everything that isn't the next action. */
 type Section = 'cause' | 'plan' | 'history';
@@ -350,6 +351,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
           {after && <figure><PhotoThumb photoKey={after} hint={hintFor(after)} /><figcaption>{done ? 'After' : 'Latest'}</figcaption></figure>}
         </div>
       )}
+      <RoomScanCard key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} />
     </>
   );
 
