@@ -132,3 +132,15 @@ describe('a demo build that stopped part way', () => {
     expect((await m.svc.seedDemo(admin, { deferChains: true })).ok && (await m.svc.seedDemo(admin, {}))).toMatchObject({ ok: true, data: { alreadySeeded: true } });
   });
 });
+
+describe('reset brings back the demo work orders', () => {
+  it('restores the fictional demo rates on a site seeded before rates existed', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(admin);
+    const wos = await m.store.listWorkOrders();
+    await m.store.putWorkOrders(wos.map((w) => ({ ...w, labourRate: undefined, materialRates: undefined })));
+    expect((await m.store.listWorkOrders()).some((w) => w.labourRate)).toBe(false);
+    await m.svc.resetDemo(admin, { from: 0, count: 5 });
+    expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')?.labourRate).toBeGreaterThan(0);
+  });
+});

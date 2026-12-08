@@ -2620,6 +2620,8 @@ export class HandoverService {
       const count = p?.count === undefined ? keys.length : Math.max(1, Math.floor(Number(p.count)));
       const to = Math.min(keys.length, from + count);
       // Procedure pages back to the current text (and the cache with them).
+      // Work orders back to the demo's too, rates included (a site seeded before rates existed has none).
+      if (from === 0) await this.store.putWorkOrders(WORK_ORDERS);
       for (const def of from === 0 ? PROCEDURES : []) {
         const pageId = s.procedurePageIds?.[def.procedureId];
         if (pageId && !pageId.startsWith('local-')) {
