@@ -89,15 +89,20 @@ export const PROCEDURES: ProcedureDef[] = [
   },
 ];
 
+// Fictional demo rates (USD), made up for the demo and labelled as such wherever an amount shows: labour per
+// person-day, material per unit. Thinset has no rate on purpose, so the bill check shows "no rate" instead of guessing.
+const AQUA = { labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }] };
+const VOLT = { labourRate: 360, materialRates: [{ name: 'Conduit', unit: 'ft', rate: 1.5 }, { name: 'Patching plaster', unit: 'lb', rate: 2 }] };
+
 export const WORK_ORDERS: WorkOrder[] = [
-  { woId: 'WO-101', contractorName: 'Bedrock Structures', trade: 'Structure', discipline: 'structural', tower: 'A', floorFrom: 1, floorTo: 20 },
-  { woId: 'WO-111', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 1, floorTo: 10 },
-  { woId: 'WO-112', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 11, floorTo: 20 },
-  { woId: 'WO-114', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 1, floorTo: 10 },
-  { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20 },
-  { woId: 'WO-121', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 1, floorTo: 10 },
-  { woId: 'WO-122', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 11, floorTo: 20 },
-  { woId: 'WO-131', contractorName: 'AirFlow MEP', trade: 'Mechanical', discipline: 'mechanical', tower: 'A', floorFrom: 1, floorTo: 20 },
+  { woId: 'WO-101', contractorName: 'Bedrock Structures', trade: 'Structure', discipline: 'structural', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 340 },
+  { woId: 'WO-111', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 1, floorTo: 10, labourRate: 280 },
+  { woId: 'WO-112', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 11, floorTo: 20, labourRate: 280 },
+  { woId: 'WO-114', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 1, floorTo: 10, ...AQUA },
+  { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20, ...AQUA },
+  { woId: 'WO-121', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 1, floorTo: 10, ...VOLT },
+  { woId: 'WO-122', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 11, floorTo: 20, ...VOLT },
+  { woId: 'WO-131', contractorName: 'AirFlow MEP', trade: 'Mechanical', discipline: 'mechanical', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 350 },
 ];
 
 /** Fictional seed people. Actor ids start with "demo:" so they never match a real account. */

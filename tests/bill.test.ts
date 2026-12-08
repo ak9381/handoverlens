@@ -1,5 +1,5 @@
 // Bill check: a contractor work order's crew and material claims against the allowance and the engineer's decision,
-// quantities only, for the billing engineer to hold against the contractor's running bill. Read only.
+// for the billing engineer to hold against the contractor's running bill. Read only.
 import { describe, expect, it, vi } from 'vitest';
 import { billCsv, csvField, type BillStatement } from '../src/core/bill';
 import { SEED_SNAGS } from '../src/seed/demodev';
@@ -36,8 +36,9 @@ describe('bill statement', () => {
     expect(s.counts.sent_back).toBe(0);
     expect(s.totals.crewOver).toBe(3);
     expect(s.totals.crewClaimed).toBe(s.totals.crewAccepted + s.totals.crewOver);
-    // No money anywhere.
-    expect(JSON.stringify(s)).not.toMatch(/\$|rate|price|amount|cost/i);
+    // Money only from the work order's own (fictional demo) rates, never a saving.
+    expect(s.currency).toBe('USD');
+    expect(JSON.stringify(s)).not.toMatch(/saving/i);
   });
 
   it('after an engineer accepts: all of it counts as accepted, with the reason and the reviewer role', async () => {
@@ -132,14 +133,14 @@ describe('bill CSV', () => {
     expect(csvField(undefined)).toBe('');
   });
 
-  it('one header and one line per step, no money columns', async () => {
+  it('one header and one line per step, amounts only from the work order rates', async () => {
     const m = await seeded();
     const s = (await statement(m)).statements[0];
     const csv = billCsv(s);
     const lines = csv.trimEnd().split('\r\n');
     expect(lines.length).toBe(s.rows.length + 1);
     expect(lines[0]).toMatch(/^Work order,Contractor,Punch item/);
-    expect(lines[0]).not.toMatch(/rate|price|amount|cost/i);
+    expect(lines[0]).not.toMatch(/price|saving/i);
     const v = lines.find((l) => l.includes(`,${VARIANCE},A-14-1401,Common bath,6,`))!;
     expect(v).toContain('"MS-WP-03 v');
     expect(v).toContain(',5,2,2,3,');

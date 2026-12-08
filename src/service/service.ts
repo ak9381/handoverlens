@@ -1,7 +1,7 @@
 // Holdpoint application service. Every public method returns a Result and never throws.
 // Check order in every write (doc 06): caller known -> separation of duties -> role -> state -> input.
 import type {
-  AuditEntry, CauseClass, Discipline, FixPlan, GateResult, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
+  AuditEntry, CauseClass, Discipline, FixPlan, GateResult, MaterialRate, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
 } from '../core/types';
 import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
 import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
@@ -1655,37 +1655,75 @@ export class HandoverService {
 
   /**
    * Bill check, read only: per work order, every recorded step with a crew or material claim, against the allowance
-   * and the engineer's decision. Quantities only. QA, approvers and Jira admins see every work order; a contractor
-   * sees only their own company's; owners never. The agent may summarise it but decides nothing.
+   * and the engineer's decision, priced with the rates the customer entered on the work order (none: "no rate").
+   * QA, approvers and Jira admins see every work order; a contractor sees only their own company's; owners never.
+   * The agent may state the totals but decides nothing.
    */
   async billStatement(caller: Caller, p: { woId?: string; contractor?: string; from?: string; to?: string }): Promise<Result<BillStatements>> {
     return this.safe(async () => {
-      const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
-      if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The bill check is for the site team only.');
-      const staff = v.role === 'qa' || v.role === 'approver';
-      const contractor = v.persona === 'contractor';
-      if (!staff && !contractor && !(await this.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'An engineer (QA or approver) or a Jira admin checks bills. Switch to QA.');
+      const v = await this.billViewer(caller, 'The bill check');
+      if ('ok' in v) return v;
       const range = billRange(p?.from, p?.to);
       if (!range) return fail('VALIDATION', 'Dates must look like 2026-12-31.');
       const woId = String(p?.woId ?? '').trim().toUpperCase();
       const name = String(p?.contractor ?? '').trim().toLowerCase();
-      let wos = await this.store.listWorkOrders();
-      if (contractor) wos = wos.filter((w) => !!v.company && w.contractorName === v.company);
+      let wos = await this.visibleWorkOrders(v);
       if (woId) wos = wos.filter((w) => w.woId.toUpperCase() === woId);
       else if (name) wos = wos.filter((w) => w.contractorName.toLowerCase().includes(name));
       if (!wos.length && (woId || name)) return fail('NOT_FOUND', `No work order ${woId || `for "${p.contractor}"`} that you can see.`);
       const settings = await this.store.getSettings();
-      const ids = new Set(wos.map((w) => w.woId));
-      const snags = (await this.store.listSnags()).filter((sn) => ids.has(sn.woId) && sn.lane !== 'quick' && sn.triage !== 'pending' && sn.triage !== 'rejected');
-      const rowsByWo = new Map<string, BillRow[]>();
-      for (const sn of snags) {
-        const c = await this.loadChain(sn.issueKey);
-        if (!c?.plan) continue;
-        const rows = billRows(c, (actor) => reviewerRole(actor, settings), range);
-        rowsByWo.set(sn.woId, [...(rowsByWo.get(sn.woId) ?? []), ...rows]);
-      }
-      return ok({ statements: wos.map((w) => buildBillStatement(w, rowsByWo.get(w.woId) ?? [], range)), note: BILL_NOTE });
+      return ok({ statements: await this.statementsFor(wos, settings, range), note: BILL_NOTE, ...ratesNote(settings) });
+    });
+  }
+
+  /** Site staff, a Jira admin, or a contractor (their own work orders only). Owners and witnesses never. */
+  private async billViewer(caller: Caller, what: string): Promise<Viewer | Result<never>> {
+    const v = await this.viewer(caller);
+    if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
+    if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', `${what} is for the site team only.`);
+    const staff = v.role === 'qa' || v.role === 'approver';
+    if (!staff && v.persona !== 'contractor' && !(await this.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', `An engineer (QA or approver) or a Jira admin sees ${what.toLowerCase()}. Switch to QA.`);
+    return v;
+  }
+
+  private async visibleWorkOrders(v: Viewer): Promise<WorkOrder[]> {
+    const wos = await this.store.listWorkOrders();
+    return v.persona === 'contractor' ? wos.filter((w) => !!v.company && w.contractorName === v.company) : wos;
+  }
+
+  private async statementsFor(wos: WorkOrder[], settings: Settings, range: { from?: string; to?: string } = {}): Promise<BillStatement[]> {
+    const ids = new Set(wos.map((w) => w.woId));
+    const snags = (await this.store.listSnags()).filter((sn) => ids.has(sn.woId) && sn.lane !== 'quick' && sn.triage !== 'pending' && sn.triage !== 'rejected');
+    const rowsByWo = new Map<string, BillRow[]>();
+    for (const sn of snags) {
+      const c = await this.loadChain(sn.issueKey);
+      if (!c?.plan) continue;
+      const rows = billRows(c, (actor) => reviewerRole(actor, settings), range);
+      rowsByWo.set(sn.woId, [...(rowsByWo.get(sn.woId) ?? []), ...rows]);
+    }
+    return wos.map((w) => buildBillStatement(w, rowsByWo.get(w.woId) ?? [], range, settings.currency ?? 'USD'));
+  }
+
+  /**
+   * The customer's own rates on one work order: labour per person-day and a rate per unit for each material, and the
+   * property's currency. Only an approver or a Jira admin sets them. Blank removes a rate; nothing is defaulted.
+   */
+  async saveRates(caller: Caller, p: { woId: string; labourRate?: number | string | null; materialRates?: unknown; currency?: string }): Promise<Result<{ workorder: WorkOrder; currency: string }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.persona === 'tenant' || v.persona === 'contractor') return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets rates.');
+      if (v.role !== 'approver' && !(await this.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets rates. Switch to Approver.');
+      const wo = (await this.store.listWorkOrders()).find((w) => w.woId === String(p?.woId ?? ''));
+      if (!wo) return fail('NOT_FOUND', 'Unknown work order.');
+      const rates = parseRates(p);
+      if ('error' in rates) return fail('VALIDATION', rates.error);
+      const s = await this.store.getSettings();
+      const currency = rates.currency ?? s.currency ?? 'USD';
+      const { labourRate: _l, materialRates: _m, ...rest } = wo;
+      const next: WorkOrder = { ...rest, ...(rates.labourRate !== undefined ? { labourRate: rates.labourRate } : {}), ...(rates.materialRates.length ? { materialRates: rates.materialRates } : {}) };
+      await this.store.putWorkOrders([next]);
+      if (rates.currency && rates.currency !== s.currency) await this.store.putSettings({ ...s, currency: rates.currency });
+      return ok({ workorder: next, currency });
     });
   }
 
@@ -2577,7 +2615,39 @@ export class HandoverService {
 
 // ---------- helpers ----------
 const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. Holdpoint only shows them.';
-export type BillStatements = { statements: BillStatement[]; note: string };
+export type BillStatements = { statements: BillStatement[]; note: string; ratesNote?: string };
+
+/** The demo's rates are made up: say so wherever an amount shows. */
+function ratesNote(s: Settings): { ratesNote?: string } {
+  return s.seededAt && !s.property ? { ratesNote: 'Fictional demo rates' } : {};
+}
+
+const RATE_CAP = 1_000_000;
+const rateOf = (v: unknown): number | undefined | 'bad' => {
+  if (v === undefined || v === null || String(v).trim() === '') return undefined;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 && n <= RATE_CAP ? Number(n.toFixed(2)) : 'bad';
+};
+
+/** Checks the rates a person typed. Never fills a missing one. */
+export function parseRates(p: { labourRate?: unknown; materialRates?: unknown; currency?: unknown }): { labourRate?: number; materialRates: MaterialRate[]; currency?: string } | { error: string } {
+  const labourRate = rateOf(p.labourRate);
+  if (labourRate === 'bad') return { error: `Labour rate must be a number from 0 to ${RATE_CAP}.` };
+  const list = Array.isArray(p.materialRates) ? p.materialRates.slice(0, 20) : [];
+  const materialRates: MaterialRate[] = [];
+  for (const m of list as { name?: unknown; unit?: unknown; rate?: unknown }[]) {
+    const name = String(m?.name ?? '').trim().slice(0, 40);
+    const unit = String(m?.unit ?? '').trim().slice(0, 12);
+    const rate = rateOf(m?.rate);
+    if (!name || !unit) return { error: 'Each material rate needs a material name and a unit, for example Membrane, gal.' };
+    if (rate === undefined || rate === 'bad') return { error: `The rate for ${name} must be a number from 0 to ${RATE_CAP}.` };
+    if (materialRates.some((x) => x.name.toLowerCase() === name.toLowerCase() && x.unit.toLowerCase() === unit.toLowerCase())) return { error: `${name} (${unit}) is listed twice.` };
+    materialRates.push({ name, unit, rate });
+  }
+  const cur = String(p.currency ?? '').trim().toUpperCase();
+  if (cur && !/^[A-Z]{3}$/.test(cur)) return { error: 'Currency is a three-letter code, for example USD.' };
+  return { ...(labourRate !== undefined ? { labourRate } : {}), materialRates, ...(cur ? { currency: cur } : {}) };
+}
 export type ClaimView = Omit<ClaimLine, 'seq' | 'recordedAt' | 'reviewedBy'> & { step: number; reviewedBy?: string; statusText: string };
 export type ClaimsList = {
   issueKey?: string;

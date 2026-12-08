@@ -294,6 +294,10 @@ app:
             type: string
           phone:
             type: string
+          labourRate:
+            type: float
+          materialRates:
+            type: any
         indexes:
           - name: by-tower
             partition:
@@ -634,7 +638,8 @@ modules:
       function: act-bill-statement
       actionVerb: GET
       description: Read only. A contractor work order's recorded crew and material claims against the procedure
-        allowance and the engineer's decision. Quantities only, no prices. Never decides a claim.
+        allowance and the engineer's decision, with claimed, certified and withheld amounts from the rates entered on
+        the work order. Never decides a claim.
       inputs:
         woId:
           title: Work order

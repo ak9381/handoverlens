@@ -140,7 +140,12 @@ export class PropertySetup {
       const phone = String(c.phone ?? '').trim().slice(0, 30);
       const invited = await this.invite(emails, company);
       await this.store.putWorkOrders(
-        trades.map((t) => ({ woId: `C-${slug(company)}-${t}`, contractorName: company, trade: TRADE_LABEL[t] ?? t, discipline: t, ...scope, ...(emails.length ? { email: emails.join(',') } : {}), ...(phone ? { phone } : {}) })),
+        trades.map((t) => {
+          // Editing a contractor keeps the rates an approver entered for that trade.
+          const was = replaced.find((w) => w.discipline === t);
+          const rates = { ...(was?.labourRate !== undefined ? { labourRate: was.labourRate } : {}), ...(was?.materialRates?.length ? { materialRates: was.materialRates } : {}) };
+          return { woId: `C-${slug(company)}-${t}`, contractorName: company, trade: TRADE_LABEL[t] ?? t, discipline: t, ...scope, ...(emails.length ? { email: emails.join(',') } : {}), ...(phone ? { phone } : {}), ...rates };
+        }),
       );
       return ok({ contractors: contractorsOf(await this.store.listWorkOrders()), invited });
     });
