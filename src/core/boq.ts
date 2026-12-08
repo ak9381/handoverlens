@@ -76,6 +76,15 @@ export function checkMeasured(step: Step | undefined, raw: unknown): { ok: true;
   return q.ok ? { ok: true, measuredQty: q.n } : q;
 }
 
+const AREA = /^[A-Za-z0-9 .,#/()-]{1,40}$/;
+/** The plan area a measure covers ("bath floor", "pin 3"). Optional; blank is no tag. */
+export function checkArea(raw: unknown): { ok: true; area?: string } | { ok: false; message: string } {
+  const area = String(raw ?? '').trim().replace(/\s+/g, ' ');
+  if (!area) return { ok: true };
+  if (!AREA.test(area)) return { ok: false, message: 'Name the area in up to 40 letters and numbers, for example bath floor.' };
+  return { ok: true, area };
+}
+
 /** The BOQ item a quantity counts toward: the item proven by this procedure in this unit. */
 export function boqCodeFor(items: BoqItem[] | undefined, procedureId: string | undefined, unit: string | undefined): string | undefined {
   if (!procedureId || !unit) return undefined;
@@ -153,24 +162,56 @@ type Period = { from?: string; to?: string };
 const inPeriod = (day: string, p: Period) => (!p.from || day >= p.from) && (!p.to || day <= p.to);
 const codeOf = (items: BoqItem[], r: QtyRecord) => (r.boqCode && items.some((i) => i.code === r.boqCode) ? r.boqCode : boqCodeFor(items, r.procedureId, r.unit));
 
-/** Quantity done and signed per BOQ code in the period: per punch item the engineer's measure, else the contractor's. */
-export function quantityDone(items: BoqItem[], records: QtyRecord[], period: Period = {}): Record<string, number> {
-  const per = new Map<string, { qty: number; measured?: number }>();
+/** One piece of measured work toward a BOQ code: an area (unit, room, area tag), or the punch item when untagged. */
+export type AreaShare = { key: string; issueKey: string; qty: number };
+/** Quantity not counted because it was already counted: on another punch item (HL-10) or an earlier bill (RA-1). */
+export type Dupe = { qty: number; on: string; issueKey: string };
+/** Quantity of an area certified on earlier bills, and on which. */
+export type Counted = Record<string, { qty: number; on: string }>;
+export type Ledger = { done: Record<string, number>; shares: Record<string, AreaShare[]>; dupes: Record<string, Dupe[]> };
+
+/**
+ * Quantity done and signed per BOQ code in the period: per punch item the engineer's measure, else the contractor's.
+ * The same unit, room, BOQ code and area tag counts once (the first item to record it), and an area certified on an
+ * earlier bill counts only what is left of it. What is not counted is listed with where it was counted.
+ */
+export function quantityLedger(items: BoqItem[], records: QtyRecord[], period: Period = {}, counted: Counted = {}): Ledger {
+  const per = new Map<string, { code: string; issueKey: string; day: string; qty: number; measured?: number; unitId?: string; room?: string; area?: string }>();
   for (const r of records) {
     const code = codeOf(items, r);
     if (!code || !r.verified || !inPeriod(r.day, period)) continue;
     const k = `${code}|${r.issueKey}`;
-    const t = per.get(k) ?? { qty: 0 };
+    const t = per.get(k) ?? { code, issueKey: r.issueKey, day: r.day, qty: 0 };
     if (r.qty !== undefined) t.qty += r.qty;
     if (r.measuredQty !== undefined) t.measured = (t.measured ?? 0) + r.measuredQty;
+    if (r.day < t.day) t.day = r.day;
+    if (r.area && (!t.area || r.measuredQty !== undefined)) Object.assign(t, { area: r.area, unitId: r.unitId, room: r.room });
     per.set(k, t);
   }
-  const out: Record<string, number> = Object.fromEntries(items.map((i) => [i.code, 0]));
-  for (const [k, t] of per) {
-    const code = k.split('|')[0];
-    out[code] = round2(out[code] + (t.measured ?? t.qty));
+  const out: Ledger = { done: Object.fromEntries(items.map((i) => [i.code, 0])), shares: {}, dupes: {} };
+  const first = new Map<string, string>();
+  const dupe = (code: string, d: Dupe) => d.qty > 0 && (out.dupes[code] = [...(out.dupes[code] ?? []), d]);
+  for (const t of [...per.values()].sort((a, b) => a.day.localeCompare(b.day) || a.issueKey.localeCompare(b.issueKey, 'en', { numeric: true }))) {
+    const value = round2(t.measured ?? t.qty);
+    const key = t.area ? `${t.code}|${t.unitId ?? ''}|${(t.room ?? '').toLowerCase()}|${t.area.toLowerCase()}` : `${t.code}|item|${t.issueKey}`;
+    const was = first.get(key);
+    if (was) {
+      dupe(t.code, { qty: value, on: was, issueKey: t.issueKey });
+      continue;
+    }
+    first.set(key, t.issueKey);
+    const before = Math.min(value, counted[key]?.qty ?? 0);
+    if (before > 0) dupe(t.code, { qty: round2(before), on: counted[key].on, issueKey: t.issueKey });
+    const left = round2(value - before);
+    out.done[t.code] = round2(out.done[t.code] + left);
+    if (left > 0) out.shares[t.code] = [...(out.shares[t.code] ?? []), { key, issueKey: t.issueKey, qty: left }];
   }
   return out;
+}
+
+/** Quantity done and signed per BOQ code in the period (see quantityLedger). */
+export function quantityDone(items: BoqItem[], records: QtyRecord[], period: Period = {}): Record<string, number> {
+  return quantityLedger(items, records, period).done;
 }
 
 /** Person-days the quantity justifies at your norm, times the tolerance. */
@@ -213,9 +254,12 @@ export type BoqProof = {
   labourRate?: number;
   /** Quantity certified per code on earlier certified bills (contract left = contract - this). */
   certifiedBefore: Record<string, number>;
+  /** The areas behind done, in order, and what was not counted because it already was (quantityLedger). */
+  shares?: Record<string, AreaShare[]>;
+  dupes?: Record<string, Dupe[]>;
 };
 
-export type BoqPools = { done: Map<string, number>; contract: Map<string, number>; seen: Map<string, number>; cap: Map<string, number> };
+export type BoqPools = { done: Map<string, number>; contract: Map<string, number>; seen: Map<string, number>; cap: Map<string, number>; shares: Map<string, AreaShare[]>; dupes: Map<string, Dupe[]> };
 
 export function boqPools(p: BoqProof): BoqPools {
   const cap = (i: BoqItem) => (i.norm ? halfDown(labourJustified(p.done[i.code] ?? 0, i.norm, p.tolerance)) : Infinity);
@@ -224,10 +268,26 @@ export function boqPools(p: BoqProof): BoqPools {
     contract: new Map(p.items.map((i) => [i.code, Math.max(0, round2(i.contractQty - (p.certifiedBefore[i.code] ?? 0)))])),
     seen: new Map(p.items.map((i) => [i.code, p.seen[i.code] ?? 0])),
     cap: new Map(p.items.map((i) => [i.code, cap(i)])),
+    shares: new Map(Object.entries(p.shares ?? {}).map(([k, v]) => [k, v.map((x) => ({ ...x }))])),
+    dupes: new Map(Object.entries(p.dupes ?? {}).map(([k, v]) => [k, v.map((x) => ({ ...x }))])),
   };
 }
 
-export type BoqLineResult = Pick<ReconLine, 'kind' | 'proven' | 'certifiable' | 'reasons' | 'unitRate' | 'noRate'>;
+export type BoqLineResult = Pick<ReconLine, 'kind' | 'proven' | 'certifiable' | 'reasons' | 'unitRate' | 'noRate' | 'counted'>;
+
+/** Takes n from a list of pieces in order; returns the pieces taken (the list keeps the rest). */
+function draw<T extends { qty: number }>(list: T[] | undefined, n: number): T[] {
+  const out: T[] = [];
+  for (const x of list ?? []) {
+    if (n <= 0) break;
+    const t = round2(Math.min(x.qty, n));
+    if (t <= 0) continue;
+    out.push({ ...x, qty: t });
+    x.qty = round2(x.qty - t);
+    n = round2(n - t);
+  }
+  return out;
+}
 
 const takeFrom = (m: Map<string, number>, k: string, n: number) => m.set(k, round2((m.get(k) ?? 0) - n));
 
@@ -245,12 +305,17 @@ export function boqLine(l: RaLine, p: BoqProof, pools: BoqPools): BoqLineResult 
     const done = pools.done.get(item.code) ?? 0;
     const certifiable = round2(Math.min(b, done, left));
     const over = round2(Math.max(0, b - left));
-    const notInspected = round2(Math.max(0, Math.min(b, left) - certifiable));
+    const short = round2(Math.max(0, Math.min(b, left) - certifiable));
     takeFrom(pools.contract, item.code, certifiable);
     takeFrom(pools.done, item.code, certifiable);
-    const reasons = [over ? `${trim(over)} ${item.unit} over contract quantity` : '', notInspected ? `${trim(notInspected)} ${item.unit} not inspected` : ''];
+    const counted = draw(pools.shares.get(item.code), certifiable);
+    // The part of the shortfall that was already counted elsewhere says where; the rest was not inspected.
+    const already = new Map<string, number>();
+    for (const d of draw(pools.dupes.get(item.code), short)) already.set(d.on, round2((already.get(d.on) ?? 0) + d.qty));
+    const notInspected = round2(short - [...already.values()].reduce((n, x) => n + x, 0));
+    const reasons = [over ? `${trim(over)} ${item.unit} over contract quantity` : '', ...[...already].map(([on, q]) => `${trim(q)} ${item.unit} already counted on ${on}`), notInspected ? `${trim(notInspected)} ${item.unit} not inspected` : ''];
     if (item.rate !== undefined && l.rate !== undefined && l.rate > item.rate) reasons.push(`billed at ${money(l.rate)} per ${item.unit}, your rate is ${money(item.rate)}`);
-    return { kind, proven: p.done[item.code] ?? 0, certifiable, reasons: reasons.filter(Boolean), ...(item.rate !== undefined ? { unitRate: item.rate } : { unitRate: 0, noRate: 'no rate' }) };
+    return { kind, proven: p.done[item.code] ?? 0, certifiable, reasons: reasons.filter(Boolean), ...(counted.length ? { counted: counted.map(({ key, issueKey, qty }) => ({ key, issueKey, qty })) } : {}), ...(item.rate !== undefined ? { unitRate: item.rate } : { unitRate: 0, noRate: 'no rate' }) };
   }
   if (!isLabourUnit(l.unit)) return held(`labour is billed in person-days, not ${l.unit || 'no unit'}`);
   const seen = pools.seen.get(item.code) ?? 0;

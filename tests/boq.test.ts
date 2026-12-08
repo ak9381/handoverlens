@@ -2,10 +2,11 @@
 // them: this much quantity done and signed, and this many person-days seen on site and justified by the customer's own
 // norm. Pure core tests first; the service tests follow.
 import { describe, expect, it } from 'vitest';
-import { boqCards, checkBoqItems, checkMeasured, checkQty, halfDown, labourJustified, labourSeen, parseQuantity, quantityDone, type BoqItem, type BoqProof, type QtyRecord } from '../src/core/boq';
+import { boqCards, checkArea, checkBoqItems, checkMeasured, checkQty, halfDown, labourJustified, labourSeen, parseQuantity, quantityDone, quantityLedger, type BoqItem, type BoqProof, type QtyRecord } from '../src/core/boq';
 import { parseProcedurePage, renderProcedurePage } from '../src/core/procedure';
 import { buildSheet, checkLines, guessMapping, linesFromCsv, parseCsv, reconcile, type Proof, type RaLine } from '../src/core/runningBill';
 import { PROCEDURES, WORK_ORDERS } from '../src/seed/demodev';
+import { bigProject } from './bigProject';
 import type { Step } from '../src/core/types';
 
 const meta = { pageId: 'p1', title: 'T', version: 1, url: 'https://x/wiki/p1' };
@@ -315,7 +316,8 @@ describe('BOQ items and status (service)', () => {
     expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' })).ok).toBe(true);
     expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', lines: [{ description: 'Membrane', quantity: 100, unit: 'sq ft', rate: 6.5, amount: 650, part: 'boq', boqCode: 'WP-02' }] })).ok).toBe(true);
     const s = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-3' });
-    expect(s.ok && s.data.sheet.lines[0]).toMatchObject({ certifiable: 40, reasons: ['20 sq ft over contract quantity', '40 sq ft not inspected'] });
+    // HL-10's 40 sq ft were certified on RA-2: a later bill never counts them again.
+    expect(s.ok && s.data.sheet.lines[0]).toMatchObject({ certifiable: 0, reasons: ['20 sq ft over contract quantity', '40 sq ft already counted on RA-2', '40 sq ft not inspected'] });
     const st = await m.svc.boqStatus(me, { woId: 'WO-113' });
     expect(st.ok && st.data.billNo).toBe('RA-3');
   });
@@ -335,3 +337,68 @@ describe('BOQ items and status (service)', () => {
     expect((await m.store.getRunningBill('WO-113#RA-2'))?.status).toBe('certified');
   });
 });
+
+describe('no double billing of a measured area', () => {
+  const tagged = (r: Partial<QtyRecord>) => rec({ seq: 7, work: false, unitId: 'A-14-1401', room: 'Common bath', area: 'bath floor', ...r });
+
+  it('the area tag: optional, plain, short', () => {
+    expect(checkArea('')).toEqual({ ok: true });
+    expect(checkArea('  bath   floor ')).toEqual({ ok: true, area: 'bath floor' });
+    expect(checkArea('x'.repeat(41)).ok).toBe(false);
+    expect(checkArea('<b>').ok).toBe(false);
+  });
+
+  it('the same unit, room, BOQ code and area tag counts once across punch items; the second says where it was counted', () => {
+    const records = [tagged({ measuredQty: 40 }), tagged({ issueKey: 'HL-12', measuredQty: 40, day: '2026-11-27' }), tagged({ issueKey: 'HL-13', measuredQty: 25, area: 'shower wall' })];
+    const l = quantityLedger([WP02], records);
+    expect(l.done).toEqual({ 'WP-02': 65 });
+    expect(l.dupes['WP-02']).toEqual([{ qty: 40, on: 'HL-10', issueKey: 'HL-12' }]);
+    // A different room, or no tag at all, is a different piece of work.
+    expect(quantityLedger([WP02], [tagged({ measuredQty: 40 }), tagged({ issueKey: 'HL-12', measuredQty: 40, room: 'Master bath' })]).done).toEqual({ 'WP-02': 80 });
+    expect(quantityDone([WP02], [rec({ seq: 7, work: false, measuredQty: 40 }), rec({ issueKey: 'HL-12', seq: 7, work: false, measuredQty: 40 })])).toEqual({ 'WP-02': 80 });
+  });
+
+  it('an area certified on an earlier bill is not counted again, and the hold says which bill', () => {
+    const records = [tagged({ measuredQty: 40 })];
+    const before = quantityLedger([WP02], records);
+    const key = before.shares['WP-02'][0].key;
+    const l = quantityLedger([WP02], records, {}, { [key]: { qty: 40, on: 'RA-2' } });
+    expect(l.done).toEqual({ 'WP-02': 0 });
+    const [b] = reconcile([boqLine], proof(boqProof({ done: l.done, shares: l.shares, dupes: l.dupes })));
+    expect(b).toMatchObject({ certifiable: 0, reasons: ['40 sq ft already counted on RA-2', '80 sq ft not inspected'] });
+  });
+
+  it('a bill line over a duplicate holds it as already counted, and records which areas it certified', () => {
+    const l = quantityLedger([WP02], [tagged({ measuredQty: 40 }), tagged({ issueKey: 'HL-12', measuredQty: 40 })]);
+    const [b] = reconcile([{ ...boqLine, quantity: 80, amount: 520 }], proof(boqProof({ done: l.done, shares: l.shares, dupes: l.dupes })));
+    expect(b).toMatchObject({ certifiable: 40, reasons: ['40 sq ft already counted on HL-10'] });
+    expect(b.counted).toEqual([{ key: l.shares['WP-02'][0].key, issueKey: 'HL-10', qty: 40 }]);
+  });
+});
+
+describe('no double billing (service)', () => {
+  it('the engineer tags the area a measure covers; a bad tag is refused', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const bad = await m.svc.measureStep(me, { issueKey: HL10, seq: 7, measuredQty: 40, areaTag: '<script>', demoOverride: true });
+    expect(!bad.ok && bad.error.code).toBe('VALIDATION');
+    const r = await m.svc.measureStep(me, { issueKey: HL10, seq: 7, measuredQty: 40, areaTag: 'bath floor', demoOverride: true });
+    expect(r.ok).toBe(true);
+    expect((await m.store.listRecords(HL10)).find((x) => x.seq === 7 && !x.superseded)).toMatchObject({ measuredQty: 40, areaTag: 'bath floor' });
+  });
+
+  it('two punch items measuring the same unit, room, BOQ code and area: the bill holds the second as already counted on the first', async () => {
+    const m = await bigProject();
+    const hl1 = (await m.base.getSnag('HL-1'))!;
+    await m.base.putSnag({ ...(await m.base.getSnag('HL-4'))!, unitId: hl1.unitId, room: hl1.room });
+    for (const key of ['HL-1', 'HL-4']) for (const r of await m.base.listRecords(key)) if (r.boqCode) await m.base.putRecord({ ...r, boqCode: 'B-000', ...(r.seq === 7 ? { areaTag: 'Bath floor' } : {}) });
+    await m.svc.recalcBills(m.me, { woId: 'WO-1' });
+    const sheet = await m.svc.runningBillSheet(m.me, { woId: 'WO-1', billNo: 'RA-1' });
+    if (!sheet.ok) throw new Error(JSON.stringify(sheet));
+    const line = sheet.data.sheet.lines.find((l) => l.boqCode === 'B-000' && l.part === 'boq')!;
+    expect(line.reasons).toContain('10 sq ft already counted on HL-1');
+    const st = await m.svc.boqStatus(m.me, { woId: 'WO-1' });
+    expect(st.ok && st.data.cards.find((c) => c.code === 'B-000')?.boq?.reasons).toContain('10 sq ft already counted on HL-1');
+  }, 60_000);
+});
+

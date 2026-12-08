@@ -235,6 +235,8 @@ app:
             type: string
           measuredAt:
             type: string
+          areaTag:
+            type: string
         indexes:
           - name: by-issue
             partition:

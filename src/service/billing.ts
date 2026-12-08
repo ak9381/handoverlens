@@ -9,7 +9,7 @@ import { roleOf } from '../core/sod';
 import type { GateInput } from '../core/gate';
 import { applyOverrides, BILL_NO, buildSheet, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, raKey, reconcile, sheetSummary, type CertSheet, type Proof, type RaBill } from '../core/runningBill';
 import { DONE_STATES } from '../core/state';
-import { boqCards, checkBoqItems, DEFAULT_TOLERANCE, labourSeen, quantityDone, type BoqCard, type BoqItem, type BoqProof, type QtyRecord } from '../core/boq';
+import { boqCards, checkBoqItems, DEFAULT_TOLERANCE, labourSeen, quantityLedger, type BoqCard, type Counted, type BoqItem, type BoqProof, type QtyRecord } from '../core/boq';
 import { photoSha } from '../core/photo';
 import { billPart, type BillPart } from '../core/billPart';
 import type { RulesPack } from '../core/rules';
@@ -720,13 +720,29 @@ export class BillingDesk {
     const records: QtyRecord[] = items.length ? d.parts.filter((p) => p.billable).flatMap((p) => p.qty) : [];
     const on = musterOn(s);
     const certifiedBefore: Record<string, number> = {};
+    // The areas earlier certified bills paid for (up to what was certified on each line): never counted again.
+    const counted: Counted = {};
     for (const b of d.bills) {
       if (b.billNo === billNo || b.status !== 'certified' || !b.sheet) continue;
-      for (const l of b.sheet.lines) if (l.part === 'boq' && l.boqCode) certifiedBefore[l.boqCode] = (certifiedBefore[l.boqCode] ?? 0) + l.certified;
+      for (const l of b.sheet.lines) {
+        if (l.part !== 'boq' || !l.boqCode) continue;
+        certifiedBefore[l.boqCode] = (certifiedBefore[l.boqCode] ?? 0) + l.certified;
+        let left = l.certified;
+        for (const c of l.counted ?? []) {
+          const q = Number(Math.min(c.qty, left).toFixed(2));
+          if (q <= 0) break;
+          left -= q;
+          const was = counted[c.key];
+          counted[c.key] = { qty: Number(((was?.qty ?? 0) + q).toFixed(2)), on: !was ? b.billNo : was.on.split(', ').includes(b.billNo) ? was.on : `${was.on}, ${b.billNo}` };
+        }
+      }
     }
+    const ledger = quantityLedger(items, records, range, counted);
     return {
       items,
-      done: quantityDone(items, records, range),
+      done: ledger.done,
+      shares: ledger.shares,
+      dupes: ledger.dupes,
       seen: labourSeen(items, records, on ? d.musters : [], range, on),
       tolerance: wo.boqTolerance ?? DEFAULT_TOLERANCE,
       ...(wo.labourRate !== undefined ? { labourRate: wo.labourRate } : {}),

@@ -14,7 +14,7 @@ import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, s
 import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL, DONE_STATES } from '../core/state';
 import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, witnessHeadcount } from '../core/claim';
-import { boqCodeFor, checkMeasured, checkQty } from '../core/boq';
+import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
 import { BillingDesk, reviewerRole } from './billing';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
@@ -1545,7 +1545,7 @@ export class HandoverService {
     return r.ok ? ok({ status: r.data.status, ...(r.data.claim ? { claim: r.data.claim } : {}) }) : r;
   }
   // ---------- F7 witness ----------
-  async witnessStage(caller: Caller, p: { issueKey: string; seq: number; decision: 'witnessed' | 'rejected'; reason?: string; crewSeen?: number; measuredQty?: number | string; demoOverride?: boolean }): Promise<Result<{ status: string }>> {
+  async witnessStage(caller: Caller, p: { issueKey: string; seq: number; decision: 'witnessed' | 'rejected'; reason?: string; crewSeen?: number; measuredQty?: number | string; areaTag?: string; demoOverride?: boolean }): Promise<Result<{ status: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
@@ -1575,8 +1575,10 @@ export class HandoverService {
       const hasMeasure = p.decision === 'witnessed' && p.measuredQty !== undefined && p.measuredQty !== null && String(p.measuredQty).trim() !== '';
       const measure = hasMeasure ? checkMeasured(st.step, p.measuredQty) : undefined;
       if (measure && !measure.ok) return fail('VALIDATION', measure.message);
+      const area = checkArea(p.areaTag);
+      if (!area.ok) return fail('VALIDATION', area.message);
       const now = this.now();
-      let updated: StageRecord = { ...rec, witnessBy: v.actorId, witnessAt: now, witnessDecision: p.decision, ...(p.reason ? { note: `${rec.note ? rec.note + ' | ' : ''}Witness: ${p.reason}` } : {}), ...(measure?.ok ? { measuredQty: measure.measuredQty, measuredBy: v.actorId, measuredAt: now } : {}) };
+      let updated: StageRecord = { ...rec, witnessBy: v.actorId, witnessAt: now, witnessDecision: p.decision, ...(p.reason ? { note: `${rec.note ? rec.note + ' | ' : ''}Witness: ${p.reason}` } : {}), ...(measure?.ok ? { measuredQty: measure.measuredQty, measuredBy: v.actorId, measuredAt: now, ...(area.area ? { areaTag: area.area } : {}) } : {}) };
       if (head.fields.claimFlag) {
         // A mismatch reopens any earlier decision on the claim: the engineer decides with the witness's count in view.
         const { claimDecision: _d, claimReviewedBy: _b, claimReviewedAt: _a, claimNote: _n, ...rest } = updated;
@@ -1642,7 +1644,7 @@ export class HandoverService {
    * The site engineer's measure of the quantity on an inspection, test or witnessed step (e.g. "measured 40 sq ft").
    * QA or the witness, never the person who recorded the step. It wins over the contractor's quantity on the bill.
    */
-  async measureStep(caller: Caller, p: { issueKey: string; seq: number; measuredQty: number | string; demoOverride?: boolean }): Promise<Result<{ measuredQty: number }>> {
+  async measureStep(caller: Caller, p: { issueKey: string; seq: number; measuredQty: number | string; areaTag?: string; demoOverride?: boolean }): Promise<Result<{ measuredQty: number }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
@@ -1661,9 +1663,11 @@ export class HandoverService {
       if (!st || !rec || st.status === 'rejected') return fail('INVALID_STATE', `Step ${p?.seq} has no recording to measure.`);
       const m = checkMeasured(st.step, p.measuredQty);
       if (!m.ok) return fail('VALIDATION', m.message);
+      const area = checkArea(p.areaTag);
+      if (!area.ok) return fail('VALIDATION', area.message);
       const now = this.now();
       await this.commit([
-        { kind: 'record', value: { ...rec, measuredQty: m.measuredQty, measuredBy: v.actorId, measuredAt: now } },
+        { kind: 'record', value: { ...rec, measuredQty: m.measuredQty, measuredBy: v.actorId, measuredAt: now, ...(area.area ? { areaTag: area.area } : {}) } },
         { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'quantity_measured', { seq: rec.seq, measuredQty: m.measuredQty, ...(rec.measuredQty !== undefined ? { was: rec.measuredQty } : {}) }) },
       ]);
       return ok({ measuredQty: m.measuredQty });

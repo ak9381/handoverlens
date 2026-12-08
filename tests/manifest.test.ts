@@ -36,6 +36,8 @@ describe('storage entities declare every field we write', () => {
     await m.svc.setActingRole(admin, { role: 'approver' });
     if (!(await m.svc.reviewClaim(admin, { issueKey: variance, seq: 6, decision: 'accept', reason: 'Big bathroom', demoOverride: true })).ok) throw new Error('accept');
     await m.svc.setActingRole(admin, { role: 'qa' });
+    // The engineer tags the area a measure covers (no double billing of one area).
+    if (!(await m.svc.measureStep(admin, { issueKey: variance, seq: 7, measuredQty: 40, areaTag: 'bath floor', demoOverride: true })).ok) throw new Error('measure');
     const claimRecords = await m.store.listRecords(variance);
     // The witness's headcount: HL-3 step 5 (a hold point) gets a crew allowance, the witness counts a different crew.
     const plan = (await m.store.getPlan('HL-3'))!;
@@ -103,7 +105,7 @@ describe('storage entities declare every field we write', () => {
     expect(missing('workorder', [...WORK_ORDERS, ...(await m.store.listWorkOrders())])).toEqual([]);
     expect(Object.keys((await m.store.listWorkOrders()).find((w) => w.woId === acmeWo) ?? {})).toEqual(expect.arrayContaining(['labourRate', 'materialRates', 'boq', 'boqTolerance']));
     // Quantities on steps: the contractor's (HL-10 step 6, seeded) and the witness's measure (step 7).
-    expect([...new Set(claimRecords.flatMap((x) => Object.keys(x)))]).toEqual(expect.arrayContaining(['qty', 'qtyUnit', 'boqCode', 'measuredQty', 'measuredBy', 'measuredAt']));
+    expect([...new Set(claimRecords.flatMap((x) => Object.keys(x)))]).toEqual(expect.arrayContaining(['qty', 'qtyUnit', 'boqCode', 'measuredQty', 'measuredBy', 'measuredAt', 'areaTag']));
     expect(missing('stage_record', [...claimRecords, ...witnessRecords, ...(await m.store.listRecords(r.data.issueKey))])).toEqual([]);
     expect(witnessRecords.some((x) => x.witnessCrew === 3 && x.claimFlag === 'over')).toBe(true);
     expect(witnessRecords.some((x) => x.capturedAt)).toBe(true);

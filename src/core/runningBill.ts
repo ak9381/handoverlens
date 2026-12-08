@@ -273,6 +273,8 @@ export type ReconLine = RaLine & {
   override?: { quantity: number; reason: string; by?: string };
   /** BOQ and labour parts price at the customer's rates only: "no rate", and the line stays out of the totals. */
   noRate?: string;
+  /** BOQ part: the measured areas this line certifies, so a later bill never counts them again. */
+  counted?: { key: string; issueKey: string; qty: number }[];
 };
 
 
