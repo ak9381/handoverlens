@@ -261,6 +261,17 @@ if (!ONLY || ONLY === 'loop') {
   check((await page.getByTestId('close-snag').count()) === 0, 'contractor gets no Close button (only the witness can sign)');
   await shot(page, '26-contractor-recorded');
   await closeDrawer(page);
+  // The same photo on a different punch item is refused too, naming where it was used.
+  await page.getByTestId('qcard-HL-3').click();
+  await page.waitForTimeout(800);
+  await page.locator('#sp').setInputFiles(usedPhoto);
+  await page.waitForTimeout(500);
+  if (await page.locator('#crew').count()) await page.fill('#crew', '1');
+  if (await page.locator('#mat').count()) await page.fill('#mat', '0.5');
+  await page.getByTestId('record-form').getByRole('button', { name: 'Record step' }).click();
+  await page.waitForTimeout(600);
+  check(new RegExp(`already used on ${ref} step 1\\. Take a new one\\.`).test(await page.locator('.hl-drawer').innerText()), 'a photo already used on another punch item is refused, naming the item and step');
+  await closeDrawer(page);
   check(await waitFor(page, `[data-testid="queue-waiting"] [data-testid="qcard-${ref}"]`), 'after recording, the snag waits on the site team');
 
   // Witness: gate refuses first, then witness the hold points and sign

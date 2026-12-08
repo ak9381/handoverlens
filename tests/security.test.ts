@@ -46,7 +46,7 @@ describe('2. the photo fingerprint is computed on the server', () => {
     const again = await svc.uploadPhoto(admin, { issueKey: 'HL-3', dataUrl: jpeg('after'), sha: sha('f') } as never);
     expect(again.ok && again.data.sha).not.toBe(sha('f'));
     const reuse = await svc.recordStage(admin, { issueKey: 'HL-3', seq: 4, photoKey: again.ok ? again.data.photoKey : '', photoSha: sha('e') } as never);
-    expect(reuse.ok ? '' : reuse.error.message).toContain('already used for HL-3 stage 3');
+    expect(reuse.ok ? '' : reuse.error.message).toContain('already used on HL-3 step 3');
   });
 
   it("refuses a photo key that belongs to another punch item, or that was never uploaded", async () => {

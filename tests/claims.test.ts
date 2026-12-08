@@ -384,3 +384,19 @@ describe('list-claims (read only, for the Rovo agent)', () => {
     expect(!one.ok && one.error.code).toBe('NOT_FOUND');
   });
 });
+
+describe('a step photo is used once', () => {
+  it('the same photo on another punch item is refused, naming where it was used', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
+    expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 3, photoKey: await photo(m.svc, me, 'HL-3', 'one-shot') })).ok).toBe(true);
+    const next = (await m.svc.getSnagChain(me, { issueKey: 'HL-19' }));
+    const seq = next.ok ? next.data.stages.find((s) => s.status === 'open')!.seq : 0;
+    const again = await m.svc.recordStage(me, { issueKey: 'HL-19', seq, photoKey: await photo(m.svc, me, 'HL-19', 'one-shot'), crew: 1, materialQty: 0.5, reading: 0.01 });
+    expect(!again.ok && again.error.message).toBe('This photo was already used on HL-3 step 3. Take a new one.');
+    m.jira.links.set('DCP-9', 'HL-19');
+    const portal = await m.svc.portalRecordStep({ accountId: 'portal-customer-1' }, { requestKey: 'DCP-9', seq, dataUrl: jpeg('one-shot'), crew: 1, materialQty: 0.5, reading: 0.01 });
+    expect(!portal.ok && portal.error.message).toBe('This photo was already used on HL-3 step 3. Take a new one.');
+  });
+});

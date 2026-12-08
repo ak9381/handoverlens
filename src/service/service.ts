@@ -929,7 +929,7 @@ export class HandoverService {
         const photo = await this.storedPhoto(c.snag.issueKey, String(p.photoKey ?? ''));
         if (!photo) return fail('VALIDATION', 'Each stage needs a photo uploaded for this punch item.');
         const reused = await this.store.findRecordByPhotoSha(photo.sha);
-        if (reused) return fail('VALIDATION', `This photo was already used for ${reused.issueKey} stage ${reused.seq}. Take a new photo.`);
+        if (reused) return fail('VALIDATION', `This photo was already used on ${reused.issueKey} step ${reused.seq}. Take a new one.`);
         const reading = p.reading === undefined || p.reading === null || (p.reading as unknown) === '' ? undefined : Number(p.reading);
         if (step?.kind === 'test' && (reading === undefined || Number.isNaN(reading))) return fail('VALIDATION', `Stage ${seq} is a test: enter the reading${step.limit ? ` (${step.limit.unit})` : ''}.`);
         evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}) };
@@ -974,7 +974,7 @@ export class HandoverService {
     const photo = await this.storedPhoto(c.snag.issueKey, p.photoKey);
     if (!photo) return fail('VALIDATION', 'Take an after photo first.');
     const reused = await this.store.findRecordByPhotoSha(photo.sha);
-    if (reused) return fail('VALIDATION', `This photo was already used for ${reused.issueKey}. Take a new photo.`);
+    if (reused) return fail('VALIDATION', `This photo was already used on ${reused.issueKey}${reused.stepId === QUICK_STEP ? '' : ` step ${reused.seq}`}. Take a new one.`);
     const attempt = c.records.filter((r) => r.seq === 1).length + 1;
     const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: this.now(), pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}) };
     const ops: AtomicOp[] = c.records.filter((r) => r.seq === 1 && !r.superseded).map((old) => ({ kind: 'record' as const, value: { ...old, superseded: true } }));
