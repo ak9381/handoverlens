@@ -67,6 +67,7 @@ resolver.define('tenantAcknowledge', async (req: Req) => service().tenantAcknowl
 resolver.define('contractorQueue', async (req: Req) => service().contractorQueue(caller(req)));
 resolver.define('billStatement', async (req: Req) => service().billStatement(caller(req), req.payload ?? {}));
 resolver.define('getRates', async (req: Req) => service().getRates(caller(req)));
+resolver.define('contractorScorecard', async (req: Req) => service().contractorScorecard(caller(req), req.payload ?? {}));
 resolver.define('saveRates', async (req: Req) => service().saveRates(caller(req), req.payload ?? {}));
 resolver.define('getDashboard', async (req: Req) => service().getDashboard(caller(req)));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
