@@ -101,7 +101,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
 
           </div>
           <div className="hl-drawer-body">
-            <Chain issueKey={open} onChanged={load} roles={['contractor']} defaultTab="record" />
+            <Chain issueKey={open} onChanged={load} roles={['contractor']} />
           </div>
         </aside>
       )}

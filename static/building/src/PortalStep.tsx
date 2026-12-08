@@ -7,6 +7,7 @@ import { call } from './api';
 import { preparePhoto } from './photo';
 import { ErrorMsg, Spinner, Stepper, WhyDisabled } from './ui';
 import ContractorActions from './ContractorActions';
+import { DoorField, useDoorCode } from './DoorField';
 
 type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string };
 const requestParam = () => new URLSearchParams(location.search).get('request') ?? undefined;
@@ -74,6 +75,7 @@ function ContractorStep() {
   // A failed upload keeps the photo and the numbers, so Retry sends the same thing again.
   const [failed, setFailed] = useState<string | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const door = useDoorCode(`portal-${requestParam() ?? ''}`);
   const load = async () => {
     const r = await call<PortalView>('portalView', { requestKey: new URLSearchParams(location.search).get('request') ?? undefined });
     if (r.ok) setV(r.data);
@@ -108,14 +110,17 @@ function ContractorStep() {
     setMsg(null);
     setFailed(null);
     const claim = { ...(crew !== '' ? { crew: Number(crew) } : {}), ...(mat !== '' ? { materialQty: Number(mat) } : {}) };
-    const evidence = numbersOnly ? { dataUrl: '' } : { dataUrl: photo, reading: reading === '' ? undefined : Number(reading), ...(capturedAt ? { capturedAt } : {}) };
+    const evidence = numbersOnly ? { dataUrl: '' } : { dataUrl: photo, reading: reading === '' ? undefined : Number(reading), capturedAt, ...(v?.doorCodes ? { doorCode: door.code } : {}) };
     const r = await call<{ status: string; claim?: string }>('portalRecordStep', { seq: step.seq, ...evidence, ...claim, requestKey: new URLSearchParams(location.search).get('request') ?? undefined });
     setBusy(false);
     if (!r.ok) return setFailed(r.error.message);
+    if (v?.doorCodes && !numbersOnly) door.keep(door.code);
     // A rejection (reading out of limit) comes first: a claim on a rejected step is not what holds it.
     setMsg(
       r.data.status === 'rejected'
         ? { kind: 'error', text: `Step ${step.seq} saved but outside the limit. Fix it and record it again.` }
+        : r.data.status === 'headcount_pending'
+        ? { kind: 'warning', text: `Step ${step.seq} saved. Someone on site confirms the crew next.` }
         : r.data.claim
         ? { kind: 'warning', text: `Step ${step.seq} saved. Waiting on the engineer to check your claim.` }
         : r.data.status === 'witness_pending'
@@ -132,7 +137,9 @@ function ContractorStep() {
   const why = !step
     ? undefined
     : !photo && !numbersOnly
-      ? 'Add a photo first'
+      ? 'Take a photo first'
+      : v.doorCodes && !numbersOnly && door.code.trim().length < 6
+        ? 'Enter the door code'
       : step.kind === 'test' && reading === '' && !numbersOnly
         ? 'Add the reading'
         : step.crewMax !== undefined && crew === ''
@@ -167,9 +174,11 @@ function ContractorStep() {
             </div>
           ) : (
             <>
+              {v.doorCodes && <DoorField door={door} demoCode={v.demoDoorCode} idPrefix="p-" />}
               <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { await onFile(e.target.files?.[0]); e.target.value = ''; }} />
               <button className={`hl-btn big ${photo ? '' : 'primary'}`} data-testid="portal-photo" onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
               {photo && <img src={photo} alt="Your photo for this step" className="hl-portal-thumb" data-testid="portal-thumb" />}
+              {photo && capturedAt && <div className="hl-helper">Taken {new Date(capturedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>}
               {perr && <ErrorMsg message={perr} />}
             </>
           )}

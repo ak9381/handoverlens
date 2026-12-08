@@ -535,3 +535,57 @@ table.hl-steps td.st { width: 1%; white-space: nowrap; text-align: right; }
 .hl-typeorder label { display: grid; gap: 3px; font-size: 12px; color: var(--hl-subtle); }
 .hl-drawing-row { gap: 16px; margin: 4px 0 10px; }
 button.hl-linkish { border: 0; background: none; padding: 0; font: inherit; font-size: 13px; }
+
+/* ---------- demo pill (demo mode only; never shown on a real site) ---------- */
+.hl-demo-pill { position: fixed; right: 12px; z-index: 40; font-size: 12.5px; }
+.hl-demo-pill.top { top: 11px; }
+.hl-demo-pill.bottom { bottom: 12px; }
+.hl-chain:has(> .hl-demo-pill) { padding-bottom: 48px; }
+.hl-demo-toggle { border: 1px dashed var(--hl-border-bold); background: var(--hl-raised); color: var(--hl-subtle); border-radius: 999px; padding: 5px 12px; font-weight: 600; cursor: pointer; box-shadow: var(--hl-shadow-raised); font-size: 12px; }
+.hl-demo-toggle[aria-expanded='true'] { color: var(--hl-text); }
+.hl-demo-menu { position: absolute; right: 0; width: min(300px, calc(100vw - 24px)); background: var(--hl-raised); border: 1px solid var(--hl-border); border-radius: 12px; padding: 12px; box-shadow: var(--hl-shadow); display: grid; gap: 10px; }
+.hl-demo-pill.top .hl-demo-menu { top: calc(100% + 6px); }
+.hl-demo-pill.bottom .hl-demo-menu { bottom: calc(100% + 6px); }
+.hl-demo-note { margin: 0; font-size: 12px; color: var(--hl-subtle); }
+.hl-demo-group { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; }
+.hl-demo-group > span { width: 100%; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--hl-subtlest); }
+.hl-demo-group button { border: 1px solid var(--hl-border); background: none; border-radius: 999px; padding: 4px 11px; font-size: 12.5px; cursor: pointer; color: var(--hl-subtle); font-weight: 600; }
+.hl-demo-group button[aria-pressed='true'] { background: var(--hl-text); color: var(--hl-raised); border-color: var(--hl-text); }
+.hl-demo-group .hl-select { width: 100%; }
+
+/* ---------- punch item: one view (steps list with the next action inline, More for the rest) ---------- */
+.hl-step-list { list-style: none; padding: 0; margin: 14px 0 0; border-top: 1px solid var(--hl-border); }
+.hl-step-row { border-bottom: 1px solid var(--hl-border); }
+.hl-step-row.current > .hl-step-line { background: var(--hl-selected); }
+.hl-step-line { display: flex; align-items: flex-start; gap: 8px; padding: 7px 6px; font-size: 13px; }
+.hl-step-line .n { width: 18px; flex: none; color: var(--hl-subtle); font-weight: 600; padding-top: 1px; }
+.hl-step-body { flex: 1; min-width: 0; }
+.hl-step-line .st { flex: none; }
+.hl-step-inline { padding: 4px 6px 12px 32px; }
+.hl-step-inline .hl-card-box { margin-bottom: 0; }
+.hl-step-inline .hl-step-card { display: grid; gap: 8px; }
+.hl-proof { display: flex; flex-wrap: wrap; gap: 0 4px; font-size: 11.5px; color: var(--hl-subtle); margin-top: 2px; }
+.hl-proof span + span::before { content: '· '; }
+.hl-photo.mini { width: 40px; height: 30px; flex: none; }
+.hl-illus.mini { flex: none; }
+.hl-illus.mini .hl-illus-tag { display: none; }
+.hl-more { margin-top: 16px; border-top: 1px solid var(--hl-border); }
+.hl-more > summary { cursor: pointer; color: var(--hl-link); font-weight: 600; padding: 10px 0 6px; font-size: 13px; }
+.hl-more-section { padding: 6px 0 10px; }
+.hl-more-section + .hl-more-section { border-top: 1px dashed var(--hl-border); }
+.hl-more-section h4 { margin: 4px 0 8px; font-size: 11.5px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--hl-subtle); }
+.hl-door-input { font-family: var(--hl-mono, ui-monospace, monospace); letter-spacing: 0.2em; text-transform: uppercase; max-width: 200px; }
+
+/* ---------- door code sheet ---------- */
+.hl-door-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; }
+.hl-door-card { border: 1px solid var(--hl-border); border-radius: 8px; padding: 10px 12px; display: grid; gap: 2px; break-inside: avoid; }
+.hl-door-card span { font-size: 12px; color: var(--hl-subtle); }
+.hl-door-card b { font-family: ui-monospace, monospace; font-size: 24px; letter-spacing: 0.12em; }
+@media print {
+  body * { visibility: hidden; }
+  .hl-doors, .hl-doors * { visibility: visible; }
+  .hl-doors { position: absolute; inset: 0; transform: none; width: auto; max-height: none; box-shadow: none; border: 0; }
+  .hl-noprint { display: none !important; }
+}
+.hl-door-input::placeholder { letter-spacing: normal; text-transform: none; }
+.hl-step-fold { padding: 2px 6px; font-size: 12.5px; }
