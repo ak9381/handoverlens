@@ -330,6 +330,19 @@ describe('running bill (service)', () => {
     expect(none.data.sheet).toMatchObject({ noRate: 1, totals: { billed: 1154, certifiable: 504 } });
   });
 
+  it('certify reads the proof again: a bill part left stale by a failed write is rebuilt before the sheet is certified', async () => {
+    const m = await seeded();
+    const put = m.store.putBillPart.bind(m.store);
+    m.store.putBillPart = async () => { throw new Error('storage down'); };
+    await m.svc.setActingRole(me, { role: 'qa' });
+    expect((await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Extra hand to carry tiles' })).ok).toBe(true);
+    m.store.putBillPart = put;
+    await m.svc.setActingRole(me, { role: 'approver' });
+    const r = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    expect(r.data.sheet.lines.find((l) => l.no === 1)).toMatchObject({ certifiable: 3, certified: 3, reasons: ['2 not seen on site'] });
+  });
+
   it('Rovo summarises a sheet, read only', async () => {
     const m = await seeded();
     const writes = (await m.store.listRunningBills('WO-113'))[0];

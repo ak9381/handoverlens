@@ -618,7 +618,8 @@ export class BillingDesk {
       if (!bill) return fail('NOT_FOUND', `No running bill ${String(p?.billNo ?? '')} on ${wo.woId}.`);
       if (bill.status === 'certified') return fail('INVALID_STATE', `${bill.billNo} was certified on ${bill.certifiedAt?.slice(0, 10)} and can't change.`);
       const s = await this.store.getSettings();
-      const data = await this.dataFor(wo, s);
+      // The proof again from every chain on this work order: a part a failed earlier write left stale is never certified.
+      const [{ data }] = await this.rebuild([wo], s);
       const live = this.liveSheetFrom(data, bill);
       const applied = applyOverrides(live.lines, p?.overrides, this.h.nameOf(v.actorId));
       if (!applied.ok) return fail('VALIDATION', applied.message);
