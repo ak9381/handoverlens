@@ -2,7 +2,7 @@
 // code, and someone other than the recorder confirms the crew on an over-allowance or sampled claim.
 import { describe, expect, it } from 'vitest';
 import { captureTimeProblem } from '../src/core/exif';
-import { cleanDoorCode, crewLine, doorCode, needsHeadcount, sampleForHeadcount, sampledForHeadcount } from '../src/core/proof';
+import { cleanDoorCode, crewLine, doorCode, needsHeadcount, proofFacts, sampleForHeadcount, sampledForHeadcount } from '../src/core/proof';
 import { evaluateGate, stageStatuses } from '../src/core/gate';
 import { jpeg, makeService, photo } from './helpers';
 import { PropertySetup } from '../src/service/propertySetup';
@@ -235,5 +235,18 @@ describe('one crew number per step and day, each labelled by its source', () => 
     await m.svc.setPersonaView(me, { persona: 'tenant', unitId: (await m.store.getSnag('HL-10'))!.unitId });
     const t = await m.svc.getSnagChain(me, { issueKey: 'HL-10' });
     expect(t.ok ? t.data.stages.some((s) => s.crew) : false).toBe(false);
+  });
+});
+
+describe('proofFacts', () => {
+  const st = (status: string, recordedBy?: string, extra: Record<string, unknown> = {}) => ({ status, ...(recordedBy ? { record: { photoKey: 'p', recordedBy, ...extra } } : {}) });
+  it('counts proven steps, photos, witnessed hold points and confirmed crews from the chain', () => {
+    const f = proofFacts([st('verified', 'ravi', { witnessDecision: 'witnessed' }), { ...st('verified', 'ravi'), crew: { claimed: 5, confirmed: 3 } }, st('open')], 'priya');
+    expect(f).toEqual({ steps: 3, proven: 2, photos: 2, witnessed: 1, crewConfirmed: 1, signerRecordedNone: true });
+  });
+  it('never says the signer recorded none when they recorded one, or when nothing is recorded', () => {
+    expect(proofFacts([st('verified', 'ravi'), st('verified', 'priya')], 'priya').signerRecordedNone).toBe(false);
+    expect(proofFacts([st('open')], 'priya').signerRecordedNone).toBe(false);
+    expect(proofFacts([st('verified', 'ravi')]).signerRecordedNone).toBe(false);
   });
 });

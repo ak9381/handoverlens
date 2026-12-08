@@ -421,6 +421,12 @@ if (!ONLY || ONLY === 'loop') {
     await page.waitForTimeout(700);
     await override(page);
   }
+  // Before signing: one green strip of facts from the chain. In the demo one person recorded and signs, so it must
+  // not claim "you recorded none of them".
+  const strip = await page.getByTestId('proof-strip').innerText().catch(() => '');
+  check(/8 of 8 step photos/.test(strip) && /Procedure MS-WP-03/.test(strip) && !/recorded none/.test(strip), `the signer sees the proof strip, true to the chain (${strip.replace(/\s+/g, ' ')})`);
+  await page.getByTestId('proof-strip').scrollIntoViewIfNeeded().catch(() => {});
+  await shot(page, '27b-proof-strip');
   await page.getByTestId('close-snag').click();
   await page.waitForTimeout(1200);
   await override(page);
@@ -428,7 +434,8 @@ if (!ONLY || ONLY === 'loop') {
   const signed = await page.locator('.hl-drawer').innerText();
   check(/Signed and closed/.test(signed), 'witness signs and the gate allows the close');
   check(/Jira moved to Done/.test(signed), 'Jira issue moved to Done through the validator');
-  check(/^(\d+) of \1 proven$/.test(await page.getByTestId('proof-bar-text').innerText().catch(() => '')), 'the closed gate shows a full bar');
+  const sealed = await page.getByTestId('closed-sentence').innerText().catch(() => '');
+  check(/^8 of 8 steps proven\. Signed by .+\.$/.test(sealed) && !/recorded none/.test(sealed) && (await page.getByTestId('proof-bar').getAttribute('aria-label')) === '8 of 8 steps proven', `the closed card says what was proven and who signed, in one true sentence (${sealed})`);
   const closedOrder = await page.evaluate(() => ['before-after', 'steps'].map((t) => document.querySelector(`.hl-drawer [data-testid="${t}"]`)?.getBoundingClientRect().top ?? -1));
   check(closedOrder[0] >= 0 && closedOrder[0] < closedOrder[1], 'a closed item leads with its before and after photos');
   await shot(page, '28-signed-closed');
@@ -794,8 +801,11 @@ if (!ONLY || ONLY === 'views') {
   const tap = await page.getByTestId('muster-WO-113-name-Lee').boundingBox();
   check((await page.getByTestId('muster-WO-113-count').inputValue()) === '2' && /2 named/.test(named) && tap && tap.height >= 44 && !/555/.test(await page.locator('#dash-panel').innerText()), `phone: the roster ticks one name per tap, the count follows (2), no phone shown (${named.replace(/\s+/g, ' ')})`);
   await page.getByTestId('muster-WO-113-save').click();
-  await page.waitForTimeout(600);
-  check((await page.getByTestId('muster-WO-113-count').inputValue()) === '2' && (await page.getByTestId('muster-WO-113-name-Ana').getAttribute('aria-pressed')) === 'false', 'phone: the ticked roster saves as the count');
+  // Wait for the save itself (the roster reloads from the server with Ana unticked), not a fixed time.
+  await page.waitForFunction(() => document.querySelector('[data-testid="muster-WO-113-name-Ana"]')?.getAttribute('aria-pressed') === 'false', null, { timeout: 8000 }).catch(() => {});
+  const savedCount = await page.getByTestId('muster-WO-113-count').inputValue();
+  const anaOn = await page.getByTestId('muster-WO-113-name-Ana').getAttribute('aria-pressed');
+  check(savedCount === '2' && anaOn === 'false', `phone: the ticked roster saves as the count (count ${savedCount}, Ana ${anaOn})`);
   await page.getByTestId('muster-WO-113').scrollIntoViewIfNeeded();
   await shot(page, '49b-mobile-muster-roster');
   await page.context().close();

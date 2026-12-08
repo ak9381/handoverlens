@@ -77,3 +77,25 @@ export function crewLine(c: CrewSources): string {
   return `claimed ${c.claimed}${muster}${confirmed}`;
 }
 
+
+/** The facts a signer reads before signing, and the closed card states after: all from the recorded chain, none guessed. */
+export type ProofFacts = { steps: number; proven: number; photos: number; witnessed: number; crewConfirmed: number; signerRecordedNone: boolean };
+
+/**
+ * Counts what the chain proves. `signer` is the person about to sign (or who signed): signerRecordedNone is true only
+ * when there are recorded steps and that person recorded none of them.
+ */
+export function proofFacts(
+  stages: { status: string; record?: Pick<StageRecord, 'photoKey' | 'recordedBy' | 'witnessDecision'>; crew?: CrewSources }[],
+  signer?: string,
+): ProofFacts {
+  const recs = stages.map((s) => s.record).filter((r): r is NonNullable<typeof r> => !!r);
+  return {
+    steps: stages.length,
+    proven: stages.filter((s) => s.status === 'verified').length,
+    photos: recs.filter((r) => !!r.photoKey).length,
+    witnessed: recs.filter((r) => r.witnessDecision === 'witnessed').length,
+    crewConfirmed: stages.filter((s) => s.crew?.confirmed !== undefined).length,
+    signerRecordedNone: !!signer && recs.length > 0 && recs.every((r) => r.recordedBy !== signer),
+  };
+}

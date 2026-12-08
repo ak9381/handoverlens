@@ -5,7 +5,7 @@ import { dueWords, fmtDate } from '@app/core/rera';
 import { laneReason } from '@app/core/gate';
 import { formatLimit } from '@app/core/procedure';
 import { numbersOnlyRedo } from '@app/core/claim';
-import { crewLine } from '@app/core/proof';
+import { crewLine, proofFacts } from '@app/core/proof';
 import { measuresQty } from '@app/core/boq';
 import type { SnagChain } from '@app/service/service';
 import { askAgent, call, isForge } from './api';
@@ -119,21 +119,48 @@ function ProofBar({ stages, done }: { stages: StageRow[]; done: boolean }) {
       <span className="hl-proofbar-cells">
         {kinds.map((k, i) => <i key={i} className={k} />)}
       </span>
-      {/* While held, the title already says how many are left: one number on screen, not two. */}
-      {done && <span className="hl-proofbar-text" data-testid="proof-bar-text">{checked} of {stages.length} proven</span>}
     </div>
+  );
+}
+
+/**
+ * What the signer reads before signing: one green strip of facts from the chain (photos, witnessed hold points,
+ * confirmed crews, the procedure, and that the signer recorded none of the steps when that is true).
+ */
+function ProofStrip({ data }: { data: SnagChain }) {
+  const f = proofFacts(data.stages, data.viewer?.actorId);
+  const facts = [
+    `${f.photos} of ${f.steps} step photos`,
+    f.witnessed > 0 && `${f.witnessed} hold ${f.witnessed === 1 ? 'point' : 'points'} witnessed`,
+    f.crewConfirmed > 0 && `crew confirmed on ${f.crewConfirmed} ${f.crewConfirmed === 1 ? 'step' : 'steps'}`,
+    data.procedure && `procedure ${data.procedure.procedureId}`,
+    f.signerRecordedNone && 'you recorded none of them',
+  ].filter(Boolean) as string[];
+  return (
+    <ul className="hl-proofstrip" data-testid="proof-strip" aria-label="What this repair proves">
+      {facts.map((t) => <li key={t}><Icon name="check" size={13} />{t[0].toUpperCase() + t.slice(1)}</li>)}
+    </ul>
   );
 }
 
 function GateBox({ data, role, busy, onGo, onAsk, onSign, flash, closed }: { data: SnagChain; role?: Role; busy: boolean; onGo: (to: GateGo['to']) => void; onAsk: () => void; onSign: () => void; flash: boolean; closed?: string }) {
   const { gate, snag } = data;
-  const head = closed ?? gate.explanationText.split('\n')[0];
+  const full = snag.lane !== 'quick' && data.plan?.status === 'approved' && data.stages.length > 0;
+  // A closed repair says what was proven and who signed, in one sentence; "who recorded none of them" only when true.
+  const sealed = closed && full ? proofFacts(data.stages, snag.signedBy) : null;
+  const head = sealed ? `Proven and closed${snag.signedAt ? `, ${new Date(snag.signedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}` : closed ?? gate.explanationText.split('\n')[0];
   const { go, next, cite } = gateFor(data, role);
   const signs = role === 'witness' && !closed;
   return (
     <section className={`hl-gate ${gate.allowed || closed ? 'ok' : flash ? 'refused' : 'held'}`} aria-live="polite" data-testid="gate">
       <h3>{head}</h3>
-      {snag.lane !== 'quick' && data.plan?.status === 'approved' && data.stages.length > 0 && <ProofBar stages={data.stages} done={!!closed} />}
+      {full && <ProofBar stages={data.stages} done={!!closed} />}
+      {sealed && (
+        <p className="hl-gate-sealed" data-testid="closed-sentence">
+          {sealed.proven} of {sealed.steps} steps proven. Signed by {data.names[snag.signedBy ?? ''] ?? 'the signer'}{sealed.signerRecordedNone ? ', who recorded none of them' : ''}.
+        </p>
+      )}
+      {!closed && full && gate.allowed && (role === 'witness' || role === 'qa') && <ProofStrip data={data} />}
       {!closed && next && <p className="hl-gate-next">{next}</p>}
       {!closed && cite && <p className="hl-gate-cite">From <Cite m={cite} /></p>}
       {!closed && (go || signs || role !== 'contractor') && (
@@ -157,7 +184,9 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, flash, closed }: { dat
   );
 }
 
-type AgentReply = { title: string; body: React.ReactNode } | null;
+/** A reply drawn in the panel when Rovo chat is not used. `from` says honestly where it came from: the gate, the
+ * method statement match or the who-pays rules, never "the agent" (with Rovo on, the button opens Rovo chat). */
+type AgentReply = { title: string; from: string; body: React.ReactNode } | null;
 
 /**
  * One punch item, one view: the gate box says the next action, the steps list opens that step inline (record,
@@ -245,16 +274,19 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
       if (r.ok)
         setAgent({
           title: "Why can't this punch item close?",
+          from: 'From the gate',
           body: (
             <>
               <p style={{ whiteSpace: 'pre-wrap' }}>{r.data.explanationText.split('\n')[0]}</p>
-              <ol>
+              <ul className="hl-checklist" data-testid="why-list">
                 {r.data.missing.filter((m) => m.seq).slice(0, 8).map((m, i) => (
-                  <li key={i} value={m.seq}>
-                    {m.name}: {m.why}. <Cite m={m.citation} />
+                  <li key={i}>
+                    <span className="ring" aria-hidden="true" />
+                    <span><b>{m.seq}</b> {m.name}<small>{m.why}</small></span>
+                    <span className="cite"><Cite m={m.citation} /></span>
                   </li>
                 ))}
-              </ol>
+              </ul>
               <p>Next: the contractor records the next open step. Hold points need the QA witness.</p>
             </>
           ),
@@ -267,7 +299,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
       const best = found.ok ? found.data.candidates[0] : undefined;
       if (!best) {
         setBusy(false);
-        setAgent({ title: 'Propose a fix plan', body: <p>I couldn't find a repair procedure for this defect. Ask the approving engineer to add a method statement page labelled punchwalk-procedure.</p> });
+        setAgent({ title: 'Propose a fix plan', from: 'From the method statements', body: <p>No repair procedure matches this defect. Ask the approving engineer to add a method statement page labelled punchwalk-procedure.</p> });
         return;
       }
       const proc = await call<any>('getProcedure', { pageId: best.pageId });
@@ -277,6 +309,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
       setBusy(false);
       setAgent({
         title: 'Propose a fix plan',
+        from: 'From the method statement',
         body: (
           <>
             <p><b>Fit:</b> the punch item matches {best.title} defect types: {best.defectTypes.slice(0, 3).join('; ')}.</p>
@@ -300,7 +333,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
     }
     if (job === 'payer') {
       const r = await call<any>('draftPayer', { issueKey });
-      setAgent({ title: 'Who pays?', body: r.ok ? <p>Basis: {r.data.basis}. Payer: {r.data.payer}. Rule: {r.data.explanation} This is a draft the approving engineer confirms. Indicative, not legal advice.</p> : <p>{r.error.message}</p> });
+      setAgent({ title: 'Who pays?', from: 'From the who-pays rules', body: r.ok ? <p>Basis: {r.data.basis}. Payer: {r.data.payer}. Rule: {r.data.explanation} This is a draft the approving engineer confirms. Indicative, not legal advice.</p> : <p>{r.error.message}</p> });
       await load();
     }
   };
@@ -428,7 +461,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
       )}
       {agent && (
         <div className="hl-agent" data-testid="agent-reply">
-          <div className="who"><i />Holdpoint agent <span style={{ fontWeight: 400, color: 'var(--hl-subtle)' }}>· {agent.title}{!isForge ? ' (local preview)' : ''}</span></div>
+          <div className="who"><i />{agent.from} <span style={{ fontWeight: 400, color: 'var(--hl-subtle)' }}>· {agent.title}{!isForge ? ' (local preview)' : ''}</span></div>
           {agent.body}
         </div>
       )}
