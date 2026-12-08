@@ -29,6 +29,8 @@ async function all<T>(entity: string, index: string, partition?: unknown[]): Pro
   return out;
 }
 
+const PHOTO_CHUNK = 200_000;
+const PARTS_MARK = 'hl-parts:';
 export const photoStorageKey = (key: string) => `photo:${key}`.replace(/[^a-zA-Z0-9:._\s#-]/g, '#');
 
 const ENTITY: Record<AtomicOp['kind'], string> = { snag: 'snag', audit: 'audit', record: 'stage_record', rca: 'rca', plan: 'fixplan', payer: 'payer_draft' };
@@ -64,6 +66,12 @@ export class KvsStore implements Store {
   }
   async putMeta(key: string, value: unknown) {
     await kvs.set(`meta:${key}`, value as any);
+  }
+  async getSecret(key: string) {
+    return (await kvs.getSecret<string>(`secret:${key}`)) ?? undefined;
+  }
+  async putSecret(key: string, value: string) {
+    await kvs.setSecret(`secret:${key}`, value);
   }
 
   async getSnag(k: string) {
@@ -158,11 +166,22 @@ export class KvsStore implements Store {
     await kvs.batchSet(w.map((x) => ({ key: x.woId, value: clean(x), entityName: 'workorder' })));
   }
   // Forge storage keys allow only letters, digits and : . _ - # and spaces, so the "/" in a photo key is stored as "#".
+  // A KVS value holds at most 240 KiB. A larger photo (WhatsApp sends up to about 3.6 MB) is stored in parts, with a
+  // marker under its own key; a data URL never starts with the marker.
   async putPhoto(key: string, dataUrl: string) {
-    await kvs.set(photoStorageKey(key), dataUrl);
+    if (dataUrl.length <= PHOTO_CHUNK) return kvs.set(photoStorageKey(key), dataUrl);
+    const parts = Math.ceil(dataUrl.length / PHOTO_CHUNK);
+    for (let i = 0; i < parts; i += 5) {
+      await Promise.all(Array.from({ length: Math.min(5, parts - i) }, (_, j) => kvs.set(photoStorageKey(`${key}/part${i + j}`), dataUrl.slice((i + j) * PHOTO_CHUNK, (i + j + 1) * PHOTO_CHUNK))));
+    }
+    await kvs.set(photoStorageKey(key), `${PARTS_MARK}${parts}`);
   }
   async getPhoto(key: string) {
-    return (await kvs.get<string>(photoStorageKey(key))) ?? undefined;
+    const v = (await kvs.get<string>(photoStorageKey(key))) ?? undefined;
+    if (!v?.startsWith(PARTS_MARK)) return v;
+    const n = Number(v.slice(PARTS_MARK.length));
+    const parts = await Promise.all(Array.from({ length: n }, (_, i) => kvs.get<string>(photoStorageKey(`${key}/part${i}`))));
+    return parts.every((p) => typeof p === 'string') ? parts.join('') : undefined;
   }
   async clearChain(issueKey: string) {
     await Promise.all([kvs.entity('rca').delete(issueKey), kvs.entity('fixplan').delete(issueKey), kvs.entity('payer_draft').delete(issueKey)]);

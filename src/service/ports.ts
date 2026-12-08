@@ -90,6 +90,9 @@ export interface Store {
   /** Small JSON values: persona views, tenant acknowledgements, flat report links. */
   getMeta<T = unknown>(key: string): Promise<T | undefined>;
   putMeta(key: string, value: unknown): Promise<void>;
+  /** Shared secrets (the WhatsApp signing key): Forge's encrypted secret storage. Never returned to a screen. */
+  getSecret(key: string): Promise<string | undefined>;
+  putSecret(key: string, value: string): Promise<void>;
 
   /** Photos are stored as small JPEG data URLs keyed by issueKey/sha (fallback path, see docs/decisions.md). */
   putPhoto(key: string, dataUrl: string): Promise<void>;
@@ -192,6 +195,8 @@ export type Deps = {
   jiraAdmin?: JiraAdmin;
   /** Link to this app's project page on the site (for the room scan's "raise it" link). */
   appPageUrl?: (projectKey: string) => Promise<string | undefined>;
+  /** This installation's WhatsApp webtrigger URL (Forge webTrigger.getUrl). Absent in mock mode. */
+  webhookUrl?: () => Promise<string | undefined>;
   confluence: Confluence;
   people?: People;
   now?: () => string;
