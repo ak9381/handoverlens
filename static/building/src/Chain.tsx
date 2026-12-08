@@ -139,7 +139,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, defaultTab =
 
   const load = useCallback(async () => {
     const r = await call<SnagChain>('getSnagChain', { issueKey });
-    setNotIn(!r.ok && r.error.code === 'NOT_FOUND');
+    setNotIn(!r.ok && !!(r.error.details as { notInHoldpoint?: boolean } | undefined)?.notInHoldpoint);
     if (r.ok) {
       setData(r.data);
       setErr(null);
@@ -565,7 +565,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
 type TabProps = { data: SnagChain; role?: Role; busy: boolean; act: (name: string, p: any, success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string })) => Promise<any> };
 
 function usePhoto(issueKey: string) {
-  const [photo, setPhoto] = useState<{ photoKey: string; sha: string; preview: string } | null>(null);
+  const [photo, setPhoto] = useState<{ photoKey: string; sha: string; preview: string; capturedAt?: string } | null>(null);
   const [perr, setPerr] = useState<string | null>(null);
   const onFile = async (f?: File | null) => {
     setPerr(null);
@@ -573,7 +573,7 @@ function usePhoto(issueKey: string) {
     try {
       const p = await preparePhoto(f);
       const r = await call<{ photoKey: string; sha: string }>('uploadPhoto', { issueKey, dataUrl: p.dataUrl, sha: p.sha });
-      if (r.ok) setPhoto({ photoKey: r.data.photoKey, sha: r.data.sha, preview: p.dataUrl });
+      if (r.ok) setPhoto({ photoKey: r.data.photoKey, sha: r.data.sha, preview: p.dataUrl, ...(p.capturedAt ? { capturedAt: p.capturedAt } : {}) });
       else setPerr(r.error.message);
     } catch (e) {
       setPerr('That file could not be read as a photo.');
@@ -752,6 +752,11 @@ const claimLine = (reason?: string) => (reason ?? '').replace(/, allowance/g, ' 
 const num = (n: number) => String(Number(n.toFixed(2)));
 const CLAIM_REASONS = ['Extra area opened', 'Access delay', 'Not justified'];
 
+/** When the step photo was taken, from the photo's own data; "capture time unknown" when it had none. */
+function takenWords(at?: string): string {
+  return at ? `photo taken ${new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'capture time unknown';
+}
+
 /** Claimed against allowed, one row per quantity over the procedure's allowance. Plain arithmetic, nothing read from the photo. */
 function claimRows(stage: SnagChain['stages'][number]) {
   const r = stage.record;
@@ -898,7 +903,7 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
               const seq = nextStage.seq;
               const lim = nextStage.step?.limit ? formatLimit(nextStage.step.limit) : '';
               const claim = { ...(crew !== '' ? { crew: Number(crew) } : {}), ...(mat !== '' ? { materialQty: Number(mat) } : {}) };
-              const body = redo ? { seq, ...claim } : { seq, photoKey: photo?.photoKey, photoSha: photo?.sha, pinRoom: room, reading: reading === '' ? undefined : Number(reading), note: note || undefined, ...claim };
+              const body = redo ? { seq, ...claim } : { seq, photoKey: photo?.photoKey, photoSha: photo?.sha, capturedAt: photo?.capturedAt, pinRoom: room, reading: reading === '' ? undefined : Number(reading), note: note || undefined, ...claim };
               // A rejection (wrong room, reading out of limit) comes first: a claim on a rejected step is not what holds it.
               const r = await act('recordStage', body, (d: { status: string; claim?: string }) =>
                 d.status === 'rejected'
@@ -934,7 +939,7 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
               <div className="hl-row" style={{ margin: '8px 0' }}>
                 <PhotoThumb photoKey={s.record?.photoKey} hint={s.step?.name} />
                 <span style={{ fontSize: 12.5 }}>
-                  Recorded by {s.recordedByName} · reading {s.record?.reading} {s.step?.limit?.unit} (limit {formatLimit(s.step?.limit ?? null)})
+                  Recorded by {s.recordedByName} · {takenWords(s.record?.capturedAt)} · reading {s.record?.reading} {s.step?.limit?.unit} (limit {formatLimit(s.step?.limit ?? null)})
                 </span>
               </div>
               {/* The witness counts the crew without seeing the contractor's number; a different count goes to an engineer. */}
@@ -962,7 +967,7 @@ function RecordTab({ data, role, busy, act, nextStage, pending }: TabProps & { n
           {recorded.map((s) => (
             <div key={s.seq} className="hl-row" style={{ padding: '6px 0', borderBottom: '1px solid var(--hl-border)' }}>
               <PhotoThumb photoKey={s.record?.photoKey} hint={s.step?.name} />
-              <span style={{ flex: 1 }}>{s.seq}. {s.step?.name}</span>
+              <span style={{ flex: 1 }}>{s.seq}. {s.step?.name}{role !== 'contractor' && <small className="hl-taken" data-testid={`taken-${s.seq}`}>{takenWords(s.record?.capturedAt)}</small>}</span>
               <StageLozenge status={s.status} />
             </div>
           ))}
@@ -1008,7 +1013,7 @@ function QuickFix({ data, role, busy, act }: TabProps) {
           <button type="button" className={`hl-btn big ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
           {photo && <img className="hl-photo big" src={photo.preview} alt="After" />}
           {perr && <div className="hl-msg error">{perr}</div>}
-          <button className={`hl-btn big ${photo ? 'primary' : ''}`} data-testid="quick-save" disabled={busy || !photo} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey }, 'After photo sent. QA checks it next.'); if (d) setPhoto(null); }}>Save after photo</button>
+          <button className={`hl-btn big ${photo ? 'primary' : ''}`} data-testid="quick-save" disabled={busy || !photo} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey, capturedAt: photo!.capturedAt }, 'After photo sent. QA checks it next.'); if (d) setPhoto(null); }}>Save after photo</button>
           <WhyDisabled why={!photo && !busy ? 'Add a photo first' : undefined} />
         </>
       ) : (

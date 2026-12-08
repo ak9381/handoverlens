@@ -40,6 +40,8 @@ describe('bring into Holdpoint', () => {
   it('QA brings it in: the unit is read from the words, it waits for triage, then the gate applies', async () => {
     const m = await withJiraIssue();
     await m.svc.setActingRole(me, { role: 'qa' });
+    const chain = await m.svc.getSnagChain(me, { issueKey: m.key });
+    expect(!chain.ok && chain.error.details).toEqual({ notInHoldpoint: true });
     const r = await m.svc.bringIntoHoldpoint(me, { issueKey: m.key });
     expect(r.ok, JSON.stringify(r)).toBe(true);
     const sn = await m.store.getSnag(m.key);

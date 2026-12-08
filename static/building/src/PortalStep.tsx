@@ -64,6 +64,7 @@ function ContractorStep() {
   const [v, setV] = useState<PortalView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [photo, setPhoto] = useState<string | null>(null);
+  const [capturedAt, setCapturedAt] = useState<string | undefined>(undefined);
   const [perr, setPerr] = useState<string | null>(null);
   const [reading, setReading] = useState('');
   const [crew, setCrew] = useState('');
@@ -92,7 +93,9 @@ function ContractorStep() {
     setPerr(null);
     if (!f) return;
     try {
-      setPhoto((await preparePhoto(f)).dataUrl);
+      const p = await preparePhoto(f);
+      setPhoto(p.dataUrl);
+      setCapturedAt(p.capturedAt);
     } catch {
       setPerr('That file could not be read as a photo. Take it again.');
     }
@@ -105,7 +108,7 @@ function ContractorStep() {
     setMsg(null);
     setFailed(null);
     const claim = { ...(crew !== '' ? { crew: Number(crew) } : {}), ...(mat !== '' ? { materialQty: Number(mat) } : {}) };
-    const evidence = numbersOnly ? { dataUrl: '' } : { dataUrl: photo, reading: reading === '' ? undefined : Number(reading) };
+    const evidence = numbersOnly ? { dataUrl: '' } : { dataUrl: photo, reading: reading === '' ? undefined : Number(reading), ...(capturedAt ? { capturedAt } : {}) };
     const r = await call<{ status: string; claim?: string }>('portalRecordStep', { seq: step.seq, ...evidence, ...claim, requestKey: new URLSearchParams(location.search).get('request') ?? undefined });
     setBusy(false);
     if (!r.ok) return setFailed(r.error.message);

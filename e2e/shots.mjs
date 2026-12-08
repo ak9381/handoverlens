@@ -281,6 +281,8 @@ if (!ONLY || ONLY === 'loop') {
   check((await page.getByTestId('close-snag').isDisabled()) && /witness|left/i.test(await page.getByTestId('gate').innerText()), 'close is disabled while hold points wait for the witness; the gate says why');
   await shot(page, '27-gate-refusal-witness');
   await page.getByRole('tab', { name: 'Record' }).click();
+  await page.waitForTimeout(300);
+  check(/capture time unknown/.test(await text(page, '[data-testid="taken-1"]')), 'a step photo with no capture data shows "capture time unknown" to the site team');
   for (let i = 0; i < 4; i++) {
     const w = page.locator('[data-testid^="witness-"] button', { hasText: /^Witness$/ }).first();
     if (!(await w.count())) break;
@@ -398,6 +400,9 @@ if (!ONLY || ONLY === 'views') {
   page = await open('?mock&reset&view=panel&issue=HL-3', { w: 760, h: 900, wait: 2500 });
   check(await page.getByTestId('gate').isVisible(), 'issue panel shows the chain');
   await shot(page, '09-issue-panel');
+  await page.getByRole('tab', { name: 'Record' }).click();
+  await page.waitForTimeout(300);
+  check(/photo taken/.test(await text(page, '[data-testid="taken-1"]')), 'a recorded step shows when its photo was taken');
   await page.context().close();
   // An issue made straight in Jira (no chain): the panel offers to bring it in, and the close gate refuses it meanwhile.
   page = await open('?mock&reset&view=panel&issue=HL-999', { w: 760, h: 900, wait: 2500 });

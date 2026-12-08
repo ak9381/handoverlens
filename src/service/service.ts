@@ -21,6 +21,7 @@ import { findWorkOrder } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
 import { allUnits, fakeSha, roomsFor } from '../core/layout';
 import { photoSha } from '../core/photo';
+import { captureTimeProblem } from '../core/exif';
 import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
 
@@ -606,7 +607,7 @@ export class HandoverService {
     return this.safe(async () => {
       const key = String(p?.issueKey ?? '').toUpperCase();
       const c = await this.loadChain(key);
-      if (!c) return fail('NOT_FOUND', `${key || 'This issue'} is not a Holdpoint punch item.`);
+      if (!c) return fail('NOT_FOUND', `${key || 'This issue'} is not a Holdpoint punch item.`, { notInHoldpoint: true });
       const v = await this.viewer(caller);
       const blocked = await this.guard(v, c.snag);
       if (blocked) return blocked;
@@ -894,7 +895,7 @@ export class HandoverService {
   }
 
   // ---------- F6 stage recording ----------
-  async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing']; claim?: string }>> {
+  async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; capturedAt?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing']; claim?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
@@ -902,7 +903,7 @@ export class HandoverService {
     });
   }
 
-  private async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing']; claim?: string }>> {
+  private async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; capturedAt?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; missing?: GateResult['missing']; claim?: string }>> {
     {
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
@@ -921,18 +922,20 @@ export class HandoverService {
       // A claim sent back is a correction of the numbers: the photo, room and reading of that attempt stay, so the
       // evidence can't be swapped for a photo taken after later steps (the order check keeps the first attempt's time).
       const redo = st.status === 'rejected' ? numbersOnlyRedo(st.record, step, c.snag.room) : undefined;
-      let evidence: Pick<StageRecord, 'photoKey' | 'photoSha' | 'pinRoom' | 'reading' | 'readingUnit' | 'note'>;
+      let evidence: Pick<StageRecord, 'photoKey' | 'photoSha' | 'pinRoom' | 'reading' | 'readingUnit' | 'note' | 'capturedAt'>;
       if (redo) {
         if (p.photoKey && p.photoKey !== redo.photoKey) return fail('VALIDATION', numbersOnlyMessage(step));
-        evidence = { photoKey: redo.photoKey, photoSha: redo.photoSha, pinRoom: redo.pinRoom, ...(redo.reading !== undefined ? { reading: redo.reading, readingUnit: redo.readingUnit } : {}), ...(redo.note ? { note: redo.note } : {}) };
+        evidence = { photoKey: redo.photoKey, photoSha: redo.photoSha, pinRoom: redo.pinRoom, ...(redo.reading !== undefined ? { reading: redo.reading, readingUnit: redo.readingUnit } : {}), ...(redo.note ? { note: redo.note } : {}), ...(redo.capturedAt ? { capturedAt: redo.capturedAt } : {}) };
       } else {
         const photo = await this.storedPhoto(c.snag.issueKey, String(p.photoKey ?? ''));
         if (!photo) return fail('VALIDATION', 'Each stage needs a photo uploaded for this punch item.');
         const reused = await this.store.findRecordByPhotoSha(photo.sha);
         if (reused) return fail('VALIDATION', `This photo was already used on ${reused.issueKey} step ${reused.seq}. Take a new one.`);
+        const late = captureTimeProblem(p.capturedAt, c.snag.raisedAt, this.now());
+        if (late) return fail('VALIDATION', late);
         const reading = p.reading === undefined || p.reading === null || (p.reading as unknown) === '' ? undefined : Number(p.reading);
         if (step?.kind === 'test' && (reading === undefined || Number.isNaN(reading))) return fail('VALIDATION', `Stage ${seq} is a test: enter the reading${step.limit ? ` (${step.limit.unit})` : ''}.`);
-        evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}) };
+        evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), ...(p.capturedAt ? { capturedAt: new Date(String(p.capturedAt)).toISOString() } : {}) };
       }
       const { pinRoom, reading } = evidence;
       // Over the allowance keeps the photo; the claim waits for an engineer instead. A corrected claim always does.
@@ -969,14 +972,17 @@ export class HandoverService {
   }
 
   /** Quick fix lane: the contractor's after photo. A different person verifies it (signAndClose) or rejects it. */
-  private async recordQuickFix(v: Viewer, c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, p: { photoKey: string; note?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected' }>> {
+  private async recordQuickFix(v: Viewer, c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, p: { photoKey: string; note?: string; capturedAt?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected' }>> {
     if (!['raised', 'in_progress'].includes(c.snag.state)) return fail('INVALID_STATE', `${c.snag.issueKey} is ${STATE_LABEL[c.snag.state]}.`);
     const photo = await this.storedPhoto(c.snag.issueKey, p.photoKey);
     if (!photo) return fail('VALIDATION', 'Take an after photo first.');
     const reused = await this.store.findRecordByPhotoSha(photo.sha);
     if (reused) return fail('VALIDATION', `This photo was already used on ${reused.issueKey}${reused.stepId === QUICK_STEP ? '' : ` step ${reused.seq}`}. Take a new one.`);
+    const now = this.now();
+    const late = captureTimeProblem(p.capturedAt, c.snag.raisedAt, now);
+    if (late) return fail('VALIDATION', late);
     const attempt = c.records.filter((r) => r.seq === 1).length + 1;
-    const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: this.now(), pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}) };
+    const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: now, pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), ...(p.capturedAt ? { capturedAt: new Date(String(p.capturedAt)).toISOString() } : {}) };
     const ops: AtomicOp[] = c.records.filter((r) => r.seq === 1 && !r.superseded).map((old) => ({ kind: 'record' as const, value: { ...old, superseded: true } }));
     ops.push({ kind: 'record', value: rec }, { kind: 'snag', value: { ...c.snag, state: 'chain_complete' } }, { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'quick_fix_recorded') });
     await this.commit(ops);
@@ -1463,7 +1469,7 @@ export class HandoverService {
   }
 
   /** One step from the portal: photo (fingerprinted here), reading if it's a test. Same checks as the panel. */
-  async portalRecordStep(caller: Caller, p: { requestKey: string; seq: number; dataUrl: string; reading?: number; crew?: number; materialQty?: number }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; claim?: string }>> {
+  async portalRecordStep(caller: Caller, p: { requestKey: string; seq: number; dataUrl: string; reading?: number; crew?: number; materialQty?: number; capturedAt?: string }): Promise<Result<{ status: 'verified' | 'witness_pending' | 'rejected'; claim?: string }>> {
     return this.safe(async () => {
       const pc = await this.portalContractor(caller, p?.requestKey);
       if ('ok' in pc) return pc;
@@ -1480,7 +1486,7 @@ export class HandoverService {
       if (!sha) return fail('VALIDATION', 'Take a photo of this step.');
       const photoKey = `${pc.key}/${sha.slice(0, 16)}`;
       await this.store.putPhoto(photoKey, dataUrl);
-      return this.portalRecordResult(await this.recordStageFor(pc.v, { ...claim, photoKey, reading: p.reading }));
+      return this.portalRecordResult(await this.recordStageFor(pc.v, { ...claim, photoKey, reading: p.reading, ...(p.capturedAt ? { capturedAt: p.capturedAt } : {}) }));
     });
   }
   private portalRecordResult(r: Awaited<ReturnType<HandoverService['recordStageFor']>>): Result<{ status: 'verified' | 'witness_pending' | 'rejected'; claim?: string }> {
@@ -2761,6 +2767,8 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
       pinRoom: sn.room,
       recordedBy: SEED_ACTORS.contractor,
       recordedAt,
+      // The sample photo was taken on site a little before it was recorded.
+      capturedAt: new Date(Date.parse(recordedAt) - 20 * 60_000).toISOString(),
       pass: true,
       seeded: true,
       ...(reading !== undefined ? { reading, readingUnit: step.limit!.unit } : {}),
