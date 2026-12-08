@@ -1051,4 +1051,4 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-room3d-fold:hover img { filter: brightness(1.08); }
 .hl-room3d.one { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
 .hl-room3d-one-text { flex: 1 1 220px; font-size: 13px; color: var(--hl-subtle); }
-@media (max-width: 760px) { .hl-start { display: none; } }
+@media (max-width: 480px) { .hl-start { display: none; } }
