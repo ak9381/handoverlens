@@ -27,7 +27,7 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2** in the procedure, so Jira refuses Done again. Ask Rovo "Which claims are waiting for a check?", then accept the claim with a reason as the engineer. The item can now be signed.
 4. On HL-3, open **Agents**, search "Holdpoint Auditor", press **Enable** once: it audits the chain and can't close anything.
 5. In **Rovo**, pick **Holdpoint**, attach a photo of something in your room and ask "Who fixes this?".
-6. **Set up my own property** (link at the bottom of the demo sidebar): one home, several homes, or a building, in two screens. No drawings needed.
+6. **Set up my own property** (link at the bottom of the demo sidebar): one home, several homes, or a building, in two screens. Have a floor plan? Rovo can read it and propose the unit types and rooms; you check them and create.
 
 ## What it does
 
@@ -56,10 +56,10 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 202 unit tests: gate, claims, lanes, duties, rules and clocks, property setup, routing, owners, portal, security
+npm test           # 215 unit tests: gate, claims, lanes, duties, rules and clocks, property setup, drawings, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
-npm run e2e        # with dev:ui running: the demo journey (85 checks)
-node e2e/property.mjs   # your own property: setup, contractor, walk, quick fix, verify (14 checks)
+npm run e2e        # with dev:ui running: the demo journey (90 checks)
+node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, quick fix, verify (24 checks)
 ```
 
 Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/dist` as it is. More: [DEPLOY.md](DEPLOY.md).
