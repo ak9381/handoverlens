@@ -816,13 +816,17 @@ function shortTime(at: string): string {
   return d.toLocaleString([], today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-/** The proof on one recorded step, compact: "photo in app · 2:14 PM · door ✓ · crew seen 2". */
+/** The proof on one recorded step, compact: "photo in app · 2:14 PM · door ✓ · crew seen 2" (or "WhatsApp 2:14 PM"). */
 function ProofMarks({ stage }: { stage: StageRow }) {
   const r = stage.record;
   if (!r) return null;
   return (
     <small className="hl-proof" data-testid={`proof-${stage.seq}`}>
-      <span title="When the photo was taken in Holdpoint">{r.capturedAt ? `photo in app · ${shortTime(r.capturedAt)}` : 'capture time unknown'}</span>
+      {r.channel === 'whatsapp' && r.capturedAt ? (
+        <span title="Sent on WhatsApp at this time. WhatsApp removes the photo's own time, so this is a weaker mark than a photo taken in the app">WhatsApp {shortTime(r.capturedAt)}</span>
+      ) : (
+        <span title="When the photo was taken in Holdpoint">{r.capturedAt ? `photo in app · ${shortTime(r.capturedAt)}` : 'capture time unknown'}</span>
+      )}
       {r.doorCheck === 'ok' && <span title="Door code checked: the code on this unit's door was entered with the step">door ✓</span>}
       {r.witnessCrew !== undefined && <span title="Crew counted on site by someone who did not record the step">crew seen {r.witnessCrew}</span>}
     </small>

@@ -8,6 +8,10 @@ import { preparePlan } from './photo';
 import { usePlanImage } from './PlanImage';
 import type { Layout } from '@app/core/property';
 import Rates from './Rates';
+import WhatsAppConnect from './WhatsAppConnect';
+
+/** One crew member per line, "Name, +1 555 555 0100". The server checks and normalises each phone. */
+const parseCrew = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.lastIndexOf(','); return i < 0 ? { name: '', phone: l } : { name: l.slice(0, i).trim(), phone: l.slice(i + 1).trim() }; });
 
 const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
 type Tab = 'contractors' | 'layouts' | 'owners' | 'rules' | 'procedures';
@@ -54,13 +58,15 @@ function Contractors({ list, buildings, units, onSaved, setMsg }: { list: Contra
   const blank: Contractor = { company: '', trades: [], area: { kind: 'all' }, emails: [] };
   const [edit, setEdit] = useState<{ c: Contractor; prev?: string } | null>(list.length ? null : { c: blank });
   const [emails, setEmails] = useState('');
+  const [crew, setCrew] = useState('');
   const open = (c: Contractor, prev?: string) => {
     setEdit({ c, prev });
     setEmails(c.emails.join(', '));
+    setCrew((c.crew ?? []).map((m) => `${m.name ? `${m.name}, ` : ''}+${m.phone}`).join('\n'));
   };
   const save = async () => {
     if (!edit) return;
-    const r = await call('saveContractor', { contractor: { ...edit.c, emails: emails.split(/[,\s]+/).filter(Boolean) }, previousCompany: edit.prev });
+    const r = await call('saveContractor', { contractor: { ...edit.c, emails: emails.split(/[,\s]+/).filter(Boolean), crew: parseCrew(crew) }, previousCompany: edit.prev });
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
     setMsg({ kind: 'success', text: `Saved ${edit.c.company}.` });
     setEdit(null);
@@ -85,6 +91,7 @@ function Contractors({ list, buildings, units, onSaved, setMsg }: { list: Contra
           </table>
           <button className="hl-btn primary" data-testid="add-contractor" style={{ marginTop: 12 }} onClick={() => open(blank)}>Add contractor</button>
           <Rates key={list.map((c) => c.company).join('|')} setMsg={setMsg} />
+          <WhatsAppConnect setMsg={setMsg} />
         </>
       )}
       {edit && (
@@ -126,6 +133,7 @@ function Contractors({ list, buildings, units, onSaved, setMsg }: { list: Contra
             })()}
           </div>
           <div className="hl-field"><label htmlFor="ce">Crew emails (they get the contractor portal)</label><input id="ce" className="hl-input" value={emails} placeholder="lead@company.com, crew@company.com" onChange={(e) => setEmails(e.target.value)} /></div>
+          <div className="hl-field"><label htmlFor="cw">Crew phones for WhatsApp (one per line: name, phone with country code)</label><textarea id="cw" data-testid="c-crew" className="hl-input" rows={2} value={crew} placeholder="Sam, +1 555 555 0100" onChange={(e) => setCrew(e.target.value)} /></div>
           <div className="hl-row">
             <button className="hl-btn primary" data-testid="c-save" disabled={!edit.c.company.trim() || !edit.c.trades.length} onClick={save}>Save contractor</button>
             {list.length > 0 && <button className="hl-btn" onClick={() => setEdit(null)}>Cancel</button>}

@@ -66,9 +66,17 @@ await page.getByTestId('open-settings').click();
 await page.getByTestId('c-company').fill('Lone Star Finishes');
 await page.getByTestId('c-trade-architectural').click();
 await page.getByTestId('c-trade-plumbing').click();
+await page.getByTestId('c-crew').fill('Sam, +1 (555) 555-0123');
 await page.getByTestId('c-save').click();
 await page.getByTestId('contractors').getByText('Whole property').waitFor();
 check(/Lone Star Finishes[\s\S]*Whole property/.test(await page.getByTestId('contractors').innerText()), 'contractor saved with trades and area');
+// WhatsApp: the crew phone is kept as digits; an admin makes the shared secret once and sees the Worker commands.
+await page.getByTestId('contractors').getByText('Lone Star Finishes').first().click();
+check((await page.getByTestId('c-crew').inputValue()) === 'Sam, +15555550123', 'crew phone saved for WhatsApp in E.164 form');
+await page.getByRole('button', { name: 'Cancel' }).click();
+await page.getByTestId('whatsapp-generate').click();
+await page.getByTestId('whatsapp-secret').waitFor();
+check(/^[0-9a-f]{64}$/.test(await page.getByTestId('whatsapp-secret').innerText()) && /HOLDPOINT_HMAC_SECRET[\s\S]*/.test(await page.getByTestId('whatsapp').innerText()) && /HOLDPOINT_WEBTRIGGER_URL/.test(await page.getByTestId('whatsapp').innerText()), 'Connect WhatsApp shows the secret once with the wrangler commands');
 // Rates: the customer's own, per work order. Blank means no rate.
 check(/Labour: no rate/.test(await page.getByTestId('rates').innerText()), 'a new contractor has no rates until someone enters them');
 await page.getByTestId('rates-edit-C-lone-star-finishes-plumbing').click();

@@ -1,7 +1,7 @@
 // Local mock backend: the real HandoverService with in-memory Jira, Confluence and storage.
 // State is saved to IndexedDB after every call, so a reload keeps your demo where you left it.
 // ?reset starts again from the seed.
-import { HandoverService } from '@app/service/service';
+import { WhatsAppDesk } from '@app/service/whatsapp';
 import { FakeConfluence, FakeJira, MemoryStore } from '@app/service/memory';
 import { PropertySetup } from '@app/service/propertySetup';
 
@@ -43,13 +43,14 @@ async function clear(): Promise<void> {
   await save(undefined);
 }
 
-const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes']);
+const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup']);
 
 export async function createMock() {
   const store = new MemoryStore();
   const jira = new FakeJira('HL');
   const confluence = new FakeConfluence();
-  const svc = new HandoverService({ store, jira, confluence });
+  // WhatsAppDesk is the service plus the WhatsApp methods (Settings > Connect WhatsApp).
+  const svc = new WhatsAppDesk({ store, jira, confluence });
   jira.validator = (k) => svc.validateClose(k);
   const me = { accountId: 'local-demo-user' };
   const q = new URLSearchParams(location.search);
