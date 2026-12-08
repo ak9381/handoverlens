@@ -130,6 +130,9 @@ describe('quick fix lane', () => {
     expect(c.ok && c.data.viewer?.ownProperty).toBe(true);
     expect(c.ok && c.data.doorCodes).toBe(true);
     expect(c.ok && c.data.demoDoorCode).toBeUndefined();
+    // The dashboard is titled with the property's own name, never the demo's.
+    const dash = await svc.getDashboard(admin);
+    expect(dash.ok && dash.data.projectName).toBe('Maple Court');
     // The demo: not your own property, and the door's code is shown (one person plays every role).
     const d = makeService();
     await d.svc.seedDemo(admin);

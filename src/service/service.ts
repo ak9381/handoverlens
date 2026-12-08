@@ -1226,7 +1226,7 @@ export class HandoverService {
       const known = /india|rera|^in$/i.test(country) ? RULES['IN-RERA'] : /california|^ca$|us-ca/i.test(country) ? RULES['US-CA'] : /texas|^tx$|us-tx/i.test(country) ? RULES['US-TX'] : undefined;
       const draft = known ? draftFromPack(known) : blankDraft(country);
       const note = known ? `Drafted by Holdpoint from its cited library for ${known.label}. Check each source before approving.` : `No cited library for ${country} yet: fill every "not found" value from a real source, then approve.`;
-      const title = `DemoDev local rules: ${draft.label}`;
+      const title = `${s.property?.name ?? 'DemoDev'} local rules: ${draft.label}`;
       const body = renderRulesPage(draft, 'Draft', note);
       const existing = await this.deps.confluence.findPageByTitle(s.spaceKey, title);
       let page: { pageId: string; url: string };
@@ -2300,7 +2300,7 @@ export class HandoverService {
         f.report = await this.store.getMeta<{ url: string; title: string; at: string }>(`flatreport:${f.unitId}`);
       }
       return ok({
-        projectName: 'DemoDev Skyline',
+        projectName: s.property?.name ?? 'DemoDev Skyline',
         tower: 'A',
         flatsTotal: units.length,
         possessionDate: s.possessionDate,
