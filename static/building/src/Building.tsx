@@ -11,9 +11,10 @@ import { SetupWizard, Start } from './Setup';
 import { BUCKET_LABEL, type Bucket } from './colors';
 import { ErrorMsg, Spinner } from './ui';
 import { webglAvailable } from './webgl';
+import { actAs, useDemoRole } from './DemoPill';
+import DoorCodes from './DoorCodes';
 
 const Tower3D = lazy(() => import('./Tower3D'));
-const ROLE_LABEL: Record<Role, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
 /** Roles the developer's people play. The contractor role lives in the Contractor persona. */
 const DEV_ROLES: Role[] = ['qa', 'approver', 'witness'];
 type Filter = 'all' | 'open' | 'fixing' | 'verified';
@@ -40,6 +41,7 @@ export default function Building() {
   const [startBusy, setStartBusy] = useState(false);
   const [startErr, setStartErr] = useState<string | undefined>();
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [doorsOpen, setDoorsOpen] = useState(false);
   const [building, setBuilding] = useState<string>('');
   const [openFirst, setOpenFirst] = useState(false);
   const dragState = useRef({ moved: false });
@@ -108,9 +110,10 @@ export default function Building() {
     setPlanOpen(true);
   };
   const changeRole = async (r: Role) => {
-    const res = await call('setActingRole', { role: r });
-    if (res.ok) setRole(r);
+    if (await actAs(r)) setRole(r);
   };
+  // The demo pill switched the role: the open punch item reloads as that role.
+  useDemoRole(setRole);
   const refresh = async () => {
     await load();
     setDashKey((k) => k + 1);
@@ -169,7 +172,7 @@ export default function Building() {
       <aside className="hl-side" aria-label="Tower picker">
         <div className="hl-side-head">
           <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint</div>
-          <div className="hl-spread"><div className="hl-project">{projectName}</div>{!isDemo && <button className="hl-btn subtle" data-testid="open-settings" onClick={() => setSettingsOpen(true)}>Settings</button>}</div>
+          <div className="hl-spread"><div className="hl-project">{projectName}</div><span className="hl-row" style={{ gap: 2 }}><button className="hl-btn subtle" data-testid="open-doors" onClick={() => setDoorsOpen(true)}>Door codes</button>{!isDemo && <button className="hl-btn subtle" data-testid="open-settings" onClick={() => setSettingsOpen(true)}>Settings</button>}</span></div>
           <div className="hl-project-sub">{isHomes ? `${units.length} ${units.length === 1 ? 'home' : 'homes'}` : `${bMeta?.name} · ${bMeta?.floors} floors · ${units.filter((u) => u.typeId !== 'common').length} units`}</div>
           <div className="hl-modes" role="tablist" aria-label="Developer view">
             <button role="tab" aria-selected={mode === 'overview'} data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); }}>Overview</button>
@@ -201,16 +204,6 @@ export default function Building() {
               </select>
             )}
           </div>
-          {demo && role && (
-            <>
-              <span className="hl-label">Acting as (demo mode)</span>
-              <div className="hl-roles" role="group" aria-label="Demo role">
-                {DEV_ROLES.map((r) => (
-                  <button key={r} aria-pressed={role === r} onClick={() => changeRole(r)}>{ROLE_LABEL[r]}</button>
-                ))}
-              </div>
-            </>
-          )}
         </div>
         <div className="hl-table-wrap">
           <table className="hl-flats">
@@ -293,6 +286,7 @@ export default function Building() {
         )}
 
         </>)}
+        {doorsOpen && <DoorCodes onClose={() => setDoorsOpen(false)} />}
         {settingsOpen && <Settings units={allUnits} onClose={async () => { setSettingsOpen(false); await refresh(); }} />}
         {planOpen && unit && (
           <div className="hl-scrim" onClick={() => { setPlanOpen(false); setSnag(null); }}>

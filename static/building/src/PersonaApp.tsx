@@ -1,16 +1,20 @@
 // Persona shell: Developer / Contractor / Tenant are views on top of the four roles.
 // In demo mode one person can switch between them; outside demo mode the persona follows the role.
 import { useCallback, useEffect, useState } from 'react';
-import type { Persona } from '@app/core/types';
+import type { Persona, Role } from '@app/core/types';
 import { call } from './api';
 import Building from './Building';
 import ContractorQueue from './ContractorQueue';
 import TenantHome from './TenantHome';
 import { ErrorMsg, Spinner } from './ui';
+import { DemoPill, ROLE_LABEL, actAs, useDemoRole } from './DemoPill';
 
 export type Who = { role: string | null; demoMode: boolean; persona?: Persona; company?: string; unitId?: string };
 
 const PERSONA_LABEL: Record<Persona, string> = { developer: 'Builder', contractor: 'Contractor', tenant: 'Owner' };
+/** Roles the developer's people play. The contractor role lives in the Contractor view. */
+const DEV_ROLES: Role[] = ['qa', 'approver', 'witness'];
+const flatLabel = (unitId?: string, flat = unitId?.split('-').pop() ?? '') => (/^\d/.test(flat) ? `Unit ${flat}` : flat || 'a unit');
 
 export default function PersonaApp() {
   const [who, setWho] = useState<Who | null>(null);
@@ -36,6 +40,8 @@ export default function PersonaApp() {
   useEffect(() => {
     load();
   }, [load]);
+  // The building or a punch item switched the demo role (opening an approval, tapping a room as QA).
+  useDemoRole((r) => setWho((w) => (w ? { ...w, role: r } : w)));
 
   const switchTo = async (persona: Persona, extra: { company?: string; unitId?: string } = {}) => {
     setBusy(true);
@@ -53,18 +59,24 @@ export default function PersonaApp() {
     <div className={`hl-shell persona-${persona}`} data-persona={persona}>
       <header className="hl-personabar">
         <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint</div>
-        {who.demoMode && (
-          <div className="hl-persona-switch" role="group" aria-label="Demo persona">
+      </header>
+      {who.demoMode && (
+        <DemoPill
+          label={persona === 'developer' ? `acting as ${who.role && who.role !== 'contractor' ? ROLE_LABEL[who.role as Role] : 'QA'}` : persona === 'contractor' ? who.company ?? 'contractor' : `owner of ${flatLabel(who.unitId)}`}
+          roles={persona === 'developer' ? DEV_ROLES : undefined}
+          role={who.role as Role | null}
+          onRole={async (r) => { if (await actAs(r)) setWho((w) => (w ? { ...w, role: r } : w)); }}
+        >
+          <div className="hl-demo-group" role="group" aria-label="Demo view">
+            <span>View</span>
             {(['developer', 'contractor', 'tenant'] as Persona[]).map((p) => (
-              <button key={p} data-testid={`persona-${p}`} aria-pressed={persona === p} disabled={busy} onClick={() => persona !== p && switchTo(p)}>
+              <button key={p} type="button" data-testid={`persona-${p}`} aria-pressed={persona === p} disabled={busy} onClick={() => persona !== p && switchTo(p)}>
                 {PERSONA_LABEL[p]}
               </button>
             ))}
           </div>
-        )}
-        <div className="hl-persona-ctx">
-          {persona === 'contractor' && who.demoMode && (
-            <label>
+          {persona === 'contractor' && (
+            <label className="hl-demo-group">
               <span>Company</span>
               <select className="hl-select" data-testid="company-picker" value={who.company ?? ''} onChange={(e) => switchTo('contractor', { company: e.target.value })}>
                 {!who.company && <option value="">Pick a contractor</option>}
@@ -72,17 +84,16 @@ export default function PersonaApp() {
               </select>
             </label>
           )}
-          {persona === 'tenant' && who.demoMode && (
-            <label>
+          {persona === 'tenant' && (
+            <label className="hl-demo-group">
               <span>Owner of</span>
               <select className="hl-select" data-testid="flat-picker" value={who.unitId ?? ''} onChange={(e) => switchTo('tenant', { unitId: e.target.value })}>
-                {(flats.length ? flats : who.unitId ? [{ unitId: who.unitId, flat: who.unitId.split('-').pop() ?? who.unitId }] : []).map((u) => <option key={u.unitId} value={u.unitId}>{/^\d/.test(u.flat) ? `Unit ${u.flat}` : u.flat}</option>)}
+                {(flats.length ? flats : who.unitId ? [{ unitId: who.unitId, flat: who.unitId.split('-').pop() ?? who.unitId }] : []).map((u) => <option key={u.unitId} value={u.unitId}>{flatLabel(u.unitId, u.flat)}</option>)}
               </select>
             </label>
           )}
-          {who.demoMode && <span className="hl-demo-tag">Demo mode</span>}
-        </div>
-      </header>
+        </DemoPill>
+      )}
       <div className="hl-shell-body" key={`${persona}-${who.company ?? ''}-${who.unitId ?? ''}-${epoch}`}>
         {persona === 'developer' && <Building />}
         {persona === 'contractor' && <ContractorQueue company={who.company} />}
