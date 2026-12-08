@@ -2,7 +2,7 @@
 // setup change, so the caller must be a Jira admin (checked as that user, never as the app).
 import { buildProperty, cleanNotes, commonAreas, isDate, parseLayoutTypes, parseUnitCsv, type Property, type PropertySpec } from '../core/property';
 import { photoSha } from '../core/photo';
-import { normalisePhone } from '../core/phone';
+import { COUNTRY_CODE_MESSAGE, hasCountryCode, normalisePhone } from '../core/phone';
 import { isPlanImage, PLAN_MAX_CHARS, putPlanImage } from './planImage';
 import type { LayoutDraft, PlanImageRef } from './ports';
 import { parseProcedurePage, renderProcedurePage } from '../core/procedure';
@@ -127,7 +127,9 @@ export class PropertySetup {
       if (!trades.length) return fail('VALIDATION', 'Pick at least one trade.');
       const emails = [...new Set((c.emails ?? []).map((e) => String(e).trim().toLowerCase()).filter(Boolean))].slice(0, 10);
       if (emails.some((e) => !EMAIL.test(e))) return fail('VALIDATION', 'One of the emails is not an email.');
-      const crew = (Array.isArray(c.crew) ? c.crew : []).slice(0, 20).map((m) => ({ name: String(m?.name ?? '').trim().slice(0, 60), phone: normalisePhone(m?.phone) }));
+      const typedCrew = (Array.isArray(c.crew) ? c.crew : []).slice(0, 20);
+      if (typedCrew.some((m) => String(m?.phone ?? '').trim() && !hasCountryCode(m?.phone))) return fail('VALIDATION', COUNTRY_CODE_MESSAGE);
+      const crew = typedCrew.map((m) => ({ name: String(m?.name ?? '').trim().slice(0, 60), phone: normalisePhone(m?.phone) }));
       if (crew.some((m) => !m.phone)) return fail('VALIDATION', 'One of the crew phones is not a phone number. Use the full number with the country code, for example +1 555 555 0100.');
       const units = await this.store.listUnits();
       const area = c.area ?? { kind: 'all' };

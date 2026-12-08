@@ -26,12 +26,24 @@ export function sampledForHeadcount(issueKey: string, seq: number): boolean {
 }
 
 /**
+ * The sample on a builder's own property: one in five, keyed with the site's stored secret (HMAC-SHA-256), so nobody
+ * outside can tell which steps will be counted. Still the same for a punch item and step, so a redo can't re-roll it.
+ */
+export async function sampleForHeadcount(secret: string, issueKey: string, seq: number): Promise<boolean> {
+  const enc = new TextEncoder();
+  const key = await globalThis.crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await globalThis.crypto.subtle.sign('HMAC', key, enc.encode(`${issueKey}#${seq}#crew`)));
+  return ((sig[0] * 2 ** 24 + sig[1] * 2 ** 16 + sig[2] * 2 ** 8 + sig[3]) % 5) === 0;
+}
+
+/**
  * Someone other than the recorder (QA or the witness) confirms the crew they saw: on a crew claim over the allowance,
- * or when the step is sampled. Hold points already have the witness's count, so they never need a second one.
+ * or when the step is sampled. Hold points already have the witness's count, so they never need a second one. The
+ * record carries the server's sample (headcountSample); a record from before it falls back to the public hash.
  */
 export function needsHeadcount(step: Step | undefined, rec: StageRecord | undefined): boolean {
   if (!step || !rec || step.crewMax === undefined || rec.crew === undefined || step.witness) return false;
-  return rec.crew > step.crewMax || sampledForHeadcount(rec.issueKey, rec.seq);
+  return rec.crew > step.crewMax || (rec.headcountSample ?? sampledForHeadcount(rec.issueKey, rec.seq));
 }
 
 /** Waiting for that confirmation. */

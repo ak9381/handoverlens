@@ -10,6 +10,10 @@ export function normalisePhone(raw: unknown): string | undefined {
   return /^[1-9]\d{6,14}$/.test(d) ? d : undefined;
 }
 
+/** A number typed with its country code (+ or 00 first). A bare national number could be anyone's in another country. */
+export const hasCountryCode = (raw: unknown) => /^\s*(\+|00)/.test(String(raw ?? ''));
+export const COUNTRY_CODE_MESSAGE = 'Add the country code, e.g. +1 555 555 0100';
+
 /** Only the last 4 digits ever reach a log line or an actor id. */
 export const last4 = (phone: string) => phone.replace(/\D/g, '').slice(-4);
 export const maskPhone = (phone: string) => `***${last4(phone)}`;

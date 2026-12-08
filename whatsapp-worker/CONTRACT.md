@@ -19,13 +19,13 @@ The Worker is one more way in, like the portal: the Forge side runs the **same r
 2. `abs(now_seconds - timestamp) <= 300` (5 minutes). Otherwise `401` (replay).
 3. Recompute the HMAC over `timestamp + "." + event.body` (the raw body string, before any JSON parse) and compare in constant time (`crypto.timingSafeEqual` on equal-length buffers). Otherwise `401`.
 4. Parse JSON; unknown `op` or bad fields: `400`.
-5. Business results, including refusals, are `200` with `ok: false`. Any non-2xx reply makes the Worker tell the contractor "Holdpoint is not reachable right now. Nothing was saved."
+5. Business results, including refusals, are `200` with `ok: false`. Any non-2xx reply, or no reply in 20 s, makes the Worker tell the contractor "Something went wrong, send the photo again." and leaves that WhatsApp message unseen, so a redelivery is handled again.
 
 The secret is made by a Jira admin in Holdpoint: **Settings > Contractors > WhatsApp > Make the shared secret**. Holdpoint keeps it in Forge's encrypted secret storage and shows it once; Akash pastes it into the Worker with `npx wrangler secret put HOLDPOINT_HMAC_SECRET`. The same panel shows this site's webtrigger URL (Forge `webTrigger.getUrl('hl-whatsapp')`) for `npx wrangler secret put HOLDPOINT_WEBTRIGGER_URL`. Making a new secret stops the old one at once.
 
 ### Limits
 
-- Forge caps an invocation request at 5 MB and a webtrigger run at 55 s. The Worker forwards photos up to **3,600,000 bytes** raw (about 4.8 MB as base64 in JSON) and waits up to **50 s** for a reply.
+- Forge caps an invocation request at 5 MB and a webtrigger run at 55 s. The Worker forwards photos up to **3,600,000 bytes** raw (about 4.8 MB as base64 in JSON) and waits up to **20 s** for a reply (Cloudflare may stop work in `ctx.waitUntil` about 30 s after the webhook response).
 - Response body: JSON, `{ statusCode: 200, headers: { 'Content-Type': ['application/json'] }, body: JSON.stringify(result) }`.
 
 ## Phone numbers

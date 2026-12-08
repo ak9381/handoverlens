@@ -77,11 +77,15 @@ export function checkMeasured(step: Step | undefined, raw: unknown): { ok: true;
 }
 
 const AREA = /^[A-Za-z0-9 .,#/()-]{1,40}$/;
-/** The plan area a measure covers ("bath floor", "pin 3"). Optional; blank is no tag. */
+/** One area however it is typed: "Bath-Floor." and "bath  floor" are "bath floor". */
+export const normArea = (raw: string) => raw.toLowerCase().replace(/[.,#/()]/g, '').replace(/[\s-]+/g, ' ').trim();
+
+/** The plan area a measure covers ("bath floor", "pin 3"), normalised (normArea). Optional; blank is no tag. */
 export function checkArea(raw: unknown): { ok: true; area?: string } | { ok: false; message: string } {
-  const area = String(raw ?? '').trim().replace(/\s+/g, ' ');
-  if (!area) return { ok: true };
-  if (!AREA.test(area)) return { ok: false, message: 'Name the area in up to 40 letters and numbers, for example bath floor.' };
+  const typed = String(raw ?? '').trim().replace(/\s+/g, ' ');
+  if (!typed) return { ok: true };
+  const area = normArea(typed);
+  if (!AREA.test(typed) || !area) return { ok: false, message: 'Name the area in up to 40 letters and numbers, for example bath floor.' };
   return { ok: true, area };
 }
 
@@ -193,7 +197,7 @@ export function quantityLedger(items: BoqItem[], records: QtyRecord[], period: P
   const dupe = (code: string, d: Dupe) => d.qty > 0 && (out.dupes[code] = [...(out.dupes[code] ?? []), d]);
   for (const t of [...per.values()].sort((a, b) => a.day.localeCompare(b.day) || a.issueKey.localeCompare(b.issueKey, 'en', { numeric: true }))) {
     const value = round2(t.measured ?? t.qty);
-    const key = t.area ? `${t.code}|${t.unitId ?? ''}|${(t.room ?? '').toLowerCase()}|${t.area.toLowerCase()}` : `${t.code}|item|${t.issueKey}`;
+    const key = t.area ? `${t.code}|${t.unitId ?? ''}|${(t.room ?? '').toLowerCase()}|${normArea(t.area)}` : `${t.code}|item|${t.issueKey}`;
     const was = first.get(key);
     if (was) {
       dupe(t.code, { qty: value, on: was, issueKey: t.issueKey });
@@ -220,10 +224,10 @@ export function labourJustified(qtyDone: number, norm: BoqNorm, tolerance = DEFA
 }
 
 /**
- * Person-days seen on site per BOQ code: for each day the item was worked, the muster headcount, at most the crew
- * claimed on that item's steps that day. A day with no muster shows none. Musters off: the crew on the steps.
+ * Person-days seen on site per BOQ code and day: for each day the item was worked, the muster headcount, at most the
+ * crew claimed on that item's steps that day. A day with no muster shows none. Musters off: the crew on the steps.
  */
-export function labourSeen(items: BoqItem[], records: QtyRecord[], musters: { day: string; headcount: number }[], period: Period = {}, musterOn = true): Record<string, number> {
+export function labourSeenDays(items: BoqItem[], records: QtyRecord[], musters: { day: string; headcount: number }[], period: Period = {}, musterOn = true): Record<string, { day: string; qty: number }[]> {
   const crew = new Map<string, number>();
   for (const r of records) {
     const code = codeOf(items, r);
@@ -231,14 +235,44 @@ export function labourSeen(items: BoqItem[], records: QtyRecord[], musters: { da
     crew.set(`${code}|${r.day}`, (crew.get(`${code}|${r.day}`) ?? 0) + (r.crew ?? 0));
   }
   const head = new Map(musters.map((m) => [m.day, m.headcount]));
-  const out: Record<string, number> = Object.fromEntries(items.map((i) => [i.code, 0]));
-  for (const [k, claimed] of crew) {
+  const out: Record<string, { day: string; qty: number }[]> = Object.fromEntries(items.map((i) => [i.code, []]));
+  for (const [k, claimed] of [...crew].sort(([a], [b]) => a.localeCompare(b))) {
     const [code, day] = k.split('|');
     const seen = head.get(day);
     const n = !musterOn ? claimed : seen === undefined ? 0 : claimed > 0 ? Math.min(seen, claimed) : seen;
-    out[code] = round2(out[code] + n);
+    if (n > 0) out[code].push({ day, qty: round2(n) });
   }
   return out;
+}
+
+/** Person-days seen on site per BOQ code (labourSeenDays, summed). */
+export function labourSeen(items: BoqItem[], records: QtyRecord[], musters: { day: string; headcount: number }[], period: Period = {}, musterOn = true): Record<string, number> {
+  return Object.fromEntries(Object.entries(labourSeenDays(items, records, musters, period, musterOn)).map(([code, list]) => [code, round2(list.reduce((n, d) => n + d.qty, 0))]));
+}
+
+/**
+ * Takes what earlier bills certified on each day (prior: person-days per day) out of the seen days, code by code.
+ * Returns the days left, the seen total left per code, and per code how much was already certified and on which bill.
+ */
+export function seenAfterPrior(seenDays: Record<string, { day: string; qty: number }[]>, prior: Record<string, { qty: number; on: string }>): { seenDays: Record<string, { day: string; qty: number }[]>; seen: Record<string, number>; already: Record<string, { qty: number; on: string }> } {
+  const left = new Map(Object.entries(prior).map(([day, p]) => [day, p.qty]));
+  const already: Record<string, { qty: number; on: string }> = {};
+  const outDays: Record<string, { day: string; qty: number }[]> = {};
+  for (const code of Object.keys(seenDays).sort()) {
+    outDays[code] = [];
+    for (const d of seenDays[code]) {
+      const t = round2(Math.min(d.qty, left.get(d.day) ?? 0));
+      if (t > 0) {
+        left.set(d.day, round2(left.get(d.day)! - t));
+        const was = already[code];
+        const on = prior[d.day].on;
+        already[code] = { qty: round2((was?.qty ?? 0) + t), on: !was ? on : was.on.split(', ').includes(on) ? was.on : `${was.on}, ${on}` };
+      }
+      if (d.qty - t > 0) outDays[code].push({ day: d.day, qty: round2(d.qty - t) });
+    }
+  }
+  const seen = Object.fromEntries(Object.entries(outDays).map(([code, list]) => [code, round2(list.reduce((n, d) => n + d.qty, 0))]));
+  return { seenDays: outDays, seen, already };
 }
 
 // ---------- reconcile the two parts of a running bill ----------
@@ -257,9 +291,13 @@ export type BoqProof = {
   /** The areas behind done, in order, and what was not counted because it already was (quantityLedger). */
   shares?: Record<string, AreaShare[]>;
   dupes?: Record<string, Dupe[]>;
+  /** The days behind seen, in order (labourSeenDays, after what earlier bills certified). */
+  seenDays?: Record<string, { day: string; qty: number }[]>;
+  /** Person-days earlier certified bills paid on the days this item was worked, and on which (seenAfterPrior). */
+  already?: Record<string, { qty: number; on: string }>;
 };
 
-export type BoqPools = { done: Map<string, number>; contract: Map<string, number>; seen: Map<string, number>; cap: Map<string, number>; shares: Map<string, AreaShare[]>; dupes: Map<string, Dupe[]> };
+export type BoqPools = { done: Map<string, number>; contract: Map<string, number>; seen: Map<string, number>; cap: Map<string, number>; shares: Map<string, AreaShare[]>; dupes: Map<string, Dupe[]>; seenDays: Map<string, { day: string; qty: number }[]>; already: Map<string, { qty: number; on: string }> };
 
 export function boqPools(p: BoqProof): BoqPools {
   const cap = (i: BoqItem) => (i.norm ? halfDown(labourJustified(p.done[i.code] ?? 0, i.norm, p.tolerance)) : Infinity);
@@ -270,10 +308,12 @@ export function boqPools(p: BoqProof): BoqPools {
     cap: new Map(p.items.map((i) => [i.code, cap(i)])),
     shares: new Map(Object.entries(p.shares ?? {}).map(([k, v]) => [k, v.map((x) => ({ ...x }))])),
     dupes: new Map(Object.entries(p.dupes ?? {}).map(([k, v]) => [k, v.map((x) => ({ ...x }))])),
+    seenDays: new Map(Object.entries(p.seenDays ?? {}).map(([k, v]) => [k, v.map((x) => ({ ...x }))])),
+    already: new Map(Object.entries(p.already ?? {}).map(([k, v]) => [k, { ...v }])),
   };
 }
 
-export type BoqLineResult = Pick<ReconLine, 'kind' | 'proven' | 'certifiable' | 'reasons' | 'unitRate' | 'noRate' | 'counted'>;
+export type BoqLineResult = Pick<ReconLine, 'kind' | 'proven' | 'certifiable' | 'reasons' | 'unitRate' | 'noRate' | 'counted' | 'drawn'>;
 
 /** Takes n from a list of pieces in order; returns the pieces taken (the list keeps the rest). */
 function draw<T extends { qty: number }>(list: T[] | undefined, n: number): T[] {
@@ -321,16 +361,23 @@ export function boqLine(l: RaLine, p: BoqProof, pools: BoqPools): BoqLineResult 
   const seen = pools.seen.get(item.code) ?? 0;
   const cap = pools.cap.get(item.code) ?? Infinity;
   const certifiable = round2(Math.min(b, seen, cap));
-  const notSeen = round2(Math.max(0, b - seen));
+  const short = round2(Math.max(0, b - seen));
+  // Of what was not seen (left), the part earlier bills already certified on these days says so.
+  const was = pools.already.get(item.code);
+  const before = round2(Math.min(short, was?.qty ?? 0));
+  if (was) was.qty = round2(was.qty - before);
+  const notSeen = round2(short - before);
   const overNorm = round2(Math.max(0, Math.min(b, seen) - certifiable));
   takeFrom(pools.seen, item.code, certifiable);
   if (cap !== Infinity) takeFrom(pools.cap, item.code, certifiable);
+  const drawn = draw(pools.seenDays.get(item.code), certifiable).map(({ day, qty }) => ({ day, qty }));
   const norm = item.norm;
   const reasons = [
+    before ? `${days(before)} already certified on ${was!.on}` : '',
     notSeen ? `${days(notSeen)} not seen on site` : '',
     overNorm && norm ? `${days(overNorm)} more than ${trim(p.done[item.code] ?? 0)} ${item.unit} needs at your norm (${normText(norm)})` : '',
   ].filter(Boolean);
-  return { kind, proven: p.seen[item.code] ?? 0, certifiable, reasons, ...(p.labourRate !== undefined ? { unitRate: p.labourRate } : { unitRate: 0, noRate: 'no rate' }) };
+  return { kind, proven: p.seen[item.code] ?? 0, certifiable, reasons, ...(drawn.length ? { drawn } : {}), ...(p.labourRate !== undefined ? { unitRate: p.labourRate } : { unitRate: 0, noRate: 'no rate' }) };
 }
 
 /** "60 sq ft per person-day" */

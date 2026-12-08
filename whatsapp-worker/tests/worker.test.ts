@@ -1,9 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hmacSha256Hex } from '../src/crypto';
-import worker, { type Env } from '../src/worker';
+import worker, { processAll, type Env } from '../src/worker';
+import { TEXT } from '../src/chat';
+import type { MetaApi } from '../src/meta';
 import statusFx from './fixtures/status.json';
 import textFx from './fixtures/text.json';
-import { membrane, memStore } from './helpers';
+import { deps, membrane, memStore, text } from './helpers';
 
 const APP_SECRET = 'test-app-secret-not-real';
 const HMAC = 'test-hmac-secret-not-real';
@@ -108,5 +110,22 @@ describe('end to end with stubbed network', () => {
     await worker.fetch(await post(textFx), env({ WHATSAPP_PHONE_NUMBER_ID: '999' }), x.c);
     await Promise.all(x.waits);
     expect(f).not.toHaveBeenCalled();
+  });
+});
+
+describe('a failure while processing', () => {
+  it('replies "Something went wrong, send it again" and leaves the message unseen', async () => {
+    const sent: string[] = [];
+    const meta = { markRead: async () => undefined, sendText: async (_p: string, _to: string, body: string) => void sent.push(body), downloadImage: async () => ({ bytes: new Uint8Array(), mime: 'image/jpeg' }) } as unknown as MetaApi;
+    const d = deps();
+    d.store.get = async (k) => {
+      if (k.startsWith('chat:')) throw new Error('kv down');
+      return d.mem.map.get(k) ?? null;
+    };
+    const m = text('hi');
+    await processAll([m], env(), meta, d);
+    expect(TEXT.error).toBe('Something went wrong, send it again.');
+    expect(sent).toEqual([TEXT.error]);
+    expect(d.mem.map.has(`seen:${m.id}`)).toBe(false);
   });
 });

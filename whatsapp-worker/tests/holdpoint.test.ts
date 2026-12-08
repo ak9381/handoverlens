@@ -1,6 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { hmacSha256Hex } from '../src/crypto';
-import { holdpointClient, HoldpointError, SIGNATURE_HEADER, signRequest, TIMESTAMP_HEADER } from '../src/holdpoint';
+import { HOLDPOINT_TIMEOUT_MS, holdpointClient, HoldpointError, SIGNATURE_HEADER, signRequest, TIMESTAMP_HEADER } from '../src/holdpoint';
 
 const SECRET = 'test-hmac-secret-not-real';
 const URL_ = 'https://example.test/x/webtrigger';
@@ -42,5 +42,22 @@ describe('signing requests to Holdpoint', () => {
     const f = (async () => new Response('nope', { status: 500 })) as typeof fetch;
     await expect(holdpointClient(URL_, SECRET, f).openSteps('1')).rejects.toBeInstanceOf(HoldpointError);
     expect(() => holdpointClient('http://example.test', SECRET)).toThrow(HoldpointError);
+  });
+
+  afterEach(() => vi.useRealTimers());
+
+  it('a slow Holdpoint is cut off at 20 s, well inside the Worker\'s 30 s after the response', async () => {
+    expect(HOLDPOINT_TIMEOUT_MS).toBeLessThanOrEqual(20_000);
+    vi.useFakeTimers();
+    const f = ((_u: RequestInfo | URL, init?: RequestInit) =>
+      new Promise<Response>((_, reject) => {
+        // Like fetch: an already aborted signal rejects at once, a later abort rejects then.
+        if (init?.signal?.aborted) reject(new Error('aborted'));
+        init?.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+      })) as typeof fetch;
+    const call = holdpointClient(URL_, SECRET, f).openSteps('1');
+    const done = expect(call).rejects.toThrow();
+    await vi.advanceTimersByTimeAsync(HOLDPOINT_TIMEOUT_MS);
+    await done;
   });
 });

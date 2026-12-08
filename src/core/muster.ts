@@ -3,6 +3,7 @@
 // person-days certified = the lower of the crew claimed on that day's steps and the headcount seen on site.
 // Pure, no Forge imports.
 import type { BillRow } from './bill';
+import { COUNTRY_CODE_MESSAGE, hasCountryCode, normalisePhone } from './phone';
 
 export type MusterEdit = { headcount: number; names?: string[]; by: string; at: string };
 
@@ -49,7 +50,7 @@ export function checkMuster(p: { headcount?: unknown; names?: unknown }): { ok: 
 export type RosterEntry = { name: string; phone?: string };
 export const ROSTER_CAP = 100;
 
-/** New roster entries the site engineer typed: a name (up to 40 letters) and an optional phone (7 to 15 digits). */
+/** New roster entries the site engineer typed: a name (up to 40 letters) and an optional phone with its country code. */
 export function checkRosterAdd(raw: unknown): { ok: true; add: RosterEntry[] } | { ok: false; message: string } {
   const list = Array.isArray(raw) ? (raw as { name?: unknown; phone?: unknown }[]).slice(0, ROSTER_CAP) : [];
   const add: RosterEntry[] = [];
@@ -57,8 +58,9 @@ export function checkRosterAdd(raw: unknown): { ok: true; add: RosterEntry[] } |
     const name = String(x?.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
     if (!name) continue;
     const typed = String(x?.phone ?? '').trim();
-    const phone = typed.replace(/[\s()+.-]/g, '');
-    if (typed && !/^\d{7,15}$/.test(phone)) return { ok: false, message: `The phone for ${name} looks wrong. Use digits, for example +1 555 0100.` };
+    if (typed && !hasCountryCode(typed) && /\d/.test(typed)) return { ok: false, message: COUNTRY_CODE_MESSAGE };
+    const phone = typed ? normalisePhone(typed) : '';
+    if (typed && !phone) return { ok: false, message: `The phone for ${name} looks wrong. Use digits, for example +1 555 0100.` };
     add.push({ name, ...(phone ? { phone } : {}) });
   }
   return { ok: true, add };

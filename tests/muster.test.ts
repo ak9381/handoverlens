@@ -194,6 +194,9 @@ describe('named roster', () => {
     expect(JSON.stringify(today)).not.toContain('15550100');
     // A bad phone is refused; a name ticked that is not on the roster joins it.
     expect((await m.svc.recordMuster(me, { woId: 'WO-113', headcount: 1, names: ['Kim'], add: [{ name: 'Kim', phone: 'call me' }] })).ok).toBe(false);
+    const national = await m.svc.recordMuster(me, { woId: 'WO-113', headcount: 1, names: ['Kim'], add: [{ name: 'Kim', phone: '555 555 0100' }] });
+    expect(!national.ok && national.error.message).toBe('Add the country code, e.g. +1 555 555 0100');
+    expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')?.roster?.some((x) => x.name === 'Kim')).toBe(false);
     expect((await m.svc.recordMuster(me, { woId: 'WO-113', headcount: 2, names: ['Sam', 'Kim'], add: [{ name: 'kim' }] })).ok).toBe(true);
     expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')?.roster?.map((x) => x.name)).toEqual(['Sam', 'Lee', 'Ana', 'kim']);
     // Contractors never see the roster's phones on a punch item.

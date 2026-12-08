@@ -70,6 +70,7 @@ describe('storage entities declare every field we write', () => {
     // Running bill: the seeded RA-1, then RA-2 imported and certified with an override (the frozen sheet and page link).
     await m.svc.setActingRole(admin, { role: 'approver' });
     if (!(await m.svc.importRunningBill(admin, { woId: 'WO-113', billNo: 'RA-2', from: '2026-11-01', to: '2026-12-31', fileName: 'ra2.csv', lines: [{ description: 'Labour', quantity: 2, unit: 'person-day', rate: 320, amount: 640, issueKey: 'HL-3', seq: 2, day: '2026-11-30' }] })).ok) throw new Error('import');
+    if (!(await m.svc.certifyRunningBill(admin, { woId: 'WO-113', billNo: 'RA-1' })).ok) throw new Error('certify RA-1');
     if (!(await m.svc.certifyRunningBill(admin, { woId: 'WO-113', billNo: 'RA-2', overrides: [{ no: 1, quantity: 2, reason: 'Seen at the gate' }] })).ok) throw new Error('certify');
     await m.svc.setActingRole(admin, { role: 'qa' });
     const bills = await m.store.listRunningBills('WO-113');
@@ -113,6 +114,8 @@ describe('storage entities declare every field we write', () => {
     expect(missing('stage_record', [...claimRecords, ...witnessRecords, ...(await m.store.listRecords(r.data.issueKey))])).toEqual([]);
     expect(witnessRecords.some((x) => x.witnessCrew === 3 && x.claimFlag === 'over')).toBe(true);
     expect(witnessRecords.some((x) => x.capturedAt)).toBe(true);
+    expect(witnessRecords.some((x) => typeof x.headcountSample === 'boolean')).toBe(true);
+    expect(witnessRecords.some((x) => x.capturedSource === 'app')).toBe(true);
     expect(witnessRecords.some((x) => x.headcountBy && x.headcountAt && x.doorCheck === 'ok' && x.receivedAt)).toBe(true);
     expect(Object.keys(claimRecords.find((x) => x.claimDecision === 'accepted') ?? {})).toEqual(expect.arrayContaining(['crew', 'materialQty', 'materialUnit', 'claimFlag', 'claimReason', 'claimReviewedBy', 'claimReviewedAt', 'claimNote']));
   });
@@ -144,7 +147,7 @@ describe('WhatsApp webtrigger and fields', () => {
     const r = await desk.whatsappRecordStep({ phone: '15555550100', issueKey: 'HL-3', seq: 3, photo: { base64: bytes.toString('base64'), mime: 'image/jpeg', sha256: createHash('sha256').update(bytes).digest('hex') }, sentAt: new Date(t).toISOString(), doorCode: code, waMessageId: 'wamid.M' });
     expect(r.ok).toBe(true);
     const recs = await store.listRecords('HL-3');
-    expect(recs.some((x) => x.channel === 'whatsapp')).toBe(true);
+    expect(recs.some((x) => x.channel === 'whatsapp' && x.capturedSource === 'whatsapp')).toBe(true);
     const missing = (name: string, objs: object[]) => [...new Set(objs.flatMap((o) => Object.keys(o)))].filter((k) => !entities[name].has(k));
     expect(missing('stage_record', recs)).toEqual([]);
     const wos = await store.listWorkOrders();

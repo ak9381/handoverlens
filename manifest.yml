@@ -199,6 +199,8 @@ app:
             type: integer
           capturedAt:
             type: string
+          capturedSource:
+            type: string
           receivedAt:
             type: string
           doorCheck:
@@ -207,6 +209,8 @@ app:
             type: string
           headcountAt:
             type: string
+          headcountSample:
+            type: boolean
           channel:
             type: string
           materialUnit:

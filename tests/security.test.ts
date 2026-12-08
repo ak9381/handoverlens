@@ -115,3 +115,56 @@ describe('demo mode: the duty check runs on the person, with a logged override',
     expect((await store.listAudit('HL-3')).some((a) => a.action === 'demo_override')).toBe(false);
   });
 });
+
+describe('9 Dec review: money on work orders', () => {
+  const MONEY = ['labourRate', 'materialRates', 'boq', 'retentionPct'] as const;
+  const hasMoney = (w: object) => MONEY.some((k) => k in w);
+
+  it('a contractor sees rates on their own work orders only, in the plan view and the punch item chain', async () => {
+    const { svc, store, jira } = await seeded();
+    jira.admins = new Set();
+    await svc.setActingRole(admin, { role: 'contractor', company: 'AquaSeal Contractors' });
+    const plan = await svc.getPlanView(admin, {});
+    if (!plan.ok) throw new Error(JSON.stringify(plan));
+    const own = plan.data.workorders.find((w) => w.woId === 'WO-113')!;
+    expect(own).toMatchObject({ labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }], boq: [expect.objectContaining({ code: 'WP-02', rate: 6.5 })] });
+    const other = plan.data.workorders.find((w) => w.woId === 'WO-121')!;
+    expect(other.contractorName).toBe('VoltLine Electricals');
+    expect(hasMoney(other)).toBe(false);
+    for (const w of plan.data.workorders) expect('crew' in w || 'roster' in w).toBe(false);
+    const key = (await store.listSnags()).find((s) => s.woId === 'WO-113' && s.triage !== 'pending' && s.triage !== 'rejected')!.issueKey;
+    const chain = await svc.getSnagChain(admin, { issueKey: key });
+    if (!chain.ok) throw new Error(JSON.stringify(chain));
+    expect(chain.data.workorder).toMatchObject({ woId: 'WO-113', labourRate: 320 });
+    expect(chain.data.workorders.filter((w) => w.contractorName !== 'AquaSeal Contractors').some(hasMoney)).toBe(false);
+  });
+
+  it('a witness who is not a Jira admin sees no rates; QA, the approver and a Jira admin see all', async () => {
+    const { svc, jira, as } = await seeded();
+    jira.admins = new Set();
+    await as('witness');
+    const w = await svc.getPlanView(admin, {});
+    expect(w.ok && w.data.workorders.some(hasMoney)).toBe(false);
+    jira.admins = new Set(['akash']);
+    const wa = await svc.getPlanView(admin, {});
+    expect(wa.ok && wa.data.workorders.find((x) => x.woId === 'WO-121')?.labourRate).toBe(360);
+    jira.admins = new Set();
+    for (const role of ['qa', 'approver'] as Role[]) {
+      await as(role);
+      const r = await svc.getPlanView(admin, {});
+      expect(r.ok && r.data.workorders.find((x) => x.woId === 'WO-121')).toMatchObject({ labourRate: 360, materialRates: expect.any(Array) });
+      expect(r.ok && r.data.workorders.find((x) => x.woId === 'WO-113')?.boq?.[0].code).toBe('WP-02');
+    }
+  });
+
+  it('no Holdpoint role and the tenant view are refused the plan view', async () => {
+    const { svc, store } = await seeded();
+    await svc.setPersonaView(admin, { persona: 'tenant', unitId: 'A-12-1204' });
+    const tenant = await svc.getPlanView(admin, {});
+    expect(!tenant.ok && tenant.error.code).toBe('FORBIDDEN_ROLE');
+    await store.putSettings({ ...(await store.getSettings()), demoMode: false, roleMap: {} });
+    const none = await svc.getPlanView(stranger, {});
+    expect(!none.ok && none.error.code).toBe('FORBIDDEN_ROLE');
+    expect(JSON.stringify(none)).not.toMatch(/AquaSeal|labourRate/);
+  });
+});

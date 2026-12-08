@@ -88,7 +88,7 @@ function Lines({ lines, currency, edit, overrides, setOverrides }: { lines: Reco
               <td data-label="Billed" className="hl-nowrap">{l.quantity} {l.unit}<small className="hl-bill-where">{m(l.amount)}</small></td>
               <td data-label="Proven">{l.proven}</td>
               <td data-label="Certifiable">{l.certified}{l.override ? <small className="hl-bill-where">recommended {l.certifiable}</small> : null}<small className="hl-bill-where">{m(l.certifiedAmount)}</small></td>
-              <td data-label="Hold, why">{l.holdAmount > 0 ? <b>{m(l.holdAmount)}</b> : '-'}<small className="hl-bill-where">{[...l.reasons, ...(l.override ? [`override: ${l.override.reason}`] : [])].join('; ')}</small></td>
+              <td data-label="Hold, why">{l.holdAmount > 0 ? <b>{m(l.holdAmount)}</b> : '-'}<small className="hl-bill-where">{[...l.reasons, ...(l.noRate ? [`${l.noRate}, not in the totals`] : []), ...(l.override ? [`override: ${l.override.reason}`] : [])].join('; ')}</small></td>
               {edit && (
                 <td data-label="Certify instead" className="hl-ra-override">
                   <input className="hl-input" inputMode="decimal" aria-label={`Certify line ${l.no} instead`} value={o?.quantity ?? ''} data-testid={`ra-ov-${l.no}`} onChange={(e) => setOverrides({ ...overrides, [l.no]: { quantity: e.target.value, reason: o?.reason ?? '' } })} />
@@ -155,7 +155,7 @@ export default function RunningBill({ woId, refreshKey }: { woId: string; refres
     setBusy(true);
     setMsg(null);
     const ov = Object.entries(overrides).filter(([, o]) => o.quantity.trim() !== '').map(([no, o]) => ({ no: Number(no), quantity: o.quantity, reason: o.reason }));
-    const r = await call<{ pageUrl?: string; pageError?: string }>('certifyRunningBill', { woId, billNo: sheet.sheet.billNo, overrides: ov });
+    const r = await call<{ pageUrl?: string; pageError?: string }>('certifyRunningBill', { woId, billNo: sheet.sheet.billNo, overrides: ov, importedAt: sheet.importedAt });
     setBusy(false);
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
     setMsg(r.data.pageError ? { kind: 'warning', text: `Certified. ${r.data.pageError}` } : { kind: 'success', text: `${sheet.sheet.billNo} certified and written to Confluence.` });

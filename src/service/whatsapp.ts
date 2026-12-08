@@ -240,14 +240,21 @@ export class WhatsAppDesk extends HandoverService {
     const sha = await sha256Hex(bytes);
     if (sha !== req.photo.sha256.toLowerCase()) return refuse('the photo did not arrive whole. Send it again.');
     const photoKey = `${key}/${sha.slice(0, 16)}`;
-    await this.store.putPhoto(photoKey, `data:${req.photo.mime};base64,${req.photo.base64}`);
+    // The record path reads the photo from storage. If the record is refused (door code, time, a used photo), the photo
+    // stored here is removed again; one that was already there (an earlier record's) stays.
+    const had = !!(await this.store.getPhoto(photoKey));
+    if (!had) await this.store.putPhoto(photoKey, `data:${req.photo.mime};base64,${req.photo.base64}`);
 
     const s = await this.store.getSettings();
-    const actor = `wa:${last4(crew.phone)}`;
+    // The crew member is a keyed hash of the full number (two phones ending 0100 are two people); the last 4 are for display.
+    const actor = `wa:${(await hmacSha256Hex(await this.waActorSecret(), crew.phone)).slice(0, 12)}-${last4(crew.phone)}`;
     const v: Viewer = { accountId: actor, role: 'contractor', actorId: actor, demoMode: s.demoMode, persona: 'contractor', company: crew.who.company };
     // WhatsApp strips photo metadata: the message time stands in for the capture time, and the record says so.
     const r = await this.recordStageFor(v, { issueKey: key, seq: nx.seq, photoKey, crew: req.crew, materialQty: req.materialQty, capturedAt: req.sentAt, doorCode: req.doorCode }, { channel: 'whatsapp' });
-    if (!r.ok) return refuse(r.error.message, r.error.code !== 'INTERNAL');
+    if (!r.ok) {
+      if (!had) await this.store.deletePhoto(photoKey).catch(() => undefined);
+      return refuse(r.error.message, r.error.code !== 'INTERNAL');
+    }
     if (r.data.status === 'rejected') return refuse(`step ${nx.seq} did not pass: ${(r.data.missing ?? []).map((m) => m.why).join('; ') || 'check the step'}. Take it again.`);
 
     const parts = [`Saved step ${nx.seq}.`];
@@ -258,6 +265,15 @@ export class WhatsAppDesk extends HandoverService {
     if (next) parts.push(`Next: step ${next.seq} ${next.name}.${next.step?.witness ? ' A witness must be there.' : ''}`);
     else parts.push(`Nothing more to record on ${key} for now. The site team checks it next.`);
     return { result: { ok: true, message: phoneText(parts.join(' ')), ...(next ? { next: { seq: next.seq, name: next.name } } : {}) }, keep: true };
+  }
+
+  /** The key for WhatsApp actor ids, made once and kept in storage (never returned). */
+  private async waActorSecret(): Promise<string> {
+    const have = await this.store.getMeta<string>('waActorSecret');
+    if (have) return have;
+    const secret = hex(globalThis.crypto.getRandomValues(new Uint8Array(24)).buffer);
+    await this.store.putMeta('waActorSecret', secret);
+    return secret;
   }
 
   // ---------- Connect WhatsApp (Settings, Jira admins) ----------

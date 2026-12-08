@@ -313,6 +313,8 @@ describe('BOQ items and status (service)', () => {
   it('certifying RA-2 counts toward the contract: the next bill has 80 sq ft of contract left', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'approver' });
+    // The running account goes in order: RA-1 first.
+    expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' })).ok).toBe(true);
     expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' })).ok).toBe(true);
     expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', lines: [{ description: 'Membrane', quantity: 100, unit: 'sq ft', rate: 6.5, amount: 650, part: 'boq', boqCode: 'WP-02' }] })).ok).toBe(true);
     const s = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-3' });
@@ -322,17 +324,32 @@ describe('BOQ items and status (service)', () => {
     expect(st.ok && st.data.billNo).toBe('RA-3');
   });
 
+  it('a BOQ code on a certified sheet can\'t be renamed or removed; a new item can be added', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'approver' });
+    expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' })).ok).toBe(true);
+    expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' })).ok).toBe(true);
+    const wp02 = (await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')!.boq![0];
+    const renamed = await m.svc.saveBoqItems(me, { woId: 'WO-113', items: [{ ...wp02, code: 'WP-2' }] });
+    expect(!renamed.ok && renamed.error).toMatchObject({ code: 'VALIDATION', message: 'WP-02 is on certified RA-2; add a new item instead.' });
+    const removed = await m.svc.saveBoqItems(me, { woId: 'WO-113', items: [] });
+    expect(!removed.ok && removed.error.message).toBe('WP-02 is on certified RA-2; add a new item instead.');
+    expect((await m.svc.saveBoqItems(me, { woId: 'WO-113', items: [wp02, { ...wp02, code: 'WP-03', description: 'Second coat' }] })).ok).toBe(true);
+  });
+
   it('reset puts the BOQ and RA-2 back in the first batch, like the work orders', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'approver' });
     await m.svc.saveBoqItems(me, { woId: 'WO-113', items: [] });
+    await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' });
     await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' });
     const first = await m.svc.resetDemo(me, { from: 0, count: 5 });
     expect(first.ok && first.data.next).toBe(5);
     expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')?.boq?.[0].code).toBe('WP-02');
     expect(await m.store.getRunningBill('WO-113#RA-2')).toMatchObject({ status: 'imported', sample: true, lines: [{ part: 'boq' }, { part: 'labour' }] });
     // Loading the demo again on a seeded site keeps a certified RA-2.
-    await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' });
+    await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' });
+    expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' })).ok).toBe(true);
     await m.svc.seedDemo(me, {});
     expect((await m.store.getRunningBill('WO-113#RA-2'))?.status).toBe('certified');
   });
@@ -346,6 +363,16 @@ describe('no double billing of a measured area', () => {
     expect(checkArea('  bath   floor ')).toEqual({ ok: true, area: 'bath floor' });
     expect(checkArea('x'.repeat(41)).ok).toBe(false);
     expect(checkArea('<b>').ok).toBe(false);
+    // One area, however it is typed: lower case, no punctuation, spaces and hyphens collapsed.
+    for (const t of ['Bath floor', 'bath-floor', 'Bath  -  Floor.', '(bath) floor', 'BATH_FLOOR'.replace('_', ' ')]) expect(checkArea(t)).toEqual({ ok: true, area: 'bath floor' });
+    expect(checkArea('#3').ok && checkArea('#3')).toEqual({ ok: true, area: '3' });
+    expect(checkArea('.,()').ok).toBe(false);
+  });
+
+  it('tags stored before they were normalised still count as one area', () => {
+    const l = quantityLedger([WP02], [tagged({ measuredQty: 40, area: 'Bath-Floor' }), tagged({ issueKey: 'HL-12', measuredQty: 40, area: 'bath floor.' })]);
+    expect(l.done).toEqual({ 'WP-02': 40 });
+    expect(l.dupes['WP-02']).toEqual([{ qty: 40, on: 'HL-10', issueKey: 'HL-12' }]);
   });
 
   it('the same unit, room, BOQ code and area tag counts once across punch items; the second says where it was counted', () => {

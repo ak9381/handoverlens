@@ -21,10 +21,10 @@ import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure 
 import { findWorkOrder } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
 import { allUnits, fakeSha, roomsFor } from '../core/layout';
-import { photoSha } from '../core/photo';
+import { photoBytes, photoSha, sha256Hex } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
-import { captureTimeProblem } from '../core/exif';
-import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, type CrewSources } from '../core/proof';
+import { captureTimeProblem, exifCapturedAt } from '../core/exif';
+import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
@@ -263,6 +263,12 @@ export class HandoverService {
     return null;
   }
 
+  /** QA, the approver or a Jira admin, in the developer view: sees the money on every work order (forViewer). */
+  private async moneyViewer(caller: Caller, v: Viewer | undefined): Promise<boolean> {
+    if (!v || v.persona !== 'developer') return false;
+    return v.role === 'qa' || v.role === 'approver' || (await this.deps.jira.isAdmin(caller.accountId));
+  }
+
   /** ownProperty: a builder's own property is set up (not the DemoDev demo), so the UI hides every demo aid. */
   async whoami(caller: Caller): Promise<Result<(Viewer | { role: null; demoMode: boolean }) & { ownProperty: boolean }>> {
     return this.safe<(Viewer | { role: null; demoMode: boolean }) & { ownProperty: boolean }>(async () => {
@@ -326,7 +332,8 @@ export class HandoverService {
     const person = personOf(actor);
     const role = roleOf(actor);
     if (person.startsWith('tenant')) return 'Owner';
-    if (person.startsWith('wa:')) return `WhatsApp crew …${person.slice(3)}`;
+    // wa:<keyed hash>-<last 4> (or wa:<last 4> before the hash): only the last 4 digits are shown.
+    if (person.startsWith('wa:')) return `WhatsApp crew …${person.slice(-4)}`;
     if (viewer && person === viewer.accountId) return role ? `You (${role})` : 'You';
     return role ? `Teammate …${person.slice(-4)} (${role})` : `Teammate …${person.slice(-4)}`;
   }
@@ -495,7 +502,8 @@ export class HandoverService {
   async getPlanView(caller: Caller, p: { tower?: string; floor?: number } = {}): Promise<Result<PlanView>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (v?.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
+      if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only.');
       const [units, allSnags, wos, settings] = await Promise.all([this.store.listUnits(), this.store.listSnags(), this.store.listWorkOrders(), this.store.getSettings()]);
       const mine = v?.persona === 'contractor' ? new Set(wos.filter((w) => w.contractorName === v.company).map((w) => w.woId)) : null;
       const snags = mine ? allSnags.filter((s) => mine.has(s.woId) && s.triage !== 'pending' && s.triage !== 'rejected') : allSnags;
@@ -549,13 +557,14 @@ export class HandoverService {
           };
         });
       const all = out.flatMap((u) => u.snags);
+      const seeAll = await this.moneyViewer(caller, v);
       return ok({
         tower: tower || 'A',
         property: settings.property,
         projectKey: settings.projectKey,
         seeded: !!settings.seededAt,
         wowIssueKey: settings.wowIssueKey,
-        workorders: wos.map(withoutCrew),
+        workorders: wos.map((w) => forViewer(w, v, seeAll)),
         units: out,
         plans: Object.fromEntries(Object.entries(planRefs(settings)).map(([t, r]) => [t, { at: r.at, ...(r.illustration ? { illustration: true } : {}) }])),
         stats: {
@@ -688,11 +697,13 @@ export class HandoverService {
         if (a) names[a] = this.nameOf(a, v);
       }
       const latestCache = c.plan ? await this.store.getProcedureCache(c.plan.pageId) : undefined;
+      const seeAll = await this.moneyViewer(caller, v);
+      const shown = wos.map((w) => forViewer(w, v, seeAll));
       return ok({
         snag: c.snag,
         unit,
-        workorder: wos.map(withoutCrew).find((w) => w.woId === c.snag.woId),
-        workorders: wos.map(withoutCrew),
+        workorder: shown.find((w) => w.woId === c.snag.woId),
+        workorders: shown,
         rca: c.rca,
         plan: c.plan,
         procedure: c.procedure,
@@ -940,13 +951,23 @@ export class HandoverService {
     });
   }
 
-  /** Loads a stored photo for this punch item and returns the server's fingerprint of it. */
-  private async storedPhoto(issueKey: string, photoKey: unknown): Promise<{ photoKey: string; sha: string } | null> {
+  /**
+   * Loads a stored photo for this punch item and returns the server's fingerprint of it, and the photo's own capture
+   * time when its bytes still carry EXIF DateTimeOriginal (the browser's re-encode drops it; other senders may not).
+   */
+  private async storedPhoto(issueKey: string, photoKey: unknown): Promise<{ photoKey: string; sha: string; exifAt?: string } | null> {
     const key = String(photoKey ?? '');
     if (!key.startsWith(`${issueKey}/`)) return null; // a photo uploaded for another punch item can't be reused here
     const dataUrl = await this.store.getPhoto(key);
-    const sha = dataUrl ? await photoSha(dataUrl) : undefined;
-    return sha ? { photoKey: key, sha } : null;
+    const bytes = dataUrl ? photoBytes(dataUrl) : undefined;
+    const sha = bytes ? await sha256Hex(bytes) : undefined;
+    const exifAt = bytes ? exifCapturedAt(bytes) : undefined;
+    return sha ? { photoKey: key, sha, ...(exifAt ? { exifAt } : {}) } : null;
+  }
+
+  /** The capture time the server keeps: the photo's own EXIF time when it has one, else the time the app or WhatsApp sent. */
+  private captureOf(photo: { exifAt?: string }, sent: unknown, channel?: 'whatsapp'): { capturedAt: unknown; capturedSource: 'exif' | 'app' | 'whatsapp' } {
+    return photo.exifAt ? { capturedAt: photo.exifAt, capturedSource: 'exif' } : { capturedAt: sent, capturedSource: channel === 'whatsapp' ? 'whatsapp' : 'app' };
   }
 
   async getPhoto(caller: Caller, p: { photoKey: string }): Promise<Result<{ dataUrl?: string }>> {
@@ -985,24 +1006,25 @@ export class HandoverService {
       // A claim sent back is a correction of the numbers: the photo, room and reading of that attempt stay, so the
       // evidence can't be swapped for a photo taken after later steps (the order check keeps the first attempt's time).
       const redo = st.status === 'rejected' ? numbersOnlyRedo(st.record, step, c.snag.room) : undefined;
-      let evidence: Pick<StageRecord, 'photoKey' | 'photoSha' | 'pinRoom' | 'reading' | 'readingUnit' | 'note' | 'capturedAt' | 'receivedAt' | 'doorCheck' | 'witnessCrew' | 'headcountBy' | 'headcountAt' | 'channel'>;
+      let evidence: Pick<StageRecord, 'photoKey' | 'photoSha' | 'pinRoom' | 'reading' | 'readingUnit' | 'note' | 'capturedAt' | 'capturedSource' | 'receivedAt' | 'doorCheck' | 'witnessCrew' | 'headcountBy' | 'headcountAt' | 'channel'>;
       if (redo) {
         if (p.photoKey && p.photoKey !== redo.photoKey) return fail('VALIDATION', numbersOnlyMessage(step));
         // The photo, its times, the door check and any headcount on site stay with the evidence they belong to.
-        const { photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel } = redo;
-        evidence = Object.fromEntries(Object.entries({ photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel }).filter(([, x]) => x !== undefined)) as typeof evidence;
+        const { photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, capturedSource, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel } = redo;
+        evidence = Object.fromEntries(Object.entries({ photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, capturedSource, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel }).filter(([, x]) => x !== undefined)) as typeof evidence;
       } else {
         const photo = await this.storedPhoto(c.snag.issueKey, String(p.photoKey ?? ''));
         if (!photo) return fail('VALIDATION', 'Each stage needs a photo uploaded for this punch item.');
         const reused = await this.store.findRecordByPhotoSha(photo.sha);
         if (reused) return fail('VALIDATION', `This photo was already used on ${reused.issueKey} step ${reused.seq}. Take a new one.`);
-        const late = captureTimeProblem(p.capturedAt, c.snag.raisedAt, this.now());
+        const time = this.captureOf(photo, p.capturedAt, opts.channel);
+        const late = captureTimeProblem(time.capturedAt, c.snag.raisedAt, this.now());
         if (late) return fail('VALIDATION', late);
         const door = await this.doorProblem(c.snag.unitId, p.doorCode);
         if (door) return fail('VALIDATION', door);
         const reading = p.reading === undefined || p.reading === null || (p.reading as unknown) === '' ? undefined : Number(p.reading);
         if (step?.kind === 'test' && (reading === undefined || Number.isNaN(reading))) return fail('VALIDATION', `Stage ${seq} is a test: enter the reading${step.limit ? ` (${step.limit.unit})` : ''}.`);
-        evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(p.capturedAt)).toISOString(), receivedAt: this.now(), ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}) };
+        evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(time.capturedAt)).toISOString(), capturedSource: time.capturedSource, receivedAt: this.now(), ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}) };
       }
       const { pinRoom, reading } = evidence;
       // Over the allowance keeps the photo; the claim waits for an engineer instead. A corrected claim always does.
@@ -1014,6 +1036,7 @@ export class HandoverService {
       const boqCode = qty.fields.qty !== undefined ? boqCodeFor((await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId)?.boq, c.procedure?.procedureId, qty.fields.qtyUnit) : undefined;
       const pass = pinRoom === c.snag.room && (!step?.limit || readingPasses(step.limit, reading));
       const attempt = c.records.filter((r) => r.seq === seq).length + 1;
+      const headcountSample = claim.fields.crew !== undefined ? await this.headcountSample(c.snag.issueKey, seq) : undefined;
       const now = this.now();
       const rec: StageRecord = {
         key: `${c.snag.issueKey}#${seq}#${attempt}`,
@@ -1028,6 +1051,7 @@ export class HandoverService {
         ...claim.fields,
         ...qty.fields,
         ...(boqCode ? { boqCode } : {}),
+        ...(headcountSample !== undefined ? { headcountSample } : {}),
       };
       const ops: AtomicOp[] = [];
       // a previous rejected attempt is superseded by this one
@@ -1052,12 +1076,13 @@ export class HandoverService {
     const reused = await this.store.findRecordByPhotoSha(photo.sha);
     if (reused) return fail('VALIDATION', `This photo was already used on ${reused.issueKey}${reused.stepId === QUICK_STEP ? '' : ` step ${reused.seq}`}. Take a new one.`);
     const now = this.now();
-    const late = captureTimeProblem(p.capturedAt, c.snag.raisedAt, now);
+    const time = this.captureOf(photo, p.capturedAt, opts.channel);
+    const late = captureTimeProblem(time.capturedAt, c.snag.raisedAt, now);
     if (late) return fail('VALIDATION', late);
     const door = await this.doorProblem(c.snag.unitId, p.doorCode);
     if (door) return fail('VALIDATION', door);
     const attempt = c.records.filter((r) => r.seq === 1).length + 1;
-    const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: now, pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(p.capturedAt)).toISOString(), receivedAt: now, ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}) };
+    const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: now, pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(time.capturedAt)).toISOString(), capturedSource: time.capturedSource, receivedAt: now, ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}) };
     const ops: AtomicOp[] = c.records.filter((r) => r.seq === 1 && !r.superseded).map((old) => ({ kind: 'record' as const, value: { ...old, superseded: true } }));
     ops.push({ kind: 'record', value: rec }, { kind: 'snag', value: { ...c.snag, state: 'chain_complete' } }, { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'quick_fix_recorded') });
     await this.commit(ops);
@@ -1696,6 +1721,22 @@ export class HandoverService {
       ]);
       return ok({ measuredQty: m.measuredQty });
     });
+  }
+
+  // ---------- headcount sample ----------
+  /**
+   * Whether a crew claim on this step is in the 1-in-5 sample for a headcount. A builder's own property keys it with a
+   * stored secret, so it can't be worked out from the issue key. The DemoDev demo (fictional data) keeps the fixed
+   * public sample, so its walkthrough repeats the same way on every site.
+   */
+  private async headcountSample(issueKey: string, seq: number): Promise<boolean> {
+    if (!(await this.store.getSettings()).property) return sampledForHeadcount(issueKey, seq);
+    let secret = await this.store.getMeta<string>('sampleSecret');
+    if (!secret) {
+      secret = [...globalThis.crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      await this.store.putMeta('sampleSecret', secret);
+    }
+    return sampleForHeadcount(secret, issueKey, seq);
   }
 
   // ---------- door codes ----------
@@ -2996,7 +3037,18 @@ function roomIn(unit: Unit, words: string): string {
 const clamp01 = (n: number) => Math.max(0.05, Math.min(0.95, Number(n)));
 
 /** Crew phones stay with the builder's setup screens; every other view gets the work order without them. */
-const withoutCrew = ({ crew: _crew, roster: _roster, ...w }: WorkOrder): WorkOrder => w;
+/**
+ * A work order as this viewer may see it. Crew phones and the roster never leave the server. The customer's money
+ * (labour and material rates, the BOQ with its rates and norms, retention) only for QA, the approver and a Jira admin,
+ * or a contractor on their own work order. seeAll: the viewer is site staff or a Jira admin (moneyViewer).
+ */
+export function forViewer(w: WorkOrder, v: Viewer | undefined, seeAll: boolean): WorkOrder {
+  const { crew: _crew, roster: _roster, ...rest } = w;
+  const own = v?.persona === 'contractor' && !!v.company && v.company === w.contractorName;
+  if (own || (seeAll && v?.persona === 'developer')) return rest;
+  const { labourRate: _l, materialRates: _m, boq: _b, retentionPct: _r, ...shown } = rest;
+  return shown;
+}
 const wosFor = (wos: WorkOrder[], woId: string) => wos.find((w) => w.woId === woId)?.contractorName;
 
 function unitOf(unitId: string) {

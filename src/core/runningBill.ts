@@ -3,9 +3,11 @@
 // punch item lines against the item's state. A bill with a part column has two parts (src/core/boq.ts): BOQ lines
 // against the quantity done and signed, and labour lines, linked by BOQ code, against the crew seen and your norm.
 // Without a part column a bill reconciles exactly as before. The machine recommends a certifiable amount per line; the billing
-// engineer certifies the sheet, and any line certified above it carries a reason. Amounts only ever come from the
-// bill itself (its rates and amounts). Pure, no Forge imports.
-import type { SnagState } from './types';
+// engineer certifies the sheet, and any line certified above it carries a reason. Labour and material are priced only
+// at the customer's rates on the work order (none: "no rate", out of the totals); the bill's own amount is shown for
+// comparison. What another certified bill of the work order already certified is held, so overlapping bills never pay
+// the same day, material or punch item twice. Pure, no Forge imports.
+import type { MaterialRate, SnagState } from './types';
 import type { LabourDay } from './muster';
 import { csvField, money } from './bill';
 import { boqLine, boqPools, type BoqProof } from './boq';
@@ -243,15 +245,33 @@ export function checkLines(raw: unknown): { ok: true; lines: RaLine[] } | { ok: 
 export type RaKind = 'labour' | 'material' | 'item' | 'other' | 'boq';
 export const RA_REASONS = ['not seen on site', 'over allowance not accepted', 'no muster that day', 'step not verified', 'no matching proof'] as const;
 
+/** Quantity certified on earlier sheets, and on which ("RA-1, RA-2"). */
+export type PriorQty = { qty: number; on: string };
+/** What the other certified sheets of a work order already certified, so an overlapping bill never pays it again. */
+export type Prior = {
+  /** Person-days per site day (labour lines and BOQ labour lines). */
+  labour: Record<string, PriorQty>;
+  /** Material per "name|unit|day" (lower case, normalised unit; day '' when the proof had none). */
+  materials: Record<string, PriorQty>;
+  /** Lump sums per punch item ("HL-14", or "HL-14#2" for one step). */
+  items: Record<string, PriorQty>;
+};
+export const NO_PRIOR: Prior = { labour: {}, materials: {}, items: {} };
+
 /** What Holdpoint proved for the work order in the bill period. */
 export type Proof = {
   /** Labour per day (from musters; with musters off, one entry per step). */
   days: LabourDay[];
-  materials: { name: string; unit: string; claimed: number; accepted: number }[];
+  /** Accepted material per name and unit, per site day when known (an overlapping bill is checked by day). */
+  materials: { name: string; unit: string; claimed: number; accepted: number; day?: string }[];
   /** Punch items on this work order: their state, and the steps verified and the site day of each step. */
   items: Record<string, { state: SnagState; verified: number[]; stepDays: Record<number, string> }>;
   /** The work order's BOQ, for bills with a part column. */
   boq?: BoqProof;
+  /** The customer's own rates on the work order. Labour and material lines price only at these; none is "no rate". */
+  rates?: { labourRate?: number; materialRates?: MaterialRate[] };
+  /** What other certified sheets of this work order already certified. */
+  prior?: Prior;
 };
 
 export type ReconLine = RaLine & {
@@ -275,22 +295,88 @@ export type ReconLine = RaLine & {
   noRate?: string;
   /** BOQ part: the measured areas this line certifies, so a later bill never counts them again. */
   counted?: { key: string; issueKey: string; qty: number }[];
+  /** Labour and material: the site days the line drew from, in order, so a later bill never counts them again. */
+  drawn?: { day: string; qty: number }[];
+  /** Material: the proof's "name|unit" the line matched. */
+  material?: string;
 };
 
 
-type Pool = { day: string; cert: number; over: number; notSeen: number; noMuster: number };
+type Pool = { day: string; cert: number; over: number; notSeen: number; noMuster: number; prior: number; on: string };
+type PoolKey = 'cert' | 'over' | 'notSeen' | 'noMuster' | 'prior';
 
 /** Takes up to n from a pool field, returns what was taken. */
-const take = (p: Pool, k: keyof Omit<Pool, 'day'>, n: number) => {
-  const t = Math.min(p[k], n);
+const take = (p: { [k in PoolKey]: number }, k: PoolKey, n: number) => {
+  const t = Math.max(0, Math.min(p[k], n));
   p[k] = round2(p[k] - t);
   return t;
 };
 
-/** Each bill line against the proof. Lines share the proof in bill order, so nothing is certified twice. */
+const addPrior = (m: Record<string, PriorQty>, k: string, qty: number, on: string) => {
+  if (qty <= 0) return;
+  const was = m[k];
+  m[k] = { qty: round2((was?.qty ?? 0) + qty), on: !was ? on : was.on.split(', ').includes(on) ? was.on : `${was.on}, ${on}` };
+};
+const itemKey = (l: Pick<RaLine, 'issueKey' | 'seq'>) => (l.seq ? `${l.issueKey}#${l.seq}` : String(l.issueKey));
+const matKey = (name: string, unit: string) => `${name.trim().toLowerCase()}|${normUnit(unit)}`;
+
+/**
+ * What these certified sheets already certified: each labour or material line's certified quantity placed on the days
+ * it drew (in order; a line from before days were kept counts on its own date), and lump sums per punch item.
+ */
+export function priorFrom(sheets: CertSheet[]): Prior {
+  const out: Prior = { labour: {}, materials: {}, items: {} };
+  for (const s of sheets) {
+    for (const l of s.lines) {
+      if (!(l.certified > 0)) continue;
+      const place = (into: Record<string, PriorQty>, key: (day: string) => string) => {
+        let left = l.certified;
+        for (const d of l.drawn ?? (l.day ? [{ day: l.day, qty: l.certified }] : [])) {
+          const q = round2(Math.min(d.qty, left));
+          if (q <= 0) break;
+          addPrior(into, key(d.day), q, s.billNo);
+          left = round2(left - q);
+        }
+      };
+      if (l.kind === 'labour') place(out.labour, (day) => day);
+      else if (l.kind === 'material' && l.material) place(out.materials, (day) => `${l.material}|${day}`);
+      else if (l.kind === 'item' && l.issueKey) addPrior(out.items, itemKey(l), l.certified, s.billNo);
+    }
+  }
+  return out;
+}
+
+/** "billed at $350 per person-day, your rate is $320" when the bill's rate is above the customer's. */
+function rateReason(l: RaLine, rate: number, unit: string): string | undefined {
+  const billed = l.rate ?? (l.quantity ? l.amount / l.quantity : 0);
+  return billed > rate + 0.005 ? `billed at ${money(round2(billed))} per ${unit}, your rate is ${money(rate)}` : undefined;
+}
+
+/**
+ * Each bill line against the proof. Lines share the proof in bill order, so nothing is certified twice on one bill,
+ * and what other certified bills already certified (proof.prior) is held as "already certified on RA-1". Labour and
+ * material are priced only at the customer's rates (proof.rates); the bill's own amount is shown for comparison.
+ */
 export function reconcile(lines: RaLine[], proof: Proof): ReconLine[] {
-  const pools: Pool[] = proof.days.map((d) => ({ day: d.day, cert: d.certified, over: d.overAllowance, notSeen: d.notSeen, noMuster: d.noMuster ? d.claimed : 0 }));
-  const mats = proof.materials.map((m) => ({ ...m, unit: normUnit(m.unit), acc: m.accepted, over: round2(m.claimed - m.accepted) }));
+  const prior = proof.prior ?? NO_PRIOR;
+  const rates = proof.rates ?? {};
+  const pools: Pool[] = proof.days.map((d) => ({ day: d.day, cert: d.certified, over: d.overAllowance, notSeen: d.notSeen, noMuster: d.noMuster ? d.claimed : 0, prior: 0, on: '' }));
+  // What earlier bills certified on a day comes out of that day's proof first (certified, then over, not seen, no muster).
+  for (const [day, pq] of Object.entries(prior.labour)) {
+    const same = pools.filter((p) => p.day === day);
+    if (!same.length) continue;
+    let left = pq.qty;
+    for (const k of ['cert', 'over', 'notSeen', 'noMuster'] as const) for (const p of same) left = round2(left - take(p, k, left));
+    Object.assign(same[0], { prior: pq.qty, on: pq.on });
+  }
+  const mats = proof.materials.map((m) => ({ ...m, key: matKey(m.name, m.unit), unit: normUnit(m.unit), cert: m.accepted, over: round2(m.claimed - m.accepted), notSeen: 0, noMuster: 0, prior: 0, on: '' }));
+  for (const [k, pq] of Object.entries(prior.materials)) {
+    const same = mats.filter((m) => `${m.key}|${m.day ?? ''}` === k);
+    let left = pq.qty;
+    for (const kk of ['cert', 'over'] as const) for (const m of same) left = round2(left - take(m, kk, left));
+    if (same.length) Object.assign(same[0], { prior: pq.qty, on: pq.on });
+  }
+  const items = new Map(Object.entries(prior.items).map(([k, v]) => [k, { ...v }]));
   const boq = proof.boq ?? { items: [], done: {}, seen: {}, tolerance: 1, certifiedBefore: {} };
   const bp = boqPools(boq);
   return lines.map((l) => {
@@ -299,64 +385,103 @@ export function reconcile(lines: RaLine[], proof: Proof): ReconLine[] {
       const certifiableAmount = round2(Math.min(l.amount, r.certifiable * r.unitRate));
       return { ...l, ...r, difference: round2(l.quantity - r.certifiable), certifiableAmount, certified: r.certifiable, certifiedAmount: certifiableAmount, holdAmount: round2(l.amount - certifiableAmount) };
     }
-    const unitRate = l.rate ?? (l.quantity ? round2(l.amount / l.quantity) : 0);
     const item = l.issueKey ? proof.items[l.issueKey] : undefined;
-    const mat = mats.find((m) => normUnit(l.unit) === m.unit && l.description.toLowerCase().includes(m.name.toLowerCase()));
+    const matched = mats.filter((m) => normUnit(l.unit) === m.unit && l.description.toLowerCase().includes(m.name.toLowerCase()));
+    const mat = matched[0];
     let kind: RaKind;
     let proven = 0;
     let certifiable = 0;
+    let unitRate = l.rate ?? (l.quantity ? round2(l.amount / l.quantity) : 0);
+    let noRate: string | undefined;
+    let rateWhy: string | undefined;
     const why: [string, number][] = [];
+    const drawn: { day: string; qty: number }[] = [];
+    const already = new Map<string, number>();
+    // Draws up to `left` from the pools' field k, in order; what is drawn is on the line's days unless it was prior.
+    let left = l.quantity;
+    const draw = (from: (Pool | (typeof mats)[number])[], k: PoolKey) => {
+      let got = 0;
+      for (const p of from) {
+        if (left <= 0) break;
+        const t = take(p, k, left);
+        if (t <= 0) continue;
+        got = round2(got + t);
+        left = round2(left - t);
+        if (k === 'prior') already.set(p.on, round2((already.get(p.on) ?? 0) + t));
+        else {
+          const day = p.day ?? '';
+          const d = drawn.find((x) => x.day === day);
+          if (d) d.qty = round2(d.qty + t);
+          else drawn.push({ day, qty: t });
+        }
+      }
+      return got;
+    };
+    const alreadyWhy = (): [string, number][] => [...already].map(([on, n]) => [`already certified on ${on}`, n]);
     if (isLabourUnit(l.unit)) {
       kind = 'labour';
       const day = l.day ?? (item && l.seq ? item.stepDays[l.seq] : undefined);
       const from = day ? pools.filter((p) => p.day === day) : pools;
-      let left = l.quantity;
-      const draw = (k: keyof Omit<Pool, 'day'>) => {
-        let got = 0;
-        for (const p of from) {
-          if (left <= 0) break;
-          const t = take(p, k, left);
-          got += t;
-          left = round2(left - t);
-        }
-        return got;
-      };
-      certifiable = draw('cert');
-      const over = draw('over');
+      certifiable = draw(from, 'cert');
+      draw(from, 'prior');
+      const over = draw(from, 'over');
       proven = round2(certifiable + over);
-      why.push(['not seen on site', draw('notSeen')], ['over allowance not accepted', over], ['no muster that day', draw('noMuster')], ['no matching proof', left]);
+      const notSeen = draw(from, 'notSeen');
+      why.push(...alreadyWhy(), ['not seen on site', notSeen], ['over allowance not accepted', over], ['no muster that day', draw(from, 'noMuster')], ['no matching proof', left]);
+      if (rates.labourRate === undefined) noRate = 'no rate';
+      else {
+        unitRate = rates.labourRate;
+        rateWhy = rateReason(l, unitRate, 'person-day');
+      }
     } else if (mat) {
       kind = 'material';
-      certifiable = Math.min(l.quantity, mat.acc);
-      mat.acc = round2(mat.acc - certifiable);
-      const over = Math.min(round2(l.quantity - certifiable), mat.over);
-      mat.over = round2(mat.over - over);
+      certifiable = draw(matched, 'cert');
+      draw(matched, 'prior');
+      const over = draw(matched, 'over');
       proven = round2(certifiable + over);
-      why.push(['over allowance not accepted', over], ['no matching proof', round2(l.quantity - certifiable - over)]);
+      why.push(...alreadyWhy(), ['over allowance not accepted', over], ['no matching proof', left]);
+      const rate = rates.materialRates?.find((r) => matKey(r.name, r.unit) === mat.key);
+      if (!rate) noRate = 'no rate';
+      else {
+        unitRate = rate.rate;
+        rateWhy = rateReason(l, unitRate, mat.unit);
+      }
     } else if (item) {
       kind = 'item';
       const done = item.state === 'closed' || item.state === 'signed';
       const ok = l.seq ? item.verified.includes(l.seq) : done;
-      proven = certifiable = ok ? l.quantity : 0;
+      proven = ok ? l.quantity : 0;
+      // A lump sum is paid once: what an earlier bill (or an earlier line on this one) certified is not paid again.
+      const k = itemKey(l);
+      const was = items.get(k);
+      const before = ok ? Math.min(proven, was?.qty ?? 0) : 0;
+      certifiable = round2(proven - before);
+      if (before > 0) why.push([`already certified on ${was!.on}`, before]);
+      if (certifiable > 0) items.set(k, { qty: round2((was?.qty ?? 0) + certifiable), on: was?.on ? `${was.on}, line ${l.no}` : `line ${l.no}` });
       why.push(['step not verified', ok ? 0 : l.quantity]);
     } else {
       kind = l.issueKey ? 'item' : 'other';
       why.push(['no matching proof', l.quantity]);
     }
     certifiable = round2(certifiable);
-    const certifiableAmount = round2(Math.min(l.amount, certifiable * unitRate));
+    const certifiableAmount = noRate ? 0 : round2(Math.min(l.amount, certifiable * unitRate));
+    const reasons = why.filter(([, n]) => n > 0).map(([r, n]) => `${trimNum(n)} ${r}`);
+    if (rateWhy && !noRate) reasons.push(rateWhy);
     return {
       ...l,
       kind,
       proven,
       certifiable,
       difference: round2(l.quantity - certifiable),
-      reasons: why.filter(([, n]) => n > 0).map(([r, n]) => `${trimNum(n)} ${r}`),
-      unitRate,
+      reasons,
+      unitRate: noRate ? 0 : unitRate,
       certifiableAmount,
       certified: certifiable,
       certifiedAmount: certifiableAmount,
       holdAmount: round2(l.amount - certifiableAmount),
+      ...(noRate ? { noRate } : {}),
+      ...(drawn.length ? { drawn } : {}),
+      ...(kind === 'material' ? { material: mat!.key } : {}),
     };
   });
 }
@@ -521,7 +646,7 @@ export function certPage(s: CertSheet, by: string, at: string, note?: string): s
     `<p>Work order ${esc(s.woId)}, ${esc(s.contractor)}.${s.from || s.to ? ` Bill period ${esc(s.from ?? '')} to ${esc(s.to ?? '')}.` : ''} Certified by ${esc(by)} on ${esc(at.slice(0, 10))}.</p>`,
     note ? `<p><em>${esc(note)}</em></p>` : '',
     `<table><tbody><tr><th>Line</th><th>Description</th><th>Billed</th><th>Amount</th><th>Proven</th><th>Certified</th><th>Certified amount</th><th>Hold</th><th>Why</th></tr>${rows}</tbody></table>`,
-    '<p>Holdpoint recommends from the crew muster, the procedure allowances and the punch item states; the billing engineer certified this sheet. Amounts are the contractor\'s own rates and amounts from the bill.</p>',
+    '<p>Holdpoint recommends from the crew muster, the procedure allowances and the punch item states; the billing engineer certified this sheet. Labour and material are priced at the rates on the work order; the contractor\'s billed amount is for comparison. What an earlier certified bill already certified is held.</p>',
   ].join('');
 }
 
@@ -550,3 +675,9 @@ export type RaBill = {
 };
 export const raKey = (woId: string, billNo: string) => `${woId}#${billNo}`;
 export const BILL_NO = /^RA-\d{1,4}$/;
+
+/** "RA-1", "ra-01", "RA 1" and "RA1" are all "RA-1"; undefined when it is not a bill number (RA-1 up). */
+export function canonBillNo(raw: unknown): string | undefined {
+  const m = /^RA[-\s]?0*(\d{1,4})$/.exec(String(raw ?? '').trim().toUpperCase());
+  return m && Number(m[1]) >= 1 ? `RA-${Number(m[1])}` : undefined;
+}

@@ -7,6 +7,7 @@ vi.mock('@forge/kvs', () => ({
   kvs: {
     set: async (k: string, v: unknown) => void data.set(k, v),
     get: async (k: string) => data.get(k),
+    delete: async (k: string) => void data.delete(k),
     setSecret: async (k: string, v: unknown) => void secrets.set(k, v),
     getSecret: async (k: string) => secrets.get(k),
   },
@@ -24,6 +25,12 @@ describe('photo storage', () => {
     expect(await store.getPhoto('HL-3/big')).toBe(big);
     for (const v of data.values()) expect(String(v).length).toBeLessThanOrEqual(200_000);
     expect(await store.getPhoto('HL-3/none')).toBeUndefined();
+    // A refused record's photo is removed with all its parts.
+    const n = data.size;
+    await store.deletePhoto('HL-3/big');
+    expect(await store.getPhoto('HL-3/big')).toBeUndefined();
+    expect(data.size).toBe(n - 1 - Math.ceil(big.length / 200_000));
+    expect(await store.getPhoto('HL-3/small')).toBe('data:image/jpeg;base64,AAAA');
   });
 
   it('secrets go to the encrypted secret store, not plain storage', async () => {

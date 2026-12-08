@@ -244,6 +244,8 @@ export type StageRecord = {
   witnessCrew?: number;
   /** When the photo was taken: stamped by the app when the camera returns it (or the photo's EXIF time). Required on new records. */
   capturedAt?: string;
+  /** Where capturedAt came from: the photo's own EXIF time (read on the server), the app's stamp, or the WhatsApp message time. */
+  capturedSource?: 'exif' | 'app' | 'whatsapp';
   /** When the server received the photo (its own clock, never the client's). */
   receivedAt?: string;
   /** The contractor entered this unit's door code with the step (door codes on). */
@@ -251,6 +253,8 @@ export type StageRecord = {
   /** Someone other than the recorder confirmed the crew they saw (witnessCrew) on a sampled or over-allowance claim. */
   headcountBy?: string;
   headcountAt?: string;
+  /** The server's 1-in-5 sample for that confirmation, decided when the crew was claimed (src/core/proof.ts). */
+  headcountSample?: boolean;
   /** How the step came in. whatsapp: capturedAt is the WhatsApp message time (WhatsApp strips photo metadata). */
   channel?: 'whatsapp';
   /** The quantity the contractor says this step covers (a work step with a Quantity column), in the step's unit. */

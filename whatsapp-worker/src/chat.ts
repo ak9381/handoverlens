@@ -43,31 +43,36 @@ export const TEXT = {
   help: 'Send a photo for the step shown, then answer the questions.\nlist: your open steps\nnext: next punch item\nskip: pick another punch item\ndone: what is left\nhelp: this message',
   unsupported: 'I can read text and photos only. Send a photo, or reply help.',
   document: 'Send it as a photo, not as a file. Or reply help.',
-  notReachable: 'Holdpoint is not reachable right now. Nothing was saved. Send the photo again in a few minutes.',
+  notReachable: 'Something went wrong, send the photo again.',
   mediaFetch: 'I could not get that photo from WhatsApp. Send it again.',
   mediaType: 'Send the photo as a normal camera photo (JPEG or PNG).',
   mediaSize: 'That photo is too big. Send it again as a normal photo, not HD.',
-  error: 'Something went wrong on our side. Nothing was saved. Try again in a few minutes.',
+  error: 'Something went wrong, send it again.',
 };
 
 // ---------- entry point ----------
 
-/** Handles one inbound WhatsApp message and returns the reply texts. A redelivered message id gets no reply. */
+/**
+ * Handles one inbound WhatsApp message and returns the reply texts. A redelivered message id gets no reply. The id is
+ * marked seen only once the message was handled: a throw, or Holdpoint not answering, leaves it unseen so a redelivery
+ * is handled again (Holdpoint itself records a photo once per waMessageId).
+ */
 export async function handleMessage(msg: Inbound, deps: Deps): Promise<string[]> {
   const seenKey = `seen:${msg.id}`;
   if (await deps.store.get(seenKey)) return [];
-  await deps.store.put(seenKey, '1', { expirationTtl: TTL_SECONDS });
 
   const key = `chat:${msg.from}`;
   const raw = await deps.store.get(key);
   const state = raw ? (JSON.parse(raw) as ChatState) : null;
-  const { replies, next } = await route(state, msg, deps);
+  const { replies, next, failed } = await route(state, msg, deps);
   if (next) await deps.store.put(key, JSON.stringify(next), { expirationTtl: TTL_SECONDS });
   else await deps.store.delete(key);
+  if (!failed) await deps.store.put(seenKey, '1', { expirationTtl: TTL_SECONDS });
   return replies.map(plain);
 }
 
-type Turn = { replies: string[]; next: ChatState | null };
+/** failed: Holdpoint did not answer, so the message is not marked seen. */
+type Turn = { replies: string[]; next: ChatState | null; failed?: boolean };
 const say = (next: ChatState | null, ...replies: string[]): Turn => ({ replies, next });
 
 async function route(state: ChatState | null, msg: Inbound, deps: Deps): Promise<Turn> {
@@ -262,7 +267,7 @@ async function submit(state: ChatState, deps: Deps, phone: string): Promise<Turn
   try {
     res = await deps.holdpoint.recordStep(req);
   } catch {
-    return say(retry, TEXT.notReachable);
+    return { ...say(retry, TEXT.notReachable), failed: true };
   }
   if (!res.ok) return say(retry, res.message || TEXT.error);
 

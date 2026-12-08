@@ -87,7 +87,7 @@ function Card({ r, onSaved }: { r: MusterToday['rows'][number]; onSaved: () => v
           <summary>{roster.length ? 'Add a name' : 'Names (optional)'}</summary>
           <div className="hl-roster-add">
             <input className="hl-input" value={newName} placeholder="Name" data-testid={`${id}-new-name`} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addName()} aria-label={`Name of a crew member for ${r.contractor}`} />
-            <input className="hl-input" value={newPhone} placeholder="Phone (optional)" inputMode="tel" data-testid={`${id}-new-phone`} onChange={(e) => setNewPhone(e.target.value)} aria-label="Phone (optional)" />
+            <input className="hl-input" value={newPhone} placeholder="Phone, e.g. +1 555 555 0100 (optional)" inputMode="tel" data-testid={`${id}-new-phone`} onChange={(e) => setNewPhone(e.target.value)} aria-label="Phone (optional)" />
             <button type="button" className="hl-btn" data-testid={`${id}-add-name`} onClick={addName} disabled={!newName.trim()}>Add</button>
           </div>
         </details>
