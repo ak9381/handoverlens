@@ -10,6 +10,7 @@ import RaiseCard from './RaiseCard';
 import BillCheck from './BillCheck';
 import ContractorsCard from './Scorecards';
 import CrewToday from './CrewToday';
+import { Icon, type IconName } from './icons';
 
 export type DashTab = 'site' | 'bills' | 'overview';
 const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'bills', label: 'Bills' }, { id: 'overview', label: 'Overview' }];
@@ -33,6 +34,7 @@ function firstTab(role?: Role | null): DashTab {
 
 const ROLE_LABEL: Record<string, string> = { qa: 'QA', approver: 'Approver', witness: 'Witness', contractor: 'Contractor' };
 
+/** Open, fixing and verified as one bar per row on a shared scale, the total at the end, late items as a red count. */
 function Bars({ rows, testid }: { rows: Data['byDiscipline']; testid: string }) {
   const max = Math.max(1, ...rows.map((r) => r.total));
   return (
@@ -40,15 +42,29 @@ function Bars({ rows, testid }: { rows: Data['byDiscipline']; testid: string }) 
       {rows.map((r) => (
         <div className="hl-bar-row" key={r.key}>
           <span className="name" title={r.key}>{r.key}</span>
-          <span className="bar" aria-label={`${r.open} open, ${r.fixing} fixing, ${r.verified} verified`}>
-            {r.open > 0 && <i className="open" style={{ width: `${(r.open / max) * 100}%` }} />}
-            {r.fixing > 0 && <i className="fixing" style={{ width: `${(r.fixing / max) * 100}%` }} />}
-            {r.verified > 0 && <i className="verified" style={{ width: `${(r.verified / max) * 100}%` }} />}
+          <span className="bar" role="img" aria-label={`${r.key}: ${r.open} open, ${r.fixing} fixing, ${r.verified} verified${r.overdue ? `, ${r.overdue} late` : ''}`}>
+            {r.open > 0 && <i className="open" title={`${r.open} open`} style={{ width: `${(r.open / max) * 100}%` }} />}
+            {r.fixing > 0 && <i className="fixing" title={`${r.fixing} fixing`} style={{ width: `${(r.fixing / max) * 100}%` }} />}
+            {r.verified > 0 && <i className="verified" title={`${r.verified} verified`} style={{ width: `${(r.verified / max) * 100}%` }} />}
           </span>
-          <span className="nums">{r.open}/{r.fixing}/{r.verified}</span>
-          <span className={`late ${r.overdue ? 'on' : ''}`}>{r.overdue ? `${r.overdue} late` : ''}</span>
+          <span className="nums" title={`${r.open} open / ${r.fixing} fixing / ${r.verified} verified`}>{r.open + r.fixing + r.verified}</span>
+          <span className={`late ${r.overdue ? 'on' : ''}`}>{r.overdue ? <><Icon name="clock" size={12} /> {r.overdue}<span className="hl-sr"> late</span></> : ''}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+const Legend = () => (
+  <span className="hl-legend-dots" aria-hidden="true"><span><i className="hl-dot open" />open</span><span><i className="hl-dot fixing" />fixing</span><span><i className="hl-dot verified" />verified</span></span>
+);
+
+function Kpi({ icon, n, label, tone, testid }: { icon: IconName; n: number; label: string; tone: string; testid: string }) {
+  return (
+    <div className={`hl-kpi ${tone}`}>
+      <Icon name={icon} size={18} className="hl-kpi-ic" />
+      <b data-testid={testid}>{n}</b>
+      <span>{label}</span>
     </div>
   );
 }
@@ -152,20 +168,20 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
 
         {tab === 'overview' && (<>
         <div className="hl-kpis" data-testid="kpis">
-          <div className="hl-kpi open"><b data-testid="kpi-open">{d.stats.open}</b><span>Open</span></div>
-          <div className="hl-kpi fixing"><b data-testid="kpi-fixing">{d.stats.fixing}</b><span>Fix in progress</span></div>
-          <div className="hl-kpi verified"><b data-testid="kpi-verified">{d.stats.verified}</b><span>Verified</span></div>
-          <div className={`hl-kpi ${d.stats.overdue ? 'late' : ''}`}><b data-testid="kpi-overdue">{d.stats.overdue}</b><span>Overdue</span></div>
-          <div className="hl-kpi info"><b data-testid="kpi-tenant">{d.stats.tenantReports}</b><span>Owner reports to triage</span></div>
-          <div className={`hl-kpi ${claimsToCheck ? 'claim' : ''}`}><b data-testid="kpi-claims">{claimsToCheck}</b><span>Claims over allowance</span></div>
+          <Kpi icon="pin" n={d.stats.open} label="Open" tone="open" testid="kpi-open" />
+          <Kpi icon="wrench" n={d.stats.fixing} label="Fixing" tone="fixing" testid="kpi-fixing" />
+          <Kpi icon="check" n={d.stats.verified} label="Verified" tone="verified" testid="kpi-verified" />
+          <Kpi icon="clock" n={d.stats.overdue} label="Overdue" tone={d.stats.overdue ? 'late' : ''} testid="kpi-overdue" />
+          <Kpi icon="chat" n={d.stats.tenantReports} label="Owner reports" tone="info" testid="kpi-tenant" />
+          <Kpi icon="scale" n={claimsToCheck} label="Claims to check" tone={claimsToCheck ? 'claim' : ''} testid="kpi-claims" />
         </div>
         <div className="hl-dash-grid">
           <section className="hl-dcard">
-            <h2>By trade <small>open / fixing / verified</small></h2>
+            <h2>By trade <Legend /></h2>
             <Bars rows={d.byDiscipline.map((r) => ({ ...r, key: ({ plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' } as Record<string, string>)[r.key] ?? r.key }))} testid="by-trade" />
           </section>
           <section className="hl-dcard">
-            <h2>By contractor <small>open / fixing / verified</small></h2>
+            <h2>By contractor <Legend /></h2>
             <Bars rows={d.byContractor} testid="by-contractor" />
           </section>
         </div>
