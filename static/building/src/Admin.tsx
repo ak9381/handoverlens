@@ -25,7 +25,7 @@ export default function Admin() {
     setBusy(true);
     const r = await call<{ label: string; dueDays: number }>('approveLocalRules', { demoOverride });
     setBusy(false);
-    setRulesMsg(r.ok ? { kind: 'success', text: `Approved. Due dates now follow ${r.data.label} (${r.data.dueDays} days).` } : { kind: 'error', text: r.error.message, override: !!(r.error.details as { demoOverride?: boolean } | undefined)?.demoOverride });
+    setRulesMsg(r.ok ? { kind: 'success', text: `Approved. Due dates now follow ${r.data.label} (${r.data.dueDays} days).` } : { kind: 'error', text: r.error.message, override: !!(r.error.details as { demoOverride?: boolean } | undefined)?.demoOverride && !s?.settings.property });
     load();
   };
   const [steps, setSteps] = useState<{ label: string; ok: boolean; detail: string }[] | null>(null);

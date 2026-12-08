@@ -167,8 +167,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
     const r = await call<any>(name, { issueKey, ...payload });
     setBusy(false);
     if (!r.ok) {
-      // Demo mode: the real duty refusal first, then a labelled, logged way to continue as one person.
-      const demo = (r.error.details as { demoOverride?: boolean } | undefined)?.demoOverride;
+      // The demo: the real duty refusal first, then a labelled, logged way to continue as one person. Never on a real property.
+      const demo = (r.error.details as { demoOverride?: boolean } | undefined)?.demoOverride && !data?.viewer?.ownProperty;
       setMsg({ kind: 'error', text: r.error.message, ...(demo ? { override: { name, payload, success } } : {}) });
       if ((r.error.details as GateResult | undefined)?.missing) setFlash(true);
       await load();
@@ -347,7 +347,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
   const stepProps = { data, role, busy, act, nextStage };
   return (
     <div className="hl-chain" data-testid="chain">
-      {viewer?.demoMode && roles.length > 1 && !hideRoles && <DemoPill corner="bottom" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
+      {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="bottom" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
       <div className="hl-chain-head">
         <div className="hl-row">
           <h2>{snag.issueKey}</h2>

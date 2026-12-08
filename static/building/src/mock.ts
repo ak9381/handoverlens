@@ -52,8 +52,10 @@ export async function createMock() {
   // WhatsAppDesk is the service plus the WhatsApp methods (Settings > Connect WhatsApp).
   const svc = new WhatsAppDesk({ store, jira, confluence });
   jira.validator = (k) => svc.validateClose(k);
-  const me = { accountId: 'local-demo-user' };
   const q = new URLSearchParams(location.search);
+  // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
+  const as = q.get('as');
+  const me = { accountId: as && /^[a-z][a-z0-9-]{1,30}$/.test(as) ? as : 'local-demo-user' };
   if (q.has('reset')) await clear();
   const saved = await load();
   if (saved?.store) {
