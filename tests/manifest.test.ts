@@ -93,6 +93,9 @@ describe('storage entities declare every field we write', () => {
     expect(missing('unit', await m.store.listUnits())).toEqual([]);
     expect(missing('muster', musters)).toEqual([]);
     expect(missing('ra_bill', bills)).toEqual([]);
+    // Each punch item's share of its work order's bills (the bill check reads these, not every chain).
+    expect(m.store.billParts.size).toBeGreaterThan(5);
+    expect(missing('bill_part', [...m.store.billParts.values()])).toEqual([]);
     expect(Object.keys(bills.find((b) => b.status === 'certified') ?? {})).toEqual(expect.arrayContaining(['key', 'woId', 'billNo', 'from', 'to', 'fileName', 'currency', 'lines', 'importedBy', 'importedAt', 'status', 'certifiedBy', 'certifiedAt', 'sheet', 'pageUrl', 'pageTitle']));
     expect(bills.some((b) => b.sample)).toBe(true);
     expect(Object.keys(musters.find((x) => x.edits) ?? {})).toEqual(expect.arrayContaining(['key', 'woId', 'day', 'headcount', 'names', 'photoKey', 'recordedBy', 'recordedAt', 'edits']));

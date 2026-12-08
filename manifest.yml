@@ -422,6 +422,32 @@ app:
               - woId
             range:
               - billNo
+      - name: bill_part
+        attributes:
+          issueKey:
+            type: string
+          woId:
+            type: string
+          state:
+            type: string
+          billable:
+            type: boolean
+          rows:
+            type: any
+          qty:
+            type: any
+          verified:
+            type: any
+          stepDays:
+            type: any
+          at:
+            type: string
+        indexes:
+          - name: by-wo
+            partition:
+              - woId
+            range:
+              - issueKey
       - name: audit
         attributes:
           key:

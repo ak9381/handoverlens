@@ -2,6 +2,7 @@
 import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
 import type { Muster } from '../core/muster';
 import type { RaBill } from '../core/runningBill';
+import type { BillPart } from '../core/billPart';
 
 export type Settings = {
   projectKey?: string;
@@ -99,6 +100,14 @@ export interface Store {
   getRunningBill(key: string): Promise<RaBill | undefined>;
   putRunningBill(b: RaBill): Promise<void>;
   listRunningBills(woId: string): Promise<RaBill[]>;
+  /** Each punch item's share of its work order's bills (src/core/billPart.ts), kept current on every chain write. */
+  getBillPart(issueKey: string): Promise<BillPart | undefined>;
+  putBillPart(p: BillPart): Promise<void>;
+  deleteBillPart(issueKey: string): Promise<void>;
+  listBillParts(woId: string): Promise<BillPart[]>;
+  /** One precomputed bill snapshot per work order (the Bills tab reads one per work order). */
+  getBillSnapshot<T = unknown>(woId: string): Promise<T | undefined>;
+  putBillSnapshot(woId: string, snap: unknown): Promise<void>;
 
   /** Small JSON values: persona views, tenant acknowledgements, flat report links. */
   getMeta<T = unknown>(key: string): Promise<T | undefined>;

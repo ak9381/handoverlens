@@ -262,6 +262,8 @@ export type StageRecord = {
   measuredQty?: number;
   measuredBy?: string;
   measuredAt?: string;
+  /** The plan area the measured quantity covers (e.g. "bath floor" or a pin), so one area is never counted twice. */
+  areaTag?: string;
 };
 
 export type Unit = {

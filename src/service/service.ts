@@ -188,6 +188,8 @@ export class HandoverService {
     try {
       const c = await this.loadChain(issueKey);
       if (!c) return;
+      // The bill check reads each item's part and its work order's snapshot, so they follow every write to the chain.
+      await this.billing.chainChanged(c).catch(() => undefined);
       const g = evaluateGate(c);
       const chainVersion = (await this.store.listAudit(issueKey)).length;
       const settings = await this.store.getSettings();
@@ -1838,6 +1840,7 @@ export class HandoverService {
   boqItems(caller: Caller, p: { woId: string }) { return this.billing.boqItems(caller, p); }
   saveBoqItems(caller: Caller, p: Parameters<BillingDesk['saveBoqItems']>[1]) { return this.billing.saveBoqItems(caller, p); }
   boqStatus(caller: Caller, p: Parameters<BillingDesk['boqStatus']>[1]) { return this.billing.boqStatus(caller, p); }
+  recalcBills(caller: Caller, p: { woId?: string } = {}) { return this.billing.recalcBills(caller, p); }
 
   // ---------- F8 gate ----------
   async requestClose(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult>> {
@@ -2624,6 +2627,7 @@ export class HandoverService {
     if (onlyIfMissing && (await this.store.getRunningBill('WO-113#RA-2'))) return;
     const dayOf = this.billing.dayOf(await this.store.getSettings());
     await this.billing.seedBoqBill(DEMO_RA2_CSV, 'WO-113', dayOf(new Date(Date.parse(this.now()) - 20 * 24 * HOUR).toISOString()), dayOf(this.now()), SEED_ACTORS.approver);
+    await this.billing.refreshAll();
   }
 
   /** The demo's crew musters for every seeded day and AquaSeal's RA-1 (all fictional). */
@@ -2637,13 +2641,14 @@ export class HandoverService {
     const variance = keys[SEED_SNAGS.findIndex((sn) => sn.claim?.seen !== undefined)];
     const rec = (await this.store.listRecords(variance)).find((r) => r.seq === 6);
     const s = await this.store.getSettings();
-    if (!rec || !variance) return;
+    if (!rec || !variance) return this.billing.refreshAll();
     const dayOf = this.billing.dayOf(s);
     const now = Date.parse(this.now());
     // HL-19 came back after HL-14 (closed): one lump sum line each, so the sheet pays one and holds the other.
     const comeback = SEED_SNAGS.find((sn) => sn.comebackOf !== undefined)!;
     const csv = DEMO_RA1_CSV.replace(/\{DAY\}/g, dayOf(rec.recordedAt)).replace(/\{HL10\}/g, variance).replace(/\{HL14\}/g, keys[comeback.comebackOf!]).replace(/\{HL19\}/g, keys[SEED_SNAGS.indexOf(comeback)]);
     await this.billing.seedRunningBill(csv, 'WO-113', dayOf(new Date(now - 20 * 24 * HOUR).toISOString()), dayOf(this.now()), SEED_ACTORS.approver);
+    await this.billing.refreshAll();
   }
 
   /** Loads DemoDev: units, work orders, two procedure pages, 20 snags (HL-3 is the wow snag on a fresh project). Idempotent. */

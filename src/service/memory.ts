@@ -2,6 +2,7 @@
 import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
 import type { Muster } from '../core/muster';
 import type { RaBill } from '../core/runningBill';
+import type { BillPart } from '../core/billPart';
 import type { AtomicOp, Confluence, ConfluencePage, Jira, JiraAdmin, Settings, Store } from './ports';
 
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
@@ -22,6 +23,8 @@ export class MemoryStore implements Store {
   meta = new Map<string, unknown>();
   musters = new Map<string, Muster>();
   bills = new Map<string, RaBill>();
+  billParts = new Map<string, BillPart>();
+  billSnaps = new Map<string, unknown>();
 
   async getSettings() { return clone(this.settings); }
   async putSettings(s: Settings) { this.settings = clone(s); }
@@ -62,6 +65,12 @@ export class MemoryStore implements Store {
   async getRunningBill(k: string) { return clone(this.bills.get(k)); }
   async putRunningBill(b: RaBill) { this.bills.set(b.key, clone(b)); }
   async listRunningBills(woId: string) { return [...this.bills.values()].filter((b) => b.woId === woId).sort((a, b) => Number(a.billNo.slice(3)) - Number(b.billNo.slice(3))).map(clone); }
+  async getBillPart(k: string) { return clone(this.billParts.get(k)); }
+  async putBillPart(p: BillPart) { this.billParts.set(p.issueKey, clone(p)); }
+  async deleteBillPart(k: string) { this.billParts.delete(k); }
+  async listBillParts(woId: string) { return [...this.billParts.values()].filter((p) => p.woId === woId).map(clone); }
+  async getBillSnapshot<T = unknown>(woId: string) { return clone(this.billSnaps.get(woId)) as T | undefined; }
+  async putBillSnapshot(woId: string, snap: unknown) { this.billSnaps.set(woId, clone(snap)); }
   async putPhoto(k: string, d: string) { this.photos.set(k, d); }
   async getPhoto(k: string) { return this.photos.get(k); }
   /** Mock-mode persistence: a plain JSON snapshot of everything. */
@@ -69,7 +78,7 @@ export class MemoryStore implements Store {
     return {
       settings: this.settings, personas: [...this.personas], snags: [...this.snags], rcas: [...this.rcas], plans: [...this.plans],
       records: [...this.records], payers: [...this.payers], audits: this.audits, procs: [...this.procs], units: [...this.units],
-      wos: [...this.wos], photos: [...this.photos], meta: [...this.meta], musters: [...this.musters], bills: [...this.bills],
+      wos: [...this.wos], photos: [...this.photos], meta: [...this.meta], musters: [...this.musters], bills: [...this.bills], billParts: [...this.billParts], billSnaps: [...this.billSnaps],
     };
   }
   restore(d: ReturnType<MemoryStore['snapshot']>) {
@@ -88,6 +97,8 @@ export class MemoryStore implements Store {
     this.meta = new Map(d.meta ?? []);
     this.musters = new Map(d.musters ?? []);
     this.bills = new Map(d.bills ?? []);
+    this.billParts = new Map(d.billParts ?? []);
+    this.billSnaps = new Map(d.billSnaps ?? []);
   }
   async clearChain(k: string) {
     this.rcas.delete(k);

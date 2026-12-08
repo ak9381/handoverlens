@@ -2,15 +2,16 @@
 // (same public methods), so service.ts stays about the punch item chain. Every method returns a Result.
 // Money comes only from rates and bills the customer entered. Owners never see any of it.
 import { fail, ok, type AuditEntry, type FixPlan, type MaterialRate, type Result, type WorkOrder } from '../core/types';
-import { BILL_NOTE, BILL_NOTE_MUSTER, billRange, billRows, billStatement as buildBillStatement, type BillRow, type BillStatement } from '../core/bill';
+import { BILL_NOTE, BILL_NOTE_MUSTER, billRange, billStatement as buildBillStatement, type BillStatement } from '../core/bill';
 import { scorecards, type Scorecard } from '../core/scorecard';
 import { checkMuster, musterKey, siteDay, type Muster } from '../core/muster';
 import { roleOf } from '../core/sod';
-import { stageStatuses, type GateInput } from '../core/gate';
+import type { GateInput } from '../core/gate';
 import { applyOverrides, BILL_NO, buildSheet, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, raKey, reconcile, sheetSummary, type CertSheet, type Proof, type RaBill } from '../core/runningBill';
 import { DONE_STATES } from '../core/state';
 import { boqCards, checkBoqItems, DEFAULT_TOLERANCE, labourSeen, quantityDone, type BoqCard, type BoqItem, type BoqProof, type QtyRecord } from '../core/boq';
 import { photoSha } from '../core/photo';
+import { billPart, type BillPart } from '../core/billPart';
 import type { RulesPack } from '../core/rules';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
@@ -29,6 +30,15 @@ export type BillingHost = {
   rules: (s: Settings) => RulesPack;
   audit: (issueKey: string, actor: string, action: string, detail?: unknown) => Promise<AuditEntry>;
 };
+
+/** A work order's bill check, precomputed on every write that changes it (the Bills tab reads one per work order). */
+export type BillSnapshot = { v: number; woId: string; at: string; statement: BillStatement; boq?: BoqStatus };
+/** Bump when the snapshot's shape or its sums change: an older snapshot is then rebuilt from the chains. */
+export const SNAPSHOT_VERSION = 1;
+/** One work order's stored inputs for its bills: each item's part, the musters and the running bills. */
+type WoData = { wo: WorkOrder; s: Settings; parts: BillPart[]; musters: Muster[]; bills: RaBill[] };
+const inDays = (day: string, r: { from?: string; to?: string }) => (!r.from || day >= r.from) && (!r.to || day <= r.to);
+const ranged = (r: { from?: string; to?: string }) => !!(r.from || r.to);
 
 export type BillStatements = { statements: BillStatement[]; note: string; ratesNote?: string; musters: boolean; boq?: BoqStatus[] };
 export type BoqView = { woId: string; contractor: string; currency: string; items: BoqItem[]; tolerance: number; canEdit: boolean; procedures: { procedureId: string; quantities: { name: string; unit: string }[] }[]; ratesNote?: string };
@@ -115,20 +125,116 @@ export class BillingDesk {
     return (iso) => siteDay(iso, tz);
   }
 
+  /** Statements for these work orders: the snapshots for all dates, else each work order's parts for the period. */
   async statementsFor(wos: WorkOrder[], settings: Settings, range: { from?: string; to?: string } = {}): Promise<BillStatement[]> {
-    const ids = new Set(wos.map((w) => w.woId));
-    const snags = (await this.store.listSnags()).filter((sn) => ids.has(sn.woId) && sn.lane !== 'quick' && sn.triage !== 'pending' && sn.triage !== 'rejected');
-    const rowsByWo = new Map<string, BillRow[]>();
-    const dayOf = this.dayOf(settings);
-    for (const sn of snags) {
-      const c = await this.h.loadChain(sn.issueKey);
-      if (!c?.plan) continue;
-      const rows = billRows(c, (actor) => reviewerRole(actor, settings), range, dayOf);
-      rowsByWo.set(sn.woId, [...(rowsByWo.get(sn.woId) ?? []), ...rows]);
+    if (!ranged(range)) return (await Promise.all(wos.map((w) => this.snapshotFor(w, settings)))).map((x, i) => ({ ...x.statement, contractor: wos[i].contractorName, trade: wos[i].trade }));
+    return Promise.all(wos.map(async (w) => this.statementFrom(await this.dataFor(w, settings), range)));
+  }
+
+  // ---------- parts and snapshots ----------
+  private partOf(c: Chain, s: Settings): BillPart {
+    return billPart(c, (actor) => reviewerRole(actor, s), this.dayOf(s), this.h.now());
+  }
+
+  /** After every write to a chain: the item's part, then the snapshot of its work order (and of one it left). */
+  async chainChanged(c: Chain): Promise<void> {
+    const s = await this.store.getSettings();
+    const before = await this.store.getBillPart(c.snag.issueKey);
+    const part = c.snag.woId ? this.partOf(c, s) : undefined;
+    if (part) await this.store.putBillPart(part);
+    else if (before) await this.store.deleteBillPart(c.snag.issueKey);
+    const ids = [...new Set([before?.woId, part?.woId].filter((x): x is string => !!x))];
+    if (!ids.length) return;
+    const wos = await this.store.listWorkOrders();
+    for (const id of ids) {
+      const wo = wos.find((w) => w.woId === id);
+      if (wo) await this.refreshSnapshot(wo, s);
     }
-    const on = musterOn(settings);
-    const inRange = (m: Muster) => (!range.from || m.day >= range.from) && (!range.to || m.day <= range.to);
-    return Promise.all(wos.map(async (w) => buildBillStatement(w, rowsByWo.get(w.woId) ?? [], range, settings.currency ?? 'USD', on ? (await this.store.listMusters(w.woId)).filter(inRange) : undefined)));
+  }
+
+  /** Recomputes a work order's snapshot from its stored parts (one built from the chains when there is none yet). */
+  async refreshSnapshot(wo: WorkOrder, s: Settings): Promise<BillSnapshot> {
+    const snap = await this.store.getBillSnapshot<BillSnapshot>(wo.woId);
+    if (snap?.v !== SNAPSHOT_VERSION) return (await this.rebuild([wo], s))[0].snap;
+    return this.saveSnapshot(await this.loadData(wo, s));
+  }
+
+  /** Every work order's snapshot again (musters turned on or off, the demo seeded or reset). */
+  async refreshAll(): Promise<void> {
+    const s = await this.store.getSettings();
+    for (const wo of await this.store.listWorkOrders()) await this.refreshSnapshot(wo, s);
+  }
+
+  /** The snapshot to read: the stored one, or built now when it is missing or from an older version. */
+  private async snapshotFor(wo: WorkOrder, s: Settings): Promise<BillSnapshot> {
+    const snap = await this.store.getBillSnapshot<BillSnapshot>(wo.woId);
+    return snap?.v === SNAPSHOT_VERSION ? snap : (await this.rebuild([wo], s))[0].snap;
+  }
+
+  private async loadData(wo: WorkOrder, s: Settings): Promise<WoData> {
+    const [parts, musters, bills] = await Promise.all([this.store.listBillParts(wo.woId), musterOn(s) ? this.store.listMusters(wo.woId) : Promise.resolve([] as Muster[]), this.store.listRunningBills(wo.woId)]);
+    return { wo, s, parts, musters, bills };
+  }
+
+  /** A work order's stored inputs; its parts are built from the chains first if they never were. */
+  private async dataFor(wo: WorkOrder, s: Settings): Promise<WoData> {
+    const snap = await this.store.getBillSnapshot<BillSnapshot>(wo.woId);
+    if (snap?.v !== SNAPSHOT_VERSION) return (await this.rebuild([wo], s))[0].data;
+    return this.loadData(wo, s);
+  }
+
+  private async saveSnapshot(d: WoData): Promise<BillSnapshot> {
+    const snap: BillSnapshot = { v: SNAPSHOT_VERSION, woId: d.wo.woId, at: this.h.now(), statement: this.statementFrom(d, {}), ...(d.wo.boq?.length ? { boq: this.boqStatusFrom(d, {}) } : {}) };
+    await this.store.putBillSnapshot(d.wo.woId, snap);
+    return snap;
+  }
+
+  /**
+   * Recalculate: each punch item's part on these work orders, read again from its chain, then their snapshots. The
+   * fallback when a snapshot is missing, from an older version, or a person asks for it.
+   */
+  async rebuild(wos: WorkOrder[], s: Settings): Promise<{ snap: BillSnapshot; data: WoData }[]> {
+    const ids = new Set(wos.map((w) => w.woId));
+    const snags = (await this.store.listSnags()).filter((sn) => ids.has(sn.woId));
+    const parts: BillPart[] = [];
+    // Ten chains at a time: fast, without a burst of hundreds of reads at once.
+    for (let i = 0; i < snags.length; i += 10) {
+      const batch = await Promise.all(snags.slice(i, i + 10).map(async (sn) => {
+        const c = await this.h.loadChain(sn.issueKey);
+        return c ? this.partOf(c, s) : undefined;
+      }));
+      for (const p of batch) if (p) parts.push(p);
+    }
+    for (let i = 0; i < parts.length; i += 10) await Promise.all(parts.slice(i, i + 10).map((p) => this.store.putBillPart(p)));
+    const out: { snap: BillSnapshot; data: WoData }[] = [];
+    for (const wo of wos) {
+      const mine = parts.filter((p) => p.woId === wo.woId);
+      const keep = new Set(mine.map((p) => p.issueKey));
+      const loaded = await this.loadData(wo, s);
+      await Promise.all(loaded.parts.filter((p) => !keep.has(p.issueKey)).map((p) => this.store.deleteBillPart(p.issueKey)));
+      const data = { ...loaded, parts: mine };
+      out.push({ snap: await this.saveSnapshot(data), data });
+    }
+    return out;
+  }
+
+  /** Recalculate button: the caller's work orders (or one), rebuilt from their chains. Site staff and Jira admins. */
+  async recalcBills(caller: Caller, p: { woId?: string } = {}): Promise<Result<{ workorders: number; items: number; at: string }>> {
+    return this.h.safe(async () => {
+      const v = await this.billViewer(caller, 'The bill check');
+      if ('ok' in v) return v;
+      const id = String(p?.woId ?? '').trim().toUpperCase();
+      const wos = (await this.visibleWorkOrders(v)).filter((w) => !id || w.woId.toUpperCase() === id);
+      if (id && !wos.length) return fail('NOT_FOUND', `No work order ${id} that you can see.`);
+      const out = await this.rebuild(wos, await this.store.getSettings());
+      return ok({ workorders: out.length, items: out.reduce((n, x) => n + x.data.parts.length, 0), at: this.h.now() });
+    });
+  }
+
+  // ---------- the sums, from a work order's stored inputs (no reads) ----------
+  private statementFrom(d: WoData, range: { from?: string; to?: string }): BillStatement {
+    const rows = d.parts.filter((p) => p.billable).flatMap((p) => p.rows).filter((r) => inDays(r.day ?? r.recordedAt.slice(0, 10), range));
+    return buildBillStatement(d.wo, rows, range, d.s.currency ?? 'USD', musterOn(d.s) ? d.musters.filter((m) => inDays(m.day, range)) : undefined);
   }
 
   /**
@@ -151,8 +257,19 @@ export class BillingDesk {
       if (!wos.length && (woId || name)) return fail('NOT_FOUND', `No work order ${woId || `for "${p.contractor}"`} that you can see.`);
       const settings = await this.store.getSettings();
       const on = musterOn(settings);
-      const boq = await Promise.all(wos.filter((w) => w.boq?.length).map((w) => this.boqStatusFor(w, settings, range)));
-      return ok({ statements: await this.statementsFor(wos, settings, range), note: on ? BILL_NOTE_MUSTER : BILL_NOTE, musters: on, ...ratesNote(settings), ...(boq.length ? { boq } : {}) });
+      let statements: BillStatement[];
+      let boq: BoqStatus[];
+      if (!ranged(range)) {
+        // The Bills tab: one snapshot read per work order.
+        const snaps = await Promise.all(wos.map((w) => this.snapshotFor(w, settings)));
+        statements = snaps.map((x, i) => ({ ...x.statement, contractor: wos[i].contractorName, trade: wos[i].trade }));
+        boq = snaps.flatMap((x, i) => (wos[i].boq?.length && x.boq ? [x.boq] : []));
+      } else {
+        const data = await Promise.all(wos.map((w) => this.dataFor(w, settings)));
+        statements = data.map((d) => this.statementFrom(d, range));
+        boq = data.filter((d) => d.wo.boq?.length).map((d) => this.boqStatusFrom(d, range));
+      }
+      return ok({ statements, note: on ? BILL_NOTE_MUSTER : BILL_NOTE, musters: on, ...ratesNote(settings), ...(boq.length ? { boq } : {}) });
     });
   }
 
@@ -222,6 +339,7 @@ export class BillingDesk {
       const next: WorkOrder = { ...rest, ...(rates.labourRate !== undefined ? { labourRate: rates.labourRate } : {}), ...(rates.materialRates.length ? { materialRates: rates.materialRates } : {}) };
       await this.store.putWorkOrders([next]);
       if (rates.currency && rates.currency !== s.currency) await this.store.putSettings({ ...s, currency: rates.currency });
+      await this.refreshSnapshot(next, { ...s, currency });
       return ok({ workorder: withoutCrew(next), currency });
     });
   }
@@ -323,6 +441,7 @@ export class BillingDesk {
         ...(edits ? { edits } : {}),
       };
       await this.store.putMuster(muster);
+      await this.refreshSnapshot(wo, s);
       await this.store.addAudit(await this.h.audit(`muster:${wo.woId}`, v.actorId, before ? 'muster_edited' : 'muster_recorded', { day, headcount: check.headcount, ...(before ? { was: before.headcount } : {}) }));
       return ok({ muster });
     });
@@ -333,6 +452,7 @@ export class BillingDesk {
     return this.h.safe(async () => {
       if (!caller?.accountId || !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'Only a Jira admin can change Holdpoint setup.');
       await this.store.putSettings({ ...(await this.store.getSettings()), crewMusters: p?.on !== false });
+      await this.refreshAll();
       return ok({ on: p?.on !== false });
     });
   }
@@ -356,29 +476,20 @@ export class BillingDesk {
   }
 
   /** What Holdpoint proved for one work order in the bill period: labour per day, accepted material, item states. */
-  async proofFor(wo: WorkOrder, s: Settings, range: { from?: string; to?: string }): Promise<Proof> {
-    const [st] = await this.statementsFor([wo], s, range);
+  private proofFrom(d: WoData, range: { from?: string; to?: string }): Proof {
+    const st = this.statementFrom(d, range);
     // Musters off: each step is a day of its crew (the fallback), within the allowance unless accepted.
     const days = st.labour?.days ?? st.rows.filter((r) => r.crewClaimed !== undefined).map((r) => ({ day: r.day ?? r.recordedAt.slice(0, 10), steps: [{ issueKey: r.issueKey, seq: r.seq }], claimed: r.crewClaimed ?? 0, certified: r.crewAccepted ?? 0, notSeen: 0, overAllowance: r.crewOver ?? 0, noMuster: false }));
-    const dayOf = this.dayOf(s);
     const items: Proof['items'] = {};
-    for (const sn of (await this.store.listSnags()).filter((x) => x.woId === wo.woId)) {
-      const c = await this.h.loadChain(sn.issueKey);
-      const stages = c ? stageStatuses(c) : [];
-      items[sn.issueKey] = {
-        state: sn.state,
-        verified: stages.filter((x) => x.status === 'verified').map((x) => x.seq),
-        stepDays: Object.fromEntries(stages.filter((x) => x.record).map((x) => [x.seq, dayOf(x.record!.recordedAt)])),
-      };
-    }
+    for (const p of d.parts) items[p.issueKey] = { state: p.state, verified: p.verified, stepDays: p.stepDays as unknown as Record<number, string> };
     return { days, materials: st.totals.material.map((m) => ({ name: m.name, unit: m.unit, claimed: m.claimed, accepted: m.accepted })), items };
   }
 
-  private async liveSheet(bill: RaBill, wo: WorkOrder, s: Settings): Promise<CertSheet> {
+  private liveSheetFrom(d: WoData, bill: RaBill): CertSheet {
     const range = { ...(bill.from ? { from: bill.from } : {}), ...(bill.to ? { to: bill.to } : {}) };
-    const proof = await this.proofFor(wo, s, range);
-    if (bill.lines.some((l) => l.part)) proof.boq = await this.boqProof(wo, s, range, bill.billNo);
-    return buildSheet({ woId: wo.woId, contractor: wo.contractorName, billNo: bill.billNo, ...(bill.from ? { from: bill.from } : {}), ...(bill.to ? { to: bill.to } : {}), currency: bill.currency }, reconcile(bill.lines, proof));
+    const proof = this.proofFrom(d, range);
+    if (bill.lines.some((l) => l.part)) proof.boq = this.boqProofFrom(d, range, bill.billNo);
+    return buildSheet({ woId: d.wo.woId, contractor: d.wo.contractorName, billNo: bill.billNo, ...range, currency: bill.currency }, reconcile(bill.lines, proof));
   }
 
   /**
@@ -405,6 +516,7 @@ export class BillingDesk {
       const fileName = String(p?.fileName ?? '').trim().slice(0, 80);
       await this.store.putRunningBill({ key: raKey(wo.woId, billNo), woId: wo.woId, billNo, ...range, ...(fileName ? { fileName } : {}), currency: s.currency ?? 'USD', lines: checked.lines, importedBy: v.actorId, importedAt: now, status: 'imported' });
       await this.store.addAudit(await this.h.audit(`bill:${wo.woId}`, v.actorId, before ? 'running_bill_reimported' : 'running_bill_imported', { billNo, lines: checked.lines.length }));
+      await this.refreshSnapshot(wo, s);
       return ok({ billNo, lines: checked.lines.length });
     });
   }
@@ -438,7 +550,7 @@ export class BillingDesk {
       const bill = await this.store.getRunningBill(raKey(wo.woId, String(p?.billNo ?? '').trim().toUpperCase()));
       if (!bill) return fail('NOT_FOUND', `No running bill ${String(p?.billNo ?? '')} on ${wo.woId}.`);
       const s = await this.store.getSettings();
-      const sheet = bill.status === 'certified' && bill.sheet ? bill.sheet : await this.liveSheet(bill, wo, s);
+      const sheet = bill.status === 'certified' && bill.sheet ? bill.sheet : this.liveSheetFrom(await this.dataFor(wo, s), bill);
       const canCertify = bill.status !== 'certified' && v.persona === 'developer' && v.role !== 'contractor' && (v.role === 'approver' || (await this.h.deps.jira.isAdmin(caller.accountId)));
       return ok({
         sheet,
@@ -469,7 +581,7 @@ export class BillingDesk {
       if (!bill) return fail('NOT_FOUND', `No running bill ${String(p?.billNo ?? '')} on ${wo.woId}.`);
       if (bill.status === 'certified') return fail('INVALID_STATE', `${bill.billNo} was certified on ${bill.certifiedAt?.slice(0, 10)} and can't change.`);
       const s = await this.store.getSettings();
-      const live = await this.liveSheet(bill, wo, s);
+      const live = this.liveSheetFrom(await this.dataFor(wo, s), bill);
       const applied = applyOverrides(live.lines, p?.overrides, this.h.nameOf(v.actorId));
       if (!applied.ok) return fail('VALIDATION', applied.message);
       const sheet = buildSheet({ woId: live.woId, contractor: live.contractor, billNo: live.billNo, ...(live.from ? { from: live.from } : {}), ...(live.to ? { to: live.to } : {}), currency: live.currency }, applied.lines);
@@ -478,6 +590,7 @@ export class BillingDesk {
       await this.store.putRunningBill(certified);
       await this.store.addAudit(await this.h.audit(`bill:${wo.woId}`, v.actorId, 'running_bill_certified', { billNo: bill.billNo, certified: sheet.totals.certified, hold: sheet.totals.hold, overrides: sheet.overrides }));
       const page = await this.writePage(certified, v);
+      await this.refreshSnapshot(wo, s);
       return ok({ sheet, ...page });
     });
   }
@@ -560,7 +673,9 @@ export class BillingDesk {
       if (!checked.ok) return fail('VALIDATION', checked.message);
       const { boq: _b, boqTolerance: _t, ...rest } = wo;
       const tolerance = checked.tolerance ?? wo.boqTolerance;
-      await this.store.putWorkOrders([{ ...rest, ...(checked.items.length ? { boq: checked.items } : {}), ...(tolerance !== undefined ? { boqTolerance: tolerance } : {}) }]);
+      const next: WorkOrder = { ...rest, ...(checked.items.length ? { boq: checked.items } : {}), ...(tolerance !== undefined ? { boqTolerance: tolerance } : {}) };
+      await this.store.putWorkOrders([next]);
+      await this.refreshSnapshot(next, await this.store.getSettings());
       await this.store.addAudit(await this.h.audit(`boq:${wo.woId}`, v.actorId, 'boq_saved', { items: checked.items.length, ...(tolerance !== undefined ? { tolerance } : {}) }));
       return ok({ woId: wo.woId, items: checked.items, tolerance: tolerance ?? DEFAULT_TOLERANCE });
     });
@@ -578,58 +693,41 @@ export class BillingDesk {
       if ('ok' in wo) return wo;
       const range = billRange(p?.from, p?.to);
       if (!range) return fail('VALIDATION', 'Dates must look like 2026-12-31.');
-      return ok(await this.boqStatusFor(wo, await this.store.getSettings(), range));
+      const s = await this.store.getSettings();
+      if (!ranged(range) && wo.boq?.length) {
+        const snap = await this.snapshotFor(wo, s);
+        if (snap.boq) return ok(snap.boq);
+      }
+      return ok(this.boqStatusFrom(await this.dataFor(wo, s), range));
     });
   }
 
-  async boqStatusFor(wo: WorkOrder, s: Settings, range: { from?: string; to?: string }): Promise<BoqStatus> {
-    const bills = (await this.store.listRunningBills(wo.woId)).filter((b) => b.lines.some((l) => l.part));
-    const bill = bills.sort((a, b) => Number(a.billNo.slice(3)) - Number(b.billNo.slice(3)))[bills.length - 1];
-    const period = range.from || range.to ? range : { ...(bill?.from ? { from: bill.from } : {}), ...(bill?.to ? { to: bill.to } : {}) };
-    const proof = await this.boqProof(wo, s, period, bill?.billNo);
-    const lines = !bill ? [] : bill.status === 'certified' && bill.sheet ? bill.sheet.lines : (await this.liveSheet(bill, wo, s)).lines;
+  private boqStatusFrom(d: WoData, range: { from?: string; to?: string }): BoqStatus {
+    const { wo, s } = d;
+    const bills = d.bills.filter((b) => b.lines.some((l) => l.part)).sort((a, b) => Number(a.billNo.slice(3)) - Number(b.billNo.slice(3)));
+    const bill = bills[bills.length - 1];
+    const period = ranged(range) ? range : { ...(bill?.from ? { from: bill.from } : {}), ...(bill?.to ? { to: bill.to } : {}) };
+    const proof = this.boqProofFrom(d, period, bill?.billNo);
+    const lines = !bill ? [] : bill.status === 'certified' && bill.sheet ? bill.sheet.lines : this.liveSheetFrom(d, bill).lines;
     const currency = bill?.currency ?? s.currency ?? 'USD';
     return { woId: wo.woId, contractor: wo.contractorName, currency, tolerance: proof.tolerance, ...(bill ? { billNo: bill.billNo, billStatus: bill.status } : {}), ...period, cards: boqCards(proof, lines, currency), note: BOQ_NOTE, ...ratesNote(s) };
   }
 
   /** What Holdpoint proved for a work order's BOQ in a period: quantity done and signed, and labour seen, per item. */
-  async boqProof(wo: WorkOrder, s: Settings, range: { from?: string; to?: string }, billNo?: string): Promise<BoqProof> {
+  private boqProofFrom(d: WoData, range: { from?: string; to?: string }, billNo?: string): BoqProof {
+    const { wo, s } = d;
     const items = wo.boq ?? [];
-    const dayOf = this.dayOf(s);
-    const records: QtyRecord[] = [];
-    const snags = (await this.store.listSnags()).filter((sn) => sn.woId === wo.woId && sn.lane !== 'quick' && sn.triage !== 'pending' && sn.triage !== 'rejected');
-    for (const sn of items.length ? snags : []) {
-      const c = await this.h.loadChain(sn.issueKey);
-      if (!c?.plan) continue;
-      for (const st of stageStatuses(c)) {
-        const r = st.record;
-        if (!r || !st.step?.quantity) continue;
-        records.push({
-          issueKey: sn.issueKey,
-          seq: st.seq,
-          day: dayOf(r.recordedAt),
-          procedureId: c.procedure?.procedureId ?? c.plan.procedureId,
-          unit: st.step.quantity.unit,
-          verified: st.status === 'verified',
-          work: st.step.kind === 'work',
-          ...(r.boqCode ? { boqCode: r.boqCode } : {}),
-          ...(r.qty !== undefined ? { qty: r.qty } : {}),
-          ...(r.measuredQty !== undefined ? { measuredQty: r.measuredQty } : {}),
-          ...(r.crew !== undefined ? { crew: r.crew } : {}),
-        });
-      }
-    }
+    const records: QtyRecord[] = items.length ? d.parts.filter((p) => p.billable).flatMap((p) => p.qty) : [];
     const on = musterOn(s);
-    const musters = on && items.length ? await this.store.listMusters(wo.woId) : [];
     const certifiedBefore: Record<string, number> = {};
-    for (const b of await this.store.listRunningBills(wo.woId)) {
+    for (const b of d.bills) {
       if (b.billNo === billNo || b.status !== 'certified' || !b.sheet) continue;
       for (const l of b.sheet.lines) if (l.part === 'boq' && l.boqCode) certifiedBefore[l.boqCode] = (certifiedBefore[l.boqCode] ?? 0) + l.certified;
     }
     return {
       items,
       done: quantityDone(items, records, range),
-      seen: labourSeen(items, records, musters, range, on),
+      seen: labourSeen(items, records, on ? d.musters : [], range, on),
       tolerance: wo.boqTolerance ?? DEFAULT_TOLERANCE,
       ...(wo.labourRate !== undefined ? { labourRate: wo.labourRate } : {}),
       certifiedBefore,

@@ -144,6 +144,10 @@ export type QtyRecord = {
   /** A work step the contractor's crew did (its day is a day the item was worked). */
   work: boolean;
   crew?: number;
+  /** Where the quantity is: the punch item's unit and room, and the area tag the engineer gave the measure (plan area). */
+  unitId?: string;
+  room?: string;
+  area?: string;
 };
 type Period = { from?: string; to?: string };
 const inPeriod = (day: string, p: Period) => (!p.from || day >= p.from) && (!p.to || day <= p.to);

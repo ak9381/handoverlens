@@ -4,6 +4,7 @@ import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, SnagS
 import type { AtomicOp, Settings, Store } from '../service/ports';
 import type { Muster } from '../core/muster';
 import type { RaBill } from '../core/runningBill';
+import type { BillPart } from '../core/billPart';
 
 const STATES: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed', 'no_defect'];
 
@@ -184,6 +185,31 @@ export class KvsStore implements Store {
   }
   async listRunningBills(woId: string) {
     return (await all<RaBill>('ra_bill', 'by-wo', [woId])).sort((a, b) => Number(a.billNo.slice(3)) - Number(b.billNo.slice(3)));
+  }
+  async getBillPart(issueKey: string) {
+    return (await kvs.entity<BillPart>('bill_part').get(issueKey)) ?? undefined;
+  }
+  async putBillPart(p: BillPart) {
+    await kvs.entity<BillPart>('bill_part').set(p.issueKey, clean(p));
+  }
+  async deleteBillPart(issueKey: string) {
+    await kvs.entity('bill_part').delete(issueKey);
+  }
+  async listBillParts(woId: string) {
+    return all<BillPart>('bill_part', 'by-wo', [woId]);
+  }
+  // A work order's snapshot is one JSON value; a big one (hundreds of claim rows) is stored in parts, like a photo.
+  async getBillSnapshot<T = unknown>(woId: string) {
+    const raw = await this.getPhoto(`billsnap/${woId}`);
+    if (!raw) return undefined;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return undefined;
+    }
+  }
+  async putBillSnapshot(woId: string, snap: unknown) {
+    await this.putPhoto(`billsnap/${woId}`, JSON.stringify(snap));
   }
   // Forge storage keys allow only letters, digits and : . _ - # and spaces, so the "/" in a photo key is stored as "#".
   // A KVS value holds at most 240 KiB. A larger photo (WhatsApp sends up to about 3.6 MB) is stored in parts, with a
