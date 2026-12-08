@@ -8,6 +8,27 @@ import { fmtDate } from '@app/core/rera';
 import { call } from './api';
 import { preparePhoto } from './photo';
 import { Stepper } from './ui';
+import { Icon } from './icons';
+
+/** "Sam Lee" gives "SL", "Ana" gives "AN". */
+const initials = (name: string) => {
+  const w = name.trim().split(/\s+/);
+  return (w.length > 1 ? w[0][0] + w[w.length - 1][0] : w[0].slice(0, 2)).toUpperCase();
+};
+
+/** The saved crew photo, loaded once for the card's thumbnail. */
+function useSavedPhoto(photoKey?: string): string | undefined {
+  const [src, setSrc] = useState<string | undefined>();
+  useEffect(() => {
+    if (!photoKey) return setSrc(undefined);
+    let live = true;
+    call<{ dataUrl?: string }>('getPhoto', { photoKey }).then((r) => live && r.ok && setSrc(r.data.dataUrl));
+    return () => {
+      live = false;
+    };
+  }, [photoKey]);
+  return src;
+}
 
 /** "7:42 AM" in the viewer's clock. */
 const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
@@ -57,41 +78,43 @@ function Card({ r, onSaved }: { r: MusterToday['rows'][number]; onSaved: () => v
   };
   const id = `muster-${r.woId}`;
   const m = r.muster;
+  const saved = useSavedPhoto(m?.photoKey);
   return (
     <li className="hl-muster-row" data-testid={id}>
-      <div className="hl-muster-who">
-        <b>{r.contractor}</b>
-        <small>{r.woId} · {r.trade}</small>
+      <div className="hl-muster-top">
+        <div className="hl-muster-who" title={`${r.woId} · ${r.trade}`}>
+          <b>{r.contractor}</b>
+          <small>{r.woId} · {r.trade}</small>
+        </div>
+        <div className="hl-muster-photo">
+          <input ref={file} type="file" accept="image/*" capture="environment" hidden data-testid={`${id}-file`} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+          <button type="button" className="hl-muster-shotbtn" onClick={() => file.current?.click()} data-testid={`${id}-photo`} aria-label={shot ? 'Retake photo' : m?.photo ? 'Replace crew photo' : 'Add a photo of the crew'} title={shot ? 'Retake photo' : m?.photo ? 'Replace crew photo' : 'Add a photo of the crew'}>
+            {shot ? <img src={shot} alt={`Crew photo for ${r.contractor}, not saved yet`} data-testid={`${id}-shot`} /> : saved ? <img src={saved} alt={`Crew photo for ${r.contractor}, saved`} /> : <Icon name="camera" size={22} />}
+          </button>
+        </div>
       </div>
       <div className="hl-muster-act">
         <label htmlFor={`${id}-n`} className="hl-sr">Crew seen on site for {r.contractor}</label>
         <Stepper id={`${id}-n`} value={n} onChange={setN} label={`crew for ${r.contractor}`} testId={`${id}-count`} big />
         <button className="hl-btn primary hl-muster-save" disabled={busy} onClick={save} data-testid={`${id}-save`}>{m ? 'Update' : 'Save'}</button>
       </div>
-      {roster.length > 0 && (
-        <div className="hl-chips hl-roster" role="group" aria-label={`Who is on site for ${r.contractor}`} data-testid={`${id}-roster`}>
-          {roster.map((name) => <button key={name} type="button" aria-pressed={ticked.includes(name)} data-testid={`${id}-name-${name}`} onClick={() => tick(name)}>{name}</button>)}
-          <small className="hl-roster-note">{ticked.length ? `${ticked.length} named` : 'Tap who you see'}</small>
-        </div>
-      )}
-      {m && <div className="hl-muster-saved" data-testid={`${id}-saved`}>Saved {clock(m.recordedAt)} by {m.by.replace(/ \(\w+\)$/, "")}{m.photo ? ' · photo' : ''}{m.edits ? ` · edited ${m.edits === 1 ? 'once' : `${m.edits} times`}` : ''}</div>}
-      <div className="hl-muster-foot">
-        <div className="hl-muster-photo">
-          <input ref={file} type="file" accept="image/*" capture="environment" hidden data-testid={`${id}-file`} onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
-          {shot ? <img src={shot} alt={`Crew photo for ${r.contractor}, not saved yet`} data-testid={`${id}-shot`} /> : null}
-          <button type="button" className="hl-btn subtle" onClick={() => file.current?.click()} data-testid={`${id}-photo`}>
-            {shot ? 'Retake photo' : m?.photo ? 'Replace crew photo' : 'Add a photo of the crew'}
+      <div className="hl-chips hl-roster" role="group" aria-label={`Who is on site for ${r.contractor}`} data-testid={`${id}-roster`}>
+        {roster.map((name) => (
+          <button key={name} type="button" className="hl-avatar" aria-pressed={ticked.includes(name)} aria-label={name} title={name} data-testid={`${id}-name-${name}`} onClick={() => tick(name)}>
+            {initials(name)}
           </button>
-        </div>
+        ))}
         <details className="hl-muster-more" data-testid={`${id}-more`}>
-          <summary>{roster.length ? 'Add a name' : 'Names (optional)'}</summary>
+          <summary className="hl-avatar add" aria-label={roster.length ? 'Add a name' : 'Names (optional)'} title={roster.length ? 'Add a name' : 'Names (optional)'}>+</summary>
           <div className="hl-roster-add">
             <input className="hl-input" value={newName} placeholder="Name" data-testid={`${id}-new-name`} onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addName()} aria-label={`Name of a crew member for ${r.contractor}`} />
-            <input className="hl-input" value={newPhone} placeholder="Phone, e.g. +1 555 555 0100 (optional)" inputMode="tel" data-testid={`${id}-new-phone`} onChange={(e) => setNewPhone(e.target.value)} aria-label="Phone (optional)" />
+            <input className="hl-input" value={newPhone} placeholder="Phone (optional)" inputMode="tel" data-testid={`${id}-new-phone`} onChange={(e) => setNewPhone(e.target.value)} aria-label="Phone (optional)" />
             <button type="button" className="hl-btn" data-testid={`${id}-add-name`} onClick={addName} disabled={!newName.trim()}>Add</button>
           </div>
         </details>
+        <small className="hl-roster-note">{!roster.length ? 'Add names' : ticked.length ? `${ticked.length} named` : 'Tap who you see'}</small>
       </div>
+      {m && <div className="hl-muster-saved"><Icon name="check" size={14} /> <span data-testid={`${id}-saved`}>Saved {clock(m.recordedAt)} by {m.by.replace(/ \(\w+\)$/, "")}{m.photo ? ' · photo' : ''}{m.edits ? ` · edited ${m.edits === 1 ? 'once' : `${m.edits} times`}` : ''}</span></div>}
       {err && <div className="hl-msg error" role="alert">{err}</div>}
     </li>
   );
@@ -106,7 +129,7 @@ export default function CrewToday({ refreshKey, onSaved }: { refreshKey: number;
   if (!d || !d.on) return null;
   return (
     <section className="hl-dcard wide hl-crew" data-testid="crew-today">
-      <h2>Crew on site today <small>{fmtDate(`${d.day}T12:00:00Z`)} · count who you see</small></h2>
+      <h2><Icon name="crew" size={16} /> Crew on site today <small>{fmtDate(`${d.day}T12:00:00Z`)}</small></h2>
       {!d.rows.length && <div className="hl-cq-empty">No contractor has work on site today.</div>}
       <ul className="hl-muster">
         {d.rows.map((r) => <Card key={`${r.woId}-${r.muster?.recordedAt ?? ''}`} r={r} onSaved={() => { setTick((t) => t + 1); onSaved(); }} />)}

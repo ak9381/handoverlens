@@ -45,7 +45,7 @@ export type BoqView = { woId: string; contractor: string; currency: string; item
 export type BoqStatus = { woId: string; contractor: string; currency: string; tolerance: number; billNo?: string; billStatus?: RaBill['status']; from?: string; to?: string; cards: BoqCard[]; note: string; ratesNote?: string };
 export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; retentionPct?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
 export type Scorecards = { cards: Scorecard[]; currency: string; note: string; ratesNote?: string };
-export type MusterRow = { woId: string; contractor: string; trade: string; work: string; /** The roster's names to tick (never the phones). */ roster: string[]; /** Pre-fill for the count: today's saved count, else the last count before today, else the crew claimed today, else 0. */ suggest: number; muster?: { headcount: number; names?: string[]; recordedAt: string; by: string; edits: number; photo: boolean } };
+export type MusterRow = { woId: string; contractor: string; trade: string; work: string; /** The roster's names to tick (never the phones). */ roster: string[]; /** Pre-fill for the count: today's saved count, else the last count before today, else the crew claimed today, else 0. */ suggest: number; muster?: { headcount: number; names?: string[]; recordedAt: string; by: string; edits: number; photo: boolean; /** The crew photo's stored key, for the card's thumbnail (QA only gets rows). */ photoKey?: string } };
 export type MusterToday = { day: string; on: boolean; rows: MusterRow[] };
 export type RunningBillList = { woId: string; canImport: boolean; nextBillNo: string; bills: { billNo: string; status: RaBill['status']; importedAt: string; certifiedAt?: string; certifiedBy?: string; from?: string; to?: string; lines: number; sample?: boolean }[] };
 export type RunningBillSheet = { sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string };
@@ -404,7 +404,7 @@ export class BillingDesk {
           work: n ? `${n} punch ${n === 1 ? 'item' : 'items'} in progress` : 'no open work',
           roster: (w.roster ?? []).map((x) => x.name),
           suggest: m?.headcount ?? before.get(w.woId) ?? claimed.get(w.woId) ?? 0,
-          ...(m ? { muster: { headcount: m.headcount, ...(m.names ? { names: m.names } : {}), recordedAt: m.recordedAt, by: this.h.nameOf(m.recordedBy, v), edits: m.edits?.length ?? 0, photo: !!m.photoKey } } : {}),
+          ...(m ? { muster: { headcount: m.headcount, ...(m.names ? { names: m.names } : {}), recordedAt: m.recordedAt, by: this.h.nameOf(m.recordedBy, v), edits: m.edits?.length ?? 0, photo: !!m.photoKey, ...(m.photoKey ? { photoKey: m.photoKey } : {}) } } : {}),
         });
       }
       return ok({ day, on: musterOn(s), rows });
