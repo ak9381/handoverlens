@@ -19,7 +19,7 @@ const check = (c, m) => {
 const photo = testPhoto;
 // A builder's own property shows none of the demo's aids: no pill, no "Demo only" override, no fictional labels or
 // drawn illustrations. Door codes and Settings stay.
-const DEMO_TEXT = /Demo only|Demo:|demo override|Fictional|DemoDev|Illustration|illustration|sample bill/;
+const DEMO_TEXT = /Demo only|Demo:|demo override|Fictional|DemoDev|Illustration|illustration|AI sample|sample bill/;
 async function noDemo(page, where) {
   const body = await page.innerText('body');
   const hit = body.match(DEMO_TEXT)?.[0];

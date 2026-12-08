@@ -897,6 +897,9 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-step-detail .hl-proof { font-size: 12px; }
 .hl-step-detail .hl-step-meta a { font-weight: 600; }
 .hl-illus.big .hl-illus-tag { display: none; }
+/* AI sample photos carry no baked-in label, so their tag always shows, even big. */
+.hl-illus.ai.big .hl-illus-tag, .hl-illus.ai.mini .hl-illus-tag { display: block; }
+.hl-illus.ai.mini .hl-illus-tag { right: 1px; bottom: 1px; font-size: 7px; padding: 1px 2px; }
 @media (max-width: 760px) {
   .hl-step-list.hl-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .hl-tile-name { font-size: 11px; }

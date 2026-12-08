@@ -367,6 +367,19 @@ export function illustrationUrl(hint?: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(PICTURES[illustrationKind(hint)])}`;
 }
 
+/**
+ * AI-generated sample photos (made with Google Gemini) for the kinds that have one. They ship with the UI under
+ * seed/ and are always labelled "AI sample", so nobody mistakes them for a real site photo. Kinds without one
+ * fall back to the drawing.
+ */
+export const SAMPLE_PHOTO_KINDS: readonly IllustrationKind[] = ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane'];
+
+/** A relative URL for the AI sample photo that suits the hint, or undefined when that kind has none. */
+export function samplePhotoUrl(hint?: string): string | undefined {
+  const kind = illustrationKind(hint);
+  return SAMPLE_PHOTO_KINDS.includes(kind) ? `./seed/${kind}.jpg` : undefined;
+}
+
 /** Seeded evidence has a "seed/..." key and no stored photo: it shows a labelled illustration. */
 export const isSeedPhoto = (photoKey?: string) => !!photoKey && photoKey.startsWith('seed/');
 

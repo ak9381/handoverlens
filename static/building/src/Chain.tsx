@@ -14,7 +14,7 @@ import { ErrorMsg, Spinner, StageLozenge, StateLozenge, Stepper, WhyDisabled, fm
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole } from './DemoPill';
 import { DoorField, useDoorCode } from './DoorField';
 import ContractorActions from './ContractorActions';
-import { illustrationUrl, isSeedPhoto } from '@app/seed/illustrations';
+import { illustrationUrl, isSeedPhoto, samplePhotoUrl } from '@app/seed/illustrations';
 import { PlanThumb, pinOnImage } from './PlanImage';
 import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
@@ -48,13 +48,17 @@ function PhotoThumb({ photoKey, hint, big, mini, tile }: { photoKey?: string; hi
   const size = big ? ' big' : mini ? ' mini' : tile ? ' tile' : '';
   const cls = `hl-photo${size}`;
   if (!photoKey) return <span className={cls}>no photo</span>;
-  if (isSeedPhoto(photoKey))
+  if (isSeedPhoto(photoKey)) {
+    // Demo evidence: an AI sample photo where we have one, else the drawing. Either way it is labelled.
+    const sample = samplePhotoUrl(hint);
+    const label = sample ? 'AI sample' : 'Illustration';
     return (
-      <span className={`hl-illus${size}`} data-testid="illustration">
-        <img className={cls} src={illustrationUrl(hint)} alt={`Illustration${hint ? `: ${hint}` : ''}`} />
-        <span className="hl-illus-tag" aria-hidden="true">Illustration</span>
+      <span className={`hl-illus${size}${sample ? ' ai' : ''}`} data-testid="illustration">
+        <img className={cls} src={sample ?? illustrationUrl(hint)} alt={`${sample ? 'AI-generated sample photo' : 'Illustration'}${hint ? `: ${hint}` : ''}`} />
+        <span className="hl-illus-tag" aria-hidden="true">{label}</span>
       </span>
     );
+  }
   if (src) return <img className={cls} src={src} alt="Step evidence" />;
   return <span className={cls}>...</span>;
 }
