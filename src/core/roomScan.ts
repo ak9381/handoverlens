@@ -1,8 +1,9 @@
-// Room in 3D: the rules for a punch item's 3D room (a phone video turned into points, or a 3D file from a scanner app).
+// Room in 3D: the rules for a punch item's 3D room (a phone video turned into points, a 3D file from a scanner app, or
+// an iPhone LiDAR scan from the Holdpoint Scan app with its RoomPlan layout, see ./roomLayout.ts).
 // No Forge imports. The 3D file itself is a Jira attachment; this is only the small record and the input checks.
 // The pin is a location only: nothing here, or anywhere, lets it change the close gate.
 
-export type RoomScanSource = 'video' | 'file' | 'sample';
+export type RoomScanSource = 'video' | 'file' | 'sample' | 'iphone';
 export type RoomScanFormat = 'glb' | 'ply';
 
 export type RoomScan = {
@@ -22,7 +23,17 @@ export type RoomScan = {
   at: string;
   /** The punch item's spot in the room, in the model's own coordinates. Location only. */
   pin?: [number, number, number];
+  /** iPhone scans: the RoomPlan layout (walls, doors, windows, furniture) as a JSON attachment, for the dollhouse view. */
+  layoutAttachmentId?: string;
+  /** The sample room's layout, shipped with the app like sampleUrl. */
+  sampleLayoutUrl?: string;
+  /** iPhone scans: when the phone captured the room, and which app version sent it. */
+  capturedAt?: string;
+  app?: string;
 };
+
+/** The viewer can draw the dollhouse when the scan has a layout. */
+export const hasLayout = (s: Pick<RoomScan, 'layoutAttachmentId' | 'sampleLayoutUrl'>) => !!(s.layoutAttachmentId || s.sampleLayoutUrl);
 
 export const MIN_FRAMES = 8;
 export const MAX_FRAMES = 32;
@@ -146,4 +157,5 @@ export const SOURCE_LABEL: Record<RoomScanSource, string> = {
   video: '3D from your video · Meta VGGT',
   file: 'Uploaded 3D file',
   sample: 'Sample 3D room',
+  iphone: 'iPhone LiDAR scan',
 };
