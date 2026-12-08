@@ -207,6 +207,8 @@ app:
             type: string
           headcountAt:
             type: string
+          headcountSample:
+            type: boolean
           channel:
             type: string
           materialUnit:

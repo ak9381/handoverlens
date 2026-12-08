@@ -2,7 +2,7 @@
 // code, and someone other than the recorder confirms the crew on an over-allowance or sampled claim.
 import { describe, expect, it } from 'vitest';
 import { captureTimeProblem } from '../src/core/exif';
-import { cleanDoorCode, crewLine, doorCode, needsHeadcount, sampledForHeadcount } from '../src/core/proof';
+import { cleanDoorCode, crewLine, doorCode, needsHeadcount, sampleForHeadcount, sampledForHeadcount } from '../src/core/proof';
 import { evaluateGate, stageStatuses } from '../src/core/gate';
 import { jpeg, makeService, photo } from './helpers';
 import { PropertySetup } from '../src/service/propertySetup';
@@ -121,6 +121,38 @@ describe('crew seen on site', () => {
     expect(n / 2000).toBeGreaterThan(0.15);
     expect(n / 2000).toBeLessThan(0.25);
     expect(sampledForHeadcount('HL-10', 6)).toBe(sampledForHeadcount('HL-10', 6));
+  });
+
+  it('on a real property the sample is keyed with a stored secret: the same per punch item and step, different with another secret', async () => {
+    const pick = async (secret: string) => (await Promise.all(Array.from({ length: 200 }, (_, i) => sampleForHeadcount(secret, `HL-${i}`, 3)))).map((x, i) => (x ? i : -1)).filter((i) => i >= 0);
+    const a = await pick('secret-a');
+    expect(await pick('secret-a')).toEqual(a);
+    expect(a.length / 200).toBeGreaterThan(0.1);
+    expect(a.length / 200).toBeLessThan(0.3);
+    expect(await pick('secret-b')).not.toEqual(a);
+    expect(await sampleForHeadcount('secret-a', 'HL-7', 3)).toBe(await sampleForHeadcount('secret-a', 'HL-7', 3));
+    // The record carries the server's decision; the public hash is only the fallback for records made before it.
+    const step = { stepId: 'S#1', stepNo: 1, name: 'x', trade: 't', kind: 'work' as const, required: true, beforeClosing: false, witness: false, evidence: '', limit: null, crewMax: 4 };
+    const rec = { key: 'k', issueKey: 'HL-3', seq: 6, attempt: 1, stepId: 'S#1', pinRoom: 'r', recordedBy: 'a', recordedAt: 'x', pass: true, crew: 2 };
+    expect(needsHeadcount(step, { ...rec, headcountSample: true })).toBe(true);
+    expect(needsHeadcount(step, { ...rec, headcountSample: false })).toBe(false);
+  });
+
+  it('a step recorded on a builder\'s own property stores the keyed sample', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    await m.store.putSettings({ ...(await m.store.getSettings()), property: { name: 'Own' } as never });
+    await m.store.putMeta('sampleSecret', 'secret-a');
+    await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
+    for (const seq of [3, 4]) expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: await photo(m.svc, me, 'HL-3', `k${seq}`) })).ok).toBe(true);
+    expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(m.svc, me, 'HL-3', 'k5'), reading: 0.05 })).ok).toBe(true);
+    const six = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 6, photoKey: await photo(m.svc, me, 'HL-3', 'k6'), crew: 2, materialQty: 1 });
+    if (!six.ok) throw new Error(JSON.stringify(six));
+    // The public hash leaves HL-3 step 6 out; this site's secret puts it in the sample.
+    expect(sampledForHeadcount('HL-3', 6)).toBe(false);
+    expect(await sampleForHeadcount('secret-a', 'HL-3', 6)).toBe(true);
+    expect((await m.store.listRecords('HL-3')).find((r) => r.seq === 6)?.headcountSample).toBe(true);
+    expect(six.data.status).toBe('headcount_pending');
   });
 
   it('over the allowance waits for a headcount by someone who did not record it, then for the engineer', async () => {

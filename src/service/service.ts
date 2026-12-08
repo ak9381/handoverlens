@@ -24,7 +24,7 @@ import { allUnits, fakeSha, roomsFor } from '../core/layout';
 import { photoSha } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem } from '../core/exif';
-import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, type CrewSources } from '../core/proof';
+import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
@@ -1024,6 +1024,7 @@ export class HandoverService {
       const boqCode = qty.fields.qty !== undefined ? boqCodeFor((await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId)?.boq, c.procedure?.procedureId, qty.fields.qtyUnit) : undefined;
       const pass = pinRoom === c.snag.room && (!step?.limit || readingPasses(step.limit, reading));
       const attempt = c.records.filter((r) => r.seq === seq).length + 1;
+      const headcountSample = claim.fields.crew !== undefined ? await this.headcountSample(c.snag.issueKey, seq) : undefined;
       const now = this.now();
       const rec: StageRecord = {
         key: `${c.snag.issueKey}#${seq}#${attempt}`,
@@ -1038,6 +1039,7 @@ export class HandoverService {
         ...claim.fields,
         ...qty.fields,
         ...(boqCode ? { boqCode } : {}),
+        ...(headcountSample !== undefined ? { headcountSample } : {}),
       };
       const ops: AtomicOp[] = [];
       // a previous rejected attempt is superseded by this one
@@ -1706,6 +1708,22 @@ export class HandoverService {
       ]);
       return ok({ measuredQty: m.measuredQty });
     });
+  }
+
+  // ---------- headcount sample ----------
+  /**
+   * Whether a crew claim on this step is in the 1-in-5 sample for a headcount. A builder's own property keys it with a
+   * stored secret, so it can't be worked out from the issue key. The DemoDev demo (fictional data) keeps the fixed
+   * public sample, so its walkthrough repeats the same way on every site.
+   */
+  private async headcountSample(issueKey: string, seq: number): Promise<boolean> {
+    if (!(await this.store.getSettings()).property) return sampledForHeadcount(issueKey, seq);
+    let secret = await this.store.getMeta<string>('sampleSecret');
+    if (!secret) {
+      secret = [...globalThis.crypto.getRandomValues(new Uint8Array(24))].map((b) => b.toString(16).padStart(2, '0')).join('');
+      await this.store.putMeta('sampleSecret', secret);
+    }
+    return sampleForHeadcount(secret, issueKey, seq);
   }
 
   // ---------- door codes ----------

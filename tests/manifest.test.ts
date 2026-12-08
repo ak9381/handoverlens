@@ -114,6 +114,7 @@ describe('storage entities declare every field we write', () => {
     expect(missing('stage_record', [...claimRecords, ...witnessRecords, ...(await m.store.listRecords(r.data.issueKey))])).toEqual([]);
     expect(witnessRecords.some((x) => x.witnessCrew === 3 && x.claimFlag === 'over')).toBe(true);
     expect(witnessRecords.some((x) => x.capturedAt)).toBe(true);
+    expect(witnessRecords.some((x) => typeof x.headcountSample === 'boolean')).toBe(true);
     expect(witnessRecords.some((x) => x.headcountBy && x.headcountAt && x.doorCheck === 'ok' && x.receivedAt)).toBe(true);
     expect(Object.keys(claimRecords.find((x) => x.claimDecision === 'accepted') ?? {})).toEqual(expect.arrayContaining(['crew', 'materialQty', 'materialUnit', 'claimFlag', 'claimReason', 'claimReviewedBy', 'claimReviewedAt', 'claimNote']));
   });

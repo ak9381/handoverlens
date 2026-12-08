@@ -251,6 +251,8 @@ export type StageRecord = {
   /** Someone other than the recorder confirmed the crew they saw (witnessCrew) on a sampled or over-allowance claim. */
   headcountBy?: string;
   headcountAt?: string;
+  /** The server's 1-in-5 sample for that confirmation, decided when the crew was claimed (src/core/proof.ts). */
+  headcountSample?: boolean;
   /** How the step came in. whatsapp: capturedAt is the WhatsApp message time (WhatsApp strips photo metadata). */
   channel?: 'whatsapp';
   /** The quantity the contractor says this step covers (a work step with a Quantity column), in the step's unit. */
