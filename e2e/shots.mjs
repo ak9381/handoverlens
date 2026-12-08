@@ -58,9 +58,45 @@ async function photo(page) {
 }
 const text = async (page, sel) => (await page.locator(sel).first().innerText().catch(() => ''));
 const num = async (page, id) => Number(await page.getByTestId(id).innerText());
+/** Demo mode: the floating "Demo: acting as ..." pill holds the views, the role, the company and the owner's unit. */
+async function demoMenu(page) {
+  if (!(await page.getByTestId('demo-pill-open').first().getAttribute('aria-expanded').then((x) => x === 'true'))) await page.getByTestId('demo-pill-open').first().click();
+}
 async function persona(page, p) {
+  await demoMenu(page);
   await page.getByTestId(`persona-${p}`).click();
   await page.waitForTimeout(900);
+}
+async function company(page, name) {
+  await demoMenu(page);
+  await page.getByTestId('company-picker').selectOption(name);
+  await page.waitForTimeout(900);
+  await page.keyboard.press('Escape');
+  await page.mouse.click(5, 300);
+}
+async function demoRole(page, r) {
+  await demoMenu(page);
+  await page.getByTestId(`demo-role-${r}`).click();
+  await page.waitForTimeout(900);
+}
+/** The punch item's "More" (cause, plan, history): open it if it isn't. */
+async function more(page) {
+  const d = page.getByTestId('more').first();
+  if ((await d.getAttribute('open')) === null) await d.locator('summary').click();
+  await page.waitForTimeout(200);
+}
+/** The door code: the first time a wrong one (refused by the server), after that the demo's code for this door. */
+let doorWrongTried = false;
+let doorRefused = false;
+async function door(page, prefix = '') {
+  const input = page.getByTestId(`${prefix}door-code`);
+  if (!(await input.count())) return;
+  if (!doorWrongTried) {
+    doorWrongTried = true;
+    await input.fill('ZZZZZZ');
+    return 'wrong';
+  }
+  await page.getByTestId(`${prefix}door-demo-use`).click();
 }
 async function waitFor(page, sel, ms = 6000) {
   try {
@@ -168,19 +204,17 @@ if (!ONLY || ONLY === 'loop') {
 
   // Contractor of another company can't see it; AquaSeal can
   await persona(page, 'contractor');
-  await page.getByTestId('company-picker').selectOption('VoltLine Electricals');
-  await page.waitForTimeout(900);
+  await company(page, 'VoltLine Electricals');
   check((await page.getByTestId(`qcard-${ref}`).count()) === 0, "another contractor company can't see the snag");
   check(!(await page.innerText('body')).includes('HL-3 '), 'VoltLine queue does not list AquaSeal snags');
-  await page.getByTestId('company-picker').selectOption('AquaSeal Contractors');
-  await page.waitForTimeout(900);
+  await company(page, 'AquaSeal Contractors');
   check(await waitFor(page, `[data-testid="qcard-${ref}"]`), 'AquaSeal sees the accepted snag in its queue');
   check(/record the cause/i.test(await text(page, `[data-testid="qcard-${ref}"]`)), 'queue says what to do next');
   await shot(page, '24-contractor-queue');
   await page.getByTestId(`qcard-${ref}`).click();
   await page.waitForTimeout(800);
-  check((await page.locator('.hl-drawer .hl-roles').count()) === 0, 'contractor persona has no role switcher in the chain');
-  await page.getByRole('tab', { name: 'Cause' }).click();
+  check((await page.locator('.hl-drawer [data-testid="demo-pill"]').count()) === 0 && (await page.locator('.hl-drawer [role="tab"]').count()) === 0, 'contractor persona: no role switcher and no tabs in the punch item');
+  await more(page);
   await page.fill('#n', 'Waste coupling under the sink is loose; water tracks along the cabinet base.');
   await page.locator('#ph').setInputFiles(await photo(page));
   await page.waitForTimeout(700);
@@ -193,7 +227,7 @@ if (!ONLY || ONLY === 'loop') {
   await persona(page, 'developer');
   await page.locator(`[data-testid="approval-${ref}"]`, { hasText: 'Confirm the root cause' }).click();
   await page.waitForTimeout(800);
-  await page.getByRole('tab', { name: 'Cause' }).click();
+  await more(page);
   await page.getByRole('button', { name: 'Confirm cause' }).click();
   await page.waitForTimeout(700);
   await override(page);
@@ -202,7 +236,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.waitForTimeout(500);
   await page.locator(`[data-testid="approval-${ref}"]`, { hasText: 'Approve the fix plan' }).click();
   await page.waitForTimeout(800);
-  await page.getByRole('tab', { name: 'Plan' }).click();
+  await more(page);
   await page.getByRole('button', { name: 'Approve plan' }).click();
   await page.waitForTimeout(700);
   await override(page);
@@ -237,8 +271,20 @@ if (!ONLY || ONLY === 'loop') {
     }
     const pic = await photo(page);
     if (seq === 1) usedPhoto = pic;
+    const wrongDoor = (await door(page)) === 'wrong';
     await page.locator('#sp').setInputFiles(pic);
     await page.waitForTimeout(500);
+    if (wrongDoor) {
+      await claim();
+      await page.getByTestId('record-form').getByRole('button', { name: 'Record step' }).click();
+      await page.waitForTimeout(600);
+      doorRefused = /door code doesn't match this unit/.test(await page.locator('.hl-drawer').innerText());
+      await door(page);
+      const again = await photo(page);
+      if (seq === 1) usedPhoto = again;
+      await page.locator('#sp').setInputFiles(again);
+      await page.waitForTimeout(500);
+    }
     if (await page.locator('#rd').count()) {
       const ph = await page.locator('#rd').getAttribute('placeholder');
       const bad = /psi/.test(ph ?? '') && !rejectedSeen;
@@ -256,6 +302,7 @@ if (!ONLY || ONLY === 'loop') {
       await page.waitForTimeout(800);
     }
   }
+  check(doorRefused, "a wrong door code is refused: \"That door code doesn't match this unit\"");
   check(reuseRefused, 'reusing the stage 1 photo is refused');
   check(rejectedSeen, 'pressure test above 1.5 psi was rejected and redone');
   check((await page.getByTestId('close-snag').count()) === 0, 'contractor gets no Close button (only the witness can sign)');
@@ -264,6 +311,7 @@ if (!ONLY || ONLY === 'loop') {
   // The same photo on a different punch item is refused too, naming where it was used.
   await page.getByTestId('qcard-HL-3').click();
   await page.waitForTimeout(800);
+  await door(page);
   await page.locator('#sp').setInputFiles(usedPhoto);
   await page.waitForTimeout(500);
   if (await page.locator('#crew').count()) await page.fill('#crew', '1');
@@ -280,9 +328,8 @@ if (!ONLY || ONLY === 'loop') {
   await page.waitForTimeout(900);
   check((await page.getByTestId('close-snag').isDisabled()) && /witness|left/i.test(await page.getByTestId('gate').innerText()), 'close is disabled while hold points wait for the witness; the gate says why');
   await shot(page, '27-gate-refusal-witness');
-  await page.getByRole('tab', { name: 'Record' }).click();
-  await page.waitForTimeout(300);
-  check(/capture time unknown/.test(await text(page, '[data-testid="taken-1"]')), 'a step photo with no capture data shows "capture time unknown" to the site team');
+  const proof1 = await text(page, '[data-testid="proof-1"]');
+  check(/photo in app · \d/.test(proof1) && /door ✓/.test(proof1), `each step shows its proof marks: photo in app, the time, door checked (${proof1})`);
   for (let i = 0; i < 4; i++) {
     const w = page.locator('[data-testid^="witness-"] button', { hasText: /^Witness$/ }).first();
     if (!(await w.count())) break;
@@ -360,8 +407,8 @@ if (!ONLY || ONLY === 'views') {
   check(await page.getByTestId('gate').isVisible(), 'pin opens fix chain with gate box');
   await shot(page, '05-fix-chain');
   // The person who signs (the witness) tries to close: the button is there but refused, with the cited reason.
-  await page.locator('.hl-roles button', { hasText: 'Witness' }).click();
-  await page.waitForTimeout(900);
+  check((await page.locator('.hl-side').innerText()).match(/acting as/i) === null && /Demo: acting as QA/.test(await page.getByTestId('demo-pill').innerText()), 'the demo role switcher is a small "Demo: acting as QA" pill, not in the sidebar');
+  await demoRole(page, 'witness');
   const gateText = await page.getByTestId('gate').innerText();
   check(/Can't close HL-3/.test(gateText) && /MS-WP-03/.test(gateText) && (await page.getByTestId('close-snag').isDisabled()), 'close is disabled; the gate gives the reason, cited, under "Why"');
   await page.getByTestId('close-snag').hover({ force: true });
@@ -399,7 +446,8 @@ if (!ONLY || ONLY === 'views') {
 
   page = await open('?mock&reset&persona=contractor&company=AquaSeal%20Contractors&snag=HL-3', { wait: 3000 });
   check(await page.getByTestId('record-form').isVisible(), 'contractor opens HL-3 straight on the record form');
-  const formTop = (await page.getByTestId('record-form').boundingBox())?.y ?? 9999;
+  // The step card starts at the current step's row (its name), with the steps already done folded into one line above.
+  const formTop = (await page.locator('.hl-step-row.current').boundingBox())?.y ?? 9999;
   check((await page.getByTestId('gate').count()) === 0 && formTop < 260, `contractor's step card comes first: no gate box repeated above the form (form at ${Math.round(formTop)} px)`);
   await shot(page, '07-record-step');
   await page.context().close();
@@ -422,6 +470,41 @@ if (!ONLY || ONLY === 'views') {
   check((await page.getByTestId('claim-6').count()) === 0 && /can close/.test(await page.getByTestId('gate').innerText()), 'accepting with a reason clears the claim and the gate opens');
   await page.context().close();
 
+  // Proof that's hard to fake: no capture time is refused; an over-allowance crew claim waits for a headcount on site.
+  page = await open('?mock&reset&view=panel&issue=HL-3&role=contractor', { w: 760, h: 1000, wait: 2500 });
+  const noTime = await page.evaluate(async () => {
+    const { call } = await import('/src/api.ts');
+    const c = document.createElement('canvas');
+    c.width = 12;
+    c.height = 12;
+    c.getContext('2d').fillRect(0, 0, 6, 6);
+    const up = await call('uploadPhoto', { issueKey: 'HL-3', dataUrl: c.toDataURL('image/png') });
+    if (!up.ok) return up.error.message;
+    const r = await call('recordStage', { issueKey: 'HL-3', seq: 3, photoKey: up.data.photoKey });
+    return r.ok ? 'saved' : r.error.message;
+  });
+  check(noTime === 'Take the photo in Holdpoint so its time is recorded.', `a step photo without the app's capture time is refused (${noTime})`);
+  for (const [seq, fill] of [[3, {}], [4, {}], [5, { '#rd': '0.5' }], [6, { '#crew': '5', '#mat': '1' }]]) {
+    await page.getByTestId('record-form').waitFor();
+    if (await page.getByTestId('door-code').count()) await page.getByTestId('door-demo-use').click();
+    await page.locator('#sp').setInputFiles(await photo(page));
+    await page.waitForTimeout(500);
+    for (const [sel, v] of Object.entries(fill)) await page.fill(sel, v);
+    await page.getByTestId('record-form').getByRole('button', { name: 'Record step' }).click();
+    await page.waitForTimeout(700);
+    if (seq === 6) check(/Someone on site confirms the crew next/.test(await text(page, '.hl-msg')), 'an over-allowance crew claim waits for someone on site to confirm the crew');
+  }
+  await demoRole(page, 'qa');
+  check(/Confirm the crew on step 6/.test(await page.getByTestId('gate').innerText()) && (await page.getByTestId('crew-6').isVisible()), 'QA: the gate says "Confirm the crew on step 6" and the step opens the count inline');
+  await page.getByTestId('crew-6').scrollIntoViewIfNeeded();
+  await shot(page, '43-crew-confirm');
+  await page.fill('#crew-seen-6', '5');
+  await page.getByTestId('crew-6').getByRole('button', { name: 'Confirm crew' }).click();
+  await page.waitForTimeout(700);
+  await override(page);
+  check((await page.getByTestId('claim-6').isVisible()) && /crew seen 5/.test(await text(page, '[data-testid="proof-6"]')), 'after the headcount the claim goes to the engineer; the step shows "crew seen 5"');
+  await page.context().close();
+
   page = await open('?mock&reset&grid', { wait: 2500 });
   check(await page.getByTestId('flat-grid').isVisible(), 'flat grid fallback renders');
   await shot(page, '08-grid-fallback');
@@ -429,9 +512,10 @@ if (!ONLY || ONLY === 'views') {
   page = await open('?mock&reset&view=panel&issue=HL-3', { w: 760, h: 900, wait: 2500 });
   check(await page.getByTestId('gate').isVisible(), 'issue panel shows the chain');
   await shot(page, '09-issue-panel');
-  await page.getByRole('tab', { name: 'Record' }).click();
-  await page.waitForTimeout(300);
-  check(/photo taken/.test(await text(page, '[data-testid="taken-1"]')), 'a recorded step shows when its photo was taken');
+  check(/photo in app · [\s\S]*door ✓/.test(await text(page, '[data-testid="proof-1"]')), 'a recorded step shows when its photo was taken in the app, and the door check');
+  check((await page.locator('[role="tab"]').count()) === 0 && (await page.getByTestId('steps').isVisible()) && (await page.getByTestId('more').getAttribute('open')) === null, 'one view: gate box, the steps list, cause, plan and history under More (no tabs)');
+  await more(page);
+  check((await page.getByTestId('more-cause').isVisible()) && (await page.getByTestId('more-plan').isVisible()) && (await page.getByTestId('more-history').isVisible()), 'More holds the cause, the plan and the history');
   await page.context().close();
   // An issue made straight in Jira (no chain): the panel offers to bring it in, and the close gate refuses it meanwhile.
   page = await open('?mock&reset&view=panel&issue=HL-999', { w: 760, h: 900, wait: 2500 });
@@ -471,7 +555,7 @@ if (!ONLY || ONLY === 'views') {
   page = await open('?mock&reset&view=portal&request=DCP-1&snag=HL-19', { w: 390, h: 844, wait: 2500 });
   const take = await page.getByTestId('portal-photo').boundingBox();
   check(!!take && take.height >= 56 && take.y + take.height <= 844 && /Step 6 of 8/.test(await page.getByTestId('portal-progress').innerText()), 'portal: "Step 6 of 8" and a big Take photo button on the first screen');
-  check((await page.getByTestId('portal-crew').inputValue()) === '2' && (await page.getByTestId('portal-save').isDisabled()) && /Add a photo first/.test(await page.getByTestId('portal-step').innerText()), 'portal: crew starts at the allowance; Save says why it is disabled');
+  check((await page.getByTestId('portal-crew').inputValue()) === '2' && (await page.getByTestId('portal-save').isDisabled()) && /Take a photo first/.test(await page.getByTestId('portal-step').innerText()), 'portal: crew starts at the allowance; Save says why it is disabled');
   await page.getByRole('button', { name: 'More: crew' }).click();
   check(await page.getByTestId('portal-over').isVisible(), 'portal: over the allowance warns that the engineer will check the step');
   await page.getByRole('button', { name: 'Fewer: crew' }).click();

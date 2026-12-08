@@ -94,6 +94,7 @@ check(await page.getByTestId('new-snag').isVisible(), 'the room stays picked for
 await page.screenshot({ path: `${OUT}/p05-walk.png` });
 
 // contractor: after photo
+await page.getByTestId('demo-pill-open').click();
 await page.getByTestId('persona-contractor').click();
 await page.waitForTimeout(800);
 await page.getByTestId('qcard-HL-1').click();
@@ -105,14 +106,17 @@ check(/After photo sent/.test(await page.locator('[role="status"]').first().inne
 await page.screenshot({ path: `${OUT}/p06-contractor.png` });
 
 // developer: the fixer can't verify their own work; demo override is labelled and logged
+await page.getByTestId('demo-pill-open').click();
 await page.getByTestId('persona-developer').click();
 await page.waitForTimeout(800);
 await page.getByTestId('mode-tower').click();
 await page.getByTestId('cell-A-02-201').click();
 await page.getByTestId('pin-HL-1').click();
 await page.getByTestId('quick-check').waitFor();
-await page.locator('.hl-side').getByRole('button', { name: 'Witness' }).click();
-await page.waitForTimeout(300);
+check((await page.locator('.hl-side').getByRole('button', { name: 'Witness' }).count()) === 0, 'the demo role switcher is not in the sidebar');
+await page.getByTestId('demo-pill-open').click();
+await page.getByTestId('demo-role-witness').click();
+await page.waitForTimeout(600);
 await page.getByTestId('close-snag').click();
 await page.waitForTimeout(400);
 check(await page.getByTestId('demo-override').isVisible(), 'same person is refused first (demo override offered)');
