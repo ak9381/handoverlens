@@ -58,8 +58,8 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 npm install && npm --prefix static/building install
 npm test           # 228 unit tests: gate, claims, lanes, duties, rules and clocks, property setup, drawings, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
-npm run e2e        # with dev:ui running: the demo journey (90 checks)
-node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, quick fix, verify (24 checks)
+npm run e2e        # with dev:ui running: the demo journey (98 checks)
+node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, quick fix, verify (25 checks)
 ```
 
 Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/dist` as it is. More: [DEPLOY.md](DEPLOY.md).
