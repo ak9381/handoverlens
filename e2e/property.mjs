@@ -3,6 +3,7 @@
 // Needs: npm run dev:ui. Run: CHROME_PATH=... node e2e/property.mjs
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
+import { testPhoto } from './testPhoto.mjs';
 
 const BASE = process.env.HL_URL ?? 'http://127.0.0.1:5173/';
 const OUT = process.env.HL_SHOTS ?? 'e2e/.shots';
@@ -15,20 +16,7 @@ const check = (c, m) => {
   console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`);
   c ? passed++ : failed++;
 };
-let n = 0;
-async function photo(page) {
-  const b64 = await page.evaluate((k) => {
-    const c = document.createElement('canvas');
-    c.width = 320;
-    c.height = 240;
-    const g = c.getContext('2d');
-    g.fillStyle = `hsl(${(k * 67) % 360} 40% 70%)`;
-    g.fillRect(0, 0, 320, 240);
-    g.fillText(`photo ${k} ${Date.now()}`, 20, 120);
-    return c.toDataURL('image/png').split(',')[1];
-  }, ++n);
-  return { name: `p${n}.png`, mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') };
-}
+const photo = testPhoto;
 async function open(q) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
@@ -74,9 +62,12 @@ check(/Lone Star Finishes[\s\S]*Whole property/.test(await page.getByTestId('con
 await page.getByTestId('contractors').getByText('Lone Star Finishes').first().click();
 check((await page.getByTestId('c-crew').inputValue()) === 'Sam, +15555550123', 'crew phone saved for WhatsApp in E.164 form');
 await page.getByRole('button', { name: 'Cancel' }).click();
+check(/Contractors can record steps by WhatsApp: not connected/.test(await page.getByTestId('whatsapp-summary').innerText()) && !(await page.getByTestId('whatsapp-generate').isVisible()), 'WhatsApp: a one-line status on top, the developer steps folded away');
+await page.getByTestId('whatsapp-dev').locator('summary').click();
 await page.getByTestId('whatsapp-generate').click();
 await page.getByTestId('whatsapp-secret').waitFor();
 check(/^[0-9a-f]{64}$/.test(await page.getByTestId('whatsapp-secret').innerText()) && /HOLDPOINT_HMAC_SECRET[\s\S]*/.test(await page.getByTestId('whatsapp').innerText()) && /HOLDPOINT_WEBTRIGGER_URL/.test(await page.getByTestId('whatsapp').innerText()), 'Connect WhatsApp shows the secret once with the wrangler commands');
+check(/: connected/.test(await page.getByTestId('whatsapp-summary').innerText()), 'WhatsApp status reads connected after the secret is made');
 // Rates: the customer's own, per work order. Blank means no rate.
 check(/Labour: no rate/.test(await page.getByTestId('rates').innerText()), 'a new contractor has no rates until someone enters them');
 await page.getByTestId('rates-edit-C-lone-star-finishes-plumbing').click();
@@ -193,6 +184,7 @@ await page.getByTestId('setup-done').waitFor();
 await page.getByTestId('first-raise').click();
 await page.getByTestId('flat-plan').waitFor();
 check(/Balcony[\s\S]*Bedroom 2/.test(await page.getByTestId('flat-plan').innerText()), 'unit 101 has the Type A rooms from the drawing');
+check((await page.getByTestId('generated-plan').isVisible()) && /Generated from your room list/.test(await page.getByTestId('generated-plan-caption').innerText()) && (await page.getByTestId('generated-plan').locator('.hl-room').count()) >= 3, 'no plan image yet: a clean plan generated from the room list, labelled as such');
 await page.getByRole('button', { name: 'Close', exact: true }).first().click();
 // The plan image for Type A, in Settings > Layouts. A PDF is refused with what to do instead.
 await page.getByTestId('open-settings').click();
@@ -210,10 +202,14 @@ const planPng = await page.evaluate(() => {
   g.lineWidth = 8;
   g.strokeRect(20, 20, 860, 560);
   g.strokeRect(20, 20, 500, 300);
+  g.strokeRect(520, 20, 360, 300);
+  g.strokeRect(20, 320, 500, 260);
   g.font = '32px sans-serif';
   g.fillStyle = '#222';
   g.fillText('Living', 200, 180);
   g.fillText('Kitchen', 640, 180);
+  g.fillText('Bedroom 1', 190, 460);
+  g.fillText('Bedroom 2', 620, 460);
   return c.toDataURL('image/png').split(',')[1];
 });
 await page.getByTestId('plan-file-typea').setInputFiles({ name: 'plan.png', mimeType: 'image/png', buffer: Buffer.from(planPng, 'base64') });

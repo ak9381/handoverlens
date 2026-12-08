@@ -156,7 +156,8 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
           )}
         </div>
       ) : (
-      <div className="hl-planbox" style={{ aspectRatio: `${t.w} / ${t.d}`, width: `min(100%, calc(${draft ? 24 : 46}vh * ${t.w / t.d}))` }}>
+      <figure className="hl-planfig">
+      <div className="hl-planbox" data-testid={demoType ? 'demo-plan' : 'generated-plan'} style={{ aspectRatio: `${t.w} / ${t.d}`, width: `min(100%, calc(${draft ? 24 : 46}vh * ${t.w / t.d}))` }}>
         {t.rooms.map((r) => (
           <div
             key={r.room}
@@ -190,6 +191,8 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
           return <span className="hl-pin draft" style={{ left: pct(r.x + r.w * draft.x, t.w), top: pct(r.y + r.h * draft.y, t.d) }}><span>+</span></span>;
         })()}
       </div>
+      {!demoType && <figcaption className="hl-plan-caption" data-testid="generated-plan-caption">Generated from your room list. Add your plan in Settings, Layouts.</figcaption>}
+      </figure>
       )}
       <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setPhoto((await preparePhoto(f)).dataUrl); }} data-testid="walk-file" />
       {!draft && <div className="foot"><span /><span>{planRef ? 'Tap the plan to raise · tap a pin to open it' : 'Tap a room to raise · tap a pin to open it'}</span></div>}

@@ -30,31 +30,34 @@ export default function WhatsAppConnect({ setMsg }: { setMsg: (m: { kind: string
   };
   return (
     <div className="hl-rates" data-testid="whatsapp">
-      <h3>WhatsApp {s.connected && <span className="hl-tag">connected</span>}</h3>
-      <p className="hl-onboard-note">Crew whose phone is on a contractor above can record steps by WhatsApp. The same checks apply as in the portal. They can't close, sign or approve anything.</p>
-      <ol className="hl-onboard-note">
-        <li>
-          Webtrigger URL:{' '}
-          {s.url ? (
-            <>
-              <code data-testid="whatsapp-url" style={{ wordBreak: 'break-all' }}>{s.url}</code> <Copy text={s.url} label="Copy URL" testId="whatsapp-copy-url" />
-            </>
-          ) : (
-            'shown on the live site.'
-          )}
-          <br />In the Worker folder run <code>npx wrangler secret put HOLDPOINT_WEBTRIGGER_URL</code> and paste it.
-        </li>
-        <li>
-          {secret ? (
-            <>
-              Shared secret (shown once): <code data-testid="whatsapp-secret" style={{ wordBreak: 'break-all' }}>{secret}</code> <Copy text={secret} label="Copy secret" testId="whatsapp-copy-secret" />
-            </>
-          ) : (
-            <button className="hl-btn" data-testid="whatsapp-generate" onClick={generate}>{s.connected ? 'Make a new secret' : 'Make the shared secret'}</button>
-          )}
-          <br />Then run <code>npx wrangler secret put HOLDPOINT_HMAC_SECRET</code> and paste it.{s.connected && !secret ? ' A new secret stops the old one at once.' : ''}
-        </li>
-      </ol>
+      <h3>WhatsApp</h3>
+      <p className="hl-onboard-note" data-testid="whatsapp-summary">Contractors can record steps by WhatsApp: <b>{s.connected ? 'connected' : 'not connected'}</b>. The same checks apply as in the portal; they can't close, sign or approve anything.</p>
+      <details className="hl-dev-details" data-testid="whatsapp-dev" open={!!secret}>
+        <summary>For your developer</summary>
+        <ol className="hl-onboard-note">
+          <li>
+            Webtrigger URL:{' '}
+            {s.url ? (
+              <>
+                <code data-testid="whatsapp-url" style={{ wordBreak: 'break-all' }}>{s.url}</code> <Copy text={s.url} label="Copy URL" testId="whatsapp-copy-url" />
+              </>
+            ) : (
+              'shown on the live site.'
+            )}
+            <br />In the Worker folder run <code>npx wrangler secret put HOLDPOINT_WEBTRIGGER_URL</code> and paste it.
+          </li>
+          <li>
+            {secret ? (
+              <>
+                Shared secret (shown once): <code data-testid="whatsapp-secret" style={{ wordBreak: 'break-all' }}>{secret}</code> <Copy text={secret} label="Copy secret" testId="whatsapp-copy-secret" />
+              </>
+            ) : (
+              <button className="hl-btn" data-testid="whatsapp-generate" onClick={generate}>{s.connected ? 'Make a new secret' : 'Make the shared secret'}</button>
+            )}
+            <br />Then run <code>npx wrangler secret put HOLDPOINT_HMAC_SECRET</code> and paste it.{s.connected && !secret ? ' A new secret stops the old one at once.' : ''}
+          </li>
+        </ol>
+      </details>
     </div>
   );
 }
