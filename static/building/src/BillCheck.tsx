@@ -53,7 +53,9 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
   useEffect(() => {
     call<BillStatements>('billStatement', {}).then((r) => (r.ok ? setData(r.data) : setErr(r.error.message)));
   }, [refreshKey]);
-  const list = (data?.statements ?? []).filter((s) => s.rows.length);
+  // Work orders with claims to check or sent back come first: that's where the engineer's attention goes.
+  const attention = (s: { counts: Record<string, number> }) => (s.counts.waiting ?? 0) * 2 + (s.counts.sent_back ?? 0);
+  const list = (data?.statements ?? []).filter((s) => s.rows.length).sort((a, b) => attention(b) - attention(a));
   const shown = list.find((s) => s.woId === open);
   return (
     <section className="hl-dcard wide" data-testid="bill-check">
