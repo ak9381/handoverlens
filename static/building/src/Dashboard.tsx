@@ -9,6 +9,7 @@ import { ErrorMsg, Spinner } from './ui';
 import RaiseCard from './RaiseCard';
 import BillCheck from './BillCheck';
 import ContractorsCard from './Scorecards';
+import CrewToday from './CrewToday';
 
 const ROLE_LABEL: Record<string, string> = { qa: 'QA', approver: 'Approver', witness: 'Witness', contractor: 'Contractor' };
 
@@ -36,6 +37,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
   const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [reports, setReports] = useState<Record<string, { url: string; title: string } | string>>({});
+  // A saved crew muster changes the bill check below it.
+  const [mustered, setMustered] = useState(0);
   const load = useCallback(async () => {
     const r = await call<Data>('getDashboard');
     if (r.ok) setD(r.data);
@@ -72,6 +75,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
           <div className="hl-kpi info"><b data-testid="kpi-tenant">{d.stats.tenantReports}</b><span>Owner reports to triage</span></div>
           <div className={`hl-kpi ${claimsToCheck ? 'claim' : ''}`}><b data-testid="kpi-claims">{claimsToCheck}</b><span>Claims over allowance</span></div>
         </div>
+
+        <CrewToday refreshKey={refreshKey} onSaved={() => setMustered((n) => n + 1)} />
 
         <div className="hl-dash-grid">
           <section className="hl-dcard" data-testid="approvals">
@@ -120,7 +125,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
 
         <ContractorsCard refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
 
-        <BillCheck refreshKey={refreshKey} />
+        <BillCheck refreshKey={refreshKey + mustered} />
 
         <section className="hl-dcard wide" data-testid="flats">
           <h2>Units and handover records <span>{d.flats.length}</span></h2>

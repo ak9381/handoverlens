@@ -41,7 +41,7 @@ export default function Settings({ onClose, units, start = 'contractors' }: { on
           ))}
         </div>
         {msg && <div className={`hl-msg ${msg.kind}`}>{msg.text}</div>}
-        {sum && tab === 'contractors' && <Contractors list={sum.contractors} buildings={sum.property?.buildings ?? [{ id: 'A', name: 'Tower A', floors: 20, unitsPerFloor: 4 }]} units={units} onSaved={load} setMsg={setMsg} />}
+        {sum && tab === 'contractors' && <Contractors list={sum.contractors} musters={sum.crewMusters} buildings={sum.property?.buildings ?? [{ id: 'A', name: 'Tower A', floors: 20, unitsPerFloor: 4 }]} units={units} onSaved={load} setMsg={setMsg} />}
         {sum && tab === 'layouts' && <Layouts layouts={sum.property?.layouts} plans={sum.plans} onSaved={load} setMsg={setMsg} />}
         {sum && tab === 'owners' && <Owners units={units} onSaved={load} setMsg={setMsg} owners={sum.owners} />}
         {sum && tab === 'rules' && <Rules current={sum.rulesPack} serviceTarget={sum.serviceTargetDays} warranty={sum.warranty} onSaved={load} setMsg={setMsg} />}
@@ -54,7 +54,23 @@ export default function Settings({ onClose, units, start = 'contractors' }: { on
 
 type SetMsg = (m: { kind: string; text: string } | null) => void;
 
-function Contractors({ list, buildings, units, onSaved, setMsg }: { list: Contractor[]; buildings: { id: string; name: string; floors: number }[]; units: { unitId: string; flat: string }[]; onSaved: () => void; setMsg: SetMsg }) {
+/** Crew musters on or off (a Jira admin): on, labour on the bill check is capped by the daily count on site. */
+function MusterSetting({ on, onSaved, setMsg }: { on: boolean; onSaved: () => void; setMsg: SetMsg }) {
+  const flip = async (next: boolean) => {
+    const r = await call('setMusters', { on: next });
+    if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
+    setMsg({ kind: 'success', text: next ? 'Crew musters on: labour is certified up to the crew counted on site each day.' : 'Crew musters off: each recorded step counts as one day of its crew.' });
+    onSaved();
+  };
+  return (
+    <div className="hl-rates" data-testid="muster-setting">
+      <h3>Crew muster</h3>
+      <label className="hl-urgent"><input type="checkbox" checked={on} data-testid="muster-on" onChange={(e) => flip(e.target.checked)} /> The site engineer counts each contractor's crew on site once a day (Overview). Labour on the bill check is certified up to that count.</label>
+    </div>
+  );
+}
+
+function Contractors({ list, musters, buildings, units, onSaved, setMsg }: { list: Contractor[]; musters: boolean; buildings: { id: string; name: string; floors: number }[]; units: { unitId: string; flat: string }[]; onSaved: () => void; setMsg: SetMsg }) {
   const blank: Contractor = { company: '', trades: [], area: { kind: 'all' }, emails: [] };
   const [edit, setEdit] = useState<{ c: Contractor; prev?: string } | null>(list.length ? null : { c: blank });
   const [emails, setEmails] = useState('');
@@ -91,6 +107,7 @@ function Contractors({ list, buildings, units, onSaved, setMsg }: { list: Contra
           </table>
           <button className="hl-btn primary" data-testid="add-contractor" style={{ marginTop: 12 }} onClick={() => open(blank)}>Add contractor</button>
           <Rates key={list.map((c) => c.company).join('|')} setMsg={setMsg} />
+          <MusterSetting on={musters} onSaved={onSaved} setMsg={setMsg} />
           <WhatsAppConnect setMsg={setMsg} />
         </>
       )}

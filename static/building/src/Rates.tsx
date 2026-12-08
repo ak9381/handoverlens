@@ -1,5 +1,5 @@
-// Settings > Contractors > Rates: the customer's own rates per work order. Labour per person-day (each recorded
-// step is one day of the crew claimed on it) and a rate per unit for each material. Blank means no rate: the bill
+// Settings > Contractors > Rates: the customer's own rates per work order. Labour per person-day (per day, the crew
+// claimed capped by the crew muster) and a rate per unit for each material. Blank means no rate: the bill
 // check then says "no rate" instead of guessing. Only an approver or a Jira admin can change them.
 import { useEffect, useState } from 'react';
 import type { RatesView } from '@app/service/service';
@@ -53,7 +53,7 @@ export default function Rates({ setMsg }: { setMsg: (m: { kind: string; text: st
   return (
     <div className="hl-rates" data-testid="rates">
       <h3>Rates {d.ratesNote && <span className="hl-tag none">{d.ratesNote}</span>}</h3>
-      <p className="hl-onboard-note">Your own rates. Labour is per person-day: each recorded step counts as one day of the crew claimed on it. Material is per unit. Blank means no rate; the bill check leaves those rows out of its totals.</p>
+      <p className="hl-onboard-note">Your own rates. Labour is per person-day: each day, the crew claimed up to the crew counted on site at the muster. Material is per unit. Blank means no rate; the bill check leaves those rows out of its totals.</p>
       {d.canEdit && (
         <div className="hl-row" style={{ marginBottom: 8 }}>
           <label htmlFor="rate-cur">Currency</label>

@@ -3,6 +3,7 @@
 // Covers all three personas, the cross-persona loop, negative paths, mobile, grid fallback and reload persistence.
 import { chromium } from '@playwright/test';
 import { mkdirSync, copyFileSync } from 'node:fs';
+import { testPhoto } from './testPhoto.mjs';
 
 const BASE = process.env.HL_URL ?? 'http://127.0.0.1:5173/';
 // docs/screenshots (tracked) only when asked, so a normal test run leaves the repo clean.
@@ -38,24 +39,7 @@ async function shot(page, name, opts = {}) {
   await page.screenshot({ path: p, ...opts });
   for (const d of OUT.slice(1)) copyFileSync(p, `${d}/${name}.png`);
 }
-/** A unique PNG drawn in the page, so every stage photo has a different fingerprint. */
-let photoN = 0;
-async function photo(page) {
-  const n = ++photoN;
-  const b64 = await page.evaluate((n) => {
-    const c = document.createElement('canvas');
-    c.width = 320;
-    c.height = 240;
-    const g = c.getContext('2d');
-    g.fillStyle = `hsl(${(n * 47) % 360} 45% 70%)`;
-    g.fillRect(0, 0, 320, 240);
-    g.fillStyle = '#222';
-    g.font = '28px sans-serif';
-    g.fillText(`site photo ${n} ${Date.now() % 100000}`, 16, 120);
-    return c.toDataURL('image/png').split(',')[1];
-  }, n);
-  return { name: `photo-${n}.png`, mimeType: 'image/png', buffer: Buffer.from(b64, 'base64') };
-}
+const photo = testPhoto;
 const text = async (page, sel) => (await page.locator(sel).first().innerText().catch(() => ''));
 const num = async (page, id) => Number(await page.getByTestId(id).innerText());
 /** Demo mode: the floating "Demo: acting as ..." pill holds the views, the role, the company and the owner's unit. */
@@ -148,19 +132,36 @@ if (!ONLY || ONLY === 'loop') {
   const billLine = await text(page, '[data-testid="bill-WO-113"]');
   check(/AquaSeal Contractors · WO-113/.test(billLine) && /1 claim over allowance waiting · 0 sent back/.test(billLine), `bill check lists AquaSeal WO-113 with the waiting claim (${billLine.replace(/\n/g, ' ')})`);
   await page.getByTestId('bill-WO-113').click();
+  // Labour by day: the HL-10 step 6 day tells the story, claimed 5, seen on site 3, the procedure allows 2.
+  const dayRow = page.getByTestId('bill-days-WO-113').locator('tr', { hasText: 'HL-10 step 6' });
+  const dayText = (await dayRow.innerText().catch(() => '')).replace(/\s+/g, ' ');
+  check(/claimed 5 · seen on site 3 · procedure allows 2 · certified 2/.test(dayText) && /2 not seen on site; 1 over allowance not accepted/.test(dayText) && /Withheld \$960/.test(dayText), `labour by day: claimed 5, seen on site 3, allows 2, certified 2 ($960 held) (${dayText})`);
   const billRow = page.getByTestId('bill-table-WO-113').locator('tr', { hasText: 'HL-10' }).filter({ hasText: 'step 6' });
-  check((await billRow.count()) === 1 && /5 \/ 2 \/ 2/.test(await billRow.innerText()) && /waiting on an engineer/.test(await billRow.innerText()), 'bill table shows HL-10 step 6: 5 crew claimed, 2 allowed, 2 accepted, waiting');
-  check(/Withheld \$960/.test(await text(page, '[data-testid="bill-wo-totals"]')) && /\$1,654 \$694 \$960/.test((await billRow.innerText()).replace(/\s+/g, ' ')), 'HL-10 step 6: 3 crew over at $320 a person-day withheld ($960)');
+  check((await billRow.count()) === 1 && /5 \/ 2 \/ 2/.test(await billRow.innerText()) && /waiting on an engineer/.test(await billRow.innerText()), 'step table shows HL-10 step 6: 5 crew claimed, 2 allowed, 2 accepted, waiting');
+  check(/Withheld \$960/.test(await text(page, '[data-testid="bill-wo-totals"]')), 'work order totals hold $960 (3 person-days at $320)');
   check(/1 closed|3 closed/.test(await text(page, '[data-testid="bill-record"]')), 'the work order header carries the contractor record');
-  const exceptions = await page.getByTestId('bill-table-WO-113').locator('tbody tr').count();
+  const exceptions = (await page.getByTestId('bill-table-WO-113').locator('tbody tr').count()) + (await page.getByTestId('bill-days-WO-113').locator('tbody tr').count());
   await page.getByTestId('bill-all').click();
-  const allRows = await page.getByTestId('bill-table-WO-113').locator('tbody tr').count();
-  check(exceptions === 1 && allRows > exceptions && /no rate for thinset \(bag\)/.test(await text(page, '[data-testid="bill-table-WO-113"]')), `exceptions only (${exceptions}), Show all rows (${allRows}) shows "no rate" where there is none`);
+  const allRows = (await page.getByTestId('bill-table-WO-113').locator('tbody tr').count()) + (await page.getByTestId('bill-days-WO-113').locator('tbody tr').count());
+  check(exceptions === 2 && allRows > exceptions && /no rate for thinset \(bag\)/.test(await text(page, '[data-testid="bill-table-WO-113"]')), `exceptions only (${exceptions}), Show all rows (${allRows}) shows the full "no rate for thinset (bag)"`);
+  // Nothing clipped: the table fits the card, and the "no rate" note is shown whole.
+  const fit = await page.getByTestId('bill-table-WO-113').evaluate((t) => ({ table: t.getBoundingClientRect().right, card: t.closest('[data-testid="bill-check"]').getBoundingClientRect().right, wide: t.scrollWidth - t.clientWidth }));
+  const nr = await page.locator('.hl-bill-norate').first().evaluate((e) => e.scrollWidth - e.clientWidth);
+  check(fit.table <= fit.card + 1 && fit.wide <= 1 && nr <= 1, `bill table fits its card with no clipped column (${JSON.stringify(fit)}, note overflow ${nr})`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('bill-csv').click()]);
   const csv = await dl.createReadStream().then((s) => new Promise((res) => { let b = ''; s.on('data', (d) => (b += d)); s.on('end', () => res(b)); }));
-  check(dl.suggestedFilename() === 'bill-check-WO-113.csv' && /^Work order,Contractor,Punch item/.test(csv) && /Currency,Claimed amount,Certified amount,Withheld amount,Rate note/.test(csv) && /,USD,1654,694,960,/.test(csv) && !/saving/i.test(csv), 'bill check CSV carries currency and amount columns');
+  check(dl.suggestedFilename() === 'bill-check-WO-113.csv' && /^Work order,Contractor,Punch item/.test(csv) && /Currency,Claimed amount,Certified amount,Withheld amount,Rate note/.test(csv) && /Labour day,.*HL-10 step 6.*,USD,1600,640,960,/.test(csv) && !/saving/i.test(csv), 'bill check CSV carries labour by day, currency and amount columns');
   await page.getByTestId('bill-open').scrollIntoViewIfNeeded();
   await shot(page, '35-bill-check');
+  // Crew on site today: QA counts each contractor's crew, a stepper and Save, one tap per contractor.
+  const crewRow = page.getByTestId('muster-WO-113');
+  check((await page.getByTestId('crew-today').isVisible()) && (await crewRow.isVisible()) && /AquaSeal Contractors/.test(await crewRow.innerText()) && !/claimed/i.test(await crewRow.innerText()), 'QA sees Crew on site today with a row for AquaSeal WO-113, without the claim');
+  for (let i = 0; i < 3; i++) await crewRow.getByRole('button', { name: /^More: crew/ }).click();
+  await page.getByTestId('muster-WO-113-save').click();
+  const saved = await waitFor(page, '[data-testid="muster-WO-113-saved"]');
+  check(saved && /Saved 3 at .* by You/.test(await text(page, '[data-testid="muster-WO-113-saved"]')), `the muster saves with the server time and who counted (${await text(page, '[data-testid="muster-WO-113-saved"]')})`);
+  await page.getByTestId('crew-today').scrollIntoViewIfNeeded();
+  await shot(page, '44-crew-today');
   // Raise a punch item in a few taps (the room scan's last step): unit, room, one-tap trade, words.
   await page.getByTestId('raise-open').click();
   await page.selectOption('#ru', 'A-19-1901');

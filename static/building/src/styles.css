@@ -277,7 +277,13 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-dlist .where { grid-area: where; font-size: 12px; color: var(--hl-subtle); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-bill { margin-top: 10px; }
 .hl-taken { display: block; font-size: 11.5px; color: var(--hl-subtle); }
-.hl-bill td:nth-child(3) { white-space: nowrap; }
+.hl-bill-table { table-layout: auto; }
+.hl-bill-table td { vertical-align: top; overflow-wrap: anywhere; }
+.hl-bill-table th { white-space: normal; }
+.hl-bill-where { display: block; color: var(--hl-subtle); font-weight: 400; }
+.hl-bill-money { display: flex; flex-direction: column; gap: 1px; white-space: nowrap; }
+.hl-bill-sub { font-size: 13px; margin: 14px 0 4px; }
+.hl-bill-sub small { font-weight: 400; color: var(--hl-subtle); }
 .hl-bill-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 .hl-bill-over td { background: var(--hl-raised); font-weight: 600; }
 .hl-bill-note { font-size: 12px; color: var(--hl-subtle); margin: 8px 0 0; }
@@ -605,3 +611,17 @@ button.hl-linkish { border: 0; background: none; padding: 0; font: inherit; font
 }
 .hl-door-input::placeholder { letter-spacing: normal; text-transform: none; }
 .hl-step-fold { padding: 2px 6px; font-size: 12.5px; }
+
+/* Crew on site today (Overview, QA): one row per work order, a stepper and Save. */
+.hl-muster { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
+.hl-muster-row { border: 1px solid var(--hl-border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
+.hl-muster-who { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+.hl-muster-who small { color: var(--hl-subtle); }
+.hl-muster-act { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.hl-muster-act .hl-stepper { grid-template-columns: 44px 60px 44px; }
+.hl-muster-act > .hl-btn { min-height: 44px; }
+.hl-muster-more summary { font-size: 12px; color: var(--hl-subtle); cursor: pointer; }
+.hl-muster-more .hl-input { margin-top: 6px; }
+.hl-dev-details summary { font-size: 13px; cursor: pointer; color: var(--hl-link, inherit); }
+.hl-planfig { margin: 0; display: flex; flex-direction: column; align-items: center; }
+.hl-plan-caption { font-size: 12px; color: var(--hl-subtle); margin-top: 6px; text-align: center; }
