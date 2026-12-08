@@ -1,0 +1,90 @@
+// Gate gap: an issue created straight in Jira in the Holdpoint project has no fix chain. It must not close ungated;
+// the issue panel brings it into Holdpoint through the same triage path as an owner report.
+import { describe, expect, it } from 'vitest';
+import { makeService } from './helpers';
+
+const me = { accountId: 'akash' };
+const RAISE_FIRST = 'Raise this in Holdpoint first: open the Holdpoint panel on this issue.';
+
+async function withJiraIssue(summary = 'Water leak in unit 1204 master bath', description = 'Found on the walk. Tiles wet near the shower.') {
+  const m = makeService();
+  await m.svc.seedDemo(me, {});
+  const [key] = await m.jira.createIssues('HL', 'Task', [{ summary, description }]);
+  return { ...m, key };
+}
+
+describe('validateClose on an issue with no Holdpoint chain', () => {
+  it('refuses Done for an issue in the Holdpoint project that never went through Holdpoint', async () => {
+    const m = await withJiraIssue();
+    expect(await m.svc.validateClose(m.key)).toEqual({ result: false, errorMessage: RAISE_FIRST });
+    expect(await m.jira.transition(m.key, 'done')).toBe(false);
+  });
+
+  it('still lets issues in other projects through, and anything when no project is set up', async () => {
+    const m = await withJiraIssue();
+    expect((await m.svc.validateClose('OPS-7')).result).toBe(true);
+    const fresh = makeService();
+    await fresh.store.putSettings({ demoMode: true });
+    expect((await fresh.svc.validateClose('HL-99')).result).toBe(true);
+  });
+
+  it('demo items still being built keep their own message', async () => {
+    const m = await withJiraIssue();
+    const keys = (await m.store.getSettings()).seedKeys!;
+    await m.store.removeSnag(keys[0]);
+    expect((await m.svc.validateClose(keys[0])).errorMessage).toMatch(/still building this demo item/);
+  });
+});
+
+describe('bring into Holdpoint', () => {
+  it('QA brings it in: the unit is read from the words, it waits for triage, then the gate applies', async () => {
+    const m = await withJiraIssue();
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const r = await m.svc.bringIntoHoldpoint(me, { issueKey: m.key });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    const sn = await m.store.getSnag(m.key);
+    expect(sn).toMatchObject({ unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', source: 'qa', triage: 'pending', state: 'raised', raisedBy: 'akash:qa', rawText: 'Water leak in unit 1204 master bath\nFound on the walk. Tiles wet near the shower.' });
+    expect((await m.store.listAudit(m.key)).map((a) => a.action)).toContain('raised');
+    // Triage as for an owner report, then the normal gate refuses Done until the chain is complete.
+    expect((await m.svc.triageSnag(me, { issueKey: m.key, decision: 'accept', discipline: 'plumbing', room: 'Master bath' })).ok).toBe(true);
+    const v = await m.svc.validateClose(m.key);
+    expect(v.result).toBe(false);
+    expect(v.errorMessage).not.toBe(RAISE_FIRST);
+    expect((await m.store.getSnag(m.key))?.woId).toBe('WO-113');
+  });
+
+  it('asks for the unit number when the words do not name one, and stores nothing', async () => {
+    const m = await withJiraIssue('Something is wrong', 'Please look');
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const r = await m.svc.bringIntoHoldpoint(me, { issueKey: m.key });
+    expect(!r.ok && r.error.code).toBe('VALIDATION');
+    expect(!r.ok && r.error.message).toMatch(/unit number/);
+    expect(await m.store.getSnag(m.key)).toBeUndefined();
+  });
+
+  it('refuses contractors, owners, items already in Holdpoint and other projects', async () => {
+    const m = await withJiraIssue();
+    await m.svc.setActingRole(me, { role: 'contractor' });
+    const asContractor = await m.svc.bringIntoHoldpoint(me, { issueKey: m.key });
+    expect(!asContractor.ok && asContractor.error.code).toBe('FORBIDDEN_ROLE');
+    await m.svc.setActingRole(me, { role: 'qa' });
+    await m.svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-12-1204' });
+    const asOwner = await m.svc.bringIntoHoldpoint(me, { issueKey: m.key });
+    expect(!asOwner.ok && asOwner.error.code).toBe('FORBIDDEN_ROLE');
+    await m.svc.setPersonaView(me, { persona: 'developer' });
+    const already = await m.svc.bringIntoHoldpoint(me, { issueKey: 'HL-3' });
+    expect(!already.ok && already.error.code).toBe('INVALID_STATE');
+    const other = await m.svc.bringIntoHoldpoint(me, { issueKey: 'OPS-7' });
+    expect(!other.ok && other.error.code).toBe('NOT_FOUND');
+    expect(await m.store.getSnag(m.key)).toBeUndefined();
+  });
+
+  it('a phone capture goes through the capture path', async () => {
+    const m = await withJiraIssue();
+    m.jira.captures.set(m.key, { labels: ['handoverlens-capture'], capture: { unitId: 'A-12-1201', room: 'Living', trade: 'architectural', text: 'Scuffed skirting by the door' } });
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const r = await m.svc.bringIntoHoldpoint(me, { issueKey: m.key });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect(await m.store.getSnag(m.key)).toMatchObject({ unitId: 'A-12-1201', room: 'Living', source: 'field' });
+  });
+});

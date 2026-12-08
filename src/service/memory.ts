@@ -130,7 +130,10 @@ export class FakeJira implements Jira {
   }
   captures = new Map<string, { labels: string[]; capture?: unknown; photoDataUrl?: string }>();
   async readCapture(key: string) {
-    return this.captures.get(key);
+    const issue = this.issues.get(key);
+    const cap = this.captures.get(key);
+    if (!cap && !issue) return undefined;
+    return { labels: [], ...cap, ...(issue ? { summary: issue.summary, text: issue.description } : {}) };
   }
   /** Owner requests customers raised in the portal (tests add them). */
   ownerRequests = new Map<string, { requestTypeId: string; reporterAccountId: string; reporterEmail?: string; summary: string; description: string; photoDataUrl?: string }>();

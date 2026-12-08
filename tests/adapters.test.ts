@@ -73,3 +73,16 @@ describe('Forge storage keys', () => {
     expect(k).toBe('photo:HL-22#0123456789abcdef');
   });
 });
+
+import { adfText } from '../src/forge/jira';
+describe('issue description text', () => {
+  it('reads an Atlassian document as plain lines', () => {
+    const doc = { type: 'doc', content: [
+      { type: 'paragraph', content: [{ type: 'text', text: 'Leak in ' }, { type: 'text', text: 'unit 1204' }] },
+      { type: 'paragraph', content: [{ type: 'text', text: 'Master bath' }, { type: 'hardBreak' }, { type: 'text', text: 'by the shower' }] },
+    ] };
+    expect(adfText(doc).trim()).toBe('Leak in unit 1204\nMaster bath\nby the shower');
+    expect(adfText(null)).toBe('');
+    expect(adfText('plain')).toBe('plain');
+  });
+});

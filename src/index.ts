@@ -56,6 +56,7 @@ resolver.define('createHandoverReport', async (req: Req) => service().createHand
 resolver.define('getSetup', async (req: Req) => service().getSetup(caller(req)));
 resolver.define('saveSetup', async (req: Req) => service().saveSetup(caller(req), req.payload));
 resolver.define('setPersonaView', async (req: Req) => service().setPersonaView(caller(req), req.payload));
+resolver.define('bringIntoHoldpoint', async (req: Req) => service().bringIntoHoldpoint(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('triageSnag', async (req: Req) => service().triageSnag(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('tenantView', async (req: Req) => service().tenantView(caller(req)));
 resolver.define('tenantRaiseSnag', async (req: Req) => service().tenantRaiseSnag(caller(req), req.payload));

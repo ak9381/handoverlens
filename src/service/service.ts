@@ -103,16 +103,13 @@ export class HandoverService {
       if ((await this.store.listSnags()).some((x) => x.ownerRequestKey === requestKey)) return fail('INVALID_STATE', 'Already a punch item.');
       const units = (await this.store.listUnits()).filter((u) => u.typeId !== 'common');
       const words = `${req.summary}\n${req.description}`;
-      const byEmail = req.reporterEmail ? units.filter((u) => u.ownerEmail === req.reporterEmail) : [];
-      const tokens = new Set(words.toLowerCase().match(/[a-z0-9-]+/g) ?? []);
-      const byText = units.filter((u) => tokens.has(u.flat.toLowerCase()));
-      const unit = byEmail.length === 1 ? byEmail[0] : byText.length === 1 ? byText[0] : byEmail.find((u) => byText.includes(u));
+      const { unit, byEmail } = matchUnit(units, words, req.reporterEmail);
       if (!unit) {
         await this.deps.jira.commentOnRequest(requestKey, 'Thanks. Which home is this? Reply with your unit number (for example 1204) so we can send it to the right team.');
         return ok({ asked: true });
       }
       // No room named: leave it for QA to pick at triage rather than guess.
-      const room = unit.rooms.find((r) => words.toLowerCase().includes(r.toLowerCase())) ?? '';
+      const room = roomIn(unit, words);
       const discipline = guessDiscipline(words);
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
       const raw = (req.description || req.summary).trim().slice(0, 2000) || req.summary;
@@ -609,7 +606,7 @@ export class HandoverService {
     return this.safe(async () => {
       const key = String(p?.issueKey ?? '').toUpperCase();
       const c = await this.loadChain(key);
-      if (!c) return fail('NOT_FOUND', `${key || 'This issue'} is not a Holdpoint snag.`);
+      if (!c) return fail('NOT_FOUND', `${key || 'This issue'} is not a Holdpoint punch item.`);
       const v = await this.viewer(caller);
       const blocked = await this.guard(v, c.snag);
       if (blocked) return blocked;
@@ -733,7 +730,7 @@ export class HandoverService {
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role, so the plan was not saved.');
       const key = String(p?.issueKey ?? '').toUpperCase();
       const c = await this.loadChain(key);
-      if (!c) return fail('NOT_FOUND', `${key} is not a Holdpoint snag.`);
+      if (!c) return fail('NOT_FOUND', `${key} is not a Holdpoint punch item.`);
       const blockedP = await this.guard(v, c.snag);
       if (blockedP) return blockedP;
       if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'QA has to triage this tenant report before a plan is proposed.');
@@ -1285,6 +1282,43 @@ export class HandoverService {
     });
   }
 
+  /**
+   * Gate gap: an issue created straight in Jira in the Holdpoint project has no chain, so the validator refuses Done.
+   * QA brings it in from the issue panel: a phone capture takes the capture path; anything else becomes a punch item
+   * waiting for triage (trade and room), exactly like an owner report. Its words are kept as the frozen raw text.
+   */
+  async bringIntoHoldpoint(caller: Caller, p: { issueKey: string }): Promise<Result<{ issueKey: string; woId: string; triage?: 'pending' }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
+      if (v.persona === 'tenant' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA brings issues into Holdpoint. Switch to QA.');
+      const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      const s = await this.store.getSettings();
+      if (!s.projectKey || !key.startsWith(`${s.projectKey}-`)) return fail('NOT_FOUND', `Holdpoint only covers issues in project ${s.projectKey ?? '(not set up)'}.`);
+      if (await this.store.getSnag(key)) return fail('INVALID_STATE', 'Already a punch item.');
+      if (s.seedKeys?.includes(key)) return fail('INVALID_STATE', 'This demo item is still being built. Open Holdpoint setup and press Reset the demo.');
+      const issue = await this.deps.jira.readCapture(key);
+      if (!issue) return fail('NOT_FOUND', `Holdpoint could not read ${key}.`);
+      if (issue.labels.includes('handoverlens-capture')) return this.ingestCapture(key, caller.accountId);
+      const words = [issue.summary, issue.text].map((x) => String(x ?? '').trim()).filter(Boolean).join('\n').slice(0, 2000);
+      if (words.length < 5) return fail('VALIDATION', 'Describe the problem in the issue first.');
+      const { unit } = matchUnit((await this.store.listUnits()).filter((u) => u.typeId !== 'common'), words);
+      if (!unit) return fail('VALIDATION', "Holdpoint can't tell which unit this is. Put the unit number (for example 1204) in the summary, then try again.");
+      const discipline = guessDiscipline(words);
+      const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
+      const now = this.now();
+      const handover = unit.handoverDate ?? s.possessionDate;
+      const snag: Snag = { issueKey: key, unitId: unit.unitId, room: roomIn(unit, words), discipline, rawText: words, state: 'raised', raisedBy: v.actorId, raisedAt: now, woId: wo?.woId ?? '', source: 'qa', triage: 'pending', lane: laneFor(discipline, words), stage: handover && now >= handover ? 'warranty' : 'before_handover', ...(URGENT_SIGNS.test(words) ? { urgent: true } : {}) };
+      const sha = issue.photoDataUrl ? await photoSha(issue.photoDataUrl) : undefined;
+      if (sha && issue.photoDataUrl) {
+        snag.photoKey = `${key}/${sha.slice(0, 16)}`;
+        await this.store.putPhoto(snag.photoKey, issue.photoDataUrl);
+      }
+      await this.commit([{ kind: 'snag', value: snag }, { kind: 'audit', value: await this.audit(key, v.actorId, 'raised', { source: 'jira', unitId: unit.unitId, room: snag.room }) }]);
+      return ok({ issueKey: key, woId: snag.woId, triage: 'pending' as const });
+    });
+  }
+
   // ---------- contractor portal (JSM customers, no Jira licence) ----------
   /** When a plan is approved, the contractor gets a portal request for the repair steps (the normal JSM email link). Never blocks approval. */
   /**
@@ -1632,7 +1666,7 @@ export class HandoverService {
   async explainBlock(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult>> {
     return this.safe(async () => {
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
-      if (!c) return fail('NOT_FOUND', `${p?.issueKey} is not a Holdpoint snag.`);
+      if (!c) return fail('NOT_FOUND', `${p?.issueKey} is not a Holdpoint punch item.`);
       const blocked = await this.guard(await this.viewer(caller), c.snag);
       if (blocked) return blocked;
       return ok(evaluateGate(c));
@@ -1691,8 +1725,10 @@ export class HandoverService {
       const c = await this.loadChain(String(issueKey));
       if (!c) {
         // A demo build that stopped part way leaves seeded issues with no chain yet: they must not close ungated.
-        const { seedKeys } = await this.store.getSettings();
+        const { seedKeys, projectKey } = await this.store.getSettings();
         if (seedKeys?.includes(String(issueKey))) return { result: false, errorMessage: 'Holdpoint is still building this demo item. Open Holdpoint setup and press Reset the demo.' };
+        // Created straight in Jira in the gated project: no chain means nothing proven, so it can't close ungated.
+        if (projectKey && String(issueKey).startsWith(`${projectKey}-`)) return { result: false, errorMessage: 'Raise this in Holdpoint first: open the Holdpoint panel on this issue.' };
         return { result: true };
       }
       if (c.snag.state === 'no_defect') return { result: true };
@@ -2591,6 +2627,19 @@ function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: { seq: nu
     if (cp) return `QA: check the claim on step ${cp.seq}`;
   }
   return waitingOn(state, hasPlan);
+}
+
+/** The home a report is about: the owner's email when it names one home, else one unit number in the words. */
+function matchUnit(units: Unit[], words: string, email?: string): { unit?: Unit; byEmail: Unit[] } {
+  const byEmail = email ? units.filter((u) => u.ownerEmail === email) : [];
+  const tokens = new Set(words.toLowerCase().match(/[a-z0-9-]+/g) ?? []);
+  const byText = units.filter((u) => tokens.has(u.flat.toLowerCase()) || tokens.has(u.unitId.toLowerCase()));
+  return { unit: byEmail.length === 1 ? byEmail[0] : byText.length === 1 ? byText[0] : byEmail.find((u) => byText.includes(u)), byEmail };
+}
+/** The room named in the words (longest name first, so "Master bath" wins over "Bath"), or '' for QA to pick. */
+function roomIn(unit: Unit, words: string): string {
+  const w = words.toLowerCase();
+  return [...unit.rooms].sort((a, b) => b.length - a.length).find((r) => w.includes(r.toLowerCase())) ?? '';
 }
 
 const clamp01 = (n: number) => Math.max(0.05, Math.min(0.95, Number(n)));

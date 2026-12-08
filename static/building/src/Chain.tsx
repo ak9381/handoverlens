@@ -126,6 +126,7 @@ type AgentReply = { title: string; body: React.ReactNode } | null;
 export default function Chain({ issueKey, onChanged, roles = ROLES, defaultTab = 'chain', hideRoles }: { issueKey: string; onChanged?: () => void; roles?: Role[]; defaultTab?: Tab; hideRoles?: boolean }) {
   const [data, setData] = useState<SnagChain | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [notIn, setNotIn] = useState(false);
   type Override = { name: string; payload: any; success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string }) };
   const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info' | 'warning'; text: string; override?: Override } | null>(null);
   const [tab, setTab] = useState<Tab>(defaultTab);
@@ -138,6 +139,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, defaultTab =
 
   const load = useCallback(async () => {
     const r = await call<SnagChain>('getSnagChain', { issueKey });
+    setNotIn(!r.ok && r.error.code === 'NOT_FOUND');
     if (r.ok) {
       setData(r.data);
       setErr(null);
@@ -177,6 +179,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, defaultTab =
     onChanged?.();
   };
 
+  if (notIn) return <BringIn issueKey={issueKey} onDone={load} />;
   if (err) return <ErrorMsg message={err} />;
   if (!data) return <Spinner />;
   const { snag, gate, viewer, plan, rca, stages, procedure, workorder } = data;
@@ -490,6 +493,28 @@ function HandoverLink({ issueKey }: { issueKey: string }) {
   );
 }
 
+/** An issue made straight in Jira: the gate refuses Done until it is a punch item. QA brings it in (then triages it). */
+function BringIn({ issueKey, onDone }: { issueKey: string; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const go = async () => {
+    setBusy(true);
+    setErr(null);
+    const r = await call('bringIntoHoldpoint', { issueKey });
+    setBusy(false);
+    if (r.ok) onDone();
+    else setErr(r.error.message);
+  };
+  return (
+    <section className="hl-card-box" data-testid="bring-in">
+      <b>{issueKey} is not in Holdpoint yet</b>
+      <p style={{ fontSize: 13, color: 'var(--hl-subtle)', margin: '6px 0 10px' }}>It can't be closed until it is. Holdpoint reads the unit and room from its words, then QA checks the trade and room.</p>
+      <button className="hl-btn primary" disabled={busy} onClick={go} data-testid="bring-in-go">Bring into Holdpoint</button>
+      {err && <div style={{ marginTop: 8 }}><ErrorMsg message={err} /></div>}
+    </section>
+  );
+}
+
 function TriageBox({ data, role, busy, act }: TabProps) {
   const { snag, unit } = data;
   const [discipline, setDiscipline] = useState(String(snag.discipline));
@@ -498,7 +523,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
   return (
     <section className="hl-card-box hl-triage" data-testid="triage">
       <div className="hl-spread">
-        <b>Owner report · check it</b>
+        <b>{snag.source === 'tenant' ? 'Owner report' : 'Raised in Jira'} · check it</b>
       </div>
       {snag.photoKey && <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={snag.photoKey} /></div>}
       {role === 'qa' ? (
@@ -513,14 +538,14 @@ function TriageBox({ data, role, busy, act }: TabProps) {
             <div className="hl-field">
               <label htmlFor="tri-r">Room</label>
               <select id="tri-r" className="hl-select" value={room} onChange={(e) => setRoom(e.target.value)}>
-                {!room && <option value="">Owner didn't say</option>}
+                {!room && <option value="">{snag.source === 'tenant' ? "Owner didn't say" : 'Pick a room'}</option>}
                 {(unit?.rooms ?? [snag.room]).map((r) => <option key={r}>{r}</option>)}
               </select>
             </div>
           </div>
           <div className="hl-row">
             <button className="hl-btn primary" disabled={busy || !room} onClick={() => act('triageSnag', { decision: 'accept', discipline, room }, 'Accepted.')}>Accept</button>
-            <input className="hl-input" style={{ flex: 1, minWidth: 160 }} placeholder="Reason (the owner sees it)" value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rejecting" list="hl-reject-reasons" />
+            <input className="hl-input" style={{ flex: 1, minWidth: 160 }} placeholder={snag.source === 'tenant' ? 'Reason (the owner sees it)' : 'Reason'} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rejecting" list="hl-reject-reasons" />
             <datalist id="hl-reject-reasons">
               <option value="Homeowner maintenance, not a defect in the work." />
               <option value="Outside the warranty period for this kind of work." />
@@ -531,7 +556,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
           </div>
         </>
       ) : (
-        <div className="hl-empty" style={{ padding: 8 }}>QA triages owner reports. Switch to QA.</div>
+        <div className="hl-empty" style={{ padding: 8 }}>QA checks this first. Switch to QA.</div>
       )}
     </section>
   );

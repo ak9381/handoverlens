@@ -388,6 +388,10 @@ if (!ONLY || ONLY === 'views') {
   check(await page.getByTestId('gate').isVisible(), 'issue panel shows the chain');
   await shot(page, '09-issue-panel');
   await page.context().close();
+  // An issue made straight in Jira (no chain): the panel offers to bring it in, and the close gate refuses it meanwhile.
+  page = await open('?mock&reset&view=panel&issue=HL-999', { w: 760, h: 900, wait: 2500 });
+  check(/not in Holdpoint yet/.test(await text(page, '[data-testid="bring-in"]')) && (await page.getByTestId('bring-in-go').isVisible()), 'issue panel offers Bring into Holdpoint for an issue with no chain');
+  await page.context().close();
   page = await open('?mock&reset&view=admin', { wait: 2500 });
   check(await page.getByTestId('admin').isVisible(), 'admin page renders');
   await shot(page, '10-admin');

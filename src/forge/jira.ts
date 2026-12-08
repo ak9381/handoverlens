@@ -62,16 +62,16 @@ export class ForgeJira implements Jira {
   }
 
   async readCapture(issueKey: string) {
-    const r = await this.call(route`/rest/api/3/issue/${issueKey}?fields=labels,attachment&properties=handoverlens.capture`, { headers: { Accept: 'application/json' } });
+    const r = await this.call(route`/rest/api/3/issue/${issueKey}?fields=labels,attachment,summary,description&properties=handoverlens.capture`, { headers: { Accept: 'application/json' } });
     if (!r.ok) return undefined;
-    const b = (await r.json()) as { fields?: { labels?: string[]; attachment?: { id: string; mimeType: string; size: number }[] }; properties?: Record<string, unknown> };
+    const b = (await r.json()) as { fields?: { labels?: string[]; attachment?: { id: string; mimeType: string; size: number }[]; summary?: string; description?: unknown }; properties?: Record<string, unknown> };
     const img = (b.fields?.attachment || []).find((a) => /^image\/(jpeg|png|webp)$/.test(a.mimeType) && a.size <= 170_000);
     let photoDataUrl: string | undefined;
     if (img) {
       const a = await this.call(route`/rest/api/3/attachment/content/${img.id}`, { headers: { Accept: '*/*' } });
       if (a.ok) photoDataUrl = `data:${img.mimeType};base64,${Buffer.from(await a.arrayBuffer()).toString('base64')}`;
     }
-    return { labels: b.fields?.labels || [], capture: b.properties?.['handoverlens.capture'], photoDataUrl };
+    return { labels: b.fields?.labels || [], capture: b.properties?.['handoverlens.capture'], photoDataUrl, summary: b.fields?.summary ?? '', text: adfText(b.fields?.description).trim() };
   }
 
   async readPortalRequest(requestKey: string) {
@@ -325,4 +325,14 @@ export class ForgeJiraAdmin implements JiraAdmin {
     // 303 = accepted as an async task (statuses are reused, so no mappings are needed).
     if (!r.ok && r.status !== 303) throw new Error(`Workflow scheme switch failed (${r.status})`);
   }
+}
+
+/** Plain text of an Atlassian document (issue description): text nodes, one line per block. */
+export function adfText(node: unknown): string {
+  if (!node || typeof node !== 'object') return typeof node === 'string' ? node : '';
+  const n = node as { type?: string; text?: string; content?: unknown[] };
+  if (n.type === 'text') return n.text ?? '';
+  if (n.type === 'hardBreak') return '\n';
+  const inner = (n.content ?? []).map(adfText).join('');
+  return ['paragraph', 'heading', 'listItem', 'codeBlock', 'blockquote'].includes(String(n.type)) ? `${inner}\n` : inner;
 }
