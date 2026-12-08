@@ -17,6 +17,19 @@ const check = (c, m) => {
   c ? passed++ : failed++;
 };
 const photo = testPhoto;
+// A builder's own property shows none of the demo's aids: no pill, no "Demo only" override, no fictional labels or
+// drawn illustrations. Door codes and Settings stay.
+const DEMO_TEXT = /Demo only|Demo:|demo override|Fictional|DemoDev|Illustration|illustration|sample bill/;
+async function noDemo(page, where) {
+  const body = await page.innerText('body');
+  const hit = body.match(DEMO_TEXT)?.[0];
+  const aids = await page.locator('[data-testid="demo-pill"], [data-testid="demo-override"], [data-testid="illustration"], [data-testid="own-from-demo"], [data-testid$="door-demo-use"]').count();
+  check(!hit && aids === 0, `real property, ${where}: no demo aids${hit ? ` (found "${hit}")` : ''}${aids ? ` (${aids} demo elements)` : ''}`);
+}
+async function go(page, q) {
+  await page.goto(BASE + q);
+  await page.waitForTimeout(1500);
+}
 async function open(q) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const page = await ctx.newPage();
@@ -47,7 +60,9 @@ await page.screenshot({ path: `${OUT}/p03-done.png` });
 await page.getByTestId('first-raise').click();
 await page.getByTestId('flat-plan').waitFor();
 check(/Unit 101/.test(await page.getByTestId('flat-plan').innerText()), 'first raise opens the first unit');
+await noDemo(page, 'the first unit');
 await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+check((await page.getByTestId('open-doors').isVisible()) && (await page.getByTestId('open-settings').isVisible()), 'real property: Door codes and Settings stay');
 
 // contractor
 await page.getByTestId('open-settings').click();
@@ -79,6 +94,7 @@ await page.screenshot({ path: `${OUT}/p04-settings-rates.png` });
 await page.getByTestId('tab-rules').click();
 check(/Tex\. Prop\. Code §27\.004\(b\)/.test(await page.getByTestId('rules').innerText()), 'rules tab shows Texas clocks with sources');
 await page.screenshot({ path: `${OUT}/p04-settings-rules.png` });
+await noDemo(page, 'Settings');
 await page.getByTestId('settings').getByRole('button', { name: 'Close' }).click();
 
 // walk: two items in one room, room stays picked
@@ -105,36 +121,49 @@ await page.getByTestId('trade-electrical').click();
 await page.getByTestId('raise-next').click();
 await page.waitForTimeout(400);
 
-// contractor: after photo
-await page.getByTestId('demo-pill-open').click();
-await page.getByTestId('persona-contractor').click();
-await page.waitForTimeout(800);
+await noDemo(page, 'walking a unit');
+// The dashboard, every tab.
+await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(() => undefined);
+await page.getByTestId('mode-overview').click();
+for (const t of ['site', 'bills', 'overview']) {
+  await page.getByTestId(`dash-tab-${t}`).click();
+  await page.waitForTimeout(500);
+  await noDemo(page, `dashboard ${t} tab`);
+}
+await page.screenshot({ path: `${OUT}/p05b-dashboard.png` });
+
+// contractor: after photo. No demo pill on a real property: the contractor is their own login (here a deep link).
+await go(page, '?mock&persona=contractor&company=Lone%20Star%20Finishes');
 await page.getByTestId('qcard-HL-1').click();
 await page.getByTestId('quick-file').setInputFiles(await photo(page));
 await page.waitForTimeout(300);
 await page.getByTestId('quick-save').click();
 await page.waitForTimeout(400);
 check(/After photo sent/.test(await page.locator('[role="status"]').first().innerText()), 'contractor saves the after photo');
+await noDemo(page, 'the contractor queue');
 await page.screenshot({ path: `${OUT}/p06-contractor.png` });
 
-// developer: the fixer can't verify their own work; demo override is labelled and logged
-await page.getByTestId('demo-pill-open').click();
-await page.getByTestId('persona-developer').click();
-await page.waitForTimeout(800);
+// developer: the fixer can't verify their own work, and a real property offers no demo override.
+await go(page, '?mock&persona=developer&role=witness');
 await page.getByTestId('mode-tower').click();
 await page.getByTestId('cell-A-02-201').click();
 await page.getByTestId('pin-HL-1').click();
 await page.getByTestId('quick-check').waitFor();
 check((await page.locator('.hl-side').getByRole('button', { name: 'Witness' }).count()) === 0, 'the demo role switcher is not in the sidebar');
-await page.getByTestId('demo-pill-open').click();
-await page.getByTestId('demo-role-witness').click();
-await page.waitForTimeout(600);
 await page.getByTestId('close-snag').click();
 await page.waitForTimeout(400);
-check(await page.getByTestId('demo-override').isVisible(), 'same person is refused first (demo override offered)');
-await page.getByTestId('demo-override').click();
+check(/A different person has to/.test(await page.locator('.hl-drawer').innerText()) && (await page.getByTestId('demo-override').count()) === 0, 'same person is refused, with no demo override on a real property');
+await noDemo(page, 'a punch item refused for the same person');
+// A different person verifies.
+await go(page, '?mock&as=site-checker&role=witness');
+await page.getByTestId('mode-tower').click();
+await page.getByTestId('cell-A-02-201').click();
+await page.getByTestId('pin-HL-1').click();
+await page.getByTestId('quick-check').waitFor();
+await page.getByTestId('close-snag').click();
 await page.waitForTimeout(500);
-check(/closed/i.test(await page.locator('.hl-drawer').innerText()), 'verified and closed');
+check(/closed/i.test(await page.locator('.hl-drawer').innerText()), 'a different person verifies and it closes');
+await noDemo(page, 'a closed punch item');
 await page.screenshot({ path: `${OUT}/p07-verified.png` });
 // QA picks a contractor for the unrouted item, with each contractor's record on its option.
 await page.goto(BASE + '?mock&view=panel&issue=HL-3&role=qa');
@@ -237,7 +266,8 @@ check(Math.abs(px - 30) < 3 && Math.abs(py - 40) < 3, `the punch item keeps the 
 await page.screenshot({ path: `${OUT}/p12-walk-on-plan.png` });
 await pin.click();
 await page.getByTestId('plan-thumb').waitFor();
-check(/On the plan/.test(await page.getByTestId('plan-thumb').innerText()), 'the punch item shows a plan thumbnail with its pin');
+check(/On the plan/.test(await page.getByTestId('plan-thumb').innerText()) && !/illustration/i.test(await page.getByTestId('plan-thumb').innerText()), 'the punch item shows a plan thumbnail with its pin (your plan, not an illustration)');
+await noDemo(page, 'a punch item on your own plan');
 await page.waitForTimeout(600);
 await page.screenshot({ path: `${OUT}/p13-plan-thumb.png` });
 await page.context().close();

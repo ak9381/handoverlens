@@ -82,6 +82,11 @@ async function door(page, prefix = '') {
   }
   await page.getByTestId(`${prefix}door-demo-use`).click();
 }
+/** The builder dashboard's tabs: Site (QA), Bills (approver), Overview. */
+async function tab(page, t) {
+  await page.getByTestId(`dash-tab-${t}`).click();
+  await page.waitForTimeout(400);
+}
 async function waitFor(page, sel, ms = 6000) {
   try {
     await page.locator(sel).first().waitFor({ state: 'visible', timeout: ms });
@@ -112,54 +117,26 @@ async function closeDrawer(page) {
 if (!ONLY || ONLY === 'loop') {
   const page = await open('?mock&reset', { wait: 3000 });
   // The first load after a server start can take longer than the fixed wait: wait for the element itself.
-  check(await page.getByTestId('dashboard').waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false), 'developer persona opens on the overview dashboard');
-  const v0 = await num(page, 'kpi-verified');
-  const t0 = await num(page, 'kpi-tenant');
-  const over0 = await num(page, 'kpi-overdue');
-  check((await num(page, 'kpi-claims')) === 1, 'overview counts the one claim over allowance (HL-10 step 6)');
-  check(over0 >= 2, `dashboard shows overdue punch items against the repair offer date (${over0})`);
-  check(/rules: Texas/.test(await text(page, '.hl-dash-sub')) && !/six years/i.test(await page.innerText('body')), 'dashboard states the active rules (Texas), never six years');
-  // Contractors: one line each, counted from stored items; the seeded comeback counts against AquaSeal (1 of 3 closed).
-  const score = await text(page, '[data-testid="score-WO-114"]');
-  check(/AquaSeal Contractors · Plumbing and waterproofing/.test(score) && /3 closed · 1 comeback \(1 of 3\) · 1 claim over allowance: 1 waiting/.test(score), `contractors card: AquaSeal's record as counts (${score.replace(/\n/g, ' ')})`);
-  await page.getByTestId('score-WO-114').click();
-  check(/HL-19 came back after HL-14/.test(await text(page, '[data-testid="score-open"]')) && /withheld \(fictional demo rates\)/.test(await text(page, '[data-testid="score-open"]')), 'contractor record names the comeback and labels the demo rates');
-  await page.getByTestId('scorecards').scrollIntoViewIfNeeded();
-  await shot(page, '34-contractors');
-  // Bill check: totals first (the demo's fictional rates, labelled), then only rows withheld or waiting, and a CSV.
-  const totals = await text(page, '[data-testid="bill-totals"]');
-  check(/^Claimed \$[\d,]+ · Certified \$[\d,]+ · Withheld \$[\d,]+/.test(totals) && (await text(page, '[data-testid="rates-note"]')) === 'Fictional demo rates', `bill check totals line first, demo rates labelled (${totals})`);
-  const billLine = await text(page, '[data-testid="bill-WO-113"]');
-  check(/AquaSeal Contractors · WO-113/.test(billLine) && /1 claim over allowance waiting · 0 sent back/.test(billLine), `bill check lists AquaSeal WO-113 with the waiting claim (${billLine.replace(/\n/g, ' ')})`);
-  await page.getByTestId('bill-WO-113').click();
-  // Labour by day: the HL-10 step 6 day tells the story, claimed 5, seen on site 3, the procedure allows 2.
-  const dayRow = page.getByTestId('bill-days-WO-113').locator('tr', { hasText: 'HL-10 step 6' });
-  const dayText = (await dayRow.innerText().catch(() => '')).replace(/\s+/g, ' ');
-  check(/claimed 5 · seen on site 3 · procedure allows 2 · certified 2/.test(dayText) && /2 not seen on site; 1 over allowance not accepted/.test(dayText) && /Withheld \$960/.test(dayText), `labour by day: claimed 5, seen on site 3, allows 2, certified 2 ($960 held) (${dayText})`);
-  const billRow = page.getByTestId('bill-table-WO-113').locator('tr', { hasText: 'HL-10' }).filter({ hasText: 'step 6' });
-  check((await billRow.count()) === 1 && /5 \/ 2 \/ 2/.test(await billRow.innerText()) && /waiting on an engineer/.test(await billRow.innerText()), 'step table shows HL-10 step 6: 5 crew claimed, 2 allowed, 2 accepted, waiting');
-  check(/Withheld \$960/.test(await text(page, '[data-testid="bill-wo-totals"]')), 'work order totals hold $960 (3 person-days at $320)');
-  check(/1 closed|3 closed/.test(await text(page, '[data-testid="bill-record"]')), 'the work order header carries the contractor record');
-  const exceptions = (await page.getByTestId('bill-table-WO-113').locator('tbody tr').count()) + (await page.getByTestId('bill-days-WO-113').locator('tbody tr').count());
-  await page.getByTestId('bill-all').click();
-  const allRows = (await page.getByTestId('bill-table-WO-113').locator('tbody tr').count()) + (await page.getByTestId('bill-days-WO-113').locator('tbody tr').count());
-  check(exceptions === 2 && allRows > exceptions && /no rate for thinset \(bag\)/.test(await text(page, '[data-testid="bill-table-WO-113"]')), `exceptions only (${exceptions}), Show all rows (${allRows}) shows the full "no rate for thinset (bag)"`);
-  // Nothing clipped: the table fits the card, and the "no rate" note is shown whole.
-  const fit = await page.getByTestId('bill-table-WO-113').evaluate((t) => ({ table: t.getBoundingClientRect().right, card: t.closest('[data-testid="bill-check"]').getBoundingClientRect().right, wide: t.scrollWidth - t.clientWidth }));
-  const nr = await page.locator('.hl-bill-norate').first().evaluate((e) => e.scrollWidth - e.clientWidth);
-  check(fit.table <= fit.card + 1 && fit.wide <= 1 && nr <= 1, `bill table fits its card with no clipped column (${JSON.stringify(fit)}, note overflow ${nr})`);
-  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('bill-csv').click()]);
-  const csv = await dl.createReadStream().then((s) => new Promise((res) => { let b = ''; s.on('data', (d) => (b += d)); s.on('end', () => res(b)); }));
-  check(dl.suggestedFilename() === 'bill-check-WO-113.csv' && /^Work order,Contractor,Punch item/.test(csv) && /Currency,Claimed amount,Certified amount,Withheld amount,Rate note/.test(csv) && /Labour day,.*HL-10 step 6.*,USD,1600,640,960,/.test(csv) && !/saving/i.test(csv), 'bill check CSV carries labour by day, currency and amount columns');
-  await page.getByTestId('bill-open').scrollIntoViewIfNeeded();
-  await shot(page, '35-bill-check');
+  check(await page.getByTestId('dashboard').waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false), 'developer persona opens on the dashboard');
+  // One job per tab: QA opens on Site (crew, then what waits on the team, then what is late), with nothing about money.
+  check((await page.getByTestId('dash-tab-site').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('crew-today').isVisible()) && (await page.getByTestId('approvals').isVisible()) && (await page.getByTestId('overdue').isVisible()), 'QA opens on the Site tab: crew on site today, waiting on your team, overdue');
+  const siteOrder = await page.locator('#dash-panel [data-testid]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')).filter((t) => ['crew-today', 'approvals', 'overdue'].includes(t)));
+  check(siteOrder.join(',') === 'crew-today,approvals,overdue', `Site reads in order: crew, waiting, overdue (${siteOrder.join(',')})`);
+  check((await page.getByTestId('bill-check').count()) === 0 && (await page.getByTestId('kpis').count()) === 0 && !/\$\d/.test(await page.locator('#dash-panel').innerText()), 'the Site tab shows no bill check, no counts and no money');
   // Crew on site today: QA counts each contractor's crew, a stepper and Save, one tap per contractor.
   const crewRow = page.getByTestId('muster-WO-113');
-  check((await page.getByTestId('crew-today').isVisible()) && (await crewRow.isVisible()) && /AquaSeal Contractors/.test(await crewRow.innerText()) && !/claimed/i.test(await crewRow.innerText()), 'QA sees Crew on site today with a row for AquaSeal WO-113, without the claim');
+  check((await crewRow.isVisible()) && /AquaSeal Contractors/.test(await crewRow.innerText()) && !/claimed/i.test(await crewRow.innerText()), 'QA sees Crew on site today with a card for AquaSeal WO-113, without the claim');
+  await page.getByTestId('muster-WO-113-count').fill('0');
   for (let i = 0; i < 3; i++) await crewRow.getByRole('button', { name: /^More: crew/ }).click();
+  await page.getByTestId('muster-WO-113-file').setInputFiles(await photo(page));
+  await page.getByTestId('muster-WO-113-shot').waitFor();
   await page.getByTestId('muster-WO-113-save').click();
   const saved = await waitFor(page, '[data-testid="muster-WO-113-saved"]');
-  check(saved && /Saved 3 at .* by You/.test(await text(page, '[data-testid="muster-WO-113-saved"]')), `the muster saves with the server time and who counted (${await text(page, '[data-testid="muster-WO-113-saved"]')})`);
+  check(saved && /^Saved \d{1,2}:\d{2} [AP]M by You · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === '3', `the muster saves with the server time, who counted and the crew photo (${await text(page, '[data-testid="muster-WO-113-saved"]')})`);
+  await page.getByTestId('muster-WO-114-file').setInputFiles(await photo(page));
+  await page.getByTestId('muster-WO-114-shot').waitFor();
+  await page.getByTestId('muster-WO-114-save').click();
+  await waitFor(page, '[data-testid="muster-WO-114-saved"]');
   await page.getByTestId('crew-today').scrollIntoViewIfNeeded();
   await shot(page, '44-crew-today');
   // Raise a punch item in a few taps (the room scan's last step): unit, room, one-tap trade, words.
@@ -173,9 +150,71 @@ if (!ONLY || ONLY === 'loop') {
   await page.waitForTimeout(1200);
   check(/Raised HL-\d+/.test(await page.innerText('body')), 'raise form creates a punch item from unit, room, one-tap trade and words');
   await closeDrawer(page);
+
+  // Overview: the counts, the breakdowns, contractor records and the handover records.
+  await tab(page, 'overview');
+  const v0 = await num(page, 'kpi-verified');
+  const t0 = await num(page, 'kpi-tenant');
+  const over0 = await num(page, 'kpi-overdue');
+  check((await num(page, 'kpi-claims')) === 1, 'overview counts the one claim over allowance (HL-10 step 6)');
+  check(over0 >= 2, `dashboard shows overdue punch items against the repair offer date (${over0})`);
+  check(/rules: Texas/.test(await text(page, '.hl-dash-sub')) && !/six years/i.test(await page.innerText('body')), 'dashboard states the active rules (Texas), never six years');
+  check((await page.getByTestId('bill-check').count()) === 0 && (await page.getByTestId('crew-today').count()) === 0 && (await page.getByTestId('flats').isVisible()), 'the Overview tab holds counts and records, not the bill check or the muster');
+  // Contractors: one line each, counted from stored items; the seeded comeback counts against AquaSeal (1 of 3 closed).
+  const score = await text(page, '[data-testid="score-WO-114"]');
+  check(/AquaSeal Contractors · Plumbing and waterproofing/.test(score) && /3 closed · 1 comeback \(1 of 3\) · 1 claim over allowance: 1 waiting/.test(score), `contractors card: AquaSeal's record as counts (${score.replace(/\n/g, ' ')})`);
+  await page.getByTestId('score-WO-114').click();
+  check(/HL-19 came back after HL-14/.test(await text(page, '[data-testid="score-open"]')) && /withheld \(fictional demo rates\)/.test(await text(page, '[data-testid="score-open"]')), 'contractor record names the comeback and labels the demo rates');
+  await page.getByTestId('scorecards').scrollIntoViewIfNeeded();
+  await shot(page, '34-contractors');
   check((await page.getByTestId('by-trade').innerText()).includes('HVAC'), 'breakdown by trade lists all five trades');
   check((await page.getByTestId('by-contractor').innerText()).includes('AquaSeal Contractors'), 'breakdown by contractor');
+  await page.locator('#dash-panel').evaluate(() => document.querySelector('.hl-dash')?.scrollTo(0, 0));
   await shot(page, '20-developer-overview');
+
+  // Bills: the bill check and running bills, nothing else. Totals first (the demo's fictional rates, labelled).
+  await tab(page, 'bills');
+  check((await page.getByTestId('bill-check').isVisible()) && (await page.getByTestId('crew-today').count()) === 0 && (await page.getByTestId('approvals').count()) === 0 && (await page.getByTestId('kpis').count()) === 0, 'the Bills tab holds only the bill check');
+  const totals = await text(page, '[data-testid="bill-totals"]');
+  check(/^Claimed \$[\d,]+ · Certified \$[\d,]+ · Withheld \$[\d,]+/.test(totals) && (await text(page, '[data-testid="rates-note"]')) === 'Fictional demo rates', `bill check totals line first, demo rates labelled (${totals})`);
+  const billLine = await text(page, '[data-testid="bill-WO-113"]');
+  check(/AquaSeal Contractors · WO-113/.test(billLine) && /1 claim over allowance waiting · 0 sent back/.test(billLine), `bill check lists AquaSeal WO-113 with the waiting claim (${billLine.replace(/\n/g, ' ')})`);
+  // Work orders with nothing withheld or waiting fold into one line.
+  const woFold = await text(page, '[data-testid="bill-wos-folded"]');
+  check(/^\d+ work orders? certified in full · Show$/.test(woFold) && (await page.locator('[data-testid^="bill-WO-"]').count()) === 1, `work orders certified in full fold into one line (${woFold})`);
+  await page.getByTestId('bill-wos-folded').getByRole('button', { name: 'Show' }).click();
+  check((await page.locator('[data-testid^="bill-WO-"]').count()) > 1, 'Show lists the folded work orders');
+  await page.getByTestId('bill-WO-113').click();
+  // Labour by day: the HL-10 step 6 day tells the story, claimed 5, seen on site 3, the procedure allows 2.
+  const dayRow = page.getByTestId('bill-days-WO-113').locator('tr', { hasText: 'HL-10 step 6' });
+  const dayText = (await dayRow.innerText().catch(() => '')).replace(/\s+/g, ' ');
+  check(/claimed 5 · seen on site 3 · procedure allows 2 · certified 2/.test(dayText) && /2 not seen on site; 1 over allowance not accepted/.test(dayText) && /Withheld \$960/.test(dayText), `labour by day: claimed 5, seen on site 3, allows 2, certified 2 ($960 held) (${dayText})`);
+  const billRow = page.getByTestId('bill-table-WO-113').locator('tr', { hasText: 'HL-10' }).filter({ hasText: 'step 6' });
+  check((await billRow.count()) === 1 && /5 \/ 2 \/ 2/.test(await billRow.innerText()) && /waiting on an engineer/.test(await billRow.innerText()), 'step table shows HL-10 step 6: 5 crew claimed, 2 allowed, 2 accepted, waiting');
+  check(/Withheld \$960/.test(await text(page, '[data-testid="bill-wo-totals"]')), 'work order totals hold $960 (3 person-days at $320)');
+  check(/1 closed|3 closed/.test(await text(page, '[data-testid="bill-record"]')), 'the work order header carries the contractor record');
+  // Exceptions first: rows certified in full fold into one line per table.
+  const rowsIn = async () => (await page.getByTestId('bill-table-WO-113').locator('tbody tr').count()) + (await page.getByTestId('bill-days-WO-113').locator('tbody tr').count());
+  const exceptions = await rowsIn();
+  const stepFold = await text(page, '[data-testid="bill-rows-folded-WO-113"]');
+  const dayFold = await text(page, '[data-testid="bill-days-folded-WO-113"]');
+  check(exceptions === 2 && /^\d+ rows? certified in full · Show$/.test(stepFold) && /^\d+ days? certified in full · Show$/.test(dayFold) && !/no rate for thinset/.test(await text(page, '[data-testid="bill-table-WO-113"]')), `exceptions only (${exceptions}); certified rows fold: "${stepFold}", "${dayFold}"`);
+  const folded = Number(stepFold.split(' ')[0]) + Number(dayFold.split(' ')[0]);
+  await page.getByTestId('bill-rows-folded-WO-113').getByRole('button', { name: 'Show' }).click();
+  await page.getByTestId('bill-days-folded-WO-113').getByRole('button', { name: 'Show' }).click();
+  const allRows = await rowsIn();
+  check(allRows === exceptions + folded && /no rate for thinset \(bag\)/.test(await text(page, '[data-testid="bill-table-WO-113"]')), `Show opens the ${folded} folded rows (${allRows} in all), with the full "no rate for thinset (bag)"`);
+  check(/Hide/.test(await text(page, '[data-testid="bill-rows-folded-WO-113"]')), 'the fold line then reads Hide');
+  // Nothing clipped: the table fits the card, and the "no rate" note is shown whole.
+  const fit = await page.getByTestId('bill-table-WO-113').evaluate((t) => ({ table: t.getBoundingClientRect().right, card: t.closest('[data-testid="bill-check"]').getBoundingClientRect().right, wide: t.scrollWidth - t.clientWidth }));
+  const nr = await page.locator('.hl-bill-norate').first().evaluate((e) => e.scrollWidth - e.clientWidth);
+  check(fit.table <= fit.card + 1 && fit.wide <= 1 && nr <= 1, `bill table fits its card with no clipped column (${JSON.stringify(fit)}, note overflow ${nr})`);
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('bill-csv').click()]);
+  const csv = await dl.createReadStream().then((s) => new Promise((res) => { let b = ''; s.on('data', (d) => (b += d)); s.on('end', () => res(b)); }));
+  check(dl.suggestedFilename() === 'bill-check-WO-113.csv' && /^Work order,Contractor,Punch item/.test(csv) && /Currency,Claimed amount,Certified amount,Withheld amount,Rate note/.test(csv) && /Labour day,.*HL-10 step 6.*,USD,1600,640,960,/.test(csv) && !/saving/i.test(csv), 'bill check CSV carries labour by day, currency and amount columns');
+  await page.getByTestId('bill-open').scrollIntoViewIfNeeded();
+  await shot(page, '35-bill-check');
+  await tab(page, 'site');
 
   // Tenant raises a snag
   await persona(page, 'tenant');
@@ -204,7 +243,9 @@ if (!ONLY || ONLY === 'loop') {
 
   // Developer / QA triage from the approvals list
   await persona(page, 'developer');
+  await tab(page, 'overview');
   check((await num(page, 'kpi-tenant')) === t0 + 1, 'dashboard counts the owner report waiting for triage');
+  await tab(page, 'site');
   await page.getByTestId(`approval-${ref}`).first().click();
   check(await waitFor(page, '[data-testid="triage"]'), 'approval opens the chain with the triage box (role switched to QA)');
   await shot(page, '22-qa-triage');
@@ -382,6 +423,7 @@ if (!ONLY || ONLY === 'loop') {
 
   // Developer: counts updated, flat handover record
   await persona(page, 'developer');
+  await tab(page, 'overview');
   check((await num(page, 'kpi-verified')) === v0 + 1, `dashboard verified count went up by one (${v0} → ${await num(page, 'kpi-verified')})`);
   check((await num(page, 'kpi-tenant')) === t0, 'owner-report triage count back to where it started');
   check((await text(page, '[data-testid="flat-row-A-12-1204"]')).includes('Signed'), 'flat row shows the owner sign-off');
@@ -389,9 +431,29 @@ if (!ONLY || ONLY === 'loop') {
   check(await waitFor(page, '[data-testid="report-link-A-12-1204"]'), 'flat handover record created in Confluence (fake in mock mode)');
   await page.getByTestId('flats').scrollIntoViewIfNeeded();
   await shot(page, '30-developer-after-loop');
+  // Today's steps were recorded with a crew: their labour day on the bill check links the muster photo.
+  await tab(page, 'bills');
+  let musterPhoto = false;
+  for (const wo of ['WO-113', 'WO-114']) {
+    const line = page.getByTestId(`bill-${wo}`);
+    if (!(await line.count())) await page.getByTestId('bill-wos-folded').getByRole('button', { name: 'Show' }).click().catch(() => undefined);
+    if (!(await line.count())) continue;
+    if ((await line.getAttribute('aria-expanded')) !== 'true') await line.click();
+    await page.waitForTimeout(400);
+    const fold = page.getByTestId(`bill-days-folded-${wo}`).getByRole('button', { name: 'Show' });
+    if (await fold.count()) await fold.click();
+    const link = page.locator(`[data-testid="bill-days-${wo}"] [data-testid^="muster-photo-"]`);
+    if (await link.count()) {
+      await link.first().click();
+      musterPhoto = await page.locator(`[data-testid="bill-days-${wo}"] img.hl-bill-photo`).first().waitFor().then(() => true, () => false);
+      break;
+    }
+  }
+  check(musterPhoto, 'the bill check day with a crew photo links "muster photo" and shows it');
+  await tab(page, 'site');
 
   // Reload persistence (drop ?reset, which would wipe the demo)
-  await page.goto(BASE + '?mock');
+  await page.goto(BASE + '?mock&tab=overview');
   await page.waitForTimeout(2500);
   check((await num(page, 'kpi-verified')) === v0 + 1, 'reload keeps the mock state (IndexedDB)');
   check(await page.getByTestId('report-link-A-12-1204').isVisible(), 'reload keeps the flat report link');
@@ -407,6 +469,18 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   // The contractor's running bill: the billing engineer (approver) reads the demo RA-1 sheet, imports RA-2 from a CSV
   // with a column mapping, then certifies RA-1 with one override that needs a reason. The sheet is then read only.
   let page = await open('?mock&reset&role=approver', { wait: 3000 });
+  check((await page.getByTestId('dash-tab-bills').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('bill-check').isVisible()), 'the approver (billing engineer) opens on the Bills tab');
+  await demoRole(page, 'qa');
+  check((await page.getByTestId('dash-tab-site').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('crew-today').isVisible()), 'switching the demo pill to QA opens the Site tab');
+  await demoRole(page, 'approver');
+  check((await page.getByTestId('dash-tab-bills').getAttribute('aria-selected')) === 'true', 'switching back to Approver opens the Bills tab');
+  await page.goto(BASE + '?mock&tab=overview');
+  await page.getByTestId('kpis').waitFor();
+  check((await page.getByTestId('dash-tab-overview').getAttribute('aria-selected')) === 'true', 'a deep link (?tab=overview) opens that tab');
+  await page.goto(BASE + '?mock');
+  await page.getByTestId('kpis').waitFor();
+  check((await page.getByTestId('dash-tab-overview').getAttribute('aria-selected')) === 'true', 'the picked tab is kept on reload');
+  await tab(page, 'bills');
   await page.getByTestId('bill-WO-113').click();
   await page.getByTestId('ra-sheet').waitFor();
   check(/Billed \$2,754 · Certifiable \$1,144 · Hold \$1,610/.test(await text(page, '[data-testid="ra-totals"]')) && (await page.getByTestId('ra-sample').isVisible()), `the demo RA-1 (fictional sample) reads Billed, Certifiable, Hold (${await text(page, '[data-testid="ra-totals"]')})`);
@@ -588,6 +662,30 @@ if (!ONLY || ONLY === 'views') {
   await shot(page, '10-admin');
   await page.context().close();
 
+  // The muster on a phone: Site opens on Crew on site today; big minus and plus, one Save per card, a crew photo.
+  page = await open('?mock&reset', { w: 390, h: 844, wait: 2500 });
+  const firstCard = await page.locator('#dash-panel > *').first().getAttribute('data-testid');
+  const crewTop = await page.getByTestId('crew-today').boundingBox();
+  check(firstCard === 'crew-today' && crewTop && crewTop.y < 200, `phone: the Site tab opens on Crew on site today (first: ${firstCard}, top ${crewTop?.y?.toFixed(0)} px)`);
+  const mcard = page.getByTestId('muster-WO-113');
+  const sizes = await mcard.locator('.hl-stepper .hl-btn, [data-testid="muster-WO-113-save"]').evaluateAll((bs) => bs.map((b) => [Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)]));
+  check(sizes.length === 3 && sizes.every(([w, h]) => w >= 56 && h >= 56), `phone: minus, plus and Save are at least 56 px (${JSON.stringify(sizes)})`);
+  const prefill = await page.getByTestId('muster-WO-113-count').inputValue();
+  check(/^\d+$/.test(prefill), `phone: the count is pre-filled (${prefill})`);
+  await mcard.getByRole('button', { name: /^More: crew/ }).click();
+  await page.getByTestId('muster-WO-113-file').setInputFiles(await photo(page));
+  await page.getByTestId('muster-WO-113-shot').waitFor();
+  await shot(page, '48-mobile-muster');
+  await page.getByTestId('muster-WO-113-save').click();
+  check(await waitFor(page, '[data-testid="muster-WO-113-saved"]') && /^Saved \d{1,2}:\d{2} [AP]M by You · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === String(Number(prefill) + 1), `phone: one tap and Save; "${await text(page, '[data-testid="muster-WO-113-saved"]')}"`);
+  check((await page.locator('#dash-panel').innerText()).split(/\s+/).filter(Boolean).length < 400 && !/[\u2013\u2014]/.test(await page.locator('#dash-panel').innerText()), 'phone: the Site tab stays short, with no long dashes');
+  await shot(page, '49-mobile-muster-saved');
+  await page.context().close();
+  // A witness can't save a muster: the server refuses it (the card is not even listed for them).
+  page = await open('?mock&reset&role=witness', { wait: 2500 });
+  check((await page.getByTestId('crew-today').count()) === 0, 'a witness sees no muster cards (QA only, checked on the server)');
+  await page.context().close();
+
   // Persona views: desktop and phone
   page = await open('?mock&reset&persona=contractor&company=AquaSeal%20Contractors', { wait: 2500 });
   await shot(page, '31-contractor-queue-desktop');
@@ -598,6 +696,8 @@ if (!ONLY || ONLY === 'views') {
   for (const [name, q] of [
     ['11-mobile-developer-tower', '?mock&reset&tower'],
     ['33-mobile-developer-overview', '?mock&reset'],
+    ['33b-mobile-developer-bills', '?mock&reset&role=approver'],
+    ['33c-mobile-developer-overview-tab', '?mock&reset&tab=overview'],
     ['34-mobile-contractor', '?mock&reset&persona=contractor&company=AquaSeal%20Contractors'],
     ['35-mobile-tenant', '?mock&reset&persona=tenant&unit=A-12-1204'],
     ['36-mobile-tenant-report', '?mock&reset&persona=tenant&unit=A-12-1204&report'],
