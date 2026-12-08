@@ -668,6 +668,7 @@ export class HandoverService {
         gate,
         ...(c.snag.lane === 'quick' ? { quickRecord: latestRecords(c.records).get(1) } : {}),
         cover: coverFor(String(c.snag.discipline), c.snag.raisedAt, unit?.handoverDate ?? settings.possessionDate, settings.warranty),
+        ...(unit && planRefs(settings)[unit.typeId] ? { drawing: { typeId: unit.typeId, at: planRefs(settings)[unit.typeId].at, ...(planRefs(settings)[unit.typeId].illustration ? { illustration: true } : {}) } } : {}),
         payer: c.payer,
         audit: auditList.sort((a, b) => a.at.localeCompare(b.at)),
         viewer: v ? { role: v.role, actorId: v.actorId, demoMode: v.demoMode, persona: v.persona, company: v.company } : null,
@@ -2658,6 +2659,8 @@ export type SnagChain = {
   /** Quick fix lane: the latest after photo record. */
   quickRecord?: StageRecord;
   cover: ReturnType<typeof coverFor>;
+  /** The unit type has a plan image: the punch item's pin can be shown on it. */
+  drawing?: { typeId: string; at: string; illustration?: boolean };
 };
 
 function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: { seq: number; status: string }[]): string {

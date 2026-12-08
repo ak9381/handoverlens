@@ -43,7 +43,7 @@ async function clear(): Promise<void> {
   await save(undefined);
 }
 
-const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement']);
+const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'getLayoutDraft', 'getPlanImage']);
 
 export async function createMock() {
   const store = new MemoryStore();
@@ -93,6 +93,12 @@ export async function createMock() {
     deleteContractor: (p) => ps.deleteContractor(me, p),
     saveOwners: (p) => ps.saveOwners(me, p),
     clearProperty: (p) => ps.clearProperty(me, p),
+    // agent simulation (mock only): the propose-layouts action Rovo calls after reading a drawing
+    proposeLayouts: (p) => ps.proposeLayouts(me, p),
+    getLayoutDraft: () => ps.getLayoutDraft(me),
+    clearLayoutDraft: () => ps.clearLayoutDraft(me),
+    savePlanImage: (p) => ps.savePlanImage(me, p),
+    removePlanImage: (p) => ps.removePlanImage(me, p),
     setupDemoDev: async () => {
       const r = await svc.seedDemo(me, {});
       return r.ok ? { ok: true, data: { steps: [{ label: 'Demo data', ok: true, detail: `${r.data.snags} punch items loaded` }], wowIssueKey: r.data.wowIssueKey } } : r;
