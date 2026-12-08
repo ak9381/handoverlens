@@ -77,11 +77,15 @@ export function checkMeasured(step: Step | undefined, raw: unknown): { ok: true;
 }
 
 const AREA = /^[A-Za-z0-9 .,#/()-]{1,40}$/;
-/** The plan area a measure covers ("bath floor", "pin 3"). Optional; blank is no tag. */
+/** One area however it is typed: "Bath-Floor." and "bath  floor" are "bath floor". */
+export const normArea = (raw: string) => raw.toLowerCase().replace(/[.,#/()]/g, '').replace(/[\s-]+/g, ' ').trim();
+
+/** The plan area a measure covers ("bath floor", "pin 3"), normalised (normArea). Optional; blank is no tag. */
 export function checkArea(raw: unknown): { ok: true; area?: string } | { ok: false; message: string } {
-  const area = String(raw ?? '').trim().replace(/\s+/g, ' ');
-  if (!area) return { ok: true };
-  if (!AREA.test(area)) return { ok: false, message: 'Name the area in up to 40 letters and numbers, for example bath floor.' };
+  const typed = String(raw ?? '').trim().replace(/\s+/g, ' ');
+  if (!typed) return { ok: true };
+  const area = normArea(typed);
+  if (!AREA.test(typed) || !area) return { ok: false, message: 'Name the area in up to 40 letters and numbers, for example bath floor.' };
   return { ok: true, area };
 }
 
@@ -193,7 +197,7 @@ export function quantityLedger(items: BoqItem[], records: QtyRecord[], period: P
   const dupe = (code: string, d: Dupe) => d.qty > 0 && (out.dupes[code] = [...(out.dupes[code] ?? []), d]);
   for (const t of [...per.values()].sort((a, b) => a.day.localeCompare(b.day) || a.issueKey.localeCompare(b.issueKey, 'en', { numeric: true }))) {
     const value = round2(t.measured ?? t.qty);
-    const key = t.area ? `${t.code}|${t.unitId ?? ''}|${(t.room ?? '').toLowerCase()}|${t.area.toLowerCase()}` : `${t.code}|item|${t.issueKey}`;
+    const key = t.area ? `${t.code}|${t.unitId ?? ''}|${(t.room ?? '').toLowerCase()}|${normArea(t.area)}` : `${t.code}|item|${t.issueKey}`;
     const was = first.get(key);
     if (was) {
       dupe(t.code, { qty: value, on: was, issueKey: t.issueKey });

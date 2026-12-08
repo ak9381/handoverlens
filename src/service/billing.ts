@@ -9,7 +9,7 @@ import { roleOf } from '../core/sod';
 import type { GateInput } from '../core/gate';
 import { applyOverrides, buildSheet, canonBillNo, cumulative, previousSheets, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, priorFrom, raKey, reconcile, sheetSummary, type CertSheet, type Prior, type Proof, type RaBill } from '../core/runningBill';
 import { DONE_STATES } from '../core/state';
-import { boqCards, checkBoqItems, DEFAULT_TOLERANCE, labourSeenDays, quantityLedger, seenAfterPrior, type BoqCard, type Counted, type BoqItem, type BoqProof, type QtyRecord } from '../core/boq';
+import { boqCards, checkBoqItems, DEFAULT_TOLERANCE, labourSeenDays, normArea, quantityLedger, seenAfterPrior, type BoqCard, type Counted, type BoqItem, type BoqProof, type QtyRecord } from '../core/boq';
 import { photoSha } from '../core/photo';
 import { billPart, type BillPart } from '../core/billPart';
 import type { RulesPack } from '../core/rules';
@@ -724,6 +724,13 @@ export class BillingDesk {
       if (!wo) return fail('NOT_FOUND', 'Unknown work order.');
       const checked = checkBoqItems(p?.items, p?.tolerance);
       if (!checked.ok) return fail('VALIDATION', checked.message);
+      // A code on a certified sheet is part of the running account: renaming or removing it would lose what it paid.
+      const kept = new Set(checked.items.map((i) => i.code));
+      for (const b of await this.store.listRunningBills(wo.woId)) {
+        if (b.status !== 'certified' || !b.sheet) continue;
+        const gone = b.sheet.lines.find((l) => l.part && l.boqCode && !kept.has(l.boqCode));
+        if (gone) return fail('VALIDATION', `${gone.boqCode} is on certified ${b.billNo}; add a new item instead.`);
+      }
       const { boq: _b, boqTolerance: _t, ...rest } = wo;
       const tolerance = checked.tolerance ?? wo.boqTolerance;
       const next: WorkOrder = { ...rest, ...(checked.items.length ? { boq: checked.items } : {}), ...(tolerance !== undefined ? { boqTolerance: tolerance } : {}) };
@@ -785,8 +792,11 @@ export class BillingDesk {
           const q = Number(Math.min(c.qty, left).toFixed(2));
           if (q <= 0) break;
           left -= q;
-          const was = counted[c.key];
-          counted[c.key] = { qty: Number(((was?.qty ?? 0) + q).toFixed(2)), on: !was ? b.billNo : was.on.split(', ').includes(b.billNo) ? was.on : `${was.on}, ${b.billNo}` };
+          // An area key from before tags were normalised ("bath-floor") is the same area ("bath floor").
+          const parts = c.key.split('|');
+          const k = parts.length === 4 && parts[1] !== 'item' ? [...parts.slice(0, 3), normArea(parts[3])].join('|') : c.key;
+          const was = counted[k];
+          counted[k] = { qty: Number(((was?.qty ?? 0) + q).toFixed(2)), on: !was ? b.billNo : was.on.split(', ').includes(b.billNo) ? was.on : `${was.on}, ${b.billNo}` };
         }
       }
     }
