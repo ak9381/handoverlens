@@ -172,6 +172,16 @@ export interface Jira {
   siteUrl(): Promise<string>;
   /** True when the calling user has Jira's global ADMINISTER permission (checked as that user, never as the app). */
   isAdmin(accountId: string): Promise<boolean>;
+  /** Room in 3D: the 3D file becomes an attachment on the work item, so Jira's permissions apply to it. */
+  addAttachment(issueKey: string, fileName: string, bytes: Uint8Array, mimeType: string): Promise<{ id: string }>;
+  readAttachment(attachmentId: string): Promise<Uint8Array | undefined>;
+}
+
+/** One poll of a room scan on the outside service (remote-agent/, Forge Invocation Token checked there). */
+export type ScanPoll = { state: 'running' } | { state: 'done'; glb: Uint8Array; sample?: boolean } | { state: 'failed'; message: string };
+export interface RoomScanner {
+  start(frames: string[]): Promise<{ scanId: string } | { error: string; unavailable?: boolean }>;
+  poll(scanId: string): Promise<ScanPoll>;
 }
 
 /**
@@ -225,6 +235,8 @@ export type Deps = {
   webhookUrl?: () => Promise<string | undefined>;
   confluence: Confluence;
   people?: People;
+  /** Room in 3D from a video. Absent: "Scan the room" says it is not set up. */
+  scanner?: RoomScanner;
   now?: () => string;
   rand?: () => string;
 };

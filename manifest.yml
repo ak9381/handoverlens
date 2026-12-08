@@ -880,8 +880,15 @@ modules:
     - key: whatsapp-hook
       handler: index.whatsappHook
 remotes:
+  # The Worker in remote-agent/. storage: the auditor's replies and room scan job ids, kept one day.
+  # compute: Room in 3D, where resolvers call it with invokeRemote (frames go on to the 3D model, nothing is kept).
   - key: chain-auditor
     baseUrl: https://handoverlens-auditor.told-you-so.workers.dev
+    operations:
+      - storage
+      - compute
+    storage:
+      inScopeEUD: true
 resources:
   - key: ui
     path: static/building/dist
