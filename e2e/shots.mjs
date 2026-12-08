@@ -403,6 +403,51 @@ if (!ONLY || ONLY === 'loop') {
 // ---------------------------------------------------------------------------------------------
 // 2. Views and screenshots (fresh profile each)
 // ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
+  // The contractor's running bill: the billing engineer (approver) reads the demo RA-1 sheet, imports RA-2 from a CSV
+  // with a column mapping, then certifies RA-1 with one override that needs a reason. The sheet is then read only.
+  let page = await open('?mock&reset&role=approver', { wait: 3000 });
+  await page.getByTestId('bill-WO-113').click();
+  await page.getByTestId('ra-sheet').waitFor();
+  check(/Billed \$2,754 · Certifiable \$1,144 · Hold \$1,610/.test(await text(page, '[data-testid="ra-totals"]')) && (await page.getByTestId('ra-sample').isVisible()), `the demo RA-1 (fictional sample) reads Billed, Certifiable, Hold (${await text(page, '[data-testid="ra-totals"]')})`);
+  const l1 = (await text(page, '[data-testid="ra-line-1"]')).replace(/\s+/g, ' ');
+  check(/2 not seen on site; 1 over allowance not accepted/.test(l1) && /\$960/.test(l1), `RA-1 line 1 (5 person-days billed) holds $960: 2 not seen on site, 1 over allowance (${l1})`);
+  check(/step not verified/.test(await text(page, '[data-testid="ra-line-4"]')), 'RA-1 line 4 (a punch item still open) is held: step not verified');
+  const firstRows = await page.getByTestId('ra-lines').locator('tbody tr').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-testid')));
+  check(firstRows[0] === 'ra-line-1' && firstRows[1] === 'ra-line-4', `lines with a difference come first (${firstRows.join(',')})`);
+  await page.getByTestId('ra-sheet').scrollIntoViewIfNeeded();
+  await shot(page, '45-running-bill-sheet');
+  // Import RA-2 from a CSV with its own column names.
+  const csv = 'Item,Description,Quantity,UOM,Unit price,Total\r\n1,"Labour, tiling crew",2,person-day,$320.00,$640.00\r\n\r\n2,"Thinset, 50 lb",1,bags,$30.00,$30.00\r\n';
+  await page.getByTestId('ra-file').setInputFiles({ name: 'aquaseal-ra2.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await page.getByTestId('ra-mapping').waitFor();
+  check((await page.getByTestId('ra-map-unit').inputValue()) === '3' && (await page.getByTestId('ra-map-rate').inputValue()) === '4' && /^2 lines read\.$/.test(await text(page, '[data-testid="ra-preview"]')) && (await page.getByTestId('ra-billno').inputValue()) === 'RA-2', 'the CSV columns are guessed for a person to check; 2 lines read; the next number is RA-2');
+  await shot(page, '46-running-bill-import');
+  await page.getByTestId('ra-import-go').click();
+  await page.getByTestId('ra-RA-2').waitFor();
+  check(/Billed \$670/.test(await text(page, '[data-testid="ra-totals"]')), `RA-2 imported and reconciled (${await text(page, '[data-testid="ra-totals"]')})`);
+  // Certify RA-1: line 1 certified at 3 (above the 2 recommended) needs a reason.
+  await page.getByTestId('ra-RA-1').click();
+  await page.waitForTimeout(500);
+  await page.getByTestId('ra-ov-1').fill('3');
+  await page.getByTestId('ra-certify').click();
+  await page.waitForTimeout(500);
+  check(/say why you certify 3/.test(await text(page, '[data-testid="ra-msg"]')), 'certifying a line above the recommendation without a reason is refused');
+  await page.getByTestId('ra-ov-why-1').fill('Third man signed in late at the gate');
+  await page.getByTestId('ra-certify').click();
+  await page.getByTestId('ra-page').waitFor();
+  const status = await text(page, '[data-testid="ra-status"]');
+  check(/Certified by You \(approver\) on .*Read only\./.test(status) && (await page.getByTestId('ra-certify').count()) === 0 && (await page.getByTestId('ra-ov-1').count()) === 0, `certified: who and when, read only, a Confluence page link (${status})`);
+  check(/Certified \$1,464 · Hold \$1,290/.test(await text(page, '[data-testid="ra-totals"]')) && /override: Third man signed in late/.test(await text(page, '[data-testid="ra-line-1"]')), 'the override and its reason show on the certified sheet');
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('ra-csv').click()]);
+  check(dl.suggestedFilename() === 'RA-1-certification-WO-113.csv', 'the certification sheet downloads as CSV');
+  const fit = await page.getByTestId('ra-lines').evaluate((t) => ({ table: t.getBoundingClientRect().right, card: t.closest('[data-testid="bill-check"]').getBoundingClientRect().right }));
+  check(fit.table <= fit.card + 1, `the certification sheet fits its card (${JSON.stringify(fit)})`);
+  await page.getByTestId('ra-sheet').scrollIntoViewIfNeeded();
+  await shot(page, '47-running-bill-certified');
+  await page.context().close();
+}
+
 if (!ONLY || ONLY === 'views') {
   let page = await open('?mock&reset&tower', { wait: 6000 });
   check(await page.getByTestId('tower-canvas').isVisible(), 'tower canvas renders');

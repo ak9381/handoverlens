@@ -625,3 +625,15 @@ button.hl-linkish { border: 0; background: none; padding: 0; font: inherit; font
 .hl-dev-details summary { font-size: 13px; cursor: pointer; color: var(--hl-link, inherit); }
 .hl-planfig { margin: 0; display: flex; flex-direction: column; align-items: center; }
 .hl-plan-caption { font-size: 12px; color: var(--hl-subtle); margin-top: 6px; text-align: center; }
+/* Running bill: import with a column mapping, then the certification sheet. */
+.hl-ra { margin-top: 18px; border-top: 1px solid var(--hl-border); padding-top: 8px; }
+.hl-ra-import { margin: 8px 0; }
+.hl-ra-import label.hl-btn { cursor: pointer; }
+.hl-ra-map { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 8px 0; font-size: 12px; }
+.hl-ra-map label { display: flex; flex-direction: column; gap: 4px; }
+.hl-ra-sheet { margin-top: 10px; }
+.hl-ra-override { min-width: 110px; }
+.hl-ra-override .hl-input { margin-bottom: 4px; }
+.hl-ra-note { font-size: 12.5px; color: var(--hl-subtle); margin: 6px 0; }
+span.hl-ra-note { margin-left: 8px; }
+.hl-bill-table td.hl-nowrap { white-space: nowrap; overflow-wrap: normal; }

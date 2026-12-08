@@ -1,6 +1,7 @@
 // Bill check: per contractor work order, labour by day against the crew muster, and each step's crew and material
 // claimed against the allowance and the engineer's decision, priced only with the rates entered on the work order.
 // Totals first, then the rows that need a look (money withheld or a claim waiting). CSV is built here in the browser.
+// The contractor's running bill is imported, reconciled and certified below it (RunningBill).
 import { useEffect, useState } from 'react';
 import type { BillStatements } from '@app/service/service';
 import { amountsLine, billCsv, billStatusText, billSummary, money, type BillAmounts, type BillRow, type BillStatement } from '@app/core/bill';
@@ -8,22 +9,13 @@ import { labourDayLine, labourDayWhy, type LabourDay } from '@app/core/muster';
 import { fmtDate } from '@app/core/rera';
 import { call } from './api';
 import { cardFor, useScorecards } from './Scorecards';
+import { download } from './download';
+import RunningBill from './RunningBill';
 
 const num = (n?: number) => (n === undefined ? '' : String(n));
 const qty = (claimed?: number, allowed?: number, accepted?: number) => (claimed === undefined ? '' : `${num(claimed)} / ${allowed === undefined ? '-' : num(allowed)} / ${num(accepted)}`);
 const exception = (r: BillRow) => (r.withheldAmount ?? 0) > 0 || r.status === 'waiting' || ((r.crewOver ?? 0) > 0 || (r.materialOver ?? 0) > 0);
 const dayException = (d: LabourDay) => d.noMuster || (d.withheldAmount ?? 0) > 0 || d.certified < d.claimed;
-
-export function download(name: string, csv: string) {
-  const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-}
 
 /** "Claimed $X · Certified $Y · Withheld $Z · 1 row with no rate", or "No rates entered". */
 function Totals({ a, currency, testid }: { a: BillAmounts; currency: string; testid: string }) {
@@ -149,6 +141,7 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
           <Table s={shown} all={all} />
           <button className="hl-btn subtle" onClick={() => setAll(!all)} data-testid="bill-all">{all ? 'Show only withheld and waiting' : `Show all rows (${total})`}</button>
           {data && <p className="hl-bill-note">{data.note}{data.ratesNote ? ` ${data.ratesNote}.` : ''}</p>}
+          <RunningBill woId={shown.woId} refreshKey={refreshKey} />
         </div>
       )}
     </section>
