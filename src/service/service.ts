@@ -24,7 +24,7 @@ import { allUnits, fakeSha, roomsFor } from '../core/layout';
 import { photoSha } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem } from '../core/exif';
-import { cleanDoorCode, doorCode, headcountPending, needsHeadcount } from '../core/proof';
+import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, type CrewSources } from '../core/proof';
 import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
@@ -639,6 +639,28 @@ export class HandoverService {
     return { snag, rca, plan, records, payer, procedure };
   }
 
+  /**
+   * Per recorded step with a crew claim: the contractor's claim, the day's muster for the work order, and the count of
+   * someone who did not record it, each kept apart and labelled. Site staff and contractors; owners never see claims.
+   */
+  private async crewSources(c: { snag: Snag; records: StageRecord[] }, s: Settings, v?: Viewer): Promise<(r: StageRecord) => CrewSources | undefined> {
+    if (!v || v.persona === 'tenant' || !c.records.some((r) => r.crew !== undefined)) return () => undefined;
+    const on = s.crewMusters !== false;
+    const dayOf = this.billing.dayOf(s);
+    const musters = on && c.snag.woId ? new Map((await this.store.listMusters(c.snag.woId)).map((m) => [m.day, m.headcount])) : new Map<string, number>();
+    const ROLE: Record<string, string> = { qa: 'QA', witness: 'the witness', approver: 'the approver' };
+    return (r) => {
+      if (r.crew === undefined) return undefined;
+      const by = r.headcountBy ?? r.witnessBy;
+      const role = by ? ROLE[roleOf(by) ?? s.roleMap?.[by] ?? ''] ?? 'an engineer' : undefined;
+      return {
+        claimed: r.crew,
+        ...(on ? { muster: musters.get(dayOf(r.recordedAt)) ?? null } : {}),
+        ...(r.witnessCrew !== undefined ? { confirmed: r.witnessCrew, ...(role ? { confirmedBy: role } : {}) } : {}),
+      };
+    };
+  }
+
   async getSnagChain(caller: Caller, p: { issueKey: string }): Promise<Result<SnagChain>> {
     return this.safe(async () => {
       const key = String(p?.issueKey ?? '').toUpperCase();
@@ -650,6 +672,7 @@ export class HandoverService {
       const [unit, wos, auditList, settings] = await Promise.all([this.store.getUnit(c.snag.unitId), this.store.listWorkOrders(), this.store.listAudit(key), this.store.getSettings()]);
       const rules = this.rulesOf(settings);
       const gate = evaluateGate(c);
+      const crewOf = await this.crewSources(c, settings, v);
       const stages = stageStatuses(c).map((s) => ({
         seq: s.seq,
         stepId: s.stepId,
@@ -658,6 +681,7 @@ export class HandoverService {
         record: s.record,
         recordedByName: this.nameOf(s.record?.recordedBy, v),
         witnessByName: this.nameOf(s.record?.witnessBy, v),
+        ...(s.record && crewOf(s.record) ? { crew: crewOf(s.record) } : {}),
       }));
       const names: Record<string, string> = {};
       for (const a of [c.snag.raisedBy, c.snag.signedBy, c.rca?.recordedBy, c.rca?.confirmedBy, c.plan?.proposedBy, c.plan?.approvedBy, c.payer?.confirmedBy, ...auditList.map((x) => x.actor)]) {
@@ -2851,7 +2875,7 @@ export function waitFor(s: Snag, hasPlan: boolean): string {
 }
 export type PlanUnit = { unitId: string; tower: string; floor: number; flat: string; typeId: string; rooms: string[]; openSnags: number; fixingSnags: number; verifiedSnags: number; worst: 'none' | 'open' | 'fixing' | 'verified'; waitingOn: string; snags: PlanSnag[] };
 export type PlanView = { tower: string; property?: import('../core/property').Property; projectKey?: string; seeded: boolean; wowIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; plans: Record<string, { at: string; illustration?: boolean }>; stats: { open: number; fixing: number; verified: number } };
-export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string };
+export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;
   stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; ownProperty?: boolean } | null;
@@ -3029,7 +3053,8 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
     }
     // Sampled or over-allowance crew claims were counted on site by QA (the same number the contractor claimed).
     if (needsHeadcount(step, r)) {
-      r.witnessCrew = r.crew;
+      // On the demo's variance step QA counted what the muster counted (fewer than claimed).
+      r.witnessCrew = sn.claim?.seq === st.seq && sn.claim.seen !== undefined ? sn.claim.seen : r.crew;
       r.headcountBy = SEED_ACTORS.qa;
       r.headcountAt = at(1);
     }

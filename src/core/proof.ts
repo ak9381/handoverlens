@@ -51,3 +51,17 @@ export async function doorCode(secret: string, scope: string, unitId: string): P
 
 /** What a person typed or scanned: upper case, spaces and dashes dropped. */
 export const cleanDoorCode = (v: unknown): string => String(v ?? '').toUpperCase().replace(/[\s-]/g, '').slice(0, 32);
+
+/**
+ * The crew on one recorded step, by source: what the contractor claimed, what the day's muster counted (null: no muster
+ * that day; absent: musters are off) and what someone who did not record the step confirmed, with their role.
+ */
+export type CrewSources = { claimed: number; muster?: number | null; confirmed?: number; confirmedBy?: string };
+
+/** "claimed 5 · muster 3 · confirmed by QA 3". The contractor's number is only ever "claimed". */
+export function crewLine(c: CrewSources): string {
+  const muster = c.muster === undefined ? '' : c.muster === null ? ' · no muster' : ` · muster ${c.muster}`;
+  const confirmed = c.confirmed === undefined ? ' · not confirmed' : ` · confirmed by ${c.confirmedBy ?? 'an engineer'} ${c.confirmed}`;
+  return `claimed ${c.claimed}${muster}${confirmed}`;
+}
+

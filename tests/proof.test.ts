@@ -2,7 +2,7 @@
 // code, and someone other than the recorder confirms the crew on an over-allowance or sampled claim.
 import { describe, expect, it } from 'vitest';
 import { captureTimeProblem } from '../src/core/exif';
-import { cleanDoorCode, doorCode, needsHeadcount, sampledForHeadcount } from '../src/core/proof';
+import { cleanDoorCode, crewLine, doorCode, needsHeadcount, sampledForHeadcount } from '../src/core/proof';
 import { evaluateGate, stageStatuses } from '../src/core/gate';
 import { jpeg, makeService, photo } from './helpers';
 import { PropertySetup } from '../src/service/propertySetup';
@@ -183,5 +183,25 @@ describe('crew seen on site', () => {
       if (sn.state === 'closed') expect(evaluateGate({ snag: c.data.snag, rca: c.data.rca, plan: c.data.plan, records: (await m.store.listRecords(sn.issueKey)), procedure: c.data.procedure }).allowed).toBe(true);
     }
     expect(stageStatuses).toBeTypeOf('function');
+  });
+});
+
+describe('one crew number per step and day, each labelled by its source', () => {
+  it('HL-10 step 6: the contractor claimed 5, the muster counted 3, QA confirmed 3; nothing typed by the contractor is called seen', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    await m.svc.setActingRole(me, { role: 'approver' });
+    const c = await m.svc.getSnagChain(me, { issueKey: 'HL-10' });
+    if (!c.ok) throw new Error(JSON.stringify(c));
+    const six = c.data.stages.find((s) => s.seq === 6)!;
+    expect(six.crew).toEqual({ claimed: 5, muster: 3, confirmed: 3, confirmedBy: 'QA' });
+    expect(crewLine(six.crew!)).toBe('claimed 5 · muster 3 · confirmed by QA 3');
+    // A step with a claim and nobody's confirmation, on a day with no muster: said plainly, never a guess.
+    expect(crewLine({ claimed: 2, muster: null })).toBe('claimed 2 · no muster · not confirmed');
+    expect(crewLine({ claimed: 2 })).toBe('claimed 2 · not confirmed');
+    // Owners never see claims.
+    await m.svc.setPersonaView(me, { persona: 'tenant', unitId: (await m.store.getSnag('HL-10'))!.unitId });
+    const t = await m.svc.getSnagChain(me, { issueKey: 'HL-10' });
+    expect(t.ok ? t.data.stages.some((s) => s.crew) : false).toBe(false);
   });
 });
