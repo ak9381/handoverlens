@@ -22,11 +22,11 @@ export const ErrorMsg = ({ message }: { message: string }) => <div className="hl
 export const fmtTime = (iso?: string) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
 
 /** A whole-number field with minus and plus buttons, big enough for a thumb. The number stays typeable. */
-export function Stepper({ id, value, onChange, min = 0, label, describedBy, testId }: { id: string; value: string; onChange: (v: string) => void; min?: number; label: string; describedBy?: string; testId?: string }) {
+export function Stepper({ id, value, onChange, min = 0, label, describedBy, testId, big }: { id: string; value: string; onChange: (v: string) => void; min?: number; label: string; describedBy?: string; testId?: string; big?: boolean }) {
   const n = value === '' ? min : Number(value);
   const set = (v: number) => onChange(String(Math.max(min, Number.isFinite(v) ? Math.round(v) : min)));
   return (
-    <div className="hl-stepper">
+    <div className={`hl-stepper${big ? ' big' : ''}`}>
       <button type="button" className="hl-btn" aria-label={`Fewer: ${label}`} disabled={n <= min} onClick={() => set(n - 1)}>−</button>
       <input id={id} className="hl-input" inputMode="numeric" value={value} onChange={(e) => onChange(e.target.value.replace(/[^\d]/g, ''))} aria-describedby={describedBy} data-testid={testId} />
       <button type="button" className="hl-btn" aria-label={`More: ${label}`} onClick={() => set(n + 1)}>+</button>
