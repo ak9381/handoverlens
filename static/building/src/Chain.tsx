@@ -5,6 +5,8 @@ import { dueWords, fmtDate } from '@app/core/rera';
 import { laneReason } from '@app/core/gate';
 import { formatLimit } from '@app/core/procedure';
 import { numbersOnlyRedo } from '@app/core/claim';
+import { crewLine } from '@app/core/proof';
+import { measuresQty } from '@app/core/boq';
 import type { SnagChain } from '@app/service/service';
 import { askAgent, call, isForge } from './api';
 import { preparePhoto } from './photo';
@@ -786,7 +788,8 @@ function ClaimCard({ stage, data, busy, act }: { stage: SnagChain['stages'][numb
       ) : (
         <b>{claimLine(stage.record?.claimReason)}</b>
       )}
-      {rows.length > 0 && stage.record?.witnessCrew !== undefined && stage.record.witnessCrew !== stage.record.crew && <b data-testid={`witness-count-${stage.seq}`}>Seen on site: {stage.record.witnessCrew} crew</b>}
+      {rows.length > 0 && stage.record?.witnessCrew !== undefined && stage.record.witnessCrew !== stage.record.crew && <b data-testid={`witness-count-${stage.seq}`}>Confirmed by {stage.crew?.confirmedBy ?? 'an engineer'}: {stage.record.witnessCrew} crew</b>}
+      {rows.length > 0 && typeof stage.crew?.muster === 'number' && <b data-testid={`muster-count-${stage.seq}`}>Muster that day: {stage.crew.muster} crew</b>}
       {cite && <div className="hl-claim-cite"><Cite m={cite} /></div>}
       <div className="hl-claim-note">Arithmetic against your procedure. Nothing is counted from the photo.</div>
       <PhotoThumb photoKey={stage.record?.photoKey} hint={stage.step?.name} big />
@@ -816,7 +819,7 @@ function shortTime(at: string): string {
   return d.toLocaleString([], today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-/** The proof on one recorded step, compact: "photo in app · 2:14 PM · door ✓ · crew seen 2" (or "WhatsApp 2:14 PM"). */
+/** The proof on one recorded step, compact: "photo in app · 2:14 PM · door ✓ · claimed 5 · muster 3 · confirmed by QA 3". */
 function ProofMarks({ stage }: { stage: StageRow }) {
   const r = stage.record;
   if (!r) return null;
@@ -828,7 +831,8 @@ function ProofMarks({ stage }: { stage: StageRow }) {
         <span title="When the photo was taken in Holdpoint">{r.capturedAt ? `photo in app · ${shortTime(r.capturedAt)}` : 'capture time unknown'}</span>
       )}
       {r.doorCheck === 'ok' && <span title="Door code checked: the code on this unit's door was entered with the step">door ✓</span>}
-      {r.witnessCrew !== undefined && <span title="Crew counted on site by someone who did not record the step">crew seen {r.witnessCrew}</span>}
+      {stage.crew && <span title="Crew by source: what the contractor claimed, what the day's muster counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}
+      {r.measuredQty !== undefined && stage.step?.quantity && <span title="Measured by the site engineer or the witness">measured {r.measuredQty} {stage.step.quantity.unit}{r.areaTag ? `, ${r.areaTag}` : ''}</span>}
     </small>
   );
 }
@@ -846,6 +850,7 @@ function StepList({ data, role, busy, act, nextStage, done }: StepProps & { done
     if (role === 'witness' && s.status === 'witness_pending') return <WitnessForm stage={s} busy={busy} act={act} />;
     if ((role === 'qa' || role === 'witness') && s.status === 'headcount_pending') return <CrewForm stage={s} busy={busy} act={act} />;
     if ((role === 'qa' || role === 'approver') && s.status === 'claim_pending') return <ClaimCard stage={s} data={data} busy={busy} act={act} />;
+    if (role === 'qa' && s.status === 'verified' && s.record && measuresQty(s.step) && s.record.recordedBy !== data.viewer?.actorId) return <MeasureForm stage={s} busy={busy} act={act} />;
     return null;
   };
   return (
@@ -1008,6 +1013,9 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
 function WitnessForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; act: TabProps['act'] }) {
   const [seen, setSeen] = useState('');
   const [reason, setReason] = useState('');
+  const [measured, setMeasured] = useState('');
+  const [area, setArea] = useState('');
+  const q = s.step?.quantity;
   return (
     <div className="hl-card-box" data-testid={`witness-${s.seq}`}>
       <div className="hl-row" style={{ margin: '0 0 8px' }}>
@@ -1023,12 +1031,45 @@ function WitnessForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; 
           <input id={`seen-${s.seq}`} className="hl-input" inputMode="numeric" value={seen} onChange={(e) => setSeen(e.target.value)} />
         </div>
       )}
+      {q && measuresQty(s.step) && <MeasureFields seq={s.seq} unit={q.unit} name={q.name} measured={measured} setMeasured={setMeasured} area={area} setArea={setArea} />}
       <div className="hl-row">
-        <button className="hl-btn primary" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'witnessed', ...(seen ? { crewSeen: Number(seen) } : {}) }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${s.seq} witnessed. Your crew count differs from the claim, so an engineer checks it.` } : { kind: 'success', text: `Step ${s.seq} witnessed.` }))}>Witness</button>
+        <button className="hl-btn primary" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'witnessed', ...(seen ? { crewSeen: Number(seen) } : {}), ...(measured.trim() ? { measuredQty: measured, areaTag: area } : {}) }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${s.seq} witnessed. Your crew count differs from the claim, so an engineer checks it.` } : { kind: 'success', text: `Step ${s.seq} witnessed.` }))}>Witness</button>
         <input className="hl-input" style={{ maxWidth: 200 }} placeholder="Reason to reject" aria-label="Reason to reject" value={reason} onChange={(e) => setReason(e.target.value)} />
         <button className="hl-btn" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'rejected', reason }, `Step ${s.seq} rejected.`)}>Reject</button>
       </div>
     </div>
+  );
+}
+
+/** The engineer's measure and the plan area it covers, so the same area is never billed twice. */
+function MeasureFields({ seq, unit, name, measured, setMeasured, area, setArea }: { seq: number; unit: string; name: string; measured: string; setMeasured: (v: string) => void; area: string; setArea: (v: string) => void }) {
+  return (
+    <div className="hl-row hl-measure" style={{ marginBottom: 8 }}>
+      <div className="hl-field" style={{ maxWidth: 160 }}>
+        <label htmlFor={`measure-${seq}`}>{name} ({unit})</label>
+        <input id={`measure-${seq}`} className="hl-input" inputMode="decimal" value={measured} data-testid={`measure-qty-${seq}`} onChange={(e) => setMeasured(e.target.value)} />
+      </div>
+      <div className="hl-field" style={{ maxWidth: 200 }}>
+        <label htmlFor={`area-${seq}`}>Area on the plan (optional)</label>
+        <input id={`area-${seq}`} className="hl-input" placeholder="bath floor" value={area} data-testid={`measure-area-${seq}`} onChange={(e) => setArea(e.target.value)} />
+      </div>
+    </div>
+  );
+}
+
+/** QA measures a recorded inspection or test step that carries a quantity; the measure wins over the contractor's. */
+function MeasureForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; act: TabProps['act'] }) {
+  const r = s.record;
+  const [measured, setMeasured] = useState(r?.measuredQty !== undefined ? String(r.measuredQty) : '');
+  const [area, setArea] = useState(r?.areaTag ?? '');
+  const q = s.step?.quantity;
+  if (!q || !r) return null;
+  return (
+    <details className="hl-card-box hl-measure-box" data-testid={`measure-${s.seq}`}>
+      <summary>{r.measuredQty !== undefined ? 'Measure again' : 'Measure'} the {q.name.toLowerCase()}</summary>
+      <MeasureFields seq={s.seq} unit={q.unit} name={q.name} measured={measured} setMeasured={setMeasured} area={area} setArea={setArea} />
+      <button className="hl-btn primary" disabled={busy || measured.trim() === ''} data-testid={`measure-save-${s.seq}`} onClick={() => act('measureStep', { seq: s.seq, measuredQty: measured, areaTag: area }, `Step ${s.seq} measured.`)}>Save measure</button>
+    </details>
   );
 }
 

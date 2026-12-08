@@ -23,12 +23,12 @@ function summary(w: Wo, currency: string): string {
     const r = w.materialRates.find((x) => key(x) === key(m));
     return r ? `${m.name} ${money(r.rate, currency)}/${m.unit}` : `${m.name}: no rate`;
   });
-  return [labour, ...mats].join(' · ');
+  return [labour, ...mats, ...(w.retentionPct ? [`Retention ${w.retentionPct}%`] : [])].join(' · ');
 }
 
 export default function Rates({ setMsg }: { setMsg: (m: { kind: string; text: string } | null) => void }) {
   const [d, setD] = useState<RatesView | null>(null);
-  const [edit, setEdit] = useState<{ woId: string; labour: string; mats: Record<string, string> } | null>(null);
+  const [edit, setEdit] = useState<{ woId: string; labour: string; retention: string; mats: Record<string, string> } | null>(null);
   const [currency, setCurrency] = useState('USD');
   const load = () =>
     call<RatesView>('getRates').then((r) => {
@@ -40,11 +40,11 @@ export default function Rates({ setMsg }: { setMsg: (m: { kind: string; text: st
     load();
   }, []);
   if (!d || !d.workorders.length) return null;
-  const open = (w: Wo) => setEdit({ woId: w.woId, labour: w.labourRate === undefined ? '' : String(w.labourRate), mats: Object.fromEntries(materialsOf(w).map((m) => [key(m), String(w.materialRates.find((x) => key(x) === key(m))?.rate ?? '')])) });
+  const open = (w: Wo) => setEdit({ woId: w.woId, labour: w.labourRate === undefined ? '' : String(w.labourRate), retention: w.retentionPct ? String(w.retentionPct) : '', mats: Object.fromEntries(materialsOf(w).map((m) => [key(m), String(w.materialRates.find((x) => key(x) === key(m))?.rate ?? '')])) });
   const save = async (w: Wo) => {
     if (!edit) return;
     const materialRates = materialsOf(w).filter((m) => edit.mats[key(m)]?.trim()).map((m) => ({ ...m, rate: edit.mats[key(m)] }));
-    const r = await call('saveRates', { woId: w.woId, labourRate: edit.labour, materialRates, currency });
+    const r = await call('saveRates', { woId: w.woId, labourRate: edit.labour, materialRates, currency, retentionPct: edit.retention });
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
     setMsg({ kind: 'success', text: `Rates saved for ${w.woId}. The bill check uses them now.` });
     setEdit(null);
@@ -74,6 +74,7 @@ export default function Rates({ setMsg }: { setMsg: (m: { kind: string; text: st
                     {materialsOf(w).map((m) => (
                       <label key={key(m)}>{m.name} per {m.unit}<input className="hl-input" inputMode="decimal" value={edit.mats[key(m)] ?? ''} onChange={(e) => setEdit({ ...edit, mats: { ...edit.mats, [key(m)]: e.target.value } })} /></label>
                     ))}
+                    <label>Retention % on each bill (optional)<input className="hl-input" inputMode="decimal" placeholder="0" value={edit.retention} data-testid="rate-retention" onChange={(e) => setEdit({ ...edit, retention: e.target.value })} /></label>
                   </div>
                   <div className="hl-row">
                     <button className="hl-btn primary" data-testid="rate-save" onClick={() => save(w)}>Save rates</button>

@@ -140,9 +140,22 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
   const [open, setOpen] = useState<string | null>(null);
   const [allWos, setAllWos] = useState(false);
   const scores = useScorecards(refreshKey);
+  const [tick, setTick] = useState(0);
+  const [recalc, setRecalc] = useState<string | null>(null);
   useEffect(() => {
     call<BillStatements>('billStatement', {}).then((r) => (r.ok ? setData(r.data) : setErr(r.error.message)));
-  }, [refreshKey]);
+  }, [refreshKey, tick]);
+  // Bills are kept up to date on every write; Recalculate reads every chain again, one work order per call.
+  const recalculate = async () => {
+    const ids = (data?.statements ?? []).map((s) => s.woId);
+    for (const [i, woId] of ids.entries()) {
+      setRecalc(`Recalculating ${i + 1} of ${ids.length}…`);
+      const r = await call('recalcBills', { woId });
+      if (!r.ok) return setRecalc(r.error.message);
+    }
+    setRecalc('Recalculated from every punch item.');
+    setTick((t) => t + 1);
+  };
   // Work orders with claims to check or sent back come first: that's where the engineer's attention goes.
   const attention = (s: BillStatement) => (s.counts.waiting ?? 0) * 2 + (s.counts.sent_back ?? 0) + (s.amounts.withheld > 0 ? 1 : 0);
   const list = (data?.statements ?? []).filter((s) => s.rows.length).sort((a, b) => attention(b) - attention(a));
@@ -160,6 +173,12 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
       {!data && !err && <div className="hl-cq-empty" data-testid="bill-loading">Working out the bills…</div>}
       {data && !list.length && <div className="hl-cq-empty">No crew or material claims recorded yet.</div>}
       {list.length > 0 && <Totals a={sum} currency={currency} testid="bill-totals" />}
+      {data && (
+        <div className="hl-bill-recalc">
+          <button className="hl-link" onClick={recalculate} disabled={!!recalc && recalc.startsWith('Recalculating')} data-testid="bill-recalc">Recalculate</button>
+          {recalc && <small data-testid="bill-recalc-msg">{recalc}</small>}
+        </div>
+      )}
       <ul className="hl-dlist hl-bill-wos">
         {list.filter((s) => allWos || !woClear(s) || s.woId === open).map((s) => (
           <li key={s.woId}>

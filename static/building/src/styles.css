@@ -693,3 +693,28 @@ span.hl-ra-note { margin-left: 8px; }
   .hl-bill-table td.hl-stack::before { position: static; display: block; width: auto; }
   .hl-bill-over td { background: none; }
 }
+/* Named roster on the muster card: one tap per name, 44px targets. */
+.hl-muster-row > .hl-roster { flex-basis: 100%; margin: 0; align-items: center; }
+.hl-roster button { min-height: 44px; padding: 8px 14px; font-size: 14px; }
+.hl-roster-note { font-size: 12.5px; color: var(--hl-subtle); }
+.hl-roster-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.hl-roster-add .hl-input { flex: 1 1 140px; margin-top: 0; min-width: 0; }
+.hl-roster-add .hl-btn { min-height: 44px; }
+.hl-bill-recalc { display: flex; align-items: baseline; gap: 8px; margin: -4px 0 8px; font-size: 12.5px; }
+.hl-bill-recalc small { color: var(--hl-subtle); }
+.hl-ra-account { margin: 4px 0 8px; }
+.hl-ra-account .hl-bill-where { display: block; }
+.hl-measure-box summary { font-size: 13px; cursor: pointer; }
+.hl-measure-box[open] summary { margin-bottom: 8px; }
+.hl-measure { flex-wrap: wrap; }
+/* Phone, dashboard: the side panel is only the way to Tower, Door codes and Settings, above the tabs. The unit list
+   and the project title (the dashboard has its own) belong to the Tower view, so each tab shows only its own content. */
+@media (max-width: 760px) {
+  .hl-app.overview { flex-direction: column; }
+  .hl-app.overview .hl-side { border-top: 0; border-bottom: 1px solid var(--hl-border); }
+  .hl-app.overview .hl-side-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px; padding-top: 8px; padding-bottom: 8px; }
+  .hl-app.overview .hl-side-head .hl-spread { order: 2; }
+  .hl-app.overview .hl-modes { margin-top: 0; order: 1; }
+  .hl-app.overview .hl-project, .hl-app.overview .hl-project-sub, .hl-app.overview .hl-side-section, .hl-app.overview .hl-table-wrap, .hl-app.overview .hl-side-foot { display: none; }
+}
+.hl-bill-recalc .hl-link { color: var(--hl-subtle); font-weight: 500; text-decoration: underline; }

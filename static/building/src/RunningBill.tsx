@@ -3,7 +3,7 @@
 // the sheet. A line certified above the recommendation needs a reason. Certified sheets are read only.
 import { useEffect, useState } from 'react';
 import type { RunningBillList, RunningBillSheet } from '@app/service/service';
-import { guessMapping, linesFromCsv, parseCsv, RA_FIELDS, sheetCsv, sheetTotalsLine, type RaField, type RaMapping, type ReconLine } from '@app/core/runningBill';
+import { cumulativeLine, guessMapping, linesFromCsv, parseCsv, RA_FIELDS, sheetCsv, sheetTotalsLine, type Cumulative, type RaField, type RaMapping, type ReconLine } from '@app/core/runningBill';
 import { money } from '@app/core/bill';
 import { fmtDate } from '@app/core/rera';
 import { call } from './api';
@@ -26,6 +26,8 @@ function Import({ woId, next, onDone }: { woId: string; next: string; onDone: (b
     const parsed = parseCsv(await f.text());
     if (parsed.length < 2) return setErr('That file has no lines under the header.');
     setFile(f.name);
+    // The next free number at the time of this import (the list moves on after each import).
+    setBillNo(next);
     setRows(parsed);
     setMap(guessMapping(parsed[0]));
   };
@@ -101,6 +103,32 @@ function Lines({ lines, currency, edit, overrides, setOverrides }: { lines: Reco
   );
 }
 
+/** The running account: previous certified, this bill and to date per BOQ item, and the balance left on the BOQ. */
+function Account({ c, currency }: { c: Cumulative; currency: string }) {
+  return (
+    <div className="hl-ra-account" data-testid="ra-cumulative">
+      <div className="hl-bill-totals"><b data-testid="ra-cumulative-line">{cumulativeLine(c, currency)}</b>{c.previousBills.length ? <small className="hl-bill-where">previous: {c.previousBills.join(', ')}</small> : null}</div>
+      {c.lines.length > 0 && (
+        <div className="hl-bill-scroll"><table className="hl-dtable hl-bill-table hl-ra-cum" data-testid="ra-cumulative-table">
+          <thead><tr><th>BOQ item</th><th>Contract</th><th>Previous</th><th>This bill</th><th>To date</th><th>Balance</th></tr></thead>
+          <tbody>
+            {c.lines.map((l) => (
+              <tr key={l.code} data-testid={`ra-cum-${l.code}`}>
+                <td data-label="BOQ item"><b>{l.code}</b><small className="hl-bill-where">{l.description}</small></td>
+                <td data-label="Contract" className="hl-nowrap">{l.contractQty} {l.unit}</td>
+                <td data-label="Previous">{l.previousQty}<small className="hl-bill-where">{money(l.previousAmount, currency)}</small></td>
+                <td data-label="This bill">{l.thisQty}<small className="hl-bill-where">{money(l.thisAmount, currency)}</small></td>
+                <td data-label="To date">{l.toDateQty}<small className="hl-bill-where">{money(l.toDateAmount, currency)}</small></td>
+                <td data-label="Balance" className="hl-nowrap">{l.balanceQty} {l.unit}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table></div>
+      )}
+    </div>
+  );
+}
+
 export default function RunningBill({ woId, refreshKey }: { woId: string; refreshKey: number }) {
   const [list, setList] = useState<RunningBillList | null>(null);
   const [pick, setPick] = useState<string | null>(null);
@@ -157,6 +185,7 @@ export default function RunningBill({ woId, refreshKey }: { woId: string; refres
             <button className="hl-btn subtle" data-testid="ra-csv" onClick={() => download(`${s.billNo}-certification-${s.woId}.csv`, sheetCsv(s))}>Download CSV</button>
           </div>
           <div className="hl-bill-totals" data-testid="ra-totals"><b>{sheetTotalsLine(s)}</b>{s.overrides ? ` · ${s.overrides} ${s.overrides === 1 ? 'line' : 'lines'} certified above the recommendation, with a reason` : ''}</div>
+          {s.cumulative && <Account c={s.cumulative} currency={s.currency} />}
           <p className="hl-ra-note" data-testid="ra-status">
             {sheet.status === 'certified' ? <>Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : `Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt)}. Not certified yet.`}
           </p>
