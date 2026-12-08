@@ -175,7 +175,13 @@ export interface Jira {
   /** Room in 3D: the 3D file becomes an attachment on the work item, so Jira's permissions apply to it. */
   addAttachment(issueKey: string, fileName: string, bytes: Uint8Array, mimeType: string): Promise<{ id: string }>;
   readAttachment(attachmentId: string): Promise<Uint8Array | undefined>;
+  /** An issue property's value; undefined when it is not set (the iPhone scan app sets handoverlens.roomscan). */
+  getIssueProperty(issueKey: string, propertyKey: string): Promise<unknown>;
+  /** The work item's attachments and who added each (to check an iPhone scan's files belong to this item). */
+  listAttachments(issueKey: string): Promise<JiraAttachment[]>;
 }
+
+export type JiraAttachment = { id: string; fileName: string; size: number; mimeType: string; author?: string };
 
 /** One poll of a room scan on the outside service (remote-agent/, Forge Invocation Token checked there). */
 export type ScanPoll = { state: 'running' } | { state: 'done'; glb: Uint8Array; sample?: boolean } | { state: 'failed'; message: string };

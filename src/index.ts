@@ -142,6 +142,7 @@ resolver.define('startRoomScan', async (req: Req) => roomScan().startRoomScan(ca
 resolver.define('roomScanStatus', async (req: Req) => roomScan().roomScanStatus(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('saveRoomScanFile', async (req: Req) => roomScan().saveRoomScanFile(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('getRoomScanModel', async (req: Req) => roomScan().getRoomScanModel(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('getRoomScanLayout', async (req: Req) => roomScan().getRoomScanLayout(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('setRoomScanPin', async (req: Req) => roomScan().setRoomScanPin(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('assignContractor', async (req: Req) => service().assignContractor(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 

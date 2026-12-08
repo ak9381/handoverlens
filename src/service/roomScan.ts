@@ -2,13 +2,16 @@
 // Worker) or a 3D file from a free scanner app. Both end as a Jira attachment on the work item plus a small record.
 // Who may add or replace a scan or move its pin: the people who raise and edit punch items (QA, the approver).
 // Contractors may look at it on their own items. The pin is location only and never touches the gate.
+// A third way in: the Holdpoint Scan iPhone app attaches a LiDAR .glb and a RoomPlan layout to the work item and sets
+// the handoverlens.roomscan issue property; getRoomScan adopts it after checking the files and who sent them.
 import { HandoverService, type Viewer } from './service';
 import { fail, ok, type Result, type Snag } from '../core/types';
 import {
   base64Bytes, base64ToBytes, bytesToBase64, checkFrames, cleanIssueKey, cleanPin, isBase64, MAX_FILE_BYTES, MAX_PARTS, MAX_SCAN_BYTES, modelFormat,
   PART_CHARS, READ_PART_CHARS, scanFileName, splitFrames, UPLOAD_ID, VGGT_MODEL, type RoomScan,
 } from '../core/roomScan';
-import type { Caller } from './ports';
+import { checkPhoneScan, MAX_LAYOUT_BYTES, parseLayout, PHONE_SCAN_PROPERTY, type PhoneScan, type RoomLayout } from '../core/roomLayout';
+import type { Caller, JiraAttachment } from './ports';
 import { SEED_SNAGS } from '../seed/demodev';
 
 type Job = { scanId: string; by: string; at: string; frames: number; done?: boolean };
@@ -20,14 +23,20 @@ const scanKey = (k: string) => `roomscan:${k}`;
 const jobKey = (k: string) => `roomscan-job:${k}`;
 const upKey = (k: string, who: string) => `roomscan-up:${k}:${who}`;
 const partKey = (k: string, who: string, i: number) => `roomscan-up/${k}/${who}/${i}`;
+/** The last iPhone property looked at (adopted or not), so the same one is checked once, and why it was ignored. */
+const phoneKey = (k: string) => `roomscan-phone:${k}`;
+type PhoneSeen = { sig: string; note?: string };
 /** The video story's item (HL-10 in a fresh demo): on a demo site it shows the labelled sample room until a real one is added. */
 const STORY_INDEX = SEED_SNAGS.findIndex((x) => x.claim?.seen !== undefined);
 export const SAMPLE_ROOM_URL = 'seed/sample-room.glb';
-export const SAMPLE_ROOM_BYTES = 560_648;
+export const SAMPLE_ROOM_BYTES = 611_848;
 export const SAMPLE_ROOM_PIN: [number, number, number] = [0.45, 0.95, -0.9];
+/** The sample room's RoomPlan-style layout (scripts/make-sample-room.mjs), so judges without an iPhone see the dollhouse. */
+export const SAMPLE_LAYOUT_URL = 'seed/sample-room.layout.json';
 const MIME = { glb: 'model/gltf-binary', ply: 'application/octet-stream' } as const;
 
-export type RoomScanView = { scan: RoomScan | null; scanning: boolean; canEdit: boolean };
+/** `note`: one quiet line for Details when an iPhone scan was sent but not used. */
+export type RoomScanView = { scan: RoomScan | null; scanning: boolean; canEdit: boolean; note?: string };
 
 export class RoomScanDesk extends HandoverService {
   /** The caller may see this punch item (and edit its scan when `edit`). */
@@ -47,8 +56,88 @@ export class RoomScanDesk extends HandoverService {
     return this.safe(async () => {
       const a = await this.access(caller, p?.issueKey, false);
       if ('ok' in a) return a;
+      const note = await this.phoneIntake(a.sn.issueKey);
       const job = await this.store.getMeta<Job>(jobKey(a.sn.issueKey));
-      return ok({ scan: (await this.scanOf(a.sn.issueKey)) ?? null, scanning: !!job && !job.done, canEdit: canEditScan(a.v) });
+      return ok({ scan: (await this.scanOf(a.sn.issueKey)) ?? null, scanning: !!job && !job.done, canEdit: canEditScan(a.v), ...(note ? { note } : {}) });
+    });
+  }
+
+  /**
+   * The iPhone route. The Holdpoint Scan app attaches the files and sets the issue property; this adopts it when it is
+   * newer than the stored room and every check passes. Anything else keeps the old room and returns a quiet note.
+   * Each property is looked at once (by its attachment ids and capture time), so a refused one is not checked again
+   * and a room added later in the panel is not replaced by an old phone scan.
+   */
+  private async phoneIntake(issueKey: string): Promise<string | undefined> {
+    let raw: unknown;
+    try {
+      raw = await this.deps.jira.getIssueProperty(issueKey, PHONE_SCAN_PROPERTY);
+    } catch {
+      return undefined; // Jira not answering: show what is stored, try again next time.
+    }
+    if (raw === undefined || raw === null) return undefined;
+    const r = raw as Partial<PhoneScan>;
+    const sig = JSON.stringify([r.glb ?? null, r.layout ?? null, r.capturedAt ?? null]);
+    const seen = await this.store.getMeta<PhoneSeen>(phoneKey(issueKey));
+    if (seen?.sig === sig) return seen.note;
+    const stored = await this.store.getMeta<RoomScan>(scanKey(issueKey));
+    const result = await this.checkPhone(issueKey, raw, stored);
+    const note = typeof result === 'string' ? `An iPhone scan was ignored: ${result}.` : undefined;
+    await this.store.putMeta(phoneKey(issueKey), { sig, ...(note ? { note } : {}) } satisfies PhoneSeen);
+    if (result && typeof result === 'object') await this.saveScan(result, 'room_scan_iphone');
+    return note;
+  }
+
+  /** The scan to store, a reason in plain words, or null when the property is older than the stored room (nothing to say). */
+  private async checkPhone(issueKey: string, raw: unknown, stored: RoomScan | undefined): Promise<RoomScan | string | null> {
+    const c = checkPhoneScan(raw, this.now());
+    if ('error' in c) return c.error;
+    const p = c.scan;
+    if (stored && Date.parse(p.capturedAt) <= Date.parse(stored.capturedAt ?? stored.at)) return null;
+    let files: JiraAttachment[];
+    try {
+      files = await this.deps.jira.listAttachments(issueKey);
+    } catch {
+      return 'its files could not be read';
+    }
+    const glb = files.find((f) => f.id === p.glb);
+    const layout = p.layout ? files.find((f) => f.id === p.layout) : undefined;
+    if (!glb) return 'its 3D file is not on this punch item';
+    if (p.layout && !layout) return 'its room layout is not on this punch item';
+    // Whoever attached the files must be allowed to add a room (QA or the approver): the same rule as the panel.
+    const authors = [glb, ...(layout ? [layout] : [])].map((f) => f.author);
+    const people = await Promise.all(authors.map((id) => (id ? this.viewer({ accountId: id }) : undefined)));
+    if (!people.every((v) => v && canEditScan(v)) || new Set(authors).size !== 1) return "it was sent by someone who can't add scans";
+    if (glb.size > MAX_FILE_BYTES) return 'its 3D file is too large';
+    const bytes = await this.deps.jira.readAttachment(glb.id);
+    if (!bytes) return 'its 3D file could not be read';
+    if (bytes.length > MAX_FILE_BYTES) return 'its 3D file is too large';
+    if (modelFormat(bytes) !== 'glb') return 'its 3D file is not a glTF model';
+    if (layout) {
+      if (layout.size > MAX_LAYOUT_BYTES) return 'its room layout is too large';
+      const text = await this.deps.jira.readAttachment(layout.id);
+      if (!text) return 'its room layout could not be read';
+      if ('error' in parseLayout(text)) return 'its room layout could not be read';
+    }
+    return {
+      issueKey, source: 'iphone', format: 'glb', fileName: scanFileName('glb', p.capturedAt, glb.fileName), attachmentId: glb.id, bytes: bytes.length,
+      ...(layout ? { layoutAttachmentId: layout.id } : {}), ...(p.pin ? { pin: p.pin } : {}), by: people[0]!.actorId, at: this.now(), capturedAt: p.capturedAt,
+      ...(p.app ? { app: p.app } : {}),
+    };
+  }
+
+  /** The room's layout for the dollhouse view (iPhone scans), checked again on the way out. Small: one call. */
+  async getRoomScanLayout(caller: Caller, p: { issueKey: string }): Promise<Result<{ layout: RoomLayout }>> {
+    return this.safe(async () => {
+      const a = await this.access(caller, p?.issueKey, false);
+      if ('ok' in a) return a;
+      const scan = await this.store.getMeta<RoomScan>(scanKey(a.sn.issueKey));
+      if (!scan?.layoutAttachmentId) return fail('NOT_FOUND', 'No room layout on this punch item.');
+      const bytes = await this.deps.jira.readAttachment(scan.layoutAttachmentId);
+      if (!bytes) return fail('NOT_FOUND', 'The room layout is no longer on the work item.');
+      const parsed = parseLayout(bytes);
+      if ('error' in parsed) return fail('VALIDATION', parsed.error);
+      return ok({ layout: parsed.layout });
     });
   }
 
@@ -209,19 +298,28 @@ export class RoomScanDesk extends HandoverService {
     if (stored) return stored;
     const s = await this.store.getSettings();
     if (s.demoMode === false || !s.seededAt || STORY_INDEX < 0 || s.seedKeys?.[STORY_INDEX] !== issueKey) return undefined;
-    return { issueKey, source: 'sample', format: 'glb', fileName: 'sample-room.glb', sampleUrl: SAMPLE_ROOM_URL, bytes: SAMPLE_ROOM_BYTES, by: 'seed', at: s.seededAt, pin: SAMPLE_ROOM_PIN };
+    return {
+      issueKey, source: 'sample', format: 'glb', fileName: 'sample-room.glb', sampleUrl: SAMPLE_ROOM_URL, sampleLayoutUrl: SAMPLE_LAYOUT_URL, bytes: SAMPLE_ROOM_BYTES, by: 'seed',
+      at: s.seededAt, pin: SAMPLE_ROOM_PIN,
+    };
   }
 
   /** Demo seed only: the generated sample room that ships with the app, clearly labelled. */
-  async seedSampleScan(issueKey: string, sampleUrl: string, bytes: number, pin?: [number, number, number]): Promise<void> {
-    const scan: RoomScan = { issueKey, source: 'sample', format: 'glb', fileName: 'sample-room.glb', sampleUrl, bytes, by: 'seed', at: this.now(), ...(pin ? { pin } : {}) };
+  async seedSampleScan(issueKey: string, sampleUrl: string, bytes: number, pin?: [number, number, number], sampleLayoutUrl?: string): Promise<void> {
+    const scan: RoomScan = {
+      issueKey, source: 'sample', format: 'glb', fileName: 'sample-room.glb', sampleUrl, ...(sampleLayoutUrl ? { sampleLayoutUrl } : {}), bytes, by: 'seed', at: this.now(),
+      ...(pin ? { pin } : {}),
+    };
     await this.store.putMeta(scanKey(issueKey), scan);
   }
 
   private async saveScan(scan: RoomScan, action: string) {
     // A new room replaces the old one; the old pin was in the old room's coordinates, so it goes too.
     await this.store.putMeta(scanKey(scan.issueKey), scan);
-    await this.store.addAudit(await this.audit(scan.issueKey, scan.by, action, { attachmentId: scan.attachmentId, fileName: scan.fileName, bytes: scan.bytes, ...(scan.frames ? { frames: scan.frames } : {}) }));
+    await this.store.addAudit(await this.audit(scan.issueKey, scan.by, action, {
+      attachmentId: scan.attachmentId, fileName: scan.fileName, bytes: scan.bytes, ...(scan.frames ? { frames: scan.frames } : {}),
+      ...(scan.layoutAttachmentId ? { layoutAttachmentId: scan.layoutAttachmentId } : {}), ...(scan.capturedAt ? { capturedAt: scan.capturedAt } : {}),
+    }));
   }
 }
 

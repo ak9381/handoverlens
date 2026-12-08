@@ -129,14 +129,35 @@ export class FakeJira implements Jira {
   validator?: (key: string) => Promise<{ result: boolean; errorMessage?: string }>;
   constructor(private project = 'HL') {}
   /** Attachments by id: issue key, file name and the bytes as base64 (so mock mode can save them as JSON). */
-  attachments = new Map<string, { issueKey: string; fileName: string; mimeType: string; base64: string }>();
+  attachments = new Map<string, { issueKey: string; fileName: string; mimeType: string; base64: string; author?: string }>();
+  /** Who the app's own uploads are from (Jira records the calling user). */
+  uploader = 'local-demo-user';
   snapshot() { return { counter: this.counter, issues: [...this.issues], attachments: [...this.attachments] }; }
   restore(d: ReturnType<FakeJira['snapshot']>) { this.counter = d.counter; this.issues = new Map(d.issues); this.attachments = new Map(d.attachments ?? []); }
   async addAttachment(issueKey: string, fileName: string, bytes: Uint8Array, mimeType: string) {
     if (!this.issues.has(issueKey)) throw new Error(`No issue ${issueKey}`);
     const id = String(10_000 + this.attachments.size + 1);
-    this.attachments.set(id, { issueKey, fileName, mimeType, base64: bytesToBase64(bytes) });
+    this.attachments.set(id, { issueKey, fileName, mimeType, base64: bytesToBase64(bytes), author: this.uploader });
     return { id };
+  }
+  /** Tests and mock mode: a file someone attached in Jira itself (the iPhone scan app attaches as its signed-in person). */
+  async attachFrom(author: string, issueKey: string, fileName: string, bytes: Uint8Array, mimeType: string) {
+    const was = this.uploader;
+    this.uploader = author;
+    try {
+      return await this.addAttachment(issueKey, fileName, bytes, mimeType);
+    } finally {
+      this.uploader = was;
+    }
+  }
+  async listAttachments(issueKey: string) {
+    return [...this.attachments]
+      .filter(([, a]) => a.issueKey === issueKey)
+      .map(([id, a]) => ({ id, fileName: a.fileName, size: base64ToBytes(a.base64).length, mimeType: a.mimeType, ...(a.author ? { author: a.author } : {}) }));
+  }
+  async getIssueProperty(key: string, prop: string) {
+    const v = this.properties.get(`${key}/${prop}`);
+    return v === undefined ? undefined : JSON.parse(JSON.stringify(v));
   }
   async readAttachment(id: string) {
     const a = this.attachments.get(id);

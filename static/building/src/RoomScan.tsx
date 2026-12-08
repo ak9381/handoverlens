@@ -1,5 +1,6 @@
-// Room in 3D card on step 1 (Raise): the room as points, with the punch item pinned in it. Two ways in: film the
-// room (frames go to Meta's VGGT through Holdpoint's service) or upload a .glb/.ply from a free scanner app.
+// Room in 3D card on step 1 (Raise): the room in 3D, with the punch item pinned in it. Three ways in: film the
+// room (frames go to Meta's VGGT through Holdpoint's service), upload a .glb/.ply from a free scanner app, or send an
+// iPhone LiDAR scan from the Holdpoint Scan app (it arrives on its own; a dollhouse from Apple RoomPlan's layout).
 // The 3D view itself is a lazy chunk (RoomViewer), so the panel's first load is not slower.
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { bytesToBase64, joinFrames, MAX_FILE_BYTES, SOURCE_LABEL, toParts, type RoomScan } from '@app/core/roomScan';
@@ -30,6 +31,13 @@ async function sendParts(issueKey: string, data: string, onPart: (done: number, 
   }
   return { uploadId: id, parts: parts.length };
 }
+
+const DETAIL: Record<RoomScan['source'], string> = {
+  sample: 'A generated room that ships with the demo, not a real scan.',
+  iphone: 'From the Holdpoint Scan iPhone app: LiDAR mesh and Apple RoomPlan layout, saved on this work item.',
+  video: 'Saved as an attachment on this work item.',
+  file: 'Saved as an attachment on this work item.',
+};
 
 const fmtSize = (b: number) => (b >= 1e6 ? `${(b / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(b / 1e3))} KB`);
 
@@ -179,14 +187,16 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
         <div className="hl-details-body">
           {scan ? (
             <>
-              <div>{scan.fileName} · {fmtSize(scan.bytes)}{scan.frames ? ` · ${scan.frames} frames` : ''}{scan.model ? ` · ${scan.model}` : ''}</div>
-              <div>{scan.source === 'sample' ? 'A generated room that ships with the demo, not a real scan.' : 'Saved as an attachment on this work item.'} The pin shows where; it never changes what can close.</div>
+              <div>{scan.fileName} · {fmtSize(scan.bytes)}{scan.frames ? ` · ${scan.frames} frames` : ''}{scan.model ? ` · ${scan.model}` : ''}{scan.app ? ` · ${scan.app}` : ''}</div>
+              <div>{DETAIL[scan.source]} The pin shows where; it never changes what can close.</div>
+              {view.note && <div data-testid="room3d-note">{view.note}</div>}
               {canEdit && !busy && <div style={{ marginTop: 8 }}>{buttons(false)}</div>}
             </>
           ) : (
             <>
               <div>Holdpoint sends about 24 still frames to Meta's VGGT model, never the video, and saves the 3D file on this work item.</div>
               <div>Free apps such as Scaniverse also export .glb or .ply from a phone video.</div>
+              {view.note && <div data-testid="room3d-note">{view.note}</div>}
             </>
           )}
         </div>

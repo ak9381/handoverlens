@@ -991,10 +991,18 @@ span.hl-ra-note { margin-left: 8px; }
 
 /* Room in 3D (step 1): the room as points with the punch item pinned. The view is the card; words stay short. */
 .hl-room3d { margin: 10px 0; padding: 10px 12px; border: 1px solid var(--hl-border); border-radius: 8px; background: var(--hl-raised); display: flex; flex-direction: column; gap: 8px; }
-.hl-room3d-view { height: 240px; border-radius: 6px; overflow: hidden; background: linear-gradient(180deg, #1f2430, #2c3340); touch-action: none; cursor: crosshair; }
+.hl-room3d-view { height: clamp(250px, 64vw, 330px); border-radius: 6px; overflow: hidden; background: linear-gradient(180deg, #1f2430, #2c3340); touch-action: none; cursor: crosshair; }
 .hl-room3d-empty { min-height: 120px; border: 1px dashed var(--hl-border); border-radius: 6px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding: 12px; color: var(--hl-subtle); text-align: center; font-size: 13px; }
 .hl-room3d-empty progress { width: 70%; max-width: 240px; }
 .hl-room3d-hint { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--hl-subtle); }
 .hl-room3d-pin { background: #e2483d; color: #fff; font-size: 11px; font-weight: 700; padding: 2px 6px; border-radius: 4px; white-space: nowrap; pointer-events: none; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.35); }
 .hl-room3d-stage { position: relative; width: 100%; height: 100%; }
 .hl-room3d-stage .hl-room3d-pin { position: absolute; left: 0; top: 0; z-index: 1; }
+/* Dollhouse: a deep navy stage with a soft pool of light behind the room. */
+.hl-room3d-stage.dollhouse { background: radial-gradient(120% 90% at 50% 42%, #1b3a55 0%, #0f2233 58%, #0a1825 100%); }
+.hl-room3d-stage > .hl-room3d-empty { height: 100%; border: 0; color: #c9d3dc; }
+.hl-room3d-modes { position: absolute; top: 8px; left: 8px; z-index: 2; display: inline-flex; padding: 2px; gap: 2px; border-radius: 999px; background: rgba(8, 20, 31, 0.62); backdrop-filter: blur(6px); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.12); }
+.hl-room3d-modes button { border: 0; background: none; color: #c9d3dc; font: inherit; font-size: 12px; font-weight: 600; padding: 4px 11px; border-radius: 999px; cursor: pointer; }
+.hl-room3d-modes button[aria-pressed='true'] { background: #f4f1ea; color: #0f2233; }
+.hl-room3d-modes button:focus-visible { outline: 2px solid #8fc3ff; outline-offset: 1px; }
+.hl-room3d-size { position: absolute; left: 10px; bottom: 8px; z-index: 1; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: rgba(233, 239, 245, 0.78); pointer-events: none; }

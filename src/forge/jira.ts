@@ -209,6 +209,22 @@ export class ForgeJira implements Jira {
     return r.ok ? new Uint8Array(await r.arrayBuffer()) : undefined;
   }
 
+  async getIssueProperty(issueKey: string, propertyKey: string) {
+    const r = await this.call(route`/rest/api/3/issue/${issueKey}/properties/${propertyKey}`, { headers: { Accept: 'application/json' } });
+    if (r.status === 404) return undefined;
+    if (!r.ok) throw new Error(`Jira property read failed (${r.status})`);
+    return ((await r.json()) as { value?: unknown }).value;
+  }
+
+  async listAttachments(issueKey: string) {
+    const r = await this.call(route`/rest/api/3/issue/${issueKey}?fields=attachment`, { headers: { Accept: 'application/json' } });
+    if (!r.ok) throw new Error(`Jira attachment list failed (${r.status})`);
+    const b = (await r.json()) as { fields?: { attachment?: { id: string | number; filename?: string; size?: number; mimeType?: string; author?: { accountId?: string } }[] } };
+    return (b.fields?.attachment ?? []).map((a) => ({
+      id: String(a.id), fileName: String(a.filename ?? ''), size: Number(a.size ?? 0), mimeType: String(a.mimeType ?? ''), ...(a.author?.accountId ? { author: a.author.accountId } : {}),
+    }));
+  }
+
   async siteUrl() {
     const res = await api.asApp().requestJira(route`/rest/api/3/serverInfo`, { headers: { Accept: 'application/json' } });
     const body = (await res.json()) as { baseUrl?: string };

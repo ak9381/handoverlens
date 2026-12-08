@@ -4,12 +4,8 @@
 import { WhatsAppDesk } from '@app/service/whatsapp';
 import { FakeConfluence, FakeJira, MemoryStore } from '@app/service/memory';
 import { PropertySetup } from '@app/service/propertySetup';
-import { RoomScanDesk } from '@app/service/roomScan';
+import { RoomScanDesk, SAMPLE_LAYOUT_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_ROOM_URL } from '@app/service/roomScan';
 import type { RoomScanner, ScanPoll } from '@app/service/ports';
-
-/** The generated sample room in public/seed (scripts/make-sample-room.mjs), and where its damp patch is. */
-const SAMPLE_ROOM = 'seed/sample-room.glb';
-const SAMPLE_PIN: [number, number, number] = [0.45, 0.95, -0.9];
 
 /**
  * Mock mode has no Worker and no model: "Scan the room" really reads the frames from the video, waits a few seconds,
@@ -26,7 +22,7 @@ class SampleScanner implements RoomScanner {
     const ready = this.started.get(scanId);
     if (ready === undefined) return { state: 'failed', message: 'Unknown scan. Start it again.' };
     if (Date.now() < ready) return { state: 'running' };
-    const r = await fetch(SAMPLE_ROOM);
+    const r = await fetch(SAMPLE_ROOM_URL);
     return r.ok ? { state: 'done', glb: new Uint8Array(await r.arrayBuffer()), sample: true } : { state: 'failed', message: 'The sample room is missing.' };
   }
 }
@@ -69,7 +65,7 @@ async function clear(): Promise<void> {
   await save(undefined);
 }
 
-const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel']);
+const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout']);
 
 export async function createMock() {
   const store = new MemoryStore();
@@ -92,7 +88,7 @@ export async function createMock() {
   } else if (!q.has('fresh')) {
     await svc.seedDemo(me, {});
     // HL-10 (the leak the video films) shows the generated sample room, pinned at its damp patch.
-    if (await store.getSnag('HL-10')) await rooms.seedSampleScan('HL-10', SAMPLE_ROOM, 560_648, SAMPLE_PIN);
+    if (await store.getSnag('HL-10')) await rooms.seedSampleScan('HL-10', SAMPLE_ROOM_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_LAYOUT_URL);
   } else {
     // ?fresh: an empty site, as a judge or builder first sees it.
     await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL', spaceKey: 'DD', demoMode: true });
@@ -145,6 +141,7 @@ export async function createMock() {
     roomScanStatus: (p) => rooms.roomScanStatus(me, p),
     saveRoomScanFile: (p) => rooms.saveRoomScanFile(me, p),
     getRoomScanModel: (p) => rooms.getRoomScanModel(me, p),
+    getRoomScanLayout: (p) => rooms.getRoomScanLayout(me, p),
     setRoomScanPin: (p) => rooms.setRoomScanPin(me, p),
     resetDemo: async () => {
       await clear();

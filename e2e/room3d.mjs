@@ -1,4 +1,4 @@
-// Room in 3D (step 1) in mock mode: the seeded sample room on HL-10 with its pin, tap to move the pin, upload a
+// Room in 3D (step 1) in mock mode: the seeded sample room on HL-10 with its pin, its Dollhouse and Scan views, tap to move the pin, upload a
 // .glb, film a (generated) video, and the contractor's look-only view. Needs the dev server (npm run dev:ui).
 // Run: node e2e/room3d.mjs   (HL_URL and CHROME_PATH as for e2e/shots.mjs)
 import { chromium } from '@playwright/test';
@@ -86,6 +86,21 @@ check(/Pinned\. Tap to move it\./.test(await card.innerText()), 'QA sees one sho
 await card.scrollIntoViewIfNeeded();
 await shot(page, 'room3d-sample', card);
 
+// 1b. The sample has a RoomPlan-style layout, so it opens as a Dollhouse; Scan is one tap away, the pin in both.
+const modeOn = (m) => page.getByTestId(`room3d-mode-${m}`).getAttribute('aria-pressed').catch(() => null);
+check((await page.getByTestId('room3d-mode-dollhouse').count()) === 1 && (await page.getByTestId('room3d-mode-scan').count()) === 1, 'the room has a two-option toggle: Dollhouse · Scan');
+check((await modeOn('dollhouse')) === 'true', 'Dollhouse is the default when the room has a layout');
+check(/2\.4 × 1\.8 m/.test(await page.getByTestId('room3d-size').innerText().catch(() => '')), 'the dollhouse shows the room size from the layout');
+await shot(page, 'room3d-dollhouse', card);
+await page.getByTestId('room3d-mode-scan').click();
+await page.waitForTimeout(2500);
+check((await modeOn('scan')) === 'true' && (await page.getByTestId('room3d-canvas').count()) === 1, 'Scan shows the points instead');
+check((await page.getByTestId('room3d-pin').innerText().catch(() => '')) === 'HL-10', 'the pin shows in the Scan view too');
+await shot(page, 'room3d-scan', card);
+await page.getByTestId('room3d-mode-dollhouse').click();
+await page.waitForTimeout(2000);
+check((await modeOn('dollhouse')) === 'true' && (await page.getByTestId('room3d-pin').innerText().catch(() => '')) === 'HL-10', 'back to Dollhouse, pin still there');
+
 // 2. A still tap on the room moves the pin and saves it.
 const box = await page.locator('.hl-room3d-view canvas').boundingBox();
 const before = await page.evaluate(() => document.querySelector('[data-testid="room3d-pin"]')?.getBoundingClientRect().x ?? 0);
@@ -99,7 +114,7 @@ for (const [fx, fy] of [[0.3, 0.7], [0.5, 0.75], [0.4, 0.6], [0.6, 0.5]]) {
     break;
   }
 }
-check(moved, 'a tap on the points moves the pin');
+check(moved, 'a tap on the room (dollhouse) moves the pin');
 // Reload without ?reset, so the saved mock state comes back.
 await page.goto(BASE + '?mock&view=panel&issue=HL-10&role=qa');
 await page.waitForTimeout(3500);

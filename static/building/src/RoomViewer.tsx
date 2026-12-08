@@ -1,17 +1,35 @@
 // Room in 3D viewer: its own lazily loaded chunk (three's loaders and the canvas), so the panel opens as fast as before.
-// Shows a GLB (points or mesh) or a PLY (points or mesh, Gaussian splat colours from f_dc_*), fits the camera to it,
-// orbits, and places a red pin where the user taps a point. The pin is saved in the model's own coordinates.
+// Two views when the room has a RoomPlan layout (iPhone scans, the demo's sample room): Dollhouse (default, ./Dollhouse)
+// and Scan. Scan shows a GLB (points or mesh) or a PLY (points or mesh, Gaussian splat colours from f_dc_*), fits the
+// camera to it and orbits. In both, a tap places the red pin, saved in the model's own coordinates.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
+import { Canvas, useThree, type ThreeEvent } from '@react-three/fiber';
 import { OrbitControls } from '@react-three/drei';
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { PLYLoader } from 'three/examples/jsm/loaders/PLYLoader.js';
-import { base64ToBytes, splatColours, type RoomScan } from '@app/core/roomScan';
+import { base64ToBytes, hasLayout, splatColours, type RoomScan } from '@app/core/roomScan';
+import { parseLayout, type RoomLayout } from '@app/core/roomLayout';
 import { call } from './api';
 import { Spinner } from './ui';
+import Dollhouse from './Dollhouse';
+import { isTap, PinLabel, round3 } from './RoomPin';
 
 type Loaded = { root: THREE.Group; radius: number; center: THREE.Vector3 };
+type Mode = 'dollhouse' | 'scan';
+type Props = { issueKey: string; scan: RoomScan; canPin: boolean; onPin: (pin: [number, number, number]) => void };
+
+/** The last file read, so switching Dollhouse and Scan back and forth does not fetch a big scan again. */
+let lastFile: { key: string; bytes: Promise<ArrayBuffer> } | null = null;
+function cachedBytes(issueKey: string, scan: RoomScan): Promise<ArrayBuffer> {
+  const key = [issueKey, scan.attachmentId ?? scan.sampleUrl, scan.at].join('|');
+  if (lastFile?.key !== key) {
+    const bytes = modelBytes(issueKey, scan);
+    bytes.catch(() => (lastFile = null));
+    lastFile = { key, bytes };
+  }
+  return lastFile.bytes;
+}
 
 /** The file's bytes: the shipped sample from the app's own files, anything else from the Jira attachment in parts. */
 async function modelBytes(issueKey: string, scan: RoomScan): Promise<ArrayBuffer> {
@@ -29,6 +47,23 @@ async function modelBytes(issueKey: string, scan: RoomScan): Promise<ArrayBuffer
   }
   const bytes = base64ToBytes(parts.join(''));
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
+}
+
+/** The layout for the dollhouse: the sample's from the app's own files, an iPhone scan's from the work item (one call). */
+async function layoutOf(issueKey: string, scan: RoomScan): Promise<RoomLayout> {
+  let text: string;
+  if (!scan.layoutAttachmentId && scan.sampleLayoutUrl) {
+    const r = await fetch(scan.sampleLayoutUrl);
+    if (!r.ok) throw new Error('The sample layout is missing.');
+    text = await r.text();
+  } else {
+    const r = await call<{ layout: RoomLayout }>('getRoomScanLayout', { issueKey });
+    if (!r.ok) throw new Error(r.error.message);
+    text = JSON.stringify(r.data.layout);
+  }
+  const parsed = parseLayout(text);
+  if ('error' in parsed) throw new Error(parsed.error);
+  return parsed.layout;
 }
 
 const pointsMaterial = (colours: boolean) => new THREE.PointsMaterial({ size: 1, vertexColors: colours, color: colours ? 0xffffff : 0x8a8f99, sizeAttenuation: true, toneMapped: false });
@@ -110,27 +145,8 @@ function Fit({ center, radius }: { center: THREE.Vector3; radius: number }) {
   return null;
 }
 
-/** Keeps the pin's label (plain HTML over the canvas) on the pin as the room turns. */
-function PinLabel({ root, at, label }: { root: THREE.Object3D; at: THREE.Vector3 | null; label: React.RefObject<HTMLSpanElement | null> }) {
-  const { camera, size } = useThree();
-  const v = useMemo(() => new THREE.Vector3(), []);
-  useFrame(() => {
-    const el = label.current;
-    if (!el) return;
-    if (!at) {
-      el.style.display = 'none';
-      return;
-    }
-    v.copy(at);
-    root.localToWorld(v);
-    v.project(camera);
-    el.style.display = v.z > 1 ? 'none' : 'block';
-    el.style.transform = `translate(${((v.x + 1) / 2) * size.width}px, ${((1 - v.y) / 2) * size.height}px) translate(-50%, -150%)`;
-  });
-  return null;
-}
-
-export default function RoomViewer({ issueKey, scan, canPin, onPin }: { issueKey: string; scan: RoomScan; canPin: boolean; onPin: (pin: [number, number, number]) => void }) {
+/** The Scan view: the 3D file itself as points or a mesh. */
+function ScanView({ issueKey, scan, canPin, onPin }: Props) {
   const [room, setRoom] = useState<Loaded | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const down = useRef<{ x: number; y: number } | null>(null);
@@ -140,8 +156,8 @@ export default function RoomViewer({ issueKey, scan, canPin, onPin }: { issueKey
     let live = true;
     setRoom(null);
     setErr(null);
-    modelBytes(issueKey, scan)
-      .then((b) => buildRoom(b, scan))
+    cachedBytes(issueKey, scan)
+      .then((b) => buildRoom(b.slice(0), scan))
       .then((r) => live && setRoom(r))
       .catch((e) => live && setErr(e instanceof Error && e.message ? e.message : 'The 3D file could not be shown.'));
     return () => {
@@ -157,41 +173,85 @@ export default function RoomViewer({ issueKey, scan, canPin, onPin }: { issueKey
   if (!room) return <div className="hl-room3d-empty"><Spinner /></div>;
 
   const tap = (e: ThreeEvent<MouseEvent>) => {
-    if (!canPin || !e.point) return;
-    const start = down.current;
-    // A drag turns the room; only a still tap places the pin.
-    if (start && Math.hypot(e.nativeEvent.clientX - start.x, e.nativeEvent.clientY - start.y) > 6) return;
+    if (!canPin || !e.point || !isTap(down.current, e.nativeEvent)) return;
     e.stopPropagation();
-    const local = room.root.worldToLocal(e.point.clone());
-    onPin([local.x, local.y, local.z].map((n) => Math.round(n * 1000) / 1000) as [number, number, number]);
+    onPin(round3(room.root.worldToLocal(e.point.clone())));
   };
 
   return (
-    <div className="hl-room3d-stage">
-    <Canvas
-      flat
-      data-testid="room3d-canvas"
-      dpr={[1, 1.75]}
-      camera={{ fov: 50 }}
-      gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }}
-      raycaster={{ params: { Points: { threshold: room.radius / 60 }, Mesh: {}, Line: { threshold: 1 }, LOD: {}, Sprite: {} } }}
-      onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
-    >
-      <ambientLight intensity={1.4} />
-      <directionalLight position={[3, 6, 4]} intensity={1.2} />
-      <primitive object={room.root} onClick={tap}>
-        {pinAt && (
-          <mesh position={pinAt}>
-            <sphereGeometry args={[room.radius / 32, 16, 12]} />
-            <meshBasicMaterial color="#e2483d" />
-          </mesh>
-        )}
-      </primitive>
-      <OrbitControls makeDefault enableDamping />
-      <Fit center={room.center} radius={room.radius} />
-      <PinLabel root={room.root} at={pinAt} label={label} />
-    </Canvas>
-    {pinAt && <span ref={label} className="hl-room3d-pin" data-testid="room3d-pin">{issueKey}</span>}
+    <>
+      <Canvas
+        flat
+        data-testid="room3d-canvas"
+        dpr={[1, 1.75]}
+        camera={{ fov: 50 }}
+        gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }}
+        raycaster={{ params: { Points: { threshold: room.radius / 60 }, Mesh: {}, Line: { threshold: 1 }, LOD: {}, Sprite: {} } }}
+        onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
+      >
+        <ambientLight intensity={1.4} />
+        <directionalLight position={[3, 6, 4]} intensity={1.2} />
+        <primitive object={room.root} onClick={tap}>
+          {pinAt && (
+            <mesh position={pinAt}>
+              <sphereGeometry args={[room.radius / 32, 16, 12]} />
+              <meshBasicMaterial color="#e2483d" />
+            </mesh>
+          )}
+        </primitive>
+        <OrbitControls makeDefault enableDamping />
+        <Fit center={room.center} radius={room.radius} />
+        <PinLabel root={room.root} at={pinAt} label={label} />
+      </Canvas>
+      {pinAt && <span ref={label} className="hl-room3d-pin" data-testid="room3d-pin">{issueKey}</span>}
+    </>
+  );
+}
+
+export default function RoomViewer(props: Props) {
+  const { issueKey, scan } = props;
+  const withLayout = hasLayout(scan);
+  const [mode, setMode] = useState<Mode>(withLayout ? 'dollhouse' : 'scan');
+  const [layout, setLayout] = useState<RoomLayout | null>(null);
+  const [layoutErr, setLayoutErr] = useState(false);
+
+  useEffect(() => {
+    let live = true;
+    setLayout(null);
+    setLayoutErr(false);
+    setMode(withLayout ? 'dollhouse' : 'scan');
+    if (withLayout) {
+      layoutOf(issueKey, scan)
+        .then((l) => live && setLayout(l))
+        .catch(() => {
+          // No dollhouse then: the scan view still shows the room.
+          if (!live) return;
+          setLayoutErr(true);
+          setMode('scan');
+        });
+    }
+    return () => {
+      live = false;
+    };
+  }, [issueKey, withLayout, scan.layoutAttachmentId, scan.sampleLayoutUrl, scan.at]);
+
+  const toggle = withLayout && !layoutErr;
+  return (
+    <div className={`hl-room3d-stage ${mode}`} data-mode={mode}>
+      {mode === 'dollhouse' ? (
+        layout ? <Dollhouse issueKey={issueKey} layout={layout} pin={scan.pin} canPin={props.canPin} onPin={props.onPin} /> : <div className="hl-room3d-empty"><Spinner /></div>
+      ) : (
+        <ScanView {...props} />
+      )}
+      {toggle && (
+        <div className="hl-room3d-modes" role="group" aria-label="View">
+          {(['dollhouse', 'scan'] as const).map((m) => (
+            <button key={m} type="button" aria-pressed={mode === m} data-testid={`room3d-mode-${m}`} onClick={() => setMode(m)}>
+              {m === 'dollhouse' ? 'Dollhouse' : 'Scan'}
+            </button>
+          ))}
+        </div>
+      )}
     </div>
   );
 }
