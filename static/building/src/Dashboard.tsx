@@ -5,7 +5,7 @@ import type { Dashboard as Data } from '@app/service/service';
 import type { Role } from '@app/core/types';
 import { fmtDate } from '@app/core/rera';
 import { call } from './api';
-import { ErrorMsg, Spinner } from './ui';
+import { ErrorMsg, HoldTag, Spinner } from './ui';
 import RaiseCard from './RaiseCard';
 import BillCheck from './BillCheck';
 import ContractorsCard from './Scorecards';
@@ -57,7 +57,7 @@ function Bars({ rows, testid }: { rows: Data['byDiscipline']; testid: string }) 
 }
 
 const Legend = () => (
-  <span className="hl-legend-dots" aria-hidden="true"><span><i className="hl-dot open" />open</span><span><i className="hl-dot fixing" />fixing</span><span><i className="hl-dot verified" />verified</span></span>
+  <span className="hl-legend-dots" aria-hidden="true"><span><i className="hl-dot open" />open</span><span><i className="hl-dot fixing" />being fixed</span><span><i className="hl-dot verified" />proven</span></span>
 );
 
 function Kpi({ icon, n, label, tone, testid }: { icon: IconName; n: number; label: string; tone: string; testid: string }) {
@@ -137,7 +137,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
                   <button onClick={() => onOpenSnag(a.issueKey, a.unitId, a.role)} data-testid={`approval-${a.issueKey}`}>
                     <span className={`hl-rolechip ${a.role}`}>{ROLE_LABEL[a.role]}</span>
                     <span className="what">{a.what.replace(/\bstage\b/g, 'step')}</span>
-                    <span className="where">{a.issueKey} · Unit {a.unitId.split('-')[2]}, {a.room}</span>
+                    <span className="where"><HoldTag issueKey={a.issueKey} /> Unit {a.unitId.split('-')[2]}, {a.room}</span>
                     <span className="when">since {fmtDate(a.since)}</span>
                   </button>
                 </li>
@@ -170,8 +170,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
         {tab === 'overview' && (<>
         <div className="hl-kpis" data-testid="kpis">
           <Kpi icon="pin" n={d.stats.open} label="Open" tone="open" testid="kpi-open" />
-          <Kpi icon="wrench" n={d.stats.fixing} label="Fixing" tone="fixing" testid="kpi-fixing" />
-          <Kpi icon="check" n={d.stats.verified} label="Verified" tone="verified" testid="kpi-verified" />
+          <Kpi icon="wrench" n={d.stats.fixing} label="Being fixed" tone="fixing" testid="kpi-fixing" />
+          <Kpi icon="check" n={d.stats.verified} label="Proven" tone="verified" testid="kpi-verified" />
           <Kpi icon="clock" n={d.stats.overdue} label="Overdue" tone={d.stats.overdue ? 'late' : ''} testid="kpi-overdue" />
           <Kpi icon="chat" n={d.stats.tenantReports} label="Owner reports" tone="info" testid="kpi-tenant" />
           <Kpi icon="scale" n={claimsToCheck} label="Claims to check" tone={claimsToCheck ? 'claim' : ''} testid="kpi-claims" />

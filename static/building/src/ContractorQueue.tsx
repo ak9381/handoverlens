@@ -4,7 +4,7 @@ import type { ContractorQueue as Queue, QueueItem } from '@app/service/service';
 import { fmtDate } from '@app/core/rera';
 import { call } from './api';
 import Chain from './Chain';
-import { ErrorMsg, Spinner } from './ui';
+import { ErrorMsg, HoldTag, Spinner } from './ui';
 
 const SECTIONS: { key: QueueItem['bucket']; title: string; empty: string }[] = [
   { key: 'redo', title: 'Needs redo', empty: 'Nothing sent back. Good.' },
@@ -66,7 +66,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
                 {(n === 0 || items[n - 1].unitId !== i.unitId) && <div className="hl-cq-unit">Unit {i.unitId.split('-')[2] ?? i.unitId}</div>}
                 <button className={`hl-qcard ${i.bucket} ${open === i.issueKey ? 'active' : ''}`} data-testid={`qcard-${i.issueKey}`} onClick={() => setOpen(i.issueKey)}>
                   <div className="hl-spread">
-                    <b>{i.room} · {i.issueKey}</b>
+                    <b className="hl-row" style={{ gap: 8 }}>{i.room} <HoldTag issueKey={i.issueKey} proven={i.bucket === 'done'} /></b>
                     <span className={`hl-due ${i.overdue ? 'late' : i.daysLeft <= 7 && i.bucket !== 'done' ? 'soon' : ''}`}>
                       {i.bucket === 'done' ? i.next : i.overdue ? `${-i.daysLeft}d overdue` : `due ${fmtDate(i.dueAt)}`}
                     </span>

@@ -28,4 +28,4 @@ export const SCENE = {
 
 export type Bucket = 'none' | 'open' | 'fixing' | 'verified';
 export const bucketColor = (b: Bucket) => (b === 'open' ? SCENE.open : b === 'fixing' ? SCENE.fixing : b === 'verified' ? SCENE.verified : SCENE.glass);
-export const BUCKET_LABEL: Record<Bucket, string> = { none: 'No items', open: 'Open', fixing: 'Fix in progress', verified: 'Verified' };
+export const BUCKET_LABEL: Record<Bucket, string> = { none: 'No items', open: 'Open', fixing: 'Being fixed', verified: 'Proven' };

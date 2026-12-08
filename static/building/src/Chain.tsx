@@ -10,7 +10,7 @@ import { measuresQty } from '@app/core/boq';
 import type { SnagChain } from '@app/service/service';
 import { askAgent, call, isForge } from './api';
 import { preparePhoto } from './photo';
-import { ErrorMsg, Spinner, StageLozenge, StateLozenge, Stepper, WhyDisabled, fmtTime } from './ui';
+import { ErrorMsg, HoldTag, Spinner, StageLozenge, StateLozenge, Stepper, WhyDisabled, fmtTime } from './ui';
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole } from './DemoPill';
 import { DoorField, useDoorCode } from './DoorField';
 import ContractorActions from './ContractorActions';
@@ -365,7 +365,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
 
   const noticeDone = [snag.noticeAt && `Notice received ${fmtDate(snag.noticeAt, data.rules)}`, snag.offerAt && `offer ${fmtDate(snag.offerAt, data.rules)}`, snag.acceptedAt && `accepted ${fmtDate(snag.acceptedAt, data.rules)}`].filter(Boolean).join(' · ');
   const details = [
-    laneWhy && <div key="lane">Proven repair because: “{laneWhy}”</div>,
+    laneWhy && <div key="lane">Full procedure because: “{laneWhy}”</div>,
     data.due.stage === 'warranty' && data.cover.inside !== null && !done && (
       <div key="cover" className={data.cover.inside ? '' : 'hl-overdue'} data-testid="cover">
         {data.cover.inside ? `Inside ${data.cover.kind} cover (${data.cover.years} yr, to ${fmtDate(data.cover.ends, data.rules)})` : `Outside ${data.cover.kind} cover: it ended ${fmtDate(data.cover.ends, data.rules)}`}
@@ -420,7 +420,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
       <div className="hl-chain-head">
         {data.drawing && <PlanThumb typeId={data.drawing.typeId} plan={data.drawing} pin={pinOnImage(snag, data.drawing.illustration)} label={`${snag.room}`} />}
         <div className="hl-row">
-          <h2>{snag.issueKey}</h2>
+          <h2><HoldTag issueKey={snag.issueKey} proven={done} big /></h2>
           <StateLozenge state={snag.state} />
           {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
           {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} days</span>}
@@ -428,7 +428,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
         <div className="sub" data-testid="meta">
           <span>{unitLabel}, {snag.room}</span>
           <span className="hl-chip">{workorder ? workorder.contractorName : 'No contractor yet'}</span>
-          <span className="hl-chip hl-lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Proven repair'}</span>
+          <span className="hl-chip hl-lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Full procedure'}</span>
         </div>
       </div>
 
@@ -964,7 +964,7 @@ function StepList({ data, role, busy, act, nextStage, done }: StepProps & { done
                   {s.record?.photoKey ? (
                     <PhotoThumb photoKey={s.record.photoKey} hint={s.step?.name} tile />
                   ) : (
-                    <span className="hl-tile-ph"><Icon name={TILE_ICON[kind]} size={22} />{kind === 'next' && <small>{role === 'contractor' ? 'Take photo' : 'Next'}</small>}</span>
+                    <span className="hl-tile-ph"><Icon name={TILE_ICON[kind]} size={22} /><small>{kind === 'next' ? (role === 'contractor' ? 'Take photo' : 'Next') : kind === 'wait' ? 'Needs a check' : s.step?.witness ? 'Needs photo and witness' : 'Needs photo'}</small></span>
                   )}
                   <span className={`hl-tile-badge ${kind}`} aria-hidden="true"><Icon name={TILE_ICON[kind]} size={12} /></span>
                   {s.step?.witness && <span className="hl-tile-hold" title="Hold point: a witness checks it" aria-hidden="true">W</span>}
@@ -991,7 +991,15 @@ function StepList({ data, role, busy, act, nextStage, done }: StepProps & { done
             </div>
             <StageLozenge status={cur.status} />
           </div>
-          {cur.record?.photoKey && !ownPhoto && <PhotoThumb photoKey={cur.record.photoKey} hint={cur.step?.name} big />}
+          {cur.record?.photoKey && !ownPhoto && (
+            <figure className="hl-stamped">
+              <PhotoThumb photoKey={cur.record.photoKey} hint={cur.step?.name} big />
+              {/* The proof stamp: only facts already stored with the record. */}
+              <figcaption className="hl-stamp" data-testid="photo-stamp">
+                {data.snag.issueKey} · step {cur.seq}{cur.record.capturedAt ? ` · ${shortTime(cur.record.capturedAt)}` : ''}{cur.recordedByName ? ` · ${cur.recordedByName}` : ''}
+              </figcaption>
+            </figure>
+          )}
           <ProofMarks stage={cur} />
           {open && <div className="hl-step-inline">{open}</div>}
         </section>
@@ -1224,7 +1232,7 @@ function QuickFix({ data, role, busy, act }: TabProps) {
             <p className="hl-hint">Not fixed? Say why and send it back.</p>
             <div className="hl-row">
               <input className="hl-input" style={{ flex: 1 }} placeholder="Why it's not fixed" aria-label="Why it's not fixed" value={reason} onChange={(e) => setReason(e.target.value)} />
-              <button className="hl-btn" data-testid="quick-reject" disabled={busy || reason.trim().length < 3} onClick={() => act('rejectQuickFix', { reason }, (d: { lane: string }) => ({ kind: 'warning', text: d.lane === 'proven' ? 'Sent back as a proven repair: your procedure applies now.' : 'Sent back to the contractor with your reason.' }))}>Send back</button>
+              <button className="hl-btn" data-testid="quick-reject" disabled={busy || reason.trim().length < 3} onClick={() => act('rejectQuickFix', { reason }, (d: { lane: string }) => ({ kind: 'warning', text: d.lane === 'proven' ? 'Sent back for the full procedure: every step of your procedure applies now.' : 'Sent back to the contractor with your reason.' }))}>Send back</button>
             </div>
           </>
         ) : null}
@@ -1327,7 +1335,7 @@ function Checkers({ issueKey }: { issueKey: string }) {
 function LaneSwitch({ to, busy, act }: { to: 'quick' | 'proven'; busy: boolean; act: TabProps['act'] }) {
   const [open, setOpen] = useState(false);
   const [why, setWhy] = useState('');
-  if (!open) return <button className="hl-btn subtle" data-testid="lane-switch" onClick={() => setOpen(true)}>Make it a {to === 'quick' ? 'quick fix' : 'proven repair'}</button>;
+  if (!open) return <button className="hl-btn subtle" data-testid="lane-switch" onClick={() => setOpen(true)}>{to === 'quick' ? 'Make it a quick fix' : 'Use the full procedure'}</button>;
   return (
     <span className="hl-row" style={{ display: 'inline-flex', marginLeft: 6 }}>
       <input className="hl-input" style={{ width: 180 }} autoFocus placeholder="Why?" value={why} onChange={(e) => setWhy(e.target.value)} />

@@ -270,7 +270,7 @@ function Rules({ current, serviceTarget, warranty, onSaved, setMsg }: { current?
 function Procedures({ list, onSaved, setMsg }: { list: { title: string; url: string }[]; onSaved: () => void; setMsg: SetMsg }) {
   return (
     <div data-testid="procedures">
-      <p className="hl-onboard-note">Proven repairs follow these pages. Edit them in Confluence.</p>
+      <p className="hl-onboard-note">Full procedure repairs follow these pages. Edit them in Confluence.</p>
       <ul className="hl-runlist">{list.map((p) => <li key={p.title} className="ok"><i /><span>{p.url ? <a href={p.url} target="_blank" rel="noreferrer">{p.title}</a> : p.title}</span></li>)}</ul>
       <button className="hl-btn" onClick={async () => { const r = await call<{ created: number }>('createStarterProcedures'); setMsg(r.ok ? { kind: 'success', text: `${r.data.created} starter pages added.` } : { kind: 'error', text: r.error.message }); onSaved(); }}>Add the starter procedures</button>
     </div>

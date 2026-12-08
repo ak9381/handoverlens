@@ -1,15 +1,17 @@
 import type { SnagState } from '@app/core/types';
-import { STATE_LABEL } from '@app/core/state';
+import { statusWord } from '@app/core/state';
+import { Icon } from './icons';
 
+// One of three words (Open, Being fixed, Proven): a new item is a quiet grey, never a red alarm.
 const LOZ: Record<SnagState, string> = {
-  raised: 'default', rca_recorded: 'default', rca_confirmed: 'information', plan_approved: 'inprogress', in_progress: 'inprogress',
-  chain_complete: 'discovery', signed: 'success', closed: 'success', no_defect: 'success',
+  raised: 'default', rca_recorded: 'inprogress', rca_confirmed: 'inprogress', plan_approved: 'inprogress', in_progress: 'inprogress',
+  chain_complete: 'inprogress', signed: 'success', closed: 'success', no_defect: 'success',
 };
-export const StateLozenge = ({ state }: { state: SnagState }) => <span className={`hl-loz ${LOZ[state]}`}>{STATE_LABEL[state]}</span>;
+export const StateLozenge = ({ state }: { state: SnagState }) => <span className={`hl-loz ${LOZ[state]}`} data-testid="status-word">{statusWord(state)}</span>;
 
 const STAGE: Record<string, [string, string]> = {
   locked: ['Locked', 'default'], open: ['Open', 'default'], recorded: ['Recorded', 'inprogress'], witness_pending: ['Witness pending', 'warning'],
-  headcount_pending: ['Crew check', 'warning'], claim_pending: ['Claim check', 'warning'], rejected: ['Rejected', 'danger'], verified: ['Verified', 'success'],
+  headcount_pending: ['Crew check', 'warning'], claim_pending: ['Claim check', 'warning'], rejected: ['Rejected', 'danger'], verified: ['Checked', 'success'],
 };
 export const StageLozenge = ({ status }: { status: string }) => {
   const [t, a] = STAGE[status] ?? [status, 'default'];
@@ -36,3 +38,14 @@ export function Stepper({ id, value, onChange, min = 0, label, describedBy, test
 
 /** Says, next to a disabled save button, why it can't be pressed yet. */
 export const WhyDisabled = ({ why }: { why?: string }) => (why ? <span className="hl-why">{why}</span> : null);
+
+/**
+ * Holdpoint's one signature mark: a punch item's key on a site-style hang tag. Amber with a lock while the gate holds
+ * it, green with a check once proven. The key is the tag's only text, so it reads the same in Jira and in lists.
+ */
+export const HoldTag = ({ issueKey, proven, big }: { issueKey: string; proven?: boolean; big?: boolean }) => (
+  <span className={`hl-holdtag ${proven ? 'proven' : 'held'}${big ? ' big' : ''}`} data-testid={`hold-tag-${issueKey}`} title={proven ? `${issueKey}: proven, the hold is released` : `${issueKey}: held until every step is proven`}>
+    <Icon name={proven ? 'check' : 'lock'} size={big ? 14 : 11} />
+    {issueKey}
+  </span>
+);

@@ -173,7 +173,7 @@ export class HandoverService {
       const s = await this.store.getSettings();
       const note = String(p.note ?? '').trim().slice(0, 1000);
       const raw = `Came back after ${sn.issueKey}: ${note || sn.rawText}`.slice(0, 2000);
-      const [issueKey] = await this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', [{ summary: snagSummary(sn.unitId, sn.room, raw), description: `${raw}\n\nThe owner says ${sn.issueKey} is not fixed. Proven repair: the full procedure applies.` }]);
+      const [issueKey] = await this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', [{ summary: snagSummary(sn.unitId, sn.room, raw), description: `${raw}\n\nThe owner says ${sn.issueKey} is not fixed. The full procedure applies.` }]);
       const back: Snag = { issueKey, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: raw, state: 'raised', raisedBy: actor, raisedAt: this.now(), woId: sn.woId, source: 'tenant', stage: 'warranty', lane: 'proven', comebackOf: sn.issueKey, ownerRequestKey: sn.ownerRequestKey, ownerNotified: 'Reported again' };
       await this.deps.jira.linkIssues(sn.issueKey, issueKey).catch(() => undefined);
       await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerRequestKey: undefined } }, { kind: 'audit', value: await this.audit(sn.issueKey, actor, 'owner_not_fixed', { comeback: issueKey }) }]);
@@ -1242,7 +1242,7 @@ export class HandoverService {
       if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA sets the lane.');
       const sn = await this.store.getSnag(String(p?.issueKey));
       if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
-      if (p.lane !== 'quick' && p.lane !== 'proven') return fail('VALIDATION', 'Pick quick fix or proven repair.');
+      if (p.lane !== 'quick' && p.lane !== 'proven') return fail('VALIDATION', 'Pick quick fix or full procedure.');
       if (sn.state !== 'raised' || (await this.store.listRecords(sn.issueKey)).length) return fail('INVALID_STATE', 'Work has started; the lane is fixed now.');
       const reason = String(p.reason ?? '').trim();
       if (reason.length < 3) return fail('VALIDATION', 'Say why.');

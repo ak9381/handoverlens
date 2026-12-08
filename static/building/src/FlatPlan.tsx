@@ -7,6 +7,8 @@ import { FLAT_TYPES, parseUnitId, FLAT_SLOTS, TOWER, type FlatType } from '@app/
 import { DISCIPLINES, type Discipline } from '@app/core/types';
 import { guessDiscipline } from '@app/core/scope';
 import { laneFor } from '@app/core/gate';
+import { statusWord } from '@app/core/state';
+import { HoldTag } from './ui';
 import type { PlanUnit, PlanView } from '@app/service/service';
 import { call } from './api';
 import { BUCKET_LABEL, type Bucket } from './colors';
@@ -91,7 +93,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
     setBusy(false);
     if (!r.ok) return setErr(r.error.message);
     setWalked((n) => n + 1);
-    setToast(r.data.contractor ? `${r.data.issueKey} → ${r.data.contractor} · ${r.data.lane === 'quick' ? 'quick fix' : r.data.planFrom ? `plan ready from ${r.data.planFrom}` : 'proven repair'}${r.data.due ? ` · ${r.data.due}` : ''}` : `${r.data.issueKey} raised. No ${TRADE[disc].toLowerCase()} contractor yet: add one in Settings.`);
+    setToast(r.data.contractor ? `${r.data.issueKey} → ${r.data.contractor} · ${r.data.lane === 'quick' ? 'quick fix' : r.data.planFrom ? `plan ready from ${r.data.planFrom}` : 'full procedure'}${r.data.due ? ` · ${r.data.due}` : ''}` : `${r.data.issueKey} raised. No ${TRADE[disc].toLowerCase()} contractor yet: add one in Settings.`);
     // Stay in the room for the next photo; the next pin goes beside this one, not on top of it.
     const step = draft.onPlan ? 0.04 : 0.15;
     setDraft({ ...draft, x: draft.x + step > 0.9 ? step : draft.x + step, y: draft.x + step > 0.9 ? Math.min(0.85, draft.y + (draft.onPlan ? 0.04 : 0.2)) : draft.y });
@@ -221,7 +223,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
             {DISCIPLINES.map((d) => <button key={d} type="button" aria-pressed={disc === d} data-testid={`trade-${d}`} onClick={() => setDisc(d)}>{TRADE[d]}</button>)}
           </div>
           <label className="hl-urgent"><input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Urgent</label>
-          {lane && <p className="hl-hint" style={{ margin: '8px 0 0' }}>{lane === 'quick' ? 'Quick fix: an after photo, checked by someone else.' : 'Proven repair: every step of your procedure, with photos.'}</p>}
+          {lane && <p className="hl-hint" style={{ margin: '8px 0 0' }}>{lane === 'quick' ? 'Quick fix: an after photo, checked by someone else.' : 'Full procedure: every step of your procedure, with photos.'}</p>}
           {err && <div className="hl-msg error">{err}</div>}
           <div className="hl-row" style={{ marginTop: 10 }}>
             <button className="hl-btn primary" data-testid="raise-next" disabled={busy || !draft.room || !disc || text.trim().length < 5} onClick={raise}>Raise · next</button>
@@ -233,14 +235,14 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
       <div className="hl-plan-snags">
         {unit.snags.map((s, i) => (
           <button key={s.issueKey} className="hl-plan-snag" onClick={() => onPickSnag(s.issueKey)} aria-pressed={selectedSnag === s.issueKey}>
-            <b>{i + 1}. {s.issueKey}</b>
+            <b>{i + 1}. <HoldTag issueKey={s.issueKey} proven={s.bucket === 'verified'} /></b>
             <span>
               {s.room}: {s.rawText}
               <span style={{ display: 'block', fontSize: 12, color: 'var(--hl-subtle)' }}>
                 {s.woId ? contractor(s.woId) : 'Needs a contractor'} · {s.bucket === 'verified' ? 'verified' : `waiting on ${s.waitingOn}`}
               </span>
             </span>
-            <span className={`hl-tag ${s.bucket}`}>{s.stateLabel}</span>
+            <span className={`hl-tag ${s.bucket}`}>{statusWord(s.state)}</span>
           </button>
         ))}
 

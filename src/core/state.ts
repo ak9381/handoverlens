@@ -66,6 +66,13 @@ export function statusBucket(state: SnagState): 'open' | 'fixing' | 'verified' {
   return 'open';
 }
 
+/**
+ * The three words every screen uses for a punch item: Open (nothing started), Being fixed (cause, plan, steps, claims,
+ * waiting for sign-off), Proven (signed and closed). "Waiting on QA" and the like are fact lines, never a status.
+ */
+export const STATUS_WORD = { open: 'Open', fixing: 'Being fixed', verified: 'Proven' } as const;
+export const statusWord = (state: SnagState): string => (state === 'no_defect' ? 'No defect' : STATUS_WORD[statusBucket(state)]);
+
 export const STATE_LABEL: Record<SnagState, string> = {
   raised: 'Raised',
   rca_recorded: 'Cause recorded',
