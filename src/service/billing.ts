@@ -7,9 +7,9 @@ import { scorecards, type Scorecard } from '../core/scorecard';
 import { checkMuster, checkRosterAdd, mergeRoster, musterKey, siteDay, type Muster } from '../core/muster';
 import { roleOf } from '../core/sod';
 import type { GateInput } from '../core/gate';
-import { applyOverrides, BILL_NO, buildSheet, cumulative, previousSheets, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, raKey, reconcile, sheetSummary, type CertSheet, type Proof, type RaBill } from '../core/runningBill';
+import { applyOverrides, BILL_NO, buildSheet, cumulative, previousSheets, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, priorFrom, raKey, reconcile, sheetSummary, type CertSheet, type Prior, type Proof, type RaBill } from '../core/runningBill';
 import { DONE_STATES } from '../core/state';
-import { boqCards, checkBoqItems, DEFAULT_TOLERANCE, labourSeen, quantityLedger, type BoqCard, type Counted, type BoqItem, type BoqProof, type QtyRecord } from '../core/boq';
+import { boqCards, checkBoqItems, DEFAULT_TOLERANCE, labourSeenDays, quantityLedger, seenAfterPrior, type BoqCard, type Counted, type BoqItem, type BoqProof, type QtyRecord } from '../core/boq';
 import { photoSha } from '../core/photo';
 import { billPart, type BillPart } from '../core/billPart';
 import type { RulesPack } from '../core/rules';
@@ -50,7 +50,7 @@ export type MusterToday = { day: string; on: boolean; rows: MusterRow[] };
 export type RunningBillList = { woId: string; canImport: boolean; nextBillNo: string; bills: { billNo: string; status: RaBill['status']; importedAt: string; certifiedAt?: string; certifiedBy?: string; from?: string; to?: string; lines: number; sample?: boolean }[] };
 export type RunningBillSheet = { sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string };
 
-const SHEET_NOTE = 'Holdpoint recommends what is certifiable from the crew muster, the procedure allowances and the punch item states. The billing engineer certifies; a line certified above the recommendation carries a reason. Amounts are the contractor\'s own rates and amounts from the bill.';
+const SHEET_NOTE = 'Holdpoint recommends what is certifiable from the crew muster, the procedure allowances and the punch item states. The billing engineer certifies; a line certified above the recommendation carries a reason. Labour and material are priced at the rates on the work order (none: no rate, left out of the totals); the contractor\'s billed amount is shown for comparison. What another certified bill of this work order already certified is held.';
 const SCORE_NOTE = 'Counted from punch items and claims stored in Holdpoint. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Withheld uses only rates entered on the work order.';
 const MUSTER_PHOTO_MAX = 230_000;
 const BOQ_NOTE = 'Done counts quantities on verified steps only; where the site engineer measured the quantity, the measure wins. Labour seen is the crew muster on the days the item was worked. Justified is the quantity done over your norm, times your tolerance; Holdpoint certifies labour in half person-days, rounded down. Amounts use your BOQ rates and the work order labour rate only. The billing engineer certifies.';
@@ -486,19 +486,40 @@ export class BillingDesk {
     return wo ?? fail('NOT_FOUND', `No work order ${id || '(none given)'} that you can see.`);
   }
 
-  /** What Holdpoint proved for one work order in the bill period: labour per day, accepted material, item states. */
-  private proofFrom(d: WoData, range: { from?: string; to?: string }): Proof {
+  /** The certified sheets of this work order other than billNo: what they certified is never certified again. */
+  private priorOf(d: WoData, billNo?: string): Prior {
+    return priorFrom(d.bills.filter((b) => b.billNo !== billNo && b.status === 'certified' && b.sheet).map((b) => b.sheet!));
+  }
+
+  /**
+   * What Holdpoint proved for one work order in the bill period: labour per day, accepted material per day, item
+   * states; the customer's rates; and what the work order's other certified bills already certified.
+   */
+  private proofFrom(d: WoData, range: { from?: string; to?: string }, billNo?: string): Proof {
     const st = this.statementFrom(d, range);
     // Musters off: each step is a day of its crew (the fallback), within the allowance unless accepted.
     const days = st.labour?.days ?? st.rows.filter((r) => r.crewClaimed !== undefined).map((r) => ({ day: r.day ?? r.recordedAt.slice(0, 10), steps: [{ issueKey: r.issueKey, seq: r.seq }], claimed: r.crewClaimed ?? 0, certified: r.crewAccepted ?? 0, notSeen: 0, overAllowance: r.crewOver ?? 0, noMuster: false }));
     const items: Proof['items'] = {};
     for (const p of d.parts) items[p.issueKey] = { state: p.state, verified: p.verified, stepDays: p.stepDays as unknown as Record<number, string> };
-    return { days, materials: st.totals.material.map((m) => ({ name: m.name, unit: m.unit, claimed: m.claimed, accepted: m.accepted })), items };
+    const mats = new Map<string, Proof['materials'][number]>();
+    for (const r of st.rows) {
+      if (r.materialClaimed === undefined) continue;
+      const name = r.materialName ?? 'Material';
+      const unit = r.materialUnit ?? '';
+      const day = r.day ?? r.recordedAt.slice(0, 10);
+      const k = `${name.toLowerCase()}|${unit}|${day}`;
+      const t = mats.get(k) ?? { name, unit, claimed: 0, accepted: 0, day };
+      t.claimed = Number((t.claimed + r.materialClaimed).toFixed(2));
+      t.accepted = Number((t.accepted + (r.materialAccepted ?? 0)).toFixed(2));
+      mats.set(k, t);
+    }
+    const materials = [...mats.values()].sort((a, b) => (a.day ?? '').localeCompare(b.day ?? ''));
+    return { days, materials, items, rates: { ...(d.wo.labourRate !== undefined ? { labourRate: d.wo.labourRate } : {}), materialRates: d.wo.materialRates ?? [] }, prior: this.priorOf(d, billNo) };
   }
 
   private liveSheetFrom(d: WoData, bill: RaBill): CertSheet {
     const range = { ...(bill.from ? { from: bill.from } : {}), ...(bill.to ? { to: bill.to } : {}) };
-    const proof = this.proofFrom(d, range);
+    const proof = this.proofFrom(d, range, bill.billNo);
     if (bill.lines.some((l) => l.part)) proof.boq = this.boqProofFrom(d, range, bill.billNo);
     return this.withCumulative(d, buildSheet({ woId: d.wo.woId, contractor: d.wo.contractorName, billNo: bill.billNo, ...range, currency: bill.currency }, reconcile(bill.lines, proof)));
   }
@@ -755,12 +776,16 @@ export class BillingDesk {
       }
     }
     const ledger = quantityLedger(items, records, range, counted);
+    // Person-days earlier certified bills paid on a day (labour or BOQ labour lines) are not seen again.
+    const labour = seenAfterPrior(labourSeenDays(items, records, on ? d.musters : [], range, on), this.priorOf(d, billNo).labour);
     return {
       items,
       done: ledger.done,
       shares: ledger.shares,
       dupes: ledger.dupes,
-      seen: labourSeen(items, records, on ? d.musters : [], range, on),
+      seen: labour.seen,
+      seenDays: labour.seenDays,
+      already: labour.already,
       tolerance: wo.boqTolerance ?? DEFAULT_TOLERANCE,
       ...(wo.labourRate !== undefined ? { labourRate: wo.labourRate } : {}),
       certifiedBefore,

@@ -1,7 +1,7 @@
 // The contractor's running bill, line by line, against what Holdpoint proved: CSV parsing, the reasons on each line,
 // and the certification sheet. Amounts only from the bill. Pure core tests here; the service tests follow.
 import { describe, expect, it } from 'vitest';
-import { applyOverrides, buildSheet, checkLines, cumulative, cumulativeLine, guessMapping, linesFromCsv, parseCsv, parseNumber, reconcile, sheetCsv, sheetTotalsLine, type CertSheet, type Proof, type RaLine } from '../src/core/runningBill';
+import { applyOverrides, buildSheet, checkLines, cumulative, cumulativeLine, guessMapping, linesFromCsv, parseCsv, parseNumber, priorFrom, reconcile, sheetCsv, sheetTotalsLine, type CertSheet, type Proof, type RaLine } from '../src/core/runningBill';
 import { SEED_SNAGS } from '../src/seed/demodev';
 import { makeService } from './helpers';
 
@@ -60,6 +60,7 @@ const proof: Proof = {
   ],
   materials: [{ name: 'Membrane', unit: 'gal', claimed: 1.2, accepted: 1.2 }],
   items: { 'HL-14': { state: 'closed', verified: [1, 2], stepDays: {} }, 'HL-19': { state: 'in_progress', verified: [1], stepDays: { 2: '2026-11-26' } } },
+  rates: { labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }] },
 };
 const line = (l: Partial<RaLine>): RaLine => ({ no: 1, description: 'x', quantity: 1, unit: 'no', amount: 100, ...l });
 
@@ -113,6 +114,82 @@ describe('reconcile', () => {
     expect(r.ok && r.lines[0]).toMatchObject({ certified: 3, certifiedAmount: 960, holdAmount: 640, override: { quantity: 3, reason: 'Third man seen at the gate late', by: 'Meera' } });
     const s = buildSheet({ woId: 'W', contractor: 'C', billNo: 'RA-1', currency: 'USD' }, r.ok ? r.lines : []);
     expect(s).toMatchObject({ overrides: 1, totals: { certifiable: 640, certified: 960, hold: 640 } });
+  });
+});
+
+describe('the customer\'s rates price the sheet, never the contractor\'s', () => {
+  it('labour at the work order\'s labour rate, material at its material rate; the billed amount is for comparison', () => {
+    const [lab, mat] = reconcile([
+      line({ description: 'Labour', quantity: 2, unit: 'person-day', rate: 500, amount: 1000, day: '2026-11-27' }),
+      line({ no: 2, description: 'Membrane', quantity: 1.2, unit: 'gal', rate: 90, amount: 108 }),
+    ], proof);
+    expect(lab).toMatchObject({ certifiable: 2, unitRate: 320, certifiableAmount: 640, amount: 1000, holdAmount: 360, reasons: ['billed at $500 per person-day, your rate is $320'] });
+    expect(mat).toMatchObject({ certifiable: 1.2, unitRate: 45, certifiableAmount: 54, amount: 108, holdAmount: 54, reasons: ['billed at $90 per gal, your rate is $45'] });
+  });
+
+  it('never more than billed: a lower contractor rate caps the amount', () => {
+    const [lab] = reconcile([line({ description: 'Labour', quantity: 2, unit: 'person-day', rate: 300, amount: 600, day: '2026-11-27' })], proof);
+    expect(lab).toMatchObject({ certifiableAmount: 600, holdAmount: 0, reasons: [] });
+  });
+
+  it('no customer rate: the line is "no rate" and stays out of the totals', () => {
+    const bare: Proof = { ...proof, rates: { materialRates: [] } };
+    const recon = reconcile([line({ description: 'Labour', quantity: 2, unit: 'person-day', rate: 320, amount: 640, day: '2026-11-27' }), line({ no: 2, description: 'Membrane', quantity: 1.2, unit: 'gal', rate: 45, amount: 54 }), line({ no: 3, issueKey: 'HL-14', amount: 450 })], bare);
+    expect(recon[0]).toMatchObject({ certifiable: 2, noRate: 'no rate', certifiableAmount: 0 });
+    expect(recon[1]).toMatchObject({ certifiable: 1.2, noRate: 'no rate', certifiableAmount: 0 });
+    const s = buildSheet({ woId: 'W', contractor: 'C', billNo: 'RA-1', currency: 'USD' }, recon);
+    expect(s).toMatchObject({ noRate: 2, totals: { billed: 450, certifiable: 450, certified: 450, hold: 0 } });
+  });
+});
+
+describe('overlapping bills never certify the same proof twice', () => {
+  const ra1 = (l: RaLine[], p: Proof = proof) => buildSheet({ woId: 'WO-113', contractor: 'C', billNo: 'RA-1', currency: 'USD' }, reconcile(l, p));
+  const labour = (q: number, day = '2026-11-27') => line({ description: 'Labour', quantity: q, unit: 'person-day', rate: 320, amount: q * 320, day });
+
+  it('labour per day: what RA-1 certified that day is held on RA-2 as already certified', () => {
+    const prior = priorFrom([ra1([labour(2)])]);
+    expect(prior.labour).toEqual({ '2026-11-27': { qty: 2, on: 'RA-1' } });
+    const [again, other] = reconcile([labour(5), labour(1, '2026-11-26')], { ...proof, prior });
+    expect(again).toMatchObject({ certifiable: 0, proven: 1, reasons: ['2 already certified on RA-1', '2 not seen on site', '1 over allowance not accepted'] });
+    expect(other).toMatchObject({ certifiable: 0, reasons: ['1 no matching proof'] });
+  });
+
+  it('labour with no date on the line draws by day, and the certified days are placed where it drew', () => {
+    const s = ra1([line({ description: 'Labour', quantity: 2, unit: 'person-day', amount: 640 })]);
+    expect(s.lines[0].drawn).toEqual([{ day: '2026-11-27', qty: 2 }]);
+    const [r] = reconcile([labour(2)], { ...proof, prior: priorFrom([s]) });
+    expect(r).toMatchObject({ certifiable: 0, reasons: ['2 already certified on RA-1'] });
+  });
+
+  it('an override above the recommendation counts as certified on the days the line drew', () => {
+    const recon = reconcile([labour(3)], proof);
+    const o = applyOverrides(recon, [{ no: 1, quantity: 3, reason: 'Third man at the gate' }]);
+    const s = buildSheet({ woId: 'WO-113', contractor: 'C', billNo: 'RA-1', currency: 'USD' }, o.ok ? o.lines : []);
+    expect(priorFrom([s]).labour['2026-11-27']).toEqual({ qty: 3, on: 'RA-1' });
+  });
+
+  it('material per name and unit, and lump sums per punch item', () => {
+    const s = ra1([line({ description: 'Membrane', quantity: 1, unit: 'gal', amount: 45 }), line({ no: 2, issueKey: 'HL-14', amount: 450 })]);
+    const prior = priorFrom([s]);
+    const [mat, item, step] = reconcile([line({ description: 'Membrane, liquid', quantity: 1.2, unit: 'gallons', amount: 54 }), line({ no: 2, issueKey: 'HL-14', amount: 450 }), line({ no: 3, issueKey: 'HL-19', seq: 1, amount: 100 })], { ...proof, prior });
+    expect(mat).toMatchObject({ certifiable: 0.2, reasons: ['1 already certified on RA-1'] });
+    expect(item).toMatchObject({ certifiable: 0, holdAmount: 450, reasons: ['1 already certified on RA-1'] });
+    expect(step).toMatchObject({ certifiable: 1 });
+  });
+
+  it('two lines on one bill for the same punch item pay it once', () => {
+    const [a, b] = reconcile([line({ issueKey: 'HL-14', amount: 450 }), line({ no: 2, issueKey: 'HL-14', amount: 450 })], proof);
+    expect(a.certifiable).toBe(1);
+    expect(b).toMatchObject({ certifiable: 0, reasons: ['1 already certified on line 1'] });
+  });
+
+  it('several earlier bills are named together', () => {
+    const one = ra1([labour(1)]);
+    const two = { ...ra1([labour(1)], { ...proof, prior: priorFrom([one]) }), billNo: 'RA-2' };
+    expect(two.lines[0].certifiable).toBe(1);
+    expect(priorFrom([one, two]).labour['2026-11-27']).toEqual({ qty: 2, on: 'RA-1, RA-2' });
+    const [third] = reconcile([labour(1)], { ...proof, prior: priorFrom([one, two]) });
+    expect(third.reasons).toEqual(['1 already certified on RA-1, RA-2']);
   });
 });
 
@@ -219,6 +296,38 @@ describe('running bill (service)', () => {
     const qa = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
     expect(qa.ok && qa.data.canCertify).toBe(false);
     expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' })).ok).toBe(false);
+  });
+
+  it('overlapping bills: after RA-1 is certified, RA-2 and a copy of RA-1 hold what RA-1 already certified', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'approver' });
+    expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' })).ok).toBe(true);
+    const ra2 = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-2' });
+    if (!ra2.ok) throw new Error(JSON.stringify(ra2));
+    // The demo's RA-2 overlaps RA-1 by design: the 2 person-days RA-1 paid on that day are not paid again.
+    expect(sheetTotalsLine(ra2.data.sheet)).toBe('Billed $2,700 · Certifiable $420 · Hold $2,280');
+    expect(ra2.data.sheet.lines.find((l) => l.part === 'labour')).toMatchObject({ certifiable: 0.5, reasons: ['2 person-days already certified on RA-1', '3 person-days not seen on site', '0.5 person-days more than 40 sq ft needs at your norm (60 sq ft per person-day)'] });
+    const ra1 = (await m.store.listRunningBills('WO-113')).find((b) => b.billNo === 'RA-1')!;
+    expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', from: ra1.from, to: ra1.to, lines: ra1.lines })).ok).toBe(true);
+    const copy = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-3' });
+    if (!copy.ok) throw new Error(JSON.stringify(copy));
+    expect(copy.data.sheet.totals).toMatchObject({ billed: 2754, certifiable: 0, hold: 2754 });
+    expect(copy.data.sheet.lines.find((l) => l.no === 1)?.reasons[0]).toBe('2 already certified on RA-1');
+    expect(copy.data.sheet.lines.find((l) => l.no === 2)?.reasons[0]).toBe('1.2 already certified on RA-1');
+    expect(copy.data.sheet.lines.find((l) => l.no === 3)?.reasons).toEqual(['1 already certified on RA-1']);
+  });
+
+  it('the customer\'s rates price the sheet: a work order with no labour rate leaves labour out of the totals', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'approver' });
+    expect((await m.svc.saveRates(me, { woId: 'WO-113', labourRate: 300, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }] })).ok).toBe(true);
+    const r = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
+    expect(r.ok && r.data.sheet.lines.find((l) => l.no === 1)).toMatchObject({ unitRate: 300, certifiableAmount: 600, amount: 1600, reasons: expect.arrayContaining(['billed at $320 per person-day, your rate is $300']) });
+    expect((await m.svc.saveRates(me, { woId: 'WO-113', materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }] })).ok).toBe(true);
+    const none = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
+    if (!none.ok) throw new Error(JSON.stringify(none));
+    expect(none.data.sheet.lines.find((l) => l.no === 1)).toMatchObject({ noRate: 'no rate', certifiableAmount: 0 });
+    expect(none.data.sheet).toMatchObject({ noRate: 1, totals: { billed: 1154, certifiable: 504 } });
   });
 
   it('Rovo summarises a sheet, read only', async () => {
