@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { Scorecards } from '@app/service/service';
 import type { Scorecard } from '@app/core/scorecard';
 import { call } from './api';
+import { IconCount } from './viz';
 
 /** Cards the caller may see, or null (none yet, or not allowed: owners and witnesses get nothing). A null key skips the call. */
 export function useScorecards(refreshKey?: unknown): Scorecards | null {
@@ -22,6 +23,20 @@ export function useScorecards(refreshKey?: unknown): Scorecards | null {
 /** The card for a work order's contractor and trade. */
 export const cardFor = (d: Scorecards | null, woId: string): Scorecard | undefined => d?.cards.find((c) => c.woIds.includes(woId));
 
+/** A contractor's record as three icon counts: closed, comebacks, claims over allowance. The full line is for screen readers. */
+export function ScoreIcons({ c, testid }: { c: Scorecard; testid?: string }) {
+  return (
+    <span className="hl-score-icons" data-testid={testid}>
+      <span className="hl-sr">{c.line}</span>
+      <span aria-hidden="true" className="hl-score-icons-row">
+        <IconCount icon="check" n={c.closed} what="closed" tone="ok" />
+        <IconCount icon="repeat" n={c.comebacks.length} what={c.comebacks.length === 1 ? 'comeback' : 'comebacks'} tone={c.comebacks.length ? 'hold' : 'plain'} />
+        <IconCount icon="scale" n={c.claimsOver} what="claims over allowance" tone={c.claimsWaiting ? 'wait' : 'plain'} />
+      </span>
+    </span>
+  );
+}
+
 export default function ContractorsCard({ refreshKey, onOpenSnag }: { refreshKey: number; onOpenSnag: (issueKey: string, unitId: string) => void }) {
   const d = useScorecards(refreshKey);
   const [open, setOpen] = useState<string | null>(null);
@@ -30,7 +45,7 @@ export default function ContractorsCard({ refreshKey, onOpenSnag }: { refreshKey
   const cards = [...d.cards].filter((c) => c.assigned).sort((a, b) => b.assigned - a.assigned || a.contractor.localeCompare(b.contractor));
   return (
     <section className="hl-dcard wide" data-testid="scorecards">
-      <h2>Contractors <small>counted from punch items and claims</small></h2>
+      <h2>Contractors</h2>
       <ul className="hl-dlist hl-score">
         {cards.map((c) => {
           const k = `${c.contractor}|${c.discipline}`;
@@ -38,7 +53,7 @@ export default function ContractorsCard({ refreshKey, onOpenSnag }: { refreshKey
             <li key={k}>
               <button onClick={() => setOpen(open === k ? null : k)} aria-expanded={open === k} data-testid={`score-${c.woIds[0]}`}>
                 <span className="what">{c.contractor} · {c.trade}</span>
-                <span className="where">{c.line}</span>
+                <span className="where"><ScoreIcons c={c} /></span>
               </button>
               {open === k && (
                 <div className="hl-score-more" data-testid="score-open">
@@ -49,13 +64,13 @@ export default function ContractorsCard({ refreshKey, onOpenSnag }: { refreshKey
                       <button className="hl-link" onClick={() => onOpenSnag(x.of, x.unitId)}>{x.of}</button>
                     </div>
                   ))}
+                  <div className="hl-score-note">{d.note}</div>
                 </div>
               )}
             </li>
           );
         })}
       </ul>
-      <p className="hl-bill-note">{d.note}</p>
     </section>
   );
 }

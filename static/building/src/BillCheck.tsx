@@ -1,19 +1,23 @@
 // Bill check: per contractor work order, labour by day against the crew muster, and each step's crew and material
 // claimed against the allowance and the engineer's decision, priced only with the rates entered on the work order.
-// Totals first, then only what needs a look; rows certified in full fold into one line. CSV is built here in the browser.
+// Pictures first: big totals and a stacked bar, then per day three bars on one scale (claimed, seen on site, allowed)
+// with the certified part green and the held part hatched red. Reasons are chips; the full sentence is on the chip.
+// Rows certified in full fold into one line. CSV is built here in the browser.
 // The contractor's running bill is imported, reconciled and certified below it (RunningBill).
 import { useEffect, useState } from 'react';
 import type { BillStatements } from '@app/service/service';
 import { amountsLine, billCsv, billStatusText, billSummary, money, type BillAmounts, type BillRow, type BillStatement } from '@app/core/bill';
-import { labourDayLine, labourDayWhy, type LabourDay } from '@app/core/muster';
+import { labourDayLine, type LabourDay } from '@app/core/muster';
 import { fmtDate } from '@app/core/rera';
 import { call } from './api';
-import { cardFor, useScorecards } from './Scorecards';
+import { cardFor, ScoreIcons, useScorecards } from './Scorecards';
 import { download } from './download';
 import RunningBill from './RunningBill';
 import { BoqCards } from './BoqCards';
+import { Icon } from './icons';
+import { BigNums, IconCount, ProgressBar, ReasonChip, ReasonChips, StackBar } from './viz';
 
-const num = (n?: number) => (n === undefined ? '' : String(n));
+const num = (n?: number) => (n === undefined ? '' : String(Number(n.toFixed(2))));
 const qty = (claimed?: number, allowed?: number, accepted?: number) => (claimed === undefined ? '' : `${num(claimed)} / ${allowed === undefined ? '-' : num(allowed)} / ${num(accepted)}`);
 /** A step row that needs a look: money withheld, a claim waiting or sent back, or over the allowance. */
 const exception = (r: BillRow) => (r.withheldAmount ?? 0) > 0 || (r.status !== 'within' && r.status !== 'accepted') || ((r.crewOver ?? 0) > 0 || (r.materialOver ?? 0) > 0);
@@ -22,13 +26,15 @@ const dayException = (d: LabourDay) => d.noMuster || (d.withheldAmount ?? 0) > 0
 /** A work order with nothing withheld and nothing waiting or sent back. */
 const woClear = (s: BillStatement) => !s.amounts.withheld && !s.counts.waiting && !s.counts.sent_back && !s.labour?.noMuster && !s.rows.some(exception) && !(s.labour?.days ?? []).some(dayException);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const dayDate = (day: string) => fmtDate(`${day}T12:00:00Z`);
+const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 /** "12 rows certified in full · Show": the rows that need nothing, folded into one line. */
 function Folded({ n, open, onToggle, testid, what = 'row' }: { n: number; open: boolean; onToggle: () => void; testid: string; what?: string }) {
   if (!n) return null;
   return (
     <div className="hl-bill-folded" data-testid={testid}>
-      {plural(n, what)} certified in full · <button className="hl-link" onClick={onToggle} aria-expanded={open}>{open ? 'Hide' : 'Show'}</button>
+      <Icon name="check" size={14} />{plural(n, what)} certified in full · <button className="hl-link" onClick={onToggle} aria-expanded={open}>{open ? 'Hide' : 'Show'}</button>
     </div>
   );
 }
@@ -46,29 +52,83 @@ function MusterPhoto({ photoKey, day }: { photoKey: string; day: string }) {
   };
   return (
     <>
-      {' · '}<button className="hl-link" onClick={toggle} aria-expanded={open} data-testid={`muster-photo-${day}`}>muster photo</button>
-      {open && src && <img className="hl-bill-photo" src={src} alt={`Crew muster photo, ${fmtDate(`${day}T12:00:00Z`)}`} />}
+      <button className="hl-link hl-iconlink" onClick={toggle} aria-expanded={open} data-testid={`muster-photo-${day}`}><Icon name="camera" size={14} /> muster photo</button>
+      {open && src && <img className="hl-bill-photo" src={src} alt={`Crew muster photo, ${dayDate(day)}`} />}
     </>
   );
 }
 
-/** "Claimed $X · Certified $Y · Withheld $Z · 1 row with no rate", or "No rates entered". */
+/** Claimed, certified and withheld as three big numbers and one bar. The sentence is the text alternative. */
 function Totals({ a, currency, testid }: { a: BillAmounts; currency: string; testid: string }) {
   const line = amountsLine(a, currency);
   const none = a.noRate ? ` · ${a.noRate} ${a.noRate === 1 ? 'row' : 'rows'} with no rate, not in the totals` : '';
-  return <div className="hl-bill-totals" data-testid={testid}>{line ? <b>{line}</b> : 'No rates entered for this work order'}{none}</div>;
+  if (!line) return <div className="hl-bill-totals" data-testid={testid}>No rates entered for this work order{none}</div>;
+  return (
+    <div className="hl-bill-strip">
+      <BigNums
+        testid={testid}
+        sentence={`${line}${none}`}
+        items={[
+          { label: 'Claimed', value: money(a.claimed, currency) },
+          { label: 'Certified', value: money(a.certified, currency), tone: 'ok' },
+          { label: 'Withheld', value: money(a.withheld, currency), tone: a.withheld ? 'hold' : 'plain' },
+        ]}
+      />
+      <StackBar label={line} segs={[{ value: a.certified, tone: 'ok', label: `Certified ${money(a.certified, currency)}` }, { value: a.withheld, tone: 'hold', label: `Withheld ${money(a.withheld, currency)}` }]} />
+      {a.noRate > 0 && <ReasonChip tone="none" text={`${a.noRate} ${a.noRate === 1 ? 'row' : 'rows'} with no rate, not in the totals`} />}
+    </div>
+  );
 }
 
-/** Claimed, certified and withheld stacked in one cell, so the table fits without a sideways scroll. */
+/** Certified in green and withheld in red, or "no rate". */
 function Money({ x, currency }: { x: { claimedAmount?: number; certifiedAmount?: number; withheldAmount?: number; noRate?: string }; currency: string }) {
-  if (x.noRate) return <span className="hl-bill-norate">{x.noRate}</span>;
+  if (x.noRate) return <span className="hl-bill-norate"><ReasonChip tone="none" text={x.noRate} /></span>;
   if (x.claimedAmount === undefined) return null;
+  const held = x.withheldAmount ?? 0;
   return (
     <span className="hl-bill-money">
-      <span>Claimed {money(x.claimedAmount, currency)}</span>
-      <span>Certified {money(x.certifiedAmount ?? 0, currency)}</span>
-      {(x.withheldAmount ?? 0) > 0 && <b>Withheld {money(x.withheldAmount ?? 0, currency)}</b>}
+      <span className="hl-sr">Claimed {money(x.claimedAmount, currency)} · Certified {money(x.certifiedAmount ?? 0, currency)}{held > 0 ? ` · Withheld ${money(held, currency)}` : ''}</span>
+      <b className="ok" aria-hidden="true">{money(x.certifiedAmount ?? 0, currency)}</b>
+      {held > 0 && <b className="hold" aria-hidden="true">{money(held, currency)} held</b>}
     </span>
+  );
+}
+
+/** One horizontal bar: a small label, the bar on the shared scale, the number at the end. */
+function HBar({ k, parts, max, v }: { k: string; parts: { n: number; cls: string }[]; max: number; v: string }) {
+  return (
+    <div className="hl-hb">
+      <span className="k">{k}</span>
+      <span className="track">{parts.filter((p) => p.n > 0).map((p) => <i key={p.cls} className={p.cls} style={{ width: `${(p.n / Math.max(1, max)) * 100}%` }} />)}</span>
+      <span className="v">{v}</span>
+    </div>
+  );
+}
+
+/** Why some of a day's person-days are not certified, one reason per chip. */
+const dayReasons = (d: LabourDay) => (d.noMuster ? ['no muster that day, not certified'] : [d.notSeen ? `${d.notSeen} not seen on site` : '', d.overAllowance ? `${d.overAllowance} over allowance not accepted` : ''].filter(Boolean));
+
+function Day({ d, max, currency }: { d: LabourDay; max: number; currency: string }) {
+  const steps = d.steps.map((x) => `${x.issueKey} step ${x.seq}`).join(', ');
+  return (
+    <li className={`hl-day${dayException(d) ? ' over' : ''}`} data-testid={`bill-day-${d.day}`}>
+      <span className="hl-sr">{dayDate(d.day)} · {steps} · {labourDayLine(d)} · certified {d.certified}</span>
+      <div className="hl-day-head">
+        <span aria-hidden="true"><b>{shortDay(d.day)}</b> <small>{steps}</small></span>
+        <Money x={d} currency={currency} />
+      </div>
+      <div className="hl-hbars" aria-hidden="true">
+        <HBar k="Claimed" max={max} v={String(d.claimed)} parts={[{ n: d.certified, cls: 'ok' }, { n: d.claimed - d.certified, cls: 'held' }]} />
+        <HBar k="Seen on site" max={max} v={d.noMuster ? 'none' : String(d.seen ?? 0)} parts={[{ n: d.seen ?? 0, cls: 'seen' }]} />
+        {d.allowed !== undefined && <HBar k="Allowed" max={max} v={String(d.allowed)} parts={[{ n: d.allowed, cls: 'allow' }]} />}
+      </div>
+      {(dayReasons(d).length > 0 || d.musterPhoto) && (
+        <div className="hl-day-foot">
+          <ReasonChips reasons={dayReasons(d)} />
+          {d.musterPhoto && <MusterPhoto photoKey={d.musterPhoto} day={d.day} />}
+        </div>
+      )}
+    </li>
   );
 }
 
@@ -77,57 +137,60 @@ function Days({ s }: { s: BillStatement }) {
   if (!s.labour) return null;
   const list = s.labour.days;
   const days = list.filter((d) => all || dayException(d));
+  // One scale for every day shown, so a long bar means more people on any day.
+  const max = Math.max(1, ...days.flatMap((d) => [d.claimed, d.seen ?? 0, d.allowed ?? 0]));
   return (
     <>
-      <h3 className="hl-bill-sub">Labour by day <small>crew claimed against the crew muster</small></h3>
+      <h3 className="hl-bill-sub"><Icon name="crew" size={15} /> Labour by day</h3>
       {!list.length && <div className="hl-cq-empty">No crew claimed yet.</div>}
       {days.length > 0 && (
-        <div className="hl-bill-scroll"><table className="hl-dtable hl-bill-table" data-testid={`bill-days-${s.woId}`}>
-          <thead><tr><th>Day</th><th>Steps</th><th>Crew</th><th>Not certified</th><th>Amount</th></tr></thead>
-          <tbody>
-            {days.map((d) => (
-              <tr key={d.day} className={dayException(d) ? 'hl-bill-over' : ''} data-testid={`bill-day-${d.day}`}>
-                <td data-label="Day">{fmtDate(`${d.day}T12:00:00Z`)}</td>
-                <td data-label="Steps">{d.steps.map((x) => `${x.issueKey} step ${x.seq}`).join(', ')}</td>
-                <td data-label="Crew">{labourDayLine(d)} · <b>certified {d.certified}</b>{d.musterPhoto && <MusterPhoto photoKey={d.musterPhoto} day={d.day} />}</td>
-                <td data-label="Not certified">{labourDayWhy(d)}</td>
-                <td data-label="Amount"><Money x={d} currency={s.currency} /></td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
+        <ul className="hl-days" data-testid={`bill-days-${s.woId}`}>
+          {days.map((d) => <Day key={d.day} d={d} max={max} currency={s.currency} />)}
+        </ul>
       )}
       <Folded n={list.filter((d) => !dayException(d)).length} what="day" open={all} onToggle={() => setAll(!all)} testid={`bill-days-folded-${s.woId}`} />
     </>
   );
 }
 
+const STATUS_TONE = { within: 'ok', accepted: 'ok', waiting: 'wait', sent_back: 'hold' } as const;
+
+/** Claimed against allowed as a small bar: outline to the claim, green to what was accepted, the rest hatched. */
+function Claim({ icon, claimed, allowed, accepted, unit, what }: { icon: 'crew' | 'tag'; claimed?: number; allowed?: number; accepted?: number; unit?: string; what: string }) {
+  if (claimed === undefined) return <span className="hl-claimbar empty" />;
+  const scale = Math.max(claimed, allowed ?? 0, 1e-9);
+  return (
+    <span className="hl-claimbar" title={`${what}: claimed ${num(claimed)}, allowed ${allowed === undefined ? 'no limit' : num(allowed)}, accepted ${num(accepted)}${unit ? ` ${unit}` : ''}`}>
+      <Icon name={icon} size={14} />
+      <ProgressBar fill={accepted ?? 0} outline={claimed} scale={scale} held={(accepted ?? 0) < claimed} label={`${what} ${num(claimed)} claimed, ${num(accepted)} accepted`} />
+      <b>{num(claimed)}</b>
+      <small>{allowed === undefined ? '' : `/${num(allowed)}`}{unit ? ` ${unit}` : ''}</small>
+    </span>
+  );
+}
+
 function Table({ s }: { s: BillStatement }) {
   const [all, setAll] = useState(false);
   const rows = all ? s.rows : s.rows.filter(exception);
-  const byDay = !!s.labour;
   return (
     <>
-      {byDay && <h3 className="hl-bill-sub">Steps <small>{s.labour ? 'allowance checks and material' : ''}</small></h3>}
+      <h3 className="hl-bill-sub"><Icon name="scale" size={15} /> Steps</h3>
       {!s.rows.length && <div className="hl-cq-empty">No steps with a crew or material claim yet.</div>}
       {rows.length > 0 && (
-        <div className="hl-bill-scroll"><table className="hl-dtable hl-bill-table" data-testid={`bill-table-${s.woId}`}>
-          <thead>
-            <tr><th>Punch item</th><th>Step</th><th>Crew<small>claimed / allowed / accepted</small></th><th>Material<small>claimed / allowed / accepted</small></th><th>{byDay ? 'Material amount' : 'Amount'}</th><th>Status</th></tr>
-          </thead>
-          <tbody>
-            {rows.map((r) => (
-              <tr key={`${r.issueKey}-${r.seq}`} className={r.status === 'within' || r.status === 'accepted' ? '' : 'hl-bill-over'}>
-                <td data-label="Punch item"><b>{r.issueKey}</b><small className="hl-bill-where">{r.unitId}, {r.room}</small></td>
-                <td data-label="Step" title={r.stepName}>{r.cite ?? `Step ${r.seq}`}</td>
-                <td className="hl-stack" data-label="Crew claimed / allowed / accepted">{qty(r.crewClaimed, r.crewAllowed, r.crewAccepted)}</td>
-                <td className="hl-stack" data-label="Material claimed / allowed / accepted">{r.materialClaimed === undefined ? '' : <>{qty(r.materialClaimed, r.materialAllowed, r.materialAccepted)} {r.materialUnit ?? ''} {r.materialName ? <small>{r.materialName.toLowerCase()}</small> : null}</>}</td>
-                <td data-label={byDay ? 'Material amount' : 'Amount'}><Money x={r} currency={s.currency} /></td>
-                <td data-label="Status">{billStatusText(r.status)}{r.reason ? `: ${r.reason}` : ''}{r.reviewer ? <small className="hl-bill-where">{r.reviewer}</small> : null}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
+        <ul className="hl-bill-steps" data-testid={`bill-table-${s.woId}`}>
+          {rows.map((r) => (
+            <li key={`${r.issueKey}-${r.seq}`} className={r.status === 'within' || r.status === 'accepted' ? '' : 'over'} data-testid={`bill-step-${r.issueKey}-${r.seq}`}>
+              <span className="hl-sr">{r.issueKey} step {r.seq} · {r.unitId}, {r.room} · {r.cite ?? ''} · crew claimed / allowed / accepted: {qty(r.crewClaimed, r.crewAllowed, r.crewAccepted)}{r.materialClaimed !== undefined ? ` · ${(r.materialName ?? 'material').toLowerCase()} claimed / allowed / accepted: ${qty(r.materialClaimed, r.materialAllowed, r.materialAccepted)} ${r.materialUnit ?? ''}` : ''}</span>
+              <span className="who" aria-hidden="true" title={`${r.unitId}, ${r.room} · ${r.cite ?? `step ${r.seq}`}${r.stepName ? ` · ${r.stepName}` : ''}`}><b>{r.issueKey}</b> <small>step {r.seq}</small></span>
+              <span className="c-crew" aria-hidden="true"><Claim icon="crew" what="Crew" claimed={r.crewClaimed} allowed={r.crewAllowed} accepted={r.crewAccepted} /></span>
+              <span className="c-mat" aria-hidden="true"><Claim icon="tag" what={r.materialName ?? 'Material'} claimed={r.materialClaimed} allowed={r.materialAllowed} accepted={r.materialAccepted} unit={r.materialUnit} /></span>
+              <Money x={r} currency={s.currency} />
+              <span className="st">
+                <ReasonChip tone={STATUS_TONE[r.status]} text={`${billStatusText(r.status)}${r.reason ? `: ${r.reason}` : ''}${r.reviewer ? ` (${r.reviewer})` : ''}`} />
+              </span>
+            </li>
+          ))}
+        </ul>
       )}
       <Folded n={s.rows.filter((r) => !exception(r)).length} open={all} onToggle={() => setAll(!all)} testid={`bill-rows-folded-${s.woId}`} />
     </>
@@ -168,7 +231,7 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
   const clear = list.length - needs.length;
   return (
     <section className="hl-dcard wide" data-testid="bill-check">
-      <h2>Bill check <small>{data?.musters ? 'your rates times what was seen on site and accepted' : 'your rates times what an engineer accepted'}</small>{data?.ratesNote && <span className="hl-tag none" data-testid="rates-note">{data.ratesNote}</span>}</h2>
+      <h2 title={data?.musters ? 'Your rates times what was seen on site and accepted' : 'Your rates times what an engineer accepted'}>Bill check {data?.ratesNote && <span className="hl-tag none" data-testid="rates-note">{data.ratesNote}</span>}</h2>
       {err && <div className="hl-cq-empty">{err}</div>}
       {!data && !err && <div className="hl-cq-empty" data-testid="bill-loading">Working out the bills…</div>}
       {data && !list.length && <div className="hl-cq-empty">No crew or material claims recorded yet.</div>}
@@ -184,7 +247,15 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
           <li key={s.woId}>
             <button onClick={() => setOpen(open === s.woId ? null : s.woId)} data-testid={`bill-${s.woId}`} aria-expanded={open === s.woId}>
               <span className="what">{s.contractor} · {s.woId}</span>
-              <span className="where">{s.amounts.priced ? `Withheld ${money(s.amounts.withheld, s.currency)} · ` : ''}{billSummary(s)}{s.labour?.noMuster ? ` · ${s.labour.noMuster} person-days with no muster` : ''}</span>
+              <span className="where">
+                <span className="hl-sr">{s.amounts.priced ? `Withheld ${money(s.amounts.withheld, s.currency)} · ` : ''}{billSummary(s)}{s.labour?.noMuster ? ` · ${s.labour.noMuster} person-days with no muster` : ''}</span>
+                <span className="hl-score-icons-row" aria-hidden="true">
+                  {s.amounts.priced > 0 && <IconCount icon="warning" n={money(s.amounts.withheld, s.currency)} what="withheld" tone={s.amounts.withheld ? 'hold' : 'plain'} />}
+                  <IconCount icon="clock" n={s.counts.waiting} what="waiting" tone={s.counts.waiting ? 'wait' : 'plain'} />
+                  {s.counts.sent_back > 0 && <IconCount icon="repeat" n={s.counts.sent_back} what="sent back" tone="hold" />}
+                  {(s.labour?.noMuster ?? 0) > 0 && <IconCount icon="crew" n={s.labour?.noMuster ?? 0} what="person-days, no muster" tone="hold" />}
+                </span>
+              </span>
             </button>
           </li>
         ))}
@@ -193,7 +264,7 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
       {shown && (
         <div className="hl-bill" data-testid="bill-open">
           <div className="hl-bill-head">
-            <span>{shown.contractor} · {shown.woId}{card ? <small className="hl-bill-record" data-testid="bill-record"> · {card.line}</small> : null}</span>
+            <span>{shown.contractor} · {shown.woId}{card ? <small className="hl-bill-record" data-testid="bill-record"> <ScoreIcons c={card} /></small> : null}</span>
             <button className="hl-btn subtle" onClick={() => download(`bill-check-${shown.woId}.csv`, billCsv(shown))} data-testid="bill-csv">Download CSV</button>
           </div>
           <Totals a={shown.amounts} currency={shown.currency} testid="bill-wo-totals" />

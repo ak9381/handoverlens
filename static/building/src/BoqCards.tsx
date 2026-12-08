@@ -9,35 +9,50 @@ import type { BoqStatus, BoqView, RatesView } from '@app/service/service';
 import type { BoqItem } from '@app/core/boq';
 import { money } from '@app/core/bill';
 import { call } from './api';
+import { Icon } from './icons';
+import { ProgressBar, ReasonChips, Why } from './viz';
 
 type Card = BoqStatus['cards'][number];
 
+const trim = (n: number) => String(Number(n.toFixed(2)));
+
+/** One BOQ item: a progress bar (inspected filled, billed outline) on the contract quantity, labour as a second bar, two amounts and the reasons as chips. */
 function CardBox({ c, currency }: { c: Card; currency: string }) {
   const reasons = [...(c.boq?.reasons ?? []), ...(c.labour?.reasons ?? [])];
+  const billed = c.boq?.billed ?? 0;
+  const scale = Math.max(c.contractQty, billed, c.done, 1e-9);
+  const lab = c.labour;
   return (
-    <div className="hl-card-box" data-testid={`boq-card-${c.code}`} style={c.exception ? { borderColor: 'var(--hl-open-text)' } : undefined}>
-      <div className="hl-row" style={{ justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
-        <b>{c.code} {c.description}</b>
+    <div className={`hl-boqcard${c.exception ? ' over' : ''}`} data-testid={`boq-card-${c.code}`}>
+      <div className="hl-boqcard-head">
+        <b>{c.code} <span>{c.description}</span></b>
         <span className={`hl-tag ${c.exception ? 'open' : 'verified'}`}>{c.exception ? 'Hold' : 'Clear'}</span>
       </div>
-      <div data-testid={`boq-line-${c.code}`} style={{ marginTop: 4 }}>{c.line.replace(`${c.code} ${c.description} · `, '')}</div>
-      {c.boq && (
-        <div style={{ marginTop: 4 }}>
-          BOQ billed {c.boq.billed} {c.unit} · certifiable {c.boq.certifiable} {c.unit}
-          {c.rate !== undefined ? ` at ${money(c.rate, currency)} per ${c.unit}` : ' · no rate'}
+      <span className="hl-sr" data-testid={`boq-line-${c.code}`}>{c.line.replace(`${c.code} ${c.description} · `, '')}</span>
+      <div className="hl-boqbar" aria-hidden="true" title={`Inspected ${trim(c.done)} ${c.unit}${c.boq ? `, billed ${trim(billed)}` : ''}, contract ${trim(c.contractQty)}${c.rate !== undefined ? `, ${money(c.rate, currency)} per ${c.unit}` : ', no rate'}`}>
+        <Icon name="ruler" size={15} />
+        <ProgressBar fill={c.done} outline={billed} scale={scale} held={billed > c.done} label="" />
+        <span className="hl-boqbar-n"><b>{trim(c.done)}</b> of {trim(c.contractQty)} {c.unit}</span>
+      </div>
+      {lab && (
+        <div className="hl-boqbar" aria-hidden="true" title={`Labour billed ${trim(lab.billed)}, seen on site ${trim(lab.seen)}${lab.justified !== undefined ? `, justified ${trim(lab.justified)} at your norm` : ''}, certifiable ${trim(lab.certifiable)} person-days`}>
+          <Icon name="crew" size={15} />
+          <ProgressBar fill={lab.certifiable} outline={lab.billed} scale={Math.max(lab.billed, lab.seen, 1e-9)} held={lab.certifiable < lab.billed} label="" />
+          <span className="hl-boqbar-n"><b>{trim(lab.certifiable)}</b> of {trim(lab.billed)} person-days</span>
         </div>
       )}
-      {c.labour && (
-        <div style={{ marginTop: 2 }}>
-          Labour billed {c.labour.billed} · certifiable {c.labour.certifiable} person-days{c.labour.noRate ? ' · no rate' : ''}
-        </div>
-      )}
-      <div style={{ marginTop: 6 }} data-testid={`boq-amounts-${c.code}`}><b>{c.amounts}</b></div>
-      {reasons.length > 0 && (
-        <ul style={{ margin: '6px 0 0', paddingLeft: 18 }} data-testid={`boq-why-${c.code}`}>
-          {reasons.map((r) => <li key={r}>{r}</li>)}
-        </ul>
-      )}
+      <span className="hl-sr">BOQ billed {trim(billed)} {c.unit}, certifiable {trim(c.boq?.certifiable ?? 0)}{lab ? `. Labour billed ${trim(lab.billed)}, certifiable ${trim(lab.certifiable)} person-days` : ''}.</span>
+      <div className="hl-boqcard-foot">
+        <span data-testid={`boq-amounts-${c.code}`} className="hl-boq-amts">
+          <span className="hl-sr">{c.amounts}</span>
+          {c.amounts.startsWith('Certify') ? (
+            <span aria-hidden="true"><b className="ok">{money(c.certifiableAmount, currency)}</b> <small>certify</small> <b className="hold">{money(c.holdAmount, currency)}</b> <small>hold</small></span>
+          ) : (
+            <small aria-hidden="true">{c.amounts}</small>
+          )}
+        </span>
+        <ReasonChips reasons={reasons} testid={`boq-why-${c.code}`} />
+      </div>
     </div>
   );
 }
@@ -63,12 +78,12 @@ export function BoqCards({ woId, refreshKey }: { woId: string; refreshKey?: numb
   if (!d || !d.cards.length) return null;
   return (
     <section className="hl-boq" data-testid="boq-cards" aria-label={`BOQ items on ${d.woId}`}>
-      <h3>
-        BOQ and labour {d.billNo ? `· ${d.billNo}${d.billStatus === 'certified' ? ' (certified)' : ''}` : '· no bill with a BOQ part yet'}{' '}
+      <h3 className="hl-bill-sub">
+        <Icon name="ruler" size={15} /> BOQ {d.billNo ? `· ${d.billNo}${d.billStatus === 'certified' ? ' (certified)' : ''}` : '· not on a bill yet'}{' '}
         {d.ratesNote && <span className="hl-tag none">{d.ratesNote}</span>}
       </h3>
-      {d.cards.map((c) => <CardBox key={c.code} c={c} currency={d.currency} />)}
-      <p className="hl-onboard-note">{d.note} Labour tolerance {d.tolerance}.</p>
+      <div className="hl-boqcards">{d.cards.map((c) => <CardBox key={c.code} c={c} currency={d.currency} />)}</div>
+      <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{d.note} Labour tolerance {d.tolerance}.</p></details>
     </section>
   );
 }
@@ -108,9 +123,9 @@ export function BoqEditor({ woId, setMsg }: { woId: string; setMsg: (m: { kind: 
   return (
     <div className="hl-boq-editor" data-testid="boq-editor">
       <h3>BOQ for {d.woId} · {d.contractor} {d.ratesNote && <span className="hl-tag none">{d.ratesNote}</span>}</h3>
-      <p className="hl-onboard-note">
-        Your own bill of quantities. Each item names the procedure that proves it; steps with a quantity on that procedure count toward it once they are verified. Your norm is the quantity one person does in a day; labour above what the quantity needs, times your tolerance, is held. Blank rate means no rate.
-      </p>
+      <div className="hl-onboard-note">
+        Your own bill of quantities. <Why>Each item names the procedure that proves it; steps with a quantity on that procedure count toward it once they are verified. Your norm is the quantity one person does in a day; labour above what the quantity needs, times your tolerance, is held. Blank rate means no rate.</Why>
+      </div>
       <table className="hl-flats" data-testid="boq-table">
         <thead>
           <tr><th>Code</th><th>Description</th><th>Unit</th><th>Contract qty</th><th>Rate ({d.currency})</th><th>Proven by</th><th>Your norm per person-day</th>{!ro && <th />}</tr>

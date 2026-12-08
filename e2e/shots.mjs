@@ -186,15 +186,15 @@ if (!ONLY || ONLY === 'loop') {
   check((await page.locator('[data-testid^="bill-WO-"]').count()) > 1, 'Show lists the folded work orders');
   await page.getByTestId('bill-WO-113').click();
   // Labour by day: the HL-10 step 6 day tells the story, claimed 5, seen on site 3, the procedure allows 2.
-  const dayRow = page.getByTestId('bill-days-WO-113').locator('tr', { hasText: 'HL-10 step 6' });
+  const dayRow = page.getByTestId('bill-days-WO-113').locator('[data-testid^="bill-day-"]', { hasText: 'HL-10 step 6' });
   const dayText = (await dayRow.innerText().catch(() => '')).replace(/\s+/g, ' ');
-  check(/claimed 5 · seen on site 3 · procedure allows 2 · certified 2/.test(dayText) && /2 not seen on site; 1 over allowance not accepted/.test(dayText) && /Withheld \$960/.test(dayText), `labour by day: claimed 5, seen on site 3, allows 2, certified 2 ($960 held) (${dayText})`);
-  const billRow = page.getByTestId('bill-table-WO-113').locator('tr', { hasText: 'HL-10' }).filter({ hasText: 'step 6' });
+  check(/claimed 5 · seen on site 3 · procedure allows 2 · certified 2/.test(dayText) && /2 not seen on site/.test(dayText) && /1 over allowance not accepted/.test(dayText) && /Withheld \$960/.test(dayText) && (await dayRow.locator('.hl-hb').count()) === 3 && (await dayRow.locator('.hl-hb .track i.held').count()) === 1, `labour by day: three bars (claimed, seen, allowed), claimed 5, seen on site 3, allows 2, certified 2 ($960 held hatched) (${dayText})`);
+  const billRow = page.getByTestId('bill-table-WO-113').getByTestId('bill-step-HL-10-6');
   check((await billRow.count()) === 1 && /5 \/ 2 \/ 2/.test(await billRow.innerText()) && /waiting on an engineer/.test(await billRow.innerText()), 'step table shows HL-10 step 6: 5 crew claimed, 2 allowed, 2 accepted, waiting');
   check(/Withheld \$960/.test(await text(page, '[data-testid="bill-wo-totals"]')), 'work order totals hold $960 (3 person-days at $320)');
   check(/1 closed|3 closed/.test(await text(page, '[data-testid="bill-record"]')), 'the work order header carries the contractor record');
   // Exceptions first: rows certified in full fold into one line per table.
-  const rowsIn = async () => (await page.getByTestId('bill-table-WO-113').locator('tbody tr').count()) + (await page.getByTestId('bill-days-WO-113').locator('tbody tr').count());
+  const rowsIn = async () => (await page.getByTestId('bill-table-WO-113').locator('[data-testid^="bill-step-"]').count()) + (await page.getByTestId('bill-days-WO-113').locator('[data-testid^="bill-day-"]').count());
   const exceptions = await rowsIn();
   const stepFold = await text(page, '[data-testid="bill-rows-folded-WO-113"]');
   const dayFold = await text(page, '[data-testid="bill-days-folded-WO-113"]');
@@ -492,10 +492,16 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.waitForFunction(() => /2,754/.test(document.querySelector('[data-testid="ra-totals"]')?.textContent ?? ''));
   check(/Billed \$2,754 · Certifiable \$1,144 · Hold \$1,610/.test(await text(page, '[data-testid="ra-totals"]')) && (await page.getByTestId('ra-sample').isVisible()), `the demo RA-1 (fictional sample) reads Billed, Certifiable, Hold (${await text(page, '[data-testid="ra-totals"]')})`);
   const l1 = (await text(page, '[data-testid="ra-line-1"]')).replace(/\s+/g, ' ');
-  check(/2 not seen on site; 1 over allowance not accepted/.test(l1) && /\$960/.test(l1), `RA-1 line 1 (5 person-days billed) holds $960: 2 not seen on site, 1 over allowance (${l1})`);
+  check(/2 not seen on site/.test(l1) && /1 over allowance not accepted/.test(l1) && /\$960/.test(l1), `RA-1 line 1 (5 person-days billed) holds $960: 2 not seen on site, 1 over allowance (${l1})`);
   check(/step not verified/.test(await text(page, '[data-testid="ra-line-4"]')), 'RA-1 line 4 (a punch item still open) is held: step not verified');
-  const firstRows = await page.getByTestId('ra-lines').locator('tbody tr').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-testid')));
+  const firstRows = await page.getByTestId('ra-lines').locator('[data-testid^="ra-line-"]').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-testid')));
   check(firstRows[0] === 'ra-line-1' && firstRows[1] === 'ra-line-4', `lines with a difference come first (${firstRows.join(',')})`);
+  const bigs = await page.getByTestId('ra-totals').locator('.hl-bignum').allInnerTexts();
+  const segs = await page.getByTestId('ra-stack').locator('i').evaluateAll((is) => is.map((i) => [i.className, Math.round(parseFloat(i.style.width))]));
+  check(bigs.length === 3 && /\$2,754\s*Billed/.test(bigs[0]) && /\$1,144\s*Certifiable/.test(bigs[1]) && /\$1,610\s*Hold/.test(bigs[2]) && segs.length >= 2 && segs[0][0] === 'ok' && segs[1][0] === 'hold' && segs[0][1] > 0 && segs[1][1] > 0 && /hold/.test(await page.getByTestId('ra-stack').getAttribute('aria-label')), `the sheet opens on three big numbers (Billed, Certifiable, Hold) and one stacked bar of the bill (${JSON.stringify(segs)})`);
+  const chip = page.getByTestId('ra-line-1').locator('.hl-rchip button').first();
+  const chipShort = (await chip.locator('span[aria-hidden="true"]').innerText()).trim();
+  check(chipShort.split(/\s+/).length <= 3 && /not seen on site/.test(await chip.getAttribute('title')), `a hold reason is a short chip ("${chipShort}") with the full reason on hover`);
   await page.getByTestId('ra-sheet').scrollIntoViewIfNeeded();
   await shot(page, '45-running-bill-sheet');
   // Import RA-3 from a CSV with its own column names.
@@ -533,7 +539,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   const cum = await text(page, '[data-testid="ra-cumulative-line"]');
   const wp = (await text(page, '[data-testid="ra-cum-WP-02"]')).replace(/\s+/g, ' ');
   // RA-1 certified 3 person-days on the membrane day, so RA-2's labour for it is held as already certified on RA-1.
-  check(/^Previous certified \$1,464 · This bill \$260 · To date \$1,724$/.test(cum) && /120 sq ft/.test(wp) && /0 \$0 40 \$260 40 \$260 80 sq ft/.test(wp), `RA-2 chains on RA-1: previous, this bill, to date, and WP-02 balance 80 of 120 sq ft (${cum}; ${wp})`);
+  check(/^Previous certified \$1,464 · This bill \$260 · To date \$1,724$/.test(cum) && /120 sq ft/.test(wp) && /Previous 0 sq ft \$0 · This bill 40 sq ft \$260 · To date 40 sq ft \$260 · Balance 80 sq ft/.test(wp) && (await page.getByTestId('ra-cum-WP-02').locator('.hl-seg i').count()) === 2, `RA-2 chains on RA-1: previous, this bill, to date, and WP-02 balance 80 of 120 sq ft (${cum}; ${wp})`);
   await page.getByTestId('ra-cumulative').scrollIntoViewIfNeeded();
   await shot(page, '47b-running-bill-cumulative');
   await page.getByTestId('ra-certify').click();
@@ -692,6 +698,12 @@ if (!ONLY || ONLY === 'views') {
   await shot(page, '09-issue-panel');
   check(/photo in app · [\s\S]*door ✓/.test(await text(page, '[data-testid="proof-1"]')), 'a recorded step shows when its photo was taken in the app, and the door check');
   check((await page.locator('[role="tab"]').count()) === 0 && (await page.getByTestId('steps').isVisible()) && (await page.getByTestId('more').getAttribute('open')) === null, 'one view: gate box, the steps list, cause, plan and history under More (no tabs)');
+  const strip = page.getByTestId('steps');
+  const tiles = await strip.locator('.hl-tile').evaluateAll((ts) => ts.map((t) => [t.className.split(' ').find((c) => ['done', 'wait', 'rejected', 'next', 'locked'].includes(c)), !!t.querySelector('.hl-tile-pic img')]));
+  check(tiles.length === 8 && tiles.filter(([k, img]) => k === 'done' && img).length >= 2 && tiles.filter(([k]) => k === 'next').length === 1 && tiles.filter(([k, img]) => k === 'locked' && !img).length >= 1, `the steps are a strip of photo tiles: recorded steps show their picture, the next a camera, later ones a lock (${tiles.map(([k, i]) => `${k}${i ? '+photo' : ''}`).join(',')})`);
+  await strip.locator('.hl-tile').first().locator('button').click();
+  const det = await text(page, '[data-testid="step-detail"]');
+  check(/^Step 1 · Photograph stain/.test(det) && (await page.getByTestId('step-detail').locator('[data-testid="illustration"]').count()) === 1 && /photo in app/.test(det), 'tapping a tile opens its detail: the step, its picture (labelled illustration) and the proof line');
   await more(page);
   check((await page.getByTestId('more-cause').isVisible()) && (await page.getByTestId('more-plan').isVisible()) && (await page.getByTestId('more-history').isVisible()), 'More holds the cause, the plan and the history');
   await page.context().close();

@@ -8,6 +8,8 @@ import { money } from '@app/core/bill';
 import { fmtDate } from '@app/core/rera';
 import { call } from './api';
 import { download } from './download';
+import { Icon } from './icons';
+import { BigNums, ProgressBar, ReasonChips, StackBar } from './viz';
 
 type Override = { quantity: string; reason: string };
 
@@ -43,9 +45,8 @@ function Import({ woId, next, onDone }: { woId: string; next: string; onDone: (b
   };
   return (
     <div className="hl-ra-import" data-testid="ra-import">
-      <label className="hl-btn" htmlFor={`ra-file-${woId}`}>Import the contractor's bill (CSV)</label>
+      <label className="hl-btn" htmlFor={`ra-file-${woId}`} title="Excel? Save as CSV from Excel first.">Import bill (CSV)</label>
       <input id={`ra-file-${woId}`} type="file" accept=".csv,text/csv" hidden data-testid="ra-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) read(f); }} />
-      <span className="hl-ra-note"> Excel? Save as CSV from Excel first.</span>
       {rows && preview && (
         <div className="hl-card-box" data-testid="ra-mapping">
           <b>{file}</b>: check which column is which.
@@ -74,57 +75,113 @@ function Import({ woId, next, onDone }: { woId: string; next: string; onDone: (b
   );
 }
 
+const trim = (n: number) => String(Number(n.toFixed(2)));
+const lineReasons = (l: ReconLine) => [...l.reasons, ...(l.noRate ? [`${l.noRate}, not in the totals`] : []), ...(l.override ? [`override: ${l.override.reason}`] : [])];
+
+/** Each line as one compact row: what it is, a mini bar (billed outline, certifiable green, the rest hatched), two amounts, reason chips. */
 function Lines({ lines, currency, edit, overrides, setOverrides }: { lines: ReconLine[]; currency: string; edit: boolean; overrides: Record<number, Override>; setOverrides: (o: Record<number, Override>) => void }) {
   const m = (n: number) => money(n, currency);
   return (
-    <table className="hl-dtable hl-bill-table" data-testid="ra-lines">
-      <thead><tr><th>Line</th><th>Billed</th><th>Proven</th><th>Certifiable</th><th>Hold, why</th>{edit && <th>Certify instead (optional)</th>}</tr></thead>
-      <tbody>
-        {lines.map((l) => {
-          const o = overrides[l.no];
-          return (
-            <tr key={l.no} className={l.difference > 0 || l.override ? 'hl-bill-over' : ''} data-testid={`ra-line-${l.no}`}>
-              <td data-label="Line"><b>{l.no}. {l.description}</b><small className="hl-bill-where">{[l.issueKey && `${l.issueKey}${l.seq ? ` step ${l.seq}` : ''}`, l.day && fmtDate(`${l.day}T12:00:00Z`), l.kind].filter(Boolean).join(' · ')}</small></td>
-              <td data-label="Billed" className="hl-nowrap">{l.quantity} {l.unit}<small className="hl-bill-where">{m(l.amount)}</small></td>
-              <td data-label="Proven">{l.proven}</td>
-              <td data-label="Certifiable">{l.certified}{l.override ? <small className="hl-bill-where">recommended {l.certifiable}</small> : null}<small className="hl-bill-where">{m(l.certifiedAmount)}</small></td>
-              <td data-label="Hold, why">{l.holdAmount > 0 ? <b>{m(l.holdAmount)}</b> : '-'}<small className="hl-bill-where">{[...l.reasons, ...(l.noRate ? [`${l.noRate}, not in the totals`] : []), ...(l.override ? [`override: ${l.override.reason}`] : [])].join('; ')}</small></td>
+    <ul className="hl-ra-lines" data-testid="ra-lines">
+      {lines.map((l) => {
+        const o = overrides[l.no];
+        const where = [l.issueKey && `${l.issueKey}${l.seq ? ` step ${l.seq}` : ''}`, l.day && fmtDate(`${l.day}T12:00:00Z`), l.kind].filter(Boolean).join(' · ');
+        const held = l.difference > 0 || !!l.override;
+        return (
+          <li key={l.no} className={held ? 'over' : ''} data-testid={`ra-line-${l.no}`}>
+            <span className="hl-sr">Line {l.no}, {l.description}, {where}: billed {l.quantity} {l.unit} {m(l.amount)}, proven {l.proven}, certifiable {l.certified}{l.override ? ` (recommended ${l.certifiable})` : ''} {m(l.certifiedAmount)}, hold {m(l.holdAmount)}.</span>
+            <div className="hl-ra-line-top" aria-hidden="true">
+              <span className="hl-ra-no">{l.no}</span>
+              <span className="hl-ra-what" title={`${l.description}${where ? ` · ${where}` : ''}`}><b>{l.description}</b><small>{where}</small></span>
+              <span className="hl-ra-amts">
+                <b className="ok" title="Certifiable">{m(l.certifiedAmount)}</b>
+                {l.holdAmount > 0 && <b className="hold" title="Hold">{m(l.holdAmount)} hold</b>}
+              </span>
+            </div>
+            <div className="hl-ra-line-bar" aria-hidden="true" title={`Billed ${trim(l.quantity)} ${l.unit} (${m(l.amount)}) · proven ${trim(l.proven)} · certifiable ${trim(l.certified)}`}>
+              <ProgressBar fill={l.certified} outline={l.quantity} scale={Math.max(l.quantity, l.certified, 1e-9)} held={l.certified < l.quantity} label="" />
+              <span className="hl-boqbar-n"><b>{trim(l.certified)}</b> of {trim(l.quantity)} {l.unit}</span>
+            </div>
+            <div className="hl-ra-line-foot">
+              <ReasonChips reasons={lineReasons(l)} tone={l.noRate && !l.reasons.length ? 'none' : 'hold'} />
               {edit && (
-                <td data-label="Certify instead" className="hl-ra-override">
-                  <input className="hl-input" inputMode="decimal" aria-label={`Certify line ${l.no} instead`} value={o?.quantity ?? ''} data-testid={`ra-ov-${l.no}`} onChange={(e) => setOverrides({ ...overrides, [l.no]: { quantity: e.target.value, reason: o?.reason ?? '' } })} />
+                <span className="hl-ra-override">
+                  <input className="hl-input" inputMode="decimal" placeholder="Certify instead" aria-label={`Certify line ${l.no} instead`} value={o?.quantity ?? ''} data-testid={`ra-ov-${l.no}`} onChange={(e) => setOverrides({ ...overrides, [l.no]: { quantity: e.target.value, reason: o?.reason ?? '' } })} />
                   {o?.quantity && <input className="hl-input" placeholder="Reason" aria-label={`Reason for line ${l.no}`} value={o.reason} data-testid={`ra-ov-why-${l.no}`} onChange={(e) => setOverrides({ ...overrides, [l.no]: { ...o, reason: e.target.value } })} />}
-                </td>
+                </span>
               )}
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+            </div>
+          </li>
+        );
+      })}
+    </ul>
   );
 }
 
-/** The running account: previous certified, this bill and to date per BOQ item, and the balance left on the BOQ. */
+/** The running account: per BOQ item one bar on the contract quantity, split into previous, this bill and the balance. */
 function Account({ c, currency }: { c: Cumulative; currency: string }) {
+  const m = (n: number) => money(n, currency);
   return (
     <div className="hl-ra-account" data-testid="ra-cumulative">
-      <div className="hl-bill-totals"><b data-testid="ra-cumulative-line">{cumulativeLine(c, currency)}</b>{c.previousBills.length ? <small className="hl-bill-where">previous: {c.previousBills.join(', ')}</small> : null}</div>
+      <span className="hl-sr" data-testid="ra-cumulative-line">{cumulativeLine(c, currency)}</span>
+      <div className="hl-bignums small" aria-hidden="true">
+        <div className="hl-bignum prev"><b>{m(c.previousAmount)}</b><span>Previous{c.previousBills.length ? ` (${c.previousBills.join(', ')})` : ''}</span></div>
+        <div className="hl-bignum ok"><b>{m(c.thisAmount)}</b><span>This bill</span></div>
+        <div className="hl-bignum"><b>{m(c.toDateAmount)}</b><span>To date</span></div>
+        {c.retentionPct > 0 && <div className="hl-bignum"><b>{m(c.net)}</b><span>Net after {trim(c.retentionPct)}% retention</span></div>}
+      </div>
       {c.lines.length > 0 && (
-        <div className="hl-bill-scroll"><table className="hl-dtable hl-bill-table hl-ra-cum" data-testid="ra-cumulative-table">
-          <thead><tr><th>BOQ item</th><th>Contract</th><th>Previous</th><th>This bill</th><th>To date</th><th>Balance</th></tr></thead>
-          <tbody>
-            {c.lines.map((l) => (
-              <tr key={l.code} data-testid={`ra-cum-${l.code}`}>
-                <td data-label="BOQ item"><b>{l.code}</b><small className="hl-bill-where">{l.description}</small></td>
-                <td data-label="Contract" className="hl-nowrap">{l.contractQty} {l.unit}</td>
-                <td data-label="Previous">{l.previousQty}<small className="hl-bill-where">{money(l.previousAmount, currency)}</small></td>
-                <td data-label="This bill">{l.thisQty}<small className="hl-bill-where">{money(l.thisAmount, currency)}</small></td>
-                <td data-label="To date">{l.toDateQty}<small className="hl-bill-where">{money(l.toDateAmount, currency)}</small></td>
-                <td data-label="Balance" className="hl-nowrap">{l.balanceQty} {l.unit}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table></div>
+        <ul className="hl-ra-cum" data-testid="ra-cumulative-table">
+          {c.lines.map((l) => {
+            const scale = Math.max(l.contractQty, l.toDateQty, 1e-9);
+            const pct = (n: number) => `${Math.max(0, (n / scale) * 100)}%`;
+            return (
+              <li key={l.code} data-testid={`ra-cum-${l.code}`}>
+                <span className="hl-sr">{l.code} {l.description}: contract {trim(l.contractQty)} {l.unit}. Previous {trim(l.previousQty)} {l.unit} {m(l.previousAmount)} · This bill {trim(l.thisQty)} {l.unit} {m(l.thisAmount)} · To date {trim(l.toDateQty)} {l.unit} {m(l.toDateAmount)} · Balance {trim(l.balanceQty)} {l.unit}</span>
+                <span className="hl-ra-cum-what" aria-hidden="true" title={l.description}><b>{l.code}</b> <small>{l.description}</small></span>
+                <span className="hl-seg" aria-hidden="true">
+                  {l.previousQty > 0 && <i className="prev" style={{ width: pct(l.previousQty) }} title={`Previous ${trim(l.previousQty)} ${l.unit}, ${m(l.previousAmount)}`} />}
+                  {l.thisQty > 0 && <i className="ok" style={{ width: pct(l.thisQty) }} title={`This bill ${trim(l.thisQty)} ${l.unit}, ${m(l.thisAmount)}`} />}
+                  {l.balanceQty > 0 && <i className="bal" style={{ width: pct(l.balanceQty) }} title={`Balance ${trim(l.balanceQty)} ${l.unit}`} />}
+                </span>
+                <span className="hl-boqbar-n" aria-hidden="true"><b>{trim(l.toDateQty)}</b> of {trim(l.contractQty)} {l.unit}</span>
+              </li>
+            );
+          })}
+        </ul>
       )}
+    </div>
+  );
+}
+
+/** Billed, certifiable (or certified) and hold as three big numbers, and the bill as one stacked bar: certifiable green, hold red, no rate grey. */
+function Header({ s }: { s: RunningBillSheet['sheet'] }) {
+  const m = (n: number) => money(n, s.currency);
+  const noRateAmount = s.lines.filter((l) => l.noRate).reduce((n, l) => n + l.amount, 0);
+  const ok = s.overrides ? s.totals.certified : s.totals.certifiable;
+  const okLabel = s.overrides ? 'Certified' : 'Certifiable';
+  const extra = `${s.noRate ? ` · ${s.noRate} ${s.noRate === 1 ? 'line' : 'lines'} with no rate, not in the totals` : ''}${s.overrides ? ` · ${s.overrides} ${s.overrides === 1 ? 'line' : 'lines'} certified above the recommendation, with a reason` : ''}`;
+  return (
+    <div className="hl-bill-strip hl-ra-head">
+      <BigNums
+        testid="ra-totals"
+        sentence={`${sheetTotalsLine(s)}${extra}`}
+        items={[
+          { label: 'Billed', value: m(s.totals.billed), testid: 'ra-big-billed' },
+          { label: okLabel, value: m(ok), tone: 'ok', testid: 'ra-big-ok' },
+          { label: 'Hold', value: m(s.totals.hold), tone: s.totals.hold ? 'hold' : 'plain', testid: 'ra-big-hold' },
+        ]}
+      />
+      <StackBar
+        testid="ra-stack"
+        label={`${okLabel} ${m(ok)}, hold ${m(s.totals.hold)}${noRateAmount ? `, no rate ${m(noRateAmount)} billed` : ''}`}
+        segs={[
+          { value: ok, tone: 'ok', label: `${okLabel} ${m(ok)}` },
+          { value: s.totals.hold, tone: 'hold', label: `Hold ${m(s.totals.hold)}` },
+          { value: noRateAmount, tone: 'none', label: `No rate: ${m(noRateAmount)} billed, not in the totals` },
+        ]}
+      />
+      <div className="hl-stack-key" aria-hidden="true"><span><i className="ok" />{okLabel.toLowerCase()}</span><span><i className="hold" />hold</span>{noRateAmount > 0 && <span><i className="none" />no rate</span>}{s.overrides ? <span><Icon name="warning" size={12} /> {s.overrides} override{s.overrides === 1 ? '' : 's'}</span> : null}</div>
     </div>
   );
 }
@@ -170,7 +227,7 @@ export default function RunningBill({ woId, refreshKey }: { woId: string; refres
   const s = sheet?.sheet;
   return (
     <div className="hl-ra" data-testid="running-bill">
-      <h3 className="hl-bill-sub">Running bill <small>the contractor's bill, line by line, against what Holdpoint proved</small></h3>
+      <h3 className="hl-bill-sub" title="The contractor's bill, line by line, against what Holdpoint proved"><Icon name="scale" size={15} /> Running bill</h3>
       {list.bills.length > 0 && (
         <div className="hl-chips" role="group" aria-label="Running bills">
           {list.bills.map((b) => <button key={b.billNo} aria-pressed={pick === b.billNo} data-testid={`ra-${b.billNo}`} onClick={() => setPick(b.billNo)}>{b.billNo} · {b.status === 'certified' ? 'certified' : 'to certify'}</button>)}
@@ -184,16 +241,16 @@ export default function RunningBill({ woId, refreshKey }: { woId: string; refres
             <span>{s.billNo} · {s.contractor} {s.woId}{s.from || s.to ? <small className="hl-bill-record"> · {s.from ? fmtDate(`${s.from}T12:00:00Z`) : ''} to {s.to ? fmtDate(`${s.to}T12:00:00Z`) : ''}</small> : null}{sheet.sample && <span className="hl-tag none" data-testid="ra-sample">Fictional sample bill</span>}</span>
             <button className="hl-btn subtle" data-testid="ra-csv" onClick={() => download(`${s.billNo}-certification-${s.woId}.csv`, sheetCsv(s))}>Download CSV</button>
           </div>
-          <div className="hl-bill-totals" data-testid="ra-totals"><b>{sheetTotalsLine(s)}</b>{s.noRate ? ` · ${s.noRate} ${s.noRate === 1 ? 'line' : 'lines'} with no rate, not in the totals` : ''}{s.overrides ? ` · ${s.overrides} ${s.overrides === 1 ? 'line' : 'lines'} certified above the recommendation, with a reason` : ''}</div>
+          <Header s={s} />
           {s.cumulative && <Account c={s.cumulative} currency={s.currency} />}
-          <p className="hl-ra-note" data-testid="ra-status">
-            {sheet.status === 'certified' ? <>Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : `Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt)}. Not certified yet.`}
+          <p className="hl-ra-note hl-ra-status" data-testid="ra-status">
+            {sheet.status === 'certified' ? <><Icon name="lock" size={14} /> Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : <><Icon name="clock" size={14} /> Not certified yet <small title={`Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt)}`}>· imported by {sheet.importedBy}, {fmtDate(sheet.importedAt)}</small></>}
           </p>
           <Lines lines={s.lines} currency={s.currency} edit={sheet.canCertify} overrides={overrides} setOverrides={setOverrides} />
           {sheet.canCertify && (
-            <div className="hl-row" style={{ marginTop: 8 }}>
-              <button className="hl-btn primary" disabled={busy} onClick={certify} data-testid="ra-certify">Certify {s.billNo}</button>
-              <span className="hl-ra-note">Holdpoint recommends; you certify. A line above the recommendation needs a reason.</span>
+            <div className="hl-ra-certify">
+              <button className="hl-btn primary big" disabled={busy} onClick={certify} data-testid="ra-certify"><Icon name="check" size={18} /> Certify {s.billNo}</button>
+              <span className="hl-ra-note" title="Holdpoint recommends; you certify. A line certified above the recommendation needs a reason.">You certify. Overrides need a reason.</span>
             </div>
           )}
           {msg && <div className={`hl-msg ${msg.kind}`} data-testid="ra-msg">{msg.text}</div>}
