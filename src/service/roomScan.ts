@@ -9,6 +9,7 @@ import {
   PART_CHARS, READ_PART_CHARS, scanFileName, splitFrames, UPLOAD_ID, VGGT_MODEL, type RoomScan,
 } from '../core/roomScan';
 import type { Caller } from './ports';
+import { SEED_SNAGS } from '../seed/demodev';
 
 type Job = { scanId: string; by: string; at: string; frames: number; done?: boolean };
 type Upload = { uploadId: string; by: string };
@@ -19,6 +20,11 @@ const scanKey = (k: string) => `roomscan:${k}`;
 const jobKey = (k: string) => `roomscan-job:${k}`;
 const upKey = (k: string, who: string) => `roomscan-up:${k}:${who}`;
 const partKey = (k: string, who: string, i: number) => `roomscan-up/${k}/${who}/${i}`;
+/** The video story's item (HL-10 in a fresh demo): on a demo site it shows the labelled sample room until a real one is added. */
+const STORY_INDEX = SEED_SNAGS.findIndex((x) => x.claim?.seen !== undefined);
+export const SAMPLE_ROOM_URL = 'seed/sample-room.glb';
+export const SAMPLE_ROOM_BYTES = 560_648;
+export const SAMPLE_ROOM_PIN: [number, number, number] = [0.45, 0.95, -0.9];
 const MIME = { glb: 'model/gltf-binary', ply: 'application/octet-stream' } as const;
 
 export type RoomScanView = { scan: RoomScan | null; scanning: boolean; canEdit: boolean };
@@ -42,7 +48,7 @@ export class RoomScanDesk extends HandoverService {
       const a = await this.access(caller, p?.issueKey, false);
       if ('ok' in a) return a;
       const job = await this.store.getMeta<Job>(jobKey(a.sn.issueKey));
-      return ok({ scan: (await this.store.getMeta<RoomScan>(scanKey(a.sn.issueKey))) ?? null, scanning: !!job && !job.done, canEdit: canEditScan(a.v) });
+      return ok({ scan: (await this.scanOf(a.sn.issueKey)) ?? null, scanning: !!job && !job.done, canEdit: canEditScan(a.v) });
     });
   }
 
@@ -184,7 +190,7 @@ export class RoomScanDesk extends HandoverService {
     return this.safe(async () => {
       const a = await this.access(caller, p?.issueKey, true);
       if ('ok' in a) return a;
-      const scan = await this.store.getMeta<RoomScan>(scanKey(a.sn.issueKey));
+      const scan = await this.scanOf(a.sn.issueKey);
       if (!scan) return fail('NOT_FOUND', 'Add the room in 3D first.');
       const pin = p.pin === null ? undefined : cleanPin(p.pin);
       if (p.pin !== null && !pin) return fail('VALIDATION', 'Tap a point in the room.');
@@ -195,6 +201,15 @@ export class RoomScanDesk extends HandoverService {
       await this.store.addAudit(await this.audit(a.sn.issueKey, a.v.actorId, pin ? 'room_scan_pin' : 'room_scan_pin_cleared', pin ? { pin } : undefined));
       return ok({ pin: next.pin ?? null });
     });
+  }
+
+  /** The stored scan, else on a demo site the sample room for the video story's item (not stored until pinned). */
+  private async scanOf(issueKey: string): Promise<RoomScan | undefined> {
+    const stored = await this.store.getMeta<RoomScan>(scanKey(issueKey));
+    if (stored) return stored;
+    const s = await this.store.getSettings();
+    if (s.demoMode === false || !s.seededAt || STORY_INDEX < 0 || s.seedKeys?.[STORY_INDEX] !== issueKey) return undefined;
+    return { issueKey, source: 'sample', format: 'glb', fileName: 'sample-room.glb', sampleUrl: SAMPLE_ROOM_URL, bytes: SAMPLE_ROOM_BYTES, by: 'seed', at: s.seededAt, pin: SAMPLE_ROOM_PIN };
   }
 
   /** Demo seed only: the generated sample room that ships with the app, clearly labelled. */

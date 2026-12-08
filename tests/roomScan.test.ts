@@ -252,3 +252,21 @@ describe('pin and permissions', () => {
     expect((await desk.getRoomScan({ accountId: 'stranger' }, { issueKey: key })).ok).toBe(false);
   });
 });
+
+describe('room scan on a demo site', () => {
+  it('shows the labelled sample room on the video story item, and nothing once demo mode is off', async () => {
+    const { desk, store } = await setup();
+    const s = await store.getSettings();
+    const { SEED_SNAGS } = await import('../src/seed/demodev');
+    const key = s.seedKeys![SEED_SNAGS.findIndex((x) => x.claim?.seen !== undefined)];
+    const r = await desk.getRoomScan(me, { issueKey: key });
+    expect(r.ok && r.data.scan?.source).toBe('sample');
+    expect(r.ok && r.data.scan?.sampleUrl).toBe('seed/sample-room.glb');
+    const other = s.seedKeys!.find((k) => k !== key)!;
+    const o = await desk.getRoomScan(me, { issueKey: other });
+    expect(o.ok && o.data.scan).toBeNull();
+    await store.putSettings({ ...s, demoMode: false });
+    const off = await desk.getRoomScan(me, { issueKey: key });
+    expect(off.ok ? off.data.scan : null).toBeNull();
+  });
+});

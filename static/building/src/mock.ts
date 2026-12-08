@@ -92,7 +92,7 @@ export async function createMock() {
   } else if (!q.has('fresh')) {
     await svc.seedDemo(me, {});
     // HL-10 (the leak the video films) shows the generated sample room, pinned at its damp patch.
-    if (await store.getSnag('HL-10')) await rooms.seedSampleScan('HL-10', SAMPLE_ROOM, 224_648, SAMPLE_PIN);
+    if (await store.getSnag('HL-10')) await rooms.seedSampleScan('HL-10', SAMPLE_ROOM, 560_648, SAMPLE_PIN);
   } else {
     // ?fresh: an empty site, as a judge or builder first sees it.
     await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL', spaceKey: 'DD', demoMode: true });

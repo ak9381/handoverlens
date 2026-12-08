@@ -19,7 +19,7 @@ const add = (x, y, z, [r, g, b]) => {
 };
 
 // Floor: grey tiles with darker grout lines.
-for (let i = 0; i < 4200; i++) {
+for (let i = 0; i < 10500; i++) {
   const x = rnd() * W, z = rnd() * D;
   const grout = x % 0.3 < 0.012 || z % 0.3 < 0.012;
   add(x, 0, z, grout ? [62, 66, 72] : [124, 136, 146]);
@@ -37,9 +37,9 @@ const wall = (n, at) => {
     add(x, v, z, c);
   }
 };
-wall(3600, (u) => [u * W, 0]);
-wall(2100, (u) => [0, u * D]);
-wall(2100, (u) => [W, u * D]);
+wall(9000, (u) => [u * W, 0]);
+wall(5200, (u) => [0, u * D]);
+wall(5200, (u) => [W, u * D]);
 // Tub along the back wall: a white block, its rim a little darker.
 const box = (n, x0, x1, y0, y1, z0, z1, c, rim) => {
   for (let i = 0; i < n; i++) {
@@ -53,9 +53,9 @@ const box = (n, x0, x1, y0, y1, z0, z1, c, rim) => {
     add(x, y, z, f === 0 && rim ? rim : c);
   }
 };
-box(1500, 0.8, 2.4, 0, 0.55, 0, 0.72, [245, 245, 242], [212, 214, 216]);
+box(3800, 0.8, 2.4, 0, 0.55, 0, 0.72, [245, 245, 242], [212, 214, 216]);
 // Basin on the left wall.
-box(500, 0, 0.45, 0.78, 0.88, 0.9, 1.4, [240, 240, 236]);
+box(1300, 0, 0.45, 0.78, 0.88, 0.9, 1.4, [240, 240, 236]);
 
 const n = pos.length / 3;
 const posBytes = new Float32Array(pos);

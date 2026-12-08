@@ -31,7 +31,7 @@ async function modelBytes(issueKey: string, scan: RoomScan): Promise<ArrayBuffer
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
 }
 
-const pointsMaterial = (colours: boolean) => new THREE.PointsMaterial({ size: 1, vertexColors: colours, color: colours ? 0xffffff : 0x8a8f99, sizeAttenuation: true });
+const pointsMaterial = (colours: boolean) => new THREE.PointsMaterial({ size: 1, vertexColors: colours, color: colours ? 0xffffff : 0x8a8f99, sizeAttenuation: true, toneMapped: false });
 
 async function buildRoom(buf: ArrayBuffer, scan: RoomScan): Promise<Loaded> {
   const root = new THREE.Group();
@@ -88,7 +88,7 @@ async function buildRoom(buf: ArrayBuffer, scan: RoomScan): Promise<Loaded> {
   // Point size from the room's size (whatever the units), so dense and sparse scans both read.
   root.traverse((o) => {
     const p = o as THREE.Points;
-    if (p.isPoints) (p.material as THREE.PointsMaterial).size = radius / 140;
+    if (p.isPoints) (p.material as THREE.PointsMaterial).size = radius / 85;
   });
   return { root, radius, center: sphere.center };
 }
@@ -169,6 +169,7 @@ export default function RoomViewer({ issueKey, scan, canPin, onPin }: { issueKey
   return (
     <div className="hl-room3d-stage">
     <Canvas
+      flat
       data-testid="room3d-canvas"
       dpr={[1, 1.75]}
       camera={{ fov: 50 }}
