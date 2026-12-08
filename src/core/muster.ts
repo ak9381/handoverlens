@@ -64,6 +64,8 @@ export type LabourDay = {
   overAllowance: number;
   /** Steps that day but no muster: nothing is certified, and it says so. */
   noMuster: boolean;
+  /** The muster's crew photo (a stored photo key), when the site engineer took one. */
+  musterPhoto?: string;
   claimedAmount?: number;
   certifiedAmount?: number;
   withheldAmount?: number;
@@ -79,6 +81,7 @@ export function labourDays(rows: BillRow[], musters: Muster[]): LabourDay[] {
   const byDay = new Map<string, BillRow[]>();
   for (const r of rows) if (r.crewClaimed !== undefined) byDay.set(r.day ?? r.recordedAt.slice(0, 10), [...(byDay.get(r.day ?? r.recordedAt.slice(0, 10)) ?? []), r]);
   const seenOn = new Map(musters.map((m) => [m.day, m.headcount]));
+  const photoOn = new Map(musters.filter((m) => m.photoKey).map((m) => [m.day, m.photoKey!]));
   return [...byDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([day, list]) => {
@@ -90,7 +93,8 @@ export function labourDays(rows: BillRow[], musters: Muster[]): LabourDay[] {
       if (seen === undefined) return { day, steps, claimed, ...allowed, certified: 0, notSeen: 0, overAllowance: 0, noMuster: true };
       const onSite = Math.min(claimed, seen);
       const certified = Math.min(accepted, onSite);
-      return { day, steps, claimed, ...allowed, seen, certified, notSeen: claimed - onSite, overAllowance: onSite - certified, noMuster: false };
+      const photo = photoOn.get(day);
+      return { day, steps, claimed, ...allowed, seen, certified, notSeen: claimed - onSite, overAllowance: onSite - certified, noMuster: false, ...(photo ? { musterPhoto: photo } : {}) };
     });
 }
 

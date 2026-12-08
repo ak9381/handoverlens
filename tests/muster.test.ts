@@ -5,7 +5,7 @@ import { labourDays, siteDay, checkMuster, type Muster } from '../src/core/muste
 import { billStatement, type BillRow } from '../src/core/bill';
 import type { WorkOrder } from '../src/core/types';
 import { SEED_SNAGS } from '../src/seed/demodev';
-import { makeService } from './helpers';
+import { jpeg, makeService } from './helpers';
 
 const me = { accountId: 'akash' };
 const VARIANCE = `HL-${SEED_SNAGS.findIndex((s) => s.claim) + 1}`;
@@ -135,5 +135,48 @@ describe('crew muster (service)', () => {
     expect(s.rows.find((r) => r.issueKey === VARIANCE && r.seq === 6)!.withheldAmount).toBe(3 * 320);
     m.jira.admins = new Set();
     expect((await m.svc.setMusters(me, { on: true })).ok).toBe(false);
+  });
+
+  it('the phone card is pre-filled: yesterday\'s count, else the crew claimed today, else 0; a saved count wins', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const t0 = await m.svc.musterToday(me);
+    if (!t0.ok) throw new Error('musterToday');
+    const day = t0.data.day;
+    const yesterday = new Date(Date.parse(`${day}T12:00:00Z`) - 86_400_000).toISOString().slice(0, 10);
+    const [a, b] = t0.data.rows;
+    await m.store.putMuster({ key: `${a.woId}#${yesterday}`, woId: a.woId, day: yesterday, headcount: 4, recordedBy: 'qa', recordedAt: `${yesterday}T13:00:00.000Z` });
+    const t1 = await m.svc.musterToday(me);
+    const rowOf = (r: typeof t1, woId: string) => (r.ok ? r.data.rows.find((x) => x.woId === woId)! : undefined);
+    expect(rowOf(t1, a.woId)?.suggest).toBe(4);
+    expect(typeof rowOf(t1, b.woId)?.suggest).toBe('number');
+    expect(rowOf(t1, b.woId)?.suggest).toBeGreaterThanOrEqual(0);
+    await m.svc.recordMuster(me, { woId: a.woId, headcount: 6 });
+    expect(rowOf(await m.svc.musterToday(me), a.woId)?.suggest).toBe(6);
+  });
+
+  it('a muster photo is kept once per muster and shows on the bill check day', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const r = await m.svc.recordMuster(me, { woId: 'WO-113', headcount: 2, dataUrl: jpeg('crew') });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    expect(r.data.muster.photoKey).toBe(`muster/WO-113/${r.data.muster.day}`);
+    expect(await m.store.getPhoto(r.data.muster.photoKey!)).toBe(jpeg('crew'));
+    const today = await m.svc.musterToday(me);
+    expect(today.ok && today.data.rows.find((x) => x.woId === 'WO-113')?.muster?.photo).toBe(true);
+    // Saved again without a photo: the photo stays.
+    const again = await m.svc.recordMuster(me, { woId: 'WO-113', headcount: 3 });
+    expect(again.ok && again.data.muster.photoKey).toBe(r.data.muster.photoKey);
+    const bad = await m.svc.recordMuster(me, { woId: 'WO-113', headcount: 3, dataUrl: 'data:text/plain;base64,aGk=' });
+    expect(!bad.ok && bad.error.code).toBe('VALIDATION');
+  });
+});
+
+describe('labour day muster photo (core)', () => {
+  it('a day carries the muster photo key when the muster has one', () => {
+    const [d] = labourDays([row({ crewClaimed: 2, crewAccepted: 2 })], [{ ...muster('2026-12-01', 2), photoKey: 'muster/WO-1/2026-12-01' }]);
+    expect(d.musterPhoto).toBe('muster/WO-1/2026-12-01');
+    const [e] = labourDays([row({ crewClaimed: 2, crewAccepted: 2 })], [muster('2026-12-01', 2)]);
+    expect(e.musterPhoto).toBeUndefined();
   });
 });
