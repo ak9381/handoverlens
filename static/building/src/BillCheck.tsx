@@ -157,6 +157,7 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
     <section className="hl-dcard wide" data-testid="bill-check">
       <h2>Bill check <small>{data?.musters ? 'your rates times what was seen on site and accepted' : 'your rates times what an engineer accepted'}</small>{data?.ratesNote && <span className="hl-tag none" data-testid="rates-note">{data.ratesNote}</span>}</h2>
       {err && <div className="hl-cq-empty">{err}</div>}
+      {!data && !err && <div className="hl-cq-empty" data-testid="bill-loading">Working out the bills…</div>}
       {data && !list.length && <div className="hl-cq-empty">No crew or material claims recorded yet.</div>}
       {list.length > 0 && <Totals a={sum} currency={currency} testid="bill-totals" />}
       <ul className="hl-dlist hl-bill-wos">
