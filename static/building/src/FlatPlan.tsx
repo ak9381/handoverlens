@@ -1,6 +1,7 @@
 // One unit: its rooms (the demo's to-scale plan, or a room grid for any property) and its punch items.
 // Raising is a walk: pick a room, photo first, a few words, trade, "Raise · next". The room stays picked.
 // When the unit's type has a plan image, the walk is on the drawing: tap the spot, then pick the room.
+// On a phone a tap opens the camera straight away: tap, photo, room, an optional spoken note, Raise · next.
 import { useRef, useState } from 'react';
 import { FLAT_TYPES, parseUnitId, FLAT_SLOTS, TOWER, type FlatType } from '@app/core/layout';
 import { DISCIPLINES, type Discipline } from '@app/core/types';
@@ -14,6 +15,41 @@ import { pinOnImage, usePlanImage } from './PlanImage';
 
 type Props = { unit: PlanUnit; view: PlanView; role?: string; selectedSnag: string | null; onPickSnag: (k: string) => void; onClose: () => void; onCreated: (key: string) => void; onActAsQa?: () => Promise<void> };
 const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
+
+/** A touch screen: a tap on the plan opens the camera in the same gesture (no extra screen). */
+const touch = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
+
+type Speech = { lang: string; interimResults: boolean; onresult: ((e: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onend: (() => void) | null; onerror: (() => void) | null; start: () => void; stop: () => void };
+/** The browser's own speech recognition (Web Speech API) where it has one; nothing otherwise, and the button stays hidden. */
+function speechApi(): (new () => Speech) | undefined {
+  const w = window as unknown as { SpeechRecognition?: new () => Speech; webkitSpeechRecognition?: new () => Speech };
+  return w.SpeechRecognition ?? w.webkitSpeechRecognition;
+}
+
+/** "Say it": one spoken sentence goes into the words field. */
+function VoiceNote({ onText }: { onText: (t: string) => void }) {
+  const [on, setOn] = useState(false);
+  const rec = useRef<Speech | null>(null);
+  const Api = speechApi();
+  if (!Api) return null;
+  const toggle = () => {
+    if (on) return rec.current?.stop();
+    const r = new Api();
+    r.lang = 'en-US';
+    r.interimResults = false;
+    r.onresult = (e) => onText(Array.from(e.results).map((x) => x[0]?.transcript ?? '').join(' ').trim());
+    r.onend = () => setOn(false);
+    r.onerror = () => setOn(false);
+    rec.current = r;
+    setOn(true);
+    r.start();
+  };
+  return (
+    <button type="button" style={{ whiteSpace: 'nowrap' }} className={`hl-btn${on ? ' primary' : ''}`} data-testid="walk-voice" aria-pressed={on} aria-label="Say what's wrong" onClick={toggle}>
+      {on ? 'Listening…' : 'Say it'}
+    </button>
+  );
+}
 
 /** Rooms laid out as a grid of equal tiles when there is no drawing. */
 function autoType(rooms: string[]): FlatType {
@@ -75,6 +111,12 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
     setHint(null);
     setToast(null);
     setDraft(at);
+    // Phone: the camera opens in the same tap, so the walk is tap, photo, room, Raise · next.
+    if (touch() && !photo) file.current?.click();
+  };
+  const onWords = (v: string) => {
+    setText(v);
+    if (v.length > 4) setDisc(guessDiscipline(v));
   };
 
   return (
@@ -149,25 +191,28 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
         })()}
       </div>
       )}
+      <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setPhoto((await preparePhoto(f)).dataUrl); }} data-testid="walk-file" />
       {!draft && <div className="foot"><span /><span>{planRef ? 'Tap the plan to raise · tap a pin to open it' : 'Tap a room to raise · tap a pin to open it'}</span></div>}
       {hint && <div className="hl-msg info">{hint}</div>}
       {toast && <div className="hl-msg success" role="status" data-testid="raise-toast">{toast}</div>}
       {draft && (
         <div className="hl-card-box" style={{ marginTop: 14 }} data-testid="new-snag">
           <div className="hl-spread"><b>{draft.room || 'Which room?'}</b>{inRoom.length > 0 && <span className="hl-hint">{inRoom.length} open in this room: {inRoom.map((s) => s.issueKey).join(', ')}</span>}</div>
+          <div className="hl-row" style={{ margin: '8px 0' }}>
+            <button type="button" className={`hl-btn${photo ? '' : ' primary'}`} data-testid="walk-photo" onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
+            {photo && <img src={photo} alt="" style={{ height: 44, borderRadius: 4 }} />}
+          </div>
           {draft.onPlan && (
-            <div className="hl-chips" role="group" aria-label="Room" data-testid="plan-rooms" style={{ marginTop: 8 }}>
+            <div className="hl-chips" role="group" aria-label="Room" data-testid="plan-rooms" style={{ marginBottom: 8 }}>
               {unit.rooms.map((r) => <button key={r} type="button" aria-pressed={draft.room === r} onClick={() => setDraft({ ...draft, room: r })}>{r}</button>)}
             </div>
           )}
-          <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setPhoto((await preparePhoto(f)).dataUrl); }} data-testid="walk-file" />
-          <div className="hl-row" style={{ margin: '10px 0' }}>
-            <button type="button" className="hl-btn" data-testid="walk-photo" onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
-            {photo && <img src={photo} alt="" style={{ height: 44, borderRadius: 4 }} />}
-          </div>
           <div className="hl-field">
             <label htmlFor="st">What's wrong</label>
-            <input id="st" className="hl-input" value={text} onChange={(e) => { setText(e.target.value); if (e.target.value.length > 4) setDisc(guessDiscipline(e.target.value)); }} placeholder="Water stain below the shower, damp to touch" />
+            <div className="hl-row" style={{ flexWrap: 'nowrap' }}>
+              <input id="st" className="hl-input" value={text} onChange={(e) => onWords(e.target.value)} placeholder="Water stain below the shower, damp to touch" />
+              <VoiceNote onText={(t) => onWords(text ? `${text} ${t}` : t)} />
+            </div>
           </div>
           <div className="hl-trades" role="group" aria-label="Trade">
             {DISCIPLINES.map((d) => <button key={d} type="button" aria-pressed={disc === d} data-testid={`trade-${d}`} onClick={() => setDisc(d)}>{TRADE[d]}</button>)}
