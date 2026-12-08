@@ -398,7 +398,73 @@ export type CertSheet = {
   overrides: number;
   /** Lines with no customer rate, left out of the totals. */
   noRate?: number;
+  /** Previous certified, this bill and to date, per BOQ item and in total, and the retention off this bill. */
+  cumulative?: Cumulative;
 };
+
+export type CumulativeLine = {
+  code: string;
+  description: string;
+  unit: string;
+  contractQty: number;
+  rate?: number;
+  previousQty: number;
+  thisQty: number;
+  toDateQty: number;
+  /** Contract quantity minus certified to date. */
+  balanceQty: number;
+  previousAmount: number;
+  thisAmount: number;
+  toDateAmount: number;
+};
+export type Cumulative = {
+  /** The certified bills before this one, in order. */
+  previousBills: string[];
+  lines: CumulativeLine[];
+  previousAmount: number;
+  thisAmount: number;
+  toDateAmount: number;
+  /** The customer's retention on the work order (default 0), held from this bill's certified amount. */
+  retentionPct: number;
+  retention: number;
+  net: number;
+};
+
+type BoqRef = { code: string; description: string; unit: string; contractQty: number; rate?: number };
+
+/**
+ * The running account: each bill carries what earlier certified bills paid (previous), what this one certifies, and
+ * the sum (to date), per BOQ item and in total; the BOQ balance is the contract quantity minus certified to date.
+ * Retention is the customer's percentage, held from this bill's certified amount. earlier: certified sheets before it.
+ */
+export function cumulative(sheet: CertSheet, earlier: CertSheet[], items: BoqRef[], retentionPct = 0): Cumulative {
+  const sumBy = (ls: ReconLine[], code: string, f: (l: ReconLine) => number) => round2(ls.filter((l) => l.part === 'boq' && l.boqCode === code).reduce((n, l) => n + f(l), 0));
+  const before = earlier.flatMap((s) => s.lines);
+  const lines = items
+    .filter((i) => [...before, ...sheet.lines].some((l) => l.part === 'boq' && l.boqCode === i.code))
+    .map((i): CumulativeLine => {
+      const previousQty = sumBy(before, i.code, (l) => l.certified);
+      const thisQty = sumBy(sheet.lines, i.code, (l) => l.certified);
+      const previousAmount = sumBy(before.filter((l) => !l.noRate), i.code, (l) => l.certifiedAmount);
+      const thisAmount = sumBy(sheet.lines.filter((l) => !l.noRate), i.code, (l) => l.certifiedAmount);
+      return { code: i.code, description: i.description, unit: i.unit, contractQty: i.contractQty, ...(i.rate !== undefined ? { rate: i.rate } : {}), previousQty, thisQty, toDateQty: round2(previousQty + thisQty), balanceQty: round2(i.contractQty - previousQty - thisQty), previousAmount, thisAmount, toDateAmount: round2(previousAmount + thisAmount) };
+    });
+  const previousAmount = round2(earlier.reduce((n, s) => n + s.totals.certified, 0));
+  const thisAmount = sheet.totals.certified;
+  const retention = round2((thisAmount * retentionPct) / 100);
+  return { previousBills: earlier.map((s) => s.billNo), lines, previousAmount, thisAmount, toDateAmount: round2(previousAmount + thisAmount), retentionPct, retention, net: round2(thisAmount - retention) };
+}
+
+/** "Previous certified $0 · This bill $420 · To date $420", and the retention when the customer set one. */
+export function cumulativeLine(c: Cumulative, currency: string): string {
+  const m = (n: number) => money(n, currency);
+  const ret = c.retentionPct ? ` · Retention ${trimNum(c.retentionPct)}% ${m(c.retention)} · Net this bill ${m(c.net)}` : '';
+  return `Previous certified ${m(c.previousAmount)} · This bill ${m(c.thisAmount)} · To date ${m(c.toDateAmount)}${ret}`;
+}
+
+/** Earlier bills that count as previous: certified, with a lower bill number. */
+export const previousSheets = (bills: RaBill[], billNo: string): CertSheet[] =>
+  bills.filter((b) => b.status === 'certified' && b.sheet && Number(b.billNo.slice(3)) < Number(billNo.slice(3))).sort((a, b) => Number(a.billNo.slice(3)) - Number(b.billNo.slice(3))).map((b) => b.sheet!);
 
 export function buildSheet(meta: { woId: string; contractor: string; billNo: string; from?: string; to?: string; currency: string }, lines: ReconLine[]): CertSheet {
   const flagged = (l: ReconLine) => l.difference > 0 || !!l.override;
@@ -450,6 +516,8 @@ export function certPage(s: CertSheet, by: string, at: string, note?: string): s
     .join('');
   return [
     `<p><strong>${esc(sheetTotalsLine(s))}</strong></p>`,
+    s.cumulative ? `<p>${esc(cumulativeLine(s.cumulative, s.currency))}</p>` : '',
+    s.cumulative?.lines.length ? `<table><tbody><tr><th>BOQ item</th><th>Contract</th><th>Previous</th><th>This bill</th><th>To date</th><th>Balance</th></tr>${s.cumulative.lines.map((c) => `<tr><td>${esc(`${c.code} ${c.description}`)}</td><td>${esc(`${c.contractQty} ${c.unit}`)}</td><td>${esc(c.previousQty)}</td><td>${esc(c.thisQty)}</td><td>${esc(c.toDateQty)}</td><td>${esc(c.balanceQty)}</td></tr>`).join('')}</tbody></table>` : '',
     `<p>Work order ${esc(s.woId)}, ${esc(s.contractor)}.${s.from || s.to ? ` Bill period ${esc(s.from ?? '')} to ${esc(s.to ?? '')}.` : ''} Certified by ${esc(by)} on ${esc(at.slice(0, 10))}.</p>`,
     note ? `<p><em>${esc(note)}</em></p>` : '',
     `<table><tbody><tr><th>Line</th><th>Description</th><th>Billed</th><th>Amount</th><th>Proven</th><th>Certified</th><th>Certified amount</th><th>Hold</th><th>Why</th></tr>${rows}</tbody></table>`,

@@ -1,7 +1,7 @@
 // The contractor's running bill, line by line, against what Holdpoint proved: CSV parsing, the reasons on each line,
 // and the certification sheet. Amounts only from the bill. Pure core tests here; the service tests follow.
 import { describe, expect, it } from 'vitest';
-import { applyOverrides, buildSheet, checkLines, guessMapping, linesFromCsv, parseCsv, parseNumber, reconcile, sheetCsv, sheetTotalsLine, type Proof, type RaLine } from '../src/core/runningBill';
+import { applyOverrides, buildSheet, checkLines, cumulative, cumulativeLine, guessMapping, linesFromCsv, parseCsv, parseNumber, reconcile, sheetCsv, sheetTotalsLine, type CertSheet, type Proof, type RaLine } from '../src/core/runningBill';
 import { SEED_SNAGS } from '../src/seed/demodev';
 import { makeService } from './helpers';
 
@@ -227,5 +227,40 @@ describe('running bill (service)', () => {
     const r = await m.svc.certificationSummary(me, { woId: 'WO-113', billNo: 'RA-1' });
     expect(r.ok && r.data.summary).toMatch(/^RA-1 for AquaSeal Contractors WO-113 \(not certified yet\): Billed \$2,754 · Certifiable \$1,144 · Hold \$1,610\. line 1 .*2 not seen on site/);
     expect((await m.store.listRunningBills('WO-113'))[0]).toEqual(writes);
+  });
+});
+
+describe('cumulative running bill', () => {
+  const item = { code: 'WP-02', description: 'Waterproofing membrane', unit: 'sq ft', contractQty: 120, rate: 6.5 };
+  const sheetWith = (billNo: string, certified: number, amount: number): CertSheet => buildSheet({ woId: 'WO-113', contractor: 'A', billNo, currency: 'USD' }, reconcile([{ no: 1, description: 'Membrane', quantity: certified, unit: 'sq ft', rate: 6.5, amount, part: 'boq', boqCode: 'WP-02' }], { days: [], materials: [], items: {}, boq: { items: [item], done: { 'WP-02': certified }, seen: {}, tolerance: 1.2, certifiedBefore: {} } }));
+
+  it('previous certified, this bill and to date per BOQ line, the balance, and retention off this bill', () => {
+    const c = cumulative(sheetWith('RA-3', 30, 195), [sheetWith('RA-1', 40, 260), sheetWith('RA-2', 20, 130)], [item], 5);
+    expect(c).toMatchObject({ previousBills: ['RA-1', 'RA-2'], previousAmount: 390, thisAmount: 195, toDateAmount: 585, retentionPct: 5, retention: 9.75, net: 185.25 });
+    expect(c.lines).toEqual([{ code: 'WP-02', description: 'Waterproofing membrane', unit: 'sq ft', contractQty: 120, rate: 6.5, previousQty: 60, thisQty: 30, toDateQty: 90, balanceQty: 30, previousAmount: 390, thisAmount: 195, toDateAmount: 585 }]);
+    expect(cumulativeLine(c, 'USD')).toBe('Previous certified $390 · This bill $195 · To date $585 · Retention 5% $9.75 · Net this bill $185.25');
+    expect(cumulativeLine(cumulative(sheetWith('RA-1', 40, 260), [], [item]), 'USD')).toBe('Previous certified $0 · This bill $260 · To date $260');
+  });
+
+  it('the demo: RA-1 and RA-2 chain, retention is the customer\'s (default 0), and a certified sheet keeps its cumulative', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'approver' });
+    const before = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-2' });
+    expect(before.ok && before.data.sheet.cumulative).toMatchObject({ previousBills: [], previousAmount: 0, thisAmount: 420, toDateAmount: 420, retentionPct: 0, retention: 0, net: 420 });
+    expect(before.ok && before.data.sheet.cumulative?.lines).toEqual([expect.objectContaining({ code: 'WP-02', contractQty: 120, previousQty: 0, thisQty: 40, toDateQty: 40, balanceQty: 80 })]);
+    expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' })).ok).toBe(true);
+    expect((await m.svc.saveRates(me, { woId: 'WO-113', labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }, { name: 'Thinset', unit: 'bag', rate: 30 }], retentionPct: 5 })).ok).toBe(true);
+    expect((await m.svc.saveRates(me, { woId: 'WO-113', labourRate: 320, retentionPct: 60 })).ok).toBe(false);
+    const after = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-2' });
+    if (!after.ok) throw new Error(JSON.stringify(after));
+    expect(after.data.sheet.cumulative).toMatchObject({ previousBills: ['RA-1'], previousAmount: 1144, thisAmount: 420, toDateAmount: 1564, retentionPct: 5, retention: 21, net: 399 });
+    const cert = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' });
+    expect(cert.ok && cert.data.sheet.cumulative?.toDateAmount).toBe(1564);
+    expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', lines: [{ description: 'Membrane', quantity: 10, unit: 'sq ft', rate: 6.5, amount: 65, part: 'boq', boqCode: 'WP-02' }] })).ok).toBe(true);
+    const ra3 = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-3' });
+    expect(ra3.ok && ra3.data.sheet.cumulative).toMatchObject({ previousBills: ['RA-1', 'RA-2'], previousAmount: 1564, lines: [{ code: 'WP-02', previousQty: 40, thisQty: 0, toDateQty: 40, balanceQty: 80 }] });
+    // The frozen RA-2 still reads as it was certified.
+    const ra2 = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-2' });
+    expect(ra2.ok && ra2.data.sheet.cumulative?.previousAmount).toBe(1144);
   });
 });

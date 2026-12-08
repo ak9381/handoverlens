@@ -318,6 +318,8 @@ app:
             type: string
           phone:
             type: string
+          retentionPct:
+            type: float
           labourRate:
             type: float
           materialRates:

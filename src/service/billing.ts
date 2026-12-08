@@ -7,7 +7,7 @@ import { scorecards, type Scorecard } from '../core/scorecard';
 import { checkMuster, musterKey, siteDay, type Muster } from '../core/muster';
 import { roleOf } from '../core/sod';
 import type { GateInput } from '../core/gate';
-import { applyOverrides, BILL_NO, buildSheet, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, raKey, reconcile, sheetSummary, type CertSheet, type Proof, type RaBill } from '../core/runningBill';
+import { applyOverrides, BILL_NO, buildSheet, cumulative, previousSheets, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, raKey, reconcile, sheetSummary, type CertSheet, type Proof, type RaBill } from '../core/runningBill';
 import { DONE_STATES } from '../core/state';
 import { boqCards, checkBoqItems, DEFAULT_TOLERANCE, labourSeen, quantityLedger, type BoqCard, type Counted, type BoqItem, type BoqProof, type QtyRecord } from '../core/boq';
 import { photoSha } from '../core/photo';
@@ -43,7 +43,7 @@ const ranged = (r: { from?: string; to?: string }) => !!(r.from || r.to);
 export type BillStatements = { statements: BillStatement[]; note: string; ratesNote?: string; musters: boolean; boq?: BoqStatus[] };
 export type BoqView = { woId: string; contractor: string; currency: string; items: BoqItem[]; tolerance: number; canEdit: boolean; procedures: { procedureId: string; quantities: { name: string; unit: string }[] }[]; ratesNote?: string };
 export type BoqStatus = { woId: string; contractor: string; currency: string; tolerance: number; billNo?: string; billStatus?: RaBill['status']; from?: string; to?: string; cards: BoqCard[]; note: string; ratesNote?: string };
-export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
+export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; retentionPct?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
 export type Scorecards = { cards: Scorecard[]; currency: string; note: string; ratesNote?: string };
 export type MusterRow = { woId: string; contractor: string; trade: string; work: string; /** Pre-fill for the count: today's saved count, else the last count before today, else the crew claimed today, else 0. */ suggest: number; muster?: { headcount: number; names?: string[]; recordedAt: string; by: string; edits: number; photo: boolean } };
 export type MusterToday = { day: string; on: boolean; rows: MusterRow[] };
@@ -76,7 +76,8 @@ const rateOf = (v: unknown): number | undefined | 'bad' => {
 };
 
 /** Checks the rates a person typed. Never fills a missing one. */
-export function parseRates(p: { labourRate?: unknown; materialRates?: unknown; currency?: unknown }): { labourRate?: number; materialRates: MaterialRate[]; currency?: string } | { error: string } {
+export const RETENTION_MAX = 50;
+export function parseRates(p: { labourRate?: unknown; materialRates?: unknown; currency?: unknown; retentionPct?: unknown }): { labourRate?: number; materialRates: MaterialRate[]; currency?: string; retentionPct?: number } | { error: string } {
   const labourRate = rateOf(p.labourRate);
   if (labourRate === 'bad') return { error: `Labour rate must be a number from 0 to ${RATE_CAP}.` };
   const list = Array.isArray(p.materialRates) ? p.materialRates.slice(0, 20) : [];
@@ -92,7 +93,9 @@ export function parseRates(p: { labourRate?: unknown; materialRates?: unknown; c
   }
   const cur = String(p.currency ?? '').trim().toUpperCase();
   if (cur && !/^[A-Z]{3}$/.test(cur)) return { error: 'Currency is a three-letter code, for example USD.' };
-  return { ...(labourRate !== undefined ? { labourRate } : {}), materialRates, ...(cur ? { currency: cur } : {}) };
+  const ret = rateOf(p.retentionPct);
+  if (ret === 'bad' || (ret !== undefined && ret > RETENTION_MAX)) return { error: `Retention is a percentage from 0 to ${RETENTION_MAX}.` };
+  return { ...(labourRate !== undefined ? { labourRate } : {}), materialRates, ...(cur ? { currency: cur } : {}), ...(ret ? { retentionPct: ret } : {}) };
 }
 
 const withoutCrew = ({ crew: _crew, ...w }: WorkOrder): WorkOrder => w;
@@ -313,6 +316,7 @@ export class BillingDesk {
         contractor: w.contractorName,
         trade: w.trade,
         ...(w.labourRate !== undefined ? { labourRate: w.labourRate } : {}),
+        ...(w.retentionPct ? { retentionPct: w.retentionPct } : {}),
         materialRates: w.materialRates ?? [],
         materials: materialsOf(String(w.discipline)),
       }));
@@ -324,7 +328,7 @@ export class BillingDesk {
    * The customer's own rates on one work order: labour per person-day and a rate per unit for each material, and the
    * property's currency. Only an approver or a Jira admin sets them. Blank removes a rate; nothing is defaulted.
    */
-  async saveRates(caller: Caller, p: { woId: string; labourRate?: number | string | null; materialRates?: unknown; currency?: string }): Promise<Result<{ workorder: WorkOrder; currency: string }>> {
+  async saveRates(caller: Caller, p: { woId: string; labourRate?: number | string | null; materialRates?: unknown; currency?: string; retentionPct?: number | string | null }): Promise<Result<{ workorder: WorkOrder; currency: string }>> {
     return this.h.safe(async () => {
       const v = await this.h.viewer(caller);
       if (!v || v.persona === 'tenant' || v.persona === 'contractor') return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets rates.');
@@ -335,8 +339,8 @@ export class BillingDesk {
       if ('error' in rates) return fail('VALIDATION', rates.error);
       const s = await this.store.getSettings();
       const currency = rates.currency ?? s.currency ?? 'USD';
-      const { labourRate: _l, materialRates: _m, ...rest } = wo;
-      const next: WorkOrder = { ...rest, ...(rates.labourRate !== undefined ? { labourRate: rates.labourRate } : {}), ...(rates.materialRates.length ? { materialRates: rates.materialRates } : {}) };
+      const { labourRate: _l, materialRates: _m, retentionPct: _r, ...rest } = wo;
+      const next: WorkOrder = { ...rest, ...(rates.labourRate !== undefined ? { labourRate: rates.labourRate } : {}), ...(rates.materialRates.length ? { materialRates: rates.materialRates } : {}), ...(rates.retentionPct ? { retentionPct: rates.retentionPct } : {}) };
       await this.store.putWorkOrders([next]);
       if (rates.currency && rates.currency !== s.currency) await this.store.putSettings({ ...s, currency: rates.currency });
       await this.refreshSnapshot(next, { ...s, currency });
@@ -489,7 +493,12 @@ export class BillingDesk {
     const range = { ...(bill.from ? { from: bill.from } : {}), ...(bill.to ? { to: bill.to } : {}) };
     const proof = this.proofFrom(d, range);
     if (bill.lines.some((l) => l.part)) proof.boq = this.boqProofFrom(d, range, bill.billNo);
-    return buildSheet({ woId: d.wo.woId, contractor: d.wo.contractorName, billNo: bill.billNo, ...range, currency: bill.currency }, reconcile(bill.lines, proof));
+    return this.withCumulative(d, buildSheet({ woId: d.wo.woId, contractor: d.wo.contractorName, billNo: bill.billNo, ...range, currency: bill.currency }, reconcile(bill.lines, proof)));
+  }
+
+  /** Previous certified, this bill and to date (per BOQ item and in total), and the customer's retention. */
+  private withCumulative(d: WoData, sheet: CertSheet): CertSheet {
+    return { ...sheet, cumulative: cumulative(sheet, previousSheets(d.bills, sheet.billNo), d.wo.boq ?? [], d.wo.retentionPct ?? 0) };
   }
 
   /**
@@ -581,10 +590,11 @@ export class BillingDesk {
       if (!bill) return fail('NOT_FOUND', `No running bill ${String(p?.billNo ?? '')} on ${wo.woId}.`);
       if (bill.status === 'certified') return fail('INVALID_STATE', `${bill.billNo} was certified on ${bill.certifiedAt?.slice(0, 10)} and can't change.`);
       const s = await this.store.getSettings();
-      const live = this.liveSheetFrom(await this.dataFor(wo, s), bill);
+      const data = await this.dataFor(wo, s);
+      const live = this.liveSheetFrom(data, bill);
       const applied = applyOverrides(live.lines, p?.overrides, this.h.nameOf(v.actorId));
       if (!applied.ok) return fail('VALIDATION', applied.message);
-      const sheet = buildSheet({ woId: live.woId, contractor: live.contractor, billNo: live.billNo, ...(live.from ? { from: live.from } : {}), ...(live.to ? { to: live.to } : {}), currency: live.currency }, applied.lines);
+      const sheet = this.withCumulative(data, buildSheet({ woId: live.woId, contractor: live.contractor, billNo: live.billNo, ...(live.from ? { from: live.from } : {}), ...(live.to ? { to: live.to } : {}), currency: live.currency }, applied.lines));
       const now = this.h.now();
       const certified: RaBill = { ...bill, status: 'certified', certifiedBy: v.actorId, certifiedAt: now, sheet };
       await this.store.putRunningBill(certified);

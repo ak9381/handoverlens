@@ -152,7 +152,7 @@ export class PropertySetup {
         trades.map((t) => {
           // Editing a contractor keeps the rates and the BOQ an approver entered for that trade.
           const was = replaced.find((w) => w.discipline === t);
-          const rates = { ...(was?.labourRate !== undefined ? { labourRate: was.labourRate } : {}), ...(was?.materialRates?.length ? { materialRates: was.materialRates } : {}), ...(was?.boq?.length ? { boq: was.boq } : {}), ...(was?.boqTolerance !== undefined ? { boqTolerance: was.boqTolerance } : {}) };
+          const rates = { ...(was?.labourRate !== undefined ? { labourRate: was.labourRate } : {}), ...(was?.materialRates?.length ? { materialRates: was.materialRates } : {}), ...(was?.boq?.length ? { boq: was.boq } : {}), ...(was?.boqTolerance !== undefined ? { boqTolerance: was.boqTolerance } : {}), ...(was?.retentionPct ? { retentionPct: was.retentionPct } : {}), ...(was?.roster?.length ? { roster: was.roster } : {}) };
           return { woId: `C-${slug(company)}-${t}`, contractorName: company, trade: TRADE_LABEL[t] ?? t, discipline: t, ...scope, ...(emails.length ? { email: emails.join(',') } : {}), ...(phone ? { phone } : {}), ...(crew.length ? { crew: crew as { name: string; phone: string }[] } : {}), ...rates };
         }),
       );

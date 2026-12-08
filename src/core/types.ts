@@ -304,6 +304,10 @@ export type WorkOrder = {
   boq?: import('./boq').BoqItem[];
   /** How far labour may go over your norm before it is held, as a factor (1.2 = 20% over). Default 1.2. */
   boqTolerance?: number;
+  /** The customer's retention on running bills, a percentage held from each bill's certified amount. Absent: 0. */
+  retentionPct?: number;
+  /** The crew roster the site engineer ticks at the muster: names, phone optional. Builder staff only. */
+  roster?: { name: string; phone?: string }[];
 };
 
 export type MaterialRate = { name: string; unit: string; rate: number };
