@@ -1,6 +1,7 @@
 // Adapters the service needs. Forge implementations live in src/forge; in-memory fakes in ./memory.ts
 import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
 import type { Muster } from '../core/muster';
+import type { RaBill } from '../core/runningBill';
 
 export type Settings = {
   projectKey?: string;
@@ -94,6 +95,10 @@ export interface Store {
   getMuster(key: string): Promise<Muster | undefined>;
   putMuster(m: Muster): Promise<void>;
   listMusters(woId: string): Promise<Muster[]>;
+  /** The contractor's running bills (src/core/runningBill.ts): one per work order per bill number. */
+  getRunningBill(key: string): Promise<RaBill | undefined>;
+  putRunningBill(b: RaBill): Promise<void>;
+  listRunningBills(woId: string): Promise<RaBill[]>;
 
   /** Small JSON values: persona views, tenant acknowledgements, flat report links. */
   getMeta<T = unknown>(key: string): Promise<T | undefined>;

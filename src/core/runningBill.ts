@@ -1,0 +1,436 @@
+// The contractor's running account (RA) bill, line by line, against what Holdpoint proved for that work order:
+// labour against person-days certified from the crew muster, material against accepted quantities by name and unit,
+// punch item lines against the item's state. The machine recommends a certifiable amount per line; the billing
+// engineer certifies the sheet, and any line certified above it carries a reason. Amounts only ever come from the
+// bill itself (its rates and amounts). Pure, no Forge imports.
+import type { SnagState } from './types';
+import type { LabourDay } from './muster';
+import { csvField, money } from './bill';
+
+// ---------- CSV ----------
+/** RFC 4180 style: quoted fields with commas, doubled quotes and line breaks; CRLF or LF; blank lines dropped. */
+export function parseCsv(text: string): string[][] {
+  const src = text.replace(/^﻿/, '');
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let quoted = false;
+  for (let i = 0; i < src.length; i++) {
+    const ch = src[i];
+    if (quoted) {
+      if (ch === '"' && src[i + 1] === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') quoted = false;
+      else field += ch;
+    } else if (ch === '"' && field.trim() === '') {
+      quoted = true;
+      field = '';
+    } else if (ch === ',') {
+      row.push(field.trim());
+      field = '';
+    } else if (ch === '\n' || ch === '\r') {
+      if (ch === '\r' && src[i + 1] === '\n') i++;
+      row.push(field.trim());
+      rows.push(row);
+      row = [];
+      field = '';
+    } else field += ch;
+  }
+  row.push(field.trim());
+  rows.push(row);
+  return rows.filter((r) => r.some((c) => c !== ''));
+}
+
+/** "$1,234.50", "USD 45", "₹ 1,23,456", "(120.00)" and "1234" to a number; undefined when it is not one. */
+export function parseNumber(raw: unknown): number | undefined {
+  let s = String(raw ?? '').trim();
+  if (!s) return undefined;
+  let neg = false;
+  if (/^\(.*\)$/.test(s)) {
+    neg = true;
+    s = s.slice(1, -1);
+  }
+  s = s.replace(/^(USD|INR|EUR|GBP|AUD|CAD|Rs\.?)\s*/i, '').replace(/[$₹€£\s,]/g, '');
+  if (s.startsWith('-')) {
+    neg = !neg;
+    s = s.slice(1);
+  }
+  if (!/^\d+(\.\d+)?$/.test(s)) return undefined;
+  const n = Number(s);
+  return Number.isFinite(n) ? (neg ? -n : n) : undefined;
+}
+
+export type RaField = 'description' | 'quantity' | 'unit' | 'rate' | 'amount' | 'item' | 'step' | 'date';
+export const RA_FIELDS: { field: RaField; label: string; required: boolean }[] = [
+  { field: 'description', label: 'Description', required: true },
+  { field: 'quantity', label: 'Quantity', required: true },
+  { field: 'unit', label: 'Unit', required: true },
+  { field: 'rate', label: 'Rate', required: false },
+  { field: 'amount', label: 'Amount', required: true },
+  { field: 'item', label: 'Punch item', required: false },
+  { field: 'step', label: 'Step', required: false },
+  { field: 'date', label: 'Date', required: false },
+];
+/** Column index per field (from the header row). */
+export type RaMapping = Partial<Record<RaField, number>>;
+
+const GUESS: Record<RaField, RegExp> = {
+  description: /desc|item of work|particular|work|scope/i,
+  quantity: /^(qty|quantity|quan|nos?|no\. of|measure)/i,
+  unit: /^(unit|uom|u\/m)$/i,
+  rate: /rate|unit price|price/i,
+  amount: /amount|total|value|amt/i,
+  item: /punch|issue|key|ref/i,
+  step: /^step/i,
+  date: /date|day/i,
+};
+
+/** A first guess at which column holds what, from the header; a person checks it before importing. */
+export function guessMapping(header: string[]): RaMapping {
+  const out: RaMapping = {};
+  const used = new Set<number>();
+  for (const f of ['quantity', 'unit', 'rate', 'amount', 'item', 'step', 'date', 'description'] as RaField[]) {
+    const i = header.findIndex((h, n) => !used.has(n) && GUESS[f].test(h.trim()));
+    if (i >= 0) {
+      out[f] = i;
+      used.add(i);
+    }
+  }
+  return out;
+}
+
+export type RaLine = {
+  /** Line number on the sheet, 1 up. */
+  no: number;
+  description: string;
+  quantity: number;
+  unit: string;
+  rate?: number;
+  amount: number;
+  issueKey?: string;
+  seq?: number;
+  /** YYYY-MM-DD when the bill dates the line. */
+  day?: string;
+};
+
+export const RA_MAX_LINES = 150;
+const KEY = /^[A-Z][A-Z0-9]+-\d+$/;
+const round2 = (n: number) => Number(n.toFixed(2));
+
+/** "2026-11-27", "11/27/2026" or "27-Nov-2026" to YYYY-MM-DD; undefined otherwise. */
+export function parseDay(raw: unknown): string | undefined {
+  const s = String(raw ?? '').trim();
+  if (!s) return undefined;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(s)) return Number.isNaN(Date.parse(s)) ? undefined : s;
+  const us = /^(\d{1,2})\/(\d{1,2})\/(\d{4})$/.exec(s);
+  if (us) return `${us[3]}-${us[1].padStart(2, '0')}-${us[2].padStart(2, '0')}`;
+  const t = Date.parse(`${s} 12:00 UTC`);
+  return Number.isNaN(t) ? undefined : new Date(t).toISOString().slice(0, 10);
+}
+
+/** The bill's lines from the CSV rows (header first) and the mapping. Rows with no quantity and no amount (headings, totals) are skipped. */
+export function linesFromCsv(rows: string[][], mapping: RaMapping): { lines: RaLine[]; problems: string[] } {
+  const problems: string[] = [];
+  const missing = RA_FIELDS.filter((f) => f.required && mapping[f.field] === undefined).map((f) => f.label);
+  if (missing.length) return { lines: [], problems: [`Pick the column for ${missing.join(', ')}.`] };
+  const cell = (r: string[], f: RaField) => (mapping[f] === undefined ? '' : (r[mapping[f]!] ?? '').trim());
+  const lines: RaLine[] = [];
+  rows.slice(1).forEach((r, i) => {
+    const row = i + 2;
+    const description = cell(r, 'description');
+    const qtyRaw = cell(r, 'quantity');
+    const amtRaw = cell(r, 'amount');
+    if (!qtyRaw && !amtRaw) return;
+    if (!qtyRaw && r.some((c) => /^(sub|grand )?total\b/i.test(c.trim()))) return;
+    const quantity = parseNumber(qtyRaw);
+    const rate = parseNumber(cell(r, 'rate'));
+    let amount = parseNumber(amtRaw);
+    if (amount === undefined && quantity !== undefined && rate !== undefined) amount = round2(quantity * rate);
+    if (!description) return void problems.push(`Row ${row}: no description.`);
+    if (quantity === undefined || quantity < 0) return void problems.push(`Row ${row}: the quantity "${qtyRaw}" is not a number.`);
+    if (amount === undefined || amount < 0) return void problems.push(`Row ${row}: the amount "${amtRaw}" is not a number.`);
+    const key = cell(r, 'item').toUpperCase();
+    const seq = parseNumber(cell(r, 'step').replace(/^step\s*/i, ''));
+    const day = parseDay(cell(r, 'date'));
+    lines.push({
+      no: lines.length + 1,
+      description: description.slice(0, 200),
+      quantity: round2(quantity),
+      unit: cell(r, 'unit').slice(0, 20),
+      ...(rate !== undefined ? { rate: round2(rate) } : {}),
+      amount: round2(amount),
+      ...(KEY.test(key) ? { issueKey: key } : {}),
+      ...(seq !== undefined && Number.isInteger(seq) && seq > 0 ? { seq } : {}),
+      ...(day ? { day } : {}),
+    });
+  });
+  if (lines.length > RA_MAX_LINES) problems.push(`A bill can have at most ${RA_MAX_LINES} lines; this one has ${lines.length}.`);
+  return { lines, problems };
+}
+
+/** Server side: the lines the browser parsed are checked again, field by field. Never trusted as sent. */
+export function checkLines(raw: unknown): { ok: true; lines: RaLine[] } | { ok: false; message: string } {
+  if (!Array.isArray(raw) || !raw.length) return { ok: false, message: 'The bill has no lines.' };
+  if (raw.length > RA_MAX_LINES) return { ok: false, message: `A bill can have at most ${RA_MAX_LINES} lines.` };
+  const lines: RaLine[] = [];
+  for (const [i, x] of (raw as Record<string, unknown>[]).entries()) {
+    const n = i + 1;
+    const description = String(x?.description ?? '').trim().slice(0, 200);
+    const quantity = typeof x?.quantity === 'number' ? x.quantity : parseNumber(x?.quantity);
+    const amount = typeof x?.amount === 'number' ? x.amount : parseNumber(x?.amount);
+    const rate = x?.rate === undefined || x?.rate === null || x?.rate === '' ? undefined : typeof x.rate === 'number' ? x.rate : parseNumber(x.rate);
+    if (!description) return { ok: false, message: `Line ${n} has no description.` };
+    if (quantity === undefined || !Number.isFinite(quantity) || quantity < 0 || quantity > 1e7) return { ok: false, message: `Line ${n}: the quantity must be a number from 0 up.` };
+    if (amount === undefined || !Number.isFinite(amount) || amount < 0 || amount > 1e10) return { ok: false, message: `Line ${n}: the amount must be a number from 0 up.` };
+    if (rate !== undefined && (!Number.isFinite(rate) || rate < 0 || rate > 1e9)) return { ok: false, message: `Line ${n}: the rate must be a number from 0 up.` };
+    const key = String(x?.issueKey ?? '').trim().toUpperCase();
+    const seq = Number(x?.seq);
+    const day = x?.day === undefined || x?.day === '' ? undefined : parseDay(x.day);
+    if (x?.day !== undefined && x?.day !== '' && !day) return { ok: false, message: `Line ${n}: the date must look like 2026-12-31.` };
+    lines.push({
+      no: n,
+      description,
+      quantity: round2(quantity),
+      unit: String(x?.unit ?? '').trim().slice(0, 20),
+      ...(rate !== undefined ? { rate: round2(rate) } : {}),
+      amount: round2(amount),
+      ...(KEY.test(key) ? { issueKey: key } : {}),
+      ...(Number.isInteger(seq) && seq > 0 && seq < 100 ? { seq } : {}),
+      ...(day ? { day } : {}),
+    });
+  }
+  return { ok: true, lines };
+}
+
+// ---------- reconcile ----------
+export type RaKind = 'labour' | 'material' | 'item' | 'other';
+export const RA_REASONS = ['not seen on site', 'over allowance not accepted', 'no muster that day', 'step not verified', 'no matching proof'] as const;
+
+/** What Holdpoint proved for the work order in the bill period. */
+export type Proof = {
+  /** Labour per day (from musters; with musters off, one entry per step). */
+  days: LabourDay[];
+  materials: { name: string; unit: string; claimed: number; accepted: number }[];
+  /** Punch items on this work order: their state, and the steps verified and the site day of each step. */
+  items: Record<string, { state: SnagState; verified: number[]; stepDays: Record<number, string> }>;
+};
+
+export type ReconLine = RaLine & {
+  kind: RaKind;
+  /** What the proof shows for this line (labour: seen on site; material: claimed and recorded; item: 1 when closed). */
+  proven: number;
+  /** What Holdpoint recommends certifying (labour within the allowance or accepted; material accepted). */
+  certifiable: number;
+  /** quantity - certifiable */
+  difference: number;
+  /** Why the difference, with quantities: "2 not seen on site". */
+  reasons: string[];
+  unitRate: number;
+  certifiableAmount: number;
+  /** What the engineer certifies: the recommendation, or an override with a reason. */
+  certified: number;
+  certifiedAmount: number;
+  holdAmount: number;
+  override?: { quantity: number; reason: string; by?: string };
+};
+
+const LABOUR_UNIT = /^(person|man|worker|labou?r|crew)?[- ]?(days?|pd|md)$|^p\.?d\.?$|^m\.?d\.?$|^(person|man)[- ]?days?$/i;
+const UNIT_ALIASES: Record<string, string> = { gallon: 'gal', gallons: 'gal', gals: 'gal', bags: 'bag', feet: 'ft', foot: 'ft', lbs: 'lb', pound: 'lb', pounds: 'lb', litre: 'l', litres: 'l', liter: 'l', liters: 'l', nos: 'no', each: 'no', ea: 'no' };
+export const normUnit = (u: string) => {
+  const s = u.trim().toLowerCase().replace(/\.$/, '');
+  return UNIT_ALIASES[s] ?? s;
+};
+export const isLabourUnit = (u: string) => LABOUR_UNIT.test(u.trim());
+
+type Pool = { day: string; cert: number; over: number; notSeen: number; noMuster: number };
+
+/** Takes up to n from a pool field, returns what was taken. */
+const take = (p: Pool, k: keyof Omit<Pool, 'day'>, n: number) => {
+  const t = Math.min(p[k], n);
+  p[k] = round2(p[k] - t);
+  return t;
+};
+
+/** Each bill line against the proof. Lines share the proof in bill order, so nothing is certified twice. */
+export function reconcile(lines: RaLine[], proof: Proof): ReconLine[] {
+  const pools: Pool[] = proof.days.map((d) => ({ day: d.day, cert: d.certified, over: d.overAllowance, notSeen: d.notSeen, noMuster: d.noMuster ? d.claimed : 0 }));
+  const mats = proof.materials.map((m) => ({ ...m, unit: normUnit(m.unit), acc: m.accepted, over: round2(m.claimed - m.accepted) }));
+  return lines.map((l) => {
+    const unitRate = l.rate ?? (l.quantity ? round2(l.amount / l.quantity) : 0);
+    const item = l.issueKey ? proof.items[l.issueKey] : undefined;
+    const mat = mats.find((m) => normUnit(l.unit) === m.unit && l.description.toLowerCase().includes(m.name.toLowerCase()));
+    let kind: RaKind;
+    let proven = 0;
+    let certifiable = 0;
+    const why: [string, number][] = [];
+    if (isLabourUnit(l.unit)) {
+      kind = 'labour';
+      const day = l.day ?? (item && l.seq ? item.stepDays[l.seq] : undefined);
+      const from = day ? pools.filter((p) => p.day === day) : pools;
+      let left = l.quantity;
+      const draw = (k: keyof Omit<Pool, 'day'>) => {
+        let got = 0;
+        for (const p of from) {
+          if (left <= 0) break;
+          const t = take(p, k, left);
+          got += t;
+          left = round2(left - t);
+        }
+        return got;
+      };
+      certifiable = draw('cert');
+      const over = draw('over');
+      proven = round2(certifiable + over);
+      why.push(['not seen on site', draw('notSeen')], ['over allowance not accepted', over], ['no muster that day', draw('noMuster')], ['no matching proof', left]);
+    } else if (mat) {
+      kind = 'material';
+      certifiable = Math.min(l.quantity, mat.acc);
+      mat.acc = round2(mat.acc - certifiable);
+      const over = Math.min(round2(l.quantity - certifiable), mat.over);
+      mat.over = round2(mat.over - over);
+      proven = round2(certifiable + over);
+      why.push(['over allowance not accepted', over], ['no matching proof', round2(l.quantity - certifiable - over)]);
+    } else if (item) {
+      kind = 'item';
+      const done = item.state === 'closed' || item.state === 'signed';
+      const ok = l.seq ? item.verified.includes(l.seq) : done;
+      proven = certifiable = ok ? l.quantity : 0;
+      why.push(['step not verified', ok ? 0 : l.quantity]);
+    } else {
+      kind = l.issueKey ? 'item' : 'other';
+      why.push(['no matching proof', l.quantity]);
+    }
+    certifiable = round2(certifiable);
+    const certifiableAmount = round2(Math.min(l.amount, certifiable * unitRate));
+    return {
+      ...l,
+      kind,
+      proven,
+      certifiable,
+      difference: round2(l.quantity - certifiable),
+      reasons: why.filter(([, n]) => n > 0).map(([r, n]) => `${trimNum(n)} ${r}`),
+      unitRate,
+      certifiableAmount,
+      certified: certifiable,
+      certifiedAmount: certifiableAmount,
+      holdAmount: round2(l.amount - certifiableAmount),
+    };
+  });
+}
+
+const trimNum = (n: number) => String(round2(n));
+
+/** Overrides from the engineer: a quantity per line and a reason whenever it differs from the recommendation. */
+export function applyOverrides(lines: ReconLine[], raw: unknown, by?: string): { ok: true; lines: ReconLine[] } | { ok: false; message: string } {
+  const list = Array.isArray(raw) ? (raw as { no?: unknown; quantity?: unknown; reason?: unknown }[]) : [];
+  const out = lines.map((l) => ({ ...l }));
+  for (const o of list.slice(0, RA_MAX_LINES)) {
+    const line = out.find((l) => l.no === Number(o?.no));
+    if (!line) return { ok: false, message: `There is no line ${String(o?.no)} on this bill.` };
+    const q = typeof o.quantity === 'number' ? o.quantity : parseNumber(o.quantity);
+    if (q === undefined || q < 0 || q > line.quantity) return { ok: false, message: `Line ${line.no}: certify from 0 up to the ${trimNum(line.quantity)} billed.` };
+    const quantity = round2(q);
+    if (quantity === line.certifiable) continue;
+    const reason = String(o.reason ?? '').trim().slice(0, 300);
+    if (reason.length < 3) return { ok: false, message: `Line ${line.no}: say why you certify ${trimNum(quantity)} when Holdpoint shows ${trimNum(line.certifiable)}.` };
+    line.override = { quantity, reason, ...(by ? { by } : {}) };
+    line.certified = quantity;
+    line.certifiedAmount = round2(Math.min(line.amount, quantity * line.unitRate));
+    line.holdAmount = round2(line.amount - line.certifiedAmount);
+  }
+  return { ok: true, lines: out };
+}
+
+// ---------- the certification sheet ----------
+export type CertSheet = {
+  woId: string;
+  contractor: string;
+  billNo: string;
+  from?: string;
+  to?: string;
+  currency: string;
+  /** Lines with a difference or an override first, then the rest, each group in bill order. */
+  lines: ReconLine[];
+  totals: { billed: number; certifiable: number; certified: number; hold: number };
+  overrides: number;
+};
+
+export function buildSheet(meta: { woId: string; contractor: string; billNo: string; from?: string; to?: string; currency: string }, lines: ReconLine[]): CertSheet {
+  const flagged = (l: ReconLine) => l.difference > 0 || !!l.override;
+  const sorted = [...lines.filter(flagged), ...lines.filter((l) => !flagged(l))];
+  const sum = (f: (l: ReconLine) => number) => round2(lines.reduce((n, l) => n + f(l), 0));
+  return {
+    ...meta,
+    lines: sorted,
+    totals: { billed: sum((l) => l.amount), certifiable: sum((l) => l.certifiableAmount), certified: sum((l) => l.certifiedAmount), hold: sum((l) => l.holdAmount) },
+    overrides: lines.filter((l) => l.override).length,
+  };
+}
+
+/** "Billed $2,754 · Certifiable $1,144 · Hold $1,610" (certified, once an override changed it). */
+export function sheetTotalsLine(s: CertSheet): string {
+  const c = s.overrides ? `Certified ${money(s.totals.certified, s.currency)}` : `Certifiable ${money(s.totals.certifiable, s.currency)}`;
+  return `Billed ${money(s.totals.billed, s.currency)} · ${c} · Hold ${money(s.totals.hold, s.currency)}`;
+}
+
+export const SHEET_CSV_HEADER = ['Bill', 'Work order', 'Contractor', 'Line', 'Description', 'Quantity', 'Unit', 'Rate', 'Amount', 'Punch item', 'Step', 'Date', 'Kind', 'Proven', 'Certifiable', 'Difference', 'Reason', 'Certified', 'Certified amount', 'Hold amount', 'Override reason', 'Currency'];
+
+export function sheetCsv(s: CertSheet): string {
+  const rows = [SHEET_CSV_HEADER, ...s.lines.map((l) => [
+    s.billNo, s.woId, s.contractor, l.no, l.description, l.quantity, l.unit, l.rate, l.amount, l.issueKey, l.seq, l.day, l.kind,
+    l.proven, l.certifiable, l.difference, l.reasons.join('; '), l.certified, l.certifiedAmount, l.holdAmount, l.override?.reason, s.currency,
+  ])];
+  return rows.map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';
+}
+
+/** One line for Rovo: the totals and the biggest holds with their reasons. Read only. */
+export function sheetSummary(s: CertSheet, status: string): string {
+  const holds = s.lines.filter((l) => l.holdAmount > 0).slice(0, 5).map((l) => `line ${l.no} ${l.description}: hold ${money(l.holdAmount, s.currency)} (${l.reasons.join('; ') || 'override'})`);
+  return `${s.billNo} for ${s.contractor} ${s.woId} (${status}): ${sheetTotalsLine(s)}.${holds.length ? ` ${holds.join('. ')}.` : ' Nothing held.'}`;
+}
+
+const esc = (t: unknown) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+
+export const certPageTitle = (s: Pick<CertSheet, 'billNo' | 'contractor' | 'woId'>) => `${s.billNo} certification · ${s.contractor} ${s.woId}`;
+
+/** The Confluence page (storage format) for a certified sheet. */
+export function certPage(s: CertSheet, by: string, at: string, note?: string): string {
+  const m = (n: number) => esc(money(n, s.currency));
+  const rows = s.lines
+    .map((l) => `<tr><td>${l.no}</td><td>${esc(l.description)}</td><td>${esc(`${l.quantity} ${l.unit}`)}</td><td>${m(l.amount)}</td><td>${esc(l.proven)}</td><td>${esc(l.certified)}</td><td>${m(l.certifiedAmount)}</td><td>${m(l.holdAmount)}</td><td>${esc([...l.reasons, ...(l.override ? [`override: ${l.override.reason}`] : [])].join('; '))}</td></tr>`)
+    .join('');
+  return [
+    `<p><strong>${esc(sheetTotalsLine(s))}</strong></p>`,
+    `<p>Work order ${esc(s.woId)}, ${esc(s.contractor)}.${s.from || s.to ? ` Bill period ${esc(s.from ?? '')} to ${esc(s.to ?? '')}.` : ''} Certified by ${esc(by)} on ${esc(at.slice(0, 10))}.</p>`,
+    note ? `<p><em>${esc(note)}</em></p>` : '',
+    `<table><tbody><tr><th>Line</th><th>Description</th><th>Billed</th><th>Amount</th><th>Proven</th><th>Certified</th><th>Certified amount</th><th>Hold</th><th>Why</th></tr>${rows}</tbody></table>`,
+    '<p>Holdpoint recommends from the crew muster, the procedure allowances and the punch item states; the billing engineer certified this sheet. Amounts are the contractor\'s own rates and amounts from the bill.</p>',
+  ].join('');
+}
+
+/** One imported running bill. Certified: the sheet is frozen with who and when, and nothing on it changes again. */
+export type RaBill = {
+  /** `${woId}#${billNo}` */
+  key: string;
+  woId: string;
+  /** "RA-1" */
+  billNo: string;
+  from?: string;
+  to?: string;
+  fileName?: string;
+  currency: string;
+  lines: RaLine[];
+  importedBy: string;
+  importedAt: string;
+  status: 'imported' | 'certified';
+  certifiedBy?: string;
+  certifiedAt?: string;
+  sheet?: CertSheet;
+  pageUrl?: string;
+  pageTitle?: string;
+  /** Fictional sample data (the demo's RA-1). */
+  sample?: boolean;
+};
+export const raKey = (woId: string, billNo: string) => `${woId}#${billNo}`;
+export const BILL_NO = /^RA-\d{1,4}$/;

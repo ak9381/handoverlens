@@ -364,6 +364,48 @@ app:
               - woId
             range:
               - day
+      - name: ra_bill
+        attributes:
+          key:
+            type: string
+          woId:
+            type: string
+          billNo:
+            type: string
+          from:
+            type: string
+          to:
+            type: string
+          fileName:
+            type: string
+          currency:
+            type: string
+          lines:
+            type: any
+          importedBy:
+            type: string
+          importedAt:
+            type: string
+          status:
+            type: string
+          certifiedBy:
+            type: string
+          certifiedAt:
+            type: string
+          sheet:
+            type: any
+          pageUrl:
+            type: string
+          pageTitle:
+            type: string
+          sample:
+            type: boolean
+        indexes:
+          - name: by-wo
+            partition:
+              - woId
+            range:
+              - billNo
       - name: audit
         attributes:
           key:
@@ -683,15 +725,20 @@ modules:
       name: Bill check for a contractor
       function: act-bill-statement
       actionVerb: GET
-      description: Read only. A contractor work order's recorded crew and material claims against the procedure
-        allowance and the engineer's decision, with claimed, certified and withheld amounts from the rates entered on
-        the work order. Never decides a claim.
+      description: Read only. A work order's labour by day against the crew muster, claims against the allowance,
+        and claimed, certified and withheld amounts from its rates. With a bill number, that running bill's
+        certification sheet. Never decides.
       inputs:
         woId:
           title: Work order
           type: string
           required: false
           description: The work order ID, for example WO-113. Leave blank to use the contractor name.
+        billNo:
+          title: Running bill
+          type: string
+          required: false
+          description: A running bill number such as RA-1, with the work order, to summarise its certification sheet.
         contractor:
           title: Contractor
           type: string

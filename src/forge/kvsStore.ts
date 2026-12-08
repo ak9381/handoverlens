@@ -3,6 +3,7 @@ import { kvs } from '@forge/kvs';
 import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, SnagState, StageRecord, Unit, WorkOrder } from '../core/types';
 import type { AtomicOp, Settings, Store } from '../service/ports';
 import type { Muster } from '../core/muster';
+import type { RaBill } from '../core/runningBill';
 
 const STATES: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed', 'no_defect'];
 
@@ -174,6 +175,15 @@ export class KvsStore implements Store {
   }
   async listMusters(woId: string) {
     return all<Muster>('muster', 'by-wo', [woId]);
+  }
+  async getRunningBill(key: string) {
+    return (await kvs.entity<RaBill>('ra_bill').get(key)) ?? undefined;
+  }
+  async putRunningBill(b: RaBill) {
+    await kvs.entity<RaBill>('ra_bill').set(b.key, clean(b));
+  }
+  async listRunningBills(woId: string) {
+    return (await all<RaBill>('ra_bill', 'by-wo', [woId])).sort((a, b) => Number(a.billNo.slice(3)) - Number(b.billNo.slice(3)));
   }
   // Forge storage keys allow only letters, digits and : . _ - # and spaces, so the "/" in a photo key is stored as "#".
   // A KVS value holds at most 240 KiB. A larger photo (WhatsApp sends up to about 3.6 MB) is stored in parts, with a

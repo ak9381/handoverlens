@@ -25,6 +25,7 @@ import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount } from '../core/proof';
 import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
+import { DEMO_RA1_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
@@ -1782,6 +1783,12 @@ export class HandoverService {
   musterToday(caller: Caller) { return this.billing.musterToday(caller); }
   recordMuster(caller: Caller, p: Parameters<BillingDesk['recordMuster']>[1]) { return this.billing.recordMuster(caller, p); }
   setMusters(caller: Caller, p: { on: boolean }) { return this.billing.setMusters(caller, p); }
+  importRunningBill(caller: Caller, p: Parameters<BillingDesk['importRunningBill']>[1]) { return this.billing.importRunningBill(caller, p); }
+  runningBills(caller: Caller, p: { woId: string }) { return this.billing.runningBills(caller, p); }
+  runningBillSheet(caller: Caller, p: { woId: string; billNo: string }) { return this.billing.runningBillSheet(caller, p); }
+  certifyRunningBill(caller: Caller, p: Parameters<BillingDesk['certifyRunningBill']>[1]) { return this.billing.certifyRunningBill(caller, p); }
+  writeCertificationPage(caller: Caller, p: { woId: string; billNo: string }) { return this.billing.writeCertificationPage(caller, p); }
+  certificationSummary(caller: Caller, p: { woId: string; billNo: string }) { return this.billing.certificationSummary(caller, p); }
 
   // ---------- F8 gate ----------
   async requestClose(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult>> {
@@ -2555,19 +2562,30 @@ export class HandoverService {
       await Promise.all(keys.slice(from, to).map((k) => this.publishGate(k)));
       if (to >= keys.length) {
         await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys, seededAt: this.now() });
-        await this.seedMusters(keys);
+        await this.seedBilling(keys);
       }
       return ok({ reset: to - from, wowIssueKey: s.wowIssueKey, total: keys.length, ...(to < keys.length ? { next: to } : {}) });
     });
   }
 
-  /** The demo's crew musters for every seeded day (fictional), counted by the seed QA. */
-  private async seedMusters(keys: string[]): Promise<void> {
+  /** The demo's crew musters for every seeded day and AquaSeal's RA-1 (all fictional). */
+  private async seedBilling(keys: string[]): Promise<void> {
     const seen = new Map<string, { seq: number; crew: number; seen: number }>();
     SEED_SNAGS.forEach((sn, i) => {
       if (sn.claim?.seen !== undefined && sn.claim.crew !== undefined) seen.set(keys[i], { seq: sn.claim.seq, crew: sn.claim.crew, seen: sn.claim.seen });
     });
     await this.billing.seedMusters(keys, seen, SEED_ACTORS.qa);
+    // The fictional RA-1 from AquaSeal for WO-113: its labour line is dated the day HL-10 step 6 was recorded.
+    const variance = keys[SEED_SNAGS.findIndex((sn) => sn.claim?.seen !== undefined)];
+    const rec = (await this.store.listRecords(variance)).find((r) => r.seq === 6);
+    const s = await this.store.getSettings();
+    if (!rec || !variance) return;
+    const dayOf = this.billing.dayOf(s);
+    const now = Date.parse(this.now());
+    // HL-19 came back after HL-14 (closed): one lump sum line each, so the sheet pays one and holds the other.
+    const comeback = SEED_SNAGS.find((sn) => sn.comebackOf !== undefined)!;
+    const csv = DEMO_RA1_CSV.replace(/\{DAY\}/g, dayOf(rec.recordedAt)).replace(/\{HL10\}/g, variance).replace(/\{HL14\}/g, keys[comeback.comebackOf!]).replace(/\{HL19\}/g, keys[SEED_SNAGS.indexOf(comeback)]);
+    await this.billing.seedRunningBill(csv, 'WO-113', dayOf(new Date(now - 20 * 24 * HOUR).toISOString()), dayOf(this.now()), SEED_ACTORS.approver);
   }
 
   /** Loads DemoDev: units, work orders, two procedure pages, 20 snags (HL-3 is the wow snag on a fresh project). Idempotent. */
@@ -2684,7 +2702,7 @@ export class HandoverService {
       await Promise.all(transitions);
       await Promise.all(keys.map((k) => this.publishGate(k)));
       await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey, seedKeys: keys, possessionDate: s.possessionDate ?? new Date(nowMs - 90 * 24 * HOUR).toISOString() });
-      await this.seedMusters(keys);
+      await this.seedBilling(keys);
       return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: keys.length, wowIssueKey, alreadySeeded: false });
     });
   }
@@ -2692,7 +2710,7 @@ export class HandoverService {
 
 // ---------- helpers ----------
 const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. Holdpoint only shows them.';
-export type { BillStatements, RatesView, Scorecards, MusterToday, MusterRow } from './billing';
+export type { BillStatements, RatesView, Scorecards, MusterToday, MusterRow, RunningBillList, RunningBillSheet } from './billing';
 export { parseRates } from './billing';
 export type ClaimView = Omit<ClaimLine, 'seq' | 'recordedAt' | 'reviewedBy'> & { step: number; reviewedBy?: string; statusText: string };
 export type ClaimsList = {

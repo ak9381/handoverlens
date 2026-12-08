@@ -22,7 +22,7 @@ const entities: Record<string, Set<string>> = Object.fromEntries(
   parse(readFileSync('manifest.yml', 'utf8')).app.storage.entities.map((e: { name: string; attributes: Record<string, unknown> }) => [e.name, new Set(Object.keys(e.attributes))]),
 );
 describe('storage entities declare every field we write', () => {
-  it('snag, unit, workorder and stage record after a property, a contractor with rates, a pin on a plan image, a quick fix, a formal notice, a reviewed claim, a witness headcount, a crew confirmed on site, a door code, a crew muster and the demo', async () => {
+  it('snag, unit, workorder and stage record after a property, a contractor with rates, a pin on a plan image, a quick fix, a formal notice, a reviewed claim, a witness headcount, a crew confirmed on site, a door code, a crew muster, a certified running bill and the demo', async () => {
     const m = makeService();
     const admin = { accountId: 'akash' };
     const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });
@@ -61,6 +61,12 @@ describe('storage entities declare every field we write', () => {
     if (!(await m.svc.recordMuster(admin, { woId: 'WO-113', headcount: 2, names: ['Sam', 'Lee'], dataUrl: jpeg('gate') })).ok) throw new Error('muster');
     if (!(await m.svc.recordMuster(admin, { woId: 'WO-113', headcount: 3, names: 'Sam, Lee, Ana' })).ok) throw new Error('muster edit');
     const musters = await m.store.listMusters('WO-113');
+    // Running bill: the seeded RA-1, then RA-2 imported and certified with an override (the frozen sheet and page link).
+    await m.svc.setActingRole(admin, { role: 'approver' });
+    if (!(await m.svc.importRunningBill(admin, { woId: 'WO-113', billNo: 'RA-2', from: '2026-11-01', to: '2026-12-31', fileName: 'ra2.csv', lines: [{ description: 'Labour', quantity: 2, unit: 'person-day', rate: 320, amount: 640, issueKey: 'HL-3', seq: 2, day: '2026-11-30' }] })).ok) throw new Error('import');
+    if (!(await m.svc.certifyRunningBill(admin, { woId: 'WO-113', billNo: 'RA-2', overrides: [{ no: 1, quantity: 2, reason: 'Seen at the gate' }] })).ok) throw new Error('certify');
+    await m.svc.setActingRole(admin, { role: 'qa' });
+    const bills = await m.store.listRunningBills('WO-113');
     await ps.createProperty(admin, { spec: { name: 'X', kind: 'building', floors: 1, unitsPerFloor: 2, rooms: ['Bath'] }, handoverDate: '2026-01-01' });
     await ps.saveOwners(admin, { owners: [{ unitId: 'A-01-101', email: 'o@x.test' }] });
     await ps.saveContractor(admin, { company: 'Acme', trades: ['architectural'], area: { kind: 'units', units: ['A-01-101'] }, emails: ['a@x.test'], phone: '555' });
@@ -84,6 +90,9 @@ describe('storage entities declare every field we write', () => {
     expect((await m.store.getSnag(r.data.issueKey))?.pinOnPlan).toBe(true);
     expect(missing('unit', await m.store.listUnits())).toEqual([]);
     expect(missing('muster', musters)).toEqual([]);
+    expect(missing('ra_bill', bills)).toEqual([]);
+    expect(Object.keys(bills.find((b) => b.status === 'certified') ?? {})).toEqual(expect.arrayContaining(['key', 'woId', 'billNo', 'from', 'to', 'fileName', 'currency', 'lines', 'importedBy', 'importedAt', 'status', 'certifiedBy', 'certifiedAt', 'sheet', 'pageUrl', 'pageTitle']));
+    expect(bills.some((b) => b.sample)).toBe(true);
     expect(Object.keys(musters.find((x) => x.edits) ?? {})).toEqual(expect.arrayContaining(['key', 'woId', 'day', 'headcount', 'names', 'photoKey', 'recordedBy', 'recordedAt', 'edits']));
     expect(musters.length).toBeGreaterThan(1);
     expect(missing('workorder', [...WORK_ORDERS, ...(await m.store.listWorkOrders())])).toEqual([]);

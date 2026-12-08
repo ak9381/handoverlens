@@ -6,7 +6,8 @@ import { BILL_NOTE, BILL_NOTE_MUSTER, billRange, billRows, billStatement as buil
 import { scorecards, type Scorecard } from '../core/scorecard';
 import { checkMuster, musterKey, siteDay, type Muster } from '../core/muster';
 import { roleOf } from '../core/sod';
-import type { GateInput } from '../core/gate';
+import { stageStatuses, type GateInput } from '../core/gate';
+import { applyOverrides, BILL_NO, buildSheet, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, raKey, reconcile, sheetSummary, type CertSheet, type Proof, type RaBill } from '../core/runningBill';
 import { DONE_STATES } from '../core/state';
 import { photoSha } from '../core/photo';
 import type { RulesPack } from '../core/rules';
@@ -33,7 +34,10 @@ export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string
 export type Scorecards = { cards: Scorecard[]; currency: string; note: string; ratesNote?: string };
 export type MusterRow = { woId: string; contractor: string; trade: string; work: string; muster?: { headcount: number; names?: string[]; recordedAt: string; by: string; edits: number; photo: boolean } };
 export type MusterToday = { day: string; on: boolean; rows: MusterRow[] };
+export type RunningBillList = { woId: string; canImport: boolean; nextBillNo: string; bills: { billNo: string; status: RaBill['status']; importedAt: string; certifiedAt?: string; certifiedBy?: string; from?: string; to?: string; lines: number; sample?: boolean }[] };
+export type RunningBillSheet = { sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string };
 
+const SHEET_NOTE = 'Holdpoint recommends what is certifiable from the crew muster, the procedure allowances and the punch item states. The billing engineer certifies; a line certified above the recommendation carries a reason. Amounts are the contractor\'s own rates and amounts from the bill.';
 const SCORE_NOTE = 'Counted from punch items and claims stored in Holdpoint. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Withheld uses only rates entered on the work order.';
 const MUSTER_PHOTO_MAX = 230_000;
 
@@ -310,6 +314,202 @@ export class BillingDesk {
       await this.store.putSettings({ ...(await this.store.getSettings()), crewMusters: p?.on !== false });
       return ok({ on: p?.on !== false });
     });
+  }
+
+  // ---------- running bill: import, reconcile, certify ----------
+  /** The billing engineer: an approver or a Jira admin, in the developer view. Never a contractor, never an owner. */
+  private async billingEngineer(caller: Caller, what: string): Promise<Viewer | Result<never>> {
+    const v = await this.h.viewer(caller);
+    if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+    if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Running bills are for the site team only.');
+    if (v.persona === 'contractor' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', `A contractor can't ${what} their own bill. The billing engineer does.`);
+    if (v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', `The billing engineer (an approver or a Jira admin) can ${what} a running bill. Switch to Approver.`);
+    return v;
+  }
+
+  /** A work order the caller may see (contractors: their own), or NOT_FOUND. */
+  private async seeWorkOrder(v: Viewer, woId: unknown): Promise<WorkOrder | Result<never>> {
+    const id = String(woId ?? '').trim().toUpperCase();
+    const wo = (await this.visibleWorkOrders(v)).find((w) => w.woId.toUpperCase() === id);
+    return wo ?? fail('NOT_FOUND', `No work order ${id || '(none given)'} that you can see.`);
+  }
+
+  /** What Holdpoint proved for one work order in the bill period: labour per day, accepted material, item states. */
+  async proofFor(wo: WorkOrder, s: Settings, range: { from?: string; to?: string }): Promise<Proof> {
+    const [st] = await this.statementsFor([wo], s, range);
+    // Musters off: each step is a day of its crew (the fallback), within the allowance unless accepted.
+    const days = st.labour?.days ?? st.rows.filter((r) => r.crewClaimed !== undefined).map((r) => ({ day: r.day ?? r.recordedAt.slice(0, 10), steps: [{ issueKey: r.issueKey, seq: r.seq }], claimed: r.crewClaimed ?? 0, certified: r.crewAccepted ?? 0, notSeen: 0, overAllowance: r.crewOver ?? 0, noMuster: false }));
+    const dayOf = this.dayOf(s);
+    const items: Proof['items'] = {};
+    for (const sn of (await this.store.listSnags()).filter((x) => x.woId === wo.woId)) {
+      const c = await this.h.loadChain(sn.issueKey);
+      const stages = c ? stageStatuses(c) : [];
+      items[sn.issueKey] = {
+        state: sn.state,
+        verified: stages.filter((x) => x.status === 'verified').map((x) => x.seq),
+        stepDays: Object.fromEntries(stages.filter((x) => x.record).map((x) => [x.seq, dayOf(x.record!.recordedAt)])),
+      };
+    }
+    return { days, materials: st.totals.material.map((m) => ({ name: m.name, unit: m.unit, claimed: m.claimed, accepted: m.accepted })), items };
+  }
+
+  private async liveSheet(bill: RaBill, wo: WorkOrder, s: Settings): Promise<CertSheet> {
+    const proof = await this.proofFor(wo, s, { ...(bill.from ? { from: bill.from } : {}), ...(bill.to ? { to: bill.to } : {}) });
+    return buildSheet({ woId: wo.woId, contractor: wo.contractorName, billNo: bill.billNo, ...(bill.from ? { from: bill.from } : {}), ...(bill.to ? { to: bill.to } : {}), currency: bill.currency }, reconcile(bill.lines, proof));
+  }
+
+  /**
+   * The billing engineer imports the contractor's running bill (parsed in the browser from CSV, checked again here),
+   * one per work order per bill number. A bill not yet certified can be imported again; a certified one never changes.
+   */
+  async importRunningBill(caller: Caller, p: { woId: string; billNo: string; from?: string; to?: string; fileName?: string; lines: unknown }): Promise<Result<{ billNo: string; lines: number }>> {
+    return this.h.safe(async () => {
+      const v = await this.billingEngineer(caller, 'import');
+      if ('ok' in v) return v;
+      const wo = await this.seeWorkOrder(v, p?.woId);
+      if ('ok' in wo) return wo;
+      const billNo = String(p?.billNo ?? '').trim().toUpperCase();
+      if (!BILL_NO.test(billNo)) return fail('VALIDATION', 'The bill number looks like RA-1.');
+      const range = billRange(p?.from, p?.to);
+      if (!range) return fail('VALIDATION', 'Dates must look like 2026-12-31.');
+      if (range.from && range.to && range.from > range.to) return fail('VALIDATION', 'The bill period ends before it starts.');
+      const checked = checkLines(p?.lines);
+      if (!checked.ok) return fail('VALIDATION', checked.message);
+      const before = await this.store.getRunningBill(raKey(wo.woId, billNo));
+      if (before?.status === 'certified') return fail('CONFLICT', `${billNo} is certified and can't change. Import the next bill as a new number.`);
+      const s = await this.store.getSettings();
+      const now = this.h.now();
+      const fileName = String(p?.fileName ?? '').trim().slice(0, 80);
+      await this.store.putRunningBill({ key: raKey(wo.woId, billNo), woId: wo.woId, billNo, ...range, ...(fileName ? { fileName } : {}), currency: s.currency ?? 'USD', lines: checked.lines, importedBy: v.actorId, importedAt: now, status: 'imported' });
+      await this.store.addAudit(await this.h.audit(`bill:${wo.woId}`, v.actorId, before ? 'running_bill_reimported' : 'running_bill_imported', { billNo, lines: checked.lines.length }));
+      return ok({ billNo, lines: checked.lines.length });
+    });
+  }
+
+  /** The running bills on one work order. Site staff and admins; a contractor sees their own, read only. */
+  async runningBills(caller: Caller, p: { woId: string }): Promise<Result<RunningBillList>> {
+    return this.h.safe(async () => {
+      const v = await this.billViewer(caller, 'Running bills');
+      if ('ok' in v) return v;
+      const wo = await this.seeWorkOrder(v, p?.woId);
+      if ('ok' in wo) return wo;
+      const bills = await this.store.listRunningBills(wo.woId);
+      const top = bills.reduce((n, b) => Math.max(n, Number(b.billNo.slice(3))), 0);
+      const canImport = v.persona === 'developer' && v.role !== 'contractor' && (v.role === 'approver' || (await this.h.deps.jira.isAdmin(caller.accountId)));
+      return ok({
+        woId: wo.woId,
+        canImport,
+        nextBillNo: `RA-${top + 1}`,
+        bills: bills.map((b) => ({ billNo: b.billNo, status: b.status, importedAt: b.importedAt, ...(b.certifiedAt ? { certifiedAt: b.certifiedAt, certifiedBy: this.h.nameOf(b.certifiedBy, v) } : {}), ...(b.from ? { from: b.from } : {}), ...(b.to ? { to: b.to } : {}), lines: b.lines.length, ...(b.sample ? { sample: true } : {}) })),
+      });
+    });
+  }
+
+  /** The certification sheet: live against the proof until certified, then the frozen copy. */
+  async runningBillSheet(caller: Caller, p: { woId: string; billNo: string }): Promise<Result<RunningBillSheet>> {
+    return this.h.safe(async () => {
+      const v = await this.billViewer(caller, 'Running bills');
+      if ('ok' in v) return v;
+      const wo = await this.seeWorkOrder(v, p?.woId);
+      if ('ok' in wo) return wo;
+      const bill = await this.store.getRunningBill(raKey(wo.woId, String(p?.billNo ?? '').trim().toUpperCase()));
+      if (!bill) return fail('NOT_FOUND', `No running bill ${String(p?.billNo ?? '')} on ${wo.woId}.`);
+      const s = await this.store.getSettings();
+      const sheet = bill.status === 'certified' && bill.sheet ? bill.sheet : await this.liveSheet(bill, wo, s);
+      const canCertify = bill.status !== 'certified' && v.persona === 'developer' && v.role !== 'contractor' && (v.role === 'approver' || (await this.h.deps.jira.isAdmin(caller.accountId)));
+      return ok({
+        sheet,
+        status: bill.status,
+        ...(bill.fileName ? { fileName: bill.fileName } : {}),
+        importedAt: bill.importedAt,
+        importedBy: this.h.nameOf(bill.importedBy, v),
+        ...(bill.certifiedAt ? { certifiedAt: bill.certifiedAt, certifiedBy: this.h.nameOf(bill.certifiedBy, v) } : {}),
+        ...(bill.pageUrl ? { pageUrl: bill.pageUrl } : {}),
+        canCertify,
+        ...(bill.sample ? { sample: true } : {}),
+        note: SHEET_NOTE,
+      });
+    });
+  }
+
+  /**
+   * The billing engineer certifies the sheet: Holdpoint's recommendation per line, or an override with a reason.
+   * The sheet is then frozen (who, when) and written to Confluence. The machine recommends; a person signs.
+   */
+  async certifyRunningBill(caller: Caller, p: { woId: string; billNo: string; overrides?: unknown }): Promise<Result<{ sheet: CertSheet; pageUrl?: string; pageError?: string }>> {
+    return this.h.safe(async () => {
+      const v = await this.billingEngineer(caller, 'certify');
+      if ('ok' in v) return v;
+      const wo = await this.seeWorkOrder(v, p?.woId);
+      if ('ok' in wo) return wo;
+      const bill = await this.store.getRunningBill(raKey(wo.woId, String(p?.billNo ?? '').trim().toUpperCase()));
+      if (!bill) return fail('NOT_FOUND', `No running bill ${String(p?.billNo ?? '')} on ${wo.woId}.`);
+      if (bill.status === 'certified') return fail('INVALID_STATE', `${bill.billNo} was certified on ${bill.certifiedAt?.slice(0, 10)} and can't change.`);
+      const s = await this.store.getSettings();
+      const live = await this.liveSheet(bill, wo, s);
+      const applied = applyOverrides(live.lines, p?.overrides, this.h.nameOf(v.actorId));
+      if (!applied.ok) return fail('VALIDATION', applied.message);
+      const sheet = buildSheet({ woId: live.woId, contractor: live.contractor, billNo: live.billNo, ...(live.from ? { from: live.from } : {}), ...(live.to ? { to: live.to } : {}), currency: live.currency }, applied.lines);
+      const now = this.h.now();
+      const certified: RaBill = { ...bill, status: 'certified', certifiedBy: v.actorId, certifiedAt: now, sheet };
+      await this.store.putRunningBill(certified);
+      await this.store.addAudit(await this.h.audit(`bill:${wo.woId}`, v.actorId, 'running_bill_certified', { billNo: bill.billNo, certified: sheet.totals.certified, hold: sheet.totals.hold, overrides: sheet.overrides }));
+      const page = await this.writePage(certified, v);
+      return ok({ sheet, ...page });
+    });
+  }
+
+  /** The Confluence page for a certified sheet, in the procedures space (the handover record's pattern). */
+  private async writePage(bill: RaBill, v: Viewer): Promise<{ pageUrl?: string; pageError?: string }> {
+    const s = await this.store.getSettings();
+    if (!s.spaceKey) return { pageError: 'Set a Confluence space key on the setup page to write the certification page.' };
+    if (!bill.sheet) return { pageError: 'Certify the bill first.' };
+    try {
+      const title = certPageTitle(bill.sheet);
+      const body = certPage(bill.sheet, this.h.nameOf(bill.certifiedBy, v).replace(/^You \((\w+)\)$/, 'the $1'), bill.certifiedAt ?? this.h.now(), bill.sample ? 'Fictional sample bill (DemoDev demo data).' : undefined);
+      const existing = await this.h.deps.confluence.findPageByTitle(s.spaceKey, title);
+      let url: string;
+      if (existing) {
+        await this.h.deps.confluence.updatePage(existing.pageId, title, body);
+        url = existing.url;
+      } else {
+        const made = await this.h.deps.confluence.createPage(s.spaceKey, title, body, 'holdpoint-certification');
+        if ('conflict' in made) return { pageError: 'A page with this title already exists.' };
+        url = made.url;
+      }
+      await this.store.putRunningBill({ ...bill, pageUrl: url, pageTitle: title });
+      return { pageUrl: url };
+    } catch (e) {
+      return { pageError: `Confluence page not written: ${e instanceof Error ? e.message : 'try again'}` };
+    }
+  }
+
+  /** Writes the Confluence page again for a certified bill (when Confluence was down at certification). */
+  async writeCertificationPage(caller: Caller, p: { woId: string; billNo: string }): Promise<Result<{ pageUrl?: string; pageError?: string }>> {
+    return this.h.safe(async () => {
+      const v = await this.billingEngineer(caller, 'certify');
+      if ('ok' in v) return v;
+      const wo = await this.seeWorkOrder(v, p?.woId);
+      if ('ok' in wo) return wo;
+      const bill = await this.store.getRunningBill(raKey(wo.woId, String(p?.billNo ?? '').trim().toUpperCase()));
+      if (!bill || bill.status !== 'certified') return fail('INVALID_STATE', 'Certify the bill first.');
+      return ok(await this.writePage(bill, v));
+    });
+  }
+
+  /** Rovo, read only: one line summarising a running bill's sheet. Decides nothing. */
+  async certificationSummary(caller: Caller, p: { woId: string; billNo: string }): Promise<Result<{ summary: string; sheet: CertSheet; status: RaBill['status']; note: string }>> {
+    const r = await this.runningBillSheet(caller, p);
+    if (!r.ok) return r;
+    return ok({ summary: sheetSummary(r.data.sheet, r.data.status === 'certified' ? `certified by ${r.data.certifiedBy} on ${r.data.certifiedAt?.slice(0, 10)}` : 'not certified yet'), sheet: r.data.sheet, status: r.data.status, note: r.data.note });
+  }
+
+  /** The demo's fictional RA-1 for AquaSeal WO-113, imported (not certified), so the sheet shows a hold with reasons. */
+  async seedRunningBill(csv: string, woId: string, from: string, to: string, by: string): Promise<void> {
+    const rows = parseCsv(csv);
+    const { lines } = linesFromCsv(rows, guessMapping(rows[0]));
+    const s = await this.store.getSettings();
+    await this.store.putRunningBill({ key: raKey(woId, 'RA-1'), woId, billNo: 'RA-1', from, to, fileName: 'AquaSeal RA-1 (fictional sample).csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt: this.h.now(), status: 'imported', sample: true });
   }
 
   /**

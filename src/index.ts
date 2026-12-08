@@ -73,6 +73,11 @@ resolver.define('saveRates', async (req: Req) => service().saveRates(caller(req)
 resolver.define('musterToday', async (req: Req) => service().musterToday(caller(req)));
 resolver.define('recordMuster', async (req: Req) => service().recordMuster(caller(req), req.payload ?? {}));
 resolver.define('setMusters', async (req: Req) => service().setMusters(caller(req), req.payload ?? {}));
+resolver.define('importRunningBill', async (req: Req) => service().importRunningBill(caller(req), req.payload ?? {}));
+resolver.define('runningBills', async (req: Req) => service().runningBills(caller(req), req.payload ?? {}));
+resolver.define('runningBillSheet', async (req: Req) => service().runningBillSheet(caller(req), req.payload ?? {}));
+resolver.define('certifyRunningBill', async (req: Req) => service().certifyRunningBill(caller(req), req.payload ?? {}));
+resolver.define('writeCertificationPage', async (req: Req) => service().writeCertificationPage(caller(req), req.payload ?? {}));
 resolver.define('getDashboard', async (req: Req) => service().getDashboard(caller(req)));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
 // Contractor portal (JSM customers): they can't call Jira as themselves (ECO-838). The service checks the person's
@@ -164,8 +169,13 @@ export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => o
 export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>
   out(await service().listClaims(actionCaller(ctx), { issueKey: String(p.issueKey ?? '').trim() ? actionIssueKey(p) : undefined }));
 // Read only; who may see which work order comes from the caller's role and company, never from the inputs.
-export const actBillStatement = async (p: ActionPayload, ctx: ActionContext) =>
-  out(await service().billStatement(actionCaller(ctx), { woId: String(p.woId ?? '').trim() || undefined, contractor: String(p.contractor ?? '').trim() || undefined }));
+// With a bill number and a work order: a summary of that running bill's certification sheet (still read only).
+export const actBillStatement = async (p: ActionPayload, ctx: ActionContext) => {
+  const woId = String(p.woId ?? '').trim();
+  const billNo = String(p.billNo ?? '').trim();
+  if (woId && billNo) return out(await service().certificationSummary(actionCaller(ctx), { woId, billNo }));
+  return out(await service().billStatement(actionCaller(ctx), { woId: woId || undefined, contractor: String(p.contractor ?? '').trim() || undefined }));
+};
 // Read only; the caller's role and company decide which contractors show, never the inputs.
 export const actContractorScorecard = async (p: ActionPayload, ctx: ActionContext) =>
   out(await service().contractorScorecard(actionCaller(ctx), { contractor: String(p.contractor ?? '').trim() || undefined, woId: String(p.woId ?? '').trim() || undefined }));
