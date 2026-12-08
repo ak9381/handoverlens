@@ -8,6 +8,7 @@ import { call } from './api';
 import { ErrorMsg, Spinner } from './ui';
 import RaiseCard from './RaiseCard';
 import BillCheck from './BillCheck';
+import ContractorsCard from './Scorecards';
 
 const ROLE_LABEL: Record<string, string> = { qa: 'QA', approver: 'Approver', witness: 'Witness', contractor: 'Contractor' };
 
@@ -116,6 +117,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
             <Bars rows={d.byContractor} testid="by-contractor" />
           </section>
         </div>
+
+        <ContractorsCard refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
 
         <BillCheck refreshKey={refreshKey} />
 

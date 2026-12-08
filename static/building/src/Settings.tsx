@@ -7,6 +7,7 @@ import { call } from './api';
 import { preparePlan } from './photo';
 import { usePlanImage } from './PlanImage';
 import type { Layout } from '@app/core/property';
+import Rates from './Rates';
 
 const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
 type Tab = 'contractors' | 'layouts' | 'owners' | 'rules' | 'procedures';
@@ -83,6 +84,7 @@ function Contractors({ list, buildings, units, onSaved, setMsg }: { list: Contra
             </tbody>
           </table>
           <button className="hl-btn primary" data-testid="add-contractor" style={{ marginTop: 12 }} onClick={() => open(blank)}>Add contractor</button>
+          <Rates key={list.map((c) => c.company).join('|')} setMsg={setMsg} />
         </>
       )}
       {edit && (

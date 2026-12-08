@@ -281,6 +281,22 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-bill-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
 .hl-bill-over td { background: var(--hl-raised); font-weight: 600; }
 .hl-bill-note { font-size: 12px; color: var(--hl-subtle); margin: 8px 0 0; }
+.hl-bill-totals { font-size: 13px; margin: 0 0 8px; color: var(--hl-subtle); }
+.hl-bill-totals b { color: var(--hl-text); font-size: 14px; }
+.hl-bill-norate { color: var(--hl-subtlest); font-style: italic; }
+.hl-bill-record { font-weight: 400; color: var(--hl-subtle); }
+.hl-bill > .hl-btn.subtle { margin-top: 6px; }
+.hl-dcard h2 .hl-tag { text-transform: none; letter-spacing: 0; font-weight: 500; }
+.hl-dlist.hl-score { max-height: none; }
+.hl-score .where { white-space: normal; }
+.hl-dlist .hl-score-more .hl-link { display: inline; width: auto; border: 0; background: none; padding: 0; border-radius: 0; color: var(--hl-link); }
+.hl-score-more { font-size: 12px; color: var(--hl-subtle); padding: 6px 10px 2px; display: grid; gap: 4px; }
+.hl-assign-record { font-size: 12px; color: var(--hl-subtle); margin: 6px 0 0; }
+.hl-rates { margin-top: 18px; }
+.hl-rates h3 { font-size: 14px; margin: 0; display: flex; align-items: center; gap: 8px; }
+.hl-rates .hl-onboard-note { margin: 6px 0 10px; }
+.hl-rate-fields { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 8px; }
+.hl-rate-fields label { display: grid; gap: 3px; font-size: 12px; color: var(--hl-subtle); }
 .hl-dlist .when { grid-area: when; font-size: 11px; color: var(--hl-subtlest); white-space: nowrap; }
 .hl-rolechip { font-size: 11px; font-weight: 700; border-radius: 6px; padding: 2px 7px; background: var(--hl-neutral-soft); white-space: nowrap; }
 .hl-rolechip.qa { background: var(--hl-info-soft); color: var(--hl-info-text); }

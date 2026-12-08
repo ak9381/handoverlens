@@ -32,7 +32,8 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 ## What it does
 
 - **Proof before close.** A proven repair (leaks, live electrical faults, structural cracks, anything reopened) needs every step of the company's Confluence procedure: a photo, a reading for tests, a witness where the procedure says so. Jira's own Done transition runs the same check through a workflow validator, so nobody can skip it from the board, even on an issue created straight in Jira (the panel brings it into Holdpoint first). A step photo can be used once on any item, a photo whose capture data says it was taken before the item was raised or over 48 hours earlier is refused, and on a hold point with a crew allowance the witness enters the crew they saw.
-- **Claimed vs proven.** A procedure step can carry a crew allowance and a material allowance (e.g. "Membrane <= 1.5 gal"). The contractor can't save that step without saying how many people and how much material it took. Over the allowance, the photo still counts but the step waits for an engineer, never the person who recorded it, to accept with a reason or send it back. Plain arithmetic against the procedure, nothing guessed from photos. Owners never see claims. The **Bill check** on the Overview lists, per contractor work order, the crew and material claimed, allowed and accepted, with a CSV to attach to the contractor's running bill. Quantities only, no prices.
+- **Claimed vs proven.** A procedure step can carry a crew allowance and a material allowance (e.g. "Membrane <= 1.5 gal"). The contractor can't save that step without saying how many people and how much material it took. Over the allowance, the photo still counts but the step waits for an engineer, never the person who recorded it, to accept with a reason or send it back. Plain arithmetic against the procedure, nothing guessed from photos. Owners never see claims. The **Bill check** on the Overview lists, per contractor work order, the crew and material claimed, allowed and accepted, priced with **your own rates** on the work order: labour per person-day (each recorded step is one day of the crew claimed on it), material per unit (Membrane per gal). Totals first (Claimed, Certified, Withheld), then only the rows withheld or waiting, with a CSV to attach to the contractor's running bill. A claim with no rate says "no rate" and stays out of the totals; the demo's rates are fictional and labelled.
+- **Contractor records.** Per contractor and trade, counted from stored items: closed, comebacks (counted against whoever fixed the original), claims over allowance and what the engineer decided, withheld amount, median days to close. Under five closed items it shows counts ("1 of 3"), not percentages. On the Overview, when QA picks a contractor, on the bill check, and from Rovo.
 - **Separation of duties, on the server.** Nobody confirms their own cause, approves their own plan, witnesses their own step, checks their own fix or reviews their own claim. In demo mode one person plays every role: the real refusal shows first, then a labelled, logged "Demo only" button.
 - **Rovo explains, never decides.** The Holdpoint agent explains blocks with citations, proposes fix plans from the procedure (an engineer approves), lists claims waiting for a check, reads a room photo ("Who fixes this?"), and drafts who pays from the confirmed cause. The **Holdpoint Auditor** (`remote-agent/`, `rovo:agentConnector`) can be assigned a work item and audits its chain, claims included. Neither can accept, sign or close anything.
 - **Contractors and owners in the portal, no Jira licence.** Contractors get one step per screen on a phone: photo, reading, crew and material if the procedure asks, save. Owners report a problem in their home, get a comment at each change, and are asked **Is it fixed?** at the end; "No" opens a linked comeback item.
@@ -56,10 +57,10 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 215 unit tests: gate, claims, lanes, duties, rules and clocks, property setup, drawings, routing, owners, portal, security
+npm test           # 233 unit tests: gate, claims, rates, contractor records, lanes, duties, rules and clocks, property setup, drawings, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
-npm run e2e        # with dev:ui running: the demo journey (90 checks)
-node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, quick fix, verify (24 checks)
+npm run e2e        # with dev:ui running: the demo journey (96 checks)
+node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify, assign with records (28 checks)
 ```
 
 Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/dist` as it is. More: [DEPLOY.md](DEPLOY.md).
@@ -71,7 +72,7 @@ Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/di
 - Rovo's read of a photo is a suggestion, never a diagnosis; a person confirms the trade.
 - Setup can't create the owner request type through the API (it needs rights the app doesn't ask for); setup says how to add "Report a problem in my home" by hand in one minute.
 - Crew and material allowances in the demo procedures are illustrative, not industry figures.
-- No prices, savings or comeback rates are claimed. Contractor scorecards and comeback rates are on the roadmap.
+- Holdpoint claims no savings. Amounts come only from rates the customer enters; withheld is what an engineer has not accepted yet, not a saving. Contractor records are counts from stored items, never a ranking.
 
 ## Credit
 

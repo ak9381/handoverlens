@@ -98,15 +98,30 @@ if (!ONLY || ONLY === 'loop') {
   check((await num(page, 'kpi-claims')) === 1, 'overview counts the one claim over allowance (HL-10 step 6)');
   check(over0 >= 2, `dashboard shows overdue punch items against the repair offer date (${over0})`);
   check(/rules: Texas/.test(await text(page, '.hl-dash-sub')) && !/six years/i.test(await page.innerText('body')), 'dashboard states the active rules (Texas), never six years');
-  // Bill check: one line per contractor work order, a table per work order, a CSV download, no prices.
+  // Contractors: one line each, counted from stored items; the seeded comeback counts against AquaSeal (1 of 3 closed).
+  const score = await text(page, '[data-testid="score-WO-114"]');
+  check(/AquaSeal Contractors · Plumbing and waterproofing/.test(score) && /3 closed · 1 comeback \(1 of 3\) · 1 claim over allowance: 1 waiting/.test(score), `contractors card: AquaSeal's record as counts (${score.replace(/\n/g, ' ')})`);
+  await page.getByTestId('score-WO-114').click();
+  check(/HL-19 came back after HL-14/.test(await text(page, '[data-testid="score-open"]')) && /withheld \(fictional demo rates\)/.test(await text(page, '[data-testid="score-open"]')), 'contractor record names the comeback and labels the demo rates');
+  await page.getByTestId('scorecards').scrollIntoViewIfNeeded();
+  await shot(page, '34-contractors');
+  // Bill check: totals first (the demo's fictional rates, labelled), then only rows withheld or waiting, and a CSV.
+  const totals = await text(page, '[data-testid="bill-totals"]');
+  check(/^Claimed \$[\d,]+ · Certified \$[\d,]+ · Withheld \$[\d,]+/.test(totals) && (await text(page, '[data-testid="rates-note"]')) === 'Fictional demo rates', `bill check totals line first, demo rates labelled (${totals})`);
   const billLine = await text(page, '[data-testid="bill-WO-113"]');
   check(/AquaSeal Contractors · WO-113/.test(billLine) && /1 claim over allowance waiting · 0 sent back/.test(billLine), `bill check lists AquaSeal WO-113 with the waiting claim (${billLine.replace(/\n/g, ' ')})`);
   await page.getByTestId('bill-WO-113').click();
   const billRow = page.getByTestId('bill-table-WO-113').locator('tr', { hasText: 'HL-10' }).filter({ hasText: 'step 6' });
   check((await billRow.count()) === 1 && /5 \/ 2 \/ 2/.test(await billRow.innerText()) && /waiting on an engineer/.test(await billRow.innerText()), 'bill table shows HL-10 step 6: 5 crew claimed, 2 allowed, 2 accepted, waiting');
+  check(/Withheld \$960/.test(await text(page, '[data-testid="bill-wo-totals"]')) && /\$1,654 \$694 \$960/.test((await billRow.innerText()).replace(/\s+/g, ' ')), 'HL-10 step 6: 3 crew over at $320 a person-day withheld ($960)');
+  check(/1 closed|3 closed/.test(await text(page, '[data-testid="bill-record"]')), 'the work order header carries the contractor record');
+  const exceptions = await page.getByTestId('bill-table-WO-113').locator('tbody tr').count();
+  await page.getByTestId('bill-all').click();
+  const allRows = await page.getByTestId('bill-table-WO-113').locator('tbody tr').count();
+  check(exceptions === 1 && allRows > exceptions && /no rate for thinset \(bag\)/.test(await text(page, '[data-testid="bill-table-WO-113"]')), `exceptions only (${exceptions}), Show all rows (${allRows}) shows "no rate" where there is none`);
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('bill-csv').click()]);
   const csv = await dl.createReadStream().then((s) => new Promise((res) => { let b = ''; s.on('data', (d) => (b += d)); s.on('end', () => res(b)); }));
-  check(dl.suggestedFilename() === 'bill-check-WO-113.csv' && /^Work order,Contractor,Punch item/.test(csv) && /HL-10/.test(csv) && !/price|rate|\$/i.test(csv), 'bill check downloads a plain CSV with no prices');
+  check(dl.suggestedFilename() === 'bill-check-WO-113.csv' && /^Work order,Contractor,Punch item/.test(csv) && /Currency,Claimed amount,Certified amount,Withheld amount,Rate note/.test(csv) && /,USD,1654,694,960,/.test(csv) && !/saving/i.test(csv), 'bill check CSV carries currency and amount columns');
   await page.getByTestId('bill-open').scrollIntoViewIfNeeded();
   await shot(page, '35-bill-check');
   // Raise a punch item in a few taps (the room scan's last step): unit, room, one-tap trade, words.
