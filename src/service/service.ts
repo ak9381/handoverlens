@@ -260,12 +260,14 @@ export class HandoverService {
     return null;
   }
 
-  async whoami(caller: Caller): Promise<Result<Viewer | { role: null; demoMode: boolean }>> {
-    return this.safe<Viewer | { role: null; demoMode: boolean }>(async () => {
+  /** ownProperty: a builder's own property is set up (not the DemoDev demo), so the UI hides every demo aid. */
+  async whoami(caller: Caller): Promise<Result<(Viewer | { role: null; demoMode: boolean }) & { ownProperty: boolean }>> {
+    return this.safe<(Viewer | { role: null; demoMode: boolean }) & { ownProperty: boolean }>(async () => {
       const v = await this.viewer(caller);
-      if (v) return ok<Viewer | { role: null; demoMode: boolean }>(v);
       const s = await this.store.getSettings();
-      return ok({ role: null, demoMode: s.demoMode });
+      const ownProperty = !!s.property;
+      if (v) return ok({ ...v, ownProperty });
+      return ok({ role: null, demoMode: s.demoMode, ownProperty });
     });
   }
 
@@ -675,7 +677,7 @@ export class HandoverService {
         ...(unit && planRefs(settings)[unit.typeId] ? { drawing: { typeId: unit.typeId, at: planRefs(settings)[unit.typeId].at, ...(planRefs(settings)[unit.typeId].illustration ? { illustration: true } : {}) } } : {}),
         payer: c.payer,
         audit: auditList.sort((a, b) => a.at.localeCompare(b.at)),
-        viewer: v ? { role: v.role, actorId: v.actorId, demoMode: v.demoMode, persona: v.persona, company: v.company } : null,
+        viewer: v ? { role: v.role, actorId: v.actorId, demoMode: v.demoMode, persona: v.persona, company: v.company, ownProperty: !!settings.property } : null,
         names,
         stateLabel: STATE_LABEL[c.snag.state],
         waitingOn: c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stages),
@@ -1669,10 +1671,11 @@ export class HandoverService {
     });
   }
 
-  /** Door codes on, and in demo mode the code itself: one person plays every role, so the code on the door is shown. */
+  /** Door codes on, and in the demo the code itself: one person plays every role, so the code on the door is shown. Never on a real property. */
   private async doorView(unitId: string, demoMode: boolean): Promise<{ doorCodes: boolean; demoDoorCode?: string }> {
-    if (!(await this.store.getSettings()).doorCodes) return { doorCodes: false };
-    return { doorCodes: true, ...(demoMode ? { demoDoorCode: await this.doorCodeOf(unitId) } : {}) };
+    const s = await this.store.getSettings();
+    if (!s.doorCodes) return { doorCodes: false };
+    return { doorCodes: true, ...(demoMode && !s.property ? { demoDoorCode: await this.doorCodeOf(unitId) } : {}) };
   }
 
   /**
@@ -2785,7 +2788,7 @@ export type PlanView = { tower: string; property?: import('../core/property').Pr
 export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;
-  stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string } | null;
+  stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; ownProperty?: boolean } | null;
   names: Record<string, string>; stateLabel: string; waitingOn: string; due: import('../core/rera').Due; rules: RulesSummary;
   /** Quick fix lane: the latest after photo record. */
   quickRecord?: StageRecord;

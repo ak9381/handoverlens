@@ -121,6 +121,22 @@ describe('quick fix lane', () => {
     return { ...m, key: r.data.issueKey, lane: r.data.lane };
   }
 
+  it('a real property: whoami and the chain say so, and no demo door code is handed out', async () => {
+    const { svc, key, store } = await raised('Paint scuff on the wall by the door');
+    const w = await svc.whoami(admin);
+    expect(w.ok && (w.data as { ownProperty?: boolean }).ownProperty).toBe(true);
+    await store.putSettings({ ...(await store.getSettings()), doorCodes: true });
+    const c = await svc.getSnagChain(admin, { issueKey: key });
+    expect(c.ok && c.data.viewer?.ownProperty).toBe(true);
+    expect(c.ok && c.data.doorCodes).toBe(true);
+    expect(c.ok && c.data.demoDoorCode).toBeUndefined();
+    // The demo: not your own property, and the door's code is shown (one person plays every role).
+    const d = makeService();
+    await d.svc.seedDemo(admin);
+    const dw = await d.svc.whoami(admin);
+    expect(dw.ok && (dw.data as { ownProperty?: boolean }).ownProperty).toBe(false);
+  });
+
   it('lane comes from the symptom: a scuff is a quick fix, a leak is a proven repair', async () => {
     expect((await raised('Paint scuff on the wall by the door')).lane).toBe('quick');
     expect((await raised('Water leak under the sink', 'plumbing')).lane).toBe('proven');
