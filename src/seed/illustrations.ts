@@ -1,90 +1,337 @@
 // Flat drawn illustrations for the fictional demo's seeded evidence, so a seeded step shows a picture
-// instead of a grey box. They are drawings, never photos, and the UI labels each one "Illustration".
-// Each is a small inline SVG (well under 20 KB), rendered in the browser and never stored in KVS.
+// instead of a grey box. They are drawings, never photos, and each one carries an "Illustration" label
+// baked into the SVG, so the label travels with the image wherever it is shown.
+// Each is a small inline SVG (a few KB), rendered in the browser and never stored in KVS.
+// They must still read at photo tile size (about 96 x 72 px), so shapes are bold and details are few.
 
-const W = 160;
-const H = 120;
-const svg = (body: string) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}">${body}</svg>`;
+const W = 320;
+const H = 240;
+/** The line where wall meets floor in the room scenes. */
+const FLOOR_Y = 176;
 
-/** A wall of square tiles: the background for most wet-area pictures. */
-const tiles = (fill = '#e9eef0', line = '#c9d3d7', size = 20) => {
-  let g = `<rect width="${W}" height="${H}" fill="${fill}"/>`;
-  for (let x = size; x < W; x += size) g += `<rect x="${x - 0.75}" y="0" width="1.5" height="${H}" fill="${line}"/>`;
-  for (let y = size; y < H; y += size) g += `<rect x="0" y="${y - 0.75}" width="${W}" height="1.5" fill="${line}"/>`;
-  return g;
+/** One flat palette shared by every drawing. */
+const C = {
+  ink: '#2b2f33',
+  tile: '#e7edef',
+  grout: '#bcc7cc',
+  wall: '#ece5d8',
+  wallShade: '#d6ccba',
+  bareWall: '#d9d0c1',
+  sub: '#b9a588',
+  cavity: '#7a6850',
+  copper: '#c8742f',
+  copperLight: '#eba567',
+  copperDark: '#8e4d1f',
+  water: '#2f8fd8',
+  waterLight: '#9fd0f2',
+  coat1: '#5fbcb1',
+  coat2: '#24728d',
+  tool: '#f2a516',
+  toolDark: '#b87400',
+  steel: '#a2abb1',
+  steelDark: '#5d666c',
+  white: '#fbfbf8',
+  red: '#d6453d',
+  green: '#3a9a5b',
+  floor: '#cbbea9',
+  floorLine: '#a8997f',
+  stain: '#8f7449',
+  screen: '#cfe8d4',
 };
-const plainWall = (fill = '#efe9df') => `<rect width="${W}" height="${H}" fill="${fill}"/>`;
-const floor = (fill = '#cfc6b8') => `<rect y="96" width="${W}" height="24" fill="${fill}"/>`;
+const FONT = 'font-family="system-ui,Arial,sans-serif" font-weight="700"';
+/** The standard dark outline for objects. */
+const O = `stroke="${C.ink}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"`;
+
+const rect = (x: number, y: number, w: number, h: number, fill: string, extra = '') =>
+  `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${fill}" ${extra}/>`;
+const text = (x: number, y: number, size: number, fill: string, body: string, anchor = 'middle') =>
+  `<text x="${x}" y="${y}" font-size="${size}" fill="${fill}" text-anchor="${anchor}" ${FONT}>${body}</text>`;
+
+/** The corner label, part of every drawing so it can never be mistaken for a site photo. */
+const label = () =>
+  `<rect x="214" y="204" width="98" height="28" rx="7" fill="#1d1d1b" fill-opacity=".75"/>` +
+  text(263, 223, 14, '#fff', 'Illustration');
+
+const svg = (body: string) =>
+  `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${body}${label()}</svg>`;
+
+/** A wall of square tiles from the top down to `bottom`. */
+const tileWall = (bottom = FLOOR_Y, size = 40, fill = C.tile, line = C.grout) => {
+  let d = '';
+  for (let x = size; x < W; x += size) d += `M${x} 0V${bottom}`;
+  for (let y = size; y < bottom; y += size) d += `M0 ${y}H${W}`;
+  return rect(0, 0, W, bottom, fill) + `<path d="${d}" stroke="${line}" stroke-width="2.5"/>`;
+};
+const plainWall = (fill = C.wall, bottom = H) => rect(0, 0, W, bottom, fill);
+
+/** A tiled floor seen from slightly above: lines fan out from the middle for depth. */
+const floor = (fill = C.floor, line = C.floorLine, top = FLOOR_Y) => {
+  let d = `M0 ${top + 26}H${W}`;
+  for (let x = -80; x <= W + 80; x += 56) d += `M${x} ${top}L${Math.round(x + (x - 160) * 0.5)} ${H}`;
+  return rect(0, top, W, H - top, fill) + `<path d="${d}" stroke="${line}" stroke-width="2"/>` + `<path d="M0 ${top}H${W}" stroke="${C.ink}" stroke-opacity=".35" stroke-width="3"/>`;
+};
+
+/** A water drop with its point at the top. */
+const drop = (x: number, y: number, s = 1, fill = C.water) =>
+  `<path transform="translate(${x} ${y}) scale(${s})" d="M0-12c4 6 7 10 7 14a7 7 0 0 1-14 0c0-4 3-8 7-14z" fill="${fill}" ${O}/>`;
+
+/** Wall with the tiles hacked out: a rough substrate edge around a dark cavity. */
+const opening = () =>
+  `<path d="M64 44l14-8 18 6 16-6 20 5 18-5 22 6 20-4 18 5 22-3 18 4v20l-6 18 6 16-5 20 6 18-4 24 3 16H64l5-22-6-20 5-18-6-18 6-20z" fill="${C.sub}" ${O}/>` +
+  rect(80, 56, 154, FLOOR_Y - 56, C.cavity, `rx="3"`);
+
+/** Copper pipe across the opening, an elbow, and a joint at x 136. `joint` sets the joint's fill. */
+const pipeRun = (joint: string = C.copperDark) =>
+  rect(76, 92, 130, 20, C.copper, O) +
+  rect(76, 94, 130, 5, C.copperLight) +
+  rect(190, 104, 20, FLOOR_Y - 104, C.copper, O) +
+  rect(184, 86, 32, 32, C.copperDark, `rx="6" ${O}`) +
+  rect(122, 85, 28, 34, joint, `rx="4" ${O}`);
+
+const membraneWall = (upturnTop = 136) =>
+  plainWall(C.bareWall, FLOOR_Y) +
+  `<path d="M0 ${upturnTop}H${W}V${H}H0z" fill="${C.coat1}"/>` +
+  `<path d="M0 ${upturnTop}H200c-8 10 6 18-2 ${FLOOR_Y - upturnTop - 18}s10 40-4 ${H - FLOOR_Y + 18}H0z" fill="${C.coat2}"/>` +
+  `<path d="M0 ${FLOOR_Y}H${W}" stroke="${C.ink}" stroke-opacity=".45" stroke-width="3"/>` +
+  `<path d="M0 ${upturnTop}H${W}" stroke="${C.ink}" stroke-width="3"/>`;
+
+/** The pressure gauge face: 0 to 3 psi over a 270 degree sweep, needle at `value`. */
+const gaugeFace = (cx: number, cy: number, value: number) => {
+  const at = (v: number, r: number) => {
+    const a = ((135 + (270 * v) / 3) * Math.PI) / 180;
+    return [Math.round((cx + r * Math.cos(a)) * 10) / 10, Math.round((cy + r * Math.sin(a)) * 10) / 10];
+  };
+  let ticks = '';
+  let nums = '';
+  for (let i = 0; i <= 12; i++) {
+    const v = i / 4;
+    const [x1, y1] = at(v, i % 4 === 0 ? 44 : 50);
+    const [x2, y2] = at(v, 58);
+    ticks += `M${x1} ${y1}L${x2} ${y2}`;
+    if (i % 4 === 0) {
+      const [tx, ty] = at(v, 32);
+      nums += text(tx, ty + 6, 16, C.ink, String(v));
+    }
+  }
+  const [r1x, r1y] = at(2.25, 54);
+  const [r2x, r2y] = at(3, 54);
+  const [nx, ny] = at(value, 50);
+  return (
+    `<circle cx="${cx}" cy="${cy}" r="74" fill="${C.steel}" ${O}/>` +
+    `<circle cx="${cx}" cy="${cy}" r="62" fill="${C.white}" ${O}/>` +
+    `<path d="M${r1x} ${r1y}A54 54 0 0 1 ${r2x} ${r2y}" fill="none" stroke="${C.red}" stroke-width="9"/>` +
+    `<path d="${ticks}" stroke="${C.ink}" stroke-width="3"/>` +
+    nums +
+    `<path d="M${cx} ${cy}L${nx} ${ny}" stroke="${C.red}" stroke-width="6" stroke-linecap="round"/>` +
+    `<circle cx="${cx}" cy="${cy}" r="8" fill="${C.ink}"/>`
+  );
+};
 
 const PICTURES = {
+  // 1. Wet stain on a tiled wall with a moisture meter pressed to it.
   damp: svg(
-    tiles() +
+    tileWall() +
       floor() +
-      `<path d="M52 96c-6-14 2-22-4-34s10-20 22-16 22-6 30 6 4 22 12 30 2 14 0 14z" fill="#b9a27a" opacity=".55"/>` +
-      `<path d="M62 96c-3-10 3-16 0-24s8-12 16-10 14-2 18 6 0 14 6 20 0 8 0 8z" fill="#8f7a55" opacity=".45"/>` +
-      `<rect x="112" y="30" width="26" height="40" rx="4" fill="#3d4a52"/><rect x="116" y="35" width="18" height="12" rx="2" fill="#bfe3c9"/>` +
-      `<rect x="122" y="70" width="6" height="12" fill="#3d4a52"/>`,
+      `<path d="M40 176c-8-20 4-34-4-54s8-42 26-50 20-28 44-24 30 16 46 12 30 14 24 36 10 30 4 48 6 22 2 32z" fill="${C.stain}" opacity=".55"/>` +
+      `<path d="M62 176c-4-16 6-26 0-42s10-30 26-34 18-18 34-12 22 14 18 30 8 24 2 38 2 14 2 20z" fill="${C.stain}" opacity=".65"/>` +
+      `<path d="M78 128v34M104 136v28M126 124v40M146 140v22" stroke="${C.stain}" stroke-width="7" stroke-linecap="round" opacity=".7"/>` +
+      `<path d="M170 72h26M170 92h26" stroke="${C.steelDark}" stroke-width="5" stroke-linecap="round"/>` +
+      rect(202, 30, 88, 148, '#000', `rx="14" opacity=".12" transform="translate(6 6)"`) +
+      rect(194, 30, 88, 148, C.tool, `rx="14" ${O}`) +
+      rect(206, 44, 64, 46, C.screen, `rx="5" ${O}`) +
+      text(238, 78, 26, C.ink, '28%') +
+      `<circle cx="238" cy="122" r="14" fill="${C.ink}"/>` +
+      rect(212, 148, 52, 14, C.toolDark, `rx="7"`),
   ),
+  // 2. Tiles hacked out: rough opening with the copper pipe and its joint exposed.
+  opened: svg(
+    tileWall() +
+      floor() +
+      opening() +
+      pipeRun() +
+      `<path d="M40 214l18-8 10 10-16 8zM78 222l14-10 12 6-10 12zM248 190l16-6 6 12-16 4z" fill="${C.tile}" ${O}/>` +
+      `<g transform="translate(110 204) rotate(-8)">${rect(0, -5, 96, 10, C.toolDark, `rx="4" ${O}`)}${rect(-10, -16, 22, 32, C.steelDark, `rx="3" ${O}`)}</g>`,
+  ),
+  // 3. The leak source: the joint is ringed in red, dripping, with a wet streak and a puddle.
   pipe: svg(
-    tiles() +
-      `<rect x="34" y="22" width="92" height="74" fill="#a89a86"/><rect x="34" y="22" width="92" height="74" fill="none" stroke="#7d705f" stroke-width="2" stroke-dasharray="5 4"/>` +
-      `<rect x="34" y="54" width="92" height="12" fill="#c7793d"/><rect x="74" y="50" width="14" height="20" rx="3" fill="#9c5a2a"/>` +
-      `<circle cx="81" cy="76" r="3" fill="#6fa8d6"/><circle cx="84" cy="86" r="2.4" fill="#6fa8d6"/>` +
-      floor(),
+    tileWall() +
+      floor() +
+      opening() +
+      `<path d="M126 118c-4 20 6 40 0 58h22c-6-18 4-38 0-58z" fill="${C.water}" opacity=".35"/>` +
+      pipeRun() +
+      `<ellipse cx="138" cy="198" rx="44" ry="10" fill="${C.waterLight}" ${O}/>` +
+      drop(136, 136, 1.1) +
+      drop(136, 166, 0.9) +
+      `<circle cx="136" cy="102" r="38" fill="none" stroke="${C.red}" stroke-width="6" stroke-dasharray="14 8"/>`,
   ),
+  // 4. The repair: a new bright fitting with white thread tape, a wrench on it, no drops.
+  repair: svg(
+    tileWall() +
+      floor() +
+      opening() +
+      pipeRun(C.copperLight) +
+      rect(108, 90, 10, 24, C.white, O) +
+      rect(154, 90, 10, 24, C.white, O) +
+      `<g transform="translate(136 102) rotate(-40)">` +
+      `<path d="M-20-30H26a14 14 0 0 1 14 14V16a14 14 0 0 1-14 14H-20V18H14V-18H-20z" fill="${C.steel}" ${O}/>` +
+      rect(38, -11, 110, 22, C.tool, `rx="11" ${O}`) +
+      `</g>`,
+  ),
+  // 5. Pressure test: gauge on a short pipe stub with a valve.
   gauge: svg(
-    plainWall('#e4e8ea') +
-      `<rect x="76" y="92" width="8" height="28" fill="#8a8f93"/>` +
-      `<circle cx="80" cy="56" r="40" fill="#4a5258"/><circle cx="80" cy="56" r="34" fill="#fbfbf8"/>` +
-      `<path d="M52 72a30 30 0 1 1 56 0" fill="none" stroke="#d0d4d6" stroke-width="5"/><path d="M98 34a30 30 0 0 1 10 38" fill="none" stroke="#d9473f" stroke-width="5"/>` +
-      `<path d="M80 56L62 42" stroke="#1d1d1b" stroke-width="3" stroke-linecap="round"/><circle cx="80" cy="56" r="4" fill="#1d1d1b"/>`,
+    plainWall('#e3e8ea') +
+      rect(0, 196, 160, 20, C.copper, O) +
+      rect(0, 198, 160, 5, C.copperLight) +
+      rect(140, 168, 20, 30, C.steelDark, O) +
+      rect(46, 186, 40, 40, C.steelDark, `rx="6" ${O}`) +
+      rect(30, 170, 72, 14, C.red, `rx="7" ${O}`) +
+      `<circle cx="66" cy="184" r="6" fill="${C.ink}"/>` +
+      gaugeFace(150, 96, 0.6) +
+      rect(234, 24, 78, 34, C.screen, `rx="6" ${O}`) +
+      text(273, 48, 18, C.ink, '0.6 psi'),
   ),
+  // 6. Membrane: two coats (two tones) on the floor and turned 4 in up the wall, with the brush.
   membrane: svg(
-    tiles('#e9eef0', '#c9d3d7') +
-      `<rect y="70" width="${W}" height="50" fill="#9fb6c2"/><path d="M0 70h160v8H0z" fill="#6f9fb7"/>` +
-      `<path d="M0 84h104v36H0z" fill="#4f8fae"/>` +
-      `<rect x="98" y="60" width="38" height="14" rx="4" fill="#e5a23a"/><rect x="114" y="30" width="5" height="32" fill="#6c5a3e"/>`,
+    membraneWall() +
+      `<path d="M292 136v40M282 136h20M282 176h20" stroke="${C.ink}" stroke-width="3"/>` +
+      rect(250, 94, 64, 32, C.white, `rx="6" ${O}`) +
+      text(282, 117, 18, C.ink, '4 in') +
+      `<g transform="translate(206 150) rotate(-35)">` +
+      rect(-10, -100, 16, 84, C.toolDark, `rx="6" ${O}`) +
+      rect(-30, -22, 56, 24, C.tool, `rx="4" ${O}`) +
+      `<path d="M-30 2h56v20h-56z" fill="${C.coat2}" ${O}/>` +
+      `</g>`,
   ),
+  // 7. Ponding test: water over the membraned floor, a red tape line at the water level, a ruler and a tag.
+  ponding: svg(
+    membraneWall(140) +
+      rect(0, 158, W, 18, C.waterLight, `opacity=".85"`) +
+      `<path d="M0 ${FLOOR_Y}H${W}V${H}H0z" fill="${C.waterLight}" opacity=".8"/>` +
+      `<path d="M40 200q16-8 32 0M120 220q16-8 32 0M190 196q16-8 32 0" fill="none" stroke="${C.white}" stroke-width="4" stroke-linecap="round"/>` +
+      `<path d="M0 158H${W}" stroke="${C.red}" stroke-width="6"/>` +
+      rect(240, 70, 26, 108, C.tool, O) +
+      `<path d="M240 86h12M240 102h8M240 118h12M240 134h8M240 150h12M240 166h8" stroke="${C.ink}" stroke-width="3"/>` +
+      `<path d="M60 40l16 38" stroke="${C.ink}" stroke-width="2"/><circle cx="60" cy="40" r="4" fill="${C.ink}"/>` +
+      `<g transform="translate(76 78) rotate(-8)">${rect(-36, 0, 72, 40, C.white, `rx="5" ${O}`)}${text(0, 27, 18, C.ink, '24 h')}</g>`,
+  ),
+  // 8. Finished: clean re-tiled wall and floor with a check mark.
   tiles: svg(
-    tiles('#f3f5f4', '#d6dcdb', 24) +
-      `<rect y="96" width="${W}" height="24" fill="#d9d4ca"/>` +
-      `<path d="M126 22l3 8 8 3-8 3-3 8-3-8-8-3 8-3z" fill="#ffffff" stroke="#c9d3d7"/>`,
+    tileWall(FLOOR_Y, 48, '#cfe3ec', '#ffffff') +
+      floor('#d8cdb9', '#f6f1e8') +
+      `<path d="M14 12l20 20M62 60l20 20M158 12l20 20" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".8"/>` +
+      `<circle cx="262" cy="56" r="30" fill="${C.green}" ${O}/>` +
+      `<path d="M247 57l11 11 20-22" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>` +
+      `<path d="M206 28l4 12 12 4-12 4-4 12-4-12-12-4 12-4z" fill="#fff" ${O}/>`,
   ),
-  crack: svg(
-    tiles('#eeeae2', '#cfc8bb', 24) +
-      `<path d="M30 10l14 18-6 10 18 16-4 12 22 22-2 14 14 18" fill="none" stroke="#5e5d58" stroke-width="2.4" stroke-linejoin="round"/>` +
-      `<path d="M56 54l14-4" stroke="#5e5d58" stroke-width="1.6"/>`,
-  ),
-  scuff: svg(
-    plainWall('#efe6d6') +
-      `<rect y="98" width="${W}" height="8" fill="#ffffff"/>` +
-      floor('#b99d78') +
-      `<path d="M40 70c14-6 30-4 44-10M52 80c12-4 26-2 38-8M60 62c8-2 14-2 22-6" stroke="#8b8a84" stroke-width="3" stroke-linecap="round" opacity=".7"/>`,
-  ),
+  // Electrical: duplex receptacle on the marked position.
   outlet: svg(
-    plainWall('#eef0ee') +
-      `<rect x="56" y="30" width="48" height="64" rx="6" fill="#ffffff" stroke="#c9ccc7" stroke-width="2"/>` +
-      `<rect x="70" y="42" width="5" height="12" rx="2" fill="#3d4a52"/><rect x="85" y="42" width="5" height="12" rx="2" fill="#3d4a52"/><path d="M76 60a4 4 0 0 1 8 0v4h-8z" fill="#3d4a52"/>` +
-      `<rect x="70" y="70" width="5" height="12" rx="2" fill="#3d4a52"/><rect x="85" y="70" width="5" height="12" rx="2" fill="#3d4a52"/>` +
-      `<circle cx="80" cy="35" r="2" fill="#c9ccc7"/><circle cx="80" cy="89" r="2" fill="#c9ccc7"/>`,
+    plainWall('#eef0ec') +
+      `<path d="M30 110H290M160 14V206" stroke="${C.red}" stroke-width="3" stroke-dasharray="12 8" opacity=".8"/>` +
+      rect(124, 44, 84, 140, '#000', `rx="12" opacity=".12"`) +
+      rect(118, 38, 84, 140, C.white, `rx="12" ${O}`) +
+      [54, 114]
+        .map(
+          (y) =>
+            rect(130, y, 60, 50, '#f0efe9', `rx="16" ${O}`) +
+            rect(144, y + 12, 7, 18, C.ink, `rx="2"`) +
+            rect(170, y + 12, 7, 22, C.ink, `rx="2"`) +
+            `<path d="M155 ${y + 44}v-6a5 5 0 0 1 10 0v6z" fill="${C.ink}"/>`,
+        )
+        .join('') +
+      `<circle cx="160" cy="108" r="4" fill="${C.steelDark}"/>`,
   ),
+  // Electrical: wall chased, conduit run down to a steel box, wires out, before plaster.
   conduit: svg(
-    plainWall('#d8d2c6') +
-      `<rect x="70" y="0" width="22" height="70" fill="#a89a86"/><rect x="77" y="0" width="8" height="62" fill="#e5a23a"/>` +
-      `<rect x="62" y="58" width="38" height="38" rx="3" fill="#6c757b"/><rect x="68" y="64" width="26" height="26" fill="#4a5258"/>` +
-      `<circle cx="81" cy="62" r="3" fill="#e5a23a"/>`,
+    plainWall() +
+      `<path d="M132 0h56l-4 14 5 16-5 18 5 18-4 20 4 20-4 14h-50l4-16-5-18 5-18-5-18 5-18-4-14z" fill="${C.sub}" ${O}/>` +
+      `<path d="M110 112h100l-4 18 6 20-6 22 4 30H110l4-26-6-22 6-20z" fill="${C.sub}" ${O}/>` +
+      rect(148, -4, 24, 128, C.tool, O) +
+      `<path d="M148 12h24M148 28h24M148 44h24M148 60h24M148 76h24M148 92h24M148 108h24" stroke="${C.toolDark}" stroke-width="3"/>` +
+      rect(122, 120, 76, 72, C.steel, `rx="5" ${O}`) +
+      rect(134, 132, 52, 48, C.steelDark, `rx="3"`) +
+      [
+        ['M150 136c-10 16-26 18-30 34', C.red],
+        ['M160 136c0 18 14 24 8 40', C.ink],
+        ['M170 136c14 10 24 14 30 30', '#fff'],
+      ]
+        .map(([d, c]) => `<path d="${d}" fill="none" stroke-width="5" stroke-linecap="round" stroke="${c}"/>`)
+        .join(''),
   ),
+  // Electrical: insulation or continuity tester with its display and two probes.
   tester: svg(
-    plainWall('#e4e8ea') +
-      `<rect x="46" y="10" width="68" height="102" rx="10" fill="#e5a23a"/><rect x="54" y="18" width="52" height="30" rx="3" fill="#bfe3c9"/>` +
-      `<rect x="60" y="27" width="6" height="12" fill="#1d4f2e"/><rect x="70" y="27" width="6" height="12" fill="#1d4f2e"/><rect x="82" y="27" width="6" height="12" fill="#1d4f2e"/><rect x="92" y="27" width="6" height="12" fill="#1d4f2e"/>` +
-      `<circle cx="80" cy="74" r="16" fill="#3d4a52"/><path d="M80 74l8-10" stroke="#fbfbf8" stroke-width="3" stroke-linecap="round"/>` +
-      `<circle cx="66" cy="100" r="4" fill="#d9473f"/><circle cx="94" cy="100" r="4" fill="#1d1d1b"/>`,
+    plainWall('#e3e8ea') +
+      `<path d="M140 184C124 230 50 222 50 172" fill="none" stroke-width="7" stroke-linecap="round" stroke="${C.red}"/>` +
+      `<path d="M180 184C196 222 262 214 270 172" fill="none" stroke-width="7" stroke-linecap="round" stroke="${C.ink}"/>` +
+      rect(110, 26, 112, 176, '#000', `rx="18" opacity=".12"`) +
+      rect(104, 20, 112, 176, C.tool, `rx="18" ${O}`) +
+      rect(118, 36, 84, 50, C.screen, `rx="6" ${O}`) +
+      text(160, 72, 28, C.ink, '520') +
+      `<circle cx="160" cy="130" r="26" fill="${C.steelDark}" ${O}/>` +
+      `<path d="M160 130l14-16" stroke="#fff" stroke-width="6" stroke-linecap="round"/>` +
+      `<circle cx="140" cy="178" r="8" fill="${C.red}" ${O}/><circle cx="180" cy="178" r="8" fill="${C.ink}" ${O}/>` +
+      [
+        [50, C.red, -12],
+        [270, C.ink, 12],
+      ]
+        .map(
+          ([x, fill, a]) =>
+            `<g transform="translate(${x} 172) rotate(${a})">${rect(-8, -62, 16, 62, String(fill), `rx="6" ${O}`)}${rect(-2.5, -86, 5, 26, C.steel, O)}</g>`,
+        )
+        .join(''),
   ),
+  // Electrical: breaker panel with one breaker locked off and a danger tag.
+  lockout: svg(
+    plainWall('#e3e8ea') +
+      rect(70, 12, 150, 206, '#000', `rx="8" opacity=".12" transform="translate(6 6)"`) +
+      rect(70, 12, 150, 206, C.steel, `rx="8" ${O}`) +
+      rect(84, 26, 122, 178, '#d9dee1', `rx="4" stroke="${C.ink}" stroke-width="2"`) +
+      [0, 1, 2, 3, 4, 5]
+        .map((i) => {
+          const y = 36 + i * 28;
+          return [94, 152].map((x) => rect(x, y, 44, 20, C.white, `rx="3" stroke="${C.ink}" stroke-width="2"`) + rect(x + 14, y + 5, 16, 10, C.steelDark, `rx="2"`)).join('');
+        })
+        .join('') +
+      rect(148, 88, 52, 28, C.red, `rx="5" ${O}`) +
+      `<path d="M178 132v-16a10 10 0 0 1 20 0v16" fill="none" stroke="${C.steelDark}" stroke-width="6"/>` +
+      rect(172, 128, 32, 30, C.red, `rx="5" ${O}`) +
+      `<path d="M204 144L246 112" stroke="${C.ink}" stroke-width="2.5"/>` +
+      `<g transform="translate(234 104) rotate(6)">` +
+      rect(0, 0, 68, 96, C.tool, `rx="8" ${O}`) +
+      rect(1.5, 18, 65, 24, C.red) +
+      text(34, 35, 13, '#fff', 'DANGER') +
+      `<circle cx="34" cy="9" r="4" fill="#e3e8ea" ${O}/>` +
+      `<path d="M34 52l18 32H16z" fill="${C.ink}"/>` +
+      rect(32, 62, 4, 11, C.tool) +
+      rect(32, 76, 4, 4, C.tool) +
+      `</g>`,
+  ),
+  // Electrical: the chase made good with a smooth plaster patch and a trowel.
   plaster: svg(
-    plainWall('#efe9df') +
-      `<rect x="40" y="26" width="80" height="60" rx="4" fill="#f7f4ee" stroke="#e0d8ca" stroke-width="2"/>` +
-      `<path d="M104 80l22-10 6 8-22 10z" fill="#8a8f93"/><rect x="124" y="60" width="6" height="16" rx="2" fill="#6c5a3e" transform="rotate(-25 127 68)"/>`,
+    plainWall(C.wallShade) +
+      `<path d="M78 34c30-8 80-10 120-2s40 30 34 66 4 62-24 74-92 8-122-4-24-46-22-74-20-52 14-60z" fill="#fbf9f4" stroke="#bfb29c" stroke-width="4"/>` +
+      `<path d="M104 70q40-14 80 0M96 112q48-14 100 0M110 150q36-10 70 0" fill="none" stroke="${C.wallShade}" stroke-width="3" stroke-linecap="round"/>` +
+      `<g transform="translate(222 172) rotate(-14)">` +
+      rect(-66, 0, 132, 14, C.steel, `rx="3" ${O}`) +
+      `<path d="M-6 0v-18h28V0" fill="none" stroke="${C.ink}" stroke-width="5"/>` +
+      rect(-26, -42, 72, 24, C.tool, `rx="12" ${O}`) +
+      `</g>`,
+  ),
+  // Finishes: a bold crack through the plaster.
+  crack: svg(
+    plainWall() +
+      `<path d="M96 0l18 34-12 18 30 30-8 24 34 32-4 26 30 40" fill="none" stroke="${C.wallShade}" stroke-width="14" stroke-linejoin="round" transform="translate(4 3)"/>` +
+      `<path d="M96 0l18 34-12 18 30 30-8 24 34 32-4 26 30 40" fill="none" stroke="${C.ink}" stroke-width="9" stroke-linejoin="round"/>` +
+      `<path d="M132 82l30-10 14 12M130 106l-34 14M184 164l34-6" fill="none" stroke="${C.ink}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>` +
+      `<path d="M150 136l10-4 4 8-10 4zM118 60l8-2 2 8-8 2z" fill="${C.wallShade}" ${O}/>`,
+  ),
+  // Finishes: scuffed paint just above the skirting board.
+  scuff: svg(
+    plainWall('#e9dfcc') +
+      rect(0, 196, W, H - 196, '#b48f62') +
+      `<path d="M0 218H${W}M90 196v22M210 218v22M260 196v22" stroke="#8f6c44" stroke-width="3"/>` +
+      rect(-4, 172, W + 8, 26, C.white, O) +
+      `<path d="M48 150c30-10 60-6 92-16M70 128c26-8 52-6 80-14M100 160c34-6 62-8 96-18M160 120c18-4 34-4 52-10" fill="none" stroke="#5e5b55" stroke-width="10" stroke-linecap="round" opacity=".6"/>` +
+      `<path d="M60 162c22-4 40-4 60-10" fill="none" stroke="${C.ink}" stroke-width="12" stroke-linecap="round" opacity=".75"/>`,
   ),
 } as const;
 
@@ -92,17 +339,22 @@ export type IllustrationKind = keyof typeof PICTURES;
 
 /** Which drawing suits a step or defect, from the words in its name. Order matters: the first match wins. */
 const MATCH: [RegExp, IllustrationKind][] = [
+  [/crack|honeycomb|re-?measure|monitoring|assessment/i, 'crack'],
   [/pressure|gauge/i, 'gauge'],
-  [/insulation|continuity|tester|prove dead|lock ?out|isolate/i, 'tester'],
-  [/membrane|ponding|waterproof/i, 'membrane'],
+  [/ponding|flood/i, 'ponding'],
+  [/membrane|waterproof/i, 'membrane'],
+  [/lock ?out|isolate|breaker/i, 'lockout'],
+  [/insulation|continuity|tester|prove dead|re-?energi[sz]e|gfci|fault/i, 'tester'],
   [/re-?tile|grout|finished/i, 'tiles'],
   [/conduit|chase/i, 'conduit'],
-  [/plaster/i, 'plaster'],
+  [/plaster|make good/i, 'plaster'],
+  [/water test|ingress/i, 'damp'],
+  [/^repair|repaired joint|fitting/i, 'repair'],
+  [/hack out|opening|opened|tiles around/i, 'opened'],
+  [/leak source|joint|trap|pipe|open(ed)? up|diverter|drain|condensate|cause/i, 'pipe'],
   [/outlet|socket|switch|point|position|drawing|light box/i, 'outlet'],
-  [/leak source|joint|trap|pipe|hack out|open(ed)? up|opened|diverter/i, 'pipe'],
-  [/crack|honeycomb/i, 'crack'],
   [/paint|scuff/i, 'scuff'],
-  [/stain|moisture|damp|seep|leak|wet|drip|ponding/i, 'damp'],
+  [/stain|moisture|damp|seep|leak|wet|drip/i, 'damp'],
 ];
 
 export function illustrationKind(hint?: string): IllustrationKind {

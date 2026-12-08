@@ -9,6 +9,7 @@ describe('demo illustrations', () => {
     for (const k of ILLUSTRATION_KINDS) {
       expect(illustrationSvg(k).startsWith('<svg')).toBe(true);
       expect(illustrationSvg(k).length).toBeLessThan(20_000);
+      expect(illustrationSvg(k)).toContain('Illustration');
     }
   });
 
@@ -20,6 +21,24 @@ describe('demo illustrations', () => {
     expect(illustrationKind('Photograph stain and record moisture reading')).toBe('damp');
     expect(illustrationKind('Fit outlet, ground continuity test')).toBe('tester');
     expect(illustrationKind(undefined)).toBe('damp');
+  });
+
+  it('each leak repair step gets its own drawing', () => {
+    const leak = PROCEDURES.find((p) => p.procedureId === 'MS-WP-03')!;
+    const kinds = leak.steps.map((s) => illustrationKind(s.name));
+    expect(kinds).toEqual(['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane', 'ponding', 'tiles']);
+    expect(new Set(kinds).size).toBe(8);
+  });
+
+  it('picks sensible drawings for electrical steps and defect texts', () => {
+    expect(illustrationKind('Isolate, lock out, prove dead, photograph tag')).toBe('lockout');
+    expect(illustrationKind('Chase wall, lay conduit and box, photograph before plaster')).toBe('conduit');
+    expect(illustrationKind('Insulation resistance test')).toBe('tester');
+    expect(illustrationKind('Make good plaster')).toBe('plaster');
+    expect(illustrationKind('Mark new position per current drawing revision')).toBe('outlet');
+    expect(illustrationKind('Leak at the concealed diverter, wall damp outside the bath')).toBe('pipe');
+    expect(illustrationKind('Water seeping at the skirting outside the shower')).toBe('damp');
+    expect(illustrationKind('Hairline crack in plaster above the entrance door')).toBe('crack');
   });
 
   it('every seeded procedure step gets a drawing, as a data URL', () => {
