@@ -6,6 +6,7 @@ import { fmtDate } from '@app/core/rera';
 import { call } from './api';
 import { preparePhoto } from './photo';
 import { ErrorMsg, Spinner } from './ui';
+import { PlanThumb, pinOnImage } from './PlanImage';
 
 export default function TenantHome() {
   const [v, setV] = useState<TenantView | null>(null);
@@ -48,7 +49,7 @@ export default function TenantHome() {
 
         <h2 className="hl-tenant-h">Your problems</h2>
         {v.snags.length === 0 && <div className="hl-cq-empty">No problems reported for this unit.</div>}
-        {v.snags.map((s) => <TenantSnagCard key={s.ref} s={s} />)}
+        {v.snags.map((s) => <TenantSnagCard key={s.ref} s={s} drawing={v.drawing} />)}
 
         <SignOff v={v} onDone={load} />
 
@@ -57,7 +58,7 @@ export default function TenantHome() {
   );
 }
 
-function TenantSnagCard({ s }: { s: TenantSnag }) {
+function TenantSnagCard({ s, drawing }: { s: TenantSnag; drawing?: TenantView['drawing'] }) {
   const [openHist, setOpenHist] = useState(false);
   return (
     <article className={`hl-tcard snag ${s.status.tone}`} data-testid={`tsnag-${s.ref}`}>
@@ -79,6 +80,7 @@ function TenantSnagCard({ s }: { s: TenantSnag }) {
           ))}
         </ol>
       )}
+      {openHist && drawing && <PlanThumb typeId={drawing.typeId} plan={drawing} pin={pinOnImage(s, drawing.illustration)} label={s.room} />}
     </article>
   );
 }

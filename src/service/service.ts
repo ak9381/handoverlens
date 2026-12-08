@@ -1996,6 +1996,7 @@ export class HandoverService {
       const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
       return ok({
         unit: { unitId: unit.unitId, floor: unit.floor, flat: unit.flat, typeId: unit.typeId, rooms: unit.rooms },
+        ...(planRefs(s)[unit.typeId] ? { drawing: { typeId: unit.typeId, at: planRefs(s)[unit.typeId].at, ...(planRefs(s)[unit.typeId].illustration ? { illustration: true } : {}) } } : {}),
         possessionDate: s.possessionDate,
         liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, this.rulesOf(s)) : undefined,
         fixDays: this.rulesOf(s).dueDays,
@@ -2615,7 +2616,7 @@ export type ScanResult = {
 };
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
 export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string }[] };
-export type TenantView = { unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };
+export type TenantView = { unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; drawing?: { typeId: string; at: string; illustration?: boolean }; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };
 /** What the UI needs to word dates and the rules footer for the active pack. */
 export type RulesSummary = Pick<RulesPack, 'id' | 'label' | 'dueDays' | 'dueLabel' | 'coverYears' | 'coverLabel' | 'handoverWord' | 'clocks' | 'footer' | 'locale' | 'timeZone'>;
 export function rulesSummary(r: RulesPack): RulesSummary {
