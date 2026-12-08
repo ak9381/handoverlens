@@ -32,7 +32,7 @@ export type BillingHost = {
 export type BillStatements = { statements: BillStatement[]; note: string; ratesNote?: string; musters: boolean };
 export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
 export type Scorecards = { cards: Scorecard[]; currency: string; note: string; ratesNote?: string };
-export type MusterRow = { woId: string; contractor: string; trade: string; work: string; /** Pre-fill for the count: today's saved count, else yesterday's, else the crew claimed today, else 0. */ suggest: number; muster?: { headcount: number; names?: string[]; recordedAt: string; by: string; edits: number; photo: boolean } };
+export type MusterRow = { woId: string; contractor: string; trade: string; work: string; /** Pre-fill for the count: today's saved count, else the last count before today, else the crew claimed today, else 0. */ suggest: number; muster?: { headcount: number; names?: string[]; recordedAt: string; by: string; edits: number; photo: boolean } };
 export type MusterToday = { day: string; on: boolean; rows: MusterRow[] };
 export type RunningBillList = { woId: string; canImport: boolean; nextBillNo: string; bills: { billNo: string; status: RaBill['status']; importedAt: string; certifiedAt?: string; certifiedBy?: string; from?: string; to?: string; lines: number; sample?: boolean }[] };
 export type RunningBillSheet = { sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string };
@@ -246,7 +246,6 @@ export class BillingDesk {
         const working = sn.lane === 'quick' ? sn.state === 'raised' || sn.state === 'in_progress' : sn.state === 'plan_approved' || sn.state === 'in_progress';
         if (working) active.set(sn.woId, (active.get(sn.woId) ?? 0) + 1);
       }
-      const yesterday = this.dayOf(s)(new Date(Date.parse(this.h.now()) - 86_400_000).toISOString());
       const listed: { w: WorkOrder; m?: Muster; n: number }[] = [];
       for (const w of wos) {
         const m = await this.store.getMuster(musterKey(w.woId, day));
@@ -258,7 +257,8 @@ export class BillingDesk {
       const before = new Map<string, number>();
       for (const { w, m } of listed) {
         if (m) continue;
-        const y = await this.store.getMuster(musterKey(w.woId, yesterday));
+        // The last count before today (yesterday, or Friday after a weekend).
+        const y = (await this.store.listMusters(w.woId)).filter((x) => x.day < day).sort((a, b) => b.day.localeCompare(a.day))[0];
         if (y) before.set(w.woId, y.headcount);
         else need.push(w);
       }

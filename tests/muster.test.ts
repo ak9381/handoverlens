@@ -137,7 +137,7 @@ describe('crew muster (service)', () => {
     expect((await m.svc.setMusters(me, { on: true })).ok).toBe(false);
   });
 
-  it('the phone card is pre-filled: yesterday\'s count, else the crew claimed today, else 0; a saved count wins', async () => {
+  it('the phone card is pre-filled: the last count before today (yesterday), else the crew claimed today, else 0; a saved count wins', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'qa' });
     const t0 = await m.svc.musterToday(me);
