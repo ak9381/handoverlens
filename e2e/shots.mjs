@@ -506,7 +506,8 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await shot(page, '46-running-bill-import');
   await page.getByTestId('ra-import-go').click();
   await page.getByTestId('ra-RA-3').waitFor();
-  check(/Billed \$670/.test(await text(page, '[data-testid="ra-totals"]')), `RA-3 imported and reconciled (${await text(page, '[data-testid="ra-totals"]')})`);
+  // Priced at your rates only: the thinset line has no rate on this work order, so it is named but kept out of the totals.
+  check(/Billed \$640/.test(await text(page, '[data-testid="ra-totals"]')) && /1 line with no rate, not in the totals/.test(await text(page, '[data-testid="ra-totals"]')), `RA-3 imported and reconciled at your rates (${await text(page, '[data-testid="ra-totals"]')})`);
   // Certify RA-1: line 1 certified at 3 (above the 2 recommended) needs a reason.
   await page.getByTestId('ra-RA-1').click();
   await page.waitForTimeout(500);

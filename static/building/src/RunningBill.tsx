@@ -184,7 +184,7 @@ export default function RunningBill({ woId, refreshKey }: { woId: string; refres
             <span>{s.billNo} · {s.contractor} {s.woId}{s.from || s.to ? <small className="hl-bill-record"> · {s.from ? fmtDate(`${s.from}T12:00:00Z`) : ''} to {s.to ? fmtDate(`${s.to}T12:00:00Z`) : ''}</small> : null}{sheet.sample && <span className="hl-tag none" data-testid="ra-sample">Fictional sample bill</span>}</span>
             <button className="hl-btn subtle" data-testid="ra-csv" onClick={() => download(`${s.billNo}-certification-${s.woId}.csv`, sheetCsv(s))}>Download CSV</button>
           </div>
-          <div className="hl-bill-totals" data-testid="ra-totals"><b>{sheetTotalsLine(s)}</b>{s.overrides ? ` · ${s.overrides} ${s.overrides === 1 ? 'line' : 'lines'} certified above the recommendation, with a reason` : ''}</div>
+          <div className="hl-bill-totals" data-testid="ra-totals"><b>{sheetTotalsLine(s)}</b>{s.noRate ? ` · ${s.noRate} ${s.noRate === 1 ? 'line' : 'lines'} with no rate, not in the totals` : ''}{s.overrides ? ` · ${s.overrides} ${s.overrides === 1 ? 'line' : 'lines'} certified above the recommendation, with a reason` : ''}</div>
           {s.cumulative && <Account c={s.cumulative} currency={s.currency} />}
           <p className="hl-ra-note" data-testid="ra-status">
             {sheet.status === 'certified' ? <>Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : `Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt)}. Not certified yet.`}

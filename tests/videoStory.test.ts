@@ -166,6 +166,8 @@ describe('video story: HL-10 from raise to bill', () => {
   it('a certified RA-2 from an earlier take goes back to imported, so the bill numbers read the same at every step', async () => {
     const m = await seeded();
     await m.svc.setActingRole(admin, { role: 'approver' });
+    // Bills certify in order (RA-1 before RA-2).
+    expect((await m.svc.certifyRunningBill(admin, { woId: 'WO-113', billNo: 'RA-1' })).ok).toBe(true);
     expect((await m.svc.certifyRunningBill(admin, { woId: 'WO-113', billNo: 'RA-2' })).ok).toBe(true);
     await story(m, 'claim');
     expect((await billsOf(m)).ra2.status).toBe('imported');
@@ -195,6 +197,7 @@ describe('video story: HL-10 from raise to bill', () => {
   it('runs in two short calls (Forge stops a call at 25 s): the chain first, then the bills', async () => {
     const m = await seeded();
     await m.svc.setActingRole(admin, { role: 'approver' });
+    await m.svc.certifyRunningBill(admin, { woId: 'WO-113', billNo: 'RA-1' });
     await m.svc.certifyRunningBill(admin, { woId: 'WO-113', billNo: 'RA-2' });
     const first = await m.svc.videoStory(admin, { story: 'raised', part: 0 });
     expect(first.ok && first.data.next).toBe(1);
@@ -270,8 +273,12 @@ describe('video story: the live flow still works from each step', () => {
     expect(after.ra1.totals).toBe('Billed $2,754 · Certifiable $1,464 · Hold $1,290');
 
     await as(m, priya, 'approver');
+    // The costing engineer certifies in order: RA-1 first (a later bill is refused until then), then RA-2.
+    expect((await m.svc.certifyRunningBill(priya, { woId: 'WO-113', billNo: 'RA-2' })).ok).toBe(false);
+    expect((await m.svc.certifyRunningBill(priya, { woId: 'WO-113', billNo: 'RA-1' })).ok).toBe(true);
     const cert = await m.svc.certifyRunningBill(priya, { woId: 'WO-113', billNo: 'RA-2' });
     expect(cert.ok).toBe(true);
-    expect((await billsOf(m)).ra2).toMatchObject({ status: 'certified', totals: 'Billed $2,700 · Certifiable $420 · Hold $2,280' });
+    // RA-1 already certified that day's labour, so RA-2 pays only the inspected membrane (no double billing).
+    expect((await billsOf(m)).ra2).toMatchObject({ status: 'certified', totals: 'Billed $2,700 · Certifiable $260 · Hold $2,440' });
   });
 });
