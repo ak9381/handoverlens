@@ -1,7 +1,7 @@
 // Daily crew muster: the site engineer's headcount per work order per day. Labour on the bill check is the lower of
 // the crew claimed that day and the crew seen on site; a day with no muster certifies nothing, and says so.
 import { describe, expect, it } from 'vitest';
-import { labourDays, siteDay, checkMuster, type Muster } from '../src/core/muster';
+import { labourDayLine, labourDays, siteDay, checkMuster, type Muster } from '../src/core/muster';
 import { billStatement, type BillRow } from '../src/core/bill';
 import type { WorkOrder } from '../src/core/types';
 import { SEED_SNAGS } from '../src/seed/demodev';
@@ -178,5 +178,39 @@ describe('labour day muster photo (core)', () => {
     expect(d.musterPhoto).toBe('muster/WO-1/2026-12-01');
     const [e] = labourDays([row({ crewClaimed: 2, crewAccepted: 2 })], [muster('2026-12-01', 2)]);
     expect(e.musterPhoto).toBeUndefined();
+  });
+});
+
+describe('named roster', () => {
+  it('names typed once become the work order roster; ticking names sets who was there; phones stay with site staff', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const first = await m.svc.recordMuster(me, { woId: 'WO-113', headcount: 3, names: ['Sam', 'Lee', 'Ana'], add: [{ name: 'Sam', phone: '+1 555 0100' }, { name: 'Lee' }, { name: 'Ana' }] });
+    expect(first.ok).toBe(true);
+    expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')?.roster).toEqual([{ name: 'Sam', phone: '15550100' }, { name: 'Lee' }, { name: 'Ana' }]);
+    const today = await m.svc.musterToday(me);
+    const row = today.ok ? today.data.rows.find((r) => r.woId === 'WO-113') : undefined;
+    expect(row?.roster).toEqual(['Sam', 'Lee', 'Ana']);
+    expect(JSON.stringify(today)).not.toContain('15550100');
+    // A bad phone is refused; a name ticked that is not on the roster joins it.
+    expect((await m.svc.recordMuster(me, { woId: 'WO-113', headcount: 1, names: ['Kim'], add: [{ name: 'Kim', phone: 'call me' }] })).ok).toBe(false);
+    expect((await m.svc.recordMuster(me, { woId: 'WO-113', headcount: 2, names: ['Sam', 'Kim'], add: [{ name: 'kim' }] })).ok).toBe(true);
+    expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')?.roster?.map((x) => x.name)).toEqual(['Sam', 'Lee', 'Ana', 'kim']);
+    // Contractors never see the roster's phones on a punch item.
+    await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
+    const chain = await m.svc.getSnagChain(me, { issueKey: 'HL-3' });
+    expect(JSON.stringify(chain)).not.toContain('15550100');
+  });
+
+  it('the bill shows how many of the crew on site were named', async () => {
+    const m = await seeded();
+    const before = await wo113(m);
+    const day = before.labour!.days.find((d) => d.claimed === 5)!;
+    const mu = (await m.store.listMusters('WO-113')).find((x) => x.day === day.day)!;
+    await m.store.putMuster({ ...mu, names: ['Sam', 'Lee', 'Ana'] });
+    await m.svc.recalcBills(me, { woId: 'WO-113' });
+    const after = (await wo113(m)).labour!.days.find((d) => d.day === day.day)!;
+    expect(after.named).toBe(3);
+    expect(labourDayLine(after)).toBe('claimed 5 · seen on site 3 · 3 named · procedure allows 2');
   });
 });

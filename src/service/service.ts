@@ -2896,7 +2896,7 @@ function roomIn(unit: Unit, words: string): string {
 const clamp01 = (n: number) => Math.max(0.05, Math.min(0.95, Number(n)));
 
 /** Crew phones stay with the builder's setup screens; every other view gets the work order without them. */
-const withoutCrew = ({ crew: _crew, ...w }: WorkOrder): WorkOrder => w;
+const withoutCrew = ({ crew: _crew, roster: _roster, ...w }: WorkOrder): WorkOrder => w;
 const wosFor = (wos: WorkOrder[], woId: string) => wos.find((w) => w.woId === woId)?.contractorName;
 
 function unitOf(unitId: string) {

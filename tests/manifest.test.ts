@@ -63,6 +63,10 @@ describe('storage entities declare every field we write', () => {
     if (!(await m.svc.recordMuster(admin, { woId: 'WO-113', headcount: 2, names: ['Sam', 'Lee'], dataUrl: jpeg('gate') })).ok) throw new Error('muster');
     if (!(await m.svc.recordMuster(admin, { woId: 'WO-113', headcount: 3, names: 'Sam, Lee, Ana' })).ok) throw new Error('muster edit');
     const musters = await m.store.listMusters('WO-113');
+    // Names typed at the muster become the work order's roster (a phone is optional).
+    if (!(await m.svc.recordMuster(admin, { woId: 'WO-113', headcount: 3, names: ['Sam', 'Lee', 'Ana'], add: [{ name: 'Sam', phone: '+1 555 0100' }] })).ok) throw new Error('roster');
+    const rostered = (await m.store.listWorkOrders()).filter((w) => w.roster?.length);
+    expect(rostered.length).toBe(1);
     // Running bill: the seeded RA-1, then RA-2 imported and certified with an override (the frozen sheet and page link).
     await m.svc.setActingRole(admin, { role: 'approver' });
     if (!(await m.svc.importRunningBill(admin, { woId: 'WO-113', billNo: 'RA-2', from: '2026-11-01', to: '2026-12-31', fileName: 'ra2.csv', lines: [{ description: 'Labour', quantity: 2, unit: 'person-day', rate: 320, amount: 640, issueKey: 'HL-3', seq: 2, day: '2026-11-30' }] })).ok) throw new Error('import');
@@ -102,7 +106,7 @@ describe('storage entities declare every field we write', () => {
     expect(bills.some((b) => b.sample)).toBe(true);
     expect(Object.keys(musters.find((x) => x.edits) ?? {})).toEqual(expect.arrayContaining(['key', 'woId', 'day', 'headcount', 'names', 'photoKey', 'recordedBy', 'recordedAt', 'edits']));
     expect(musters.length).toBeGreaterThan(1);
-    expect(missing('workorder', [...WORK_ORDERS, ...(await m.store.listWorkOrders())])).toEqual([]);
+    expect(missing('workorder', [...WORK_ORDERS, ...rostered, ...(await m.store.listWorkOrders())])).toEqual([]);
     expect(Object.keys((await m.store.listWorkOrders()).find((w) => w.woId === acmeWo) ?? {})).toEqual(expect.arrayContaining(['labourRate', 'materialRates', 'boq', 'boqTolerance', 'retentionPct']));
     // Quantities on steps: the contractor's (HL-10 step 6, seeded) and the witness's measure (step 7).
     expect([...new Set(claimRecords.flatMap((x) => Object.keys(x)))]).toEqual(expect.arrayContaining(['qty', 'qtyUnit', 'boqCode', 'measuredQty', 'measuredBy', 'measuredAt', 'areaTag']));

@@ -4,7 +4,7 @@
 import { fail, ok, type AuditEntry, type FixPlan, type MaterialRate, type Result, type WorkOrder } from '../core/types';
 import { BILL_NOTE, BILL_NOTE_MUSTER, billRange, billStatement as buildBillStatement, type BillStatement } from '../core/bill';
 import { scorecards, type Scorecard } from '../core/scorecard';
-import { checkMuster, musterKey, siteDay, type Muster } from '../core/muster';
+import { checkMuster, checkRosterAdd, mergeRoster, musterKey, siteDay, type Muster } from '../core/muster';
 import { roleOf } from '../core/sod';
 import type { GateInput } from '../core/gate';
 import { applyOverrides, BILL_NO, buildSheet, cumulative, previousSheets, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, raKey, reconcile, sheetSummary, type CertSheet, type Proof, type RaBill } from '../core/runningBill';
@@ -45,7 +45,7 @@ export type BoqView = { woId: string; contractor: string; currency: string; item
 export type BoqStatus = { woId: string; contractor: string; currency: string; tolerance: number; billNo?: string; billStatus?: RaBill['status']; from?: string; to?: string; cards: BoqCard[]; note: string; ratesNote?: string };
 export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; retentionPct?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
 export type Scorecards = { cards: Scorecard[]; currency: string; note: string; ratesNote?: string };
-export type MusterRow = { woId: string; contractor: string; trade: string; work: string; /** Pre-fill for the count: today's saved count, else the last count before today, else the crew claimed today, else 0. */ suggest: number; muster?: { headcount: number; names?: string[]; recordedAt: string; by: string; edits: number; photo: boolean } };
+export type MusterRow = { woId: string; contractor: string; trade: string; work: string; /** The roster's names to tick (never the phones). */ roster: string[]; /** Pre-fill for the count: today's saved count, else the last count before today, else the crew claimed today, else 0. */ suggest: number; muster?: { headcount: number; names?: string[]; recordedAt: string; by: string; edits: number; photo: boolean } };
 export type MusterToday = { day: string; on: boolean; rows: MusterRow[] };
 export type RunningBillList = { woId: string; canImport: boolean; nextBillNo: string; bills: { billNo: string; status: RaBill['status']; importedAt: string; certifiedAt?: string; certifiedBy?: string; from?: string; to?: string; lines: number; sample?: boolean }[] };
 export type RunningBillSheet = { sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string };
@@ -98,7 +98,7 @@ export function parseRates(p: { labourRate?: unknown; materialRates?: unknown; c
   return { ...(labourRate !== undefined ? { labourRate } : {}), materialRates, ...(cur ? { currency: cur } : {}), ...(ret ? { retentionPct: ret } : {}) };
 }
 
-const withoutCrew = ({ crew: _crew, ...w }: WorkOrder): WorkOrder => w;
+const withoutCrew = ({ crew: _crew, roster: _roster, ...w }: WorkOrder): WorkOrder => w;
 
 export class BillingDesk {
   constructor(private h: BillingHost) {}
@@ -398,6 +398,7 @@ export class BillingDesk {
           contractor: w.contractorName,
           trade: w.trade,
           work: n ? `${n} punch ${n === 1 ? 'item' : 'items'} in progress` : 'no open work',
+          roster: (w.roster ?? []).map((x) => x.name),
           suggest: m?.headcount ?? before.get(w.woId) ?? claimed.get(w.woId) ?? 0,
           ...(m ? { muster: { headcount: m.headcount, ...(m.names ? { names: m.names } : {}), recordedAt: m.recordedAt, by: this.h.nameOf(m.recordedBy, v), edits: m.edits?.length ?? 0, photo: !!m.photoKey } } : {}),
         });
@@ -410,7 +411,7 @@ export class BillingDesk {
    * The site engineer's headcount for one work order today (server time, the site's date). One per work order per
    * day: a second save the same day replaces it and keeps the earlier value in its edits and in the audit log.
    */
-  async recordMuster(caller: Caller, p: { woId: string; headcount: number; names?: unknown; dataUrl?: string }): Promise<Result<{ muster: Muster }>> {
+  async recordMuster(caller: Caller, p: { woId: string; headcount: number; names?: unknown; add?: unknown; dataUrl?: string }): Promise<Result<{ muster: Muster }>> {
     return this.h.safe(async () => {
       const v = await this.musterRecorder(caller);
       if ('ok' in v) return v;
@@ -420,6 +421,8 @@ export class BillingDesk {
       if (!wo) return fail('NOT_FOUND', 'Unknown work order.');
       const check = checkMuster(p ?? {});
       if (!check.ok) return fail('VALIDATION', check.message);
+      const adding = checkRosterAdd(p?.add);
+      if (!adding.ok) return fail('VALIDATION', adding.message);
       const now = this.h.now();
       const day = this.dayOf(s)(now);
       let photoKey: string | undefined;
@@ -445,7 +448,11 @@ export class BillingDesk {
         ...(edits ? { edits } : {}),
       };
       await this.store.putMuster(muster);
-      await this.refreshSnapshot(wo, s);
+      // Names typed once become the work order's roster, ticked with one tap the next day.
+      const roster = mergeRoster(wo.roster, adding.add, check.names);
+      const next = JSON.stringify(roster) === JSON.stringify(wo.roster ?? []) ? wo : { ...wo, roster };
+      if (next !== wo) await this.store.putWorkOrders([next]);
+      await this.refreshSnapshot(next, s);
       await this.store.addAudit(await this.h.audit(`muster:${wo.woId}`, v.actorId, before ? 'muster_edited' : 'muster_recorded', { day, headcount: check.headcount, ...(before ? { was: before.headcount } : {}) }));
       return ok({ muster });
     });

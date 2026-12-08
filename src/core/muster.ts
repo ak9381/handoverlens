@@ -46,6 +46,36 @@ export function checkMuster(p: { headcount?: unknown; names?: unknown }): { ok: 
   return { ok: true, headcount: n, ...(names.length ? { names } : {}) };
 }
 
+export type RosterEntry = { name: string; phone?: string };
+export const ROSTER_CAP = 100;
+
+/** New roster entries the site engineer typed: a name (up to 40 letters) and an optional phone (7 to 15 digits). */
+export function checkRosterAdd(raw: unknown): { ok: true; add: RosterEntry[] } | { ok: false; message: string } {
+  const list = Array.isArray(raw) ? (raw as { name?: unknown; phone?: unknown }[]).slice(0, ROSTER_CAP) : [];
+  const add: RosterEntry[] = [];
+  for (const x of list) {
+    const name = String(x?.name ?? '').trim().replace(/\s+/g, ' ').slice(0, 40);
+    if (!name) continue;
+    const typed = String(x?.phone ?? '').trim();
+    const phone = typed.replace(/[\s()+.-]/g, '');
+    if (typed && !/^\d{7,15}$/.test(phone)) return { ok: false, message: `The phone for ${name} looks wrong. Use digits, for example +1 555 0100.` };
+    add.push({ name, ...(phone ? { phone } : {}) });
+  }
+  return { ok: true, add };
+}
+
+/** The roster with new entries and any ticked names not on it yet (a name counts once, any case). */
+export function mergeRoster(roster: RosterEntry[] = [], add: RosterEntry[] = [], names: string[] = []): RosterEntry[] {
+  const out = roster.map((r) => ({ ...r }));
+  const entries: RosterEntry[] = [...add, ...names.map((name) => ({ name }))];
+  for (const e of entries) {
+    const have = out.find((r) => r.name.toLowerCase() === e.name.toLowerCase());
+    if (!have) out.push(e);
+    else if (e.phone) have.phone = e.phone;
+  }
+  return out.slice(0, ROSTER_CAP);
+}
+
 /** One work order's labour on one day. Person-days, never money (the bill prices it). */
 export type LabourDay = {
   day: string;
@@ -56,6 +86,8 @@ export type LabourDay = {
   allowed?: number;
   /** Headcount on the muster; absent when nobody recorded one. */
   seen?: number;
+  /** How many of those the site engineer named (ticked on the roster). */
+  named?: number;
   /** Person-days the engineer can certify: within what was seen on site and within the allowance (or accepted). */
   certified: number;
   /** Claimed beyond the headcount seen on site. */
@@ -82,6 +114,7 @@ export function labourDays(rows: BillRow[], musters: Muster[]): LabourDay[] {
   for (const r of rows) if (r.crewClaimed !== undefined) byDay.set(r.day ?? r.recordedAt.slice(0, 10), [...(byDay.get(r.day ?? r.recordedAt.slice(0, 10)) ?? []), r]);
   const seenOn = new Map(musters.map((m) => [m.day, m.headcount]));
   const photoOn = new Map(musters.filter((m) => m.photoKey).map((m) => [m.day, m.photoKey!]));
+  const namedOn = new Map(musters.filter((m) => m.names?.length).map((m) => [m.day, m.names!.length]));
   return [...byDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([day, list]) => {
@@ -94,15 +127,16 @@ export function labourDays(rows: BillRow[], musters: Muster[]): LabourDay[] {
       const onSite = Math.min(claimed, seen);
       const certified = Math.min(accepted, onSite);
       const photo = photoOn.get(day);
-      return { day, steps, claimed, ...allowed, seen, certified, notSeen: claimed - onSite, overAllowance: onSite - certified, noMuster: false, ...(photo ? { musterPhoto: photo } : {}) };
+      const named = namedOn.get(day);
+      return { day, steps, claimed, ...allowed, seen, ...(named ? { named } : {}), certified, notSeen: claimed - onSite, overAllowance: onSite - certified, noMuster: false, ...(photo ? { musterPhoto: photo } : {}) };
     });
 }
 
-/** "claimed 5 · seen on site 3 · procedure allows 2" for one day. */
+/** "claimed 5 · seen on site 3 · 3 named · procedure allows 2" for one day. */
 export function labourDayLine(d: LabourDay): string {
   const allows = d.allowed !== undefined ? ` · procedure allows ${d.allowed}` : '';
   if (d.noMuster) return `claimed ${d.claimed} · no muster${allows}`;
-  return `claimed ${d.claimed} · seen on site ${d.seen}${allows}`;
+  return `claimed ${d.claimed} · seen on site ${d.seen}${d.named ? ` · ${d.named} named` : ''}${allows}`;
 }
 
 /** Why some of a day's claimed person-days are not certified, or '' when all are. */
