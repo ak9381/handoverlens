@@ -1,5 +1,5 @@
-// Developer overview: the whole building at a glance, what is late against the local rules,
-// who it is waiting on, and the handover record per flat.
+// The builder's dashboard, one job per tab. Site (QA): count the crew, then what waits on your team, then what is late.
+// Bills (approver, billing engineer): the bill check and running bills. Overview: counts, records, handover records.
 import { useCallback, useEffect, useState } from 'react';
 import type { Dashboard as Data } from '@app/service/service';
 import type { Role } from '@app/core/types';
@@ -10,6 +10,26 @@ import RaiseCard from './RaiseCard';
 import BillCheck from './BillCheck';
 import ContractorsCard from './Scorecards';
 import CrewToday from './CrewToday';
+
+export type DashTab = 'site' | 'bills' | 'overview';
+const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'bills', label: 'Bills' }, { id: 'overview', label: 'Overview' }];
+const TAB_KEY = 'hl-dash-tab';
+/** The tab a role opens on: the approver certifies bills; QA and witnesses work the site. */
+export const tabFor = (role?: Role | null): DashTab => (role === 'approver' ? 'bills' : 'site');
+/** Fired by the demo pill when the role is switched there: the dashboard opens that role's tab. */
+export const TAB_EVENT = 'hl-demo-tab';
+const isTab = (x: unknown): x is DashTab => x === 'site' || x === 'bills' || x === 'overview';
+function firstTab(role?: Role | null): DashTab {
+  const q = new URLSearchParams(location.search).get('tab');
+  if (isTab(q)) return q;
+  try {
+    const saved = sessionStorage.getItem(TAB_KEY);
+    if (isTab(saved)) return saved;
+  } catch {
+    /* storage blocked: use the role's tab */
+  }
+  return tabFor(role);
+}
 
 const ROLE_LABEL: Record<string, string> = { qa: 'QA', approver: 'Approver', witness: 'Witness', contractor: 'Contractor' };
 
@@ -33,12 +53,25 @@ function Bars({ rows, testid }: { rows: Data['byDiscipline']; testid: string }) 
   );
 }
 
-export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; refreshKey: number }) {
+export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; refreshKey: number; role?: Role | null }) {
   const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [reports, setReports] = useState<Record<string, { url: string; title: string } | string>>({});
-  // A saved crew muster changes the bill check below it.
-  const [mustered, setMustered] = useState(0);
+  const [tab, setTab] = useState<DashTab>(() => firstTab(role));
+  // The tab you are on is kept for a reload in this browser tab.
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(TAB_KEY, tab);
+    } catch {
+      /* storage blocked: the tab still switches */
+    }
+  }, [tab]);
+  // Demo: switching the role in the pill opens that role's tab.
+  useEffect(() => {
+    const h = (e: Event) => setTab(tabFor((e as CustomEvent<Role>).detail));
+    window.addEventListener(TAB_EVENT, h);
+    return () => window.removeEventListener(TAB_EVENT, h);
+  }, []);
   const load = useCallback(async () => {
     const r = await call<Data>('getDashboard');
     if (r.ok) setD(r.data);
@@ -58,27 +91,26 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
   // Derived from the team's queue: one entry per step whose claim waits on an engineer.
   const claimsToCheck = d.approvals.filter((a) => a.what.startsWith('Check the claim')).length;
   return (
-    <div className="hl-dash" data-testid="dashboard">
+    <div className="hl-dash" data-testid="dashboard" data-tab={tab}>
       <div className="hl-dash-inner">
-        <div className="hl-kicker">Overview</div>
-        <h1 className="hl-serif-title big">{d.projectName}</h1>
-        <RaiseCard units={d.flats.map((f) => f.unitId)} onRaised={(key, unitId) => { load(); onOpenSnag(key, unitId, 'qa'); }} />
-        <div className="hl-dash-sub">
-          {d.flatsTotal} units · rules: {d.rules.label}
+        <header className="hl-dash-head">
+          <h1 className="hl-dash-title">{d.projectName}</h1>
+          <div className="hl-dash-sub">{d.flatsTotal} units · rules: {d.rules.label}</div>
+        </header>
+        <div className="hl-dash-tabs" role="tablist" aria-label="Dashboard">
+          {TABS.map((t) => (
+            <button key={t.id} role="tab" id={`dash-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="dash-panel" data-testid={`dash-tab-${t.id}`} onClick={() => setTab(t.id)}>
+              {t.label}
+              {t.id === 'site' && d.approvals.length + d.overdue.length > 0 && <span className="hl-dash-count">{d.approvals.length + d.overdue.length}</span>}
+              {t.id === 'bills' && claimsToCheck > 0 && <span className="hl-dash-count claim">{claimsToCheck}</span>}
+            </button>
+          ))}
         </div>
 
-        <div className="hl-kpis" data-testid="kpis">
-          <div className="hl-kpi open"><b data-testid="kpi-open">{d.stats.open}</b><span>Open</span></div>
-          <div className="hl-kpi fixing"><b data-testid="kpi-fixing">{d.stats.fixing}</b><span>Fix in progress</span></div>
-          <div className="hl-kpi verified"><b data-testid="kpi-verified">{d.stats.verified}</b><span>Verified</span></div>
-          <div className={`hl-kpi ${d.stats.overdue ? 'late' : ''}`}><b data-testid="kpi-overdue">{d.stats.overdue}</b><span>Overdue</span></div>
-          <div className="hl-kpi info"><b data-testid="kpi-tenant">{d.stats.tenantReports}</b><span>Owner reports to triage</span></div>
-          <div className={`hl-kpi ${claimsToCheck ? 'claim' : ''}`}><b data-testid="kpi-claims">{claimsToCheck}</b><span>Claims over allowance</span></div>
-        </div>
-
-        <CrewToday refreshKey={refreshKey} onSaved={() => setMustered((n) => n + 1)} />
-
-        <div className="hl-dash-grid">
+        <div id="dash-panel" role="tabpanel" aria-labelledby={`dash-tab-${tab}`}>
+        {tab === 'site' && (<>
+          <CrewToday refreshKey={refreshKey} onSaved={() => undefined} />
+          <div className="hl-dash-grid stack">
           <section className="hl-dcard" data-testid="approvals">
             <h2>Waiting on your team <span>{d.approvals.length}</span></h2>
             {d.approvals.length === 0 && <div className="hl-cq-empty">Nothing waiting on QA, approvers or witnesses.</div>}
@@ -112,7 +144,22 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
               ))}
             </ul>
           </section>
+          </div>
+          <RaiseCard units={d.flats.map((f) => f.unitId)} onRaised={(key, unitId) => { load(); onOpenSnag(key, unitId, 'qa'); }} />
+        </>)}
 
+        {tab === 'bills' && <BillCheck refreshKey={refreshKey} />}
+
+        {tab === 'overview' && (<>
+        <div className="hl-kpis" data-testid="kpis">
+          <div className="hl-kpi open"><b data-testid="kpi-open">{d.stats.open}</b><span>Open</span></div>
+          <div className="hl-kpi fixing"><b data-testid="kpi-fixing">{d.stats.fixing}</b><span>Fix in progress</span></div>
+          <div className="hl-kpi verified"><b data-testid="kpi-verified">{d.stats.verified}</b><span>Verified</span></div>
+          <div className={`hl-kpi ${d.stats.overdue ? 'late' : ''}`}><b data-testid="kpi-overdue">{d.stats.overdue}</b><span>Overdue</span></div>
+          <div className="hl-kpi info"><b data-testid="kpi-tenant">{d.stats.tenantReports}</b><span>Owner reports to triage</span></div>
+          <div className={`hl-kpi ${claimsToCheck ? 'claim' : ''}`}><b data-testid="kpi-claims">{claimsToCheck}</b><span>Claims over allowance</span></div>
+        </div>
+        <div className="hl-dash-grid">
           <section className="hl-dcard">
             <h2>By trade <small>open / fixing / verified</small></h2>
             <Bars rows={d.byDiscipline.map((r) => ({ ...r, key: ({ plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' } as Record<string, string>)[r.key] ?? r.key }))} testid="by-trade" />
@@ -124,8 +171,6 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
         </div>
 
         <ContractorsCard refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
-
-        <BillCheck refreshKey={refreshKey + mustered} />
 
         <section className="hl-dcard wide" data-testid="flats">
           <h2>Units and handover records <span>{d.flats.length}</span></h2>
@@ -158,6 +203,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey }: { onOp
             </table>
           </div>
         </section>
+        </>)}
+        </div>
       </div>
     </div>
   );

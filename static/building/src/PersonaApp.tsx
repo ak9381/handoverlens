@@ -3,13 +3,14 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Persona, Role } from '@app/core/types';
 import { call } from './api';
-import Building from './Building';
+import Building, { PROPERTY_EVENT } from './Building';
 import ContractorQueue from './ContractorQueue';
 import TenantHome from './TenantHome';
 import { ErrorMsg, Spinner } from './ui';
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole } from './DemoPill';
+import { TAB_EVENT } from './Dashboard';
 
-export type Who = { role: string | null; demoMode: boolean; persona?: Persona; company?: string; unitId?: string };
+export type Who = { role: string | null; demoMode: boolean; ownProperty?: boolean; persona?: Persona; company?: string; unitId?: string };
 
 const PERSONA_LABEL: Record<Persona, string> = { developer: 'Builder', contractor: 'Contractor', tenant: 'Owner' };
 /** Roles the developer's people play. The contractor role lives in the Contractor view. */
@@ -39,6 +40,9 @@ export default function PersonaApp() {
   }, []);
   useEffect(() => {
     load();
+    // A builder's own property was just set up: reload who we are, so the demo pill goes.
+    window.addEventListener(PROPERTY_EVENT, load);
+    return () => window.removeEventListener(PROPERTY_EVENT, load);
   }, [load]);
   // The building or a punch item switched the demo role (opening an approval, tapping a room as QA).
   useDemoRole((r) => setWho((w) => (w ? { ...w, role: r } : w)));
@@ -60,12 +64,16 @@ export default function PersonaApp() {
       <header className="hl-personabar">
         <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint</div>
       </header>
-      {who.demoMode && (
+      {who.demoMode && !who.ownProperty && (
         <DemoPill
           label={persona === 'developer' ? `acting as ${who.role && who.role !== 'contractor' ? ROLE_LABEL[who.role as Role] : 'QA'}` : persona === 'contractor' ? who.company ?? 'contractor' : `owner of ${flatLabel(who.unitId)}`}
           roles={persona === 'developer' ? DEV_ROLES : undefined}
           role={who.role as Role | null}
-          onRole={async (r) => { if (await actAs(r)) setWho((w) => (w ? { ...w, role: r } : w)); }}
+          onRole={async (r) => {
+            if (!(await actAs(r))) return;
+            setWho((w) => (w ? { ...w, role: r } : w));
+            window.dispatchEvent(new CustomEvent<Role>(TAB_EVENT, { detail: r }));
+          }}
         >
           <div className="hl-demo-group" role="group" aria-label="Demo view">
             <span>View</span>

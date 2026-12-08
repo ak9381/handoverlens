@@ -375,6 +375,7 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-triage { border-color: var(--hl-info-text); background: var(--hl-info-soft); }
 .hl-triage .hl-select, .hl-triage .hl-input { background: var(--hl-raised); }
 
+@media (max-width: 1100px) { .hl-dash-grid.stack { grid-template-columns: 1fr; } }
 @media (max-width: 1000px) {
   .hl-dash-grid { grid-template-columns: 1fr; }
   .hl-kpis { grid-template-columns: repeat(3, 1fr); }
@@ -614,14 +615,28 @@ button.hl-linkish { border: 0; background: none; padding: 0; font: inherit; font
 .hl-door-input::placeholder { letter-spacing: normal; text-transform: none; }
 .hl-step-fold { padding: 2px 6px; font-size: 12.5px; }
 
-/* Crew on site today (Overview, QA): one row per work order, a stepper and Save. */
-.hl-muster { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 8px; }
-.hl-muster-row { border: 1px solid var(--hl-border); border-radius: 8px; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; }
-.hl-muster-who { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
+/* Crew on site today (Site tab, QA): one card per contractor, big minus and plus, Save, an optional photo. */
+.hl-muster { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: 1fr; gap: 8px; }
+.hl-muster-row { border: 1px solid var(--hl-border); border-radius: 10px; padding: 10px 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; background: var(--hl-raised); }
+.hl-muster-row > .hl-muster-saved, .hl-muster-row > .hl-muster-foot, .hl-muster-row > .hl-msg { flex-basis: 100%; }
+.hl-muster-foot { display: flex; align-items: center; gap: 4px 16px; flex-wrap: wrap; }
+.hl-muster-foot .hl-muster-more[open] { flex-basis: 100%; }
+.hl-muster-who { display: flex; flex-direction: column; gap: 2px; font-size: 14px; flex: 1 1 160px; min-width: 0; }
 .hl-muster-who small { color: var(--hl-subtle); }
 .hl-muster-act { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.hl-muster-act .hl-stepper { grid-template-columns: 44px 60px 44px; }
-.hl-muster-act > .hl-btn { min-height: 44px; }
+.hl-stepper.big { grid-template-columns: 56px 72px 56px; }
+.hl-stepper.big .hl-btn { min-height: 56px; min-width: 56px; font-size: 24px; }
+.hl-stepper.big .hl-input { font-size: 22px; min-height: 56px; }
+.hl-muster-act > .hl-btn { min-height: 56px; min-width: 96px; font-size: 15px; }
+.hl-muster-photo { display: flex; align-items: center; gap: 8px; }
+.hl-muster-photo img { width: 56px; height: 56px; object-fit: cover; border-radius: 6px; border: 1px solid var(--hl-border); }
+.hl-muster-photo .hl-btn { min-height: 44px; padding-left: 0; }
+.hl-muster-saved { font-size: 13px; color: var(--hl-verified-text, var(--hl-subtle)); font-weight: 600; }
+@media (max-width: 760px) {
+  .hl-muster-who { flex-basis: 100%; }
+  .hl-muster-act { flex-wrap: nowrap; flex-basis: 100%; }
+  .hl-muster-act > .hl-btn { flex: 1; }
+}
 .hl-muster-more summary { font-size: 12px; color: var(--hl-subtle); cursor: pointer; }
 .hl-muster-more .hl-input { margin-top: 6px; }
 .hl-dev-details summary { font-size: 13px; cursor: pointer; color: var(--hl-link, inherit); }
@@ -639,3 +654,42 @@ button.hl-linkish { border: 0; background: none; padding: 0; font: inherit; font
 .hl-ra-note { font-size: 12.5px; color: var(--hl-subtle); margin: 6px 0; }
 span.hl-ra-note { margin-left: 8px; }
 .hl-bill-table td.hl-nowrap { white-space: nowrap; overflow-wrap: normal; }
+
+/* Dashboard: one job per tab (Site, Bills, Overview). */
+.hl-dash-head { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+.hl-dash-title { font-family: var(--hl-serif); font-style: italic; font-weight: 400; font-size: 30px; margin: 0; line-height: 1.1; }
+.hl-dash-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--hl-border); margin: 12px 0 14px; position: sticky; top: 0; z-index: 2; background: var(--hl-bg); }
+.hl-dash-tabs button { border: 0; background: none; padding: 10px 14px; min-height: 44px; cursor: pointer; font-weight: 600; font-size: 14px; color: var(--hl-subtle); border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 6px; }
+.hl-dash-tabs button[aria-selected='true'] { color: var(--hl-text); border-bottom-color: var(--hl-text); }
+.hl-dash-count { background: var(--hl-neutral-soft); border-radius: 999px; padding: 0 7px; font-size: 11px; line-height: 18px; }
+.hl-dash-count.claim { background: var(--hl-fixing-soft, var(--hl-neutral-soft)); }
+#dash-panel > .hl-dcard.wide:first-child, #dash-panel > .hl-dash-grid:first-child, #dash-panel > .hl-kpis:first-child { margin-top: 0; }
+#dash-panel > .hl-dash-grid { margin-top: 14px; }
+#dash-panel > .hl-raise, #dash-panel > .hl-raise-bare { margin-top: 14px; }
+@media (max-width: 760px) {
+  .hl-dash-title { font-size: 24px; }
+  .hl-dash-tabs { margin: 8px -12px 12px; padding: 0 12px; }
+  .hl-dash-tabs button { flex: 1; justify-content: center; }
+}
+.hl-bill-folded { font-size: 13px; color: var(--hl-subtle); margin: 6px 0 2px; }
+.hl-bill-photo { display: block; margin-top: 6px; max-width: 220px; width: 100%; border-radius: 6px; border: 1px solid var(--hl-border); }
+.hl-bill-how { margin-top: 8px; } .hl-bill-how summary { font-size: 12.5px; color: var(--hl-subtle); cursor: pointer; }
+@media (max-width: 760px) {
+  .hl-dcard h2 { flex-wrap: wrap; row-gap: 2px; }
+  .hl-dlist { max-height: none; }
+  .hl-dlist .what, .hl-dlist .where { white-space: normal; }
+}
+.hl-dlist.hl-bill-wos { max-height: none; }
+.hl-dlist.hl-bill-wos .where { white-space: normal; }
+/* Bill check on a phone: each row reads as a small card, every value labelled, no sideways scroll. */
+@media (max-width: 760px) {
+  .hl-bill-table thead { display: none; }
+  .hl-bill-table, .hl-bill-table tbody, .hl-bill-table tr, .hl-bill-table td { display: block; width: 100%; }
+  .hl-bill-table tr { border: 1px solid var(--hl-border); border-radius: 8px; margin-bottom: 8px; padding: 6px 10px; background: var(--hl-raised); }
+  .hl-bill-table td { border: 0; padding: 3px 0 3px 8.5em; position: relative; min-height: 1.4em; }
+  .hl-bill-table td::before { content: attr(data-label); position: absolute; left: 0; top: 4px; width: 8em; color: var(--hl-subtle); font-weight: 400; font-size: 11.5px; line-height: 1.25; }
+  .hl-bill-table td:empty { display: none; }
+  .hl-bill-table td.hl-stack { padding-left: 0; }
+  .hl-bill-table td.hl-stack::before { position: static; display: block; width: auto; }
+  .hl-bill-over td { background: none; }
+}

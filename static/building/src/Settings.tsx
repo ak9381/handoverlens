@@ -65,7 +65,7 @@ function MusterSetting({ on, onSaved, setMsg }: { on: boolean; onSaved: () => vo
   return (
     <div className="hl-rates" data-testid="muster-setting">
       <h3>Crew muster</h3>
-      <label className="hl-urgent"><input type="checkbox" checked={on} data-testid="muster-on" onChange={(e) => flip(e.target.checked)} /> The site engineer counts each contractor's crew on site once a day (Overview). Labour on the bill check is certified up to that count.</label>
+      <label className="hl-urgent"><input type="checkbox" checked={on} data-testid="muster-on" onChange={(e) => flip(e.target.checked)} /> The site engineer counts each contractor's crew on site once a day (Site tab). Labour on the bill check is certified up to that count.</label>
     </div>
   );
 }

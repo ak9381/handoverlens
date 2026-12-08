@@ -15,6 +15,8 @@ import { actAs, useDemoRole } from './DemoPill';
 import DoorCodes from './DoorCodes';
 
 const Tower3D = lazy(() => import('./Tower3D'));
+/** Fired once a builder's own property is set up: the shell drops the demo pill. */
+export const PROPERTY_EVENT = 'hl-property-ready';
 /** Roles the developer's people play. The contractor role lives in the Contractor persona. */
 const DEV_ROLES: Role[] = ['qa', 'approver', 'witness'];
 type Filter = 'all' | 'open' | 'fixing' | 'verified';
@@ -53,7 +55,8 @@ export default function Building() {
     else setErr(v.error.message);
     if (w.ok) {
       setRole(w.data.role);
-      setDemo(!!w.data.demoMode);
+      // A builder's own property never shows demo aids, even with demo mode on.
+      setDemo(!!w.data.demoMode && !w.data.ownProperty);
     }
   }, []);
   useEffect(() => {
@@ -142,7 +145,7 @@ export default function Building() {
   if (err) return <div className="hl-page"><ErrorMsg message={err} /></div>;
   if (!view) return <Spinner />;
   if ((!view.seeded && allUnits.length === 0) || onboard) {
-    if (onboard === 'wizard') return <SetupWizard onCancel={() => setOnboard('start')} onDone={async () => { await call('setActingRole', { role: 'qa' }); setOnboard(null); await load(); setMode('tower'); setOpenFirst(true); }} />;
+    if (onboard === 'wizard') return <SetupWizard onCancel={() => setOnboard('start')} onDone={async () => { await call('setActingRole', { role: 'qa' }); setOnboard(null); await load(); setMode('tower'); setOpenFirst(true); window.dispatchEvent(new Event(PROPERTY_EVENT)); }} />;
     return (
       <Start
         busy={startBusy}
@@ -175,7 +178,7 @@ export default function Building() {
           <div className="hl-spread"><div className="hl-project">{projectName}</div><span className="hl-row" style={{ gap: 2 }}><button className="hl-btn subtle" data-testid="open-doors" onClick={() => setDoorsOpen(true)}>Door codes</button><button className="hl-btn subtle" data-testid="open-settings" onClick={() => setSettingsOpen(true)}>Settings</button></span></div>
           <div className="hl-project-sub">{isHomes ? `${units.length} ${units.length === 1 ? 'home' : 'homes'}` : `${bMeta?.name} · ${bMeta?.floors} floors · ${units.filter((u) => u.typeId !== 'common').length} units`}</div>
           <div className="hl-modes" role="tablist" aria-label="Developer view">
-            <button role="tab" aria-selected={mode === 'overview'} data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); }}>Overview</button>
+            <button role="tab" aria-selected={mode === 'overview'} data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); }}>Dashboard</button>
             <button role="tab" aria-selected={mode === 'tower'} data-testid="mode-tower" onClick={() => setMode('tower')}>{isDemo ? 'Tower' : isHomes ? 'Homes' : 'Building'}</button>
           </div>
 {mode !== 'overview' && (
@@ -239,7 +242,7 @@ export default function Building() {
             {!planOpen && unit && <button className="hl-btn primary" onClick={() => setPlanOpen(true)}>Open rooms</button>}
           </div>
         )}
-        {mode === 'overview' && <Dashboard refreshKey={dashKey} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
+        {mode === 'overview' && <Dashboard refreshKey={dashKey} role={role} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>
         {!grid && isDemo ? (
           <Suspense fallback={<Spinner />}>
