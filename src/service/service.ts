@@ -1729,6 +1729,31 @@ export class HandoverService {
     });
   }
 
+  /** The rates editor: each work order the caller may see, its rates, and the materials its trade's procedures name. */
+  async getRates(caller: Caller): Promise<Result<RatesView>> {
+    return this.safe(async () => {
+      const v = await this.billViewer(caller, 'Rates');
+      if ('ok' in v) return v;
+      const settings = await this.store.getSettings();
+      const procs = await this.store.listProcedureCache();
+      const materialsOf = (discipline: string) => {
+        const seen = new Map<string, { name: string; unit: string }>();
+        for (const st of procs.filter((pr) => pr.discipline === discipline).flatMap((pr) => pr.steps)) if (st.material) seen.set(`${st.material.name.toLowerCase()}|${st.material.unit}`, { name: st.material.name, unit: st.material.unit });
+        return [...seen.values()];
+      };
+      const canEdit = v.persona === 'developer' && (v.role === 'approver' || (await this.deps.jira.isAdmin(caller.accountId)));
+      const workorders = (await this.visibleWorkOrders(v)).map((w) => ({
+        woId: w.woId,
+        contractor: w.contractorName,
+        trade: w.trade,
+        ...(w.labourRate !== undefined ? { labourRate: w.labourRate } : {}),
+        materialRates: w.materialRates ?? [],
+        materials: materialsOf(String(w.discipline)),
+      }));
+      return ok({ currency: settings.currency ?? 'USD', canEdit, workorders, ...ratesNote(settings) });
+    });
+  }
+
   /**
    * The customer's own rates on one work order: labour per person-day and a rate per unit for each material, and the
    * property's currency. Only an approver or a Jira admin sets them. Blank removes a rate; nothing is defaulted.
@@ -2642,6 +2667,7 @@ export class HandoverService {
 // ---------- helpers ----------
 const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. Holdpoint only shows them.';
 export type BillStatements = { statements: BillStatement[]; note: string; ratesNote?: string };
+export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
 export type Scorecards = { cards: Scorecard[]; currency: string; note: string; ratesNote?: string };
 const SCORE_NOTE = 'Counted from punch items and claims stored in Holdpoint. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Withheld uses only rates entered on the work order.';
 

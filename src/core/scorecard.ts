@@ -12,7 +12,7 @@ export type Scorecard = {
   assigned: number;
   closed: number;
   /** Items whose comebackOf points to an item this contractor fixed (wherever the comeback went). */
-  comebacks: { issueKey: string; of: string }[];
+  comebacks: { issueKey: string; of: string; unitId: string }[];
   /** "1 of 3" under five closed, "20%" from five; empty when nothing is closed. */
   comebackRate: string;
   claimsOver: number;
@@ -60,7 +60,7 @@ export function scorecards(wos: WorkOrder[], snags: Snag[], statements: BillStat
     const mine = live.filter((s) => ids.has(s.woId));
     const done = mine.filter(isClosed);
     const fixed = new Set(done.map((s) => s.issueKey));
-    const comebacks = snags.filter((s) => s.comebackOf && fixed.has(s.comebackOf)).map((s) => ({ issueKey: s.issueKey, of: s.comebackOf! }));
+    const comebacks = snags.filter((s) => s.comebackOf && fixed.has(s.comebackOf)).map((s) => ({ issueKey: s.issueKey, of: s.comebackOf!, unitId: s.unitId }));
     const rows = statements.filter((st) => ids.has(st.woId)).flatMap((st) => st.rows);
     const over = rows.filter((r) => r.status !== 'within');
     const priced = statements.filter((st) => ids.has(st.woId)).some((st) => st.amounts.priced > 0);

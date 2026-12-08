@@ -133,6 +133,26 @@ describe('rates in the bill check (service)', () => {
     expect(JSON.stringify(owner)).not.toMatch(/amount|\$/i);
   });
 
+  it('the rates editor lists each work order with its rates and the materials its procedures name', async () => {
+    const m = await seeded();
+    m.jira.admins = new Set();
+    const r = await m.svc.getRates(me);
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect(r.data).toMatchObject({ currency: 'USD', canEdit: false, ratesNote: 'Fictional demo rates' });
+    const wo113 = r.data.workorders.find((w) => w.woId === WO)!;
+    expect(wo113).toMatchObject({ contractor: 'AquaSeal Contractors', labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }] });
+    expect(wo113.materials).toEqual(expect.arrayContaining([{ name: 'Membrane', unit: 'gal' }, { name: 'Thinset', unit: 'bag' }]));
+    await m.svc.setActingRole(me, { role: 'approver' });
+    expect((await m.svc.getRates(me)).ok && ((await m.svc.getRates(me)) as { data: { canEdit: boolean } }).data.canEdit).toBe(true);
+    await m.svc.setActingRole(me, { role: 'contractor', company: 'VoltLine Electricals' });
+    const own = await m.svc.getRates(me);
+    expect(own.ok && [...new Set(own.data.workorders.map((w) => w.contractor))]).toEqual(['VoltLine Electricals']);
+    expect(own.ok && own.data.canEdit).toBe(false);
+    await m.svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-12-1204' });
+    expect((await m.svc.getRates(me)).ok).toBe(false);
+  });
+
   it('editing a contractor in Settings keeps its rates', async () => {
     const m = await seeded();
     const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });

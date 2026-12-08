@@ -21,7 +21,7 @@ describe('scorecard (core)', () => {
     const list = [closed('W1', 1), closed('W1', 2), closed('W1', 3), closed('W1', 4), closed('W1', 10), snag('W1')];
     list.push(snag('W1', { comebackOf: list[0].issueKey }));
     const [sc] = scorecards([wo('W1', 'Acme')], list, [], 'USD');
-    expect(sc).toMatchObject({ contractor: 'Acme', assigned: 7, closed: 5, comebacks: [{ issueKey: list[6].issueKey, of: list[0].issueKey }], comebackRate: '20%', medianDaysToClose: 3 });
+    expect(sc).toMatchObject({ contractor: 'Acme', assigned: 7, closed: 5, comebacks: [{ issueKey: list[6].issueKey, of: list[0].issueKey, unitId: 'A-01-101' }], comebackRate: '20%', medianDaysToClose: 3 });
     expect(sc.line).toBe('5 closed · 1 comeback (20%) · no claims over allowance');
   });
 
@@ -37,7 +37,7 @@ describe('scorecard (core)', () => {
     const orig = closed('W1', 2);
     const back = snag('W2', { comebackOf: orig.issueKey });
     const cards = scorecards([wo('W1', 'First'), wo('W2', 'Second')], [orig, back], [], 'USD');
-    expect(cards.find((c) => c.contractor === 'First')!.comebacks).toEqual([{ issueKey: back.issueKey, of: orig.issueKey }]);
+    expect(cards.find((c) => c.contractor === 'First')!.comebacks).toEqual([{ issueKey: back.issueKey, of: orig.issueKey, unitId: 'A-01-101' }]);
     expect(cards.find((c) => c.contractor === 'Second')!.comebacks).toEqual([]);
   });
 
@@ -72,7 +72,7 @@ describe('contractor scorecard (service)', () => {
     expect(aqua.woIds.sort()).toEqual(['WO-113', 'WO-114']);
     expect(aqua.assigned).toBe(plumbing.length);
     expect(aqua.closed).toBe(plumbing.filter((s) => s.target === 'closed').length);
-    expect(aqua.comebacks).toEqual([{ issueKey: key(COMEBACK), of: key(SEED_SNAGS[COMEBACK].comebackOf!) }]);
+    expect(aqua.comebacks).toEqual([{ issueKey: key(COMEBACK), of: key(SEED_SNAGS[COMEBACK].comebackOf!), unitId: SEED_SNAGS[COMEBACK].unitId }]);
     expect(aqua.comebackRate).toBe(`1 of ${aqua.closed}`);
     expect(aqua).toMatchObject({ claimsOver: 1, claimsWaiting: 1, claimsAccepted: 0, claimsSentBack: 0 });
     expect(aqua.withheld).toBe(3 * WORK_ORDERS.find((w) => w.woId === 'WO-113')!.labourRate!);
