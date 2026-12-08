@@ -21,9 +21,9 @@ import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure 
 import { findWorkOrder } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
 import { allUnits, fakeSha, roomsFor } from '../core/layout';
-import { photoSha } from '../core/photo';
+import { photoBytes, photoSha, sha256Hex } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
-import { captureTimeProblem } from '../core/exif';
+import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
@@ -951,13 +951,23 @@ export class HandoverService {
     });
   }
 
-  /** Loads a stored photo for this punch item and returns the server's fingerprint of it. */
-  private async storedPhoto(issueKey: string, photoKey: unknown): Promise<{ photoKey: string; sha: string } | null> {
+  /**
+   * Loads a stored photo for this punch item and returns the server's fingerprint of it, and the photo's own capture
+   * time when its bytes still carry EXIF DateTimeOriginal (the browser's re-encode drops it; other senders may not).
+   */
+  private async storedPhoto(issueKey: string, photoKey: unknown): Promise<{ photoKey: string; sha: string; exifAt?: string } | null> {
     const key = String(photoKey ?? '');
     if (!key.startsWith(`${issueKey}/`)) return null; // a photo uploaded for another punch item can't be reused here
     const dataUrl = await this.store.getPhoto(key);
-    const sha = dataUrl ? await photoSha(dataUrl) : undefined;
-    return sha ? { photoKey: key, sha } : null;
+    const bytes = dataUrl ? photoBytes(dataUrl) : undefined;
+    const sha = bytes ? await sha256Hex(bytes) : undefined;
+    const exifAt = bytes ? exifCapturedAt(bytes) : undefined;
+    return sha ? { photoKey: key, sha, ...(exifAt ? { exifAt } : {}) } : null;
+  }
+
+  /** The capture time the server keeps: the photo's own EXIF time when it has one, else the time the app or WhatsApp sent. */
+  private captureOf(photo: { exifAt?: string }, sent: unknown, channel?: 'whatsapp'): { capturedAt: unknown; capturedSource: 'exif' | 'app' | 'whatsapp' } {
+    return photo.exifAt ? { capturedAt: photo.exifAt, capturedSource: 'exif' } : { capturedAt: sent, capturedSource: channel === 'whatsapp' ? 'whatsapp' : 'app' };
   }
 
   async getPhoto(caller: Caller, p: { photoKey: string }): Promise<Result<{ dataUrl?: string }>> {
@@ -996,24 +1006,25 @@ export class HandoverService {
       // A claim sent back is a correction of the numbers: the photo, room and reading of that attempt stay, so the
       // evidence can't be swapped for a photo taken after later steps (the order check keeps the first attempt's time).
       const redo = st.status === 'rejected' ? numbersOnlyRedo(st.record, step, c.snag.room) : undefined;
-      let evidence: Pick<StageRecord, 'photoKey' | 'photoSha' | 'pinRoom' | 'reading' | 'readingUnit' | 'note' | 'capturedAt' | 'receivedAt' | 'doorCheck' | 'witnessCrew' | 'headcountBy' | 'headcountAt' | 'channel'>;
+      let evidence: Pick<StageRecord, 'photoKey' | 'photoSha' | 'pinRoom' | 'reading' | 'readingUnit' | 'note' | 'capturedAt' | 'capturedSource' | 'receivedAt' | 'doorCheck' | 'witnessCrew' | 'headcountBy' | 'headcountAt' | 'channel'>;
       if (redo) {
         if (p.photoKey && p.photoKey !== redo.photoKey) return fail('VALIDATION', numbersOnlyMessage(step));
         // The photo, its times, the door check and any headcount on site stay with the evidence they belong to.
-        const { photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel } = redo;
-        evidence = Object.fromEntries(Object.entries({ photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel }).filter(([, x]) => x !== undefined)) as typeof evidence;
+        const { photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, capturedSource, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel } = redo;
+        evidence = Object.fromEntries(Object.entries({ photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, capturedSource, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel }).filter(([, x]) => x !== undefined)) as typeof evidence;
       } else {
         const photo = await this.storedPhoto(c.snag.issueKey, String(p.photoKey ?? ''));
         if (!photo) return fail('VALIDATION', 'Each stage needs a photo uploaded for this punch item.');
         const reused = await this.store.findRecordByPhotoSha(photo.sha);
         if (reused) return fail('VALIDATION', `This photo was already used on ${reused.issueKey} step ${reused.seq}. Take a new one.`);
-        const late = captureTimeProblem(p.capturedAt, c.snag.raisedAt, this.now());
+        const time = this.captureOf(photo, p.capturedAt, opts.channel);
+        const late = captureTimeProblem(time.capturedAt, c.snag.raisedAt, this.now());
         if (late) return fail('VALIDATION', late);
         const door = await this.doorProblem(c.snag.unitId, p.doorCode);
         if (door) return fail('VALIDATION', door);
         const reading = p.reading === undefined || p.reading === null || (p.reading as unknown) === '' ? undefined : Number(p.reading);
         if (step?.kind === 'test' && (reading === undefined || Number.isNaN(reading))) return fail('VALIDATION', `Stage ${seq} is a test: enter the reading${step.limit ? ` (${step.limit.unit})` : ''}.`);
-        evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(p.capturedAt)).toISOString(), receivedAt: this.now(), ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}) };
+        evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(time.capturedAt)).toISOString(), capturedSource: time.capturedSource, receivedAt: this.now(), ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}) };
       }
       const { pinRoom, reading } = evidence;
       // Over the allowance keeps the photo; the claim waits for an engineer instead. A corrected claim always does.
@@ -1065,12 +1076,13 @@ export class HandoverService {
     const reused = await this.store.findRecordByPhotoSha(photo.sha);
     if (reused) return fail('VALIDATION', `This photo was already used on ${reused.issueKey}${reused.stepId === QUICK_STEP ? '' : ` step ${reused.seq}`}. Take a new one.`);
     const now = this.now();
-    const late = captureTimeProblem(p.capturedAt, c.snag.raisedAt, now);
+    const time = this.captureOf(photo, p.capturedAt, opts.channel);
+    const late = captureTimeProblem(time.capturedAt, c.snag.raisedAt, now);
     if (late) return fail('VALIDATION', late);
     const door = await this.doorProblem(c.snag.unitId, p.doorCode);
     if (door) return fail('VALIDATION', door);
     const attempt = c.records.filter((r) => r.seq === 1).length + 1;
-    const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: now, pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(p.capturedAt)).toISOString(), receivedAt: now, ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}) };
+    const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: now, pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(time.capturedAt)).toISOString(), capturedSource: time.capturedSource, receivedAt: now, ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}) };
     const ops: AtomicOp[] = c.records.filter((r) => r.seq === 1 && !r.superseded).map((old) => ({ kind: 'record' as const, value: { ...old, superseded: true } }));
     ops.push({ kind: 'record', value: rec }, { kind: 'snag', value: { ...c.snag, state: 'chain_complete' } }, { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'quick_fix_recorded') });
     await this.commit(ops);

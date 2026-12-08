@@ -244,6 +244,8 @@ export type StageRecord = {
   witnessCrew?: number;
   /** When the photo was taken: stamped by the app when the camera returns it (or the photo's EXIF time). Required on new records. */
   capturedAt?: string;
+  /** Where capturedAt came from: the photo's own EXIF time (read on the server), the app's stamp, or the WhatsApp message time. */
+  capturedSource?: 'exif' | 'app' | 'whatsapp';
   /** When the server received the photo (its own clock, never the client's). */
   receivedAt?: string;
   /** The contractor entered this unit's door code with the step (door codes on). */

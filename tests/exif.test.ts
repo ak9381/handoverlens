@@ -93,3 +93,39 @@ describe('recording a step with a capture time', () => {
     expect(ok.ok, JSON.stringify(ok)).toBe(true);
   });
 });
+
+describe('the server reads the photo\'s own time', () => {
+  const me = { accountId: 'akash' };
+  const exifDay = (iso: string) => iso.slice(0, 19).replace('T', ' ').replace(/-/g, ':');
+  const withExif = (iso: string) => `data:image/jpeg;base64,${Buffer.from(jpegWithExif({ 0x9003: exifDay(iso), 0x9011: '+00:00' })).toString('base64')}`;
+  async function ready() {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
+    return m;
+  }
+  const upload = async (m: Awaited<ReturnType<typeof ready>>, dataUrl: string) => {
+    const r = await m.svc.uploadPhoto(me, { issueKey: 'HL-3', dataUrl });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    return r.data.photoKey;
+  };
+
+  it('EXIF DateTimeOriginal in the stored bytes wins over the time the browser sent, and the record says where the time came from', async () => {
+    const m = await ready();
+    const shot = '2026-12-06T05:20:00.000Z';
+    const r = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 3, photoKey: await upload(m, withExif(shot)), capturedAt: '2026-12-06T06:00:00.000Z' });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect((await m.store.listRecords('HL-3')).find((x) => x.seq === 3 && !x.seeded)).toMatchObject({ capturedAt: shot, capturedSource: 'exif' });
+    // No EXIF in the bytes: the phone's time, labelled as such.
+    expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 4, photoKey: await photo(m.svc, me, 'HL-3', 'plain') })).ok).toBe(true);
+    expect((await m.store.listRecords('HL-3')).find((x) => x.seq === 4)?.capturedSource).toBe('app');
+    const chain = await m.svc.getSnagChain(me, { issueKey: 'HL-3' });
+    expect(chain.ok && chain.data.stages.find((s) => s.seq === 3)?.record?.capturedSource).toBe('exif');
+  });
+
+  it('an old photo is refused by its own EXIF time, whatever time the browser sends', async () => {
+    const m = await ready();
+    const r = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 3, photoKey: await upload(m, withExif('2026-12-01T06:00:00.000Z')), capturedAt: '2026-12-06T06:00:00.000Z' });
+    expect(!r.ok && r.error.message).toMatch(/more than 48 hours/);
+  });
+});

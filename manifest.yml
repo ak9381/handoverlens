@@ -199,6 +199,8 @@ app:
             type: integer
           capturedAt:
             type: string
+          capturedSource:
+            type: string
           receivedAt:
             type: string
           doorCheck:

@@ -391,7 +391,7 @@ if (!ONLY || ONLY === 'loop') {
   check((await page.getByTestId('close-snag').isDisabled()) && /witness|left/i.test(await page.getByTestId('gate').innerText()), 'close is disabled while hold points wait for the witness; the gate says why');
   await shot(page, '27-gate-refusal-witness');
   const proof1 = await text(page, '[data-testid="proof-1"]');
-  check(/photo in app · \d/.test(proof1) && /door ✓/.test(proof1), `each step shows its proof marks: photo in app, the time, door checked (${proof1})`);
+  check(/photo in app · time from the phone · \d/.test(proof1) && /door ✓/.test(proof1), `each step shows its proof marks: photo in app, the time and where it came from, door checked (${proof1})`);
   for (let i = 0; i < 4; i++) {
     const w = page.locator('[data-testid^="witness-"] button', { hasText: /^Witness$/ }).first();
     if (!(await w.count())) break;

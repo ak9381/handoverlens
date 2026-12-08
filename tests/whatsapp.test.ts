@@ -163,7 +163,7 @@ describe('recordStep', () => {
     expect(r.status).toBe(200);
     expect(r.body).toEqual({ ok: true, message: 'Saved step 3. Next: step 4 Repair the source: joint, trap or pipe.', next: { seq: 4, name: 'Repair the source: joint, trap or pipe' } });
     const rec = (await ctx.store.listRecords('HL-3')).find((x) => x.seq === 3)!;
-    expect(rec).toMatchObject({ channel: 'whatsapp', capturedAt: sentAt, recordedBy: expect.stringMatching(/^wa:[0-9a-f]{12}-0100$/), doorCheck: 'ok', pass: true });
+    expect(rec).toMatchObject({ channel: 'whatsapp', capturedAt: sentAt, recordedBy: expect.stringMatching(/^wa:[0-9a-f]{12}-0100$/), capturedSource: 'whatsapp', doorCheck: 'ok', pass: true });
     expect(rec.receivedAt).toBeTruthy();
     expect(await ctx.store.getPhoto(rec.photoKey!)).toMatch(/^data:image\/jpeg;base64,/);
     // The step after next is a witnessed test: the reply says so.

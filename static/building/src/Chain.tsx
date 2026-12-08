@@ -819,16 +819,18 @@ function shortTime(at: string): string {
   return d.toLocaleString([], today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 }
 
-/** The proof on one recorded step, compact: "photo in app · 2:14 PM · door ✓ · claimed 5 · muster 3 · confirmed by QA 3". */
+/** The proof on one recorded step, compact: "photo in app · time from the phone · 2:14 PM · door ✓ · claimed 5 · muster 3 · confirmed by QA 3". */
 function ProofMarks({ stage }: { stage: StageRow }) {
   const r = stage.record;
   if (!r) return null;
   return (
     <small className="hl-proof" data-testid={`proof-${stage.seq}`}>
-      {r.channel === 'whatsapp' && r.capturedAt ? (
+      {r.capturedSource === 'exif' && r.capturedAt ? (
+        <span title="Read on the server from the photo's own data (EXIF). It can be edited, so it raises the bar rather than proves the time">{r.channel === 'whatsapp' ? 'WhatsApp' : 'photo in app'} · time from the photo · {shortTime(r.capturedAt)}</span>
+      ) : r.channel === 'whatsapp' && r.capturedAt ? (
         <span title="Sent on WhatsApp at this time. WhatsApp removes the photo's own time, so this is a weaker mark than a photo taken in the app">WhatsApp {shortTime(r.capturedAt)}</span>
       ) : (
-        <span title="When the photo was taken in Holdpoint">{r.capturedAt ? `photo in app · ${shortTime(r.capturedAt)}` : 'capture time unknown'}</span>
+        <span title="When the photo was taken in Holdpoint, by the phone's clock">{r.capturedAt ? `photo in app · time from the phone · ${shortTime(r.capturedAt)}` : 'capture time unknown'}</span>
       )}
       {r.doorCheck === 'ok' && <span title="Door code checked: the code on this unit's door was entered with the step">door ✓</span>}
       {stage.crew && <span title="Crew by source: what the contractor claimed, what the day's muster counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}

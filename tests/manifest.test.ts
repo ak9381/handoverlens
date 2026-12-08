@@ -115,6 +115,7 @@ describe('storage entities declare every field we write', () => {
     expect(witnessRecords.some((x) => x.witnessCrew === 3 && x.claimFlag === 'over')).toBe(true);
     expect(witnessRecords.some((x) => x.capturedAt)).toBe(true);
     expect(witnessRecords.some((x) => typeof x.headcountSample === 'boolean')).toBe(true);
+    expect(witnessRecords.some((x) => x.capturedSource === 'app')).toBe(true);
     expect(witnessRecords.some((x) => x.headcountBy && x.headcountAt && x.doorCheck === 'ok' && x.receivedAt)).toBe(true);
     expect(Object.keys(claimRecords.find((x) => x.claimDecision === 'accepted') ?? {})).toEqual(expect.arrayContaining(['crew', 'materialQty', 'materialUnit', 'claimFlag', 'claimReason', 'claimReviewedBy', 'claimReviewedAt', 'claimNote']));
   });
@@ -146,7 +147,7 @@ describe('WhatsApp webtrigger and fields', () => {
     const r = await desk.whatsappRecordStep({ phone: '15555550100', issueKey: 'HL-3', seq: 3, photo: { base64: bytes.toString('base64'), mime: 'image/jpeg', sha256: createHash('sha256').update(bytes).digest('hex') }, sentAt: new Date(t).toISOString(), doorCode: code, waMessageId: 'wamid.M' });
     expect(r.ok).toBe(true);
     const recs = await store.listRecords('HL-3');
-    expect(recs.some((x) => x.channel === 'whatsapp')).toBe(true);
+    expect(recs.some((x) => x.channel === 'whatsapp' && x.capturedSource === 'whatsapp')).toBe(true);
     const missing = (name: string, objs: object[]) => [...new Set(objs.flatMap((o) => Object.keys(o)))].filter((k) => !entities[name].has(k));
     expect(missing('stage_record', recs)).toEqual([]);
     const wos = await store.listWorkOrders();
