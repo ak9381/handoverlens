@@ -1,0 +1,27 @@
+// The Confluence handover record opens with a one-line certificate built only from the records.
+import { describe, expect, it } from 'vitest';
+import { buildHandoverReport } from '../src/core/report';
+
+const rec = (seq: number, recordedBy: string, pass = true) => ({ key: `HL-9#${seq}#1`, issueKey: 'HL-9', seq, attempt: 1, stepId: `S${seq}`, pinRoom: 'Bath', recordedBy, recordedAt: '2026-12-09T20:14:00Z', pass });
+const base = {
+  snag: { issueKey: 'HL-9', unitId: 'A-14-1401', room: 'Bath', discipline: 'plumbing', woId: 'WO-113', rawText: 'Leak', raisedBy: 'qa', raisedAt: '2026-12-01T15:00:00Z' },
+  plan: { stages: [{ seq: 1, stepId: 'S1' }, { seq: 2, stepId: 'S2' }], procedureId: 'MS-WP-03' },
+  name: (a?: string) => ({ ravi: 'Ravi K.', priya: 'Priya N.', qa: 'Site engineer' } as Record<string, string>)[a ?? ''] ?? '',
+} as any;
+
+describe('handover record certificate', () => {
+  it('says the hold is released, how many steps were proven and who signed, with a readable time', () => {
+    const html = buildHandoverReport({ ...base, snag: { ...base.snag, signedBy: 'priya', signedAt: '2026-12-09T21:30:00Z' }, records: [rec(1, 'ravi'), rec(2, 'ravi')] });
+    expect(html).toContain('<strong>Hold released.</strong> 2 of 2 steps proven. Signed by Priya N., who recorded none of them, Dec 9, 2026, 3:30 PM.');
+    expect(html).not.toMatch(/T\d\d:\d\d:\d\dZ/);
+  });
+  it('never claims the signer recorded none when they recorded one', () => {
+    const html = buildHandoverReport({ ...base, snag: { ...base.snag, signedBy: 'priya', signedAt: '2026-12-09T21:30:00Z' }, records: [rec(1, 'ravi'), rec(2, 'priya')] });
+    expect(html).toContain('2 of 2 steps proven. Signed by Priya N., Dec 9');
+    expect(html).not.toContain('recorded none');
+  });
+  it('before signing it says so', () => {
+    const html = buildHandoverReport({ ...base, records: [rec(1, 'ravi')] });
+    expect(html).toContain('<strong>Not signed yet.</strong> 1 of 2 steps proven.');
+  });
+});

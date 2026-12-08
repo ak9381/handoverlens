@@ -14,6 +14,10 @@ const esc = (s: unknown) =>
 const table = (rows: [string, unknown][]) =>
   `<table><tbody>${rows.map(([k, v]) => `<tr><th>${esc(k)}</th><td>${esc(v)}</td></tr>`).join('')}</tbody></table>`;
 
+/** "Dec 9, 2026, 2:14 PM" in the site's time zone: people read the record, not machines. */
+const when = (iso: string | undefined, rules: RulesPack) =>
+  iso ? new Date(iso).toLocaleString(rules.locale, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: rules.timeZone }) : '';
+
 export function reportTitle(snag: Snag): string {
   return `${snag.unitId} · ${snag.issueKey}`;
 }
@@ -44,13 +48,22 @@ export function buildHandoverReport(input: {
       const flags = [step?.beforeClosing ? 'Before closing' : '', step?.witness ? 'Witness' : ''].filter(Boolean).join(', ');
       const reading = r?.reading !== undefined ? `${r.reading} ${step?.limit?.unit ?? ''} (limit ${formatLimit(step?.limit ?? null)})` : '';
       return `<tr><td>${st.seq}</td><td>${esc(st.stepId)}</td><td>${esc(step?.name)}</td><td>${esc(step?.kind)}</td><td>${esc(flags)}</td><td>${esc(
-        r ? `${name(r.recordedBy)}, ${r.recordedAt}` : 'not recorded',
-      )}</td><td>${esc(r?.photoSha ? r.photoSha.slice(0, 8) : '')}</td><td>${esc(reading)}</td><td>${esc(r?.witnessBy ? `${name(r.witnessBy)}, ${r.witnessAt}` : '')}</td></tr>`;
+        r ? `${name(r.recordedBy)}, ${when(r.recordedAt, rules)}` : 'not recorded',
+      )}</td><td>${esc(r?.photoSha ? r.photoSha.slice(0, 8) : '')}</td><td>${esc(reading)}</td><td>${esc(r?.witnessBy ? `${name(r.witnessBy)}, ${when(r.witnessAt, rules)}` : '')}</td></tr>`;
     })
     .join('');
+  // The certificate at the top: what was proven and who released the hold, in one line, from the records alone.
+  const live = (plan?.stages || []).filter((s) => !s.removed);
+  const proven = live.filter((s) => latest.get(s.seq)?.pass).length;
+  const recorders = new Set(live.map((s) => latest.get(s.seq)?.recordedBy).filter(Boolean));
+  const signerDidNone = !!snag.signedBy && recorders.size > 0 && !recorders.has(snag.signedBy);
+  const certificate = snag.signedBy
+    ? `<ac:structured-macro ac:name="tip"><ac:rich-text-body><p><strong>Hold released.</strong> ${proven} of ${live.length} steps proven. Signed by ${esc(name(snag.signedBy))}${signerDidNone ? ', who recorded none of them' : ''}, ${esc(when(snag.signedAt, rules))}.</p></ac:rich-text-body></ac:structured-macro>`
+    : `<ac:structured-macro ac:name="info"><ac:rich-text-body><p><strong>Not signed yet.</strong> ${proven} of ${live.length} steps proven.</p></ac:rich-text-body></ac:structured-macro>`;
   const procLink = procedure?.url ? `<a href="${esc(procedure.url)}">${esc(procedure.title)}</a>` : esc(procedure?.title ?? plan?.procedureId ?? '');
   return [
     `<h1>Handover record ${esc(snag.unitId)} · ${esc(snag.issueKey)}</h1>`,
+    certificate,
     `<h2>Summary</h2>`,
     table([
       ['Punch item', snag.rawText],
@@ -59,8 +72,8 @@ export function buildHandoverReport(input: {
       ['Discipline', snag.discipline],
       ['Work order', snag.woId],
       ['Contractor', workorder?.contractorName ?? ''],
-      ['Raised by / at', `${name(snag.raisedBy)}, ${snag.raisedAt}`],
-      ['Signed by / at', snag.signedBy ? `${name(snag.signedBy)}, ${snag.signedAt}` : 'not signed'],
+      ['Raised by / at', `${name(snag.raisedBy)}, ${when(snag.raisedAt, rules)}`],
+      ['Signed by / at', snag.signedBy ? `${name(snag.signedBy)}, ${when(snag.signedAt, rules)}` : 'not signed'],
     ]),
     `<h2>Root cause</h2>`,
     table([
@@ -74,7 +87,7 @@ export function buildHandoverReport(input: {
     `<table><tbody><tr><th>Procedure</th><td>${procLink}</td></tr>` +
       `<tr><th>Page version</th><td>${esc(plan?.pageVersion)}</td></tr>` +
       `<tr><th>Proposed by</th><td>${esc(name(plan?.proposedBy))}</td></tr>` +
-      `<tr><th>Approved by / at</th><td>${esc(plan?.approvedBy ? `${name(plan.approvedBy)}, ${plan.approvedAt}` : '')}</td></tr></tbody></table>`,
+      `<tr><th>Approved by / at</th><td>${esc(plan?.approvedBy ? `${name(plan.approvedBy)}, ${when(plan.approvedAt, rules)}` : '')}</td></tr></tbody></table>`,
     `<h2>Stages</h2>`,
     `<table><tbody><tr><th>#</th><th>Step id</th><th>Name</th><th>Kind</th><th>Flags</th><th>Recorded by / at</th><th>Photo SHA-256 (first 8)</th><th>Reading and limit</th><th>Witness</th></tr>${stageRows}</tbody></table>`,
     `<h2>Who pays</h2>`,
