@@ -8,6 +8,7 @@ import { preparePlan } from './photo';
 import { usePlanImage } from './PlanImage';
 import type { Layout } from '@app/core/property';
 import Rates from './Rates';
+import { BoqSettings } from './BoqCards';
 import WhatsAppConnect from './WhatsAppConnect';
 
 /** One crew member per line, "Name, +1 555 555 0100". The server checks and normalises each phone. */
@@ -107,6 +108,7 @@ function Contractors({ list, musters, buildings, units, onSaved, setMsg }: { lis
           </table>
           <button className="hl-btn primary" data-testid="add-contractor" style={{ marginTop: 12 }} onClick={() => open(blank)}>Add contractor</button>
           <Rates key={list.map((c) => c.company).join('|')} setMsg={setMsg} />
+          <BoqSettings setMsg={setMsg} />
           <MusterSetting on={musters} onSaved={onSaved} setMsg={setMsg} />
           <WhatsAppConnect setMsg={setMsg} />
         </>

@@ -11,6 +11,7 @@ import { call } from './api';
 import { cardFor, useScorecards } from './Scorecards';
 import { download } from './download';
 import RunningBill from './RunningBill';
+import { BoqCards } from './BoqCards';
 
 const num = (n?: number) => (n === undefined ? '' : String(n));
 const qty = (claimed?: number, allowed?: number, accepted?: number) => (claimed === undefined ? '' : `${num(claimed)} / ${allowed === undefined ? '-' : num(allowed)} / ${num(accepted)}`);
@@ -179,6 +180,7 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
           <Days key={`d-${shown.woId}`} s={shown} />
           <Table key={`t-${shown.woId}`} s={shown} />
           {data && <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{data.note}{data.ratesNote ? ` ${data.ratesNote}.` : ''}</p></details>}
+          <BoqCards woId={shown.woId} refreshKey={refreshKey} />
           <RunningBill woId={shown.woId} refreshKey={refreshKey} />
         </div>
       )}

@@ -5,7 +5,7 @@
 //   procedure that proves it, your norm) and the labour tolerance. Only an approver or a Jira admin saves it.
 // Numbers come from the server (src/service/billing.ts); nothing here decides or prices.
 import { useEffect, useState } from 'react';
-import type { BoqStatus, BoqView } from '@app/service/service';
+import type { BoqStatus, BoqView, RatesView } from '@app/service/service';
 import type { BoqItem } from '@app/core/boq';
 import { money } from '@app/core/bill';
 import { call } from './api';
@@ -150,5 +150,29 @@ export function BoqEditor({ woId, setMsg }: { woId: string; setMsg: (m: { kind: 
         </div>
       )}
     </div>
+  );
+}
+
+
+/** Settings: pick a work order, then edit its BOQ items. Uses the same work order list as Rates. */
+export function BoqSettings({ setMsg }: { setMsg: (m: { kind: string; text: string } | null) => void }) {
+  const [wos, setWos] = useState<{ woId: string; contractor: string; trade: string }[]>([]);
+  const [pick, setPick] = useState('');
+  useEffect(() => {
+    call<RatesView>('getRates').then((r) => {
+      if (!r.ok) return;
+      setWos(r.data.workorders);
+      setPick((p) => p || r.data.workorders[0]?.woId || '');
+    });
+  }, []);
+  if (!wos.length) return null;
+  return (
+    <section style={{ marginTop: 18 }} data-testid="boq-settings">
+      <h3 className="hl-label">BOQ items</h3>
+      <select className="hl-input" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Work order">
+        {wos.map((w) => <option key={w.woId} value={w.woId}>{w.contractor} · {w.woId} · {w.trade}</option>)}
+      </select>
+      {pick && <BoqEditor key={pick} woId={pick} setMsg={setMsg} />}
+    </section>
   );
 }

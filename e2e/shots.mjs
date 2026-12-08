@@ -204,6 +204,10 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByTestId('bill-days-folded-WO-113').getByRole('button', { name: 'Show' }).click();
   const allRows = await rowsIn();
   check(allRows === exceptions + folded && /no rate for thinset \(bag\)/.test(await text(page, '[data-testid="bill-table-WO-113"]')), `Show opens the ${folded} folded rows (${allRows} in all), with the full "no rate for thinset (bag)"`);
+  // BOQ + labour: the costing engineer's view of the membrane item (fictional demo bill RA-2).
+  const boq = await waitFor(page, '[data-testid="boq-card-WP-02"]');
+  const boqText = boq ? await text(page, '[data-testid="boq-card-WP-02"]') : '';
+  check(boq && /40 of 120 sq ft/.test(boqText) && /not inspected/.test(boqText) && /not seen on site/.test(boqText), `BOQ card WP-02: done 40 of 120 sq ft, with the held reasons (${boqText.slice(0, 120)})`);
   check(/Hide/.test(await text(page, '[data-testid="bill-rows-folded-WO-113"]')), 'the fold line then reads Hide');
   // Nothing clipped: the table fits the card, and the "no rate" note is shown whole.
   const fit = await page.getByTestId('bill-table-WO-113').evaluate((t) => ({ table: t.getBoundingClientRect().right, card: t.closest('[data-testid="bill-check"]').getBoundingClientRect().right, wide: t.scrollWidth - t.clientWidth }));
