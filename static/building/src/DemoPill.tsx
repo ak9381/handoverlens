@@ -29,7 +29,7 @@ export function useDemoRole(onRole: (r: Role) => void) {
  * The pill: "Demo: acting as QA ▾". The menu holds the role buttons, plus anything the host adds (the persona views,
  * the contractor company, the owner's unit).
  */
-export function DemoPill({ label, roles, role, onRole, children, corner = 'top' }: { label: string; roles?: Role[]; role?: Role | null; onRole?: (r: Role) => void; children?: ReactNode; corner?: 'top' | 'bottom' }) {
+export function DemoPill({ label, roles, role, onRole, children, corner = 'top' }: { label: string; roles?: Role[]; role?: Role | null; onRole?: (r: Role) => void; children?: ReactNode; corner?: 'top' | 'bottom' | 'inline' }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {

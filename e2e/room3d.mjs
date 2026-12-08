@@ -79,6 +79,11 @@ let page = await open('?mock&reset&view=panel&issue=HL-10&role=qa', { wait: 3500
 const card = page.getByTestId('room3d');
 check((await card.count()) === 1, 'HL-10 shows the Room in 3D card on the raise step');
 check((await page.getByTestId('room3d-chip').textContent()) === 'Sample 3D room', 'the seeded room is labelled "Sample 3D room"');
+// Folded by default, so the proof (gate and steps) stays first: a still of the room and "Open 3D room".
+check((await page.getByTestId('room3d-canvas').count()) === 0 && (await page.locator('[data-testid="room3d-open"] img').count()) === 1, 'the room starts folded: a still and "Open 3D room", no 3D loaded yet');
+check(/HL-10 is pinned in the room/.test(await page.getByTestId('room3d-open').innerText()), 'the folded card says the punch item is pinned in the room');
+await shot(page, 'room3d-folded', card);
+await page.getByTestId('room3d-open').click();
 await page.getByTestId('room3d-canvas').first().waitFor();
 await page.waitForTimeout(1500);
 check((await page.getByTestId('room3d-pin').innerText().catch(() => '')) === 'HL-10', 'the red pin carries the punch item key');
@@ -118,6 +123,9 @@ check(moved, 'a tap on the room (dollhouse) moves the pin');
 // Reload without ?reset, so the saved mock state comes back.
 await page.goto(BASE + '?mock&view=panel&issue=HL-10&role=qa');
 await page.waitForTimeout(3500);
+await page.getByTestId('room3d-open').click();
+await page.getByTestId('room3d-canvas').first().waitFor();
+await page.waitForTimeout(1500);
 const reloaded = await page.evaluate(() => document.querySelector('[data-testid="room3d-pin"]')?.getBoundingClientRect().x ?? 0);
 check(moved && Math.abs(reloaded - before) > 4, 'the moved pin is saved (still there after a reload)');
 

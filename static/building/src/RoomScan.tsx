@@ -15,6 +15,8 @@ const RoomViewer = lazy(() => import('./RoomViewer'));
 const FRAMES = 24;
 const POLL_MS = 4000;
 const POLL_FOR_MS = 3 * 60_000;
+/** A still of the sample room (the dollhouse as the viewer draws it), so the folded card shows the room without loading 3D. */
+const SAMPLE_THUMB = 'seed/sample-room-thumb.jpg';
 
 type Busy = { label: string; done?: number; of?: number } | null;
 
@@ -46,6 +48,8 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
   const [busy, setBusy] = useState<Busy>(null);
   const [err, setErr] = useState<string | null>(null);
   const [gl] = useState(webglAvailable);
+  // Folded by default: the punch item's proof (gate and steps) comes first; the room opens on a tap.
+  const [open, setOpen] = useState(false);
   const videoIn = useRef<HTMLInputElement>(null);
   const fileIn = useRef<HTMLInputElement>(null);
   const live = useRef(true);
@@ -90,6 +94,7 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
   const onVideo = async (file?: File) => {
     if (!file) return;
     setErr(null);
+    setOpen(true);
     try {
       setBusy({ label: 'Reading frames', done: 0, of: FRAMES });
       const frames = await videoFrames(file, FRAMES, (done) => setBusy({ label: 'Reading frames', done, of: FRAMES }));
@@ -108,6 +113,7 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
   const onFile = async (file?: File) => {
     if (!file) return;
     setErr(null);
+    setOpen(true);
     if (!/\.(glb|ply)$/i.test(file.name)) return setErr('Pick a .glb or .ply file.');
     if (file.size > MAX_FILE_BYTES) return setErr(`This file is ${fmtSize(file.size)}; the most is ${fmtSize(MAX_FILE_BYTES)}. Export at a lower quality.`);
     try {
@@ -164,6 +170,14 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
           <span>{busy.label}{busy.of && busy.of > 1 ? ` ${busy.done ?? 0}/${busy.of}` : ''}</span>
           {busy.of && busy.of > 1 && <progress max={busy.of} value={busy.done ?? 0} />}
         </div>
+      ) : scan && !open ? (
+        <button type="button" className="hl-room3d-fold" data-testid="room3d-open" onClick={() => setOpen(true)}>
+          {scan.source === 'sample' ? <img src={SAMPLE_THUMB} alt="" /> : <span className="hl-room3d-fold-icon"><Icon name="cube" size={26} /></span>}
+          <span className="hl-room3d-fold-text">
+            <span>{scan.pin ? `${issueKey} is pinned in the room.` : `The room is in 3D. Pin ${issueKey} in it.`}</span>
+            <span className="hl-btn">Open 3D room</span>
+          </span>
+        </button>
       ) : scan ? (
         gl ? (
           <div className="hl-room3d-view">
@@ -175,16 +189,16 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
           <div className="hl-room3d-empty">3D needs WebGL, which is off in this browser. The file is on the work item: {scan.fileName}.</div>
         )
       ) : (
-        <div className="hl-room3d-empty">
-          <Icon name="cube" size={28} />
-          <span>{video ? 'Film the room for 10 seconds.' : 'Add the room as a 3D file.'}</span>
-          {buttons(true)}
+        <div className="hl-room3d-add">
+          <span>{video ? 'Film the room for 10 seconds, or add a 3D file.' : 'Add the room as a 3D file to pin this punch item in it.'}</span>
+          {buttons(false)}
         </div>
       )}
 
       {err && <div className="hl-msg error" role="alert">{err}</div>}
-      {scan && canEdit && gl && !busy && <div className="hl-room3d-hint"><Icon name="pin" /> {scan.pin ? 'Pinned. Tap to move it.' : `Tap the room to pin ${issueKey}.`}</div>}
+      {scan && open && canEdit && gl && !busy && <div className="hl-room3d-hint"><Icon name="pin" /> {scan.pin ? 'Pinned. Tap to move it.' : `Tap the room to pin ${issueKey}.`}</div>}
 
+      {(open || !scan) && (
       <details className="hl-details" data-testid="room3d-details">
         <summary>{scan ? 'Details' : 'How it works'}</summary>
         <div className="hl-details-body">
@@ -204,6 +218,7 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
           )}
         </div>
       </details>
+      )}
     </section>
   );
 }

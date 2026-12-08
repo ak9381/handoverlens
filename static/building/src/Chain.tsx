@@ -106,6 +106,24 @@ function gateFor(data: SnagChain, role: Role | undefined) {
   return { go, next, cite: !gate.allowed ? first?.citation : undefined };
 }
 
+/**
+ * The gate as one bar: a cell per step, in the same states as the step tiles below it, and the count in words so the
+ * colour is never the only signal. Built from the same tileKind as the tiles, so the two can never disagree.
+ */
+function ProofBar({ stages, done }: { stages: StageRow[]; done: boolean }) {
+  const nextSeq = done ? undefined : stages.find((s) => s.status === 'open' || s.status === 'rejected')?.seq;
+  const kinds = stages.map((s) => tileKind(s, s.seq === nextSeq));
+  const checked = kinds.filter((k) => k === 'done').length;
+  return (
+    <div className="hl-proofbar" data-testid="proof-bar">
+      <span className="hl-proofbar-cells" aria-hidden="true">
+        {kinds.map((k, i) => <i key={i} className={k} />)}
+      </span>
+      <span className="hl-proofbar-text" data-testid="proof-bar-text">{checked} of {stages.length} checked</span>
+    </div>
+  );
+}
+
 function GateBox({ data, role, busy, onGo, onAsk, onSign, flash, closed }: { data: SnagChain; role?: Role; busy: boolean; onGo: (to: GateGo['to']) => void; onAsk: () => void; onSign: () => void; flash: boolean; closed?: string }) {
   const { gate, snag } = data;
   const head = closed ?? gate.explanationText.split('\n')[0];
@@ -114,6 +132,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, flash, closed }: { dat
   return (
     <section className={`hl-gate ${gate.allowed || closed ? 'ok' : ''}`} aria-live="polite" data-testid="gate" style={flash ? { animation: 'hl-in 0.25s' } : undefined}>
       <h3>{head}</h3>
+      {snag.lane !== 'quick' && data.plan?.status === 'approved' && data.stages.length > 0 && <ProofBar stages={data.stages} done={!!closed} />}
       {!closed && next && <p className="hl-gate-next">{next}</p>}
       {!closed && cite && <p className="hl-gate-cite">From <Cite m={cite} /></p>}
       {!closed && (go || signs || role !== 'contractor') && (
@@ -356,9 +375,12 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
   );
 
   const stepProps = { data, role, busy, act, nextStage };
+  // Once the plan is approved the steps are the proof: they come right under the gate, and the description, the
+  // photos and the room in 3D follow them. Before that, the description is the work, so it stays on top.
+  const proofFirst = !contractor && snag.lane !== 'quick' && plan?.status === 'approved';
   return (
     <div className="hl-chain" data-testid="chain">
-      {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="bottom" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
+      {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
       <div className="hl-chain-head">
         {data.drawing && <PlanThumb typeId={data.drawing.typeId} plan={data.drawing} pin={pinOnImage(snag, data.drawing.illustration)} label={`${snag.room}`} />}
         <div className="hl-row">
@@ -368,7 +390,9 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
           {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} days</span>}
         </div>
         <div className="sub" data-testid="meta">
-          {unitLabel} · {snag.room} · {workorder ? workorder.contractorName : 'no contractor yet'} · <span className="hl-lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Proven repair'}</span>
+          <span>{unitLabel}, {snag.room}</span>
+          <span className="hl-chip">{workorder ? workorder.contractorName : 'No contractor yet'}</span>
+          <span className="hl-chip hl-lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Proven repair'}</span>
         </div>
       </div>
 
@@ -408,8 +432,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
       {snag.triage === 'pending' && <TriageBox data={data} role={role} busy={busy} act={act} />}
       {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
       {snag.lane === 'quick' && !done && <QuickFix data={data} role={role} busy={busy} act={act} />}
-      {!contractor && detailRow}
-      {!contractor && context}
+      {!contractor && !proofFirst && detailRow}
+      {!contractor && !proofFirst && context}
       {snag.accessRequest && !done && <div className="hl-notice">Access requested: {snag.accessRequest}</div>}
       {data.pageChanged && <div className="hl-msg warning">The method statement page changed since this plan was approved.</div>}
       {!done && (snag.state === 'chain_complete' || pending.length > 0) && <Checkers issueKey={snag.issueKey} />}
@@ -424,8 +448,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
       {contractor && !done && snag.woId && snag.state !== 'chain_complete' && (
         <ContractorActions busy={busy} onDispute={(reason) => act('disputeItem', { reason }, 'Sent back to the site team to re-route.')} onAccess={(when) => act('needAccess', { when }, 'Access requested.')} />
       )}
-      {contractor && context}
-      {contractor && detailRow}
+      {(contractor || proofFirst) && context}
+      {(contractor || proofFirst) && detailRow}
 
       {snag.lane !== 'quick' && (snag.state === 'closed' || data.payer) && (
         <div className="hl-card-box" style={{ marginTop: 14 }} data-testid="payer">

@@ -455,7 +455,7 @@ ul.hl-steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap
 .hl-settings .hl-tabs { margin-bottom: 14px; }
 .hl-grid-cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: 8px; width: min(900px, 100%); align-content: start; }
 .hl-grid-cards .hl-grid-cell { min-height: 64px; font-size: 13px; }
-.hl-lane { font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; color: var(--hl-subtle); }
+.hl-lane { color: var(--hl-subtle); }
 .hl-notice { margin: 10px 0; padding: 8px 12px; border: 1px dashed var(--hl-border); border-radius: 8px; font-size: 13px; }
 .hl-room[aria-pressed='true'] { outline: 2px solid var(--hl-text); outline-offset: -2px; }
 .hl-startover { margin-top: 18px; border-top: 1px solid var(--hl-border); padding-top: 10px; }
@@ -466,6 +466,15 @@ ul.hl-steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap
 .hl-cq-chips b { color: var(--hl-text); }
 .hl-cq-chips .open b { color: var(--hl-open-text); }
 .hl-gate-next { margin: 4px 0 0; font-size: 13px; color: var(--hl-subtle); }
+/* The gate's bar: one cell per step, same states as the tiles. */
+.hl-proofbar { display: flex; align-items: center; gap: 10px; margin: 8px 0 2px; }
+.hl-proofbar-cells { flex: 1; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 3px; max-width: 360px; }
+.hl-proofbar-cells i { height: 8px; border-radius: 2px; background: var(--hl-neutral-soft); }
+.hl-proofbar-cells i.done { background: var(--hl-verified); }
+.hl-proofbar-cells i.wait { background: var(--hl-fixing); }
+.hl-proofbar-cells i.rejected { background: var(--hl-open); }
+.hl-proofbar-cells i.next { background: transparent; box-shadow: inset 0 0 0 1.5px var(--hl-text); }
+.hl-proofbar-text { font-size: 12.5px; font-weight: 600; color: var(--hl-subtle); white-space: nowrap; }
 .hl-csv { display: block; font-size: 13px; margin: -6px 0 14px; }
 .hl-urgent { display: flex; gap: 6px; align-items: center; font-size: 13px; margin-top: 10px; color: var(--hl-open-text); }
 .hl-app.home .hl-side { display: none; }
@@ -486,7 +495,8 @@ table.hl-steps td.st { width: 1%; white-space: nowrap; text-align: right; }
 .hl-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .hl-why { display: block; font-size: 12.5px; color: var(--hl-subtle); margin-top: 6px; }
 .hl-rolebar { margin-bottom: 10px; font-size: 12px; color: var(--hl-subtle); }
-.hl-chain-head .sub { margin-top: 4px; }
+.hl-chain-head .sub { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.hl-chain-head .sub .hl-chip { padding: 2px 10px; }
 .hl-gate-actions { margin-top: 10px; }
 .hl-gate-actions .hl-btn.primary, .hl-gate-actions [data-testid='close-snag'] { padding: 9px 16px; font-size: 14px; }
 .hl-detail-row { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 14px; margin: 6px 0 4px; font-size: 13px; }
@@ -565,7 +575,10 @@ button.hl-linkish { border: 0; background: none; padding: 0; font: inherit; font
 .hl-demo-pill { position: fixed; right: 12px; z-index: 40; font-size: 12.5px; }
 .hl-demo-pill.top { top: 11px; }
 .hl-demo-pill.bottom { bottom: 12px; }
-.hl-chain:has(> .hl-demo-pill) { padding-bottom: 48px; }
+.hl-chain:has(> .hl-demo-pill.bottom) { padding-bottom: 48px; }
+/* In the issue panel the pill sits in the header's flow, so it never covers a step tile. */
+.hl-demo-pill.inline { position: relative; right: auto; float: right; margin: 0 0 6px 8px; }
+.hl-demo-pill.inline .hl-demo-menu { top: calc(100% + 6px); }
 .hl-demo-toggle { border: 1px dashed var(--hl-border-bold); background: var(--hl-raised); color: var(--hl-subtle); border-radius: 999px; padding: 5px 12px; font-weight: 600; cursor: pointer; box-shadow: var(--hl-shadow-raised); font-size: 12px; }
 .hl-demo-toggle[aria-expanded='true'] { color: var(--hl-text); }
 .hl-demo-menu { position: absolute; right: 0; width: min(300px, calc(100vw - 24px)); background: var(--hl-raised); border: 1px solid var(--hl-border); border-radius: 12px; padding: 12px; box-shadow: var(--hl-shadow); display: grid; gap: 10px; }
@@ -877,7 +890,7 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-tile-badge.rejected { background: var(--hl-open-text); }
 .hl-tile-badge.next, .hl-tile-badge.locked { display: none; }
 .hl-tile-hold { position: absolute; right: 4px; top: 4px; font-size: 10px; font-weight: 800; background: var(--hl-raised); color: var(--hl-text); border-radius: 4px; padding: 1px 4px; border: 1px solid var(--hl-border-bold); }
-.hl-tile-name { font-size: 11.5px; line-height: 1.25; color: var(--hl-subtle); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.hl-tile-name { font-size: 11.5px; line-height: 1.25; color: var(--hl-subtle); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .hl-tile-name b { color: var(--hl-text); }
 .hl-tile.next .hl-tile-pic { border-style: dashed; border-color: var(--hl-border-bold); background: var(--hl-raised); }
 .hl-tile.next .hl-tile-ph { color: var(--hl-text); }
@@ -1006,3 +1019,11 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-room3d-modes button[aria-pressed='true'] { background: #f4f1ea; color: #0f2233; }
 .hl-room3d-modes button:focus-visible { outline: 2px solid #8fc3ff; outline-offset: 1px; }
 .hl-room3d-size { position: absolute; left: 10px; bottom: 8px; z-index: 1; font-size: 11px; font-weight: 600; letter-spacing: 0.02em; color: rgba(233, 239, 245, 0.78); pointer-events: none; }
+/* Room in 3D, folded: a still (or an icon) and "Open 3D room". The proof above it stays the first thing on screen. */
+.hl-room3d-fold { display: flex; align-items: center; gap: 12px; width: 100%; padding: 6px; border: 1px solid var(--hl-border); border-radius: 6px; background: var(--hl-surface, transparent); font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.hl-room3d-fold:hover { border-color: var(--ds-border-bold, #8c8f97); }
+.hl-room3d-fold:focus-visible { outline: 2px solid var(--ds-border-focused, #388bff); outline-offset: 2px; }
+.hl-room3d-fold img, .hl-room3d-fold-icon { width: 112px; height: 78px; flex: none; border-radius: 4px; object-fit: cover; background: #0f2233; }
+.hl-room3d-fold-icon { display: flex; align-items: center; justify-content: center; color: #c9d3dc; }
+.hl-room3d-fold-text { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: 13px; }
+.hl-room3d-add { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--hl-subtle); }

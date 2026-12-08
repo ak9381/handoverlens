@@ -406,6 +406,7 @@ if (!ONLY || ONLY === 'loop') {
   const signed = await page.locator('.hl-drawer').innerText();
   check(/Signed and closed/.test(signed), 'witness signs and the gate allows the close');
   check(/Jira moved to Done/.test(signed), 'Jira issue moved to Done through the validator');
+  check(/^(\d+) of \1 checked$/.test(await page.getByTestId('proof-bar-text').innerText().catch(() => '')), 'the closed gate shows a full bar');
   await shot(page, '28-signed-closed');
   await closeDrawer(page);
 
@@ -586,6 +587,16 @@ if (!ONLY || ONLY === 'views') {
   await page.getByTestId('pin-HL-3').click();
   await page.waitForTimeout(1200);
   check(await page.getByTestId('gate').isVisible(), 'pin opens fix chain with gate box');
+  // Proof first: the gate's bar agrees with the tiles, and the steps come before the description and the 3D room.
+  const barText = await page.getByTestId('proof-bar-text').innerText().catch(() => '');
+  const tilesDone = await page.locator('[data-testid="steps"] .hl-tile.done').count();
+  const tilesAll = await page.locator('[data-testid="steps"] .hl-tile').count();
+  check(barText === `${tilesDone} of ${tilesAll} checked` && (await page.locator('[data-testid="proof-bar"] i').count()) === tilesAll, `the gate's bar matches the step tiles (${barText})`);
+  await page.locator('.hl-drawer [data-testid="room3d"]').waitFor({ timeout: 8000 }).catch(() => {});
+  const order = await page.evaluate(() => ['gate', 'steps', 'room3d'].map((t) => document.querySelector(`.hl-drawer [data-testid="${t}"]`)?.getBoundingClientRect().top ?? -1));
+  check(order[0] >= 0 && order[0] < order[1] && order[1] < order[2], `proof first: gate, then the steps, then the room in 3D (${order.map(Math.round).join(', ')})`);
+  const tileTop = await page.locator('[data-testid="steps"] .hl-tile').first().boundingBox();
+  check(!!tileTop && tileTop.y + tileTop.height <= 900, 'the first row of step tiles is on screen without scrolling (1440 x 900)');
   await shot(page, '05-fix-chain');
   // The person who signs (the witness) tries to close: the button is there but refused, with the cited reason.
   check((await page.locator('.hl-side').innerText()).match(/acting as/i) === null && /Demo: acting as QA/.test(await page.getByTestId('demo-pill').innerText()), 'the demo role switcher is a small "Demo: acting as QA" pill, not in the sidebar');
