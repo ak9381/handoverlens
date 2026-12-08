@@ -81,6 +81,11 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
   };
   useEffect(() => {
     loadDraft();
+    // Rovo saves the draft while this screen is open (in its side panel or another tab): load it again on return.
+    const again = () => { if (document.visibilityState === 'visible') loadDraft(); };
+    window.addEventListener('focus', again);
+    document.addEventListener('visibilitychange', again);
+    return () => { window.removeEventListener('focus', again); document.removeEventListener('visibilitychange', again); };
   }, []);
   const applyDraft = (edit: boolean) => {
     if (!draft) return;
