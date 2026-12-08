@@ -11,6 +11,7 @@ import BillCheck from './BillCheck';
 import ContractorsCard from './Scorecards';
 import CrewToday from './CrewToday';
 import { Icon, type IconName } from './icons';
+import { IconCount } from './viz';
 
 export type DashTab = 'site' | 'bills' | 'overview';
 const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'bills', label: 'Bills' }, { id: 'overview', label: 'Overview' }];
@@ -189,35 +190,30 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
         <ContractorsCard refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
 
         <section className="hl-dcard wide" data-testid="flats">
-          <h2>Units and handover records <span>{d.flats.length}</span></h2>
-          <div className="hl-dtable-wrap">
-            <table className="hl-dtable">
-              <thead>
-                <tr><th>Unit</th><th>Open</th><th>Fixing</th><th>Verified</th><th>Owner sign-off</th><th>Handover record (Confluence)</th><th /></tr>
-              </thead>
-              <tbody>
-                {d.flats.map((f) => {
-                  const rep = reports[f.unitId];
-                  const link = typeof rep === 'object' ? rep : f.report;
-                  return (
-                    <tr key={f.unitId} data-testid={`flat-row-${f.unitId}`}>
-                      <td><b>{f.unitId}</b></td>
-                      <td>{f.open || ''}</td>
-                      <td>{f.fixing || ''}</td>
-                      <td>{f.verified || ''}</td>
-                      <td>{f.ack ? <span className="hl-tag verified">Signed {fmtDate(f.ack.at)}</span> : <span className="hl-tag none">Not yet</span>}</td>
-                      <td>
-                        {link && <a href={link.url} target="_blank" rel="noreferrer" data-testid={`report-link-${f.unitId}`}>{link.title}</a>}
-                        {typeof rep === 'string' && rep.startsWith('error:') && <span className="hl-err-inline">{rep.slice(6)}</span>}
-                        <button className="hl-btn subtle" disabled={rep === 'working'} onClick={() => makeReport(f.unitId)} data-testid={`make-report-${f.unitId}`}>{link ? 'Regenerate' : 'Create'}</button>
-                      </td>
-                      <td><button className="hl-btn subtle" onClick={() => onOpenFlat(f.unitId)}>View in tower</button></td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
+          <h2>Units <span>{d.flats.length}</span></h2>
+          <ul className="hl-flatlist">
+            {d.flats.map((f) => {
+              const rep = reports[f.unitId];
+              const link = typeof rep === 'object' ? rep : f.report;
+              return (
+                <li key={f.unitId} data-testid={`flat-row-${f.unitId}`}>
+                  <b className="u">{f.unitId}</b>
+                  <span className="c">
+                    {f.open > 0 && <IconCount icon="pin" n={f.open} what="open" tone="hold" />}
+                    {f.fixing > 0 && <IconCount icon="wrench" n={f.fixing} what="fixing" tone="wait" />}
+                    {f.verified > 0 && <IconCount icon="check" n={f.verified} what="verified" tone="ok" />}
+                  </span>
+                  <span className="s">{f.ack ? <span className="hl-tag verified" title="Owner sign-off">Signed {fmtDate(f.ack.at)}</span> : <span className="hl-tag none" title="Owner sign-off">Not signed</span>}</span>
+                  <span className="r">
+                    {link && <a href={link.url} target="_blank" rel="noreferrer" data-testid={`report-link-${f.unitId}`} title={link.title}>Handover record</a>}
+                    {typeof rep === 'string' && rep.startsWith('error:') && <span className="hl-err-inline">{rep.slice(6)}</span>}
+                    <button className="hl-btn subtle" disabled={rep === 'working'} onClick={() => makeReport(f.unitId)} data-testid={`make-report-${f.unitId}`} title="Handover record in Confluence">{link ? 'Regenerate' : 'Create record'}</button>
+                    <button className="hl-btn subtle" onClick={() => onOpenFlat(f.unitId)} aria-label={`View ${f.unitId} in tower`} title="View in tower"><Icon name="pin" size={15} /></button>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
         </section>
         </>)}
         </div>

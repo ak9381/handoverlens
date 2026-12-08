@@ -919,7 +919,7 @@ function StepList({ data, role, busy, act, nextStage, done }: StepProps & { done
                 {cur.step?.witness && <span className="hl-flag">Witness</span>}
                 {cur.record ? <span>{cur.recordedByName}</span> : null}
                 {cur.record?.reading !== undefined ? <b>{cur.record.reading} {cur.step?.limit?.unit ?? ''}</b> : cur.step?.limit ? <span>{formatLimit(cur.step.limit)}</span> : null}
-                {cite && <Cite m={cite} />}
+                {cite && !(open && cur.status === 'claim_pending') && <Cite m={cite} />}
               </div>
             </div>
             <StageLozenge status={cur.status} />
