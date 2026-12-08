@@ -42,6 +42,15 @@ export function parseMaterial(text: string): Material | null | 'invalid' {
   return { name: m[1].trim(), max: lim.value, unit: lim.unit };
 }
 
+/** "Membrane area, sq ft": the name and unit of the quantity a step carries (src/core/boq.ts uses it). */
+export function parseQuantity(text: string): Step['quantity'] | null | 'invalid' {
+  const t = (text || '').trim();
+  if (!t) return null;
+  const m = /^(.{1,40}?)\s*,\s*([^,]{1,12})$/.exec(t);
+  return m ? { name: m[1].trim(), unit: m[2].trim() } : 'invalid';
+}
+export const formatQuantity = (q: Step['quantity']) => (q ? `${q.name}, ${q.unit}` : '');
+
 export const formatMaterial = (m: Step['material']): string => (m ? `${m.name} <= ${m.max} ${m.unit}` : '');
 
 /** Crew allowance: a whole number of people, at least 1. */
@@ -91,6 +100,7 @@ export function parseProcedurePage(
   // Optional allowance columns after Limit. Pages without them parse exactly as before.
   const crewCol = header.findIndex((h, i) => i >= want.length && h.startsWith('crew'));
   const matCol = header.findIndex((h, i) => i >= want.length && h.startsWith('material'));
+  const qtyCol = header.findIndex((h, i) => i >= want.length && h.startsWith('quantity'));
   const procedureId = props['procedure id'];
   const steps: Step[] = [];
   for (let i = 1; i < rows.length; i++) {
@@ -112,6 +122,8 @@ export function parseProcedurePage(
     if (crewMax === 'invalid') return { ok: false, error: `Step ${stepNo}: crew allowance "${c[crewCol]}" must be a whole number of people, like 2` };
     const material = matCol >= 0 ? parseMaterial(c[matCol] ?? '') : null;
     if (material === 'invalid') return { ok: false, error: `Step ${stepNo}: material allowance "${c[matCol]}" is not in the form "Membrane <= 1.5 gal"` };
+    const quantity = qtyCol >= 0 ? parseQuantity(c[qtyCol] ?? '') : null;
+    if (quantity === 'invalid') return { ok: false, error: `Step ${stepNo}: quantity "${c[qtyCol]}" is not in the form "Membrane area, sq ft"` };
     steps.push({
       stepId: `${procedureId}#${stepNo}`,
       stepNo,
@@ -125,6 +137,7 @@ export function parseProcedurePage(
       limit,
       ...(crewMax !== null ? { crewMax } : {}),
       ...(material ? { material } : {}),
+      ...(quantity ? { quantity } : {}),
     });
   }
   const version = Number(props['version']) || meta.version;
@@ -166,7 +179,8 @@ export function renderProcedurePage(p: {
     .join('');
   // Allowance columns only when a step has one, so older pages keep their exact layout.
   const allowances = p.steps.some((s) => s.crewMax !== undefined || s.material);
-  const head = ['Step', 'Name', 'Trade', 'Kind', 'Required', 'Before closing', 'Witness', 'Evidence', 'Limit', ...(allowances ? ['Crew allowance', 'Material allowance'] : [])]
+  const quantities = p.steps.some((s) => s.quantity);
+  const head = ['Step', 'Name', 'Trade', 'Kind', 'Required', 'Before closing', 'Witness', 'Evidence', 'Limit', ...(allowances ? ['Crew allowance', 'Material allowance'] : []), ...(quantities ? ['Quantity'] : [])]
     .map((h) => `<th>${h}</th>`)
     .join('');
   const rows = p.steps
@@ -176,7 +190,7 @@ export function renderProcedurePage(p: {
           s.beforeClosing,
         )}</td><td>${yn(s.witness)}</td><td>${esc(s.evidence)}</td><td>${esc(formatLimit(s.limit))}</td>${
           allowances ? `<td>${s.crewMax ?? ''}</td><td>${esc(formatMaterial(s.material))}</td>` : ''
-        }</tr>`,
+        }${quantities ? `<td>${esc(formatQuantity(s.quantity))}</td>` : ''}</tr>`,
     )
     .join('');
   const refs = p.references.map((r) => `<li>${esc(r)}</li>`).join('');

@@ -1,11 +1,16 @@
 // The contractor's running account (RA) bill, line by line, against what Holdpoint proved for that work order:
 // labour against person-days certified from the crew muster, material against accepted quantities by name and unit,
-// punch item lines against the item's state. The machine recommends a certifiable amount per line; the billing
+// punch item lines against the item's state. A bill with a part column has two parts (src/core/boq.ts): BOQ lines
+// against the quantity done and signed, and labour lines, linked by BOQ code, against the crew seen and your norm.
+// Without a part column a bill reconciles exactly as before. The machine recommends a certifiable amount per line; the billing
 // engineer certifies the sheet, and any line certified above it carries a reason. Amounts only ever come from the
 // bill itself (its rates and amounts). Pure, no Forge imports.
 import type { SnagState } from './types';
 import type { LabourDay } from './muster';
 import { csvField, money } from './bill';
+import { boqLine, boqPools, type BoqProof } from './boq';
+import { isLabourUnit, normUnit } from './units';
+export { isLabourUnit, normUnit } from './units';
 
 // ---------- CSV ----------
 /** RFC 4180 style: quoted fields with commas, doubled quotes and line breaks; CRLF or LF; blank lines dropped. */
@@ -61,7 +66,7 @@ export function parseNumber(raw: unknown): number | undefined {
   return Number.isFinite(n) ? (neg ? -n : n) : undefined;
 }
 
-export type RaField = 'description' | 'quantity' | 'unit' | 'rate' | 'amount' | 'item' | 'step' | 'date';
+export type RaField = 'description' | 'quantity' | 'unit' | 'rate' | 'amount' | 'item' | 'step' | 'date' | 'part' | 'boqCode';
 export const RA_FIELDS: { field: RaField; label: string; required: boolean }[] = [
   { field: 'description', label: 'Description', required: true },
   { field: 'quantity', label: 'Quantity', required: true },
@@ -71,6 +76,8 @@ export const RA_FIELDS: { field: RaField; label: string; required: boolean }[] =
   { field: 'item', label: 'Punch item', required: false },
   { field: 'step', label: 'Step', required: false },
   { field: 'date', label: 'Date', required: false },
+  { field: 'part', label: 'Part (BOQ or labour)', required: false },
+  { field: 'boqCode', label: 'BOQ code', required: false },
 ];
 /** Column index per field (from the header row). */
 export type RaMapping = Partial<Record<RaField, number>>;
@@ -84,13 +91,15 @@ const GUESS: Record<RaField, RegExp> = {
   item: /punch|issue|key|ref/i,
   step: /^step/i,
   date: /date|day/i,
+  part: /^(part|bill part|section)$/i,
+  boqCode: /boq|^(item )?code$/i,
 };
 
 /** A first guess at which column holds what, from the header; a person checks it before importing. */
 export function guessMapping(header: string[]): RaMapping {
   const out: RaMapping = {};
   const used = new Set<number>();
-  for (const f of ['quantity', 'unit', 'rate', 'amount', 'item', 'step', 'date', 'description'] as RaField[]) {
+  for (const f of ['part', 'boqCode', 'quantity', 'unit', 'rate', 'amount', 'item', 'step', 'date', 'description'] as RaField[]) {
     const i = header.findIndex((h, n) => !used.has(n) && GUESS[f].test(h.trim()));
     if (i >= 0) {
       out[f] = i;
@@ -112,7 +121,21 @@ export type RaLine = {
   seq?: number;
   /** YYYY-MM-DD when the bill dates the line. */
   day?: string;
+  /** A two-part bill: a BOQ quantity line or a labour line, linked to a BOQ item by code. */
+  part?: RaPart;
+  boqCode?: string;
 };
+export type RaPart = 'boq' | 'labour';
+
+const BOQ_CODE = /^[A-Z0-9][A-Z0-9.\-/]{0,19}$/;
+/** "BOQ", "quantities", "labour", "labor" to a part; '' for none; undefined when it is something else. */
+export function parsePart(raw: unknown): RaPart | '' | undefined {
+  const s = String(raw ?? '').trim().toLowerCase();
+  if (!s) return '';
+  if (/^(boq|quantit(y|ies)|qty)$/.test(s)) return 'boq';
+  if (/^(labou?r|manpower)$/.test(s)) return 'labour';
+  return undefined;
+}
 
 export const RA_MAX_LINES = 150;
 const KEY = /^[A-Z][A-Z0-9]+-\d+$/;
@@ -153,6 +176,11 @@ export function linesFromCsv(rows: string[][], mapping: RaMapping): { lines: RaL
     const key = cell(r, 'item').toUpperCase();
     const seq = parseNumber(cell(r, 'step').replace(/^step\s*/i, ''));
     const day = parseDay(cell(r, 'date'));
+    const partRaw = cell(r, 'part');
+    const part = parsePart(partRaw);
+    if (part === undefined) problems.push(`Row ${row}: the part "${partRaw}" is not boq or labour. Left blank.`);
+    const code = cell(r, 'boqCode').toUpperCase();
+    if (code && !BOQ_CODE.test(code)) problems.push(`Row ${row}: the BOQ code "${code}" looks wrong. Left blank.`);
     lines.push({
       no: lines.length + 1,
       description: description.slice(0, 200),
@@ -163,6 +191,8 @@ export function linesFromCsv(rows: string[][], mapping: RaMapping): { lines: RaL
       ...(KEY.test(key) ? { issueKey: key } : {}),
       ...(seq !== undefined && Number.isInteger(seq) && seq > 0 ? { seq } : {}),
       ...(day ? { day } : {}),
+      ...(part ? { part } : {}),
+      ...(part && BOQ_CODE.test(code) ? { boqCode: code } : {}),
     });
   });
   if (lines.length > RA_MAX_LINES) problems.push(`A bill can have at most ${RA_MAX_LINES} lines; this one has ${lines.length}.`);
@@ -188,6 +218,10 @@ export function checkLines(raw: unknown): { ok: true; lines: RaLine[] } | { ok: 
     const seq = Number(x?.seq);
     const day = x?.day === undefined || x?.day === '' ? undefined : parseDay(x.day);
     if (x?.day !== undefined && x?.day !== '' && !day) return { ok: false, message: `Line ${n}: the date must look like 2026-12-31.` };
+    const part = parsePart(x?.part);
+    if (part === undefined) return { ok: false, message: `Line ${n}: the part is boq or labour.` };
+    const code = String(x?.boqCode ?? '').trim().toUpperCase();
+    if (code && !BOQ_CODE.test(code)) return { ok: false, message: `Line ${n}: the BOQ code looks like WP-02.` };
     lines.push({
       no: n,
       description,
@@ -198,13 +232,15 @@ export function checkLines(raw: unknown): { ok: true; lines: RaLine[] } | { ok: 
       ...(KEY.test(key) ? { issueKey: key } : {}),
       ...(Number.isInteger(seq) && seq > 0 && seq < 100 ? { seq } : {}),
       ...(day ? { day } : {}),
+      ...(part ? { part } : {}),
+      ...(part && code ? { boqCode: code } : {}),
     });
   }
   return { ok: true, lines };
 }
 
 // ---------- reconcile ----------
-export type RaKind = 'labour' | 'material' | 'item' | 'other';
+export type RaKind = 'labour' | 'material' | 'item' | 'other' | 'boq';
 export const RA_REASONS = ['not seen on site', 'over allowance not accepted', 'no muster that day', 'step not verified', 'no matching proof'] as const;
 
 /** What Holdpoint proved for the work order in the bill period. */
@@ -214,6 +250,8 @@ export type Proof = {
   materials: { name: string; unit: string; claimed: number; accepted: number }[];
   /** Punch items on this work order: their state, and the steps verified and the site day of each step. */
   items: Record<string, { state: SnagState; verified: number[]; stepDays: Record<number, string> }>;
+  /** The work order's BOQ, for bills with a part column. */
+  boq?: BoqProof;
 };
 
 export type ReconLine = RaLine & {
@@ -233,15 +271,10 @@ export type ReconLine = RaLine & {
   certifiedAmount: number;
   holdAmount: number;
   override?: { quantity: number; reason: string; by?: string };
+  /** BOQ and labour parts price at the customer's rates only: "no rate", and the line stays out of the totals. */
+  noRate?: string;
 };
 
-const LABOUR_UNIT = /^(person|man|worker|labou?r|crew)?[- ]?(days?|pd|md)$|^p\.?d\.?$|^m\.?d\.?$|^(person|man)[- ]?days?$/i;
-const UNIT_ALIASES: Record<string, string> = { gallon: 'gal', gallons: 'gal', gals: 'gal', bags: 'bag', feet: 'ft', foot: 'ft', lbs: 'lb', pound: 'lb', pounds: 'lb', litre: 'l', litres: 'l', liter: 'l', liters: 'l', nos: 'no', each: 'no', ea: 'no' };
-export const normUnit = (u: string) => {
-  const s = u.trim().toLowerCase().replace(/\.$/, '');
-  return UNIT_ALIASES[s] ?? s;
-};
-export const isLabourUnit = (u: string) => LABOUR_UNIT.test(u.trim());
 
 type Pool = { day: string; cert: number; over: number; notSeen: number; noMuster: number };
 
@@ -256,7 +289,14 @@ const take = (p: Pool, k: keyof Omit<Pool, 'day'>, n: number) => {
 export function reconcile(lines: RaLine[], proof: Proof): ReconLine[] {
   const pools: Pool[] = proof.days.map((d) => ({ day: d.day, cert: d.certified, over: d.overAllowance, notSeen: d.notSeen, noMuster: d.noMuster ? d.claimed : 0 }));
   const mats = proof.materials.map((m) => ({ ...m, unit: normUnit(m.unit), acc: m.accepted, over: round2(m.claimed - m.accepted) }));
+  const boq = proof.boq ?? { items: [], done: {}, seen: {}, tolerance: 1, certifiedBefore: {} };
+  const bp = boqPools(boq);
   return lines.map((l) => {
+    if (l.part) {
+      const r = boqLine(l, boq, bp);
+      const certifiableAmount = round2(Math.min(l.amount, r.certifiable * r.unitRate));
+      return { ...l, ...r, difference: round2(l.quantity - r.certifiable), certifiableAmount, certified: r.certifiable, certifiedAmount: certifiableAmount, holdAmount: round2(l.amount - certifiableAmount) };
+    }
     const unitRate = l.rate ?? (l.quantity ? round2(l.amount / l.quantity) : 0);
     const item = l.issueKey ? proof.items[l.issueKey] : undefined;
     const mat = mats.find((m) => normUnit(l.unit) === m.unit && l.description.toLowerCase().includes(m.name.toLowerCase()));
@@ -354,17 +394,22 @@ export type CertSheet = {
   lines: ReconLine[];
   totals: { billed: number; certifiable: number; certified: number; hold: number };
   overrides: number;
+  /** Lines with no customer rate, left out of the totals. */
+  noRate?: number;
 };
 
 export function buildSheet(meta: { woId: string; contractor: string; billNo: string; from?: string; to?: string; currency: string }, lines: ReconLine[]): CertSheet {
   const flagged = (l: ReconLine) => l.difference > 0 || !!l.override;
   const sorted = [...lines.filter(flagged), ...lines.filter((l) => !flagged(l))];
-  const sum = (f: (l: ReconLine) => number) => round2(lines.reduce((n, l) => n + f(l), 0));
+  const priced = lines.filter((l) => !l.noRate);
+  const sum = (f: (l: ReconLine) => number) => round2(priced.reduce((n, l) => n + f(l), 0));
+  const noRate = lines.length - priced.length;
   return {
     ...meta,
     lines: sorted,
     totals: { billed: sum((l) => l.amount), certifiable: sum((l) => l.certifiableAmount), certified: sum((l) => l.certifiedAmount), hold: sum((l) => l.holdAmount) },
     overrides: lines.filter((l) => l.override).length,
+    ...(noRate ? { noRate } : {}),
   };
 }
 
@@ -374,12 +419,13 @@ export function sheetTotalsLine(s: CertSheet): string {
   return `Billed ${money(s.totals.billed, s.currency)} · ${c} · Hold ${money(s.totals.hold, s.currency)}`;
 }
 
-export const SHEET_CSV_HEADER = ['Bill', 'Work order', 'Contractor', 'Line', 'Description', 'Quantity', 'Unit', 'Rate', 'Amount', 'Punch item', 'Step', 'Date', 'Kind', 'Proven', 'Certifiable', 'Difference', 'Reason', 'Certified', 'Certified amount', 'Hold amount', 'Override reason', 'Currency'];
+export const SHEET_CSV_HEADER = ['Bill', 'Work order', 'Contractor', 'Line', 'Description', 'Quantity', 'Unit', 'Rate', 'Amount', 'Punch item', 'Step', 'Date', 'Kind', 'Proven', 'Certifiable', 'Difference', 'Reason', 'Certified', 'Certified amount', 'Hold amount', 'Override reason', 'Currency', 'Part', 'BOQ code', 'Rate note'];
 
 export function sheetCsv(s: CertSheet): string {
   const rows = [SHEET_CSV_HEADER, ...s.lines.map((l) => [
     s.billNo, s.woId, s.contractor, l.no, l.description, l.quantity, l.unit, l.rate, l.amount, l.issueKey, l.seq, l.day, l.kind,
     l.proven, l.certifiable, l.difference, l.reasons.join('; '), l.certified, l.certifiedAmount, l.holdAmount, l.override?.reason, s.currency,
+    l.part, l.boqCode, l.noRate,
   ])];
   return rows.map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';
 }
@@ -398,7 +444,7 @@ export const certPageTitle = (s: Pick<CertSheet, 'billNo' | 'contractor' | 'woId
 export function certPage(s: CertSheet, by: string, at: string, note?: string): string {
   const m = (n: number) => esc(money(n, s.currency));
   const rows = s.lines
-    .map((l) => `<tr><td>${l.no}</td><td>${esc(l.description)}</td><td>${esc(`${l.quantity} ${l.unit}`)}</td><td>${m(l.amount)}</td><td>${esc(l.proven)}</td><td>${esc(l.certified)}</td><td>${m(l.certifiedAmount)}</td><td>${m(l.holdAmount)}</td><td>${esc([...l.reasons, ...(l.override ? [`override: ${l.override.reason}`] : [])].join('; '))}</td></tr>`)
+    .map((l) => `<tr><td>${l.no}</td><td>${esc(l.description)}</td><td>${esc(`${l.quantity} ${l.unit}`)}</td><td>${m(l.amount)}</td><td>${esc(l.proven)}</td><td>${esc(l.certified)}</td><td>${m(l.certifiedAmount)}</td><td>${m(l.holdAmount)}</td><td>${esc([...l.reasons, ...(l.noRate ? [`${l.noRate}, not in the totals`] : []), ...(l.override ? [`override: ${l.override.reason}`] : [])].join('; '))}</td></tr>`)
     .join('');
   return [
     `<p><strong>${esc(sheetTotalsLine(s))}</strong></p>`,

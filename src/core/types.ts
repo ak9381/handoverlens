@@ -58,6 +58,8 @@ export type Step = {
   crewMax?: number;
   /** One material allowance for the step, e.g. Membrane <= 1.5 gal. */
   material?: { name: string; max: number; unit: string };
+  /** The quantity this step carries, e.g. Membrane area in sq ft: entered by the contractor on a work step, measured by the engineer on an inspection, test or witnessed step. */
+  quantity?: { name: string; unit: string };
 };
 
 export type Procedure = {
@@ -251,6 +253,15 @@ export type StageRecord = {
   headcountAt?: string;
   /** How the step came in. whatsapp: capturedAt is the WhatsApp message time (WhatsApp strips photo metadata). */
   channel?: 'whatsapp';
+  /** The quantity the contractor says this step covers (a work step with a Quantity column), in the step's unit. */
+  qty?: number;
+  qtyUnit?: string;
+  /** The work order's BOQ item this quantity counts toward, when one matched at record time. */
+  boqCode?: string;
+  /** The site engineer's own measure on an inspection, test or witnessed step. It wins over the contractor's qty. */
+  measuredQty?: number;
+  measuredBy?: string;
+  measuredAt?: string;
 };
 
 export type Unit = {
@@ -287,6 +298,10 @@ export type WorkOrder = {
   labourRate?: number;
   /** The customer's own rate per unit for each material, e.g. Membrane per gal. */
   materialRates?: MaterialRate[];
+  /** The customer's bill of quantities for this work order (src/core/boq.ts). */
+  boq?: import('./boq').BoqItem[];
+  /** How far labour may go over your norm before it is held, as a factor (1.2 = 20% over). Default 1.2. */
+  boqTolerance?: number;
 };
 
 export type MaterialRate = { name: string; unit: string; rate: number };
