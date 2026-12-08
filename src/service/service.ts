@@ -15,6 +15,7 @@ import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABE
 import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, witnessHeadcount } from '../core/claim';
 import { claimLines, type ClaimLine } from '../core/claimLines';
+import { scorecards, type Scorecard } from '../core/scorecard';
 import { BILL_NOTE, billRange, billRows, billStatement as buildBillStatement, type BillRow, type BillStatement } from '../core/bill';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
 import { findWorkOrder } from '../core/scope';
@@ -1705,6 +1706,30 @@ export class HandoverService {
   }
 
   /**
+   * Contractor records, read only (Overview, assigning a contractor, bill check, Rovo contractor-scorecard): per
+   * contractor and trade, counted from stored items and claims. Who sees what is the bill check's rule: site staff and
+   * Jira admins see every contractor, a contractor only their own, owners never. The contractor or work order in the
+   * input only narrows the list; it never widens what the caller may see.
+   */
+  async contractorScorecard(caller: Caller, p: { contractor?: string; woId?: string } = {}): Promise<Result<Scorecards>> {
+    return this.safe(async () => {
+      const v = await this.billViewer(caller, 'Contractor records');
+      if ('ok' in v) return v;
+      const all = await this.visibleWorkOrders(v);
+      const woId = String(p?.woId ?? '').trim().toUpperCase();
+      const name = String(p?.contractor ?? '').trim().toLowerCase();
+      // A work order picks its contractor and trade (all of that contractor's work orders in the trade count).
+      const picked = woId ? all.find((w) => w.woId.toUpperCase() === woId) : undefined;
+      const wos = woId ? all.filter((w) => !!picked && w.contractorName === picked.contractorName && w.discipline === picked.discipline) : name ? all.filter((w) => w.contractorName.toLowerCase().includes(name)) : all;
+      if (!wos.length && (woId || name)) return fail('NOT_FOUND', `No contractor ${woId || `"${p.contractor}"`} that you can see.`);
+      const settings = await this.store.getSettings();
+      const currency = settings.currency ?? 'USD';
+      const cards = scorecards(wos, await this.store.listSnags(), await this.statementsFor(wos, settings), currency);
+      return ok({ cards, currency, note: SCORE_NOTE, ...ratesNote(settings) });
+    });
+  }
+
+  /**
    * The customer's own rates on one work order: labour per person-day and a rate per unit for each material, and the
    * property's currency. Only an approver or a Jira admin sets them. Blank removes a rate; nothing is defaulted.
    */
@@ -1840,6 +1865,7 @@ export class HandoverService {
         snagContractor: wos.find((w) => w.woId === c.snag.woId)?.contractorName,
         causedByWo: c.rca.causedByWo,
         causedByContractor: wos.find((w) => w.woId === c.rca!.causedByWo)?.contractorName,
+        comebackOf: c.snag.comebackOf,
         now: this.now(),
       });
       if (!r.ok) return fail('VALIDATION', r.error);
@@ -2478,7 +2504,7 @@ export class HandoverService {
         const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
         const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
         const procedure = proc ? await this.store.getProcedureCache(s.procedurePageIds?.[proc.procedureId] ?? '') : undefined;
-        const chain = buildSeedChain(sn, key, wo, procedure, nowMs);
+        const chain = buildSeedChain(sn, key, wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined);
         await this.store.clearChain(key);
         const ops: AtomicOp[] = [{ kind: 'snag', value: chain.snag }];
         if (chain.rca) ops.push({ kind: 'rca', value: chain.rca });
@@ -2594,7 +2620,7 @@ export class HandoverService {
         const wo = findWorkOrder(wos, unitOf(sn.unitId), sn.discipline)!;
         const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
         const procedure = proc ? await this.store.getProcedureCache(pageIds[proc.procedureId]) : undefined;
-        const chain = buildSeedChain(sn, key, wo, procedure, nowMs);
+        const chain = buildSeedChain(sn, key, wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined);
         const ops: AtomicOp[] = [{ kind: 'snag', value: chain.snag }];
         if (chain.rca) ops.push({ kind: 'rca', value: chain.rca });
         if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
@@ -2616,6 +2642,8 @@ export class HandoverService {
 // ---------- helpers ----------
 const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. Holdpoint only shows them.';
 export type BillStatements = { statements: BillStatement[]; note: string; ratesNote?: string };
+export type Scorecards = { cards: Scorecard[]; currency: string; note: string; ratesNote?: string };
+const SCORE_NOTE = 'Counted from punch items and claims stored in Holdpoint. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Withheld uses only rates entered on the work order.';
 
 /** The demo's rates are made up: say so wherever an amount shows. */
 function ratesNote(s: Settings): { ratesNote?: string } {
@@ -2787,7 +2815,7 @@ function seedClaim(step: Step, variance?: { crew?: number; materialQty?: number 
 }
 
 /** Builds a consistent seeded chain for a target state. */
-export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedure: Procedure | undefined, nowMs: number) {
+export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedure: Procedure | undefined, nowMs: number, comebackOf?: string) {
   // Seeded work happens in site hours: 8 AM Central (14:00 UTC) on the report day.
   const day0 = nowMs - sn.daysAgo * 24 * HOUR;
   const t0 = Date.UTC(new Date(day0).getUTCFullYear(), new Date(day0).getUTCMonth(), new Date(day0).getUTCDate(), 14);
@@ -2802,7 +2830,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
     return new Date(Math.min(t, nowMs - HOUR)).toISOString();
   };
   const raisedAt = new Date(t0).toISOString();
-  const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
+  const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(comebackOf ? { comebackOf } : {}), ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
   const order: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed'];
   const target = sn.target === 'closed' ? 'closed' : (sn.target as SnagState);
   const reach = (s: SnagState) => order.indexOf(target) >= order.indexOf(s);

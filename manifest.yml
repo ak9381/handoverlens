@@ -426,6 +426,7 @@ modules:
         - explain-block
         - list-claims
         - bill-statement
+        - contractor-scorecard
         - draft-payer
         - create-handover-report
         - find-contractors
@@ -651,6 +652,23 @@ modules:
           type: string
           required: false
           description: The contractor company name, or part of it. Leave both blank for every work order.
+    - key: contractor-scorecard
+      name: Contractor record
+      function: act-scorecard
+      actionVerb: GET
+      description: Read only. A contractor's record per trade, counted from stored punch items and claims (items
+        assigned and closed, comebacks, claims over allowance and their decisions, withheld amount, median days to close).
+      inputs:
+        contractor:
+          title: Contractor
+          type: string
+          required: false
+          description: The contractor company name, or part of it. Leave blank for every contractor you can see.
+        woId:
+          title: Work order
+          type: string
+          required: false
+          description: A work order ID, for example WO-113, to get that contractor's record for its trade.
     - key: draft-payer
       name: Draft who pays
       function: act-draft-payer
@@ -699,6 +717,8 @@ modules:
       handler: index.actListClaims
     - key: act-bill-statement
       handler: index.actBillStatement
+    - key: act-scorecard
+      handler: index.actContractorScorecard
     - key: act-draft-payer
       handler: index.actDraftPayer
     - key: act-draft-local-rules
