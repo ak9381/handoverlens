@@ -21,6 +21,7 @@ import { findWorkOrder } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
 import { allUnits, fakeSha, roomsFor } from '../core/layout';
 import { photoSha } from '../core/photo';
+import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem } from '../core/exif';
 import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
@@ -462,6 +463,26 @@ export class HandoverService {
   }
 
   // ---------- building / plan view ----------
+  /**
+   * A unit type's plan image for the walk screen and the punch item's thumbnail. Anyone with a Holdpoint role may see
+   * a plan; an owner only their own unit's. The demo's drawing is drawn in the browser, so it never comes from here.
+   */
+  async getPlanImage(caller: Caller, p: { typeId: string }): Promise<Result<{ dataUrl?: string; illustration?: boolean }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      const typeId = String(p?.typeId ?? '');
+      if (v.persona === 'tenant') {
+        const own = await this.store.getUnit(String(v.unitId ?? ''));
+        if (!own || own.typeId !== typeId) return fail('FORBIDDEN_ROLE', 'The owner view shows your own unit only.');
+      }
+      const ref = planRefs(await this.store.getSettings())[typeId];
+      if (!ref) return ok({});
+      if (ref.illustration) return ok({ illustration: true });
+      return ok({ dataUrl: await readPlanImage(this.store, ref) });
+    });
+  }
+
   async getPlanView(caller: Caller, p: { tower?: string; floor?: number } = {}): Promise<Result<PlanView>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
@@ -511,6 +532,7 @@ export class HandoverService {
               woId: s.woId,
               pinX: s.pinX,
               pinY: s.pinY,
+              ...(s.pinOnPlan ? { pinOnPlan: true } : {}),
               waitingOn: waitFor(s, !!plans.get(s.issueKey)),
               source: s.source ?? 'qa',
               triage: s.triage,
@@ -526,6 +548,7 @@ export class HandoverService {
         wowIssueKey: settings.wowIssueKey,
         workorders: wos,
         units: out,
+        plans: Object.fromEntries(Object.entries(planRefs(settings)).map(([t, r]) => [t, { at: r.at, ...(r.illustration ? { illustration: true } : {}) }])),
         stats: {
           open: all.filter((s) => s.bucket === 'open').length,
           fixing: all.filter((s) => s.bucket === 'fixing').length,
@@ -547,7 +570,7 @@ export class HandoverService {
   }
 
   // ---------- F1 raise ----------
-  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; dataUrl?: string; urgent?: boolean }): Promise<Result<{ issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string; planFrom?: string }>> {
+  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; onPlan?: boolean; dataUrl?: string; urgent?: boolean }): Promise<Result<{ issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string; planFrom?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
@@ -576,8 +599,12 @@ export class HandoverService {
         snag.photoKey = `${issueKey}/${photoHash.slice(0, 16)}`;
         await this.store.putPhoto(snag.photoKey, p.dataUrl);
       }
-      if (typeof p.pinX === 'number') snag.pinX = clamp01(p.pinX);
-      if (typeof p.pinY === 'number') snag.pinY = clamp01(p.pinY);
+      // A pin on the unit type's plan image is a point on the whole drawing; only trusted when that type has one.
+      const onPlan = p.onPlan === true && !!planRefs(settings)[unit.typeId] && typeof p.pinX === 'number' && typeof p.pinY === 'number';
+      const pin = onPlan ? (n: number) => Math.max(0, Math.min(1, Number(n))) : clamp01;
+      if (typeof p.pinX === 'number' && Number.isFinite(p.pinX)) snag.pinX = pin(p.pinX);
+      if (typeof p.pinY === 'number' && Number.isFinite(p.pinY)) snag.pinY = pin(p.pinY);
+      if (onPlan) snag.pinOnPlan = true;
       await this.commit([
         { kind: 'snag', value: snag },
         { kind: 'audit', value: await this.audit(issueKey, v.actorId, 'raised', { unitId: unit.unitId, room: p.room, woId: snag.woId, lane: snag.lane }) },
@@ -1961,6 +1988,7 @@ export class HandoverService {
           fixedAt: sn.state === 'closed' || sn.state === 'signed' ? sn.signedAt : undefined,
           pinX: sn.pinX,
           pinY: sn.pinY,
+          ...(sn.pinOnPlan ? { pinOnPlan: true } : {}),
           history: h,
         });
       }
@@ -2563,7 +2591,7 @@ function reviewerRole(actor: string, s: Settings): string {
   return role === 'qa' ? 'QA' : role === 'approver' ? 'the approver' : 'an engineer';
 }
 
-export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string };
+export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string };
 
 export type SetupStep = { label: string; ok: boolean; detail: string };
 export type PortalView = {
@@ -2585,7 +2613,7 @@ export type ScanResult = {
   suggestion: string;
 };
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
-export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; history: { at: string; text: string }[] };
+export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string }[] };
 export type TenantView = { unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };
 /** What the UI needs to word dates and the rules footer for the active pack. */
 export type RulesSummary = Pick<RulesPack, 'id' | 'label' | 'dueDays' | 'dueLabel' | 'coverYears' | 'coverLabel' | 'handoverWord' | 'clocks' | 'footer' | 'locale' | 'timeZone'>;
@@ -2621,7 +2649,7 @@ export function waitFor(s: Snag, hasPlan: boolean): string {
   return waitingOn(s.state, hasPlan);
 }
 export type PlanUnit = { unitId: string; tower: string; floor: number; flat: string; typeId: string; rooms: string[]; openSnags: number; fixingSnags: number; verifiedSnags: number; worst: 'none' | 'open' | 'fixing' | 'verified'; waitingOn: string; snags: PlanSnag[] };
-export type PlanView = { tower: string; property?: import('../core/property').Property; projectKey?: string; seeded: boolean; wowIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; stats: { open: number; fixing: number; verified: number } };
+export type PlanView = { tower: string; property?: import('../core/property').Property; projectKey?: string; seeded: boolean; wowIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; plans: Record<string, { at: string; illustration?: boolean }>; stats: { open: number; fixing: number; verified: number } };
 export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;

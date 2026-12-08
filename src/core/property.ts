@@ -20,9 +20,13 @@ export const LAYOUTS: Layout[] = [
 export type PropertySpec = {
   name: string;
   kind: PropertyKind;
-  /** Rooms for every unit (a preset's rooms, edited by the user). */
+  /** Rooms for every unit (a preset's rooms, edited by the user). Ignored when layouts are given. */
   rooms: string[];
   layoutLabel?: string;
+  /** Several unit types, each with its own rooms (for example from a drawing Rovo read and a person confirmed). */
+  layouts?: { label: string; rooms: string[] }[];
+  /** Which layout (index) each unit position takes: unit 1, 2, 3 on a floor, or home 1, 2, 3. Repeats when shorter. */
+  typeOrder?: number[];
   /** homes: how many, and the name prefix ("Lot " gives Lot 1, Lot 2, ...). */
   count?: number;
   prefix?: string;
@@ -51,20 +55,22 @@ function cleanRooms(rooms: unknown): string[] {
 export function buildProperty(spec: PropertySpec): Built {
   const name = clean(spec?.name);
   if (!name) return { ok: false, error: 'Give the property a name.' };
-  const rooms = cleanRooms(spec.rooms);
-  if (!rooms.length) return { ok: false, error: 'Add at least one room.' };
-  const layout: Layout = { id: 'default', label: clean(spec.layoutLabel, 40) || 'Standard', rooms };
+  const layouts = specLayouts(spec);
+  if (typeof layouts === 'string') return { ok: false, error: layouts };
+  const order = (spec.typeOrder ?? []).map((i) => int(i, 0, layouts.length - 1) ?? 0);
+  // Unit position n (1-based) takes the layout the person picked for it; positions past the list repeat it.
+  const at = (n: number) => layouts[order.length ? order[(n - 1) % order.length] : 0];
   const units: Unit[] = [];
   const buildings: PropertyBuilding[] = [];
   if (spec.kind === 'home') {
     buildings.push({ id: 'H', name, floors: 1, unitsPerFloor: 1 });
-    units.push({ unitId: 'H-01-1', tower: 'H', floor: 1, flat: name, typeId: layout.id, rooms });
+    units.push({ unitId: 'H-01-1', tower: 'H', floor: 1, flat: name, typeId: at(1).id, rooms: at(1).rooms });
   } else if (spec.kind === 'homes') {
     const count = int(spec.count, 1, MAX_UNITS);
     if (!count) return { ok: false, error: `Number of homes must be 1 to ${MAX_UNITS}.` };
     const prefix = clean(spec.prefix, 20) || 'Home ';
     buildings.push({ id: 'L', name, floors: 1, unitsPerFloor: count });
-    for (let i = 1; i <= count; i++) units.push({ unitId: `L-01-${i}`, tower: 'L', floor: 1, flat: `${prefix}${i}`.trim(), typeId: layout.id, rooms });
+    for (let i = 1; i <= count; i++) units.push({ unitId: `L-01-${i}`, tower: 'L', floor: 1, flat: `${prefix}${i}`.trim(), typeId: at(i).id, rooms: at(i).rooms });
   } else if (spec.kind === 'building') {
     const nb = int(spec.buildings ?? 1, 1, 26);
     const floors = int(spec.floors, 1, 200);
@@ -77,12 +83,94 @@ export function buildProperty(spec: PropertySpec): Built {
       for (let f = 1; f <= floors; f++) {
         for (let u = 1; u <= per; u++) {
           const flat = `${f}${pad2(u)}`;
-          units.push({ unitId: `${id}-${pad2(f)}-${flat}`, tower: id, floor: f, flat, typeId: layout.id, rooms });
+          units.push({ unitId: `${id}-${pad2(f)}-${flat}`, tower: id, floor: f, flat, typeId: at(u).id, rooms: at(u).rooms });
         }
       }
     }
   } else return { ok: false, error: 'Pick what you are checking.' };
-  return { ok: true, property: { name, kind: spec.kind, buildings, layouts: [layout] }, units };
+  const used = new Set(units.map((u) => u.typeId));
+  return { ok: true, property: { name, kind: spec.kind, buildings, layouts: layouts.filter((l) => used.has(l.id)) }, units };
+}
+
+/** The spec's unit types with ids, or the reason they can't be used. One type ("default") when only rooms are given. */
+function specLayouts(spec: PropertySpec): Layout[] | string {
+  if (!spec.layouts?.length) {
+    const rooms = cleanRooms(spec.rooms);
+    return rooms.length ? [{ id: 'default', label: clean(spec.layoutLabel, 40) || 'Standard', rooms }] : 'Add at least one room.';
+  }
+  if (spec.layouts.length > MAX_TYPES) return `Up to ${MAX_TYPES} unit types.`;
+  const out: Layout[] = [];
+  for (const l of spec.layouts) {
+    const label = clean(l?.label, 40);
+    if (!label) return 'Give each unit type a name.';
+    const rooms = cleanRooms(l.rooms);
+    if (!rooms.length) return `Add at least one room to ${label}.`;
+    const base = slug(label).toLowerCase().replace(/^common$/, 'common1'); // "common" is the common areas
+    let id = base;
+    for (let n = 2; out.some((x) => x.id === id); n++) id = `${base}${n}`;
+    out.push({ id, label, rooms });
+  }
+  return out;
+}
+
+// ---------- a drawing Rovo read: unit types and rooms, a draft until a person confirms it ----------
+export const MAX_TYPES = 12;
+export const MAX_TYPE_ROOMS = 20;
+export type DraftType = { name: string; rooms: string[] };
+type DraftResult = { ok: true; types: DraftType[] } | { ok: false; error: string };
+
+// Plain words only: no markup, links or code, since the names end up on screen and in Jira.
+const NOT_PLAIN = /[<>{}[\]`|\\]|https?:|www\./i;
+const plain = (s: unknown) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').trim();
+
+/**
+ * Unit types from the Rovo action's text, which comes from a model and may be wrong. Accepts JSON
+ * ([{"name":"Type A","rooms":["Living","Kitchen"]}]) or lines ("Type A: Living, Kitchen; Type B: Living, Bath").
+ * Refuses rather than trims, so the agent can correct the call and the person sees exactly what it read.
+ */
+export function parseLayoutTypes(input: unknown): DraftResult {
+  const raw = typeof input === 'string' ? input.trim() : input;
+  let items: { name?: unknown; rooms?: unknown }[] = [];
+  if (Array.isArray(raw)) items = raw;
+  else if (typeof raw === 'string' && raw.startsWith('[')) {
+    try {
+      const parsed: unknown = JSON.parse(raw);
+      if (!Array.isArray(parsed)) return { ok: false, error: 'types must be a list of unit types.' };
+      items = parsed;
+    } catch {
+      return { ok: false, error: 'types is not valid JSON. Or use lines like "Type A: Living, Kitchen, Bath".' };
+    }
+  } else if (typeof raw === 'string') {
+    items = raw.split(/\r?\n|;/).map((l) => l.trim()).filter(Boolean).map((l) => {
+      const i = l.indexOf(':');
+      return i < 0 ? { name: l, rooms: [] } : { name: l.slice(0, i), rooms: l.slice(i + 1).split(',') };
+    });
+  }
+  if (!items.length) return { ok: false, error: 'Give at least one unit type with its rooms.' };
+  if (items.length > MAX_TYPES) return { ok: false, error: `Up to ${MAX_TYPES} unit types.` };
+  const types: DraftType[] = [];
+  for (const it of items) {
+    const name = plain(it?.name);
+    if (!name) return { ok: false, error: 'Every unit type needs a name.' };
+    if (name.length > 40 || NOT_PLAIN.test(name)) return { ok: false, error: `Unit type name "${name.slice(0, 40)}" must be plain words, 40 characters or fewer.` };
+    if (types.some((t) => t.name.toLowerCase() === name.toLowerCase())) return { ok: false, error: `${name} is listed twice.` };
+    const rooms: string[] = [];
+    for (const r of Array.isArray(it?.rooms) ? it.rooms : []) {
+      const room = plain(r);
+      if (!room) continue;
+      if (room.length > 40 || NOT_PLAIN.test(room)) return { ok: false, error: `Room "${room.slice(0, 40)}" in ${name} must be plain words, 40 characters or fewer.` };
+      if (!rooms.some((x) => x.toLowerCase() === room.toLowerCase())) rooms.push(room);
+    }
+    if (!rooms.length) return { ok: false, error: `${name} needs at least one room.` };
+    if (rooms.length > MAX_TYPE_ROOMS) return { ok: false, error: `${name} has ${rooms.length} rooms; up to ${MAX_TYPE_ROOMS}.` };
+    types.push({ name, rooms });
+  }
+  return { ok: true, types };
+}
+
+/** Notes the agent adds about the drawing (what it couldn't read, unit mix). Plain text, short. */
+export function cleanNotes(s: unknown): string {
+  return plain(s).replace(/[<>]/g, '').slice(0, 400);
 }
 
 /**

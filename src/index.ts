@@ -99,6 +99,11 @@ resolver.define('saveContractor', async (req: Req) => property().saveContractor(
 resolver.define('deleteContractor', async (req: Req) => property().deleteContractor(caller(req), req.payload));
 resolver.define('clearProperty', async (req: Req) => property().clearProperty(caller(req), req.payload));
 resolver.define('saveOwners', async (req: Req) => property().saveOwners(caller(req), req.payload));
+resolver.define('getLayoutDraft', async (req: Req) => property().getLayoutDraft(caller(req)));
+resolver.define('clearLayoutDraft', async (req: Req) => property().clearLayoutDraft(caller(req)));
+resolver.define('savePlanImage', async (req: Req) => property().savePlanImage(caller(req), req.payload));
+resolver.define('removePlanImage', async (req: Req) => property().removePlanImage(caller(req), req.payload));
+resolver.define('getPlanImage', async (req: Req) => service().getPlanImage(caller(req), req.payload));
 resolver.define('rejectQuickFix', async (req: Req) => service().rejectQuickFix(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('setNotice', async (req: Req) => service().setNotice(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('assignContractor', async (req: Req) => service().assignContractor(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
@@ -138,6 +143,9 @@ export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
 export const actFindContractors = async (p: ActionPayload, ctx: ActionContext) =>
   out(await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined }));
 export const actDraftLocalRules = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftLocalRules(actionCaller(ctx), { country: String(p.country ?? '') }));
+// Rovo read a drawing: a draft of unit types and rooms. Admin only, from the context's accountId; nothing is applied.
+export const actProposeLayouts = async (p: ActionPayload, ctx: ActionContext) =>
+  out(await property().proposeLayouts(actionCaller(ctx), { types: String(p.types ?? ''), notes: p.notes === undefined ? undefined : String(p.notes) }));
 export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out(await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 // Optional key: only the model's explicit input picks one item. Blank lists every item waiting on an engineer.
 export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>

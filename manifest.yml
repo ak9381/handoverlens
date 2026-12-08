@@ -50,6 +50,8 @@ app:
             type: float
           pinY:
             type: float
+          pinOnPlan:
+            type: boolean
           source:
             type: string
           triage:
@@ -404,6 +406,7 @@ modules:
       conversationStarters:
         - Who fixes this? (attach a photo of the problem)
         - Set up the local rules for India
+        - Read my floor plan and propose the rooms
         - Why can't this punch item close?
         - Which claims are waiting for a check?
         - Propose a fix plan for this punch item
@@ -423,6 +426,7 @@ modules:
         - create-handover-report
         - find-contractors
         - draft-local-rules
+        - propose-layouts
   # Assignable agent: assign a punch item to "Holdpoint Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
@@ -481,6 +485,27 @@ modules:
           type: string
           required: true
           description: For example Oregon, India.
+    - key: propose-layouts
+      name: Propose unit types from a drawing
+      function: act-propose-layouts
+      actionVerb: CREATE
+      description: After reading a floor plan or drawing the user attached, save the unit types and the room names
+        you can see as a draft for Holdpoint setup. Jira admins only. Saves a draft only; a person checks it and
+        creates the property in Holdpoint setup.
+      inputs:
+        types:
+          title: Unit types and rooms
+          type: string
+          required: true
+          description: "Each unit type as 'name: room, room, room', separated by semicolons. For example
+            'Type A: Living, Kitchen, Bedroom 1, Bath; Type B: Living, Kitchen, Bath'. Only rooms you can read on
+            the drawing."
+        notes:
+          title: Notes
+          type: string
+          required: false
+          description: What you could not read, and the unit mix if the drawing shows it, for example "4 units per
+            floor, types A, B, B, A".
     - key: find-contractors
       name: Find contractors for a defect
       function: act-find-contractors
@@ -675,6 +700,8 @@ modules:
       handler: index.actDraftLocalRules
     - key: act-find-contractors
       handler: index.actFindContractors
+    - key: act-propose-layouts
+      handler: index.actProposeLayouts
     - key: daily-nudge
       handler: index.dailyNudge
     - key: capture-created

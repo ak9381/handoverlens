@@ -132,6 +132,8 @@ export type Snag = {
   // Position of the pin inside the room, 0..1 (UI only; optional)
   pinX?: number;
   pinY?: number;
+  /** true: pinX/pinY are fractions of the unit type's plan image. Otherwise they are fractions of the room's box. */
+  pinOnPlan?: boolean;
   // Who reported it: QA at inspection (default) or the flat owner through the tenant view.
   /** The contractor portal request for this item's repair steps (JSM), once the plan is approved. */
   portalRequestKey?: string;

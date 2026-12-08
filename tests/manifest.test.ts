@@ -22,7 +22,7 @@ const entities: Record<string, Set<string>> = Object.fromEntries(
   parse(readFileSync('manifest.yml', 'utf8')).app.storage.entities.map((e: { name: string; attributes: Record<string, unknown> }) => [e.name, new Set(Object.keys(e.attributes))]),
 );
 describe('storage entities declare every field we write', () => {
-  it('snag, unit, workorder and stage record after a property, a contractor, a quick fix, a formal notice, a reviewed claim, a witness headcount and the demo', async () => {
+  it('snag, unit, workorder and stage record after a property, a contractor, a pin on a plan image, a quick fix, a formal notice, a reviewed claim, a witness headcount and the demo', async () => {
     const m = makeService();
     const admin = { accountId: 'akash' };
     const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });
@@ -56,7 +56,10 @@ describe('storage entities declare every field we write', () => {
     await ps.createProperty(admin, { spec: { name: 'X', kind: 'building', floors: 1, unitsPerFloor: 2, rooms: ['Bath'] }, handoverDate: '2026-01-01' });
     await ps.saveOwners(admin, { owners: [{ unitId: 'A-01-101', email: 'o@x.test' }] });
     await ps.saveContractor(admin, { company: 'Acme', trades: ['architectural'], area: { kind: 'units', units: ['A-01-101'] }, emails: ['a@x.test'], phone: '555' });
-    const r = await m.svc.createSnag(admin, { unitId: 'A-01-101', room: 'Bath', discipline: 'architectural', rawText: 'Scuffed door frame', pinX: 0.5, pinY: 0.5 });
+    // A pin on the unit type's plan image (pinOnPlan).
+    const planPng = `data:image/png;base64,${btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47) + 'plan')}`;
+    if (!(await ps.savePlanImage(admin, { typeId: 'default', dataUrl: planPng })).ok) throw new Error('plan');
+    const r = await m.svc.createSnag(admin, { unitId: 'A-01-101', room: 'Bath', discipline: 'architectural', rawText: 'Scuffed door frame', pinX: 0.5, pinY: 0.5, onPlan: true });
     if (!r.ok) throw new Error(JSON.stringify(r));
     await m.svc.setNotice(admin, { issueKey: r.data.issueKey, date: '2026-12-01' });
     await m.svc.setActingRole(admin, { role: 'contractor', issueKey: r.data.issueKey });
@@ -66,6 +69,7 @@ describe('storage entities declare every field we write', () => {
     expect((await m.svc.ingestOwnerReport('DCP-5')).ok).toBe(true);
     const missing = (name: string, objs: object[]) => [...new Set(objs.flatMap((o) => Object.keys(o)))].filter((k) => !entities[name].has(k));
     expect(missing('snag', [...demoSnags, ...(await m.store.listSnags())])).toEqual([]);
+    expect((await m.store.getSnag(r.data.issueKey))?.pinOnPlan).toBe(true);
     expect(missing('unit', await m.store.listUnits())).toEqual([]);
     expect(missing('workorder', await m.store.listWorkOrders())).toEqual([]);
     expect(missing('stage_record', [...claimRecords, ...witnessRecords, ...(await m.store.listRecords(r.data.issueKey))])).toEqual([]);

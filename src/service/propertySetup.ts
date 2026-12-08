@@ -1,6 +1,9 @@
 // Setting up a builder's own property: units, contractors, owners and starter procedures. Every write here is a
 // setup change, so the caller must be a Jira admin (checked as that user, never as the app).
-import { buildProperty, commonAreas, isDate, parseUnitCsv, type Property, type PropertySpec } from '../core/property';
+import { buildProperty, cleanNotes, commonAreas, isDate, parseLayoutTypes, parseUnitCsv, type Property, type PropertySpec } from '../core/property';
+import { photoSha } from '../core/photo';
+import { isPlanImage, PLAN_MAX_CHARS, putPlanImage } from './planImage';
+import type { LayoutDraft, PlanImageRef } from './ports';
 import { parseProcedurePage, renderProcedurePage } from '../core/procedure';
 import { DISCIPLINES, fail, ok, type Discipline, type Result, type Unit, type WorkOrder } from '../core/types';
 import { STARTER_PROCEDURES } from '../seed/starter';
@@ -20,6 +23,8 @@ export type PropertySummary = {
   rulesPack?: string;
   serviceTargetDays: number;
   warranty?: { workmanship: number; systems: number; structural: number };
+  /** Unit types that have a plan image (typeId to when it was added). */
+  plans: Record<string, string>;
 };
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -63,6 +68,7 @@ export class PropertySetup {
         rulesPack: s.rulesPack,
         serviceTargetDays: s.serviceTargetDays ?? 30,
         ...(s.warranty ? { warranty: s.warranty } : {}),
+        plans: Object.fromEntries(Object.entries(s.plans ?? {}).map(([t, r]) => [t, r.at])),
       });
     });
   }
@@ -71,7 +77,7 @@ export class PropertySetup {
    * Creates (or replaces) the property from a few numbers or a unit list. Refuses when a punch item that is not demo
    * data sits on a unit that would disappear. Demo items are forgotten (their Jira issues stay).
    */
-  async createProperty(caller: Caller, p: { spec?: PropertySpec; csv?: string; name?: string; handoverDate?: string }): Promise<Result<{ units: number; rooms: number; common: number; removedDemoItems: number }>> {
+  async createProperty(caller: Caller, p: { spec?: PropertySpec; csv?: string; name?: string; handoverDate?: string; usedDraft?: boolean }): Promise<Result<{ units: number; rooms: number; common: number; removedDemoItems: number }>> {
     return this.safe(async () => {
       const denied = await this.admin(caller);
       if (denied) return denied;
@@ -93,7 +99,9 @@ export class PropertySetup {
       const oldWos = await this.store.listWorkOrders();
       // Replacing the demo (no property yet) drops the demo's contractors; a real property keeps its own.
       await this.store.deleteWorkOrders(oldWos.filter((w) => !s.property || (w.tower !== '*' && !bIds.has(w.tower))).map((w) => w.woId));
-      await this.store.putSettings({ ...s, property: built.property, seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined, parkedDemo: s.seedKeys ? { seedKeys: s.seedKeys, wowIssueKey: s.wowIssueKey } : s.parkedDemo });
+      // Plan images belong to the unit types they were added for; a new property starts without them. A drawing's
+      // draft is spent once a person has used it.
+      await this.store.putSettings({ ...s, property: built.property, plans: undefined, ...(p.usedDraft ? { layoutDraft: undefined } : {}), seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined, parkedDemo: s.seedKeys ? { seedKeys: s.seedKeys, wowIssueKey: s.wowIssueKey } : s.parkedDemo });
       await this.store.deleteUnits(oldUnits.filter((u) => !ids.has(u.unitId)).map((u) => u.unitId));
       await this.store.putUnits(units);
       if (s.projectKey) await this.publish?.().catch(() => undefined);
@@ -205,9 +213,80 @@ export class PropertySetup {
       for (const x of snags) await this.store.removeSnag(x.issueKey);
       await this.store.deleteWorkOrders(wos.map((w) => w.woId));
       await this.store.deleteUnits(units.map((u) => u.unitId));
-      await this.store.putSettings({ ...s, property: undefined, seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined, parkedDemo: s.seedKeys ? { seedKeys: s.seedKeys, wowIssueKey: s.wowIssueKey } : s.parkedDemo });
+      await this.store.putSettings({ ...s, property: undefined, plans: undefined, seededAt: undefined, wowIssueKey: undefined, seedKeys: undefined, parkedDemo: s.seedKeys ? { seedKeys: s.seedKeys, wowIssueKey: s.wowIssueKey } : s.parkedDemo });
       return ok({ removed: snags.length });
     });
+  }
+
+  /**
+   * Rovo read a floor plan and proposes unit types with their rooms. Only a draft is kept: nothing about the property
+   * changes until a person presses "Use these" in setup and then Create. The caller comes from the action's context.
+   */
+  async proposeLayouts(caller: Caller, p: { types: unknown; notes?: unknown }): Promise<Result<{ draft: LayoutDraft; next: string }>> {
+    return this.safe(async () => {
+      const denied = await this.admin(caller);
+      if (denied) return denied;
+      const parsed = parseLayoutTypes(p?.types);
+      if (!parsed.ok) return fail('VALIDATION', parsed.error);
+      const notes = cleanNotes(p?.notes);
+      const draft: LayoutDraft = { types: parsed.types, ...(notes ? { notes } : {}), proposedAt: this.now(), proposedBy: caller.accountId };
+      await this.store.putSettings({ ...(await this.store.getSettings()), layoutDraft: draft });
+      return ok({ draft, next: 'Saved as a draft. Nothing changed yet. Open Holdpoint setup and press "Use these" to check the rooms, then Create.' });
+    });
+  }
+
+  async getLayoutDraft(caller: Caller): Promise<Result<LayoutDraft | null>> {
+    return this.safe(async () => {
+      const denied = await this.admin(caller);
+      if (denied) return denied;
+      return ok((await this.store.getSettings()).layoutDraft ?? null);
+    });
+  }
+
+  async clearLayoutDraft(caller: Caller): Promise<Result<{ cleared: true }>> {
+    return this.safe(async () => {
+      const denied = await this.admin(caller);
+      if (denied) return denied;
+      await this.store.putSettings({ ...(await this.store.getSettings()), layoutDraft: undefined });
+      return ok({ cleared: true as const });
+    });
+  }
+
+  /** A unit type's plan image (PNG or JPEG, downscaled in the browser), the screen the walk pins punch items on. */
+  async savePlanImage(caller: Caller, p: { typeId: string; dataUrl: string }): Promise<Result<{ typeId: string; plan: PlanImageRef }>> {
+    return this.safe(async () => {
+      const denied = await this.admin(caller);
+      if (denied) return denied;
+      const s = await this.store.getSettings();
+      const typeId = String(p?.typeId ?? '');
+      if (!s.property?.layouts.some((l) => l.id === typeId)) return fail('VALIDATION', 'Pick a unit type of your property.');
+      const dataUrl = String(p?.dataUrl ?? '');
+      if (dataUrl.length > PLAN_MAX_CHARS) return fail('VALIDATION', 'The plan image is too large. Try a smaller image.');
+      if (!isPlanImage(dataUrl)) return fail('VALIDATION', 'The plan must be a PNG or JPEG image. For a PDF, export page 1 as an image first.');
+      const sha = await photoSha(dataUrl);
+      if (!sha) return fail('VALIDATION', 'The plan image could not be read.');
+      const key = `plan/${typeId}/${sha.slice(0, 16)}`;
+      const plan: PlanImageRef = { key, chunks: await putPlanImage(this.store, key, dataUrl), at: this.now() };
+      const cur = await this.store.getSettings();
+      await this.store.putSettings({ ...cur, plans: { ...(cur.plans ?? {}), [typeId]: plan } });
+      return ok({ typeId, plan });
+    });
+  }
+
+  async removePlanImage(caller: Caller, p: { typeId: string }): Promise<Result<{ typeId: string }>> {
+    return this.safe(async () => {
+      const denied = await this.admin(caller);
+      if (denied) return denied;
+      const s = await this.store.getSettings();
+      const plans = { ...(s.plans ?? {}) };
+      delete plans[String(p?.typeId ?? '')];
+      await this.store.putSettings({ ...s, plans });
+      return ok({ typeId: String(p?.typeId ?? '') });
+    });
+  }
+
+  private now() {
+    return this.deps.now?.() ?? new Date().toISOString();
   }
 
   /** Writes the starter procedures into the property's Confluence space (once; existing pages are kept as they are). */

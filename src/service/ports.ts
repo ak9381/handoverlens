@@ -37,7 +37,15 @@ export type Settings = {
   parkedDemo?: { seedKeys: string[]; wowIssueKey?: string };
   /** Outside demo mode: which contractor company each contractor account works for. */
   companyMap?: Record<string, string>;
+  /** Unit types and rooms Rovo read from a drawing. A draft only: setup applies it when a person presses "Use these". */
+  layoutDraft?: LayoutDraft;
+  /** A plan image per unit type (typeId) of the current property or the demo, stored in chunks under photo keys. */
+  plans?: Record<string, PlanImageRef>;
 };
+
+export type LayoutDraft = { types: import('../core/property').DraftType[]; notes?: string; proposedAt: string; proposedBy: string };
+/** Where a unit type's plan image is stored: `chunks` photo keys `${key}/0`, `${key}/1`, ... joined in order. */
+export type PlanImageRef = { key: string; chunks: number; at: string; illustration?: boolean };
 
 export interface Store {
   getSettings(): Promise<Settings>;
