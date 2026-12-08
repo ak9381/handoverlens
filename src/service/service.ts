@@ -25,7 +25,7 @@ import { photoBytes, photoSha, sha256Hex } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
-import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
+import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
 
@@ -564,6 +564,7 @@ export class HandoverService {
         projectKey: settings.projectKey,
         seeded: !!settings.seededAt,
         wowIssueKey: settings.wowIssueKey,
+        ...(settings.seededAt && settings.seedKeys?.[STORY_SEED_INDEX] ? { storyIssueKey: settings.seedKeys[STORY_SEED_INDEX] } : {}),
         workorders: wos.map((w) => forViewer(w, v, seeAll)),
         units: out,
         plans: Object.fromEntries(Object.entries(planRefs(settings)).map(([t, r]) => [t, { at: r.at, ...(r.illustration ? { illustration: true } : {}) }])),
@@ -2991,7 +2992,7 @@ export function waitFor(s: Snag, hasPlan: boolean): string {
   return waitingOn(s.state, hasPlan);
 }
 export type PlanUnit = { unitId: string; tower: string; floor: number; flat: string; typeId: string; rooms: string[]; openSnags: number; fixingSnags: number; verifiedSnags: number; worst: 'none' | 'open' | 'fixing' | 'verified'; waitingOn: string; snags: PlanSnag[] };
-export type PlanView = { tower: string; property?: import('../core/property').Property; projectKey?: string; seeded: boolean; wowIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; plans: Record<string, { at: string; illustration?: boolean }>; stats: { open: number; fixing: number; verified: number } };
+export type PlanView = { tower: string; property?: import('../core/property').Property; projectKey?: string; seeded: boolean; wowIssueKey?: string; /** The demo's video item (HL-10 on a fresh site): the judges' start line opens it. */ storyIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; plans: Record<string, { at: string; illustration?: boolean }>; stats: { open: number; fixing: number; verified: number } };
 export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;

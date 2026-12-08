@@ -112,6 +112,26 @@ async function closeDrawer(page) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// 0. A first-time visitor on a demo site: one line says where to start, opens it, and can be hidden for good.
+// ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'start') {
+  const page = await open('?mock&reset', { wait: 3000 });
+  const line = page.getByTestId('start-here');
+  check(await line.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false), 'a demo site shows the start line');
+  check(/Start with HL-10\./.test(await line.innerText()) && /Earlier stage: HL-3/.test(await line.innerText()), 'it names the video item (HL-10) and the earlier stage (HL-3)');
+  await shot(page, 'p00-start-here');
+  await page.getByTestId('start-open').click();
+  await page.waitForTimeout(1500);
+  check(/HL-10/.test(await page.locator('.hl-drawer h2').first().innerText().catch(() => '')), '"Open HL-10" opens that punch item');
+  await closeDrawer(page);
+  await page.getByTestId('start-hide').click();
+  await page.reload();
+  await page.waitForTimeout(3000);
+  check((await page.getByTestId('start-here').count()) === 0, 'hidden once, it stays hidden after a reload');
+  await page.context().close();
+}
+
+// ---------------------------------------------------------------------------------------------
 // 1. Cross-persona loop, one browser profile, persona switcher only
 // ---------------------------------------------------------------------------------------------
 if (!ONLY || ONLY === 'loop') {
@@ -406,7 +426,9 @@ if (!ONLY || ONLY === 'loop') {
   const signed = await page.locator('.hl-drawer').innerText();
   check(/Signed and closed/.test(signed), 'witness signs and the gate allows the close');
   check(/Jira moved to Done/.test(signed), 'Jira issue moved to Done through the validator');
-  check(/^(\d+) of \1 checked$/.test(await page.getByTestId('proof-bar-text').innerText().catch(() => '')), 'the closed gate shows a full bar');
+  check(/^(\d+) of \1 proven$/.test(await page.getByTestId('proof-bar-text').innerText().catch(() => '')), 'the closed gate shows a full bar');
+  const closedOrder = await page.evaluate(() => ['before-after', 'steps'].map((t) => document.querySelector(`.hl-drawer [data-testid="${t}"]`)?.getBoundingClientRect().top ?? -1));
+  check(closedOrder[0] >= 0 && closedOrder[0] < closedOrder[1], 'a closed item leads with its before and after photos');
   await shot(page, '28-signed-closed');
   await closeDrawer(page);
 
@@ -588,10 +610,11 @@ if (!ONLY || ONLY === 'views') {
   await page.waitForTimeout(1200);
   check(await page.getByTestId('gate').isVisible(), 'pin opens fix chain with gate box');
   // Proof first: the gate's bar agrees with the tiles, and the steps come before the description and the 3D room.
-  const barText = await page.getByTestId('proof-bar-text').innerText().catch(() => '');
+  const barText = await page.getByTestId('proof-bar').getAttribute('aria-label').catch(() => '');
   const tilesDone = await page.locator('[data-testid="steps"] .hl-tile.done').count();
   const tilesAll = await page.locator('[data-testid="steps"] .hl-tile').count();
-  check(barText === `${tilesDone} of ${tilesAll} checked` && (await page.locator('[data-testid="proof-bar"] i').count()) === tilesAll, `the gate's bar matches the step tiles (${barText})`);
+  check(barText === `${tilesDone} of ${tilesAll} steps proven` && (await page.locator('[data-testid="proof-bar"] i').count()) === tilesAll, `the gate's bar matches the step tiles (${barText})`);
+  check((await page.getByTestId('proof-bar-text').count()) === 0 && /held/.test(await page.getByTestId('gate').getAttribute('class')), 'while held: amber gate, and one count on screen (the title), not a second one on the bar');
   await page.locator('.hl-drawer [data-testid="room3d"]').waitFor({ timeout: 8000 }).catch(() => {});
   const order = await page.evaluate(() => ['gate', 'steps', 'room3d'].map((t) => document.querySelector(`.hl-drawer [data-testid="${t}"]`)?.getBoundingClientRect().top ?? -1));
   check(order[0] >= 0 && order[0] < order[1] && order[1] < order[2], `proof first: gate, then the steps, then the room in 3D (${order.map(Math.round).join(', ')})`);

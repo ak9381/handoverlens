@@ -7,10 +7,10 @@ import Chain from './Chain';
 import { ErrorMsg, Spinner } from './ui';
 
 const SECTIONS: { key: QueueItem['bucket']; title: string; empty: string }[] = [
-  { key: 'redo', title: 'Needs redo', empty: '' },
-  { key: 'todo', title: 'To do', empty: '' },
-  { key: 'waiting', title: 'Waiting on the site team', empty: '' },
-  { key: 'done', title: 'Done', empty: '' },
+  { key: 'redo', title: 'Needs redo', empty: 'Nothing sent back. Good.' },
+  { key: 'todo', title: 'To do', empty: 'Nothing to record right now.' },
+  { key: 'waiting', title: 'Waiting on the site team', empty: 'Nothing waiting on the site team.' },
+  { key: 'done', title: 'Done', empty: 'Proven punch items show here.' },
 ];
 
 /** The server's "stage" wording, in the UI's words. */
@@ -60,7 +60,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
           return (
             <section key={s.key} className="hl-cq-section" data-testid={`queue-${s.key}`}>
               <h2>{s.title} <span>{items.length}</span></h2>
-              {items.length === 0 && <div className="hl-cq-empty">–</div>}
+              {items.length === 0 && <div className="hl-cq-empty">{s.empty}</div>}
               {items.map((i, n) => (
                 <div key={i.issueKey} style={{ display: 'contents' }}>
                 {(n === 0 || items[n - 1].unitId !== i.unitId) && <div className="hl-cq-unit">Unit {i.unitId.split('-')[2] ?? i.unitId}</div>}

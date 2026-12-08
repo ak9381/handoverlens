@@ -13,6 +13,7 @@ import { ErrorMsg, Spinner } from './ui';
 import { webglAvailable } from './webgl';
 import { actAs, useDemoRole } from './DemoPill';
 import DoorCodes from './DoorCodes';
+import StartHere from './StartHere';
 
 const Tower3D = lazy(() => import('./Tower3D'));
 /** Fired once a builder's own property is set up: the shell drops the demo pill. */
@@ -228,6 +229,17 @@ export default function Building() {
             </tbody>
           </table>
         </div>
+        {demo && isDemo && view.seeded && (
+          <StartHere
+            story={view.storyIssueKey}
+            wow={view.wowIssueKey}
+            onOpen={(key) => {
+              const u = view.units.find((x) => x.snags.some((s) => s.issueKey === key));
+              if (u) openSnagFrom(key, u.unitId);
+              else setSnag(key);
+            }}
+          />
+        )}
         <div className="hl-side-foot">
           <span>{isDemo ? <>Fictional DemoDev data · <button className="hl-btn subtle" data-testid="own-from-demo" onClick={() => setOnboard('wizard')}>Set up my own property</button></> : ''}</span>
           <span>{view.projectKey ? `Jira ${view.projectKey}` : ''}</span>

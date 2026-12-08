@@ -156,6 +156,20 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
     </div>
   );
 
+  // No room yet: one line, so it never pushes the punch item's proof down.
+  if (!scan && !busy) {
+    return (
+      <section className="hl-room3d one" data-testid="room3d" aria-label="Room in 3D">
+        {pickers}
+        <b className="hl-row" style={{ gap: 6 }}><Icon name="cube" /> Room in 3D</b>
+        <span className="hl-room3d-one-text">{video ? 'Film the room for 10 seconds, or add a .glb or .ply file.' : 'Add a .glb or .ply from a free scanner app, or send it from the Holdpoint Scan iPhone app.'}</span>
+        {buttons(false)}
+        {err && <div className="hl-msg error" role="alert" style={{ flexBasis: '100%' }}>{err}</div>}
+        {view.note && <div className="hl-room3d-one-text" data-testid="room3d-note" style={{ flexBasis: '100%' }}>{view.note}</div>}
+      </section>
+    );
+  }
+
   return (
     <section className="hl-room3d" data-testid="room3d" aria-label="Room in 3D">
       {pickers}
@@ -200,7 +214,7 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
 
       {(open || !scan) && (
       <details className="hl-details" data-testid="room3d-details">
-        <summary>{scan ? 'Details' : 'How it works'}</summary>
+        <summary>{scan ? 'About this file' : 'How it works'}</summary>
         <div className="hl-details-body">
           {scan ? (
             <>

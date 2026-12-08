@@ -115,11 +115,12 @@ function ProofBar({ stages, done }: { stages: StageRow[]; done: boolean }) {
   const kinds = stages.map((s) => tileKind(s, s.seq === nextSeq));
   const checked = kinds.filter((k) => k === 'done').length;
   return (
-    <div className="hl-proofbar" data-testid="proof-bar">
-      <span className="hl-proofbar-cells" aria-hidden="true">
+    <div className="hl-proofbar" data-testid="proof-bar" role="img" aria-label={`${checked} of ${stages.length} steps proven`} data-checked={checked}>
+      <span className="hl-proofbar-cells">
         {kinds.map((k, i) => <i key={i} className={k} />)}
       </span>
-      <span className="hl-proofbar-text" data-testid="proof-bar-text">{checked} of {stages.length} checked</span>
+      {/* While held, the title already says how many are left: one number on screen, not two. */}
+      {done && <span className="hl-proofbar-text" data-testid="proof-bar-text">{checked} of {stages.length} proven</span>}
     </div>
   );
 }
@@ -130,7 +131,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, flash, closed }: { dat
   const { go, next, cite } = gateFor(data, role);
   const signs = role === 'witness' && !closed;
   return (
-    <section className={`hl-gate ${gate.allowed || closed ? 'ok' : ''}`} aria-live="polite" data-testid="gate" style={flash ? { animation: 'hl-in 0.25s' } : undefined}>
+    <section className={`hl-gate ${gate.allowed || closed ? 'ok' : flash ? 'refused' : 'held'}`} aria-live="polite" data-testid="gate">
       <h3>{head}</h3>
       {snag.lane !== 'quick' && data.plan?.status === 'approved' && data.stages.length > 0 && <ProofBar stages={data.stages} done={!!closed} />}
       {!closed && next && <p className="hl-gate-next">{next}</p>}
@@ -186,6 +187,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
     setData(null);
     setAgent(null);
     setMsg(null);
+    setFlash(false);
     load();
   }, [load]);
 
@@ -361,23 +363,24 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
   // With the step strip on screen, the latest step photo is already there: the after photo shows once the item is done.
   const strip = snag.lane !== 'quick' && plan?.status === 'approved';
   const after = data.quickRecord?.photoKey ?? (strip && !done ? undefined : [...stages].reverse().find((x) => x.record?.photoKey)?.record?.photoKey);
+  // Once the plan is approved the steps are the proof: they come right under the gate, and the description, the
+  // photos and the room in 3D follow them. Before that, the description is the work, so it stays on top.
+  const proofFirst = !contractor && snag.lane !== 'quick' && plan?.status === 'approved';
+  const beforeAfter = (snag.photoKey || after) && (
+    <div className={`hl-beforeafter${done ? ' big' : ''}`} data-testid="before-after">
+      {snag.photoKey && <figure><PhotoThumb photoKey={snag.photoKey} hint={snag.rawText} /><figcaption>Before</figcaption></figure>}
+      {after && <figure><PhotoThumb photoKey={after} hint={hintFor(after)} /><figcaption>{done ? 'After' : 'Latest'}</figcaption></figure>}
+    </div>
+  );
   const context = (
     <>
       <div className="raw">{snag.rawText}</div>
-      {(snag.photoKey || after) && (
-        <div className="hl-beforeafter" data-testid="before-after">
-          {snag.photoKey && <figure><PhotoThumb photoKey={snag.photoKey} hint={snag.rawText} /><figcaption>Before</figcaption></figure>}
-          {after && <figure><PhotoThumb photoKey={after} hint={hintFor(after)} /><figcaption>{done ? 'After' : 'Latest'}</figcaption></figure>}
-        </div>
-      )}
+      {!(done && proofFirst) && beforeAfter}
       <RoomScanCard key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} />
     </>
   );
 
   const stepProps = { data, role, busy, act, nextStage };
-  // Once the plan is approved the steps are the proof: they come right under the gate, and the description, the
-  // photos and the room in 3D follow them. Before that, the description is the work, so it stays on top.
-  const proofFirst = !contractor && snag.lane !== 'quick' && plan?.status === 'approved';
   return (
     <div className="hl-chain" data-testid="chain">
       {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
@@ -409,6 +412,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
         />
       )}
       {snag.state === 'closed' && <div className="hl-row" style={{ marginBottom: 10 }}><HandoverLink issueKey={issueKey} /></div>}
+      {done && proofFirst && beforeAfter}
       {msg && (
         <div className={`hl-msg ${msg.kind}`} role="status">
           {msg.text}

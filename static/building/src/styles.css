@@ -1027,3 +1027,28 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-room3d-fold-icon { display: flex; align-items: center; justify-content: center; color: #c9d3dc; }
 .hl-room3d-fold-text { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; font-size: 13px; }
 .hl-room3d-add { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; color: var(--hl-subtle); }
+/* Demo sites: the judges' start line above the tower or dashboard. */
+.hl-start { margin: auto 12px 10px; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: var(--hl-info-soft); color: var(--hl-info-text); font-size: 13px; position: relative; animation: hl-rise 0.24s ease-out; }
+.hl-start > span { flex: 1 1 100%; padding-right: 18px; }
+.hl-start .hl-start-x { position: absolute; top: 4px; right: 4px; }
+@keyframes hl-rise { from { transform: translateY(8px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .hl-start { animation: none; } }
+.hl-start-x { border: 0; background: none; color: inherit; font-size: 18px; line-height: 1; cursor: pointer; padding: 2px 6px; border-radius: 4px; }
+.hl-start-x:focus-visible { outline: 2px solid var(--ds-border-focused, #388bff); }
+/* Gate states: held (amber) at rest, refused (red, a short shake) right after a refused action, proven (green). */
+.hl-gate.held { border-color: var(--hl-fixing); }
+.hl-gate.held h3 { color: var(--hl-fixing-text); }
+.hl-gate.refused { border-color: var(--hl-open); animation: hl-refuse 0.32s ease-out; }
+@keyframes hl-refuse { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 60% { transform: translateX(3px); } }
+@media (prefers-reduced-motion: reduce) { .hl-gate.refused { animation: none; } }
+/* A closed item leads with its before and after, large. */
+.hl-beforeafter.big figure { flex: 1 1 0; max-width: 260px; }
+.hl-beforeafter.big .hl-photo { width: 100%; height: auto; aspect-ratio: 4 / 3; }
+/* Header facts are plain tags, not buttons. */
+.hl-chain-head .sub .hl-chip { border: 0; background: var(--hl-neutral-soft); color: var(--hl-subtle); }
+/* The folded room is one row in the card, not a card inside a card. */
+.hl-room3d-fold { border: 0; padding: 0; background: none; }
+.hl-room3d-fold:hover img { filter: brightness(1.08); }
+.hl-room3d.one { flex-direction: row; flex-wrap: wrap; align-items: center; gap: 6px 12px; }
+.hl-room3d-one-text { flex: 1 1 220px; font-size: 13px; color: var(--hl-subtle); }
+@media (max-width: 760px) { .hl-start { display: none; } }

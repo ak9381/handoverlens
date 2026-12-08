@@ -182,3 +182,6 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-13-1302', room: 'Kitchen', discipline: 'plumbing', rawText: 'Seepage behind the kitchen sink, skirting swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13 },
   { unitId: 'A-08-0801', room: 'Living', discipline: 'electrical', rawText: 'Socket position clashes with the wardrobe on the drawing', target: 'raised', daysAgo: 1, pinX: 0.85, pinY: 0.7 },
 ];
+
+/** The video's punch item (HL-10 on a fresh site): the one with a crew claim the muster does not back. */
+export const STORY_SEED_INDEX = SEED_SNAGS.findIndex((x) => x.claim?.seen !== undefined);

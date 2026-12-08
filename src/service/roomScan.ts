@@ -12,7 +12,7 @@ import {
 } from '../core/roomScan';
 import { checkPhoneScan, MAX_LAYOUT_BYTES, parseLayout, PHONE_SCAN_PROPERTY, type PhoneScan, type RoomLayout } from '../core/roomLayout';
 import type { Caller, JiraAttachment } from './ports';
-import { SEED_SNAGS } from '../seed/demodev';
+import { STORY_SEED_INDEX } from '../seed/demodev';
 
 type Job = { scanId: string; by: string; at: string; frames: number; done?: boolean };
 type Upload = { uploadId: string; by: string };
@@ -27,7 +27,6 @@ const partKey = (k: string, who: string, i: number) => `roomscan-up/${k}/${who}/
 const phoneKey = (k: string) => `roomscan-phone:${k}`;
 type PhoneSeen = { sig: string; note?: string };
 /** The video story's item (HL-10 in a fresh demo): on a demo site it shows the labelled sample room until a real one is added. */
-const STORY_INDEX = SEED_SNAGS.findIndex((x) => x.claim?.seen !== undefined);
 export const SAMPLE_ROOM_URL = 'seed/sample-room.glb';
 export const SAMPLE_ROOM_BYTES = 611_848;
 export const SAMPLE_ROOM_PIN: [number, number, number] = [0.45, 0.95, -0.9];
@@ -298,7 +297,7 @@ export class RoomScanDesk extends HandoverService {
     const stored = await this.store.getMeta<RoomScan>(scanKey(issueKey));
     if (stored) return stored;
     const s = await this.store.getSettings();
-    if (s.demoMode === false || !s.seededAt || STORY_INDEX < 0 || s.seedKeys?.[STORY_INDEX] !== issueKey) return undefined;
+    if (s.demoMode === false || !s.seededAt || STORY_SEED_INDEX < 0 || s.seedKeys?.[STORY_SEED_INDEX] !== issueKey) return undefined;
     return {
       issueKey, source: 'sample', format: 'glb', fileName: 'sample-room.glb', sampleUrl: SAMPLE_ROOM_URL, sampleLayoutUrl: SAMPLE_LAYOUT_URL, bytes: SAMPLE_ROOM_BYTES, by: 'seed',
       at: s.seededAt, pin: SAMPLE_ROOM_PIN,

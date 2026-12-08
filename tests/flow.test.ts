@@ -29,6 +29,8 @@ describe('seed', () => {
     const view = await svc.getPlanView(me, {});
     expect(view.ok && view.data.units.find((u) => u.unitId === 'A-12-1204')?.worst).toBe('fixing');
     expect(view.ok && view.data.stats.verified).toBeGreaterThan(3);
+    // The judges' start line: the wow item and the video's item, by the keys this site gave them.
+    expect(view.ok && view.data).toMatchObject({ wowIssueKey: 'HL-3', storyIssueKey: 'HL-10' });
   });
 });
 
