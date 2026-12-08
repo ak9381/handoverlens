@@ -27,7 +27,8 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2** in the procedure, so Jira refuses Done again. Ask Rovo "Which claims are waiting for a check?", then accept the claim with a reason as the engineer. The item can now be signed.
 4. On HL-3, open **Agents**, search "Holdpoint Auditor", press **Enable** once: it audits the chain and can't close anything.
 5. In **Rovo**, pick **Holdpoint**, attach a photo of something in your room and ask "Who fixes this?".
-6. **Set up my own property** (link at the bottom of the demo sidebar): one home, several homes, or a building, in two screens. Have a floor plan? Rovo can read it and propose the unit types and rooms; you check them and create.
+6. **See the video's exact states.** In **Holdpoint setup** (Jira settings → Apps), the **Video story** buttons put HL-10 into each state shown in the demo video: just raised, plan approved with 2 steps in, all steps in with the claim waiting, and back to the normal demo.
+7. **Set up my own property** (link at the bottom of the demo sidebar): one home, several homes, or a building, in two screens. Have a floor plan? Rovo can read it and propose the unit types and rooms; you check them and create.
 
 ## What it does
 
