@@ -1,7 +1,6 @@
 // Room in 3D from a video: the resolver calls the Worker (remote "chain-auditor", remote-agent/) with invokeRemote,
 // which sends a Forge Invocation Token the Worker verifies. The remote needs `compute` in its manifest operations.
 import { invokeRemote } from '@forge/api';
-import { base64ToBytes } from '../core/roomScan';
 import type { RoomScanner, ScanPoll } from '../service/ports';
 
 const REMOTE = 'chain-auditor';
@@ -29,11 +28,12 @@ export class ForgeRoomScanner implements RoomScanner {
   async poll(scanId: string): Promise<ScanPoll> {
     if (!SCAN_ID.test(scanId)) return { state: 'failed', message: 'Unknown scan.' };
     const res = await invokeRemote(REMOTE, { path: `/scan/${scanId}`, method: 'GET' });
+    // Done: the Worker sends the GLB itself, not JSON.
+    if (res.ok && (res.headers.get('content-type') ?? '').startsWith('model/gltf-binary')) return { state: 'done', glb: new Uint8Array(await res.arrayBuffer()) };
     const b = await body(res);
     if (res.status === 503) return { state: 'failed', message: String(b.error ?? NOT_SET_UP) };
     if (!res.ok) return { state: 'failed', message: String(b.error ?? 'The 3D service lost this scan. Try again.') };
     if (b.state === 'running') return { state: 'running' };
-    if (b.state === 'done' && typeof b.glb === 'string') return { state: 'done', glb: base64ToBytes(b.glb) };
     return { state: 'failed', message: String(b.message ?? 'The scan did not work. Try again with a steadier video.') };
   }
 }

@@ -1,5 +1,6 @@
-# HandoverLens Chain Auditor (Forge remote agent). Secrets (never in this file): ANTHROPIC_API_KEY, GEMINI_API_KEY,
-# set with `npx wrangler secret put <NAME>` by the account owner.
+# HandoverLens Chain Auditor (Forge remote agent) and Room in 3D (/scan). Secrets (never in this file):
+# ANTHROPIC_API_KEY, GEMINI_API_KEY, FAL_KEY (fal.ai, for Room in 3D), set with `npx wrangler secret put <NAME>`
+# by the account owner. Without FAL_KEY, /scan answers 503 "Room scan is not set up on this site's service".
 name = "handoverlens-auditor"
 main = "src/worker.ts"
 compatibility_date = "2026-12-01"
@@ -8,6 +9,9 @@ compatibility_date = "2026-12-01"
 FORGE_APP_ID = "73a636f3-6033-49a2-9506-a71d123cc880"
 DAILY_USD_CAP = "1"
 DAILY_CALLS_CAP = "200"
+# Room in 3D: scans per day, and a deliberately high estimate per scan counted against DAILY_USD_CAP.
+DAILY_SCANS_CAP = "20"
+EST_USD_PER_SCAN = "0.04"
 
 [[kv_namespaces]]
 binding = "STATE"
