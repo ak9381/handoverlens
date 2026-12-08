@@ -73,6 +73,7 @@ export class MemoryStore implements Store {
   async putBillSnapshot(woId: string, snap: unknown) { this.billSnaps.set(woId, clone(snap)); }
   async putPhoto(k: string, d: string) { this.photos.set(k, d); }
   async getPhoto(k: string) { return this.photos.get(k); }
+  async deletePhoto(k: string) { this.photos.delete(k); }
   /** Mock-mode persistence: a plain JSON snapshot of everything. */
   snapshot() {
     return {

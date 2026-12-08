@@ -119,6 +119,8 @@ export interface Store {
   /** Photos are stored as small JPEG data URLs keyed by issueKey/sha (fallback path, see docs/decisions.md). */
   putPhoto(key: string, dataUrl: string): Promise<void>;
   getPhoto(key: string): Promise<string | undefined>;
+  /** Removes a stored photo (and its parts). Used when a record that stored it is refused. */
+  deletePhoto(key: string): Promise<void>;
 
   /** Remove everything stored for one punch item except the snag itself (cause, plan, stage records, who pays, audit). Reset only. */
   clearChain(issueKey: string): Promise<void>;

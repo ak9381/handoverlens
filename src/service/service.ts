@@ -332,7 +332,8 @@ export class HandoverService {
     const person = personOf(actor);
     const role = roleOf(actor);
     if (person.startsWith('tenant')) return 'Owner';
-    if (person.startsWith('wa:')) return `WhatsApp crew …${person.slice(3)}`;
+    // wa:<keyed hash>-<last 4> (or wa:<last 4> before the hash): only the last 4 digits are shown.
+    if (person.startsWith('wa:')) return `WhatsApp crew …${person.slice(-4)}`;
     if (viewer && person === viewer.accountId) return role ? `You (${role})` : 'You';
     return role ? `Teammate …${person.slice(-4)} (${role})` : `Teammate …${person.slice(-4)}`;
   }

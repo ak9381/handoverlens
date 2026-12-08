@@ -163,7 +163,7 @@ describe('recordStep', () => {
     expect(r.status).toBe(200);
     expect(r.body).toEqual({ ok: true, message: 'Saved step 3. Next: step 4 Repair the source: joint, trap or pipe.', next: { seq: 4, name: 'Repair the source: joint, trap or pipe' } });
     const rec = (await ctx.store.listRecords('HL-3')).find((x) => x.seq === 3)!;
-    expect(rec).toMatchObject({ channel: 'whatsapp', capturedAt: sentAt, recordedBy: 'wa:0100', doorCheck: 'ok', pass: true });
+    expect(rec).toMatchObject({ channel: 'whatsapp', capturedAt: sentAt, recordedBy: expect.stringMatching(/^wa:[0-9a-f]{12}-0100$/), doorCheck: 'ok', pass: true });
     expect(rec.receivedAt).toBeTruthy();
     expect(await ctx.store.getPhoto(rec.photoKey!)).toMatch(/^data:image\/jpeg;base64,/);
     // The step after next is a witnessed test: the reply says so.
@@ -218,6 +218,44 @@ describe('recordStep', () => {
     expect((await ctx.store.listRecords('HL-3')).some((x) => x.seq === 4)).toBe(false);
   });
 
+  it('a refused record leaves no stored photo; a photo an earlier record uses is kept', async () => {
+    const ctx = await ready();
+    const before = new Set(ctx.store.photos.keys());
+    const wrongDoor = await step(ctx, 'HL-3', 3, { doorCode: '0000' });
+    expect(wrongDoor.body.ok).toBe(false);
+    const late = await step(ctx, 'HL-3', 3, { sentAt: '2026-11-01T00:00:00.000Z' });
+    expect(late.body.ok).toBe(false);
+    expect([...ctx.store.photos.keys()].filter((k) => !before.has(k))).toEqual([]);
+    const same = photo('kept');
+    expect((await step(ctx, 'HL-3', 3, { photo: same })).body.ok).toBe(true);
+    const rec = (await ctx.store.listRecords('HL-3')).find((x) => x.seq === 3)!;
+    expect((await step(ctx, 'HL-3', 4, { photo: same })).body.ok).toBe(false);
+    expect(await ctx.store.getPhoto(rec.photoKey!)).toMatch(/^data:image\/jpeg;base64,/);
+  });
+
+  it('the WhatsApp actor is a short hash of the full number: two phones with the same last 4 digits are two people', async () => {
+    const ctx = await ready();
+    const other = '447700900100'; // fictional, same last 4 as the demo crew
+    const wos = await ctx.store.listWorkOrders();
+    const wo113 = wos.find((w) => w.woId === 'WO-113')!;
+    await ctx.store.putWorkOrders([{ ...wo113, crew: [...(wo113.crew ?? []), { name: 'Second crew', phone: other }] }]);
+    expect((await step(ctx, 'HL-3', 3)).body.ok).toBe(true);
+    expect((await step(ctx, 'HL-3', 4, { phone: other })).body.ok).toBe(true);
+    const recs = await ctx.store.listRecords('HL-3');
+    const a = recs.find((x) => x.seq === 3)!.recordedBy;
+    const b = recs.find((x) => x.seq === 4)!.recordedBy;
+    // A keyed hash (the site's stored secret), so the number can't be worked back from the id; the last 4 are for display.
+    expect(a).toMatch(/^wa:[0-9a-f]{12}-0100$/);
+    expect(b).toMatch(/^wa:[0-9a-f]{12}-0100$/);
+    expect(a).not.toBe(b);
+    expect(JSON.stringify(recs)).not.toContain(CREW);
+    expect(JSON.stringify(recs)).not.toContain(createHash('sha256').update(CREW).digest('hex').slice(0, 12));
+    // The screen still shows only the last 4 digits.
+    const chain = await ctx.desk.getSnagChain(ADMIN, { issueKey: 'HL-3' });
+    expect(chain.ok && chain.data.stages.find((s) => s.seq === 3)?.recordedByName).toBe('WhatsApp crew …0100');
+    expect(chain.ok && chain.data.stages.find((s) => s.seq === 4)?.recordedByName).toBe('WhatsApp crew …0100');
+  });
+
   it('takes the WhatsApp time without EXIF, but still refuses one before the item was raised, older than 48 h or in the future', async () => {
     const ctx = await ready();
     for (const sentAt of ['2026-11-01T00:00:00.000Z', new Date(ctx.now() - 49 * 3600_000).toISOString(), new Date(ctx.now() + 3600_000).toISOString(), 'yesterday']) {
@@ -250,7 +288,7 @@ describe('recordStep', () => {
     const ctx = await ready();
     await step(ctx, 'HL-3', 3);
     const rec = (await ctx.store.listRecords('HL-3')).find((x) => x.seq === 3)!;
-    expect(rec.recordedBy).toBe('wa:0100');
+    expect(rec.recordedBy).toMatch(/^wa:[0-9a-f]{12}-0100$/);
     // The gate still refuses to close: the chain is not complete, whatever the channel.
     const g = await ctx.desk.explainBlock(ADMIN, { issueKey: 'HL-3' });
     expect(g.ok && g.data.allowed).toBe(false);

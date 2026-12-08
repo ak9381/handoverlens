@@ -229,6 +229,11 @@ export class KvsStore implements Store {
     const parts = await Promise.all(Array.from({ length: n }, (_, i) => kvs.get<string>(photoStorageKey(`${key}/part${i}`))));
     return parts.every((p) => typeof p === 'string') ? parts.join('') : undefined;
   }
+  async deletePhoto(key: string) {
+    const v = (await kvs.get<string>(photoStorageKey(key))) ?? undefined;
+    if (v?.startsWith(PARTS_MARK)) await Promise.all(Array.from({ length: Number(v.slice(PARTS_MARK.length)) }, (_, i) => kvs.delete(photoStorageKey(`${key}/part${i}`))));
+    await kvs.delete(photoStorageKey(key));
+  }
   async clearChain(issueKey: string) {
     await Promise.all([kvs.entity('rca').delete(issueKey), kvs.entity('fixplan').delete(issueKey), kvs.entity('payer_draft').delete(issueKey)]);
     for (const r of await this.listRecords(issueKey)) await kvs.entity('stage_record').delete(r.key);
