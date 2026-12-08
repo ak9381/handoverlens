@@ -322,7 +322,14 @@ describe('crew phones on the work order', () => {
     const ps = new PropertySetup({ store: ctx.store, jira: ctx.jira, confluence: new FakeConfluence() });
     const bad = await ps.saveContractor(ADMIN, { company: 'Acme', trades: ['plumbing'], area: { kind: 'all' }, emails: [], crew: [{ name: 'Lead', phone: 'nope' }] });
     expect(!bad.ok && bad.error.code).toBe('VALIDATION');
-    const r = await ps.saveContractor(ADMIN, { company: 'Acme', trades: ['plumbing', 'electrical'], area: { kind: 'all' }, emails: [], crew: [{ name: 'Lead', phone: '+1 (555) 555-0123' }] });
+    // A bare national number could be anyone's in another country: the country code is required (+ or 00).
+    const national = await ps.saveContractor(ADMIN, { company: 'Acme', trades: ['plumbing'], area: { kind: 'all' }, emails: [], crew: [{ name: 'Lead', phone: '555 555 0123' }] });
+    expect(!national.ok && national.error).toMatchObject({ code: 'VALIDATION', message: 'Add the country code, e.g. +1 555 555 0100' });
+    const bareDigits = await ps.saveContractor(ADMIN, { company: 'Acme', trades: ['plumbing'], area: { kind: 'all' }, emails: [], crew: [{ name: 'Lead', phone: '15555550123' }] });
+    expect(!bareDigits.ok && bareDigits.error.message).toBe('Add the country code, e.g. +1 555 555 0100');
+    const zeros = await ps.saveContractor(ADMIN, { company: 'Acme', trades: ['plumbing'], area: { kind: 'all' }, emails: [], crew: [{ name: 'Lead', phone: '00 1 555 555 0123' }] });
+    expect(zeros.ok).toBe(true);
+    const r = await ps.saveContractor(ADMIN, { company: 'Acme', trades: ['plumbing', 'electrical'], area: { kind: 'all' }, emails: [], crew: [{ name: 'Lead', phone: '+1 (555) 555-0123' }] }, 'Acme');
     expect(r.ok).toBe(true);
     const wos = (await ctx.store.listWorkOrders()).filter((w) => w.contractorName === 'Acme');
     expect(wos.map((w) => w.crew)).toEqual([[{ name: 'Lead', phone: '15555550123' }], [{ name: 'Lead', phone: '15555550123' }]]);
