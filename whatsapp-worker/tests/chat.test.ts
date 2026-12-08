@@ -193,14 +193,35 @@ describe('conversation', () => {
     expect(await handleMessage(text('what now'), d)).toEqual(['Send a photo of step 6 on HL-19. Or reply help.']);
   });
 
-  it('Holdpoint down at submit: nothing saved, clear reply', async () => {
+  it('Holdpoint down at submit: clear reply, and the message stays unseen so a redelivery is processed', async () => {
     const hp = fakeHoldpoint([ponding()]);
+    const record = hp.api.recordStep;
     hp.api.recordStep = async () => {
       throw new Error('holdpoint 502');
     };
     const d = deps(hp);
     await handleMessage(text('hi'), d);
-    expect(await handleMessage(image(), d)).toEqual([TEXT.notReachable]);
+    const photo = image();
+    expect(await handleMessage(photo, d)).toEqual([TEXT.notReachable]);
+    expect(TEXT.notReachable).toMatch(/^Something went wrong, send/);
+    expect(d.mem.map.has(`seen:${photo.id}`)).toBe(false);
+    // Holdpoint is back; the same message comes again and is recorded once, then marked seen.
+    hp.api.recordStep = record;
+    expect(await handleMessage(photo, d)).toHaveLength(1);
+    expect(d.hp.records).toHaveLength(1);
+    expect(d.mem.map.has(`seen:${photo.id}`)).toBe(true);
+    expect(await handleMessage(photo, d)).toEqual([]);
+  });
+
+  it('a message whose handling throws is not marked seen', async () => {
+    const d = deps();
+    d.store.get = async (k) => {
+      if (k.startsWith('chat:')) throw new Error('kv down');
+      return d.mem.map.get(k) ?? null;
+    };
+    const m = text('hi');
+    await expect(handleMessage(m, d)).rejects.toThrow('kv down');
+    expect(d.mem.map.has(`seen:${m.id}`)).toBe(false);
   });
 
   it('a photo too big for Forge is refused before sending', async () => {
