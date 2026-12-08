@@ -46,7 +46,7 @@ function Days({ s, all }: { s: BillStatement; all: boolean }) {
       {!s.labour.days.length && <div className="hl-cq-empty">No crew claimed yet.</div>}
       {s.labour.days.length > 0 && !days.length && <div className="hl-cq-empty">Every day's crew was seen on site and accepted.</div>}
       {days.length > 0 && (
-        <table className="hl-dtable hl-bill-table" data-testid={`bill-days-${s.woId}`}>
+        <div className="hl-bill-scroll"><table className="hl-dtable hl-bill-table" data-testid={`bill-days-${s.woId}`}>
           <thead><tr><th>Day</th><th>Steps</th><th>Crew</th><th>Not certified</th><th>Amount</th></tr></thead>
           <tbody>
             {days.map((d) => (
@@ -59,7 +59,7 @@ function Days({ s, all }: { s: BillStatement; all: boolean }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </>
   );
@@ -74,9 +74,9 @@ function Table({ s, all }: { s: BillStatement; all: boolean }) {
       {!s.rows.length && <div className="hl-cq-empty">No steps with a crew or material claim yet.</div>}
       {s.rows.length > 0 && !rows.length && <div className="hl-cq-empty">Nothing withheld and nothing waiting.</div>}
       {rows.length > 0 && (
-        <table className="hl-dtable hl-bill-table" data-testid={`bill-table-${s.woId}`}>
+        <div className="hl-bill-scroll"><table className="hl-dtable hl-bill-table" data-testid={`bill-table-${s.woId}`}>
           <thead>
-            <tr><th>Punch item</th><th>Step</th><th>Crew claimed / allowed / accepted</th><th>Material claimed / allowed / accepted</th><th>{byDay ? 'Material amount' : 'Amount'}</th><th>Status</th></tr>
+            <tr><th>Punch item</th><th>Step</th><th>Crew<small>claimed / allowed / accepted</small></th><th>Material<small>claimed / allowed / accepted</small></th><th>{byDay ? 'Material amount' : 'Amount'}</th><th>Status</th></tr>
           </thead>
           <tbody>
             {rows.map((r) => (
@@ -90,7 +90,7 @@ function Table({ s, all }: { s: BillStatement; all: boolean }) {
               </tr>
             ))}
           </tbody>
-        </table>
+        </table></div>
       )}
     </>
   );
