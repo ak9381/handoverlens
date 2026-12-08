@@ -17,6 +17,7 @@ import ContractorActions from './ContractorActions';
 import { illustrationUrl, isSeedPhoto } from '@app/seed/illustrations';
 import { PlanThumb, pinOnImage } from './PlanImage';
 import { cardFor, useScorecards } from './Scorecards';
+import { Icon } from './icons';
 
 /** What sits under "More": everything that isn't the next action. */
 type Section = 'cause' | 'plan' | 'history';
@@ -38,17 +39,18 @@ function Cite({ m }: { m?: Missing['citation'] }) {
  * A stored photo, or for seeded demo evidence a drawn illustration labelled as one (never passed off as a photo).
  * hint is the step name or defect text that picks the drawing.
  */
-function PhotoThumb({ photoKey, hint, big, mini }: { photoKey?: string; hint?: string; big?: boolean; mini?: boolean }) {
+function PhotoThumb({ photoKey, hint, big, mini, tile }: { photoKey?: string; hint?: string; big?: boolean; mini?: boolean; tile?: boolean }) {
   const [src, setSrc] = useState<string | undefined>();
   useEffect(() => {
     if (!photoKey || isSeedPhoto(photoKey)) return;
     call<{ dataUrl?: string }>('getPhoto', { photoKey }).then((r) => r.ok && setSrc(r.data.dataUrl));
   }, [photoKey]);
-  const cls = `hl-photo${big ? ' big' : mini ? ' mini' : ''}`;
+  const size = big ? ' big' : mini ? ' mini' : tile ? ' tile' : '';
+  const cls = `hl-photo${size}`;
   if (!photoKey) return <span className={cls}>no photo</span>;
   if (isSeedPhoto(photoKey))
     return (
-      <span className={`hl-illus${big ? ' big' : mini ? ' mini' : ''}`} data-testid="illustration">
+      <span className={`hl-illus${size}`} data-testid="illustration">
         <img className={cls} src={illustrationUrl(hint)} alt={`Illustration${hint ? `: ${hint}` : ''}`} />
         <span className="hl-illus-tag" aria-hidden="true">Illustration</span>
       </span>
@@ -293,7 +295,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
     if (to === 'cause' || to === 'plan' || to === 'history') setMoreOpen(true);
     // After React has opened the section: bring it into view and put the cursor in its first field.
     requestAnimationFrame(() => {
-      const sel = to === 'claim' ? '.hl-claim' : to === 'crew' ? '[data-testid^="crew-"]' : to === 'step' ? '.hl-step-row.current .hl-step-inline, .hl-step-inline' : `[data-testid="more-${to}"]`;
+      const sel = to === 'claim' ? '.hl-claim' : to === 'crew' ? '[data-testid^="crew-"]' : to === 'step' ? '.hl-step-detail .hl-step-inline' : `[data-testid="more-${to}"]`;
       const el = document.querySelector<HTMLElement>(sel);
       el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       el?.querySelector<HTMLElement>('input:not([type=file]):not([hidden]), button.primary')?.focus({ preventScroll: true });
@@ -332,7 +334,9 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
       {data.due.stage === 'warranty' && !done && (snag.source === 'tenant' || snag.noticeAt) && (role === 'qa' || role === 'approver') && <NoticeBox data={data} role={role} busy={busy} act={act} />}
     </div>
   );
-  const after = data.quickRecord?.photoKey ?? [...stages].reverse().find((x) => x.record?.photoKey)?.record?.photoKey;
+  // With the step strip on screen, the latest step photo is already there: the after photo shows once the item is done.
+  const strip = snag.lane !== 'quick' && plan?.status === 'approved';
+  const after = data.quickRecord?.photoKey ?? (strip && !done ? undefined : [...stages].reverse().find((x) => x.record?.photoKey)?.record?.photoKey);
   const context = (
     <>
       <div className="raw">{snag.rawText}</div>
@@ -342,7 +346,6 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
           {after && <figure><PhotoThumb photoKey={after} hint={hintFor(after)} /><figcaption>{done ? 'After' : 'Latest'}</figcaption></figure>}
         </div>
       )}
-      {data.drawing && <PlanThumb typeId={data.drawing.typeId} plan={data.drawing} pin={pinOnImage(snag, data.drawing.illustration)} label={`${snag.room}`} />}
     </>
   );
 
@@ -351,6 +354,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
     <div className="hl-chain" data-testid="chain">
       {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="bottom" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
       <div className="hl-chain-head">
+        {data.drawing && <PlanThumb typeId={data.drawing.typeId} plan={data.drawing} pin={pinOnImage(snag, data.drawing.illustration)} label={`${snag.room}`} />}
         <div className="hl-row">
           <h2>{snag.issueKey}</h2>
           <StateLozenge state={snag.state} />
@@ -776,7 +780,7 @@ function ClaimCard({ stage, data, busy, act }: { stage: SnagChain['stages'][numb
   const reasonId = `claim-reason-${stage.seq}`;
   return (
     <section className="hl-card-box hl-claim" data-testid={`claim-${stage.seq}`}>
-      <div className="hl-claim-title">Step {stage.seq} · {stage.step?.name ?? 'claim'}</div>
+      <div className="hl-claim-title" title={stage.step?.name}><Icon name="scale" size={15} /> Step {stage.seq} claim</div>
       {rows.length ? (
         rows.map((row) => (
           <div key={row.claimed} className="hl-claim-nums">
@@ -788,10 +792,11 @@ function ClaimCard({ stage, data, busy, act }: { stage: SnagChain['stages'][numb
       ) : (
         <b>{claimLine(stage.record?.claimReason)}</b>
       )}
-      {rows.length > 0 && stage.record?.witnessCrew !== undefined && stage.record.witnessCrew !== stage.record.crew && <b data-testid={`witness-count-${stage.seq}`}>Confirmed by {stage.crew?.confirmedBy ?? 'an engineer'}: {stage.record.witnessCrew} crew</b>}
-      {rows.length > 0 && typeof stage.crew?.muster === 'number' && <b data-testid={`muster-count-${stage.seq}`}>Muster that day: {stage.crew.muster} crew</b>}
-      {cite && <div className="hl-claim-cite"><Cite m={cite} /></div>}
-      <div className="hl-claim-note">Arithmetic against your procedure. Nothing is counted from the photo.</div>
+      <div className="hl-claim-seen">
+        {rows.length > 0 && typeof stage.crew?.muster === 'number' && <span data-testid={`muster-count-${stage.seq}`}><Icon name="crew" size={14} /> <span>Muster that day: <b>{stage.crew.muster} crew</b></span></span>}
+        {rows.length > 0 && stage.record?.witnessCrew !== undefined && stage.record.witnessCrew !== stage.record.crew && <span data-testid={`witness-count-${stage.seq}`}><Icon name="check" size={14} /> <span>Confirmed by {stage.crew?.confirmedBy ?? 'an engineer'}: <b>{stage.record.witnessCrew} crew</b></span></span>}
+        {cite && <span className="hl-claim-cite" title="Arithmetic against your procedure. Nothing is counted from the photo."><Cite m={cite} /></span>}
+      </div>
       <PhotoThumb photoKey={stage.record?.photoKey} hint={stage.step?.name} big />
       <div className="hl-chips hl-claim-reasons" role="group" aria-label="Quick reasons">
         {CLAIM_REASONS.map((r) => (
@@ -825,6 +830,7 @@ function ProofMarks({ stage }: { stage: StageRow }) {
   if (!r) return null;
   return (
     <small className="hl-proof" data-testid={`proof-${stage.seq}`}>
+      <Icon name={r.channel === 'whatsapp' ? 'chat' : 'camera'} size={13} />
       {r.capturedSource === 'exif' && r.capturedAt ? (
         <span title="Read on the server from the photo's own data (EXIF). It can be edited, so it raises the bar rather than proves the time">{r.channel === 'whatsapp' ? 'WhatsApp' : 'photo in app'} · time from the photo · {shortTime(r.capturedAt)}</span>
       ) : r.channel === 'whatsapp' && r.capturedAt ? (
@@ -839,12 +845,23 @@ function ProofMarks({ stage }: { stage: StageRow }) {
   );
 }
 
-/** Every step of the approved plan. The step that needs the viewer opens inline: record, witness, confirm the crew or check the claim. */
+/** A tile's look: verified, waiting on someone, rejected, the next one to record, or locked behind earlier steps. */
+function tileKind(s: StageRow, isNext: boolean): 'done' | 'wait' | 'rejected' | 'next' | 'locked' {
+  if (s.status === 'verified') return 'done';
+  if (s.status === 'rejected') return 'rejected';
+  if (s.status === 'open') return isNext ? 'next' : 'locked';
+  if (s.status === 'locked') return 'locked';
+  return 'wait';
+}
+const TILE_ICON = { done: 'check', wait: 'clock', rejected: 'x', next: 'camera', locked: 'lock' } as const;
+
+/**
+ * Every step of the approved plan as a strip of photo tiles: recorded steps show their photo, the next step a camera,
+ * later steps a lock. Tapping a tile opens its detail under the strip (photo, reading, crew, proof, citation), and the
+ * step that needs the viewer opens there by itself: record, witness, confirm the crew or check the claim.
+ */
 function StepList({ data, role, busy, act, nextStage, done }: StepProps & { done: boolean }) {
   const { stages } = data;
-  // The contractor's next step comes first: the steps already done before it fold into one line.
-  const folded = role === 'contractor' && nextStage && !done ? stages.filter((s) => s.seq < nextStage.seq && s.status === 'verified') : [];
-  const [showDone, setShowDone] = useState(false);
   const inline = (s: StageRow) => {
     if (done) return null;
     if (role === 'contractor' && nextStage?.seq === s.seq) return <RecordForm data={data} role={role} busy={busy} act={act} nextStage={nextStage} />;
@@ -855,39 +872,63 @@ function StepList({ data, role, busy, act, nextStage, done }: StepProps & { done
     if (role === 'qa' && s.status === 'verified' && s.record && measuresQty(s.step) && s.record.recordedBy !== data.viewer?.actorId) return <MeasureForm stage={s} busy={busy} act={act} />;
     return null;
   };
+  // The step that opens by itself: the first that needs the viewer (not just a measure), else the next to record, else the last recorded.
+  const needs = stages.find((s) => inline(s) && !(s.status === 'verified'));
+  const auto = (needs ?? (done ? undefined : nextStage) ?? [...stages].reverse().find((s) => s.record) ?? stages[0])?.seq;
+  // A tap picks a step until the steps change (something was recorded or checked), then the screen follows the work again.
+  const sig = stages.map((s) => s.status).join(',');
+  const [picked, setPicked] = useState<{ seq: number; sig: string } | null>(null);
+  const sel = picked && picked.sig === sig ? picked.seq : auto;
+  const cur = stages.find((s) => s.seq === sel);
+  const open = cur ? inline(cur) : null;
+  const cite = cur && data.procedure && cur.step ? { pageId: data.procedure.pageId, pageTitle: data.procedure.title, pageVersion: data.procedure.version, url: data.procedure.url, stepNo: cur.step.stepNo, quote: cur.step.name } : undefined;
+  // The claim card and the record form carry their own photo; the detail shows it only when nothing else does.
+  const ownPhoto = !!open && cur?.status !== 'verified';
   return (
     <>
-      <ol className="hl-step-list" data-testid="steps">
-        {folded.length > 0 && (
-          <li className="hl-step-row hl-step-fold">
-            <button type="button" className="hl-btn subtle" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>
-              {folded.length === 1 ? 'Step 1 done' : `Steps ${folded[0].seq} to ${folded[folded.length - 1].seq} done`} · {showDone ? 'Hide' : 'Show'}
-            </button>
-          </li>
-        )}
-        {stages.filter((s) => showDone || !folded.includes(s)).map((s) => {
-          const open = inline(s);
+      <ol className="hl-step-list hl-strip" data-testid="steps" aria-label="Steps">
+        {stages.map((s) => {
+          const kind = tileKind(s, nextStage?.seq === s.seq && !done);
+          const name = s.step?.name ?? s.stepId;
           return (
-            <li key={s.seq} className={`hl-step-row${nextStage?.seq === s.seq && !done ? ' current' : ''}`} data-testid={`step-row-${s.seq}`}>
-              <div className="hl-step-line">
-                <span className="n">{s.seq}</span>
-                {s.record?.photoKey && <PhotoThumb photoKey={s.record.photoKey} hint={s.step?.name} mini />}
-                <div className="hl-step-body">
-                  <div>{s.step?.name ?? s.stepId}</div>
-                  <div className="hl-step-meta">
-                    {s.step?.witness && <span className="hl-flag">Witness</span>}
-                    {s.record ? <>{s.recordedByName}</> : null}
-                    {s.record?.reading !== undefined ? <> · {s.record.reading} {s.step?.limit?.unit ?? ''}</> : s.step?.limit ? <>{formatLimit(s.step.limit)}</> : null}
-                  </div>
-                  <ProofMarks stage={s} />
-                </div>
-                <span className="st"><StageLozenge status={s.status} /></span>
-              </div>
-              {open && <div className="hl-step-inline">{open}</div>}
+            <li key={s.seq} className={`hl-step-row hl-tile ${kind}${nextStage?.seq === s.seq && !done ? ' current' : ''}${sel === s.seq ? ' sel' : ''}`} data-testid={`step-row-${s.seq}`}>
+              <button type="button" aria-pressed={sel === s.seq} aria-controls="step-detail" onClick={() => setPicked({ seq: s.seq, sig })} title={name}>
+                <span className="hl-tile-pic">
+                  {s.record?.photoKey ? (
+                    <PhotoThumb photoKey={s.record.photoKey} hint={s.step?.name} tile />
+                  ) : (
+                    <span className="hl-tile-ph"><Icon name={TILE_ICON[kind]} size={22} />{kind === 'next' && <small>{role === 'contractor' ? 'Take photo' : 'Next'}</small>}</span>
+                  )}
+                  <span className={`hl-tile-badge ${kind}`} aria-hidden="true"><Icon name={TILE_ICON[kind]} size={12} /></span>
+                  {s.step?.witness && <span className="hl-tile-hold" title="Hold point: a witness checks it" aria-hidden="true">W</span>}
+                </span>
+                <span className="hl-tile-name"><b>{s.seq}</b> {name}</span>
+                <span className="hl-sr"><StageLozenge status={s.status} /></span>
+              </button>
+              {sel !== s.seq && <span className="hl-sr"><ProofMarks stage={s} /></span>}
             </li>
           );
         })}
       </ol>
+      {cur && (
+        <section className={`hl-step-detail ${tileKind(cur, nextStage?.seq === cur.seq && !done)}`} id="step-detail" data-testid="step-detail" aria-label={`Step ${cur.seq}`}>
+          <div className="hl-step-detail-head">
+            <div>
+              <div className="hl-step-detail-title">Step {cur.seq} · {cur.step?.name ?? cur.stepId}</div>
+              <div className="hl-step-meta">
+                {cur.step?.witness && <span className="hl-flag">Witness</span>}
+                {cur.record ? <span>{cur.recordedByName}</span> : null}
+                {cur.record?.reading !== undefined ? <b>{cur.record.reading} {cur.step?.limit?.unit ?? ''}</b> : cur.step?.limit ? <span>{formatLimit(cur.step.limit)}</span> : null}
+                {cite && <Cite m={cite} />}
+              </div>
+            </div>
+            <StageLozenge status={cur.status} />
+          </div>
+          {cur.record?.photoKey && !ownPhoto && <PhotoThumb photoKey={cur.record.photoKey} hint={cur.step?.name} big />}
+          <ProofMarks stage={cur} />
+          {open && <div className="hl-step-inline">{open}</div>}
+        </section>
+      )}
       {role === 'contractor' && !nextStage && !done && <div className="hl-empty" style={{ padding: 14 }}>Every step is recorded. Hold points wait for the witness.</div>}
     </>
   );
@@ -919,10 +960,13 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
   return (
     <div className="hl-step-card" data-testid="record-form">
       <div className="hl-step-count">Step {nextStage.seq} of {data.stages.length}{redo ? ' · enter the numbers again' : nextStage.status === 'rejected' ? ' · record it again' : ''}</div>
-      <div className="hl-helper">
-        {nextStage.step?.evidence}
-        {nextStage.step?.limit ? ` · limit ${formatLimit(nextStage.step.limit)}` : ''}
-        {nextStage.step?.witness ? ' · hold point: the witness checks it' : ''}
+      <div className="hl-helper hl-evidence">
+        <Icon name="camera" size={14} />
+        <span>
+          {nextStage.step?.evidence}
+          {nextStage.step?.limit ? ` · limit ${formatLimit(nextStage.step.limit)}` : ''}
+          {nextStage.step?.witness ? ' · hold point: the witness checks it' : ''}
+        </span>
       </div>
       {nextStage.record?.claimDecision === 'sent_back' && <div className="hl-msg warning">Claim sent back: {nextStage.record.claimNote}</div>}
       {redo ? (
@@ -935,7 +979,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
           {data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} />}
           {/* The camera only: the app stamps when the photo was taken, so an old photo can't be passed off as new. */}
           <input ref={file} id="sp" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
-          <button type="button" className={`hl-btn big ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
+          <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
           {photo && <img className="hl-photo big" src={photo.preview} alt="Step photo" />}
           {photo && <div className="hl-helper" data-testid="photo-stamp">Taken {shortTime(photo.capturedAt)}</div>}
           {perr && <ErrorMsg message={perr} />}
@@ -1128,7 +1172,7 @@ function QuickFix({ data, role, busy, act }: TabProps) {
         <>
           {data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} idPrefix="quick-" />}
           <input ref={file} type="file" accept="image/*" capture="environment" hidden data-testid="quick-file" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
-          <button type="button" className={`hl-btn big ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}>{photo ? 'Retake photo' : 'Take photo'}</button>
+          <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
           {photo && <img className="hl-photo big" src={photo.preview} alt="After" />}
           {perr && <div className="hl-msg error">{perr}</div>}
           <button className={`hl-btn big ${photo ? 'primary' : ''}`} data-testid="quick-save" disabled={busy || !photo || needsDoor} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey, capturedAt: photo!.capturedAt, ...(data.doorCodes ? { doorCode: door.code } : {}) }, 'After photo sent. QA checks it next.'); if (d) { setPhoto(null); if (data.doorCodes) door.keep(door.code); } }}>Save after photo</button>
