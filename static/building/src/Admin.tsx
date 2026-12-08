@@ -3,6 +3,17 @@ import { call, resetDemoInBatches } from './api';
 import { ErrorMsg, Spinner } from './ui';
 import WhatsAppConnect from './WhatsAppConnect';
 import { RULES, rulesFor } from '@app/core/rules';
+import type { Result } from '@app/core/types';
+import { SEED_SNAGS } from '@app/seed/demodev';
+
+/** The video story's buttons: each puts the one item the demo video follows into a known state. */
+const STORY = [
+  { id: 'raised', label: '1. Just raised' },
+  { id: 'two_steps', label: '2. Plan approved, 2 steps in' },
+  { id: 'claim', label: '3. All steps in, claim waiting' },
+  { id: 'normal', label: '4. Back to the normal demo' },
+] as const;
+const STORY_INDEX = SEED_SNAGS.findIndex((x) => x.claim?.seen !== undefined);
 
 type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[] };
 
@@ -52,6 +63,21 @@ export default function Admin() {
     setMsg(e ? { kind: 'error', text: e } : { kind: 'success', text: `Reset done. HL-3 is back to steps 1 and 2 recorded.` });
     load();
   };
+  const [storyMsg, setStoryMsg] = useState<{ kind: string; text: string } | null>(null);
+  const videoStory = async (story: string) => {
+    setBusy(true);
+    setStoryMsg({ kind: 'info', text: 'Working on it.' });
+    let part: number | undefined = 0;
+    let text = '';
+    while (part !== undefined) {
+      const r: Result<{ next?: number; filmNext: string }> = await call<{ next?: number; filmNext: string }>('videoStory', { story, part });
+      if (!r.ok) { setBusy(false); return setStoryMsg({ kind: 'error', text: r.error.message }); }
+      part = r.data.next;
+      text = r.data.filmNext;
+    }
+    setBusy(false);
+    setStoryMsg({ kind: 'success', text });
+  };
   const load = async () => {
     const r = await call<Setup>('getSetup');
     if (!r.ok) return setErr(r.error.message);
@@ -91,6 +117,16 @@ export default function Admin() {
         )}
         {msg && <div className={`hl-msg ${msg.kind}`}>{msg.text}</div>}
       </section>
+      {s.settings.demoMode !== false && s.settings.seededAt && (
+        <section className="hl-card-box" data-testid="video-story">
+          <div className="hl-label">Video story ({s.settings.seedKeys?.[STORY_INDEX] ?? 'HL-10'})</div>
+          <p className="hl-helper">For recording the demo video. Each button puts only this item, its bills and its crew counts into one state.</p>
+          <div className="hl-row">
+            {STORY.map((x) => <button key={x.id} className="hl-btn" data-testid={`video-story-${x.id}`} disabled={busy} onClick={() => videoStory(x.id)}>{x.label}</button>)}
+          </div>
+          {storyMsg && <div className={`hl-msg ${storyMsg.kind}`} data-testid="video-story-msg">{storyMsg.text}</div>}
+        </section>
+      )}
       <section className="hl-card-box" data-testid="local-rules">
         <span className="hl-label">Rules: {s.settings.rulesPack === 'custom' ? s.settings.rulesApproval?.label : rulesFor(s.settings.rulesPack).label}</span>
         <div className="hl-row">
