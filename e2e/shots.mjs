@@ -700,6 +700,16 @@ if (!ONLY || ONLY === 'views') {
   page = await open('?mock&reset&view=admin', { wait: 2500 });
   check(await page.getByTestId('admin').isVisible(), 'admin page renders');
   await shot(page, '10-admin');
+  // Video story (demo mode): 1. Just raised, then 2. Plan approved, 2 steps in; HL-10's Done is then refused 6 of 8.
+  const storyText = await text(page, '[data-testid="video-story"]');
+  check(/For recording the demo video/.test(storyText) && !/stage|snag|[\u2013\u2014]/i.test(storyText), 'admin: the video story is labelled for recording, in plain words');
+  for (const [id, said] of [['raised', 'HL-10 is raised and sent to AquaSeal WO-113. Film next'], ['two_steps', 'HL-10 has an approved plan and 2 of 8 steps in. Film next']]) {
+    await page.getByTestId(`video-story-${id}`).click();
+    check(await page.getByTestId('video-story-msg').filter({ hasText: said }).waitFor().then(() => true, () => false), `admin: video story ${id} says what to film next`);
+  }
+  await page.goto(BASE + '?mock&view=panel&issue=HL-10');
+  await page.getByTestId('gate').waitFor();
+  check(/Can't close HL-10: 6 of 8 steps left/.test(await text(page, '[data-testid="gate"]')), "video story: Just raised then Plan approved, 2 steps in gives \"Can't close HL-10: 6 of 8 steps left\"");
   await page.context().close();
 
   // The muster on a phone: Site opens on Crew on site today; big minus and plus, one Save per card, a crew photo.
