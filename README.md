@@ -61,7 +61,7 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 333 unit tests: gate, claims, proof, rates, BOQ and labour, crew musters, running bills, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, drawings, routing, owners, portal, security
+npm test           # 423 unit tests: gate, claims, proof, rates, BOQ and labour, crew musters, running bills, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, drawings, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
 npm run e2e        # with dev:ui running: the demo journey (153 checks)
 npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view
