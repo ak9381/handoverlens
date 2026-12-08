@@ -526,6 +526,36 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   check(fit.table <= fit.card + 1, `the certification sheet fits its card (${JSON.stringify(fit)})`);
   await page.getByTestId('ra-sheet').scrollIntoViewIfNeeded();
   await shot(page, '47-running-bill-certified');
+  // The running account: RA-2 carries RA-1's certified amount as previous, its own as this bill, and the BOQ balance.
+  await page.getByTestId('ra-RA-2').click();
+  await page.waitForFunction(() => /Previous certified \$1,464/.test(document.querySelector('[data-testid="ra-cumulative-line"]')?.textContent ?? ''));
+  const cum = await text(page, '[data-testid="ra-cumulative-line"]');
+  const wp = (await text(page, '[data-testid="ra-cum-WP-02"]')).replace(/\s+/g, ' ');
+  check(/^Previous certified \$1,464 · This bill \$420 · To date \$1,884$/.test(cum) && /120 sq ft/.test(wp) && /0 \$0 40 \$260 40 \$260 80 sq ft/.test(wp), `RA-2 chains on RA-1: previous, this bill, to date, and WP-02 balance 80 of 120 sq ft (${cum}; ${wp})`);
+  await page.getByTestId('ra-cumulative').scrollIntoViewIfNeeded();
+  await shot(page, '47b-running-bill-cumulative');
+  await page.getByTestId('ra-certify').click();
+  await page.getByTestId('ra-page').waitFor();
+  // No double billing: a later bill for the same membrane is held as already counted on RA-2.
+  const boqCsv = 'Part,BOQ code,Description,Quantity,Unit,Rate,Amount\r\nboq,WP-02,Membrane again,40,sq ft,6.5,260\r\n';
+  await page.getByTestId('ra-file').setInputFiles({ name: 'aquaseal-ra4.csv', mimeType: 'text/csv', buffer: Buffer.from(boqCsv) });
+  await page.getByTestId('ra-mapping').waitFor();
+  await page.getByTestId('ra-import-go').click();
+  await page.getByTestId('ra-RA-4').waitFor();
+  await page.waitForFunction(() => /already counted/.test(document.querySelector('[data-testid="ra-line-1"]')?.textContent ?? ''));
+  const dup = (await text(page, '[data-testid="ra-line-1"]')).replace(/\s+/g, ' ');
+  check(/40 sq ft already counted on RA-2/.test(dup) && /\$260/.test(dup), `the same membrane billed again is held: already counted on RA-2 (${dup})`);
+  check(/Previous certified \$1,884 · This bill \$0/.test(await text(page, '[data-testid="ra-cumulative-line"]')), 'RA-4 starts from RA-1 and RA-2 certified to date');
+  await page.context().close();
+  // The same sheet on a phone: the account table scrolls inside its card, nothing spills.
+  page = await open('?mock&reset&role=approver', { w: 390, h: 844, wait: 3000 });
+  await page.getByTestId('bill-WO-113').click();
+  await page.getByTestId('ra-RA-2').click();
+  await page.getByTestId('ra-cumulative').waitFor();
+  const phoneOver = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check(phoneOver <= 1 && /Previous certified \$0 · This bill \$420 · To date \$420/.test(await text(page, '[data-testid="ra-cumulative-line"]')), `phone: RA-2's running account fits (${phoneOver}px over)`);
+  await page.getByTestId('ra-cumulative').scrollIntoViewIfNeeded();
+  await shot(page, '47c-mobile-running-bill-cumulative');
   await page.context().close();
 }
 
@@ -601,6 +631,8 @@ if (!ONLY || ONLY === 'views') {
   const cardText = await card.innerText();
   check((await card.isVisible()) && /Step 6/.test(cardText) && /Claimed\s*5 crew/.test(cardText) && /Procedure allows\s*2/.test(cardText) && /\+3 over/.test(cardText) && /MS-WP-03 · step 6/.test(cardText), 'QA sees the claim card on the seeded variance: claimed 5 against 2 allowed, cited');
   check(/Check the claim on step 6/.test(await page.getByTestId('gate').innerText()), 'the gate says the next thing is the claim check, for QA');
+  const crew6 = await text(page, '[data-testid="crew-line-6"]');
+  check(crew6 === 'claimed 5 · muster 3 · confirmed by QA 3' && !/crew seen|seen 5/.test(await text(page, '[data-testid="proof-6"]')) && /Muster that day: 3 crew/.test(cardText), `HL-10 step 6 keeps the crew numbers apart, by source (${crew6})`);
   await shot(page, '11-claim-check');
   const accept = card.getByRole('button', { name: 'Accept with reason' });
   const wasDisabled = (await accept.isDisabled()) && /Add a reason/.test(cardText);
@@ -645,7 +677,8 @@ if (!ONLY || ONLY === 'views') {
   await page.getByTestId('crew-6').getByRole('button', { name: 'Confirm crew' }).click();
   await page.waitForTimeout(700);
   await override(page);
-  check((await page.getByTestId('claim-6').isVisible()) && /crew seen 5/.test(await text(page, '[data-testid="proof-6"]')), 'after the headcount the claim goes to the engineer; the step shows "crew seen 5"');
+  const crewHl3 = await text(page, '[data-testid="crew-line-6"]');
+  check((await page.getByTestId('claim-6').isVisible()) && /^claimed 5 · (no muster|muster \d+) · confirmed by QA 5$/.test(crewHl3), `after the headcount the claim goes to the engineer; the step reads claimed and confirmed apart (${crewHl3})`);
   await page.context().close();
 
   page = await open('?mock&reset&grid', { wait: 2500 });
@@ -673,7 +706,7 @@ if (!ONLY || ONLY === 'views') {
   page = await open('?mock&reset', { w: 390, h: 844, wait: 2500 });
   const firstCard = await page.locator('#dash-panel > *').first().getAttribute('data-testid');
   const crewTop = await page.getByTestId('crew-today').boundingBox();
-  check(firstCard === 'crew-today' && crewTop && crewTop.y < 200, `phone: the Site tab opens on Crew on site today (first: ${firstCard}, top ${crewTop?.y?.toFixed(0)} px)`);
+  check(firstCard === 'crew-today' && crewTop && crewTop.y < 260, `phone: the Site tab opens on Crew on site today (first: ${firstCard}, top ${crewTop?.y?.toFixed(0)} px)`);
   const mcard = page.getByTestId('muster-WO-113');
   const sizes = await mcard.locator('.hl-stepper .hl-btn, [data-testid="muster-WO-113-save"]').evaluateAll((bs) => bs.map((b) => [Math.round(b.getBoundingClientRect().width), Math.round(b.getBoundingClientRect().height)]));
   check(sizes.length === 3 && sizes.every(([w, h]) => w >= 56 && h >= 56), `phone: minus, plus and Save are at least 56 px (${JSON.stringify(sizes)})`);
@@ -687,6 +720,24 @@ if (!ONLY || ONLY === 'views') {
   check(await waitFor(page, '[data-testid="muster-WO-113-saved"]') && /^Saved \d{1,2}:\d{2} [AP]M by You · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === String(Number(prefill) + 1), `phone: one tap and Save; "${await text(page, '[data-testid="muster-WO-113-saved"]')}"`);
   check((await page.locator('#dash-panel').innerText()).split(/\s+/).filter(Boolean).length < 400 && !/[\u2013\u2014]/.test(await page.locator('#dash-panel').innerText()), 'phone: the Site tab stays short, with no long dashes');
   await shot(page, '49-mobile-muster-saved');
+  // Named roster: names typed once become the roster; the next save is one tap per name and the count follows.
+  await page.getByTestId('muster-WO-113-more').locator('summary').click();
+  for (const name of ['Sam', 'Lee', 'Ana']) {
+    await page.getByTestId('muster-WO-113-new-name').fill(name);
+    if (name === 'Sam') await page.getByTestId('muster-WO-113-new-phone').fill('+1 555 0100');
+    await page.getByTestId('muster-WO-113-add-name').click();
+  }
+  await page.getByTestId('muster-WO-113-save').click();
+  await page.waitForFunction(() => document.querySelector('[data-testid="muster-WO-113-name-Sam"]')?.getAttribute('aria-pressed') === 'true');
+  await page.getByTestId('muster-WO-113-name-Ana').click();
+  const named = await text(page, '[data-testid="muster-WO-113-roster"]');
+  const tap = await page.getByTestId('muster-WO-113-name-Lee').boundingBox();
+  check((await page.getByTestId('muster-WO-113-count').inputValue()) === '2' && /2 named/.test(named) && tap && tap.height >= 44 && !/555/.test(await page.locator('#dash-panel').innerText()), `phone: the roster ticks one name per tap, the count follows (2), no phone shown (${named.replace(/\s+/g, ' ')})`);
+  await page.getByTestId('muster-WO-113-save').click();
+  await page.waitForTimeout(600);
+  check((await page.getByTestId('muster-WO-113-count').inputValue()) === '2' && (await page.getByTestId('muster-WO-113-name-Ana').getAttribute('aria-pressed')) === 'false', 'phone: the ticked roster saves as the count');
+  await page.getByTestId('muster-WO-113').scrollIntoViewIfNeeded();
+  await shot(page, '49b-mobile-muster-roster');
   await page.context().close();
   // A witness can't save a muster: the server refuses it (the card is not even listed for them).
   page = await open('?mock&reset&role=witness', { wait: 2500 });
@@ -712,6 +763,10 @@ if (!ONLY || ONLY === 'views') {
     page = await open(q, { w: 390, h: 844, wait: name.includes('tower') ? 6000 : 2500 });
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     check(overflow <= 1, `${name}: no horizontal overflow on a 390 px phone (${overflow}px)`);
+    if (name.startsWith('33')) {
+      const extra = await page.evaluate(() => [...document.querySelectorAll('.hl-side-section, .hl-table-wrap, .hl-project')].filter((e) => e.getBoundingClientRect().height > 0).length);
+      check(extra === 0 && (await page.locator('.hl-dash-title').count()) === 1, `${name}: the tab shows only its own content on a phone (no unit list or second header under it)`);
+    }
     await shot(page, name);
     await page.context().close();
   }

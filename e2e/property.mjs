@@ -87,9 +87,11 @@ check(/: connected/.test(await page.getByTestId('whatsapp-summary').innerText())
 check(/Labour: no rate/.test(await page.getByTestId('rates').innerText()), 'a new contractor has no rates until someone enters them');
 await page.getByTestId('rates-edit-C-lone-star-finishes-plumbing').click();
 await page.getByTestId('rate-labour').fill('300');
+await page.getByTestId('rate-retention').fill('5');
 await page.getByTestId('rate-save').click();
 await page.getByTestId('rates-C-lone-star-finishes-plumbing').getByText('Labour $300 per person-day').waitFor();
 check(/Labour \$300 per person-day/.test(await page.getByTestId('rates-C-lone-star-finishes-plumbing').innerText()) && !/Fictional/.test(await page.getByTestId('rates').innerText()), 'an admin enters a labour rate for one work order (no demo label on your own property)');
+check(/Retention 5%/.test(await page.getByTestId('rates-C-lone-star-finishes-plumbing').innerText()), 'retention is the customer\'s own percentage on the work order, shown with the rates');
 await page.screenshot({ path: `${OUT}/p04-settings-rates.png` });
 await page.getByTestId('tab-rules').click();
 check(/Tex\. Prop\. Code §27\.004\(b\)/.test(await page.getByTestId('rules').innerText()), 'rules tab shows Texas clocks with sources');
