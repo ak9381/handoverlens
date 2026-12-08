@@ -9,6 +9,7 @@ import { roleOf } from '../core/sod';
 import { stageStatuses, type GateInput } from '../core/gate';
 import { applyOverrides, BILL_NO, buildSheet, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, raKey, reconcile, sheetSummary, type CertSheet, type Proof, type RaBill } from '../core/runningBill';
 import { DONE_STATES } from '../core/state';
+import { boqCards, checkBoqItems, DEFAULT_TOLERANCE, labourSeen, quantityDone, type BoqCard, type BoqItem, type BoqProof, type QtyRecord } from '../core/boq';
 import { photoSha } from '../core/photo';
 import type { RulesPack } from '../core/rules';
 import type { Caller, Deps, Settings, Store } from './ports';
@@ -29,7 +30,9 @@ export type BillingHost = {
   audit: (issueKey: string, actor: string, action: string, detail?: unknown) => Promise<AuditEntry>;
 };
 
-export type BillStatements = { statements: BillStatement[]; note: string; ratesNote?: string; musters: boolean };
+export type BillStatements = { statements: BillStatement[]; note: string; ratesNote?: string; musters: boolean; boq?: BoqStatus[] };
+export type BoqView = { woId: string; contractor: string; currency: string; items: BoqItem[]; tolerance: number; canEdit: boolean; procedures: { procedureId: string; quantities: { name: string; unit: string }[] }[]; ratesNote?: string };
+export type BoqStatus = { woId: string; contractor: string; currency: string; tolerance: number; billNo?: string; billStatus?: RaBill['status']; from?: string; to?: string; cards: BoqCard[]; note: string; ratesNote?: string };
 export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
 export type Scorecards = { cards: Scorecard[]; currency: string; note: string; ratesNote?: string };
 export type MusterRow = { woId: string; contractor: string; trade: string; work: string; muster?: { headcount: number; names?: string[]; recordedAt: string; by: string; edits: number; photo: boolean } };
@@ -40,6 +43,7 @@ export type RunningBillSheet = { sheet: CertSheet; status: RaBill['status']; fil
 const SHEET_NOTE = 'Holdpoint recommends what is certifiable from the crew muster, the procedure allowances and the punch item states. The billing engineer certifies; a line certified above the recommendation carries a reason. Amounts are the contractor\'s own rates and amounts from the bill.';
 const SCORE_NOTE = 'Counted from punch items and claims stored in Holdpoint. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Withheld uses only rates entered on the work order.';
 const MUSTER_PHOTO_MAX = 230_000;
+const BOQ_NOTE = 'Done counts quantities on verified steps only; where the site engineer measured the quantity, the measure wins. Labour seen is the crew muster on the days the item was worked. Justified is the quantity done over your norm, times your tolerance; Holdpoint certifies labour in half person-days, rounded down. Amounts use your BOQ rates and the work order labour rate only. The billing engineer certifies.';
 
 /** The demo's rates are made up: say so wherever an amount shows. */
 export function ratesNote(s: Settings): { ratesNote?: string } {
@@ -147,7 +151,8 @@ export class BillingDesk {
       if (!wos.length && (woId || name)) return fail('NOT_FOUND', `No work order ${woId || `for "${p.contractor}"`} that you can see.`);
       const settings = await this.store.getSettings();
       const on = musterOn(settings);
-      return ok({ statements: await this.statementsFor(wos, settings, range), note: on ? BILL_NOTE_MUSTER : BILL_NOTE, musters: on, ...ratesNote(settings) });
+      const boq = await Promise.all(wos.filter((w) => w.boq?.length).map((w) => this.boqStatusFor(w, settings, range)));
+      return ok({ statements: await this.statementsFor(wos, settings, range), note: on ? BILL_NOTE_MUSTER : BILL_NOTE, musters: on, ...ratesNote(settings), ...(boq.length ? { boq } : {}) });
     });
   }
 
@@ -354,7 +359,9 @@ export class BillingDesk {
   }
 
   private async liveSheet(bill: RaBill, wo: WorkOrder, s: Settings): Promise<CertSheet> {
-    const proof = await this.proofFor(wo, s, { ...(bill.from ? { from: bill.from } : {}), ...(bill.to ? { to: bill.to } : {}) });
+    const range = { ...(bill.from ? { from: bill.from } : {}), ...(bill.to ? { to: bill.to } : {}) };
+    const proof = await this.proofFor(wo, s, range);
+    if (bill.lines.some((l) => l.part)) proof.boq = await this.boqProof(wo, s, range, bill.billNo);
     return buildSheet({ woId: wo.woId, contractor: wo.contractorName, billNo: bill.billNo, ...(bill.from ? { from: bill.from } : {}), ...(bill.to ? { to: bill.to } : {}), currency: bill.currency }, reconcile(bill.lines, proof));
   }
 
@@ -504,12 +511,129 @@ export class BillingDesk {
     return ok({ summary: sheetSummary(r.data.sheet, r.data.status === 'certified' ? `certified by ${r.data.certifiedBy} on ${r.data.certifiedAt?.slice(0, 10)}` : 'not certified yet'), sheet: r.data.sheet, status: r.data.status, note: r.data.note });
   }
 
+  // ---------- BOQ + labour ----------
+  /** The customer's BOQ on a work order, with the quantities its procedures' steps carry (for the editor). */
+  async boqItems(caller: Caller, p: { woId: string }): Promise<Result<BoqView>> {
+    return this.h.safe(async () => {
+      const v = await this.billViewer(caller, 'The BOQ');
+      if ('ok' in v) return v;
+      const wo = await this.seeWorkOrder(v, p?.woId);
+      if ('ok' in wo) return wo;
+      const s = await this.store.getSettings();
+      const procedures = (await this.store.listProcedureCache())
+        .filter((pr) => pr.discipline === wo.discipline)
+        .map((pr) => ({ procedureId: pr.procedureId, quantities: pr.steps.filter((st) => st.quantity).map((st) => st.quantity!).filter((q, i, a) => a.findIndex((x) => x.unit === q.unit) === i) }));
+      return ok({ woId: wo.woId, contractor: wo.contractorName, currency: s.currency ?? 'USD', items: wo.boq ?? [], tolerance: wo.boqTolerance ?? DEFAULT_TOLERANCE, canEdit: await this.canEditBoq(caller, v), procedures, ...ratesNote(s) });
+    });
+  }
+
+  private async canEditBoq(caller: Caller, v: Viewer): Promise<boolean> {
+    return v.persona === 'developer' && v.role !== 'contractor' && (v.role === 'approver' || (await this.h.deps.jira.isAdmin(caller.accountId)));
+  }
+
+  /** The customer's BOQ: items, rates, the procedure that proves each, your norm and the labour tolerance. Approver or Jira admin. */
+  async saveBoqItems(caller: Caller, p: { woId: string; items: unknown; tolerance?: unknown }): Promise<Result<{ woId: string; items: BoqItem[]; tolerance: number }>> {
+    return this.h.safe(async () => {
+      const v = await this.h.viewer(caller);
+      if (!v || v.persona === 'tenant' || v.persona === 'contractor' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets the BOQ.');
+      if (v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets the BOQ. Switch to Approver.');
+      const id = String(p?.woId ?? '').trim().toUpperCase();
+      const wo = (await this.store.listWorkOrders()).find((w) => w.woId.toUpperCase() === id);
+      if (!wo) return fail('NOT_FOUND', 'Unknown work order.');
+      const checked = checkBoqItems(p?.items, p?.tolerance);
+      if (!checked.ok) return fail('VALIDATION', checked.message);
+      const { boq: _b, boqTolerance: _t, ...rest } = wo;
+      const tolerance = checked.tolerance ?? wo.boqTolerance;
+      await this.store.putWorkOrders([{ ...rest, ...(checked.items.length ? { boq: checked.items } : {}), ...(tolerance !== undefined ? { boqTolerance: tolerance } : {}) }]);
+      await this.store.addAudit(await this.h.audit(`boq:${wo.woId}`, v.actorId, 'boq_saved', { items: checked.items.length, ...(tolerance !== undefined ? { tolerance } : {}) }));
+      return ok({ woId: wo.woId, items: checked.items, tolerance: tolerance ?? DEFAULT_TOLERANCE });
+    });
+  }
+
+  /**
+   * One card per BOQ item: done X of Y, labour billed, seen and justified, certifiable and hold, against the latest
+   * running bill with a BOQ part (live until certified, then frozen). Read only. Who sees it is the bill check's rule.
+   */
+  async boqStatus(caller: Caller, p: { woId: string; from?: string; to?: string }): Promise<Result<BoqStatus>> {
+    return this.h.safe(async () => {
+      const v = await this.billViewer(caller, 'The BOQ');
+      if ('ok' in v) return v;
+      const wo = await this.seeWorkOrder(v, p?.woId);
+      if ('ok' in wo) return wo;
+      const range = billRange(p?.from, p?.to);
+      if (!range) return fail('VALIDATION', 'Dates must look like 2026-12-31.');
+      return ok(await this.boqStatusFor(wo, await this.store.getSettings(), range));
+    });
+  }
+
+  async boqStatusFor(wo: WorkOrder, s: Settings, range: { from?: string; to?: string }): Promise<BoqStatus> {
+    const bills = (await this.store.listRunningBills(wo.woId)).filter((b) => b.lines.some((l) => l.part));
+    const bill = bills.sort((a, b) => Number(a.billNo.slice(3)) - Number(b.billNo.slice(3)))[bills.length - 1];
+    const period = range.from || range.to ? range : { ...(bill?.from ? { from: bill.from } : {}), ...(bill?.to ? { to: bill.to } : {}) };
+    const proof = await this.boqProof(wo, s, period, bill?.billNo);
+    const lines = !bill ? [] : bill.status === 'certified' && bill.sheet ? bill.sheet.lines : (await this.liveSheet(bill, wo, s)).lines;
+    const currency = bill?.currency ?? s.currency ?? 'USD';
+    return { woId: wo.woId, contractor: wo.contractorName, currency, tolerance: proof.tolerance, ...(bill ? { billNo: bill.billNo, billStatus: bill.status } : {}), ...period, cards: boqCards(proof, lines, currency), note: BOQ_NOTE, ...ratesNote(s) };
+  }
+
+  /** What Holdpoint proved for a work order's BOQ in a period: quantity done and signed, and labour seen, per item. */
+  async boqProof(wo: WorkOrder, s: Settings, range: { from?: string; to?: string }, billNo?: string): Promise<BoqProof> {
+    const items = wo.boq ?? [];
+    const dayOf = this.dayOf(s);
+    const records: QtyRecord[] = [];
+    const snags = (await this.store.listSnags()).filter((sn) => sn.woId === wo.woId && sn.lane !== 'quick' && sn.triage !== 'pending' && sn.triage !== 'rejected');
+    for (const sn of items.length ? snags : []) {
+      const c = await this.h.loadChain(sn.issueKey);
+      if (!c?.plan) continue;
+      for (const st of stageStatuses(c)) {
+        const r = st.record;
+        if (!r || !st.step?.quantity) continue;
+        records.push({
+          issueKey: sn.issueKey,
+          seq: st.seq,
+          day: dayOf(r.recordedAt),
+          procedureId: c.procedure?.procedureId ?? c.plan.procedureId,
+          unit: st.step.quantity.unit,
+          verified: st.status === 'verified',
+          work: st.step.kind === 'work',
+          ...(r.boqCode ? { boqCode: r.boqCode } : {}),
+          ...(r.qty !== undefined ? { qty: r.qty } : {}),
+          ...(r.measuredQty !== undefined ? { measuredQty: r.measuredQty } : {}),
+          ...(r.crew !== undefined ? { crew: r.crew } : {}),
+        });
+      }
+    }
+    const on = musterOn(s);
+    const musters = on && items.length ? await this.store.listMusters(wo.woId) : [];
+    const certifiedBefore: Record<string, number> = {};
+    for (const b of await this.store.listRunningBills(wo.woId)) {
+      if (b.billNo === billNo || b.status !== 'certified' || !b.sheet) continue;
+      for (const l of b.sheet.lines) if (l.part === 'boq' && l.boqCode) certifiedBefore[l.boqCode] = (certifiedBefore[l.boqCode] ?? 0) + l.certified;
+    }
+    return {
+      items,
+      done: quantityDone(items, records, range),
+      seen: labourSeen(items, records, musters, range, on),
+      tolerance: wo.boqTolerance ?? DEFAULT_TOLERANCE,
+      ...(wo.labourRate !== undefined ? { labourRate: wo.labourRate } : {}),
+      certifiedBefore,
+    };
+  }
+
   /** The demo's fictional RA-1 for AquaSeal WO-113, imported (not certified), so the sheet shows a hold with reasons. */
   async seedRunningBill(csv: string, woId: string, from: string, to: string, by: string): Promise<void> {
     const rows = parseCsv(csv);
     const { lines } = linesFromCsv(rows, guessMapping(rows[0]));
     const s = await this.store.getSettings();
     await this.store.putRunningBill({ key: raKey(woId, 'RA-1'), woId, billNo: 'RA-1', from, to, fileName: 'AquaSeal RA-1 (fictional sample).csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt: this.h.now(), status: 'imported', sample: true });
+  }
+
+  /** The demo's fictional RA-2 for WO-113: a BOQ part and a labour part for WP-02 (imported, not certified). */
+  async seedBoqBill(csv: string, woId: string, from: string, to: string, by: string): Promise<void> {
+    const rows = parseCsv(csv);
+    const { lines } = linesFromCsv(rows, guessMapping(rows[0]));
+    const s = await this.store.getSettings();
+    await this.store.putRunningBill({ key: raKey(woId, 'RA-2'), woId, billNo: 'RA-2', from, to, fileName: 'AquaSeal RA-2 BOQ and labour (fictional sample).csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt: this.h.now(), status: 'imported', sample: true });
   }
 
   /**

@@ -11,3 +11,12 @@ export const DEMO_RA1_CSV = [
   '4,"Leak repair at sink wall joint, return visit (lump sum)",1,item,$650.00,$650.00,{HL19},,',
   'Total,,,,,"$2,754.00",,,',
 ].join('\n');
+
+// A fictional two-part bill from AquaSeal for WO-113 (DemoDev demo data, made-up rates): the BOQ part bills the whole
+// 120 sq ft of membrane, the labour part bills 6 person-days for it. Holdpoint has 40 sq ft done and measured.
+export const DEMO_RA2_CSV = [
+  'Part,BOQ code,Description,Qty,Unit,Rate,Amount',
+  'BOQ,WP-02,"Waterproofing membrane, bathrooms (fictional sample bill)",120,sq ft,$6.50,$780.00',
+  'Labour,WP-02,Membrane crew,6,person-day,$320.00,"$1,920.00"',
+  'Total,,,,,,"$2,700.00"',
+].join('\n');

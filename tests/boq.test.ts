@@ -196,3 +196,142 @@ describe('BOQ cards', () => {
     expect(wo.boq).toEqual([expect.objectContaining({ code: 'WP-02', unit: 'sq ft', contractQty: 120, procedureId: 'MS-WP-03', norm: { qty: 60, unit: 'sq ft', perPersonDay: 1 } })]);
   });
 });
+
+// ---------- service: record path, BOQ items, BOQ status, the demo ----------
+import { SEED_SNAGS } from '../src/seed/demodev';
+import { sheetTotalsLine } from '../src/core/runningBill';
+import { makeService, photo } from './helpers';
+
+const me = { accountId: 'akash' };
+const HL10 = `HL-${SEED_SNAGS.findIndex((s) => s.qty) + 1}`;
+async function seeded() {
+  const m = makeService();
+  await m.svc.seedDemo(me, {});
+  return m;
+}
+/** HL-3 recorded up to step 5 by the contractor, so step 6 (membrane, with a quantity) is open. */
+async function toMembrane() {
+  const m = await seeded();
+  await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
+  for (const seq of [3, 4]) expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq, photoKey: await photo(m.svc, me, 'HL-3', `q${seq}`) })).ok).toBe(true);
+  expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(m.svc, me, 'HL-3', 'q5'), reading: 0.05 })).ok).toBe(true);
+  return m;
+}
+
+describe('quantities on the record path (server side, with separation of duties)', () => {
+  it('the contractor enters the membrane area on step 6; it is stamped with the BOQ code; a bad number is refused', async () => {
+    const m = await toMembrane();
+    const bad = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 6, photoKey: await photo(m.svc, me, 'HL-3', 'q6a'), crew: 2, materialQty: 1, qty: 'lots' });
+    expect(!bad.ok && bad.error.code).toBe('VALIDATION');
+    const r = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 6, photoKey: await photo(m.svc, me, 'HL-3', 'q6'), crew: 2, materialQty: 1, qty: 30 });
+    expect(r.ok).toBe(true);
+    const rec = (await m.store.listRecords('HL-3')).find((x) => x.seq === 6);
+    expect(rec).toMatchObject({ qty: 30, qtyUnit: 'sq ft', boqCode: 'WP-02' });
+    // The ponding test carries the area too, but the engineer measures it: the contractor can't type it there.
+    const own = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 7, photoKey: await photo(m.svc, me, 'HL-3', 'q7'), reading: 0.02, qty: 30 });
+    expect(!own.ok && own.error.message).toMatch(/site engineer measures/);
+  });
+
+  it('the witness measures at the hold point; QA measures later; never the person who recorded the step', async () => {
+    const m = await toMembrane();
+    expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 6, photoKey: await photo(m.svc, me, 'HL-3', 'w6'), crew: 2, materialQty: 1, qty: 30 })).ok).toBe(true);
+    expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 7, photoKey: await photo(m.svc, me, 'HL-3', 'w7'), reading: 0.02 })).ok).toBe(true);
+    // The recorder can't measure, even as QA (demo: one person, a labelled override only).
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const self = await m.svc.measureStep(me, { issueKey: 'HL-3', seq: 7, measuredQty: 28 });
+    expect(!self.ok && self.error.code).toBe('SOD_VIOLATION');
+    const witness = { accountId: 'witness-9' };
+    await m.svc.setActingRole(witness, { role: 'witness' });
+    expect((await m.svc.witnessStage(witness, { issueKey: 'HL-3', seq: 7, decision: 'witnessed', measuredQty: 'x' })).ok).toBe(false);
+    expect((await m.svc.witnessStage(witness, { issueKey: 'HL-3', seq: 7, decision: 'witnessed', measuredQty: 28 })).ok).toBe(true);
+    expect((await m.store.listRecords('HL-3')).find((x) => x.seq === 7)).toMatchObject({ measuredQty: 28, measuredBy: expect.stringContaining('witness-9') });
+    // A contractor never measures; QA (another person) re-measures, and the audit keeps what it was.
+    const other = { accountId: 'contractor-2' };
+    await m.svc.setActingRole(other, { role: 'contractor', company: 'AquaSeal Contractors' });
+    const c = await m.svc.measureStep(other, { issueKey: 'HL-3', seq: 7, measuredQty: 30 });
+    expect(!c.ok && c.error.code).toBe('FORBIDDEN_ROLE');
+    const qa = { accountId: 'qa-2' };
+    await m.svc.setActingRole(qa, { role: 'qa' });
+    expect((await m.svc.measureStep(qa, { issueKey: 'HL-3', seq: 6, measuredQty: 30 })).ok).toBe(false);
+    const ok = await m.svc.measureStep(qa, { issueKey: 'HL-3', seq: 7, measuredQty: 29 });
+    expect(ok.ok && ok.data).toEqual({ measuredQty: 29 });
+    expect((await m.store.listAudit('HL-3')).find((a) => a.action === 'quantity_measured')?.detail).toEqual({ seq: 7, measuredQty: 29, was: 28 });
+  });
+});
+
+describe('BOQ items and status (service)', () => {
+  it('an approver or a Jira admin sets the BOQ; QA, contractors and owners cannot; bad items are refused', async () => {
+    const m = await seeded();
+    m.jira.admins = new Set();
+    const items = [{ code: 'WP-02', description: 'Waterproofing membrane', unit: 'sq ft', contractQty: 150, rate: 7, procedureId: 'MS-WP-03', norm: { qty: 50, unit: 'sq ft' } }];
+    await m.svc.setActingRole(me, { role: 'qa' });
+    expect((await m.svc.saveBoqItems(me, { woId: 'WO-113', items })).ok).toBe(false);
+    const view = await m.svc.boqItems(me, { woId: 'WO-113' });
+    expect(view.ok && view.data).toMatchObject({ canEdit: false, tolerance: 1.2, items: [{ code: 'WP-02', contractQty: 120 }], procedures: [{ procedureId: 'MS-WP-03', quantities: [{ name: 'Membrane area', unit: 'sq ft' }] }] });
+    await m.svc.setActingRole(me, { role: 'contractor', company: 'AquaSeal Contractors' });
+    const c = await m.svc.saveBoqItems(me, { woId: 'WO-113', items });
+    expect(!c.ok && c.error.code).toBe('FORBIDDEN_ROLE');
+    await m.svc.setActingRole(me, { role: 'approver' });
+    expect((await m.svc.saveBoqItems(me, { woId: 'WO-113', items: [{ ...items[0], contractQty: -1 }] })).ok).toBe(false);
+    expect((await m.svc.saveBoqItems(me, { woId: 'WO-999', items })).ok).toBe(false);
+    const saved = await m.svc.saveBoqItems(me, { woId: 'WO-113', items, tolerance: 1.1 });
+    expect(saved.ok && saved.data).toMatchObject({ tolerance: 1.1, items: [{ contractQty: 150, norm: { qty: 50, unit: 'sq ft', perPersonDay: 1 } }] });
+    expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')).toMatchObject({ boqTolerance: 1.1, labourRate: 320 });
+    expect((await m.store.listAudit('boq:WO-113')).map((a) => a.action)).toEqual(['boq_saved']);
+    await m.svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-12-1204' });
+    expect((await m.svc.boqStatus(me, { woId: 'WO-113' })).ok).toBe(false);
+  });
+
+  it('the demo: HL-10 has 40 sq ft done and measured; RA-2 certifies 40 sq ft and half a person-day and holds the rest with reasons', async () => {
+    const m = await seeded();
+    const recs = await m.store.listRecords(HL10);
+    expect(recs.find((r) => r.seq === 6)).toMatchObject({ qty: 40, qtyUnit: 'sq ft', boqCode: 'WP-02', crew: 5 });
+    expect(recs.find((r) => r.seq === 7)).toMatchObject({ measuredQty: 40, boqCode: 'WP-02', witnessDecision: 'witnessed' });
+    await m.svc.setActingRole(me, { role: 'approver' });
+    const sheet = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-2' });
+    if (!sheet.ok) throw new Error(JSON.stringify(sheet));
+    expect(sheetTotalsLine(sheet.data.sheet)).toBe('Billed $2,700 · Certifiable $420 · Hold $2,280');
+    const [boq, lab] = sheet.data.sheet.lines;
+    expect(boq).toMatchObject({ part: 'boq', boqCode: 'WP-02', quantity: 120, certifiable: 40, reasons: ['80 sq ft not inspected'], certifiableAmount: 260, holdAmount: 520 });
+    // 6 billed, 3 seen on site the day the membrane went on (the muster), 40 sq ft justifies 0.8 at your norm: 0.5.
+    expect(lab).toMatchObject({ part: 'labour', quantity: 6, proven: 3, certifiable: 0.5, certifiableAmount: 160, holdAmount: 1760, reasons: ['3 person-days not seen on site', '2.5 person-days more than 40 sq ft needs at your norm (60 sq ft per person-day)'] });
+    const st = await m.svc.boqStatus(me, { woId: 'WO-113' });
+    if (!st.ok) throw new Error(JSON.stringify(st));
+    expect(st.data).toMatchObject({ billNo: 'RA-2', billStatus: 'imported', tolerance: 1.2 });
+    expect(st.data.cards[0]).toMatchObject({ code: 'WP-02', exception: true, done: 40, line: 'WP-02 Waterproofing membrane · done 40 of 120 sq ft · labour billed 6 · seen 3 · justified 0.8 at your norm 60 sq ft/day', amounts: 'Certify $420 · hold $2,280' });
+    // Rovo's bill-statement output carries the cards (read only).
+    const b = await m.svc.billStatement(me, { woId: 'WO-113' });
+    expect(b.ok && b.data.boq?.[0].cards[0].code).toBe('WP-02');
+    // HL-3's wow story and RA-1 are untouched.
+    const hl3 = await m.svc.requestClose(me, { issueKey: 'HL-3' });
+    expect(hl3.ok && hl3.data).toMatchObject({ allowed: false, counts: { total: 8, recorded: 2 } });
+    const ra1 = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
+    expect(ra1.ok && sheetTotalsLine(ra1.data.sheet)).toBe('Billed $2,754 · Certifiable $1,144 · Hold $1,610');
+  });
+
+  it('certifying RA-2 counts toward the contract: the next bill has 80 sq ft of contract left', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'approver' });
+    expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' })).ok).toBe(true);
+    expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', lines: [{ description: 'Membrane', quantity: 100, unit: 'sq ft', rate: 6.5, amount: 650, part: 'boq', boqCode: 'WP-02' }] })).ok).toBe(true);
+    const s = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-3' });
+    expect(s.ok && s.data.sheet.lines[0]).toMatchObject({ certifiable: 40, reasons: ['20 sq ft over contract quantity', '40 sq ft not inspected'] });
+    const st = await m.svc.boqStatus(me, { woId: 'WO-113' });
+    expect(st.ok && st.data.billNo).toBe('RA-3');
+  });
+
+  it('reset puts the BOQ and RA-2 back in the first batch, like the work orders', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'approver' });
+    await m.svc.saveBoqItems(me, { woId: 'WO-113', items: [] });
+    await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' });
+    const first = await m.svc.resetDemo(me, { from: 0, count: 5 });
+    expect(first.ok && first.data.next).toBe(5);
+    expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')?.boq?.[0].code).toBe('WP-02');
+    expect(await m.store.getRunningBill('WO-113#RA-2')).toMatchObject({ status: 'imported', sample: true, lines: [{ part: 'boq' }, { part: 'labour' }] });
+    // Loading the demo again on a seeded site keeps a certified RA-2.
+    await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' });
+    await m.svc.seedDemo(me, {});
+    expect((await m.store.getRunningBill('WO-113#RA-2'))?.status).toBe('certified');
+  });
+});

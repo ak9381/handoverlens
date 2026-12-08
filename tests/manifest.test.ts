@@ -73,6 +73,8 @@ describe('storage entities declare every field we write', () => {
     // Rates on the work order (labour per person-day, material per unit), then edit the contractor: they stay.
     const acmeWo = (await m.store.listWorkOrders())[0].woId;
     if (!(await m.svc.saveRates(admin, { woId: acmeWo, labourRate: 250.5, materialRates: [{ name: 'Paint', unit: 'gal', rate: 30 }], currency: 'USD' })).ok) throw new Error('rates');
+    // The customer's BOQ and labour tolerance on the work order (and the edit below keeps them).
+    if (!(await m.svc.saveBoqItems(admin, { woId: acmeWo, items: [{ code: 'PT-01', description: 'Paint walls', unit: 'sq ft', contractQty: 900, rate: 1.2, norm: { qty: 300, unit: 'sq ft' } }], tolerance: 1.1 })).ok) throw new Error('boq');
     await ps.saveContractor(admin, { company: 'Acme', trades: ['architectural'], area: { kind: 'units', units: ['A-01-101'] }, emails: ['a@x.test'], phone: '555' }, 'Acme');
     // A pin on the unit type's plan image (pinOnPlan).
     const planPng = `data:image/png;base64,${btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47) + 'plan')}`;
@@ -96,7 +98,9 @@ describe('storage entities declare every field we write', () => {
     expect(Object.keys(musters.find((x) => x.edits) ?? {})).toEqual(expect.arrayContaining(['key', 'woId', 'day', 'headcount', 'names', 'photoKey', 'recordedBy', 'recordedAt', 'edits']));
     expect(musters.length).toBeGreaterThan(1);
     expect(missing('workorder', [...WORK_ORDERS, ...(await m.store.listWorkOrders())])).toEqual([]);
-    expect(Object.keys((await m.store.listWorkOrders()).find((w) => w.woId === acmeWo) ?? {})).toEqual(expect.arrayContaining(['labourRate', 'materialRates']));
+    expect(Object.keys((await m.store.listWorkOrders()).find((w) => w.woId === acmeWo) ?? {})).toEqual(expect.arrayContaining(['labourRate', 'materialRates', 'boq', 'boqTolerance']));
+    // Quantities on steps: the contractor's (HL-10 step 6, seeded) and the witness's measure (step 7).
+    expect([...new Set(claimRecords.flatMap((x) => Object.keys(x)))]).toEqual(expect.arrayContaining(['qty', 'qtyUnit', 'boqCode', 'measuredQty', 'measuredBy', 'measuredAt']));
     expect(missing('stage_record', [...claimRecords, ...witnessRecords, ...(await m.store.listRecords(r.data.issueKey))])).toEqual([]);
     expect(witnessRecords.some((x) => x.witnessCrew === 3 && x.claimFlag === 'over')).toBe(true);
     expect(witnessRecords.some((x) => x.capturedAt)).toBe(true);
