@@ -374,7 +374,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.waitForTimeout(700);
   check((await page.getByTestId('triage').count()) === 0, 'QA accepted the report');
   // Rovo-style proposal (mock agent runs the same actions)
-  await page.getByRole('button', { name: 'Ask SmartSnagFix' }).first().click();
+  await page.getByRole('button', { name: 'Ask SmartSnagFix', exact: true }).first().click();
   check(await waitFor(page, '[data-testid="agent-reply"]'), 'agent reply shown');
   check(/Saved as a proposal|MS-WP-03/.test(await text(page, '[data-testid="agent-reply"]')), 'the plan was built from the cited procedure as soon as QA accepted it');
   check(/MS-WP-03|waterproofing/i.test(await text(page, '[data-testid="agent-reply"]')), 'proposal cites the method statement');
