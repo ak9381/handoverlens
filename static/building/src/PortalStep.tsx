@@ -176,12 +176,13 @@ function ContractorStep() {
             </div>
           ) : (
             <>
-              {v.doorCodes && <DoorField door={door} demoCode={v.demoDoorCode} idPrefix="p-" />}
               <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { await onFile(e.target.files?.[0]); e.target.value = ''; }} />
               <button className={`hl-btn big ${photo ? '' : 'primary'}`} data-testid="portal-photo" onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
               {photo && <img src={photo} alt="Your photo for this step" className="hl-portal-thumb" data-testid="portal-thumb" />}
               {photo && capturedAt && <div className="hl-helper">Taken {new Date(capturedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>}
               {perr && <ErrorMsg message={perr} />}
+              {/* The photo is the step's one job: the door code comes after it, not in front of it. */}
+              {v.doorCodes && <DoorField door={door} demoCode={v.demoDoorCode} idPrefix="p-" />}
             </>
           )}
           {step.kind === 'test' && !numbersOnly && (
