@@ -122,7 +122,7 @@ describe('crew muster (service)', () => {
     await m.svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-12-1204' });
     const r = await m.svc.musterToday(me);
     expect(!r.ok && r.error.code).toBe('FORBIDDEN_ROLE');
-    expect(JSON.stringify(r)).not.toMatch(/AquaSeal|headcount/);
+    expect(JSON.stringify(r)).not.toMatch(/AquaSeal|"headcount":/);
     const w = await m.svc.recordMuster(me, { woId: 'WO-113', headcount: 3 });
     expect(!w.ok && w.error.code).toBe('FORBIDDEN_ROLE');
   });

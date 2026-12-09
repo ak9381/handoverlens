@@ -34,7 +34,7 @@ export const DEMO_POLICY: PolicyDraft = {
     ['Thinset', 'no', 'none'],
   ],
   recovery: [
-    ['Membrane', '45 per gal', '1', 'running bill', '7'],
-    ['Thinset', 'none', '1', 'running bill', '7'],
+    ['Membrane', '45 per gal', '1', 'pay application', '7'],
+    ['Thinset', 'none', '1', 'pay application', '7'],
   ],
 };

@@ -133,8 +133,8 @@ describe('reconcile: BOQ part and labour part', () => {
       { ...boqLine, no: 3, boqCode: 'WP-09' },
     ], proof(boqProof({ done: { 'WP-02': 200 }, certifiedBefore: { 'WP-02': 20 } })));
     expect(over).toMatchObject({ certifiable: 100, reasons: ['30 sq ft over contract quantity'] });
-    expect(unit).toMatchObject({ certifiable: 0, reasons: ['billed in sq m, the BOQ unit is sq ft'] });
-    expect(code).toMatchObject({ certifiable: 0, reasons: ['no BOQ item WP-09'] });
+    expect(unit).toMatchObject({ certifiable: 0, reasons: ['billed in sq m, the SOV unit is sq ft'] });
+    expect(code).toMatchObject({ certifiable: 0, reasons: ['no SOV line WP-09'] });
   });
 
   it('two lines on one item share what was done, so nothing is certified twice', () => {
@@ -155,7 +155,7 @@ describe('reconcile: BOQ part and labour part', () => {
   it('labour with no norm is held only by what was seen; a labour line not in person-days is held', () => {
     const [l, bad] = reconcile([labLine, { ...labLine, no: 3, unit: 'sq ft' }], proof(boqProof({ items: [{ ...WP02, norm: undefined }], seen: { 'WP-02': 8 } })));
     expect(l).toMatchObject({ certifiable: 6, reasons: [] });
-    expect(bad).toMatchObject({ certifiable: 0, reasons: ['labour is billed in person-days, not sq ft'] });
+    expect(bad).toMatchObject({ certifiable: 0, reasons: ['labor is billed in person-days, not sq ft'] });
   });
 });
 
@@ -166,7 +166,10 @@ describe('running bill CSV: the part and BOQ code columns', () => {
     expect(map).toMatchObject({ part: 0, boqCode: 1, description: 2, quantity: 3, unit: 4, rate: 5, amount: 6 });
     const { lines, problems } = linesFromCsv(rows, map);
     expect(lines.map((l) => [l.part, l.boqCode])).toEqual([['boq', 'WP-02'], ['labour', 'WP-02'], [undefined, undefined]]);
-    expect(problems).toEqual(['Row 4: the part "extra" is not boq or labour. Left blank.']);
+    expect(problems).toEqual(['Row 4: the part "extra" is not SOV or labor. Left blank.']);
+    // The US words read the same: a SOV part and a SOV code column.
+    const us = parseCsv(['Part,SOV code,Description,Qty,Unit,Rate,Amount', 'SOV,WP-02,Membrane,120,sq ft,$6.50,$780.00', 'Labor,WP-02,Membrane crew,6,person-day,$320.00,"$1,920.00"'].join('\n'));
+    expect(linesFromCsv(us, guessMapping(us[0])).lines.map((l) => [l.part, l.boqCode])).toEqual([['boq', 'WP-02'], ['labour', 'WP-02']]);
     const old = guessMapping(['Sr', 'Description of work', 'Qty', 'Unit', 'Rate', 'Amount', 'Punch item', 'Step', 'Date']);
     expect(old).toEqual({ description: 1, quantity: 2, unit: 3, rate: 4, amount: 5, item: 6, step: 7, date: 8 });
   });
@@ -186,7 +189,7 @@ describe('BOQ cards', () => {
     const cards = boqCards(boqProof({ items, done: { 'WP-02': 40, 'AA-01': 0 } }), lines, 'USD');
     expect(cards.map((c) => c.code)).toEqual(['WP-02', 'AA-01']);
     expect(cards[0]).toMatchObject({ exception: true, done: 40, contractQty: 120, labour: { billed: 6, seen: 4, justified: 0.8, certifiable: 0.5 }, certifiableAmount: 420, holdAmount: 2280 });
-    expect(cards[0].line).toBe('WP-02 Waterproofing membrane · done 40 of 120 sq ft · labour billed 6 · seen 4 · justified 0.8 at your norm 60 sq ft/day');
+    expect(cards[0].line).toBe('WP-02 Waterproofing membrane · done 40 of 120 sq ft · labor billed 6 · seen 4 · justified 0.8 at your norm 60 sq ft/day');
     expect(cards[1].line).toBe('AA-01 Screed · done 0 of 120 sq ft');
     expect(cards[1].exception).toBe(false);
     expect(JSON.stringify(cards)).not.toMatch(/[–—]|snag|stage/i);
@@ -299,7 +302,7 @@ describe('BOQ items and status (service)', () => {
     const st = await m.svc.boqStatus(me, { woId: 'WO-113' });
     if (!st.ok) throw new Error(JSON.stringify(st));
     expect(st.data).toMatchObject({ billNo: 'RA-2', billStatus: 'imported', tolerance: 1.2 });
-    expect(st.data.cards[0]).toMatchObject({ code: 'WP-02', exception: true, done: 40, line: 'WP-02 Waterproofing membrane · done 40 of 120 sq ft · labour billed 6 · seen 3 · justified 0.8 at your norm 60 sq ft/day', amounts: 'Certify $420 · hold $2,280' });
+    expect(st.data.cards[0]).toMatchObject({ code: 'WP-02', exception: true, done: 40, line: 'WP-02 Waterproofing membrane · done 40 of 120 sq ft · labor billed 6 · seen 3 · justified 0.8 at your norm 60 sq ft/day', amounts: 'Certify $420 · hold $2,280' });
     // Rovo's bill-statement output carries the cards (read only).
     const b = await m.svc.billStatement(me, { woId: 'WO-113' });
     expect(b.ok && b.data.boq?.[0].cards[0].code).toBe('WP-02');
@@ -319,7 +322,7 @@ describe('BOQ items and status (service)', () => {
     expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', lines: [{ description: 'Membrane', quantity: 100, unit: 'sq ft', rate: 6.5, amount: 650, part: 'boq', boqCode: 'WP-02' }] })).ok).toBe(true);
     const s = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-3' });
     // HL-10's 40 sq ft were certified on RA-2: a later bill never counts them again.
-    expect(s.ok && s.data.sheet.lines[0]).toMatchObject({ certifiable: 0, reasons: ['20 sq ft over contract quantity', '40 sq ft already counted on RA-2', '40 sq ft not inspected'] });
+    expect(s.ok && s.data.sheet.lines[0]).toMatchObject({ certifiable: 0, reasons: ['20 sq ft over contract quantity', '40 sq ft already counted on Pay app #2', '40 sq ft not inspected'] });
     const st = await m.svc.boqStatus(me, { woId: 'WO-113' });
     expect(st.ok && st.data.billNo).toBe('RA-3');
   });
@@ -331,9 +334,9 @@ describe('BOQ items and status (service)', () => {
     expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' })).ok).toBe(true);
     const wp02 = (await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')!.boq![0];
     const renamed = await m.svc.saveBoqItems(me, { woId: 'WO-113', items: [{ ...wp02, code: 'WP-2' }] });
-    expect(!renamed.ok && renamed.error).toMatchObject({ code: 'VALIDATION', message: 'WP-02 is on certified RA-2; add a new item instead.' });
+    expect(!renamed.ok && renamed.error).toMatchObject({ code: 'VALIDATION', message: 'WP-02 is on certified Pay app #2; add a new line instead.' });
     const removed = await m.svc.saveBoqItems(me, { woId: 'WO-113', items: [] });
-    expect(!removed.ok && removed.error.message).toBe('WP-02 is on certified RA-2; add a new item instead.');
+    expect(!removed.ok && removed.error.message).toBe('WP-02 is on certified Pay app #2; add a new line instead.');
     expect((await m.svc.saveBoqItems(me, { woId: 'WO-113', items: [wp02, { ...wp02, code: 'WP-03', description: 'Second coat' }] })).ok).toBe(true);
   });
 
@@ -389,10 +392,10 @@ describe('no double billing of a measured area', () => {
     const records = [tagged({ measuredQty: 40 })];
     const before = quantityLedger([WP02], records);
     const key = before.shares['WP-02'][0].key;
-    const l = quantityLedger([WP02], records, {}, { [key]: { qty: 40, on: 'RA-2' } });
+    const l = quantityLedger([WP02], records, {}, { [key]: { qty: 40, on: 'Pay app #2' } });
     expect(l.done).toEqual({ 'WP-02': 0 });
     const [b] = reconcile([boqLine], proof(boqProof({ done: l.done, shares: l.shares, dupes: l.dupes })));
-    expect(b).toMatchObject({ certifiable: 0, reasons: ['40 sq ft already counted on RA-2', '80 sq ft not inspected'] });
+    expect(b).toMatchObject({ certifiable: 0, reasons: ['40 sq ft already counted on Pay app #2', '80 sq ft not inspected'] });
   });
 
   it('a bill line over a duplicate holds it as already counted, and records which areas it certified', () => {

@@ -100,8 +100,8 @@ const num = (v: unknown) => (typeof v === 'number' ? v : Number(String(v ?? '').
 
 /** Checks the BOQ a person typed. Never fills a missing rate or norm. */
 export function checkBoqItems(raw: unknown, tolerance?: unknown): { ok: true; items: BoqItem[]; tolerance?: number } | { ok: false; message: string } {
-  if (!Array.isArray(raw)) return { ok: false, message: 'The BOQ is a list of items.' };
-  if (raw.length > BOQ_MAX_ITEMS) return { ok: false, message: `A work order can have at most ${BOQ_MAX_ITEMS} BOQ items.` };
+  if (!Array.isArray(raw)) return { ok: false, message: 'The schedule of values is a list of lines.' };
+  if (raw.length > BOQ_MAX_ITEMS) return { ok: false, message: `A work order can have at most ${BOQ_MAX_ITEMS} schedule of values lines.` };
   const items: BoqItem[] = [];
   for (const [i, x] of (raw as Record<string, unknown>[]).entries()) {
     const code = String(x?.code ?? '').trim().toUpperCase();
@@ -135,7 +135,7 @@ export function checkBoqItems(raw: unknown, tolerance?: unknown): { ok: true; it
   }
   if (blank(tolerance)) return { ok: true, items };
   const t = num(tolerance);
-  if (!Number.isFinite(t) || t < 1 || t > 2) return { ok: false, message: 'The labour tolerance is a factor from 1 to 2, for example 1.2 (20% over your norm).' };
+  if (!Number.isFinite(t) || t < 1 || t > 2) return { ok: false, message: 'The labor tolerance is a factor from 1 to 2, for example 1.2 (20% over your norm).' };
   return { ok: true, items, tolerance: round2(t) };
 }
 
@@ -336,11 +336,11 @@ export function boqLine(l: RaLine, p: BoqProof, pools: BoqPools): BoqLineResult 
   const item = p.items.find((i) => i.code === l.boqCode);
   const kind = l.part === 'labour' ? 'labour' : 'boq';
   const held = (reason: string): BoqLineResult => ({ kind, proven: 0, certifiable: 0, reasons: [reason], unitRate: 0 });
-  if (!l.boqCode) return held('no BOQ code on the line');
-  if (!item) return held(`no BOQ item ${l.boqCode}`);
+  if (!l.boqCode) return held('no SOV code on the line');
+  if (!item) return held(`no SOV line ${l.boqCode}`);
   const b = l.quantity;
   if (kind === 'boq') {
-    if (normUnit(l.unit) !== normUnit(item.unit)) return held(`billed in ${l.unit || 'no unit'}, the BOQ unit is ${item.unit}`);
+    if (normUnit(l.unit) !== normUnit(item.unit)) return held(`billed in ${l.unit || 'no unit'}, the SOV unit is ${item.unit}`);
     const left = pools.contract.get(item.code) ?? 0;
     const done = pools.done.get(item.code) ?? 0;
     const certifiable = round2(Math.min(b, done, left));
@@ -357,7 +357,7 @@ export function boqLine(l: RaLine, p: BoqProof, pools: BoqPools): BoqLineResult 
     if (item.rate !== undefined && l.rate !== undefined && l.rate > item.rate) reasons.push(`billed at ${money(l.rate)} per ${item.unit}, your rate is ${money(item.rate)}`);
     return { kind, proven: p.done[item.code] ?? 0, certifiable, reasons: reasons.filter(Boolean), ...(counted.length ? { counted: counted.map(({ key, issueKey, qty }) => ({ key, issueKey, qty })) } : {}), ...(item.rate !== undefined ? { unitRate: item.rate } : { unitRate: 0, noRate: 'no rate' }) };
   }
-  if (!isLabourUnit(l.unit)) return held(`labour is billed in person-days, not ${l.unit || 'no unit'}`);
+  if (!isLabourUnit(l.unit)) return held(`labor is billed in person-days, not ${l.unit || 'no unit'}`);
   const seen = pools.seen.get(item.code) ?? 0;
   const cap = pools.cap.get(item.code) ?? Infinity;
   const certifiable = round2(Math.min(b, seen, cap));
@@ -421,7 +421,7 @@ export function boqCards(p: BoqProof, lines: ReconLine[] = [], currency = 'USD')
     const certifiableAmount = sum(priced, (l) => l.certifiedAmount);
     const holdAmount = sum(priced, (l) => l.holdAmount);
     const exception = mine.some((l) => l.difference > 0 || l.holdAmount > 0 || !!l.noRate);
-    const labourText = lab.length ? ` · labour billed ${trim(sum(lab, (l) => l.quantity))} · seen ${trim(seen)}` : seen || i.norm ? ` · labour seen ${trim(seen)}` : '';
+    const labourText = lab.length ? ` · labor billed ${trim(sum(lab, (l) => l.quantity))} · seen ${trim(seen)}` : seen || i.norm ? ` · labor seen ${trim(seen)}` : '';
     const normPart = i.norm && justified !== undefined ? ` · justified ${trim(Math.round(justified * 10) / 10)} at your norm ${normShort(i.norm)}` : '';
     const noRate = mine.some((l) => l.noRate);
     return {

@@ -1,7 +1,7 @@
 // The contractor's running bill, line by line, against what SmartSnagFix proved: CSV parsing, the reasons on each line,
 // and the certification sheet. Amounts only from the bill. Pure core tests here; the service tests follow.
 import { describe, expect, it } from 'vitest';
-import { applyOverrides, billNoFromFileName, buildSheet, checkLines, cumulative, cumulativeLine, guessMapping, linesFromCsv, parseCsv, parseNumber, priorFrom, reconcile, sheetCsv, sheetTotalsLine, type CertSheet, type Proof, type RaLine } from '../src/core/runningBill';
+import { applyOverrides, billLabel, billNoFromFileName, buildSheet, canonBillNo, checkLines, cumulative, cumulativeLine, guessMapping, linesFromCsv, parseCsv, parseNumber, priorFrom, reconcile, sheetCsv, sheetTotalsLine, type CertSheet, type Proof, type RaLine } from '../src/core/runningBill';
 import { SEED_SNAGS } from '../src/seed/demodev';
 import { makeService } from './helpers';
 
@@ -72,7 +72,7 @@ describe('reconcile', () => {
 
   it('labour on a day with no muster, and labour beyond any proof', () => {
     const [a, b] = reconcile([line({ quantity: 2, unit: 'man-days', amount: 640, day: '2026-11-28' }), line({ no: 2, quantity: 1, unit: 'days', amount: 320, day: '2026-12-01' })], proof);
-    expect(a).toMatchObject({ certifiable: 0, reasons: ['2 no muster that day'], holdAmount: 640 });
+    expect(a).toMatchObject({ certifiable: 0, reasons: ['2 no headcount that day'], holdAmount: 640 });
     expect(b).toMatchObject({ certifiable: 0, reasons: ['1 no matching proof'] });
   });
 
@@ -101,7 +101,7 @@ describe('reconcile', () => {
     expect(s.lines.map((l) => l.no)).toEqual([1, 2]);
     expect(s.totals).toEqual({ billed: 1654, certifiable: 694, certified: 694, hold: 960 });
     const csv = sheetCsv(s).split('\r\n');
-    expect(csv[0]).toMatch(/^Bill,Work order,Contractor,Line,Description/);
+    expect(csv[0]).toMatch(/^Pay application,Work order,Contractor,Line,Description/);
     expect(csv[2]).toContain('2 not seen on site; 1 over allowance not accepted');
   });
 
@@ -148,9 +148,9 @@ describe('overlapping bills never certify the same proof twice', () => {
 
   it('labour per day: what RA-1 certified that day is held on RA-2 as already certified', () => {
     const prior = priorFrom([ra1([labour(2)])]);
-    expect(prior.labour).toEqual({ '2026-11-27': { qty: 2, on: 'RA-1' } });
+    expect(prior.labour).toEqual({ '2026-11-27': { qty: 2, on: 'Pay app #1' } });
     const [again, other] = reconcile([labour(5), labour(1, '2026-11-26')], { ...proof, prior });
-    expect(again).toMatchObject({ certifiable: 0, proven: 1, reasons: ['2 already certified on RA-1', '2 not seen on site', '1 over allowance not accepted'] });
+    expect(again).toMatchObject({ certifiable: 0, proven: 1, reasons: ['2 already certified on Pay app #1', '2 not seen on site', '1 over allowance not accepted'] });
     expect(other).toMatchObject({ certifiable: 0, reasons: ['1 no matching proof'] });
   });
 
@@ -158,22 +158,22 @@ describe('overlapping bills never certify the same proof twice', () => {
     const s = ra1([line({ description: 'Labour', quantity: 2, unit: 'person-day', amount: 640 })]);
     expect(s.lines[0].drawn).toEqual([{ day: '2026-11-27', qty: 2 }]);
     const [r] = reconcile([labour(2)], { ...proof, prior: priorFrom([s]) });
-    expect(r).toMatchObject({ certifiable: 0, reasons: ['2 already certified on RA-1'] });
+    expect(r).toMatchObject({ certifiable: 0, reasons: ['2 already certified on Pay app #1'] });
   });
 
   it('an override above the recommendation counts as certified on the days the line drew', () => {
     const recon = reconcile([labour(3)], proof);
     const o = applyOverrides(recon, [{ no: 1, quantity: 3, reason: 'Third man at the gate' }]);
     const s = buildSheet({ woId: 'WO-113', contractor: 'C', billNo: 'RA-1', currency: 'USD' }, o.ok ? o.lines : []);
-    expect(priorFrom([s]).labour['2026-11-27']).toEqual({ qty: 3, on: 'RA-1' });
+    expect(priorFrom([s]).labour['2026-11-27']).toEqual({ qty: 3, on: 'Pay app #1' });
   });
 
   it('material per name and unit, and lump sums per punch item', () => {
     const s = ra1([line({ description: 'Membrane', quantity: 1, unit: 'gal', amount: 45 }), line({ no: 2, issueKey: 'HL-14', amount: 450 })]);
     const prior = priorFrom([s]);
     const [mat, item, step] = reconcile([line({ description: 'Membrane, liquid', quantity: 1.2, unit: 'gallons', amount: 54 }), line({ no: 2, issueKey: 'HL-14', amount: 450 }), line({ no: 3, issueKey: 'HL-19', seq: 1, amount: 100 })], { ...proof, prior });
-    expect(mat).toMatchObject({ certifiable: 0.2, reasons: ['1 already certified on RA-1'] });
-    expect(item).toMatchObject({ certifiable: 0, holdAmount: 450, reasons: ['1 already certified on RA-1'] });
+    expect(mat).toMatchObject({ certifiable: 0.2, reasons: ['1 already certified on Pay app #1'] });
+    expect(item).toMatchObject({ certifiable: 0, holdAmount: 450, reasons: ['1 already certified on Pay app #1'] });
     expect(step).toMatchObject({ certifiable: 1 });
   });
 
@@ -187,9 +187,9 @@ describe('overlapping bills never certify the same proof twice', () => {
     const one = ra1([labour(1)]);
     const two = { ...ra1([labour(1)], { ...proof, prior: priorFrom([one]) }), billNo: 'RA-2' };
     expect(two.lines[0].certifiable).toBe(1);
-    expect(priorFrom([one, two]).labour['2026-11-27']).toEqual({ qty: 2, on: 'RA-1, RA-2' });
+    expect(priorFrom([one, two]).labour['2026-11-27']).toEqual({ qty: 2, on: 'Pay app #1, Pay app #2' });
     const [third] = reconcile([labour(1)], { ...proof, prior: priorFrom([one, two]) });
-    expect(third.reasons).toEqual(['1 already certified on RA-1, RA-2']);
+    expect(third.reasons).toEqual(['1 already certified on Pay app #1, Pay app #2']);
   });
 });
 
@@ -269,7 +269,7 @@ describe('running bill (service)', () => {
     expect((await m.svc.importRunningBill(me, { woId: 'WO-999', billNo: 'RA-3', lines: ra2 })).ok).toBe(false);
     // A file named for another bill is refused under this number: aquaseal-ra2.csv is RA-2, never RA-3.
     const misnamed = await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', fileName: 'aquaseal-ra2.csv', lines: ra2 });
-    expect(!misnamed.ok && misnamed.error.message).toBe('The file is named for RA-2, not RA-3. Import it as RA-2, or rename the file.');
+    expect(!misnamed.ok && misnamed.error.message).toBe('The file is named for Pay app #2, not Pay app #3. Import it as Pay app #2, or rename the file.');
     const ok2 = await m.svc.importRunningBill(me, { woId: 'wo-113', billNo: 'ra-3', from: '2026-11-01', to: '2026-12-31', fileName: 'aquaseal-ra3.csv', lines: ra2 });
     expect(ok2.ok && ok2.data).toEqual({ billNo: 'RA-3', lines: 2 });
     // Not certified yet: it can be imported again.
@@ -292,7 +292,7 @@ describe('running bill (service)', () => {
     if (!r.ok) throw new Error(JSON.stringify(r));
     expect(r.data.sheet.lines.find((l) => l.no === 1)).toMatchObject({ certifiable: 2, certified: 3, override: { reason: 'Third man signed in late at the gate' } });
     expect(r.data.sheet.totals).toMatchObject({ billed: 2754, certifiable: 1144, certified: 1464, hold: 1290 });
-    const page = [...m.confluence.pages.values()].find((p) => p.title === 'RA-1 certification · AquaSeal Contractors WO-113');
+    const page = [...m.confluence.pages.values()].find((p) => p.title === 'Pay app #1 certification · AquaSeal Contractors WO-113');
     expect(page?.space).toBe('DD');
     expect(page?.body).toMatch(/Third man signed in late/);
     expect(page?.body).toMatch(/Fictional sample bill/);
@@ -338,15 +338,15 @@ describe('running bill (service)', () => {
     if (!ra2.ok) throw new Error(JSON.stringify(ra2));
     // The demo's RA-2 overlaps RA-1 by design: the 2 person-days RA-1 paid on that day are not paid again.
     expect(sheetTotalsLine(ra2.data.sheet)).toBe('Billed $2,700 · Certifiable $420 · Withheld $2,280');
-    expect(ra2.data.sheet.lines.find((l) => l.part === 'labour')).toMatchObject({ certifiable: 0.5, reasons: ['2 person-days already certified on RA-1', '3 person-days not seen on site', '0.5 person-days more than 40 sq ft needs at your norm (60 sq ft per person-day)'] });
+    expect(ra2.data.sheet.lines.find((l) => l.part === 'labour')).toMatchObject({ certifiable: 0.5, reasons: ['2 person-days already certified on Pay app #1', '3 person-days not seen on site', '0.5 person-days more than 40 sq ft needs at your norm (60 sq ft per person-day)'] });
     const ra1 = (await m.store.listRunningBills('WO-113')).find((b) => b.billNo === 'RA-1')!;
     expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', from: ra1.from, to: ra1.to, lines: ra1.lines })).ok).toBe(true);
     const copy = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-3' });
     if (!copy.ok) throw new Error(JSON.stringify(copy));
     expect(copy.data.sheet.totals).toMatchObject({ billed: 2754, certifiable: 0, hold: 2754 });
-    expect(copy.data.sheet.lines.find((l) => l.no === 1)?.reasons[0]).toBe('2 already certified on RA-1');
-    expect(copy.data.sheet.lines.find((l) => l.no === 2)?.reasons[0]).toBe('1.2 already certified on RA-1');
-    expect(copy.data.sheet.lines.find((l) => l.no === 3)?.reasons).toEqual(['1 already certified on RA-1']);
+    expect(copy.data.sheet.lines.find((l) => l.no === 1)?.reasons[0]).toBe('2 already certified on Pay app #1');
+    expect(copy.data.sheet.lines.find((l) => l.no === 2)?.reasons[0]).toBe('1.2 already certified on Pay app #1');
+    expect(copy.data.sheet.lines.find((l) => l.no === 3)?.reasons).toEqual(['1 already certified on Pay app #1']);
   });
 
   it('the customer\'s rates price the sheet: a work order with no labour rate leaves labour out of the totals', async () => {
@@ -375,11 +375,19 @@ describe('running bill (service)', () => {
     expect(r.data.sheet.lines.find((l) => l.no === 1)).toMatchObject({ certifiable: 3, certified: 3, reasons: ['2 not seen on site'] });
   });
 
+  it('a bill number reads as a pay application: RA-1 is Pay app #1; "Pay app #2", "pay application 3" and "#4" are canonical', () => {
+    expect(billLabel('RA-1')).toBe('Pay app #1');
+    expect(billLabel('RA-07')).toBe('Pay app #7');
+    expect(['Pay app #2', 'pay application 3', '#4', 'PA-5', 'ra-06'].map(canonBillNo)).toEqual(['RA-2', 'RA-3', 'RA-4', 'RA-5', 'RA-6']);
+    expect(canonBillNo('bill')).toBeUndefined();
+    expect(['AquaSeal pay app 1 (fictional sample).csv', 'payapp-03.csv', 'aquaseal-ra2.csv'].map(billNoFromFileName)).toEqual(['RA-1', 'RA-3', 'RA-2']);
+  });
+
   it('bill numbers are canonical (RA-01 is RA-1), and a bill is certified only after every lower-numbered one', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'approver' });
     const early = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' });
-    expect(!early.ok && early.error).toMatchObject({ code: 'INVALID_STATE', message: 'Certify RA-1 first.' });
+    expect(!early.ok && early.error).toMatchObject({ code: 'INVALID_STATE', message: 'Certify Pay app #1 first.' });
     expect((await m.store.listRunningBills('WO-113')).find((b) => b.billNo === 'RA-2')?.status).toBe('imported');
     expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'ra-01' })).ok).toBe(true);
     const again = await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-001', lines: ra2 });
@@ -391,9 +399,9 @@ describe('running bill (service)', () => {
     // A bill stored under an older spelling is the same bill: a new import of that number is refused.
     await m.store.putRunningBill({ ...(await m.store.getRunningBill('WO-113#RA-3'))!, key: 'WO-113#RA-07', billNo: 'RA-07' });
     const dup = await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-7', lines: ra2 });
-    expect(!dup.ok && dup.error).toMatchObject({ code: 'CONFLICT', message: expect.stringMatching(/RA-07/) });
+    expect(!dup.ok && dup.error).toMatchObject({ code: 'CONFLICT', message: expect.stringMatching(/same pay application as Pay app #7/) });
     const three2 = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-3' });
-    expect(!three2.ok && three2.error.message).toBe('Certify RA-2 first.');
+    expect(!three2.ok && three2.error.message).toBe('Certify Pay app #2 first.');
   });
 
   it('the walkthrough: RA-1 certified with 3 person-days on the membrane day leaves none of that day for RA-2', async () => {
@@ -403,7 +411,7 @@ describe('running bill (service)', () => {
     const r = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-2' });
     if (!r.ok) throw new Error(JSON.stringify(r));
     expect(cumulativeLine(r.data.sheet.cumulative!, 'USD')).toBe('Previous certified $1,464 · This bill $260 · To date $1,724');
-    expect(r.data.sheet.lines.find((l) => l.part === 'labour')?.reasons.slice(0, 2)).toEqual(['3 person-days already certified on RA-1', '3 person-days not seen on site']);
+    expect(r.data.sheet.lines.find((l) => l.part === 'labour')?.reasons.slice(0, 2)).toEqual(['3 person-days already certified on Pay app #1', '3 person-days not seen on site']);
   });
 
   it('certify and import refuse when the bill changed under them: "This bill changed, reload"', async () => {
@@ -451,7 +459,7 @@ describe('running bill (service)', () => {
     const m = await seeded();
     const writes = (await m.store.listRunningBills('WO-113'))[0];
     const r = await m.svc.certificationSummary(me, { woId: 'WO-113', billNo: 'RA-1' });
-    expect(r.ok && r.data.summary).toMatch(/^RA-1 for AquaSeal Contractors WO-113 \(not certified yet\): Billed \$2,754 · Certifiable \$1,144 · Withheld \$1,610\. line 1 .*2 not seen on site/);
+    expect(r.ok && r.data.summary).toMatch(/^Pay app #1 for AquaSeal Contractors WO-113 \(not certified yet\): Billed \$2,754 · Certifiable \$1,144 · Withheld \$1,610\. line 1 .*2 not seen on site/);
     expect((await m.store.listRunningBills('WO-113'))[0]).toEqual(writes);
   });
 });
@@ -464,7 +472,7 @@ describe('cumulative running bill', () => {
     const c = cumulative(sheetWith('RA-3', 30, 195), [sheetWith('RA-1', 40, 260), sheetWith('RA-2', 20, 130)], [item], 5);
     expect(c).toMatchObject({ previousBills: ['RA-1', 'RA-2'], previousAmount: 390, thisAmount: 195, toDateAmount: 585, retentionPct: 5, retention: 9.75, net: 185.25 });
     expect(c.lines).toEqual([{ code: 'WP-02', description: 'Waterproofing membrane', unit: 'sq ft', contractQty: 120, rate: 6.5, previousQty: 60, thisQty: 30, toDateQty: 90, balanceQty: 30, previousAmount: 390, thisAmount: 195, toDateAmount: 585 }]);
-    expect(cumulativeLine(c, 'USD')).toBe('Previous certified $390 · This bill $195 · To date $585 · Retention 5% $9.75 · Net this bill $185.25');
+    expect(cumulativeLine(c, 'USD')).toBe('Previous certified $390 · This bill $195 · To date $585 · Retainage 5% $9.75 · Net this bill $185.25');
     expect(cumulativeLine(cumulative(sheetWith('RA-1', 40, 260), [], [item]), 'USD')).toBe('Previous certified $0 · This bill $260 · To date $260');
   });
 

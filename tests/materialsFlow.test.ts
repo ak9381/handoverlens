@@ -525,7 +525,7 @@ describe('reconciliation at sign-off and the recovery line', () => {
     expect(line.words).toBe(`Membrane: issued 3 gal, allowed 1.65 (1.5 + 10% wastage), used ${used}, none returned: 1.35 gal over the allowance. Recover 1.35 gal at your rate, or accept with a reason.`);
     const st = must(await ctx.svc.billStatement(meera, { woId: 'WO-113' })).statements[0];
     expect(st.recovery).toMatchObject({ open: 1, toRecover: 0, noRate: 0 });
-    expect(st.recovery!.lines[0]).toMatchObject({ issueKey: ITEM, room: expect.any(String), name: 'Membrane', excess: 1.35, amount: 60.75, status: 'open', recoverFrom: 'running bill', noticeDays: 7 });
+    expect(st.recovery!.lines[0]).toMatchObject({ issueKey: ITEM, room: expect.any(String), name: 'Membrane', excess: 1.35, amount: 60.75, status: 'open', recoverFrom: 'pay application', noticeDays: 7 });
     expect((await ctx.store.listAudit(ITEM)).some((a) => a.action === 'materials_reconciled')).toBe(true);
     // The contractor sees the line on their own bill check and card, without the builder's rate.
     expect(must(await ctx.svc.billStatement(ravi, {})).statements.find((s) => s.woId === 'WO-113')?.recovery?.lines).toHaveLength(1);

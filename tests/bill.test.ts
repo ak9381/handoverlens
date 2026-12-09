@@ -139,7 +139,7 @@ describe('bill CSV', () => {
     const csv = billCsv(s);
     const lines = csv.trimEnd().split('\r\n');
     expect(lines.length).toBe(s.rows.length + s.labour!.days.length + 1);
-    expect(lines.find((l) => l.includes(',Labour day,') && l.includes('HL-10 step 6'))).toMatch(/,5,,2,3,.*seen on site 3,,2 not seen on site; 1 over allowance not accepted,USD,1600,640,960,$/);
+    expect(lines.find((l) => l.includes(',Labor day,') && l.includes('HL-10 step 6'))).toMatch(/,5,,2,3,.*seen on site 3,,2 not seen on site; 1 over allowance not accepted,USD,1600,640,960,$/);
     expect(lines[0]).toMatch(/^Work order,Contractor,Punch item/);
     expect(lines[0]).not.toMatch(/price|saving/i);
     const v = lines.find((l) => l.includes(`,${VARIANCE},A-14-1401,Hall bath,6,`))!;

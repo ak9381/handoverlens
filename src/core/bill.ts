@@ -84,7 +84,7 @@ export type BillStatement = {
 export const BILL_NOTE =
   'Accepted means within the procedure allowance, or extra an engineer accepted with a reason. Over means claimed above the allowance and not accepted. Amounts use only the rates entered on the work order: certified is accepted quantities times rates, withheld is claimed minus certified. Rows with no rate are not in the totals.';
 export const BILL_NOTE_MUSTER =
-  'Labour is per person-day: for each day, the lower of the crew claimed on that day\'s steps and the crew the site engineer counted at the muster, and within the procedure allowance unless an engineer accepted the extra. A day with steps but no muster is not certified. Material is accepted quantities times the rates on the work order. Rows with no rate are not in the totals.';
+  'Labor is per person-day: for each day, the lower of the crew claimed on that day\'s steps and the crew the site engineer counted at the daily headcount, and within the procedure allowance unless an engineer accepted the extra. A day with steps but no headcount is not certified. Material is accepted quantities times the rates on the work order. Rows with no rate are not in the totals.';
 
 const round2 = (n: number) => Number(n.toFixed(2));
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -262,13 +262,13 @@ export const BILL_CSV_HEADER = [
   'Currency', 'Claimed amount', 'Certified amount', 'Withheld amount', 'Rate note',
 ];
 
-/** Plain CSV of one statement: a header row, one row per step, then one row per labour day when musters are on. */
+/** Plain CSV of one statement: a header row, one row per step, then one row per labor day when headcounts are on. */
 export function billCsv(s: BillStatement): string {
   const days = (s.labour?.days ?? []).map((d) => [
-    s.woId, s.contractor, 'Labour day', '', '', '', d.steps.map((x) => `${x.issueKey} step ${x.seq}`).join('; '), '', d.day,
+    s.woId, s.contractor, 'Labor day', '', '', '', d.steps.map((x) => `${x.issueKey} step ${x.seq}`).join('; '), '', d.day,
     d.claimed, '', d.certified, d.claimed - d.certified,
     '', '', '', '', '', '',
-    d.noMuster ? 'no muster, not certified' : `seen on site ${d.seen}`, '', [d.notSeen ? `${d.notSeen} not seen on site` : '', d.overAllowance ? `${d.overAllowance} over allowance not accepted` : ''].filter(Boolean).join('; '),
+    d.noMuster ? 'no headcount, not certified' : `seen on site ${d.seen}`, '', [d.notSeen ? `${d.notSeen} not seen on site` : '', d.overAllowance ? `${d.overAllowance} over allowance not accepted` : ''].filter(Boolean).join('; '),
     s.currency, d.claimedAmount, d.certifiedAmount, d.withheldAmount, d.noRate,
   ]);
   const lines = [BILL_CSV_HEADER, ...days, ...s.rows.map((r) => [

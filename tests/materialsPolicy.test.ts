@@ -38,7 +38,7 @@ describe('the Materials policy page', () => {
     expect(p).toMatchObject({ company: 'DemoDev', currency: 'USD', contractType: 'lump sum' });
     expect(p.supply[0]).toEqual({ category: 'Membrane', suppliedBy: 'builder', source: 'approved vendor', receives: 'Site engineer (qa)' });
     expect(p.approvals[1]).toEqual({ document: 'material request', approver: { title: 'Costing engineer', role: 'approver' }, second: { title: 'QA lead', role: 'qa' } });
-    expect(p.recovery[0]).toEqual({ material: 'Membrane', rate: 45, unit: 'gal', multiplier: 1, recoverFrom: 'running bill', noticeDays: 7 });
+    expect(p.recovery[0]).toEqual({ material: 'Membrane', rate: 45, unit: 'gal', multiplier: 1, recoverFrom: 'pay application', noticeDays: 7 });
     expect(p.recovery[1].rate).toBeUndefined();
   });
 
@@ -73,7 +73,7 @@ describe('the Materials policy page', () => {
   it('an empty multiplier is 1, an empty recover-from is the running bill', () => {
     const r = parsePolicyPage(page(edit((d) => (d.recovery[0] = ['Membrane', '45 per gal', '', '', '']))));
     expect(r.ok && r.problems).toEqual([]);
-    expect(r.ok && r.policy.recovery[0]).toMatchObject({ multiplier: 1, recoverFrom: 'running bill', noticeDays: 0 });
+    expect(r.ok && r.policy.recovery[0]).toMatchObject({ multiplier: 1, recoverFrom: 'pay application', noticeDays: 0 });
   });
 
   it('a starter draft for a company carries "not set" where only the company knows, which blocks approval', () => {
@@ -108,7 +108,7 @@ describe('what the approved policy says', () => {
     expect(wastageOf(p, 'Copper pipe')).toEqual({ pct: 0, onPolicy: false });
     expect(returnAllowed(p, 'Thinset')).toBe(false);
     expect(returnAllowed(p, 'Copper pipe')).toBeUndefined();
-    expect(recoveryOf(undefined, 'Membrane')).toEqual({ multiplier: 1, recoverFrom: 'running bill', noticeDays: 0, onPolicy: false });
+    expect(recoveryOf(undefined, 'Membrane')).toEqual({ multiplier: 1, recoverFrom: 'pay application', noticeDays: 0, onPolicy: false });
     expect(rateOf(p, undefined, 'Membrane', 'gal')).toEqual({ rate: 45, from: 'policy' });
     expect(rateOf(p, undefined, 'Membrane', 'qt')).toBeUndefined();
     expect(rateOf(p, { materialRates: [{ name: 'Thinset', unit: 'bag', rate: 12 }] }, 'Thinset', 'bag')).toEqual({ rate: 12, from: 'work order' });
@@ -254,7 +254,7 @@ describe('reconciliation', () => {
   it('one line per issued material, with recovery at rate x multiplier and both citations', () => {
     const [l, ...rest] = recon(approvedReq({ slips: [slip(1.5), slip(1.5)] }));
     expect(rest).toEqual([]);
-    expect(l).toMatchObject({ name: 'Membrane', allowance: 1.5, wastagePct: 10, allowed: 1.65, issued: 3, returned: 0, netIssued: 3, used: 1.5, excess: 1.35, rate: 45, multiplier: 1, amount: 60.75, recoverFrom: 'running bill', noticeDays: 7, policyCite: 'Materials policy v3, Membrane', procedureCite: 'MS-X-01, step 6' });
+    expect(l).toMatchObject({ name: 'Membrane', allowance: 1.5, wastagePct: 10, allowed: 1.65, issued: 3, returned: 0, netIssued: 3, used: 1.5, excess: 1.35, rate: 45, multiplier: 1, amount: 60.75, recoverFrom: 'pay application', noticeDays: 7, policyCite: 'Materials policy v3, Membrane', procedureCite: 'MS-X-01, step 6' });
     expect(reconWords(l)).toBe('Membrane: issued 3 gal, allowed 1.65 (1.5 + 10% wastage), used 1.5, none returned: 1.35 gal over the allowance. Recover 1.35 gal at your rate, or accept with a reason.');
     expect(recoveryStatus(l)).toBe('open');
     // The recovered quantity is labelled for what it is: kept over the allowance, net of anything returned.

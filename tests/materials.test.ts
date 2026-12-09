@@ -30,7 +30,7 @@ describe('materialLines (pure)', () => {
     expect(materialLines([step(1), step(2, { name: 'Thinset', max: 1, unit: 'bag' })], PROC)).toHaveLength(1);
   });
 
-  it('attaches the BOQ code by procedure id, and none when no BOQ item points at the procedure', () => {
+  it('attaches the BOQ code by procedure id, and none when no SOV line points at the procedure', () => {
     const steps = [step(6, { name: 'Membrane', max: 1.5, unit: 'gal' })];
     const boq = [
       { code: 'EL-01', description: 'Conduit', unit: 'ft', contractQty: 10, procedureId: 'MS-EL-02' },
