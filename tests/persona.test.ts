@@ -37,7 +37,7 @@ describe('RERA timing', () => {
   it('uses plain words for tenants and never says six years', () => {
     const due = dueFor({ raisedAt: '2026-12-01T00:00:00.000Z', state: 'in_progress' }, '2026-12-06T00:00:00.000Z');
     const st = tenantStatus({ state: 'in_progress', stepsDone: 3, stepsTotal: 8, due });
-    expect(st.label).toBe('Being repaired');
+    expect(st.label).toBe('Being fixed');
     expect(st.detail).toContain('3 of 8 repair steps done');
     expect(tenantStatus({ state: 'raised', triage: 'pending', stepsDone: 0, stepsTotal: 0, due }).label).toBe('Reported');
     expect(tenantHistoryWords('payer_drafted', {})).toBeNull();
@@ -157,9 +157,9 @@ describe('personas are views; roles stay the permissions', () => {
     await persona('tenant', { unitId: 'A-12-1204' });
     tv = await svc.tenantView(me);
     const mine = tv.ok ? tv.data.snags.find((s) => s.ref === key) : undefined;
-    expect(mine?.status.label).toBe('Fixed and checked');
+    expect(mine?.status.label).toBe('Proven');
     expect(mine?.history.map((h) => h.text)).toContain('You reported this problem.');
-    expect(mine?.history.at(-1)?.text).toBe('An inspector checked the repair and signed it off.');
+    expect(mine?.history.at(-1)?.text).toBe('An independent checker checked the repair and signed it off.');
     // The eight steps read in the procedure's order, though steps 5 and 7 were witnessed after step 8 was recorded.
     const stepLines = (mine?.history ?? []).map((h) => h.text).filter((t) => t.startsWith('Repair step done:'));
     const at = (re: RegExp) => stepLines.findIndex((t) => re.test(t));

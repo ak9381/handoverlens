@@ -64,7 +64,7 @@ describe('owner reports from the portal', () => {
     const qa2 = { accountId: 'qa-2' };
     await w.svc.setActingRole(qa2, { role: 'witness' });
     expect((await w.svc.signAndClose(qa2, { issueKey: k })).ok).toBe(true);
-    expect(w.jira.comments.filter((c) => c.key === 'DCP-20').map((c) => c.body.split('.')[0])).toContain('Fixed and checked');
+    expect(w.jira.comments.filter((c) => c.key === 'DCP-20').map((c) => c.body.split('.')[0])).toContain('Proven');
     const v2 = await w.svc.ownerView(owner, { requestKey: 'DCP-20' });
     expect(v2.ok && v2.data.canConfirm).toBe(true);
     const no = await w.svc.ownerConfirm(owner, { requestKey: 'DCP-20', fixed: false, note: 'Still marked' });

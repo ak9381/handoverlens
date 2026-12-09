@@ -54,7 +54,7 @@ describe('Chain Auditor', () => {
       'Step 2: claimed 3 gal membrane, allowance 1.5 gal · sent back by the approver',
     );
     // A closed-able item still reports the accepted variance, and a rewrite that drops it is refused.
-    const done: GateSnapshot = { ...snap, allowed: true, headline: 'HL-10 can close: all 8 steps are recorded and verified.', missing: [], claims: [{ step: 6, claimed: 'claimed 5 crew, allowance 2', status: 'accepted', by: 'QA', citation: cite }] };
+    const done: GateSnapshot = { ...snap, allowed: true, headline: 'HL-10 can close: all 8 steps are proven.', missing: [], claims: [{ step: 6, claimed: 'claimed 5 crew, allowance 2', status: 'accepted', by: 'QA', citation: cite }] };
     const a = plainAnswer('HL-10', done);
     expect(a).toContain('- Step 6: claimed 5 crew, allowance 2 · accepted by QA ([DemoDev MS-WP-03, step 6](https://x/wiki/p/1#6))');
     expect(acceptRewrite(a, done, a.replace(/^- Step 6.*$/m, ''))).toBe(a);

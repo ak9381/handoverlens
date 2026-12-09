@@ -168,7 +168,7 @@ export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}):
 }
 
 export function gateHeadline(issueKey: string, allowed: boolean, missing: Missing[], counts: GateResult['counts']): string {
-  if (allowed) return `${issueKey} can close: all ${counts.total} steps are recorded and verified.`;
+  if (allowed) return `${issueKey} can close: all ${counts.total} steps are proven.`;
   const left = counts.total - counts.verified;
   if (counts.total > 0 && left > 0) return `Can't close ${issueKey}: ${left} of ${counts.total} steps left.`;
   const n = missing.length;

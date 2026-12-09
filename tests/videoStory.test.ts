@@ -259,7 +259,7 @@ describe('video story: the live flow still works from each step', () => {
 
     await as(m, lee, 'qa');
     expect((await m.svc.reviewClaim(lee, { issueKey: HL10, seq: 6, decision: 'accept', reason: 'Extra hand to carry tiles' })).ok).toBe(true);
-    expect((await m.svc.requestClose(lee, { issueKey: HL10 })).ok && (await headline(m))).toBe(`${HL10} can close: all 8 steps are recorded and verified. A witness can sign.`);
+    expect((await m.svc.requestClose(lee, { issueKey: HL10 })).ok && (await headline(m))).toBe(`${HL10} can close: all 8 steps are proven. A witness can sign.`);
     await as(m, lee, 'witness');
     const signed = await m.svc.signAndClose(lee, { issueKey: HL10 });
     expect(signed.ok && signed.data).toMatchObject({ state: 'closed', jiraMoved: true });

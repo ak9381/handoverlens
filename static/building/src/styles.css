@@ -506,6 +506,9 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 }
 @media (max-width: 760px) { .hl-main.overview { height: auto; min-height: 0; overflow: visible; } }
 .hl-link { background: none; border: 0; padding: 0; color: var(--hl-link); font: inherit; font-weight: 600; cursor: pointer; }
+.hl-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+/* A link that sits in a row of buttons gets a button-height hit area. */
+.hl-flatlist .r .hl-link, .hl-bill-head .hl-link { min-height: 32px; display: inline-flex; align-items: center; }
 /* phone: keep the floor rail clear of the legend at the bottom (found in the e2e screenshots) */
 @media (max-width: 760px) {
   .hl-pill { transform: none; }
@@ -1022,7 +1025,7 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-flatlist { list-style: none; margin: 0; padding: 0; gap: 4px; }
 .hl-flatlist li { display: grid; align-items: center; font-size: var(--hl-fs-small); }
 .hl-flatlist .c { display: inline-flex; gap: 12px; }
-.hl-flatlist .r { display: inline-flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.hl-flatlist .r { display: inline-flex; gap: 6px 16px; align-items: center; flex-wrap: wrap; }
 .hl-flatlist .r .hl-btn { min-height: 32px; display: inline-flex; align-items: center; }
 @media (max-width: 760px) {
   .hl-flatlist .r { grid-column: 1 / -1; }

@@ -101,11 +101,11 @@ export function tenantStatus(input: { state: SnagState; triage?: string; stepsDo
   if (triage === 'pending') return { label: 'Reported', tone: 'open', detail: `The site team will inspect it. ${dueWords_}` };
   if (triage === 'rejected') return { label: 'Not a defect', tone: 'neutral', detail: input.triageNote ? `The site team checked it: ${input.triageNote}` : 'The site team checked it and found no defect.' };
   if (state === 'no_defect') return { label: 'Not a defect', tone: 'neutral', detail: 'The site team checked it and found no defect.' };
-  if (state === 'signed' || state === 'closed') return { label: 'Fixed and checked', tone: 'verified', detail: `Repaired and signed off by an inspector${input.signedAt ? ` on ${f(input.signedAt)}` : ''}.` };
-  if (state === 'chain_complete') return { label: 'Final check', tone: 'fixing', detail: `The repair is done and waiting for the inspector's sign-off. ${dueWords_}` };
-  if (state === 'in_progress') return { label: 'Being repaired', tone: 'fixing', detail: `${stepsDone} of ${stepsTotal} repair steps done. ${dueWords_}` };
-  if (state === 'plan_approved') return { label: 'Repair scheduled', tone: 'fixing', detail: `The repair plan is approved. ${dueWords_}` };
-  return { label: 'Being inspected', tone: 'open', detail: `The site team is finding the cause and planning the repair. ${dueWords_}` };
+  if (state === 'signed' || state === 'closed') return { label: 'Proven', tone: 'verified', detail: `Repaired, and signed off by an independent checker${input.signedAt ? ` on ${f(input.signedAt)}` : ''}.` };
+  if (state === 'chain_complete') return { label: 'Ready to sign', tone: 'fixing', detail: `The repair is done and waiting for an independent checker to sign it off. ${dueWords_}` };
+  if (state === 'in_progress') return { label: 'Being fixed', tone: 'fixing', detail: `${stepsDone} of ${stepsTotal} repair steps done. ${dueWords_}` };
+  if (state === 'plan_approved') return { label: 'Being fixed', tone: 'fixing', detail: `The repair plan is approved. ${dueWords_}` };
+  return { label: 'Open', tone: 'open', detail: `The site team is finding the cause and planning the repair. ${dueWords_}` };
 }
 
 /** Audit actions turned into plain words for the tenant. Anything not listed is not shown. */
@@ -128,7 +128,7 @@ export function tenantHistoryWords(action: string, detail: Record<string, unknow
     case 'stage_witness_rejected':
       return 'A repair step is being redone to meet the standard.';
     case 'signed':
-      return 'An inspector checked the repair and signed it off.';
+      return 'An independent checker checked the repair and signed it off.';
     default:
       return null;
   }

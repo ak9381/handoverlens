@@ -154,13 +154,13 @@
 /* The before and after pair keeps each drawing's own label, at any size. */
 .hl-jobcard .hl-beforeafter .hl-illus-tag { right: 6px; bottom: 6px; }
 
-/* Phone: icons only, and the W flag becomes a corner dot. */
+/* Phone: icons only; the W flag stays a W, smaller, so phone and desktop mark a witness step the same way. */
 @container job (max-width: 440px) {
   .hl-jobcard .hl-proofbar-cells, .hl-jobcard .hl-step-list.hl-strip { gap: 4px; }
   .hl-jobcard .hl-tile-ph .hl-ic { width: 16px; height: 16px; }
   .hl-jobcard .hl-tile-badge { width: 14px; height: 14px; left: 2px; top: 2px; }
   .hl-jobcard .hl-tile-badge .hl-ic { width: 9px; height: 9px; }
-  .hl-jobcard .hl-tile-hold { right: 3px; top: 3px; width: 6px; height: 6px; padding: 0; border: 0; border-radius: 50%; background: var(--hl-text); box-shadow: 0 0 0 1.5px var(--hl-surface); font-size: 0; line-height: 0; }
+  .hl-jobcard .hl-tile-hold { right: 2px; top: 2px; padding: 0 2px; font-size: 9px; line-height: 11px; }
   .hl-jobcard .hl-gate-rules li { grid-template-columns: 16px minmax(0, 1fr); }
   .hl-jobcard .hl-gate-who { grid-column: 2; justify-self: start; }
 }

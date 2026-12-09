@@ -35,7 +35,7 @@ import type { AtomicOp, Caller, Deps, Settings } from './ports';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
 export type RecordStatus = 'verified' | 'witness_pending' | 'headcount_pending' | 'rejected';
-export type Viewer = { accountId: string; role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; unitId?: string };
+export type Viewer = { accountId: string; role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; unitId?: string; ownProperty?: boolean };
 
 export const DEFAULT_COMPANY = 'AquaSeal Contractors';
 export const DEFAULT_TENANT_UNIT = 'A-12-1204';
@@ -95,7 +95,7 @@ export class HandoverService {
     const total = sn.lane === 'quick' ? 1 : (plan?.stages.filter((x) => !x.removed).length ?? 0);
     const due = dueFor(externalView(sn), this.now(), unit?.handoverDate ?? s.possessionDate, rules, s.serviceTargetDays);
     const t = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: [...recs.values()].filter((r) => r.pass).length, stepsTotal: total, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, rules);
-    return t.label === 'Fixed and checked' ? { label: t.label, detail: `${t.detail} Is it fixed? Open this request to say yes or no.` } : t;
+    return t.label === 'Proven' ? { label: t.label, detail: `${t.detail} Is it fixed? Open this request to say yes or no.` } : t;
   }
 
   /**
@@ -238,8 +238,8 @@ export class HandoverService {
     else role = s.roleMap?.[caller.accountId];
     if (!role) return undefined;
     const view = await this.personaView(caller.accountId, role, s);
-    if (view.persona === 'tenant') return { accountId: caller.accountId, role: 'tenant', actorId: TENANT_ACTOR(view.unitId!), demoMode: s.demoMode, ...view };
-    return { accountId: caller.accountId, role, actorId: actorId(caller.accountId, role, s.demoMode), demoMode: s.demoMode, ...view };
+    if (view.persona === 'tenant') return { accountId: caller.accountId, role: 'tenant', actorId: TENANT_ACTOR(view.unitId!), demoMode: s.demoMode, ownProperty: !!s.property, ...view };
+    return { accountId: caller.accountId, role, actorId: actorId(caller.accountId, role, s.demoMode), demoMode: s.demoMode, ownProperty: !!s.property, ...view };
   }
 
   /** Persona view for an account. Demo mode: whatever was picked. Otherwise contractors get the contractor view. */
@@ -341,7 +341,8 @@ export class HandoverService {
     if (viewer && person === viewer.accountId) {
       // In the demo one person plays every role, so "You recorded" then "You signed" reads as one person doing both.
       // Show the fictional persona for the role they acted in; on a real site an actor has no role part and stays "You".
-      const personaName = viewer.demoMode && role ? SEED_NAMES[SEED_ACTORS[role as keyof typeof SEED_ACTORS]] : undefined;
+      // On the customer's own property there are no demo people: "You (qa)".
+      const personaName = viewer.demoMode && !viewer.ownProperty && role ? SEED_NAMES[SEED_ACTORS[role as keyof typeof SEED_ACTORS]] : undefined;
       if (personaName) return personaName;
       return role ? `You (${role})` : 'You';
     }
@@ -2545,7 +2546,7 @@ export class HandoverService {
         const c = (await this.loadChain(sn.issueKey))!;
         const rail = railOf(stageStatuses(c));
         if (rail.length) Object.assign(base, { rail });
-        if (sn.state === 'raised' && !c.plan) approvals.push({ ...base, role: 'qa', what: 'Ask the agent for a fix plan' });
+        if (sn.state === 'raised' && !c.plan) approvals.push({ ...base, role: 'qa', what: 'Ask SmartSnagFix for a fix plan' });
         if (sn.state === 'rca_recorded') approvals.push({ ...base, role: 'qa', what: 'Confirm the root cause', since: c.rca?.recordedAt ?? base.since });
         if (sn.state === 'rca_confirmed' && c.plan?.status === 'proposed') approvals.push({ ...base, role: 'approver', what: 'Approve the fix plan', since: c.rca?.confirmedAt ?? base.since });
         for (const st of stageStatuses(c)) {

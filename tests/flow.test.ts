@@ -23,7 +23,7 @@ describe('list rows carry the proof rail', () => {
     const claim = dash.ok ? dash.data.approvals.find((a) => a.what.startsWith('Check the claim')) : undefined;
     expect(claim?.rail).toHaveLength(8);
     expect(claim?.rail?.[Number(claim.what.match(/step (\d+)/)?.[1]) - 1]).toBe('wait');
-    expect(dash.ok && dash.data.approvals.find((a) => a.what === 'Ask the agent for a fix plan')?.rail).toBeUndefined();
+    expect(dash.ok && dash.data.approvals.find((a) => a.what === 'Ask SmartSnagFix for a fix plan')?.rail).toBeUndefined();
   });
 
   it('railOf marks only the first step to record as next', () => {
