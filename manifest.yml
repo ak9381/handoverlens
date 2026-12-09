@@ -831,8 +831,8 @@ modules:
       function: act-bill-statement
       actionVerb: GET
       description: Read only. A work order's labor by day against the daily headcount, claims against the allowance,
-        amounts from its rates, and schedule of values cards (done, labor seen and justified). With a pay
-        application number, that pay application's certification sheet. Never decides.
+        amounts at its rates, and schedule of values cards. With a pay app number, that pay app's certification
+        sheet. Never decides.
       inputs:
         woId:
           title: Work order
