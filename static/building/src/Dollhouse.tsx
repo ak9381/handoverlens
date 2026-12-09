@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
 import { ContactShadows, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
-import { wallPieces, type LayoutCategory, type RoomLayout, type WallHole, type WallPiece } from '@app/core/roomLayout';
+import { floorFinishOf, wallPieces, type LayoutCategory, type RoomLayout, type WallHole, type WallPiece } from '@app/core/roomLayout';
 import { isTap, PinLabel, round3 } from './RoomPin';
 import { useScene } from './colors';
 import { feetInches } from './words';
@@ -160,6 +160,34 @@ function oakTexture(): THREE.CanvasTexture {
   oak.colorSpace = THREE.SRGBColorSpace;
   oak.anisotropy = 4;
   return oak;
+}
+
+/** A wet room's floor: 30 cm porcelain tiles in a pale warm grey with light grout, drawn once (1.2 m square, repeating). */
+let tile: THREE.CanvasTexture | null = null;
+function tileTexture(): THREE.CanvasTexture {
+  if (tile) return tile;
+  const c = document.createElement('canvas');
+  c.width = c.height = 512;
+  const g = c.getContext('2d')!;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 2 ** 32);
+  const n = 4;
+  const s = 512 / n;
+  g.fillStyle = 'hsl(30, 6%, 72%)';
+  g.fillRect(0, 0, 512, 512);
+  for (let r = 0; r < n; r++) {
+    for (let k = 0; k < n; k++) {
+      // Each tile a shade apart, as real tiles are, inside a 3 px grout joint.
+      g.fillStyle = `hsl(${32 + rnd() * 4}, ${8 + rnd() * 4}%, ${84 + rnd() * 4}%)`;
+      g.fillRect(k * s + 1.5, r * s + 1.5, s - 3, s - 3);
+    }
+  }
+  tile = new THREE.CanvasTexture(c);
+  tile.wrapS = tile.wrapT = THREE.RepeatWrapping;
+  tile.repeat.set(1 / 1.2, 1 / 1.2);
+  tile.colorSpace = THREE.SRGBColorSpace;
+  tile.anisotropy = 4;
+  return tile;
 }
 
 /** The points that must be on screen in the opening view: walls (cut ones at the cut), the floor slab, the furniture. */
@@ -384,8 +412,10 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin }: { is
   const label = useRef<HTMLSpanElement>(null);
   const down = useRef<{ x: number; y: number } | null>(null);
   const pinAt = useMemo(() => (pin ? new THREE.Vector3(...pin) : null), [pin]);
+  const finish = floorFinishOf(layout);
   const mats = useMemo<Mats>(() => {
-    const floor = new THREE.MeshStandardMaterial({ map: oakTexture(), roughness: 0.78 });
+    // RoomPlan does not say what the floor is: a wet room (by its fixtures or name) gets tile, any other room wood.
+    const floor = finish === 'tile' ? new THREE.MeshStandardMaterial({ map: tileTexture(), roughness: 0.55 }) : new THREE.MeshStandardMaterial({ map: oakTexture(), roughness: 0.78 });
     return {
       wall: new THREE.MeshStandardMaterial({ color: C.wall, roughness: 0.92 }),
       cap: new THREE.MeshStandardMaterial({ color: C.cap, roughness: 0.9 }),
@@ -395,7 +425,7 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin }: { is
       slab: new THREE.MeshStandardMaterial({ color: C.slab, roughness: 0.95 }),
       floor,
     };
-  }, []);
+  }, [finish]);
   useEffect(() => () => Object.values(mats).forEach((m) => m.dispose()), [mats]);
   const floorGeo = useMemo(() => new THREE.ExtrudeGeometry(model.floor, { depth: SLAB, bevelEnabled: false }), [model]);
   useEffect(() => () => floorGeo.dispose(), [floorGeo]);
