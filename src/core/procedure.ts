@@ -23,6 +23,17 @@ export function formatLimit(limit: Limit): string {
   return `${limit.op} ${limit.value} ${limit.unit}${limit.period ? ` / ${limit.period}` : ''}`;
 }
 
+/**
+ * A recorded reading in words an inspector reads at a glance, with the verdict: "held 15 min, 0 psi drop: pass"
+ * (a held test), "after 24 h, 0.03 in: pass", "250 MOhm: pass", or "fail (limit <= 1.5 psi drop / 15 min)".
+ */
+export function readingWords(limit: Limit, reading: number | undefined): string {
+  if (reading === undefined || reading === null || Number.isNaN(reading)) return '';
+  if (!limit) return String(reading);
+  const when = limit.period ? (/drop/i.test(limit.unit) ? `held ${limit.period}, ` : `after ${limit.period}, `) : '';
+  return `${when}${reading} ${limit.unit}: ${readingPasses(limit, reading) ? 'pass' : `fail (limit ${formatLimit(limit)})`}`;
+}
+
 export function readingPasses(limit: Limit, reading: number | undefined): boolean {
   if (!limit) return true;
   if (reading === undefined || reading === null || Number.isNaN(reading)) return false;

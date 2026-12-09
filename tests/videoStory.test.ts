@@ -127,7 +127,8 @@ describe('video story: HL-10 from raise to bill', () => {
     expect(c.records.map((x) => x.seq)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(c.records.find((x) => x.seq === 6)).toMatchObject({ crew: 5, witnessCrew: 3 });
     expect(c.jira).toBe('In Progress');
-    expect(await headline(m)).toBe(`Can't close ${HL10}: 1 of 8 steps left.`);
+    // Eight photos are in: the headline names the claim, never "1 of 8 steps left" (judge J, fix 2).
+    expect(await headline(m)).toBe(`Can't close ${HL10}. All 8 steps photographed. 1 claim waits for an engineer.`);
     const g = await m.svc.requestClose(admin, { issueKey: HL10 });
     expect(g.ok && g.data.missing.map((x) => [x.code, x.seq])).toEqual([['CLAIM_NOT_REVIEWED', 6]]);
     expect(await m.jira.transition(HL10, 'done')).toBe(false);

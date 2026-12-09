@@ -3409,7 +3409,8 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
     const recordedAt = at();
     const period = /^(\d+(?:\.\d+)?)\s*h/.exec(step.limit?.period ?? '');
     if (period) waitUntil = Date.parse(recordedAt) + Number(period[1]) * HOUR;
-    const reading = step.limit ? (step.limit.op === '<=' ? Number((step.limit.value * 0.4).toFixed(2)) : step.limit.value * 50) : undefined;
+    // A held pressure test that passes holds: 0 psi drop. Other "at most" readings sit well inside their limit.
+    const reading = step.limit ? (step.limit.op === '<=' ? (/drop/i.test(step.limit.unit) ? 0 : Number((step.limit.value * 0.4).toFixed(2))) : step.limit.value * 50) : undefined;
     const r: StageRecord = {
       key: `${key}#${st.seq}#1`,
       issueKey: key,

@@ -77,8 +77,8 @@ describe('seeded demo times', () => {
     expect(days.size).toBeGreaterThanOrEqual(3);
     const at = (seq: number) => Date.parse(recs.find((r) => r.seq === seq)!.recordedAt);
     expect(at(8) - at(7)).toBeGreaterThanOrEqual(24 * 3600_000);
-    // The pressure test is a held test: its reading is the drop from 100 psi over 15 min, inside the allowed 1.5 psi.
-    expect(recs.find((r) => r.seq === 5)).toMatchObject({ reading: 0.6, readingUnit: 'psi drop' });
+    // The pressure test is a held test: its reading is the drop from 100 psi over 15 min. A passing line holds: 0 drop.
+    expect(recs.find((r) => r.seq === 5)).toMatchObject({ reading: 0, readingUnit: 'psi drop' });
     expect(at(6) - at(5)).toBeGreaterThanOrEqual(2 * 3600_000);
     // Steps are in order and no two share a minute.
     expect(new Set(recs.map((r) => r.recordedAt.slice(0, 16))).size).toBe(8);

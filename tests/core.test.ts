@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { actorId, canApprovePlan, canConfirmRca, canWitness, signerConflicts } from '../src/core/sod';
 import { canDo, nextState, statusBucket, afterStageChange } from '../src/core/state';
 import { draftPayer } from '../src/core/payer';
-import { parseLimit, parseProcedurePage, renderProcedurePage, scoreProcedure } from '../src/core/procedure';
+import { parseLimit, parseProcedurePage, readingWords, renderProcedurePage, scoreProcedure } from '../src/core/procedure';
 import { findWorkOrder } from '../src/core/scope';
 import { PROCEDURES, WORK_ORDERS } from '../src/seed/demodev';
 import { procedure } from './helpers';
@@ -208,5 +208,17 @@ describe('warranty cover by kind of work (1-2-10 by default)', () => {
     expect(coverFor('plumbing', '2026-06-01T00:00:00.000Z', handover)).toMatchObject({ kind: 'systems', inside: true });
     expect(coverFor('structural', '2034-06-01T00:00:00.000Z', handover)).toMatchObject({ inside: true });
     expect(coverFor('plumbing', '2026-06-01T00:00:00.000Z', undefined).inside).toBeNull();
+  });
+});
+
+describe('a reading in words, with the verdict', () => {
+  it('a held pressure test reads "held 15 min, 0 psi drop: pass"; a fail names the limit', () => {
+    const lim = (t: string) => parseLimit(t) as Exclude<ReturnType<typeof parseLimit>, 'invalid'>;
+    const psi = lim('<= 1.5 psi drop / 15 min');
+    expect(readingWords(psi, 0)).toBe('held 15 min, 0 psi drop: pass');
+    expect(readingWords(psi, 3)).toBe('held 15 min, 3 psi drop: fail (limit <= 1.5 psi drop / 15 min)');
+    expect(readingWords(lim('<= 0.08 in / 24 h'), 0.03)).toBe('after 24 h, 0.03 in: pass');
+    expect(readingWords(lim('>= 1 MOhm'), 50)).toBe('50 MOhm: pass');
+    expect(readingWords(psi, undefined)).toBe('');
   });
 });
