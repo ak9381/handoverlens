@@ -213,10 +213,11 @@ function TenantSnagCard({ s, drawing, rules }: { s: TenantSnag; drawing?: Tenant
 function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reveal: boolean; onCancel: () => void; onDone: (ref: string) => void }) {
   const [room, setRoom] = useState('');
   const [text, setText] = useState('');
-  const [photo, setPhoto] = useState<{ dataUrl: string; sha: string } | null>(null);
+  const [photo, setPhoto] = useState<{ dataUrl: string; sha: string; capturedAt: string; name: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLElement>(null);
+  const fileIn = useRef<HTMLInputElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
   const short = text.trim().length < 10;
   const why = !room ? 'Pick a room first.' : short ? 'Say what you see in a few words.' : '';
@@ -237,25 +238,30 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
       </div>
       <label className="hl-label" htmlFor="t-desc">What do you see?</label>
       <textarea id="t-desc" className="hl-input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: water seeps out under the shower screen" />
-      <label className="hl-label" htmlFor="t-photo">Photo (helps the site team)</label>
-      <input id="t-photo" className="hl-home-file" type="file" accept="image/*" capture="environment" onChange={async (e) => {
+      <span className="hl-label" id="t-photo-l">Photo (helps the site team)</span>
+      {/* A real button instead of the browser's "Choose File / No file chosen", with the picked file's name beside it. */}
+      <input ref={fileIn} id="t-photo" type="file" accept="image/*" capture="environment" hidden onChange={async (e) => {
         const f = e.target.files?.[0];
         e.target.value = '';
         if (!f) return;
         try {
           setErr(null);
-          setPhoto(await preparePhoto(f));
+          setPhoto({ ...(await preparePhoto(f)), name: f.name });
         } catch {
           setErr('That file could not be read as a photo.');
         }
       }} />
+      <div className="hl-home-file">
+        <button type="button" className="hl-btn" aria-describedby="t-photo-l t-photo-name" onClick={() => fileIn.current?.click()}><Icon name="camera" size={16} />{photo ? 'Change photo' : 'Add a photo'}</button>
+        <span id="t-photo-name" className="hl-home-file-name">{photo ? photo.name : 'No photo yet'}</span>
+      </div>
       {photo && <img className="hl-photo big" src={photo.dataUrl} alt="Your photo" />}
       {err && <ErrorMsg message={err} />}
       <div className="hl-home-actions">
         <button className="hl-btn primary" data-testid="tenant-report-submit" disabled={busy || !room || short} aria-describedby={why ? 't-report-why' : undefined} onClick={async () => {
           setBusy(true);
           setErr(null);
-          const r = await call<{ ref: string }>('tenantRaiseSnag', { room, description: text, ...(photo ?? {}) });
+          const r = await call<{ ref: string }>('tenantRaiseSnag', { room, description: text, ...(photo ? { dataUrl: photo.dataUrl, sha: photo.sha, capturedAt: photo.capturedAt } : {}) });
           setBusy(false);
           if (r.ok) onDone(r.data.ref);
           else setErr(r.error.message);

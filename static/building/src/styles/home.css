@@ -81,9 +81,6 @@
 .hl-tcard .hl-chips button:active { transform: scale(0.97); }
 .hl-tcard .hl-chips button[aria-pressed='true'] { border-color: transparent; }
 .hl-tcard textarea.hl-input { display: block; min-height: 88px; line-height: var(--hl-lh-body); }
-.hl-home-file { display: block; max-width: 100%; color: var(--hl-subtle); font: inherit; font-size: var(--hl-fs-small); }
-.hl-home-file::file-selector-button { min-height: 32px; margin-right: var(--hl-s-150); padding: 5px var(--hl-s-150); border: 1px solid var(--hl-border); border-radius: var(--hl-r-sm); background: var(--hl-raised); color: var(--hl-text); font: inherit; font-weight: 500; cursor: pointer; transition: border-color var(--hl-dur-1) var(--hl-ease); }
-.hl-home-file::file-selector-button:hover { border-color: var(--hl-border-bold); }
 .hl-tcard .hl-photo.big { display: block; width: auto; max-width: 100%; height: auto; max-height: 200px; margin-top: var(--hl-s-150); border-radius: var(--hl-r-md); }
 .hl-home-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--hl-s-100) var(--hl-s-150); margin-top: var(--hl-s-200); }
 .hl-home-why { text-wrap: pretty; }
@@ -124,8 +121,7 @@
   .hl-timeline-steps .hl-ic { margin-top: 5px; }
   .hl-tcard .hl-label { font-size: var(--hl-fs-body); }
   .hl-tcard .hl-chips button { min-height: 44px; padding: var(--hl-s-100) var(--hl-s-200); font-size: 16px; }
-  .hl-home-file { font-size: var(--hl-fs-body); }
-  .hl-home-file::file-selector-button { min-height: 44px; padding: var(--hl-s-100) var(--hl-s-200); border-radius: var(--hl-r-md); font-size: 16px; }
+  .hl-home-file .hl-btn { min-height: 44px; padding: var(--hl-s-100) var(--hl-s-200); font-size: 16px; }
   .hl-home-actions .hl-btn.primary, .hl-home-actions .hl-btn[type='submit'] { flex: 1 1 160px; }
   .hl-home-why { flex-basis: 100%; }
   .hl-home-check { min-height: 44px; }
@@ -135,3 +131,8 @@
 @media (prefers-reduced-motion: reduce) {
   .hl-ps-more .hl-ic { transition: none; }
 }
+
+/* The photo picker: a real button, and the picked file's name (or "No photo yet") beside it. */
+.hl-home-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-150); }
+.hl-home-file .hl-btn { display: inline-flex; align-items: center; gap: 6px; }
+.hl-home-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hl-subtle); font-size: var(--hl-fs-small); }

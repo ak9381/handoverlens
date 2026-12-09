@@ -223,6 +223,10 @@ export default function Building() {
   }
 
   const level = unit ? 'unit' : floor ? 'floor' : 'top';
+  // The Type column only when some unit has a type to show (own properties often have none): no empty column.
+  const typeOf = (u: PlanUnit) => (isDemo ? u.typeId : u.floor === 0 ? 'Common' : '');
+  const showType = rows.some((u) => typeOf(u));
+  const cols = showType ? 4 : 3;
   const noItems = !allUnits.some((u) => u.snags.length);
 
   return (
@@ -284,23 +288,23 @@ export default function Building() {
         <div className="hl-table-wrap">
           <table className="hl-flats" aria-label="Units">
             <thead>
-              <tr><th scope="col">Unit</th><th scope="col">Type</th><th scope="col">To fix</th><th scope="col">Status</th></tr>
+              <tr><th scope="col">Unit</th>{showType && <th scope="col">Type</th>}<th scope="col">To fix</th><th scope="col">Status</th></tr>
             </thead>
             <tbody>
               {noItems && filter === 'all' && rows.length > 0 && (
-                <tr className="note"><td colSpan={4} className="hl-empty">No punch items yet. Open a unit and tap a room.</td></tr>
+                <tr className="note"><td colSpan={cols} className="hl-empty">No punch items yet. Open a unit and tap a room.</td></tr>
               )}
               {rows.map((u) => (
                 <tr key={u.unitId} aria-selected={u.unitId === unitId} onClick={() => { setMode('tower'); pickUnit(u.unitId, u.floor); }} onDoubleClick={() => openPlan(u.unitId)} onMouseEnter={() => setHover(u.unitId)} onMouseLeave={() => setHover(null)}>
                   {/* The button gives the row a keyboard path; its click bubbles to the row. */}
                   <td><button type="button" className="hl-unit" aria-current={u.unitId === unitId ? 'true' : undefined}>{u.flat}</button></td>
-                  <td>{isDemo ? u.typeId : u.floor === 0 ? 'Common' : ''}</td>
+                  {showType && <td>{typeOf(u)}</td>}
                   <td>{u.openSnags + u.fixingSnags || ''}</td>
                   <td><span className={`hl-tag ${u.worst}`}><StatusGlyph shape={u.worst as Bucket} />{BUCKET_LABEL[u.worst as Bucket]}</span></td>
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr className="note"><td colSpan={4} className="hl-empty">No units match.</td></tr>
+                <tr className="note"><td colSpan={cols} className="hl-empty">No units match.</td></tr>
               )}
             </tbody>
           </table>

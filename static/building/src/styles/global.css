@@ -334,3 +334,15 @@ button.hl-pin:active { transform: scale(0.97); }
 
 /* With the unit plan open, the canvas controls behind the backdrop are hidden, not dimmed: nothing reads through. */
 .hl-main.plan-open .hl-topbar, .hl-main.plan-open .hl-legend { visibility: hidden; }
+
+/* Column heads stay on one line ("To fix" never wraps to "To / fix"). */
+table.hl-flats th { white-space: nowrap; }
+/* The units list fades out at the bottom edge instead of cutting a row in half; the padding lets the last row
+   scroll clear of the fade. */
+.hl-table-wrap { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); padding-bottom: 28px; }
+
+/* Date fields look the same on every screen: one width, tabular digits, a picker icon that reads in both themes. */
+input[type='date'].hl-input { width: 100%; max-width: 180px; font-variant-numeric: tabular-nums; color-scheme: light; }
+input[type='date'].hl-input::-webkit-calendar-picker-indicator { opacity: 0.7; cursor: pointer; }
+:where(html[data-color-mode='dark']) input[type='date'].hl-input { color-scheme: dark; }
+@media (prefers-color-scheme: dark) { :where(html:not([data-color-mode='light'])) input[type='date'].hl-input { color-scheme: dark; } }
