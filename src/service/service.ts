@@ -2621,7 +2621,7 @@ export class HandoverService {
       checks.push({ id: 'space', label: 'Confluence space', ok: space, hint: space ? `${s.spaceKey} reachable` : 'Install SmartSnagFix in Confluence too and enter a space key you can write to.' });
       const procs = await this.store.listProcedureCache();
       checks.push({ id: 'procedures', label: 'Method statements', ok: procs.length >= 2, hint: `${procs.length} procedure pages cached (MS-WP-03, MS-EL-02 after seeding).` });
-      checks.push({ id: 'seed', label: 'Demo data', ok: !!s.seededAt, hint: s.seededAt ? `Loaded ${s.seededAt}. Wow snag: ${s.wowIssueKey}` : 'Press Load demo data.' });
+      checks.push({ id: 'seed', label: 'Demo data', ok: !!s.seededAt, hint: s.seededAt ? `Loaded ${fmtDate(s.seededAt, this.rulesOf(s))}. The refused punch item is ${s.wowIssueKey}.` : 'Press Try the demo.' });
       return ok({ settings: s, checks });
     });
   }
@@ -2898,7 +2898,7 @@ export class HandoverService {
     await this.billing.refreshAll();
   }
 
-  /** Loads DemoDev: units, work orders, two procedure pages, 20 snags (HL-3 is the wow snag on a fresh project). Idempotent. */
+  /** Loads DemoDev: units, work orders, two procedure pages, 20 punch items (HL-3 is the refused one on a fresh project). Idempotent. */
   async seedDemo(caller: Caller, p: { reset?: boolean; deferChains?: boolean } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean; chainsPending?: boolean }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
