@@ -56,7 +56,7 @@ describe('procedure parser', () => {
   it('accepts both repair procedures', () => {
     const wp = procedure('MS-WP-03');
     expect(wp.steps).toHaveLength(8);
-    expect(wp.steps[4]).toMatchObject({ stepId: 'MS-WP-03#5', kind: 'test', witness: true, beforeClosing: true, limit: { op: '<=', value: 1.5, unit: 'psi', period: '2 h' } });
+    expect(wp.steps[4]).toMatchObject({ stepId: 'MS-WP-03#5', kind: 'test', witness: true, beforeClosing: true, limit: { op: '<=', value: 1.5, unit: 'psi drop', period: '15 min' } });
     const el = procedure('MS-EL-02');
     expect(el.steps).toHaveLength(7);
     expect(el.steps[3].limit).toEqual({ op: '>=', value: 1, unit: 'MOhm' });

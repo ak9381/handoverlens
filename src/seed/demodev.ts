@@ -63,7 +63,8 @@ export const PROCEDURES: ProcedureDef[] = [
       s(2, 'Hack out the tiles around the damp area', 'Waterproofing', 'work', {}, 'Photo of the opened area', null, { crew: 2 }),
       s(3, 'Open up and photograph the leak source', 'Plumbing', 'inspect', { beforeClosing: true }, 'Photo of the source: joint, trap or pipe'),
       s(4, 'Repair the source: joint, trap or pipe', 'Plumbing', 'work', {}, 'Photo of the repaired joint before covering'),
-      s(5, 'Pressure test the repaired line', 'Plumbing', 'test', { beforeClosing: true, witness: true }, 'Gauge photo at start and end of the test', { op: '<=', value: 1.5, unit: 'psi', period: '2 h' }),
+      // A held test, not a reading of the line's pressure: pump to 100 psi, hold 15 min, the reading is how far it fell.
+      s(5, 'Pressure test the repaired line: hold 100 psi for 15 min', 'Plumbing', 'test', { beforeClosing: true, witness: true }, 'Gauge photo at 100 psi at the start and again after 15 min; record the drop', { op: '<=', value: 1.5, unit: 'psi drop', period: '15 min' }),
       s(6, 'Apply membrane, two coats, 4 in up the wall', 'Waterproofing', 'work', { beforeClosing: true }, 'Photo of both coats with the upturn visible', null, { crew: 2, material: gal('Membrane', 1.5), qty: AREA }),
       s(7, 'Ponding test', 'Waterproofing', 'test', { beforeClosing: true, witness: true }, 'Photo of the marked water level at start and after 24 h', { op: '<=', value: 0.08, unit: 'in', period: '24 h' }, { qty: AREA }),
       s(8, 'Screed, re-tile, grout, photograph the finished area', 'Tiling', 'work', {}, 'Photo of the finished area', null, { crew: 2, material: { name: 'Thinset', max: 1, unit: 'bag' } }),
