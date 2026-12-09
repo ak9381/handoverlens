@@ -275,7 +275,7 @@ if (!ONLY || ONLY === 'loop') {
   check((await page.getByTestId('bill-check').count()) === 0 && (await page.getByTestId('crew-today').count()) === 0 && (await page.getByTestId('flats').isVisible()), 'the Overview tab holds counts and records, not the bill check or the muster');
   // Contractors: one line each, counted from stored items; the seeded comeback counts against AquaSeal (1 of 3 closed).
   const score = await text(page, '[data-testid="score-WO-114"]');
-  check(/AquaSeal Contractors · Plumbing and waterproofing/.test(score) && /3 closed · 1 comeback \(1 of 3\) · 1 claim over allowance: 1 waiting/.test(score), `contractors card: AquaSeal's record as counts (${score.replace(/\n/g, ' ')})`);
+  check(/AquaSeal Contractors · Plumbing\b/.test(score) && /3 closed · 1 comeback \(1 of 3\) · 1 claim over allowance: 1 waiting/.test(score), `contractors card: AquaSeal's record as counts (${score.replace(/\n/g, ' ')})`);
   await page.getByTestId('score-WO-114').click();
   check(/HL-19 came back after HL-14/.test(await text(page, '[data-testid="score-open"]')) && /withheld \(fictional demo rates\)/.test(await text(page, '[data-testid="score-open"]')), 'contractor record names the comeback and labels the demo rates');
   // The contractors card on its own: at 1440 x 900 it already shows on the first screen, so a page shot was 20 again.

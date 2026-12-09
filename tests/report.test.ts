@@ -1,6 +1,7 @@
 // The Confluence handover record opens with a one-line certificate built only from the records.
 import { describe, expect, it } from 'vitest';
-import { buildHandoverReport } from '../src/core/report';
+import { buildFlatReport, buildHandoverReport } from '../src/core/report';
+import { rulesFor } from '../src/core/rules';
 
 const rec = (seq: number, recordedBy: string, pass = true) => ({ key: `HL-9#${seq}#1`, issueKey: 'HL-9', seq, attempt: 1, stepId: `S${seq}`, pinRoom: 'Bath', recordedBy, recordedAt: '2026-12-09T20:14:00Z', pass });
 const base = {
@@ -26,5 +27,19 @@ describe('handover record certificate', () => {
   it('before signing it says so', () => {
     const html = buildHandoverReport({ ...base, records: [rec(1, 'ravi')] });
     expect(html).toContain('<strong>Not signed yet.</strong> 1 of 2 steps proven.');
+  });
+});
+
+describe('flat handover record in the site time zone', () => {
+  const row = { issueKey: 'HL-3', room: 'Master bath', discipline: 'Plumbing', rawText: 'leak', source: 'qa' as const, status: 'Being fixed', raisedAt: '2026-12-10T03:00:00.000Z', dueAt: '2026-12-31T03:00:00.000Z', overdue: false, stepsVerified: 2, stepsTotal: 8 };
+  it('a Texas evening stays that evening: 03:00 UTC on Dec 10 is Dec 9, 9:00 PM in Austin', () => {
+    const html = buildFlatReport({ unitId: 'A-12-1204', label: 'Unit 1204', generatedAt: '2026-12-10T03:00:00.000Z', rows: [row], ack: { at: '2026-12-10T03:00:00.000Z', name: 'Asha Rao', openAtSignOff: 1 }, rules: rulesFor('US-TX') });
+    expect(html).toContain('<td>Dec 9, 2026</td>');
+    expect(html).toContain('Asha Rao, Dec 9, 2026, 9:00');
+    expect(html).toContain('Unit 1204 (A-12-1204)');
+  });
+  it('the same instant is Dec 10 in India', () => {
+    const html = buildFlatReport({ unitId: 'A-12-1204', generatedAt: '2026-12-10T03:00:00.000Z', rows: [row], rules: rulesFor('IN-RERA') });
+    expect(html).toMatch(/<td>10 Dec 2026<\/td>/);
   });
 });

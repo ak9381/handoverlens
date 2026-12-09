@@ -107,11 +107,11 @@ export const WORK_ORDERS: WorkOrder[] = [
   { woId: 'WO-101', contractorName: 'Bedrock Structures', trade: 'Structure', discipline: 'structural', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 340 },
   { woId: 'WO-111', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 1, floorTo: 10, labourRate: 280 },
   { woId: 'WO-112', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 11, floorTo: 20, labourRate: 280 },
-  { woId: 'WO-114', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 1, floorTo: 10, ...AQUA },
-  { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20, ...AQUA, boq: WO113_BOQ },
+  { woId: 'WO-114', contractorName: 'AquaSeal Contractors', trade: 'Plumbing', scope: 'Plumbing and waterproofing repairs', discipline: 'plumbing', tower: 'A', floorFrom: 1, floorTo: 10, ...AQUA },
+  { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing', scope: 'Plumbing and waterproofing repairs', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20, ...AQUA, boq: WO113_BOQ },
   { woId: 'WO-121', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 1, floorTo: 10, ...VOLT },
   { woId: 'WO-122', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 11, floorTo: 20, ...VOLT },
-  { woId: 'WO-131', contractorName: 'AirFlow MEP', trade: 'Mechanical', discipline: 'mechanical', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 350 },
+  { woId: 'WO-131', contractorName: 'AirFlow MEP', trade: 'HVAC', discipline: 'mechanical', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 350 },
 ];
 
 /** The demo tower's ZIP (a real downtown Austin ZIP; the building and its street are fictional). */

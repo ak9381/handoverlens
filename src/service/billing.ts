@@ -633,7 +633,7 @@ export class BillingDesk {
       if ('ok' in wo) return wo;
       const bill = await this.findBill(wo.woId, p?.billNo);
       if (!bill) return fail('NOT_FOUND', `No running bill ${String(p?.billNo ?? '')} on ${wo.woId}.`);
-      if (bill.status === 'certified') return fail('INVALID_STATE', `${bill.billNo} was certified on ${bill.certifiedAt?.slice(0, 10)} and can't change.`);
+      if (bill.status === 'certified') return fail('INVALID_STATE', `${bill.billNo} was certified on ${this.dayOf(await this.store.getSettings())(bill.certifiedAt ?? this.h.now())} and can't change.`);
       // The engineer certifies the import they read: one imported again since then is refused.
       if (p?.importedAt !== undefined && String(p.importedAt) !== bill.importedAt) return fail('CONFLICT', CHANGED);
       // The running account goes in order: each bill builds on every lower-numbered one, certified first.
@@ -666,7 +666,7 @@ export class BillingDesk {
     if (!bill.sheet) return { pageError: 'Certify the bill first.' };
     try {
       const title = certPageTitle(bill.sheet);
-      const body = certPage(bill.sheet, this.h.nameOf(bill.certifiedBy, v).replace(/^You \((\w+)\)$/, 'the $1'), bill.certifiedAt ?? this.h.now(), bill.sample ? 'Fictional sample bill (DemoDev demo data).' : undefined);
+      const body = certPage(bill.sheet, this.h.nameOf(bill.certifiedBy, v).replace(/^You \((\w+)\)$/, 'the $1'), this.dayOf(await this.store.getSettings())(bill.certifiedAt ?? this.h.now()), bill.sample ? 'Fictional sample bill (DemoDev demo data).' : undefined);
       const existing = await this.h.deps.confluence.findPageByTitle(s.spaceKey, title);
       let url: string;
       if (existing) {
@@ -701,7 +701,7 @@ export class BillingDesk {
   async certificationSummary(caller: Caller, p: { woId: string; billNo: string }): Promise<Result<{ summary: string; sheet: CertSheet; status: RaBill['status']; note: string }>> {
     const r = await this.runningBillSheet(caller, p);
     if (!r.ok) return r;
-    return ok({ summary: sheetSummary(r.data.sheet, r.data.status === 'certified' ? `certified by ${r.data.certifiedBy} on ${r.data.certifiedAt?.slice(0, 10)}` : 'not certified yet'), sheet: r.data.sheet, status: r.data.status, note: r.data.note });
+    return ok({ summary: sheetSummary(r.data.sheet, r.data.status === 'certified' ? `certified by ${r.data.certifiedBy} on ${this.dayOf(await this.store.getSettings())(r.data.certifiedAt ?? this.h.now())}` : 'not certified yet'), sheet: r.data.sheet, status: r.data.status, note: r.data.note });
   }
 
   // ---------- BOQ + labour ----------

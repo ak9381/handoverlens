@@ -6,6 +6,7 @@ import type {
 import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
 import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, orderTenantHistory, TENANT_HISTORY_STAGE, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
+import { siteDay } from '../core/muster';
 import { atLocal, lastSiteTime, localHour, localParts, SITE_CLOSE_HOUR, SITE_OPEN_HOUR } from '../core/siteTime';
 import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPage } from '../core/rulesPage';
 import { buildFlatReport, type FlatReportRow } from '../core/report';
@@ -20,7 +21,7 @@ import { claimLines, type ClaimLine } from '../core/claimLines';
 import { MaterialsDesk } from './materialsDesk';
 import { BillingDesk, reviewerRole } from './billing';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
-import { findWorkOrder } from '../core/scope';
+import { findWorkOrder, tradeName } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
 import { allUnits, fakeSha, roomsFor } from '../core/layout';
 import { photoBytes, photoSha, sha256Hex } from '../core/photo';
@@ -29,7 +30,7 @@ import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { rankNearby, type NearbyContractor } from '../core/nearby';
-import { unitLabel } from '../core/property';
+import { unitWords } from '../core/property';
 import { scorecards } from '../core/scorecard';
 import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
@@ -125,7 +126,7 @@ export class HandoverService {
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
       const raw = (req.description || req.summary).trim().slice(0, 2000) || req.summary;
       const [issueKey] = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', [
-        { summary: snagSummary(unit.unitId, room || 'room not given', req.summary || raw), description: snagDescription(unit.unitId, room || 'not given', discipline, wo, raw) },
+        { summary: snagSummary(unitWords(unit, unit.unitId, s.property), room || 'room not given', req.summary || raw), description: snagDescription(unitWords(unit, unit.unitId, s.property), room || 'not given', discipline, wo, raw) },
       ]);
       const now = this.now();
       const snag: Snag = { issueKey, unitId: unit.unitId, room, discipline, rawText: raw, state: 'raised', raisedBy: TENANT_ACTOR(unit.unitId), raisedAt: now, woId: wo?.woId ?? '', source: 'tenant', triage: 'pending', stage: 'warranty', lane: laneFor(discipline, raw), ownerRequestKey: requestKey, ...(URGENT_SIGNS.test(words) ? { urgent: true } : {}) };
@@ -178,7 +179,7 @@ export class HandoverService {
       const s = await this.store.getSettings();
       const note = String(p.note ?? '').trim().slice(0, 1000);
       const raw = `Came back after ${sn.issueKey}: ${note || sn.rawText}`.slice(0, 2000);
-      const [issueKey] = await this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', [{ summary: snagSummary(sn.unitId, sn.room, raw), description: `${raw}\n\nThe owner says ${sn.issueKey} is not fixed. The full procedure applies.` }]);
+      const [issueKey] = await this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', [{ summary: snagSummary(unitWords(await this.store.getUnit(sn.unitId), sn.unitId, s.property), sn.room, raw), description: `${raw}\n\nThe owner says ${sn.issueKey} is not fixed. The full procedure applies.` }]);
       const back: Snag = { issueKey, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: raw, state: 'raised', raisedBy: actor, raisedAt: this.now(), woId: sn.woId, source: 'tenant', stage: 'warranty', lane: 'proven', comebackOf: sn.issueKey, ownerRequestKey: sn.ownerRequestKey, ownerNotified: 'Reported again' };
       await this.deps.jira.linkIssues(sn.issueKey, issueKey).catch(() => undefined);
       await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerRequestKey: undefined } }, { kind: 'audit', value: await this.audit(sn.issueKey, actor, 'owner_not_fixed', { comeback: issueKey }) }]);
@@ -709,7 +710,7 @@ export class HandoverService {
       if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'Only QA raises punch items. Switch to QA.');
       const unit = await this.store.getUnit(String(p?.unitId));
       if (!unit) return fail('VALIDATION', 'Pick a flat.');
-      if (!unit.rooms.includes(p.room)) return fail('VALIDATION', `Pick a room in ${unit.unitId}.`);
+      if (!unit.rooms.includes(p.room)) return fail('VALIDATION', `Pick a room in ${unitWords(unit, unit.unitId)}.`);
       if (!DISCIPLINES.includes(p.discipline as Discipline)) return fail('VALIDATION', 'Pick a discipline.');
       const raw = String(p.rawText ?? '');
       if (raw.trim().length < 5 || raw.length > 2000) return fail('VALIDATION', 'Describe the problem in 5 to 2000 characters.');
@@ -735,7 +736,7 @@ export class HandoverService {
         wo = findWorkOrder(theirs, unit, p.discipline) ?? theirs[0];
       }
       const [issueKey] = await this.deps.jira.createIssues(settings.projectKey, settings.issueTypeName || 'Task', [
-        { summary: snagSummary(unit.unitId, p.room, raw), description: snagDescription(unit.unitId, p.room, p.discipline, wo, raw) },
+        { summary: snagSummary(unitWords(unit, unit.unitId, settings.property), p.room, raw), description: snagDescription(unitWords(unit, unit.unitId, settings.property), p.room, p.discipline, wo, raw) },
       ]);
       const now = this.now();
       const handover = unit.handoverDate ?? settings.possessionDate;
@@ -842,6 +843,7 @@ export class HandoverService {
         gate,
         ...(c.snag.lane === 'quick' ? { quickRecord: latestRecords(c.records).get(1) } : {}),
         cover: coverFor(String(c.snag.discipline), c.snag.raisedAt, unit?.handoverDate ?? settings.possessionDate, settings.warranty),
+        unitLabel: unitWords(unit, c.snag.unitId, settings.property),
         ...(unit && planRefs(settings)[unit.typeId] ? { drawing: { typeId: unit.typeId, at: planRefs(settings)[unit.typeId].at, ...(planRefs(settings)[unit.typeId].illustration ? { illustration: true } : {}) } } : {}),
         payer: c.payer,
         audit: auditList.sort((a, b) => a.at.localeCompare(b.at)),
@@ -1307,7 +1309,7 @@ export class HandoverService {
     if (when.length < 3) return fail('VALIDATION', 'Suggest a day and time.');
     const askedOwner = !!sn.ownerRequestKey;
     if (sn.ownerRequestKey) await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `The repair crew needs to get into your home for this. They suggest: ${when}. Reply here if that doesn't suit you.`).catch(() => undefined);
-    await this.commit([{ kind: 'snag', value: { ...sn, accessRequest: `${when} (asked ${this.now().slice(0, 10)})` } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'access_requested', { when, askedOwner }) }]);
+    await this.commit([{ kind: 'snag', value: { ...sn, accessRequest: `${when} (asked ${siteDay(this.now(), this.rulesOf(await this.store.getSettings()).timeZone)})` } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'access_requested', { when, askedOwner }) }]);
     return ok({ askedOwner });
   }
 
@@ -2207,7 +2209,7 @@ export class HandoverService {
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId);
       const demoOverrides = (await this.store.listAudit(c.snag.issueKey)).filter((a) => a.action === 'demo_override').length;
       const body = buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides });
-      let title = reportTitle(c.snag);
+      let title = reportTitle(c.snag, unitWords(await this.store.getUnit(c.snag.unitId), c.snag.unitId, settings.property));
       const existing = await this.deps.confluence.findPageByTitle(spaceKey, title);
       if (existing) return ok({ pageId: existing.pageId, url: existing.url, title });
       let res = await this.deps.confluence.createPage(spaceKey, title, body, 'punchwalk-handover');
@@ -2390,7 +2392,7 @@ export class HandoverService {
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
       if (!wo) return fail('VALIDATION', 'No contractor covers this flat yet. The site team has been told.');
       const [issueKey] = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', [
-        { summary: `[Owner report] ${snagSummary(unit.unitId, p.room, raw)}`, description: `Reported by the flat owner through SmartSnagFix. Needs QA triage.\n\n${snagDescription(unit.unitId, p.room, discipline, wo, raw)}` },
+        { summary: `[Owner report] ${snagSummary(unitWords(unit, unit.unitId, s.property), p.room, raw)}`, description: `Reported by the flat owner through SmartSnagFix. Needs QA triage.\n\n${snagDescription(unitWords(unit, unit.unitId, s.property), p.room, discipline, wo, raw)}` },
       ]);
       if (p.dataUrl) {
         photoKey = `${issueKey}/${tenantSha!.slice(0, 16)}`;
@@ -2565,7 +2567,7 @@ export class HandoverService {
       const unitById = new Map(units.map((u) => [u.unitId, u]));
       for (const f of flatList) {
         const u = unitById.get(f.unitId);
-        f.label = !u ? f.unitId : u.typeId === 'common' ? u.flat : s.property ? unitLabel(u, s.property) : `Unit ${u.flat}`;
+        f.label = unitWords(u, f.unitId, s.property);
         f.ack = await this.store.getMeta<TenantAck>(`ack:${f.unitId}`);
         f.report = await this.store.getMeta<{ url: string; title: string; at: string }>(`flatreport:${f.unitId}`);
       }
@@ -2599,22 +2601,24 @@ export class HandoverService {
       const spaceKey = p.spaceKey || s.spaceKey;
       if (!spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page.');
       const now = this.now();
+      const label = unitWords(unit, unit.unitId, s.property);
       const rows: FlatReportRow[] = [];
       for (const sn of (await this.store.listSnags()).filter((x) => x.unitId === unit.unitId).sort((a, b) => a.raisedAt.localeCompare(b.raisedAt))) {
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
         const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
         const st = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, this.rulesOf(s));
-        const snagPage = sn.state === 'closed' ? await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(sn)).catch(() => undefined) : undefined;
+        const snagPage = sn.state === 'closed' ? await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(sn, label)).catch(() => undefined) : undefined;
         rows.push({
-          issueKey: sn.issueKey, room: sn.room, discipline: String(sn.discipline), rawText: sn.rawText, source: sn.source ?? 'qa', status: st.label, raisedAt: sn.raisedAt, dueAt: due.dueAt, overdue: due.overdue,
+          issueKey: sn.issueKey, room: sn.room, discipline: tradeName(String(sn.discipline)), rawText: sn.rawText, source: sn.source ?? 'qa', status: st.label, raisedAt: sn.raisedAt, dueAt: due.dueAt, overdue: due.overdue,
           procedureId: c.plan?.procedureId, stepsVerified: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length,
           signedBy: sn.signedBy ? this.nameOf(sn.signedBy, v) : undefined, signedAt: sn.signedAt, snagReportUrl: snagPage?.url,
         });
       }
       const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
-      const body = buildFlatReport({ unitId: unit.unitId, generatedAt: now, possessionDate: s.possessionDate, liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, this.rulesOf(s)) : undefined, rows, ack, rules: this.rulesOf(s) });
-      const base = `${unit.unitId} handover record · ${now.slice(0, 10)}`;
+      const body = buildFlatReport({ unitId: unit.unitId, label, generatedAt: now, possessionDate: s.possessionDate, liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, this.rulesOf(s)) : undefined, rows, ack, rules: this.rulesOf(s) });
+      // The site's date: a record made on a Texas evening is dated that evening, not tomorrow in UTC.
+      const base = `${label} handover record · ${siteDay(now, this.rulesOf(s).timeZone)}`;
       let res: { pageId: string; url: string; title: string } | { conflict: true } = { conflict: true };
       for (let n = 1; n <= 20 && 'conflict' in res; n++) res = await this.deps.confluence.createPage(spaceKey, n === 1 ? base : `${base} (${n})`, body, 'punchwalk-handover');
       if ('conflict' in res) return fail('CONFLICT', 'Too many handover records for this flat today.');
@@ -2854,7 +2858,7 @@ export class HandoverService {
     if (chain.payer) ops.push({ kind: 'payer', value: chain.payer });
     ops.push({ kind: 'audit', value: { key: `${key}#${chain.snag.raisedAt}#seed`, issueKey: key, at: chain.snag.raisedAt, actor: SEED_ACTORS.qa, action: 'raised', detail: { seeded: true } } });
     await this.store.atomically(ops);
-    await this.deps.jira.updateIssue(key, snagSummary(sn.unitId, sn.room, sn.rawText), snagDescription(sn.unitId, sn.room, sn.discipline, wo, sn.rawText)).catch(() => undefined);
+    await this.deps.jira.updateIssue(key, snagSummary(unitWords(undefined, sn.unitId), sn.room, sn.rawText), snagDescription(unitWords(undefined, sn.unitId), sn.room, sn.discipline, wo, sn.rawText)).catch(() => undefined);
     return chain.snag.state === 'closed' ? 'done' : ['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state) ? 'indeterminate' : 'new';
   }
 
@@ -3015,7 +3019,7 @@ export class HandoverService {
         s.issueTypeName || 'Task',
         SEED_SNAGS.map((sn) => {
           const wo = findWorkOrder(wos, unitOf(sn.unitId), sn.discipline)!;
-          return { summary: snagSummary(sn.unitId, sn.room, sn.rawText), description: snagDescription(sn.unitId, sn.room, sn.discipline, wo, sn.rawText) };
+          return { summary: snagSummary(unitWords(undefined, sn.unitId), sn.room, sn.rawText), description: snagDescription(unitWords(undefined, sn.unitId), sn.room, sn.discipline, wo, sn.rawText) };
         }),
       );
       const nowMs = Date.parse(this.now());
@@ -3175,6 +3179,8 @@ export type SnagChain = {
   /** Quick fix lane: the latest after photo record. */
   quickRecord?: StageRecord;
   cover: ReturnType<typeof coverFor>;
+  /** What a person (and Rovo) calls the unit: "Unit 1204". snag.unitId stays the stored id. */
+  unitLabel: string;
   /** The unit type has a plan image: the punch item's pin can be shown on it. */
   drawing?: { typeId: string; at: string; illustration?: boolean };
   /** Steps need the unit's door code. demoDoorCode: demo mode only, the code printed on the door. */
@@ -3250,13 +3256,14 @@ export function plainProcedureName(title: string, procedureId: string): string {
   return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : title;
 }
 
-export function snagSummary(unitId: string, room: string, raw: string): string {
+/** The Jira title: "[Unit 1204 · Master bath] Water seeping...". unit: what a person reads (unitWords), never the stored id. */
+export function snagSummary(unit: string, room: string, raw: string): string {
   const t = raw.replace(/\s+/g, ' ').trim();
-  return `[${unitId} · ${room}] ${t.length > 90 ? t.slice(0, 87) + '...' : t}`;
+  return `[${unit} · ${room}] ${t.length > 90 ? t.slice(0, 87) + '...' : t}`;
 }
 
-export function snagDescription(unitId: string, room: string, discipline: string, wo: WorkOrder | undefined, raw: string): string {
-  return `${raw}\n\nUnit: ${unitId}\nRoom: ${room}\nDiscipline: ${discipline}\nWork order: ${wo ? `${wo.woId} (${wo.contractorName}, ${wo.trade})` : 'none'}\n\nRaised with SmartSnagFix. This issue closes only when its fix chain is complete and signed (see the SmartSnagFix panel).`;
+export function snagDescription(unit: string, room: string, discipline: string, wo: WorkOrder | undefined, raw: string): string {
+  return `${raw}\n\nWhere: ${unit}, ${room}\nTrade: ${tradeName(discipline)}\nWork order: ${wo ? `${wo.woId} (${wo.contractorName}, ${tradeName(wo.discipline)})` : 'none'}\n\nRaised with SmartSnagFix. This issue closes only when its fix chain is complete and signed (see the SmartSnagFix panel).`;
 }
 
 /** Seeded claims sit at the allowance (most of the material) unless the seed asks for a variance. */

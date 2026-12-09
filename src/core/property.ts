@@ -263,3 +263,17 @@ export function unitLabel(u: Pick<Unit, 'flat' | 'tower'>, p?: Pick<Property, 'k
   const b = p.buildings.length > 1 ? p.buildings.find((x) => x.id === u.tower)?.name : undefined;
   return b ? `${b} · Unit ${u.flat}` : `Unit ${u.flat}`;
 }
+
+/**
+ * What a person reads for a unit: "Unit 1204", "Building B · Unit 304" when a property has several buildings, a common
+ * area's or a home's own name. The stored id (A-12-1204) stays the key and is never the label. With no unit record, the
+ * demo's id form still reads "Unit 1204".
+ */
+export function unitWords(u: Pick<Unit, 'flat' | 'tower' | 'typeId'> | undefined, unitId: string, p?: Pick<Property, 'kind' | 'buildings'>): string {
+  if (!u) {
+    const m = /^[A-Z]+\d*-\d{2}-([A-Za-z0-9]+)$/.exec(unitId);
+    return m && m[1] !== 'common' ? `Unit ${m[1]}` : unitId;
+  }
+  if (u.typeId === 'common') return u.flat;
+  return p ? unitLabel(u, p) : `Unit ${u.flat}`;
+}

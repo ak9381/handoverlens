@@ -312,6 +312,8 @@ app:
             type: string
           trade:
             type: string
+          scope:
+            type: string
           discipline:
             type: string
           tower:

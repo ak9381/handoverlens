@@ -184,6 +184,11 @@ describe('personas are views; roles stay the permissions', () => {
     // Default rules pack: Texas, cited.
     expect(page?.body).toContain('Prop. Code §27.004');
     expect(page?.body).not.toMatch(/six years/i);
+    // A person reads "Unit 1204" in the title and heading, and every date and time is in Texas time, not raw UTC.
+    expect(rep.ok && rep.data.title).toMatch(/^Unit 1204 handover record · \d{4}-\d{2}-\d{2}$/);
+    expect(page?.body).toContain('<h1>Handover record, Unit 1204</h1>');
+    expect(page?.body).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:/);
+    expect(page?.body).toMatch(/[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s?[AP]M/);
     const rep2 = await svc.createFlatReport(me, { unitId: 'A-12-1204' });
     expect(rep2.ok && rep2.data.title).toContain('(2)');
     expect((await store.getMeta<any>('flatreport:A-12-1204'))?.title).toContain('(2)');
@@ -287,13 +292,17 @@ describe('rules packs', () => {
     const tx = await svc.getDashboard(me);
     expect(tx.ok && tx.data.rules.id).toBe('US-TX');
     expect(tx.ok && tx.data.fixDays).toBe(60);
+    // The UI formats every time in the property's zone: it gets the IANA zone with the rules.
+    expect(tx.ok && tx.data.rules.timeZone).toBe('America/Chicago');
     expect(tx.ok && tx.data.rules.clocks.map((c) => c.source)).toEqual(['Tex. Prop. Code §27.004(a)', 'Tex. Prop. Code §27.004(b)', 'Tex. Prop. Code §27.004(b)(1), (i)', 'Tex. Prop. Code §27.004(b)']);
     expect((await svc.saveSetup(me, { rulesPack: 'US-CA' })).ok).toBe(true);
     const ca = await svc.getDashboard(me);
+    expect(ca.ok && ca.data.rules.timeZone).toBe('America/Los_Angeles');
     expect(ca.ok && ca.data.rules.clocks.map((c) => c.source)).toEqual(['Cal. Civ. Code §913', 'Cal. Civ. Code §916', 'Cal. Civ. Code §917', 'Cal. Civ. Code §921']);
     expect((await svc.saveSetup(me, { rulesPack: 'IN-RERA' })).ok).toBe(true);
     const ind = await svc.getDashboard(me);
     expect(ind.ok && ind.data.fixDays).toBe(30);
+    expect(ind.ok && ind.data.rules.timeZone).toBe('Asia/Kolkata');
     const rep = await svc.createFlatReport(me, { unitId: 'A-12-1204' });
     const page = rep.ok ? confluence.pages.get(rep.data.pageId) : undefined;
     expect(page?.body).toContain('within five years of possession');

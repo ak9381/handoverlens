@@ -23,8 +23,9 @@ const when = (iso: string | undefined, rules: RulesPack) =>
 /** "Dec 9, 2026": the proven headline's date, the same words the panel uses. */
 const day = (iso: string, rules: RulesPack) => new Date(iso).toLocaleDateString(rules.locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: rules.timeZone });
 
-export function reportTitle(snag: Snag): string {
-  return `${snag.unitId} · ${snag.issueKey}`;
+/** "Unit 1204 · HL-3": unit is what a person reads (unitWords); the stored id is only the fallback. */
+export function reportTitle(snag: Snag, unit?: string): string {
+  return `${unit ?? snag.unitId} · ${snag.issueKey}`;
 }
 
 export function buildHandoverReport(input: {
@@ -131,6 +132,8 @@ export type FlatReportRow = {
 /** Flat-level handover record: every snag in one flat, plus the owner's acknowledgement. */
 export function buildFlatReport(input: {
   unitId: string;
+  /** What a person reads ("Unit 1204"); the stored id stays in the Unit row. */
+  label?: string;
   generatedAt: string;
   possessionDate?: string;
   rules?: RulesPack;
@@ -140,26 +143,29 @@ export function buildFlatReport(input: {
 }): string {
   const { unitId, rows, ack } = input;
   const rules = input.rules ?? rulesFor();
+  const label = input.label ?? unitId;
+  // Dates in the site's time zone: a Texas evening is still that day in Texas.
+  const d = (iso?: string) => (iso ? day(iso, rules) : '');
   const open = rows.filter((r) => !/fixed|not a defect/i.test(r.status)).length;
   const body = rows
     .map(
       (r) =>
         `<tr><td>${r.snagReportUrl ? `<a href="${esc(r.snagReportUrl)}">${esc(r.issueKey)}</a>` : esc(r.issueKey)}</td><td>${esc(r.room)}</td><td>${esc(r.discipline)}</td><td>${esc(r.rawText)}</td><td>${esc(
           r.source === 'tenant' ? 'Owner' : 'QA inspection',
-        )}</td><td>${esc(r.status)}</td><td>${esc(r.raisedAt.slice(0, 10))}</td><td>${esc(r.dueAt.slice(0, 10))}${r.overdue ? ' (overdue)' : ''}</td><td>${esc(
+        )}</td><td>${esc(r.status)}</td><td>${esc(d(r.raisedAt))}</td><td>${esc(d(r.dueAt))}${r.overdue ? ' (overdue)' : ''}</td><td>${esc(
           r.procedureId ? `${r.procedureId}: ${r.stepsVerified}/${r.stepsTotal} steps verified` : '',
-        )}</td><td>${esc(r.signedBy ? `${r.signedBy}, ${r.signedAt?.slice(0, 10)}` : '')}</td></tr>`,
+        )}</td><td>${esc(r.signedBy ? `${r.signedBy}, ${d(r.signedAt)}` : '')}</td></tr>`,
     )
     .join('');
   return [
-    `<h1>Handover record ${esc(unitId)}</h1>`,
+    `<h1>Handover record, ${esc(label)}</h1>`,
     table([
-      ['Unit', unitId],
-      ['Generated', input.generatedAt],
-      [rules.handoverWord === 'closing' ? 'Closing' : 'Possession', input.possessionDate?.slice(0, 10) ?? 'not set'],
-      [`Cover until (${rules.coverLabel})`, input.liabilityEnds?.slice(0, 10) ?? ''],
+      ['Unit', label === unitId ? unitId : `${label} (${unitId})`],
+      ['Generated', when(input.generatedAt, rules)],
+      [rules.handoverWord === 'closing' ? 'Closing' : 'Possession', input.possessionDate ? d(input.possessionDate) : 'not set'],
+      [`Cover until (${rules.coverLabel})`, d(input.liabilityEnds)],
       ['Punch items', `${rows.length} total, ${open} still open`],
-      ['Owner acknowledgement', ack ? `${ack.name}, ${ack.at.slice(0, 10)} (${ack.openAtSignOff} open at sign-off)` : 'not yet signed'],
+      ['Owner acknowledgement', ack ? `${ack.name}, ${when(ack.at, rules)} (${ack.openAtSignOff} open at sign-off)` : 'not yet signed'],
     ]),
     `<h2>Punch items</h2>`,
     `<table><tbody><tr><th>Issue</th><th>Room</th><th>Trade</th><th>Punch item</th><th>Reported by</th><th>Status</th><th>Reported</th><th>${esc(rules.dueLabel)} (${rules.dueDays} days)</th><th>Fix chain</th><th>Signed</th></tr>${body}</tbody></table>`,

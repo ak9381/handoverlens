@@ -633,7 +633,7 @@ const esc = (t: unknown) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g,
 
 export const certPageTitle = (s: Pick<CertSheet, 'billNo' | 'contractor' | 'woId'>) => `${s.billNo} certification · ${s.contractor} ${s.woId}`;
 
-/** The Confluence page (storage format) for a certified sheet. */
+/** The Confluence page (storage format) for a certified sheet. at: the site day (or time) it was certified. */
 export function certPage(s: CertSheet, by: string, at: string, note?: string): string {
   const m = (n: number) => esc(money(n, s.currency));
   const rows = s.lines
