@@ -3,14 +3,14 @@
 // Covers all three personas, the cross-persona loop, negative paths, mobile, grid fallback and reload persistence.
 import { chromium } from '@playwright/test';
 import { mkdirSync, copyFileSync } from 'node:fs';
-import { testPhoto } from './testPhoto.mjs';
+import { testPhoto, WET_AREA_STEP_KIND } from './testPhoto.mjs';
 
 const BASE = process.env.HL_URL ?? 'http://127.0.0.1:5173/';
 // docs/screenshots (tracked) only when asked, so a normal test run leaves the repo clean.
 const OUT = [process.env.HL_SHOTS ?? 'e2e/.shots', ...(process.env.HL_UPDATE_SHOTS === '1' ? ['docs/screenshots'] : [])];
 OUT.forEach((d) => mkdirSync(d, { recursive: true }));
 const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome';
-const ONLY = process.env.HL_ONLY; // optional: run one section ("loop", "views", "negative")
+const ONLY = process.env.HL_ONLY; // optional: run one section ("start", "loop", "bill", "views", "nearby", "materials", "dark", "negative")
 
 const browser = await chromium.launch({ executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];
@@ -30,13 +30,93 @@ async function open(q, { w = 1440, h = 900, wait = 2500 } = {}) {
   page.on('console', (m) => {
     if (m.type() === 'error' && !/unmount|DevTools/i.test(m.text())) errors.push(`${q}: console: ${m.text()}`);
   });
+  // A loading skeleton comes and goes before a test can look: remember each one that was ever on the page.
+  await ctx.addInitScript(() => {
+    window.__seenLoading = [];
+    new MutationObserver(() => {
+      for (const e of document.querySelectorAll('[data-testid$="-loading"]')) {
+        const t = e.getAttribute('data-testid');
+        if (!window.__seenLoading.includes(t)) window.__seenLoading.push(t);
+      }
+    }).observe(document, { childList: true, subtree: true });
+  });
   await page.goto(BASE + q);
   await page.waitForTimeout(wait);
   return page;
 }
+const sawLoading = (page, id) => page.evaluate((id) => window.__seenLoading.includes(id), id);
+/**
+ * WCAG contrast of an element's text against what is painted behind it (its own background, or the nearest
+ * ancestor's, blended where one is see-through). Colours are read through a canvas, so any CSS colour form works.
+ */
+async function contrast(page, selector) {
+  return page.locator(selector).first().evaluate((el) => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 1;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    const rgba = (css) => {
+      g.clearRect(0, 0, 1, 1);
+      g.fillStyle = '#000';
+      g.fillStyle = css;
+      g.fillRect(0, 0, 1, 1);
+      const [r, gr, b, a] = g.getImageData(0, 0, 1, 1).data;
+      // The canvas stores colour times alpha: divide it back out.
+      return a ? [r, gr, b].map((v) => Math.min(255, (v * 255) / a)).concat(a / 255) : [0, 0, 0, 0];
+    };
+    const over = (top, under) => [0, 1, 2].map((i) => top[i] * top[3] + under[i] * (1 - top[3])).concat(1);
+    const layers = [];
+    for (let n = el; n; n = n.parentElement) layers.push(rgba(getComputedStyle(n).backgroundColor));
+    let bg = [255, 255, 255, 1];
+    for (const l of layers.reverse()) if (l[3] > 0) bg = over(l, bg);
+    const fg = over(rgba(getComputedStyle(el).color), bg);
+    const lum = (x) => {
+      const [r, gr, b] = x.slice(0, 3).map((v) => { const u = v / 255; return u <= 0.03928 ? u / 12.92 : ((u + 0.055) / 1.055) ** 2.4; });
+      return 0.2126 * r + 0.7152 * gr + 0.0722 * b;
+    };
+    const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a);
+    return Math.round(((hi + 0.05) / (lo + 0.05)) * 100) / 100;
+  });
+}
+/** The band's words (title, next line, the hold tag) are readable: 4.5 to 1 or better. Returns the ratios for the message. */
+async function bandContrast(page) {
+  const out = {};
+  for (const [name, sel] of [['title', '[data-testid="gate"] h3'], ['next', '[data-testid="gate"] .hl-gate-next'], ['closed', '[data-testid="closed-sentence"]'], ['rule', '[data-testid="gate-rules"] li span'], ['who', '[data-testid="gate-rules"] .hl-gate-who'], ['tag', '[data-testid="gate"] .hl-holdtag']]) {
+    if (await page.locator(sel).count()) out[name] = await contrast(page, sel);
+  }
+  return out;
+}
+/** Mock mode: call the service as one demo role, taking the labelled demo override when the same person played an earlier role. */
+async function asRole(page, issueKey, role, name, payload = {}) {
+  return page.evaluate(async ({ issueKey, role, name, payload }) => {
+    const { call } = await import('/src/api.ts');
+    await call('setActingRole', { role, issueKey });
+    let r = await call(name, { issueKey, ...payload });
+    if (!r.ok && r.error.code === 'SOD_VIOLATION') r = await call(name, { issueKey, ...payload, demoOverride: true });
+    return r;
+  }, { issueKey, role, name, payload });
+}
+/** True when the page really is in dark mode: the flag is set and the page background is dark. */
+async function isDark(page) {
+  return page.evaluate(() => {
+    const c = document.createElement('canvas');
+    c.width = c.height = 1;
+    const g = c.getContext('2d');
+    const lightest = [document.documentElement, document.body].map((n) => {
+      g.clearRect(0, 0, 1, 1);
+      g.fillStyle = getComputedStyle(n).backgroundColor;
+      g.fillRect(0, 0, 1, 1);
+      const [r, gr, b, a] = g.getImageData(0, 0, 1, 1).data;
+      return a ? Math.max(r, gr, b) : -1;
+    }).filter((v) => v >= 0);
+    return document.documentElement.dataset.colorMode === 'dark' && lightest.length > 0 && lightest.every((v) => v < 80);
+  });
+}
+const readable = (ratios) => Object.keys(ratios).length > 0 && Object.values(ratios).every((r) => r >= 4.5);
+/** A screenshot of the viewport, or of one element when opts.el is given. */
 async function shot(page, name, opts = {}) {
   const p = `${OUT[0]}/${name}.png`;
-  await page.screenshot({ path: p, ...opts });
+  const { el, ...rest } = opts;
+  await (el ?? page).screenshot({ path: p, ...rest });
   for (const d of OUT.slice(1)) copyFileSync(p, `${d}/${name}.png`);
 }
 const photo = testPhoto;
@@ -157,7 +237,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByTestId('muster-WO-113-shot').waitFor();
   await page.getByTestId('muster-WO-113-save').click();
   const saved = await waitFor(page, '[data-testid="muster-WO-113-saved"]');
-  check(saved && /^Saved \d{1,2}:\d{2} [AP]M by You · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === '3', `the muster saves with the server time, who counted and the crew photo (${await text(page, '[data-testid="muster-WO-113-saved"]')})`);
+  check(saved && /^Saved \d{1,2}:\d{2} [AP]M by Priya N\. · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === '3', `the muster saves with the server time, who counted and the crew photo (${await text(page, '[data-testid="muster-WO-113-saved"]')})`);
   await page.getByTestId('muster-WO-114-file').setInputFiles(await photo(page));
   await page.getByTestId('muster-WO-114-shot').waitFor();
   await page.getByTestId('muster-WO-114-save').click();
@@ -257,7 +337,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByTestId('tenant-report-open').click();
   await page.locator('.hl-chips button', { hasText: 'Kitchen' }).click();
   await page.fill('#t-desc', 'Water drips under the kitchen sink when the tap runs');
-  await page.locator('#t-photo').setInputFiles(await photo(page));
+  await page.locator('#t-photo').setInputFiles(await photo(page, 'damp'));
   await page.waitForTimeout(600);
   await shot(page, '21-tenant-report-form');
   await page.getByTestId('tenant-report-submit').click();
@@ -306,7 +386,7 @@ if (!ONLY || ONLY === 'loop') {
   check((await page.locator('.hl-drawer [data-testid="demo-pill"]').count()) === 0 && (await page.locator('.hl-drawer [role="tab"]').count()) === 0, 'contractor persona: no role switcher and no tabs in the punch item');
   await more(page);
   await page.fill('#n', 'Waste coupling under the sink is loose; water tracks along the cabinet base.');
-  await page.locator('#ph').setInputFiles(await photo(page));
+  await page.locator('#ph').setInputFiles(await photo(page, 'pipe'));
   await page.waitForTimeout(700);
   await page.getByRole('button', { name: 'Record cause' }).click();
   await page.waitForTimeout(700);
@@ -359,7 +439,8 @@ if (!ONLY || ONLY === 'loop') {
       reuseRefused = /already used/.test(await page.locator('.hl-drawer').innerText());
       continue;
     }
-    const pic = await photo(page);
+    // Each step gets the AI sample photo that suits it (steps 7 and 8 have none and keep the drawn test photo).
+    const pic = await photo(page, WET_AREA_STEP_KIND[seq]);
     if (seq === 1) usedPhoto = pic;
     const wrongDoor = (await door(page)) === 'wrong';
     await page.locator('#sp').setInputFiles(pic);
@@ -370,7 +451,7 @@ if (!ONLY || ONLY === 'loop') {
       await page.waitForTimeout(600);
       doorRefused = /door code doesn't match this unit/.test(await page.locator('.hl-drawer').innerText());
       await door(page);
-      const again = await photo(page);
+      const again = await photo(page, WET_AREA_STEP_KIND[seq]);
       if (seq === 1) usedPhoto = again;
       await page.locator('#sp').setInputFiles(again);
       await page.waitForTimeout(500);
@@ -418,6 +499,9 @@ if (!ONLY || ONLY === 'loop') {
   await page.waitForTimeout(900);
   check((await page.getByTestId('close-snag').isDisabled()) && /witness|left/i.test(await page.getByTestId('gate').innerText()), 'close is disabled while hold points wait for the witness; the gate says why');
   await shot(page, '27-gate-refusal-witness');
+  // Demo personas by name: the step was recorded as the contractor, so it reads "Ravi K.", never "You".
+  const who27 = await text(page, '.hl-drawer .hl-who-row');
+  check(/Recorded by Ravi K\. \(contractor\)/.test(who27) && !/\bYou\b/.test(who27), `the stage names who recorded the step by the demo persona, not "You" (${who27.replace(/\s+/g, ' ')})`);
   const proof1 = await text(page, '[data-testid="proof-1"]');
   check(/photo in app · time from the phone · \d/.test(proof1) && /door ✓/.test(proof1), `each step shows its proof marks: photo in app, the time and where it came from, door checked (${proof1})`);
   for (let i = 0; i < 4; i++) {
@@ -441,9 +525,16 @@ if (!ONLY || ONLY === 'loop') {
   check(/Signed and closed/.test(signed), 'witness signs and the gate allows the close');
   check(/Jira moved to Done/.test(signed), 'Jira issue moved to Done through the validator');
   const sealed = await page.getByTestId('closed-sentence').innerText().catch(() => '');
-  check(/^8 of 8 steps proven\. Signed by .+\.$/.test(sealed) && !/recorded none/.test(sealed) && (await page.getByTestId('proof-bar').getAttribute('aria-label')) === '8 of 8 steps proven', `the closed card says what was proven and who signed, in one true sentence (${sealed})`);
+  check(/^8 of 8 steps proven\. Signed by Arun P\. \(witness\)\./.test(sealed) && !/recorded none/.test(sealed) && (await page.getByTestId('proof-bar').getAttribute('aria-label')) === '8 of 8 steps proven', `the closed card says what was proven and who signed, in one true sentence (${sealed})`);
+  check(!/\bby You\b|You \((qa|contractor|approver|witness)\)/.test(signed), 'the closed punch item names the demo personas (Ravi K. recorded, Arun P. signed), never "You"');
+  // The step photos are the demo's AI sample photos where one suits the step, each with its label in the picture.
+  await page.waitForFunction(() => document.querySelectorAll('.hl-drawer [data-testid="steps"] .hl-tile-pic img').length === 8, null, { timeout: 6000 }).catch(() => {});
+  const tilePics = await page.locator('.hl-drawer [data-testid="steps"] .hl-tile-pic img').evaluateAll((imgs) => imgs.map((i) => { let h = 0; for (let k = 0; k < i.src.length; k++) h = (h * 31 + i.src.charCodeAt(k)) | 0; return h; }));
+  check(tilePics.length === 8 && new Set(tilePics).size === 8, `the closed item shows eight different step photos (${tilePics.length} photos, ${new Set(tilePics).size} different)`);
   const closedOrder = await page.evaluate(() => ['before-after', 'steps'].map((t) => document.querySelector(`.hl-drawer [data-testid="${t}"]`)?.getBoundingClientRect().top ?? -1));
   check(closedOrder[0] >= 0 && closedOrder[0] < closedOrder[1], 'a closed item leads with its before and after photos');
+  const provenRatios = await bandContrast(page);
+  check(/\bok\b/.test((await page.getByTestId('gate').getAttribute('class')) ?? '') && readable(provenRatios), `proven band: every line is readable, 4.5 to 1 or better (${JSON.stringify(provenRatios)})`);
   await shot(page, '28-signed-closed');
   await closeDrawer(page);
 
@@ -563,7 +654,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('ra-certify').click();
   await page.getByTestId('ra-page').waitFor();
   const status = await text(page, '[data-testid="ra-status"]');
-  check(/Certified by You \(approver\) on .*Read only\./.test(status) && (await page.getByTestId('ra-certify').count()) === 0 && (await page.getByTestId('ra-ov-1').count()) === 0, `certified: who and when, read only, a Confluence page link (${status})`);
+  check(/Certified by Meera S\. \(approver\) on .*Read only\./.test(status) && (await page.getByTestId('ra-certify').count()) === 0 && (await page.getByTestId('ra-ov-1').count()) === 0, `certified: who and when, read only, a Confluence page link (${status})`);
   check(/Certified \$1,464 · Hold \$1,290/.test(await text(page, '[data-testid="ra-totals"]')) && /override: Third man signed in late/.test(await text(page, '[data-testid="ra-line-1"]')), 'the override and its reason show on the certified sheet');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('ra-csv').click()]);
   check(dl.suggestedFilename() === 'RA-1-certification-WO-113.csv', 'the certification sheet downloads as CSV');
@@ -643,6 +734,33 @@ if (!ONLY || ONLY === 'views') {
   check(/Can't close HL-3/.test(gateText) && /MS-WP-03/.test(gateText) && (await page.getByTestId('close-snag').isDisabled()), 'close is disabled; the gate gives the reason, cited, under "Why"');
   await page.getByTestId('close-snag').hover({ force: true });
   await shot(page, '06-gate-refusal');
+  // The refused moment: the held button stays reachable (aria-disabled), and pressing it is the refused close.
+  // The band turns red and lists each rule the close broke with who has to act; a click elsewhere takes it back to held.
+  const closeBtn = page.getByTestId('close-snag');
+  check((await closeBtn.getAttribute('aria-disabled')) === 'true' && (await closeBtn.getAttribute('disabled')) === null && (await page.getByTestId('gate-rules').count()) === 0, 'while held the close button is aria-disabled (still reachable), and no rule list shows yet');
+  await closeBtn.click({ force: true });
+  const rulesShown = await page.getByTestId('gate-rules').waitFor().then(() => true, () => false);
+  const gateClass = (await page.getByTestId('gate').getAttribute('class')) ?? '';
+  const tagClass = (await page.locator('.hl-drawer h2 [data-testid="hold-tag-HL-3"]').getAttribute('class').catch(() => '')) ?? '';
+  check(rulesShown && /\brefused\b/.test(gateClass) && !/\bheld\b/.test(gateClass) && /\brefused\b/.test(tagClass), `a pressed close is refused: the band and the hold tag turn to the refused state (gate "${gateClass}", tag "${tagClass}")`);
+  const rules = (await page.getByTestId('gate-rules').locator('li').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
+  check(rules.length === 2 && rules[0] === '6 steps need a photo. AquaSeal Contractors' && rules[1] === 'Sign-off by someone who recorded no step. QA or witness' && /Can't close HL-3: 6 of 8 steps left/.test(await page.getByTestId('gate').innerText()), `the refused band lists each unmet rule and who acts on it (${rules.join(' | ')})`);
+  // The rows come in one after another and the band changes colour: let both finish before the picture and the contrast read.
+  await page.waitForTimeout(1500);
+  const refusedRatios = await bandContrast(page);
+  check(readable(refusedRatios), `refused band: every line is readable, 4.5 to 1 or better (${JSON.stringify(refusedRatios)})`);
+  await shot(page, '06b-gate-refused');
+  await page.getByTestId('steps').locator('.hl-tile').first().locator('button').click();
+  check(/\bheld\b/.test((await page.getByTestId('gate').getAttribute('class')) ?? '') && (await page.getByTestId('gate-rules').count()) === 0, 'a click elsewhere in the panel takes the refused band back to held');
+  await page.context().close();
+  // The same moment in the Jira issue panel, where only the witness has the close button (the README's picture).
+  page = await open('?mock&reset&view=panel&issue=HL-3&role=witness', { w: 760, h: 900, wait: 2500 });
+  await page.getByTestId('close-snag').click({ force: true });
+  await page.getByTestId('gate-rules').waitFor();
+  await page.waitForTimeout(1500);
+  const jobCard = page.locator('.hl-jobcard').first();
+  check((await jobCard.getAttribute('data-state')) === 'refused' && (await page.getByTestId('gate-rules').locator('li').count()) === 2, 'issue panel: the witness presses the held close and the whole job card goes to the refused state');
+  await shot(page, '06c-panel-refused', { el: jobCard });
   await page.context().close();
 
   // Walk on a drawing: the demo's Type A units have a drawn plan, labelled Illustration. Tap, pick the room, raise.
@@ -679,7 +797,17 @@ if (!ONLY || ONLY === 'views') {
   // The step card starts at the current step's row (its name), with the steps already done folded into one line above.
   const formTop = (await page.locator('.hl-step-row.current').boundingBox())?.y ?? 9999;
   check((await page.getByTestId('gate').count()) === 0 && formTop < 260, `contractor's step card comes first: no gate box repeated above the form (form at ${Math.round(formTop)} px)`);
+  // The camera frame is where the photo will appear; the save bar holds the reason and the one button.
+  const frame = page.locator('.hl-camframe');
+  const bar = page.locator('.hl-savebar');
+  check((await frame.count()) === 1 && !/\bhas\b/.test(await frame.getAttribute('class')) && /Take photo/.test(await frame.innerText()) && (await bar.getByRole('button', { name: 'Record step' }).isDisabled()) && (await bar.locator('#record-why').innerText()).trim().length > 0, 'record form: an empty camera frame with Take photo, and a save bar that says why Record step is disabled');
+  check(await sawLoading(page, 'contractor-queue-loading'), 'the contractor queue shows its skeleton while it loads');
   await shot(page, '07-record-step');
+  await page.getByTestId('door-demo-use').click().catch(() => {});
+  await page.locator('#sp').setInputFiles(await photo(page, WET_AREA_STEP_KIND[3]));
+  await page.locator('.hl-camframe.has img').waitFor();
+  check(/Retake photo/.test(await frame.innerText()) && /^Taken /.test(await frame.getByTestId('photo-stamp').innerText()) && !(await bar.getByRole('button', { name: 'Record step' }).isDisabled()), 'with a photo the frame shows it with its capture time and Retake photo, and the save bar opens');
+  await shot(page, '07b-record-step-photo');
   await page.context().close();
 
   // Claimed vs proven: the seeded variance (HL-10, 5 crew against an allowance of 2) waits on QA
@@ -688,9 +816,14 @@ if (!ONLY || ONLY === 'views') {
   const cardText = await card.innerText();
   check((await card.isVisible()) && /Step 6/.test(cardText) && /Claimed\s*5 crew/.test(cardText) && /Procedure allows\s*2/.test(cardText) && /\+3 over/.test(cardText) && /MS-WP-03 · step 6/.test(cardText), 'QA sees the claim card on the seeded variance: claimed 5 against 2 allowed, cited');
   check(/Check the claim on step 6/.test(await page.getByTestId('gate').innerText()), 'the gate says the next thing is the claim check, for QA');
+  check((await card.locator('[data-testid="illustration"]').count()) === 0 && (await card.locator('img').count()) === 0, 'the claim card holds numbers only: no illustration or photo inside it');
   const crew6 = await text(page, '[data-testid="crew-line-6"]');
   check(crew6 === 'claimed 5 · muster 3 · confirmed by QA 3' && !/crew seen|seen 5/.test(await text(page, '[data-testid="proof-6"]')) && /Muster that day: 3 crew/.test(cardText), `HL-10 step 6 keeps the crew numbers apart, by source (${crew6})`);
   await shot(page, '11-claim-check');
+  await card.scrollIntoViewIfNeeded();
+  // The claim card has no box of its own any more, so the picture keeps a little air around it.
+  const cardBox = await card.boundingBox();
+  await shot(page, '11b-claim-card', { clip: { x: Math.max(0, cardBox.x - 16), y: Math.max(0, cardBox.y - 12), width: Math.min(760, cardBox.width + 32), height: cardBox.height + 24 } });
   const accept = card.getByRole('button', { name: 'Accept with reason' });
   const wasDisabled = (await accept.isDisabled()) && /Add a reason/.test(cardText);
   await card.getByRole('button', { name: 'Extra area opened' }).click();
@@ -741,9 +874,32 @@ if (!ONLY || ONLY === 'views') {
   page = await open('?mock&reset&grid', { wait: 2500 });
   check(await page.getByTestId('flat-grid').isVisible(), 'flat grid fallback renders');
   await shot(page, '08-grid-fallback');
+  // The unit plan by keyboard: Enter on a unit opens it, the raise button opens the raise card, Escape closes the
+  // card first and then the plan, and focus goes back to where it came from each time.
+  const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName);
+  await page.getByTestId('cell-A-12-1204').focus();
+  await page.keyboard.press('Enter');
+  await page.getByTestId('flat-plan').waitFor();
+  check((await focused()) === 'flat-plan' && (await page.getByTestId('plan-raise').isVisible()), 'plan: opening a unit moves focus into the plan, which has a Raise a punch item button');
+  await page.getByTestId('plan-raise').focus();
+  await page.keyboard.press('Enter');
+  await page.getByTestId('new-snag').waitFor();
+  check((await focused()) === 'new-snag' && (await page.getByTestId('plan-rooms').isVisible()), 'plan: the raise button opens the raise card by keyboard (no tap on the drawing needed) and focus moves into it');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  check((await page.getByTestId('new-snag').count()) === 0 && (await page.getByTestId('flat-plan').isVisible()) && (await focused()) === 'plan-raise', 'plan: Escape closes the raise card first, the plan stays, focus returns to the raise button');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  check((await page.getByTestId('flat-plan').count()) === 0 && (await focused()) === 'cell-A-12-1204', 'plan: a second Escape closes the plan and focus returns to the unit it was opened from');
   await page.context().close();
   page = await open('?mock&reset&view=panel&issue=HL-3', { w: 760, h: 900, wait: 2500 });
   check(await page.getByTestId('gate').isVisible(), 'issue panel shows the chain');
+  check((await sawLoading(page, 'chain-loading')) && (await page.getByTestId('chain-loading').count()) === 0, 'the panel shows its skeleton while it loads, then the chain');
+  // The stage opens on the next step to record: an empty frame that says what it needs and who records it.
+  const stageEmpty = await text(page, '.hl-stage-empty');
+  check(/Needs a photo\./.test(stageEmpty) && /AquaSeal Contractors records this step\./.test(stageEmpty) && (await page.locator('.hl-who-row').count()) === 0, `a step with no photo yet shows an empty frame naming who records it (${stageEmpty.replace(/\s+/g, ' ')})`);
+  const heldRatios = await bandContrast(page);
+  check(readable(heldRatios), `held band: every line is readable, 4.5 to 1 or better (${JSON.stringify(heldRatios)})`);
   await shot(page, '09-issue-panel');
   check(/photo in app · [\s\S]*door ✓/.test(await text(page, '[data-testid="proof-1"]')), 'a recorded step shows when its photo was taken in the app, and the door check');
   check((await page.locator('[role="tab"]').count()) === 0 && (await page.getByTestId('steps').isVisible()) && (await page.getByTestId('more').getAttribute('open')) === null, 'one view: gate box, the steps list, cause, plan and history under More (no tabs)');
@@ -753,6 +909,8 @@ if (!ONLY || ONLY === 'views') {
   await strip.locator('.hl-tile').first().locator('button').click();
   const det = await text(page, '[data-testid="step-detail"]');
   check(/^Step 1 · Photograph stain/.test(det) && (await page.getByTestId('step-detail').locator('[data-testid="illustration"]').count()) === 1 && /photo in app/.test(det), 'tapping a tile opens its detail: the step, its picture (labelled illustration) and the proof line');
+  const whoRow = (await text(page, '.hl-who-row')).replace(/\s+/g, ' ');
+  check(/Recorded by Ravi K\. \(contractor\)/.test(whoRow) && (await page.locator('.hl-who-row .hl-who-dot').first().innerText()) === 'RK' && (await page.locator('.hl-stage-empty').count()) === 0, `a recorded step shows name chips for who recorded and who checked (${whoRow})`);
   await more(page);
   check((await page.getByTestId('more-cause').isVisible()) && (await page.getByTestId('more-plan').isVisible()) && (await page.getByTestId('more-history').isVisible()), 'More holds the cause, the plan and the history');
   await page.context().close();
@@ -763,6 +921,12 @@ if (!ONLY || ONLY === 'views') {
   page = await open('?mock&reset&view=admin', { wait: 2500 });
   check(await page.getByTestId('admin').isVisible(), 'admin page renders');
   await shot(page, '10-admin');
+  // Reset the demo asks first, in place, and says what will be removed.
+  await page.getByTestId('reset-btn').click();
+  const ask = await text(page, '[data-testid="reset-confirm"]');
+  check(/Reset the demo\? The \d+ demo punch items go back to their starting state\./.test(ask) && (await page.getByTestId('reset-yes').evaluate((b) => b === document.activeElement)) && (await page.getByTestId('reset-btn').getAttribute('aria-expanded')) === 'true', `admin: Reset the demo asks first and focus lands on the confirm button (${ask.replace(/\s+/g, ' ').slice(0, 90)})`);
+  await page.getByTestId('reset-confirm').getByRole('button', { name: 'Keep it as it is' }).click();
+  check((await page.getByTestId('reset-confirm').count()) === 0 && (await page.getByTestId('video-story').isVisible()), 'admin: "Keep it as it is" closes the question and nothing is reset');
   // Video story (demo mode): 1. Just raised, then 2. Plan approved, 2 steps in; HL-10's Done is then refused 6 of 8.
   const storyText = await text(page, '[data-testid="video-story"]');
   check(/For recording the demo video/.test(storyText) && !/stage|snag|[\u2013\u2014]/i.test(storyText), 'admin: the video story is labelled for recording, in plain words');
@@ -790,7 +954,7 @@ if (!ONLY || ONLY === 'views') {
   await page.getByTestId('muster-WO-113-shot').waitFor();
   await shot(page, '48-mobile-muster');
   await page.getByTestId('muster-WO-113-save').click();
-  check(await waitFor(page, '[data-testid="muster-WO-113-saved"]') && /^Saved \d{1,2}:\d{2} [AP]M by You · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === String(Number(prefill) + 1), `phone: one tap and Save; "${await text(page, '[data-testid="muster-WO-113-saved"]')}"`);
+  check(await waitFor(page, '[data-testid="muster-WO-113-saved"]') && /^Saved \d{1,2}:\d{2} [AP]M by Priya N\. · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === String(Number(prefill) + 1), `phone: one tap and Save; "${await text(page, '[data-testid="muster-WO-113-saved"]')}"`);
   check((await page.locator('#dash-panel').innerText()).split(/\s+/).filter(Boolean).length < 400 && !/[\u2013\u2014]/.test(await page.locator('#dash-panel').innerText()), 'phone: the Site tab stays short, with no long dashes');
   await shot(page, '49-mobile-muster-saved');
   // Named roster: names typed once become the roster; the next save is one tap per name and the count follows.
@@ -829,6 +993,8 @@ if (!ONLY || ONLY === 'views') {
   await shot(page, '31-contractor-queue-desktop');
   await page.context().close();
   page = await open('?mock&reset&persona=tenant&unit=A-12-1204', { wait: 2500 });
+  const cover = (await text(page, '[data-testid="tenant-cover"]')).replace(/\s+/g, ' ');
+  check(/^Cover window Ends [A-Z][a-z]{2} \d{1,2}, \d{4}, counted from closing on /.test(cover) && /From the Texas, USA rules pack\. Information only\./.test(cover) && !/six years/i.test(cover), `owner: the cover window comes from the rules pack, in its words (${cover.slice(0, 110)})`);
   await shot(page, '32-tenant-desktop');
   await page.context().close();
   for (const [name, q] of [
@@ -847,11 +1013,19 @@ if (!ONLY || ONLY === 'views') {
       const extra = await page.evaluate(() => [...document.querySelectorAll('.hl-side-section, .hl-table-wrap, .hl-project')].filter((e) => e.getBoundingClientRect().height > 0).length);
       check(extra === 0 && (await page.locator('.hl-dash-title').count()) === 1, `${name}: the tab shows only its own content on a phone (no unit list or second header under it)`);
     }
+    if (name === '35-mobile-tenant') {
+      // The report button sits in a bar fixed to the bottom of the phone screen (so shots here are the viewport, never the full page).
+      const btn = await page.getByTestId('tenant-report-open').boundingBox();
+      const fixed = await page.getByTestId('tenant-report-open').evaluate((e) => { for (let n = e; n; n = n.parentElement) if (getComputedStyle(n).position === 'fixed') return true; return false; });
+      check(fixed && !!btn && btn.y + btn.height <= 844 && btn.y > 844 - 120 && btn.height >= 44, `${name}: Report a problem sits in a bar fixed to the bottom of the screen (${JSON.stringify(btn)})`);
+    }
     await shot(page, name);
     await page.context().close();
   }
   page = await open('?mock&reset&persona=contractor&company=AquaSeal%20Contractors&snag=HL-3', { w: 390, h: 844, wait: 2500 });
   check(await page.getByTestId('record-form').isVisible(), 'phone: contractor record form visible');
+  const sticky = await page.locator('.hl-savebar').evaluate((e) => ({ position: getComputedStyle(e).position, bottom: Math.round(e.getBoundingClientRect().bottom) }));
+  check(sticky.position === 'sticky' && sticky.bottom === 844 && (await page.locator('.hl-camframe').isVisible()), `phone: the save bar sticks to the bottom of the screen under the camera frame (${JSON.stringify(sticky)})`);
   await shot(page, '37-mobile-contractor-record');
   await page.context().close();
 
@@ -868,6 +1042,195 @@ if (!ONLY || ONLY === 'views') {
 }
 
 // ---------------------------------------------------------------------------------------------
+// 2b. Who can fix this: the ranked list and drawn map in the raise card, and the assign card
+// ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'nearby') {
+  // ?scan=plumbing (mock only) stands in for Rovo having read a photo. 600 px is the Jira panel, 390 px a phone.
+  for (const [w, name] of [[600, '50-who-can-fix'], [390, '50b-mobile-who-can-fix']]) {
+    const page = await open('?mock&reset&scan=plumbing', { w, h: 900, wait: 2500 });
+    check(/From your Rovo photo scan:/.test(await text(page, '[data-testid="scan-draft"]')), `${w} px: the raise card shows what Rovo read from the photo`);
+    await page.getByTestId('raise-open').click();
+    await page.selectOption('#ru', 'A-12-1204');
+    const card = page.getByTestId('who-can-fix');
+    // Picking the unit asks for the list again (the floor decides whose work order it is): wait for that answer.
+    await page.waitForTimeout(400);
+    await page.waitForFunction(() => { const c = document.querySelector('[data-testid="who-can-fix"]'); return !!c && !c.getAttribute('aria-busy') && !!c.querySelector('[data-testid^="nearby-row-"]'); });
+    const order = (prefix) => card.locator(`[data-testid^="${prefix}"]`).evaluateAll((els, prefix) => els.map((e) => e.getAttribute('data-testid').slice(prefix.length)), prefix);
+    const rows = await order('nearby-row-');
+    const dots = await order('nearby-dot-');
+    const cardText = await card.innerText();
+    check(rows.length >= 3 && rows[0] === 'aquaseal-contractors' && dots.join() === rows.join() && (await page.getByTestId('nearby-map').isVisible()) && /Ranked by work proven first time, then distance\./.test(cardText) && /Rovo draft/.test(cardText), `${w} px: who can fix this is a ranked list with a dot on the drawn map for each row (${rows.join(', ')})`);
+    const top = (await page.getByTestId('nearby-row-aquaseal-contractors').innerText()).replace(/\s+/g, ' ');
+    check(/^1 AquaSeal Contractors On your work order \d+\.\d mi 2 of 3 proven first time/.test(top) && /Drawn, not a map\./.test(cardText) && /DemoDev contractors are fictional\./.test(cardText), `${w} px: the first row is the floor's own contractor with its record and distance; the drawing and the data are labelled (${top})`);
+    await page.getByTestId('nearby-row-aquaseal-contractors').click();
+    check((await text(page, '[data-testid="nearby-pick"]')) === 'AquaSeal Contractors has the work order for this floor.' && (await page.locator('#pick-why').count()) === 0, `${w} px: picking the floor's contractor needs no reason`);
+    // Passing over the floor's contractor, here through its dot on the map, asks why; the raise waits for the reason.
+    await page.getByTestId('nearby-dot-bluebonnet-pipeworks').click();
+    await page.locator('#pick-why').waitFor();
+    const why = await text(page, '[data-testid="nearby-pick"] label');
+    if (!(await page.locator('#rr').inputValue())) await page.selectOption('#rr', { index: 1 });
+    check(/\bpicked\b/.test(await page.getByTestId('nearby-row-bluebonnet-pipeworks').getAttribute('class')) && (await page.getByTestId('nearby-dot-bluebonnet-pipeworks').getAttribute('aria-pressed')) === 'true' && why === "AquaSeal Contractors has this floor's work order. Why Bluebonnet Pipeworks instead?" && (await page.getByTestId('raise-submit').isDisabled()), `${w} px: a pick on the map marks its row; passing over the floor's contractor asks why and holds the raise (${why})`);
+    await page.fill('#pick-why', 'Closer, and free this week');
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    check(!(await page.getByTestId('raise-submit').isDisabled()) && overflow <= 1, `${w} px: with a reason the raise opens; nothing spills sideways (${overflow}px)`);
+    await card.scrollIntoViewIfNeeded();
+    await shot(page, name);
+    if (w === 600) {
+      await page.getByTestId('raise-submit').click();
+      const said = await waitFor(page, '.hl-msg.success');
+      check(said && /Raised HL-\d+\. It waits for a work order with Bluebonnet Pipeworks, as you picked\./.test(await page.innerText('body')), 'the pick drives the assignment: the item waits for a work order with the picked contractor');
+    }
+    await page.context().close();
+  }
+  // The assign card: the floor's contractor says "Not our work" on HL-3, and QA picks who gets it from the same list.
+  const page = await open('?mock&reset&view=panel&issue=HL-3&role=contractor', { w: 600, h: 900, wait: 2500 });
+  await page.getByTestId('not-ours').click();
+  await page.locator('input[placeholder^="Whose work"]').fill('The window installer left this, not plumbing');
+  await page.getByTestId('caction-send').click();
+  await waitFor(page, '.hl-msg.success');
+  await page.goto(BASE + '?mock&view=panel&issue=HL-3&role=qa');
+  const assign = page.getByTestId('assign');
+  await assign.waitFor();
+  await page.getByTestId('nearby-row-aquaseal-contractors').waitFor();
+  check((await assign.getByTestId('who-can-fix').isVisible()) && (await page.getByTestId('nearby-assign').isDisabled()) && /Pick a contractor\./.test(await assign.innerText()), 'assign card: who can fix this is the control; Assign waits for a pick and says so');
+  await page.getByTestId('nearby-row-bluebonnet-pipeworks').click();
+  check((await text(page, '[data-testid="nearby-no-wo"]')) === 'No work order with them yet. Bluebonnet Pipeworks cannot be assigned from here.' && (await page.getByTestId('nearby-assign').isDisabled()), 'assign card: a contractor with no work order cannot be assigned, and the card says why');
+  await page.getByTestId('nearby-row-aquaseal-contractors').click();
+  // The floor's contractor handed the item back, so this pick needs no second reason.
+  check((await page.getByTestId('nearby-reason').count()) === 0 && (await page.getByTestId('nearby-assign').innerText()).trim() === 'Assign AquaSeal Contractors' && !(await page.getByTestId('nearby-assign').isDisabled()), 'assign card: a contractor with a work order can be assigned by name (no reason asked after a hand-back)');
+  await assign.scrollIntoViewIfNeeded();
+  await shot(page, '51-assign-who-can-fix');
+  await page.getByTestId('nearby-assign').click();
+  const assigned = await page.getByTestId('assign').waitFor({ state: 'detached' }).then(() => true, () => false);
+  const assignedMsg = (await page.locator('.hl-msg').allInnerTexts()).join(' | ');
+  check(assigned && /Contractor assigned\./.test(assignedMsg), `assign card: Assign sends the item to the picked contractor and the card goes away (${assignedMsg})`);
+  await page.context().close();
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2c. Materials: a receipt in the crew portal, and materials to recover on the bill check
+// ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'materials') {
+  const MEMBRANE = { name: 'Membrane', unit: 'gal' };
+  // The store issues membrane for HL-19: QA sends the request, the approver approves it, QA records the issue.
+  let page = await open('?mock&reset&view=panel&issue=HL-19&role=qa', { w: 390, h: 844, wait: 2500 });
+  const sent = await asRole(page, 'HL-19', 'qa', 'sendMaterialRequest');
+  const approved = await asRole(page, 'HL-19', 'approver', 'reviewMaterialRequest', { decision: 'approve' });
+  const issued = await asRole(page, 'HL-19', 'qa', 'issueMaterials', { ...MEMBRANE, qty: 1 });
+  const slipId = issued.ok ? issued.data.slip.id : '';
+  check(sent.ok && approved.ok && !!slipId, `materials: request sent, approved and 1 gal issued (${[sent, approved, issued].map((r) => (r.ok ? 'ok' : r.error.message)).join(', ')})`);
+  // The crew's phone (no ?reset: the slip must still be there).
+  await page.goto(BASE + '?mock&view=portal&request=DCP-1&snag=HL-19');
+  const receipt = page.getByTestId(`portal-receipt-${slipId}`);
+  await receipt.waitFor();
+  const rbox = await receipt.boundingBox();
+  const receipts = (await text(page, '[data-testid="portal-receipts"]')).replace(/\s+/g, ' ');
+  check(/^Materials from the store Tap each one once it is in your hands\. Received 1 gal Membrane Issued /.test(receipts) && !!rbox && rbox.height >= 56 && (await page.getByTestId('portal-photo').count()) === 1, `portal: an issued material shows as one large Received button above the step (${receipts.slice(0, 100)}; ${Math.round(rbox?.height ?? 0)} px tall)`);
+  await page.getByTestId('portal-receipts').scrollIntoViewIfNeeded();
+  await shot(page, '38b-mobile-portal-receipts');
+  // In the demo one person plays the store and the crew: the real refusal first, then the labelled demo-only path.
+  await receipt.click();
+  const demoBtn = page.getByTestId(`portal-receipt-demo-${slipId}`);
+  check((await demoBtn.waitFor().then(() => true, () => false)) && (await demoBtn.innerText()) === 'Demo only: continue as the crew' && /different person/i.test(await text(page, '[data-testid="portal-receipts"]')), 'portal: the person who issued the material cannot confirm it; the demo offers a labelled demo-only path');
+  await demoBtn.click();
+  await page.getByTestId('portal-receipts').waitFor({ state: 'detached' }).catch(() => {});
+  check((await page.getByTestId('portal-receipts').count()) === 0 && /Receipt confirmed: 1 gal Membrane\./.test(await page.getByTestId('portal-step').innerText()), 'portal: once confirmed the receipt is gone and the page says so');
+  await page.context().close();
+
+  // Materials to recover: 3 gal of membrane go out on HL-10 against 1.65 allowed, the item is signed off, and the
+  // excess shows on the bill check in a block of its own, never inside claimed, certified or withheld.
+  page = await open('?mock&reset&view=panel&issue=HL-10&role=qa', { w: 1440, h: 900, wait: 2500 });
+  const steps = [];
+  const go = async (role, name, payload) => { const r = await asRole(page, 'HL-10', role, name, payload); steps.push(`${name} ${r.ok ? 'ok' : r.error.message}`); return r; };
+  await go('qa', 'sendMaterialRequest');
+  await go('approver', 'reviewMaterialRequest', { decision: 'approve' });
+  const first = await go('qa', 'issueMaterials', { ...MEMBRANE, qty: 1.5 });
+  await go('contractor', 'confirmMaterialReceipt', { slipId: first.ok ? first.data.slip.id : '' });
+  const extra = await go('qa', 'requestExtraMaterials', { items: [{ ...MEMBRANE, qty: 1.5 }], reason: 'damage_by_trade' });
+  await go('approver', 'reviewMaterialRequest', { decision: 'approve', extraId: extra.ok ? extra.data.extra.id : '' });
+  const second = await go('qa', 'issueMaterials', { ...MEMBRANE, qty: 1.5 });
+  await go('contractor', 'confirmMaterialReceipt', { slipId: second.ok ? second.data.slip.id : '' });
+  await go('qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Counted on site' });
+  await go('witness', 'signAndClose');
+  check(steps.every((x) => / ok$/.test(x)), `materials: two issues received and HL-10 signed off (${steps.filter((x) => !/ ok$/.test(x)).join('; ') || 'all ok'})`);
+  const openBill = async () => {
+    await page.goto(BASE + '?mock&role=approver');
+    await page.getByTestId('bill-check').waitFor();
+    if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
+    await page.getByTestId('bill-recovery-WO-113').waitFor();
+    return { all: await text(page, '[data-testid="bill-totals"]'), wo: await text(page, '[data-testid="bill-wo-totals"]') };
+  };
+  const before = await openBill();
+  const line = (await text(page, '[data-testid="recovery-HL-10-Membrane"]')).replace(/\s+/g, ' ');
+  check((await text(page, '[data-testid="bill-recovery-count-WO-113"]')) === '1 to decide · 0 to recover' && (await text(page, '[data-testid="bill-recovery-total-WO-113"]')).trim() === 'Not part of claimed, certified or withheld.' && (await text(page, '[data-testid="recovery-status-HL-10-Membrane"]')).trim() === 'To decide', 'bill check: materials to recover is a block of its own, 1 to decide, with no money counted until someone decides');
+  check(/^Membrane 1\.35 gal not returned HL-10 /.test(line) && /3 of 1\.65 gal allowed/.test(line) && /issued 3 gal, allowed 1\.65, used 1\.2, 1\.35 not returned/.test(line) && /Recover from running bill · 7 days notice/.test(line), `bill check: the line says what went out, what was allowed and what never came back (${line.slice(0, 150)})`);
+  const foldLine = await page.locator('.hl-bill-folded').first().evaluate((e) => ({ h: Math.round(e.getBoundingClientRect().height), border: getComputedStyle(e).borderTopWidth, bg: getComputedStyle(e).backgroundColor }));
+  check(foldLine.h <= 40 && foldLine.border === '0px' && /rgba\(0, 0, 0, 0\)|transparent/.test(foldLine.bg), `bill check: a folded line stays a line of text, not a card (${JSON.stringify(foldLine)})`);
+  await page.getByTestId('bill-recovery-WO-113').scrollIntoViewIfNeeded();
+  await shot(page, '35b-bill-recovery');
+  // The approving engineer decides to recover it (on the punch item's Materials card; here through the same call).
+  const decided = await asRole(page, 'HL-10', 'approver', 'decideRecovery', { ...MEMBRANE, action: 'recover', reason: 'damage_by_trade' });
+  const after = await openBill();
+  const total = (await text(page, '[data-testid="bill-recovery-total-WO-113"]')).trim();
+  check(decided.ok && (await text(page, '[data-testid="bill-recovery-count-WO-113"]')) === '0 to decide · 1 to recover' && (await text(page, '[data-testid="recovery-status-HL-10-Membrane"]')).trim() === 'Recover' && /^\$[\d,.]+ to recover at your rates\. Not part of claimed, certified or withheld\.$/.test(total), `bill check: once decided the line reads Recover and the block totals it (${total})`);
+  check(after.all === before.all && after.wo === before.wo && /^Claimed \$/.test(after.wo), `bill check: the money to recover is never added into claimed, certified or withheld (${after.wo.split('\n')[0]})`);
+  await page.context().close();
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2d. Dark mode (?theme=dark in mock mode): the panel, the global page, the plan and the phone step
+// ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'dark') {
+  // The panel: held, then refused. Every line of the band must stay readable on its dark tint.
+  let page = await open('?mock&reset&view=panel&issue=HL-3&role=witness&theme=dark', { w: 760, h: 900, wait: 2500 });
+  await page.getByTestId('gate').waitFor();
+  const held = await bandContrast(page);
+  check((await isDark(page)) && /\bheld\b/.test(await page.getByTestId('gate').getAttribute('class')) && readable(held), `dark: the held band is readable, 4.5 to 1 or better (${JSON.stringify(held)})`);
+  await shot(page, 'd09-issue-panel-dark');
+  await page.getByTestId('close-snag').click({ force: true });
+  await page.getByTestId('gate-rules').waitFor();
+  await page.waitForTimeout(1500);
+  const refused = await bandContrast(page);
+  check(/\brefused\b/.test(await page.getByTestId('gate').getAttribute('class')) && 'rule' in refused && 'who' in refused && readable(refused), `dark: the refused band and its rule list are readable, 4.5 to 1 or better (${JSON.stringify(refused)})`);
+  await shot(page, 'd06b-gate-refused-dark');
+  await page.context().close();
+  // A proven item.
+  page = await open('?mock&reset&view=panel&issue=HL-14&role=qa&theme=dark', { w: 760, h: 900, wait: 2500 });
+  await page.getByTestId('gate').waitFor();
+  const proven = await bandContrast(page);
+  check((await isDark(page)) && /\bok\b/.test(await page.getByTestId('gate').getAttribute('class')) && readable(proven), `dark: the proven band is readable, 4.5 to 1 or better (${JSON.stringify(proven)})`);
+  await shot(page, 'd28-proven-dark');
+  await page.context().close();
+  // The global page: tower, sidebar and unit table.
+  page = await open('?mock&reset&tower&theme=dark', { wait: 6000 });
+  const side = { unit: await contrast(page, 'table.hl-flats .hl-unit'), head: await contrast(page, 'table.hl-flats th'), status: await contrast(page, 'table.hl-flats .hl-tag') };
+  check((await isDark(page)) && (await page.getByTestId('tower-canvas').isVisible()) && readable(side), `dark: the tower renders and the unit table is readable (${JSON.stringify(side)})`);
+  await shot(page, 'd01-tower-dark');
+  await page.context().close();
+  // The unit plan with a punch item open beside it.
+  page = await open('?mock&reset&floor=12&flat=A-12-1204&theme=dark', { wait: 6000 });
+  await page.locator('[data-flat="A-12-1204"]').click();
+  await page.getByTestId('flat-plan').waitFor();
+  await page.waitForTimeout(600);
+  const plan = { title: await contrast(page, '[data-testid="flat-plan"] h1'), item: await contrast(page, '.hl-plan-snag .words'), room: await contrast(page, '.hl-room .name') };
+  check((await isDark(page)) && (await page.getByTestId('pin-HL-3').isVisible()) && readable(plan), `dark: the unit plan, its room names and its punch item list are readable (${JSON.stringify(plan)})`);
+  await shot(page, 'd04-flat-plan-dark');
+  await page.getByTestId('pin-HL-3').click();
+  await page.getByTestId('gate').waitFor();
+  await page.waitForTimeout(1200);
+  await shot(page, 'd05-fix-chain-dark');
+  await page.context().close();
+  // The contractor's step on a phone.
+  page = await open('?mock&reset&persona=contractor&company=AquaSeal%20Contractors&snag=HL-3&theme=dark', { w: 390, h: 844, wait: 2500 });
+  await page.getByTestId('record-form').waitFor();
+  const phone = { step: await contrast(page, '.hl-step-row.current'), camera: await contrast(page, '.hl-camframe .hl-camera-btn'), why: await contrast(page, '.hl-savebar #record-why') };
+  const phoneOver = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+  check((await isDark(page)) && readable(phone) && phoneOver <= 1, `dark: the phone step, its camera button and the save bar are readable, with no overflow (${JSON.stringify(phone)}, ${phoneOver}px over)`);
+  await shot(page, 'd37-mobile-contractor-record-dark');
+  await page.context().close();
+}
+
+// ---------------------------------------------------------------------------------------------
 // 3. Negative paths at the UI boundary
 // ---------------------------------------------------------------------------------------------
 if (!ONLY || ONLY === 'negative') {
@@ -876,6 +1239,8 @@ if (!ONLY || ONLY === 'negative') {
   await page.context().close();
   page = await open('?mock&reset&persona=contractor&company=VoltLine%20Electricals&view=panel&issue=HL-3', { wait: 2500 });
   check(/not in your queue/.test(await page.innerText('body')), "contractor can't open another company's snag");
+  const errCard = page.getByTestId('chain-error');
+  check((await errCard.isVisible()) && /HL-3 is not in your queue\./.test(await errCard.innerText()) && (await errCard.getByRole('button', { name: 'Try again' }).isVisible()) && (await page.getByTestId('gate').count()) === 0, 'a refused panel is an error card with the reason and Try again, and no chain');
   await page.context().close();
   page = await open('?mock&reset&persona=tenant&unit=A-03-0302', { wait: 2500 });
   const refs = await page.locator('[data-testid^="tsnag-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));

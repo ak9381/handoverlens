@@ -76,6 +76,8 @@ check(/Lone Star Finishes[\s\S]*Whole property/.test(await page.getByTestId('con
 // WhatsApp: the crew phone is kept as digits; an admin makes the shared secret once and sees the Worker commands.
 await page.getByTestId('contractors').getByText('Lone Star Finishes').first().click();
 check((await page.getByTestId('c-crew').inputValue()) === 'Sam, +15555550123', 'crew phone saved for WhatsApp in E.164 form');
+// This test finds the form's Cancel by its word alone: it must stay the only button on the page that says Cancel.
+check((await page.getByRole('button', { name: 'Cancel' }).count()) === 1, 'Settings: one Cancel button on the page while a contractor is being edited');
 await page.getByRole('button', { name: 'Cancel' }).click();
 check(/Contractors can record steps by WhatsApp: not connected/.test(await page.getByTestId('whatsapp-summary').innerText()) && !(await page.getByTestId('whatsapp-generate').isVisible()), 'WhatsApp: a one-line status on top, the developer steps folded away');
 await page.getByTestId('whatsapp-dev').locator('summary').click();
@@ -97,6 +99,18 @@ await page.getByTestId('tab-rules').click();
 check(/Tex\. Prop\. Code §27\.004\(b\)/.test(await page.getByTestId('rules').innerText()), 'rules tab shows Texas clocks with sources');
 await page.screenshot({ path: `${OUT}/p04-settings-rules.png` });
 await noDemo(page, 'Settings');
+check((await page.getByTestId('settings').getByRole('button', { name: 'Close' }).count()) === 1, 'Settings: one Close button in the dialog');
+await page.getByTestId('settings').getByRole('button', { name: 'Close' }).click();
+// Opened again later, the secret is not shown a second time: the only way on is a new secret, and that asks first.
+await page.getByTestId('open-settings').click();
+await page.getByTestId('whatsapp-dev').locator('summary').click();
+const newSecret = page.getByTestId('whatsapp-new-secret');
+await newSecret.waitFor();
+check((await page.getByTestId('whatsapp-secret').count()) === 0 && (await page.getByTestId('whatsapp-generate').count()) === 0 && /A new secret stops the old one at once\./.test(await page.getByTestId('whatsapp').innerText()), 'WhatsApp, once connected: the secret is not shown again; the button offers a new secret and warns it stops the old one');
+await newSecret.click();
+check(/Make a new secret\? WhatsApp stops recording until the Worker has the new one\./.test(await page.getByTestId('whatsapp').innerText()) && (await page.getByTestId('whatsapp-generate').evaluate((b) => b === document.activeElement)), 'WhatsApp: a new secret asks first, with focus on the confirm button');
+await page.getByTestId('whatsapp').getByRole('button', { name: 'Keep the old one' }).click();
+check((await newSecret.isVisible()) && (await page.getByTestId('whatsapp-secret').count()) === 0 && /: connected/.test(await page.getByTestId('whatsapp-summary').innerText()), 'WhatsApp: "Keep the old one" changes nothing');
 await page.getByTestId('settings').getByRole('button', { name: 'Close' }).click();
 
 // walk: two items in one room, room stays picked

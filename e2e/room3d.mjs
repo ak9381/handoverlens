@@ -36,6 +36,23 @@ async function shot(page, name, el) {
   await (el ?? page).screenshot({ path: p });
   for (const d of OUT.slice(1)) copyFileSync(p, `${d}/${name}.png`);
 }
+/** How bright an element is drawn, 0 (black) to 1 (white): its screenshot, averaged in the page. */
+async function brightness(page, el) {
+  const b64 = (await el.screenshot()).toString('base64');
+  return page.evaluate(async (b64) => {
+    const img = new Image();
+    img.src = `data:image/png;base64,${b64}`;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = c.height = 64;
+    const g = c.getContext('2d');
+    g.drawImage(img, 0, 0, 64, 64);
+    const d = g.getImageData(0, 0, 64, 64).data;
+    let sum = 0;
+    for (let i = 0; i < d.length; i += 4) sum += 0.2126 * d[i] + 0.7152 * d[i + 1] + 0.0722 * d[i + 2];
+    return sum / (d.length / 4) / 255;
+  }, b64);
+}
 /** A 3-second webm of a moving, coloured scene, made in the page (MediaRecorder), as a phone video stand-in. */
 async function makeVideo(page) {
   // Earlier pages stay open, so this one may be in the background, where Chrome throttles animation frames and the
@@ -102,6 +119,7 @@ check((await page.getByTestId('room3d-mode-dollhouse').count()) === 1 && (await 
 check((await modeOn('dollhouse')) === 'true', 'Dollhouse is the default when the room has a layout');
 check(/2\.4 × 1\.8 m/.test(await page.getByTestId('room3d-size').innerText().catch(() => '')), 'the dollhouse shows the room size from the layout');
 await shot(page, 'room3d-dollhouse', card);
+const lightScene = await brightness(page, page.locator('.hl-room3d-view'));
 await page.getByTestId('room3d-mode-scan').click();
 await page.waitForTimeout(2500);
 check((await modeOn('scan')) === 'true' && (await page.getByTestId('room3d-canvas').count()) === 1, 'Scan shows the points instead');
@@ -169,6 +187,18 @@ check(/Sample 3D room/.test(cText) && !/Tap the room|Pinned/.test(cText) && (awa
 page = await open('?mock&reset&view=panel&issue=HL-10&role=qa', { w: 390, h: 844, wait: 3500 });
 const wide = await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth + 1);
 check(wide, 'phone width: no sideways scroll with the 3D card');
+
+// 7. Dark Jira (?theme=dark in mock mode): the room is drawn in the dark scene palette, with its pin and labels.
+for (const c of browser.contexts()) await c.close();
+page = await open('?mock&reset&view=panel&issue=HL-10&role=qa&theme=dark', { wait: 3500 });
+await page.getByTestId('room3d-open').click();
+await page.getByTestId('room3d-canvas').first().waitFor();
+await page.waitForTimeout(2500);
+const darkScene = await brightness(page, page.locator('.hl-room3d-view'));
+check((await page.evaluate(() => document.documentElement.dataset.colorMode)) === 'dark' && darkScene < lightScene - 0.15 && darkScene < 0.4, `dark: the 3D room is drawn on the dark scene palette (brightness ${darkScene.toFixed(2)} against ${lightScene.toFixed(2)} in light)`);
+check((await page.getByTestId('room3d-pin').innerText().catch(() => '')) === 'HL-10' && (await page.getByTestId('room3d-chip').textContent()) === 'Sample 3D room', 'dark: the pin and the "Sample 3D room" label are still there');
+await page.getByTestId('room3d').scrollIntoViewIfNeeded();
+await shot(page, 'room3d-dollhouse-dark', page.getByTestId('room3d'));
 
 const relevant = errors.filter((e) => !/WebGL|GPU stall|Automatic fallback to software/i.test(e));
 check(relevant.length === 0, `no page errors${relevant.length ? `: ${relevant.slice(0, 3).join(' | ')}` : ''}`);
