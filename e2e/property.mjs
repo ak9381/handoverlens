@@ -85,14 +85,14 @@ await page.getByTestId('whatsapp-secret').waitFor();
 check(/^[0-9a-f]{64}$/.test(await page.getByTestId('whatsapp-secret').innerText()) && /HOLDPOINT_HMAC_SECRET[\s\S]*/.test(await page.getByTestId('whatsapp').innerText()) && /HOLDPOINT_WEBTRIGGER_URL/.test(await page.getByTestId('whatsapp').innerText()), 'Connect WhatsApp shows the secret once with the wrangler commands');
 check(/: connected/.test(await page.getByTestId('whatsapp-summary').innerText()), 'WhatsApp status reads connected after the secret is made');
 // Rates: the customer's own, per work order. Blank means no rate.
-check(/Labour: no rate/.test(await page.getByTestId('rates').innerText()), 'a new contractor has no rates until someone enters them');
+check(/Labor: no rate/.test(await page.getByTestId('rates').innerText()), 'a new contractor has no rates until someone enters them');
 await page.getByTestId('rates-edit-C-lone-star-finishes-architectural').click();
 await page.getByTestId('rate-labour').fill('300');
 await page.getByTestId('rate-retention').fill('5');
 await page.getByTestId('rate-save').click();
-await page.getByTestId('rates-C-lone-star-finishes-architectural').getByText('Labour $300 per person-day').waitFor();
-check(/Labour \$300 per person-day/.test(await page.getByTestId('rates-C-lone-star-finishes-architectural').innerText()) && !/Fictional/.test(await page.getByTestId('rates').innerText()), 'an admin enters a labour rate for one work order (no demo label on your own property)');
-check(/Retention 5%/.test(await page.getByTestId('rates-C-lone-star-finishes-architectural').innerText()), 'retention is the customer\'s own percentage on the work order, shown with the rates');
+await page.getByTestId('rates-C-lone-star-finishes-architectural').getByText('Labor $300 per person-day').waitFor();
+check(/Labor \$300 per person-day/.test(await page.getByTestId('rates-C-lone-star-finishes-architectural').innerText()) && !/Fictional/.test(await page.getByTestId('rates').innerText()), 'an admin enters a labour rate for one work order (no demo label on your own property)');
+check(/Retainage 5%/.test(await page.getByTestId('rates-C-lone-star-finishes-architectural').innerText()), 'retainage is the customer\'s own percentage on the work order, shown with the rates');
 await page.screenshot({ path: `${OUT}/p04-settings-rates.png` });
 await page.getByTestId('tab-rules').click();
 check(/Tex\. Prop\. Code §27\.004\(b\)/.test(await page.getByTestId('rules').innerText()), 'rules tab shows Texas clocks with sources');
@@ -190,19 +190,18 @@ await page.waitForTimeout(500);
 check(/closed/i.test(await page.locator('.hl-drawer').innerText()), 'a different person verifies and it closes');
 await noDemo(page, 'a closed punch item');
 await page.screenshot({ path: `${OUT}/p07-verified.png` });
-// QA picks a contractor for the unrouted item, with each contractor's record on its option.
+// QA picks a contractor for the unrouted item, with each contractor's record on its row.
 // The issue panel at the width Jira gives it, as in the other panel shots, not on a 1440 canvas.
 await page.setViewportSize({ width: 760, height: 900 });
 await page.goto(BASE + '?mock&view=panel&issue=HL-3&role=qa');
 await page.getByTestId('assign').waitFor();
-await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="assign"] option')].some((o) => / closed /.test(o.textContent ?? '')), null, { timeout: 5000 }).catch(() => undefined);
-// With an electrician on the ranked list, the work order list sits folded under it: open it.
-const otherList = page.getByTestId('assign').locator('details.hl-assign-other > summary');
-if (await otherList.count()) await otherList.click();
-const assignOpts = await page.getByTestId('assign').locator('option').allInnerTexts();
-check(assignOpts.some((o) => /^Pecan Electric · Electrical · 0 closed · 0 comebacks · no claims over allowance$/.test(o)) && !assignOpts.some((o) => /Lone Star Finishes/.test(o)), `the outlet is offered only to the electrician, each option with its record (${assignOpts.slice(1).join(' | ')})`);
-await page.getByTestId('assign').locator('select').selectOption('C-pecan-electric-electrical');
-check(/^Pecan Electric: 0 closed/.test(await page.getByTestId('assign-record').innerText()), 'the picked contractor\'s record shows under the list');
+// One ranked list, one Assign button: the electrician is the only row, and a click on the row picks it.
+const pecan = page.getByTestId('nearby-row-pecan-electric');
+await pecan.waitFor();
+const assignBtns = await page.getByTestId('assign').locator('button', { hasText: /^Assign/ }).count();
+check(!/Lone Star Finishes/.test(await page.getByTestId('who-can-fix').innerText()) && (await page.getByTestId('assign').locator('select').count()) === 0 && assignBtns === 1, `the outlet is offered only to the electrician, with one Assign button (${assignBtns})`);
+await pecan.click();
+check((await page.getByTestId('nearby-assign').innerText()).trim() === 'Assign Pecan Electric' && !(await page.getByTestId('nearby-assign').isDisabled()) && /No closed work here yet/.test(await pecan.innerText()), 'clicking the row picks it, and its record shows on the row');
 await page.screenshot({ path: `${OUT}/p07b-assign.png` });
 await page.context().close();
 
