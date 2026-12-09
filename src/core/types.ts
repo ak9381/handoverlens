@@ -294,7 +294,10 @@ export type Unit = {
 export type WorkOrder = {
   woId: string;
   contractorName: string;
+  /** The one trade name (tradeName(discipline)): "Plumbing", "HVAC". */
   trade: string;
+  /** What the work order covers in the contract's words, when it says more than the trade ("Plumbing and waterproofing repairs"). */
+  scope?: string;
   discipline: Discipline | string;
   tower: string;
   floorFrom: number;

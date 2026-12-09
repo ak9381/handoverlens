@@ -522,7 +522,7 @@ describe('reconciliation at sign-off and the recovery line', () => {
     const used = (await view(ctx)).supply[0].used;
     const line = (await view(ctx, meera)).recon!.lines[0];
     expect(line).toMatchObject({ name: 'Membrane', issued: 3, returned: 0, allowance: 1.5, wastagePct: 10, allowed: 1.65, used, excess: 1.35, rate: 45, multiplier: 1, amount: 60.75, status: 'open', canDecide: true, needs: 'Costing engineer', policyCite: 'Materials policy v1, Membrane', procedureCite: 'MS-WP-03, step 6' });
-    expect(line.words).toBe(`Membrane: issued 3 gal, allowed 1.65 (1.5 + 10% wastage), used ${used}, 1.35 not returned. Recover 1.35 gal at your rate, or accept with a reason.`);
+    expect(line.words).toBe(`Membrane: issued 3 gal, allowed 1.65 (1.5 + 10% wastage), used ${used}, none returned: 1.35 gal over the allowance. Recover 1.35 gal at your rate, or accept with a reason.`);
     const st = must(await ctx.svc.billStatement(meera, { woId: 'WO-113' })).statements[0];
     expect(st.recovery).toMatchObject({ open: 1, toRecover: 0, noRate: 0 });
     expect(st.recovery!.lines[0]).toMatchObject({ issueKey: ITEM, room: expect.any(String), name: 'Membrane', excess: 1.35, amount: 60.75, status: 'open', recoverFrom: 'running bill', noticeDays: 7 });
@@ -540,7 +540,7 @@ describe('reconciliation at sign-off and the recovery line', () => {
     await overIssued(ctx);
     const record = [...ctx.confluence.pages.values()].find((p) => p.body.includes(`Handover record`) && p.body.includes(ITEM))!;
     expect(record.body).toContain('<h2>Materials</h2>');
-    expect(record.body).toMatch(/Membrane: issued 3 gal, allowed 1\.65 \(1\.5 \+ 10% wastage\), used [\d.]+, 1\.35 not returned\. Recover 1\.35 gal at your rate, or accept with a reason\. \(Materials policy v1, Membrane\)/);
+    expect(record.body).toMatch(/Membrane: issued 3 gal, allowed 1\.65 \(1\.5 \+ 10% wastage\), used [\d.]+, none returned: 1\.35 gal over the allowance\. Recover 1\.35 gal at your rate, or accept with a reason\. \(Materials policy v1, Membrane\)/);
     expect(record.body).not.toContain('60.75');
   });
 
@@ -645,7 +645,7 @@ describe('Rovo explains and reads; it decides nothing', () => {
     expect(text).toContain('Follows Materials policy v1.');
     expect(text).toContain('Membrane: supplied by the builder (approved vendor: DemoDev Sample Supply Co), from Materials policy v1, Membrane.');
     expect(text).toContain('(MS-WP-03, step 6), plus 10% wastage is 1.65.');
-    expect(text).toContain('1.35 not returned.');
+    expect(text).toContain('1.35 gal over the allowance.');
     expect(text).toContain('(Materials policy v1, Membrane; MS-WP-03, step 6). Costing engineer decides.');
     expect(text).toContain('never works out tax');
     expect(e.note).toContain('I cannot');

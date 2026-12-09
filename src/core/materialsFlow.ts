@@ -239,11 +239,15 @@ export function recoveryStatus(l: ReconLine): RecoveryStatus {
   return d.action === 'recover' ? 'recover' : 'accepted';
 }
 
-/** "Membrane: issued 3 gal, allowed 1.65 (1.5 + 10% wastage), used 1.5, 1.35 not returned. Recover 1.35 gal at your rate, or accept with a reason." */
+/**
+ * "Membrane: issued 3 gal, allowed 1.65 (1.5 + 10% wastage), used 1.2, none returned: 1.35 gal over the allowance.
+ * Recover 1.35 gal at your rate, or accept with a reason." The recovery is what was kept beyond the allowance (issued,
+ * less returned, less allowed), so it is labelled that way: "not returned" would be issued less used less returned.
+ */
 export function reconWords(l: ReconLine): string {
   // The procedure step says 1.5; the policy's wastage makes it 1.65. Say both, so the two numbers never look like a clash.
   const allowed = l.wastagePct > 0 ? `${l.allowed} (${l.allowance} + ${l.wastagePct}% wastage)` : `${l.allowed}`;
-  const head = `${l.name}: issued ${qtyWords(l.issued, l.unit)}, allowed ${allowed}, used ${l.used}${l.returned ? `, returned ${l.returned}` : ''}`;
+  const head = `${l.name}: issued ${qtyWords(l.issued, l.unit)}, allowed ${allowed}, used ${l.used}${l.returned ? `, returned ${l.returned}` : ', none returned'}`;
   if (!(l.excess > 0)) return `${head}. Nothing to recover.`;
   const status = recoveryStatus(l);
   const tail =
@@ -251,7 +255,7 @@ export function reconWords(l: ReconLine): string {
     : status === 'accepted' ? `Accepted (${reasonLabel(l.decision!.reason).toLowerCase()}).`
     : status === 'waiting_second' ? `${l.decision!.action === 'recover' ? 'Recover' : 'Accept'} chosen, waiting for the second approver.`
     : `Recover ${qtyWords(l.excess, l.unit)} at ${l.rate === undefined ? 'no rate' : 'your rate'}, or accept with a reason.`;
-  return `${head}, ${l.excess} not returned. ${tail}`;
+  return `${head}: ${qtyWords(l.excess, l.unit)} over the allowance. ${tail}`;
 }
 
 /** A recovery line as the bill check carries it: one per material with an excess, on a punch item that was signed off. */

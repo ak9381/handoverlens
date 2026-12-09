@@ -82,11 +82,11 @@ export const STARTER_PROCEDURES: ProcedureDef[] = [
     intro: `${NOTE} Check the system, fix the cause, prove it performs.`,
     references: ['International Mechanical Code (as adopted locally)', 'ACCA Manual D, residential duct systems'],
     steps: [
-      s(1, 'Record the fault and supply-air temperature', 'Mechanical', 'inspect', {}, 'Photo of the thermometer at the supply register'),
-      s(2, 'Find and photograph the cause', 'Mechanical', 'inspect', { beforeClosing: true }, 'Photo of the cause'),
-      s(3, 'Repair', 'Mechanical', 'work', {}, 'Photo of the repair', null, { crew: 2 }),
-      s(4, 'Temperature split test', 'Mechanical', 'test', { witness: true }, 'Photos of return and supply readings', { op: '>=', value: 15, unit: 'F' }),
-      s(5, 'Check the condensate drain runs clear', 'Mechanical', 'inspect', { beforeClosing: true }, 'Photo of the drain outlet running'),
+      s(1, 'Record the fault and supply-air temperature', 'HVAC', 'inspect', {}, 'Photo of the thermometer at the supply register'),
+      s(2, 'Find and photograph the cause', 'HVAC', 'inspect', { beforeClosing: true }, 'Photo of the cause'),
+      s(3, 'Repair', 'HVAC', 'work', {}, 'Photo of the repair', null, { crew: 2 }),
+      s(4, 'Temperature split test', 'HVAC', 'test', { witness: true }, 'Photos of return and supply readings', { op: '>=', value: 15, unit: 'F' }),
+      s(5, 'Check the condensate drain runs clear', 'HVAC', 'inspect', { beforeClosing: true }, 'Photo of the drain outlet running'),
     ],
   },
   {

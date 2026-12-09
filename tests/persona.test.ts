@@ -184,6 +184,11 @@ describe('personas are views; roles stay the permissions', () => {
     // Default rules pack: Texas, cited.
     expect(page?.body).toContain('Prop. Code §27.004');
     expect(page?.body).not.toMatch(/six years/i);
+    // A person reads "Unit 1204" in the title and heading, and every date and time is in Texas time, not raw UTC.
+    expect(rep.ok && rep.data.title).toMatch(/^Unit 1204 handover record · \d{4}-\d{2}-\d{2}$/);
+    expect(page?.body).toContain('<h1>Handover record, Unit 1204</h1>');
+    expect(page?.body).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:/);
+    expect(page?.body).toMatch(/[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s?[AP]M/);
     const rep2 = await svc.createFlatReport(me, { unitId: 'A-12-1204' });
     expect(rep2.ok && rep2.data.title).toContain('(2)');
     expect((await store.getMeta<any>('flatreport:A-12-1204'))?.title).toContain('(2)');
@@ -201,6 +206,20 @@ describe('personas are views; roles stay the permissions', () => {
     // A-03-0302 has exactly its own seeded snag
     expect(tv.ok && tv.data.snags).toHaveLength(1);
     expect((await svc.createSnag(me, { unitId: 'A-12-1204', room: 'Kitchen', discipline: 'plumbing', rawText: 'sneaky report' })).ok).toBe(false);
+  });
+
+  it('an owner sees the warranty for each punch item by its trade: a bathroom leak is plumbing, 2 years, not the 10-year limit to sue', async () => {
+    const { svc, persona, store } = await setup();
+    await persona('tenant', { unitId: 'A-12-1204' });
+    const tv = await svc.tenantView(me);
+    if (!tv.ok) throw new Error(JSON.stringify(tv));
+    const closing = (await store.getSettings()).possessionDate!;
+    const leak = tv.data.snags.find((x) => x.ref === 'HL-3')!;
+    expect(leak.cover).toMatchObject({ kind: 'systems', years: 2, inside: true });
+    expect(leak.cover.ends!.slice(0, 4)).toBe(String(Number(closing.slice(0, 4)) + 2));
+    expect(tv.data.warranty.map((w) => [w.kind, w.years, w.trades.join(', ')])).toEqual([['workmanship', 1, 'Finishes'], ['systems', 2, 'Plumbing, Electrical, HVAC'], ['structural', 10, 'Structure']]);
+    // The limit to sue stays its own date (Texas: 10 years from closing).
+    expect(tv.data.liabilityEnds!.slice(0, 4)).toBe(String(Number(closing.slice(0, 4)) + 10));
   });
 
   it('QA can reject an owner report with a reason the owner sees', async () => {
@@ -287,13 +306,17 @@ describe('rules packs', () => {
     const tx = await svc.getDashboard(me);
     expect(tx.ok && tx.data.rules.id).toBe('US-TX');
     expect(tx.ok && tx.data.fixDays).toBe(60);
+    // The UI formats every time in the property's zone: it gets the IANA zone with the rules.
+    expect(tx.ok && tx.data.rules.timeZone).toBe('America/Chicago');
     expect(tx.ok && tx.data.rules.clocks.map((c) => c.source)).toEqual(['Tex. Prop. Code §27.004(a)', 'Tex. Prop. Code §27.004(b)', 'Tex. Prop. Code §27.004(b)(1), (i)', 'Tex. Prop. Code §27.004(b)']);
     expect((await svc.saveSetup(me, { rulesPack: 'US-CA' })).ok).toBe(true);
     const ca = await svc.getDashboard(me);
+    expect(ca.ok && ca.data.rules.timeZone).toBe('America/Los_Angeles');
     expect(ca.ok && ca.data.rules.clocks.map((c) => c.source)).toEqual(['Cal. Civ. Code §913', 'Cal. Civ. Code §916', 'Cal. Civ. Code §917', 'Cal. Civ. Code §921']);
     expect((await svc.saveSetup(me, { rulesPack: 'IN-RERA' })).ok).toBe(true);
     const ind = await svc.getDashboard(me);
     expect(ind.ok && ind.data.fixDays).toBe(30);
+    expect(ind.ok && ind.data.rules.timeZone).toBe('Asia/Kolkata');
     const rep = await svc.createFlatReport(me, { unitId: 'A-12-1204' });
     const page = rep.ok ? confluence.pages.get(rep.data.pageId) : undefined;
     expect(page?.body).toContain('within five years of possession');

@@ -1,6 +1,6 @@
 // A builder's own property: from a few numbers or a unit list, contractors by trade and area, owners, starter procedures.
 import { describe, expect, it } from 'vitest';
-import { buildProperty, parseUnitCsv } from '../src/core/property';
+import { buildProperty, commonRoomsFor, parseUnitCsv } from '../src/core/property';
 import { findWorkOrder } from '../src/core/scope';
 import { parseProcedurePage, renderProcedurePage } from '../src/core/procedure';
 import { STARTER_PROCEDURES } from '../src/seed/starter';
@@ -62,12 +62,20 @@ describe('PropertySetup service', () => {
     expect(!r.ok && r.error.code).toBe('FORBIDDEN_ROLE');
   });
 
+  it('common areas follow the building: one floor of two homes has 3, the 20-floor tower all 7', () => {
+    expect(commonRoomsFor({ floors: 1, unitsPerFloor: 2 })).toEqual(['Entrance', 'Roof', 'Exterior']);
+    expect(commonRoomsFor({ floors: 20, unitsPerFloor: 4 })).toEqual(['Lobby', 'Corridors', 'Stairs', 'Elevators', 'Roof', 'Exterior', 'Parking']);
+    expect(commonRoomsFor({ floors: 3, unitsPerFloor: 4 })).toEqual(['Lobby', 'Corridors', 'Stairs', 'Roof', 'Exterior', 'Parking']);
+  });
+
   it('creates units plus common areas, replaces the demo, and keeps real punch items safe', async () => {
     const { ps, svc, store } = setup();
     expect((await svc.seedDemo(admin)).ok).toBe(true);
     const demoItems = (await store.listSnags()).length;
     const r = await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'building', floors: 2, unitsPerFloor: 2, rooms: ['Living', 'Bath'] }, handoverDate: '2027-01-15' });
-    expect(r.ok && r.data).toEqual({ units: 4, rooms: 4 * 2, common: 7, removedDemoItems: demoItems });
+    expect(r.ok && r.data).toEqual({ units: 4, rooms: 4 * 2, common: 4, removedDemoItems: demoItems });
+    // Two floors of two homes: an entrance, stairs, the roof and the exterior. No lobby, elevators or parking.
+    expect((await store.getUnit('A-00-common'))?.rooms).toEqual(['Entrance', 'Stairs', 'Roof', 'Exterior']);
     const units = await store.listUnits();
     expect(units.map((u) => u.unitId).sort()).toEqual(['A-00-common', 'A-01-101', 'A-01-102', 'A-02-201', 'A-02-202']);
     expect(units.find((u) => u.unitId === 'A-01-101')?.handoverDate).toBe('2027-01-15T00:00:00.000Z');
@@ -94,7 +102,7 @@ describe('PropertySetup service', () => {
     await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'building', floors: 3, unitsPerFloor: 2, rooms: ['Bath'] } });
     await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL' });
     await svc.createSnag(admin, { unitId: 'A-02-201', room: 'Bath', discipline: 'plumbing', rawText: 'Leak at the shower' });
-    await svc.createSnag(admin, { unitId: 'A-00-common', room: 'Lobby', discipline: 'architectural', rawText: 'Crack in the lobby wall' });
+    await svc.createSnag(admin, { unitId: 'A-00-common', room: 'Entrance', discipline: 'architectural', rawText: 'Crack in the entrance wall' });
     await svc.setPersonaView(admin, { persona: 'developer' });
     const d = await svc.getDashboard(admin);
     if (!d.ok) throw new Error(d.error.message);

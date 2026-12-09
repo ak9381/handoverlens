@@ -37,21 +37,25 @@ export const RULES: Record<RulesPackId, RulesPack> = {
   'US-TX': {
     id: 'US-TX',
     label: 'Texas, USA',
-    // The builder may make a written offer within 60 days of receiving the claim (Prop. Code §27.004(b)). The 35-day
-    // inspection window runs inside those 60 days, so the two are not added.
+    // Checked against the statute text on 9 Dec 2026 (texas.public.law mirror of Prop. Code §27.004): (a) the owner's
+    // notice goes at least 60 days before suit, and the builder may inspect "During the 35-day period after the date the
+    // contractor receives the notice", up to three inspections; (b) the written settlement offer comes "Not later than the
+    // 60th day after the date the contractor receives the notice"; the owner answers by the 25th day after receiving the
+    // offer, and no answer counts as a rejection ((b)(1), (i)); accepted repairs are done "not later than the 60th day after"
+    // the builder receives the written acceptance. The 35-day inspection runs inside the 60 days, so the two are not added.
     dueDays: 60,
     dueLabel: 'Repair offer due',
     coverYears: 10,
     coverLabel: 'the 10-year limit to sue from substantial completion (Civ. Prac. & Rem. Code §16.009)',
     handoverWord: 'closing',
     clocks: [
-      { label: 'Inspect the claimed defect (up to 3 times)', days: 35, atDay: 35, source: 'Tex. Prop. Code §27.004(a)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
-      { label: 'Written repair or settlement offer', days: 60, atDay: 60, source: 'Tex. Prop. Code §27.004(b)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
-      { label: 'Owner answers the offer (no answer counts as a rejection)', days: 25, afterOffer: true, source: 'Tex. Prop. Code §27.004(b)(1), (i)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
-      { label: 'Finish repairs after the owner accepts', days: 60, afterAcceptance: true, source: 'Tex. Prop. Code §27.004(b)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
+      { label: 'Inspect the claimed defect (up to three inspections)', days: 35, atDay: 35, source: 'Tex. Prop. Code §27.004(a)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
+      { label: 'Written settlement offer (it may offer repairs)', days: 60, atDay: 60, source: 'Tex. Prop. Code §27.004(b)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
+      { label: 'Owner answers the offer in writing (no answer by day 25 counts as a rejection)', days: 25, afterOffer: true, source: 'Tex. Prop. Code §27.004(b)(1), (i)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
+      { label: 'Finish repairs after the builder receives the written acceptance', days: 60, afterAcceptance: true, source: 'Tex. Prop. Code §27.004(b)', url: 'https://texas.public.law/statutes/tex._prop._code_section_27.004' },
     ],
     footer:
-      'Information only, not legal advice. Texas Residential Construction Liability Act (Prop. Code §27.004): after receiving an owner\'s written claim, the builder may inspect within 35 days and may make a written offer within 60 days; accepted repairs are finished within 60 days of the acceptance. Limit to sue: 10 years from substantial completion (Civ. Prac. & Rem. Code §16.009). Dates count from the day the claim is received.',
+      'Information only, not legal advice. Texas Residential Construction Liability Act (Prop. Code §27.004): after receiving an owner\'s written claim, the builder may inspect within 35 days (up to three inspections) and may make a written settlement offer within 60 days; the owner answers the offer within 25 days; accepted repairs are finished within 60 days after the builder receives the written acceptance. The owner gives this notice at least 60 days before suing. Limit to sue: 10 years from substantial completion (Civ. Prac. & Rem. Code §16.009). Dates count from the day the claim is received.',
     locale: 'en-US',
     timeZone: 'America/Chicago',
   },

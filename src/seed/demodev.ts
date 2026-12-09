@@ -63,7 +63,8 @@ export const PROCEDURES: ProcedureDef[] = [
       s(2, 'Hack out the tiles around the damp area', 'Waterproofing', 'work', {}, 'Photo of the opened area', null, { crew: 2 }),
       s(3, 'Open up and photograph the leak source', 'Plumbing', 'inspect', { beforeClosing: true }, 'Photo of the source: joint, trap or pipe'),
       s(4, 'Repair the source: joint, trap or pipe', 'Plumbing', 'work', {}, 'Photo of the repaired joint before covering'),
-      s(5, 'Pressure test the repaired line', 'Plumbing', 'test', { beforeClosing: true, witness: true }, 'Gauge photo at start and end of the test', { op: '<=', value: 1.5, unit: 'psi', period: '2 h' }),
+      // A held test, not a reading of the line's pressure: pump to 100 psi, hold 15 min, the reading is how far it fell.
+      s(5, 'Pressure test at 100 psi, held 15 min', 'Plumbing', 'test', { beforeClosing: true, witness: true }, 'Gauge photo at 100 psi at the start and again after 15 min; record the drop', { op: '<=', value: 1.5, unit: 'psi drop', period: '15 min' }),
       s(6, 'Apply membrane, two coats, 4 in up the wall', 'Waterproofing', 'work', { beforeClosing: true }, 'Photo of both coats with the upturn visible', null, { crew: 2, material: gal('Membrane', 1.5), qty: AREA }),
       s(7, 'Ponding test', 'Waterproofing', 'test', { beforeClosing: true, witness: true }, 'Photo of the marked water level at start and after 24 h', { op: '<=', value: 0.08, unit: 'in', period: '24 h' }, { qty: AREA }),
       s(8, 'Screed, re-tile, grout, photograph the finished area', 'Tiling', 'work', {}, 'Photo of the finished area', null, { crew: 2, material: { name: 'Thinset', max: 1, unit: 'bag' } }),
@@ -107,11 +108,11 @@ export const WORK_ORDERS: WorkOrder[] = [
   { woId: 'WO-101', contractorName: 'Bedrock Structures', trade: 'Structure', discipline: 'structural', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 340 },
   { woId: 'WO-111', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 1, floorTo: 10, labourRate: 280 },
   { woId: 'WO-112', contractorName: 'Finecraft Interiors', trade: 'Finishes', discipline: 'architectural', tower: 'A', floorFrom: 11, floorTo: 20, labourRate: 280 },
-  { woId: 'WO-114', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 1, floorTo: 10, ...AQUA },
-  { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing and waterproofing', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20, ...AQUA, boq: WO113_BOQ },
+  { woId: 'WO-114', contractorName: 'AquaSeal Contractors', trade: 'Plumbing', scope: 'Plumbing and waterproofing repairs', discipline: 'plumbing', tower: 'A', floorFrom: 1, floorTo: 10, ...AQUA },
+  { woId: 'WO-113', contractorName: 'AquaSeal Contractors', trade: 'Plumbing', scope: 'Plumbing and waterproofing repairs', discipline: 'plumbing', tower: 'A', floorFrom: 11, floorTo: 20, ...AQUA, boq: WO113_BOQ },
   { woId: 'WO-121', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 1, floorTo: 10, ...VOLT },
   { woId: 'WO-122', contractorName: 'VoltLine Electricals', trade: 'Electrical', discipline: 'electrical', tower: 'A', floorFrom: 11, floorTo: 20, ...VOLT },
-  { woId: 'WO-131', contractorName: 'AirFlow MEP', trade: 'Mechanical', discipline: 'mechanical', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 350 },
+  { woId: 'WO-131', contractorName: 'AirFlow MEP', trade: 'HVAC', discipline: 'mechanical', tower: 'A', floorFrom: 1, floorTo: 20, labourRate: 350 },
 ];
 
 /** The demo tower's ZIP (a real downtown Austin ZIP; the building and its street are fictional). */
@@ -122,15 +123,15 @@ export const DEMO_HOME_ZIP = '78701';
  * not hired here yet (no closed work in SmartSnagFix), and one whose area does not reach the tower.
  */
 export const DEMO_DIRECTORY: import('../core/nearby').DirectoryEntry[] = [
-  { name: 'AquaSeal Contractors', trades: ['plumbing'], baseZip: '78741', radiusMiles: 25, licence: 'Sample licence P-0114' },
-  { name: 'VoltLine Electricals', trades: ['electrical'], baseZip: '78723', radiusMiles: 25, licence: 'Sample licence E-0121' },
+  { name: 'AquaSeal Contractors', trades: ['plumbing'], baseZip: '78741', radiusMiles: 25, licence: 'Sample license P-0114' },
+  { name: 'VoltLine Electricals', trades: ['electrical'], baseZip: '78723', radiusMiles: 25, licence: 'Sample license E-0121' },
   { name: 'Finecraft Interiors', trades: ['architectural'], baseZip: '78704', radiusMiles: 20 },
   { name: 'Bedrock Structures', trades: ['structural'], baseZip: '78744', radiusMiles: 40 },
   { name: 'AirFlow MEP', trades: ['mechanical'], baseZip: '78758', radiusMiles: 30 },
-  { name: 'Bluebonnet Pipeworks', trades: ['plumbing'], baseZip: '78704', radiusMiles: 15, licence: 'Sample licence P-0207' },
+  { name: 'Bluebonnet Pipeworks', trades: ['plumbing'], baseZip: '78704', radiusMiles: 15, licence: 'Sample license P-0207' },
   { name: 'Pecan Street Drain Co', trades: ['plumbing'], baseZip: '78745', radiusMiles: 20 },
   { name: 'Brushline Plumbing', trades: ['plumbing'], baseZip: '78613', radiusMiles: 8 },
-  { name: 'Cedar Spark Electric', trades: ['electrical'], baseZip: '78702', radiusMiles: 20, licence: 'Sample licence E-0318' },
+  { name: 'Cedar Spark Electric', trades: ['electrical'], baseZip: '78702', radiusMiles: 20, licence: 'Sample license E-0318' },
   { name: 'Northline Wiring', trades: ['electrical'], baseZip: '78758', radiusMiles: 25 },
 ];
 

@@ -51,4 +51,10 @@ describe('local rules', () => {
     expect(blank.ok && blank.problems).toContain('dueDays is not found');
     expect(parseRulesPage('<p>no tables</p>').ok).toBe(false);
   });
+  it('a Local rules page names a real IANA time zone, used for every time shown at that site', () => {
+    const good = parseRulesPage(renderRulesPage({ ...blankDraft('Kenya'), timeZone: 'Africa/Nairobi' }, 'Draft', 'x'));
+    expect(good.ok && good.problems.some((p) => p.startsWith('timeZone'))).toBe(false);
+    const bad = parseRulesPage(renderRulesPage({ ...blankDraft('Kenya'), timeZone: 'East Africa Time' }, 'Draft', 'x'));
+    expect(bad.ok && bad.problems).toContain('timeZone must be an IANA time zone, for example America/Chicago or Asia/Kolkata');
+  });
 });

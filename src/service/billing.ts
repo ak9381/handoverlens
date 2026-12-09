@@ -7,7 +7,7 @@ import { scorecards, type Scorecard } from '../core/scorecard';
 import { checkMuster, checkRosterAdd, mergeRoster, musterKey, siteDay, type Muster } from '../core/muster';
 import { roleOf } from '../core/sod';
 import type { GateInput } from '../core/gate';
-import { applyOverrides, buildSheet, canonBillNo, cumulative, previousSheets, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, priorFrom, raKey, reconcile, sheetSummary, type CertSheet, type Prior, type Proof, type RaBill } from '../core/runningBill';
+import { applyOverrides, billNoFromFileName, buildSheet, canonBillNo, cumulative, previousSheets, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, priorFrom, raKey, reconcile, sheetSummary, type CertSheet, type Prior, type Proof, type RaBill } from '../core/runningBill';
 import { DONE_STATES } from '../core/state';
 import { boqCards, checkBoqItems, DEFAULT_TOLERANCE, labourSeenDays, normArea, quantityLedger, seenAfterPrior, type BoqCard, type Counted, type BoqItem, type BoqProof, type QtyRecord } from '../core/boq';
 import { photoSha } from '../core/photo';
@@ -532,7 +532,10 @@ export class BillingDesk {
   private liveSheetFrom(d: WoData, bill: RaBill): CertSheet {
     const range = { ...(bill.from ? { from: bill.from } : {}), ...(bill.to ? { to: bill.to } : {}) };
     const proof = this.proofFrom(d, range, bill.billNo);
-    if (bill.lines.some((l) => l.part)) proof.boq = this.boqProofFrom(d, range, bill.billNo);
+    // BOQ quantities are measured to date, as a running account bill is: proof up to the bill's end, less what earlier
+    // certified bills already paid (boqProofFrom counts those out). Bill periods never overlap, so this is the only
+    // way a measure taken before this bill's start reaches "this bill".
+    if (bill.lines.some((l) => l.part)) proof.boq = this.boqProofFrom(d, range.to ? { to: range.to } : {}, bill.billNo);
     return this.withCumulative(d, buildSheet({ woId: d.wo.woId, contractor: d.wo.contractorName, billNo: bill.billNo, ...range, currency: bill.currency }, reconcile(bill.lines, proof)));
   }
 
@@ -566,6 +569,9 @@ export class BillingDesk {
       const s = await this.store.getSettings();
       const now = this.h.now();
       const fileName = String(p?.fileName ?? '').trim().slice(0, 80);
+      // One number per bill: a file named for RA-2 never lands as RA-3 (or over RA-2 by mistake under another name).
+      const named = billNoFromFileName(fileName);
+      if (named && named !== billNo) return fail('VALIDATION', `The file is named for ${named}, not ${billNo}. Import it as ${named}, or rename the file.`);
       // Read again just before the write: a bill certified or imported meanwhile is never overwritten.
       if (billMark(await this.store.getRunningBill(raKey(wo.woId, billNo))) !== billMark(before)) return fail('CONFLICT', CHANGED);
       await this.store.putRunningBill({ key: raKey(wo.woId, billNo), woId: wo.woId, billNo, ...range, ...(fileName ? { fileName } : {}), currency: s.currency ?? 'USD', lines: checked.lines, importedBy: v.actorId, importedAt: now, status: 'imported' });
@@ -633,7 +639,7 @@ export class BillingDesk {
       if ('ok' in wo) return wo;
       const bill = await this.findBill(wo.woId, p?.billNo);
       if (!bill) return fail('NOT_FOUND', `No running bill ${String(p?.billNo ?? '')} on ${wo.woId}.`);
-      if (bill.status === 'certified') return fail('INVALID_STATE', `${bill.billNo} was certified on ${bill.certifiedAt?.slice(0, 10)} and can't change.`);
+      if (bill.status === 'certified') return fail('INVALID_STATE', `${bill.billNo} was certified on ${this.dayOf(await this.store.getSettings())(bill.certifiedAt ?? this.h.now())} and can't change.`);
       // The engineer certifies the import they read: one imported again since then is refused.
       if (p?.importedAt !== undefined && String(p.importedAt) !== bill.importedAt) return fail('CONFLICT', CHANGED);
       // The running account goes in order: each bill builds on every lower-numbered one, certified first.
@@ -666,7 +672,7 @@ export class BillingDesk {
     if (!bill.sheet) return { pageError: 'Certify the bill first.' };
     try {
       const title = certPageTitle(bill.sheet);
-      const body = certPage(bill.sheet, this.h.nameOf(bill.certifiedBy, v).replace(/^You \((\w+)\)$/, 'the $1'), bill.certifiedAt ?? this.h.now(), bill.sample ? 'Fictional sample bill (DemoDev demo data).' : undefined);
+      const body = certPage(bill.sheet, this.h.nameOf(bill.certifiedBy, v).replace(/^You \((\w+)\)$/, 'the $1'), this.dayOf(await this.store.getSettings())(bill.certifiedAt ?? this.h.now()), bill.sample ? 'Fictional sample bill (DemoDev demo data).' : undefined);
       const existing = await this.h.deps.confluence.findPageByTitle(s.spaceKey, title);
       let url: string;
       if (existing) {
@@ -701,7 +707,7 @@ export class BillingDesk {
   async certificationSummary(caller: Caller, p: { woId: string; billNo: string }): Promise<Result<{ summary: string; sheet: CertSheet; status: RaBill['status']; note: string }>> {
     const r = await this.runningBillSheet(caller, p);
     if (!r.ok) return r;
-    return ok({ summary: sheetSummary(r.data.sheet, r.data.status === 'certified' ? `certified by ${r.data.certifiedBy} on ${r.data.certifiedAt?.slice(0, 10)}` : 'not certified yet'), sheet: r.data.sheet, status: r.data.status, note: r.data.note });
+    return ok({ summary: sheetSummary(r.data.sheet, r.data.status === 'certified' ? `certified by ${r.data.certifiedBy} on ${this.dayOf(await this.store.getSettings())(r.data.certifiedAt ?? this.h.now())}` : 'not certified yet'), sheet: r.data.sheet, status: r.data.status, note: r.data.note });
   }
 
   // ---------- BOQ + labour ----------
@@ -778,7 +784,8 @@ export class BillingDesk {
     const bills = d.bills.filter((b) => b.lines.some((l) => l.part)).sort((a, b) => Number(a.billNo.slice(3)) - Number(b.billNo.slice(3)));
     const bill = bills[bills.length - 1];
     const period = ranged(range) ? range : { ...(bill?.from ? { from: bill.from } : {}), ...(bill?.to ? { to: bill.to } : {}) };
-    const proof = this.boqProofFrom(d, period, bill?.billNo);
+    // The bill's BOQ proof is to date (liveSheetFrom), so the cards measure the same way.
+    const proof = this.boqProofFrom(d, ranged(range) ? range : bill?.to ? { to: bill.to } : {}, bill?.billNo);
     const lines = !bill ? [] : bill.status === 'certified' && bill.sheet ? bill.sheet.lines : this.liveSheetFrom(d, bill).lines;
     const currency = bill?.currency ?? s.currency ?? 'USD';
     return { woId: wo.woId, contractor: wo.contractorName, currency, tolerance: proof.tolerance, ...(bill ? { billNo: bill.billNo, billStatus: bill.status } : {}), ...period, cards: boqCards(proof, lines, currency), note: BOQ_NOTE, ...ratesNote(s) };
@@ -788,7 +795,11 @@ export class BillingDesk {
   private boqProofFrom(d: WoData, range: { from?: string; to?: string }, billNo?: string): BoqProof {
     const { wo, s } = d;
     const items = wo.boq ?? [];
-    const records: QtyRecord[] = items.length ? d.parts.filter((p) => p.billable).flatMap((p) => p.qty) : [];
+    // A punch item an earlier bill of this work order charges as a lump sum (a line naming the item, no step) is paid
+    // there in full: its work is not counted again toward a BOQ item here.
+    const num = (n?: string) => Number(canonBillNo(n)?.slice(3) ?? 0);
+    const lumpSums = new Set(d.bills.filter((b) => b.billNo !== billNo && (!billNo || num(b.billNo) < num(billNo))).flatMap((b) => b.lines.filter((l) => l.issueKey && l.seq === undefined && !l.part).map((l) => l.issueKey!)));
+    const records: QtyRecord[] = items.length ? d.parts.filter((p) => p.billable && !lumpSums.has(p.issueKey)).flatMap((p) => p.qty) : [];
     const on = musterOn(s);
     const certifiedBefore: Record<string, number> = {};
     // The areas earlier certified bills paid for (up to what was certified on each line): never counted again.

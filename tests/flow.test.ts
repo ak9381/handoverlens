@@ -159,7 +159,9 @@ describe('Flow A golden journey (doc 05)', () => {
     expect(conf.ok && conf.data.payer.status).toBe('confirmed');
     // 13 handover page
     const page = [...confluence.pages.values()].find((p) => p.label === 'punchwalk-handover');
-    expect(page?.title).toBe(`A-12-1204 · ${key}`);
+    expect(page?.title).toBe(`Unit 1204 · ${key}`);
+    expect(page?.body).toContain(`<h1>Handover record Unit 1204 · ${key}</h1>`);
+    expect(page?.body).toContain('<th>Trade</th><td>Plumbing</td>');
     expect(page?.body).toContain('MS-WP-03#7');
     expect(page?.body).not.toMatch(/six years/i);
   });

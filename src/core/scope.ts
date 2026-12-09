@@ -1,6 +1,14 @@
 // Routing: which contractor scope covers a unit and a trade. The narrowest matching area wins.
 import type { Discipline, Unit, WorkOrder } from './types';
 
+/**
+ * One name per trade, everywhere SmartSnagFix writes one (work orders, Jira text, screens). "HVAC" is the US word a
+ * homeowner and a site team both use, so mechanical work is HVAC, never "Mechanical". A work order's scope may say more
+ * ("Plumbing and waterproofing repairs"); its trade stays the one name.
+ */
+export const TRADE_NAMES: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
+export const tradeName = (discipline: string) => TRADE_NAMES[discipline] ?? discipline;
+
 const size = (w: WorkOrder) => (w.units?.length ? w.units.length : (w.tower === '*' ? 100000 : 1000) + (w.floorTo - w.floorFrom));
 
 export function covers(w: WorkOrder, unit: Pick<Unit, 'tower' | 'floor'> & { unitId?: string }): boolean {

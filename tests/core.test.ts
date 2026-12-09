@@ -56,7 +56,7 @@ describe('procedure parser', () => {
   it('accepts both repair procedures', () => {
     const wp = procedure('MS-WP-03');
     expect(wp.steps).toHaveLength(8);
-    expect(wp.steps[4]).toMatchObject({ stepId: 'MS-WP-03#5', kind: 'test', witness: true, beforeClosing: true, limit: { op: '<=', value: 1.5, unit: 'psi', period: '2 h' } });
+    expect(wp.steps[4]).toMatchObject({ stepId: 'MS-WP-03#5', kind: 'test', witness: true, beforeClosing: true, limit: { op: '<=', value: 1.5, unit: 'psi drop', period: '15 min' } });
     const el = procedure('MS-EL-02');
     expect(el.steps).toHaveLength(7);
     expect(el.steps[3].limit).toEqual({ op: '>=', value: 1, unit: 'MOhm' });
@@ -113,13 +113,24 @@ describe('due dates by stage', () => {
     expect(d.dueAt.slice(0, 10)).toBe('2026-12-01');
     expect(d.next).toBeUndefined();
   });
+  it('Texas day counts match Prop. Code §27.004 as written: inspect 35, settlement offer 60, owner answers 25, repairs 60 after acceptance', () => {
+    expect(tx.clocks.map((c) => [c.days, c.atDay ?? null, !!c.afterOffer, !!c.afterAcceptance])).toEqual([
+      [35, 35, false, false],
+      [60, 60, false, false],
+      [25, null, true, false],
+      [60, null, false, true],
+    ]);
+    expect(tx.clocks.every((c) => c.url === 'https://texas.public.law/statutes/tex._prop._code_section_27.004')).toBe(true);
+    expect(tx.dueDays).toBe(60);
+    expect(tx.footer).toContain('at least 60 days before suing');
+  });
   it('with formal notice received, the Texas clocks run from the notice: inspect by day 35, offer by day 60', () => {
     const raised = '2026-11-01T00:00:00.000Z';
     const d = dueFor({ raisedAt: '2026-10-20T00:00:00.000Z', noticeAt: raised, state: 'raised' }, '2026-11-02T00:00:00.000Z', closing, tx);
     expect(d.basis).toBe('statute');
     expect(d.stage).toBe('warranty');
     expect(d.dueAt.slice(0, 10)).toBe('2026-12-31');
-    expect(d.next).toEqual({ label: 'Inspect the claimed defect (up to 3 times)', at: '2026-12-06T00:00:00.000Z', source: 'Tex. Prop. Code §27.004(a)' });
+    expect(d.next).toEqual({ label: 'Inspect the claimed defect (up to three inspections)', at: '2026-12-06T00:00:00.000Z', source: 'Tex. Prop. Code §27.004(a)' });
     const later = dueFor({ raisedAt: '2026-10-20T00:00:00.000Z', noticeAt: raised, state: 'raised' }, '2026-12-10T00:00:00.000Z', closing, tx);
     expect(later.next?.source).toBe('Tex. Prop. Code §27.004(b)');
   });
@@ -154,7 +165,7 @@ describe('after the owner accepts the offer', () => {
   it('Texas: the repair is due 60 days from acceptance (§27.004(b))', () => {
     const d = dueFor({ raisedAt: '2026-10-20T00:00:00.000Z', noticeAt: '2026-11-01T00:00:00.000Z', acceptedAt: '2026-12-01T00:00:00.000Z', state: 'in_progress' }, '2026-12-02T00:00:00.000Z', '2026-10-01T00:00:00.000Z', RULES['US-TX']);
     expect(d.dueAt.slice(0, 10)).toBe('2027-01-30');
-    expect(d.next?.label).toBe('Finish repairs after the owner accepts');
+    expect(d.next?.label).toBe('Finish repairs after the builder receives the written acceptance');
   });
 });
 

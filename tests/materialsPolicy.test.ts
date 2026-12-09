@@ -255,8 +255,10 @@ describe('reconciliation', () => {
     const [l, ...rest] = recon(approvedReq({ slips: [slip(1.5), slip(1.5)] }));
     expect(rest).toEqual([]);
     expect(l).toMatchObject({ name: 'Membrane', allowance: 1.5, wastagePct: 10, allowed: 1.65, issued: 3, returned: 0, netIssued: 3, used: 1.5, excess: 1.35, rate: 45, multiplier: 1, amount: 60.75, recoverFrom: 'running bill', noticeDays: 7, policyCite: 'Materials policy v3, Membrane', procedureCite: 'MS-X-01, step 6' });
-    expect(reconWords(l)).toBe('Membrane: issued 3 gal, allowed 1.65 (1.5 + 10% wastage), used 1.5, 1.35 not returned. Recover 1.35 gal at your rate, or accept with a reason.');
+    expect(reconWords(l)).toBe('Membrane: issued 3 gal, allowed 1.65 (1.5 + 10% wastage), used 1.5, none returned: 1.35 gal over the allowance. Recover 1.35 gal at your rate, or accept with a reason.');
     expect(recoveryStatus(l)).toBe('open');
+    // The recovered quantity is labelled for what it is: kept over the allowance, net of anything returned.
+    expect(reconWords({ ...l, returned: 1, netIssued: 2, used: 1.2, excess: 0.35 })).toBe('Membrane: issued 3 gal, allowed 1.65 (1.5 + 10% wastage), used 1.2, returned 1: 0.35 gal over the allowance. Recover 0.35 gal at your rate, or accept with a reason.');
   });
 
   it('a company multiplier is applied; the default is 1', () => {

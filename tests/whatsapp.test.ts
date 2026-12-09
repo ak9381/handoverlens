@@ -168,7 +168,7 @@ describe('recordStep', () => {
     expect(await ctx.store.getPhoto(rec.photoKey!)).toMatch(/^data:image\/jpeg;base64,/);
     // The step after next is a witnessed test: the reply says so.
     const r4 = await step(ctx, 'HL-3', 4);
-    expect(r4.body.message).toBe('Saved step 4. Next: step 5 Pressure test the repaired line. A witness must be there.');
+    expect(r4.body.message).toBe('Saved step 4. Next: step 5 Pressure test at 100 psi, held 15 min. A witness must be there.');
     // The chain shows who recorded it.
     const chain = await ctx.desk.getSnagChain(ADMIN, { issueKey: 'HL-3' });
     expect(chain.ok && chain.data.stages.find((s) => s.seq === 3)?.record?.channel).toBe('whatsapp');

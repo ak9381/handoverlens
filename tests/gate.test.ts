@@ -32,6 +32,22 @@ describe('evaluateGate', () => {
     expect(g.missing[0].citation?.stepNo).toBe(3);
     expect(g.missing[0].citation?.url).toContain('MS-WP-03');
   });
+  it('headline says what is missing in words before an approved plan, never "8 of 8 steps left" or "2 items still open"', () => {
+    const head = (g: ReturnType<typeof evaluateGate>) => g.explanationText.split('\n')[0];
+    expect(head(evaluateGate({ snag, rca: null, plan: null, records: [], procedure: proc }))).toBe("Can't close HL-3: no root cause or fix plan yet.");
+    expect(head(evaluateGate({ snag, rca, plan: null, records: [], procedure: proc }))).toBe("Can't close HL-3: no fix plan yet.");
+    expect(head(evaluateGate({ snag, rca, plan: { ...plan, status: 'proposed' }, records: [], procedure: proc }))).toBe("Can't close HL-3: fix plan not approved yet.");
+    expect(head(evaluateGate({ snag, rca: { ...rca, status: 'recorded' }, plan: { ...plan, status: 'proposed' }, records: [], procedure: proc }))).toBe("Can't close HL-3: root cause not confirmed by QA; fix plan not approved yet.");
+    expect(head(evaluateGate({ snag, rca: null, plan: { ...plan, status: 'proposed' }, records: [], procedure: proc }))).toBe("Can't close HL-3: no root cause or approved fix plan yet.");
+    // Every step proven but the cause was confirmed by its recorder: the headline names it.
+    expect(head(evaluateGate({ snag, rca: { ...rca, confirmedBy: 'u:contractor' }, plan, records: full(), procedure: proc }))).toBe("Can't close HL-3: cause confirmed by the person who recorded it.");
+  });
+  it('one wording for a missing step, whether or not it is a before-closing step (the flag stays on the entry)', () => {
+    const g = evaluateGate({ snag, rca, plan, records: [rec(1), rec(2)], procedure: proc });
+    expect(new Set(g.missing.filter((m) => m.code === 'STEP_NOT_RECORDED').map((m) => m.why))).toEqual(new Set(['not recorded']));
+    expect(g.missing.find((m) => m.seq === 3)?.beforeClosing).toBe(true);
+    expect(g.missing.find((m) => m.seq === 4)?.beforeClosing).toBe(false);
+  });
   it('RCA_NOT_CONFIRMED when missing, unconfirmed or self-confirmed', () => {
     expect(codes(evaluateGate({ snag, rca: null, plan, records: full(), procedure: proc }))).toContain('RCA_NOT_CONFIRMED');
     expect(codes(evaluateGate({ snag, rca: { ...rca, status: 'recorded' }, plan, records: full(), procedure: proc }))).toContain('RCA_NOT_CONFIRMED');

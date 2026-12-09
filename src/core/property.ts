@@ -227,12 +227,33 @@ export function parseUnitCsv(name: string, csv: string): Built {
 
 export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 
+/** Every common area a large building has (the demo tower's list). A smaller building gets the ones it has. */
 export const COMMON_ROOMS = ['Lobby', 'Corridors', 'Stairs', 'Elevators', 'Roof', 'Exterior', 'Parking'];
+
+/**
+ * The common areas a building has, from its size: every building has an entrance (a lobby from 8 homes up), a roof and
+ * an exterior; corridors from 3 homes a floor, stairs from 2 floors, elevators from 4 floors, parking from 10 homes.
+ * A one-floor building with two homes has 3, not the tower's 7.
+ */
+export function commonRoomsFor(b: Pick<PropertyBuilding, 'floors' | 'unitsPerFloor'>): string[] {
+  const floors = Math.max(1, b.floors || 1);
+  const per = Math.max(1, b.unitsPerFloor || 1);
+  const homes = floors * per;
+  return [
+    homes >= 8 ? 'Lobby' : 'Entrance',
+    ...(per >= 3 ? ['Corridors'] : []),
+    ...(floors >= 2 ? ['Stairs'] : []),
+    ...(floors >= 4 ? ['Elevators'] : []),
+    'Roof',
+    'Exterior',
+    ...(homes >= 10 ? ['Parking'] : []),
+  ];
+}
 
 /** One "Common areas" location per building, where leaks often start. Floor 0 so it sorts first. */
 export function commonAreas(p: Property): Unit[] {
   if (p.kind !== 'building') return [];
-  return p.buildings.map((b) => ({ unitId: `${b.id}-00-common`, tower: b.id, floor: 0, flat: p.buildings.length > 1 ? `${b.name} common areas` : 'Common areas', typeId: 'common', rooms: COMMON_ROOMS }));
+  return p.buildings.map((b) => ({ unitId: `${b.id}-00-common`, tower: b.id, floor: 0, flat: p.buildings.length > 1 ? `${b.name} common areas` : 'Common areas', typeId: 'common', rooms: commonRoomsFor(b) }));
 }
 
 function slug(s: string) {
@@ -262,4 +283,18 @@ export function unitLabel(u: Pick<Unit, 'flat' | 'tower'>, p?: Pick<Property, 'k
   if (!p || p.kind === 'home' || p.kind === 'homes') return u.flat;
   const b = p.buildings.length > 1 ? p.buildings.find((x) => x.id === u.tower)?.name : undefined;
   return b ? `${b} · Unit ${u.flat}` : `Unit ${u.flat}`;
+}
+
+/**
+ * What a person reads for a unit: "Unit 1204", "Building B · Unit 304" when a property has several buildings, a common
+ * area's or a home's own name. The stored id (A-12-1204) stays the key and is never the label. With no unit record, the
+ * demo's id form still reads "Unit 1204".
+ */
+export function unitWords(u: Pick<Unit, 'flat' | 'tower' | 'typeId'> | undefined, unitId: string, p?: Pick<Property, 'kind' | 'buildings'>): string {
+  if (!u) {
+    const m = /^[A-Z]+\d*-\d{2}-([A-Za-z0-9]+)$/.exec(unitId);
+    return m && m[1] !== 'common' ? `Unit ${m[1]}` : unitId;
+  }
+  if (u.typeId === 'common') return u.flat;
+  return p ? unitLabel(u, p) : `Unit ${u.flat}`;
 }

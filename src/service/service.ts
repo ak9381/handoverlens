@@ -6,6 +6,8 @@ import type {
 import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
 import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, orderTenantHistory, TENANT_HISTORY_STAGE, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
+import { siteDay } from '../core/muster';
+import { atLocal, lastSiteTime, localHour, localParts, SITE_CLOSE_HOUR, SITE_OPEN_HOUR } from '../core/siteTime';
 import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPage } from '../core/rulesPage';
 import { buildFlatReport, type FlatReportRow } from '../core/report';
 import { guessDiscipline } from '../core/scope';
@@ -19,7 +21,7 @@ import { claimLines, type ClaimLine } from '../core/claimLines';
 import { MaterialsDesk } from './materialsDesk';
 import { BillingDesk, reviewerRole } from './billing';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
-import { findWorkOrder } from '../core/scope';
+import { findWorkOrder, tradeName } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
 import { allUnits, fakeSha, roomsFor } from '../core/layout';
 import { photoBytes, photoSha, sha256Hex } from '../core/photo';
@@ -28,7 +30,7 @@ import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { rankNearby, type NearbyContractor } from '../core/nearby';
-import { unitLabel } from '../core/property';
+import { unitWords } from '../core/property';
 import { scorecards } from '../core/scorecard';
 import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
@@ -124,7 +126,7 @@ export class HandoverService {
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
       const raw = (req.description || req.summary).trim().slice(0, 2000) || req.summary;
       const [issueKey] = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', [
-        { summary: snagSummary(unit.unitId, room || 'room not given', req.summary || raw), description: snagDescription(unit.unitId, room || 'not given', discipline, wo, raw) },
+        { summary: snagSummary(unitWords(unit, unit.unitId, s.property), room || 'room not given', req.summary || raw), description: snagDescription(unitWords(unit, unit.unitId, s.property), room || 'not given', discipline, wo, raw) },
       ]);
       const now = this.now();
       const snag: Snag = { issueKey, unitId: unit.unitId, room, discipline, rawText: raw, state: 'raised', raisedBy: TENANT_ACTOR(unit.unitId), raisedAt: now, woId: wo?.woId ?? '', source: 'tenant', triage: 'pending', stage: 'warranty', lane: laneFor(discipline, raw), ownerRequestKey: requestKey, ...(URGENT_SIGNS.test(words) ? { urgent: true } : {}) };
@@ -177,7 +179,7 @@ export class HandoverService {
       const s = await this.store.getSettings();
       const note = String(p.note ?? '').trim().slice(0, 1000);
       const raw = `Came back after ${sn.issueKey}: ${note || sn.rawText}`.slice(0, 2000);
-      const [issueKey] = await this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', [{ summary: snagSummary(sn.unitId, sn.room, raw), description: `${raw}\n\nThe owner says ${sn.issueKey} is not fixed. The full procedure applies.` }]);
+      const [issueKey] = await this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', [{ summary: snagSummary(unitWords(await this.store.getUnit(sn.unitId), sn.unitId, s.property), sn.room, raw), description: `${raw}\n\nThe owner says ${sn.issueKey} is not fixed. The full procedure applies.` }]);
       const back: Snag = { issueKey, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: raw, state: 'raised', raisedBy: actor, raisedAt: this.now(), woId: sn.woId, source: 'tenant', stage: 'warranty', lane: 'proven', comebackOf: sn.issueKey, ownerRequestKey: sn.ownerRequestKey, ownerNotified: 'Reported again' };
       await this.deps.jira.linkIssues(sn.issueKey, issueKey).catch(() => undefined);
       await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerRequestKey: undefined } }, { kind: 'audit', value: await this.audit(sn.issueKey, actor, 'owner_not_fixed', { comeback: issueKey }) }]);
@@ -708,7 +710,7 @@ export class HandoverService {
       if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'Only QA raises punch items. Switch to QA.');
       const unit = await this.store.getUnit(String(p?.unitId));
       if (!unit) return fail('VALIDATION', 'Pick a flat.');
-      if (!unit.rooms.includes(p.room)) return fail('VALIDATION', `Pick a room in ${unit.unitId}.`);
+      if (!unit.rooms.includes(p.room)) return fail('VALIDATION', `Pick a room in ${unitWords(unit, unit.unitId)}.`);
       if (!DISCIPLINES.includes(p.discipline as Discipline)) return fail('VALIDATION', 'Pick a discipline.');
       const raw = String(p.rawText ?? '');
       if (raw.trim().length < 5 || raw.length > 2000) return fail('VALIDATION', 'Describe the problem in 5 to 2000 characters.');
@@ -734,7 +736,7 @@ export class HandoverService {
         wo = findWorkOrder(theirs, unit, p.discipline) ?? theirs[0];
       }
       const [issueKey] = await this.deps.jira.createIssues(settings.projectKey, settings.issueTypeName || 'Task', [
-        { summary: snagSummary(unit.unitId, p.room, raw), description: snagDescription(unit.unitId, p.room, p.discipline, wo, raw) },
+        { summary: snagSummary(unitWords(unit, unit.unitId, settings.property), p.room, raw), description: snagDescription(unitWords(unit, unit.unitId, settings.property), p.room, p.discipline, wo, raw) },
       ]);
       const now = this.now();
       const handover = unit.handoverDate ?? settings.possessionDate;
@@ -841,6 +843,7 @@ export class HandoverService {
         gate,
         ...(c.snag.lane === 'quick' ? { quickRecord: latestRecords(c.records).get(1) } : {}),
         cover: coverFor(String(c.snag.discipline), c.snag.raisedAt, unit?.handoverDate ?? settings.possessionDate, settings.warranty),
+        unitLabel: unitWords(unit, c.snag.unitId, settings.property),
         ...(unit && planRefs(settings)[unit.typeId] ? { drawing: { typeId: unit.typeId, at: planRefs(settings)[unit.typeId].at, ...(planRefs(settings)[unit.typeId].illustration ? { illustration: true } : {}) } } : {}),
         payer: c.payer,
         audit: auditList.sort((a, b) => a.at.localeCompare(b.at)),
@@ -1306,7 +1309,7 @@ export class HandoverService {
     if (when.length < 3) return fail('VALIDATION', 'Suggest a day and time.');
     const askedOwner = !!sn.ownerRequestKey;
     if (sn.ownerRequestKey) await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `The repair crew needs to get into your home for this. They suggest: ${when}. Reply here if that doesn't suit you.`).catch(() => undefined);
-    await this.commit([{ kind: 'snag', value: { ...sn, accessRequest: `${when} (asked ${this.now().slice(0, 10)})` } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'access_requested', { when, askedOwner }) }]);
+    await this.commit([{ kind: 'snag', value: { ...sn, accessRequest: `${when} (asked ${siteDay(this.now(), this.rulesOf(await this.store.getSettings()).timeZone)})` } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'access_requested', { when, askedOwner }) }]);
     return ok({ askedOwner });
   }
 
@@ -1390,6 +1393,12 @@ export class HandoverService {
       if (DONE_STATES.includes(sn.state)) return fail('INVALID_STATE', `${sn.issueKey} is already closed.`);
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId === p.woId);
       if (!wo) return fail('VALIDATION', 'Pick a contractor.');
+      // Plumbing, electrical and HVAC work needs that trade's license (Texas licenses all three): a work order for another
+      // trade never takes it, and assigning one would quietly turn an outlet fault into finishes work.
+      if (LICENSED_TRADES.includes(String(sn.discipline)) && wo.discipline !== sn.discipline) {
+        const who = LICENSED_WHO[String(sn.discipline)];
+        return fail('VALIDATION', `${tradeName(String(sn.discipline))} work needs a licensed ${who}. ${wo.contractorName}'s work order is for ${tradeName(String(wo.discipline))}. Add a licensed ${who} in Settings.`);
+      }
       const reason = typeof p.reason === 'string' ? p.reason.trim().slice(0, 300) : '';
       await this.commit([{ kind: 'snag', value: { ...sn, woId: wo.woId, discipline: wo.discipline } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'contractor_assigned', { woId: wo.woId, from: sn.woId, ...(reason ? { reason } : {}) }) }]);
       await this.portalForQuick({ ...sn, woId: wo.woId }, wo.contractorName);
@@ -2205,8 +2214,9 @@ export class HandoverService {
       if (!spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page.');
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId);
       const demoOverrides = (await this.store.listAudit(c.snag.issueKey)).filter((a) => a.action === 'demo_override').length;
-      const body = buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides });
-      let title = reportTitle(c.snag);
+      const unitLabel = unitWords(await this.store.getUnit(c.snag.unitId), c.snag.unitId, settings.property);
+      const body = buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel });
+      let title = reportTitle(c.snag, unitLabel);
       const existing = await this.deps.confluence.findPageByTitle(spaceKey, title);
       if (existing) return ok({ pageId: existing.pageId, url: existing.url, title });
       let res = await this.deps.confluence.createPage(spaceKey, title, body, 'punchwalk-handover');
@@ -2355,6 +2365,9 @@ export class HandoverService {
           pinY: sn.pinY,
           ...(sn.pinOnPlan ? { pinOnPlan: true } : {}),
           history: h,
+          // The builder's warranty for this kind of work (a bathroom leak is plumbing: systems, 2 years by default), not
+          // the 10-year limit to sue, which is the unit-wide liabilityEnds.
+          cover: coverFor(String(sn.discipline), sn.raisedAt, unit.handoverDate ?? s.possessionDate, s.warranty),
         });
       }
       const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
@@ -2363,6 +2376,10 @@ export class HandoverService {
         ...(planRefs(s)[unit.typeId] ? { drawing: { typeId: unit.typeId, at: planRefs(s)[unit.typeId].at, ...(planRefs(s)[unit.typeId].illustration ? { illustration: true } : {}) } } : {}),
         possessionDate: s.possessionDate,
         liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, this.rulesOf(s)) : undefined,
+        warranty: (['workmanship', 'systems', 'structural'] as const).map((kind) => {
+          const c = coverFor(kind === 'systems' ? 'plumbing' : kind === 'structural' ? 'structural' : 'architectural', now, unit.handoverDate ?? s.possessionDate, s.warranty);
+          return { kind, trades: WARRANTY_TRADES[kind], years: c.years, ...(c.ends ? { ends: c.ends } : {}) };
+        }),
         fixDays: this.rulesOf(s).dueDays,
         rules: rulesSummary(this.rulesOf(s)),
         snags: out,
@@ -2389,7 +2406,7 @@ export class HandoverService {
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
       if (!wo) return fail('VALIDATION', 'No contractor covers this flat yet. The site team has been told.');
       const [issueKey] = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', [
-        { summary: `[Owner report] ${snagSummary(unit.unitId, p.room, raw)}`, description: `Reported by the flat owner through SmartSnagFix. Needs QA triage.\n\n${snagDescription(unit.unitId, p.room, discipline, wo, raw)}` },
+        { summary: `[Owner report] ${snagSummary(unitWords(unit, unit.unitId, s.property), p.room, raw)}`, description: `Reported by the flat owner through SmartSnagFix. Needs QA triage.\n\n${snagDescription(unitWords(unit, unit.unitId, s.property), p.room, discipline, wo, raw)}` },
       ]);
       if (p.dataUrl) {
         photoKey = `${issueKey}/${tenantSha!.slice(0, 16)}`;
@@ -2564,7 +2581,7 @@ export class HandoverService {
       const unitById = new Map(units.map((u) => [u.unitId, u]));
       for (const f of flatList) {
         const u = unitById.get(f.unitId);
-        f.label = !u ? f.unitId : u.typeId === 'common' ? u.flat : s.property ? unitLabel(u, s.property) : `Unit ${u.flat}`;
+        f.label = unitWords(u, f.unitId, s.property);
         f.ack = await this.store.getMeta<TenantAck>(`ack:${f.unitId}`);
         f.report = await this.store.getMeta<{ url: string; title: string; at: string }>(`flatreport:${f.unitId}`);
       }
@@ -2598,22 +2615,24 @@ export class HandoverService {
       const spaceKey = p.spaceKey || s.spaceKey;
       if (!spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page.');
       const now = this.now();
+      const label = unitWords(unit, unit.unitId, s.property);
       const rows: FlatReportRow[] = [];
       for (const sn of (await this.store.listSnags()).filter((x) => x.unitId === unit.unitId).sort((a, b) => a.raisedAt.localeCompare(b.raisedAt))) {
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
         const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
         const st = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, this.rulesOf(s));
-        const snagPage = sn.state === 'closed' ? await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(sn)).catch(() => undefined) : undefined;
+        const snagPage = sn.state === 'closed' ? await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(sn, label)).catch(() => undefined) : undefined;
         rows.push({
-          issueKey: sn.issueKey, room: sn.room, discipline: String(sn.discipline), rawText: sn.rawText, source: sn.source ?? 'qa', status: st.label, raisedAt: sn.raisedAt, dueAt: due.dueAt, overdue: due.overdue,
+          issueKey: sn.issueKey, room: sn.room, discipline: tradeName(String(sn.discipline)), rawText: sn.rawText, source: sn.source ?? 'qa', status: st.label, raisedAt: sn.raisedAt, dueAt: due.dueAt, overdue: due.overdue,
           procedureId: c.plan?.procedureId, stepsVerified: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length,
           signedBy: sn.signedBy ? this.nameOf(sn.signedBy, v) : undefined, signedAt: sn.signedAt, snagReportUrl: snagPage?.url,
         });
       }
       const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
-      const body = buildFlatReport({ unitId: unit.unitId, generatedAt: now, possessionDate: s.possessionDate, liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, this.rulesOf(s)) : undefined, rows, ack, rules: this.rulesOf(s) });
-      const base = `${unit.unitId} handover record · ${now.slice(0, 10)}`;
+      const body = buildFlatReport({ unitId: unit.unitId, label, generatedAt: now, possessionDate: s.possessionDate, liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, this.rulesOf(s)) : undefined, rows, ack, rules: this.rulesOf(s) });
+      // The site's date: a record made on a Texas evening is dated that evening, not tomorrow in UTC.
+      const base = `${label} handover record · ${siteDay(now, this.rulesOf(s).timeZone)}`;
       let res: { pageId: string; url: string; title: string } | { conflict: true } = { conflict: true };
       for (let n = 1; n <= 20 && 'conflict' in res; n++) res = await this.deps.confluence.createPage(spaceKey, n === 1 ? base : `${base} (${n})`, body, 'punchwalk-handover');
       if ('conflict' in res) return fail('CONFLICT', 'Too many handover records for this flat today.');
@@ -2737,17 +2756,19 @@ export class HandoverService {
         }
       };
       let project = await admin.project(key);
+      // Say where things live on this site: punch items are issues in this Jira project, procedures and records are pages
+      // in this Confluence space. Nothing is kept only in the browser.
       await step('Jira project', async () => {
-        if (project) return `${key} already exists`;
+        if (project) return `Punch items are issues in the Jira project ${key}, which was already here`;
         await admin.createProject(key, `${name} punch list`.slice(0, 80), caller.accountId);
         project = await admin.project(key);
         if (!project) throw new Error('created, but not readable yet');
-        return `${key} created`;
+        return `Punch items are issues in the new Jira project ${key} (${name} punch list)`;
       }, `Create a company-managed project with key ${key}.`);
       await step('Confluence space', async () => {
-        if (await this.deps.confluence.spaceId(space)) return `${space} already exists`;
+        if (await this.deps.confluence.spaceId(space)) return `Procedures and handover records are pages in the Confluence space ${space}, which was already here`;
         await this.deps.confluence.createSpace(space, name.slice(0, 200));
-        return `${space} created`;
+        return `Procedures and handover records are pages in the new Confluence space ${space}`;
       }, `Create a Confluence space with key ${space} and install SmartSnagFix in Confluence.`);
       const s0 = await this.store.getSettings();
       await this.store.putSettings({ ...s0, projectKey: key, spaceKey: space, demoMode: s0.demoMode ?? true });
@@ -2839,7 +2860,7 @@ export class HandoverService {
     const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
     const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
     const procedure = proc ? await this.store.getProcedureCache(s.procedurePageIds?.[proc.procedureId] ?? '') : undefined;
-    return { wo, chain: buildSeedChain(sn, keys[i], wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined) };
+    return { wo, chain: buildSeedChain(sn, keys[i], wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined, this.rulesOf(s).timeZone) };
   }
 
   /** Replaces a seeded item's stored chain and its Jira text; returns the Jira status it belongs in (the caller moves it). */
@@ -2853,7 +2874,7 @@ export class HandoverService {
     if (chain.payer) ops.push({ kind: 'payer', value: chain.payer });
     ops.push({ kind: 'audit', value: { key: `${key}#${chain.snag.raisedAt}#seed`, issueKey: key, at: chain.snag.raisedAt, actor: SEED_ACTORS.qa, action: 'raised', detail: { seeded: true } } });
     await this.store.atomically(ops);
-    await this.deps.jira.updateIssue(key, snagSummary(sn.unitId, sn.room, sn.rawText), snagDescription(sn.unitId, sn.room, sn.discipline, wo, sn.rawText)).catch(() => undefined);
+    await this.deps.jira.updateIssue(key, snagSummary(unitWords(undefined, sn.unitId), sn.room, sn.rawText), snagDescription(unitWords(undefined, sn.unitId), sn.room, sn.discipline, wo, sn.rawText)).catch(() => undefined);
     return chain.snag.state === 'closed' ? 'done' : ['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state) ? 'indeterminate' : 'new';
   }
 
@@ -2892,10 +2913,10 @@ export class HandoverService {
         const wo = WORK_ORDERS.find((w) => w.woId === full.wo.woId)!;
         await this.store.putWorkOrders([wo]);
         const dayOf = this.billing.dayOf(s);
-        const from = dayOf(new Date(nowMs - 20 * 24 * HOUR).toISOString());
         const step6 = full.chain.records.find((r) => r.seq === 6)!;
-        await this.billing.seedBoqBill(DEMO_RA2_CSV, wo.woId, from, dayOf(this.now()), SEED_ACTORS.approver);
-        await this.billing.seedRunningBill(ra1Csv(keys, dayOf(step6.recordedAt)), wo.woId, from, dayOf(step6.recordedAt), SEED_ACTORS.approver);
+        const ra = await this.raPeriods(keys, step6.recordedAt);
+        await this.billing.seedBoqBill(DEMO_RA2_CSV, wo.woId, ra.ra2.from, ra.ra2.to, SEED_ACTORS.approver);
+        await this.billing.seedRunningBill(ra1Csv(keys, dayOf(step6.recordedAt)), wo.woId, ra.ra1.from, ra.ra1.to, SEED_ACTORS.approver);
         const days = new Set(full.chain.records.filter((r) => r.crew !== undefined).map((r) => dayOf(r.recordedAt)));
         await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa, { woId: wo.woId, days });
         await this.billing.refreshSnapshot(wo, await this.store.getSettings());
@@ -2906,15 +2927,36 @@ export class HandoverService {
     });
   }
 
-  /** AquaSeal's fictional RA-2 for WO-113 (BOQ part and labour part for WP-02), from RA-1's start to date. */
+  /**
+   * The demo bills' periods. RA-1 covers the days of the work it bills (HL-14's first visit, HL-10 step 6, HL-19's
+   * return visit) and ends on the last of them; RA-2 runs from the next day to today. They never overlap, and no bill
+   * carries work dated outside its period. Before the chains exist (a first load), both are today.
+   */
+  private async raPeriods(keys: string[], step6At?: string): Promise<{ ra1: { from: string; to: string }; ra2: { from: string; to: string } }> {
+    const dayOf = this.billing.dayOf(await this.store.getSettings());
+    const today = dayOf(this.now());
+    const comeback = SEED_SNAGS.find((sn) => sn.comebackOf !== undefined)!;
+    const story = keys[SEED_SNAGS.findIndex((sn) => sn.claim?.seen !== undefined)];
+    const at = step6At ?? (story ? (await this.store.listRecords(story)).find((r) => r.seq === 6 && !r.superseded)?.recordedAt : undefined);
+    const days: string[] = at ? [dayOf(at)] : [];
+    for (const k of [keys[comeback.comebackOf!], keys[SEED_SNAGS.indexOf(comeback)]]) if (k) for (const r of await this.store.listRecords(k)) days.push(dayOf(r.recordedAt));
+    if (!days.length) return { ra1: { from: today, to: today }, ra2: { from: today, to: today } };
+    days.sort();
+    const shift = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 24 * HOUR).toISOString().slice(0, 10);
+    const last = days[days.length - 1];
+    const to = last < today ? last : shift(today, -1);
+    return { ra1: { from: days[0] < to ? days[0] : to, to }, ra2: { from: shift(to, 1), to: today } };
+  }
+
+  /** AquaSeal's fictional RA-2 for WO-113 (BOQ part and labour part for WP-02), from the day after RA-1 to date. */
   private async seedBoqBill(onlyIfMissing = false): Promise<void> {
     if (onlyIfMissing && (await this.store.getRunningBill('WO-113#RA-2'))) return;
-    const dayOf = this.billing.dayOf(await this.store.getSettings());
-    await this.billing.seedBoqBill(DEMO_RA2_CSV, 'WO-113', dayOf(new Date(Date.parse(this.now()) - 20 * 24 * HOUR).toISOString()), dayOf(this.now()), SEED_ACTORS.approver);
+    const { ra2 } = await this.raPeriods((await this.store.getSettings()).seedKeys ?? []);
+    await this.billing.seedBoqBill(DEMO_RA2_CSV, 'WO-113', ra2.from, ra2.to, SEED_ACTORS.approver);
     await this.billing.refreshAll();
   }
 
-  /** The demo's crew musters for every seeded day and AquaSeal's RA-1 (all fictional). */
+  /** The demo's crew musters for every seeded day, AquaSeal's RA-1 and RA-2 on periods that do not overlap (all fictional). */
   private async seedBilling(keys: string[]): Promise<void> {
     await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa);
     // The fictional RA-1 from AquaSeal for WO-113: its labour line is dated the day HL-10 step 6 was recorded.
@@ -2923,10 +2965,9 @@ export class HandoverService {
     const s = await this.store.getSettings();
     if (!rec || !variance) return this.billing.refreshAll();
     const dayOf = this.billing.dayOf(s);
-    const now = Date.parse(this.now());
-    // RA-1 runs to the day of its last billed work; RA-2 (seedBoqBill) runs to date from the same start, as a running
-    // account does, so the two periods differ and RA-2's "previous" is RA-1.
-    await this.billing.seedRunningBill(ra1Csv(keys, dayOf(rec.recordedAt)), 'WO-113', dayOf(new Date(now - 20 * 24 * HOUR).toISOString()), dayOf(rec.recordedAt), SEED_ACTORS.approver);
+    const ra = await this.raPeriods(keys, rec.recordedAt);
+    await this.billing.seedRunningBill(ra1Csv(keys, dayOf(rec.recordedAt)), 'WO-113', ra.ra1.from, ra.ra1.to, SEED_ACTORS.approver);
+    await this.billing.seedBoqBill(DEMO_RA2_CSV, 'WO-113', ra.ra2.from, ra.ra2.to, SEED_ACTORS.approver);
     await this.billing.refreshAll();
   }
 
@@ -3014,7 +3055,7 @@ export class HandoverService {
         s.issueTypeName || 'Task',
         SEED_SNAGS.map((sn) => {
           const wo = findWorkOrder(wos, unitOf(sn.unitId), sn.discipline)!;
-          return { summary: snagSummary(sn.unitId, sn.room, sn.rawText), description: snagDescription(sn.unitId, sn.room, sn.discipline, wo, sn.rawText) };
+          return { summary: snagSummary(unitWords(undefined, sn.unitId), sn.room, sn.rawText), description: snagDescription(unitWords(undefined, sn.unitId), sn.room, sn.discipline, wo, sn.rawText) };
         }),
       );
       const nowMs = Date.parse(this.now());
@@ -3033,7 +3074,7 @@ export class HandoverService {
         const wo = findWorkOrder(wos, unitOf(sn.unitId), sn.discipline)!;
         const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
         const procedure = proc ? await this.store.getProcedureCache(pageIds[proc.procedureId]) : undefined;
-        const chain = buildSeedChain(sn, key, wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined);
+        const chain = buildSeedChain(sn, key, wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined, this.rulesOf(s).timeZone);
         const ops: AtomicOp[] = [{ kind: 'snag', value: chain.snag }];
         if (chain.rca) ops.push({ kind: 'rca', value: chain.rca });
         if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
@@ -3121,8 +3162,18 @@ export type ScanResult = {
   suggestion: string;
 };
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
-export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string }[] };
-export type TenantView = { unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; drawing?: { typeId: string; at: string; illustration?: boolean }; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };
+/** cover: the builder's warranty for this punch item's kind of work (by its trade), and whether it was reported inside it. */
+export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string }[]; cover: ReturnType<typeof coverFor> };
+/** Trades a state licenses (plumber, electrician, HVAC contractor): only a work order for that trade takes the work. */
+export const LICENSED_TRADES: string[] = ['plumbing', 'electrical', 'mechanical'];
+const LICENSED_WHO: Record<string, string> = { plumbing: 'plumber', electrical: 'electrician', mechanical: 'HVAC contractor' };
+/** Which trades each warranty class covers, in the one trade names (tradeName). */
+export const WARRANTY_TRADES: Record<'workmanship' | 'systems' | 'structural', string[]> = { workmanship: ['Finishes'], systems: ['Plumbing', 'Electrical', 'HVAC'], structural: ['Structure'] };
+/**
+ * liabilityEnds: the rules pack's limit to sue (Texas: 10 years), not a warranty. warranty: the builder's own cover per
+ * class of work from closing (default 1 year finishes, 2 years plumbing, electrical and HVAC, 10 years structure).
+ */
+export type TenantView = { unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; drawing?: { typeId: string; at: string; illustration?: boolean }; possessionDate?: string; liabilityEnds?: string; warranty: { kind: 'workmanship' | 'systems' | 'structural'; trades: string[]; years: number; ends?: string }[]; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };
 /** What the UI needs to word dates and the rules footer for the active pack. */
 export type RulesSummary = Pick<RulesPack, 'id' | 'label' | 'dueDays' | 'dueLabel' | 'coverYears' | 'coverLabel' | 'handoverWord' | 'clocks' | 'footer' | 'locale' | 'timeZone'>;
 export function rulesSummary(r: RulesPack): RulesSummary {
@@ -3174,6 +3225,8 @@ export type SnagChain = {
   /** Quick fix lane: the latest after photo record. */
   quickRecord?: StageRecord;
   cover: ReturnType<typeof coverFor>;
+  /** What a person (and Rovo) calls the unit: "Unit 1204". snag.unitId stays the stored id. */
+  unitLabel: string;
   /** The unit type has a plan image: the punch item's pin can be shown on it. */
   drawing?: { typeId: string; at: string; illustration?: boolean };
   /** Steps need the unit's door code. demoDoorCode: demo mode only, the code printed on the door. */
@@ -3249,13 +3302,14 @@ export function plainProcedureName(title: string, procedureId: string): string {
   return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : title;
 }
 
-export function snagSummary(unitId: string, room: string, raw: string): string {
+/** The Jira title: "[Unit 1204 · Master bath] Water seeping...". unit: what a person reads (unitWords), never the stored id. */
+export function snagSummary(unit: string, room: string, raw: string): string {
   const t = raw.replace(/\s+/g, ' ').trim();
-  return `[${unitId} · ${room}] ${t.length > 90 ? t.slice(0, 87) + '...' : t}`;
+  return `[${unit} · ${room}] ${t.length > 90 ? t.slice(0, 87) + '...' : t}`;
 }
 
-export function snagDescription(unitId: string, room: string, discipline: string, wo: WorkOrder | undefined, raw: string): string {
-  return `${raw}\n\nUnit: ${unitId}\nRoom: ${room}\nDiscipline: ${discipline}\nWork order: ${wo ? `${wo.woId} (${wo.contractorName}, ${wo.trade})` : 'none'}\n\nRaised with SmartSnagFix. This issue closes only when its fix chain is complete and signed (see the SmartSnagFix panel).`;
+export function snagDescription(unit: string, room: string, discipline: string, wo: WorkOrder | undefined, raw: string): string {
+  return `${raw}\n\nWhere: ${unit}, ${room}\nTrade: ${tradeName(discipline)}\nWork order: ${wo ? `${wo.woId} (${wo.contractorName}, ${tradeName(wo.discipline)})` : 'none'}\n\nRaised with SmartSnagFix. This issue closes only when its fix chain is complete and signed (see the SmartSnagFix panel).`;
 }
 
 /** Seeded claims sit at the allowance (most of the material) unless the seed asks for a variance. */
@@ -3268,21 +3322,30 @@ function seedClaim(step: Step, variance?: { crew?: number; materialQty?: number 
 }
 
 /** Builds a consistent seeded chain for a target state. */
-export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedure: Procedure | undefined, nowMs: number, comebackOf?: string) {
-  // Seeded work happens in site hours: 8 AM Central (14:00 UTC) on the report day.
-  const day0 = nowMs - sn.daysAgo * 24 * HOUR;
-  const t0 = Date.UTC(new Date(day0).getUTCFullYear(), new Date(day0).getUTCMonth(), new Date(day0).getUTCDate(), 14);
-  let t = t0;
-  // Next slot in site hours: two hours later, or 8 AM Central the next day after 4 PM.
-  const at = (_hours = 3) => {
-    t += 2 * HOUR;
-    if (new Date(t).getUTCHours() >= 22) {
-      const d = new Date(t + 24 * HOUR);
-      t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 14);
-    }
-    return new Date(Math.min(t, nowMs - HOUR)).toISOString();
+export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedure: Procedure | undefined, nowMs: number, comebackOf?: string, timeZone = rulesFor().timeZone) {
+  // Seeded work happens in site hours in the property's time zone: from 8 AM on the report day, Monday to Saturday.
+  const tz = timeZone;
+  const notSunday = (ms: number, dir: 1 | -1) => {
+    let x = ms;
+    while (localParts(x, tz).weekday === 0) x = atLocal(x, tz, 8, localParts(x, tz).minute, dir);
+    return x;
   };
-  const raisedAt = new Date(t0).toISOString();
+  const t0 = notSunday(atLocal(nowMs - sn.daysAgo * 24 * HOUR, tz, 8), -1);
+  // Nothing seeded is later than an hour ago, and never at night: the latest site-hours time before that.
+  const latest = lastSiteTime(nowMs - HOUR, tz);
+  let t = t0;
+  let slot = 0;
+  // A few minutes past the hour, so a history doesn't read as one stamp per round hour.
+  const JITTER = [0, 14, 27, 9, 41, 22, 35, 5, 18, 31];
+  // Next time on site: gapHours later (a step about two hours on; a witness or a count half an hour on), or 8 AM the
+  // next working day when that would run past 4:45 PM.
+  const at = (gapHours = 2) => {
+    slot++;
+    t += gapHours * HOUR + (gapHours >= 2 ? JITTER[slot % JITTER.length] * 60_000 : 0);
+    if (localHour(t, tz) >= SITE_CLOSE_HOUR - 0.25 || localHour(t, tz) < SITE_OPEN_HOUR) t = notSunday(atLocal(t, tz, 8, JITTER[slot % JITTER.length], localHour(t, tz) < SITE_OPEN_HOUR ? 0 : 1), 1);
+    return new Date(Math.min(t, latest)).toISOString();
+  };
+  const raisedAt = new Date(Math.min(t0, latest)).toISOString();
   const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(comebackOf ? { comebackOf } : {}), ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
   const order: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed'];
   const target = sn.target === 'closed' ? 'closed' : (sn.target as SnagState);
@@ -3334,10 +3397,15 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
   snag.state = 'plan_approved';
   const stages = plan!.stages;
   const n = target === 'plan_approved' ? 0 : target === 'in_progress' ? Math.min(sn.recorded ?? 1, stages.length) : stages.length;
+  // A timed test (the 24 h ponding test, the held pressure test) runs its full period before the next step starts.
+  let waitUntil = 0;
   for (let i = 0; i < n; i++) {
     const st = stages[i];
     const step = procedure.steps.find((s) => s.stepId === st.stepId)!;
-    const recordedAt = at(4);
+    if (t < waitUntil) t = waitUntil;
+    const recordedAt = at();
+    const period = /^(\d+(?:\.\d+)?)\s*h/.exec(step.limit?.period ?? '');
+    if (period) waitUntil = Date.parse(recordedAt) + Number(period[1]) * HOUR;
     const reading = step.limit ? (step.limit.op === '<=' ? Number((step.limit.value * 0.4).toFixed(2)) : step.limit.value * 50) : undefined;
     const r: StageRecord = {
       key: `${key}#${st.seq}#1`,
@@ -3361,7 +3429,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
     r.receivedAt = recordedAt;
     if (step.witness) {
       r.witnessBy = SEED_ACTORS.witness;
-      r.witnessAt = at(1);
+      r.witnessAt = at(0.5);
       r.witnessDecision = 'witnessed';
     }
     // Quantities the seed asks for: the contractor's on the work step, the witness's measure at the hold point.
@@ -3369,7 +3437,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
     if (q && step.quantity) {
       const boqCode = boqCodeFor(wo.boq, procedure.procedureId, step.quantity.unit);
       if (q.qty !== undefined) Object.assign(r, { qty: q.qty, qtyUnit: step.quantity.unit });
-      if (q.measuredQty !== undefined) Object.assign(r, { measuredQty: q.measuredQty, measuredBy: SEED_ACTORS.witness, measuredAt: r.witnessAt ?? at(1) });
+      if (q.measuredQty !== undefined) Object.assign(r, { measuredQty: q.measuredQty, measuredBy: SEED_ACTORS.witness, measuredAt: r.witnessAt ?? at(0.5) });
       if (boqCode) r.boqCode = boqCode;
     }
     // Sampled or over-allowance crew claims were counted on site by QA (the same number the contractor claimed).
@@ -3377,7 +3445,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
       // On the demo's variance step QA counted what the muster counted (fewer than claimed).
       r.witnessCrew = sn.claim?.seq === st.seq && sn.claim.seen !== undefined ? sn.claim.seen : r.crew;
       r.headcountBy = SEED_ACTORS.qa;
-      r.headcountAt = at(1);
+      r.headcountAt = at(0.5);
     }
     records.push(r);
   }
@@ -3388,10 +3456,11 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
   snag.state = 'chain_complete';
   if (target === 'chain_complete') return { snag, rca, plan, records, payer };
   snag.state = 'closed';
+  if (t < waitUntil) t = waitUntil;
   snag.signedBy = SEED_ACTORS.witness;
   snag.signedAt = at();
-  const d = draftPayer({ issueKey: key, causeClass, snagWoId: wo.woId, snagContractor: wo.contractorName, now: at(1) });
-  if (d.ok) payer = { ...d.draft, status: 'confirmed', confirmedBy: SEED_ACTORS.approver, confirmedAt: at(1) };
+  const d = draftPayer({ issueKey: key, causeClass, snagWoId: wo.woId, snagContractor: wo.contractorName, now: at(0.5) });
+  if (d.ok) payer = { ...d.draft, status: 'confirmed', confirmedBy: SEED_ACTORS.approver, confirmedAt: at(0.5) };
   return { snag, rca, plan, records, payer };
 }
 

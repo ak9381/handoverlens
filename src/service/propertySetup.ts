@@ -8,6 +8,7 @@ import type { LayoutDraft, PlanImageRef } from './ports';
 import { parseProcedurePage, renderProcedurePage } from '../core/procedure';
 import { DISCIPLINES, fail, ok, type Discipline, type Result, type Unit, type WorkOrder } from '../core/types';
 import { STARTER_PROCEDURES } from '../seed/starter';
+import { TRADE_NAMES } from '../core/scope';
 import type { Caller, Deps } from './ports';
 
 export const PROCEDURE_LABEL = 'punchwalk-procedure';
@@ -33,7 +34,7 @@ export type PropertySummary = {
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30) || 'x';
-const TRADE_LABEL: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'Mechanical' };
+const TRADE_LABEL = TRADE_NAMES;
 
 export class PropertySetup {
   /** Publishes the units for the phone app (HandoverService.publishUnits), when the project exists. */

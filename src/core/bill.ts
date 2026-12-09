@@ -272,7 +272,7 @@ export function billCsv(s: BillStatement): string {
     s.currency, d.claimedAmount, d.certifiedAmount, d.withheldAmount, d.noRate,
   ]);
   const lines = [BILL_CSV_HEADER, ...days, ...s.rows.map((r) => [
-    s.woId, s.contractor, r.issueKey, r.unitId, r.room, r.seq, r.stepName, r.cite, r.recordedAt.slice(0, 10),
+    s.woId, s.contractor, r.issueKey, r.unitId, r.room, r.seq, r.stepName, r.cite, r.day ?? r.recordedAt.slice(0, 10),
     r.crewClaimed, r.crewAllowed, r.crewAccepted, r.crewOver,
     r.materialName, r.materialUnit, r.materialClaimed, r.materialAllowed, r.materialAccepted, r.materialOver,
     STATUS_TEXT[r.status], r.reviewer, r.reason,
