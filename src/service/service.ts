@@ -2358,6 +2358,9 @@ export class HandoverService {
           pinY: sn.pinY,
           ...(sn.pinOnPlan ? { pinOnPlan: true } : {}),
           history: h,
+          // The builder's warranty for this kind of work (a bathroom leak is plumbing: systems, 2 years by default), not
+          // the 10-year limit to sue, which is the unit-wide liabilityEnds.
+          cover: coverFor(String(sn.discipline), sn.raisedAt, unit.handoverDate ?? s.possessionDate, s.warranty),
         });
       }
       const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
@@ -2366,6 +2369,10 @@ export class HandoverService {
         ...(planRefs(s)[unit.typeId] ? { drawing: { typeId: unit.typeId, at: planRefs(s)[unit.typeId].at, ...(planRefs(s)[unit.typeId].illustration ? { illustration: true } : {}) } } : {}),
         possessionDate: s.possessionDate,
         liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, this.rulesOf(s)) : undefined,
+        warranty: (['workmanship', 'systems', 'structural'] as const).map((kind) => {
+          const c = coverFor(kind === 'systems' ? 'plumbing' : kind === 'structural' ? 'structural' : 'architectural', now, unit.handoverDate ?? s.possessionDate, s.warranty);
+          return { kind, trades: WARRANTY_TRADES[kind], years: c.years, ...(c.ends ? { ends: c.ends } : {}) };
+        }),
         fixDays: this.rulesOf(s).dueDays,
         rules: rulesSummary(this.rulesOf(s)),
         snags: out,
@@ -3146,8 +3153,15 @@ export type ScanResult = {
   suggestion: string;
 };
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
-export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string }[] };
-export type TenantView = { unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; drawing?: { typeId: string; at: string; illustration?: boolean }; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };
+/** cover: the builder's warranty for this punch item's kind of work (by its trade), and whether it was reported inside it. */
+export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string }[]; cover: ReturnType<typeof coverFor> };
+/** Which trades each warranty class covers, in the one trade names (tradeName). */
+export const WARRANTY_TRADES: Record<'workmanship' | 'systems' | 'structural', string[]> = { workmanship: ['Finishes'], systems: ['Plumbing', 'Electrical', 'HVAC'], structural: ['Structure'] };
+/**
+ * liabilityEnds: the rules pack's limit to sue (Texas: 10 years), not a warranty. warranty: the builder's own cover per
+ * class of work from closing (default 1 year finishes, 2 years plumbing, electrical and HVAC, 10 years structure).
+ */
+export type TenantView = { unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; drawing?: { typeId: string; at: string; illustration?: boolean }; possessionDate?: string; liabilityEnds?: string; warranty: { kind: 'workmanship' | 'systems' | 'structural'; trades: string[]; years: number; ends?: string }[]; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };
 /** What the UI needs to word dates and the rules footer for the active pack. */
 export type RulesSummary = Pick<RulesPack, 'id' | 'label' | 'dueDays' | 'dueLabel' | 'coverYears' | 'coverLabel' | 'handoverWord' | 'clocks' | 'footer' | 'locale' | 'timeZone'>;
 export function rulesSummary(r: RulesPack): RulesSummary {

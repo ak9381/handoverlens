@@ -208,6 +208,20 @@ describe('personas are views; roles stay the permissions', () => {
     expect((await svc.createSnag(me, { unitId: 'A-12-1204', room: 'Kitchen', discipline: 'plumbing', rawText: 'sneaky report' })).ok).toBe(false);
   });
 
+  it('an owner sees the warranty for each punch item by its trade: a bathroom leak is plumbing, 2 years, not the 10-year limit to sue', async () => {
+    const { svc, persona, store } = await setup();
+    await persona('tenant', { unitId: 'A-12-1204' });
+    const tv = await svc.tenantView(me);
+    if (!tv.ok) throw new Error(JSON.stringify(tv));
+    const closing = (await store.getSettings()).possessionDate!;
+    const leak = tv.data.snags.find((x) => x.ref === 'HL-3')!;
+    expect(leak.cover).toMatchObject({ kind: 'systems', years: 2, inside: true });
+    expect(leak.cover.ends!.slice(0, 4)).toBe(String(Number(closing.slice(0, 4)) + 2));
+    expect(tv.data.warranty.map((w) => [w.kind, w.years, w.trades.join(', ')])).toEqual([['workmanship', 1, 'Finishes'], ['systems', 2, 'Plumbing, Electrical, HVAC'], ['structural', 10, 'Structure']]);
+    // The limit to sue stays its own date (Texas: 10 years from closing).
+    expect(tv.data.liabilityEnds!.slice(0, 4)).toBe(String(Number(closing.slice(0, 4)) + 10));
+  });
+
   it('QA can reject an owner report with a reason the owner sees', async () => {
     const { svc, persona, as } = await setup();
     await persona('tenant', { unitId: 'A-05-0504' });
