@@ -106,7 +106,7 @@ resolver.define('getScanDraft', async (req: Req) => service().getScanDraft(calle
 resolver.define('clearScanDraft', async (req: Req) => service().clearScanDraft(caller(req)));
 // Who can fix this, for the raise card: the same ranked list the Rovo action returns. The caller comes from the context.
 resolver.define('findContractors', async (req: Req) => service().findContractors(caller(req), { trade: String(req.payload?.trade ?? ''), defect: String(req.payload?.defect ?? ''), room: req.payload?.room ? String(req.payload.room) : undefined }));
-resolver.define('nearbyContractors', async (req: Req) => service().nearbyContractors(caller(req), { trade: String(req.payload?.trade ?? ''), ...(req.payload?.unitId ? { unitId: String(req.payload.unitId) } : {}) }));
+resolver.define('nearbyContractors', async (req: Req) => service().nearbyContractors(caller(req), { trade: String(req.payload?.trade ?? ''), ...(req.payload?.unitId ? { unitId: String(req.payload.unitId) } : {}), ...(req.payload?.issueKey ? { issueKey: String(req.payload.issueKey) } : {}) }));
 // Materials for this repair: the card reads the draft; only a person pressing "Send to purchasing" creates the Jira item.
 resolver.define('getMaterials', async (req: Req) => service().getMaterials(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('sendMaterialRequest', async (req: Req) => service().sendMaterialRequest(caller(req), { issueKey: issueKeyOf(req), items: req.payload?.items }));

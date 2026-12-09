@@ -474,7 +474,7 @@ export class HandoverService {
    * Who can fix this, ranked, for one trade (src/core/nearby.ts). Shared by the Rovo action, the read-only resolver and
    * the raise check, so all three rank the same way. A contractor sees who else could do the work, never their records.
    */
-  private async nearbyFor(s: Settings, v: Viewer, trade: string): Promise<{ nearby: NearbyContractor[]; homeZip?: string; contractors: { name: string; workOrders: string[]; floors: string[] }[]; fictional?: string }> {
+  private async nearbyFor(s: Settings, v: Viewer, trade: string, handedBack: string[] = []): Promise<{ nearby: NearbyContractor[]; homeZip?: string; contractors: { name: string; workOrders: string[]; floors: string[] }[]; fictional?: string }> {
     const wos = await this.store.listWorkOrders();
     const byCompany = new Map<string, { name: string; workOrders: string[]; floors: string[] }>();
     for (const w of wos.filter((x) => x.discipline === trade)) {
@@ -485,24 +485,33 @@ export class HandoverService {
     }
     const demo = !s.property;
     const homeZip = s.homeZip ?? (demo ? DEMO_HOME_ZIP : undefined);
-    const nearby = rankNearby({ homeZip, trade, directory: s.contractorDirectory ?? (demo ? DEMO_DIRECTORY : []), workOrderNames: [...byCompany.keys()], cards: scorecards(wos, await this.store.listSnags(), [], s.currency ?? 'USD') })
+    const nearby = rankNearby({ homeZip, trade, directory: s.contractorDirectory ?? (demo ? DEMO_DIRECTORY : []), workOrderNames: [...byCompany.keys()], cards: scorecards(wos, await this.store.listSnags(), [], s.currency ?? 'USD'), handedBack })
       .map((n) => (v.role === 'contractor' ? { ...n, closed: 0, provenFirstTime: 0, proofLine: '', proofShare: undefined } : n));
     return { nearby, ...(homeZip ? { homeZip } : {}), contractors: [...byCompany.values()], ...(demo ? { fictional: 'DemoDev contractors are fictional. On a real site these come from your own work orders and directory.' } : {}) };
   }
 
   /** The raise card's list for the trade the person has picked. Read only: it never touches the scan draft. */
-  async nearbyContractors(caller: Caller, p: { trade: string; unitId?: string }): Promise<Result<{ trade: string; nearby: NearbyContractor[]; homeZip?: string; fictional?: string; scopeContractor?: string }>> {
+  async nearbyContractors(caller: Caller, p: { trade: string; unitId?: string; issueKey?: string }): Promise<Result<{ trade: string; nearby: NearbyContractor[]; homeZip?: string; fictional?: string; scopeContractor?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const trade = String(p?.trade ?? '').toLowerCase().trim();
       if (!DISCIPLINES.includes(trade as Discipline)) return fail('VALIDATION', 'Pick a trade.');
-      const near = await this.nearbyFor(await this.store.getSettings(), v, trade);
+      const near = await this.nearbyFor(await this.store.getSettings(), v, trade, await this.handedBackBy(v, p?.issueKey));
       // The floor's work order contractor for this unit, so the card knows when a pick needs a reason.
       const unit = p?.unitId ? await this.store.getUnit(String(p.unitId)) : undefined;
       const scope = unit ? findWorkOrder(await this.store.listWorkOrders(), unit, trade)?.contractorName : undefined;
       return ok({ trade, nearby: near.nearby, ...(near.homeZip ? { homeZip: near.homeZip } : {}), ...(near.fictional ? { fictional: near.fictional } : {}), ...(scope ? { scopeContractor: scope } : {}) });
     });
+  }
+
+  /** Who handed this punch item back ("not our work"), by contractor name; nothing when the viewer cannot see it. */
+  private async handedBackBy(v: Viewer, issueKey?: string): Promise<string[]> {
+    const sn = issueKey ? await this.store.getSnag(String(issueKey)) : undefined;
+    if (!sn || (await this.guard(v, sn))) return [];
+    const wos = await this.store.listWorkOrders();
+    const from = (await this.store.listAudit(sn.issueKey)).filter((a) => a.action === 'contractor_disputed').map((a) => (a.detail as { from?: string } | undefined)?.from);
+    return [...new Set(from.map((w) => wos.find((x) => x.woId === w)?.contractorName).filter((n): n is string => !!n))];
   }
 
   async getScanDraft(caller: Caller): Promise<Result<ScanDraft | null>> {

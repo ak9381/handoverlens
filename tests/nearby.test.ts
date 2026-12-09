@@ -44,6 +44,14 @@ describe('nearby contractors', () => {
     expect(r[2].proofShare).toBeUndefined();
   });
 
+  it('lists a contractor who handed this punch item back last, with a plain note, still pickable', () => {
+    const cards = [card('AquaSeal Contractors', 'plumbing', 3, ['HL-13']), card('Bluebonnet Pipeworks', 'plumbing', 1, ['HL-7'])];
+    const r = rankNearby({ homeZip: '78701', trade: 'plumbing', directory: dir, workOrderNames: ['AquaSeal Contractors'], cards, handedBack: ['AquaSeal Contractors'] });
+    expect(r.map((x) => x.name)).toEqual(['Bluebonnet Pipeworks', 'AquaSeal Contractors']);
+    expect(r[1]).toMatchObject({ handedBack: true, onWorkOrder: true, proofLine: 'Handed this punch item back · 2 of 3 proven first time' });
+    expect(r[0].handedBack).toBeUndefined();
+  });
+
   it('counts several comebacks on one item once', () => {
     const r = rankNearby({ homeZip: '78701', trade: 'plumbing', directory: dir, workOrderNames: [], cards: [card('AquaSeal Contractors', 'plumbing', 2, ['HL-1', 'HL-1'])] });
     expect(r[0].provenFirstTime).toBe(1);

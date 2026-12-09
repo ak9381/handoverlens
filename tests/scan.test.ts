@@ -101,6 +101,25 @@ describe('who can fix this: the read-only list and a pick on raise', () => {
     expect((await svc.nearbyContractors(me, { trade: 'astrology' })).ok).toBe(false);
   });
 
+  it('lists the contractor who handed this punch item back last, with a note', async () => {
+    const { svc } = await seeded();
+    const before = await svc.nearbyContractors(me, { trade: 'plumbing', unitId: 'A-12-1204', issueKey: 'HL-3' });
+    if (!before.ok) throw new Error('expected ok');
+    expect(before.data.nearby[0].name).toBe('AquaSeal Contractors');
+    await svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
+    expect((await svc.disputeItem(me, { issueKey: 'HL-3', reason: 'The window installer left this' })).ok).toBe(true);
+    await svc.setActingRole(me, { role: 'qa' });
+    const r = await svc.nearbyContractors(me, { trade: 'plumbing', unitId: 'A-12-1204', issueKey: 'HL-3' });
+    if (!r.ok) throw new Error('expected ok');
+    const last = r.data.nearby.at(-1)!;
+    expect(last).toMatchObject({ name: 'AquaSeal Contractors', handedBack: true });
+    expect(last.proofLine).toMatch(/^Handed this punch item back · /);
+    expect(r.data.nearby[0].name).not.toBe('AquaSeal Contractors');
+    // Without the item, the list ranks as before.
+    const plain = await svc.nearbyContractors(me, { trade: 'plumbing', unitId: 'A-12-1204' });
+    expect(plain.ok && plain.data.nearby[0].name).toBe('AquaSeal Contractors');
+  });
+
   it('keeps routing by the work order when the pick is the floor contractor, no reason needed', async () => {
     const { svc, store } = await seeded();
     const r = await svc.createSnag(me, { ...raise, picked: 'AquaSeal Contractors' });

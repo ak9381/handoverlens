@@ -58,6 +58,8 @@ export type NearbyContractor = {
   /** 0..1 for the small bar; absent with no closed work. */
   proofShare?: number;
   licence?: string;
+  /** This contractor handed this punch item back ("not our work"): listed last, still pickable. */
+  handedBack?: true;
 };
 
 export const zipPoint = (zip: string | undefined): Point | undefined => (zip ? ZIP_POINTS[zip.trim().slice(0, 5)] : undefined);
@@ -89,9 +91,11 @@ export function entryProblem(e: Partial<DirectoryEntry>): string | null {
 /**
  * Contractors for one trade who cover the home. Work order contractors always count as covering it (they are already
  * hired for this property). Order: proven first time share (closed work only), then distance, then name; contractors
- * with no closed work here come after, nearest first.
+ * with no closed work here come after, nearest first. A contractor who handed this punch item back goes last, with a
+ * note, so the list never leads with the one who said it is not their work.
  */
-export function rankNearby(p: { homeZip?: string; trade: string; directory: DirectoryEntry[]; workOrderNames: string[]; cards: Scorecard[] }): NearbyContractor[] {
+export function rankNearby(p: { homeZip?: string; trade: string; directory: DirectoryEntry[]; workOrderNames: string[]; cards: Scorecard[]; handedBack?: string[] }): NearbyContractor[] {
+  const back = new Set(p.handedBack ?? []);
   const home = zipPoint(p.homeZip);
   const onWo = new Set(p.workOrderNames);
   const byName = new Map<string, DirectoryEntry>();
@@ -112,13 +116,15 @@ export function rankNearby(p: { homeZip?: string; trade: string; directory: Dire
       onWorkOrder: onWo.has(e.name),
       closed,
       provenFirstTime,
-      proofLine: proofLine(provenFirstTime, closed),
+      proofLine: back.has(e.name) ? `Handed this punch item back · ${proofLine(provenFirstTime, closed)}` : proofLine(provenFirstTime, closed),
       ...(closed ? { proofShare: provenFirstTime / closed } : {}),
       ...(e.licence ? { licence: e.licence } : {}),
+      ...(back.has(e.name) ? { handedBack: true as const } : {}),
     });
   }
   const far = (x: NearbyContractor) => x.miles ?? Number.POSITIVE_INFINITY;
   return out.sort((a, b) =>
+    (a.handedBack ? 1 : 0) - (b.handedBack ? 1 : 0) ||
     (b.closed ? 1 : 0) - (a.closed ? 1 : 0) ||
     (b.proofShare ?? 0) - (a.proofShare ?? 0) ||
     far(a) - far(b) ||
