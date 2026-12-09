@@ -291,7 +291,7 @@ describe('BOQ items and status (service)', () => {
     await m.svc.setActingRole(me, { role: 'approver' });
     const sheet = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-2' });
     if (!sheet.ok) throw new Error(JSON.stringify(sheet));
-    expect(sheetTotalsLine(sheet.data.sheet)).toBe('Billed $2,700 · Certifiable $420 · Hold $2,280');
+    expect(sheetTotalsLine(sheet.data.sheet)).toBe('Billed $2,700 · Certifiable $420 · Withheld $2,280');
     const [boq, lab] = sheet.data.sheet.lines;
     expect(boq).toMatchObject({ part: 'boq', boqCode: 'WP-02', quantity: 120, certifiable: 40, reasons: ['80 sq ft not inspected'], certifiableAmount: 260, holdAmount: 520 });
     // 6 billed, 3 seen on site the day the membrane went on (the muster), 40 sq ft justifies 0.8 at your norm: 0.5.
@@ -307,7 +307,7 @@ describe('BOQ items and status (service)', () => {
     const hl3 = await m.svc.requestClose(me, { issueKey: 'HL-3' });
     expect(hl3.ok && hl3.data).toMatchObject({ allowed: false, counts: { total: 8, recorded: 2 } });
     const ra1 = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
-    expect(ra1.ok && sheetTotalsLine(ra1.data.sheet)).toBe('Billed $2,754 · Certifiable $1,144 · Hold $1,610');
+    expect(ra1.ok && sheetTotalsLine(ra1.data.sheet)).toBe('Billed $2,754 · Certifiable $1,144 · Withheld $1,610');
   });
 
   it('certifying RA-2 counts toward the contract: the next bill has 80 sq ft of contract left', async () => {

@@ -606,13 +606,13 @@ export function buildSheet(meta: { woId: string; contractor: string; billNo: str
   };
 }
 
-/** "Billed $2,754 · Certifiable $1,144 · Hold $1,610" (certified, once an override changed it). */
+/** "Billed $2,754 · Certifiable $1,144 · Withheld $1,610" (certified, once an override changed it). */
 export function sheetTotalsLine(s: CertSheet): string {
   const c = s.overrides ? `Certified ${money(s.totals.certified, s.currency)}` : `Certifiable ${money(s.totals.certifiable, s.currency)}`;
-  return `Billed ${money(s.totals.billed, s.currency)} · ${c} · Hold ${money(s.totals.hold, s.currency)}`;
+  return `Billed ${money(s.totals.billed, s.currency)} · ${c} · Withheld ${money(s.totals.hold, s.currency)}`;
 }
 
-export const SHEET_CSV_HEADER = ['Bill', 'Work order', 'Contractor', 'Line', 'Description', 'Quantity', 'Unit', 'Rate', 'Amount', 'Punch item', 'Step', 'Date', 'Kind', 'Proven', 'Certifiable', 'Difference', 'Reason', 'Certified', 'Certified amount', 'Hold amount', 'Override reason', 'Currency', 'Part', 'BOQ code', 'Rate note'];
+export const SHEET_CSV_HEADER = ['Bill', 'Work order', 'Contractor', 'Line', 'Description', 'Quantity', 'Unit', 'Rate', 'Amount', 'Punch item', 'Step', 'Date', 'Kind', 'Proven', 'Certifiable', 'Difference', 'Reason', 'Certified', 'Certified amount', 'Withheld amount', 'Override reason', 'Currency', 'Part', 'BOQ code', 'Rate note'];
 
 export function sheetCsv(s: CertSheet): string {
   const rows = [SHEET_CSV_HEADER, ...s.lines.map((l) => [
@@ -645,7 +645,7 @@ export function certPage(s: CertSheet, by: string, at: string, note?: string): s
     s.cumulative?.lines.length ? `<table><tbody><tr><th>BOQ item</th><th>Contract</th><th>Previous</th><th>This bill</th><th>To date</th><th>Balance</th></tr>${s.cumulative.lines.map((c) => `<tr><td>${esc(`${c.code} ${c.description}`)}</td><td>${esc(`${c.contractQty} ${c.unit}`)}</td><td>${esc(c.previousQty)}</td><td>${esc(c.thisQty)}</td><td>${esc(c.toDateQty)}</td><td>${esc(c.balanceQty)}</td></tr>`).join('')}</tbody></table>` : '',
     `<p>Work order ${esc(s.woId)}, ${esc(s.contractor)}.${s.from || s.to ? ` Bill period ${esc(s.from ?? '')} to ${esc(s.to ?? '')}.` : ''} Certified by ${esc(by)} on ${esc(at.slice(0, 10))}.</p>`,
     note ? `<p><em>${esc(note)}</em></p>` : '',
-    `<table><tbody><tr><th>Line</th><th>Description</th><th>Billed</th><th>Amount</th><th>Proven</th><th>Certified</th><th>Certified amount</th><th>Hold</th><th>Why</th></tr>${rows}</tbody></table>`,
+    `<table><tbody><tr><th>Line</th><th>Description</th><th>Billed</th><th>Amount</th><th>Proven</th><th>Certified</th><th>Certified amount</th><th>Withheld</th><th>Why</th></tr>${rows}</tbody></table>`,
     '<p>SmartSnagFix recommends from the crew muster, the procedure allowances and the punch item states; the billing engineer certified this sheet. Labour and material are priced at the rates on the work order; the contractor\'s billed amount is for comparison. What an earlier certified bill already certified is held.</p>',
   ].join('');
 }
