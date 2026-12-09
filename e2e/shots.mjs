@@ -1063,9 +1063,9 @@ if (!ONLY || ONLY === 'nearby') {
     const rows = await order('nearby-row-');
     const dots = await order('nearby-dot-');
     const cardText = await card.innerText();
-    check(rows.length >= 3 && rows[0] === 'aquaseal-contractors' && dots.join() === rows.join() && (await page.getByTestId('nearby-map').isVisible()) && /Ranked by work proven first time, then distance\./.test(cardText) && /Rovo draft/.test(cardText), `${w} px: who can fix this is a ranked list with a dot on the drawn map for each row (${rows.join(', ')})`);
+    check(rows.length >= 3 && rows[0] === 'aquaseal-contractors' && dots.join() === rows.join() && (await page.getByTestId('nearby-map').isVisible()) && /Ranked by work proven first time, then distance\./.test(cardText) && /Rovo draft/.test(cardText), `${w} px: who can fix this is a ranked list with a dot on the distance rings for each row (${rows.join(', ')})`);
     const top = (await page.getByTestId('nearby-row-aquaseal-contractors').innerText()).replace(/\s+/g, ' ');
-    check(/^1 AquaSeal Contractors On your work order \d+\.\d mi 2 of 3 proven first time/.test(top) && /Drawn, not a map\./.test(cardText) && /DemoDev contractors are fictional\./.test(cardText), `${w} px: the first row is the floor's own contractor with its record and distance; the drawing and the data are labelled (${top})`);
+    check(/^1 AquaSeal Contractors On your work order \d+\.\d mi 2 of 3 proven first time/.test(top) && /Distance rings, straight line from the home\./.test(cardText) && /DemoDev contractors are fictional\./.test(cardText), `${w} px: the first row is the floor's own contractor with its record and distance; the rings and the data are labelled (${top})`);
     await page.getByTestId('nearby-row-aquaseal-contractors').click();
     check((await text(page, '[data-testid="nearby-pick"]')) === 'AquaSeal Contractors has the work order for this floor.' && (await page.locator('#pick-why').count()) === 0, `${w} px: picking the floor's contractor needs no reason`);
     // Passing over the floor's contractor, here through its dot on the map, asks why; the raise waits for the reason.

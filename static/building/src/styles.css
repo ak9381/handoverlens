@@ -13,6 +13,10 @@
   --hl-subtlest: var(--ds-text-subtlest, #626F86);
   --hl-disabled: var(--ds-text-disabled, #091E424F);
   --hl-on-ink: var(--ds-text-inverse, #FFFFFF);
+  /* the primary button: ink on paper in light; in dark the brand blue, so it never reads as a disabled grey */
+  --hl-primary: var(--hl-text);
+  --hl-on-primary: var(--hl-on-ink);
+  --hl-primary-hover: color-mix(in srgb, var(--hl-text) 86%, var(--hl-surface));
   --hl-border: var(--ds-border, #091E4224);
   --hl-border-bold: var(--ds-border-bold, #758195);
   --hl-border-input: var(--ds-border-input, #8590A2);
@@ -98,6 +102,9 @@ html[data-color-mode='dark'] {
   --hl-subtlest: var(--ds-text-subtlest, #8C9BAB);
   --hl-disabled: var(--ds-text-disabled, #BFDBF847);
   --hl-on-ink: var(--ds-text-inverse, #1D2125);
+  --hl-primary: var(--ds-background-brand-bold, #579DFF);
+  --hl-on-primary: var(--ds-text-inverse, #1D2125);
+  --hl-primary-hover: var(--ds-background-brand-bold-hovered, #85B8FF);
   --hl-border: var(--ds-border, #A6C5E229);
   --hl-border-bold: var(--ds-border-bold, #738496);
   --hl-border-input: var(--ds-border-input, #738496);
@@ -138,6 +145,9 @@ html[data-color-mode='dark'] {
   --hl-subtlest: var(--ds-text-subtlest, #8C9BAB);
   --hl-disabled: var(--ds-text-disabled, #BFDBF847);
   --hl-on-ink: var(--ds-text-inverse, #1D2125);
+  --hl-primary: var(--ds-background-brand-bold, #579DFF);
+  --hl-on-primary: var(--ds-text-inverse, #1D2125);
+  --hl-primary-hover: var(--ds-background-brand-bold-hovered, #85B8FF);
   --hl-border: var(--ds-border, #A6C5E229);
   --hl-border-bold: var(--ds-border-bold, #738496);
   --hl-border-input: var(--ds-border-input, #738496);
