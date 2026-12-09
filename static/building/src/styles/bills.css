@@ -212,10 +212,18 @@ html[data-color-mode='dark'] .hl-room3d-stage.dollhouse { --stage-ink: #C7D1DB; 
 @media (max-width: 760px) { .hl-room3d-modes button { min-height: 32px; padding: 6px 14px; } }
 
 /* Recount is a maintenance action: a quiet text link, not a call to action. */
-.hl-bill-recalc .hl-link { color: var(--hl-subtle); font-size: var(--hl-fs-small); font-weight: 400; text-decoration: none; }
+.hl-bill-recalc .hl-link { color: var(--hl-subtle); font-size: var(--hl-fs-small); font-weight: 400; text-decoration: underline; text-decoration-color: var(--hl-border); text-underline-offset: 3px; }
 .hl-bill-recalc .hl-link:hover { color: var(--hl-text); text-decoration: underline; }
 /* Where the bill check's withheld figure comes from, and which bill the running bill's numbers are. */
 .hl-bill-relate { margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); text-wrap: pretty; }
 /* The sticky Certify bar never hides the row being edited: scrolling to a row leaves room for the bar. */
 .hl-dash:has(.hl-ra-certify) { scroll-padding-bottom: 96px; }
 .hl-ra-lines > li { scroll-margin-bottom: 96px; }
+
+/* The step claims that feed the pay application: a labelled section under it, its totals one size down. */
+.hl-bill-claims { margin-top: var(--hl-s-400); padding-top: var(--hl-s-200); border-top: 1px solid var(--hl-border); }
+.hl-bill-claims > .hl-bill-head { margin-bottom: var(--hl-s-050); }
+.hl-bill-claims > .hl-bill-head .hl-bill-sub { margin: 0; display: flex; align-items: center; gap: var(--hl-s-075, 6px); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); }
+.hl-bill-head .hl-link { font-size: var(--hl-fs-body); }
+/* The pay application is the work order's headline: its heading one size up from the sections under it. */
+.hl-ra > h3.hl-bill-sub { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); margin-top: var(--hl-s-150); }

@@ -204,3 +204,7 @@
 .hl-icount.hold .hl-glyph { color: var(--hl-open-text); }
 .hl-icount.wait .hl-glyph { color: var(--hl-fixing-text); }
 .hl-icount.ok .hl-glyph { color: var(--hl-verified-text); }
+
+/* The sticky tab bar is a solid layer: content scrolls under it, never through it. A soft shadow on its lower edge
+   says so, and its z-index sits above anything in a card that makes its own layer (chips, the Certify bar). */
+.hl-dash-tabs { z-index: 4; background: var(--hl-bg); box-shadow: 0 8px 10px -10px rgba(9, 30, 66, 0.35); isolation: isolate; }

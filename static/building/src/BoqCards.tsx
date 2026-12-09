@@ -1,5 +1,5 @@
-// BOQ + labour. Two parts of a running bill, kept separate and related by BOQ code:
-// - BoqCards (Bills tab, under the running bill): one card per BOQ item, held items first. Done and signed against
+// Schedule of values (BOQ internally) + labor. Two parts of a pay application, kept separate and related by SOV code:
+// - BoqCards (Bills tab, under the step claims): one card per BOQ item, held items first. Done and signed against
 //   the contract, labour billed, seen on site and justified at your norm, then what to certify and what to hold.
 // - BoqEditor (Settings): the customer's BOQ per work order (code, description, unit, contract quantity, rate, the
 //   procedure that proves it, your norm) and the labour tolerance. Only an approver or a Jira admin saves it.
@@ -12,6 +12,7 @@ import { call } from './api';
 import { Icon } from './icons';
 import { ProgressBar, ReasonChips, Why } from './viz';
 import { woLabel } from './Rates';
+import { billWords, payApp } from './words';
 
 type Card = BoqStatus['cards'][number];
 
@@ -36,13 +37,13 @@ function CardBox({ c, currency }: { c: Card; currency: string }) {
         <span className="hl-boqbar-n"><b>{trim(c.done)}</b> of {trim(c.contractQty)} {c.unit} inspected</span>
       </div>
       {lab && (
-        <div className="hl-boqbar" aria-hidden="true" title={`Labour billed ${trim(lab.billed)}, seen on site ${trim(lab.seen)}${lab.justified !== undefined ? `, justified ${trim(lab.justified)} at your norm` : ''}, certifiable ${trim(lab.certifiable)} person-days`}>
+        <div className="hl-boqbar" aria-hidden="true" title={`Labor billed ${trim(lab.billed)}, seen on site ${trim(lab.seen)}${lab.justified !== undefined ? `, justified ${trim(lab.justified)} at your norm` : ''}, certifiable ${trim(lab.certifiable)} person-days`}>
           <Icon name="crew" size={15} />
           <ProgressBar fill={lab.certifiable} outline={lab.billed} scale={Math.max(lab.billed, lab.seen, 1e-9)} held={lab.certifiable < lab.billed} label="" />
           <span className="hl-boqbar-n"><b>{trim(lab.certifiable)}</b> of {trim(lab.billed)} person-days certifiable</span>
         </div>
       )}
-      <span className="hl-sr">BOQ billed {trim(billed)} {c.unit}, certifiable {trim(c.boq?.certifiable ?? 0)}{lab ? `. Labour billed ${trim(lab.billed)}, certifiable ${trim(lab.certifiable)} person-days` : ''}.</span>
+      <span className="hl-sr">SOV billed {trim(billed)} {c.unit}, certifiable {trim(c.boq?.certifiable ?? 0)}{lab ? `. Labor billed ${trim(lab.billed)}, certifiable ${trim(lab.certifiable)} person-days` : ''}.</span>
       <div className="hl-boqcard-foot">
         <span data-testid={`boq-amounts-${c.code}`} className="hl-boq-amts">
           <span className="hl-sr">{c.amounts}</span>
@@ -78,13 +79,13 @@ export function BoqCards({ woId, refreshKey }: { woId: string; refreshKey?: numb
   if (err) return <div className="hl-msg error" role="alert">{err}</div>;
   if (!d || !d.cards.length) return null;
   return (
-    <section className="hl-boq" data-testid="boq-cards" aria-label={`Bill of quantities items on ${d.woId}`}>
+    <section className="hl-boq" data-testid="boq-cards" aria-label={`Schedule of values items on ${d.woId}`}>
       <h3 className="hl-bill-sub">
-        <Icon name="ruler" size={15} /> Bill of quantities (BOQ) {d.billNo ? `· running bill ${d.billNo}${d.billStatus === 'certified' ? ' (certified)' : ''}` : '· not on a running bill yet'}{' '}
+        <Icon name="ruler" size={15} /> Schedule of values {d.billNo ? `· ${payApp(d.billNo)}${d.billStatus === 'certified' ? ' (certified)' : ''}` : '· not on a pay application yet'}{' '}
         {d.ratesNote && <span className="hl-tag none">{d.ratesNote}</span>}
       </h3>
       <div className="hl-boqcards">{d.cards.map((c) => <CardBox key={c.code} c={c} currency={d.currency} />)}</div>
-      <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{d.note} Labour tolerance {d.tolerance}.</p></details>
+      <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{billWords(d.note)} Labor tolerance {d.tolerance}.</p></details>
     </section>
   );
 }
@@ -116,7 +117,7 @@ export function BoqEditor({ woId, trade, setMsg }: { woId: string; trade?: strin
       .map((r) => ({ code: r.code, description: r.description, unit: r.unit, contractQty: r.contractQty, rate: r.rate, procedureId: r.procedureId, ...(r.normQty.trim() ? { norm: { qty: r.normQty, unit: r.unit } } : {}) }));
     const r = await call('saveBoqItems', { woId, items, tolerance });
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
-    setMsg({ kind: 'success', text: `Bill of quantities saved for ${d?.contractor ?? woId}${trade ? `, ${woLabel({ woId, trade })}` : ''}. The running bill uses it now.` });
+    setMsg({ kind: 'success', text: `Schedule of values saved for ${d?.contractor ?? woId}${trade ? `, ${woLabel({ woId, trade })}` : ''}. Pay applications use it now.` });
     load();
   };
   const units = [...new Set(d.procedures.flatMap((p) => p.quantities.map((q) => q.unit)))];
@@ -125,9 +126,9 @@ export function BoqEditor({ woId, trade, setMsg }: { woId: string; trade?: strin
     <div className="hl-boq-editor" data-testid="boq-editor">
       <h4 className="hl-boq-for">{d.contractor} · {trade ? woLabel({ woId: d.woId, trade }) : d.woId} {d.ratesNote && <span className="hl-tag none">{d.ratesNote}</span>}</h4>
       <div className="hl-onboard-note">
-        Your own list of priced work items. <Why>Each item names the procedure that proves it; steps with a quantity on that procedure count toward it once they are verified. Your norm is the quantity one person does in a day; labour above what the quantity needs, times your tolerance, is held. Blank rate means no rate.</Why>
+        Your own list of priced work items. <Why>Each item names the procedure that proves it; steps with a quantity on that procedure count toward it once they are verified. Your norm is the quantity one person does in a day; labor above what the quantity needs, times your tolerance, is held. Blank rate means no rate.</Why>
       </div>
-      {rows.length === 0 && <p className="hl-empty hl-boq-empty" data-testid="boq-empty">No items yet. {ro ? 'An approver or a Jira admin adds them.' : 'Add the first item to check running bills against it.'}</p>}
+      {rows.length === 0 && <p className="hl-empty hl-boq-empty" data-testid="boq-empty">No items yet. {ro ? 'An approver or a Jira admin adds them.' : 'Add the first item to check pay applications against it.'}</p>}
       <table className="hl-flats" data-testid="boq-table" hidden={rows.length === 0}>
         <thead>
           <tr><th>Code</th><th>Description</th><th>Unit</th><th>Contract quantity</th><th>Rate ({d.currency})</th><th>Proven by</th><th title="The quantity one person does in a day">Your norm (output per person-day)</th>{!ro && <th />}</tr>
@@ -154,12 +155,12 @@ export function BoqEditor({ woId, trade, setMsg }: { woId: string; trade?: strin
       </table>
       <datalist id="boq-units">{units.map((u) => <option key={u} value={u} />)}</datalist>
       <div className="hl-row" style={{ marginTop: 8, gap: 8, alignItems: 'center' }}>
-        <label htmlFor="boq-tol">Labour tolerance</label>
+        <label htmlFor="boq-tol">Labor tolerance</label>
         <input id="boq-tol" className="hl-input" style={{ width: 80 }} inputMode="decimal" value={tolerance} readOnly={ro} onChange={(e) => setTolerance(e.target.value)} data-testid="boq-tolerance" />
-        <small>1.2 holds labour more than 20% over your norm.</small>
+        <small>1.2 holds labor more than 20% over your norm.</small>
       </div>
       {ro ? (
-        <p className="hl-onboard-note">An approver or a Jira admin changes the bill of quantities.</p>
+        <p className="hl-onboard-note">An approver or a Jira admin changes the schedule of values.</p>
       ) : (
         <div className="hl-row" style={{ marginTop: 8, gap: 8 }}>
           <button className="hl-btn" data-testid="boq-add" onClick={() => setRows([...rows, blankRow(units[0])])}>Add item</button>
@@ -185,7 +186,7 @@ export function BoqSettings({ setMsg }: { setMsg: (m: { kind: string; text: stri
   if (!wos.length) return null;
   return (
     <section data-testid="boq-settings">
-      <h3>Bill of quantities (BOQ)</h3>
+      <h3>Schedule of values (SOV)</h3>
       <select className="hl-input" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Work order">
         {wos.map((w) => <option key={w.woId} value={w.woId}>{w.contractor} · {woLabel(w)}</option>)}
       </select>
