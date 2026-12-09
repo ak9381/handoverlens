@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { call, resetDemoInBatches } from './api';
 import { ErrorMsg, Spinner } from './ui';
-import WhatsAppConnect from './WhatsAppConnect';
+import WhatsAppConnect, { Notice, type Msg } from './WhatsAppConnect';
+import { Icon } from './icons';
 import MaterialsPolicyCard from './MaterialsPolicyCard';
 import { RULES, rulesFor } from '@app/core/rules';
 import type { Result } from '@app/core/types';
@@ -16,13 +17,26 @@ const STORY = [
 ] as const;
 const STORY_INDEX = SEED_SNAGS.findIndex((x) => x.claim?.seen !== undefined);
 
+/** The setup checklist in this page's own words; the server sends which lines are done. */
+const CHECKS: Record<string, { label: string; done: (st: any) => string; todo: (st: any) => string }> = {
+  project: { label: 'Jira project', done: (st) => `${st.projectKey} is in place.`, todo: () => 'Set up the demo makes it.' },
+  company: { label: 'Gate on Done', done: () => 'Jira can refuse Done until the repair is proven.', todo: () => 'Needs a company-managed project. The panel still holds the item.' },
+  issuetype: { label: 'Work type', done: (st) => `Punch items are created as ${st.issueTypeName || 'Task'}.`, todo: (st) => `The project has no ${st.issueTypeName || 'Task'} work type yet.` },
+  space: { label: 'Confluence space', done: (st) => `${st.spaceKey} is reachable.`, todo: () => 'Install SmartSnagFix in Confluence too.' },
+  procedures: { label: 'Repair procedures', done: () => 'The procedure pages are in place.', todo: () => 'Set up the demo adds two pages.' },
+  seed: { label: 'Demo data', done: () => `${SEED_SNAGS.length} punch items loaded.`, todo: () => 'Not loaded yet.' },
+};
+
 type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[] };
 
 export default function Admin() {
   const [s, setS] = useState<Setup | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [form, setForm] = useState({ projectKey: '', spaceKey: '', issueTypeName: 'Task', demoMode: true, possessionDate: '', companies: '', rulesPack: 'US-TX' });
-  const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  const [msg, setMsg] = useState<Msg>(null);
+  const [advMsg, setAdvMsg] = useState<Msg>(null);
+  const [waMsg, setWaMsg] = useState<Msg>(null);
+  const [resetAsk, setResetAsk] = useState(false);
   const [busy, setBusy] = useState(false);
   const [country, setCountry] = useState('');
   const [rulesMsg, setRulesMsg] = useState<{ kind: string; text: string; url?: string; override?: boolean } | null>(null);
@@ -57,6 +71,7 @@ export default function Admin() {
     load();
   };
   const reset = async () => {
+    setResetAsk(false);
     setBusy(true);
     setMsg({ kind: 'info', text: 'Putting the 20 DemoDev items back to their starting state.' });
     const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: `Resetting: ${d} of ${t}.` }));
@@ -97,18 +112,47 @@ export default function Admin() {
   useEffect(() => {
     load();
   }, []);
-  if (err) return <div className="hl-page"><ErrorMsg message={err} /></div>;
+  if (err) return <div className="hl-page hl-admin"><ErrorMsg message={err} /></div>;
   if (!s) return <Spinner />;
+  const st = s.settings;
+  const done = s.checks.filter((c) => c.ok).length;
+  const keyBad = form.projectKey !== '' && !/^[A-Z][A-Z0-9]{1,9}$/.test(form.projectKey);
+  const badLine = form.companies.split('\n').findIndex((l) => l.trim() !== '' && !/^[^=]+=[^=]+$/.test(l));
+  const saveAdvanced = async () => {
+    setBusy(true);
+    const { companies, possessionDate, ...rest } = form;
+    const companyMap = Object.fromEntries(companies.split('\n').map((l) => l.split('=').map((x) => x.trim())).filter((x) => x.length === 2 && x[0] && x[1]));
+    const r = await call('saveSetup', { ...rest, companyMap, ...(possessionDate ? { possessionDate } : {}) });
+    setBusy(false);
+    setAdvMsg(r.ok ? { kind: 'success', text: 'Saved.' } : { kind: 'error', text: r.error.message });
+    load();
+  };
   return (
     <div className="hl-page hl-admin" data-testid="admin">
-      <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix setup</div>
-      <h2 className="hl-admin-title">SmartSnagFix setup</h2>
-      <section className="hl-card-box" data-testid="setup-demodev">
-        <div className="hl-row">
-          <button className="hl-btn primary" data-testid="setup-btn" disabled={busy} onClick={setup}>Set up the demo</button>
-          <button className="hl-btn" data-testid="reset-btn" disabled={busy || !s.settings.seededAt} onClick={reset}>Reset the demo</button>
-          <span className="hl-helper">Your own property: Apps → SmartSnagFix → Set up my property.</span>
+      <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix</div>
+      <h1 className="hl-admin-title">SmartSnagFix setup</h1>
+
+      <section className="hl-adm-sec first" data-testid="setup-demodev" aria-labelledby="adm-demo-h">
+        <h2 id="adm-demo-h">{st.seededAt ? 'The demo is set up' : 'Start with the demo'}</h2>
+        <p className="hl-adm-lead">
+          {st.seededAt
+            ? 'Open Apps → SmartSnagFix to see the tower. A tip there says where to start.'
+            : `One button builds a sample tower with ${SEED_SNAGS.length} punch items on this site: a Jira project, the procedure pages and the gate on Done. About a minute.`}
+        </p>
+        <div className="hl-set-actions">
+          <button type="button" className="hl-btn primary" data-testid="setup-btn" disabled={busy} onClick={setup}>Set up the demo</button>
+          <button type="button" className="hl-btn" data-testid="reset-btn" disabled={busy || !st.seededAt || resetAsk} aria-expanded={resetAsk} onClick={() => setResetAsk(true)}>Reset the demo</button>
         </div>
+        {resetAsk && (
+          <div className="hl-set-confirm" role="group" aria-label="Reset the demo" data-testid="reset-confirm">
+            <p>Reset the demo? The {SEED_SNAGS.length} demo punch items go back to their starting state. Steps, photos and sign-offs recorded on them since are removed.</p>
+            <div className="hl-row">
+              <button type="button" className="hl-btn danger" data-testid="reset-yes" autoFocus onClick={reset}>Reset the demo</button>
+              <button type="button" className="hl-btn" onClick={() => setResetAsk(false)}>Keep it as it is</button>
+            </div>
+          </div>
+        )}
+        <Notice msg={msg} />
         {steps && (
           <ul className="hl-steps" data-testid="setup-steps">
             {steps.map((x) => (
@@ -116,62 +160,83 @@ export default function Admin() {
             ))}
           </ul>
         )}
-        {msg && <div className={`hl-msg ${msg.kind}`}>{msg.text}</div>}
+        <h3 className="hl-adm-sub" id="adm-checks-h">{done} of {s.checks.length} ready</h3>
+        <ul className="hl-adm-checks" aria-labelledby="adm-checks-h">
+          {s.checks.map((c) => {
+            const mine = CHECKS[c.id];
+            return (
+              <li key={c.id} className={c.ok ? 'ok' : 'todo'}>
+                <span className="mark" aria-hidden="true">{c.ok && <Icon name="check" size={12} />}</span>
+                <b>{mine?.label ?? c.label}</b>
+                <span className="hl-sr">{c.ok ? ', ready. ' : ', not ready. '}</span>
+                <span className="hint">{mine ? (c.ok ? mine.done(st) : mine.todo(st)) : c.hint}</span>
+              </li>
+            );
+          })}
+        </ul>
+        <p className="hl-adm-own">Your own property: Apps → SmartSnagFix → Set up my property.</p>
       </section>
-      {s.settings.demoMode !== false && s.settings.seededAt && (
-        <section className="hl-card-box" data-testid="video-story">
-          <div className="hl-label">Video story ({s.settings.seedKeys?.[STORY_INDEX] ?? 'HL-10'})</div>
-          <p className="hl-helper" title="Each button puts only this item, its bills and its crew counts into one state.">For recording the demo video.</p>
+
+      <section className="hl-adm-sec" data-testid="local-rules" aria-labelledby="adm-rules-h">
+        <h2 id="adm-rules-h">Rules</h2>
+        <p className="hl-adm-state"><span>Rules: {st.rulesPack === 'custom' ? st.rulesApproval?.label : rulesFor(st.rulesPack).label}</span></p>
+        {st.rulesDraft && <p className="hl-adm-wait">Draft waiting: <a href={st.rulesDraft.url} target="_blank" rel="noreferrer">{st.rulesDraft.label}</a></p>}
+        <div className="hl-field hl-adm-draft">
+          <label htmlFor="adm-country">Draft rules for another place</label>
           <div className="hl-row">
-            {STORY.map((x) => <button key={x.id} className="hl-btn" data-testid={`video-story-${x.id}`} disabled={busy} onClick={() => videoStory(x.id)}>{x.label}</button>)}
+            <input id="adm-country" className="hl-input" value={country} onChange={(e) => setCountry(e.target.value)} placeholder="Oregon" aria-describedby="adm-country-help" />
+            <button type="button" className="hl-btn" disabled={busy || country.trim().length < 2} onClick={draftRules}>Draft its rules</button>
+            {st.rulesDraft && <button type="button" className="hl-btn primary" disabled={busy} onClick={() => approveRules()}>Approve "{st.rulesDraft.label}"</button>}
           </div>
-          {storyMsg && <div className={`hl-msg ${storyMsg.kind}`} data-testid="video-story-msg">{storyMsg.text}</div>}
-        </section>
-      )}
-      <section className="hl-card-box" data-testid="local-rules">
-        <span className="hl-label">Rules: {s.settings.rulesPack === 'custom' ? s.settings.rulesApproval?.label : rulesFor(s.settings.rulesPack).label}</span>
-        <div className="hl-row">
-          <input className="hl-input" style={{ maxWidth: 320 }} value={country} onChange={(e) => setCountry(e.target.value)} aria-label="Draft rules for another place" placeholder="Draft rules for another place, e.g. Oregon" />
-          <button className="hl-btn" disabled={busy || country.trim().length < 2} onClick={draftRules}>Draft its rules</button>
-          {s.settings.rulesDraft && <button className="hl-btn primary" disabled={busy} onClick={() => approveRules()}>Approve "{s.settings.rulesDraft.label}"</button>}
+          <span className="hl-field-help" id="adm-country-help">The draft is a cited Confluence page. The approving engineer approves it before any due date changes.</span>
         </div>
-        {s.settings.rulesDraft && <p style={{ fontSize: 13 }}>Draft waiting: <a href={s.settings.rulesDraft.url} target="_blank" rel="noreferrer">{s.settings.rulesDraft.label}</a></p>}
-        {rulesMsg && (
-          <div className={`hl-msg ${rulesMsg.kind}`}>
-            {rulesMsg.text} {rulesMsg.url && <a href={rulesMsg.url} target="_blank" rel="noreferrer">Open the page</a>}
-            {rulesMsg.override && <div style={{ marginTop: 6 }}><button className="hl-btn" onClick={() => approveRules(true)}>Demo only: continue as the approver</button></div>}
-          </div>
-        )}
+        <Notice msg={rulesMsg}>
+          {rulesMsg?.url && <> <a href={rulesMsg.url} target="_blank" rel="noreferrer">Open the page</a></>}
+          {rulesMsg?.override && <div className="hl-msg-override"><button type="button" className="hl-btn" onClick={() => approveRules(true)}>Demo only: continue as the approver</button></div>}
+        </Notice>
       </section>
-      <MaterialsPolicyCard ownProperty={!!s.settings.property} />
-      <section className="hl-card-box">
-        <div className="hl-label">WhatsApp for contractors</div>
-        <WhatsAppConnect setMsg={setMsg} />
-      </section>
-      <details className="hl-card-box">
-        <summary className="hl-label">Advanced settings</summary>
-        {s.checks.map((c) => (
-          <div className="hl-check" key={c.id}>
-            <span className={`hl-dot ${c.ok ? 'verified' : 'open'}`} style={{ marginTop: 5 }} />
-            <b>{c.label}</b>
-            <span style={{ color: 'var(--hl-subtle)' }}>{c.hint}</span>
+
+      <MaterialsPolicyCard ownProperty={!!st.property} />
+
+      <WhatsAppConnect setMsg={setWaMsg} title="WhatsApp for contractors" level={2} />
+      <Notice msg={waMsg} />
+
+      <details className="hl-adm-sec hl-adm-fold">
+        <summary><h2>Advanced settings</h2></summary>
+        <div className="hl-set-grid three">
+          <div className="hl-field">
+            <label htmlFor="pk">Jira project key</label>
+            <input id="pk" className="hl-input" value={form.projectKey} aria-invalid={keyBad} aria-describedby={keyBad ? 'pk-err' : undefined} onChange={(e) => setForm({ ...form, projectKey: e.target.value.toUpperCase() })} placeholder="HL" />
+            {keyBad && <span className="hl-field-err" id="pk-err">Letters and digits, starting with a letter, like HL.</span>}
           </div>
-        ))}
-        <div className="hl-picker" style={{ gridTemplateColumns: '1fr 1fr 1fr', marginTop: 12 }}>
-          <div className="hl-field"><label htmlFor="pk">Jira project key</label><input id="pk" className="hl-input" value={form.projectKey} onChange={(e) => setForm({ ...form, projectKey: e.target.value.toUpperCase() })} placeholder="HL" /></div>
           <div className="hl-field"><label htmlFor="sk">Confluence space key</label><input id="sk" className="hl-input" value={form.spaceKey} onChange={(e) => setForm({ ...form, spaceKey: e.target.value })} placeholder="DD" /></div>
           <div className="hl-field"><label htmlFor="it">Work type</label><input id="it" className="hl-input" value={form.issueTypeName} onChange={(e) => setForm({ ...form, issueTypeName: e.target.value })} /></div>
         </div>
         <div className="hl-field">
           <label htmlFor="cm">Portal contractors (accountId = company)</label>
-          <textarea id="cm" className="hl-input" rows={2} value={form.companies} onChange={(e) => setForm({ ...form, companies: e.target.value })} placeholder="5b10ac8d82e05b22cc7d4ef5 = AquaSeal Contractors" />
+          <textarea id="cm" className="hl-input" rows={2} value={form.companies} aria-invalid={badLine >= 0} aria-describedby={badLine >= 0 ? 'cm-err' : undefined} onChange={(e) => setForm({ ...form, companies: e.target.value })} placeholder="5b10ac8d82e05b22cc7d4ef5 = AquaSeal Contractors" />
+          {badLine >= 0 && <span className="hl-field-err" id="cm-err">Line {badLine + 1} needs the form accountId = company.</span>}
         </div>
-        <label className="hl-row" style={{ marginBottom: 10 }}>
+        <label className="hl-set-check">
           <input type="checkbox" checked={form.demoMode} onChange={(e) => setForm({ ...form, demoMode: e.target.checked })} />
           Demo mode (one person plays every role; the real refusal still shows first)
         </label>
-        <button className="hl-btn" disabled={busy} onClick={async () => { setBusy(true); const { companies, possessionDate, ...rest } = form; const companyMap = Object.fromEntries(companies.split('\n').map((l) => l.split('=').map((x) => x.trim())).filter((x) => x.length === 2 && x[0] && x[1])); const r = await call('saveSetup', { ...rest, companyMap, ...(possessionDate ? { possessionDate } : {}) }); setBusy(false); setMsg(r.ok ? { kind: 'success', text: 'Saved.' } : { kind: 'error', text: r.error.message }); load(); }}>Save</button>
+        <div className="hl-set-actions">
+          <button type="button" className="hl-btn primary" disabled={busy || keyBad || badLine >= 0} onClick={saveAdvanced}>Save</button>
+        </div>
+        <Notice msg={advMsg} />
       </details>
+
+      {st.demoMode !== false && st.seededAt && (
+        <details className="hl-adm-sec hl-adm-fold" data-testid="video-story" open>
+          <summary><h2>Video story ({st.seedKeys?.[STORY_INDEX] ?? 'HL-10'})</h2></summary>
+          <p className="hl-adm-lead" id="story-help">For recording the demo video. Each button puts only this item, its bills and its crew counts into one state.</p>
+          <div className="hl-adm-story" role="group" aria-describedby="story-help">
+            {STORY.map((x) => <button key={x.id} type="button" className="hl-btn" data-testid={`video-story-${x.id}`} disabled={busy} onClick={() => videoStory(x.id)}>{x.label}</button>)}
+          </div>
+          <Notice msg={storyMsg} testId="video-story-msg" />
+        </details>
+      )}
     </div>
   );
 }
