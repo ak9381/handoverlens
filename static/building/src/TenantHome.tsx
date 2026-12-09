@@ -240,7 +240,8 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
       <label className="hl-label" htmlFor="t-desc">What do you see?</label>
       <textarea id="t-desc" className="hl-input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: water seeps out under the shower screen" />
       <span className="hl-label" id="t-photo-l">Photo (helps the site team)</span>
-      {/* A real button instead of the browser's "Choose File / No file chosen", with the picked file's name beside it. */}
+      {/* A real button instead of the browser's "Choose File / No file chosen". The preview below shows the photo, so the
+          line beside the button says only whether there is one: a camera file name ("IMG_2041.jpg") is noise to an owner. */}
       <input ref={fileIn} id="t-photo" type="file" accept="image/*" capture="environment" hidden onChange={async (e) => {
         const f = e.target.files?.[0];
         e.target.value = '';
@@ -254,7 +255,7 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
       }} />
       <div className="hl-home-file">
         <button type="button" className="hl-btn" aria-describedby="t-photo-l t-photo-name" onClick={() => fileIn.current?.click()}><Icon name="camera" size={16} />{photo ? 'Change photo' : 'Add a photo'}</button>
-        <span id="t-photo-name" className="hl-home-file-name">{photo ? photo.name : 'No photo yet'}</span>
+        <span id="t-photo-name" className="hl-home-file-name">{photo ? 'Photo added' : 'No photo yet'}</span>
       </div>
       {photo && <img className="hl-photo big" src={photo.dataUrl} alt="Your photo" />}
       {err && <ErrorMsg message={err} />}

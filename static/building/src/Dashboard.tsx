@@ -40,6 +40,9 @@ const ROLE_LABEL: Record<string, string> = { qa: 'QA', approver: 'Approver', wit
 const TRADE_LABEL = TRADE_NAMES;
 const DAY = 24 * 60 * 60 * 1000;
 
+/** A unit that needs a hand: something still open or being fixed, or an owner sign-off to file. */
+const needsAction = (f: Data['flats'][number]) => f.open + f.fixing > 0 || !!f.ack;
+
 const GLYPH_TONE: Record<string, string> = { open: 'hold', fixing: 'wait', verified: 'ok' };
 /** A count beside its status mark: "◯ 2" open, "◐ 1" being fixed, "✓ 1" proven. The word is there for screen readers. */
 function GlyphCount({ shape, n, what }: { shape: 'open' | 'fixing' | 'verified'; n: number; what: string }) {
@@ -195,6 +198,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
   const [err, setErr] = useState<string | null>(null);
   const [reports, setReports] = useState<Record<string, { url: string; title: string } | string>>({});
   const [tab, setTab] = useState<DashTab>(() => firstTab(role));
+  const [allUnits, setAllUnits] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   // The tab you are on is kept for a reload in this browser tab.
   useEffect(() => {
@@ -335,7 +339,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
         <section className="hl-dcard wide" data-testid="flats">
           <h2>Units <span>{d.flats.length}</span></h2>
           <ul className="hl-flatlist">
-            {d.flats.map((f) => {
+            {[...d.flats.filter(needsAction), ...(allUnits ? d.flats.filter((f) => !needsAction(f)) : [])].map((f) => {
               const rep = reports[f.unitId];
               const link = typeof rep === 'object' ? rep : f.report;
               return (
@@ -359,6 +363,12 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
               );
             })}
           </ul>
+          {/* Units with nothing open and no owner sign-off fold into one line: the list leads with what needs a hand. */}
+          {d.flats.some((f) => !needsAction(f)) && (
+            <p className="hl-bill-folded" data-testid="flats-folded">
+              <Icon name="check" size={14} />{d.flats.filter((f) => !needsAction(f)).length} others, nothing to do · <button className="hl-link" aria-expanded={allUnits} onClick={() => setAllUnits(!allUnits)}>{allUnits ? 'Hide' : 'Show'}</button>
+            </p>
+          )}
         </section>
         </>)}
         </div>
