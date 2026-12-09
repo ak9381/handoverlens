@@ -1,41 +1,119 @@
 // Tenant (flat owner) view: one flat, plain words, no internal notes, names or who-pays.
 // Demo-mode persona inside the app; a real tenant portal (JSM or external) is post-hackathon.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { TenantView, TenantSnag } from '@app/service/service';
 import { fmtDate } from '@app/core/rera';
 import { call } from './api';
 import { preparePhoto } from './photo';
-import { ErrorMsg, Spinner } from './ui';
+import { Icon } from './icons';
+import { ErrorMsg, Skeleton, StatusGlyph, type StatusShape } from './ui';
+import { MiniRail, railKinds } from './viz';
 import { PlanThumb, pinOnImage } from './PlanImage';
+
+const isOpen = (s: TenantSnag) => s.status.tone === 'open' || s.status.tone === 'fixing';
+// Open problems first, then anything else, then the fixed ones. The service already sorts each group newest first.
+const rank = (s: TenantSnag) => (isOpen(s) ? 0 : s.status.tone === 'verified' ? 2 : 1);
+
+/** The chip's shape and colour follow the four states used everywhere; the word stays the owner's plain one. */
+function chipOf(s: TenantSnag): { shape: StatusShape; tone: string } {
+  if (s.status.tone === 'verified') return { shape: 'verified', tone: 'verified' };
+  if (s.status.tone === 'neutral') return { shape: 'none', tone: 'none' };
+  if (s.status.tone === 'open') return { shape: 'open', tone: 'open' };
+  return { shape: s.status.label === 'Final check' ? 'ready' : 'fixing', tone: 'fixing' };
+}
+
+/**
+ * The status sentence in three parts for layout only: a step count for the rail, the plain sentence, and the date
+ * sentence. The words are the service's own; when the sentence has another shape it is shown whole.
+ */
+function partsOf(detail: string): { lead: string; due?: string; done?: number; total?: number } {
+  const d = /^(.*?)\s*((?:Overdue: |Due by |We aim to fix it by ).*)$/.exec(detail);
+  const lead = d ? d[1] : detail;
+  const n = /^(\d+) of (\d+) repair steps done\.$/.exec(lead);
+  return { lead, ...(d ? { due: d[2] } : {}), ...(n ? { done: Number(n[1]), total: Number(n[2]) } : {}) };
+}
+
+const Plus = () => (
+  <svg className="hl-ic" width={18} height={18} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" aria-hidden="true" focusable="false">
+    <path d="M12 5.5v13M5.5 12h13" />
+  </svg>
+);
 
 export default function TenantHome() {
   const [v, setV] = useState<TenantView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [reporting, setReporting] = useState(() => new URLSearchParams(location.search).has('report'));
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  const openBtn = useRef<HTMLButtonElement>(null);
+  const top = useRef<HTMLElement>(null);
+  const wasReporting = useRef(reporting);
+  // Opened by a tap (not by the ?report link): the form may be off screen, so it is brought into view.
+  const [tapped, setTapped] = useState(false);
 
   const load = useCallback(async () => {
     const r = await call<TenantView>('tenantView');
-    if (r.ok) setV(r.data);
-    else setErr(r.error.message);
+    if (r.ok) {
+      setErr(null);
+      setV(r.data);
+    } else setErr(r.error.message);
   }, []);
   useEffect(() => {
     load();
   }, [load]);
+  // Closing the form goes back to the top, where the thank-you line is, and hands focus to the button that opened it.
+  useEffect(() => {
+    if (wasReporting.current && !reporting) {
+      top.current?.scrollIntoView({ block: 'start' });
+      openBtn.current?.focus({ preventScroll: true });
+    }
+    wasReporting.current = reporting;
+  }, [reporting]);
 
-  if (err) return <div className="hl-page"><ErrorMsg message={err} /></div>;
-  if (!v) return <Spinner />;
-  const open = v.snags.filter((s) => s.status.tone === 'open' || s.status.tone === 'fixing');
-  const fixed = v.snags.filter((s) => s.status.tone === 'verified');
+  if (err && !v) {
+    return (
+      <div className="hl-tenant">
+        <div className="hl-tenant-col">
+          <ErrorMsg message={err} />
+          <button className="hl-btn" onClick={() => { setErr(null); load(); }}>Try again</button>
+        </div>
+      </div>
+    );
+  }
+  if (!v) {
+    return (
+      <div className="hl-tenant" aria-busy="true">
+        <div className="hl-tenant-col">
+          <span className="hl-sr" role="status">Loading your home</span>
+          <Skeleton width={160} height={28} />
+          <div className="hl-tcard hl-home-skel"><Skeleton width={120} height={20} /><Skeleton lines={3} /></div>
+          <div className="hl-tcard hl-home-skel"><Skeleton width={150} height={20} /><Skeleton lines={2} /></div>
+        </div>
+      </div>
+    );
+  }
+  const snags = [...v.snags].sort((a, b) => rank(a) - rank(b));
+  const open = v.snags.filter(isOpen).length;
+  const fixed = v.snags.filter((s) => s.status.tone === 'verified').length;
   return (
-    <div className="hl-tenant" data-testid="tenant-home">
+    <div className={`hl-tenant${reporting ? '' : ' has-bar'}`} data-testid="tenant-home">
       <div className="hl-tenant-col">
-        <div className="hl-kicker">Your home</div>
-        <h1 className="hl-serif-title big">{/^\d/.test(v.unit.flat) ? `Unit ${v.unit.flat}` : v.unit.flat}</h1>
-        {msg && <div className={`hl-msg ${msg.kind}`} role="status">{msg.text}</div>}
-        {reporting ? (
+        <header ref={top} className="hl-home-head">
+          <div>
+            <h1 className="hl-serif-title big">{/^\d/.test(v.unit.flat) ? `Unit ${v.unit.flat}` : v.unit.flat}</h1>
+            <p className="hl-home-sub">Your home</p>
+          </div>
+          {!reporting && (
+            <div className="hl-home-bar">
+              <button ref={openBtn} className="hl-btn primary hl-tenant-cta" data-testid="tenant-report-open" onClick={() => { setMsg(null); setTapped(true); setReporting(true); }}><Plus />Report a problem</button>
+            </div>
+          )}
+        </header>
+        {msg && <div className={`hl-msg ${msg.kind}`} role="status"><Icon name="check" size={14} />{msg.text}</div>}
+        {err && <ErrorMsg message={err} />}
+        {reporting && (
           <ReportForm
             rooms={v.unit.rooms}
+            reveal={tapped}
             onCancel={() => setReporting(false)}
             onDone={async (ref) => {
               setReporting(false);
@@ -43,16 +121,22 @@ export default function TenantHome() {
               await load();
             }}
           />
-        ) : (
-          <button className="hl-btn primary big hl-tenant-cta" data-testid="tenant-report-open" onClick={() => { setMsg(null); setReporting(true); }}>Report a problem</button>
         )}
 
-        <h2 className="hl-tenant-h">Your problems</h2>
-        {v.snags.length === 0 && <div className="hl-cq-empty">No problems reported for this unit.</div>}
-        {v.snags.map((s) => <TenantSnagCard key={s.ref} s={s} drawing={v.drawing} />)}
+        <div className="hl-home-sect">
+          <h2 className="hl-tenant-h">Your problems</h2>
+          {v.snags.length > 0 && <span className="hl-home-count">{[open ? `${open} open` : '', fixed ? `${fixed} fixed` : ''].filter(Boolean).join(' · ')}</span>}
+        </div>
+        {v.snags.length === 0 && (
+          <div className="hl-home-empty">
+            <Icon name="home" size={20} />
+            <p>No problems reported. If something is wrong at home, tell us.</p>
+          </div>
+        )}
+        {snags.map((s) => <TenantSnagCard key={s.ref} s={s} drawing={v.drawing} />)}
 
         <SignOff v={v} onDone={load} />
-
+        <Cover v={v} />
       </div>
     </div>
   );
@@ -60,54 +144,83 @@ export default function TenantHome() {
 
 function TenantSnagCard({ s, drawing }: { s: TenantSnag; drawing?: TenantView['drawing'] }) {
   const [openHist, setOpenHist] = useState(false);
+  const histId = useId();
+  const chip = chipOf(s);
+  const proven = s.status.tone === 'verified';
+  const p = partsOf(s.status.detail);
   return (
     <article className={`hl-tcard snag ${s.status.tone}`} data-testid={`tsnag-${s.ref}`}>
-      <div className="hl-spread">
-        <span className={`hl-tstatus ${s.status.tone}`}>{s.status.label}</span>
-        <span className="hl-tdate">{s.fixedAt ? `Fixed ${fmtDate(s.fixedAt)}` : s.overdue ? 'Overdue' : ''}</span>
+      <div className="hl-ps-head">
+        <h3 className="room">{s.room}</h3>
+        <span className={`hl-tag ${chip.tone}`}><StatusGlyph shape={chip.shape} />{s.status.label}</span>
       </div>
-      <b className="room">{s.room}</b>
       <p className="desc">{s.description}</p>
-      <p className="detail">{s.status.detail}</p>
-      <div className="hl-spread">
-        <small>{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'} · {fmtDate(s.reportedAt)}</small>
-        <button className="hl-btn subtle" style={{ whiteSpace: 'nowrap' }} onClick={() => setOpenHist(!openHist)} aria-expanded={openHist}>{openHist ? 'Hide history' : 'What happened'}</button>
-      </div>
-      {openHist && (
-        <ol className="hl-timeline">
-          {s.history.map((h, i) => (
-            <li key={i}><time>{fmtDate(h.at)}</time><span>{h.text}</span></li>
-          ))}
-        </ol>
+      {proven ? (
+        <p className="hl-ps-proof"><Icon name="check" size={16} /><span>{s.status.detail}</span></p>
+      ) : (
+        <>
+          {p.total ? (
+            <p className="detail hl-ps-rail"><MiniRail kinds={railKinds(p.done ?? 0, p.total)} /><span>{p.lead}</span></p>
+          ) : (
+            p.lead && <p className="detail">{p.lead}</p>
+          )}
+          {p.due && <p className={`detail hl-ps-due${s.overdue ? ' late' : ''}`}><Icon name="clock" size={16} /><span>{p.due}</span></p>}
+        </>
       )}
-      {openHist && drawing && <PlanThumb typeId={drawing.typeId} plan={drawing} pin={pinOnImage(s, drawing.illustration)} label={s.room} />}
+      <div className="hl-ps-foot">
+        <small>{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'} · {fmtDate(s.reportedAt)}</small>
+        <button className="hl-btn subtle hl-ps-more" onClick={() => setOpenHist(!openHist)} aria-expanded={openHist} aria-controls={histId}>{openHist ? 'Hide history' : 'What happened'}<Icon name="chevron" size={14} /></button>
+      </div>
+      <div id={histId} hidden={!openHist}>
+        {openHist && (
+          <>
+            <ol className="hl-timeline">
+              {s.history.map((h, i) => (
+                <li key={i}><time dateTime={h.at}>{fmtDate(h.at)}</time><span>{h.text}</span></li>
+              ))}
+            </ol>
+            {drawing && <PlanThumb typeId={drawing.typeId} plan={drawing} pin={pinOnImage(s, drawing.illustration)} label={s.room} />}
+          </>
+        )}
+      </div>
     </article>
   );
 }
 
-function ReportForm({ rooms, onCancel, onDone }: { rooms: string[]; onCancel: () => void; onDone: (ref: string) => void }) {
+function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reveal: boolean; onCancel: () => void; onDone: (ref: string) => void }) {
   const [room, setRoom] = useState('');
   const [text, setText] = useState('');
   const [photo, setPhoto] = useState<{ dataUrl: string; sha: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLElement>(null);
+  const head = useRef<HTMLHeadingElement>(null);
+  const short = text.trim().length < 10;
+  const why = !room ? 'Pick a room first.' : short ? 'Say what you see in a few words.' : '';
+  // The form opens above the list: bring it into view and tell a screen reader where it is.
+  useEffect(() => {
+    if (!reveal) return;
+    box.current?.scrollIntoView({ block: 'start' });
+    head.current?.focus({ preventScroll: true });
+  }, [reveal]);
   return (
-    <section className="hl-tcard form" data-testid="tenant-report">
-      <b>Report a problem</b>
-      <span className="hl-label">Where is it?</span>
+    <section ref={box} className="hl-tcard form" data-testid="tenant-report" aria-labelledby="t-report-h">
+      <h2 ref={head} id="t-report-h" tabIndex={-1}>Report a problem</h2>
+      <span className="hl-label" id="t-room-l">Where is it?</span>
       <div className="hl-chips" role="group" aria-label="Room">
         {rooms.map((r) => (
-          <button key={r} aria-pressed={room === r} onClick={() => setRoom(r)}>{r}</button>
+          <button key={r} type="button" aria-pressed={room === r} onClick={() => setRoom(r)}>{r}</button>
         ))}
       </div>
       <label className="hl-label" htmlFor="t-desc">What do you see?</label>
       <textarea id="t-desc" className="hl-input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: water drips under the kitchen sink when the tap runs" />
       <label className="hl-label" htmlFor="t-photo">Photo (helps the site team)</label>
-      <input id="t-photo" type="file" accept="image/*" capture="environment" onChange={async (e) => {
+      <input id="t-photo" className="hl-home-file" type="file" accept="image/*" capture="environment" onChange={async (e) => {
         const f = e.target.files?.[0];
         e.target.value = '';
         if (!f) return;
         try {
+          setErr(null);
           setPhoto(await preparePhoto(f));
         } catch {
           setErr('That file could not be read as a photo.');
@@ -115,8 +228,8 @@ function ReportForm({ rooms, onCancel, onDone }: { rooms: string[]; onCancel: ()
       }} />
       {photo && <img className="hl-photo big" src={photo.dataUrl} alt="Your photo" />}
       {err && <ErrorMsg message={err} />}
-      <div className="hl-row" style={{ marginTop: 12 }}>
-        <button className="hl-btn primary" data-testid="tenant-report-submit" disabled={busy || !room || text.trim().length < 10} onClick={async () => {
+      <div className="hl-home-actions">
+        <button className="hl-btn primary" data-testid="tenant-report-submit" disabled={busy || !room || short} aria-describedby={why ? 't-report-why' : undefined} onClick={async () => {
           setBusy(true);
           setErr(null);
           const r = await call<{ ref: string }>('tenantRaiseSnag', { room, description: text, ...(photo ?? {}) });
@@ -124,8 +237,8 @@ function ReportForm({ rooms, onCancel, onDone }: { rooms: string[]; onCancel: ()
           if (r.ok) onDone(r.data.ref);
           else setErr(r.error.message);
         }}>Send report</button>
-        <button className="hl-btn subtle" onClick={onCancel}>Cancel</button>
-        {!room && <small style={{ color: 'var(--hl-subtle)' }}>Pick a room first.</small>}
+        <button className="hl-btn subtle" type="button" onClick={onCancel}>Cancel</button>
+        {why && <small id="t-report-why" className="hl-home-why">{why}</small>}
       </div>
     </section>
   );
@@ -134,28 +247,63 @@ function ReportForm({ rooms, onCancel, onDone }: { rooms: string[]; onCancel: ()
 function SignOff({ v, onDone }: { v: TenantView; onDone: () => void }) {
   const [name, setName] = useState('');
   const [ok, setOk] = useState(false);
+  const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const open = v.snags.filter((s) => s.status.tone === 'open' || s.status.tone === 'fixing').length;
+  const open = v.snags.filter(isOpen).length;
+  const ready = ok && name.trim().length >= 2;
   return (
-    <section className="hl-tcard signoff" data-testid="tenant-signoff">
-      <b>Handover sign-off</b>
+    <section className={`hl-tcard signoff${v.ack ? ' signed' : ''}`} data-testid="tenant-signoff" aria-labelledby="t-sign-h">
+      <h2 id="t-sign-h">Handover sign-off</h2>
       {v.ack ? (
-        <p data-testid="signoff-done">Signed by <b>{v.ack.name}</b> on {fmtDate(v.ack.at)}. {v.ack.openAtSignOff ? `${v.ack.openAtSignOff} item${v.ack.openAtSignOff > 1 ? 's were' : ' was'} still open and stay${v.ack.openAtSignOff > 1 ? '' : 's'} on the builder's list.` : 'Nothing was open.'}</p>
+        <div className="hl-ps-proof">
+          <Icon name="check" size={16} />
+          <p data-testid="signoff-done">Signed by <b>{v.ack.name}</b> on {fmtDate(v.ack.at)}. {v.ack.openAtSignOff ? `${v.ack.openAtSignOff} item${v.ack.openAtSignOff > 1 ? 's were' : ' was'} still open and stay${v.ack.openAtSignOff > 1 ? '' : 's'} on the builder's list.` : 'Nothing was open.'}</p>
+        </div>
       ) : (
-        <>
-          <p title="Signing confirms you received the keys.">{open ? `Sign for the keys. ${open === 1 ? 'The open item stays' : `${open} open items stay`} covered.` : 'Sign for the keys. Every item is fixed.'}</p>
-          <input className="hl-input" placeholder="Your full name" value={name} onChange={(e) => setName(e.target.value)} aria-label="Your full name" />
-          <label className="hl-row" style={{ margin: '8px 0', fontSize: 13 }}>
-            <input type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} /> I confirm the handover of {v.unit.unitId}.
-          </label>
-          {err && <ErrorMsg message={err} />}
-          <button className="hl-btn primary" data-testid="signoff-submit" disabled={!ok || name.trim().length < 2} onClick={async () => {
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            if (!ready || busy) return;
+            setBusy(true);
+            setErr(null);
             const r = await call('tenantAcknowledge', { name, accept: ok });
+            setBusy(false);
             if (r.ok) onDone();
             else setErr(r.error.message);
-          }}>Sign handover</button>
-        </>
+          }}
+        >
+          <p title="Signing confirms you received the keys.">{open ? `Sign for the keys. ${open === 1 ? 'The open item stays' : `${open} open items stay`} covered.` : 'Sign for the keys. Every item is fixed.'}</p>
+          <label className="hl-label" htmlFor="t-sign-name">Your full name</label>
+          <input id="t-sign-name" className="hl-input" value={name} onChange={(e) => setName(e.target.value)} aria-label="Your full name" autoComplete="name" />
+          <div className="hl-home-check">
+            <input id="t-sign-ok" type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
+            <label htmlFor="t-sign-ok">I confirm the handover of {v.unit.unitId}.</label>
+          </div>
+          {err && <ErrorMsg message={err} />}
+          <div className="hl-home-actions">
+            <button type="submit" className={`hl-btn${ready ? ' primary' : ''}`} data-testid="signoff-submit" disabled={!ready || busy} aria-describedby={ready ? undefined : 't-sign-why'}>Sign handover</button>
+            {!ready && <small id="t-sign-why" className="hl-home-why">Add your name and tick the box to sign.</small>}
+          </div>
+        </form>
       )}
+    </section>
+  );
+}
+
+/** The cover window, in the rules pack's own words. Information, never a promise: the label and the note say so. */
+function Cover({ v }: { v: TenantView }) {
+  if (!v.liabilityEnds) return null;
+  const f = fmtDate;
+  return (
+    <section className="hl-tcard cover" data-testid="tenant-cover" aria-labelledby="t-cover-h">
+      <h2 id="t-cover-h">Cover window</h2>
+      <p>Ends {f(v.liabilityEnds)}{v.possessionDate ? `, counted from ${v.rules.handoverWord} on ${f(v.possessionDate)}` : ''}.</p>
+      <small>From the {v.rules.label} rules pack. Information only.</small>
+      <details className="hl-home-more">
+        <summary>About these dates</summary>
+        <p>The cover window is {v.rules.coverLabel}. Repair dates on this page come from the same rules pack.</p>
+        <p>{v.rules.footer}</p>
+      </details>
     </section>
   );
 }
