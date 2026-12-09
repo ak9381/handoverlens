@@ -541,9 +541,9 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   );
 
   const refused = refusal > 0 && !gate.allowed && !done;
-  // The job card's colour: red for the moment a close is refused, green once proven, amber until then (ready to
-  // sign is still held). An item closed as no defect has no state colour.
-  const jobState = done ? 'ok' : refused ? 'refused' : 'held';
+  // The job card's colour: red for the moment a close is refused, green once proven, calm blue when every step is in
+  // and only the signature is left (still held: the tag keeps its lock), amber until then. No defect has no colour.
+  const jobState = done ? 'ok' : refused ? 'refused' : snag.state === 'chain_complete' && gate.missing.every((m) => m.code === 'SIGNER_CONFLICT') ? 'ready' : 'held';
   const tryClose = () => {
     setRefusal((n) => n + 1);
     // In Jira the refused request is logged in the item's history; in mock mode the gate already said no.
@@ -1109,7 +1109,7 @@ const TILE_ICON = { done: 'check', wait: 'clock', rejected: 'x', next: 'camera',
  * later steps a lock. Tapping a tile opens its detail under the strip (photo, reading, crew, proof, citation), and the
  * step that needs the viewer opens there by itself: record, witness, confirm the crew or check the claim.
  */
-function StepList({ data, role, busy, act, nextStage, done, state, neutral, band, between }: StepProps & { done: boolean; state: 'held' | 'refused' | 'ok'; neutral?: boolean; band: React.ReactNode; between: React.ReactNode }) {
+function StepList({ data, role, busy, act, nextStage, done, state, neutral, band, between }: StepProps & { done: boolean; state: 'held' | 'ready' | 'refused' | 'ok'; neutral?: boolean; band: React.ReactNode; between: React.ReactNode }) {
   const { stages } = data;
   const inline = (s: StageRow) => {
     if (done) return null;

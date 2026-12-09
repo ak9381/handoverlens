@@ -31,6 +31,8 @@
 }
 .hl-jobcard[data-state='refused'] { --jc-soft: var(--hl-open-soft); --jc-edge: var(--hl-open); transition-duration: var(--hl-dur-2); animation: hl-jc-refuse 320ms var(--hl-ease); }
 .hl-jobcard[data-state='ok'] { --jc-soft: var(--hl-verified-soft); --jc-edge: var(--hl-verified); }
+/* Ready to sign: every step is in, a different person signs next. Calm information blue, not the amber of work left. */
+.hl-jobcard[data-state='ready'] { --jc-soft: var(--hl-info-soft); --jc-edge: var(--hl-info-text); }
 .hl-jobcard.neutral { --jc-soft: var(--hl-surface); --jc-edge: var(--hl-border); --jc-box: var(--hl-neutral-soft); }
 @keyframes hl-jc-refuse { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 60% { transform: translateX(4px); } }
 
@@ -307,7 +309,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
   .hl-chain .hl-camframe.has .hl-camera-btn { min-height: 44px; }
   .hl-record-fields { grid-template-columns: minmax(0, 1fr); }
   /* Save stays in reach: a bar stuck to the bottom of the screen, clear of the home indicator. */
-  .hl-savebar { position: sticky; bottom: 0; z-index: 2; justify-items: stretch; gap: 8px; margin: 0 -12px -12px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--hl-border); border-radius: 0 0 var(--hl-r-md) var(--hl-r-md); background: var(--hl-surface); }
+  .hl-savebar { position: sticky; bottom: 0; z-index: 2; justify-items: stretch; gap: 8px; margin: 0 -12px -12px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--hl-border); border-radius: 0 0 var(--hl-r-md) var(--hl-r-md); background: var(--hl-surface); box-shadow: 0 -6px 12px -8px rgba(9, 30, 66, 0.28); }
   .hl-chain .hl-savebar .hl-btn.big { width: 100%; min-height: 48px; font-size: var(--hl-fs-title-s); }
   .hl-reported { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .hl-chain .hl-facts-line { margin-left: 0; }

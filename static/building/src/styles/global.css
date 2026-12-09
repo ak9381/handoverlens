@@ -329,3 +329,6 @@ button.hl-pin:active { transform: scale(0.97); }
 .hl-app.home .hl-grid { inset: 96px var(--hl-s-300) 72px var(--hl-s-300); }
 .hl-app.home .hl-grid { justify-content: flex-start; align-items: flex-start; }
 .hl-app.home .hl-grid-cards { width: min(320px, 100%); grid-template-columns: 1fr; }
+
+/* With the unit plan open, the canvas controls behind the backdrop are hidden, not dimmed: nothing reads through. */
+.hl-main.plan-open .hl-topbar, .hl-main.plan-open .hl-legend { visibility: hidden; }

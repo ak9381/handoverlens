@@ -302,7 +302,7 @@ export default function Building() {
       </aside>
 
       <main
-        className={`hl-main ${mode}`}
+        className={`hl-main ${mode}${planOpen && unit ? ' plan-open' : ''}`}
         onPointerMove={(e) => { if (e.buttons && (e.target as HTMLElement).tagName === 'CANVAS') endHint(); }}
         onWheel={(e) => { if ((e.target as HTMLElement).tagName === 'CANVAS') endHint(); }}
       >
