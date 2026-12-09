@@ -164,4 +164,5 @@
 }
 
 /* The demo role switch lives in the app bar, in the flow, so it never covers content on any page. */
-.hl-personabar .hl-demo-pill.inline { margin: 0 0 0 auto; float: none; }
+.hl-personabar { position: relative; z-index: 30; }
+.hl-personabar .hl-demo-pill.inline { margin: 0 0 0 auto; float: none; z-index: 40; }
