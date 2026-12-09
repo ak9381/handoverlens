@@ -198,7 +198,8 @@ function Header({ s }: { s: RunningBillSheet['sheet'] }) {
 /** The rules pack fields a date needs: dates read in the property's zone. */
 export type DateRules = Pick<RulesPack, 'locale' | 'timeZone'>;
 
-export default function RunningBill({ woId, refreshKey, onChanged, rules }: { woId: string; refreshKey: number; onChanged?: () => void; rules?: DateRules }) {
+/** onShown: which bill is on screen, so the bill check above can name it. */
+export default function RunningBill({ woId, refreshKey, onChanged, onShown, rules }: { woId: string; refreshKey: number; onChanged?: () => void; onShown?: (billNo: string | null) => void; rules?: DateRules }) {
   const [list, setList] = useState<RunningBillList | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [sheet, setSheet] = useState<RunningBillSheet | null>(null);
@@ -218,6 +219,10 @@ export default function RunningBill({ woId, refreshKey, onChanged, rules }: { wo
     call<RunningBillSheet>('runningBillSheet', { woId, billNo: pick }).then((r) => setSheet(r.ok ? r.data : null));
     setOverrides({});
   }, [woId, pick, refreshKey, tick]);
+  const shownNo = sheet?.sheet.billNo ?? null;
+  useEffect(() => {
+    onShown?.(shownNo);
+  }, [shownNo, onShown]);
   if (!list) return null;
   const certify = async () => {
     if (!sheet) return;
@@ -255,6 +260,7 @@ export default function RunningBill({ woId, refreshKey, onChanged, rules }: { wo
             <span>Running bill {s.billNo} · {s.contractor} {s.woId}{s.from || s.to ? <small className="hl-bill-record"> · {s.from ? fmtDate(`${s.from}T12:00:00Z`) : ''} to {s.to ? fmtDate(`${s.to}T12:00:00Z`) : ''}</small> : null}{sheet.sample && <span className="hl-tag none" data-testid="ra-sample">Fictional sample bill</span>}</span>
             <button className="hl-link" data-testid="ra-csv" onClick={() => download(`${s.billNo}-certification-${s.woId}.csv`, sheetCsv(s))}>Download CSV</button>
           </div>
+          <p className="hl-bill-relate" data-testid="ra-which">These numbers are {s.billNo} only: the contractor's own bill, line by line.</p>
           <Header s={s} />
           {s.cumulative && <Account c={s.cumulative} currency={s.currency} />}
           <p className="hl-ra-note hl-ra-status" data-testid="ra-status">

@@ -210,3 +210,12 @@ html[data-color-mode='dark'] .hl-room3d-stage.dollhouse { --stage-ink: #C7D1DB; 
 .hl-room3d-pin { background: var(--hl-open); color: var(--hl-on-ink); font-family: var(--hl-mono); }
 .hl-room3d-fold img, .hl-room3d-fold-icon { background: #161A1D; }
 @media (max-width: 760px) { .hl-room3d-modes button { min-height: 32px; padding: 6px 14px; } }
+
+/* Recount is a maintenance action: a quiet text link, not a call to action. */
+.hl-bill-recalc .hl-link { color: var(--hl-subtle); font-size: var(--hl-fs-small); font-weight: 400; text-decoration: none; }
+.hl-bill-recalc .hl-link:hover { color: var(--hl-text); text-decoration: underline; }
+/* Where the bill check's withheld figure comes from, and which bill the running bill's numbers are. */
+.hl-bill-relate { margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); text-wrap: pretty; }
+/* The sticky Certify bar never hides the row being edited: scrolling to a row leaves room for the bar. */
+.hl-dash:has(.hl-ra-certify) { scroll-padding-bottom: 96px; }
+.hl-ra-lines > li { scroll-margin-bottom: 96px; }

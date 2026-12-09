@@ -303,6 +303,8 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
   const scores = useScorecards(refreshKey);
   const [tick, setTick] = useState(0);
   const [recalc, setRecalc] = useState<string | null>(null);
+  // The running bill on screen below (RA-1, RA-2...), so the line under the totals can name it.
+  const [raShown, setRaShown] = useState<string | null>(null);
   // Certifying or importing a running bill changes the BOQ cards: they reload with it.
   const [billBump, setBillBump] = useState(0);
   useEffect(() => {
@@ -338,7 +340,7 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
       {list.length > 0 && <Totals a={sum} currency={currency} testid="bill-totals" />}
       {data && (
         <div className="hl-bill-recalc">
-          <button className="hl-link" onClick={recalculate} disabled={!!recalc && recalc.startsWith('Recalculating')} data-testid="bill-recalc">Recalculate</button>
+          <button className="hl-link" onClick={recalculate} disabled={!!recalc && recalc.startsWith('Recalculating')} data-testid="bill-recalc">Count the bills again</button>
           {recalc && <small data-testid="bill-recalc-msg">{recalc}</small>}
         </div>
       )}
@@ -369,12 +371,14 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
             <button className="hl-link" onClick={() => download(`bill-check-${shown.woId}.csv`, billCsv(shown))} data-testid="bill-csv">Download CSV</button>
           </div>
           <Totals a={shown.amounts} currency={shown.currency} testid="bill-wo-totals" />
+          {/* Two withheld figures sit on this tab; one line says how they relate (the math stays apart). */}
+          <p className="hl-bill-relate" data-testid="bill-relate">Claims on punch item steps, at your rates. The contractor's running bill{raShown ? ` ${raShown}` : ''} is checked below.</p>
           <Days key={`d-${shown.woId}`} s={shown} />
           <Table key={`t-${shown.woId}`} s={shown} />
           {shown.recovery && <Recovery r={shown.recovery} woId={shown.woId} currency={shown.currency} />}
           {data && <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{data.note}{data.ratesNote ? ` ${data.ratesNote}.` : ''}</p></details>}
           <BoqCards woId={shown.woId} refreshKey={refreshKey + billBump} />
-          <RunningBill woId={shown.woId} refreshKey={refreshKey} rules={rules} onChanged={() => setBillBump((n) => n + 1)} />
+          <RunningBill woId={shown.woId} refreshKey={refreshKey} rules={rules} onShown={setRaShown} onChanged={() => setBillBump((n) => n + 1)} />
         </div>
       )}
     </section>
