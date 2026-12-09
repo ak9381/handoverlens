@@ -179,7 +179,7 @@ export type SeedSnag = {
 
 // Third entry is the wow snag, so on a fresh project it becomes HL-3.
 export const SEED_SNAGS: SeedSnag[] = [
-  { unitId: 'A-03-0302', room: 'Kitchen', discipline: 'plumbing', rawText: 'Sink waste trap dripping under the counter', target: 'closed', daysAgo: 21, pinX: 0.3, pinY: 0.6 },
+  { unitId: 'A-03-0302', room: 'Bath', discipline: 'plumbing', rawText: 'Shower floor trap leaking, damp patch at the bath door sill', target: 'closed', daysAgo: 21, pinX: 0.3, pinY: 0.6 },
   { unitId: 'A-07-0701', room: 'Master bath', discipline: 'plumbing', rawText: 'Damp patch on the ceiling below the bathroom of unit 0801', target: 'in_progress', recorded: 4, daysAgo: 64, pinX: 0.5, pinY: 0.4 },
   { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Water seeping at the skirting outside the shower. Tiles in this corner look recently re-laid.', target: 'in_progress', recorded: 2, wow: true, notice: true, daysAgo: 9, pinX: 0.35, pinY: 0.3 },
   { unitId: 'A-12-1201', room: 'Master bedroom', discipline: 'electrical', rawText: 'Outlet in master bedroom is on the wrong wall, drawing rev C moved it', target: 'raised', daysAgo: 3, pinX: 0.8, pinY: 0.5 },
@@ -195,13 +195,13 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-16-1602', room: 'Living', discipline: 'mechanical', rawText: 'AC drain line sweating where it enters the wall', target: 'raised', daysAgo: 1, pinX: 0.9, pinY: 0.2 },
   { unitId: 'A-02-0201', room: 'Living', discipline: 'structural', rawText: 'Honeycombing visible at the column base near the balcony door', target: 'raised', daysAgo: 70, pinX: 0.15, pinY: 0.15 },
   { unitId: 'A-19-1901', room: 'Master bath', discipline: 'plumbing', rawText: 'Ceiling damp below bathroom, stain growing', target: 'raised', daysAgo: 2, pinX: 0.5, pinY: 0.5 },
-  // Closed a month ago; the same seepage came back in the same kitchen (the comeback below).
-  { unitId: 'A-13-1302', room: 'Kitchen', discipline: 'plumbing', rawText: 'Seepage behind the kitchen sink at the wall joint', target: 'closed', daysAgo: 30, pinX: 0.4, pinY: 0.4 },
+  // Closed a month ago; the same seepage came back in the same bathroom (the comeback below).
+  { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint, wall damp outside the bath', target: 'closed', daysAgo: 30, pinX: 0.4, pinY: 0.4 },
   { unitId: 'A-11-1103', room: 'Bedroom 1', discipline: 'electrical', rawText: 'Light box not as per drawing, off center by 24 in', target: 'in_progress', recorded: 3, daysAgo: 8, pinX: 0.5, pinY: 0.5 },
   { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Wet-area leak at the floor trap', target: 'closed', daysAgo: 28, pinX: 0.6, pinY: 0.7 },
   { unitId: 'A-17-1701', room: 'Balcony', discipline: 'plumbing', rawText: 'Balcony drain slow, water stands near the door sill', target: 'rca_confirmed', daysAgo: 7, pinX: 0.3, pinY: 0.5 },
   { unitId: 'A-20-2004', room: 'Master bedroom', discipline: 'electrical', rawText: 'Bedside switch on the wrong side of the bed per drawing', target: 'closed', daysAgo: 22, pinX: 0.7, pinY: 0.6 },
-  { unitId: 'A-13-1302', room: 'Kitchen', discipline: 'plumbing', rawText: 'Seepage behind the kitchen sink, skirting swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13 },
+  { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint again, skirting outside the bath swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13 },
   { unitId: 'A-08-0801', room: 'Living', discipline: 'electrical', rawText: 'Socket position clashes with the wardrobe on the drawing', target: 'raised', daysAgo: 1, pinX: 0.85, pinY: 0.7 },
 ];
 

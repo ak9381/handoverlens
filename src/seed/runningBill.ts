@@ -7,8 +7,8 @@ export const DEMO_RA1_CSV = [
   ',Waterproofing and leak repairs (fictional sample bill),,,,,,,',
   '1,"Labour, membrane crew, common bath",5,person-day,$320.00,"$1,600.00",{HL10},6,{DAY}',
   '2,"Membrane, liquid applied",1.2,gal,$45.00,$54.00,{HL10},6,{DAY}',
-  '3,"Leak repair at sink wall joint, first visit (lump sum)",1,item,$450.00,$450.00,{HL14},,',
-  '4,"Leak repair at sink wall joint, return visit (lump sum)",1,item,$650.00,$650.00,{HL19},,',
+  '3,"Leak repair at shower wall joint, first visit (lump sum)",1,item,$450.00,$450.00,{HL14},,',
+  '4,"Leak repair at shower wall joint, return visit (lump sum)",1,item,$650.00,$650.00,{HL19},,',
   'Total,,,,,"$2,754.00",,,',
 ].join('\n');
 
