@@ -20,6 +20,9 @@ import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
 import RoomScanCard from './RoomScan';
 import MaterialsCard from './MaterialsCard';
+import WhoCanFix from './WhoCanFix';
+import type { NearbyContractor } from '@app/core/nearby';
+import { findWorkOrder } from '@app/core/scope';
 
 /** What sits under "More": everything that isn't the next action. */
 type Section = 'cause' | 'plan' | 'history';
@@ -1447,34 +1450,109 @@ function QuickFix({ data, role, busy, act }: TabProps) {
   );
 }
 
+type Nearby = { nearby: NearbyContractor[]; homeZip?: string; fictional?: string; scopeContractor?: string };
+
+/**
+ * No contractor on the item: QA picks one. First "Who can fix this" (ranked by the service for this trade and home);
+ * the work order list stays as the fallback, and as the only control when the ranked list is empty or fails to load.
+ * The server decides who may assign and what is valid; this card only sends the pick.
+ */
 function AssignBox({ data, role, busy, act }: TabProps) {
+  const staff = role === 'qa' || role === 'approver';
+  const trade = String(data.snag.discipline);
+  const { issueKey, unitId } = data.snag;
   const [wo, setWo] = useState('');
   const options = data.workorders.filter((w) => w.discipline === data.snag.discipline);
   const list = options.length ? options : data.workorders;
   // Each contractor's record, counted from stored items, so QA picks with the history in view (staff only).
-  const scores = useScorecards(role === 'qa' || role === 'approver' ? data.snag.issueKey : null);
+  const scores = useScorecards(staff ? issueKey : null);
   const picked = cardFor(scores, wo);
+
+  const [near, setNear] = useState<{ data?: Nearby; error?: string } | null>(null);
+  const [pick, setPick] = useState('');
+  const [why, setWhy] = useState('');
+  const findNearby = useCallback(async () => {
+    setNear(null);
+    const r = await call<Nearby>('nearbyContractors', { trade, unitId });
+    setNear(r.ok ? { data: r.data } : { error: r.error.message });
+  }, [trade, unitId]);
+  useEffect(() => {
+    setPick('');
+    setWhy('');
+    if (staff) findNearby();
+  }, [staff, findNearby]);
+
+  const ranked = near?.data?.nearby ?? [];
+  // The picked contractor's work order for this trade: the one that covers this floor when they hold several.
+  const theirs = data.workorders.filter((w) => w.contractorName === pick && w.discipline === trade);
+  const pickWo = pick ? (data.unit && findWorkOrder(theirs, data.unit, trade)) ?? theirs[0] : undefined;
+  const scope = near?.data?.scopeContractor;
+  // The floor's contractor handed this item back ("not our work"): picking someone else needs no second reason.
+  const disputed = [...data.audit].reverse().find((a) => a.action === 'contractor_disputed')?.detail as { from?: string } | undefined;
+  const handedBack = !!scope && data.workorders.some((w) => w.woId === disputed?.from && w.contractorName === scope);
+  const needsWhy = !!pickWo && !!scope && pick !== scope && !handedBack;
+  const whyNot = busy ? undefined : !pick ? 'Pick a contractor.' : !pickWo ? undefined : needsWhy && why.trim().length < 3 ? 'Say why in a few words.' : undefined;
+  // The ranked list is the control once it has rows; until then, and on an error, the work order list is.
+  const listOnly = !!near && !ranked.length;
+
+  const fallback = list.length ? (
+    <>
+      <div className="hl-row hl-assign-row">
+        <select className="hl-select" aria-label="Work order" value={wo} onChange={(e) => setWo(e.target.value)}>
+          <option value="">Pick a contractor</option>
+          {list.map((w) => {
+            const c = cardFor(scores, w.woId);
+            return <option key={w.woId} value={w.woId}>{w.contractorName} · {w.trade}{c ? ` · ${c.line}` : ''}</option>;
+          })}
+        </select>
+        <button className={`hl-btn${listOnly ? ' primary' : ''}`} disabled={busy || !wo} onClick={() => act('assignContractor', { woId: wo }, 'Contractor assigned.')}>Assign</button>
+      </div>
+      {picked && <p className="hl-assign-record" data-testid="assign-record">{picked.contractor}: {picked.line} · {picked.detail}{picked.withheld !== undefined && scores?.ratesNote ? ` (${scores.ratesNote.toLowerCase()})` : ''}</p>}
+    </>
+  ) : (
+    <p className="hl-hint">Add contractors in Settings first.</p>
+  );
+
   return (
-    <div className="hl-card-box" data-testid="assign">
+    <div className="hl-card-box hl-assign" data-testid="assign">
       <b>No contractor covers this yet</b>
-      {role === 'qa' || role === 'approver' ? (
-        list.length ? (
-          <>
-          <div className="hl-row" style={{ marginTop: 8 }}>
-            <select className="hl-select" style={{ flex: 1 }} value={wo} onChange={(e) => setWo(e.target.value)}>
-              <option value="">Pick a contractor</option>
-              {list.map((w) => {
-                const c = cardFor(scores, w.woId);
-                return <option key={w.woId} value={w.woId}>{w.contractorName} · {w.trade}{c ? ` · ${c.line}` : ''}</option>;
-              })}
-            </select>
-            <button className="hl-btn primary" disabled={busy || !wo} onClick={() => act('assignContractor', { woId: wo }, 'Contractor assigned.')}>Assign</button>
-          </div>
-          {picked && <p className="hl-assign-record" data-testid="assign-record">{picked.contractor}: {picked.line} · {picked.detail}{picked.withheld !== undefined && scores?.ratesNote ? ` (${scores.ratesNote.toLowerCase()})` : ''}</p>}
-          </>
-        ) : (
-          <p className="hl-hint">Add contractors in Settings first.</p>
-        )
+      {staff ? (
+        <>
+          <WhoCanFix
+            trade={TRADE[trade] ?? trade}
+            homeZip={near?.data?.homeZip}
+            items={near?.data?.nearby ?? null}
+            value={pick}
+            onPick={(name) => { setPick(name); setWhy(''); }}
+            error={near?.error}
+            onRetry={findNearby}
+            note={near?.data?.fictional}
+          >
+            {ranked.length > 0 && (
+              <div className="hl-assign-act">
+                {pick && !pickWo && <p className="hl-nearby-pick" role="status" data-testid="nearby-no-wo"><b>No work order with them yet.</b> {pick} cannot be assigned from here.</p>}
+                {needsWhy && (
+                  <div className="hl-field">
+                    <label htmlFor={`assign-why-${issueKey}`}>{scope} has this floor's work order. Why {pick} instead?</label>
+                    <input id={`assign-why-${issueKey}`} className="hl-input" data-testid="nearby-reason" aria-required="true" value={why} maxLength={300} onChange={(e) => setWhy(e.target.value)} placeholder="Closer, and free this week" />
+                  </div>
+                )}
+                <div className="hl-row">
+                  <button className="hl-btn primary" data-testid="nearby-assign" disabled={busy || !pickWo || (needsWhy && why.trim().length < 3)} onClick={() => pickWo && act('assignContractor', { woId: pickWo.woId, ...(needsWhy ? { reason: why.trim() } : {}) }, 'Contractor assigned.')}>
+                    {pick && pickWo ? `Assign ${pick}` : 'Assign'}
+                  </button>
+                  <WhyDisabled why={whyNot} />
+                </div>
+              </div>
+            )}
+          </WhoCanFix>
+          {listOnly ? fallback : (
+            <details className="hl-assign-other">
+              <summary>Pick from the work order list</summary>
+              {fallback}
+            </details>
+          )}
+        </>
       ) : (
         <p className="hl-hint">QA picks one.</p>
       )}

@@ -592,6 +592,17 @@ export class HandoverService {
       const tower = p?.tower ?? '';
       const plans = new Map<string, FixPlan | undefined>();
       await Promise.all(snags.map(async (s) => plans.set(s.issueKey, await this.store.getPlan(s.issueKey))));
+      // Step progress for the list rows' small rail. Only open items with a plan cost a read (their records); the
+      // procedure is read once per page. A closed item is all proven by the gate, so it needs no read.
+      const procs = new Map<string, Promise<Procedure | undefined>>();
+      const rails = new Map<string, RailCell[]>();
+      await Promise.all(snags.map(async (s) => {
+        const plan = plans.get(s.issueKey);
+        if (!plan || s.lane === 'quick') return;
+        if (DONE_STATES.includes(s.state)) return void rails.set(s.issueKey, plan.stages.filter((x) => !x.removed).map(() => 'done' as const));
+        if (!procs.has(plan.pageId)) procs.set(plan.pageId, this.loadProcedure(plan.pageId).then((r) => r.procedure));
+        rails.set(s.issueKey, railOf(stageStatuses({ snag: s, plan, records: await this.store.listRecords(s.issueKey), procedure: await procs.get(plan.pageId) })));
+      }));
       const byUnit = new Map<string, Snag[]>();
       for (const s of snags) byUnit.set(s.unitId, [...(byUnit.get(s.unitId) || []), s]);
       const rank = { open: 3, fixing: 2, verified: 1 } as const;
@@ -634,6 +645,7 @@ export class HandoverService {
               waitingOn: waitFor(s, !!plans.get(s.issueKey)),
               source: s.source ?? 'qa',
               triage: s.triage,
+              ...(rails.get(s.issueKey)?.length ? { rail: rails.get(s.issueKey) } : {}),
             })),
           };
         });
@@ -1349,7 +1361,7 @@ export class HandoverService {
   }
 
   /** Points a punch item at a contractor (when routing found none, or the contractor said "not our work"). */
-  async assignContractor(caller: Caller, p: { issueKey: string; woId: string }): Promise<Result<{ woId: string; contractor: string }>> {
+  async assignContractor(caller: Caller, p: { issueKey: string; woId: string; /** Optional: why this contractor and not the floor's. Kept in the audit. */ reason?: string }): Promise<Result<{ woId: string; contractor: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA assigns contractors.');
@@ -1358,7 +1370,8 @@ export class HandoverService {
       if (DONE_STATES.includes(sn.state)) return fail('INVALID_STATE', `${sn.issueKey} is already closed.`);
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId === p.woId);
       if (!wo) return fail('VALIDATION', 'Pick a contractor.');
-      await this.commit([{ kind: 'snag', value: { ...sn, woId: wo.woId, discipline: wo.discipline } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'contractor_assigned', { woId: wo.woId, from: sn.woId }) }]);
+      const reason = typeof p.reason === 'string' ? p.reason.trim().slice(0, 300) : '';
+      await this.commit([{ kind: 'snag', value: { ...sn, woId: wo.woId, discipline: wo.discipline } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'contractor_assigned', { woId: wo.woId, from: sn.woId, ...(reason ? { reason } : {}) }) }]);
       await this.portalForQuick({ ...sn, woId: wo.woId }, wo.contractorName);
       return ok({ woId: wo.woId, contractor: wo.contractorName });
     });
@@ -2491,7 +2504,7 @@ export class HandoverService {
         f.total++;
         flats.set(sn.unitId, f);
         // What is waiting on the developer's people (QA, approver, witness)
-        const base = { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, since: sn.raisedAt, ...(DONE_STATES.includes(sn.state) ? { proven: true } : {}) };
+        const base: Omit<Approval, 'role' | 'what'> = { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, since: sn.raisedAt, ...(DONE_STATES.includes(sn.state) ? { proven: true } : {}) };
         if (sn.triage === 'pending') {
           stats.tenantReports++;
           approvals.push({ ...base, role: 'qa', what: 'Triage the owner report' });
@@ -2499,10 +2512,15 @@ export class HandoverService {
         }
         if (bucket === 'verified') {
           const payer = await this.store.getPayer(sn.issueKey);
-          if (payer && payer.status === 'draft') approvals.push({ ...base, role: 'approver', what: 'Confirm who pays', since: payer.draftedAt });
+          if (payer && payer.status === 'draft') {
+            const steps = (await this.store.getPlan(sn.issueKey))?.stages.filter((x) => !x.removed).length ?? 0;
+            approvals.push({ ...base, role: 'approver', what: 'Confirm who pays', since: payer.draftedAt, ...(steps && sn.lane !== 'quick' ? { rail: Array.from({ length: steps }, () => 'done' as const) } : {}) });
+          }
           continue;
         }
         const c = (await this.loadChain(sn.issueKey))!;
+        const rail = railOf(stageStatuses(c));
+        if (rail.length) Object.assign(base, { rail });
         if (sn.state === 'raised' && !c.plan) approvals.push({ ...base, role: 'qa', what: 'Ask the agent for a fix plan' });
         if (sn.state === 'rca_recorded') approvals.push({ ...base, role: 'qa', what: 'Confirm the root cause', since: c.rca?.recordedAt ?? base.since });
         if (sn.state === 'rca_confirmed' && c.plan?.status === 'proposed') approvals.push({ ...base, role: 'approver', what: 'Approve the fix plan', since: c.rca?.confirmedAt ?? base.since });
@@ -3040,7 +3058,7 @@ export type ClaimsList = {
   note: string;
 };
 
-export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string };
+export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string; /** One cell per plan step, for the row's small rail. Absent with no plan. */ rail?: RailCell[] };
 
 export type SetupStep = { label: string; ok: boolean; detail: string };
 export type PortalView = {
@@ -3080,7 +3098,15 @@ export function rulesSummary(r: RulesPack): RulesSummary {
 }
 export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; stagesTotal: number; citation?: string; source: 'qa' | 'tenant' | 'field' };
 export type ContractorQueue = { company: string; companies: string[]; items: QueueItem[] };
-export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean };
+/** A plan step as a list row draws it: the same five looks as the proof rail's cells. */
+export type RailCell = 'done' | 'wait' | 'rejected' | 'next' | 'locked';
+/** The rail for a list row, from the gate's own step statuses. Nothing is counted here that the gate does not say. */
+export function railOf(stages: { status: string }[]): RailCell[] {
+  // As in the panel: only the first step to record (or redo) is "next"; a later open step still waits its turn.
+  const next = stages.findIndex((s) => s.status === 'open' || s.status === 'rejected');
+  return stages.map((s, i) => (s.status === 'verified' ? 'done' : s.status === 'rejected' ? 'rejected' : s.status === 'open' ? (i === next ? 'next' : 'locked') : s.status === 'locked' ? 'locked' : 'wait'));
+}
+export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean; /** One cell per plan step. Absent with no plan. */ rail?: RailCell[] };
 type Tally = { open: number; fixing: number; verified: number; overdue: number; total: number };
 export type Dashboard = {
   projectName: string; tower: string; flatsTotal: number; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary;

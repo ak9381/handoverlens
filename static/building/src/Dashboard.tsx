@@ -1,17 +1,17 @@
 // The builder's dashboard, one job per tab. Site (QA): count the crew, then what waits on your team, then what is late.
 // Bills (approver, billing engineer): the bill check and running bills. Overview: counts, records, handover records.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Dashboard as Data } from '@app/service/service';
 import type { Role } from '@app/core/types';
 import { fmtDate } from '@app/core/rera';
 import { call } from './api';
-import { ErrorMsg, HoldTag, Spinner } from './ui';
+import { HoldTag, Skeleton, StatusGlyph, type StatusShape } from './ui';
 import RaiseCard from './RaiseCard';
 import BillCheck from './BillCheck';
 import ContractorsCard from './Scorecards';
 import CrewToday from './CrewToday';
 import { Icon, type IconName } from './icons';
-import { IconCount } from './viz';
+import { IconCount, MiniRail } from './viz';
 
 export type DashTab = 'site' | 'bills' | 'overview';
 const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'bills', label: 'Bills' }, { id: 'overview', label: 'Overview' }];
@@ -34,38 +34,75 @@ function firstTab(role?: Role | null): DashTab {
 }
 
 const ROLE_LABEL: Record<string, string> = { qa: 'QA', approver: 'Approver', witness: 'Witness', contractor: 'Contractor' };
+const TRADE_LABEL: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
+const DAY = 24 * 60 * 60 * 1000;
 
-/** Open, fixing and verified as one bar per row on a shared scale, the total at the end, late items as a red count. */
-function Bars({ rows, testid }: { rows: Data['byDiscipline']; testid: string }) {
-  const max = Math.max(1, ...rows.map((r) => r.total));
+/** How long a row has waited: short for the column, in full for the tooltip and for screen readers. */
+function waited(since: string): { short: string; long: string } {
+  const days = Math.floor((Date.now() - Date.parse(since)) / DAY);
+  const long = `since ${fmtDate(since)}`;
+  if (!Number.isFinite(days) || days < 0) return { short: fmtDate(since), long };
+  return { short: days === 0 ? 'today' : `${days} d`, long: days === 0 ? `waiting ${long}` : `waiting ${days} ${days === 1 ? 'day' : 'days'}, ${long}` };
+}
+
+/**
+ * Open, being fixed and proven as one stacked bar per row. Every bar in both charts is drawn on the same scale
+ * (`max`), so a longer bar always means more punch items. The count sits at the end; late items are a red count.
+ */
+function Bars({ rows, max, testid }: { rows: Data['byDiscipline']; max: number; testid: string }) {
   return (
     <div className="hl-bars" data-testid={testid}>
-      {rows.map((r) => (
-        <div className="hl-bar-row" key={r.key}>
-          <span className="name" title={r.key}>{r.key}</span>
-          <span className="bar" role="img" aria-label={`${r.key}: ${r.open} open, ${r.fixing} fixing, ${r.verified} verified${r.overdue ? `, ${r.overdue} late` : ''}`}>
-            {r.open > 0 && <i className="open" title={`${r.open} open`} style={{ width: `${(r.open / max) * 100}%` }} />}
-            {r.fixing > 0 && <i className="fixing" title={`${r.fixing} fixing`} style={{ width: `${(r.fixing / max) * 100}%` }} />}
-            {r.verified > 0 && <i className="verified" title={`${r.verified} verified`} style={{ width: `${(r.verified / max) * 100}%` }} />}
-          </span>
-          <span className="nums" title={`${r.open} open / ${r.fixing} fixing / ${r.verified} verified`}>{r.open + r.fixing + r.verified}</span>
-          <span className={`late ${r.overdue ? 'on' : ''}`}>{r.overdue ? <><Icon name="clock" size={12} /> {r.overdue}<span className="hl-sr"> late</span></> : ''}</span>
-        </div>
-      ))}
+      {rows.map((r) => {
+        const total = r.open + r.fixing + r.verified;
+        return (
+          <div className="hl-bar-row" key={r.key}>
+            <span className="name" title={r.key}>{r.key}</span>
+            <span className="bar" role="img" aria-label={`${r.key}: ${r.open} open, ${r.fixing} being fixed, ${r.verified} proven${r.overdue ? `, ${r.overdue} late` : ''}`}>
+              <span className="fill" style={{ width: `${(total / max) * 100}%` }}>
+                {r.open > 0 && <i className="open" title={`${r.open} open`} style={{ flexGrow: r.open }} />}
+                {r.fixing > 0 && <i className="fixing" title={`${r.fixing} being fixed`} style={{ flexGrow: r.fixing }} />}
+                {r.verified > 0 && <i className="verified" title={`${r.verified} proven`} style={{ flexGrow: r.verified }} />}
+              </span>
+            </span>
+            <span className="nums" title={`${r.open} open, ${r.fixing} being fixed, ${r.verified} proven`}>{total}</span>
+            <span className={`late ${r.overdue ? 'on' : ''}`}>{r.overdue ? <><Icon name="clock" size={12} /> {r.overdue}<span className="hl-sr"> late</span></> : ''}</span>
+          </div>
+        );
+      })}
     </div>
   );
 }
 
+/** One key for both charts. Hidden from screen readers: each bar says its own counts. */
 const Legend = () => (
-  <span className="hl-legend-dots" aria-hidden="true"><span><i className="hl-dot open" />open</span><span><i className="hl-dot fixing" />being fixed</span><span><i className="hl-dot verified" />proven</span></span>
+  <p className="hl-legend-dots" aria-hidden="true">
+    <span><i className="hl-swatch open" />open</span>
+    <span><i className="hl-swatch fixing" />being fixed</span>
+    <span><i className="hl-swatch verified" />proven</span>
+    <span className="late"><Icon name="clock" size={12} />late</span>
+  </p>
 );
 
-function Kpi({ icon, n, label, tone, testid }: { icon: IconName; n: number; label: string; tone: string; testid: string }) {
+/** One cell of the stat strip: the count over its label. The mark carries the state; the number stays ink. */
+function Kpi({ shape, icon, n, label, tone, testid }: { shape?: StatusShape; icon?: IconName; n: number; label: string; tone: string; testid: string }) {
   return (
     <div className={`hl-kpi ${tone}`}>
-      <Icon name={icon} size={18} className="hl-kpi-ic" />
       <b data-testid={testid}>{n}</b>
-      <span>{label}</span>
+      <span>{shape ? <StatusGlyph shape={shape} /> : icon ? <Icon name={icon} size={12} /> : null}{label}</span>
+    </div>
+  );
+}
+
+/** The dashboard while it loads: the shape of the title and the list, no spinner in the content. */
+function Loading() {
+  return (
+    <div className="hl-dash" aria-busy="true">
+      <div className="hl-dash-inner" role="status" aria-label="Loading">
+        <Skeleton width={220} height={28} />
+        <div className="hl-dash-skel">
+          {[0, 1, 2, 3, 4].map((i) => <Skeleton key={i} height={20} width={`${92 - i * 9}%`} />)}
+        </div>
+      </div>
     </div>
   );
 }
@@ -75,6 +112,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
   const [err, setErr] = useState<string | null>(null);
   const [reports, setReports] = useState<Record<string, { url: string; title: string } | string>>({});
   const [tab, setTab] = useState<DashTab>(() => firstTab(role));
+  const root = useRef<HTMLDivElement>(null);
   // The tab you are on is kept for a reload in this browser tab.
   useEffect(() => {
     try {
@@ -82,6 +120,16 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
     } catch {
       /* storage blocked: the tab still switches */
     }
+  }, [tab]);
+  // A new tab starts at its top. The desktop dashboard scrolls inside itself; on a phone the page scrolls.
+  const shownTab = useRef(tab);
+  useEffect(() => {
+    if (shownTab.current === tab) return;
+    shownTab.current = tab;
+    const el = root.current;
+    if (!el) return;
+    el.scrollTo?.(0, 0);
+    if (el.getBoundingClientRect().top < 0) el.scrollIntoView();
   }, [tab]);
   // Demo: switching the role in the pill opens that role's tab.
   useEffect(() => {
@@ -91,14 +139,25 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
   }, []);
   const load = useCallback(async () => {
     const r = await call<Data>('getDashboard');
+    setErr(r.ok ? null : r.error.message);
     if (r.ok) setD(r.data);
-    else setErr(r.error.message);
   }, []);
   useEffect(() => {
     load();
   }, [load, refreshKey]);
-  if (err) return <div className="hl-dash"><ErrorMsg message={err} /></div>;
-  if (!d) return <div className="hl-dash"><Spinner /></div>;
+  if (err && !d) {
+    return (
+      <div className="hl-dash">
+        <div className="hl-dash-inner">
+          <p className="hl-dash-error" role="alert">
+            <span className="hl-err-inline"><Icon name="warning" size={14} /> {err}</span>
+            <button type="button" className="hl-btn" onClick={load}>Try again</button>
+          </p>
+        </div>
+      </div>
+    );
+  }
+  if (!d) return <Loading />;
   const makeReport = async (unitId: string) => {
     setReports((m) => ({ ...m, [unitId]: 'working' }));
     const r = await call<{ url: string; title: string }>('createFlatReport', { unitId });
@@ -107,8 +166,11 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
   };
   // Derived from the team's queue: one entry per step whose claim waits on an engineer.
   const claimsToCheck = d.approvals.filter((a) => a.what.startsWith('Check the claim')).length;
+  const byTrade = d.byDiscipline.map((r) => ({ ...r, key: TRADE_LABEL[r.key] ?? r.key }));
+  // One scale for both charts, so a trade's bar and a contractor's bar can be compared.
+  const barMax = Math.max(1, ...byTrade.map((r) => r.total), ...d.byContractor.map((r) => r.total));
   return (
-    <div className="hl-dash" data-testid="dashboard" data-tab={tab}>
+    <div className="hl-dash" data-testid="dashboard" data-tab={tab} ref={root}>
       <div className="hl-dash-inner">
         <header className="hl-dash-head">
           <h1 className="hl-dash-title">{d.projectName}</h1>
@@ -127,65 +189,73 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
         <div id="dash-panel" role="tabpanel" aria-labelledby={`dash-tab-${tab}`}>
         {tab === 'site' && (<>
           <CrewToday refreshKey={refreshKey} onSaved={() => undefined} />
-          <div className="hl-dash-grid stack">
-          <section className="hl-dcard" data-testid="approvals">
+          <section className="hl-dcard hl-waitcard" data-testid="approvals">
             <h2>Waiting on your team <span>{d.approvals.length}</span></h2>
-            {d.approvals.length === 0 && <div className="hl-cq-empty">Nothing waiting on QA, approvers or witnesses.</div>}
-            <ul className="hl-dlist">
-              {d.approvals.slice(0, 12).map((a, i) => (
-                <li key={`${a.issueKey}-${i}`}>
-                  <button onClick={() => onOpenSnag(a.issueKey, a.unitId, a.role)} data-testid={`approval-${a.issueKey}`}>
-                    <span className={`hl-rolechip ${a.role}`}>{ROLE_LABEL[a.role]}</span>
-                    <span className="what">{a.what.replace(/\bstage\b/g, 'step')}</span>
-                    <span className="where"><HoldTag issueKey={a.issueKey} proven={a.proven} /> Unit {a.unitId.split('-')[2]}, {a.room}</span>
-                    <span className="when">since {fmtDate(a.since)}</span>
-                  </button>
-                </li>
-              ))}
+            {d.approvals.length === 0 && <p className="hl-empty hl-wait-empty"><Icon name="check" size={16} /><span>Nothing is waiting on your team.</span></p>}
+            <ul className="hl-dlist hl-wait">
+              {d.approvals.slice(0, 12).map((a, i) => {
+                const age = waited(a.since);
+                const done = a.rail?.filter((k) => k === 'done').length ?? 0;
+                return (
+                  <li key={`${a.issueKey}-${i}`}>
+                    <button onClick={() => onOpenSnag(a.issueKey, a.unitId, a.role)} data-testid={`approval-${a.issueKey}`}>
+                      <span className="hl-rolechip">{ROLE_LABEL[a.role]}</span>
+                      <span className="what">{a.what.replace(/\bstage\b/g, 'step')}</span>
+                      <span className="tag"><HoldTag issueKey={a.issueKey} proven={a.proven} /></span>
+                      <span className="where">Unit {a.unitId.split('-')[2]}, {a.room}</span>
+                      <span className="rail">{a.rail && <MiniRail kinds={a.rail} label={`${done} of ${a.rail.length} steps proven`} />}</span>
+                      <span className="when" title={age.long}><span aria-hidden="true">{age.short}</span><span className="hl-sr">{age.long}</span></span>
+                    </button>
+                  </li>
+                );
+              })}
             </ul>
           </section>
 
-          <section className="hl-dcard" data-testid="overdue">
+          <section className="hl-dcard hl-waitcard" data-testid="overdue">
             <h2>Overdue <span className={d.overdue.length ? 'late' : ''}>{d.overdue.length}</span></h2>
-            {d.overdue.length === 0 && <div className="hl-cq-empty">Nothing overdue.</div>}
-            <ul className="hl-dlist">
+            {d.overdue.length === 0 && <p className="hl-empty hl-wait-empty"><Icon name="check" size={16} /><span>Nothing overdue.</span></p>}
+            <ul className="hl-dlist hl-wait late">
               {d.overdue.map((o) => (
                 <li key={o.issueKey}>
                   <button onClick={() => onOpenSnag(o.issueKey, o.unitId)}>
                     <span className="hl-due late">{o.daysLate}d late</span>
-                    <span className="what">Unit {o.unitId.split('-')[2]}, {o.room} · {o.discipline}</span>
-                    <span className="where">{o.issueKey} · {o.contractor}</span>
+                    <span className="what">Unit {o.unitId.split('-')[2]}, {o.room} · {TRADE_LABEL[o.discipline] ?? o.discipline}</span>
+                    <span className="tag"><HoldTag issueKey={o.issueKey} /></span>
+                    <span className="where">{o.contractor}</span>
                     <span className="when">waiting on {o.waitingOn}</span>
                   </button>
                 </li>
               ))}
             </ul>
           </section>
-          </div>
           <RaiseCard units={d.flats.map((f) => f.unitId)} onRaised={(key, unitId) => { load(); onOpenSnag(key, unitId, 'qa'); }} />
         </>)}
 
         {tab === 'bills' && <BillCheck refreshKey={refreshKey} />}
 
         {tab === 'overview' && (<>
-        <div className="hl-kpis" data-testid="kpis">
-          <Kpi icon="pin" n={d.stats.open} label="Open" tone="open" testid="kpi-open" />
-          <Kpi icon="wrench" n={d.stats.fixing} label="Being fixed" tone="fixing" testid="kpi-fixing" />
-          <Kpi icon="check" n={d.stats.verified} label="Proven" tone="verified" testid="kpi-verified" />
+        <div className="hl-kpis strip" data-testid="kpis">
+          <Kpi shape="open" n={d.stats.open} label="Open" tone="open" testid="kpi-open" />
+          <Kpi shape="fixing" n={d.stats.fixing} label="Being fixed" tone="fixing" testid="kpi-fixing" />
+          <Kpi shape="verified" n={d.stats.verified} label="Proven" tone="verified" testid="kpi-verified" />
           <Kpi icon="clock" n={d.stats.overdue} label="Overdue" tone={d.stats.overdue ? 'late' : ''} testid="kpi-overdue" />
-          <Kpi icon="chat" n={d.stats.tenantReports} label="Owner reports" tone="info" testid="kpi-tenant" />
+          <Kpi icon="chat" n={d.stats.tenantReports} label="Owner reports" tone="" testid="kpi-tenant" />
           <Kpi icon="scale" n={claimsToCheck} label="Claims to check" tone={claimsToCheck ? 'claim' : ''} testid="kpi-claims" />
         </div>
-        <div className="hl-dash-grid">
-          <section className="hl-dcard">
-            <h2>By trade <Legend /></h2>
-            <Bars rows={d.byDiscipline.map((r) => ({ ...r, key: ({ plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' } as Record<string, string>)[r.key] ?? r.key }))} testid="by-trade" />
-          </section>
-          <section className="hl-dcard">
-            <h2>By contractor <Legend /></h2>
-            <Bars rows={d.byContractor} testid="by-contractor" />
-          </section>
-        </div>
+        <section className="hl-dcard hl-breakdown">
+          <Legend />
+          <div className="hl-breakdown-cols">
+            <div>
+              <h2>By trade</h2>
+              <Bars rows={byTrade} max={barMax} testid="by-trade" />
+            </div>
+            <div>
+              <h2>By contractor</h2>
+              <Bars rows={d.byContractor} max={barMax} testid="by-contractor" />
+            </div>
+          </div>
+        </section>
 
         <ContractorsCard refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
 
@@ -203,7 +273,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
                     {f.fixing > 0 && <IconCount icon="wrench" n={f.fixing} what="fixing" tone="wait" />}
                     {f.verified > 0 && <IconCount icon="check" n={f.verified} what="verified" tone="ok" />}
                   </span>
-                  <span className="s">{f.ack ? <span className="hl-tag verified" title="Owner sign-off">Signed {fmtDate(f.ack.at)}</span> : <span className="hl-tag none" title="Owner sign-off">Not signed</span>}</span>
+                  <span className="s">{f.ack ? <span className="hl-tag verified" title="Owner sign-off"><StatusGlyph shape="verified" />Signed {fmtDate(f.ack.at)}</span> : <span className="hl-tag none" title="Owner sign-off">Not signed</span>}</span>
                   <span className="r">
                     {link && <a href={link.url} target="_blank" rel="noreferrer" data-testid={`report-link-${f.unitId}`} title={link.title}>Handover record</a>}
                     {typeof rep === 'string' && rep.startsWith('error:') && <span className="hl-err-inline">{rep.slice(6)}</span>}

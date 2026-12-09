@@ -5,6 +5,7 @@ import type { Scorecards } from '@app/service/service';
 import type { Scorecard } from '@app/core/scorecard';
 import { call } from './api';
 import { IconCount } from './viz';
+import { Icon } from './icons';
 
 /** Cards the caller may see, or null (none yet, or not allowed: owners and witnesses get nothing). A null key skips the call. */
 export function useScorecards(refreshKey?: unknown): Scorecards | null {
@@ -51,12 +52,13 @@ export default function ContractorsCard({ refreshKey, onOpenSnag }: { refreshKey
           const k = `${c.contractor}|${c.discipline}`;
           return (
             <li key={k}>
-              <button onClick={() => setOpen(open === k ? null : k)} aria-expanded={open === k} data-testid={`score-${c.woIds[0]}`}>
+              <button onClick={() => setOpen(open === k ? null : k)} aria-expanded={open === k} aria-controls={open === k ? `score-more-${c.woIds[0]}` : undefined} data-testid={`score-${c.woIds[0]}`}>
+                <Icon name="chevron" size={14} className="chev" />
                 <span className="what">{c.contractor} · {c.trade}</span>
                 <span className="where"><ScoreIcons c={c} /></span>
               </button>
               {open === k && (
-                <div className="hl-score-more" data-testid="score-open">
+                <div className="hl-score-more" id={`score-more-${c.woIds[0]}`} data-testid="score-open">
                   <div>{c.detail}{c.withheld !== undefined && d.ratesNote ? ` (${d.ratesNote.toLowerCase()})` : ''}</div>
                   {c.comebacks.map((x) => (
                     <div key={x.issueKey}>
@@ -64,7 +66,10 @@ export default function ContractorsCard({ refreshKey, onOpenSnag }: { refreshKey
                       <button className="hl-link" onClick={() => onOpenSnag(x.of, x.unitId)}>{x.of}</button>
                     </div>
                   ))}
-                  <div className="hl-score-note">{d.note}</div>
+                  <details className="hl-score-how">
+                    <summary>How this is counted</summary>
+                    <p className="hl-score-note">{d.note}</p>
+                  </details>
                 </div>
               )}
             </li>
