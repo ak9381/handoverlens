@@ -4,6 +4,13 @@ import type { Result } from '@app/core/types';
 
 export const isForge = typeof window !== 'undefined' && window.self !== window.top && !new URLSearchParams(location.search).has('mock');
 
+// Mock mode only: ?theme=dark or ?theme=light sets the colour mode the CSS fallbacks key off, so dark can be checked
+// without Jira. Inside Jira, view.theme.enable() below sets it and the --ds-* tokens win.
+if (typeof document !== 'undefined' && !isForge) {
+  const theme = new URLSearchParams(location.search).get('theme');
+  if (theme === 'dark' || theme === 'light') document.documentElement.dataset.colorMode = theme;
+}
+
 type Mock = { call: (name: string, payload: any) => Promise<any> };
 let mockPromise: Promise<Mock> | null = null;
 

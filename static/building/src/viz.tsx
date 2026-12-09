@@ -99,6 +99,23 @@ export function ProgressBar({ fill, outline, scale, held, label, testid }: { fil
   );
 }
 
+export type RailKind = 'done' | 'wait' | 'rejected' | 'next' | 'locked';
+
+/** For a list that only knows a done count and a total: the first `done` segments are proven, the rest are empty. */
+export const railKinds = (done: number, total: number): RailKind[] => Array.from({ length: Math.max(0, total) }, (_, i) => (i < done ? 'done' : 'locked'));
+
+/**
+ * The proof rail at list size: one small segment per step, in the same colours as the rail cells. Without a label
+ * it is decoration and the caller's text ("4/8 steps") carries the meaning; with one it is a picture with that name.
+ */
+export function MiniRail({ kinds, label, testid }: { kinds: RailKind[]; label?: string; testid?: string }) {
+  return (
+    <span className="hl-progress cells" role={label ? 'img' : undefined} aria-label={label} aria-hidden={label ? undefined : true} data-testid={testid}>
+      {kinds.map((k, i) => <i key={i} className={k} />)}
+    </span>
+  );
+}
+
 /** A small icon count: "✓ 3". The title and screen reader text say what it counts. */
 export function IconCount({ icon, n, what, tone }: { icon: IconName; n: number | string; what: string; tone?: 'ok' | 'hold' | 'wait' | 'plain' }) {
   return (
