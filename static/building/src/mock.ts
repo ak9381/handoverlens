@@ -9,7 +9,8 @@ import type { RoomScanner, ScanPoll } from '@app/service/ports';
 
 /**
  * Mock mode has no Worker and no model: "Scan the room" really reads the frames from the video, waits a few seconds,
- * then returns the generated sample room, labelled "Sample 3D room" (never "from your video").
+ * then returns the generated sample room, labelled "Sample 3D room" (never "from your video"). Like a real site, where
+ * the video route is off unless ROOM_SCAN_VIDEO is on, the button shows only with ?scanvideo.
  */
 class SampleScanner implements RoomScanner {
   private started = new Map<string, number>();
@@ -77,8 +78,8 @@ export async function createMock() {
   // WhatsAppDesk is the service plus the WhatsApp methods (Settings > Connect WhatsApp).
   const svc = new WhatsAppDesk({ store, jira, confluence });
   jira.validator = (k) => svc.validateClose(k);
-  const rooms = new RoomScanDesk({ store, jira, confluence, scanner: new SampleScanner() });
   const q = new URLSearchParams(location.search);
+  const rooms = new RoomScanDesk({ store, jira, confluence, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
   const as = q.get('as');
   const me = { accountId: as && /^[a-z][a-z0-9-]{1,30}$/.test(as) ? as : 'local-demo-user' };
