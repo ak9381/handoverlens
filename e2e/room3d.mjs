@@ -38,6 +38,9 @@ async function shot(page, name, el) {
 }
 /** A 3-second webm of a moving, coloured scene, made in the page (MediaRecorder), as a phone video stand-in. */
 async function makeVideo(page) {
+  // Earlier pages stay open, so this one may be in the background, where Chrome throttles animation frames and the
+  // recorder gets no frames at all (a 0-byte video). Bring it forward and draw on a timer.
+  await page.bringToFront();
   const b64 = await page.evaluate(async () => {
     const c = document.createElement('canvas');
     c.width = 480;
@@ -59,7 +62,7 @@ async function makeVideo(page) {
         g.beginPath();
         g.arc(300 - t * 30, 120, 40, 0, 7);
         g.fill();
-        if (t < 3) requestAnimationFrame(draw);
+        if (t < 3) setTimeout(draw, 40);
         else resolve();
       };
       draw();
@@ -71,7 +74,9 @@ async function makeVideo(page) {
     for (let i = 0; i < buf.length; i += 0x8000) s += String.fromCharCode(...buf.subarray(i, i + 0x8000));
     return btoa(s);
   });
-  return Buffer.from(b64, 'base64');
+  const buf = Buffer.from(b64, 'base64');
+  if (!buf.length) throw new Error('makeVideo: the recorder produced no bytes');
+  return buf;
 }
 
 // 1. The seeded sample room on HL-10, pinned at the damp patch, clearly labelled sample.
@@ -140,6 +145,8 @@ await page.getByTestId('room3d-file-input').setInputFiles({ name: 'notes.txt', m
 check(/\.glb or \.ply/.test(await card.innerText()), 'a file that is not .glb or .ply is refused in plain words');
 
 // 4. Scan the room from a video: frames read in the browser, then the mock returns the sample room, labelled sample.
+// Close the earlier pages first: their 3D scenes keep the software GPU busy and the recorder below then gets no frames.
+for (const c of browser.contexts()) await c.close();
 page = await open('?mock&reset&view=panel&issue=HL-3&role=qa', { wait: 3500 });
 check((await page.getByTestId('room3d-scan').count()) === 1 && (await page.getByTestId('room3d-upload').count()) === 1, 'an item with no room offers "Scan the room" and "Upload 3D file"');
 await shot(page, 'room3d-empty', page.getByTestId('room3d'));
