@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { makeService, photo, sha } from './helpers';
 import type { Persona, Role } from '../src/core/types';
 import type { Viewer } from '../src/service/service';
-import { dueFor, tenantStatus, liabilityEnds, tenantHistoryWords } from '../src/core/rera';
+import { dueFor, tenantStatus, liabilityEnds, tenantHistoryWords, orderTenantHistory, TENANT_HISTORY_STAGE } from '../src/core/rera';
 
 const me = { accountId: 'akash' };
 const JPEG = 'data:image/jpeg;base64,/9j/AAAA';
@@ -42,6 +42,22 @@ describe('RERA timing', () => {
     expect(tenantStatus({ state: 'raised', triage: 'pending', stepsDone: 0, stepsTotal: 0, due }).label).toBe('Reported');
     expect(tenantHistoryWords('payer_drafted', {})).toBeNull();
     expect(JSON.stringify(st)).not.toMatch(/six years|payer|WO-/i);
+  });
+
+  it('owner history reads in the order of the repair, not of the clock', () => {
+    const S = TENANT_HISTORY_STAGE;
+    // Step 5 is a witness hold point: stamped at 16:00, after step 6 was recorded at 12:00.
+    const out = orderTenantHistory([
+      { at: '2026-12-02T17:00:00Z', text: 'signed', stage: S.signed },
+      { at: '2026-12-02T16:00:00Z', text: 'step 5', stage: S.step, seq: 4 },
+      { at: '2026-12-02T12:00:00Z', text: 'step 6', stage: S.step, seq: 5 },
+      { at: '2026-12-01T10:00:00Z', text: 'plan', stage: S.plan },
+      { at: '2026-12-01T09:00:00Z', text: 'step 1', stage: S.step, seq: 0 },
+      { at: '2026-11-30T09:00:00Z', text: 'cause', stage: S.cause },
+      { at: '2026-11-29T09:00:00Z', text: 'raised', stage: S.raised },
+      { at: '2026-11-29T10:00:00Z', text: 'accepted', stage: S.triage },
+    ]);
+    expect(out.map((h) => h.text)).toEqual(['raised', 'accepted', 'cause', 'plan', 'step 1', 'step 5', 'step 6', 'signed']);
   });
 });
 
@@ -144,6 +160,12 @@ describe('personas are views; roles stay the permissions', () => {
     expect(mine?.status.label).toBe('Fixed and checked');
     expect(mine?.history.map((h) => h.text)).toContain('You reported this problem.');
     expect(mine?.history.at(-1)?.text).toBe('An inspector checked the repair and signed it off.');
+    // The eight steps read in the procedure's order, though steps 5 and 7 were witnessed after step 8 was recorded.
+    const stepLines = (mine?.history ?? []).map((h) => h.text).filter((t) => t.startsWith('Repair step done:'));
+    const at = (re: RegExp) => stepLines.findIndex((t) => re.test(t));
+    expect(stepLines).toHaveLength(8);
+    expect([at(/pressure test/), at(/membrane/), at(/ponding test/), at(/screed/)]).toEqual([4, 5, 6, 7]);
+    expect(mine?.history[0].text).toBe('You reported this problem.');
     expect(JSON.stringify(tv)).not.toMatch(/WO-1|AquaSeal|payer|back_charge|Loose waste coupling|demo:|akash/);
     const ack = await svc.tenantAcknowledge(me, { name: 'Asha Rao', accept: true });
     expect(ack.ok && ack.data.openAtSignOff).toBe(1); // HL-3 is still open in this flat
