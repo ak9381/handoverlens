@@ -38,7 +38,7 @@ export default function StartHere({ story, wow, opened, onOpen }: { story?: stri
       <Icon name="pin" size={16} />
       <span>
         <b>Start with {first}.</b> Try to move it to Done: Jira refuses until every step is proven.
-        {then && <> Then open {then}: one step claims more crew than the procedure allows, so Jira refuses again.</>}
+        {then && <> Then {then}: Jira refuses a crew claim over the allowance.</>}
       </span>
       <button type="button" className="hl-start-x" aria-label="Hide this tip" data-testid="start-hide" onClick={hide}><Icon name="x" size={14} /></button>
       <div className="hl-start-actions">

@@ -203,7 +203,7 @@ if (!ONLY || ONLY === 'start') {
   const page = await open('?mock&reset', { wait: 3000 });
   const line = page.getByTestId('start-here');
   check(await line.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false), 'a demo site shows the start line');
-  check(/Start with HL-3\. Try to move it to Done/.test(await line.innerText()) && /Then open HL-10/.test(await line.innerText()), 'it names the refused item first (HL-3), then the claim (HL-10), in the README order');
+  check(/Start with HL-3\. Try to move it to Done/.test(await line.innerText()) && /Then HL-10: Jira refuses a crew claim/.test(await line.innerText()), 'it names the refused item first (HL-3), then the claim (HL-10), in the README order');
   await shot(page, 'p00-start-here');
   await page.getByTestId('start-open').click();
   await page.waitForTimeout(1500);
