@@ -257,6 +257,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
   const byTrade = d.byDiscipline.map((r) => ({ ...r, key: TRADE_LABEL[r.key] ?? r.key }));
   // One scale for both charts, so a trade's bar and a contractor's bar can be compared.
   const barMax = Math.max(1, ...byTrade.map((r) => r.total), ...d.byContractor.map((r) => r.total));
+  // The property closed: owners are past the punch list signature (the owner view asks "Is it fixed?" instead).
+  const afterClosing = !!d.possessionDate && new Date().toISOString().slice(0, 10) >= d.possessionDate.slice(0, 10);
   return (
     <div className="hl-dash" data-testid="dashboard" data-tab={tab} ref={root}>
       <div className="hl-dash-inner">
@@ -352,7 +354,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
                     {f.fixing > 0 && <GlyphCount shape="fixing" n={f.fixing} what="being fixed" />}
                     {f.verified > 0 && <GlyphCount shape="verified" n={f.verified} what="proven" />}
                   </span>
-                  <span className="s">{f.ack ? <span className="hl-ack done"><Icon name="check" size={14} />Owner signed {fmtDate(f.ack.at, d.rules)}</span> : <span className="hl-ack">Owner has not signed</span>}</span>
+                  {/* After closing the owner answers "Is it fixed?" per item and signs no punch list, so a missing signature is not news. */}
+                  <span className="s">{f.ack ? <span className="hl-ack done"><Icon name="check" size={14} />Owner signed {fmtDate(f.ack.at, d.rules)}</span> : afterClosing ? null : <span className="hl-ack">Owner has not signed</span>}</span>
                   <span className="r">
                     {link && <a className="hl-link" href={link.url} target="_blank" rel="noreferrer" data-testid={`report-link-${f.unitId}`} title={link.title}>Handover record</a>}
                     {typeof rep === 'string' && rep.startsWith('error:') && <span className="hl-err-inline">{rep.slice(6)}</span>}
