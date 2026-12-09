@@ -38,6 +38,7 @@ describe('evaluateGate', () => {
     expect(head(evaluateGate({ snag, rca, plan: null, records: [], procedure: proc }))).toBe("Can't close HL-3: no fix plan yet.");
     expect(head(evaluateGate({ snag, rca, plan: { ...plan, status: 'proposed' }, records: [], procedure: proc }))).toBe("Can't close HL-3: fix plan not approved yet.");
     expect(head(evaluateGate({ snag, rca: { ...rca, status: 'recorded' }, plan: { ...plan, status: 'proposed' }, records: [], procedure: proc }))).toBe("Can't close HL-3: root cause not confirmed by QA; fix plan not approved yet.");
+    expect(head(evaluateGate({ snag, rca: null, plan: { ...plan, status: 'proposed' }, records: [], procedure: proc }))).toBe("Can't close HL-3: no root cause or approved fix plan yet.");
     // Every step proven but the cause was confirmed by its recorder: the headline names it.
     expect(head(evaluateGate({ snag, rca: { ...rca, confirmedBy: 'u:contractor' }, plan, records: full(), procedure: proc }))).toBe("Can't close HL-3: cause confirmed by the person who recorded it.");
   });

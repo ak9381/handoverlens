@@ -188,6 +188,7 @@ function planWords(missing: Missing[]): string {
   if (!plan) return '';
   const noPlan = plan.why === 'no fix plan yet';
   if (rca?.why === 'no root cause recorded' && noPlan) return 'no root cause or fix plan yet';
+  if (rca?.why === 'no root cause recorded' && plan.why === 'fix plan not approved') return 'no root cause or approved fix plan yet';
   const planText = noPlan ? 'no fix plan yet' : plan.why === 'fix plan not approved' ? 'fix plan not approved yet' : plan.why;
   return rca ? `${rca.why === 'no root cause recorded' ? 'no root cause yet' : rca.why}; ${planText}` : planText;
 }
