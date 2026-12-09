@@ -2889,7 +2889,7 @@ export class HandoverService {
         const from = dayOf(new Date(nowMs - 20 * 24 * HOUR).toISOString());
         const step6 = full.chain.records.find((r) => r.seq === 6)!;
         await this.billing.seedBoqBill(DEMO_RA2_CSV, wo.woId, from, dayOf(this.now()), SEED_ACTORS.approver);
-        await this.billing.seedRunningBill(ra1Csv(keys, dayOf(step6.recordedAt)), wo.woId, from, dayOf(this.now()), SEED_ACTORS.approver);
+        await this.billing.seedRunningBill(ra1Csv(keys, dayOf(step6.recordedAt)), wo.woId, from, dayOf(step6.recordedAt), SEED_ACTORS.approver);
         const days = new Set(full.chain.records.filter((r) => r.crew !== undefined).map((r) => dayOf(r.recordedAt)));
         await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa, { woId: wo.woId, days });
         await this.billing.refreshSnapshot(wo, await this.store.getSettings());
@@ -2900,7 +2900,7 @@ export class HandoverService {
     });
   }
 
-  /** AquaSeal's fictional RA-2 for WO-113 (BOQ part and labour part for WP-02), over the same period as RA-1. */
+  /** AquaSeal's fictional RA-2 for WO-113 (BOQ part and labour part for WP-02), from RA-1's start to date. */
   private async seedBoqBill(onlyIfMissing = false): Promise<void> {
     if (onlyIfMissing && (await this.store.getRunningBill('WO-113#RA-2'))) return;
     const dayOf = this.billing.dayOf(await this.store.getSettings());
@@ -2918,7 +2918,9 @@ export class HandoverService {
     if (!rec || !variance) return this.billing.refreshAll();
     const dayOf = this.billing.dayOf(s);
     const now = Date.parse(this.now());
-    await this.billing.seedRunningBill(ra1Csv(keys, dayOf(rec.recordedAt)), 'WO-113', dayOf(new Date(now - 20 * 24 * HOUR).toISOString()), dayOf(this.now()), SEED_ACTORS.approver);
+    // RA-1 runs to the day of its last billed work; RA-2 (seedBoqBill) runs to date from the same start, as a running
+    // account does, so the two periods differ and RA-2's "previous" is RA-1.
+    await this.billing.seedRunningBill(ra1Csv(keys, dayOf(rec.recordedAt)), 'WO-113', dayOf(new Date(now - 20 * 24 * HOUR).toISOString()), dayOf(rec.recordedAt), SEED_ACTORS.approver);
     await this.billing.refreshAll();
   }
 

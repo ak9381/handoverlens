@@ -205,6 +205,15 @@ async function seeded() {
 const ra2 = [{ description: 'Labour, membrane crew', quantity: 2, unit: 'person-day', rate: 320, amount: 640 }, { description: 'Thinset', quantity: 1, unit: 'bag', amount: 30 }];
 
 describe('running bill (service)', () => {
+  it('the demo RA-1 runs to the day of HL-10 step 6; RA-2 runs from the same start to date, so the periods differ', async () => {
+    const m = await seeded();
+    const [ra1, ra2b] = [await m.store.getRunningBill('WO-113#RA-1'), await m.store.getRunningBill('WO-113#RA-2')];
+    // The labour line is dated the site day of HL-10 step 6, and RA-1 ends that day.
+    expect(ra1!.to).toBe(ra1!.lines[0].day);
+    expect(ra1!.from).toBe(ra2b!.from);
+    expect(ra1!.to! < ra2b!.to!).toBe(true);
+  });
+
   it('the demo RA-1 (fictional) reads Billed $2,754 · Certifiable $1,144 · Withheld $1,610, with a reason on every held line', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'approver' });
