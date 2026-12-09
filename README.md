@@ -12,6 +12,8 @@ A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian
 
 *Why this exists:* Holdpoint is built by a former site civil engineer. On those sites, punch lists lived in Excel and chat groups, "done" was a tick, and the labour and material on a bill couldn't be checked.
 
+![The Holdpoint panel on HL-10: an amber hold tag on the key, the gate with one cell per step (seven proven, one amber for a claim waiting for an engineer), and every step's photo](docs/screenshots/live-gate-hl10.jpg)
+
 | Jira refuses Done | Rovo says why, cited | A claim over the allowance waits for an engineer |
 |---|---|---|
 | ![Jira's transition fails: Can't close HL-3: 6 of 8 steps left](docs/screenshots/live-jira-refuses-hl3.jpg) | ![The Holdpoint agent lists each missing step with a link to the Confluence procedure](docs/screenshots/live-rovo-explains-hl3.jpg) | ![Claimed 5 crew, procedure allows 2, +3 over, with Accept with reason and Send back](docs/screenshots/live-claim-check-hl10.jpg) |
