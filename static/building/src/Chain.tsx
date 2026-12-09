@@ -4,7 +4,7 @@ import { CAUSE_CLASSES, DISCIPLINES, ROLES } from '@app/core/types';
 import { dueWords, fmtDate } from '@app/core/rera';
 import { laneReason } from '@app/core/gate';
 import { statusBucket } from '@app/core/state';
-import { formatLimit } from '@app/core/procedure';
+import { formatLimit, readingWords } from '@app/core/procedure';
 import { numbersOnlyRedo } from '@app/core/claim';
 import { crewLine, proofFacts } from '@app/core/proof';
 import { measuresQty } from '@app/core/boq';
@@ -137,10 +137,15 @@ function gateFor(data: SnagChain, role: Role | undefined) {
   else if (role === 'approver' && snag.state === 'rca_confirmed' && data.plan?.status === 'proposed') go = { label: 'Review the fix plan', to: 'plan' };
   if ((role === 'qa' || role === 'witness') && crewSeq && !claimSeq) go = { label: `Confirm the crew on step ${crewSeq}`, to: 'crew' };
   if (role === 'witness' && witnessSeq) go = { label: `Witness step ${witnessSeq}`, to: 'step' };
+  // With a button, the Next line and its citation name the button's own step, never an earlier one someone else owes.
+  const goSeq = !go || claimSeq ? undefined : go.to === 'crew' ? crewSeq : go.to === 'step' ? (role === 'witness' ? witnessSeq : openSeq) : undefined;
+  const goStep = goSeq !== undefined ? stages.find((s) => s.seq === goSeq) : undefined;
+  const goName = goStep?.step?.name && goStep.stepId !== 'QUICK#1' ? goStep.step.name.toLowerCase() : '';
   // Your turn: the button says what. Someone else's turn: say who, in words.
   const mine = role && ({ contractor: 'contractor', qa: 'QA', approver: 'approver', witness: 'witness' } as Record<Role, Who>)[role] === who;
-  const next = go ? (stepName && !claimSeq ? `Next: ${stepName}` : '') : mine ? (what ? `Next: ${what}` : '') : what ? `Waiting on ${whoName}: ${what}` : `Waiting on ${whoName}`;
-  return { go, next, cite: !gate.allowed ? first?.citation : undefined };
+  const next = go ? (goName ? `Next: ${goName}` : '') : mine ? (what ? `Next: ${what}` : '') : what ? `Waiting on ${whoName}: ${what}` : `Waiting on ${whoName}`;
+  const goCite = goSeq !== undefined ? gate.missing.find((m) => m.seq === goSeq && m.citation)?.citation : undefined;
+  return { go, next, cite: !gate.allowed ? goCite ?? (goSeq === undefined ? first?.citation : undefined) : undefined };
 }
 
 /**
@@ -535,7 +540,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const context = (
     <>
       <section className="hl-facts" aria-label="What was reported">
-        {data.drawing && <PlanThumb typeId={data.drawing.typeId} plan={data.drawing} pin={pinOnImage(snag, data.drawing.illustration)} label={`${snag.room}`} tone={statusBucket(snag.state)} />}
+        {data.drawing && <PlanThumb typeId={data.drawing.typeId} plan={data.drawing} pin={pinOnImage(snag, data.drawing.illustration, data.drawing.typeId)} label={`${snag.room}`} tone={statusBucket(snag.state)} />}
         {/* The raw text is the frozen original, so it reads as a quote. */}
         <div className="hl-reported">
           <span className="hl-reported-label">Reported</span>
@@ -592,7 +597,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   // item needs before its steps (triage, a contractor, the quick fix).
   const between = (
     <>
-      {sameSigner && <p className="hl-demo-caveat" data-testid="demo-caveat">Demo: one person played the recording and signing roles. A real site refuses that.</p>}
+      {sameSigner && <p className="hl-demo-caveat" data-testid="demo-caveat">Demo: one Jira user played both people. A real site refuses that.</p>}
       {snag.state === 'closed' && <div className="hl-row hl-handover"><HandoverLink issueKey={issueKey} /></div>}
       {msg && (
         <div className={`hl-msg ${msg.kind}`} role="status">
@@ -1066,7 +1071,7 @@ type StageRow = SnagChain['stages'][number];
 type StepProps = TabProps & { nextStage?: StageRow };
 
 
-/** The proof on one recorded step, compact: "photo in app · time from the phone · 2:14 PM · door ✓ · claimed 5 · muster 3 · confirmed by QA 3". */
+/** The proof on one recorded step, compact: "photo in app · time from the phone · 2:14 PM · door ✓ · claimed 5 · headcount 3 · confirmed by QA 3". */
 function ProofMarks({ stage }: { stage: StageRow }) {
   const tz = useContext(ZoneCtx);
   const r = stage.record;
@@ -1192,7 +1197,8 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
               <div className="hl-step-detail-title">Step {cur.seq} · {cur.step?.name ?? cur.stepId}</div>
               <div className="hl-step-meta">
                 {cur.step?.witness && <span className="hl-flag">Witness</span>}
-                {cur.record?.reading !== undefined ? <b>{cur.record.reading} {cur.step?.limit?.unit ?? ''}</b> : cur.step?.limit ? <span>{formatLimit(cur.step.limit)}</span> : null}
+                {/* "held 15 min, 0 psi drop: pass": the reading with its period and verdict, the same words everywhere. */}
+                {cur.record?.reading !== undefined ? <b>{readingWords(cur.step?.limit ?? null, cur.record.reading)}</b> : cur.step?.limit ? <span>{formatLimit(cur.step.limit)}</span> : null}
                 {cite && !(open && cur.status === 'claim_pending') && <Cite m={cite} />}
               </div>
             </div>
@@ -1373,7 +1379,7 @@ function WitnessForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; 
   return (
     <div className="hl-card-box" data-testid={`witness-${s.seq}`}>
       <p className="hl-witness-line">
-        Recorded by {s.recordedByName}{s.record?.reading !== undefined ? ` · reading ${s.record.reading} ${s.step?.limit?.unit ?? ''} (limit ${formatLimit(s.step?.limit ?? null)})` : ''}
+        Recorded by {s.recordedByName}{s.record?.reading !== undefined ? ` · reading ${readingWords(s.step?.limit ?? null, s.record.reading)}` : ''}
       </p>
       {/* The witness counts the crew without seeing the contractor's number; a different count goes to an engineer. */}
       {s.step?.crewMax !== undefined && s.record?.crew !== undefined && (
