@@ -2214,8 +2214,9 @@ export class HandoverService {
       if (!spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page.');
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId);
       const demoOverrides = (await this.store.listAudit(c.snag.issueKey)).filter((a) => a.action === 'demo_override').length;
-      const body = buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides });
-      let title = reportTitle(c.snag, unitWords(await this.store.getUnit(c.snag.unitId), c.snag.unitId, settings.property));
+      const unitLabel = unitWords(await this.store.getUnit(c.snag.unitId), c.snag.unitId, settings.property);
+      const body = buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel });
+      let title = reportTitle(c.snag, unitLabel);
       const existing = await this.deps.confluence.findPageByTitle(spaceKey, title);
       if (existing) return ok({ pageId: existing.pageId, url: existing.url, title });
       let res = await this.deps.confluence.createPage(spaceKey, title, body, 'punchwalk-handover');

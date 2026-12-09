@@ -5,6 +5,7 @@ import { latestRecords } from './gate';
 import { formatLimit } from './procedure';
 import { rulesFor, type RulesPack } from './rules';
 import { personOf } from './sod';
+import { tradeName } from './scope';
 
 const esc = (s: unknown) =>
   String(s ?? '')
@@ -40,9 +41,12 @@ export function buildHandoverReport(input: {
   rules?: RulesPack;
   /** Demo-mode duty checks a single person overrode while playing two roles. */
   demoOverrides?: number;
+  /** What a person reads for the unit ("Unit 1204"); the stored id stays in the Unit row. */
+  unitLabel?: string;
 }): string {
   const { snag, rca, plan, procedure, payer, workorder, name } = input;
   const rules = input.rules ?? rulesFor();
+  const unit = input.unitLabel ?? snag.unitId;
   const latest = latestRecords(input.records);
   const steps = new Map((procedure?.steps || []).map((s) => [s.stepId, s]));
   const stageRows = (plan?.stages || [])
@@ -70,14 +74,14 @@ export function buildHandoverReport(input: {
   const recon = snag.materialsRequest?.recon;
   const procLink = procedure?.url ? `<a href="${esc(procedure.url)}">${esc(procedure.title)}</a>` : esc(procedure?.title ?? plan?.procedureId ?? '');
   return [
-    `<h1>Handover record ${esc(snag.unitId)} · ${esc(snag.issueKey)}</h1>`,
+    `<h1>Handover record ${esc(unit)} · ${esc(snag.issueKey)}</h1>`,
     certificate,
     `<h2>Summary</h2>`,
     table([
       ['Punch item', snag.rawText],
-      ['Unit', snag.unitId],
+      ['Unit', unit === snag.unitId ? unit : `${unit} (${snag.unitId})`],
       ['Room', snag.room],
-      ['Discipline', snag.discipline],
+      ['Trade', tradeName(String(snag.discipline))],
       ['Work order', snag.woId],
       ['Contractor', workorder?.contractorName ?? ''],
       ['Raised by / at', `${name(snag.raisedBy)}, ${when(snag.raisedAt, rules)}`],
