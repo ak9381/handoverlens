@@ -40,8 +40,18 @@ function Card({ r, onSaved }: { r: MusterToday['rows'][number]; onSaved: () => v
   const [adds, setAdds] = useState<{ name: string; phone?: string }[]>([]);
   const [newName, setNewName] = useState('');
   const [newPhone, setNewPhone] = useState('');
+  // A tap made while a save is on its way must survive the reload that follows it: the card only takes the saved
+  // values from the server when nothing changed here since the last save (or when someone else saved).
+  const dirty = useRef(false);
+  useEffect(() => {
+    if (dirty.current) return;
+    setN(String(r.muster?.headcount ?? r.suggest ?? 0));
+    setTicked(r.muster?.names ?? []);
+    setRoster(r.roster ?? []);
+  }, [r.muster?.recordedAt]);
   // Ticking names sets the count; the number can still be used on its own.
   const setTicks = (next: string[]) => {
+    dirty.current = true;
     setTicked(next);
     setN(String(next.length));
   };
@@ -49,6 +59,7 @@ function Card({ r, onSaved }: { r: MusterToday['rows'][number]; onSaved: () => v
   const addName = () => {
     const name = newName.trim().replace(/\s+/g, ' ');
     if (!name) return;
+    dirty.current = true;
     if (!roster.some((x) => x.toLowerCase() === name.toLowerCase())) setRoster([...roster, name]);
     setAdds([...adds, { name, ...(newPhone.trim() ? { phone: newPhone.trim() } : {}) }]);
     if (!ticked.some((x) => x.toLowerCase() === name.toLowerCase())) setTicks([...ticked, name]);
@@ -69,6 +80,7 @@ function Card({ r, onSaved }: { r: MusterToday['rows'][number]; onSaved: () => v
     }
   };
   const save = async () => {
+    dirty.current = false;
     setBusy(true);
     setErr(null);
     const res = await call('recordMuster', { woId: r.woId, headcount: Number(n || 0), ...(ticked.length ? { names: ticked } : {}), ...(adds.length ? { add: adds } : {}), ...(shot ? { dataUrl: shot } : {}) });
@@ -76,6 +88,7 @@ function Card({ r, onSaved }: { r: MusterToday['rows'][number]; onSaved: () => v
     if (!res.ok) return setErr(res.error.message);
     // The new names are on the roster now: a later save must not send them again (that would re-tick them).
     setAdds([]);
+    setShot(null);
     onSaved();
   };
   const id = `muster-${r.woId}`;
@@ -97,7 +110,7 @@ function Card({ r, onSaved }: { r: MusterToday['rows'][number]; onSaved: () => v
       </div>
       <div className="hl-muster-act">
         <label htmlFor={`${id}-n`} className="hl-sr">Crew seen on site for {r.contractor}</label>
-        <Stepper id={`${id}-n`} value={n} onChange={setN} label={`crew for ${r.contractor}`} testId={`${id}-count`} big />
+        <Stepper id={`${id}-n`} value={n} onChange={(v) => { dirty.current = true; setN(v); }} label={`crew for ${r.contractor}`} testId={`${id}-count`} big />
         <button className="hl-btn primary hl-muster-save" disabled={busy} onClick={save} data-testid={`${id}-save`}>{m ? 'Update' : 'Save'}</button>
       </div>
       <div className="hl-chips hl-roster" role="group" aria-label={`Who is on site for ${r.contractor}`} data-testid={`${id}-roster`}>
@@ -134,7 +147,7 @@ export default function CrewToday({ refreshKey, onSaved }: { refreshKey: number;
       <h2><Icon name="crew" size={16} /> Crew on site today <small>{fmtDate(`${d.day}T12:00:00Z`)}</small></h2>
       {!d.rows.length && <div className="hl-cq-empty">No contractor has work on site today.</div>}
       <ul className="hl-muster">
-        {d.rows.map((r) => <Card key={`${r.woId}-${r.muster?.recordedAt ?? ''}`} r={r} onSaved={() => { setTick((t) => t + 1); onSaved(); }} />)}
+        {d.rows.map((r) => <Card key={r.woId} r={r} onSaved={() => { setTick((t) => t + 1); onSaved(); }} />)}
       </ul>
     </section>
   );

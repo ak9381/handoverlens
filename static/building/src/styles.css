@@ -181,12 +181,12 @@ a:hover { text-decoration: underline; }
 /* Motion reports a change of state. With reduced motion, colour and text change at once. */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
-  .hl-spinner { width: 20px; height: 20px; border: 2px solid var(--hl-border); border-top-color: var(--hl-text); border-radius: 50%; animation: hl-spin 0.8s linear infinite; margin: 32px auto; }
-  /* Skeleton: neutral blocks in the shape of the content, a slow pulse, no spinner in the middle of content. */
-  .hl-skel { display: block; border-radius: var(--hl-r-sm); background: var(--hl-neutral-soft); animation: hl-skel 1.2s ease-in-out infinite alternate; }
-  .hl-skel-lines { display: grid; gap: 8px; }
-  @keyframes hl-skel { from { opacity: 1; } to { opacity: 0.45; } }
 }
+.hl-spinner { width: 20px; height: 20px; border: 2px solid var(--hl-border); border-top-color: var(--hl-text); border-radius: 50%; animation: hl-spin 0.8s linear infinite; margin: 32px auto; }
+/* Skeleton: neutral blocks in the shape of the content, a slow pulse, no spinner in the middle of content. */
+.hl-skel { display: block; border-radius: var(--hl-r-sm); background: var(--hl-neutral-soft); animation: hl-skel 1.2s ease-in-out infinite alternate; }
+.hl-skel-lines { display: grid; gap: 8px; }
+@keyframes hl-skel { from { opacity: 1; } to { opacity: 0.45; } }
 
 /* ---------- shell ---------- */
 .hl-app { display: flex; height: 100vh; min-height: 640px; background: var(--hl-bg); overflow: hidden; }
