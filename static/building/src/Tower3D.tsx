@@ -4,7 +4,7 @@ import { Edges, Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { FLAT_SLOTS, FLAT_TYPES, PLATE, TOWER, unitIdFor } from '@app/core/layout';
 import type { PlanUnit } from '@app/service/service';
-import { SCENE, bucketColor, BUCKET_LABEL, type Bucket } from './colors';
+import { bucketColor, BUCKET_LABEL, useScene, type Bucket } from './colors';
 
 export type TowerProps = {
   units: PlanUnit[];
@@ -67,6 +67,7 @@ function FpsWatch({ onSlow }: { onSlow: () => void }) {
 }
 
 function Context() {
+  const S = useScene();
   // A quiet architectural-model site: ground, plaza, roads, trees and white neighbour blocks.
   const trees = useMemo(() => {
     const out: { x: number; z: number; s: number; dark: boolean }[] = [];
@@ -93,35 +94,35 @@ function Context() {
     <group>
       <mesh rotation-x={-Math.PI / 2} position-y={-0.02} receiveShadow>
         <circleGeometry args={[240, 64]} />
-        <meshStandardMaterial color={SCENE.ground} roughness={1} />
+        <meshStandardMaterial color={S.ground} roughness={1} />
       </mesh>
       <mesh position={[0, 0.02, 0]} receiveShadow>
         <boxGeometry args={[46, 0.06, 48]} />
-        <meshStandardMaterial color={SCENE.plaza} roughness={1} />
+        <meshStandardMaterial color={S.plaza} roughness={1} />
       </mesh>
       <mesh position={[0, 0.01, 34]} receiveShadow>
         <boxGeometry args={[400, 0.03, 9]} />
-        <meshStandardMaterial color={SCENE.road} roughness={1} />
+        <meshStandardMaterial color={S.road} roughness={1} />
       </mesh>
       <mesh position={[-36, 0.012, 0]} receiveShadow>
         <boxGeometry args={[9, 0.03, 400]} />
-        <meshStandardMaterial color={SCENE.road} roughness={1} />
+        <meshStandardMaterial color={S.road} roughness={1} />
       </mesh>
       {blocks.map(([x, z, w, d, h], i) => (
         <mesh key={i} position={[x, h / 2, z]} castShadow receiveShadow>
           <boxGeometry args={[w, h, d]} />
-          <meshStandardMaterial color={SCENE.neighbour} roughness={0.9} />
+          <meshStandardMaterial color={S.neighbour} roughness={0.9} />
         </mesh>
       ))}
       {trees.map((t, i) => (
         <group key={i} position={[t.x, 0, t.z]} scale={t.s}>
           <mesh position-y={1.1}>
             <cylinderGeometry args={[0.15, 0.2, 2.2, 6]} />
-            <meshStandardMaterial color={SCENE.trunk} />
+            <meshStandardMaterial color={S.trunk} />
           </mesh>
           <mesh position-y={3} castShadow>
             <sphereGeometry args={[1.6, 12, 10]} />
-            <meshStandardMaterial color={t.dark ? SCENE.treeDark : SCENE.tree} roughness={0.95} />
+            <meshStandardMaterial color={t.dark ? S.treeDark : S.tree} roughness={0.95} />
           </mesh>
         </group>
       ))}
@@ -132,12 +133,13 @@ function Context() {
 type FlatMeshProps = { unit?: PlanUnit; unitId: string; floor: number; slot: (typeof FLAT_SLOTS)[number]; mode: 'tower' | 'sliced' | 'lifted' | 'below'; hovered: boolean; selected: boolean } & Pick<TowerProps, 'onHover' | 'onPickUnit' | 'onOpenPlan' | 'dragState'>;
 
 function FlatMesh({ unit, unitId, floor, slot, mode, hovered, selected, onHover, onPickUnit, onOpenPlan, dragState }: FlatMeshProps) {
+  const S = useScene();
   const f = flatWorld(slot);
   const bucket: Bucket = (unit?.worst ?? 'none') as Bucket;
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   const mesh = useRef<THREE.Mesh>(null);
   const h = TOWER.floorHeight - 0.42;
-  const color = useMemo(() => new THREE.Color(bucketColor(bucket)), [bucket]);
+  const color = useMemo(() => new THREE.Color(bucketColor(bucket, S)), [bucket, S]);
   useFrame((_, dt) => {
     if (!mat.current || !mesh.current) return;
     const k = 1 - Math.pow(0.002, dt);
@@ -174,13 +176,14 @@ function FlatMesh({ unit, unitId, floor, slot, mode, hovered, selected, onHover,
       }}
     >
       <boxGeometry args={[f.w - 0.12, h, f.d - 0.12]} />
-      <meshStandardMaterial ref={mat} color={color} transparent opacity={0.85} roughness={0.18} metalness={0.15} emissive={SCENE.hover} emissiveIntensity={0} depthWrite={bucket !== 'none'} />
-      <Edges color={SCENE.mullion} threshold={20} />
+      <meshStandardMaterial ref={mat} color={color} transparent opacity={0.85} roughness={0.18} metalness={0.15} emissive={S.hover} emissiveIntensity={0} depthWrite={bucket !== 'none'} />
+      <Edges color={S.mullion} threshold={20} />
     </mesh>
   );
 }
 
 function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number; units: Map<string, PlanUnit>; selectedUnit: string | null; onOpenPlan: (u: string) => void }) {
+  const S = useScene();
   const y = floorBase(floor) + 0.2;
   const wallH = 1.25;
   return (
@@ -206,7 +209,7 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number
                 <group key={r.room}>
                   <mesh position={[w.x + w.w / 2, y + 0.03, w.z + w.d / 2]} receiveShadow onClick={(e) => { e.stopPropagation(); onOpenPlan(unitId); }}>
                     <boxGeometry args={[w.w - 0.04, 0.06, w.d - 0.04]} />
-                    <meshStandardMaterial color={b ? bucketColor(b) : r.room === 'Balcony' ? SCENE.plaza : /bath|kitchen/i.test(r.room) ? SCENE.tile : SCENE.roomFloor} transparent opacity={b ? 0.55 : 1} roughness={1} />
+                    <meshStandardMaterial color={b ? bucketColor(b, S) : r.room === 'Balcony' ? S.plaza : /bath|kitchen/i.test(r.room) ? S.tile : S.roomFloor} transparent opacity={b ? 0.55 : 1} roughness={1} />
                   </mesh>
                   {/* walls along the room outline */}
                   {[
@@ -217,7 +220,7 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number
                   ].map(([cx, cz, sx, sz], i) => (
                     <mesh key={i} position={[cx, y + wallH / 2, cz]} castShadow>
                       <boxGeometry args={[sx, r.room === 'Balcony' && i === 0 ? 0.5 : wallH, sz]} />
-                      <meshStandardMaterial color={SCENE.slab} roughness={0.9} />
+                      <meshStandardMaterial color={S.slab} roughness={0.9} />
                     </mesh>
                   ))}
                   <Html position={[w.x + w.w / 2, y + 0.15, w.z + w.d / 2]} center zIndexRange={[10, 0]}>
@@ -238,11 +241,11 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number
                   <group key={s.issueKey} position={[px, y, pz]}>
                     <mesh position-y={1.6}>
                       <sphereGeometry args={[0.38, 16, 12]} />
-                      <meshStandardMaterial color={bucketColor(s.bucket)} emissive={bucketColor(s.bucket)} emissiveIntensity={0.25} />
+                      <meshStandardMaterial color={bucketColor(s.bucket, S)} emissive={bucketColor(s.bucket, S)} emissiveIntensity={0.25} />
                     </mesh>
                     <mesh position-y={0.8}>
                       <cylinderGeometry args={[0.05, 0.05, 1.6, 6]} />
-                      <meshStandardMaterial color={bucketColor(s.bucket)} />
+                      <meshStandardMaterial color={bucketColor(s.bucket, S)} />
                     </mesh>
                   </group>
                 );
@@ -260,7 +263,7 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number
       {/* corridor */}
       <mesh position={[0, y + 0.02, 10 + TOWER.corridor / 2 - PLATE.d / 2]}>
         <boxGeometry args={[PLATE.w, 0.05, TOWER.corridor]} />
-        <meshStandardMaterial color={SCENE.core} />
+        <meshStandardMaterial color={S.core} />
       </mesh>
     </group>
   );
@@ -268,6 +271,7 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number
 
 /** White vertical fins around the floor plate: the facade grid that makes the block read as a building. */
 function Fins({ floor, selectedFloor }: { floor: number; selectedFloor: number | null }) {
+  const S = useScene();
   const ref = useRef<THREE.InstancedMesh>(null);
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   const spots = useMemo(() => {
@@ -296,13 +300,14 @@ function Fins({ floor, selectedFloor }: { floor: number; selectedFloor: number |
   return (
     <instancedMesh ref={ref} args={[undefined, undefined, spots.length]} raycast={() => null} castShadow>
       <boxGeometry args={[0.16, TOWER.floorHeight, 0.16]} />
-      <meshStandardMaterial ref={mat} color={SCENE.mullion} roughness={0.6} transparent />
+      <meshStandardMaterial ref={mat} color={S.mullion} roughness={0.6} transparent />
     </instancedMesh>
   );
 }
 
 /** One storey of the lift/stair core. Cut away on the sliced floor so the plan is readable. */
 function CoreSegment({ floor, selectedFloor }: { floor: number; selectedFloor: number | null }) {
+  const S = useScene();
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   useFrame((_, dt) => {
     if (!mat.current) return;
@@ -312,7 +317,7 @@ function CoreSegment({ floor, selectedFloor }: { floor: number; selectedFloor: n
   return (
     <mesh position={[0, floorBase(floor) + TOWER.floorHeight / 2, 10 + TOWER.corridor / 2 - PLATE.d / 2]} raycast={() => null}>
       <boxGeometry args={[PLATE.w - 2, TOWER.floorHeight, TOWER.corridor - 0.2]} />
-      <meshStandardMaterial ref={mat} color={SCENE.core} transparent />
+      <meshStandardMaterial ref={mat} color={S.core} transparent />
     </mesh>
   );
 }
@@ -328,6 +333,7 @@ function FloorGroup({ floor, selectedFloor, children }: { floor: number; selecte
 }
 
 function Slab({ floor, selectedFloor }: { floor: number; selectedFloor: number | null }) {
+  const S = useScene();
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   useFrame((_, dt) => {
     if (!mat.current) return;
@@ -337,12 +343,13 @@ function Slab({ floor, selectedFloor }: { floor: number; selectedFloor: number |
   return (
     <mesh position={[0, floorBase(floor), 0]} castShadow receiveShadow>
       <boxGeometry args={[PLATE.w + 0.7, 0.42, PLATE.d + 0.7]} />
-      <meshStandardMaterial ref={mat} color={SCENE.slab} roughness={0.85} transparent />
+      <meshStandardMaterial ref={mat} color={S.slab} roughness={0.85} transparent />
     </mesh>
   );
 }
 
 function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation }: Omit<TowerProps, 'onSlow'>) {
+  const S = useScene();
   const group = useRef<THREE.Group>(null);
   const byId = useMemo(() => new Map(units.map((u) => [u.unitId, u])), [units]);
   useFrame((_, dt) => {
@@ -366,12 +373,12 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
       {/* podium */}
       <mesh position={[0, TOWER.podiumHeight / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[PLATE.w - 1.2, TOWER.podiumHeight - 0.2, PLATE.d - 1.2]} />
-        <meshStandardMaterial color={SCENE.podium} roughness={0.2} metalness={0.2} transparent opacity={0.9} />
+        <meshStandardMaterial color={S.podium} roughness={0.2} metalness={0.2} transparent opacity={0.9} />
       </mesh>
       {[-1, 1].flatMap((sx) => [-1, 1].map((sz) => (
         <mesh key={`${sx}${sz}`} position={[sx * (PLATE.w / 2 - 0.4), TOWER.podiumHeight / 2, sz * (PLATE.d / 2 - 0.4)]} castShadow>
           <boxGeometry args={[0.8, TOWER.podiumHeight, 0.8]} />
-          <meshStandardMaterial color={SCENE.slab} />
+          <meshStandardMaterial color={S.slab} />
         </mesh>
       )))}
       {floors.map((floor) => {
@@ -395,7 +402,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
         <Slab floor={TOWER.floors + 1} selectedFloor={selectedFloor} />
         <mesh position={[0, TOP + 0.9, 0]}>
           <boxGeometry args={[8, 1.6, 6]} />
-          <meshStandardMaterial color={SCENE.slab} transparent opacity={selectedFloor === null ? 1 : 0.1} />
+          <meshStandardMaterial color={S.slab} transparent opacity={selectedFloor === null ? 1 : 0.1} />
         </mesh>
       </FloorGroup>
       {hovered && hoverPos && (
@@ -415,6 +422,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
 }
 
 export default function Tower3D(props: TowerProps) {
+  const S = useScene();
   const wrap = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const el = wrap.current;
@@ -454,10 +462,10 @@ export default function Tower3D(props: TowerProps) {
   return (
     <div ref={wrap} className="hl-canvas" data-testid="tower-canvas">
       <Canvas shadows dpr={[1, 1.75]} camera={{ fov: 34, near: 1, far: 900, position: [98, 54, 98] }} gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }} onPointerMissed={() => props.onHover(null)}>
-        <fog attach="fog" args={[SCENE.sky, 160, 420]} />
-        <hemisphereLight args={['#ffffff', '#d8d2c4', 0.85]} />
-        <directionalLight position={[60, 110, 40]} intensity={1.6} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-80} shadow-camera-right={80} shadow-camera-top={90} shadow-camera-bottom={-40} shadow-bias={-0.0004} />
-        <directionalLight position={[-50, 40, -30]} intensity={0.35} />
+        <fog attach="fog" args={[S.sky, 160, 420]} />
+        <hemisphereLight args={[S.hemiSky, S.hemiGround, S.hemi]} />
+        <directionalLight position={[60, 110, 40]} intensity={S.sun} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-80} shadow-camera-right={80} shadow-camera-top={90} shadow-camera-bottom={-40} shadow-bias={-0.0004} />
+        <directionalLight position={[-50, 40, -30]} intensity={S.fill} />
         <CameraRig selectedFloor={props.selectedFloor} />
         <FpsWatch onSlow={props.onSlow} />
         <Context />

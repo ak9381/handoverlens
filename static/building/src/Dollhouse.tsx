@@ -8,6 +8,7 @@ import { ContactShadows, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import { wallPieces, type LayoutCategory, type RoomLayout, type WallHole, type WallPiece } from '@app/core/roomLayout';
 import { isTap, PinLabel, round3 } from './RoomPin';
+import { useScene } from './colors';
 
 /** Walls facing the camera stop here, in metres above the floor. */
 const CUT = 0.35;
@@ -16,7 +17,7 @@ const T = 0.1;
 const SLAB = 0.08;
 const CAP = 0.03;
 const UP = new THREE.Vector3(0, 1, 0);
-const C = { wall: '#ece7df', cap: '#b8afa2', slab: '#cfc7ba', door: '#08131d', glass: '#bfe2f5', frame: '#f8f6f1', pin: '#e2483d' };
+const C = { wall: '#ece7df', cap: '#b8afa2', slab: '#cfc7ba', door: '#08131d', glass: '#bfe2f5', frame: '#f8f6f1' };
 /** A small warm palette: fixtures white, wood for storage and tables, fabric for beds and sofas, appliances grey. */
 const CATEGORY: Record<LayoutCategory, string> = {
   bathtub: '#f4f2ed', sink: '#f4f2ed', toilet: '#f4f2ed',
@@ -375,6 +376,8 @@ function Thing({ t }: { t: Thing }) {
 
 export default function Dollhouse({ issueKey, layout, pin, canPin, onPin }: { issueKey: string; layout: RoomLayout; pin?: [number, number, number]; canPin: boolean; onPin: (p: [number, number, number]) => void }) {
   const model = useMemo(() => buildModel(layout), [layout]);
+  // The pin is the refused red of the page's theme, with a ring that separates it from any floor.
+  const S = useScene();
   const [cut, setCut] = useState('');
   const root = useMemo(() => new THREE.Group(), []);
   const label = useRef<HTMLSpanElement>(null);
@@ -449,11 +452,11 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin }: { is
             <group position={pinAt}>
               <mesh>
                 <sphereGeometry args={[pr, 20, 14]} />
-                <meshBasicMaterial color={C.pin} />
+                <meshBasicMaterial color={S.pin} />
               </mesh>
               <mesh scale={1.3}>
                 <sphereGeometry args={[pr, 20, 14]} />
-                <meshBasicMaterial color="#ffffff" side={THREE.BackSide} />
+                <meshBasicMaterial color={S.pinRing} side={THREE.BackSide} />
               </mesh>
             </group>
           )}

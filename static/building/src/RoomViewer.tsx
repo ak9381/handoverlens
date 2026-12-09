@@ -14,6 +14,7 @@ import { call } from './api';
 import { Spinner } from './ui';
 import Dollhouse from './Dollhouse';
 import { isTap, PinLabel, round3 } from './RoomPin';
+import { useScene } from './colors';
 
 type Loaded = { root: THREE.Group; radius: number; center: THREE.Vector3 };
 type Mode = 'dollhouse' | 'scan';
@@ -153,6 +154,7 @@ function ScanView({ issueKey, scan, canPin, onPin }: Props) {
   const [err, setErr] = useState<string | null>(null);
   const down = useRef<{ x: number; y: number } | null>(null);
   const label = useRef<HTMLSpanElement>(null);
+  const S = useScene();
 
   useEffect(() => {
     let live = true;
@@ -197,7 +199,7 @@ function ScanView({ issueKey, scan, canPin, onPin }: Props) {
           {pinAt && (
             <mesh position={pinAt}>
               <sphereGeometry args={[room.radius / 32, 16, 12]} />
-              <meshBasicMaterial color="#e2483d" />
+              <meshBasicMaterial color={S.pin} />
             </mesh>
           )}
         </primitive>
