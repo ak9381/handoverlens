@@ -48,15 +48,21 @@
 .hl-ps-more .hl-ic { transition: transform var(--hl-dur-2) var(--hl-ease); }
 .hl-ps-more[aria-expanded='true'] .hl-ic { transform: rotate(90deg); }
 
-/* what happened */
+/* what happened: one date per day, the day's lines beside it */
 .hl-timeline { list-style: none; padding: 0; margin: var(--hl-s-100) 0 0; border: 0; border-top: 1px solid var(--hl-border); padding-top: var(--hl-s-150); }
-.hl-timeline li { position: relative; display: grid; grid-template-columns: 92px 1fr; gap: var(--hl-s-100); padding: 0 0 var(--hl-s-150) var(--hl-s-200); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
-.hl-timeline li::before { content: ''; position: absolute; left: 0; top: 6px; width: 8px; height: 8px; margin: 0; border-radius: 50%; background: var(--hl-raised); border: 1.5px solid var(--hl-border-bold); box-sizing: border-box; }
-.hl-timeline li::after { content: ''; position: absolute; left: 3.5px; top: 18px; bottom: -2px; width: 1px; background: var(--hl-border); }
-.hl-timeline li:last-child { padding-bottom: 0; }
-.hl-timeline li:last-child::before { background: var(--hl-text); border-color: var(--hl-text); }
-.hl-timeline li:last-child::after { content: none; }
+.hl-timeline ul { list-style: none; margin: 0; padding: 0; }
+.hl-timeline > li { position: relative; display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: var(--hl-s-100); padding: 0 0 var(--hl-s-200) var(--hl-s-200); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-timeline > li::before { content: ''; position: absolute; left: 0; top: 6px; width: 8px; height: 8px; margin: 0; border-radius: 50%; background: var(--hl-raised); border: 1.5px solid var(--hl-border-bold); box-sizing: border-box; }
+.hl-timeline > li::after { content: ''; position: absolute; left: 3.5px; top: 18px; bottom: -2px; width: 1px; background: var(--hl-border); }
+.hl-timeline > li:last-child { padding-bottom: 0; }
+.hl-timeline > li:last-child::before { background: var(--hl-text); border-color: var(--hl-text); }
+.hl-timeline > li:last-child::after { content: none; }
 .hl-timeline time { color: var(--hl-subtle); font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; }
+.hl-timeline > li > ul { display: grid; gap: var(--hl-s-100); }
+.hl-timeline > li > ul > li { text-wrap: pretty; }
+.hl-timeline .hl-timeline-steps { display: grid; gap: var(--hl-s-025); margin-top: var(--hl-s-050); color: var(--hl-subtle); }
+.hl-timeline-steps li { display: flex; align-items: flex-start; gap: var(--hl-s-100); }
+.hl-timeline-steps .hl-ic { flex: none; margin-top: 3px; color: var(--hl-verified-text); }
 .hl-tcard.snag .hl-planthumb { display: block; margin: var(--hl-s-150) 0 0; }
 .hl-tcard.snag .hl-planthumb img { max-height: 180px; }
 
@@ -100,7 +106,7 @@
   .hl-home-sub { font-size: 16px; line-height: 24px; }
   .hl-home-bar { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: var(--hl-s-100) var(--hl-s-200) calc(var(--hl-s-100) + env(safe-area-inset-bottom, 0px)); background: var(--hl-surface); border-top: 1px solid var(--hl-border); }
   .hl-tenant-cta { width: 100%; min-height: 48px; font-size: var(--hl-fs-title-s); border-radius: var(--hl-r-md); }
-  .hl-tcard.snag .detail, .hl-ps-proof, .hl-timeline li, .hl-timeline time, .hl-home-more p { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+  .hl-tcard.snag .detail, .hl-ps-proof, .hl-timeline > li, .hl-timeline time, .hl-home-more p { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
   .hl-tcard small, .hl-home-count { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
   .hl-tcard.snag { padding-bottom: 0; }
   .hl-ps-foot { display: block; margin-top: var(--hl-s-150); }
@@ -109,7 +115,9 @@
   .hl-btn.hl-ps-more:hover:not(:disabled) { background: none; border-top-color: var(--hl-border); }
   .hl-timeline { margin-top: 0; }
   .hl-tcard.snag > div:last-child:not([hidden]) { padding-bottom: var(--hl-s-200); }
-  .hl-timeline li { grid-template-columns: 1fr; gap: 0; }
+  .hl-timeline > li { grid-template-columns: minmax(0, 1fr); gap: var(--hl-s-050); }
+  .hl-timeline time { font-weight: 600; color: var(--hl-text); }
+  .hl-timeline-steps .hl-ic { margin-top: 5px; }
   .hl-tcard .hl-label { font-size: var(--hl-fs-body); }
   .hl-tcard .hl-chips button { min-height: 44px; padding: var(--hl-s-100) var(--hl-s-200); font-size: 16px; }
   .hl-home-file { font-size: var(--hl-fs-body); }

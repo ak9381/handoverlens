@@ -140,7 +140,7 @@ export default function Admin() {
             : `One button builds a sample tower with ${SEED_SNAGS.length} punch items on this site: a Jira project, the procedure pages and the gate on Done. About a minute.`}
         </p>
         <div className="hl-set-actions">
-          <button type="button" className="hl-btn primary" data-testid="setup-btn" disabled={busy} onClick={setup}>Set up the demo</button>
+          <button type="button" className={`hl-btn${st.seededAt ? '' : ' primary'}`} data-testid="setup-btn" disabled={busy} onClick={setup}>{st.seededAt ? 'Run setup again' : 'Set up the demo'}</button>
           <button type="button" className="hl-btn" data-testid="reset-btn" disabled={busy || !st.seededAt || resetAsk} aria-expanded={resetAsk} onClick={() => setResetAsk(true)}>Reset the demo</button>
         </div>
         {resetAsk && (

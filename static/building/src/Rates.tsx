@@ -12,6 +12,12 @@ type Wo = RatesView['workorders'][number];
 const CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'INR'];
 const key = (m: { name: string; unit: string }) => `${m.name.toLowerCase()}|${m.unit.toLowerCase()}`;
 
+/**
+ * How a work order is named on screen. A builder's own property has no work order numbers: its ids are made from
+ * the company and trade ("C-lone-star-finishes-plumbing"), so the trade alone says which one it is.
+ */
+export const woLabel = (w: { woId: string; trade: string }) => (w.woId.startsWith('C-') ? w.trade : `${w.woId} · ${w.trade}`);
+
 /** Materials the procedures name plus any already priced, each once. */
 function materialsOf(w: Wo) {
   const all = new Map<string, { name: string; unit: string }>();
@@ -53,7 +59,7 @@ export default function Rates() {
     const materialRates = materialsOf(w).filter((m) => edit.mats[key(m)]?.trim()).map((m) => ({ ...m, rate: edit.mats[key(m)] }));
     const r = await call('saveRates', { woId: w.woId, labourRate: edit.labour, materialRates, currency, retentionPct: edit.retention });
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
-    setMsg({ kind: 'success', text: `Rates saved for ${w.woId}. The bill check uses them now.` });
+    setMsg({ kind: 'success', text: `Rates saved for ${w.contractor}, ${woLabel(w)}. The bill check uses them now.` });
     setEdit(null);
     load();
   };
@@ -77,11 +83,11 @@ export default function Rates() {
           </div>
         )}
       </div>
-      <div className="hl-field-help">Your own rates. Blank means no rate. <Why>Labour is per person-day: each day, the crew claimed up to the crew counted on site at the muster. Material is per unit. Rows with no rate stay out of the bill check totals.</Why></div>
+      <div className="hl-field-help">Your own rates. Blank means no rate. <Why>Labour is per person-day: each day, the crew claimed up to the crew counted on site that day (the muster). Material is per unit. Rows with no rate stay out of the bill check totals.</Why></div>
       <ul className="hl-rate-list">
         {d.workorders.map((w) => (
           <li key={w.woId} data-testid={`rates-${w.woId}`} className={edit?.woId === w.woId ? 'editing' : undefined}>
-            <div className="hl-rate-who"><b>{w.contractor}</b><small>{w.woId} · {w.trade}</small></div>
+            <div className="hl-rate-who"><b>{w.contractor}</b><small>{woLabel(w)}</small></div>
             {edit?.woId === w.woId ? (
               <div className="hl-rate-edit">
                 <div className="hl-rate-fields">

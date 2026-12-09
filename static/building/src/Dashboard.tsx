@@ -1,6 +1,6 @@
 // The builder's dashboard, one job per tab. Site (QA): count the crew, then what waits on your team, then what is late.
 // Bills (approver, billing engineer): the bill check and running bills. Overview: counts, records, handover records.
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { Dashboard as Data } from '@app/service/service';
 import type { Role } from '@app/core/types';
 import { fmtDate } from '@app/core/rera';
@@ -45,6 +45,73 @@ function waited(since: string): { short: string; long: string } {
   return { short: days === 0 ? 'today' : `${days} d`, long: days === 0 ? `waiting ${long}` : `waiting ${days} ${days === 1 ? 'day' : 'days'}, ${long}` };
 }
 
+type Approval = Data['approvals'][number];
+type WaitRow = { kind: 'one'; a: Approval } | { kind: 'group'; id: string; role: Approval['role']; what: string; items: Approval[] };
+const stepWords = (what: string) => what.replace(/\bstage\b/g, 'step');
+const unitNo = (unitId: string) => unitId.split('-')[2];
+
+/**
+ * The waiting list, with the same job on three or more punch items folded into one row ("Ask the agent for a fix
+ * plan, 6 punch items") that opens to the items. Jobs keep the service's order: a group sits where its first item was.
+ */
+function waitRows(approvals: Approval[]): WaitRow[] {
+  const rows: WaitRow[] = [];
+  const groups = new Map<string, Extract<WaitRow, { kind: 'group' }>>();
+  for (const a of approvals) {
+    const id = `${a.role}|${a.what}`;
+    const g = groups.get(id);
+    if (g) g.items.push(a);
+    else {
+      const made = { kind: 'group' as const, id, role: a.role, what: stepWords(a.what), items: [a] };
+      groups.set(id, made);
+      rows.push(made);
+    }
+  }
+  // Two of a kind are still told apart at a glance, and folding them would only add a tap: they stay as rows.
+  return rows.flatMap((r): WaitRow[] => (r.kind === 'group' && r.items.length < GROUP_FROM ? r.items.map((a) => ({ kind: 'one', a })) : [r]));
+}
+const GROUP_FROM = 3;
+
+/** One punch item waiting on the team. In a group the job is already said, so the row leads with the place. */
+function WaitItem({ a, sub, onOpen }: { a: Approval; sub?: boolean; onOpen: (a: Approval) => void }) {
+  const age = waited(a.since);
+  const done = a.rail?.filter((k) => k === 'done').length ?? 0;
+  const place = `Unit ${unitNo(a.unitId)}, ${a.room}`;
+  return (
+    <button className={sub ? 'sub' : undefined} onClick={() => onOpen(a)} data-testid={`approval-${a.issueKey}`}>
+      {!sub && <span className="hl-rolechip">{ROLE_LABEL[a.role]}</span>}
+      <span className="what">{sub ? <><span className="hl-sr">{stepWords(a.what)}: </span>{place}</> : stepWords(a.what)}</span>
+      <span className="tag"><HoldTag issueKey={a.issueKey} proven={a.proven} /></span>
+      {!sub && <span className="where">{place}</span>}
+      <span className="rail">{a.rail && <MiniRail kinds={a.rail} label={`${done} of ${a.rail.length} steps proven`} />}</span>
+      <span className="when" title={age.long}><span aria-hidden="true">{age.short}</span><span className="hl-sr">{age.long}</span></span>
+    </button>
+  );
+}
+
+/** Several punch items that need the same thing: one row with the count, opening to one row per item. */
+function WaitGroup({ g, onOpen }: { g: Extract<WaitRow, { kind: 'group' }>; onOpen: (a: Approval) => void }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  // The longest wait in the group: the service lists the oldest first, but this does not lean on that.
+  const oldest = g.items.reduce((x, a) => (a.since < x.since ? a : x));
+  const age = waited(oldest.since);
+  return (
+    <>
+      <button className="group" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} data-testid="approval-group">
+        <span className="hl-rolechip">{ROLE_LABEL[g.role]}</span>
+        <span className="what">{g.what}</span>
+        <span className="tag n">{g.items.length} punch items</span>
+        <span className="where"><Icon name="chevron" size={14} className="chev" />{open ? 'Hide' : 'Show'}</span>
+        <span className="when" title={`Longest ${age.long}`}><span aria-hidden="true">{age.short}</span><span className="hl-sr">longest {age.long}</span></span>
+      </button>
+      <ul id={id} className="hl-wait-sub" hidden={!open}>
+        {open && g.items.map((a) => <li key={a.issueKey}><WaitItem a={a} sub onOpen={onOpen} /></li>)}
+      </ul>
+    </>
+  );
+}
+
 /**
  * Open, being fixed and proven as one stacked bar per row. Every bar in both charts is drawn on the same scale
  * (`max`), so a longer bar always means more punch items. The count sits at the end; late items are a red count.
@@ -57,7 +124,7 @@ function Bars({ rows, max, testid }: { rows: Data['byDiscipline']; max: number; 
         return (
           <div className="hl-bar-row" key={r.key}>
             <span className="name" title={r.key}>{r.key}</span>
-            <span className="bar" role="img" aria-label={`${r.key}: ${r.open} open, ${r.fixing} being fixed, ${r.verified} proven${r.overdue ? `, ${r.overdue} late` : ''}`}>
+            <span className="bar" role="img" aria-label={`${r.key}: ${r.open} open, ${r.fixing} being fixed, ${r.verified} proven${r.overdue ? `, ${r.overdue} overdue` : ''}`}>
               <span className="fill" style={{ width: `${(total / max) * 100}%` }}>
                 {r.open > 0 && <i className="open" title={`${r.open} open`} style={{ flexGrow: r.open }} />}
                 {r.fixing > 0 && <i className="fixing" title={`${r.fixing} being fixed`} style={{ flexGrow: r.fixing }} />}
@@ -65,7 +132,7 @@ function Bars({ rows, max, testid }: { rows: Data['byDiscipline']; max: number; 
               </span>
             </span>
             <span className="nums" title={`${r.open} open, ${r.fixing} being fixed, ${r.verified} proven`}>{total}</span>
-            <span className={`late ${r.overdue ? 'on' : ''}`}>{r.overdue ? <><Icon name="clock" size={12} /> {r.overdue}<span className="hl-sr"> late</span></> : ''}</span>
+            <span className={`late ${r.overdue ? 'on' : ''}`}>{r.overdue ? <><Icon name="clock" size={12} /> {r.overdue}<span className="hl-sr"> overdue</span></> : ''}</span>
           </div>
         );
       })}
@@ -76,10 +143,10 @@ function Bars({ rows, max, testid }: { rows: Data['byDiscipline']; max: number; 
 /** One key for both charts. Hidden from screen readers: each bar says its own counts. */
 const Legend = () => (
   <p className="hl-legend-dots" aria-hidden="true">
-    <span><i className="hl-swatch open" />open</span>
-    <span><i className="hl-swatch fixing" />being fixed</span>
-    <span><i className="hl-swatch verified" />proven</span>
-    <span className="late"><Icon name="clock" size={12} />late</span>
+    <span><i className="hl-swatch open" />Open</span>
+    <span><i className="hl-swatch fixing" />Being fixed</span>
+    <span><i className="hl-swatch verified" />Proven</span>
+    <span className="late"><Icon name="clock" size={12} />Overdue</span>
   </p>
 );
 
@@ -165,6 +232,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
     if (r.ok) load();
   };
   // Derived from the team's queue: one entry per step whose claim waits on an engineer.
+  const openApproval = (a: Approval) => onOpenSnag(a.issueKey, a.unitId, a.role);
   const claimsToCheck = d.approvals.filter((a) => a.what.startsWith('Check the claim')).length;
   const byTrade = d.byDiscipline.map((r) => ({ ...r, key: TRADE_LABEL[r.key] ?? r.key }));
   // One scale for both charts, so a trade's bar and a contractor's bar can be compared.
@@ -193,22 +261,11 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
             <h2>Waiting on your team <span>{d.approvals.length}</span></h2>
             {d.approvals.length === 0 && <p className="hl-empty hl-wait-empty"><Icon name="check" size={16} /><span>Nothing is waiting on your team.</span></p>}
             <ul className="hl-dlist hl-wait">
-              {d.approvals.slice(0, 12).map((a, i) => {
-                const age = waited(a.since);
-                const done = a.rail?.filter((k) => k === 'done').length ?? 0;
-                return (
-                  <li key={`${a.issueKey}-${i}`}>
-                    <button onClick={() => onOpenSnag(a.issueKey, a.unitId, a.role)} data-testid={`approval-${a.issueKey}`}>
-                      <span className="hl-rolechip">{ROLE_LABEL[a.role]}</span>
-                      <span className="what">{a.what.replace(/\bstage\b/g, 'step')}</span>
-                      <span className="tag"><HoldTag issueKey={a.issueKey} proven={a.proven} /></span>
-                      <span className="where">Unit {a.unitId.split('-')[2]}, {a.room}</span>
-                      <span className="rail">{a.rail && <MiniRail kinds={a.rail} label={`${done} of ${a.rail.length} steps proven`} />}</span>
-                      <span className="when" title={age.long}><span aria-hidden="true">{age.short}</span><span className="hl-sr">{age.long}</span></span>
-                    </button>
-                  </li>
-                );
-              })}
+              {waitRows(d.approvals).slice(0, 12).map((r) => (
+                <li key={r.kind === 'one' ? `${r.a.issueKey}|${r.a.role}|${r.a.what}` : r.id}>
+                  {r.kind === 'one' ? <WaitItem a={r.a} onOpen={openApproval} /> : <WaitGroup g={r} onOpen={openApproval} />}
+                </li>
+              ))}
             </ul>
           </section>
 
@@ -219,8 +276,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
               {d.overdue.map((o) => (
                 <li key={o.issueKey}>
                   <button onClick={() => onOpenSnag(o.issueKey, o.unitId)}>
-                    <span className="hl-due late">{o.daysLate}d late</span>
-                    <span className="what">Unit {o.unitId.split('-')[2]}, {o.room} · {TRADE_LABEL[o.discipline] ?? o.discipline}</span>
+                    <span className="hl-due late">{o.daysLate}d overdue</span>
+                    <span className="what">Unit {unitNo(o.unitId)}, {o.room} · {TRADE_LABEL[o.discipline] ?? o.discipline}</span>
                     <span className="tag"><HoldTag issueKey={o.issueKey} /></span>
                     <span className="where">{o.contractor}</span>
                     <span className="when">waiting on {o.waitingOn}</span>
@@ -270,10 +327,10 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
                   <b className="u">{f.unitId}</b>
                   <span className="c">
                     {f.open > 0 && <IconCount icon="pin" n={f.open} what="open" tone="hold" />}
-                    {f.fixing > 0 && <IconCount icon="wrench" n={f.fixing} what="fixing" tone="wait" />}
-                    {f.verified > 0 && <IconCount icon="check" n={f.verified} what="verified" tone="ok" />}
+                    {f.fixing > 0 && <IconCount icon="wrench" n={f.fixing} what="being fixed" tone="wait" />}
+                    {f.verified > 0 && <IconCount icon="check" n={f.verified} what="proven" tone="ok" />}
                   </span>
-                  <span className="s">{f.ack ? <span className="hl-tag verified" title="Owner sign-off"><StatusGlyph shape="verified" />Signed {fmtDate(f.ack.at)}</span> : <span className="hl-tag none" title="Owner sign-off">Not signed</span>}</span>
+                  <span className="s">{f.ack ? <span className="hl-ack done"><Icon name="check" size={14} />Owner signed {fmtDate(f.ack.at)}</span> : <span className="hl-ack">Owner has not signed</span>}</span>
                   <span className="r">
                     {link && <a href={link.url} target="_blank" rel="noreferrer" data-testid={`report-link-${f.unitId}`} title={link.title}>Handover record</a>}
                     {typeof rep === 'string' && rep.startsWith('error:') && <span className="hl-err-inline">{rep.slice(6)}</span>}

@@ -17,6 +17,10 @@
 .hl-dash-error .hl-err-inline { display: inline-flex; align-items: center; gap: var(--hl-s-050); margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
 .hl-dash-skel { display: grid; gap: var(--hl-s-200); margin-top: var(--hl-s-400); }
 
+/* The tab row stays at the top while the page scrolls: anything brought into view lands below it, not under it. */
+.hl-dash { scroll-padding-top: 64px; }
+@media (max-width: 760px) { html:has(.hl-dash) { scroll-padding-top: 64px; } }
+
 /* ---------- rhythm: 16 between cards ---------- */
 #dash-panel > .hl-dcard { margin-top: var(--hl-s-200); }
 #dash-panel > .hl-dcard:first-child, #dash-panel > .hl-kpis.strip { margin-top: 0; }
@@ -48,7 +52,7 @@
 .hl-dlist.hl-wait .rail:empty { display: none; }
 .hl-dlist.hl-wait .when { justify-self: end; align-self: center; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 /* Overdue rows: how late, where, hold tag, contractor, who it waits on. */
-.hl-dlist.hl-wait.late button { grid-template-columns: 72px auto minmax(0, 1fr); grid-template-areas: 'chip what what' '. tag where' '. when when'; }
+.hl-dlist.hl-wait.late button { grid-template-columns: 92px auto minmax(0, 1fr); grid-template-areas: 'chip what what' '. tag where' '. when when'; }
 .hl-dlist.hl-wait.late .when { justify-self: start; white-space: normal; text-align: left; text-wrap: pretty; }
 /* Room for the rail at the end of the second line. */
 @container (min-width: 480px) {
@@ -58,11 +62,26 @@
 }
 /* Room for one line per row. */
 @container (min-width: 860px) {
-  .hl-dlist.hl-wait button { grid-template-columns: 72px minmax(0, 1.5fr) 88px minmax(0, 1fr) 92px 48px; grid-template-areas: 'chip what tag where rail when'; min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
+  .hl-dlist.hl-wait button { grid-template-columns: 72px minmax(0, 1.5fr) 104px minmax(0, 1fr) 92px 48px; grid-template-areas: 'chip what tag where rail when'; min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
   .hl-dlist.hl-wait .what, .hl-dlist.hl-wait .where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hl-dlist.hl-wait .rail { justify-self: start; }
-  .hl-dlist.hl-wait.late button { grid-template-columns: 72px minmax(0, 1.5fr) 88px minmax(0, 1fr) minmax(0, 1.2fr); grid-template-areas: 'chip what tag where when'; }
+  .hl-dlist.hl-wait.late button { grid-template-columns: 92px minmax(0, 1.5fr) 104px minmax(0, 1fr) minmax(0, 1.2fr); grid-template-areas: 'chip what tag where when'; }
   .hl-dlist.hl-wait.late .when { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+}
+/* The same job on several punch items: one row with the count, opening to one row per item. */
+.hl-dlist.hl-wait .group .tag.n { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-dlist.hl-wait .group .where { display: inline-flex; align-items: center; gap: var(--hl-s-050); color: var(--hl-link); font-weight: 600; }
+.hl-dlist.hl-wait .group .chev { flex: none; transition: transform var(--hl-dur-1) var(--hl-ease); }
+.hl-dlist.hl-wait .group[aria-expanded='true'] .chev { transform: rotate(90deg); }
+.hl-wait-sub { list-style: none; margin: 0; padding: 0; }
+.hl-wait-sub:not([hidden]) { border-top: 1px solid var(--hl-border); }
+.hl-dlist.hl-wait .sub .what { font-weight: 500; font-variant-numeric: tabular-nums; }
+/* The punch panel opens over the right of the page: the dashboard gives it that room, so no row runs under it. */
+@media (min-width: 1200px) {
+  .hl-main:has(> .hl-drawer) > .hl-dash { right: min(560px, 100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hl-dlist.hl-wait .group .chev, .hl-dlist.hl-score .chev { transition: none; }
 }
 .hl-wait-empty { display: flex; align-items: center; gap: var(--hl-s-100); margin: 0; padding: var(--hl-s-100) 0 var(--hl-s-050); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-subtle); }
 .hl-wait-empty + .hl-dlist { display: none; }
@@ -129,6 +148,9 @@
   .hl-flatlist li { grid-template-columns: 110px minmax(0, 1fr) auto auto; grid-template-areas: 'u c s r'; padding: var(--hl-s-050) 0; }
   .hl-flatlist .r { justify-content: flex-end; margin-left: 0; }
 }
+.hl-ack { display: inline-flex; align-items: center; gap: var(--hl-s-050); color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-ack.done { color: var(--hl-text); }
+.hl-ack.done .hl-ic { color: var(--hl-verified-text); }
 .hl-flatlist li + li { border-top: 1px solid var(--hl-border); }
 .hl-flatlist .u { font-weight: 600; font-variant-numeric: tabular-nums; }
 
@@ -159,7 +181,7 @@
   .hl-kpis.strip .hl-kpi { padding: var(--hl-s-150); }
   .hl-bar-row { grid-template-columns: minmax(72px, 124px) minmax(0, 1fr) 24px 32px; gap: var(--hl-s-100); }
   .hl-dlist.hl-wait button { grid-template-columns: 64px auto minmax(0, 1fr) auto; }
-  .hl-dlist.hl-wait.late button { grid-template-columns: 64px auto minmax(0, 1fr); }
+  .hl-dlist.hl-wait.late button { grid-template-columns: 88px auto minmax(0, 1fr); }
   .hl-dlist.hl-score button:not(.hl-link) { grid-template-columns: 14px minmax(0, 1fr); grid-template-areas: 'chev what' '. where'; }
   .hl-dlist.hl-score .where { justify-self: start; }
 }

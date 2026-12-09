@@ -65,6 +65,17 @@
 .hl-hb .track i.seen { background: var(--hl-border-bold); }
 .hl-bill-money b.ok, .hl-ra-amts b.ok, .hl-boq-amts b.ok { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-variant-numeric: tabular-nums; }
 .hl-bill-money b.hold, .hl-ra-amts b.hold, .hl-boq-amts b.hold { font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-bill-money b small, .hl-ra-amts b small { font-size: var(--hl-fs-small); font-weight: 600; color: inherit; }
+/* A day certified in full: one line, the counts in words, no bars. */
+.hl-day.full { padding: var(--hl-s-100) 0; }
+.hl-day.full .hl-day-head { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: var(--hl-s-050) var(--hl-s-200); align-items: baseline; }
+.hl-day-counts { color: var(--hl-subtle); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-day.full .hl-bill-money b.ok { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+@media (max-width: 760px) {
+  .hl-day.full .hl-day-head { grid-template-columns: minmax(0, 1fr) auto; }
+  .hl-day-counts { grid-column: 1; grid-row: 2; white-space: normal; }
+}
+.hl-bill-sub small { font-weight: 400; color: var(--hl-subtle); }
 .hl-bill-norate { font-style: normal; }
 .hl-bill-steps li { min-height: 44px; }
 .hl-bill-steps .who small { font-size: var(--hl-fs-caption); }

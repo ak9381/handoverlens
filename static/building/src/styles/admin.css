@@ -86,7 +86,10 @@
 .hl-addroom { margin-top: var(--hl-s-100); }
 .hl-addroom .hl-input { flex: 1 1 160px; max-width: 240px; }
 .hl-typeorder { gap: var(--hl-s-100) var(--hl-s-150); }
-.hl-drawing-row { gap: 0 var(--hl-s-200); margin: calc(var(--hl-s-100) * -1) 0 var(--hl-s-200); }
+/* Three ways to add layouts: one row of links in one size, wrapping as a row, starting on the fields' left edge. */
+.hl-drawing-row { flex-wrap: wrap; align-items: center; gap: 0 var(--hl-s-200); margin: calc(var(--hl-s-100) * -1) 0 var(--hl-s-200) calc(var(--hl-s-050) * -1 - 1px); }
+.hl-drawing-row .hl-btn.subtle { margin: 0; font-size: var(--hl-fs-body); }
+.hl-drawing-row .hl-csv { display: inline-flex; }
 .hl-drawing-row + .hl-msg { display: flex; align-items: flex-start; gap: var(--hl-s-100); margin: 0 0 var(--hl-s-200); }
 .hl-drawing-row + .hl-msg .hl-ic { flex: none; margin: 3px 0 0; }
 .hl-draftcard { padding: var(--hl-s-150) var(--hl-s-200); margin: 0 0 var(--hl-s-200); }
@@ -112,7 +115,12 @@
 .hl-setpage { position: absolute; inset: 0; z-index: 5; overflow: auto; background: var(--hl-surface); color: var(--hl-text); scrollbar-color: var(--hl-border-bold) transparent; }
 .hl-setpage:focus { outline: none; }
 .hl-setpage-in { max-width: 980px; padding: var(--hl-s-300) var(--hl-s-400) var(--hl-s-600); }
-.hl-setpage-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--hl-s-200); margin-bottom: var(--hl-s-200); }
+/* The title and Close stay in reach while the page scrolls, so the page never opens with its title cut off. */
+.hl-setpage-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: flex-start; justify-content: space-between; gap: var(--hl-s-200); margin: calc(var(--hl-s-300) * -1) 0 var(--hl-s-200); padding: var(--hl-s-300) 0 var(--hl-s-100); background: var(--hl-surface); }
+.hl-setpage { scroll-padding-top: 96px; }
+.hl-boq-for { margin: var(--hl-s-200) 0 var(--hl-s-050); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 600; }
+.hl-boq-empty { margin: var(--hl-s-100) 0 var(--hl-s-150); color: var(--hl-subtle); }
+.hl-boq-editor table[hidden] { display: none; }
 .hl-setpage-head h2 { margin: 0; font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); font-weight: 600; letter-spacing: -0.01em; }
 .hl-setpage-head p { margin: var(--hl-s-025) 0 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); overflow-wrap: anywhere; }
 .hl-setpage .hl-tabs { margin: 0 0 var(--hl-s-300); overflow-x: auto; scrollbar-width: none; }
@@ -123,7 +131,7 @@
 
 @media (min-width: 1100px) {
   .hl-setpage-body { display: grid; grid-template-columns: 168px minmax(0, 720px); gap: var(--hl-s-400); align-items: start; }
-  .hl-setpage .hl-tabs { position: sticky; top: var(--hl-s-300); flex-direction: column; gap: var(--hl-s-025); margin: 0; border-bottom: 0; overflow: visible; }
+  .hl-setpage .hl-tabs { position: sticky; top: 104px; flex-direction: column; gap: var(--hl-s-025); margin: 0; border-bottom: 0; overflow: visible; }
   .hl-setpage .hl-tabs button { justify-content: flex-start; text-align: left; min-height: 32px; padding: 6px var(--hl-s-150); margin: 0; border: 0; border-radius: var(--hl-r-sm); font-weight: 500; }
   .hl-setpage .hl-tabs button:hover { background: var(--hl-hover); }
   .hl-setpage .hl-tabs button[aria-selected='true'] { background: var(--hl-neutral-soft); color: var(--hl-text); font-weight: 600; }

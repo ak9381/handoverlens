@@ -15,7 +15,7 @@ export function reasonShort(text: string): { label: string; icon: IconName } {
   if (/already (certified|counted|paid)/.test(t)) return { label: 'already paid', icon: 'repeat' };
   if (/no rate/.test(t)) return { label: 'no rate', icon: 'tag' };
   if (/your rate is/.test(t)) return { label: 'over your rate', icon: 'tag' };
-  if (/no muster/.test(t)) return { label: 'no muster', icon: 'crew' };
+  if (/no muster/.test(t)) return { label: 'no crew count', icon: 'crew' };
   if (/not verified/.test(t)) return { label: 'not verified', icon: 'lock' };
   if (/no matching proof/.test(t)) return { label: 'no proof', icon: 'camera' };
   if (/over contract/.test(t)) return { label: 'over contract', icon: 'warning' };

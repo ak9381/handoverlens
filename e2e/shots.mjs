@@ -119,6 +119,11 @@ async function shot(page, name, opts = {}) {
   await (el ?? page).screenshot({ path: p, ...rest });
   for (const d of OUT.slice(1)) copyFileSync(p, `${d}/${name}.png`);
 }
+/** Site tab: the same job on three or more punch items is one row that opens. Open every such row, so each item's own row is there to click. */
+async function showWaiting(page) {
+  await page.getByTestId('approvals').waitFor();
+  for (const g of await page.locator('[data-testid="approval-group"][aria-expanded="false"]').all()) await g.click();
+}
 const photo = testPhoto;
 const text = async (page, sel) => (await page.locator(sel).first().innerText().catch(() => ''));
 const num = async (page, id) => Number(await page.getByTestId(id).innerText());
@@ -358,6 +363,7 @@ if (!ONLY || ONLY === 'loop') {
   await tab(page, 'overview');
   check((await num(page, 'kpi-tenant')) === t0 + 1, 'dashboard counts the owner report waiting for triage');
   await tab(page, 'site');
+  await showWaiting(page);
   await page.getByTestId(`approval-${ref}`).first().click();
   check(await waitFor(page, '[data-testid="triage"]'), 'approval opens the chain with the triage box (role switched to QA)');
   await shot(page, '22-qa-triage');
@@ -395,6 +401,7 @@ if (!ONLY || ONLY === 'loop') {
 
   // QA confirms, approver approves (both from the dashboard approvals)
   await persona(page, 'developer');
+  await showWaiting(page);
   await page.locator(`[data-testid="approval-${ref}"]`, { hasText: 'Confirm the root cause' }).click();
   await page.waitForTimeout(800);
   await more(page);
@@ -404,6 +411,7 @@ if (!ONLY || ONLY === 'loop') {
   check(/Cause confirmed/.test(await page.locator('.hl-drawer').innerText()), 'QA confirmed the cause');
   await closeDrawer(page);
   await page.waitForTimeout(500);
+  await showWaiting(page);
   await page.locator(`[data-testid="approval-${ref}"]`, { hasText: 'Approve the fix plan' }).click();
   await page.waitForTimeout(800);
   await more(page);
@@ -495,6 +503,7 @@ if (!ONLY || ONLY === 'loop') {
 
   // Witness: gate refuses first, then witness the hold points and sign
   await persona(page, 'developer');
+  await showWaiting(page);
   await page.locator(`[data-testid="approval-${ref}"]`).first().click();
   await page.waitForTimeout(900);
   check((await page.getByTestId('close-snag').isDisabled()) && /witness|left/i.test(await page.getByTestId('gate').innerText()), 'close is disabled while hold points wait for the witness; the gate says why');
@@ -559,7 +568,7 @@ if (!ONLY || ONLY === 'loop') {
   await tab(page, 'overview');
   check((await num(page, 'kpi-verified')) === v0 + 1, `dashboard verified count went up by one (${v0} → ${await num(page, 'kpi-verified')})`);
   check((await num(page, 'kpi-tenant')) === t0, 'owner-report triage count back to where it started');
-  check((await text(page, '[data-testid="flat-row-A-12-1204"]')).includes('Signed'), 'flat row shows the owner sign-off');
+  check((await text(page, '[data-testid="flat-row-A-12-1204"]')).includes('Owner signed'), 'flat row shows the owner sign-off');
   await page.getByTestId('make-report-A-12-1204').click();
   check(await waitFor(page, '[data-testid="report-link-A-12-1204"]'), 'flat handover record created in Confluence (fake in mock mode)');
   await page.getByTestId('flats').scrollIntoViewIfNeeded();
@@ -619,7 +628,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   // The demo also has RA-2 (its two-part BOQ and labour bill), which opens first: pick RA-1.
   await page.getByTestId('ra-RA-1').click();
   await page.waitForFunction(() => /2,754/.test(document.querySelector('[data-testid="ra-totals"]')?.textContent ?? ''));
-  check(/Billed \$2,754 · Certifiable \$1,144 · Hold \$1,610/.test(await text(page, '[data-testid="ra-totals"]')) && (await page.getByTestId('ra-sample').isVisible()), `the demo RA-1 (fictional sample) reads Billed, Certifiable, Hold (${await text(page, '[data-testid="ra-totals"]')})`);
+  check(/Billed \$2,754 · Certifiable \$1,144 · Withheld \$1,610/.test(await text(page, '[data-testid="ra-totals"]')) && (await page.getByTestId('ra-sample').isVisible()), `the demo RA-1 (fictional sample) reads Billed, Certifiable, Withheld (${await text(page, '[data-testid="ra-totals"]')})`);
   const l1 = (await text(page, '[data-testid="ra-line-1"]')).replace(/\s+/g, ' ');
   check(/2 not seen on site/.test(l1) && /1 over allowance not accepted/.test(l1) && /\$960/.test(l1), `RA-1 line 1 (5 person-days billed) holds $960: 2 not seen on site, 1 over allowance (${l1})`);
   check(/step not verified/.test(await text(page, '[data-testid="ra-line-4"]')), 'RA-1 line 4 (a punch item still open) is held: step not verified');
@@ -627,7 +636,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   check(firstRows[0] === 'ra-line-1' && firstRows[1] === 'ra-line-4', `lines with a difference come first (${firstRows.join(',')})`);
   const bigs = await page.getByTestId('ra-totals').locator('.hl-bignum').allInnerTexts();
   const segs = await page.getByTestId('ra-stack').locator('i').evaluateAll((is) => is.map((i) => [i.className, Math.round(parseFloat(i.style.width))]));
-  check(bigs.length === 3 && /\$2,754\s*Billed/.test(bigs[0]) && /\$1,144\s*Certifiable/.test(bigs[1]) && /\$1,610\s*Hold/.test(bigs[2]) && segs.length >= 2 && segs[0][0] === 'ok' && segs[1][0] === 'hold' && segs[0][1] > 0 && segs[1][1] > 0 && /hold/.test(await page.getByTestId('ra-stack').getAttribute('aria-label')), `the sheet opens on three big numbers (Billed, Certifiable, Hold) and one stacked bar of the bill (${JSON.stringify(segs)})`);
+  check(bigs.length === 3 && /\$2,754\s*Billed/.test(bigs[0]) && /\$1,144\s*Certifiable/.test(bigs[1]) && /\$1,610\s*Withheld/.test(bigs[2]) && segs.length >= 2 && segs[0][0] === 'ok' && segs[1][0] === 'hold' && segs[0][1] > 0 && segs[1][1] > 0 && /withheld/.test(await page.getByTestId('ra-stack').getAttribute('aria-label')), `the sheet opens on three big numbers (Billed, Certifiable, Withheld) and one stacked bar of the bill (${JSON.stringify(segs)})`);
   const chip = page.getByTestId('ra-line-1').locator('.hl-rchip button').first();
   const chipShort = (await chip.locator('span[aria-hidden="true"]').innerText()).trim();
   check(chipShort.split(/\s+/).length <= 3 && /not seen on site/.test(await chip.getAttribute('title')), `a hold reason is a short chip ("${chipShort}") with the full reason on hover`);
@@ -655,7 +664,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('ra-page').waitFor();
   const status = await text(page, '[data-testid="ra-status"]');
   check(/Certified by Meera S\. \(approver\) on .*Read only\./.test(status) && (await page.getByTestId('ra-certify').count()) === 0 && (await page.getByTestId('ra-ov-1').count()) === 0, `certified: who and when, read only, a Confluence page link (${status})`);
-  check(/Certified \$1,464 · Hold \$1,290/.test(await text(page, '[data-testid="ra-totals"]')) && /override: Third man signed in late/.test(await text(page, '[data-testid="ra-line-1"]')), 'the override and its reason show on the certified sheet');
+  check(/Certified \$1,464 · Withheld \$1,290/.test(await text(page, '[data-testid="ra-totals"]')) && /override: Third man signed in late/.test(await text(page, '[data-testid="ra-line-1"]')), 'the override and its reason show on the certified sheet');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('ra-csv').click()]);
   check(dl.suggestedFilename() === 'RA-1-certification-WO-113.csv', 'the certification sheet downloads as CSV');
   const fit = await page.getByTestId('ra-lines').evaluate((t) => ({ table: t.getBoundingClientRect().right, card: t.closest('[data-testid="bill-check"]').getBoundingClientRect().right }));

@@ -70,6 +70,7 @@ table.hl-flats th { z-index: 1; height: 32px; padding: 0 var(--hl-s-100); border
 table.hl-flats td { height: 36px; padding: 0 var(--hl-s-100); line-height: var(--hl-lh-small); }
 table.hl-flats th:first-child, table.hl-flats td:first-child { padding-left: var(--hl-s-200); }
 table.hl-flats th:last-child, table.hl-flats td:last-child { padding-right: var(--hl-s-200); }
+table.hl-flats .hl-tag { white-space: nowrap; }
 table.hl-flats tr:hover td { background: var(--hl-hover); }
 table.hl-flats tr[aria-selected='true'] td { background: var(--hl-selected); }
 table.hl-flats tr:last-child td { border-bottom: 0; }

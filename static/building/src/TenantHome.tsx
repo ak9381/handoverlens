@@ -33,6 +33,30 @@ function partsOf(detail: string): { lead: string; due?: string; done?: number; t
   return { lead, ...(d ? { due: d[2] } : {}), ...(n ? { done: Number(n[1]), total: Number(n[2]) } : {}) };
 }
 
+const STEP_DONE = 'Repair step done: ';
+type HistoryItem = { text: string } | { steps: string[] };
+/**
+ * The history laid out for reading: one date per day, and a run of repair steps under one line with the steps
+ * listed below it. The order and the words are the service's own.
+ */
+function historyDays(history: TenantSnag['history']): { at: string; date: string; items: HistoryItem[] }[] {
+  const days: { at: string; date: string; items: HistoryItem[] }[] = [];
+  for (const h of history) {
+    const date = fmtDate(h.at);
+    let day = days[days.length - 1];
+    if (!day || day.date !== date) days.push((day = { at: h.at, date, items: [] }));
+    const last = day.items[day.items.length - 1];
+    if (!h.text.startsWith(STEP_DONE)) day.items.push({ text: h.text });
+    else {
+      const name = h.text.slice(STEP_DONE.length).replace(/\.$/, '');
+      const step = name.charAt(0).toUpperCase() + name.slice(1);
+      if (last && 'steps' in last) last.steps.push(step);
+      else day.items.push({ steps: [step] });
+    }
+  }
+  return days;
+}
+
 export default function TenantHome() {
   const [v, setV] = useState<TenantView | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -169,8 +193,18 @@ function TenantSnagCard({ s, drawing }: { s: TenantSnag; drawing?: TenantView['d
         {openHist && (
           <>
             <ol className="hl-timeline">
-              {s.history.map((h, i) => (
-                <li key={i}><time dateTime={h.at}>{fmtDate(h.at)}</time><span>{h.text}</span></li>
+              {historyDays(s.history).map((d, i) => (
+                <li key={i}>
+                  <time dateTime={d.at}>{d.date}</time>
+                  <ul>
+                    {d.items.map((it, j) => ('steps' in it ? (
+                      <li key={j}>
+                        {it.steps.length === 1 ? 'Repair step done:' : `${it.steps.length} repair steps done:`}
+                        <ul className="hl-timeline-steps">{it.steps.map((name) => <li key={name}><Icon name="check" size={14} /><span>{name}</span></li>)}</ul>
+                      </li>
+                    ) : <li key={j}>{it.text}</li>))}
+                  </ul>
+                </li>
               ))}
             </ol>
             {drawing && <PlanThumb typeId={drawing.typeId} plan={drawing} pin={pinOnImage(s, drawing.illustration)} label={s.room} tone={s.status.tone} />}
