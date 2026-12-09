@@ -10,7 +10,7 @@ import { measuresQty } from '@app/core/boq';
 import type { SnagChain } from '@app/service/service';
 import { askAgent, call, isForge } from './api';
 import { preparePhoto } from './photo';
-import { ErrorMsg, HoldTag, Spinner, StageLozenge, StateLozenge, Stepper, WhyDisabled, fmtTime } from './ui';
+import { ErrorMsg, HoldTag, Skeleton, StageLozenge, StateLozenge, Stepper, WhyDisabled, fmtTime } from './ui';
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole } from './DemoPill';
 import { DoorField, useDoorCode } from './DoorField';
 import ContractorActions from './ContractorActions';
@@ -29,11 +29,15 @@ function Cite({ m }: { m?: Missing['citation'] }) {
   if (!m) return null;
   const text = `${(m.pageTitle.replace('DemoDev ', '').match(/^[A-Z]{2}-[A-Z]{2}-\d+/) ?? [m.pageTitle])[0]} · step ${m.stepNo}`;
   return m.url ? (
-    <a href={m.url} target="_blank" rel="noreferrer">
+    <a className="hl-cite-tag" href={m.url} target="_blank" rel="noreferrer">
+      <Icon name="doc" size={12} />
       {text}
     </a>
   ) : (
-    <span title="Local copy (Confluence not connected)">{text}</span>
+    <span className="hl-cite-tag" title="Local copy (Confluence not connected)">
+      <Icon name="doc" size={12} />
+      {text}
+    </span>
   );
 }
 
@@ -108,8 +112,10 @@ function gateFor(data: SnagChain, role: Role | undefined) {
 }
 
 /**
- * The gate as one bar: a cell per step, in the same states as the step tiles below it, and the count in words so the
- * colour is never the only signal. Built from the same tileKind as the tiles, so the two can never disagree.
+ * The gate as one row of caps: a cap per step, in the same states as the rail cells under it and on the same grid,
+ * with the count in words so the colour is never the only signal. Built from the same tileKind as the cells, so the
+ * two can never disagree. --k is the cap's place (the green sweep on signing), --u its place among the unproven
+ * caps (the red flash on a refused close).
  */
 function ProofBar({ stages, done }: { stages: StageRow[]; done: boolean }) {
   const nextSeq = done ? undefined : stages.find((s) => s.status === 'open' || s.status === 'rejected')?.seq;
@@ -118,7 +124,7 @@ function ProofBar({ stages, done }: { stages: StageRow[]; done: boolean }) {
   return (
     <div className="hl-proofbar" data-testid="proof-bar" role="img" aria-label={`${checked} of ${stages.length} steps proven`} data-checked={checked}>
       <span className="hl-proofbar-cells">
-        {kinds.map((k, i) => <i key={i} className={k} />)}
+        {kinds.map((k, i) => <i key={i} className={k} style={{ '--k': i, '--u': kinds.slice(0, i).filter((x) => x !== 'done').length } as React.CSSProperties} />)}
       </span>
     </div>
   );
@@ -144,18 +150,54 @@ function ProofStrip({ data }: { data: SnagChain }) {
   );
 }
 
-function GateBox({ data, role, busy, onGo, onAsk, onSign, flash, closed }: { data: SnagChain; role?: Role; busy: boolean; onGo: (to: GateGo['to']) => void; onAsk: () => void; onSign: () => void; flash: boolean; closed?: string }) {
+/** One unmet rule of the gate and who has to act on it, for the refused band. */
+type GateRule = { text: string; who: string };
+const sentence = (t: string) => `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.test(t) ? '' : '.'}`;
+
+/**
+ * The refused band's list: one row per rule the close broke, each naming who acts. Counted from the gate's own
+ * missing list, so it can never say more than the gate does.
+ */
+function gateRules(data: SnagChain): GateRule[] {
+  const { gate, workorder } = data;
+  const contractor = workorder?.contractorName ?? 'The contractor';
+  const seqsOf = (codes: Missing['code'][]) => [...new Set(gate.missing.filter((m) => codes.includes(m.code) && (m.seq || m.stepId)).map((m) => m.seq ?? m.stepId))];
+  const rows: GateRule[] = [];
+  const photo = seqsOf(['STEP_NOT_RECORDED', 'PHOTO_MISSING']);
+  const known: Missing['code'][] = ['STEP_NOT_RECORDED', 'PHOTO_MISSING', 'CLAIM_NOT_REVIEWED', 'WITNESS_PENDING', 'HEADCOUNT_PENDING'];
+  for (const m of gate.missing) {
+    if (known.includes(m.code)) continue;
+    const who = m.code === 'PLAN_NOT_APPROVED' ? 'Approving engineer' : m.code === 'RCA_NOT_CONFIRMED' ? (/no root cause/.test(m.why) ? contractor : 'QA') : m.code === 'SIGNER_CONFLICT' || /_CONFLICT$/.test(m.code) ? 'A different person' : contractor;
+    rows.push({ text: sentence(m.seq ? `Step ${m.seq}: ${m.why}` : m.why), who });
+  }
+  if (photo.length) rows.push({ text: photo.length === 1 ? '1 step needs a photo.' : `${photo.length} steps need a photo.`, who: contractor });
+  for (const seq of seqsOf(['WITNESS_PENDING'])) rows.push({ text: `Step ${seq} waits on a witness.`, who: 'Witness' });
+  for (const seq of seqsOf(['HEADCOUNT_PENDING'])) rows.push({ text: `Step ${seq} waits on a crew count.`, who: 'QA or witness' });
+  for (const seq of seqsOf(['CLAIM_NOT_REVIEWED'])) rows.push({ text: `Step ${seq} waits on a claim check.`, who: 'QA or approving engineer' });
+  if (!gate.missing.some((m) => m.code === 'SIGNER_CONFLICT')) rows.push({ text: 'Sign-off by someone who recorded no step.', who: 'QA or witness' });
+  return rows;
+}
+
+/**
+ * The band: the top block of the job card. Its first line is the head (hold tag, status and due chips), then the gate
+ * sentence, who it waits on with the citation, the one action, and last the caps that sit on the rail. `refused` is
+ * the moment after a close was tried and refused: the band lists each unmet rule and who acts on it.
+ */
+function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, closed, head, children }: { data: SnagChain; role?: Role; busy: boolean; onGo: (to: GateGo['to']) => void; onAsk: () => void; onSign: () => void; onRefused: () => void; refused: boolean; closed?: string; head: React.ReactNode; children?: React.ReactNode }) {
   const { gate, snag } = data;
   const full = snag.lane !== 'quick' && data.plan?.status === 'approved' && data.stages.length > 0;
   // A closed repair says what was proven and who signed, in one sentence; "who recorded none of them" only when true.
   const sealed = closed && full ? proofFacts(data.stages, snag.signedBy) : null;
-  const head = sealed ? `Proven and closed${snag.signedAt ? `, ${new Date(snag.signedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}` : closed ?? gate.explanationText.split('\n')[0];
+  const title = sealed ? `Proven and closed${snag.signedAt ? `, ${new Date(snag.signedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}` : closed ?? gate.explanationText.split('\n')[0];
   const { go, next, cite } = gateFor(data, role);
   const signs = role === 'witness' && !closed;
+  const held = !gate.allowed && !closed;
+  const isRefused = refused && held;
+  const whyId = `gate-why-${snag.issueKey}`;
   return (
-    <section className={`hl-gate ${gate.allowed || closed ? 'ok' : flash ? 'refused' : 'held'}`} aria-live="polite" data-testid="gate">
-      <h3>{head}</h3>
-      {full && <ProofBar stages={data.stages} done={!!closed} />}
+    <section className={`hl-gate ${held ? (isRefused ? 'refused' : 'held') : 'ok'}`} aria-live="polite" data-testid="gate">
+      {head}
+      <h3>{title}</h3>
       {sealed && (
         <p className="hl-gate-sealed" data-testid="closed-sentence">
           {sealed.proven} of {sealed.steps} steps proven. Signed by {data.names[snag.signedBy ?? ''] ?? 'the signer'}{sealed.signerRecordedNone ? ', who recorded none of them' : ''}.
@@ -163,33 +205,55 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, flash, closed }: { dat
           {!sealed.signerRecordedNone && data.viewer?.demoMode && <span className="hl-demo-note-inline"> Demo: one person played the recording and signing roles; a real site refuses that.</span>}
         </p>
       )}
+      {isRefused && (
+        <ul className="hl-gate-rules" data-testid="gate-rules" aria-label="What the close needs">
+          {gateRules(data).map((r, i) => (
+            <li key={r.text} style={{ '--i': i } as React.CSSProperties}>
+              <Icon name="x" size={14} />
+              <span>{r.text}</span>
+              <span className="hl-gate-who">{r.who}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {!closed && ((next && !isRefused) || cite) && (
+        <div className="hl-gate-wait">
+          {next && !isRefused && <p className="hl-gate-next">{next}</p>}
+          {cite && <span className="hl-gate-cite"><Cite m={cite} /></span>}
+        </div>
+      )}
       {!closed && full && gate.allowed && (role === 'witness' || role === 'qa') && <ProofStrip data={data} />}
-      {!closed && next && <p className="hl-gate-next">{next}</p>}
-      {!closed && cite && <p className="hl-gate-cite">From <Cite m={cite} /></p>}
       {!closed && (go || signs || role !== 'contractor') && (
         <div className="hl-row hl-gate-actions">
           {go && <button className="hl-btn primary" data-testid="gate-go" onClick={() => onGo(go.to)}>{go.label}</button>}
           {signs && (
+            // While held the button stays reachable (aria-disabled, not disabled): pressing it is the refused close.
             <button
               className={`hl-btn ${gate.allowed && !go ? 'primary' : ''}`}
-              disabled={busy || !gate.allowed}
+              disabled={gate.allowed && busy}
+              aria-disabled={!gate.allowed || undefined}
+              aria-describedby={!gate.allowed ? whyId : undefined}
               data-testid="close-snag"
-              title={!gate.allowed ? head : undefined}
-              onClick={onSign}
+              title={!gate.allowed ? title : undefined}
+              onClick={gate.allowed ? onSign : onRefused}
             >
+              {!gate.allowed && <Icon name="lock" size={14} />}
               {snag.lane === 'quick' ? 'Verify and close' : 'Sign and close'}
             </button>
           )}
           {role !== 'contractor' && <button className="hl-btn subtle" onClick={onAsk}>Ask SmartSnagFix</button>}
+          {signs && !gate.allowed && <span className="hl-why hl-gate-why" id={whyId}>Every step needs proof first.</span>}
         </div>
       )}
+      {children}
+      {full && <ProofBar stages={data.stages} done={!!closed} />}
     </section>
   );
 }
 
 /** A reply drawn in the panel when Rovo chat is not used. `from` says honestly where it came from: the gate, the
  * method statement match or the who-pays rules, never "the agent" (with Rovo on, the button opens Rovo chat). */
-type AgentReply = { title: string; from: string; body: React.ReactNode } | null;
+type AgentReply = { title: string; from: string; kind?: 'rovo' | 'rules'; body: React.ReactNode } | null;
 
 /**
  * One punch item, one view: the gate box says the next action, the steps list opens that step inline (record,
@@ -206,7 +270,13 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [agent, setAgent] = useState<AgentReply>(null);
-  const [flash, setFlash] = useState(false);
+  // A refused close: counts the attempts, 0 when the band is back to held. It stays until a click or 8 seconds.
+  const [refusal, setRefusal] = useState(0);
+  useEffect(() => {
+    if (!refusal) return;
+    const t = setTimeout(() => setRefusal(0), 8000);
+    return () => clearTimeout(t);
+  }, [refusal]);
 
   const load = useCallback(async () => {
     const r = await call<SnagChain>('getSnagChain', { issueKey });
@@ -220,7 +290,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     setData(null);
     setAgent(null);
     setMsg(null);
-    setFlash(false);
+    setRefusal(0);
     load();
   }, [load]);
 
@@ -233,7 +303,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       // The demo: the real duty refusal first, then a labelled, logged way to continue as one person. Never on a real property.
       const demo = (r.error.details as { demoOverride?: boolean } | undefined)?.demoOverride && !data?.viewer?.ownProperty;
       setMsg({ kind: 'error', text: r.error.message, ...(demo ? { override: { name, payload, success } } : {}) });
-      if ((r.error.details as GateResult | undefined)?.missing) setFlash(true);
+      if ((r.error.details as GateResult | undefined)?.missing) setRefusal((n) => n + 1);
       await load();
       return null;
     }
@@ -255,8 +325,14 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   });
 
   if (notIn) return <BringIn issueKey={issueKey} onDone={load} />;
-  if (err) return <ErrorMsg message={err} />;
-  if (!data) return <Spinner />;
+  if (err)
+    return (
+      <section className="hl-card-box hl-chain-error" data-testid="chain-error">
+        <ErrorMsg message={err} />
+        <button className="hl-btn" onClick={load}>Try again</button>
+      </section>
+    );
+  if (!data) return <ChainSkeleton />;
   const { snag, gate, viewer, plan, rca, stages, procedure, workorder } = data;
   const role = viewer?.role === 'tenant' ? undefined : viewer?.role;
   const done = snag.state === 'closed' || snag.state === 'signed' || snag.state === 'no_defect';
@@ -411,61 +487,86 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   );
   const context = (
     <>
-      <div className="raw">{snag.rawText}</div>
+      <section className="hl-facts" aria-label="What was reported">
+        {data.drawing && <PlanThumb typeId={data.drawing.typeId} plan={data.drawing} pin={pinOnImage(snag, data.drawing.illustration)} label={`${snag.room}`} />}
+        {/* The raw text is the frozen original, so it reads as a quote. */}
+        <div className="hl-reported">
+          <span className="hl-reported-label">Reported</span>
+          <blockquote className="raw">{snag.rawText}</blockquote>
+        </div>
+        <div className="sub hl-facts-line" data-testid="meta">
+          <span>{unitLabel}, {snag.room}</span>
+          <span>{workorder ? workorder.contractorName : 'No contractor yet'}</span>
+          <span className="hl-lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Full procedure'}</span>
+        </div>
+      </section>
       {!(done && proofFirst) && beforeAfter}
       <RoomScanCard key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} />
     </>
   );
 
-  const stepProps = { data, role, busy, act, nextStage };
-  return (
-    <div className="hl-chain" data-testid="chain">
-      {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
-      <div className="hl-chain-head">
-        {data.drawing && <PlanThumb typeId={data.drawing.typeId} plan={data.drawing} pin={pinOnImage(snag, data.drawing.illustration)} label={`${snag.room}`} />}
-        <div className="hl-row">
-          <h2><HoldTag issueKey={snag.issueKey} proven={done} big /></h2>
-          {!inJira && <StateLozenge state={snag.state} />}
-          {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
-          {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} days</span>}
-        </div>
-        <div className="sub" data-testid="meta">
-          <span>{unitLabel}, {snag.room}</span>
-          <span className="hl-chip">{workorder ? workorder.contractorName : 'No contractor yet'}</span>
-          <span className="hl-chip hl-lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Full procedure'}</span>
-        </div>
-      </div>
-
-      {showGate && (
-        <GateBox
-          data={data}
-          role={role}
-          busy={busy}
-          flash={flash}
-          closed={done ? `Closed${snag.signedAt ? ` ${new Date(snag.signedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}: verified by ${data.names[snag.signedBy ?? ''] ?? 'someone who did no work on it'}` : undefined}
-          onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')}
-          onGo={goTo}
-          onSign={sign}
-        />
-      )}
-      {snag.state === 'closed' && <div className="hl-row" style={{ marginBottom: 10 }}><HandoverLink issueKey={issueKey} /></div>}
+  const refused = refusal > 0 && !gate.allowed && !done;
+  // The job card's colour: red for the moment a close is refused, green once proven, amber until then (ready to
+  // sign is still held). An item closed as no defect has no state colour.
+  const jobState = done ? 'ok' : refused ? 'refused' : 'held';
+  const tryClose = () => {
+    setRefusal((n) => n + 1);
+    // In Jira the refused request is logged in the item's history; in mock mode the gate already said no.
+    if (isForge) void call('requestClose', { issueKey });
+  };
+  const head = (
+    <div className="hl-job-head">
+      <h2><HoldTag issueKey={snag.issueKey} proven={done} big refused={refused && showGate} /></h2>
+      {!inJira && <StateLozenge state={snag.state} />}
+      {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
+      {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} days</span>}
+      {contractor && <span className="hl-job-place">{unitLabel}, {snag.room}</span>}
+    </div>
+  );
+  const band = showGate ? (
+    <GateBox
+      data={data}
+      role={role}
+      busy={busy}
+      refused={refused}
+      head={head}
+      closed={done ? `Closed${snag.signedAt ? ` ${new Date(snag.signedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}: verified by ${data.names[snag.signedBy ?? ''] ?? 'someone who did no work on it'}` : undefined}
+      onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')}
+      onGo={goTo}
+      onSign={sign}
+      onRefused={tryClose}
+    >
       {done && proofFirst && beforeAfter}
+    </GateBox>
+  ) : (
+    head
+  );
+  // What sits between the job card and the stage: the handover link, messages, the agent's reply and whatever the
+  // item needs before its steps (triage, a contractor, the quick fix).
+  const between = (
+    <>
+      {snag.state === 'closed' && <div className="hl-row hl-handover"><HandoverLink issueKey={issueKey} /></div>}
       {msg && (
         <div className={`hl-msg ${msg.kind}`} role="status">
           {msg.text}
           {msg.override && (
-            <div style={{ marginTop: 8 }}>
+            <div className="hl-msg-override">
               <button className="hl-btn" data-testid="demo-override" disabled={busy} onClick={() => act(msg.override!.name, { ...msg.override!.payload, demoOverride: true }, msg.override!.success)}>
                 Demo only: continue as the {role ? ROLE_LABEL[role].toLowerCase() : 'next role'}
               </button>
-              <div style={{ fontSize: 12, marginTop: 4 }}>Logged as a demo override. On a real site this needs a different person.</div>
+              <div className="hl-msg-note">Logged as a demo override. On a real site this needs a different person.</div>
             </div>
           )}
         </div>
       )}
       {agent && (
-        <div className="hl-agent" data-testid="agent-reply">
-          <div className="who"><i />{agent.from} <span style={{ fontWeight: 400, color: 'var(--hl-subtle)' }}>· {agent.title}{!isForge ? ' (local preview)' : ''}</span></div>
+        <div className={`hl-agent ${agent.kind === 'rovo' ? 'rovo' : 'rules'}`} data-testid="agent-reply">
+          <div className="who">
+            {/* Says honestly where the reply came from: Rovo drafted it, or the gate and the rule tables did. */}
+            {agent.kind === 'rovo' ? <span className="hl-agent-label rovo"><Icon name="spark" size={12} />Rovo draft</span> : <span className="hl-agent-label">Rule check, no AI</span>}
+            <b>{agent.title}</b>
+            <span className="hl-agent-from">{agent.from}</span>
+          </div>
           {agent.body}
         </div>
       )}
@@ -478,13 +579,25 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {snag.accessRequest && !done && <div className="hl-notice">Access requested: {snag.accessRequest}</div>}
       {data.pageChanged && <div className="hl-msg warning">The method statement page changed since this plan was approved.</div>}
       {!done && (snag.state === 'chain_complete' || pending.length > 0) && <Checkers issueKey={snag.issueKey} />}
+    </>
+  );
+  const neutral = snag.state === 'no_defect';
 
-      {snag.lane !== 'quick' && (
-        plan && plan.status === 'approved' ? (
-          <StepList {...stepProps} done={done} />
-        ) : (
-          <div className="hl-empty" data-testid="no-steps">{plan ? 'The steps unlock once an engineer approves the fix plan (under More).' : 'No fix plan yet. Ask SmartSnagFix to propose one from the method statement (under More).'}</div>
-        )
+  const stepProps = { data, role, busy, act, nextStage };
+  return (
+    // Any click in the panel, other than another try at closing, takes the refused band back to held.
+    <div className="hl-chain" data-testid="chain" onClickCapture={(e) => { if (refusal && !(e.target as Element).closest('[data-testid="close-snag"]')) setRefusal(0); }}>
+      {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
+      {strip ? (
+        <StepList {...stepProps} done={done} state={jobState} neutral={neutral} band={band} between={between} />
+      ) : (
+        <>
+          <div className={`hl-jobcard${neutral ? ' neutral' : ''}`} data-state={jobState}>
+            {band}
+            {snag.lane !== 'quick' && <div className="hl-empty hl-no-steps" data-testid="no-steps">{plan ? 'The steps unlock once an engineer approves the fix plan (under More).' : 'No fix plan yet. Ask SmartSnagFix to propose one from the method statement (under More).'}</div>}
+          </div>
+          {between}
+        </>
       )}
       {snag.lane !== 'quick' && plan?.status === 'approved' && <MaterialsCard key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} />}
       {contractor && !done && snag.woId && snag.state !== 'chain_complete' && (
@@ -494,7 +607,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {(contractor || proofFirst) && detailRow}
 
       {snag.lane !== 'quick' && (snag.state === 'closed' || data.payer) && (
-        <div className="hl-card-box" style={{ marginTop: 14 }} data-testid="payer">
+        <div className="hl-card-box hl-payer" data-testid="payer">
           <div className="hl-spread">
             <b>Who pays</b>
             {data.payer && <span className={`hl-loz ${data.payer.status === 'confirmed' ? 'success' : 'information'}`}>{data.payer.status}</span>}
@@ -538,6 +651,20 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
           </div>
         </section>
       </details>
+    </div>
+  );
+}
+
+/** The panel while it loads, in the shape of what comes: the band, the rail of eight cells, the stage photo. */
+function ChainSkeleton() {
+  return (
+    <div className="hl-chain hl-chain-loading" data-testid="chain-loading" aria-busy="true">
+      <span className="hl-sr" role="status">Loading the punch item</span>
+      <div className="hl-skel-card">
+        <Skeleton height={120} />
+        <div className="hl-skel-rail">{Array.from({ length: 8 }, (_, i) => <Skeleton key={i} height="auto" />)}</div>
+      </div>
+      <Skeleton className="hl-skel-stage" height="auto" />
     </div>
   );
 }
@@ -756,7 +883,11 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
           <b>
             {procedure?.url ? <a href={procedure.url} target="_blank" rel="noreferrer">{procedure.title}</a> : procedure?.title ?? plan.procedureId}
           </b>
-          <span className={`hl-loz ${plan.status === 'approved' ? 'success' : 'information'}`}>{plan.status === 'approved' ? 'Approved' : 'Proposed'}</span>
+          <span className="hl-row hl-plan-marks">
+            {/* Only where Rovo really drafted it: in mock mode the same proposal comes from the rule match, with no AI. */}
+            {isForge && plan.proposalSource === 'agent' && plan.status === 'proposed' && <span className="hl-agent-label rovo"><Icon name="spark" size={12} />Rovo draft</span>}
+            <span className={`hl-loz ${plan.status === 'approved' ? 'success' : 'information'}`}>{plan.status === 'approved' ? 'Approved' : 'Proposed'}</span>
+          </span>
         </div>
         <div style={{ fontSize: 12, color: 'var(--hl-subtle)', marginTop: 4 }}>
           Page version {plan.pageVersion} · proposed by {data.names[plan.proposedBy]}
@@ -932,7 +1063,7 @@ const TILE_ICON = { done: 'check', wait: 'clock', rejected: 'x', next: 'camera',
  * later steps a lock. Tapping a tile opens its detail under the strip (photo, reading, crew, proof, citation), and the
  * step that needs the viewer opens there by itself: record, witness, confirm the crew or check the claim.
  */
-function StepList({ data, role, busy, act, nextStage, done }: StepProps & { done: boolean }) {
+function StepList({ data, role, busy, act, nextStage, done, state, neutral, band, between }: StepProps & { done: boolean; state: 'held' | 'refused' | 'ok'; neutral?: boolean; band: React.ReactNode; between: React.ReactNode }) {
   const { stages } = data;
   const inline = (s: StageRow) => {
     if (done) return null;
@@ -956,25 +1087,36 @@ function StepList({ data, role, busy, act, nextStage, done }: StepProps & { done
   const cite = cur && data.procedure && cur.step ? { pageId: data.procedure.pageId, pageTitle: data.procedure.title, pageVersion: data.procedure.version, url: data.procedure.url, stepNo: cur.step.stepNo, quote: cur.step.name } : undefined;
   // The claim card and the record form carry their own photo; the detail shows it only when nothing else does.
   const ownPhoto = !!open && cur?.status !== 'verified';
+  // A step that became proven while this item was open: its check badge scales in once. Nothing animates on load.
+  const seen = useRef<Map<number, string> | null>(null);
+  const [fresh, setFresh] = useState<number[]>([]);
+  useEffect(() => {
+    const before = seen.current;
+    if (before) setFresh(stages.filter((s) => s.status === 'verified' && before.get(s.seq) !== 'verified').map((s) => s.seq));
+    seen.current = new Map(stages.map((s) => [s.seq, s.status]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sig]);
   return (
     <>
-      <ol className="hl-step-list hl-strip" data-testid="steps" aria-label="Steps">
+      <div className={`hl-jobcard${neutral ? ' neutral' : ''}`} data-state={state} style={{ '--cols': Math.min(Math.max(stages.length, 1), 10) } as React.CSSProperties}>
+      {band}
+      <ol className={`hl-step-list hl-strip${stages.length > 10 ? ' wraps' : ''}`} data-testid="steps" aria-label="Steps">
         {stages.map((s) => {
           const kind = tileKind(s, nextStage?.seq === s.seq && !done);
           const name = s.step?.name ?? s.stepId;
           return (
-            <li key={s.seq} className={`hl-step-row hl-tile ${kind}${nextStage?.seq === s.seq && !done ? ' current' : ''}${sel === s.seq ? ' sel' : ''}`} data-testid={`step-row-${s.seq}`}>
+            <li key={s.seq} className={`hl-step-row hl-tile ${kind}${nextStage?.seq === s.seq && !done ? ' current' : ''}${sel === s.seq ? ' sel' : ''}${fresh.includes(s.seq) ? ' fresh' : ''}`} data-testid={`step-row-${s.seq}`}>
               <button type="button" aria-pressed={sel === s.seq} aria-controls="step-detail" onClick={() => setPicked({ seq: s.seq, sig })} title={name}>
                 <span className="hl-tile-pic">
                   {s.record?.photoKey ? (
                     <PhotoThumb photoKey={s.record.photoKey} hint={s.step?.name} tile />
                   ) : (
-                    <span className="hl-tile-ph"><Icon name={TILE_ICON[kind]} size={22} /><small>{kind === 'next' ? (role === 'contractor' ? 'Take photo' : 'Next') : kind === 'wait' ? 'Needs a check' : s.step?.witness ? 'Needs photo and witness' : 'Needs photo'}</small></span>
+                    <span className="hl-tile-ph"><Icon name={TILE_ICON[kind]} size={20} /><small className="hl-sr">{kind === 'next' ? (role === 'contractor' ? 'Take photo' : 'Next') : kind === 'wait' ? 'Needs a check' : s.step?.witness ? 'Needs photo and witness' : 'Needs photo'}</small></span>
                   )}
                   <span className={`hl-tile-badge ${kind}`} aria-hidden="true"><Icon name={TILE_ICON[kind]} size={12} /></span>
                   {s.step?.witness && <span className="hl-tile-hold" title="Hold point: a witness checks it" aria-hidden="true">W</span>}
                 </span>
-                <span className="hl-tile-name"><b>{s.seq}</b> {name}</span>
+                <span className="hl-tile-name"><b>{s.seq}</b> <span className="hl-sr">{name}</span></span>
                 <span className="hl-sr"><StageLozenge status={s.status} /></span>
               </button>
               {sel !== s.seq && <span className="hl-sr"><ProofMarks stage={s} /></span>}
@@ -982,8 +1124,10 @@ function StepList({ data, role, busy, act, nextStage, done }: StepProps & { done
           );
         })}
       </ol>
+      </div>
+      {between}
       {cur && (
-        <section className={`hl-step-detail ${tileKind(cur, nextStage?.seq === cur.seq && !done)}`} id="step-detail" data-testid="step-detail" aria-label={`Step ${cur.seq}`}>
+        <section className={`hl-step-detail ${tileKind(cur, nextStage?.seq === cur.seq && !done)}${picked ? ' picked' : ''}`} id="step-detail" data-testid="step-detail" aria-label={`Step ${cur.seq}`}>
           <div className="hl-step-detail-head">
             <div>
               <div className="hl-step-detail-title">Step {cur.seq} · {cur.step?.name ?? cur.stepId}</div>
@@ -997,7 +1141,7 @@ function StepList({ data, role, busy, act, nextStage, done }: StepProps & { done
             <StageLozenge status={cur.status} />
           </div>
           {cur.record?.photoKey && !ownPhoto && (
-            <figure className="hl-stamped">
+            <figure className="hl-stamped" key={cur.seq}>
               <PhotoThumb photoKey={cur.record.photoKey} hint={cur.step?.name} big />
               {/* The proof stamp: only facts already stored with the record. */}
               <figcaption className="hl-stamp" data-testid="photo-stamp">

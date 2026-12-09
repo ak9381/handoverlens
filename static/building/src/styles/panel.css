@@ -1,1 +1,212 @@
 /* SmartSnagFix: the issue panel and the punch item drawer (Chain.tsx). Loaded after styles.css; use its --hl-* tokens. */
+
+/* ---------- Frame ---------- */
+.hl-panel > .hl-chain { max-width: 760px; }
+.hl-chain { position: relative; }
+/* The demo pill sits in the band's first row, top right. The head keeps clear of it. */
+.hl-chain > .hl-demo-pill.inline { position: absolute; top: 12px; right: 12px; float: none; margin: 0; z-index: 3; }
+.hl-chain > .hl-demo-pill.inline .hl-demo-toggle { box-shadow: none; background: var(--hl-surface); }
+.hl-chain:has(> .hl-demo-pill.inline) .hl-job-head { padding-right: 200px; }
+
+/* ---------- Job card: the band joined to the proof rail ---------- */
+.hl-jobcard {
+  --jc-soft: var(--hl-fixing-soft);
+  --jc-edge: var(--hl-fixing-edge);
+  --jc-cell: 88px;
+  --jc-box: color-mix(in srgb, var(--hl-surface) 62%, transparent);
+  --jc-cap: color-mix(in srgb, var(--hl-text) 16%, transparent);
+  container: job / inline-size;
+  margin: 0 0 12px;
+  padding: 12px 16px 12px;
+  border: 1px solid var(--jc-edge);
+  border-radius: var(--hl-r-md);
+  background: var(--jc-soft);
+  transition: background-color var(--hl-dur-state) var(--hl-ease), border-color var(--hl-dur-state) var(--hl-ease);
+}
+.hl-jobcard[data-state='refused'] { --jc-soft: var(--hl-open-soft); --jc-edge: var(--hl-open); transition-duration: var(--hl-dur-2); animation: hl-jc-refuse 320ms var(--hl-ease); }
+.hl-jobcard[data-state='ok'] { --jc-soft: var(--hl-verified-soft); --jc-edge: var(--hl-verified); }
+.hl-jobcard.neutral { --jc-soft: var(--hl-surface); --jc-edge: var(--hl-border); --jc-box: var(--hl-neutral-soft); }
+@keyframes hl-jc-refuse { 0%, 100% { transform: none; } 25% { transform: translateX(-4px); } 60% { transform: translateX(4px); } }
+
+/* Head: hold tag, status chip, due chips. Chips sit on paper so they read on the tinted band. */
+.hl-job-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; min-height: 32px; }
+.hl-job-head h2 { margin: 0; line-height: 0; }
+.hl-jobcard .hl-job-head .hl-tag, .hl-jobcard .hl-job-head .hl-loz { background: var(--hl-surface); }
+.hl-job-place { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); }
+
+/* Band: the gate sentence, who it waits on, the one action. Its weight is the card's fill, not a box of its own. */
+.hl-jobcard .hl-gate { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; animation: none; transition: none; }
+.hl-jobcard .hl-gate h3 { margin: 12px 0 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 600; letter-spacing: -0.005em; color: var(--hl-text); text-wrap: balance; }
+.hl-gate-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; }
+.hl-jobcard .hl-gate-next { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); text-wrap: pretty; }
+.hl-jobcard .hl-gate-cite { margin: 0; display: inline-flex; }
+.hl-jobcard .hl-gate-sealed { margin: 4px 0 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-text); text-wrap: pretty; }
+.hl-jobcard .hl-demo-note-inline { color: var(--hl-text); }
+.hl-jobcard .hl-proofstrip { margin: 12px 0 0; padding: 0; background: none; border-radius: 0; gap: 4px 16px; font-weight: 500; line-height: var(--hl-lh-small); }
+.hl-jobcard .hl-proofstrip li { display: inline-flex; grid-template-columns: none; gap: 4px; }
+
+/* The citation chip, wherever the panel cites a page and step. On a tinted band it sits on paper. */
+.hl-chain .hl-cite-tag { text-decoration: none; }
+.hl-chain a.hl-cite-tag:hover { text-decoration: underline; text-underline-offset: 2px; }
+.hl-chain .hl-cite-tag .hl-ic { vertical-align: 0; }
+.hl-jobcard .hl-cite-tag { background: var(--jc-box); }
+
+/* Actions: 32 px controls, the reason a locked close gives sits beside it. */
+.hl-jobcard .hl-gate-actions { margin-top: 12px; gap: 8px 12px; }
+.hl-jobcard .hl-gate-actions .hl-btn { padding: 5px 12px; font-size: var(--hl-fs-body); }
+.hl-jobcard .hl-gate-actions .hl-btn.subtle { padding: 5px 4px; }
+.hl-jobcard .hl-btn[aria-disabled='true'] { background: var(--jc-box); border-color: var(--hl-border-bold); color: var(--hl-subtle); }
+.hl-jobcard .hl-gate-why { margin: 0; flex-basis: 100%; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+
+/* Refused: one row per unmet rule, and who has to act on it. */
+.hl-jobcard .hl-gate-rules { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+.hl-jobcard .hl-gate-rules li { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; min-height: 36px; padding: 6px 0; border-top: 1px solid color-mix(in srgb, var(--hl-open) 28%, transparent); color: var(--hl-text); animation: hl-rule-in var(--hl-dur-2) var(--hl-ease) both; animation-delay: calc(120ms + var(--i, 0) * 60ms); }
+.hl-jobcard .hl-gate-rules li:last-child { border-bottom: 1px solid color-mix(in srgb, var(--hl-open) 28%, transparent); }
+.hl-jobcard .hl-gate-rules .hl-ic { color: var(--hl-open); }
+.hl-gate-who { justify-self: end; padding: 2px 8px; border-radius: var(--hl-r-xs); background: var(--hl-surface); color: var(--hl-open-text); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; white-space: nowrap; }
+@keyframes hl-rule-in { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+
+/* Before and after, inside a proven card. */
+.hl-jobcard .hl-beforeafter.big { margin: 12px 0 0; gap: 8px; }
+.hl-jobcard .hl-beforeafter.big figure { flex: 1 1 0; max-width: 320px; text-align: left; color: var(--hl-verified-text); font-weight: 600; }
+.hl-jobcard .hl-beforeafter.big .hl-illus { display: block; }
+.hl-jobcard .hl-beforeafter.big .hl-photo { border-radius: var(--hl-r-sm); }
+.hl-jobcard .hl-beforeafter.big figcaption { margin-top: 4px; line-height: var(--hl-lh-caption); }
+
+/* ---------- Proof rail: caps and cells on one grid ---------- */
+.hl-jobcard .hl-proofbar { display: block; margin: 12px 0 0; }
+.hl-jobcard .hl-proofbar-cells,
+.hl-jobcard .hl-step-list.hl-strip { display: grid; grid-template-columns: repeat(var(--cols, 8), minmax(0, var(--jc-cell))); gap: 6px; max-width: none; }
+.hl-jobcard .hl-proofbar-cells i { height: 4px; border-radius: 2px; background: var(--jc-cap); transform-origin: 50% 100%; transition: background-color var(--hl-dur-2) var(--hl-ease) calc(var(--k, 0) * 30ms); }
+.hl-jobcard .hl-proofbar-cells i.done { background: var(--hl-verified); }
+.hl-jobcard .hl-proofbar-cells i.wait { background: var(--hl-fixing-edge); }
+.hl-jobcard .hl-proofbar-cells i.rejected { background: var(--hl-open); }
+.hl-jobcard .hl-proofbar-cells i.next { background: transparent; box-shadow: inset 0 0 0 1px var(--hl-text); }
+/* A refused close stamps every unproven cap red, left to right. */
+.hl-jobcard[data-state='refused'] .hl-proofbar-cells i:not(.done) { background: var(--hl-open); box-shadow: none; transition: none; animation: hl-cap-refuse 280ms var(--hl-ease) both; animation-delay: calc(var(--u, 0) * 40ms); }
+@keyframes hl-cap-refuse { 0% { background: var(--jc-cap); transform: none; } 45% { background: var(--hl-open); transform: scaleY(2.5); } 100% { background: var(--hl-open); transform: none; } }
+/* More than ten steps wrap to a second row of cells; the caps then share the full width. */
+.hl-jobcard:has(.hl-strip.wraps) .hl-proofbar-cells { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 3px; }
+
+.hl-jobcard .hl-step-list.hl-strip { margin: 4px 0 0; padding: 0; border: 0; }
+/* No band above it (the contractor's record view): the rail follows the head. */
+.hl-jobcard > .hl-job-head + .hl-step-list.hl-strip { margin-top: 12px; }
+.hl-jobcard .hl-tile > button { gap: 2px; border-radius: var(--hl-r-xs); outline: 0; }
+.hl-jobcard .hl-tile-pic { aspect-ratio: 1; border: 1px solid var(--hl-border); border-radius: var(--hl-r-xs); background: var(--jc-box); box-shadow: none; transition: transform var(--hl-dur-1) var(--hl-ease); }
+.hl-jobcard .hl-tile > button:active .hl-tile-pic { transform: scale(0.97); }
+.hl-jobcard .hl-tile.done .hl-tile-pic { border-color: var(--hl-photo-edge); }
+.hl-jobcard .hl-tile.wait .hl-tile-pic { border: 2px solid var(--hl-fixing-edge); }
+.hl-jobcard .hl-tile.rejected .hl-tile-pic { border: 2px solid var(--hl-open); box-shadow: none; }
+.hl-jobcard .hl-tile.next .hl-tile-pic { border: 2px dashed var(--hl-text); background: var(--hl-surface); }
+.hl-jobcard .hl-tile.locked .hl-tile-pic { background: var(--jc-box); }
+.hl-jobcard .hl-tile.sel .hl-tile-pic { outline: 2px solid var(--hl-text); outline-offset: 2px; }
+.hl-jobcard .hl-tile > button:focus-visible .hl-tile-pic { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-jobcard .hl-tile-ph { gap: 0; color: var(--hl-subtlest); }
+.hl-jobcard .hl-tile.next .hl-tile-ph { color: var(--hl-text); }
+.hl-jobcard .hl-tile.wait .hl-tile-ph { color: var(--hl-fixing-text); }
+.hl-jobcard .hl-tile.rejected .hl-tile-ph { color: var(--hl-open-text); }
+/* The state badge: only on cells that hold a photo. An empty cell's own icon already says it. */
+.hl-jobcard .hl-tile-badge { left: 3px; top: 3px; width: 18px; height: 18px; box-shadow: 0 0 0 1.5px var(--hl-surface); }
+.hl-jobcard .hl-tile-badge.done { background: var(--hl-verified); }
+.hl-jobcard .hl-tile-badge.wait { background: var(--hl-fixing-edge); }
+.hl-jobcard .hl-tile-badge.rejected { background: var(--hl-open); }
+.hl-jobcard .hl-tile-pic:has(.hl-tile-ph) .hl-tile-badge { display: none; }
+.hl-jobcard .hl-tile.fresh .hl-tile-badge { animation: hl-badge-in var(--hl-dur-2) var(--hl-ease) both; }
+@keyframes hl-badge-in { from { opacity: 0; transform: scale(0.6); } to { opacity: 1; transform: none; } }
+/* W: a witness hold point. */
+.hl-jobcard .hl-tile-hold { right: 3px; top: 3px; padding: 0 3px; font-size: var(--hl-fs-micro); line-height: 14px; font-weight: 700; border: 1px solid var(--hl-border-bold); border-radius: 2px; background: var(--hl-surface); color: var(--hl-text); }
+/* Under each cell, the step number only. The name is in the stage, the title and the accessible name. */
+.hl-jobcard .hl-tile-name { display: block; overflow: visible; text-align: center; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-variant-numeric: tabular-nums; color: var(--hl-subtle); }
+.hl-jobcard .hl-tile-name b { font-weight: 600; color: inherit; }
+.hl-jobcard .hl-tile.sel .hl-tile-name, .hl-jobcard .hl-tile.current .hl-tile-name { color: var(--hl-text); }
+.hl-jobcard .hl-tile.sel .hl-tile-name b { font-weight: 700; }
+.hl-jobcard .hl-tile.locked .hl-tile-name { color: var(--hl-subtle); }
+.hl-jobcard .hl-tile-pic .hl-illus-tag { right: 2px; bottom: 2px; padding: 1px 3px; font-size: var(--hl-fs-micro); line-height: 14px; border-radius: 2px; }
+
+/* No approved plan yet: one dashed row where the rail will be. */
+.hl-jobcard .hl-no-steps { margin: 12px 0 0; padding: 12px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--jc-box); color: var(--hl-text); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+
+/* Cells under 80 px: the sample label shortens to "AI"; a drawing's label is left to the stage. */
+@container job (max-width: 690px) {
+  .hl-jobcard .hl-tile-pic .hl-illus-tag { display: none; }
+  .hl-jobcard .hl-tile-pic .hl-illus.ai .hl-illus-tag { display: block; font-size: 0; }
+  .hl-jobcard .hl-tile-pic .hl-illus.ai .hl-illus-tag::after { content: 'AI'; font-size: var(--hl-fs-micro); }
+}
+/* Phone: icons only. No label text, and the W flag becomes a corner dot. */
+@container job (max-width: 440px) {
+  .hl-jobcard .hl-proofbar-cells, .hl-jobcard .hl-step-list.hl-strip { gap: 4px; }
+  .hl-jobcard .hl-tile-pic .hl-illus.ai .hl-illus-tag { display: none; }
+  .hl-jobcard .hl-tile-ph .hl-ic { width: 16px; height: 16px; }
+  .hl-jobcard .hl-tile-badge { width: 14px; height: 14px; left: 2px; top: 2px; }
+  .hl-jobcard .hl-tile-badge .hl-ic { width: 9px; height: 9px; }
+  .hl-jobcard .hl-tile-hold { right: 3px; top: 3px; width: 6px; height: 6px; padding: 0; border: 0; border-radius: 50%; background: var(--hl-text); box-shadow: 0 0 0 1.5px var(--hl-surface); font-size: 0; line-height: 0; }
+  .hl-jobcard .hl-gate-rules li { grid-template-columns: 16px minmax(0, 1fr); }
+  .hl-jobcard .hl-gate-who { grid-column: 2; justify-self: start; }
+}
+
+/* ---------- Stage: the selected step, on the same edges as the job card ---------- */
+.hl-chain .hl-step-detail { margin: 0 0 12px; padding: 12px 16px; border-radius: var(--hl-r-md); background: var(--hl-surface); }
+.hl-chain .hl-step-detail-title { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; text-wrap: balance; }
+.hl-chain .hl-step-detail .hl-step-meta { margin-top: 4px; gap: 4px 8px; }
+/* Picking another cell crossfades the photo. Not on load. */
+.hl-step-detail.picked .hl-stamped { animation: hl-stage-in var(--hl-dur-1) var(--hl-ease); }
+@keyframes hl-stage-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- Between the card and the stage ---------- */
+.hl-handover { margin: 0 0 12px; }
+.hl-chain > .hl-msg { margin: 0 0 12px; }
+.hl-msg-override { margin-top: 8px; }
+.hl-msg-note { margin-top: 4px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
+
+/* Rovo block: a label says where the reply came from. Purple only when Rovo drafted it. */
+.hl-chain .hl-agent { margin: 0 0 12px; }
+.hl-chain .hl-agent .who { flex-wrap: wrap; gap: 4px 8px; margin-bottom: 8px; font-weight: 400; }
+.hl-chain .hl-agent .who b { font-weight: 600; }
+.hl-agent-from { color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
+.hl-agent-label { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-text); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; white-space: nowrap; }
+.hl-agent-label.rovo { background: var(--hl-rovo-soft); color: var(--hl-rovo-text); }
+.hl-agent.rovo { border-color: color-mix(in srgb, var(--hl-rovo-text) 40%, transparent); }
+.hl-plan-marks { flex-wrap: nowrap; gap: 6px; }
+
+/* ---------- Reported text and facts ---------- */
+.hl-facts { margin: 12px 0; display: flow-root; }
+.hl-facts .hl-planthumb { float: right; margin: 0 0 4px 16px; text-align: center; }
+.hl-facts .hl-planthumb img { max-height: 72px; }
+.hl-reported { display: grid; grid-template-columns: 72px minmax(0, 1fr); gap: 8px; align-items: baseline; }
+.hl-reported-label { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-body); font-weight: 600; color: var(--hl-subtle); }
+.hl-chain .hl-reported .raw { margin: 0; padding: 0; background: none; border-radius: 0; max-width: 68ch; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-text); text-wrap: pretty; quotes: '\201C' '\201D'; }
+.hl-reported .raw::before { content: open-quote; }
+.hl-reported .raw::after { content: close-quote; }
+.hl-chain .hl-facts-line { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: 4px 0 0 80px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
+.hl-facts-line > span + span::before { content: '\00B7'; margin-right: 6px; color: var(--hl-subtlest); }
+.hl-payer { margin-top: 12px; }
+
+/* ---------- Loading and error ---------- */
+.hl-chain-loading { display: grid; gap: 12px; }
+.hl-skel-card { display: grid; gap: 12px; padding: 12px 16px; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); }
+.hl-skel-rail { display: grid; grid-template-columns: repeat(8, minmax(0, 88px)); gap: 6px; }
+.hl-skel-rail .hl-skel { aspect-ratio: 1; border-radius: var(--hl-r-xs); }
+.hl-skel-stage { aspect-ratio: 4 / 3; max-width: 480px; border-radius: var(--hl-r-md); }
+.hl-chain-error { display: grid; gap: 12px; justify-items: start; }
+.hl-chain-error .hl-msg { margin: 0; justify-self: stretch; }
+
+/* ---------- Phone ---------- */
+@media (max-width: 480px) {
+  .hl-jobcard { padding: 12px; }
+  .hl-jobcard .hl-gate h3 { font-size: 18px; line-height: 24px; }
+  .hl-jobcard .hl-gate-actions .hl-btn:not(.subtle) { width: 100%; min-height: 48px; font-size: var(--hl-fs-title-s); }
+  .hl-jobcard .hl-gate-actions .hl-btn.subtle { min-height: 44px; }
+  /* The pill takes its own row above the card, so the head keeps the full width. */
+  .hl-chain > .hl-demo-pill.inline { position: relative; top: auto; right: auto; display: flex; justify-content: flex-end; margin: 0 0 8px; }
+  .hl-chain:has(> .hl-demo-pill.inline) .hl-job-head { padding-right: 0; }
+  .hl-chain .hl-step-detail { padding: 12px; }
+  .hl-chain .hl-step-detail .hl-illus.big, .hl-chain .hl-step-detail .hl-illus.big .hl-photo { max-width: none; }
+  .hl-reported { grid-template-columns: minmax(0, 1fr); gap: 0; }
+  .hl-chain .hl-facts-line { margin-left: 0; }
+  .hl-skel-rail { gap: 4px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hl-jobcard, .hl-jobcard .hl-proofbar-cells i, .hl-jobcard .hl-tile-pic { transition: none; }
+  .hl-jobcard[data-state='refused'], .hl-jobcard[data-state='refused'] .hl-proofbar-cells i:not(.done), .hl-jobcard .hl-gate-rules li, .hl-jobcard .hl-tile.fresh .hl-tile-badge, .hl-step-detail.picked .hl-stamped { animation: none; }
+}
