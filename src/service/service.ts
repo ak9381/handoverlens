@@ -28,6 +28,7 @@ import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { rankNearby, type NearbyContractor } from '../core/nearby';
+import { unitLabel } from '../core/property';
 import { scorecards } from '../core/scorecard';
 import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
@@ -2552,14 +2553,20 @@ export class HandoverService {
       approvals.sort((a, b) => a.since.localeCompare(b.since));
       overdue.sort((a, b) => b.daysLate - a.daysLate);
       const flatList = [...flats.values()].sort((a, b) => b.open + b.fixing - (a.open + a.fixing) || a.unitId.localeCompare(b.unitId));
+      // A person-facing name for each unit ("Unit 201", "Building B · Unit 304"), so no stored id with a made-up tower
+      // letter reaches the screen. The demo tower keeps "Unit 1901".
+      const unitById = new Map(units.map((u) => [u.unitId, u]));
       for (const f of flatList) {
+        const u = unitById.get(f.unitId);
+        f.label = !u ? f.unitId : u.typeId === 'common' ? u.flat : s.property ? unitLabel(u, s.property) : `Unit ${u.flat}`;
         f.ack = await this.store.getMeta<TenantAck>(`ack:${f.unitId}`);
         f.report = await this.store.getMeta<{ url: string; title: string; at: string }>(`flatreport:${f.unitId}`);
       }
       return ok({
         projectName: s.property?.name ?? 'DemoDev Skyline',
         tower: 'A',
-        flatsTotal: units.length,
+        // Homes only: the common areas are a place to pin a punch item, not a unit.
+        flatsTotal: units.filter((u) => u.typeId !== 'common').length,
         possessionDate: s.possessionDate,
         liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, this.rulesOf(s)) : undefined,
         fixDays: this.rulesOf(s).dueDays,
@@ -3131,7 +3138,7 @@ export type Dashboard = {
   stats: { open: number; fixing: number; verified: number; overdue: number; tenantReports: number };
   byDiscipline: ({ key: string } & Tally)[]; byContractor: ({ key: string } & Tally)[]; approvals: Approval[];
   overdue: { issueKey: string; unitId: string; room: string; discipline: string; contractor: string; dueAt: string; daysLate: number; waitingOn: string }[];
-  flats: { unitId: string; floor: number; open: number; fixing: number; verified: number; total: number; ack?: TenantAck; report?: { url: string; title: string; at: string } }[];
+  flats: { unitId: string; /** "Unit 201": what a person reads; unitId stays the key. */ label?: string; floor: number; open: number; fixing: number; verified: number; total: number; ack?: TenantAck; report?: { url: string; title: string; at: string } }[];
 };
 
 /** waitingOn, aware of tenant reports waiting for triage. */

@@ -89,6 +89,19 @@ describe('PropertySetup service', () => {
     expect(!del.ok && del.error.code).toBe('CONFLICT');
   });
 
+  it('dashboard: counts homes only (not the common areas) and names units without a made-up tower letter', async () => {
+    const { ps, svc, store } = setup();
+    await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'building', floors: 3, unitsPerFloor: 2, rooms: ['Bath'] } });
+    await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL' });
+    await svc.createSnag(admin, { unitId: 'A-02-201', room: 'Bath', discipline: 'plumbing', rawText: 'Leak at the shower' });
+    await svc.createSnag(admin, { unitId: 'A-00-common', room: 'Lobby', discipline: 'architectural', rawText: 'Crack in the lobby wall' });
+    await svc.setPersonaView(admin, { persona: 'developer' });
+    const d = await svc.getDashboard(admin);
+    if (!d.ok) throw new Error(d.error.message);
+    expect(d.data.flatsTotal).toBe(6);
+    expect(d.data.flats.map((f) => [f.unitId, f.label]).sort()).toEqual([['A-00-common', 'Common areas'], ['A-02-201', 'Unit 201']]);
+  });
+
   it('owners: emails and handover dates per unit', async () => {
     const { ps, store } = setup();
     await ps.createProperty(admin, { spec: { name: '12 Elm St', kind: 'home', rooms: ['Kitchen'] } });
