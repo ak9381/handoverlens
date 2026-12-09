@@ -175,7 +175,7 @@ describe('plan image: the walk screen', () => {
     const { svc } = setup();
     await svc.seedDemo(admin);
     const view = await svc.getPlanView(admin);
-    expect(view.ok && view.data.plans).toEqual({ A: { at: '', illustration: true } });
+    expect(view.ok && view.data.plans).toEqual({ A: { at: '', illustration: true }, B: { at: '', illustration: true } });
     expect(decodeURIComponent(demoPlanUrl())).toMatch(/ILLUSTRATION[\s\S]*Type A plan, fictional/);
     const b = decodeURIComponent(demoPlanUrl('B'));
     expect(b).toMatch(/Type B plan, fictional, sizes in feet/);

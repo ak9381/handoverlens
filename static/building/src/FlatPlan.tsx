@@ -282,7 +282,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
                   />
                   {(() => {
                     // Close pins are drawn apart; the stored positions stay as dropped.
-                    const at = unit.snags.map((s) => pinOnImage(s, onImage.illustration) ?? null);
+                    const at = unit.snags.map((s) => pinOnImage(s, onImage.illustration, unit.typeId) ?? null);
                     const box = { x0: 0.02, y0: 0.02, x1: 0.98, y1: 0.98 };
                     const spread = spreadPins(at.filter((p) => p !== null).map((p) => ({ ...p, box })), 0.09);
                     let k = 0;

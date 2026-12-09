@@ -9,12 +9,13 @@ const cache = new Map<string, string>();
 /** The image's data URL (undefined while it loads or when there is none), and whether loading it failed. */
 export function usePlanLoad(typeId: string | undefined, plan: { at: string; illustration?: boolean } | undefined): { src?: string; failed: boolean } {
   const id = typeId && plan ? `${typeId}@${plan.at}` : '';
-  const [src, setSrc] = useState<string | undefined>(() => (plan?.illustration ? demoPlanUrl() : cache.get(id)));
+  const [src, setSrc] = useState<string | undefined>(() => (plan?.illustration && typeId ? demoPlanUrl(typeId) : cache.get(id)));
   const [failed, setFailed] = useState(false);
   useEffect(() => {
     setFailed(false);
     if (!typeId || !plan) return setSrc(undefined);
-    if (plan.illustration) return setSrc(demoPlanUrl());
+    // Each demo type has its own drawing (the hero unit 1204 is Type B).
+    if (plan.illustration) return setSrc(demoPlanUrl(typeId));
     if (cache.has(id)) return setSrc(cache.get(id));
     let live = true;
     call<{ dataUrl?: string }>('getPlanImage', { typeId }).then((r) => {
@@ -34,10 +35,10 @@ export function usePlanLoad(typeId: string | undefined, plan: { at: string; illu
 export const usePlanImage = (typeId: string | undefined, plan: { at: string; illustration?: boolean } | undefined): string | undefined => usePlanLoad(typeId, plan).src;
 
 /** Where a punch item's pin sits on the plan image (fractions), or undefined if it was pinned on a room, not the plan. */
-export function pinOnImage(s: { pinOnPlan?: boolean; pinX?: number; pinY?: number; room: string }, illustration?: boolean): { x: number; y: number } | undefined {
+export function pinOnImage(s: { pinOnPlan?: boolean; pinX?: number; pinY?: number; room: string }, illustration?: boolean, typeId?: string): { x: number; y: number } | undefined {
   if (s.pinOnPlan && typeof s.pinX === 'number' && typeof s.pinY === 'number') return { x: s.pinX, y: s.pinY };
-  // The demo's drawing follows the demo's room boxes, so a room pin can be placed on it.
-  if (illustration) return demoPlanPoint(s.room, s.pinX ?? 0.5, s.pinY ?? 0.5);
+  // The demo's drawing of that type follows its room boxes, so a room pin can be placed on it.
+  if (illustration) return demoPlanPoint(s.room, s.pinX ?? 0.5, s.pinY ?? 0.5, typeId);
   return undefined;
 }
 

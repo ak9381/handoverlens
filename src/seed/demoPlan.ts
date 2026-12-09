@@ -9,10 +9,10 @@ export const DEMO_PLAN_TYPE = 'A';
 /** Every demo type that has a drawing: the same detail for both, so the hero unit (1204, Type B) is drawn too. */
 export const DEMO_PLAN_TYPES = ['A', 'B'] as const;
 /**
- * The types the server offers as drawings. Type B joins once the screen passes the unit's type to demoPlanUrl and
- * demoPlanPoint (static/building/src/PlanImage.tsx); until then a Type B unit would be shown the Type A drawing.
+ * The types the server offers as drawings. The screen passes each unit's type to demoPlanUrl and demoPlanPoint
+ * (static/building/src/PlanImage.tsx), so a Type B unit (1204) shows its own drawing.
  */
-export const DEMO_PLAN_SERVED: readonly string[] = ['A'];
+export const DEMO_PLAN_SERVED: readonly string[] = DEMO_PLAN_TYPES;
 
 const S = 100; // px per metre
 const M = 40; // margin around the plan
