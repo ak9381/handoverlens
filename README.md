@@ -4,19 +4,19 @@
 
 A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian Codegeist 2026 (Apps for Specialized Industries, Best Agents).
 
-**The problem.** On a building site the developer's engineers hand punch items to contractors in a spreadsheet and a chat group. A contractor writes "done", ticks the row, and bills five labourers for a job three did. The leak comes back, and nobody can prove what was done, by whom, or what it cost.
+**The problem.** On a building site the developer's engineers hand punch items to contractors in a spreadsheet and a chat group. A contractor writes "done", ticks the row, and bills five laborers for a job three did. The leak comes back, and nobody can prove what was done, by whom, or what it cost.
 
 **How SmartSnagFix solves it.** Each punch item goes to the contractor who covers that unit and trade. A leak, a live electrical fault or a structural crack follows the builder's own Confluence repair procedure, step by step: a photo and reading for each step, and the crew and material used, checked against the allowance in the procedure. Someone who did none of the work signs it off. Jira's own Done transition refuses anything less, and Rovo tells you why, citing the procedure.
 
 > **Rovo explains. The gate decides.**
 
-*Why this exists:* SmartSnagFix is built by a former site civil engineer. On those sites, punch lists lived in Excel and chat groups, "done" was a tick, and the labour and material on a bill couldn't be checked.
+*Why this exists:* SmartSnagFix is built by a former site civil engineer. On those sites, punch lists lived in Excel and chat groups, "done" was a tick, and the labor and material on a bill couldn't be checked.
 
 ![The SmartSnagFix panel on HL-10: an amber hold tag on the key, the sentence "Can't close HL-10: 1 of 8 steps left", one photo tile per step (seven proven, one amber for a claim waiting for an engineer), then step 6 with its stamped photo, who recorded it and its claim](docs/screenshots/11-claim-check.png)
 
 | Jira refuses Done | Rovo says why, cited | A claim over the allowance waits for an engineer |
 |---|---|---|
-| ![Jira's transition fails: Can't close HL-3: 6 of 8 steps left](docs/screenshots/live-jira-refuses-hl3.jpg) | ![The SmartSnagFix agent lists each missing step with a link to the Confluence procedure](docs/screenshots/live-rovo-explains-hl3.jpg) | ![Step 6 claim: claimed 5 crew, procedure allows 2, +3 over, the muster and the count confirmed by QA, with Accept with reason and Send back](docs/screenshots/11b-claim-card.png) |
+| ![Jira's transition fails: Can't close HL-3: 6 of 8 steps left](docs/screenshots/live-jira-refuses-hl3.jpg) | ![The SmartSnagFix agent lists each missing step with a link to the Confluence procedure](docs/screenshots/live-rovo-explains-hl3.jpg) | ![Step 6 claim: claimed 5 crew, procedure allows 2, +3 over, the daily headcount and the count confirmed by QA, with Accept with reason and Send back](docs/screenshots/11b-claim-card.png) |
 
 *The Jira and Rovo screenshots are from a real Jira Cloud site; the SmartSnagFix panel screenshots are the same screens in local preview. All data is fictional demo data; photos are labelled AI samples or illustrations.*
 
@@ -40,11 +40,11 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 
 - **Proof before close.** Every step of the company's Confluence procedure needs its proof (stamped photo, reading, witness); Jira's own Done transition refuses anything less.
 - **Claimed vs proven.** Crew and material claims are checked against the procedure's allowance; over it, an engineer who did not record the step decides.
-- **Bills, checked line by line.** The contractor's running bill is reconciled against what was proven, counted on site and allowed, priced only at your rates.
+- **Bills, checked line by line.** The contractor's pay application is reconciled against what was proven, counted on site and allowed, priced only at your rates.
 - **Who can fix this.** From a photo, Rovo names the trade; SmartSnagFix ranks the contractors who cover the home by work proven first time, then distance.
 - **Materials for this repair.** Your Materials policy page in Confluence decides who supplies and approves; issued versus allowed is reconciled at sign-off.
 - **Separation of duties, on the server.** Nobody approves, witnesses, checks or signs their own work; Rovo explains and drafts, never decides.
-- **Portal for contractors and owners,** no Jira licence: one step per screen on a phone, and "Is it fixed?" at the end.
+- **Portal for contractors and owners,** no Jira license: one step per screen on a phone, and "Is it fixed?" at the end.
 
 Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -63,7 +63,7 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 595 unit tests: gate, claims, proof, rates, BOQ and labour, crew musters, running bills, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
+npm test           # 595 unit tests: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
 npm run e2e        # with dev:ui running: the demo journey, light and dark (239 checks)
 npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view (29 checks)
@@ -79,13 +79,13 @@ Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/di
 - Rovo's read of a photo is a suggestion, never a diagnosis; a person confirms the trade.
 - Setup can't create the owner request type through the API (it needs rights the app doesn't ask for); setup says how to add "Report a problem in my home" by hand in one minute.
 - Crew and material allowances in the demo procedures are illustrative, not industry figures.
-- Scale: the bill check reads one precomputed snapshot per work order, kept current on every write, with a Recalculate fallback. A load test on fictional data (500 punch items, 300 BOQ lines, a 150-line bill, 90 days of musters) keeps each bill request under 20 store reads; it ran about 9,000 before.
+- Scale: the bill check reads one precomputed snapshot per work order, kept current on every write, with a Recalculate fallback. A load test on fictional data (500 punch items, 300 schedule of values lines, a 150-line pay application, 90 days of headcounts) keeps each bill request under 20 store reads; it ran about 9,000 before.
 - SmartSnagFix claims no savings. Amounts come only from rates the customer enters; withheld is what an engineer has not accepted yet, not a saving. Contractor records are counts from stored items. "Who can fix this" orders contractors by those counts and by distance; a person picks.
 
 ## Credit
 
-The idea comes from [Punchwalk](https://github.com/lucianobogo/punchwalk) by Luciano Bogomolni, released under the MIT licence. SmartSnagFix is a fresh TypeScript rebuild for Atlassian Forge and shares no code with it.
+The idea comes from [Punchwalk](https://github.com/lucianobogo/punchwalk) by Luciano Bogomolni, released under the MIT license. SmartSnagFix is a fresh TypeScript rebuild for Atlassian Forge and shares no code with it.
 
-## Licence
+## License
 
 MIT. See [LICENSE](LICENSE).
