@@ -185,3 +185,12 @@
   .hl-dlist.hl-score button:not(.hl-link) { grid-template-columns: 14px minmax(0, 1fr); grid-template-areas: 'chev what' '. where'; }
   .hl-dlist.hl-score .where { justify-self: start; }
 }
+
+/* Desktop Site tab: what waits on the team comes first, the crew counters after it. On a phone the crew card stays
+   first (the site engineer counts heads at the gate; tested). The DOM keeps the crew card first, so a screen reader still meets it first. */
+@media (min-width: 761px) {
+  #dash-panel:has(> .hl-crew) { display: flex; flex-direction: column; gap: var(--hl-s-200); }
+  #dash-panel:has(> .hl-crew) > * { margin-top: 0; }
+  #dash-panel:has(> .hl-crew) > .hl-crew { order: 2; }
+  #dash-panel:has(> .hl-crew) > .hl-raise, #dash-panel:has(> .hl-crew) > .hl-raise-bare { order: 3; align-self: flex-start; }
+}

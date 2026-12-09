@@ -63,45 +63,46 @@ export default function PersonaApp() {
     <div className={`hl-shell persona-${persona}`} data-persona={persona}>
       <header className="hl-personabar">
         <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix</div>
+        {who.demoMode && !who.ownProperty && (
+          <DemoPill
+            corner="inline"
+            label={persona === 'developer' ? `acting as ${who.role && who.role !== 'contractor' ? ROLE_LABEL[who.role as Role] : 'QA'}` : persona === 'contractor' ? who.company ?? 'contractor' : `owner of ${flatLabel(who.unitId)}`}
+            roles={persona === 'developer' ? DEV_ROLES : undefined}
+            role={who.role as Role | null}
+            onRole={async (r) => {
+              if (!(await actAs(r))) return;
+              setWho((w) => (w ? { ...w, role: r } : w));
+              window.dispatchEvent(new CustomEvent<Role>(TAB_EVENT, { detail: r }));
+            }}
+          >
+            <div className="hl-demo-group" role="group" aria-label="Demo view">
+              <span>View</span>
+              {(['developer', 'contractor', 'tenant'] as Persona[]).map((p) => (
+                <button key={p} type="button" data-testid={`persona-${p}`} aria-pressed={persona === p} disabled={busy} onClick={() => persona !== p && switchTo(p)}>
+                  {PERSONA_LABEL[p]}
+                </button>
+              ))}
+            </div>
+            {persona === 'contractor' && (
+              <label className="hl-demo-group">
+                <span>Company</span>
+                <select className="hl-select" data-testid="company-picker" value={who.company ?? ''} onChange={(e) => switchTo('contractor', { company: e.target.value })}>
+                  {!who.company && <option value="">Pick a contractor</option>}
+                  {companies.map((c) => <option key={c}>{c}</option>)}
+                </select>
+              </label>
+            )}
+            {persona === 'tenant' && (
+              <label className="hl-demo-group">
+                <span>Owner of</span>
+                <select className="hl-select" data-testid="flat-picker" value={who.unitId ?? ''} onChange={(e) => switchTo('tenant', { unitId: e.target.value })}>
+                  {(flats.length ? flats : who.unitId ? [{ unitId: who.unitId, flat: who.unitId.split('-').pop() ?? who.unitId }] : []).map((u) => <option key={u.unitId} value={u.unitId}>{flatLabel(u.unitId, u.flat)}</option>)}
+                </select>
+              </label>
+            )}
+          </DemoPill>
+        )}
       </header>
-      {who.demoMode && !who.ownProperty && (
-        <DemoPill
-          label={persona === 'developer' ? `acting as ${who.role && who.role !== 'contractor' ? ROLE_LABEL[who.role as Role] : 'QA'}` : persona === 'contractor' ? who.company ?? 'contractor' : `owner of ${flatLabel(who.unitId)}`}
-          roles={persona === 'developer' ? DEV_ROLES : undefined}
-          role={who.role as Role | null}
-          onRole={async (r) => {
-            if (!(await actAs(r))) return;
-            setWho((w) => (w ? { ...w, role: r } : w));
-            window.dispatchEvent(new CustomEvent<Role>(TAB_EVENT, { detail: r }));
-          }}
-        >
-          <div className="hl-demo-group" role="group" aria-label="Demo view">
-            <span>View</span>
-            {(['developer', 'contractor', 'tenant'] as Persona[]).map((p) => (
-              <button key={p} type="button" data-testid={`persona-${p}`} aria-pressed={persona === p} disabled={busy} onClick={() => persona !== p && switchTo(p)}>
-                {PERSONA_LABEL[p]}
-              </button>
-            ))}
-          </div>
-          {persona === 'contractor' && (
-            <label className="hl-demo-group">
-              <span>Company</span>
-              <select className="hl-select" data-testid="company-picker" value={who.company ?? ''} onChange={(e) => switchTo('contractor', { company: e.target.value })}>
-                {!who.company && <option value="">Pick a contractor</option>}
-                {companies.map((c) => <option key={c}>{c}</option>)}
-              </select>
-            </label>
-          )}
-          {persona === 'tenant' && (
-            <label className="hl-demo-group">
-              <span>Owner of</span>
-              <select className="hl-select" data-testid="flat-picker" value={who.unitId ?? ''} onChange={(e) => switchTo('tenant', { unitId: e.target.value })}>
-                {(flats.length ? flats : who.unitId ? [{ unitId: who.unitId, flat: who.unitId.split('-').pop() ?? who.unitId }] : []).map((u) => <option key={u.unitId} value={u.unitId}>{flatLabel(u.unitId, u.flat)}</option>)}
-              </select>
-            </label>
-          )}
-        </DemoPill>
-      )}
       <div className="hl-shell-body" key={`${persona}-${who.company ?? ''}-${who.unitId ?? ''}-${epoch}`}>
         {persona === 'developer' && <Building />}
         {persona === 'contractor' && <ContractorQueue company={who.company} />}
