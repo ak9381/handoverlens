@@ -636,7 +636,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   check(/2 not seen on site/.test(l1) && /1 over allowance not accepted/.test(l1) && /\$960/.test(l1), `RA-1 line 1 (5 person-days billed) holds $960: 2 not seen on site, 1 over allowance (${l1})`);
   check(/step not verified/.test(await text(page, '[data-testid="ra-line-4"]')), 'RA-1 line 4 (a punch item still open) is held: step not verified');
   const firstRows = await page.getByTestId('ra-lines').locator('[data-testid^="ra-line-"]').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-testid')));
-  check(firstRows[0] === 'ra-line-1' && firstRows[1] === 'ra-line-4', `lines with a difference come first (${firstRows.join(',')})`);
+  check(firstRows.join(',') === 'ra-line-1,ra-line-2,ra-line-3,ra-line-4', `lines read in the bill's own order, 1 to 4 (${firstRows.join(',')})`);
   const bigs = await page.getByTestId('ra-totals').locator('.hl-bignum').allInnerTexts();
   const segs = await page.getByTestId('ra-stack').locator('i').evaluateAll((is) => is.map((i) => [i.className, Math.round(parseFloat(i.style.width))]));
   check(bigs.length === 3 && /\$2,754\s*Billed/.test(bigs[0]) && /\$1,144\s*Certifiable/.test(bigs[1]) && /\$1,610\s*Withheld/.test(bigs[2]) && segs.length >= 2 && segs[0][0] === 'ok' && segs[1][0] === 'hold' && segs[0][1] > 0 && segs[1][1] > 0 && /withheld/.test(await page.getByTestId('ra-stack').getAttribute('aria-label')), `the sheet opens on three big numbers (Billed, Certifiable, Withheld) and one stacked bar of the bill (${JSON.stringify(segs)})`);
