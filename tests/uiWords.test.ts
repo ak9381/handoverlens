@@ -31,6 +31,8 @@ describe('one vocabulary on every screen', () => {
   it('one proven headline and one signed line', () => {
     expect(provenTitle('2026-12-09T12:00:00Z', 'en-US')).toBe('Proven and closed, Dec 9, 2026');
     expect(provenTitle()).toBe('Proven and closed');
+    // Signed at 2 AM UTC on Dec 10 is still Dec 9 on a Texas site.
+    expect(provenTitle('2026-12-10T02:00:00Z', 'en-US', 'America/Chicago')).toBe('Proven and closed, Dec 9, 2026');
     expect(signedLine('Arun P. (witness)', true, { proven: 8, of: 8 })).toBe('Signed by Arun P. (witness), who recorded no step. 8 of 8 steps proven.');
     expect(signedLine('Arun P. (witness)', false)).toBe('Signed by Arun P. (witness).');
   });

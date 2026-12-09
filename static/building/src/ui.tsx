@@ -58,8 +58,6 @@ export function Skeleton({ width, height = 16, lines, className }: { width?: num
   return <span className={`hl-skel${className ? ` ${className}` : ''}`} style={{ width: width ?? '100%', height }} aria-hidden="true" />;
 }
 
-export const fmtTime = (iso?: string) => (iso ? new Date(iso).toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '');
-
 /** A whole-number field with minus and plus buttons, big enough for a thumb. The number stays typeable. */
 export function Stepper({ id, value, onChange, min = 0, label, describedBy, testId, big }: { id: string; value: string; onChange: (v: string) => void; min?: number; label: string; describedBy?: string; testId?: string; big?: boolean }) {
   const n = value === '' ? min : Number(value);

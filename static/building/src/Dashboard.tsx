@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { Dashboard as Data } from '@app/service/service';
 import type { Role } from '@app/core/types';
 import { fmtDate } from '@app/core/rera';
+import { zoneOf } from './clock';
 import { call } from './api';
 import { HoldTag, Skeleton, StatusGlyph, type StatusShape } from './ui';
 import RaiseCard from './RaiseCard';
@@ -257,7 +258,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
 
         <div id="dash-panel" role="tabpanel" aria-labelledby={`dash-tab-${tab}`}>
         {tab === 'site' && (<>
-          <CrewToday refreshKey={refreshKey} onSaved={() => undefined} />
+          <CrewToday refreshKey={refreshKey} timeZone={zoneOf(d.rules)} onSaved={() => undefined} />
           <section className="hl-dcard hl-waitcard" data-testid="approvals">
             <h2>Waiting on your team <span>{d.approvals.length}</span></h2>
             {d.approvals.length === 0 && <p className="hl-empty hl-wait-empty"><Icon name="check" size={16} /><span>Nothing is waiting on your team.</span></p>}
@@ -290,7 +291,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
           <RaiseCard units={d.flats.map((f) => f.unitId)} onRaised={(key, unitId) => { load(); onRaised?.(); onOpenSnag(key, unitId, 'qa'); }} />
         </>)}
 
-        {tab === 'bills' && <BillCheck refreshKey={refreshKey} />}
+        {tab === 'bills' && <BillCheck refreshKey={refreshKey} rules={d.rules} />}
 
         {tab === 'overview' && (<>
         <div className="hl-kpis strip" data-testid="kpis">
@@ -332,7 +333,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
                     {f.fixing > 0 && <IconCount icon="wrench" n={f.fixing} what="being fixed" tone="wait" />}
                     {f.verified > 0 && <IconCount icon="check" n={f.verified} what="proven" tone="ok" />}
                   </span>
-                  <span className="s">{f.ack ? <span className="hl-ack done"><Icon name="check" size={14} />Owner signed {fmtDate(f.ack.at)}</span> : <span className="hl-ack">Owner has not signed</span>}</span>
+                  <span className="s">{f.ack ? <span className="hl-ack done"><Icon name="check" size={14} />Owner signed {fmtDate(f.ack.at, d.rules)}</span> : <span className="hl-ack">Owner has not signed</span>}</span>
                   <span className="r">
                     {link && <a href={link.url} target="_blank" rel="noreferrer" data-testid={`report-link-${f.unitId}`} title={link.title}>Handover record</a>}
                     {typeof rep === 'string' && rep.startsWith('error:') && <span className="hl-err-inline">{rep.slice(6)}</span>}

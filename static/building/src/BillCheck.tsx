@@ -12,6 +12,7 @@ import { amountsLine, billCsv, billStatusText, billSummary, money, type BillAmou
 import { labourDayLine, type LabourDay } from '@app/core/muster';
 import type { RecoveryLine, RecoveryTotals } from '@app/core/materialsFlow';
 import { fmtDate } from '@app/core/rera';
+import type { DateRules } from './RunningBill';
 import { call, isForge, openIssue } from './api';
 import { cardFor, ScoreIcons, useScorecards } from './Scorecards';
 import { download } from './download';
@@ -293,7 +294,8 @@ function Recovery({ r, woId, currency }: { r: RecoveryTotals; woId: string; curr
   );
 }
 
-export default function BillCheck({ refreshKey }: { refreshKey: number }) {
+/** rules: the property's locale and zone, for the dates the running bill shows. */
+export default function BillCheck({ refreshKey, rules }: { refreshKey: number; rules?: DateRules }) {
   const [data, setData] = useState<BillStatements | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(null);
@@ -372,7 +374,7 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
           {shown.recovery && <Recovery r={shown.recovery} woId={shown.woId} currency={shown.currency} />}
           {data && <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{data.note}{data.ratesNote ? ` ${data.ratesNote}.` : ''}</p></details>}
           <BoqCards woId={shown.woId} refreshKey={refreshKey + billBump} />
-          <RunningBill woId={shown.woId} refreshKey={refreshKey} onChanged={() => setBillBump((n) => n + 1)} />
+          <RunningBill woId={shown.woId} refreshKey={refreshKey} rules={rules} onChanged={() => setBillBump((n) => n + 1)} />
         </div>
       )}
     </section>

@@ -9,6 +9,7 @@ import { ErrorMsg, HoldTag, Skeleton, Spinner, Stepper, WhyDisabled } from './ui
 import ContractorActions from './ContractorActions';
 import { Icon } from './icons';
 import { DoorField, useDoorCode } from './DoorField';
+import { clockTime, dayTime, zoneOf } from './clock';
 
 type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string };
 const requestParam = () => new URLSearchParams(location.search).get('request') ?? undefined;
@@ -222,7 +223,7 @@ function ContractorStep() {
           : step.material && mat === ''
             ? `Add the ${step.material.name.toLowerCase()} used`
             : undefined;
-  const stamp = photo && capturedAt ? new Date(capturedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null;
+  const stamp = photo && capturedAt ? clockTime(capturedAt, zoneOf(v.rules)) : null;
   return (
     <div className="hl-portal" data-testid="portal-step">
       <div className="hl-portal-head"><HoldTag issueKey={v.issueKey} /> <span>{v.company}</span></div>
@@ -239,7 +240,7 @@ function ContractorStep() {
                 <Icon name="check" size={20} />
                 <span>
                   <b>{slipBusy === sl.slipId ? 'Confirming...' : `Received ${sl.qty} ${sl.unit} ${sl.name}`}</b>
-                  <small>Issued {new Date(sl.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>
+                  <small>Issued {dayTime(sl.at, zoneOf(v.rules))}</small>
                 </span>
               </button>
               {slipErr?.slipId === sl.slipId && <ErrorMsg message={slipErr.text} />}

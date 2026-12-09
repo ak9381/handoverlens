@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { MusterToday } from '@app/service/service';
 import { fmtDate } from '@app/core/rera';
+import { clockTime } from './clock';
 import { call } from './api';
 import { preparePhoto } from './photo';
 import { Stepper } from './ui';
@@ -31,10 +32,7 @@ function useSavedPhoto(photoKey?: string): string | undefined {
   return src;
 }
 
-/** "7:42 AM" in the viewer's clock. */
-const clock = (iso: string) => new Date(iso).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' });
-
-function Card({ r, onSaved }: { r: MusterToday['rows'][number]; onSaved: () => void }) {
+function Card({ r, onSaved, timeZone }: { r: MusterToday['rows'][number]; onSaved: () => void; timeZone?: string }) {
   const [n, setN] = useState(String(r.muster?.headcount ?? r.suggest ?? 0));
   const [roster, setRoster] = useState<string[]>(r.roster ?? []);
   const [ticked, setTicked] = useState<string[]>(r.muster?.names ?? []);
@@ -132,13 +130,14 @@ function Card({ r, onSaved }: { r: MusterToday['rows'][number]; onSaved: () => v
         </details>
         <small className="hl-roster-note">{!roster.length ? 'Add names' : ticked.length ? `${ticked.length} named` : 'Tap who you see'}</small>
       </div>
-      {m && <div className="hl-muster-saved"><Icon name="check" size={14} /> <span data-testid={`${id}-saved`}>Saved {clock(m.recordedAt)} by {m.by.replace(/ \(\w+\)$/, "")}{m.photo ? ' · photo' : ''}{m.edits ? ` · edited ${m.edits === 1 ? 'once' : `${m.edits} times`}` : ''}</span></div>}
+      {m && <div className="hl-muster-saved"><Icon name="check" size={14} /> <span data-testid={`${id}-saved`}>Saved {clockTime(m.recordedAt, timeZone)} by {m.by.replace(/ \(\w+\)$/, "")}{m.photo ? ' · photo' : ''}{m.edits ? ` · edited ${m.edits === 1 ? 'once' : `${m.edits} times`}` : ''}</span></div>}
       {err && <div className="hl-msg error" role="alert">{err}</div>}
     </li>
   );
 }
 
-export default function CrewToday({ refreshKey, onSaved }: { refreshKey: number; onSaved: () => void }) {
+/** timeZone: the property's zone, so "Saved 7:42 AM" is site time wherever the reviewer sits. */
+export default function CrewToday({ refreshKey, onSaved, timeZone }: { refreshKey: number; onSaved: () => void; timeZone?: string }) {
   const [d, setD] = useState<MusterToday | null>(null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
@@ -150,7 +149,7 @@ export default function CrewToday({ refreshKey, onSaved }: { refreshKey: number;
       <h2><Icon name="crew" size={16} /> Crew on site today <small>{fmtDate(`${d.day}T12:00:00Z`)}</small></h2>
       {!d.rows.length && <div className="hl-cq-empty">No contractor has work on site today.</div>}
       <ul className="hl-muster">
-        {d.rows.map((r) => <Card key={r.woId} r={r} onSaved={() => { setTick((t) => t + 1); onSaved(); }} />)}
+        {d.rows.map((r) => <Card key={r.woId} r={r} timeZone={timeZone} onSaved={() => { setTick((t) => t + 1); onSaved(); }} />)}
       </ul>
     </section>
   );

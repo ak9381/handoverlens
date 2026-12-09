@@ -6,6 +6,7 @@ import type { RunningBillList, RunningBillSheet } from '@app/service/service';
 import { cumulativeLine, guessMapping, linesFromCsv, parseCsv, RA_FIELDS, sheetCsv, type Cumulative, type RaField, type RaMapping, type ReconLine } from '@app/core/runningBill';
 import { money } from '@app/core/bill';
 import { fmtDate } from '@app/core/rera';
+import type { RulesPack } from '@app/core/rules';
 import { call } from './api';
 import { download } from './download';
 import { unitWord } from './words';
@@ -194,7 +195,10 @@ function Header({ s }: { s: RunningBillSheet['sheet'] }) {
   );
 }
 
-export default function RunningBill({ woId, refreshKey, onChanged }: { woId: string; refreshKey: number; onChanged?: () => void }) {
+/** The rules pack fields a date needs: dates read in the property's zone. */
+export type DateRules = Pick<RulesPack, 'locale' | 'timeZone'>;
+
+export default function RunningBill({ woId, refreshKey, onChanged, rules }: { woId: string; refreshKey: number; onChanged?: () => void; rules?: DateRules }) {
   const [list, setList] = useState<RunningBillList | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [sheet, setSheet] = useState<RunningBillSheet | null>(null);
@@ -254,7 +258,7 @@ export default function RunningBill({ woId, refreshKey, onChanged }: { woId: str
           <Header s={s} />
           {s.cumulative && <Account c={s.cumulative} currency={s.currency} />}
           <p className="hl-ra-note hl-ra-status" data-testid="ra-status">
-            {sheet.status === 'certified' ? <><Icon name="lock" size={14} /> Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : <><Icon name="clock" size={14} /> Not certified yet <small title={`Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt)}`}>· imported by {sheet.importedBy}, {fmtDate(sheet.importedAt)}</small></>}
+            {sheet.status === 'certified' ? <><Icon name="lock" size={14} /> Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt, rules)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : <><Icon name="clock" size={14} /> Not certified yet <small title={`Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt, rules)}`}>· imported by {sheet.importedBy}, {fmtDate(sheet.importedAt, rules)}</small></>}
           </p>
           <Lines lines={s.lines} currency={s.currency} edit={sheet.canCertify} certified={sheet.status === 'certified'} overrides={overrides} setOverrides={setOverrides} />
           {sheet.canCertify && (

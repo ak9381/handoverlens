@@ -32,10 +32,10 @@ type HistoryItem = { text: string } | { steps: string[] };
  * The history laid out for reading: one date per day, and a run of repair steps under one line with the steps
  * listed below it. The order and the words are the service's own.
  */
-function historyDays(history: TenantSnag['history']): { at: string; date: string; items: HistoryItem[] }[] {
+function historyDays(history: TenantSnag['history'], rules?: TenantView['rules']): { at: string; date: string; items: HistoryItem[] }[] {
   const days: { at: string; date: string; items: HistoryItem[] }[] = [];
   for (const h of history) {
-    const date = fmtDate(h.at);
+    const date = fmtDate(h.at, rules);
     let day = days[days.length - 1];
     if (!day || day.date !== date) days.push((day = { at: h.at, date, items: [] }));
     const last = day.items[day.items.length - 1];
@@ -144,7 +144,7 @@ export default function TenantHome() {
             <p>No problems reported. If something is wrong at home, tell us.</p>
           </div>
         )}
-        {snags.map((s) => <TenantSnagCard key={s.ref} s={s} drawing={v.drawing} />)}
+        {snags.map((s) => <TenantSnagCard key={s.ref} s={s} drawing={v.drawing} rules={v.rules} />)}
 
         <SignOff v={v} onDone={load} />
         <Cover v={v} />
@@ -153,7 +153,8 @@ export default function TenantHome() {
   );
 }
 
-function TenantSnagCard({ s, drawing }: { s: TenantSnag; drawing?: TenantView['drawing'] }) {
+/** rules: dates are the property's calendar days (its rules pack's zone), not the reader's. */
+function TenantSnagCard({ s, drawing, rules }: { s: TenantSnag; drawing?: TenantView['drawing']; rules?: TenantView['rules'] }) {
   const [openHist, setOpenHist] = useState(false);
   const histId = useId();
   // The chip says the state word staff see; the service's plain sentence under it says what that means here.
@@ -180,14 +181,14 @@ function TenantSnagCard({ s, drawing }: { s: TenantSnag; drawing?: TenantView['d
         </>
       )}
       <div className="hl-ps-foot">
-        <small>{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'} · {fmtDate(s.reportedAt)}</small>
+        <small>{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'} · {fmtDate(s.reportedAt, rules)}</small>
         <button className="hl-btn subtle hl-ps-more" onClick={() => setOpenHist(!openHist)} aria-expanded={openHist} aria-controls={histId}>{openHist ? 'Hide history' : 'What happened'}<Icon name="chevron" size={14} /></button>
       </div>
       <div id={histId} hidden={!openHist}>
         {openHist && (
           <>
             <ol className="hl-timeline">
-              {historyDays(s.history).map((d, i) => (
+              {historyDays(s.history, rules).map((d, i) => (
                 <li key={i}>
                   <time dateTime={d.at}>{d.date}</time>
                   <ul>
@@ -279,7 +280,7 @@ function SignOff({ v, onDone }: { v: TenantView; onDone: () => void }) {
       {v.ack ? (
         <div className="hl-ps-proof">
           <Icon name="check" size={16} />
-          <p data-testid="signoff-done">Signed by <b>{v.ack.name}</b> on {fmtDate(v.ack.at)}. {v.ack.openAtSignOff ? `${v.ack.openAtSignOff} item${v.ack.openAtSignOff > 1 ? 's were' : ' was'} still open and stay${v.ack.openAtSignOff > 1 ? '' : 's'} on the builder's list.` : 'Nothing was open.'}</p>
+          <p data-testid="signoff-done">Signed by <b>{v.ack.name}</b> on {fmtDate(v.ack.at, v.rules)}. {v.ack.openAtSignOff ? `${v.ack.openAtSignOff} item${v.ack.openAtSignOff > 1 ? 's were' : ' was'} still open and stay${v.ack.openAtSignOff > 1 ? '' : 's'} on the builder's list.` : 'Nothing was open.'}</p>
         </div>
       ) : (
         <form
@@ -315,7 +316,7 @@ function SignOff({ v, onDone }: { v: TenantView; onDone: () => void }) {
 /** The cover window, in the rules pack's own words. Information, never a promise: the label and the note say so. */
 function Cover({ v }: { v: TenantView }) {
   if (!v.liabilityEnds) return null;
-  const f = fmtDate;
+  const f = (iso?: string) => fmtDate(iso, v.rules);
   return (
     <section className="hl-tcard cover" data-testid="tenant-cover" aria-labelledby="t-cover-h">
       <h2 id="t-cover-h">Cover window</h2>

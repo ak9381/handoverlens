@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { GateResult, Role, Missing, CauseClass } from '@app/core/types';
 import { CAUSE_CLASSES, DISCIPLINES, ROLES } from '@app/core/types';
 import { dueWords, fmtDate } from '@app/core/rera';
@@ -11,7 +11,8 @@ import { measuresQty } from '@app/core/boq';
 import type { SnagChain } from '@app/service/service';
 import { askAgent, call, isForge } from './api';
 import { preparePhoto } from './photo';
-import { ErrorMsg, HoldTag, Skeleton, StageLozenge, StateLozenge, Stepper, WhyDisabled, fmtTime } from './ui';
+import { ErrorMsg, HoldTag, Skeleton, StageLozenge, StateLozenge, Stepper, WhyDisabled } from './ui';
+import { dayTime, shortTime, zoneOf } from './clock';
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole } from './DemoPill';
 import { DoorField, useDoorCode } from './DoorField';
 import ContractorActions from './ContractorActions';
@@ -25,6 +26,9 @@ import MaterialsCard from './MaterialsCard';
 import WhoCanFix from './WhoCanFix';
 import type { NearbyContractor } from '@app/core/nearby';
 import { findWorkOrder } from '@app/core/scope';
+
+/** The property's time zone (from the rules), so every clock time on the punch item is site time. */
+const ZoneCtx = createContext<string | undefined>(undefined);
 
 /** What sits under "More": everything that isn't the next action. */
 type Section = 'cause' | 'plan' | 'history';
@@ -563,7 +567,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       busy={busy}
       refused={refused}
       head={head}
-      closed={done ? provenTitle(snag.signedAt) : undefined}
+      closed={done ? provenTitle(snag.signedAt, undefined, zoneOf(data.rules)) : undefined}
       onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')}
       onGo={goTo}
       onSign={sign}
@@ -620,6 +624,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const stepProps = { data, role, busy, act, nextStage };
   return (
     // Any click in the panel, other than another try at closing, takes the refused band back to held.
+    <ZoneCtx.Provider value={zoneOf(data.rules)}>
     <div className="hl-chain" data-testid="chain" onClickCapture={(e) => { if (refusal && !(e.target as Element).closest('[data-testid="close-snag"]')) setRefusal(0); }}>
       {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
       {strip ? (
@@ -678,7 +683,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
           <div className="hl-audit">
             {data.audit.map((a) => (
               <div key={a.key}>
-                <time>{fmtTime(a.at)}</time>
+                <time>{dayTime(a.at, zoneOf(data.rules))}</time>
                 <span>{(data.names[a.actor] ?? a.actor).replace(/ \((\w+)\)$/, (_m, r) => ` as ${r === 'qa' ? 'QA' : r[0].toUpperCase() + r.slice(1)}`)} · {a.action === 'demo_override' ? 'demo: played a second role (a real site refuses the same person)' : a.action.replace(/_/g, ' ').replace(/\bstage\b/g, 'step')}</span>
               </div>
             ))}
@@ -686,6 +691,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
         </section>
       </details>
     </div>
+    </ZoneCtx.Provider>
   );
 }
 
@@ -988,10 +994,6 @@ const claimLine = (reason?: string) => (reason ?? '').replace(/, allowance/g, ' 
 const num = (n: number) => String(Number(n.toFixed(2)));
 const CLAIM_REASONS = ['Extra area opened', 'Access delay', 'Not justified'];
 
-/** When the step photo was taken, from the photo's own data; "capture time unknown" when it had none. */
-function takenWords(at?: string): string {
-  return at ? `photo taken ${new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}` : 'capture time unknown';
-}
 
 /** Claimed against allowed, one row per quantity over the procedure's allowance. Plain arithmetic, nothing read from the photo. */
 function claimRows(stage: SnagChain['stages'][number]) {
@@ -1053,26 +1055,21 @@ function ClaimCard({ stage, data, busy, act }: { stage: SnagChain['stages'][numb
 type StageRow = SnagChain['stages'][number];
 type StepProps = TabProps & { nextStage?: StageRow };
 
-/** "2:14 PM" today, "Dec 6, 2:14 PM" before. */
-function shortTime(at: string): string {
-  const d = new Date(at);
-  const today = d.toDateString() === new Date().toDateString();
-  return d.toLocaleString([], today ? { hour: 'numeric', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-}
 
 /** The proof on one recorded step, compact: "photo in app · time from the phone · 2:14 PM · door ✓ · claimed 5 · muster 3 · confirmed by QA 3". */
 function ProofMarks({ stage }: { stage: StageRow }) {
+  const tz = useContext(ZoneCtx);
   const r = stage.record;
   if (!r) return null;
   return (
     <small className="hl-proof" data-testid={`proof-${stage.seq}`}>
       <Icon name={r.channel === 'whatsapp' ? 'chat' : 'camera'} size={13} />
       {r.capturedSource === 'exif' && r.capturedAt ? (
-        <span title="Read on the server from the photo's own data (EXIF). It can be edited, so it raises the bar rather than proves the time">{r.channel === 'whatsapp' ? 'WhatsApp' : 'photo in app'} · time from the photo · {shortTime(r.capturedAt)}</span>
+        <span title="Read on the server from the photo's own data (EXIF). It can be edited, so it raises the bar rather than proves the time">{r.channel === 'whatsapp' ? 'WhatsApp' : 'photo in app'} · time from the photo · {shortTime(r.capturedAt, tz)}</span>
       ) : r.channel === 'whatsapp' && r.capturedAt ? (
-        <span title="Sent on WhatsApp at this time. WhatsApp removes the photo's own time, so this is a weaker mark than a photo taken in the app">WhatsApp {shortTime(r.capturedAt)}</span>
+        <span title="Sent on WhatsApp at this time. WhatsApp removes the photo's own time, so this is a weaker mark than a photo taken in the app">WhatsApp {shortTime(r.capturedAt, tz)}</span>
       ) : (
-        <span title="When the photo was taken in SmartSnagFix, by the phone's clock">{r.capturedAt ? `photo in app · time from the phone · ${shortTime(r.capturedAt)}` : 'capture time unknown'}</span>
+        <span title="When the photo was taken in SmartSnagFix, by the phone's clock">{r.capturedAt ? `photo in app · time from the phone · ${shortTime(r.capturedAt, tz)}` : 'capture time unknown'}</span>
       )}
       {r.doorCheck === 'ok' && <span title="Door code checked: the code on this unit's door was entered with the step">door ✓</span>}
       {stage.crew && <span title="Crew by source: what the contractor claimed, what the day's muster counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}
@@ -1211,7 +1208,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
               <PhotoThumb photoKey={cur.record.photoKey} hint={cur.step?.name} big />
               {/* The proof stamp: only facts already stored with the record. */}
               <figcaption className="hl-stamp" data-testid="photo-stamp">
-                {data.snag.issueKey} · step {cur.seq}{cur.record.capturedAt ? ` · ${shortTime(cur.record.capturedAt)}` : ''}{cur.recordedByName ? ` · ${cur.recordedByName}` : ''}
+                {data.snag.issueKey} · step {cur.seq}{cur.record.capturedAt ? ` · ${shortTime(cur.record.capturedAt, zoneOf(data.rules))}` : ''}{cur.recordedByName ? ` · ${cur.recordedByName}` : ''}
               </figcaption>
             </figure>
           )}
@@ -1272,7 +1269,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
             <input ref={file} id="sp" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
             {photo && <img className="hl-photo big" src={photo.preview} alt="Step photo" />}
             <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
-            {photo && <div className="hl-cam-stamp" data-testid="photo-stamp">Taken {shortTime(photo.capturedAt)}</div>}
+            {photo && <div className="hl-cam-stamp" data-testid="photo-stamp">Taken {shortTime(photo.capturedAt, zoneOf(data.rules))}</div>}
           </div>
           {perr && <ErrorMsg message={perr} />}
         </>

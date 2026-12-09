@@ -44,9 +44,9 @@ export function sampleNote(rows: { seq: number; kind: 'sample' | 'drawn' | 'stor
   return [sample.length ? `${which(sample, 'is an AI sample', 'are AI samples')}.` : '', drawn.length ? `${which(drawn, 'is an illustration', 'are illustrations')}.` : ''].filter(Boolean).join(' ');
 }
 
-/** The proven headline, the same on every closed punch item: "Proven and closed, Dec 9, 2026". */
-export function provenTitle(signedAt?: string, locale?: string): string {
-  return `Proven and closed${signedAt ? `, ${new Date(signedAt).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}`;
+/** The proven headline, the same on every closed punch item: "Proven and closed, Dec 9, 2026", dated in the property's zone. */
+export function provenTitle(signedAt?: string, locale = 'en-US', timeZone?: string): string {
+  return `Proven and closed${signedAt ? `, ${new Date(signedAt).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', ...(timeZone ? { timeZone } : {}) })}` : ''}`;
 }
 
 /**
