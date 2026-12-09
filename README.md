@@ -18,11 +18,13 @@ A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian
 
 *Screenshots from a real Jira Cloud site. All data is fictional demo data; photos are labelled illustrations.*
 
+**Reading the panel.** Every punch item carries a **hold tag** on its key: amber with a lock while the gate holds it, green with a check once proven. Under it, the **gate** has one cell per procedure step (amber while held, red for a moment when Jira refuses, green when proven), and the step photos come straight after. Four words cover every state: Open, Being fixed, Ready to sign, Proven. Before signing, the signer sees a green strip of what the chain proves; the Confluence handover record opens with "Hold released. 8 of 8 steps proven. Signed by …".
+
 ## Try it (about 3 minutes)
 
 Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. Jira Service Management is optional (without it, contractors and owners need a Jira seat).
 
-1. Install from the install link (in the submission). Open **Apps → Holdpoint** and press **Try the demo**: a 20-floor tower in Austin, Texas, with 20 punch items, the gate on Done and a contractor portal. It takes about a minute.
+1. Install from the install link (in the submission). Open **Apps → Holdpoint** and press **Try the demo**: a 20-floor tower in Austin, Texas, with 20 punch items, the gate on Done and a contractor portal. It takes about a minute. A tip on that page says where to start.
 2. Open **HL-3** and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 of 8 steps left." In the **Holdpoint** panel press **Ask Holdpoint**: Rovo lists each missing step, linked to the Confluence procedure page.
 3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2** in the procedure, so Jira refuses Done again. Ask Rovo "Which claims are waiting for a check?", then accept the claim with a reason as the engineer. The item can now be signed.
 4. On HL-3, open **Agents**, search "Holdpoint Auditor", press **Enable** once: it audits the chain and can't close anything.
@@ -61,7 +63,7 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 423 unit tests: gate, claims, proof, rates, BOQ and labour, crew musters, running bills, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, drawings, routing, owners, portal, security
+npm test           # 438 unit tests: gate, claims, proof, rates, BOQ and labour, crew musters, running bills, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, drawings, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
 npm run e2e        # with dev:ui running: the demo journey (153 checks)
 npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view
