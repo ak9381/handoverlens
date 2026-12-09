@@ -2061,13 +2061,16 @@ export class HandoverService {
     });
   }
 
-  async explainBlock(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult>> {
+  async explainBlock(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult & { nextStep: string }>> {
     return this.safe(async () => {
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
       if (!c) return fail('NOT_FOUND', `${p?.issueKey} is not a SmartSnagFix punch item.`);
       const blocked = await this.guard(await this.viewer(caller), c.snag);
       if (blocked) return blocked;
-      return ok(evaluateGate(c));
+      // Who acts next, in the panel's own words, so Rovo names the contractor that records a step and never guesses a role.
+      const wait = c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stageStatuses(c));
+      const contractor = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId)?.contractorName;
+      return ok({ ...evaluateGate(c), nextStep: nextStepWords(wait, contractor) });
     });
   }
 
@@ -3176,6 +3179,18 @@ export type SnagChain = {
   doorCodes?: boolean;
   demoDoorCode?: string;
 };
+
+/** "contractor: record step 3" reads "Waiting on AquaSeal Contractors: record step 3." Roles in plain words. */
+export function nextStepWords(wait: string, contractor?: string): string {
+  if (!wait || wait === 'nobody') return 'Nothing is waiting.';
+  const who: Record<string, string> = { contractor: contractor ?? 'the contractor', QA: 'QA', approver: 'the approving engineer', witness: 'QA or witness' };
+  if (!wait.includes(':')) return `${wait.charAt(0).toUpperCase()}${wait.slice(1)}.`;
+  const parts = wait.split(';').map((x) => x.trim()).filter((x) => x.includes(':')).map((x) => {
+    const i = x.indexOf(':');
+    return `${who[x.slice(0, i)] ?? x.slice(0, i)}: ${x.slice(i + 1).trim()}`;
+  });
+  return `Waiting on ${parts.join('; and ')}.`;
+}
 
 function waitingOnDetailed(state: SnagState, hasPlan: boolean, stages: { seq: number; status: string }[]): string {
   if (state === 'plan_approved' || state === 'in_progress') {

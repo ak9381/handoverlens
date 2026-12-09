@@ -104,11 +104,14 @@ describe('the seeded variance and the close gate', () => {
     await m.svc.seedDemo(me, {});
     const hl3 = await m.svc.explainBlock(me, { issueKey: 'HL-3' });
     expect(hl3.ok && hl3.data.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 of 8 steps left.");
+    // Who acts next comes from the data, as the panel says it: the contractor records, never "the site engineer".
+    expect(hl3.ok && hl3.data.nextStep).toBe('Waiting on AquaSeal Contractors: record step 3.');
     const g = await m.svc.explainBlock(me, { issueKey: VARIANCE });
     expect(g.ok && g.data.missing.map((x) => x.code)).toEqual(['CLAIM_NOT_REVIEWED']);
     if (!g.ok) return;
     expect(g.data.missing[0]).toMatchObject({ seq: 6, why: 'claimed 5 crew, allowance 2; the engineer has to accept or send it back' });
     expect(g.data.missing[0].citation?.stepNo).toBe(6);
+    expect(g.data.nextStep).toBe('Waiting on QA: check the claim on step 6.');
     expect(g.data.counts.verified).toBe(g.data.counts.total - 1);
     expect((await m.svc.validateClose(VARIANCE)).result).toBe(false);
     expect(await m.jira.transition(VARIANCE, 'done')).toBe(false);
