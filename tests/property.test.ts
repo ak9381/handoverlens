@@ -153,6 +153,18 @@ describe('quick fix lane', () => {
     expect(dw.ok && (dw.data as { ownProperty?: boolean }).ownProperty).toBe(false);
   });
 
+  it('a raise with a starter plan names the procedure in plain words, not its page id', async () => {
+    const m = setup();
+    await m.ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'building', floors: 2, unitsPerFloor: 2, rooms: ['Living', 'Bath'] } });
+    await m.ps.saveContractor(admin, { company: 'Finecraft', trades: ['architectural'], area: { kind: 'all' }, emails: [] });
+    await m.store.putSettings({ ...(await m.store.getSettings()), projectKey: 'HL', spaceKey: 'DD', demoMode: true });
+    await m.ps.createStarterProcedures(admin);
+    const r = await m.svc.createSnag(admin, { unitId: 'A-01-101', room: 'Living', discipline: 'architectural', rawText: 'Water leak at the window sill, wall damp below' });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    expect(r.data.planFrom).toBe('SP-EN-01');
+    expect(r.data.planName).toBe('Window or door water ingress');
+  });
+
   it('lane comes from the symptom: a scuff is a quick fix, a leak is a proven repair', async () => {
     expect((await raised('Paint scuff on the wall by the door')).lane).toBe('quick');
     expect((await raised('Water leak under the sink', 'plumbing')).lane).toBe('proven');

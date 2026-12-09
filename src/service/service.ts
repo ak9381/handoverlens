@@ -699,7 +699,7 @@ export class HandoverService {
   }
 
   // ---------- F1 raise ----------
-  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; onPlan?: boolean; dataUrl?: string; urgent?: boolean; picked?: string; pickReason?: string }): Promise<Result<{ issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string; planFrom?: string }>> {
+  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; onPlan?: boolean; dataUrl?: string; urgent?: boolean; picked?: string; pickReason?: string }): Promise<Result<{ issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string; planFrom?: string; planName?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -755,8 +755,10 @@ export class HandoverService {
       ]);
       await this.portalForQuick(snag, wo?.contractorName);
       const planFrom = await this.autoPlan(caller, snag);
+      // The procedure as a site manager names it ("Window or door water ingress"), not its page id.
+      const planName = planFrom ? plainProcedureName((await this.loadChain(issueKey))?.procedure?.title ?? '', planFrom) : undefined;
       const due = dueFor(snag, now, handover, this.rulesOf(settings), settings.serviceTargetDays);
-      return ok({ issueKey, woId: snag.woId, lane: snag.lane!, contractor: wo?.contractorName, due: `${dueWords(due, this.rulesOf(settings)).toLowerCase()} ${fmtDate(due.dueAt, this.rulesOf(settings))}`, ...(planFrom ? { planFrom } : {}) });
+      return ok({ issueKey, woId: snag.woId, lane: snag.lane!, contractor: wo?.contractorName, due: `${dueWords(due, this.rulesOf(settings)).toLowerCase()} ${fmtDate(due.dueAt, this.rulesOf(settings))}`, ...(planFrom ? { planFrom } : {}), ...(planName ? { planName } : {}) });
     });
   }
 
@@ -2633,7 +2635,7 @@ export class HandoverService {
       }
       checks.push({ id: 'project', label: 'Jira project', ok: project.ok, hint: project.ok ? `${s.projectKey} found` : 'Create a company-managed Jira project (key HL) and enter its key.' });
       checks.push({ id: 'company', label: 'Company-managed (validator)', ok: project.style === 'classic', hint: project.style === 'classic' ? 'Validator can be attached to the Done transition.' : 'Team-managed projects cannot use the validator. The panel gate still works.' });
-      checks.push({ id: 'issuetype', label: 'Issue type', ok: project.issueTypes.includes(s.issueTypeName || 'Task'), hint: `Punch items are created as "${s.issueTypeName || 'Task'}".` });
+      checks.push({ id: 'issuetype', label: 'Issue type', ok: project.issueTypes.includes(s.issueTypeName || 'Task'), hint: `Punch items use the ${s.issueTypeName || 'Task'} work type.` });
       let space = false;
       if (s.spaceKey) {
         try {
@@ -2642,7 +2644,7 @@ export class HandoverService {
           space = false;
         }
       }
-      checks.push({ id: 'space', label: 'Confluence space', ok: space, hint: space ? `${s.spaceKey} reachable` : 'Install SmartSnagFix in Confluence too and enter a space key you can write to.' });
+      checks.push({ id: 'space', label: 'Confluence space', ok: space, hint: space ? `Procedures and handover records go to the ${s.spaceKey} space.` : 'Install SmartSnagFix in Confluence too and enter a space key you can write to.' });
       const procs = await this.store.listProcedureCache();
       checks.push({ id: 'procedures', label: 'Method statements', ok: procs.length >= 2, hint: `${procs.length} procedure pages cached (MS-WP-03, MS-EL-02 after seeding).` });
       checks.push({ id: 'seed', label: 'Demo data', ok: !!s.seededAt, hint: s.seededAt ? `Loaded ${fmtDate(s.seededAt, this.rulesOf(s))}. The refused punch item is ${s.wowIssueKey}.` : 'Press Try the demo.' });
@@ -3222,6 +3224,13 @@ const wosFor = (wos: WorkOrder[], woId: string) => wos.find((w) => w.woId === wo
 function unitOf(unitId: string) {
   const m = /^([A-Z])-(\d{2})-/.exec(unitId)!;
   return { tower: m[1], floor: Number(m[2]) };
+}
+
+/** "Starter SP-EN-01 Window or door water ingress" reads as "Window or door water ingress": the title without its owner and id. */
+export function plainProcedureName(title: string, procedureId: string): string {
+  const i = title.indexOf(procedureId);
+  const rest = (i >= 0 ? title.slice(i + procedureId.length) : title).trim();
+  return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : title;
 }
 
 export function snagSummary(unitId: string, room: string, raw: string): string {
