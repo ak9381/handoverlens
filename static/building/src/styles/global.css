@@ -165,3 +165,155 @@ table.hl-flats td.hl-empty { height: auto; padding-top: var(--hl-s-150); padding
   .hl-canvas-wait { inset: 60px var(--hl-s-100) 64px; }
   .hl-drawer-head { padding-left: var(--hl-s-200); }
 }
+
+/* ---------- unit plan ---------- */
+/* The scrim is the blanket, no blur. With a punch item open beside it on a wide screen, the plan moves clear of the
+   drawer so the drawing stays in view; the list then sits under the drawing. */
+.hl-scrim:has(> .hl-plan) { padding: var(--hl-s-300); }
+@media (min-width: 1240px) {
+  .hl-scrim:has(> .hl-plan):has(+ .hl-drawer) { padding-right: calc(560px + var(--hl-s-300)); }
+}
+/* --hl-plan-full is the tallest the drawing may be so the whole plan fits the modal without scrolling. */
+.hl-plan { --hl-plan-full: clamp(200px, calc(100vh - 348px), 600px); --hl-hatch: color-mix(in srgb, var(--hl-text) 13%, transparent); container: hlplan / inline-size; display: flex; flex-direction: column; width: min(1072px, 100%); max-height: 100%; padding: 0; overflow: hidden; animation: hl-plan-in var(--hl-dur-2) var(--hl-ease); }
+@keyframes hl-plan-in { from { opacity: 0; transform: translateY(4px); } }
+/* The dialog and the raise card take focus only so a screen reader lands on them; the ring is for controls. */
+.hl-plan:focus-visible, .hl-plan-raise:focus-visible { outline: none; }
+
+.hl-plan-head { position: relative; flex: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hl-s-025) var(--hl-s-150); padding: var(--hl-s-200) 64px var(--hl-s-150) var(--hl-s-300); border-bottom: 1px solid var(--hl-border); }
+.hl-plan h1 { margin: 0; text-wrap: balance; overflow-wrap: anywhere; }
+.hl-plan .meta { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 400; color: var(--hl-subtle); }
+.hl-plan-counts { flex-basis: 100%; margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+.hl-plan .close { top: var(--hl-s-150); right: var(--hl-s-200); display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--hl-subtle); transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
+.hl-plan .close:hover { background: var(--hl-hover); color: var(--hl-text); }
+.hl-plan .close:active { transform: scale(0.97); }
+
+.hl-plan-body { --hl-plan-h: min(46vh, var(--hl-plan-full)); flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--hl-s-200); padding: var(--hl-s-200) var(--hl-s-300); scrollbar-width: thin; scrollbar-color: var(--hl-border-bold) transparent; }
+/* One column: the drawing steps down while the raise card is open, so the card stays on the first screen. */
+.hl-plan.drafting .hl-plan-body { --hl-plan-h: min(32vh, var(--hl-plan-full)); }
+.hl-plan-stage { display: flex; flex-direction: column; align-items: center; gap: var(--hl-s-150); min-width: 0; }
+.hl-plan-stage .hl-msg { align-self: stretch; margin: 0; }
+.hl-plan-side { display: flex; flex-direction: column; gap: var(--hl-s-150); min-width: 0; }
+.hl-plan-side .hl-msg { margin: 0; }
+.hl-plan-side > * { flex: none; }
+@container hlplan (min-width: 780px) {
+  .hl-plan-body, .hl-plan.drafting .hl-plan-body { --hl-plan-h: var(--hl-plan-full); grid-template-columns: minmax(0, 1fr) 320px; gap: var(--hl-s-300); }
+  .hl-plan-stage { justify-content: center; min-height: min(440px, var(--hl-plan-full)); }
+  /* The list scrolls on its own beside the drawing and never makes the modal taller than the drawing. */
+  .hl-plan-side { contain: size; overflow: auto; margin: -4px; padding: 4px; scrollbar-width: thin; scrollbar-color: var(--hl-border-bold) transparent; }
+}
+
+/* The drawing: plain rooms, 2 px ink walls, a diagonal hatch on wet rooms and a wider one on the balcony. */
+.hl-planfig { width: 100%; }
+.hl-planbox { container: hlbox / inline-size; border: 1px solid var(--hl-text); background: var(--hl-surface); }
+.hl-room, .hl-room.dry, .hl-room.wet, .hl-room.balcony { border: 0; background: var(--hl-surface); box-shadow: inset 0 0 0 1px var(--hl-text); cursor: pointer; transition: background-color var(--hl-dur-1) var(--hl-ease); }
+.hl-room.wet { background-image: repeating-linear-gradient(135deg, var(--hl-hatch) 0 1px, transparent 1px 6px); }
+.hl-room.balcony { background-image: repeating-linear-gradient(135deg, var(--hl-hatch) 0 1px, transparent 1px 12px); }
+.hl-room:hover { background-color: var(--hl-neutral-soft); box-shadow: inset 0 0 0 1px var(--hl-text); }
+.hl-room[aria-pressed='true'] { background-color: var(--hl-selected); outline: 0; }
+.hl-room:focus-visible { z-index: 1; outline: 2px solid var(--hl-focus); outline-offset: -4px; }
+.hl-room .name { left: var(--hl-s-100); right: var(--hl-s-050); bottom: 6px; line-height: var(--hl-lh-caption); overflow-wrap: anywhere; pointer-events: none; }
+.hl-room .dim { line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; }
+/* A small drawing keeps the room names and drops the sizes. */
+@container hlbox (max-width: 460px) {
+  .hl-room .name { left: 6px; bottom: var(--hl-s-050); font-size: var(--hl-fs-caption); }
+  .hl-room .dim { display: none; }
+}
+.hl-planwrap { width: 100%; }
+.hl-planimg.tap img { max-height: var(--hl-plan-h); }
+.hl-plan-wait { width: min(100%, calc(var(--hl-plan-h) * 4 / 3)); aspect-ratio: 4 / 3; margin: 0 auto; }
+.hl-plan-caption { margin-top: var(--hl-s-100); text-wrap: pretty; }
+.hl-plan-key { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--hl-s-050) var(--hl-s-200); margin: 0; padding: 0; list-style: none; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+.hl-plan-key li { display: inline-flex; align-items: center; gap: var(--hl-s-050); white-space: nowrap; }
+.hl-plan-key .open .hl-glyph { color: var(--hl-open-text); }
+.hl-plan-key .fixing .hl-glyph { color: var(--hl-fixing-text); }
+.hl-plan-key .verified .hl-glyph { color: var(--hl-verified-text); }
+.hl-plan-key i.wet { width: 18px; height: 12px; box-shadow: inset 0 0 0 1px var(--hl-text); background-image: repeating-linear-gradient(135deg, var(--hl-hatch) 0 1px, transparent 1px 6px); }
+
+/* Pins: a numbered teardrop in the state colour, its tip on the spot, with the status shape as a small badge.
+   The button is the upright box (number, badge, hit area); the teardrop is drawn behind it. */
+.hl-pin { z-index: 1; width: 26px; height: 26px; margin: -31px 0 0 -13px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; transform-origin: 50% 170%; font: inherit; transition: transform var(--hl-dur-1) var(--hl-ease); }
+.hl-pin.open, .hl-pin.fixing, .hl-pin.verified, .hl-pin.draft { background: none; }
+.hl-pin::before { content: ''; position: absolute; inset: 0; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 2px solid var(--hl-surface); background: var(--hl-text); box-shadow: var(--hl-shadow-raised); transition: box-shadow var(--hl-dur-1) var(--hl-ease); }
+.hl-pin.open::before { background: var(--hl-open); }
+.hl-pin.fixing::before { background: var(--hl-fixing); }
+.hl-pin span { position: relative; transform: none; line-height: 1; font-variant-numeric: tabular-nums; }
+.hl-pin.draft { pointer-events: none; }
+.hl-pin.draft span { color: var(--hl-on-ink); font-size: var(--hl-fs-body); }
+/* Proven pins step back: smaller, a soft fill and a green edge. No see-through, so walls do not show in them. */
+.hl-pin.verified { opacity: 1; margin: -24px 0 0 -10px; }
+.hl-pin.verified:hover, .hl-pin.verified[aria-pressed='true'] { opacity: 1; }
+.hl-pin.verified::before { border: 1.5px solid var(--hl-verified); background: var(--hl-verified-soft); box-shadow: none; }
+.hl-pin.verified span { color: var(--hl-verified-text); }
+.hl-pin-mark { position: absolute; top: -5px; right: -7px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--hl-surface); box-shadow: 0 0 0 1px var(--hl-border-bold); }
+.hl-pin.open .hl-pin-mark { color: var(--hl-open-text); }
+.hl-pin.fixing .hl-pin-mark { color: var(--hl-fixing-text); }
+.hl-pin.verified .hl-pin-mark { color: var(--hl-verified-text); }
+.hl-pin-mark .hl-glyph { display: block; }
+button.hl-pin:hover, button.hl-pin.hot { transform: scale(1.08); }
+button.hl-pin:active { transform: scale(0.97); }
+.hl-pin[aria-pressed='true'] { z-index: 2; outline: 0; }
+.hl-pin[aria-pressed='true']::before { box-shadow: 0 0 0 2px var(--hl-text), var(--hl-shadow-raised); }
+.hl-pin.verified[aria-pressed='true']::before { box-shadow: 0 0 0 2px var(--hl-surface), 0 0 0 4px var(--hl-text); }
+.hl-pin:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 4px; border-radius: 50%; }
+@media (pointer: coarse) {
+  button.hl-pin::after { content: ''; position: absolute; inset: -9px; }
+  button.hl-pin.verified::after { inset: -12px; }
+}
+/* The thumbnail on a punch item: one small pin with a plain dot, its tip on the spot. */
+.hl-planthumb .hl-pin { margin: -22px 0 0 -9px; }
+.hl-planthumb .hl-pin::after { content: ''; position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--hl-surface); }
+
+/* The list beside the plan: the row number is the pin number. */
+.hl-plan-new { width: 100%; }
+.hl-plan-list h2 { display: flex; align-items: baseline; justify-content: space-between; gap: var(--hl-s-100); margin: var(--hl-s-050) 0 var(--hl-s-100); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
+.hl-plan-list h2 .n { font-size: var(--hl-fs-small); font-weight: 400; color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+.hl-plan-snags { display: block; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hl-border); }
+.hl-plan-snags li { border-bottom: 1px solid var(--hl-border); }
+.hl-plan-snag { display: grid; grid-template-columns: 20px minmax(0, 1fr); align-items: start; gap: var(--hl-s-050) var(--hl-s-100); width: 100%; padding: 10px var(--hl-s-100); border: 0; border-radius: 0; background: none; font: inherit; transition: background-color var(--hl-dur-1) var(--hl-ease); }
+.hl-plan-snag > * { grid-column: 2; min-width: 0; }
+.hl-plan-snag:hover, .hl-plan-snag.hot { background: var(--hl-hover); }
+.hl-plan-snag[aria-pressed='true'] { background: var(--hl-selected); }
+.hl-plan-snag:focus-visible { outline-offset: -2px; }
+.hl-plan-snag .hl-plan-n { grid-column: 1; grid-row: 1 / span 3; display: grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--hl-text); color: var(--hl-raised); font-size: var(--hl-fs-micro); line-height: 1; font-weight: 700; font-variant-numeric: tabular-nums; }
+.hl-plan-snag .hl-plan-n.open { background: var(--hl-open); }
+.hl-plan-snag .hl-plan-n.fixing { background: var(--hl-fixing); color: var(--hl-on-fixing); }
+.hl-plan-snag .hl-plan-n.verified { background: var(--hl-verified-soft); color: var(--hl-verified-text); box-shadow: inset 0 0 0 1.5px var(--hl-verified); }
+.hl-plan-snag .top { display: flex; align-items: center; justify-content: space-between; gap: var(--hl-s-100); min-height: 20px; }
+.hl-plan-snag .hl-tag { flex: none; white-space: nowrap; }
+.hl-plan-snag .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); text-wrap: pretty; }
+.hl-plan-snag .words b { font-weight: 600; }
+.hl-plan-snag .who { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); text-wrap: pretty; }
+.hl-plan-empty { display: flex; align-items: flex-start; gap: var(--hl-s-100); margin: 0; padding: var(--hl-s-150) 0; border-top: 1px solid var(--hl-border); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-plan-empty .hl-ic { margin-top: 2px; color: var(--hl-subtlest); }
+
+/* The raise card: photo first, then room, words and trade. */
+.hl-plan-raise { display: grid; gap: var(--hl-s-150); margin: 0; }
+.hl-plan-raise > * { margin: 0; min-width: 0; }
+.hl-plan-raise-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--hl-s-025) var(--hl-s-100); }
+.hl-plan-raise-head b { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
+.hl-plan-note { margin: 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); text-wrap: pretty; }
+.hl-plan-shot { display: flex; align-items: center; gap: var(--hl-s-100); }
+.hl-plan-words { display: flex; gap: var(--hl-s-100); }
+.hl-plan-words .hl-input { flex: 1; min-width: 0; }
+.hl-plan-voice { flex: none; white-space: nowrap; }
+.hl-plan-raise .hl-trades { gap: 6px; }
+.hl-plan-raise .hl-trades button { min-height: 32px; padding: 0 10px; border-radius: var(--hl-r-sm); color: var(--hl-text); font-size: var(--hl-fs-small); transition: background-color var(--hl-dur-1) var(--hl-ease), border-color var(--hl-dur-1) var(--hl-ease); }
+.hl-plan-raise .hl-trades button:hover:not([aria-pressed='true']) { border-color: var(--hl-border-bold); }
+.hl-plan-raise .hl-trades button[aria-pressed='true'] { color: var(--hl-on-ink); }
+.hl-plan-raise-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
+
+.hl-plan .foot { flex: none; display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--hl-s-025) var(--hl-s-150); margin: 0; padding: 10px var(--hl-s-300); border-top: 1px solid var(--hl-border); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+
+@media (max-width: 480px), (max-width: 760px) and (pointer: coarse) {
+  .hl-plan .close { width: 44px; height: 44px; top: 6px; right: 6px; }
+  .hl-plan-raise .hl-trades button, .hl-plan-raise .hl-chips button { min-height: 44px; }
+  .hl-plan-raise .hl-btn, .hl-plan-new { min-height: 48px; }
+  .hl-plan-raise .hl-input { min-height: 48px; font-size: 16px; }
+}
+@media (max-width: 760px) {
+  /* On a phone the scrim is fixed to the screen, under the 50 px app bar: keep the plan's head clear of the bar. */
+  .hl-scrim:has(> .hl-plan) { padding: 58px var(--hl-s-100) var(--hl-s-100); }
+  .hl-plan-head { padding: var(--hl-s-150) 56px var(--hl-s-150) var(--hl-s-200); }
+  .hl-plan-body { padding: var(--hl-s-200); }
+  .hl-plan .foot { padding: var(--hl-s-100) var(--hl-s-200); }
+}

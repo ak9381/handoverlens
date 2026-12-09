@@ -6,26 +6,32 @@ import { call } from './api';
 
 const cache = new Map<string, string>();
 
-/** The image's data URL, or undefined while it loads (or when there is none). */
-export function usePlanImage(typeId: string | undefined, plan: { at: string; illustration?: boolean } | undefined): string | undefined {
+/** The image's data URL (undefined while it loads or when there is none), and whether loading it failed. */
+export function usePlanLoad(typeId: string | undefined, plan: { at: string; illustration?: boolean } | undefined): { src?: string; failed: boolean } {
   const id = typeId && plan ? `${typeId}@${plan.at}` : '';
   const [src, setSrc] = useState<string | undefined>(() => (plan?.illustration ? demoPlanUrl() : cache.get(id)));
+  const [failed, setFailed] = useState(false);
   useEffect(() => {
+    setFailed(false);
     if (!typeId || !plan) return setSrc(undefined);
     if (plan.illustration) return setSrc(demoPlanUrl());
     if (cache.has(id)) return setSrc(cache.get(id));
     let live = true;
     call<{ dataUrl?: string }>('getPlanImage', { typeId }).then((r) => {
-      if (!r.ok || !r.data.dataUrl) return;
-      cache.set(id, r.data.dataUrl);
-      if (live) setSrc(r.data.dataUrl);
+      if (r.ok && r.data.dataUrl) cache.set(id, r.data.dataUrl);
+      if (!live) return;
+      if (!r.ok || !r.data.dataUrl) return setFailed(true);
+      setSrc(r.data.dataUrl);
     });
     return () => {
       live = false;
     };
   }, [id]);
-  return src;
+  return { src, failed };
 }
+
+/** The image's data URL, or undefined while it loads (or when there is none). */
+export const usePlanImage = (typeId: string | undefined, plan: { at: string; illustration?: boolean } | undefined): string | undefined => usePlanLoad(typeId, plan).src;
 
 /** Where a punch item's pin sits on the plan image (fractions), or undefined if it was pinned on a room, not the plan. */
 export function pinOnImage(s: { pinOnPlan?: boolean; pinX?: number; pinY?: number; room: string }, illustration?: boolean): { x: number; y: number } | undefined {
@@ -43,7 +49,7 @@ export function PlanThumb({ typeId, plan, pin, label }: { typeId: string; plan: 
     <figure className="hl-planthumb" data-testid="plan-thumb">
       <span className="hl-planimg">
         <img src={src} alt={`Plan: ${label}`} />
-        <span className="hl-pin open" style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} aria-hidden="true"><span>•</span></span>
+        <span className="hl-pin open" style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} aria-hidden="true" />
       </span>
       <figcaption>{plan.illustration ? 'On the plan (illustration)' : 'On the plan'}</figcaption>
     </figure>
