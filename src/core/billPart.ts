@@ -5,6 +5,7 @@ import type { FixPlan, SnagState } from './types';
 import { billRows, type BillRow } from './bill';
 import { stageStatuses, type GateInput } from './gate';
 import type { QtyRecord } from './boq';
+import { recoveryLines, type RecoveryLine } from './materialsFlow';
 
 export type BillPart = {
   issueKey: string;
@@ -19,6 +20,8 @@ export type BillPart = {
   /** Steps verified, and the site day each step was recorded (for punch item lines on a running bill). */
   verified: number[];
   stepDays: Record<string, string>;
+  /** Materials issued beyond the allowance and not returned, from the reconciliation at sign-off (src/core/materialsFlow.ts). */
+  recovery?: RecoveryLine[];
   at: string;
 };
 
@@ -28,6 +31,7 @@ export function billPart(c: GateInput & { plan?: FixPlan | null }, reviewer: (ac
   const billable = sn.lane !== 'quick' && sn.triage !== 'pending' && sn.triage !== 'rejected' && !!c.plan;
   const stages = stageStatuses(c);
   const qty: QtyRecord[] = [];
+  const recovery = billable ? recoveryLines(sn, reviewer, dayOf) : [];
   for (const st of billable ? stages : []) {
     const r = st.record;
     if (!r || !st.step?.quantity) continue;
@@ -57,6 +61,7 @@ export function billPart(c: GateInput & { plan?: FixPlan | null }, reviewer: (ac
     qty,
     verified: stages.filter((x) => x.status === 'verified').map((x) => x.seq),
     stepDays: Object.fromEntries(stages.filter((x) => x.record).map((x) => [String(x.seq), dayOf(x.record!.recordedAt)])),
+    ...(recovery.length ? { recovery } : {}),
     at,
   };
 }

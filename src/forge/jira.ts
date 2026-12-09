@@ -356,8 +356,21 @@ export class ForgeJiraAdmin implements JiraAdmin {
         : undefined;
       if (c?.ok) owner = (await c.json()) as { id: string; name: string };
     }
+    // Materials requests for purchasing get their own request type too, so they never look like a repair request.
+    let purchasing = types.find((t) => /^materials request$/i.test(t.name));
+    if (!purchasing) {
+      const issueTypeId = (pick.issueTypeId ?? types.find((t) => t.issueTypeId)?.issueTypeId) ?? '';
+      const c = issueTypeId
+        ? await this.call(route`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype`, {
+            method: 'POST',
+            headers: JSON_HEADERS,
+            body: JSON.stringify({ issueTypeId, name: 'Materials request', description: 'Materials a repair needs from purchasing, with the quantities from the procedure.', helpText: 'Raised from a punch item in SmartSnagFix. A request, not an order.' }),
+          }).catch(() => undefined)
+        : undefined;
+      if (c?.ok) purchasing = (await c.json()) as { id: string; name: string };
+    }
     const base = await new ForgeJira('user').siteUrl();
-    return { projectKey: key, serviceDeskId: String(desk.id), requestTypeId: String(pick.id), ...(owner ? { ownerRequestTypeId: String(owner.id) } : {}), url: `${base}/servicedesk/customer/portal/${desk.id}` };
+    return { projectKey: key, serviceDeskId: String(desk.id), requestTypeId: String(pick.id), ...(owner ? { ownerRequestTypeId: String(owner.id) } : {}), ...(purchasing ? { purchasingRequestTypeId: String(purchasing.id) } : {}), url: `${base}/servicedesk/customer/portal/${desk.id}` };
   }
 
   async switchScheme(projectId: string, schemeId: string) {

@@ -454,6 +454,8 @@ app:
             type: any
           stepDays:
             type: any
+          recovery:
+            type: any
           at:
             type: string
         indexes:
@@ -567,6 +569,8 @@ modules:
         - create-handover-report
         - find-contractors
         - draft-material-request
+        - explain-materials
+        - materials-policy
         - draft-local-rules
         - propose-layouts
   # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
@@ -689,6 +693,32 @@ modules:
           type: string
           required: true
           description: The Jira issue key of the punch item, for example HL-10.
+    - key: explain-materials
+      name: Explain materials on a punch item
+      function: act-explain-materials
+      actionVerb: GET
+      description: Read only. Explain a punch item's materials, with who supplies and who approves, what was
+        issued, returned and used, and any excess, citing the Materials policy and the procedure step. It
+        approves, issues and recovers nothing.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the punch item, for example HL-10.
+    - key: materials-policy
+      name: Read the Materials policy
+      function: act-materials-policy
+      actionVerb: GET
+      description: Read only. The company's approved Materials policy (supply, approval limits, wastage,
+        recovery), a draft with what blocks it, or the starter tables. It writes nothing. A person approves the
+        page in SmartSnagFix setup.
+      inputs:
+        topic:
+          title: Topic
+          type: string
+          required: false
+          description: Optional. What the user asked about, for example wastage or approval limits.
     - key: get-snag
       name: Get punch item
       function: act-get-snag
@@ -888,6 +918,10 @@ modules:
       handler: index.actFindContractors
     - key: act-draft-materials
       handler: index.actDraftMaterialRequest
+    - key: act-explain-materials
+      handler: index.actExplainMaterials
+    - key: act-materials-policy
+      handler: index.actMaterialsPolicy
     - key: act-propose-layouts
       handler: index.actProposeLayouts
     - key: daily-nudge

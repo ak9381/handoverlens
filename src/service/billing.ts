@@ -241,7 +241,8 @@ export class BillingDesk {
   // ---------- the sums, from a work order's stored inputs (no reads) ----------
   private statementFrom(d: WoData, range: { from?: string; to?: string }): BillStatement {
     const rows = d.parts.filter((p) => p.billable).flatMap((p) => p.rows).filter((r) => inDays(r.day ?? r.recordedAt.slice(0, 10), range));
-    return buildBillStatement(d.wo, rows, range, d.s.currency ?? 'USD', musterOn(d.s) ? d.musters.filter((m) => inDays(m.day, range)) : undefined);
+    const recovery = d.parts.filter((p) => p.billable).flatMap((p) => p.recovery ?? []).filter((l) => inDays(l.day, range));
+    return buildBillStatement(d.wo, rows, range, d.s.currency ?? 'USD', musterOn(d.s) ? d.musters.filter((m) => inDays(m.day, range)) : undefined, recovery);
   }
 
   /**

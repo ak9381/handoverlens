@@ -15,7 +15,7 @@ export type Settings = {
   procedurePageIds?: Record<string, string>; // procedureId -> pageId
   geminiHint?: boolean; // off by default; not wired in the MVP (no egress)
   /** Contractor portal (JSM): where repair-step requests are raised. Set by Set up DemoDev when the site has JSM. */
-  portal?: { projectKey: string; serviceDeskId: string; requestTypeId: string; url: string; ownerRequestTypeId?: string };
+  portal?: { projectKey: string; serviceDeskId: string; requestTypeId: string; url: string; ownerRequestTypeId?: string; /** "Materials request": where a request for purchasing is raised. Absent: a Jira work item. */ purchasingRequestTypeId?: string };
   /** Portal: which contractor company each portal customer works for (accountId -> company on the work order). */
   portalCompanyMap?: Record<string, string>;
   /** Issue keys created by the DemoDev seed, in seed order (Reset DemoDev rebuilds exactly these). */
@@ -54,6 +54,10 @@ export type Settings = {
   homeZip?: string;
   /** Contractors who could take work here, beyond the work orders (src/core/nearby.ts). The demo uses DEMO_DIRECTORY. */
   contractorDirectory?: import('../core/nearby').DirectoryEntry[];
+  /** The approved Materials policy page (src/core/materialsPolicy.ts): the pinned version every materials decision cites. */
+  materialsPolicy?: import('../core/materialsPolicy').PinnedPolicy;
+  /** A Materials policy page put up for approval, waiting for the approving engineer. */
+  materialsPolicyDraft?: { pageId: string; url: string; title: string; by: string; at: string };
 };
 
 export type LayoutDraft = { types: import('../core/property').DraftType[]; notes?: string; proposedAt: string; proposedBy: string };
@@ -211,7 +215,7 @@ export interface JiraAdmin {
   /** Creates (or reuses) a workflow with our validator on every transition into Done, and a scheme for it. Returns the scheme id. */
   ensureGatedScheme(schemeName: string, workflowName: string, statuses: { id: string; name: string; category: 'TODO' | 'IN_PROGRESS' | 'DONE' }[], validatorRuleId: string): Promise<string>;
   /** Creates the contractor portal (a JSM service project) if missing; undefined when the site has no JSM. */
-  ensurePortal(key: string, name: string, leadAccountId: string): Promise<{ projectKey: string; serviceDeskId: string; requestTypeId: string; url: string; ownerRequestTypeId?: string } | undefined>;
+  ensurePortal(key: string, name: string, leadAccountId: string): Promise<{ projectKey: string; serviceDeskId: string; requestTypeId: string; url: string; ownerRequestTypeId?: string; purchasingRequestTypeId?: string } | undefined>;
   /** Moves the project to the scheme (Jira runs this as an async task). */
   switchScheme(projectId: string, schemeId: string): Promise<void>;
 }

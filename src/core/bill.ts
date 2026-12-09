@@ -14,6 +14,7 @@
 import type { Snag, WorkOrder } from './types';
 import { stageStatuses, type GateInput } from './gate';
 import { labourDays, type LabourDay, type Muster } from './muster';
+import { recoveryTotals, type RecoveryLine, type RecoveryTotals } from './materialsFlow';
 
 export type BillStatus = 'within' | 'waiting' | 'accepted' | 'sent_back';
 
@@ -72,6 +73,12 @@ export type BillStatement = {
   amounts: BillAmounts;
   /** Labour by day from the crew musters; absent when musters are off (labour is then priced on each step row). */
   labour?: { days: LabourDay[]; claimed: number; certified: number; notSeen: number; overAllowance: number; noMuster: number };
+  /**
+   * Materials the builder issued beyond the allowance that never came back, one line per punch item and material, each
+   * waiting on or carrying the costing engineer's decision. Kept apart from the amounts above: nothing here changes
+   * claimed, certified or withheld. Absent when there is none.
+   */
+  recovery?: RecoveryTotals;
 };
 
 export const BILL_NOTE =
@@ -190,7 +197,7 @@ export function priceDay(d: LabourDay, wo: Pick<WorkOrder, 'labourRate'>): Labou
  * Totals and counts for one work order's rows, priced with the work order's rates. With musters (musters on for the
  * property, even an empty list), labour is priced per day from the musters and step rows carry material amounts only.
  */
-export function billStatement(wo: WorkOrder, rows: BillRow[], range: { from?: string; to?: string } = {}, currency = 'USD', musters?: Muster[]): BillStatement {
+export function billStatement(wo: WorkOrder, rows: BillRow[], range: { from?: string; to?: string } = {}, currency = 'USD', musters?: Muster[], recovery: RecoveryLine[] = []): BillStatement {
   const byDay = !!musters;
   const sorted = [...rows].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt) || a.issueKey.localeCompare(b.issueKey) || a.seq - b.seq).map((r) => ({ ...r, ...priceRow(r, wo, !byDay) }));
   const counts: Record<BillStatus, number> = { within: 0, waiting: 0, accepted: 0, sent_back: 0 };
@@ -227,7 +234,7 @@ export function billStatement(wo: WorkOrder, rows: BillRow[], range: { from?: st
   }
   const sum = (k: 'claimed' | 'certified' | 'notSeen' | 'overAllowance') => days.reduce((n, d) => n + d[k], 0);
   const labour = byDay ? { labour: { days, claimed: sum('claimed'), certified: sum('certified'), notSeen: sum('notSeen'), overAllowance: sum('overAllowance'), noMuster: days.filter((d) => d.noMuster).reduce((n, d) => n + d.claimed, 0) } } : {};
-  return { woId: wo.woId, contractor: wo.contractorName, trade: wo.trade, ...range, rows: sorted, totals: { ...totals, material: [...mats.values()] }, counts, currency, amounts, ...labour };
+  return { woId: wo.woId, contractor: wo.contractorName, trade: wo.trade, ...range, rows: sorted, totals: { ...totals, material: [...mats.values()] }, counts, currency, amounts, ...labour, ...(recovery.length ? { recovery: recoveryTotals(recovery) } : {}) };
 }
 
 /** "1 claim over allowance waiting · 0 sent back" */
