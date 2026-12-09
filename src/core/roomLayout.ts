@@ -147,3 +147,12 @@ export function wallPieces(w: number, h: number, holes: WallHole[]): WallPiece[]
   }
   return out;
 }
+
+/**
+ * The floor to draw under a layout: tile in a wet room (a tub, toilet, sink or washer in it, or a bath, kitchen or
+ * laundry by name), wood elsewhere. RoomPlan does not say what the floor is made of, so the room's fixtures decide.
+ */
+export function floorFinishOf(layout: Pick<RoomLayout, 'objects' | 'room'>): 'tile' | 'wood' {
+  const wet = layout.objects.some((o) => ['bathtub', 'toilet', 'sink', 'washerDryer'].includes(o.category));
+  return wet || /bath|kitchen|laundry|shower/i.test(layout.room ?? '') ? 'tile' : 'wood';
+}

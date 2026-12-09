@@ -324,7 +324,7 @@ const PICTURES = {
       `<path d="M132 82l30-10 14 12M130 106l-34 14M184 164l34-6" fill="none" stroke="${C.ink}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>` +
       `<path d="M150 136l10-4 4 8-10 4zM118 60l8-2 2 8-8 2z" fill="${C.wallShade}" ${O}/>`,
   ),
-  // Finishes: scuffed paint just above the skirting board.
+  // Finishes: scuffed paint just above the baseboard.
   scuff: svg(
     plainWall('#e9dfcc') +
       rect(0, 196, W, H - 196, '#b48f62') +
@@ -343,16 +343,16 @@ const MATCH: [RegExp, IllustrationKind][] = [
   [/pressure|gauge/i, 'gauge'],
   [/ponding|flood/i, 'ponding'],
   [/membrane|waterproof/i, 'membrane'],
-  [/lock ?out|isolate|breaker/i, 'lockout'],
-  [/insulation|continuity|tester|prove dead|re-?energi[sz]e|gfci|fault/i, 'tester'],
-  [/re-?tile|grout|finished/i, 'tiles'],
-  [/conduit|chase/i, 'conduit'],
-  [/plaster|make good/i, 'plaster'],
+  [/lock ?out|isolate|shut off|breaker/i, 'lockout'],
+  [/insulation|continuity|tester|prove dead|verify dead|re-?energi[sz]e|gfci|fault/i, 'tester'],
+  [/re-?tile|grout|finished|mortar bed/i, 'tiles'],
+  [/conduit|chase|cut the wall/i, 'conduit'],
+  [/plaster|make good|patch(ed)? the wall/i, 'plaster'],
   [/water test|ingress/i, 'damp'],
   [/^repair|repaired joint|fitting/i, 'repair'],
-  [/hack out|opening|opened|tiles around/i, 'opened'],
-  [/leak source|joint|trap|pipe|open(ed)? up|diverter|drain|condensate|cause/i, 'pipe'],
-  [/outlet|socket|switch|point|position|drawing|light box/i, 'outlet'],
+  [/hack out|remove the tile|opening|opened|tiles? around/i, 'opened'],
+  [/leak source|joint|trap|pipe|open(ed)? up|diverter|valve|drain|condensate|cause/i, 'pipe'],
+  [/outlet|socket|switch|point|position|drawing|light box|blank plate|old box/i, 'outlet'],
   [/paint|scuff/i, 'scuff'],
   [/stain|moisture|damp|seep|leak|wet|drip/i, 'damp'],
 ];

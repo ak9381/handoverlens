@@ -3,7 +3,8 @@
 // The claim clocks run from the day the builder receives an owner's warranty claim. Items found before handover
 // are not claims: they are due by the unit's handover date (or BEFORE_HANDOVER_DAYS after they are raised).
 
-export type RulesPackId = 'US-TX' | 'US-CA' | 'IN-RERA';
+/** The packs a user can pick: US only (the product is US-only on screen). */
+export type RulesPackId = 'US-TX' | 'US-CA';
 
 /** days: the clock's own length, as the statute says it. atDay: its deadline counted from the claim (when it has one). */
 /** afterAcceptance: this clock runs from the day the owner accepts the builder's offer (the repair deadline). */
@@ -15,8 +16,8 @@ export const BEFORE_HANDOVER_DAYS = 30;
 export const SERVICE_TARGET_DAYS = 30;
 
 export type RulesPack = {
-  /** 'custom': read from an approved Local rules page in Confluence. */
-  id: RulesPackId | 'custom';
+  /** 'custom': read from an approved Local rules page in Confluence. 'IN-RERA': kept data only, never offered. */
+  id: RulesPackId | 'IN-RERA' | 'custom';
   label: string;
   /** Days from the report to the date the punch item is "due" in this app. */
   dueDays: number;
@@ -80,20 +81,25 @@ export const RULES: Record<RulesPackId, RulesPack> = {
     locale: 'en-US',
     timeZone: 'America/Los_Angeles',
   },
-  'IN-RERA': {
-    id: 'IN-RERA',
-    label: 'India (RERA)',
-    dueDays: 30,
-    dueLabel: 'Fix due',
-    coverYears: 5,
-    coverLabel: 'RERA s.14(3) defect liability (5 years from possession)',
-    handoverWord: 'possession',
-    clocks: [{ label: 'Fix a reported structural or workmanship defect', days: 30, atDay: 30, source: 'Real Estate (Regulation and Development) Act 2016, s.14(3)' }],
-    footer:
-      'Information only, not legal advice. RERA s.14(3): structural and workmanship defects reported within five years of possession are to be fixed within 30 days.',
-    locale: 'en-IN',
-    timeZone: 'Asia/Kolkata',
-  },
+};
+
+/**
+ * India (RERA s.14(3)), kept as cited data for a later India build but never offered: it is not in RULES, so no
+ * picker, setup step, saved setting or Local rules draft can reach it. Only tests read it.
+ */
+export const INDIA_RERA: RulesPack = {
+  id: 'IN-RERA',
+  label: 'India (RERA)',
+  dueDays: 30,
+  dueLabel: 'Fix due',
+  coverYears: 5,
+  coverLabel: 'RERA s.14(3) defect liability (5 years from possession)',
+  handoverWord: 'possession',
+  clocks: [{ label: 'Fix a reported structural or workmanship defect', days: 30, atDay: 30, source: 'Real Estate (Regulation and Development) Act 2016, s.14(3)' }],
+  footer:
+    'Information only, not legal advice. RERA s.14(3): structural and workmanship defects reported within five years of possession are to be fixed within 30 days.',
+  locale: 'en-IN',
+  timeZone: 'Asia/Kolkata',
 };
 
 export const DEFAULT_PACK: RulesPackId = 'US-TX';

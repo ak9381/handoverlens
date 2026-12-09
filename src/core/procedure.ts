@@ -23,6 +23,17 @@ export function formatLimit(limit: Limit): string {
   return `${limit.op} ${limit.value} ${limit.unit}${limit.period ? ` / ${limit.period}` : ''}`;
 }
 
+/**
+ * A recorded reading in words an inspector reads at a glance, with the verdict: "held 15 min, 0 psi drop: pass"
+ * (a held test), "after 24 h, 0.03 in: pass", "250 MOhm: pass", or "fail (limit <= 1.5 psi drop / 15 min)".
+ */
+export function readingWords(limit: Limit, reading: number | undefined): string {
+  if (reading === undefined || reading === null || Number.isNaN(reading)) return '';
+  if (!limit) return String(reading);
+  const when = limit.period ? (/drop/i.test(limit.unit) ? `held ${limit.period}, ` : `after ${limit.period}, `) : '';
+  return `${when}${reading} ${limit.unit}: ${readingPasses(limit, reading) ? 'pass' : `fail (limit ${formatLimit(limit)})`}`;
+}
+
 export function readingPasses(limit: Limit, reading: number | undefined): boolean {
   if (!limit) return true;
   if (reading === undefined || reading === null || Number.isNaN(reading)) return false;
@@ -116,7 +127,7 @@ export function parseProcedurePage(
       if (!yes(v) && !no(v)) return { ok: false, error: `Step ${stepNo}: ${label} must be yes or no` };
     }
     const limit = parseLimit(c[8]);
-    if (limit === 'invalid') return { ok: false, error: `Step ${stepNo}: limit "${c[8]}" is not in the form "<= 2 mm / 24 h"` };
+    if (limit === 'invalid') return { ok: false, error: `Step ${stepNo}: limit "${c[8]}" is not in the form "<= 0.08 in / 24 h"` };
     if (kind === 'test' && !limit) return { ok: false, error: `Step ${stepNo}: a test step needs a limit` };
     const crewMax = crewCol >= 0 ? parseCrew(c[crewCol] ?? '') : null;
     if (crewMax === 'invalid') return { ok: false, error: `Step ${stepNo}: crew allowance "${c[crewCol]}" must be a whole number of people, like 2` };
@@ -199,7 +210,7 @@ export function renderProcedurePage(p: {
     `<h2>Properties</h2><table><tbody>${props}</tbody></table>` +
     `<h2>Steps</h2><table><tbody><tr>${head}</tr>${rows}</tbody></table>` +
     `<h2>References</h2><ul>${refs}</ul>` +
-    `<p><em>Fictional DemoDev method statement for demonstration. Values are illustrative, not engineering advice.</em></p>`
+    `<p><em>Fictional DemoDev procedure for demonstration. Values are illustrative, not engineering advice.</em></p>`
   );
 }
 

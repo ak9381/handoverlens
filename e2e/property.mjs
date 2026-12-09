@@ -237,7 +237,7 @@ await page.screenshot({ path: `${OUT}/p09-drawing-draft.png` });
 await page.getByTestId('draft-use').click();
 const typesText = await page.getByTestId('unit-types').innerText();
 check(/Type A/.test(typesText) && /Type B/.test(typesText) && (await page.getByTestId('layout-draft').count()) === 0, '"Use these" puts the drawing\'s unit types into setup, still editable');
-check(/2 units · 13 rooms/.test(await page.getByTestId('preview').innerText()), 'the preview counts each unit with its own type\'s rooms (6 + 7)');
+check(/2 units · 14 rooms/.test(await page.getByTestId('preview').innerText()), 'the preview counts each unit with its own type\'s rooms (6 + 8)');
 await page.screenshot({ path: `${OUT}/p10-drawing-used.png` });
 await page.getByTestId('create').click();
 await page.getByTestId('setup-done').waitFor();

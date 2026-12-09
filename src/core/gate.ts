@@ -173,6 +173,11 @@ export function gateHeadline(issueKey: string, allowed: boolean, missing: Missin
   const words = planWords(missing);
   if (words) return `Can't close ${issueKey}: ${words}.`;
   const left = counts.total - counts.verified;
+  // Every step has its photo and only claims hold it: say so, not "1 of 8 steps left" under eight photos.
+  const claims = missing.filter((m) => m.code === 'CLAIM_NOT_REVIEWED').length;
+  if (counts.total > 0 && claims > 0 && missing.every((m) => m.code === 'CLAIM_NOT_REVIEWED')) {
+    return `Can't close ${issueKey}. All ${counts.total} steps photographed. ${claims} ${claims === 1 ? 'claim waits' : 'claims wait'} for an engineer.`;
+  }
   if (counts.total > 0 && left > 0) return `Can't close ${issueKey}: ${left} of ${counts.total} steps left.`;
   // Every step is in but something else holds it: name the first thing, never a bare "2 items still open".
   const first = missing[0];
@@ -239,7 +244,8 @@ function quickGate(input: GateInput, opts: { forSign?: string }): GateResult {
   const counts = { total: 1, recorded: rec ? 1 : 0, verified: missing.some((m) => m.seq === 1) ? 0 : 1, beforeClosingMissing: 0 };
   const allowed = missing.length === 0;
   const m0 = missing[0];
-  const gap = m0?.code === 'SIGNER_CONFLICT' ? m0.why : m0?.why === 'rejected; take it again' ? 'after photo rejected; take it again' : 'needs the after photo';
+  // No contractor yet: that is what holds it first, so the headline says so (the screen's next step is picking one).
+  const gap = m0?.code === 'SIGNER_CONFLICT' ? m0.why : m0?.why === 'rejected; take it again' ? 'after photo rejected; take it again' : !rec && !snag.woId ? 'no contractor yet, then the after photo' : 'needs the after photo';
   const head = allowed ? `${snag.issueKey} can close: the after photo is in.` : `Can't close ${snag.issueKey}: ${gap}.`;
   return { allowed, state: snag.state, missing, counts, explanationText: allowed ? `${head} Someone who did not fix it can verify.` : head };
 }

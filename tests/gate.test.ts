@@ -42,6 +42,21 @@ describe('evaluateGate', () => {
     // Every step proven but the cause was confirmed by its recorder: the headline names it.
     expect(head(evaluateGate({ snag, rca: { ...rca, confirmedBy: 'u:contractor' }, plan, records: full(), procedure: proc }))).toBe("Can't close HL-3: cause confirmed by the person who recorded it.");
   });
+  it('quick fix with no contractor yet: the headline names the contractor first, as the next step does', () => {
+    const quick = { ...snag, lane: 'quick' as const, woId: '' };
+    expect(evaluateGate({ snag: quick, rca: null, plan: null, records: [], procedure: proc }).explanationText).toBe("Can't close HL-3: no contractor yet, then the after photo.");
+    expect(evaluateGate({ snag: { ...quick, woId: 'WO-113' }, rca: null, plan: null, records: [], procedure: proc }).explanationText).toBe("Can't close HL-3: needs the after photo.");
+  });
+  it('all steps photographed and only claims waiting: the headline counts the claims, not "1 of 8 steps left"', () => {
+    const claim = { crew: 5, claimFlag: 'over' as const, claimReason: 'Crew over the allowance', headcountBy: 'u:qa', witnessCrew: 3 };
+    const one = evaluateGate({ snag, rca, plan, records: full().map((r) => (r.seq === 6 ? { ...r, ...claim } : r)), procedure: proc });
+    expect(one.explanationText.split('\n')[0]).toBe("Can't close HL-3. All 8 steps photographed. 1 claim waits for an engineer.");
+    const two = evaluateGate({ snag, rca, plan, records: full().map((r) => (r.seq === 6 || r.seq === 8 ? { ...r, ...claim } : r)), procedure: proc });
+    expect(two.explanationText.split('\n')[0]).toBe("Can't close HL-3. All 8 steps photographed. 2 claims wait for an engineer.");
+    // A step still missing as well: the step count leads, as before.
+    const gap = evaluateGate({ snag, rca, plan, records: full().filter((r) => r.seq !== 8).map((r) => (r.seq === 6 ? { ...r, ...claim } : r)), procedure: proc });
+    expect(gap.explanationText.split('\n')[0]).toBe("Can't close HL-3: 2 of 8 steps left.");
+  });
   it('one wording for a missing step, whether or not it is a before-closing step (the flag stays on the entry)', () => {
     const g = evaluateGate({ snag, rca, plan, records: [rec(1), rec(2)], procedure: proc });
     expect(new Set(g.missing.filter((m) => m.code === 'STEP_NOT_RECORDED').map((m) => m.why))).toEqual(new Set(['not recorded']));

@@ -460,6 +460,8 @@ app:
             type: any
           recovery:
             type: any
+          comebackOf:
+            type: string
           at:
             type: string
         indexes:
@@ -551,7 +553,7 @@ modules:
       prompt: resource:agent-res;prompts/agent.txt
       conversationStarters:
         - Who fixes this? (attach a photo of the problem)
-        - Set up the local rules for India
+        - Set up the local rules for California
         - Read my floor plan and propose the rooms
         - Why can't this punch item close?
         - Which claims are waiting for a check?
@@ -641,7 +643,7 @@ modules:
           title: Country or state
           type: string
           required: true
-          description: For example Oregon, India.
+          description: A US state, for example Oregon or Florida.
     - key: propose-layouts
       name: Propose unit types from a drawing
       function: act-propose-layouts
@@ -679,7 +681,7 @@ modules:
           title: Defect
           type: string
           required: true
-          description: A few plain words for what the photo shows, for example "damp patch on wall below window".
+          description: A few plain words for what the photo shows, for example "water stain on wall below window".
         room:
           title: Room
           type: string
@@ -739,7 +741,7 @@ modules:
       name: Find procedure
       function: act-find-procedure
       actionVerb: GET
-      description: Search the company's Confluence method statements (pages labelled
+      description: Search the company's Confluence procedures (pages labelled
         punchwalk-procedure) for ones that match a defect. Returns up to three
         candidates, or none.
       inputs:
@@ -758,7 +760,7 @@ modules:
       name: Get procedure
       function: act-get-procedure
       actionVerb: GET
-      description: Read one method statement page and return its steps with stable
+      description: Read one procedure page and return its steps with stable
         step ids, page URL and version.
       inputs:
         pageId:
@@ -828,9 +830,9 @@ modules:
       name: Bill check for a contractor
       function: act-bill-statement
       actionVerb: GET
-      description: Read only. A work order's labour by day against the crew muster, claims against the allowance,
-        amounts from its rates, and BOQ cards (done, labour seen and justified). With a bill number, that running
-        bill's certification sheet. Never decides.
+      description: Read only. A work order's labor by day against the daily headcount, claims against the allowance,
+        amounts from its rates, and schedule of values cards (done, labor seen and justified). With a pay
+        application number, that pay application's certification sheet. Never decides.
       inputs:
         woId:
           title: Work order
@@ -838,10 +840,10 @@ modules:
           required: false
           description: The work order ID, for example WO-113. Leave blank to use the contractor name.
         billNo:
-          title: Running bill
+          title: Pay application
           type: string
           required: false
-          description: A running bill number such as RA-1, with the work order, to summarise its certification sheet.
+          description: A pay application number such as Pay app #1 (or RA-1), with the work order, to summarise its certification sheet.
         contractor:
           title: Contractor
           type: string
@@ -887,7 +889,7 @@ modules:
           title: Issue key
           type: string
           required: true
-          description: The Jira issue key of the snag.
+          description: The Jira issue key of the punch item.
         spaceKey:
           title: Space key
           type: string

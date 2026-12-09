@@ -1,7 +1,8 @@
 // Bill check: a contractor work order's crew and material claims against the allowance and the engineer's decision,
 // for the billing engineer to hold against the contractor's running bill. Read only.
 import { describe, expect, it, vi } from 'vitest';
-import { billCsv, csvField, type BillStatement } from '../src/core/bill';
+import { amountsLine, billCsv, csvField, type BillStatement } from '../src/core/bill';
+import { withheldLabel } from '../src/core/runningBill';
 import { SEED_SNAGS } from '../src/seed/demodev';
 import { makeService } from './helpers';
 
@@ -29,7 +30,7 @@ describe('bill statement', () => {
     const s = statements[0];
     expect(s.contractor).toBe('AquaSeal Contractors');
     expect(row(s, VARIANCE, 6)).toMatchObject({
-      unitId: 'A-14-1401', room: 'Common bath', stepName: expect.stringMatching(/membrane/i), cite: expect.stringMatching(/^MS-WP-03 v\d+, step 6$/),
+      unitId: 'A-14-1401', room: 'Hall bath', stepName: expect.stringMatching(/membrane/i), cite: expect.stringMatching(/^MS-WP-03 v\d+, step 6$/),
       crewClaimed: 5, crewAllowed: 2, crewAccepted: 2, crewOver: 3, materialClaimed: 1.2, materialAllowed: 1.5, materialAccepted: 1.2, materialOver: 0, materialUnit: 'gal', status: 'waiting',
     });
     expect(s.counts.waiting).toBe(1);
@@ -139,12 +140,20 @@ describe('bill CSV', () => {
     const csv = billCsv(s);
     const lines = csv.trimEnd().split('\r\n');
     expect(lines.length).toBe(s.rows.length + s.labour!.days.length + 1);
-    expect(lines.find((l) => l.includes(',Labour day,') && l.includes('HL-10 step 6'))).toMatch(/,5,,2,3,.*seen on site 3,,2 not seen on site; 1 over allowance not accepted,USD,1600,640,960,$/);
+    expect(lines.find((l) => l.includes(',Labor day,') && l.includes('HL-10 step 6'))).toMatch(/,5,,2,3,.*seen on site 3,,2 not seen on site; 1 over allowance not accepted,USD,1600,640,960,$/);
     expect(lines[0]).toMatch(/^Work order,Contractor,Punch item/);
     expect(lines[0]).not.toMatch(/price|saving/i);
-    const v = lines.find((l) => l.includes(`,${VARIANCE},A-14-1401,Common bath,6,`))!;
+    const v = lines.find((l) => l.includes(`,${VARIANCE},A-14-1401,Hall bath,6,`))!;
     expect(v).toContain('"MS-WP-03 v');
     expect(v).toContain(',5,2,2,3,');
     expect(v).toContain('over, waiting on an engineer');
+  });
+});
+
+describe('every withheld total names its scope', () => {
+  it('step claims and a pay application never read as two bare "Withheld" totals', () => {
+    expect(amountsLine({ priced: 3, noRate: 0, claimed: 6188, certified: 5228, withheld: 960 }, 'USD')).toBe('Step claims: claimed $6,188 · certified $5,228 · withheld $960');
+    expect(withheldLabel('Step claims')).toBe('Step claims withheld');
+    expect(withheldLabel('Pay app #2')).toBe('Pay app #2 withheld');
   });
 });

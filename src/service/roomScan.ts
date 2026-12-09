@@ -28,8 +28,9 @@ const phoneKey = (k: string) => `roomscan-phone:${k}`;
 type PhoneSeen = { sig: string; note?: string };
 /** The video story's item (HL-10 in a fresh demo): on a demo site it shows the labelled sample room until a real one is added. */
 export const SAMPLE_ROOM_URL = 'seed/sample-room.glb';
-export const SAMPLE_ROOM_BYTES = 611_848;
-export const SAMPLE_ROOM_PIN: [number, number, number] = [0.45, 0.95, -0.9];
+export const SAMPLE_ROOM_BYTES = 611_840;
+// On the water stain above the tub, on the back wall (scripts/make-sample-room.mjs).
+export const SAMPLE_ROOM_PIN: [number, number, number] = [-1.05, 0.95, -0.76];
 /** The sample room's RoomPlan-style layout (scripts/make-sample-room.mjs), so judges without an iPhone see the dollhouse. */
 export const SAMPLE_LAYOUT_URL = 'seed/sample-room.layout.json';
 const MIME = { glb: 'model/gltf-binary', ply: 'application/octet-stream' } as const;

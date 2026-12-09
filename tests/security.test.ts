@@ -129,7 +129,7 @@ describe('9 Dec review: money on work orders', () => {
     const own = plan.data.workorders.find((w) => w.woId === 'WO-113')!;
     expect(own).toMatchObject({ labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }], boq: [expect.objectContaining({ code: 'WP-02', rate: 6.5 })] });
     const other = plan.data.workorders.find((w) => w.woId === 'WO-121')!;
-    expect(other.contractorName).toBe('VoltLine Electricals');
+    expect(other.contractorName).toBe('VoltLine Electric');
     expect(hasMoney(other)).toBe(false);
     for (const w of plan.data.workorders) expect('crew' in w || 'roster' in w).toBe(false);
     const key = (await store.listSnags()).find((s) => s.woId === 'WO-113' && s.triage !== 'pending' && s.triage !== 'rejected')!.issueKey;

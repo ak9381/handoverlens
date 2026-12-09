@@ -7,7 +7,7 @@ import { scorecards, type Scorecard } from '../core/scorecard';
 import { checkMuster, checkRosterAdd, mergeRoster, musterKey, siteDay, type Muster } from '../core/muster';
 import { roleOf } from '../core/sod';
 import type { GateInput } from '../core/gate';
-import { applyOverrides, billNoFromFileName, buildSheet, canonBillNo, cumulative, previousSheets, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, priorFrom, raKey, reconcile, sheetSummary, type CertSheet, type Prior, type Proof, type RaBill } from '../core/runningBill';
+import { applyOverrides, billLabel, billNoFromFileName, buildSheet, canonBillNo, cumulative, previousSheets, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, priorFrom, raKey, reconcile, sheetSummary, type CertSheet, type Prior, type Proof, type RaBill } from '../core/runningBill';
 import { DONE_STATES } from '../core/state';
 import { boqCards, checkBoqItems, DEFAULT_TOLERANCE, labourSeenDays, normArea, quantityLedger, seenAfterPrior, type BoqCard, type Counted, type BoqItem, type BoqProof, type QtyRecord } from '../core/boq';
 import { photoSha } from '../core/photo';
@@ -34,7 +34,8 @@ export type BillingHost = {
 /** A work order's bill check, precomputed on every write that changes it (the Bills tab reads one per work order). */
 export type BillSnapshot = { v: number; woId: string; at: string; statement: BillStatement; boq?: BoqStatus };
 /** Bump when the snapshot's shape or its sums change: an older snapshot is then rebuilt from the chains. */
-export const SNAPSHOT_VERSION = 1;
+// 2: bill parts carry comebackOf, so a first visit's lump sum is held while its comeback is open.
+export const SNAPSHOT_VERSION = 2;
 /** One work order's stored inputs for its bills: each item's part, the musters and the running bills. */
 type WoData = { wo: WorkOrder; s: Settings; parts: BillPart[]; musters: Muster[]; bills: RaBill[] };
 const inDays = (day: string, r: { from?: string; to?: string }) => (!r.from || day >= r.from) && (!r.to || day <= r.to);
@@ -50,10 +51,10 @@ export type MusterToday = { day: string; on: boolean; rows: MusterRow[] };
 export type RunningBillList = { woId: string; canImport: boolean; nextBillNo: string; bills: { billNo: string; status: RaBill['status']; importedAt: string; certifiedAt?: string; certifiedBy?: string; from?: string; to?: string; lines: number; sample?: boolean }[] };
 export type RunningBillSheet = { sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string };
 
-const SHEET_NOTE = 'SmartSnagFix recommends what is certifiable from the crew muster, the procedure allowances and the punch item states. The billing engineer certifies; a line certified above the recommendation carries a reason. Labour and material are priced at the rates on the work order (none: no rate, left out of the totals); the contractor\'s billed amount is shown for comparison. What another certified bill of this work order already certified is held.';
+const SHEET_NOTE = 'SmartSnagFix recommends what is certifiable from the daily headcount, the procedure allowances and the punch item states. The billing engineer certifies; a line certified above the recommendation carries a reason. Labor and material are priced at the rates on the work order (none: no rate, left out of the totals); the contractor\'s billed amount is shown for comparison. What another certified pay application of this work order already certified is held.';
 const SCORE_NOTE = 'Counted from punch items and claims stored in SmartSnagFix. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Withheld uses only rates entered on the work order.';
 const MUSTER_PHOTO_MAX = 230_000;
-const BOQ_NOTE = 'Done counts quantities on verified steps only; where the site engineer measured the quantity, the measure wins. Labour seen is the crew muster on the days the item was worked. Justified is the quantity done over your norm, times your tolerance; SmartSnagFix certifies labour in half person-days, rounded down. Amounts use your BOQ rates and the work order labour rate only. The billing engineer certifies.';
+const BOQ_NOTE = 'Done counts quantities on verified steps only; where the site engineer measured the quantity, the measure wins. Labor seen is the daily headcount on the days the item was worked. Justified is the quantity done over your norm, times your tolerance; SmartSnagFix certifies labor in half person-days, rounded down. Amounts use your schedule of values rates and the work order labor rate only. The billing engineer certifies.';
 
 /** The demo's rates are made up: say so wherever an amount shows. */
 export function ratesNote(s: Settings): { ratesNote?: string } {
@@ -79,7 +80,7 @@ const rateOf = (v: unknown): number | undefined | 'bad' => {
 export const RETENTION_MAX = 50;
 export function parseRates(p: { labourRate?: unknown; materialRates?: unknown; currency?: unknown; retentionPct?: unknown }): { labourRate?: number; materialRates: MaterialRate[]; currency?: string; retentionPct?: number } | { error: string } {
   const labourRate = rateOf(p.labourRate);
-  if (labourRate === 'bad') return { error: `Labour rate must be a number from 0 to ${RATE_CAP}.` };
+  if (labourRate === 'bad') return { error: `Labor rate must be a number from 0 to ${RATE_CAP}.` };
   const list = Array.isArray(p.materialRates) ? p.materialRates.slice(0, 20) : [];
   const materialRates: MaterialRate[] = [];
   for (const m of list as { name?: unknown; unit?: unknown; rate?: unknown }[]) {
@@ -94,7 +95,7 @@ export function parseRates(p: { labourRate?: unknown; materialRates?: unknown; c
   const cur = String(p.currency ?? '').trim().toUpperCase();
   if (cur && !/^[A-Z]{3}$/.test(cur)) return { error: 'Currency is a three-letter code, for example USD.' };
   const ret = rateOf(p.retentionPct);
-  if (ret === 'bad' || (ret !== undefined && ret > RETENTION_MAX)) return { error: `Retention is a percentage from 0 to ${RETENTION_MAX}.` };
+  if (ret === 'bad' || (ret !== undefined && ret > RETENTION_MAX)) return { error: `Retainage is a percentage from 0 to ${RETENTION_MAX}.` };
   return { ...(labourRate !== undefined ? { labourRate } : {}), materialRates, ...(cur ? { currency: cur } : {}), ...(ret ? { retentionPct: ret } : {}) };
 }
 
@@ -358,9 +359,9 @@ export class BillingDesk {
   private async musterRecorder(caller: Caller): Promise<Viewer | Result<never>> {
     const v = await this.h.viewer(caller);
     if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-    if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The crew muster is for the site team only.');
-    if (v.persona === 'contractor' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', "A contractor can't record a crew muster. The site engineer (QA) counts the crew on site.");
-    if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer (QA) records the crew muster. Switch to QA.');
+    if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The daily headcount is for the site team only.');
+    if (v.persona === 'contractor' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', "A contractor can't record the daily headcount. The site engineer (QA) counts the crew on site.");
+    if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer (QA) records the daily headcount. Switch to QA.');
     return v;
   }
 
@@ -421,7 +422,7 @@ export class BillingDesk {
       const v = await this.musterRecorder(caller);
       if ('ok' in v) return v;
       const s = await this.store.getSettings();
-      if (!musterOn(s)) return fail('INVALID_STATE', 'Crew musters are off for this property. Turn them on in Settings.');
+      if (!musterOn(s)) return fail('INVALID_STATE', 'Daily headcounts are off for this property. Turn them on in Settings.');
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId === String(p?.woId ?? ''));
       if (!wo) return fail('NOT_FOUND', 'Unknown work order.');
       const check = checkMuster(p ?? {});
@@ -478,9 +479,9 @@ export class BillingDesk {
   private async billingEngineer(caller: Caller, what: string): Promise<Viewer | Result<never>> {
     const v = await this.h.viewer(caller);
     if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-    if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Running bills are for the site team only.');
+    if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Pay applications are for the site team only.');
     if (v.persona === 'contractor' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', `A contractor can't ${what} their own bill. The billing engineer does.`);
-    if (v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', `The billing engineer (an approver or a Jira admin) can ${what} a running bill. Switch to Approver.`);
+    if (v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', `The billing engineer (an approver or a Jira admin) can ${what} a pay application. Switch to Approver.`);
     return v;
   }
 
@@ -512,7 +513,11 @@ export class BillingDesk {
     // Musters off: each step is a day of its crew (the fallback), within the allowance unless accepted.
     const days = st.labour?.days ?? st.rows.filter((r) => r.crewClaimed !== undefined).map((r) => ({ day: r.day ?? r.recordedAt.slice(0, 10), steps: [{ issueKey: r.issueKey, seq: r.seq }], claimed: r.crewClaimed ?? 0, certified: r.crewAccepted ?? 0, notSeen: 0, overAllowance: r.crewOver ?? 0, noMuster: false }));
     const items: Proof['items'] = {};
-    for (const p of d.parts) items[p.issueKey] = { state: p.state, verified: p.verified, stepDays: p.stepDays as unknown as Record<number, string> };
+    // shortcut: comebacks on this work order's items only; a comeback sent to another work order is not seen here.
+    for (const p of d.parts) {
+      const comebacks = d.parts.filter((q) => q.comebackOf === p.issueKey).map((q) => ({ issueKey: q.issueKey, done: q.state === 'closed' || q.state === 'signed' }));
+      items[p.issueKey] = { state: p.state, verified: p.verified, stepDays: p.stepDays as unknown as Record<number, string>, ...(comebacks.length ? { comebacks } : {}) };
+    }
     const mats = new Map<string, Proof['materials'][number]>();
     for (const r of st.rows) {
       if (r.materialClaimed === undefined) continue;
@@ -555,23 +560,23 @@ export class BillingDesk {
       const wo = await this.seeWorkOrder(v, p?.woId);
       if ('ok' in wo) return wo;
       const billNo = canonBillNo(p?.billNo);
-      if (!billNo) return fail('VALIDATION', 'The bill number looks like RA-1.');
+      if (!billNo) return fail('VALIDATION', 'The pay application number looks like Pay app #1.');
       // RA-01 and RA-1 are one bill: one stored under another spelling is never imported a second time.
       const clash = (await this.store.listRunningBills(wo.woId)).find((b) => b.billNo !== billNo && canonBillNo(b.billNo) === billNo);
-      if (clash) return fail('CONFLICT', `${clash.billNo} is already on ${wo.woId}; it is the same bill as ${billNo}.`);
+      if (clash) return fail('CONFLICT', `${billLabel(clash.billNo)} is already on ${wo.woId}; it is the same pay application as ${billLabel(billNo)}.`);
       const range = billRange(p?.from, p?.to);
       if (!range) return fail('VALIDATION', 'Dates must look like 2026-12-31.');
       if (range.from && range.to && range.from > range.to) return fail('VALIDATION', 'The bill period ends before it starts.');
       const checked = checkLines(p?.lines);
       if (!checked.ok) return fail('VALIDATION', checked.message);
       const before = await this.store.getRunningBill(raKey(wo.woId, billNo));
-      if (before?.status === 'certified') return fail('CONFLICT', `${billNo} is certified and can't change. Import the next bill as a new number.`);
+      if (before?.status === 'certified') return fail('CONFLICT', `${billLabel(billNo)} is certified and can't change. Import the next pay application as a new number.`);
       const s = await this.store.getSettings();
       const now = this.h.now();
       const fileName = String(p?.fileName ?? '').trim().slice(0, 80);
       // One number per bill: a file named for RA-2 never lands as RA-3 (or over RA-2 by mistake under another name).
       const named = billNoFromFileName(fileName);
-      if (named && named !== billNo) return fail('VALIDATION', `The file is named for ${named}, not ${billNo}. Import it as ${named}, or rename the file.`);
+      if (named && named !== billNo) return fail('VALIDATION', `The file is named for ${billLabel(named)}, not ${billLabel(billNo)}. Import it as ${billLabel(named)}, or rename the file.`);
       // Read again just before the write: a bill certified or imported meanwhile is never overwritten.
       if (billMark(await this.store.getRunningBill(raKey(wo.woId, billNo))) !== billMark(before)) return fail('CONFLICT', CHANGED);
       await this.store.putRunningBill({ key: raKey(wo.woId, billNo), woId: wo.woId, billNo, ...range, ...(fileName ? { fileName } : {}), currency: s.currency ?? 'USD', lines: checked.lines, importedBy: v.actorId, importedAt: now, status: 'imported' });
@@ -584,7 +589,7 @@ export class BillingDesk {
   /** The running bills on one work order. Site staff and admins; a contractor sees their own, read only. */
   async runningBills(caller: Caller, p: { woId: string }): Promise<Result<RunningBillList>> {
     return this.h.safe(async () => {
-      const v = await this.billViewer(caller, 'Running bills');
+      const v = await this.billViewer(caller, 'Pay applications');
       if ('ok' in v) return v;
       const wo = await this.seeWorkOrder(v, p?.woId);
       if ('ok' in wo) return wo;
@@ -603,12 +608,12 @@ export class BillingDesk {
   /** The certification sheet: live against the proof until certified, then the frozen copy. */
   async runningBillSheet(caller: Caller, p: { woId: string; billNo: string }): Promise<Result<RunningBillSheet>> {
     return this.h.safe(async () => {
-      const v = await this.billViewer(caller, 'Running bills');
+      const v = await this.billViewer(caller, 'Pay applications');
       if ('ok' in v) return v;
       const wo = await this.seeWorkOrder(v, p?.woId);
       if ('ok' in wo) return wo;
       const bill = await this.findBill(wo.woId, p?.billNo);
-      if (!bill) return fail('NOT_FOUND', `No running bill ${String(p?.billNo ?? '')} on ${wo.woId}.`);
+      if (!bill) return fail('NOT_FOUND', `No pay application ${String(p?.billNo ?? '')} on ${wo.woId}.`);
       const s = await this.store.getSettings();
       const sheet = bill.status === 'certified' && bill.sheet ? bill.sheet : this.liveSheetFrom(await this.dataFor(wo, s), bill);
       const canCertify = bill.status !== 'certified' && v.persona === 'developer' && v.role !== 'contractor' && (v.role === 'approver' || (await this.h.deps.jira.isAdmin(caller.accountId)));
@@ -638,14 +643,14 @@ export class BillingDesk {
       const wo = await this.seeWorkOrder(v, p?.woId);
       if ('ok' in wo) return wo;
       const bill = await this.findBill(wo.woId, p?.billNo);
-      if (!bill) return fail('NOT_FOUND', `No running bill ${String(p?.billNo ?? '')} on ${wo.woId}.`);
-      if (bill.status === 'certified') return fail('INVALID_STATE', `${bill.billNo} was certified on ${this.dayOf(await this.store.getSettings())(bill.certifiedAt ?? this.h.now())} and can't change.`);
+      if (!bill) return fail('NOT_FOUND', `No pay application ${String(p?.billNo ?? '')} on ${wo.woId}.`);
+      if (bill.status === 'certified') return fail('INVALID_STATE', `${billLabel(bill.billNo)} was certified on ${this.dayOf(await this.store.getSettings())(bill.certifiedAt ?? this.h.now())} and can't change.`);
       // The engineer certifies the import they read: one imported again since then is refused.
       if (p?.importedAt !== undefined && String(p.importedAt) !== bill.importedAt) return fail('CONFLICT', CHANGED);
       // The running account goes in order: each bill builds on every lower-numbered one, certified first.
       const num = (b: RaBill) => Number(canonBillNo(b.billNo)?.slice(3) ?? 0);
       const waiting = (await this.store.listRunningBills(wo.woId)).filter((b) => b.status !== 'certified' && num(b) < num(bill)).sort((a, b) => num(a) - num(b))[0];
-      if (waiting) return fail('INVALID_STATE', `Certify ${waiting.billNo} first.`);
+      if (waiting) return fail('INVALID_STATE', `Certify ${billLabel(waiting.billNo)} first.`);
       const s = await this.store.getSettings();
       // The proof again from every chain on this work order: a part a failed earlier write left stale is never certified.
       const [{ data }] = await this.rebuild([wo], s);
@@ -714,7 +719,7 @@ export class BillingDesk {
   /** The customer's BOQ on a work order, with the quantities its procedures' steps carry (for the editor). */
   async boqItems(caller: Caller, p: { woId: string }): Promise<Result<BoqView>> {
     return this.h.safe(async () => {
-      const v = await this.billViewer(caller, 'The BOQ');
+      const v = await this.billViewer(caller, 'The schedule of values');
       if ('ok' in v) return v;
       const wo = await this.seeWorkOrder(v, p?.woId);
       if ('ok' in wo) return wo;
@@ -734,8 +739,8 @@ export class BillingDesk {
   async saveBoqItems(caller: Caller, p: { woId: string; items: unknown; tolerance?: unknown }): Promise<Result<{ woId: string; items: BoqItem[]; tolerance: number }>> {
     return this.h.safe(async () => {
       const v = await this.h.viewer(caller);
-      if (!v || v.persona === 'tenant' || v.persona === 'contractor' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets the BOQ.');
-      if (v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets the BOQ. Switch to Approver.');
+      if (!v || v.persona === 'tenant' || v.persona === 'contractor' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets the schedule of values.');
+      if (v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'An approver or a Jira admin sets the schedule of values. Switch to Approver.');
       const id = String(p?.woId ?? '').trim().toUpperCase();
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId.toUpperCase() === id);
       if (!wo) return fail('NOT_FOUND', 'Unknown work order.');
@@ -746,7 +751,7 @@ export class BillingDesk {
       for (const b of await this.store.listRunningBills(wo.woId)) {
         if (b.status !== 'certified' || !b.sheet) continue;
         const gone = b.sheet.lines.find((l) => l.part && l.boqCode && !kept.has(l.boqCode));
-        if (gone) return fail('VALIDATION', `${gone.boqCode} is on certified ${b.billNo}; add a new item instead.`);
+        if (gone) return fail('VALIDATION', `${gone.boqCode} is on certified ${billLabel(b.billNo)}; add a new line instead.`);
       }
       const { boq: _b, boqTolerance: _t, ...rest } = wo;
       const tolerance = checked.tolerance ?? wo.boqTolerance;
@@ -764,7 +769,7 @@ export class BillingDesk {
    */
   async boqStatus(caller: Caller, p: { woId: string; from?: string; to?: string }): Promise<Result<BoqStatus>> {
     return this.h.safe(async () => {
-      const v = await this.billViewer(caller, 'The BOQ');
+      const v = await this.billViewer(caller, 'The schedule of values');
       if ('ok' in v) return v;
       const wo = await this.seeWorkOrder(v, p?.woId);
       if ('ok' in wo) return wo;
@@ -818,7 +823,7 @@ export class BillingDesk {
           const parts = c.key.split('|');
           const k = parts.length === 4 && parts[1] !== 'item' ? [...parts.slice(0, 3), normArea(parts[3])].join('|') : c.key;
           const was = counted[k];
-          counted[k] = { qty: Number(((was?.qty ?? 0) + q).toFixed(2)), on: !was ? b.billNo : was.on.split(', ').includes(b.billNo) ? was.on : `${was.on}, ${b.billNo}` };
+          counted[k] = { qty: Number(((was?.qty ?? 0) + q).toFixed(2)), on: !was ? billLabel(b.billNo) : was.on.split(', ').includes(billLabel(b.billNo)) ? was.on : `${was.on}, ${billLabel(b.billNo)}` };
         }
       }
     }
@@ -844,7 +849,7 @@ export class BillingDesk {
     const rows = parseCsv(csv);
     const { lines } = linesFromCsv(rows, guessMapping(rows[0]));
     const s = await this.store.getSettings();
-    await this.store.putRunningBill({ key: raKey(woId, 'RA-1'), woId, billNo: 'RA-1', from, to, fileName: 'AquaSeal RA-1 (fictional sample).csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt: this.h.now(), status: 'imported', sample: true });
+    await this.store.putRunningBill({ key: raKey(woId, 'RA-1'), woId, billNo: 'RA-1', from, to, fileName: 'AquaSeal pay app 1 (fictional sample).csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt: this.h.now(), status: 'imported', sample: true });
   }
 
   /** The demo's fictional RA-2 for WO-113: a BOQ part and a labour part for WP-02 (imported, not certified). */
@@ -852,7 +857,7 @@ export class BillingDesk {
     const rows = parseCsv(csv);
     const { lines } = linesFromCsv(rows, guessMapping(rows[0]));
     const s = await this.store.getSettings();
-    await this.store.putRunningBill({ key: raKey(woId, 'RA-2'), woId, billNo: 'RA-2', from, to, fileName: 'AquaSeal RA-2 BOQ and labour (fictional sample).csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt: this.h.now(), status: 'imported', sample: true });
+    await this.store.putRunningBill({ key: raKey(woId, 'RA-2'), woId, billNo: 'RA-2', from, to, fileName: 'AquaSeal pay app 2 SOV and labor (fictional sample).csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt: this.h.now(), status: 'imported', sample: true });
   }
 
   /**

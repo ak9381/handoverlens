@@ -20,7 +20,9 @@ export const POLICY_DOCS = ['material request', 'extra PO', 'back-charge'] as co
 export type PolicyDoc = (typeof POLICY_DOCS)[number];
 export const SOURCES = ['approved vendor', 'own yard or factory', "contractor's choice"] as const;
 export type Source = (typeof SOURCES)[number];
-export const RECOVER_FROM = ['running bill', 'retention', 'final bill'] as const;
+export const RECOVER_FROM = ['pay application', 'retainage', 'final bill'] as const;
+/** Older pages said "running bill" and "retention": read as the US words. */
+const RECOVER_OLD: Record<string, RecoverFrom> = { 'running bill': 'pay application', retention: 'retainage' };
 export type RecoverFrom = (typeof RECOVER_FROM)[number];
 export type Supplier = MaterialsBy | 'owner';
 
@@ -72,7 +74,7 @@ const HINTS: Partial<Record<string, string>> = {
   'Approved vendor': '(s)',
   'Issue rate': " (company's own, for example 45 per gal)",
   'Recovery multiplier': ' (default 1)',
-  'Recover from': ' (running bill / retention / final bill)',
+  'Recover from': ' (pay application / retainage / final bill)',
   'Receives and inspects': ' (role)',
 };
 
@@ -242,11 +244,11 @@ export function parsePolicyPage(html: string): PolicyParse {
     const rate = /^\$?\s*([\d.,]+)\s*(?:per|\/)\s*(.+)$/i.exec(r[1].trim());
     const noRate = blank(r[1]) || lower(r[1]) === 'no rate';
     const multiplier = r[2].trim() === '' ? 1 : num(r[2]);
-    const from = r[3].trim() === '' ? 'running bill' : RECOVER_FROM.find((x) => x === lower(r[3]));
+    const from = r[3].trim() === '' ? 'pay application' : RECOVER_FROM.find((x) => x === lower(r[3])) ?? RECOVER_OLD[lower(r[3])];
     const days = r[4].trim() === '' ? 0 : num(r[4]);
     if (!noRate && (!rate || num(rate[1]) === undefined)) bad('recovery', name, 'issue rate must say the unit, for example 45 per gal, or none');
     else if (multiplier === undefined || multiplier <= 0) bad('recovery', name, 'recovery multiplier must be a number above 0 (1 when left empty)');
-    else if (!from) bad('recovery', name, 'recover from must be running bill, retention or final bill');
+    else if (!from) bad('recovery', name, 'recover from must be pay application, retainage or final bill');
     else if (days === undefined || days < 0 || !Number.isInteger(days)) bad('recovery', name, 'notice days must be a whole number');
     else policy.recovery.push({ material: name, ...(rate && !noRate ? { rate: num(rate[1])!, unit: rate[2].trim() } : {}), multiplier, recoverFrom: from, noticeDays: days });
   }
@@ -281,7 +283,7 @@ export function starterDraft(company: string, currency: string, materials: { nam
     approvals: POLICY_DOCS.map((d) => [d, NOT_SET, 'Costing engineer (approver)', 'none']),
     wastage: names.map((m) => [m.name, NOT_SET, 'none']),
     issue: names.filter((m) => m.by === 'builder').map((m) => [m.name, NOT_SET, 'none']),
-    recovery: names.filter((m) => m.by === 'builder').map((m) => [m.name, 'none', '1', 'running bill', NOT_SET]),
+    recovery: names.filter((m) => m.by === 'builder').map((m) => [m.name, 'none', '1', 'pay application', NOT_SET]),
   };
 }
 
@@ -311,7 +313,7 @@ export const returnAllowed = (policy: MaterialsPolicy | undefined, name: string)
 /** How an excess is recovered. The multiplier is 1 unless the company wrote another. */
 export function recoveryOf(policy: MaterialsPolicy | undefined, name: string): { multiplier: number; recoverFrom: RecoverFrom; noticeDays: number; onPolicy: boolean } {
   const row = rowFor(policy?.recovery, name);
-  return row ? { multiplier: row.multiplier, recoverFrom: row.recoverFrom, noticeDays: row.noticeDays, onPolicy: true } : { multiplier: 1, recoverFrom: 'running bill', noticeDays: 0, onPolicy: false };
+  return row ? { multiplier: row.multiplier, recoverFrom: row.recoverFrom, noticeDays: row.noticeDays, onPolicy: true } : { multiplier: 1, recoverFrom: 'pay application', noticeDays: 0, onPolicy: false };
 }
 
 /**

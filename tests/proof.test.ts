@@ -227,9 +227,9 @@ describe('one crew number per step and day, each labelled by its source', () => 
     if (!c.ok) throw new Error(JSON.stringify(c));
     const six = c.data.stages.find((s) => s.seq === 6)!;
     expect(six.crew).toEqual({ claimed: 5, muster: 3, confirmed: 3, confirmedBy: 'QA' });
-    expect(crewLine(six.crew!)).toBe('claimed 5 · muster 3 · confirmed by QA 3');
+    expect(crewLine(six.crew!)).toBe('claimed 5 · headcount 3 · confirmed by QA 3');
     // A step with a claim and nobody's confirmation, on a day with no muster: said plainly, never a guess.
-    expect(crewLine({ claimed: 2, muster: null })).toBe('claimed 2 · no muster · not confirmed');
+    expect(crewLine({ claimed: 2, muster: null })).toBe('claimed 2 · no headcount · not confirmed');
     expect(crewLine({ claimed: 2 })).toBe('claimed 2 · not confirmed');
     // Owners never see claims.
     await m.svc.setPersonaView(me, { persona: 'tenant', unitId: (await m.store.getSnag('HL-10'))!.unitId });

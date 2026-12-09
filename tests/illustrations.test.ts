@@ -17,10 +17,10 @@ describe('demo illustrations', () => {
   it('picks a fitting drawing from the step name', () => {
     expect(illustrationKind('Pressure test the repaired line')).toBe('gauge');
     expect(illustrationKind('Apply membrane, two coats, 4 in up the wall')).toBe('membrane');
-    expect(illustrationKind('Screed, re-tile, grout, photograph the finished area')).toBe('tiles');
+    expect(illustrationKind('Lay the mortar bed, retile, grout, photograph the finished area')).toBe('tiles');
     expect(illustrationKind('Open up and photograph the leak source')).toBe('pipe');
     expect(illustrationKind('Photograph stain and record moisture reading')).toBe('damp');
-    expect(illustrationKind('Fit outlet, ground continuity test')).toBe('tester');
+    expect(illustrationKind('Install outlet, ground continuity test')).toBe('tester');
     expect(illustrationKind(undefined)).toBe('damp');
   });
 
@@ -32,14 +32,15 @@ describe('demo illustrations', () => {
   });
 
   it('picks sensible drawings for electrical steps and defect texts', () => {
-    expect(illustrationKind('Isolate, lock out, prove dead, photograph tag')).toBe('lockout');
-    expect(illustrationKind('Chase wall, lay conduit and box, photograph before plaster')).toBe('conduit');
+    expect(illustrationKind('Shut off, lock out, verify dead, photograph tag')).toBe('lockout');
+    expect(illustrationKind('Cut the wall, run conduit and set the box, photograph before patching')).toBe('conduit');
     expect(illustrationKind('Insulation resistance test')).toBe('tester');
-    expect(illustrationKind('Make good plaster')).toBe('plaster');
+    expect(illustrationKind('Patch the wall')).toBe('plaster');
+    expect(illustrationKind('Cover the old box with a blank plate, photograph')).toBe('outlet');
     expect(illustrationKind('Mark new position per current drawing revision')).toBe('outlet');
-    expect(illustrationKind('Leak at the concealed diverter, wall damp outside the bath')).toBe('pipe');
-    expect(illustrationKind('Water seeping at the skirting outside the shower')).toBe('damp');
-    expect(illustrationKind('Hairline crack in plaster above the entrance door')).toBe('crack');
+    expect(illustrationKind('Leak at the shower valve inside the wall, wall wet outside the bath')).toBe('pipe');
+    expect(illustrationKind('Water seeping at the baseboard outside the shower')).toBe('damp');
+    expect(illustrationKind('Hairline crack in the drywall above the entry door')).toBe('crack');
   });
 
   it('every seeded procedure step gets a drawing, as a data URL', () => {

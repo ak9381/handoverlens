@@ -36,7 +36,7 @@ async function site(policy?: (d: PolicyDraft) => void) {
   await ctx.store.putSettings({
     ...s, demoMode: false, materialsPolicy: pinned,
     roleMap: { priya: 'qa', quinn: 'qa', meera: 'approver', omar: 'approver', arun: 'witness', ravi: 'contractor', vik: 'contractor' },
-    companyMap: { ravi: 'AquaSeal Contractors', vik: 'VoltLine Electricals' },
+    companyMap: { ravi: 'AquaSeal Contractors', vik: 'VoltLine Electric' },
   });
   return ctx;
 }
@@ -429,7 +429,7 @@ describe('issue slip, crew receipt, returns and the site store', () => {
   it('the crew can confirm from the contractor portal, where the slip waits for them', async () => {
     const ctx = await site();
     const { svc, store } = ctx;
-    await store.putSettings({ ...(await store.getSettings()), portal: { projectKey: 'DCP', serviceDeskId: '14', requestTypeId: '320', url: 'https://x' }, portalCompanyMap: { ravi: 'AquaSeal Contractors', vik: 'VoltLine Electricals' } });
+    await store.putSettings({ ...(await store.getSettings()), portal: { projectKey: 'DCP', serviceDeskId: '14', requestTypeId: '320', url: 'https://x' }, portalCompanyMap: { ravi: 'AquaSeal Contractors', vik: 'VoltLine Electric' } });
     const requestKey = await ctx.jira.raisePortalRequest({ serviceDeskId: '14', requestTypeId: '320' }, ITEM, 'Repair steps');
     await send(ctx);
     must(await approve(ctx));
@@ -525,7 +525,7 @@ describe('reconciliation at sign-off and the recovery line', () => {
     expect(line.words).toBe(`Membrane: issued 3 gal, allowed 1.65 (1.5 + 10% wastage), used ${used}, none returned: 1.35 gal over the allowance. Recover 1.35 gal at your rate, or accept with a reason.`);
     const st = must(await ctx.svc.billStatement(meera, { woId: 'WO-113' })).statements[0];
     expect(st.recovery).toMatchObject({ open: 1, toRecover: 0, noRate: 0 });
-    expect(st.recovery!.lines[0]).toMatchObject({ issueKey: ITEM, room: expect.any(String), name: 'Membrane', excess: 1.35, amount: 60.75, status: 'open', recoverFrom: 'running bill', noticeDays: 7 });
+    expect(st.recovery!.lines[0]).toMatchObject({ issueKey: ITEM, room: expect.any(String), name: 'Membrane', excess: 1.35, amount: 60.75, status: 'open', recoverFrom: 'pay application', noticeDays: 7 });
     expect((await ctx.store.listAudit(ITEM)).some((a) => a.action === 'materials_reconciled')).toBe(true);
     // The contractor sees the line on their own bill check and card, without the builder's rate.
     expect(must(await ctx.svc.billStatement(ravi, {})).statements.find((s) => s.woId === 'WO-113')?.recovery?.lines).toHaveLength(1);

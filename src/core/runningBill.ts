@@ -78,8 +78,8 @@ export const RA_FIELDS: { field: RaField; label: string; required: boolean }[] =
   { field: 'item', label: 'Punch item', required: false },
   { field: 'step', label: 'Step', required: false },
   { field: 'date', label: 'Date', required: false },
-  { field: 'part', label: 'Part (BOQ or labour)', required: false },
-  { field: 'boqCode', label: 'BOQ code', required: false },
+  { field: 'part', label: 'Part (SOV or labor)', required: false },
+  { field: 'boqCode', label: 'SOV code', required: false },
 ];
 /** Column index per field (from the header row). */
 export type RaMapping = Partial<Record<RaField, number>>;
@@ -94,7 +94,7 @@ const GUESS: Record<RaField, RegExp> = {
   step: /^step/i,
   date: /date|day/i,
   part: /^(part|bill part|section)$/i,
-  boqCode: /boq|^(item )?code$/i,
+  boqCode: /boq|sov|^(item )?code$/i,
 };
 
 /** A first guess at which column holds what, from the header; a person checks it before importing. */
@@ -130,11 +130,11 @@ export type RaLine = {
 export type RaPart = 'boq' | 'labour';
 
 const BOQ_CODE = /^[A-Z0-9][A-Z0-9.\-/]{0,19}$/;
-/** "BOQ", "quantities", "labour", "labor" to a part; '' for none; undefined when it is something else. */
+/** "SOV", "schedule of values", "BOQ", "quantities", "labor", "labour" to a part; '' for none; undefined otherwise. */
 export function parsePart(raw: unknown): RaPart | '' | undefined {
   const s = String(raw ?? '').trim().toLowerCase();
   if (!s) return '';
-  if (/^(boq|quantit(y|ies)|qty)$/.test(s)) return 'boq';
+  if (/^(sov|schedule of values|boq|quantit(y|ies)|qty)$/.test(s)) return 'boq';
   if (/^(labou?r|manpower)$/.test(s)) return 'labour';
   return undefined;
 }
@@ -180,9 +180,9 @@ export function linesFromCsv(rows: string[][], mapping: RaMapping): { lines: RaL
     const day = parseDay(cell(r, 'date'));
     const partRaw = cell(r, 'part');
     const part = parsePart(partRaw);
-    if (part === undefined) problems.push(`Row ${row}: the part "${partRaw}" is not boq or labour. Left blank.`);
+    if (part === undefined) problems.push(`Row ${row}: the part "${partRaw}" is not SOV or labor. Left blank.`);
     const code = cell(r, 'boqCode').toUpperCase();
-    if (code && !BOQ_CODE.test(code)) problems.push(`Row ${row}: the BOQ code "${code}" looks wrong. Left blank.`);
+    if (code && !BOQ_CODE.test(code)) problems.push(`Row ${row}: the SOV code "${code}" looks wrong. Left blank.`);
     lines.push({
       no: lines.length + 1,
       description: description.slice(0, 200),
@@ -221,9 +221,9 @@ export function checkLines(raw: unknown): { ok: true; lines: RaLine[] } | { ok: 
     const day = x?.day === undefined || x?.day === '' ? undefined : parseDay(x.day);
     if (x?.day !== undefined && x?.day !== '' && !day) return { ok: false, message: `Line ${n}: the date must look like 2026-12-31.` };
     const part = parsePart(x?.part);
-    if (part === undefined) return { ok: false, message: `Line ${n}: the part is boq or labour.` };
+    if (part === undefined) return { ok: false, message: `Line ${n}: the part is SOV or labor.` };
     const code = String(x?.boqCode ?? '').trim().toUpperCase();
-    if (code && !BOQ_CODE.test(code)) return { ok: false, message: `Line ${n}: the BOQ code looks like WP-02.` };
+    if (code && !BOQ_CODE.test(code)) return { ok: false, message: `Line ${n}: the SOV code looks like WP-02.` };
     lines.push({
       no: n,
       description,
@@ -243,7 +243,7 @@ export function checkLines(raw: unknown): { ok: true; lines: RaLine[] } | { ok: 
 
 // ---------- reconcile ----------
 export type RaKind = 'labour' | 'material' | 'item' | 'other' | 'boq';
-export const RA_REASONS = ['not seen on site', 'over allowance not accepted', 'no muster that day', 'step not verified', 'no matching proof'] as const;
+export const RA_REASONS = ['not seen on site', 'over allowance not accepted', 'no headcount that day', 'step not verified', 'no matching proof'] as const;
 
 /** Quantity certified on earlier sheets, and on which ("RA-1, RA-2"). */
 export type PriorQty = { qty: number; on: string };
@@ -265,7 +265,8 @@ export type Proof = {
   /** Accepted material per name and unit, per site day when known (an overlapping bill is checked by day). */
   materials: { name: string; unit: string; claimed: number; accepted: number; day?: string }[];
   /** Punch items on this work order: their state, and the steps verified and the site day of each step. */
-  items: Record<string, { state: SnagState; verified: number[]; stepDays: Record<number, string> }>;
+  /** comebacks: items that came back after this one; while one is open, this item's lump sum is held. */
+  items: Record<string, { state: SnagState; verified: number[]; stepDays: Record<number, string>; comebacks?: { issueKey: string; done: boolean }[] }>;
   /** The work order's BOQ, for bills with a part column. */
   boq?: BoqProof;
   /** The customer's own rates on the work order. Labour and material lines price only at these; none is "no rate". */
@@ -334,13 +335,13 @@ export function priorFrom(sheets: CertSheet[]): Prior {
         for (const d of l.drawn ?? (l.day ? [{ day: l.day, qty: l.certified }] : [])) {
           const q = round2(Math.min(d.qty, left));
           if (q <= 0) break;
-          addPrior(into, key(d.day), q, s.billNo);
+          addPrior(into, key(d.day), q, billLabel(s.billNo));
           left = round2(left - q);
         }
       };
       if (l.kind === 'labour') place(out.labour, (day) => day);
       else if (l.kind === 'material' && l.material) place(out.materials, (day) => `${l.material}|${day}`);
-      else if (l.kind === 'item' && l.issueKey) addPrior(out.items, itemKey(l), l.certified, s.billNo);
+      else if (l.kind === 'item' && l.issueKey) addPrior(out.items, itemKey(l), l.certified, billLabel(s.billNo));
     }
   }
   return out;
@@ -427,7 +428,7 @@ export function reconcile(lines: RaLine[], proof: Proof): ReconLine[] {
       const over = draw(from, 'over');
       proven = round2(certifiable + over);
       const notSeen = draw(from, 'notSeen');
-      why.push(...alreadyWhy(), ['not seen on site', notSeen], ['over allowance not accepted', over], ['no muster that day', draw(from, 'noMuster')], ['no matching proof', left]);
+      why.push(...alreadyWhy(), ['not seen on site', notSeen], ['over allowance not accepted', over], ['no headcount that day', draw(from, 'noMuster')], ['no matching proof', left]);
       if (rates.labourRate === undefined) noRate = 'no rate';
       else {
         unitRate = rates.labourRate;
@@ -452,7 +453,9 @@ export function reconcile(lines: RaLine[], proof: Proof): ReconLine[] {
       kind = 'item';
       const done = item.state === 'closed' || item.state === 'signed';
       const ok = l.seq ? item.verified.includes(l.seq) : done;
-      proven = ok ? l.quantity : 0;
+      // A first visit that came back is not paid while the comeback is open: the repair is not proven to have held.
+      const open = (item.comebacks ?? []).filter((c) => !c.done).map((c) => c.issueKey);
+      proven = ok && !open.length ? l.quantity : 0;
       // A lump sum is paid once: what an earlier bill (or an earlier line on this one) certified is not paid again.
       const k = itemKey(l);
       const was = items.get(k);
@@ -460,7 +463,7 @@ export function reconcile(lines: RaLine[], proof: Proof): ReconLine[] {
       certifiable = round2(proven - before);
       if (before > 0) why.push([`already certified on ${was!.on}`, before]);
       if (certifiable > 0) items.set(k, { qty: round2((was?.qty ?? 0) + certifiable), on: was?.on ? `${was.on}, line ${l.no}` : `line ${l.no}` });
-      why.push(['step not verified', ok ? 0 : l.quantity]);
+      why.push(['step not verified', ok ? 0 : l.quantity], [`came back as ${open.join(', ')}, held until it is proven`, ok && open.length ? l.quantity : 0]);
     } else {
       kind = l.issueKey ? 'item' : 'other';
       why.push(['no matching proof', l.quantity]);
@@ -582,10 +585,10 @@ export function cumulative(sheet: CertSheet, earlier: CertSheet[], items: BoqRef
   return { previousBills: earlier.map((s) => s.billNo), lines, previousAmount, thisAmount, toDateAmount: round2(previousAmount + thisAmount), retentionPct, retention, net: round2(thisAmount - retention) };
 }
 
-/** "Previous certified $0 · This bill $420 · To date $420", and the retention when the customer set one. */
+/** "Previous certified $0 · This bill $420 · To date $420", and the retainage when the customer set one. */
 export function cumulativeLine(c: Cumulative, currency: string): string {
   const m = (n: number) => money(n, currency);
-  const ret = c.retentionPct ? ` · Retention ${trimNum(c.retentionPct)}% ${m(c.retention)} · Net this bill ${m(c.net)}` : '';
+  const ret = c.retentionPct ? ` · Retainage ${trimNum(c.retentionPct)}% ${m(c.retention)} · Net this bill ${m(c.net)}` : '';
   return `Previous certified ${m(c.previousAmount)} · This bill ${m(c.thisAmount)} · To date ${m(c.toDateAmount)}${ret}`;
 }
 
@@ -609,19 +612,33 @@ export function buildSheet(meta: { woId: string; contractor: string; billNo: str
   };
 }
 
-/** "Billed $2,754 · Certifiable $1,144 · Withheld $1,610" (certified, once an override changed it). */
+/**
+ * "Billed $2,754 · Certifiable $694 · Pay app #1 withheld $2,060" (certified, once an override changed it). The
+ * withheld total names its pay application, so it never reads as the step claims' withheld total on the same tab.
+ */
 export function sheetTotalsLine(s: CertSheet): string {
   const c = s.overrides ? `Certified ${money(s.totals.certified, s.currency)}` : `Certifiable ${money(s.totals.certifiable, s.currency)}`;
-  return `Billed ${money(s.totals.billed, s.currency)} · ${c} · Withheld ${money(s.totals.hold, s.currency)}`;
+  return `Billed ${money(s.totals.billed, s.currency)} · ${c} · ${withheldLabel(billLabel(s.billNo))} ${money(s.totals.hold, s.currency)}`;
 }
 
-export const SHEET_CSV_HEADER = ['Bill', 'Work order', 'Contractor', 'Line', 'Description', 'Quantity', 'Unit', 'Rate', 'Amount', 'Punch item', 'Step', 'Date', 'Kind', 'Proven', 'Certifiable', 'Difference', 'Reason', 'Certified', 'Certified amount', 'Withheld amount', 'Override reason', 'Currency', 'Part', 'BOQ code', 'Rate note'];
+/**
+ * The label for a withheld total, with its scope: "Step claims withheld" (the bill check of step claims at the work
+ * order's rates) or "Pay app #2 withheld" (one pay application's sheet). One work order never shows two bare "Withheld".
+ */
+export function withheldLabel(scope: string): string {
+  return `${scope} withheld`;
+}
+
+export const SHEET_CSV_HEADER = ['Pay application', 'Work order', 'Contractor', 'Line', 'Description', 'Quantity', 'Unit', 'Rate', 'Amount', 'Punch item', 'Step', 'Date', 'Kind', 'Proven', 'Certifiable', 'Difference', 'Reason', 'Certified', 'Certified amount', 'Withheld amount', 'Override reason', 'Currency', 'Part', 'SOV code', 'Rate note'];
+
+/** US words for the internal kinds and parts in a CSV cell: "labour" is labor, "boq" is SOV. */
+const kindWord = (k?: string) => (k === 'labour' ? 'labor' : k === 'boq' ? 'SOV' : k);
 
 export function sheetCsv(s: CertSheet): string {
   const rows = [SHEET_CSV_HEADER, ...s.lines.map((l) => [
-    s.billNo, s.woId, s.contractor, l.no, l.description, l.quantity, l.unit, l.rate, l.amount, l.issueKey, l.seq, l.day, l.kind,
+    billLabel(s.billNo), s.woId, s.contractor, l.no, l.description, l.quantity, l.unit, l.rate, l.amount, l.issueKey, l.seq, l.day, kindWord(l.kind),
     l.proven, l.certifiable, l.difference, l.reasons.join('; '), l.certified, l.certifiedAmount, l.holdAmount, l.override?.reason, s.currency,
-    l.part, l.boqCode, l.noRate,
+    kindWord(l.part), l.boqCode, l.noRate,
   ])];
   return rows.map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';
 }
@@ -629,12 +646,12 @@ export function sheetCsv(s: CertSheet): string {
 /** One line for Rovo: the totals and the biggest holds with their reasons. Read only. */
 export function sheetSummary(s: CertSheet, status: string): string {
   const holds = s.lines.filter((l) => l.holdAmount > 0).slice(0, 5).map((l) => `line ${l.no} ${l.description}: hold ${money(l.holdAmount, s.currency)} (${l.reasons.join('; ') || 'override'})`);
-  return `${s.billNo} for ${s.contractor} ${s.woId} (${status}): ${sheetTotalsLine(s)}.${holds.length ? ` ${holds.join('. ')}.` : ' Nothing held.'}`;
+  return `${billLabel(s.billNo)} for ${s.contractor} ${s.woId} (${status}): ${sheetTotalsLine(s)}.${holds.length ? ` ${holds.join('. ')}.` : ' Nothing held.'}`;
 }
 
 const esc = (t: unknown) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export const certPageTitle = (s: Pick<CertSheet, 'billNo' | 'contractor' | 'woId'>) => `${s.billNo} certification · ${s.contractor} ${s.woId}`;
+export const certPageTitle = (s: Pick<CertSheet, 'billNo' | 'contractor' | 'woId'>) => `${billLabel(s.billNo)} certification · ${s.contractor} ${s.woId}`;
 
 /** The Confluence page (storage format) for a certified sheet. at: the site day (or time) it was certified. */
 export function certPage(s: CertSheet, by: string, at: string, note?: string): string {
@@ -645,15 +662,15 @@ export function certPage(s: CertSheet, by: string, at: string, note?: string): s
   return [
     `<p><strong>${esc(sheetTotalsLine(s))}</strong></p>`,
     s.cumulative ? `<p>${esc(cumulativeLine(s.cumulative, s.currency))}</p>` : '',
-    s.cumulative?.lines.length ? `<table><tbody><tr><th>BOQ item</th><th>Contract</th><th>Previous</th><th>This bill</th><th>To date</th><th>Balance</th></tr>${s.cumulative.lines.map((c) => `<tr><td>${esc(`${c.code} ${c.description}`)}</td><td>${esc(`${c.contractQty} ${c.unit}`)}</td><td>${esc(c.previousQty)}</td><td>${esc(c.thisQty)}</td><td>${esc(c.toDateQty)}</td><td>${esc(c.balanceQty)}</td></tr>`).join('')}</tbody></table>` : '',
+    s.cumulative?.lines.length ? `<table><tbody><tr><th>SOV line</th><th>Contract</th><th>Previous</th><th>This bill</th><th>To date</th><th>Balance</th></tr>${s.cumulative.lines.map((c) => `<tr><td>${esc(`${c.code} ${c.description}`)}</td><td>${esc(`${c.contractQty} ${c.unit}`)}</td><td>${esc(c.previousQty)}</td><td>${esc(c.thisQty)}</td><td>${esc(c.toDateQty)}</td><td>${esc(c.balanceQty)}</td></tr>`).join('')}</tbody></table>` : '',
     `<p>Work order ${esc(s.woId)}, ${esc(s.contractor)}.${s.from || s.to ? ` Bill period ${esc(s.from ?? '')} to ${esc(s.to ?? '')}.` : ''} Certified by ${esc(by)} on ${esc(at.slice(0, 10))}.</p>`,
     note ? `<p><em>${esc(note)}</em></p>` : '',
     `<table><tbody><tr><th>Line</th><th>Description</th><th>Billed</th><th>Amount</th><th>Proven</th><th>Certified</th><th>Certified amount</th><th>Withheld</th><th>Why</th></tr>${rows}</tbody></table>`,
-    '<p>SmartSnagFix recommends from the crew muster, the procedure allowances and the punch item states; the billing engineer certified this sheet. Labour and material are priced at the rates on the work order; the contractor\'s billed amount is for comparison. What an earlier certified bill already certified is held.</p>',
+    '<p>SmartSnagFix recommends from the daily headcount, the procedure allowances and the punch item states; the billing engineer certified this sheet. Labor and material are priced at the rates on the work order; the contractor\'s billed amount is for comparison. What an earlier certified bill already certified is held.</p>',
   ].join('');
 }
 
-/** One imported running bill. Certified: the sheet is frozen with who and when, and nothing on it changes again. */
+/** One imported pay application. Certified: the sheet is frozen with who and when, and nothing on it changes again. */
 export type RaBill = {
   /** `${woId}#${billNo}` */
   key: string;
@@ -680,16 +697,25 @@ export const raKey = (woId: string, billNo: string) => `${woId}#${billNo}`;
 export const BILL_NO = /^RA-\d{1,4}$/;
 
 /**
- * The bill number a file names, if it names one: "aquaseal-ra3.csv" and "AquaSeal RA-03 (fictional sample).csv" are
- * RA-3. The import form offers it, and the server refuses a file imported under another number.
+ * The bill number a file names, if it names one: "aquaseal-ra3.csv", "AquaSeal pay app 3 (fictional sample).csv" and
+ * "payapp-03.csv" are RA-3. The import form offers it, and the server refuses a file imported under another number.
  */
 export function billNoFromFileName(name: unknown): string | undefined {
-  const m = /(?:^|[^a-z0-9])ra[-_\s]?0*(\d{1,4})(?![0-9])/i.exec(String(name ?? ''));
+  const m = /(?:^|[^a-z0-9])(?:ra|pay[-_\s]?app(?:lication)?)[-_\s#]*0*(\d{1,4})(?![0-9])/i.exec(String(name ?? ''));
   return m && Number(m[1]) >= 1 ? `RA-${Number(m[1])}` : undefined;
 }
 
-/** "RA-1", "ra-01", "RA 1" and "RA1" are all "RA-1"; undefined when it is not a bill number (RA-1 up). */
+/**
+ * "RA-1", "ra-01", "RA 1", "RA1", "Pay app #1", "pay application 1" and "#1" are all "RA-1" (the stored key);
+ * undefined when it is not a bill number (1 up).
+ */
 export function canonBillNo(raw: unknown): string | undefined {
-  const m = /^RA[-\s]?0*(\d{1,4})$/.exec(String(raw ?? '').trim().toUpperCase());
+  const m = /^(?:RA|PAY[-\s]?APP(?:LICATION)?|PA)?[-\s#]*0*(\d{1,4})$/.exec(String(raw ?? '').trim().toUpperCase());
   return m && Number(m[1]) >= 1 ? `RA-${Number(m[1])}` : undefined;
+}
+
+/** How a bill number reads on screen and in pages: "RA-1" (the stored key) is "Pay app #1". Anything else as it is. */
+export function billLabel(billNo: string): string {
+  const m = /^RA-(\d{1,4})$/.exec(billNo);
+  return m ? `Pay app #${Number(m[1])}` : billNo;
 }

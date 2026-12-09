@@ -171,15 +171,27 @@ describe('plan image: the walk screen', () => {
     expect((await store.getSettings()).plans).toBeUndefined();
   });
 
-  it('the demo: Type A has the drawn illustration; owners see only their own unit type', async () => {
+  it('the demo: Types A and B both have a drawn illustration, to scale, in feet; owners see only their own unit type', async () => {
     const { svc } = setup();
     await svc.seedDemo(admin);
     const view = await svc.getPlanView(admin);
     expect(view.ok && view.data.plans).toEqual({ A: { at: '', illustration: true } });
-    expect(decodeURIComponent(demoPlanUrl())).toMatch(/ILLUSTRATION[\s\S]*fictional/);
+    expect(decodeURIComponent(demoPlanUrl())).toMatch(/ILLUSTRATION[\s\S]*Type A plan, fictional/);
+    const b = decodeURIComponent(demoPlanUrl('B'));
+    expect(b).toMatch(/Type B plan, fictional, sizes in feet/);
+    // The hall bath is a real hall bath (5 x 10 ft), smaller than the master bath (9 x 10 ft); doors are drawn.
+    expect(b).toContain('>Hall bath<');
+    expect(b).toContain('>5 x 10 ft<');
+    expect(b).toContain('>9 x 10 ft<');
+    expect((b.match(/<path d="M/g) ?? []).length).toBe(7);
     const p = demoPlanPoint('Bath', 0.5, 0.5)!;
     expect(p.x).toBeGreaterThan(0.6);
     expect(p.y).toBeLessThan(0.5);
+    // A room pin lands in the right type's drawing: the hall bath only exists on Type B.
+    expect(demoPlanPoint('Hall bath', 0.5, 0.5)).toBeUndefined();
+    const hb = demoPlanPoint('Hall bath', 0.5, 0.5, 'B')!;
+    expect(hb.x).toBeGreaterThan(0.6);
+    expect(hb.y).toBeGreaterThan(0.6);
     await svc.setPersonaView(admin, { persona: 'tenant', unitId: 'A-12-1204' });
     expect((await svc.getPlanImage(admin, { typeId: 'A' })).ok).toBe(false);
     expect((await svc.getPlanImage(admin, { typeId: 'B' })).ok).toBe(true);

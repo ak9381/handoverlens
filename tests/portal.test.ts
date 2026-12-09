@@ -27,7 +27,7 @@ describe('contractor portal', () => {
   it('outside demo mode, a customer not mapped to the work order company is refused', async () => {
     const { svc, store } = await portal(false);
     expect((await svc.portalView(sub, { requestKey: 'DCP-1' })).ok).toBe(false);
-    await store.putSettings({ ...(await store.getSettings()), portalCompanyMap: { 'portal-customer-1': 'VoltLine Electricals' } });
+    await store.putSettings({ ...(await store.getSettings()), portalCompanyMap: { 'portal-customer-1': 'VoltLine Electric' } });
     const wrong = await svc.portalRecordStep(sub, { requestKey: 'DCP-1', seq: 3, dataUrl: jpeg('x') });
     expect(!wrong.ok && wrong.error.code).toBe('FORBIDDEN_ROLE');
     await store.putSettings({ ...(await store.getSettings()), portalCompanyMap: { 'portal-customer-1': 'AquaSeal Contractors' } });

@@ -68,6 +68,7 @@ resolver.define('triageSnag', async (req: Req) => service().triageSnag(caller(re
 resolver.define('tenantView', async (req: Req) => service().tenantView(caller(req)));
 resolver.define('tenantRaiseSnag', async (req: Req) => service().tenantRaiseSnag(caller(req), req.payload));
 resolver.define('tenantAcknowledge', async (req: Req) => service().tenantAcknowledge(caller(req), req.payload));
+resolver.define('tenantConfirmFixed', async (req: Req) => service().tenantConfirmFixed(caller(req), req.payload));
 resolver.define('contractorQueue', async (req: Req) => service().contractorQueue(caller(req)));
 resolver.define('billStatement', async (req: Req) => service().billStatement(caller(req), req.payload ?? {}));
 resolver.define('getRates', async (req: Req) => service().getRates(caller(req)));
