@@ -333,7 +333,8 @@ if (!ONLY || ONLY === 'loop') {
   const lead = await page.getByTestId('bill-held-WO-113').innerText().catch(() => '');
   // The seed's dates follow today, so the day itself is not fixed.
   check(/^\$960 withheld on [A-Z][a-z]{2} \d{1,2}: 2 not seen on site and 1 over allowance not accepted\.$/.test(lead), `the bill leads with what is held, in one sentence (${lead})`);
-  await page.getByTestId('bill-open').scrollIntoViewIfNeeded();
+  // The open work order from its top: its one headline, the pay application.
+  await page.getByTestId('bill-open').evaluate((e) => e.scrollIntoView({ block: 'start' }));
   await shot(page, '35-bill-check');
   await tab(page, 'site');
 
@@ -1199,7 +1200,7 @@ if (!ONLY || ONLY === 'materials') {
   const decided = await asRole(page, 'HL-10', 'approver', 'decideRecovery', { ...MEMBRANE, action: 'recover', reason: 'damage_by_trade' });
   const after = await openBill();
   const total = (await text(page, '[data-testid="bill-recovery-total-WO-113"]')).trim();
-  check(decided.ok && (await text(page, '[data-testid="bill-recovery-count-WO-113"]')) === '0 to decide · 1 to recover' && (await text(page, '[data-testid="recovery-status-HL-10-Membrane"]')).trim() === 'Recover' && /^\$[\d,.]+ to recover at your rates\. Not part of claimed, certified or withheld\.$/.test(total), `bill check: once decided the line reads Recover and the block totals it (${total})`);
+  check(decided.ok && (await text(page, '[data-testid="bill-recovery-count-WO-113"]')) === '0 to decide · 1 to recover' && (await text(page, '[data-testid="recovery-status-HL-10-Membrane"]')).trim() === 'Recover' && /^\$[\d,.]+ to recover at your rates\. Not part of claimed, certifiable or withheld\.$/.test(total), `bill check: once decided the line reads Recover and the block totals it (${total})`);
   check(after.all === before.all && after.wo === before.wo && /^Claimed \$/.test(after.wo), `bill check: the money to recover is never added into claimed, certified or withheld (${after.wo.split('\n')[0]})`);
   await page.context().close();
 }

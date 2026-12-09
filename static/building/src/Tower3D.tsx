@@ -194,7 +194,8 @@ const toScreen = (p: THREE.Vector3, camera: THREE.Camera, box: DOMRect) => {
  * still collides, or that a unit pill covers, fades out. The pins and pills say more than the room name under them.
  */
 function declutter(canvas: HTMLCanvasElement, camera: THREE.Camera, pins: { head: THREE.Vector3; foot: THREE.Vector3 }[]) {
-  const root = canvas.parentElement;
+  // drei puts its Html labels beside the canvas, in the Canvas root (the events target), not in the canvas's own parent.
+  const root = canvas.parentElement?.parentElement;
   if (!root) return;
   const box = canvas.getBoundingClientRect();
   const pills = [...root.querySelectorAll('.hl-mini')].map((e) => e.getBoundingClientRect());
