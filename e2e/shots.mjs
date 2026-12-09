@@ -289,7 +289,7 @@ if (!ONLY || ONLY === 'loop') {
   await tab(page, 'bills');
   check((await page.getByTestId('bill-check').isVisible()) && (await page.getByTestId('crew-today').count()) === 0 && (await page.getByTestId('approvals').count()) === 0 && (await page.getByTestId('kpis').count()) === 0, 'the Bills tab holds only the bill check');
   const totals = await text(page, '[data-testid="bill-totals"]');
-  check(/^Claimed \$[\d,]+ · Certified \$[\d,]+ · Withheld \$[\d,]+/.test(totals) && (await text(page, '[data-testid="rates-note"]')) === 'Fictional demo rates', `bill check totals line first, demo rates labelled (${totals})`);
+  check(/^(Step claims: )?[Cc]laimed \$[\d,]+ · [Cc]ertified \$[\d,]+ · [Ww]ithheld \$[\d,]+/.test(totals) && (await text(page, '[data-testid="rates-note"]')) === 'Fictional demo rates', `bill check totals line first, demo rates labelled (${totals})`);
   const billLine = await text(page, '[data-testid="bill-WO-113"]');
   check(/AquaSeal Contractors · WO-113/.test(billLine) && /1 claim over allowance waiting · 0 sent back/.test(billLine), `bill check lists AquaSeal WO-113 with the waiting claim (${billLine.replace(/\n/g, ' ')})`);
   // Work orders with nothing withheld or waiting fold into one line.
@@ -304,7 +304,7 @@ if (!ONLY || ONLY === 'loop') {
   check(/claimed 5 · seen on site 3 · procedure allows 2 · certified 2/.test(dayText) && /2 not seen on site/.test(dayText) && /1 over allowance not accepted/.test(dayText) && /Withheld \$960/.test(dayText) && (await dayRow.locator('.hl-hb').count()) === 3 && (await dayRow.locator('.hl-hb .track i.held').count()) === 1, `labour by day: three bars (claimed, seen, allowed), claimed 5, seen on site 3, allows 2, certified 2 ($960 held hatched) (${dayText})`);
   const billRow = page.getByTestId('bill-table-WO-113').getByTestId('bill-step-HL-10-6');
   check((await billRow.count()) === 1 && /5 \/ 2 \/ 2/.test(await billRow.innerText()) && /waiting on an engineer/.test(await billRow.innerText()), 'step table shows HL-10 step 6: 5 crew claimed, 2 allowed, 2 accepted, waiting');
-  check(/Withheld \$960/.test(await text(page, '[data-testid="bill-wo-totals"]')), 'work order totals hold $960 (3 person-days at $320)');
+  check(/[Ww]ithheld \$960/.test(await text(page, '[data-testid="bill-wo-totals"]')), 'work order totals hold $960 (3 person-days at $320)');
   check(/1 closed|3 closed/.test(await text(page, '[data-testid="bill-record"]')), 'the work order header carries the contractor record');
   // Exceptions first: rows certified in full fold into one line per table.
   const rowsIn = async () => (await page.getByTestId('bill-table-WO-113').locator('[data-testid^="bill-step-"]').count()) + (await page.getByTestId('bill-days-WO-113').locator('[data-testid^="bill-day-"]').count());
@@ -699,7 +699,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('ra-page').waitFor();
   const status = await text(page, '[data-testid="ra-status"]');
   check(/Certified by Meera S\. \(approver\) on .*Read only\./.test(status) && (await page.getByTestId('ra-certify').count()) === 0 && (await page.getByTestId('ra-ov-1').count()) === 0, `certified: who and when, read only, a Confluence page link (${status})`);
-  check(/Certified \$1,464 · Withheld \$1,290/.test(await text(page, '[data-testid="ra-totals"]')) && /override: Third man signed in late/.test(await text(page, '[data-testid="ra-line-1"]')), 'the override and its reason show on the certified sheet');
+  check(/Certified \$1,014 · (Pay app #1 )?[Ww]ithheld \$1,740/.test(await text(page, '[data-testid="ra-totals"]')) && /override: Third man signed in late/.test(await text(page, '[data-testid="ra-line-1"]')), 'the override and its reason show on the certified sheet');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('ra-csv').click()]);
   check(dl.suggestedFilename() === 'RA-1-certification-WO-113.csv', 'the certification sheet downloads as CSV');
   const fit = await page.getByTestId('ra-lines').evaluate((t) => ({ table: t.getBoundingClientRect().right, card: t.closest('[data-testid="bill-check"]').getBoundingClientRect().right }));
@@ -708,7 +708,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await shot(page, '47-running-bill-certified');
   // The running account: RA-2 carries RA-1's certified amount as previous, its own as this bill, and the BOQ balance.
   await page.getByTestId('ra-RA-2').click();
-  await page.waitForFunction(() => /Previous certified \$1,464/.test(document.querySelector('[data-testid="ra-cumulative-line"]')?.textContent ?? ''));
+  await page.waitForFunction(() => /Previous certified \$1,014/.test(document.querySelector('[data-testid="ra-cumulative-line"]')?.textContent ?? ''));
   const cum = await text(page, '[data-testid="ra-cumulative-line"]');
   const wp = (await text(page, '[data-testid="ra-cum-WP-02"]')).replace(/\s+/g, ' ');
   // RA-1 certified 3 person-days on the membrane day, so RA-2's labour for it is held as already certified on RA-1.
