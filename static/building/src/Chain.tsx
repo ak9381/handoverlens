@@ -158,6 +158,8 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, flash, closed }: { dat
       {sealed && (
         <p className="hl-gate-sealed" data-testid="closed-sentence">
           {sealed.proven} of {sealed.steps} steps proven. Signed by {data.names[snag.signedBy ?? ''] ?? 'the signer'}{sealed.signerRecordedNone ? ', who recorded none of them' : ''}.
+          {/* Demo mode, one person in several roles: say so, so the card never seems to break its own rule. */}
+          {!sealed.signerRecordedNone && data.viewer?.demoMode && <span className="hl-demo-note-inline"> Demo: one person played the recording and signing roles; a real site refuses that.</span>}
         </p>
       )}
       {!closed && full && gate.allowed && (role === 'witness' || role === 'qa') && <ProofStrip data={data} />}

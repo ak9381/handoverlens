@@ -1079,3 +1079,4 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-holdtag.proven { background: var(--hl-verified-soft); color: var(--hl-verified-text); }
 .hl-holdtag.big { font-size: 20px; padding: 3px 12px 3px 22px; clip-path: polygon(12px 0, 100% 0, 100% 100%, 12px 100%, 0 50%); gap: 6px; }
 .hl-holdtag.big::before { left: 9px; width: 6px; height: 6px; margin-top: -3px; }
+.hl-demo-note-inline { color: var(--hl-subtle); font-size: 12.5px; }
