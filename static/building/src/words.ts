@@ -1,0 +1,68 @@
+// The words the screens share, in one place, so a punch item reads the same on the tower, the grid, the panel and
+// the owner's home. Pure functions with no imports: tests/uiWords.test.ts runs them without a browser.
+
+/** "1 punch item", "2 punch items". */
+export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/**
+ * A unit's waiting items in the state words used everywhere: "1 open", "2 being fixed", or both. The glyph beside it
+ * is the worse of the two, so the first word always matches the glyph.
+ */
+export function unitCount(open: number, fixing: number): { shape: 'open' | 'fixing'; text: string } | null {
+  if (!open && !fixing) return null;
+  const parts = [open ? `${open} open` : '', fixing ? `${fixing} being fixed` : ''].filter(Boolean);
+  return { shape: open ? 'open' : 'fixing', text: parts.join(' · ') };
+}
+
+/** The owner's chip. The service's plain sentence stays under it; the chip says the same state word staff see. */
+export type OwnerTone = 'open' | 'fixing' | 'verified' | 'neutral';
+export function ownerState(status: { label: string; tone: OwnerTone }): { word: string; shape: 'open' | 'fixing' | 'ready' | 'verified' | 'none'; tone: string } {
+  if (status.tone === 'verified') return { word: 'Proven', shape: 'verified', tone: 'verified' };
+  if (status.tone === 'neutral') return { word: 'No defect', shape: 'none', tone: 'none' };
+  if (status.tone === 'open') return { word: 'Open', shape: 'open', tone: 'open' };
+  // Every step is in and only the independent check is left.
+  if (/^(Final check|Ready to sign)$/.test(status.label)) return { word: 'Ready to sign', shape: 'ready', tone: 'fixing' };
+  return { word: 'Being fixed', shape: 'fixing', tone: 'fixing' };
+}
+
+/** "1, 2 and 3". */
+const list = (xs: number[]) => (xs.length > 1 ? `${xs.slice(0, -1).join(', ')} and ${xs[xs.length - 1]}` : String(xs[0]));
+const which = (xs: number[], one: string, many: string) => `${xs.length === 1 ? 'Step' : 'Steps'} ${list(xs)} ${xs.length === 1 ? one : many}`;
+
+/**
+ * The one line under a step rail that says which pictures are demo stand-ins. "Step photos are AI samples." only when
+ * every picture on the rail is one; a rail that also holds photos someone took names the sample steps instead.
+ * Nothing when no picture is a stand-in (a real property).
+ */
+export function sampleNote(rows: { seq: number; kind: 'sample' | 'drawn' | 'stored' | 'none' }[]): string | null {
+  const sample = rows.filter((r) => r.kind === 'sample').map((r) => r.seq);
+  const drawn = rows.filter((r) => r.kind === 'drawn').map((r) => r.seq);
+  const stored = rows.some((r) => r.kind === 'stored');
+  if (!sample.length && !drawn.length) return null;
+  if (!stored && !drawn.length) return 'Step photos are AI samples.';
+  if (!stored && !sample.length) return 'Step pictures are illustrations.';
+  return [sample.length ? `${which(sample, 'is an AI sample', 'are AI samples')}.` : '', drawn.length ? `${which(drawn, 'is an illustration', 'are illustrations')}.` : ''].filter(Boolean).join(' ');
+}
+
+/** The proven headline, the same on every closed punch item: "Proven and closed, Dec 9, 2026". */
+export function provenTitle(signedAt?: string, locale?: string): string {
+  return `Proven and closed${signedAt ? `, ${new Date(signedAt).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}`;
+}
+
+/**
+ * The line under it: who signed (the name carries the role, "Arun P. (witness)"), whether they recorded any step,
+ * and for a full repair how many steps were proven.
+ */
+export function signedLine(name: string, recordedNone: boolean, steps?: { proven: number; of: number }): string {
+  return `Signed by ${name}${recordedNone ? ', who recorded no step' : ''}.${steps ? ` ${steps.proven} of ${steps.of} steps proven.` : ''}`;
+}
+
+/** A crew count card has something new to save: no count yet, or a number, a name, a new person or a photo changed. */
+export function musterChanged(now: { n: string; ticked: string[]; adds: number; shot: boolean }, saved?: { headcount: number; names?: string[] }): boolean {
+  if (!saved) return true;
+  if (now.adds > 0 || now.shot) return true;
+  if (Number(now.n || 0) !== saved.headcount) return true;
+  const a = [...now.ticked].sort();
+  const b = [...(saved.names ?? [])].sort();
+  return a.length !== b.length || a.some((x, i) => x !== b[i]);
+}

@@ -6,21 +6,14 @@ import { fmtDate } from '@app/core/rera';
 import { call } from './api';
 import { preparePhoto } from './photo';
 import { Icon } from './icons';
-import { ErrorMsg, Skeleton, StatusGlyph, type StatusShape } from './ui';
+import { ErrorMsg, Skeleton, StatusGlyph } from './ui';
+import { ownerState } from './words';
 import { MiniRail, railKinds } from './viz';
 import { PlanThumb, pinOnImage } from './PlanImage';
 
 const isOpen = (s: TenantSnag) => s.status.tone === 'open' || s.status.tone === 'fixing';
 // Open problems first, then anything else, then the fixed ones. The service already sorts each group newest first.
 const rank = (s: TenantSnag) => (isOpen(s) ? 0 : s.status.tone === 'verified' ? 2 : 1);
-
-/** The chip's shape and colour follow the four states used everywhere; the word stays the owner's plain one. */
-function chipOf(s: TenantSnag): { shape: StatusShape; tone: string } {
-  if (s.status.tone === 'verified') return { shape: 'verified', tone: 'verified' };
-  if (s.status.tone === 'neutral') return { shape: 'none', tone: 'none' };
-  if (s.status.tone === 'open') return { shape: 'open', tone: 'open' };
-  return { shape: s.status.label === 'Final check' ? 'ready' : 'fixing', tone: 'fixing' };
-}
 
 /**
  * The status sentence in three parts for layout only: a step count for the rail, the plain sentence, and the date
@@ -143,7 +136,7 @@ export default function TenantHome() {
 
         <div className="hl-home-sect">
           <h2 className="hl-tenant-h">Your problems</h2>
-          {v.snags.length > 0 && <span className="hl-home-count">{[open ? `${open} open` : '', fixed ? `${fixed} fixed` : ''].filter(Boolean).join(' · ')}</span>}
+          {v.snags.length > 0 && <span className="hl-home-count">{[open ? `${open} open` : '', fixed ? `${fixed} proven` : ''].filter(Boolean).join(' · ')}</span>}
         </div>
         {v.snags.length === 0 && (
           <div className="hl-home-empty">
@@ -163,14 +156,15 @@ export default function TenantHome() {
 function TenantSnagCard({ s, drawing }: { s: TenantSnag; drawing?: TenantView['drawing'] }) {
   const [openHist, setOpenHist] = useState(false);
   const histId = useId();
-  const chip = chipOf(s);
+  // The chip says the state word staff see; the service's plain sentence under it says what that means here.
+  const chip = ownerState(s.status);
   const proven = s.status.tone === 'verified';
   const p = partsOf(s.status.detail);
   return (
     <article className={`hl-tcard snag ${s.status.tone}`} data-testid={`tsnag-${s.ref}`}>
       <div className="hl-ps-head">
         <h3 className="room">{s.room}</h3>
-        <span className={`hl-tag ${chip.tone}`}><StatusGlyph shape={chip.shape} />{s.status.label}</span>
+        <span className={`hl-tag ${chip.tone}`}><StatusGlyph shape={chip.shape} />{chip.word}</span>
       </div>
       <p className="desc">{s.description}</p>
       {proven ? (

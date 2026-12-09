@@ -1,0 +1,47 @@
+import { describe, expect, it } from 'vitest';
+import { musterChanged, ownerState, plural, provenTitle, sampleNote, signedLine, unitCount } from '../static/building/src/words';
+
+describe('one vocabulary on every screen', () => {
+  it('a unit count says the state that matches its glyph', () => {
+    expect(unitCount(0, 0)).toBeNull();
+    expect(unitCount(1, 0)).toEqual({ shape: 'open', text: '1 open' });
+    expect(unitCount(0, 1)).toEqual({ shape: 'fixing', text: '1 being fixed' });
+    expect(unitCount(2, 1)).toEqual({ shape: 'open', text: '2 open · 1 being fixed' });
+    expect(plural(1, 'open punch item')).toBe('1 open punch item');
+    expect(plural(3, 'open punch item')).toBe('3 open punch items');
+  });
+
+  it('the owner sees the staff state words, never "Being repaired" or "Fixed and checked"', () => {
+    expect(ownerState({ label: 'Reported', tone: 'open' }).word).toBe('Open');
+    expect(ownerState({ label: 'Being repaired', tone: 'fixing' }).word).toBe('Being fixed');
+    expect(ownerState({ label: 'Repair scheduled', tone: 'fixing' }).word).toBe('Being fixed');
+    expect(ownerState({ label: 'Final check', tone: 'fixing' })).toMatchObject({ word: 'Ready to sign', shape: 'ready' });
+    expect(ownerState({ label: 'Fixed and checked', tone: 'verified' }).word).toBe('Proven');
+    expect(ownerState({ label: 'Not a defect', tone: 'neutral' }).word).toBe('No defect');
+  });
+
+  it('"Step photos are AI samples." only when every picture on the rail is one', () => {
+    expect(sampleNote([{ seq: 1, kind: 'sample' }, { seq: 2, kind: 'sample' }, { seq: 3, kind: 'none' }])).toBe('Step photos are AI samples.');
+    expect(sampleNote([{ seq: 1, kind: 'drawn' }])).toBe('Step pictures are illustrations.');
+    expect(sampleNote([{ seq: 1, kind: 'sample' }, { seq: 2, kind: 'sample' }, { seq: 3, kind: 'stored' }])).toBe('Steps 1 and 2 are AI samples.');
+    expect(sampleNote([{ seq: 1, kind: 'sample' }, { seq: 7, kind: 'drawn' }, { seq: 8, kind: 'drawn' }])).toBe('Step 1 is an AI sample. Steps 7 and 8 are illustrations.');
+    expect(sampleNote([{ seq: 1, kind: 'stored' }, { seq: 2, kind: 'none' }])).toBeNull();
+  });
+
+  it('one proven headline and one signed line', () => {
+    expect(provenTitle('2026-12-09T12:00:00Z', 'en-US')).toBe('Proven and closed, Dec 9, 2026');
+    expect(provenTitle()).toBe('Proven and closed');
+    expect(signedLine('Arun P. (witness)', true, { proven: 8, of: 8 })).toBe('Signed by Arun P. (witness), who recorded no step. 8 of 8 steps proven.');
+    expect(signedLine('Arun P. (witness)', false)).toBe('Signed by Arun P. (witness).');
+  });
+
+  it('the crew Save is live only when something changed', () => {
+    expect(musterChanged({ n: '2', ticked: [], adds: 0, shot: false })).toBe(true);
+    const saved = { headcount: 2, names: ['Sam', 'Lee'] };
+    expect(musterChanged({ n: '2', ticked: ['Lee', 'Sam'], adds: 0, shot: false }, saved)).toBe(false);
+    expect(musterChanged({ n: '3', ticked: ['Lee', 'Sam'], adds: 0, shot: false }, saved)).toBe(true);
+    expect(musterChanged({ n: '2', ticked: ['Lee', 'Ana'], adds: 0, shot: false }, saved)).toBe(true);
+    expect(musterChanged({ n: '2', ticked: ['Lee', 'Sam'], adds: 1, shot: false }, saved)).toBe(true);
+    expect(musterChanged({ n: '2', ticked: ['Lee', 'Sam'], adds: 0, shot: true }, saved)).toBe(true);
+  });
+});

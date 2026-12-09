@@ -351,7 +351,7 @@ if (!ONLY || ONLY === 'loop') {
   const ref = (okMsg.match(/HL-\d+/) || [])[0];
   check(!!ref, `tenant report logged with a reference (${ref})`);
   check((await page.locator('[data-testid^="tsnag-"]').count()) === before + 1, 'new report appears in the tenant list');
-  check((await text(page, `[data-testid="tsnag-${ref}"]`)).includes('Reported'), 'tenant sees plain status "Reported"');
+  check(/Open[\s\S]*The site team will inspect it/.test(await text(page, `[data-testid="tsnag-${ref}"]`)), 'tenant sees the staff state word "Open" with a plain sentence under it');
 
   // Contractor can't see it before triage
   await persona(page, 'contractor');
@@ -534,7 +534,7 @@ if (!ONLY || ONLY === 'loop') {
   check(/Signed and closed/.test(signed), 'witness signs and the gate allows the close');
   check(/Jira moved to Done/.test(signed), 'Jira issue moved to Done through the validator');
   const sealed = await page.getByTestId('closed-sentence').innerText().catch(() => '');
-  check(/^8 of 8 steps proven\. Signed by Arun P\. \(witness\)\./.test(sealed) && !/recorded none/.test(sealed) && (await page.getByTestId('proof-bar').getAttribute('aria-label')) === '8 of 8 steps proven', `the closed card says what was proven and who signed, in one true sentence (${sealed})`);
+  check(/^Signed by Arun P\. \(witness\)\. 8 of 8 steps proven\./.test(sealed) && !/recorded no step/.test(sealed) && /^Proven and closed, /.test(await text(page, '[data-testid="gate"] h3')) && (await page.getByTestId('proof-bar').getAttribute('aria-label')) === '8 of 8 steps proven', `the closed card says what was proven and who signed, in one true sentence (${sealed})`);
   check(!/\bby You\b|You \((qa|contractor|approver|witness)\)/.test(signed), 'the closed punch item names the demo personas (Ravi K. recorded, Arun P. signed), never "You"');
   // The step photos are the demo's AI sample photos where one suits the step, each with its label in the picture.
   await page.waitForFunction(() => document.querySelectorAll('.hl-drawer [data-testid="steps"] .hl-tile-pic img').length === 8, null, { timeout: 6000 }).catch(() => {});
@@ -550,7 +550,7 @@ if (!ONLY || ONLY === 'loop') {
   // Tenant sees it fixed, signs handover
   await persona(page, 'tenant');
   const card = await text(page, `[data-testid="tsnag-${ref}"]`);
-  check(card.includes('Fixed and checked'), 'tenant sees the snag as fixed and checked');
+  check(card.includes('Proven') && !/Fixed and checked|Being repaired/.test(card), 'tenant sees the punch item as Proven, the same word staff see');
   await page.locator(`[data-testid="tsnag-${ref}"] button`, { hasText: 'What happened' }).click();
   const hist = await text(page, `[data-testid="tsnag-${ref}"]`);
   check(hist.includes('You reported this problem.') && hist.includes('signed it off'), 'tenant history is in plain words');
