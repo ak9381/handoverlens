@@ -21,7 +21,9 @@
 .hl-tcard > h2 { margin: 0 0 var(--hl-s-100); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
 /* the form heading takes focus when the form opens, so a screen reader lands on it; it is not a control */
 .hl-tcard > h2[tabindex='-1']:focus { outline: none; }
-.hl-tcard.form, .hl-home-head { scroll-margin-top: var(--hl-s-600); }
+.hl-home-head { scroll-margin-top: var(--hl-s-600); }
+/* The report form scrolls in with the unit's title still above it, never with the title cut at the top edge. */
+.hl-tcard.form { scroll-margin-top: 96px; }
 .hl-tcard p { margin: 0; text-wrap: pretty; }
 .hl-tcard small { color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
 .hl-tcard.signoff { margin-top: var(--hl-s-300); }
@@ -105,6 +107,8 @@
   .hl-tenant.has-bar .hl-tenant-col { padding-bottom: calc(48px + var(--hl-s-600) + env(safe-area-inset-bottom, 0px)); }
   .hl-home-sub { font-size: 16px; line-height: 24px; }
   .hl-home-bar { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: var(--hl-s-100) var(--hl-s-200) calc(var(--hl-s-100) + env(safe-area-inset-bottom, 0px)); background: var(--hl-surface); border-top: 1px solid var(--hl-border); }
+  /* Content fades as it passes under the bar instead of being sliced through a line of text. */
+  .hl-home-bar::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(100% + 1px); height: 20px; background: linear-gradient(to bottom, color-mix(in srgb, var(--hl-bg) 0%, transparent), var(--hl-bg)); pointer-events: none; }
   .hl-tenant-cta { width: 100%; min-height: 48px; font-size: var(--hl-fs-title-s); border-radius: var(--hl-r-md); }
   .hl-tcard.snag .detail, .hl-ps-proof, .hl-timeline > li, .hl-timeline time, .hl-home-more p { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
   .hl-tcard small, .hl-home-count { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
