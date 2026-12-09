@@ -38,8 +38,12 @@ describe('flat handover record in the site time zone', () => {
     expect(html).toContain('Asha Rao, Dec 9, 2026, 9:00');
     expect(html).toContain('Unit 1204 (A-12-1204)');
   });
-  it('the same instant is Dec 10 in India', () => {
-    const html = buildFlatReport({ unitId: 'A-12-1204', generatedAt: '2026-12-10T03:00:00.000Z', rows: [row], rules: rulesFor('IN-RERA') });
-    expect(html).toMatch(/<td>10 Dec 2026<\/td>/);
+  it('a California site reads its own zone: 07:00 UTC on Dec 10 is still Dec 9 in Los Angeles', () => {
+    const late = { ...row, raisedAt: '2026-12-10T07:00:00.000Z' };
+    expect(buildFlatReport({ unitId: 'A-12-1204', generatedAt: '2026-12-10T07:00:00.000Z', rows: [late], rules: rulesFor('US-CA') })).toContain('<td>Dec 9, 2026</td>');
+    expect(buildFlatReport({ unitId: 'A-12-1204', generatedAt: '2026-12-10T07:00:00.000Z', rows: [late], rules: rulesFor('US-TX') })).toContain('<td>Dec 10, 2026</td>');
+  });
+  it('a stored India id is never used: it falls back to Texas', () => {
+    expect(rulesFor('IN-RERA').id).toBe('US-TX');
   });
 });

@@ -551,7 +551,7 @@ modules:
       prompt: resource:agent-res;prompts/agent.txt
       conversationStarters:
         - Who fixes this? (attach a photo of the problem)
-        - Set up the local rules for India
+        - Set up the local rules for California
         - Read my floor plan and propose the rooms
         - Why can't this punch item close?
         - Which claims are waiting for a check?
@@ -641,7 +641,7 @@ modules:
           title: Country or state
           type: string
           required: true
-          description: For example Oregon, India.
+          description: A US state, for example Oregon or Florida.
     - key: propose-layouts
       name: Propose unit types from a drawing
       function: act-propose-layouts

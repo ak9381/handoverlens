@@ -1,20 +1,16 @@
 // Due dates and cover windows from the active rules pack (src/core/rules.ts). Default: Texas.
-// India's RERA s.14(3): defects reported within five years of possession are fixed within 30 days.
 // Used for due dates, overdue counts and the plain-language owner view. Information, not legal advice.
 import type { SnagState } from './types';
 import { DONE_STATES } from './state';
-import { BEFORE_HANDOVER_DAYS, SERVICE_TARGET_DAYS, RULES, rulesFor, type RulesPack } from './rules';
+import { BEFORE_HANDOVER_DAYS, SERVICE_TARGET_DAYS, rulesFor, type RulesPack } from './rules';
 
-/** India (RERA) values, kept as named constants because tests assert them: 30 days, five years (never six). */
-export const FIX_DAYS = RULES['IN-RERA'].dueDays;
-export const LIABILITY_YEARS = RULES['IN-RERA'].coverYears;
 const DAY = 86_400_000;
 
 export function addDays(iso: string, days: number): string {
   return new Date(new Date(iso).getTime() + days * DAY).toISOString();
 }
 
-export function liabilityEnds(possessionIso: string, pack: RulesPack = RULES['IN-RERA']): string {
+export function liabilityEnds(possessionIso: string, pack: RulesPack = rulesFor()): string {
   const d = new Date(possessionIso);
   d.setUTCFullYear(d.getUTCFullYear() + pack.coverYears);
   return d.toISOString();
@@ -46,7 +42,7 @@ export function dueFor(
   snag: { raisedAt: string; state: SnagState; signedAt?: string; stage?: Due['stage']; source?: string; noticeAt?: string; urgent?: boolean; acceptedAt?: string; offerAt?: string },
   nowIso: string,
   possessionIso?: string,
-  pack: RulesPack = RULES['IN-RERA'],
+  pack: RulesPack = rulesFor(),
   serviceTargetDays: number = SERVICE_TARGET_DAYS,
 ): Due {
   const stage = stageOf(snag, possessionIso);
@@ -92,7 +88,7 @@ export const fmtDate = (iso?: string, pack: Pick<RulesPack, 'locale' | 'timeZone
 /** Tenant-facing status words. No internal states, names or notes. */
 export type TenantStatus = { label: string; tone: 'open' | 'fixing' | 'verified' | 'neutral'; detail: string };
 
-export function tenantStatus(input: { state: SnagState; triage?: string; stepsDone: number; stepsTotal: number; due: Due; signedAt?: string; triageNote?: string }, pack: RulesPack = RULES['IN-RERA']): TenantStatus {
+export function tenantStatus(input: { state: SnagState; triage?: string; stepsDone: number; stepsTotal: number; due: Due; signedAt?: string; triageNote?: string }, pack: RulesPack = rulesFor()): TenantStatus {
   const { state, triage, stepsDone, stepsTotal, due } = input;
   const f = (iso?: string) => fmtDate(iso, pack);
   // Owners get plain words, never a statute's name for the deadline.

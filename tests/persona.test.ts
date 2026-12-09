@@ -4,6 +4,7 @@ import { makeService, photo, sha } from './helpers';
 import type { Persona, Role } from '../src/core/types';
 import type { Viewer } from '../src/service/service';
 import { dueFor, tenantStatus, liabilityEnds, tenantHistoryWords, orderTenantHistory, TENANT_HISTORY_STAGE } from '../src/core/rera';
+import { INDIA_RERA, RULES } from '../src/core/rules';
 
 const me = { accountId: 'akash' };
 const JPEG = 'data:image/jpeg;base64,/9j/AAAA';
@@ -23,10 +24,12 @@ async function setup() {
   return { ...ctx, persona, as };
 }
 
-describe('RERA timing', () => {
-  it('gives 30 days to fix and five years of cover from possession', () => {
-    expect(liabilityEnds('2026-10-01T00:00:00.000Z').slice(0, 10)).toBe('2031-10-01');
-    const d = dueFor({ raisedAt: '2026-11-01T00:00:00.000Z', state: 'raised' }, '2026-12-06T00:00:00.000Z', '2026-10-01T00:00:00.000Z');
+describe('due dates and cover', () => {
+  it('the kept India data still gives 30 days to fix and five years of cover (never offered on screen)', () => {
+    expect(liabilityEnds('2026-10-01T00:00:00.000Z', INDIA_RERA).slice(0, 10)).toBe('2031-10-01');
+    // The default pack is Texas: 10 years.
+    expect(liabilityEnds('2026-10-01T00:00:00.000Z').slice(0, 10)).toBe('2036-10-01');
+    const d = dueFor({ raisedAt: '2026-11-01T00:00:00.000Z', state: 'raised' }, '2026-12-06T00:00:00.000Z', '2026-10-01T00:00:00.000Z', INDIA_RERA);
     expect(d.dueAt.slice(0, 10)).toBe('2026-12-01');
     expect(d.overdue).toBe(true);
     expect(d.covered).toBe(true);
@@ -301,7 +304,7 @@ describe('setup saves the persona settings', () => {
 });
 
 describe('rules packs', () => {
-  it('India (RERA) is five years and 30 days, never six; Texas is the default and cited; California ships too', async () => {
+  it('only US packs are offered: Texas is the default and cited, California ships too, India is refused', async () => {
     const { svc, confluence } = await setup();
     const tx = await svc.getDashboard(me);
     expect(tx.ok && tx.data.rules.id).toBe('US-TX');
@@ -313,15 +316,14 @@ describe('rules packs', () => {
     const ca = await svc.getDashboard(me);
     expect(ca.ok && ca.data.rules.timeZone).toBe('America/Los_Angeles');
     expect(ca.ok && ca.data.rules.clocks.map((c) => c.source)).toEqual(['Cal. Civ. Code §913', 'Cal. Civ. Code §916', 'Cal. Civ. Code §917', 'Cal. Civ. Code §921']);
-    expect((await svc.saveSetup(me, { rulesPack: 'IN-RERA' })).ok).toBe(true);
-    const ind = await svc.getDashboard(me);
-    expect(ind.ok && ind.data.fixDays).toBe(30);
-    expect(ind.ok && ind.data.rules.timeZone).toBe('Asia/Kolkata');
+    // The kept India pack is never offered: not in the picker list, refused on save, and a stored id falls back to Texas.
+    expect(Object.keys(RULES)).toEqual(['US-TX', 'US-CA']);
+    const ind = await svc.saveSetup(me, { rulesPack: 'IN-RERA' });
+    expect(!ind.ok && ind.error.message).toBe('Rules must be one of US-TX, US-CA.');
     const rep = await svc.createFlatReport(me, { unitId: 'A-12-1204' });
     const page = rep.ok ? confluence.pages.get(rep.data.pageId) : undefined;
-    expect(page?.body).toContain('within five years of possession');
-    expect(page?.body).toContain('within 30 days');
-    expect(page?.body).not.toMatch(/six years/i);
+    expect(page?.body).toContain('Civ. Code §913');
+    expect(page?.body).not.toMatch(/RERA|India|possession/i);
     expect((await svc.saveSetup(me, { rulesPack: 'XX' })).ok).toBe(false);
   });
 });

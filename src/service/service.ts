@@ -1350,7 +1350,7 @@ export class HandoverService {
       const field = p.field ?? 'notice';
       const key = field === 'notice' ? 'noticeAt' : field === 'offer' ? 'offerAt' : 'acceptedAt';
       if (p.date !== null && !/^\d{4}-\d{2}-\d{2}$/.test(String(p.date))) return fail('VALIDATION', 'Pick a date.');
-      // Noon UTC: the same calendar day in every US and Indian time zone.
+      // Noon UTC: the same calendar day in every US time zone.
       const at = p.date ? `${p.date}T12:00:00.000Z` : undefined;
       if (at && at.slice(0, 10) > this.now().slice(0, 10)) return fail('VALIDATION', "The date can't be in the future.");
       if (at && field === 'offer' && (!sn.noticeAt || at < sn.noticeAt)) return fail('VALIDATION', 'Record the formal notice first; the offer comes after it.');
@@ -1411,7 +1411,7 @@ export class HandoverService {
   // ---------- local rules for other countries ----------
   /**
    * Writes a Local rules page for a country into Confluence (the procedures space), as a draft. Known places come
-   * from the cited library we ship (Texas, California, India RERA); anywhere else gets a page with every value "not found"
+   * from the cited library we ship (Texas, California); anywhere else gets a page with every value "not found"
    * for a person to fill from a real source. Nothing changes until someone approves it.
    */
   async draftLocalRules(caller: Caller, p: { country: string }): Promise<Result<{ pageId: string; url: string; title: string; fromLibrary: boolean; problems: string[] }>> {
@@ -1422,7 +1422,8 @@ export class HandoverService {
       if (country.length < 2) return fail('VALIDATION', 'Which country or state?');
       const s = await this.store.getSettings();
       if (!s.spaceKey) return fail('VALIDATION', 'Set the Confluence space first.');
-      const known = /india|rera|^in$/i.test(country) ? RULES['IN-RERA'] : /california|^ca$|us-ca/i.test(country) ? RULES['US-CA'] : /texas|^tx$|us-tx/i.test(country) ? RULES['US-TX'] : undefined;
+      // US only on screen: the kept India pack is never drafted from; India gets the blank page like any other place.
+      const known = /california|^ca$|us-ca/i.test(country) ? RULES['US-CA'] : /texas|^tx$|us-tx/i.test(country) ? RULES['US-TX'] : undefined;
       const draft = known ? draftFromPack(known) : blankDraft(country);
       const note = known ? `Drafted by SmartSnagFix from its cited library for ${known.label}. Check each source before approving.` : `No cited library for ${country} yet: fill every "not found" value from a real source, then approve.`;
       const title = `${s.property?.name ?? 'DemoDev'} local rules: ${draft.label}`;

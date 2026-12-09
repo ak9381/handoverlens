@@ -85,7 +85,7 @@ export function parseRulesPage(html: string): RulesParse {
   for (const f of FIELDS) if (!d[f] || d[f].toLowerCase() === NOT_FOUND) problems.push(`${f} is ${NOT_FOUND}`);
   for (const f of ['dueDays', 'coverYears'] as const) if (d[f].toLowerCase() !== NOT_FOUND && !(Number(d[f]) > 0)) problems.push(`${f} must be a positive number`);
   // Every time on the site's screens and records is shown in this zone, so it must be one the browser knows.
-  if (!validZone(d.timeZone)) problems.push('timeZone must be an IANA time zone, for example America/Chicago or Asia/Kolkata');
+  if (!validZone(d.timeZone)) problems.push('timeZone must be an IANA time zone, for example America/Chicago or America/New_York');
   if (!d.clocks.length) problems.push('no clocks');
   for (const c of d.clocks) {
     if (typeof c.days !== 'number' || c.days <= 0) problems.push(`clock "${c.label}" has no number of days`);
