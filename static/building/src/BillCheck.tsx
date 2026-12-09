@@ -3,18 +3,21 @@
 // Pictures first: big totals and a stacked bar, then per day three bars on one scale (claimed, seen on site, allowed)
 // with the certified part green and the held part hatched red. Reasons are chips; the full sentence is on the chip.
 // Rows certified in full fold into one line. CSV is built here in the browser.
+// Materials to recover (issued, over the allowance, never returned) sit in a block of their own under the claims:
+// they are never part of claimed, certified or withheld, and they are decided on the punch item, not here.
 // The contractor's running bill is imported, reconciled and certified below it (RunningBill).
 import { useEffect, useState } from 'react';
 import type { BillStatements } from '@app/service/service';
 import { amountsLine, billCsv, billStatusText, billSummary, money, type BillAmounts, type BillRow, type BillStatement } from '@app/core/bill';
 import { labourDayLine, type LabourDay } from '@app/core/muster';
+import type { RecoveryLine, RecoveryTotals } from '@app/core/materialsFlow';
 import { fmtDate } from '@app/core/rera';
-import { call } from './api';
+import { call, isForge, openIssue } from './api';
 import { cardFor, ScoreIcons, useScorecards } from './Scorecards';
 import { download } from './download';
 import RunningBill from './RunningBill';
 import { BoqCards } from './BoqCards';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 import { BigNums, IconCount, ProgressBar, ReasonChip, ReasonChips, StackBar } from './viz';
 
 const num = (n?: number) => (n === undefined ? '' : String(Number(n.toFixed(2))));
@@ -23,8 +26,8 @@ const qty = (claimed?: number, allowed?: number, accepted?: number) => (claimed 
 const exception = (r: BillRow) => (r.withheldAmount ?? 0) > 0 || (r.status !== 'within' && r.status !== 'accepted') || ((r.crewOver ?? 0) > 0 || (r.materialOver ?? 0) > 0);
 /** A labour day that needs a look: no muster, money withheld, or fewer person-days certified than claimed. */
 const dayException = (d: LabourDay) => d.noMuster || (d.withheldAmount ?? 0) > 0 || d.certified < d.claimed;
-/** A work order with nothing withheld and nothing waiting or sent back. */
-const woClear = (s: BillStatement) => !s.amounts.withheld && !s.counts.waiting && !s.counts.sent_back && !s.labour?.noMuster && !s.rows.some(exception) && !(s.labour?.days ?? []).some(dayException);
+/** A work order with nothing withheld, nothing waiting or sent back and no material excess left to decide. */
+const woClear = (s: BillStatement) => !s.recovery?.open && !s.amounts.withheld && !s.counts.waiting && !s.counts.sent_back && !s.labour?.noMuster && !s.rows.some(exception) && !(s.labour?.days ?? []).some(dayException);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const dayDate = (day: string) => fmtDate(`${day}T12:00:00Z`);
 const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -205,6 +208,72 @@ function Table({ s }: { s: BillStatement }) {
   );
 }
 
+/** The four states of an excess, each with a word and an icon. Amber waits on a person, red is a charge, grey is settled. */
+const RECOVERY_CHIP: Record<RecoveryLine['status'], { label: string; cls: string; icon: IconName }> = {
+  open: { label: 'To decide', cls: 'fixing', icon: 'clock' },
+  waiting_second: { label: 'Waiting for second approver', cls: 'fixing', icon: 'clock' },
+  recover: { label: 'Recover', cls: 'open', icon: 'repeat' },
+  accepted: { label: 'Accepted', cls: 'none', icon: 'check' },
+};
+
+/** In Jira the key opens the work item; in the mock it opens the punch item's panel, where the Materials card decides. */
+const openItem = (issueKey: string) => (isForge ? openIssue(issueKey) : window.open(`${location.pathname}?mock&view=panel&issue=${issueKey}`, '_blank'));
+
+/**
+ * Materials to recover on one work order: one row per material that went out, is over the allowance and never came
+ * back. Read only: the costing decision is taken on the punch item's Materials card. Its money is the company's own
+ * rate times the excess, shown on its own line and never added into claimed, certified or withheld.
+ */
+function Recovery({ r, woId, currency }: { r: RecoveryTotals; woId: string; currency: string }) {
+  const toRecover = r.lines.filter((l) => l.status === 'recover').length;
+  return (
+    <section className="hl-recovery" data-testid={`bill-recovery-${woId}`} aria-label={`Materials to recover on ${woId}`}>
+      <h3 className="hl-bill-sub">
+        <Icon name="tag" size={15} /> Materials to recover <small data-testid={`bill-recovery-count-${woId}`}>{r.open} to decide · {toRecover} to recover</small>
+      </h3>
+      <p className="hl-recovery-lead" data-testid={`bill-recovery-total-${woId}`}>
+        {r.toRecover > 0 && <><b>{money(r.toRecover, currency)}</b> to recover at your rates. </>}
+        {r.noRate > 0 && <>{plural(r.noRate, 'line')} to recover with no rate. </>}
+        Not part of claimed, certified or withheld.
+      </p>
+      <ul className="hl-recovery-lines">
+        {r.lines.map((l) => {
+          const chip = RECOVERY_CHIP[l.status];
+          const facts = [l.reasonLabel, `Recover from ${l.recoverFrom}`, l.noticeDays > 0 ? `${plural(l.noticeDays, 'day')} notice` : ''].filter(Boolean);
+          return (
+            <li key={`${l.issueKey}-${l.name}-${l.unit}`} className={l.status} data-testid={`recovery-${l.issueKey}-${l.name}`}>
+              <div className="hl-recovery-top">
+                <span className="what"><b>{l.name}</b> <small>{num(l.excess)} {l.unit} not returned</small></span>
+                <span className="where">
+                  <button type="button" className="hl-link" onClick={() => openItem(l.issueKey)} title={`Open ${l.issueKey}: the decision is on its Materials card`}>{l.issueKey}</button> <small>{l.unitId}, {l.room}</small>
+                </span>
+                <span className={`hl-tag ${chip.cls}`} data-testid={`recovery-status-${l.issueKey}-${l.name}`}><Icon name={chip.icon} size={12} />{chip.label}</span>
+                <span className="amt">{l.amount === undefined ? <span className="hl-tag none">no rate</span> : <b>{money(l.amount, currency)}</b>}</span>
+              </div>
+              <div className="hl-recovery-bar" aria-hidden="true">
+                <ProgressBar fill={Math.min(l.allowed, l.netIssued)} outline={l.netIssued} scale={Math.max(l.netIssued, l.allowed, 1e-9)} held label="" />
+                <span className="hl-boqbar-n"><b>{num(l.netIssued)}</b> of {num(l.allowed)} {l.unit} allowed</span>
+              </div>
+              <p className="hl-recovery-words">{l.words}</p>
+              <div className="hl-recovery-foot">
+                <span className="facts">{facts.join(' · ')}</span>
+                <details className="hl-bill-how">
+                  <summary>Policy and procedure</summary>
+                  <p className="hl-recovery-cites">
+                    {l.policyCite ? <span className="hl-cite-tag"><Icon name="doc" size={12} />{l.policyCite}</span> : <span className="hl-tag none">Not on an approved policy</span>}
+                    <span className="hl-cite-tag"><Icon name="doc" size={12} />{l.procedureCite}</span>
+                    {l.decidedBy && <small>Decided by {l.decidedBy}{l.note ? `: ${l.note}` : ''}</small>}
+                  </p>
+                </details>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
 export default function BillCheck({ refreshKey }: { refreshKey: number }) {
   const [data, setData] = useState<BillStatements | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -262,6 +331,7 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
                   <IconCount icon="clock" n={s.counts.waiting} what="waiting" tone={s.counts.waiting ? 'wait' : 'plain'} />
                   {s.counts.sent_back > 0 && <IconCount icon="repeat" n={s.counts.sent_back} what="sent back" tone="hold" />}
                   {(s.labour?.noMuster ?? 0) > 0 && <IconCount icon="crew" n={s.labour?.noMuster ?? 0} what="person-days, no muster" tone="hold" />}
+                  {(s.recovery?.open ?? 0) > 0 && <IconCount icon="tag" n={s.recovery?.open ?? 0} what="materials to decide" tone="wait" />}
                 </span>
               </span>
             </button>
@@ -278,6 +348,7 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
           <Totals a={shown.amounts} currency={shown.currency} testid="bill-wo-totals" />
           <Days key={`d-${shown.woId}`} s={shown} />
           <Table key={`t-${shown.woId}`} s={shown} />
+          {shown.recovery && <Recovery r={shown.recovery} woId={shown.woId} currency={shown.currency} />}
           {data && <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{data.note}{data.ratesNote ? ` ${data.ratesNote}.` : ''}</p></details>}
           <BoqCards woId={shown.woId} refreshKey={refreshKey} />
           <RunningBill woId={shown.woId} refreshKey={refreshKey} />
