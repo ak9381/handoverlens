@@ -183,10 +183,61 @@ function FlatMesh({ unit, unitId, floor, slot, mode, hovered, selected, onHover,
   );
 }
 
+const hits = (a: DOMRect, b: DOMRect, pad = 3) => a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad;
+const toScreen = (p: THREE.Vector3, camera: THREE.Camera, box: DOMRect) => {
+  const v = p.clone().project(camera);
+  return { x: box.left + ((v.x + 1) / 2) * box.width, y: box.top + ((1 - v.y) / 2) * box.height };
+};
+
+/**
+ * Room labels never sit under a unit pill or a punch item pin. A label a pin covers moves a line down (or up); one that
+ * still collides, or that a unit pill covers, fades out. The pins and pills say more than the room name under them.
+ */
+function declutter(canvas: HTMLCanvasElement, camera: THREE.Camera, pins: { head: THREE.Vector3; foot: THREE.Vector3 }[]) {
+  const root = canvas.parentElement;
+  if (!root) return;
+  const box = canvas.getBoundingClientRect();
+  const pills = [...root.querySelectorAll('.hl-mini')].map((e) => e.getBoundingClientRect());
+  const heads = pins.map(({ head, foot }) => {
+    const h = toScreen(head, camera, box);
+    const f = toScreen(foot, camera, box);
+    return new DOMRect(Math.min(h.x, f.x) - 11, Math.min(h.y, f.y) - 11, Math.abs(h.x - f.x) + 22, Math.abs(h.y - f.y) + 14);
+  });
+  for (const el of root.querySelectorAll<HTMLElement>('.hl-roomlabel')) {
+    el.style.transform = '';
+    const r = el.getBoundingClientRect();
+    const at = (dy: number) => new DOMRect(r.x, r.y + dy, r.width, r.height);
+    const pinned = (q: DOMRect) => heads.some((h) => hits(q, h));
+    const dy = !pinned(r) ? 0 : !pinned(at(16)) ? 16 : !pinned(at(-16)) ? -16 : 0;
+    const q = at(dy);
+    el.style.transform = dy ? `translateY(${dy}px)` : '';
+    el.classList.toggle('covered', pinned(q) || pills.some((p) => hits(q, p)));
+  }
+}
+
 function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number; units: Map<string, PlanUnit>; selectedUnit: string | null; onOpenPlan: (u: string) => void }) {
   const S = useScene();
   const y = floorBase(floor) + 0.2;
   const wallH = 1.25;
+  const { gl, camera } = useThree();
+  // Where each pin stands on this floor, in world space, for the label check.
+  const pins = useMemo(() => FLAT_SLOTS.flatMap((slot) => {
+    const t = FLAT_TYPES[slot.typeId];
+    return (units.get(unitIdFor(floor, slot.suffix))?.snags ?? []).filter((s) => s.bucket !== 'verified').flatMap((s) => {
+      const rr = t.rooms.find((r) => r.room === s.room);
+      if (!rr) return [];
+      const w = roomWorld(slot, rr);
+      const px = w.x + w.w * (slot.rot === 180 ? 1 - (s.pinX ?? 0.5) : s.pinX ?? 0.5);
+      const pz = w.z + w.d * (slot.rot === 180 ? 1 - (s.pinY ?? 0.5) : s.pinY ?? 0.5);
+      return [{ head: new THREE.Vector3(px, y + 1.6, pz), foot: new THREE.Vector3(px, y, pz) }];
+    });
+  }), [units, floor, y]);
+  const frame = useRef(0);
+  // Every few frames is enough: the camera eases, and a label only needs to clear before the eye lands on it.
+  useFrame(() => {
+    if (++frame.current % 6) return;
+    declutter(gl.domElement, camera, pins);
+  });
   return (
     <group>
       {FLAT_SLOTS.map((slot) => {

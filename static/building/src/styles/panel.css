@@ -313,6 +313,8 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
   .hl-chain .hl-claim-actions .hl-btn { min-height: 48px; }
   /* The camera frame takes the shape of the photo it will hold. */
   .hl-camframe { aspect-ratio: 4 / 3; min-height: 0; }
+  /* Before the photo the frame is only a target: shorter, so the door code and its demo line clear the save bar. */
+  .hl-camframe:not(.has) { aspect-ratio: 16 / 9; }
   .hl-chain .hl-camframe.has .hl-camera-btn { min-height: 44px; }
   .hl-record-fields { grid-template-columns: minmax(0, 1fr); }
   /* Save stays in reach: a bar stuck to the bottom of the screen, clear of the home indicator. */

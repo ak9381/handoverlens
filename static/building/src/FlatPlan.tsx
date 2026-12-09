@@ -9,6 +9,7 @@ import { guessDiscipline, TRADE_NAMES } from '@app/core/scope';
 import { laneFor } from '@app/core/gate';
 import { statusWord } from '@app/core/state';
 import { HoldTag, Skeleton, StatusGlyph, statusShape, type StatusShape } from './ui';
+import { spreadPins } from './pinSpread';
 import { Icon } from './icons';
 import { MiniRail } from './viz';
 import type { PlanUnit, PlanView } from '@app/service/service';
@@ -68,6 +69,50 @@ function autoType(rooms: string[]): FlatType {
 const FOCUSABLE = 'button:not(:disabled), [href], input:not(:disabled):not([hidden]), select:not(:disabled), textarea:not(:disabled), [tabindex]:not([tabindex="-1"])';
 const BUCKETS: Bucket[] = ['open', 'fixing', 'verified'];
 const isWet = (room: string) => /bath|kitchen|laundry/i.test(room);
+
+/**
+ * Doors and windows on a drawn plan, in plan metres, for any unit type whose geometry has them (src/core/layout.ts or
+ * a builder's own layout). A door is a gap in an inner wall at (x, y), along 'h' (a wall running left to right) or 'v',
+ * with its swing; a window is a double line on the outer wall. Optional: a type without them draws walls only.
+ */
+export type PlanDoor = { x: number; y: number; o: 'h' | 'v'; w?: number };
+export type PlanWindow = { x: number; y: number; w: number; o?: 'h' | 'v' };
+type Openings = { doors?: PlanDoor[]; windows?: PlanWindow[] };
+
+function PlanOpenings({ t }: { t: FlatType & Openings }) {
+  if (!t.doors?.length && !t.windows?.length) return null;
+  // One stroke width in plan metres: about 1.5 px on a 460 px plan, whatever the unit's size.
+  const sw = Math.max(t.w, t.d) / 300;
+  return (
+    <svg className="hl-plan-openings" viewBox={`0 0 ${t.w} ${t.d}`} aria-hidden="true" focusable="false">
+      {(t.doors ?? []).map((d, i) => {
+        const len = d.w ?? 0.9;
+        return d.o === 'h' ? (
+          <g key={`d${i}`}>
+            <rect className="gap" x={d.x} y={d.y - sw * 2} width={len} height={sw * 4} />
+            <path className="swing" strokeWidth={sw} d={`M${d.x} ${d.y} L${d.x} ${d.y + len} A${len} ${len} 0 0 0 ${d.x + len} ${d.y}`} />
+          </g>
+        ) : (
+          <g key={`d${i}`}>
+            <rect className="gap" x={d.x - sw * 2} y={d.y} width={sw * 4} height={len} />
+            <path className="swing" strokeWidth={sw} d={`M${d.x} ${d.y} L${d.x + len} ${d.y} A${len} ${len} 0 0 1 ${d.x} ${d.y + len}`} />
+          </g>
+        );
+      })}
+      {(t.windows ?? []).map((w, i) => (w.o === 'v' ? (
+        <g key={`w${i}`}>
+          <rect className="win" strokeWidth={sw} x={w.x - sw * 2.5} y={w.y} width={sw * 5} height={w.w} />
+          <line className="win-line" strokeWidth={sw} x1={w.x} y1={w.y} x2={w.x} y2={w.y + w.w} />
+        </g>
+      ) : (
+        <g key={`w${i}`}>
+          <rect className="win" strokeWidth={sw} x={w.x} y={w.y - sw * 2.5} width={w.w} height={sw * 5} />
+          <line className="win-line" strokeWidth={sw} x1={w.x} y1={w.y} x2={w.x + w.w} y2={w.y} />
+        </g>
+      )))}
+    </svg>
+  );
+}
 
 /** A pin: the row's number in the state colour, with the shape the status chip uses, so it is never colour alone. */
 function PinBody({ n, shape }: { n: number; shape: StatusShape }) {
@@ -235,8 +280,15 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
                       startAt({ room: draft?.onPlan ? draft.room : '', x: (e.clientX - box.left) / box.width, y: (e.clientY - box.top) / box.height, onPlan: true });
                     }}
                   />
-                  {unit.snags.map((s, i) => {
-                    const at = pinOnImage(s, onImage.illustration);
+                  {(() => {
+                    // Close pins are drawn apart; the stored positions stay as dropped.
+                    const at = unit.snags.map((s) => pinOnImage(s, onImage.illustration) ?? null);
+                    const box = { x0: 0.02, y0: 0.02, x1: 0.98, y1: 0.98 };
+                    const spread = spreadPins(at.filter((p) => p !== null).map((p) => ({ ...p, box })), 0.06);
+                    let k = 0;
+                    return at.map((p) => (p ? spread[k++] : null));
+                  })().map((at, i) => {
+                    const s = unit.snags[i];
                     if (!at) return null;
                     return (
                       <button key={s.issueKey} type="button" {...pinProps(s)} style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }}>
@@ -278,11 +330,23 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
                     </span>
                   </div>
                 ))}
-                {unit.snags.map((s, i) => {
-                  const r = t.rooms.find((x) => x.room === s.room);
-                  if (!r) return null;
+                <PlanOpenings t={t as FlatType & Openings} />
+                {(() => {
+                  // Close pins are drawn apart (each kept in its room); the stored positions stay as dropped.
+                  const at = unit.snags.map((s) => {
+                    const r = t.rooms.find((x) => x.room === s.room);
+                    if (!r) return null;
+                    const m = Math.min(r.w, r.h) * 0.08;
+                    return { x: r.x + r.w * (s.pinX ?? 0.5), y: r.y + r.h * (s.pinY ?? 0.5), box: { x0: r.x + m, y0: r.y + m, x1: r.x + r.w - m, y1: r.y + r.h - m } };
+                  });
+                  const spread = spreadPins(at.filter((p) => p !== null), 0.07 * Math.max(t.w, t.d));
+                  let k = 0;
+                  return at.map((p) => (p ? spread[k++] : null));
+                })().map((p, i) => {
+                  const s = unit.snags[i];
+                  if (!p) return null;
                   return (
-                    <button key={s.issueKey} type="button" {...pinProps(s)} style={{ left: pct(r.x + r.w * (s.pinX ?? 0.5), t.w), top: pct(r.y + r.h * (s.pinY ?? 0.5), t.d) }}>
+                    <button key={s.issueKey} type="button" {...pinProps(s)} style={{ left: pct(p.x, t.w), top: pct(p.y, t.d) }}>
                       <PinBody n={i + 1} shape={statusShape(s.state)} />
                     </button>
                   );
@@ -325,7 +389,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
               <div className="hl-field">
                 <label htmlFor="st">What's wrong</label>
                 <div className="hl-plan-words">
-                  <input id="st" className="hl-input" value={text} onChange={(e) => onWords(e.target.value)} placeholder="Water stain below the shower, damp to touch" />
+                  <input id="st" className="hl-input" value={text} onChange={(e) => onWords(e.target.value)} placeholder="Water stain below the shower" />
                   <VoiceNote onText={(t) => onWords(text ? `${text} ${t}` : t)} />
                 </div>
               </div>

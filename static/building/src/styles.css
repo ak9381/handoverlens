@@ -255,6 +255,8 @@ table.hl-flats tr { cursor: pointer; }
 .hl-mini > span:last-child { display: none; }
 .hl-mini:hover > span:last-child, .hl-mini:focus-within > span:last-child { display: inline; color: var(--hl-subtle); }
 .hl-roomlabel { font-size: var(--hl-fs-micro); color: var(--hl-subtle); white-space: nowrap; pointer-events: none; font-weight: 600; text-shadow: 0 0 3px var(--hl-raised), 0 0 2px var(--hl-raised); }
+.hl-roomlabel { transition: opacity 120ms ease-out; }
+.hl-roomlabel.covered { opacity: 0; }
 
 /* flat plan pop-up over blurred building */
 .hl-scrim { position: absolute; inset: 0; background: var(--hl-blanket); z-index: 5; display: flex; align-items: center; justify-content: center; padding: var(--hl-sp3); }
