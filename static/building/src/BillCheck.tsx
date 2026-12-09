@@ -12,6 +12,7 @@ import type { BillStatements } from '@app/service/service';
 import { amountsLine, billCsv, billStatusText, billSummary, money, type BillAmounts, type BillRow, type BillStatement } from '@app/core/bill';
 import { labourDayLine, type LabourDay } from '@app/core/muster';
 import type { RecoveryLine, RecoveryTotals } from '@app/core/materialsFlow';
+import { withheldLabel } from '@app/core/runningBill';
 import { fmtDate } from '@app/core/rera';
 import { unitWords } from '@app/core/property';
 import type { DateRules } from './RunningBill';
@@ -68,10 +69,14 @@ function MusterPhoto({ photoKey, day }: { photoKey: string; day: string }) {
   );
 }
 
-/** Claimed, certifiable and withheld as three big numbers and one bar. The sentence is the text alternative. */
+/**
+ * Claimed, certifiable and withheld as three big numbers and one bar. The sentence is the text alternative. These are
+ * the step claims, so the withheld total says so ("Step claims withheld") and never reads as the pay application's.
+ */
 function Totals({ a, currency, testid, small }: { a: BillAmounts; currency: string; testid: string; small?: boolean }) {
   // The same sentence as the server's, in the screen's word for an amount nobody has signed yet.
-  const line = amountsLine(a, currency) && `Claimed ${money(a.claimed, currency)} · Certifiable ${money(a.certified, currency)} · Withheld ${money(a.withheld, currency)}`;
+  const line = amountsLine(a, currency) && `Step claims: Claimed ${money(a.claimed, currency)} · Certifiable ${money(a.certified, currency)} · Withheld ${money(a.withheld, currency)}`;
+  const held = withheldLabel('Step claims');
   const none = a.noRate ? ` · ${a.noRate} ${a.noRate === 1 ? 'row' : 'rows'} with no rate, not in the totals` : '';
   if (!line) return <div className="hl-bill-totals" data-testid={testid}>No rates entered for this work order{none}</div>;
   return (
@@ -83,10 +88,10 @@ function Totals({ a, currency, testid, small }: { a: BillAmounts; currency: stri
         items={[
           { label: 'Claimed', value: money(a.claimed, currency) },
           { label: 'Certifiable', value: money(a.certified, currency), tone: 'ok' },
-          { label: 'Withheld', value: money(a.withheld, currency), tone: a.withheld ? 'hold' : 'plain' },
+          { label: held, value: money(a.withheld, currency), tone: a.withheld ? 'hold' : 'plain' },
         ]}
       />
-      <StackBar label={line} segs={[{ value: a.certified, tone: 'ok', label: `Certifiable ${money(a.certified, currency)}` }, { value: a.withheld, tone: 'hold', label: `Withheld ${money(a.withheld, currency)}` }]} />
+      <StackBar label={line} segs={[{ value: a.certified, tone: 'ok', label: `Certifiable ${money(a.certified, currency)}` }, { value: a.withheld, tone: 'hold', label: `${held} ${money(a.withheld, currency)}` }]} />
       {a.noRate > 0 && <ReasonChip tone="none" text={`${a.noRate} ${a.noRate === 1 ? 'row' : 'rows'} with no rate, not in the totals`} />}
     </div>
   );

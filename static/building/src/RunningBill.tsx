@@ -3,7 +3,7 @@
 // proved, and the engineer certifies the sheet. It is the work order's headline on the Bills tab. A line certified above the recommendation needs a reason. Certified sheets are read only.
 import { useEffect, useState } from 'react';
 import type { RunningBillList, RunningBillSheet } from '@app/service/service';
-import { billNoFromFileName, cumulativeLine, guessMapping, linesFromCsv, parseCsv, RA_FIELDS, sheetCsv, type Cumulative, type RaField, type RaMapping, type ReconLine } from '@app/core/runningBill';
+import { billLabel, billNoFromFileName, cumulativeLine, guessMapping, linesFromCsv, parseCsv, RA_FIELDS, sheetCsv, type Cumulative, type RaField, type RaMapping, type ReconLine, withheldLabel } from '@app/core/runningBill';
 import { money } from '@app/core/bill';
 import { fmtDate } from '@app/core/rera';
 import type { RulesPack } from '@app/core/rules';
@@ -168,8 +168,9 @@ function Account({ c, currency }: { c: Cumulative; currency: string }) {
 
 /**
  * Billed, certifiable (or certified) and withheld as three big numbers, and the bill as one stacked bar: certifiable
- * green, withheld red, no rate grey. The screen says "Withheld", the same word as the bill check above it; the CSV
- * and the Confluence page keep the sheet's own column name, "Hold".
+ * green, withheld red, no rate grey. The withheld total names its pay application ("Pay app #1 withheld"), so it never
+ * reads as the step claims' withheld total under it; the CSV and the Confluence page keep the sheet's own column
+ * name, "Hold".
  */
 function Header({ s, certified }: { s: RunningBillSheet['sheet']; certified: boolean }) {
   const m = (n: number) => money(n, s.currency);
@@ -177,16 +178,17 @@ function Header({ s, certified }: { s: RunningBillSheet['sheet']; certified: boo
   const ok = s.overrides ? s.totals.certified : s.totals.certifiable;
   // One word per meaning: "Certifiable" is SmartSnagFix's recommendation, "Certified" is a person's signature.
   const okLabel = certified || s.overrides ? 'Certified' : 'Certifiable';
+  const held = withheldLabel(billLabel(s.billNo));
   const extra = `${s.noRate ? ` · ${s.noRate} ${s.noRate === 1 ? 'line' : 'lines'} with no rate, not in the totals` : ''}${s.overrides ? ` · ${s.overrides} ${s.overrides === 1 ? 'line' : 'lines'} certified above the recommendation, with a reason` : ''}`;
   return (
     <div className="hl-bill-strip hl-ra-head">
       <BigNums
         testid="ra-totals"
-        sentence={`Billed ${m(s.totals.billed)} · ${okLabel} ${m(ok)} · Withheld ${m(s.totals.hold)}${extra}`}
+        sentence={`Billed ${m(s.totals.billed)} · ${okLabel} ${m(ok)} · ${held} ${m(s.totals.hold)}${extra}`}
         items={[
           { label: 'Billed', value: m(s.totals.billed), testid: 'ra-big-billed' },
           { label: okLabel, value: m(ok), tone: 'ok', testid: 'ra-big-ok' },
-          { label: 'Withheld', value: m(s.totals.hold), tone: s.totals.hold ? 'hold' : 'plain', testid: 'ra-big-hold' },
+          { label: held, value: m(s.totals.hold), tone: s.totals.hold ? 'hold' : 'plain', testid: 'ra-big-hold' },
         ]}
       />
       <StackBar
@@ -194,7 +196,7 @@ function Header({ s, certified }: { s: RunningBillSheet['sheet']; certified: boo
         label={`${okLabel} ${m(ok)}, withheld ${m(s.totals.hold)}${noRateAmount ? `, no rate ${m(noRateAmount)} billed` : ''}`}
         segs={[
           { value: ok, tone: 'ok', label: `${okLabel} ${m(ok)}` },
-          { value: s.totals.hold, tone: 'hold', label: `Withheld ${m(s.totals.hold)}` },
+          { value: s.totals.hold, tone: 'hold', label: `${held} ${m(s.totals.hold)}` },
           { value: noRateAmount, tone: 'none', label: `No rate: ${m(noRateAmount)} billed, not in the totals` },
         ]}
       />
@@ -220,7 +222,8 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, rule
     call<RunningBillList>('runningBills', { woId }).then((r) => {
       if (!r.ok) return setList(null);
       setList(r.data);
-      setPick((p) => p ?? r.data.bills[r.data.bills.length - 1]?.billNo ?? null);
+      // The open pay application leads: the first not yet certified (the one Certify acts on), else the latest.
+      setPick((p) => p ?? r.data.bills.find((b) => b.status !== 'certified')?.billNo ?? r.data.bills[r.data.bills.length - 1]?.billNo ?? null);
     });
   }, [woId, refreshKey, tick]);
   useEffect(() => {
