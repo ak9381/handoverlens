@@ -669,6 +669,10 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   const wp = (await text(page, '[data-testid="ra-cum-WP-02"]')).replace(/\s+/g, ' ');
   // RA-1 certified 3 person-days on the membrane day, so RA-2's labour for it is held as already certified on RA-1.
   check(/^Previous certified \$1,464 · This bill \$260 · To date \$1,724$/.test(cum) && /120 sq ft/.test(wp) && /Previous 0 sq ft \$0 · This bill 40 sq ft \$260 · To date 40 sq ft \$260 · Balance 80 sq ft/.test(wp) && (await page.getByTestId('ra-cum-WP-02').locator('.hl-seg i').count()) === 2, `RA-2 chains on RA-1: previous, this bill, to date, and WP-02 balance 80 of 120 sq ft (${cum}; ${wp})`);
+  // The BOQ card beside it reloads after the certification: one bill, one answer ($260, not the $420 from before RA-1).
+  await page.waitForFunction(() => /\$260/.test(document.querySelector('[data-testid="boq-amounts-WP-02"]')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {});
+  const boqAmts = (await text(page, '[data-testid="boq-amounts-WP-02"]')).replace(/\s+/g, ' ');
+  check(/\$260/.test(boqAmts) && !/\$420/.test(boqAmts), `the BOQ card agrees with the running bill after RA-1 is certified (${boqAmts})`);
   await page.getByTestId('ra-cumulative').scrollIntoViewIfNeeded();
   await shot(page, '47b-running-bill-cumulative');
   await page.getByTestId('ra-certify').click();

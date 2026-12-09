@@ -282,6 +282,8 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
   const scores = useScorecards(refreshKey);
   const [tick, setTick] = useState(0);
   const [recalc, setRecalc] = useState<string | null>(null);
+  // Certifying or importing a running bill changes the BOQ cards: they reload with it.
+  const [billBump, setBillBump] = useState(0);
   useEffect(() => {
     call<BillStatements>('billStatement', {}).then((r) => (r.ok ? setData(r.data) : setErr(r.error.message)));
   }, [refreshKey, tick]);
@@ -350,8 +352,8 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
           <Table key={`t-${shown.woId}`} s={shown} />
           {shown.recovery && <Recovery r={shown.recovery} woId={shown.woId} currency={shown.currency} />}
           {data && <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{data.note}{data.ratesNote ? ` ${data.ratesNote}.` : ''}</p></details>}
-          <BoqCards woId={shown.woId} refreshKey={refreshKey} />
-          <RunningBill woId={shown.woId} refreshKey={refreshKey} />
+          <BoqCards woId={shown.woId} refreshKey={refreshKey + billBump} />
+          <RunningBill woId={shown.woId} refreshKey={refreshKey} onChanged={() => setBillBump((n) => n + 1)} />
         </div>
       )}
     </section>

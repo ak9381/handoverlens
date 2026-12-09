@@ -186,7 +186,7 @@ function Header({ s }: { s: RunningBillSheet['sheet'] }) {
   );
 }
 
-export default function RunningBill({ woId, refreshKey }: { woId: string; refreshKey: number }) {
+export default function RunningBill({ woId, refreshKey, onChanged }: { woId: string; refreshKey: number; onChanged?: () => void }) {
   const [list, setList] = useState<RunningBillList | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [sheet, setSheet] = useState<RunningBillSheet | null>(null);
@@ -217,6 +217,8 @@ export default function RunningBill({ woId, refreshKey }: { woId: string; refres
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
     setMsg(r.data.pageError ? { kind: 'warning', text: `Certified. ${r.data.pageError}` } : { kind: 'success', text: `${sheet.sheet.billNo} certified and written to Confluence.` });
     setTick((t) => t + 1);
+    // A certified bill changes what later bills may certify: the BOQ cards beside it reload too.
+    onChanged?.();
   };
   const writePage = async () => {
     if (!sheet) return;
@@ -234,7 +236,7 @@ export default function RunningBill({ woId, refreshKey }: { woId: string; refres
         </div>
       )}
       {!list.bills.length && <div className="hl-cq-empty">No running bill imported for {woId} yet.</div>}
-      {list.canImport && <Import woId={woId} next={list.nextBillNo} onDone={(no) => { setPick(no); setTick((t) => t + 1); }} />}
+      {list.canImport && <Import woId={woId} next={list.nextBillNo} onDone={(no) => { setPick(no); setTick((t) => t + 1); onChanged?.(); }} />}
       {s && sheet && (
         <div className="hl-ra-sheet" data-testid="ra-sheet">
           <div className="hl-bill-head">
