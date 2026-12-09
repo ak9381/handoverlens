@@ -562,10 +562,10 @@ if (!ONLY || ONLY === 'loop') {
   const hist = await text(page, `[data-testid="tsnag-${ref}"]`);
   check(hist.includes('You reported this problem.') && hist.includes('signed it off'), 'tenant history is in plain words');
   check(!/Waste coupling|AquaSeal|Priya|Arun|payer/i.test(await page.innerText('body')), 'tenant never sees internal notes, names or who-pays');
-  await page.fill('[aria-label="Your full name"]', 'Asha Rao');
-  await page.locator('[data-testid="tenant-signoff"] input[type="checkbox"]').check();
-  await page.getByTestId('signoff-submit').click();
-  check(await waitFor(page, '[data-testid="signoff-done"]'), 'tenant signs the handover');
+  // After closing (the US way) the owner answers "Is it fixed?" on the proven item; no punch list signature is asked.
+  check((await page.getByTestId('tenant-signoff').count()) === 0, 'after closing the owner is not asked to sign the punch list');
+  await page.getByTestId(`tfixed-yes-${ref}`).click();
+  check(await waitFor(page, `[data-testid="tfixed-done-${ref}"]`), 'the owner answers "Is it fixed?" with Yes, and the day is kept');
   await page.getByTestId(`tsnag-${ref}`).scrollIntoViewIfNeeded();
   await page.evaluate((r) => document.querySelector(`[data-testid="tsnag-${r}"]`)?.scrollIntoView({ block: 'start' }), ref);
   await shot(page, '29-tenant-fixed-signed');
@@ -575,7 +575,7 @@ if (!ONLY || ONLY === 'loop') {
   await tab(page, 'overview');
   check((await num(page, 'kpi-verified')) === v0 + 1, `dashboard verified count went up by one (${v0} → ${await num(page, 'kpi-verified')})`);
   check((await num(page, 'kpi-tenant')) === t0, 'owner-report triage count back to where it started');
-  check((await text(page, '[data-testid="flat-row-A-12-1204"]')).includes('Owner signed'), 'flat row shows the owner sign-off');
+  check(await page.getByTestId('flat-row-A-12-1204').isVisible(), 'the unit with the owner report is listed for its handover record');
   await page.getByTestId('make-report-A-12-1204').click();
   check(await waitFor(page, '[data-testid="report-link-A-12-1204"]'), 'flat handover record created in Confluence (fake in mock mode)');
   await page.getByTestId('flats').scrollIntoViewIfNeeded();
@@ -607,7 +607,7 @@ if (!ONLY || ONLY === 'loop') {
   check((await num(page, 'kpi-verified')) === v0 + 1, 'reload keeps the mock state (IndexedDB)');
   check(await page.getByTestId('report-link-A-12-1204').isVisible(), 'reload keeps the flat report link');
   await persona(page, 'tenant');
-  check((await text(page, '[data-testid="signoff-done"]')).includes('Asha Rao'), 'reload keeps the tenant sign-off');
+  check(await page.getByTestId(`tfixed-done-${ref}`).isVisible(), 'reload keeps the owner\'s "it is fixed"');
   // Walk on a drawing, in the same run as the loop so its new item gets the next free key (no other shot shows a
   // different item under the same key). The demo's Type A units have a drawn plan, labelled Illustration.
   await page.goto(BASE + '?mock&persona=developer&role=qa&floor=12&flat=A-12-1202');
@@ -661,7 +661,8 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await tab(page, 'bills');
   if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
   await page.getByTestId('ra-sheet').waitFor();
-  // The demo also has RA-2 (its two-part BOQ and labour bill), which opens first: pick RA-1.
+  // The open pay application (RA-1, the first not certified) opens first; the demo also has RA-2. Pick RA-1 by name.
+  check((await page.getByTestId('ra-RA-1').getAttribute('aria-pressed')) === 'true', 'the work order opens on its open pay application, Pay app #1');
   await page.getByTestId('ra-RA-1').click();
   await page.waitForFunction(() => /2,754/.test(document.querySelector('[data-testid="ra-totals"]')?.textContent ?? ''));
   check(/Billed \$2,754 · Certifiable \$694 · (Pay app #1 )?[Ww]ithheld \$2,060/.test(await text(page, '[data-testid="ra-totals"]')) && (await page.getByTestId('ra-sample').isVisible()), `the demo RA-1 (fictional sample) reads Billed, Certifiable, Withheld (${await text(page, '[data-testid="ra-totals"]')})`);

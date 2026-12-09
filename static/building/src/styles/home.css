@@ -43,6 +43,10 @@
 .hl-ps-due { font-variant-numeric: tabular-nums; }
 .hl-tcard.snag .hl-ps-due.late { color: var(--hl-open-text); }
 .hl-ps-proof { margin-top: var(--hl-s-150); padding: var(--hl-s-100) var(--hl-s-150); border-radius: var(--hl-r-sm); background: var(--hl-verified-soft); color: var(--hl-verified-text); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+/* After closing: the owner's "Is it fixed?" on a fixed item, a quiet box under the proof line. */
+.hl-tfixed { margin-top: var(--hl-s-150); padding: var(--hl-s-150); border: 1px solid var(--hl-border); border-radius: var(--hl-r-sm); }
+.hl-tfixed .hl-home-actions { margin-top: var(--hl-s-100); }
+.hl-tfixed textarea { width: 100%; margin-top: var(--hl-s-050); }
 .hl-tcard p.hl-ps-proof { margin-top: var(--hl-s-150); }
 .hl-ps-proof b { font-weight: 600; }
 .hl-ps-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 var(--hl-s-150); margin-top: var(--hl-s-100); }

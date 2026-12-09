@@ -145,9 +145,10 @@ export default function TenantHome() {
             <p>No problems reported. If something is wrong at home, tell us.</p>
           </div>
         )}
-        {snags.map((s) => <TenantSnagCard key={s.ref} s={s} drawing={v.drawing} rules={v.rules} />)}
+        {snags.map((s) => <TenantSnagCard key={s.ref} s={s} drawing={v.drawing} rules={v.rules} ask={v.ownerStep === 'warranty'} onAnswered={load} />)}
 
-        <SignOff v={v} onDone={load} />
+        {/* Before closing the owner signs the punch list; after closing (the US way) they answer "Is it fixed?" on each item. */}
+        {(v.ownerStep === 'punch_list' || v.ack) && <SignOff v={v} onDone={load} />}
         <Cover v={v} />
       </div>
     </div>
@@ -155,7 +156,7 @@ export default function TenantHome() {
 }
 
 /** rules: dates are the property's calendar days (its rules pack's zone), not the reader's. */
-function TenantSnagCard({ s, drawing, rules }: { s: TenantSnag; drawing?: TenantView['drawing']; rules?: TenantView['rules'] }) {
+function TenantSnagCard({ s, drawing, rules, ask, onAnswered }: { s: TenantSnag; drawing?: TenantView['drawing']; rules?: TenantView['rules']; ask?: boolean; onAnswered?: () => void }) {
   const [openHist, setOpenHist] = useState(false);
   const histId = useId();
   // The chip says the state word staff see; the service's plain sentence under it says what that means here.
@@ -181,6 +182,7 @@ function TenantSnagCard({ s, drawing, rules }: { s: TenantSnag; drawing?: Tenant
           {p.due && <p className={`detail hl-ps-due${s.overdue ? ' late' : ''}`}><Icon name="clock" size={16} /><span>{p.due}</span></p>}
         </>
       )}
+      {ask && <IsItFixed s={s} rules={rules} onAnswered={onAnswered} />}
       <div className="hl-ps-foot">
         <small>{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'} · {fmtDate(s.reportedAt, rules)}{s.cover ? ` · ${coverWords(s.cover)}` : ''}</small>
         <button className="hl-btn subtle hl-ps-more" onClick={() => setOpenHist(!openHist)} aria-expanded={openHist} aria-controls={histId}>{openHist ? 'Hide history' : 'What happened'}<Icon name="chevron" size={14} /></button>
@@ -203,7 +205,7 @@ function TenantSnagCard({ s, drawing, rules }: { s: TenantSnag; drawing?: Tenant
                 </li>
               ))}
             </ol>
-            {drawing && <PlanThumb typeId={drawing.typeId} plan={drawing} pin={pinOnImage(s, drawing.illustration)} label={s.room} tone={s.status.tone} />}
+            {drawing && <PlanThumb typeId={drawing.typeId} plan={drawing} pin={pinOnImage(s, drawing.illustration, drawing.typeId)} label={s.room} tone={s.status.tone} />}
           </>
         )}
       </div>
@@ -272,6 +274,50 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
         {why && <small id="t-report-why" className="hl-home-why">{why}</small>}
       </div>
     </section>
+  );
+}
+
+/**
+ * After closing, on a fixed item: "Is it fixed?". Yes is kept with its date; No reopens it as a new item that goes
+ * through the full procedure (the server decides: canConfirm, tenantConfirmFixed).
+ */
+function IsItFixed({ s, rules, onAnswered }: { s: TenantSnag; rules?: TenantView['rules']; onAnswered?: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const [no, setNo] = useState(false);
+  const [note, setNote] = useState('');
+  const noteId = useId();
+  if (s.confirmedAt) return <p className="hl-ps-proof" data-testid={`tfixed-done-${s.ref}`}><Icon name="check" size={16} /><span>You said it is fixed on {fmtDate(s.confirmedAt, rules)}.</span></p>;
+  if (s.cameBack) return <p className="detail" data-testid={`tfixed-back-${s.ref}`}>You told us it is not fixed. We reopened it, and every repair step is checked again.</p>;
+  if (!s.canConfirm) return null;
+  const answer = async (fixed: boolean) => {
+    setBusy(true);
+    setErr(null);
+    const r = await call('tenantConfirmFixed', { ref: s.ref, fixed, ...(fixed ? {} : { note }) });
+    setBusy(false);
+    if (r.ok) onAnswered?.();
+    else setErr(r.error.message);
+  };
+  return (
+    <div className="hl-tfixed" data-testid={`tfixed-${s.ref}`}>
+      <b>Is it fixed?</b>
+      {no ? (
+        <>
+          <label className="hl-label" htmlFor={noteId}>What do you still see?</label>
+          <textarea id={noteId} className="hl-input" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+          <div className="hl-home-actions">
+            <button className="hl-btn primary" disabled={busy} onClick={() => answer(false)} data-testid={`tfixed-no-send-${s.ref}`}>Reopen it</button>
+            <button className="hl-btn subtle" disabled={busy} onClick={() => setNo(false)}>Cancel</button>
+          </div>
+        </>
+      ) : (
+        <div className="hl-home-actions">
+          <button className="hl-btn primary" disabled={busy} onClick={() => answer(true)} data-testid={`tfixed-yes-${s.ref}`}>Yes, it's fixed</button>
+          <button className="hl-btn" disabled={busy} onClick={() => setNo(true)} data-testid={`tfixed-no-${s.ref}`}>No, it's not</button>
+        </div>
+      )}
+      {err && <ErrorMsg message={err} />}
+    </div>
   );
 }
 
