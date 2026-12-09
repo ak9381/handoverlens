@@ -7,6 +7,8 @@
 .hl-nearby-head p { grid-column: 1 / -1; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--hl-s-100); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
 
 .hl-nearby-body { display: grid; gap: var(--hl-s-150); }
+/* Whatever the host adds under the rings and the list (a reason field, the assign button) keeps clear of the legend. */
+.hl-nearby-body + * { margin-top: var(--hl-s-200); }
 @container (min-width: 520px) {
   .hl-nearby-body { grid-template-columns: 216px minmax(0, 1fr); gap: var(--hl-s-300); align-items: start; }
   .hl-nearby.nomap .hl-nearby-body { grid-template-columns: minmax(0, 1fr); }

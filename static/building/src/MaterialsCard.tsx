@@ -2,6 +2,8 @@
 // who supplies each one (the company's Materials policy page, else the work order), and where the request stands:
 // asked, approved, issued, received, reconciled. Quantities only; an amount shows only where the company's own rate
 // exists. Every button calls the server, which decides who may press it from the caller's role and checks every input.
+// On the panel it is one summary row that opens on tap, so the gate above it stays the subject. It opens by itself only
+// when something waits on this viewer: approve, issue, confirm a receipt or decide a recovery.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { MaterialLine } from '@app/core/materials';
 import type { MaterialsView, ReconLineView } from '@app/service/service';
@@ -44,6 +46,8 @@ export default function MaterialsCard({ issueKey }: { issueKey: string }) {
   const [amount, setAmount] = useState('');
   const [reason, setReason] = useState('');
   const [backWhy, setBackWhy] = useState('');
+  // null until the viewer taps the row: until then the card follows whether an action waits on them.
+  const [openBy, setOpenBy] = useState<boolean | null>(null);
   const live = useRef(true);
   const id = useId();
   useEffect(() => () => void (live.current = false), []);
@@ -69,6 +73,10 @@ export default function MaterialsCard({ issueKey }: { issueKey: string }) {
   const firstProblem = problems.find((p) => p) ?? null;
   const nothing = editable && !firstProblem && builder.every((l) => Number(qty[keyOf(l)]) === 0);
   const stage = stageOf(view);
+  const waiting = can.approve || can.issue || view.slips.some((s) => s.canConfirm) || view.extras.some((e) => e.approval.canApprove) || !!view.recon?.lines.some((l) => l.canDecide);
+  const open = openBy ?? waiting;
+  const count = `${view.lines.length} ${view.lines.length === 1 ? 'material' : 'materials'}`;
+  const where = view.suppliedBy !== 'builder' ? '' : stage === 0 ? (view.canSend ? 'Not asked yet' : 'None asked') : STEPS[stage - 1];
 
   const act = async (name: string, payload: Record<string, unknown>) => {
     setBusy(true);
@@ -126,14 +134,12 @@ export default function MaterialsCard({ issueKey }: { issueKey: string }) {
 
   return (
     <section className="hl-card-box hl-mat" data-testid="materials" data-stage={stage} aria-labelledby={`${id}-title`}>
-      <div className="hl-mat-head">
+      <details className="hl-mat-fold" open={open} onToggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; if (o !== open) setOpenBy(o); }}>
+      <summary className="hl-mat-head" data-testid="materials-toggle">
         <h3 id={`${id}-title`} className="hl-mat-title">Materials for this repair</h3>
-        {view.policy ? (
-          view.policy.url ? <a className="hl-mat-cite" href={view.policy.url} target="_blank" rel="noreferrer" data-testid="materials-policy" title={`Opens ${view.policy.title} in Confluence`}>{view.policy.cite}</a> : <span className="hl-mat-boq" data-testid="materials-policy">{view.policy.cite}</span>
-        ) : (
-          <span className="hl-mat-boq" data-testid="materials-policy">No Materials policy</span>
-        )}
-      </div>
+        <span className="hl-mat-sum" data-testid="materials-summary">{count}{where ? ` · ${where}` : ''}{waiting ? ' · Needs you' : ''}</span>
+        <Icon name="chevron" size={16} />
+      </summary>
 
       {view.suppliedBy === 'builder' && (
         <ol className="hl-mat-steps" aria-label={`Step ${Math.min(stage + 1, 5)} of 5`} data-testid="materials-steps">
@@ -162,8 +168,11 @@ export default function MaterialsCard({ issueKey }: { issueKey: string }) {
                 <a className="hl-mat-cite" href={l.url} target="_blank" rel="noreferrer" title={`Opens ${l.procedureId} in Confluence`}>
                   {l.procedureId} · step{l.steps.length > 1 ? 's' : ''} {l.steps.join(', ')}
                 </a>
-                {l.boqCode && <span className="hl-mat-boq">BOQ {l.boqCode}</span>}
-                {sp && <span className="hl-mat-by" title={sp.from === 'policy' ? sp.cite : 'Not on the Materials policy: from the work order'}>{sp.by === 'builder' ? 'Builder' : sp.by === 'owner' ? 'Owner' : 'Contractor'}{sp.source ? ` · ${sp.source}` : ''}</span>}
+                {(l.boqCode || sp) && (
+                  <span className="hl-mat-by" title={sp ? (sp.from === 'policy' ? sp.cite : 'Not on the Materials policy: from the work order') : undefined}>
+                    {[l.boqCode && `BOQ ${l.boqCode}`, sp && `${sp.by === 'builder' ? 'Builder' : sp.by === 'owner' ? 'Owner' : 'Contractor'}${sp.source ? `, ${sp.source}` : ''}`].filter(Boolean).join(' · ')}
+                  </span>
+                )}
               </span>
               {editable && mine ? (
                 <span className="hl-mat-qty">
@@ -270,14 +279,24 @@ export default function MaterialsCard({ issueKey }: { issueKey: string }) {
       ))}
 
       <div className="hl-mat-foot">
-        <p className="hl-mat-note">{view.note}{view.policy ? '' : ` ${view.policyNote}`}</p>
+        {/* The small print in one place: where the limits come from, the policy page and the tax line. */}
+        <Why label="About these numbers">
+          <span className="hl-mat-about">
+            <span>{view.note}{view.policy ? '' : ` ${view.policyNote}`}</span>
+            {view.taxNote && <span>{view.taxNote}</span>}
+            {view.policy ? (
+              view.policy.url ? <a className="hl-mat-cite" href={view.policy.url} target="_blank" rel="noreferrer" data-testid="materials-policy" title={`Opens ${view.policy.title} in Confluence`}>{view.policy.cite}</a> : <span className="hl-mat-boq" data-testid="materials-policy">{view.policy.cite}</span>
+            ) : (
+              <span className="hl-mat-boq" data-testid="materials-policy">No Materials policy</span>
+            )}
+          </span>
+        </Why>
         {editable && (
           <button type="button" className="hl-btn" data-testid="send-materials" disabled={busy || !!firstProblem || nothing} onClick={send}>
             {busy ? 'Sending' : 'Send to purchasing'}
           </button>
         )}
       </div>
-      {view.taxNote && <p className="hl-mat-note">{view.taxNote}</p>}
       {(firstProblem || nothing || err) && (
         <p id={errId} className="hl-mat-error" role="alert">
           {firstProblem ?? (nothing ? 'Every quantity is 0, so there is nothing to send.' : err)}
@@ -289,6 +308,7 @@ export default function MaterialsCard({ issueKey }: { issueKey: string }) {
           <span className="hl-mat-note">Logged as a demo override. On a real site this needs a different person.</span>
         </div>
       )}
+      </details>
     </section>
   );
 }

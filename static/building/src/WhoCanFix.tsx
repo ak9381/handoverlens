@@ -1,4 +1,5 @@
-// "Who can fix this": the ranked contractors for one trade as a one-choice list, beside a drawn map (no map tiles).
+// "Who can fix this": the ranked contractors for one trade as a one-choice list, beside distance rings around the home
+// (straight line miles from the service, no map tiles).
 // The list arrives ranked from the service (src/core/nearby.ts); this component never ranks, counts or measures.
 // A person picks. Self-contained: it takes props only, so the raise card and the panel's assign card can both mount it.
 import { useId, useState, type ReactNode } from 'react';
@@ -74,11 +75,11 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
   const loading = items === null && !error;
   const list = items ?? [];
   const mapped = list.map((it, i) => ({ it, rank: i + 1 })).filter((x) => x.it.miles !== undefined && x.it.bearing !== undefined);
-  const dots = placeDots(mapped.map((x) => ({ miles: x.it.miles as number, bearing: x.it.bearing as number })), { centre: C, radius: R, minRadius: 23, gap: 26 });
+  const dots = placeDots(mapped.map((x) => ({ miles: x.it.miles as number, bearing: x.it.bearing as number })), { centre: C, radius: R, minRadius: 23, gap: 30 });
   const showMap = loading || mapped.length > 0;
   const within = mapped.filter((_, i) => !dots[i].beyond).length;
   const offMap = list.length - mapped.length;
-  const mapLabel = `Drawn map: ${within} ${within === 1 ? 'contractor' : 'contractors'} within 25 miles of the home${mapped.length > within ? `, ${mapped.length - within} farther away` : ''}`;
+  const mapLabel = `Distance rings: ${within} ${within === 1 ? 'contractor' : 'contractors'} within 25 miles of the home${mapped.length > within ? `, ${mapped.length - within} farther away` : ''}`;
 
   return (
     <section className={`hl-nearby${showMap ? '' : ' nomap'}`} data-testid="who-can-fix" aria-busy={loading || undefined}>
@@ -106,7 +107,7 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
           {showMap && (
             <figure className="hl-proofmap">
               <div className="hl-proofmap-draw">
-              <div className="ground" data-testid="nearby-map" role="img" aria-label={loading ? 'Drawn map, loading' : mapLabel}>
+              <div className="ground" data-testid="nearby-map" role="img" aria-label={loading ? 'Distance rings, loading' : mapLabel}>
                 <Rings />
                 <span className="home" aria-hidden="true"><Icon name="home" size={18} /></span>
               </div>
@@ -135,8 +136,8 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
               })}
               </div>
               <figcaption>
-                Rings at 5, 10 and 25 miles. Drawn, not a map.
-                {offMap > 0 && !loading && ` ${offMap} not drawn: no base ZIP on file.`}
+                Distance rings, straight line from the home.
+                {offMap > 0 && !loading && ` ${offMap} not shown: no base ZIP on file.`}
               </figcaption>
             </figure>
           )}

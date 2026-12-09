@@ -16,11 +16,13 @@
 }
 .hl-mat-title { margin: 0 0 8px; font-size: 16px; line-height: 20px; font-weight: 600; text-wrap: balance; }
 .hl-mat-lines { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--mat-rule); }
+/* The name and the quantity share the first row; the one citation chip and the supply words sit under the name,
+   so nothing can slide under the quantity field at any panel width. */
 .hl-mat-line {
   display: grid;
-  grid-template-columns: minmax(96px, 200px) minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 4px 12px;
+  gap: 2px 12px;
   min-height: 44px;
   padding: 6px 0;
   border-bottom: 1px solid var(--mat-rule);
@@ -28,7 +30,8 @@
   line-height: 20px;
 }
 .hl-mat-name { font-weight: 600; overflow-wrap: anywhere; }
-.hl-mat-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.hl-mat-refs { grid-column: 1; grid-row: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.hl-mat-qty { grid-column: 2; grid-row: 1 / span 2; }
 .hl-mat-cite,
 .hl-mat-boq {
   font-family: var(--mat-code);
@@ -58,8 +61,23 @@
 
 /* Phase 2: the policy chip, the five steps, who supplies, the issued bar, and the action rows. */
 .hl-mat { --mat-ok: var(--ds-text-success, var(--hl-verified-text, #216e4e)); }
-.hl-mat-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
-.hl-mat-head .hl-mat-title { margin: 0; }
+/* The summary row: the title, where the request stands, and a chevron. The whole row is the target. */
+.hl-mat { padding: 0; }
+.hl-mat-fold > *:not(summary) { margin-left: 16px; margin-right: 16px; }
+.hl-mat-fold > *:last-child { margin-bottom: 12px; }
+.hl-mat-head { display: flex; align-items: center; gap: 4px 12px; min-height: 44px; padding: 4px 16px; border-radius: 8px; cursor: pointer; list-style: none; transition: background-color var(--hl-dur-1, 120ms) var(--hl-ease, ease-out); }
+.hl-mat-head::-webkit-details-marker { display: none; }
+.hl-mat-head:hover { background: var(--mat-neutral); }
+.hl-mat-head:focus-visible { outline: 2px solid var(--mat-focus); outline-offset: -2px; }
+.hl-mat-head .hl-mat-title { margin: 0; flex: 1 1 auto; min-width: 0; }
+.hl-mat-sum { font-size: 13px; line-height: 20px; color: var(--mat-subtle); font-variant-numeric: tabular-nums; text-align: right; }
+.hl-mat-head > .hl-ic { flex: none; color: var(--mat-subtle); transition: transform var(--hl-dur-1, 120ms) var(--hl-ease, ease-out); }
+.hl-mat-fold[open] > .hl-mat-head > .hl-ic { transform: rotate(90deg); }
+.hl-mat-fold[open] > .hl-mat-head { margin-bottom: 4px; }
+.hl-mat-about { display: grid; gap: 4px; justify-items: start; font-size: 12px; line-height: 16px; color: var(--mat-subtle); text-wrap: pretty; }
+.hl-mat-foot .hl-whymore { font-size: 13px; line-height: 20px; }
+.hl-mat-foot .hl-whymore[open] { flex-basis: 100%; order: 2; margin-top: 0; }
+@media (prefers-reduced-motion: reduce) { .hl-mat-head, .hl-mat-head > .hl-ic { transition: none; } }
 .hl-mat-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; padding: 0; font-size: 12px; line-height: 16px; color: var(--mat-subtle); }
 .hl-mat-steps li { display: inline-flex; align-items: center; gap: 4px; }
 .hl-mat-steps li.done { color: var(--mat-ok); }
@@ -92,9 +110,14 @@
   .hl-mat-act .hl-btn, .hl-mat-confirm { min-height: 48px; }
   .hl-mat-confirm { width: 100%; justify-content: center; font-size: 16px; }
   .hl-mat-act .hl-input, .hl-mat-act .hl-select { height: 44px; font-size: 16px; }
-  /* Phone: the name and the quantity share a row, the citation sits under them. */
-  .hl-mat-line { grid-template-columns: minmax(0, 1fr) auto; }
-  .hl-mat-refs { grid-column: 1 / -1; grid-row: 2; }
+  .hl-mat-head { flex-wrap: wrap; padding: 8px 12px; }
+  .hl-mat-head .hl-mat-title { flex-basis: calc(100% - 28px); order: 0; }
+  .hl-mat-head > .hl-ic { order: 1; }
+  .hl-mat-sum { order: 2; flex-basis: 100%; text-align: left; }
+  .hl-mat-fold > *:not(summary) { margin-left: 12px; margin-right: 12px; }
+  /* Phone: the quantity field sits beside the name only, and the citation takes the full width under them. */
+  .hl-mat-refs { grid-column: 1 / -1; }
+  .hl-mat-qty { grid-row: 1; }
   .hl-mat-qty .hl-input { height: 44px; font-size: 16px; }
   .hl-mat-foot .hl-btn { width: 100%; min-height: 48px; }
 }

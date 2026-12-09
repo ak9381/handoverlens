@@ -61,17 +61,35 @@ function PhotoThumb({ photoKey, hint, big, mini, tile }: { photoKey?: string; hi
   if (isSeedPhoto(photoKey)) {
     // Demo evidence: an AI sample photo where we have one, else the drawing. Either way it is labelled.
     const sample = samplePhotoUrl(hint);
-    // A drawing carries its own "Illustration" label inside the image, so a second one is added only on a rail
-    // cell, where the square crop cuts the drawn label away. A sample photo has none, so it always gets ours.
+    // A drawing carries its own "Illustration" label inside the image. A sample photo has none, so it gets ours.
+    // Rail cells carry no label of their own: one line under the rail says it once for all of them (SampleNote).
     return (
       <span className={`hl-illus${size}${sample ? ' ai' : ''}`} data-testid="illustration">
         <img className={cls} src={sample ?? illustrationUrl(hint)} alt={`${sample ? 'AI-generated sample photo' : 'Illustration'}${hint ? `: ${hint}` : ''}`} />
-        {(sample || tile) && <span className="hl-illus-tag" aria-hidden="true">{sample ? 'AI sample' : 'Illustration'}</span>}
+        {sample && !tile && <span className="hl-illus-tag" aria-hidden="true">AI sample</span>}
       </span>
     );
   }
   if (src) return <img className={cls} src={src} alt="Step evidence" />;
   return <span className={cls}>...</span>;
+}
+
+/** Seeded demo evidence with no sample photo: it shows as a drawing. */
+const isDrawn = (photoKey?: string, hint?: string) => isSeedPhoto(photoKey) && !samplePhotoUrl(hint);
+
+/**
+ * One line under the rail for seeded demo evidence, in place of a label on every cell: which step pictures are AI
+ * samples and which are drawings. Nothing on a real property, where every photo is a stored one.
+ */
+function SampleNote({ stages }: { stages: StageRow[] }) {
+  const seeded = stages.filter((s) => isSeedPhoto(s.record?.photoKey));
+  if (!seeded.length) return null;
+  const drawn = seeded.filter((s) => isDrawn(s.record?.photoKey, s.step?.name)).map((s) => s.seq);
+  const list = drawn.length > 1 ? `${drawn.slice(0, -1).join(', ')} and ${drawn[drawn.length - 1]}` : String(drawn[0]);
+  const words = drawn.length === seeded.length
+    ? 'Step pictures are illustrations.'
+    : `Step photos are AI samples.${drawn.length ? ` ${drawn.length === 1 ? 'Step' : 'Steps'} ${list} ${drawn.length === 1 ? 'is an illustration' : 'are illustrations'}.` : ''}`;
+  return <p className="hl-sample-note" data-testid="sample-note">{words}</p>;
 }
 
 type Who = 'contractor' | 'QA' | 'approver' | 'witness' | string;
@@ -206,8 +224,6 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
       {sealed && (
         <p className="hl-gate-sealed" data-testid="closed-sentence">
           {sealed.proven} of {sealed.steps} steps proven. Signed by {data.names[snag.signedBy ?? ''] ?? 'the signer'}{sealed.signerRecordedNone ? ', who recorded none of them' : ''}.
-          {/* Demo mode, one person in several roles: say so, so the card never seems to break its own rule. */}
-          {!sealed.signerRecordedNone && data.viewer?.demoMode && <span className="hl-demo-note-inline"> Demo: one person played the recording and signing roles; a real site refuses that.</span>}
         </p>
       )}
       {isRefused && (
@@ -224,7 +240,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
       {!closed && ((next && !isRefused) || cite) && (
         <div className="hl-gate-wait">
           {next && !isRefused && <p className="hl-gate-next">{next}</p>}
-          {cite && <span className="hl-gate-cite"><Cite m={cite} /></span>}
+          {cite && <span className="hl-gate-cite">{isRefused && <span className="hl-gate-cite-label">Procedure</span>}<Cite m={cite} /></span>}
         </div>
       )}
       {!closed && full && gate.allowed && (role === 'witness' || role === 'qa') && <ProofStrip data={data} />}
@@ -237,7 +253,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
               className={`hl-btn ${gate.allowed && !go ? 'primary' : ''}`}
               disabled={gate.allowed && busy}
               aria-disabled={!gate.allowed || undefined}
-              aria-describedby={!gate.allowed ? whyId : undefined}
+              aria-describedby={!gate.allowed && !isRefused ? whyId : undefined}
               data-testid="close-snag"
               title={!gate.allowed ? title : undefined}
               onClick={gate.allowed ? onSign : onRefused}
@@ -246,8 +262,10 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
               {snag.lane === 'quick' ? 'Verify and close' : 'Sign and close'}
             </button>
           )}
-          {role !== 'contractor' && <button className="hl-btn subtle" onClick={onAsk}>Ask SmartSnagFix</button>}
-          {signs && !gate.allowed && <span className="hl-why hl-gate-why" id={whyId}>Every step needs proof first.</span>}
+          {/* The reason a locked close gives sits on its line. Once refused, the rule list above says it. */}
+          {signs && !gate.allowed && !isRefused && <span className="hl-why hl-gate-why" id={whyId}>Every step needs proof first.</span>}
+          {/* One obvious action: a text link beside a filled button, else the row's one bordered button. */}
+          {role !== 'contractor' && <button className={`hl-btn${go || (signs && gate.allowed) ? ' subtle' : ''}`} onClick={onAsk}>Ask SmartSnagFix</button>}
         </div>
       )}
       {children}
@@ -484,12 +502,24 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   // Once the plan is approved the steps are the proof: they come right under the gate, and the description, the
   // photos and the room in 3D follow them. Before that, the description is the work, so it stays on top.
   const proofFirst = !contractor && snag.lane !== 'quick' && plan?.status === 'approved';
-  const beforeAfter = (snag.photoKey || after) && (
-    <div className={`hl-beforeafter${done ? ' big' : ''}`} data-testid="before-after">
-      {snag.photoKey && <figure><PhotoThumb photoKey={snag.photoKey} hint={snag.rawText} /><figcaption>Before</figcaption></figure>}
-      {after && <figure><PhotoThumb photoKey={after} hint={hintFor(after)} /><figcaption>{done ? 'After' : 'Latest'}</figcaption></figure>}
+  // A proven repair leads with a matched pair. The after photo is the latest step photo that is a photo (stored, or
+  // an AI sample in the demo), so a drawing is never the hero; its caption names the step when it is not the last one.
+  // With no reported photo, the first step's photo stands as the before, named as that step.
+  const shots = stages.filter((x) => x.record?.photoKey);
+  const lastShot = shots[shots.length - 1];
+  const heroShot = done && !data.quickRecord ? [...shots].reverse().find((x) => !isDrawn(x.record?.photoKey, x.step?.name)) ?? lastShot : undefined;
+  const afterKey = heroShot?.record?.photoKey ?? after;
+  const afterDrawn = isDrawn(afterKey, hintFor(afterKey));
+  const firstShot = done && !snag.photoKey && shots[0] && shots[0] !== (heroShot ?? lastShot) ? shots[0] : undefined;
+  const beforeKey = snag.photoKey ?? firstShot?.record?.photoKey;
+  const beforeAfter = (beforeKey || afterKey) && (
+    <div className={`hl-beforeafter${done ? ' big' : ''}${done && afterDrawn ? ' drawn' : ''}`} data-testid="before-after">
+      {beforeKey && <figure><PhotoThumb photoKey={beforeKey} hint={firstShot ? firstShot.step?.name : snag.rawText} /><figcaption>{firstShot ? `Before · step ${firstShot.seq}` : 'Before'}</figcaption></figure>}
+      {afterKey && <figure><PhotoThumb photoKey={afterKey} hint={hintFor(afterKey)} /><figcaption>{!done ? 'Latest' : heroShot && heroShot !== lastShot ? `After · step ${heroShot.seq}` : 'After'}</figcaption></figure>}
     </div>
   );
+  // Demo mode, one person in several roles: say so, quietly and under the band, so the card never seems to break its own rule.
+  const sameSigner = done && strip && stages.length > 0 && !!viewer?.demoMode && !proofFacts(stages, snag.signedBy).signerRecordedNone;
   const context = (
     <>
       <section className="hl-facts" aria-label="What was reported">
@@ -550,6 +580,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   // item needs before its steps (triage, a contractor, the quick fix).
   const between = (
     <>
+      {sameSigner && <p className="hl-demo-caveat" data-testid="demo-caveat">Demo: one person played the recording and signing roles. A real site refuses that.</p>}
       {snag.state === 'closed' && <div className="hl-row hl-handover"><HandoverLink issueKey={issueKey} /></div>}
       {msg && (
         <div className={`hl-msg ${msg.kind}`} role="status">
@@ -1092,7 +1123,9 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
   };
   // The step that opens by itself: the first that needs the viewer (not just a measure), else the next to record, else the last recorded.
   const needs = stages.find((s) => inline(s) && !(s.status === 'verified'));
-  const auto = (needs ?? (done ? undefined : nextStage) ?? [...stages].reverse().find((s) => s.record) ?? stages[0])?.seq;
+  // On a proven item the stage opens on the latest step that has a photo, the same one as the "After" above it, not on a drawing.
+  const recorded = [...stages].reverse().filter((s) => s.record);
+  const auto = (needs ?? (done ? recorded.find((s) => !isDrawn(s.record?.photoKey, s.step?.name)) : nextStage) ?? recorded[0] ?? stages[0])?.seq;
   // A tap picks a step until the steps change (something was recorded or checked), then the screen follows the work again.
   const sig = stages.map((s) => s.status).join(',');
   const [picked, setPicked] = useState<{ seq: number; sig: string } | null>(null);
@@ -1144,6 +1177,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
           );
         })}
       </ol>
+      <SampleNote stages={stages} />
       </div>
       {between}
       {cur && (
@@ -1175,7 +1209,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
             </div>
           )}
           {cur.record?.photoKey && !ownPhoto && (
-            <figure className="hl-stamped" key={cur.seq}>
+            <figure className={`hl-stamped${isDrawn(cur.record.photoKey, cur.step?.name) ? ' drawn' : ''}`} key={cur.seq}>
               <PhotoThumb photoKey={cur.record.photoKey} hint={cur.step?.name} big />
               {/* The proof stamp: only facts already stored with the record. */}
               <figcaption className="hl-stamp" data-testid="photo-stamp">
@@ -1516,7 +1550,9 @@ function AssignBox({ data, role, busy, act }: TabProps) {
 
   return (
     <div className="hl-card-box hl-assign" data-testid="assign">
-      <b>No contractor covers this yet</b>
+      {/* The title follows the list under it: "no contractor" only when there is truly none to pick. */}
+      <b data-testid="assign-title">{!staff ? 'No contractor assigned yet' : listOnly && !list.length ? 'No contractor covers this yet' : 'Assign a contractor'}</b>
+      {staff && handedBack && <p className="hl-assign-why" data-testid="assign-handed-back">{scope} handed this punch item back. Pick who fixes it.</p>}
       {staff ? (
         <>
           <WhoCanFix
