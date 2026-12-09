@@ -40,6 +40,10 @@
 /* The punch item over the queue: one bar with the way back. */
 .hl-cq-back { display: flex; align-items: center; min-height: 48px; padding: env(safe-area-inset-top, 0px) 16px 0; border-bottom: 1px solid var(--hl-border); }
 .hl-cq-drawer .hl-drawer-body { padding-bottom: env(safe-area-inset-bottom, 0px); }
+/* Wide screens: the queue moves left of the open fix chain, so no card or stat tile runs under the drawer. */
+@media (min-width: 1200px) {
+  .hl-cq:has(> .hl-cq-drawer) .hl-cq-list { max-width: min(760px, calc(100% - 600px)); margin: 0 auto 0 max(0px, calc((100% - 1360px) / 2)); }
+}
 
 /* ---------- Portal: one step, camera first ---------- */
 .hl-portal { display: flex; flex-direction: column; gap: 12px; min-height: 100vh; min-height: 100dvh; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }

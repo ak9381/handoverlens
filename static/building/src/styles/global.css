@@ -284,6 +284,8 @@ button.hl-pin:active { transform: scale(0.97); }
 .hl-plan-snag .hl-plan-rail { display: inline-flex; align-items: center; gap: var(--hl-s-100); min-width: 0; }
 .hl-plan-snag .hl-tag { flex: none; white-space: nowrap; }
 .hl-plan-snag .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); text-wrap: pretty; }
+/* A short list has room: up to three items show their words in full instead of a two-line cut. */
+.hl-plan-snags:not(:has(> li:nth-child(4))) .hl-plan-snag .words { display: block; -webkit-line-clamp: unset; overflow: visible; }
 .hl-plan-snag .words b { font-weight: 600; }
 .hl-plan-snag .who { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); text-wrap: pretty; }
 .hl-plan-empty { display: flex; align-items: flex-start; gap: var(--hl-s-100); margin: 0; padding: var(--hl-s-150) 0; border-top: 1px solid var(--hl-border); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }

@@ -256,6 +256,16 @@
 .hl-admin .hl-wa-status .hl-whymore[open] { display: block; }
 .hl-admin > .hl-said { max-width: 720px; }
 
+/* Wide screens: two columns. The demo and its readiness checks on the left; rules, policy, WhatsApp and the folded
+   settings on the right. The page then uses the screen instead of its left half. */
+@media (min-width: 1180px) {
+  .hl-page.hl-admin { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: var(--hl-s-600); align-items: start; max-width: 1360px; }
+  .hl-admin > * { grid-column: 2; min-width: 0; }
+  .hl-admin > .hl-brand, .hl-admin > .hl-admin-title { grid-column: 1 / -1; }
+  .hl-admin > .hl-adm-sec.first { grid-column: 1; grid-row: 3 / span 12; }
+  .hl-admin > .hl-adm-sec.first + * { margin-top: 0; padding-top: 0; border-top: 0; }
+}
+
 /* A folded section: the heading is the switch, with a chevron that turns. */
 .hl-adm-fold > summary { display: flex; align-items: center; gap: var(--hl-s-100); list-style: none; cursor: pointer; min-height: 32px; border-radius: var(--hl-r-xs); }
 .hl-adm-fold > summary::-webkit-details-marker { display: none; }

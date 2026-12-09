@@ -29,6 +29,12 @@
   background: var(--jc-soft);
   transition: background-color var(--hl-dur-state) var(--hl-ease), border-color var(--hl-dur-state) var(--hl-ease);
 }
+/* Dark: the warning token's fill is a grey olive that reads as mud, not as a hold. The held band takes a deep amber
+   with real chroma instead. :where() keeps this at the base rule's weight, so refused, proven and ready still win. */
+:where(html[data-color-mode='dark']) .hl-jobcard { --jc-soft: #3A2A0B; --jc-box: color-mix(in srgb, var(--hl-surface) 55%, transparent); }
+@media (prefers-color-scheme: dark) {
+  :where(html:not([data-color-mode='light'])) .hl-jobcard { --jc-soft: #3A2A0B; --jc-box: color-mix(in srgb, var(--hl-surface) 55%, transparent); }
+}
 .hl-jobcard[data-state='refused'] { --jc-soft: var(--hl-open-soft); --jc-edge: var(--hl-open); transition-duration: var(--hl-dur-2); animation: hl-jc-refuse 320ms var(--hl-ease); }
 .hl-jobcard[data-state='ok'] { --jc-soft: var(--hl-verified-soft); --jc-edge: var(--hl-verified); }
 /* Ready to sign: every step is in, a different person signs next. Calm information blue, not the amber of work left. */
@@ -310,6 +316,8 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
   .hl-record-fields { grid-template-columns: minmax(0, 1fr); }
   /* Save stays in reach: a bar stuck to the bottom of the screen, clear of the home indicator. */
   .hl-savebar { position: sticky; bottom: 0; z-index: 2; justify-items: stretch; gap: 8px; margin: 0 -12px -12px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--hl-border); border-radius: 0 0 var(--hl-r-md) var(--hl-r-md); background: var(--hl-surface); box-shadow: 0 -6px 12px -8px rgba(9, 30, 66, 0.28); }
+  /* Content fades as it passes under the bar instead of being sliced through a line of text. */
+  .hl-savebar::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(100% + 1px); height: 20px; background: linear-gradient(to bottom, color-mix(in srgb, var(--hl-surface) 0%, transparent), var(--hl-surface)); pointer-events: none; }
   .hl-chain .hl-savebar .hl-btn.big { width: 100%; min-height: 48px; font-size: var(--hl-fs-title-s); }
   .hl-reported { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .hl-chain .hl-facts-line { margin-left: 0; }

@@ -1,5 +1,5 @@
 // A test photo for the e2e runs, unique per call so every step photo has its own fingerprint (a few dark blocks
-// under its label).
+// along its label).
 // With a kind that has an AI sample photo in static/building/public/seed (the fictional DemoDev demo's own samples),
 // the photo is that sample with "AI sample" written into the picture, because an uploaded photo gets no label from
 // the UI. With no kind, or a kind that has no sample, it is a labelled drawing of a tiled wet area
@@ -17,21 +17,22 @@ export async function testPhoto(page, kind) {
     c.width = 480;
     c.height = 360;
     const g = c.getContext('2d');
-    // The label sits bottom centre, so a square crop of the photo (the step tiles) keeps it whole.
+    // The label sits top centre: a square crop of the photo (the step tiles) keeps it whole, and the app's own
+    // time and name stamp along the bottom edge never prints over it.
     const label = (words) => {
       g.font = '600 15px sans-serif';
       const w = Math.ceil(g.measureText(words).width) + 16;
       const x = Math.round((c.width - w) / 2);
       g.fillStyle = 'rgba(0,0,0,0.66)';
-      g.fillRect(x, c.height - 26, w, 26);
+      g.fillRect(x, 0, w, 26);
       g.fillStyle = '#fff';
-      g.fillText(words, x + 8, c.height - 9);
+      g.fillText(words, x + 8, 17);
       // Dark blocks along the label's lower edge that differ per photo keep each fingerprint unique, even after
       // the app re-encodes the photo, without drawing anything a reader would notice.
       const stamp = Date.now();
       for (let i = 0; i < 12; i++) {
         g.fillStyle = `rgb(${(n * 37 + i * 53) % 64},${(n * 23 + i * 17 + (stamp >> (i % 8))) % 64},${(stamp + i * 29 + n * 7) % 64})`;
-        g.fillRect(x + i * 6, c.height - 4, 6, 4);
+        g.fillRect(x + i * 6, 22, 6, 4);
       }
     };
     let drawn = !sample;

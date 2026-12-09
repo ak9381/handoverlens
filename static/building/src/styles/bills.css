@@ -120,7 +120,9 @@
 }
 
 /* ---------- BOQ items ---------- */
-.hl-boqcards { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 0 var(--hl-s-300); border-top: 1px solid var(--hl-border); }
+.hl-boqcards { grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 0 var(--hl-s-300); border-top: 1px solid var(--hl-border); }
+/* auto-fit: one BOQ item spans the card like the bill lines above it, not a third of it; its bars stop at the same width. */
+.hl-boqcard .hl-boqbar { max-width: 720px; }
 .hl-boqcard, .hl-boqcard.over { border: 0; border-bottom: 1px solid var(--hl-border); border-radius: 0; background: none; padding: var(--hl-s-150) 0; gap: var(--hl-s-100); align-content: start; }
 .hl-boqcard-head { align-items: center; }
 .hl-boqcard-head b { min-width: 0; }
@@ -152,7 +154,12 @@
 .hl-ra-line-top { gap: var(--hl-s-100); align-items: baseline; }
 .hl-ra-line-bar { max-width: 720px; }
 .hl-ra-line-foot .hl-ra-override .hl-input { min-height: 32px; }
-.hl-ra-certify { margin-top: var(--hl-s-200); }
+/* The override box sits at the right edge on every line, with or without reason chips beside it. */
+.hl-ra-line-foot .hl-ra-override { margin-left: auto; }
+/* Names wrap: the description is what the line is about, so it is never cut to an ellipsis. */
+.hl-ra-what b, .hl-ra-what small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-wrap: pretty; }
+/* Certify stays in reach while the lines scroll: the action row sticks to the bottom of the view, on the card's paper. */
+.hl-ra-certify { position: sticky; bottom: 0; z-index: 2; margin: var(--hl-s-200) -16px 0; padding: var(--hl-s-150) 16px; border-top: 1px solid var(--hl-border); background: var(--hl-surface); box-shadow: 0 -6px 12px -8px rgba(9, 30, 66, 0.28); }
 .hl-ra-certify .hl-btn.big { padding: var(--hl-s-100) var(--hl-s-300); border-radius: var(--hl-r-md); }
 @media (min-width: 761px) { .hl-ra-certify .hl-btn.big { width: auto; flex: 0 0 auto; } }
 @media (max-width: 760px) {

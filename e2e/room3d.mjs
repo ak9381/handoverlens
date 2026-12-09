@@ -111,7 +111,7 @@ await page.waitForTimeout(1500);
 check((await page.getByTestId('room3d-pin').innerText().catch(() => '')) === 'HL-10', 'the red pin carries the punch item key');
 check(/Pinned\. Tap to move it\./.test(await card.innerText()), 'QA sees one short line: tap to move the pin');
 await card.scrollIntoViewIfNeeded();
-await shot(page, 'room3d-sample', card);
+// No shot here: the sample opens as the Dollhouse, so room3d-dollhouse below is this same view.
 
 // 1b. The sample has a RoomPlan-style layout, so it opens as a Dollhouse; Scan is one tap away, the pin in both.
 const modeOn = (m) => page.getByTestId(`room3d-mode-${m}`).getAttribute('aria-pressed').catch(() => null);

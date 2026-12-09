@@ -250,6 +250,10 @@ table.hl-flats tr { cursor: pointer; }
 .hl-tag.none { background: var(--hl-neutral-soft); color: var(--hl-subtle); }
 .hl-mini { background: var(--hl-overlay); border-radius: var(--hl-r-md); box-shadow: var(--hl-shadow); padding: 5px 8px; font-size: var(--hl-fs-caption); border: 1px solid var(--hl-border); white-space: nowrap; cursor: pointer; user-select: none; display: flex; align-items: center; gap: 6px; }
 .hl-mini b { font-size: var(--hl-fs-caption); }
+/* Floor slice: each unit's callout is a small chip (status dot and number), so it clears the room names around it.
+   What a unit waits on shows on hover or focus, and in the unit list beside the tower. */
+.hl-mini > span:last-child { display: none; }
+.hl-mini:hover > span:last-child, .hl-mini:focus-within > span:last-child { display: inline; color: var(--hl-subtle); }
 .hl-roomlabel { font-size: var(--hl-fs-micro); color: var(--hl-subtle); white-space: nowrap; pointer-events: none; font-weight: 600; text-shadow: 0 0 3px var(--hl-raised), 0 0 2px var(--hl-raised); }
 
 /* flat plan pop-up over blurred building */
@@ -617,6 +621,8 @@ details.hl-card-box summary { cursor: pointer; }
 .hl-stepper { display: grid; grid-template-columns: 48px 72px 48px; gap: 6px; align-items: stretch; }
 .hl-stepper .hl-btn { min-height: 44px; font-size: var(--hl-fs-title); padding: 0; }
 .hl-stepper .hl-input { text-align: center; font-size: var(--hl-fs-title-s); font-weight: 600; }
+/* At the floor, minus keeps the same white key as plus; only its sign greys out, so the pair reads as one control. */
+.hl-stepper .hl-btn:disabled { background: var(--hl-raised); border-color: var(--hl-border); color: var(--hl-disabled); }
 
 /* Queue card: the next action as a filled button on the right. */
 .hl-qgo { display: inline-block; background: var(--hl-text); color: var(--hl-on-ink); border-radius: var(--hl-r-sm); padding: 7px 12px; font-weight: 600; font-size: var(--hl-fs-small); white-space: nowrap; }
