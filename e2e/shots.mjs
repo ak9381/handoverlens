@@ -369,6 +369,8 @@ if (!ONLY || ONLY === 'loop') {
   await showWaiting(page);
   await page.getByTestId(`approval-${ref}`).first().click();
   check(await waitFor(page, '[data-testid="triage"]'), 'approval opens the chain with the triage box (role switched to QA)');
+  // The owner's photo loads after the box: the picture shows the photo, not its loading state.
+  check(await page.locator('[data-testid="triage"] img').first().waitFor().then(() => true, () => false), "the triage box shows the owner's photo");
   await shot(page, '22-qa-triage');
   await page.getByRole('button', { name: 'Accept', exact: true }).click();
   await page.waitForTimeout(700);
@@ -604,6 +606,35 @@ if (!ONLY || ONLY === 'loop') {
   check(await page.getByTestId('report-link-A-12-1204').isVisible(), 'reload keeps the flat report link');
   await persona(page, 'tenant');
   check((await text(page, '[data-testid="signoff-done"]')).includes('Asha Rao'), 'reload keeps the tenant sign-off');
+  // Walk on a drawing, in the same run as the loop so its new item gets the next free key (no other shot shows a
+  // different item under the same key). The demo's Type A units have a drawn plan, labelled Illustration.
+  await page.goto(BASE + '?mock&persona=developer&role=qa&floor=12&flat=A-12-1202');
+  await page.waitForTimeout(6000);
+  await page.locator('[data-flat="A-12-1202"]').click();
+  const planImg = page.getByTestId('plan-image');
+  await planImg.waitFor();
+  check(/ILLUSTRATION/.test(decodeURIComponent((await planImg.getAttribute('src')) ?? '')) && (await page.getByTestId('pin-HL-5').isVisible()), 'a Type A unit walks on the drawn plan (labelled Illustration), with its punch item pinned on it');
+  const pbox = await planImg.boundingBox();
+  await page.mouse.click(pbox.x + pbox.width * 0.25, pbox.y + pbox.height * 0.75);
+  await page.getByTestId('plan-rooms').waitFor();
+  check((await page.getByTestId('plan-rooms').locator('[aria-pressed="true"]').count()) === 0 && (await page.getByTestId('plan-draft-pin').isVisible()), 'a tap on the drawing drops a pin and asks for the room, none picked');
+  await page.getByTestId('plan-rooms').getByRole('button', { name: 'Bedroom 1' }).click();
+  await page.fill('#st', 'Outlet cover cracked beside the bed');
+  await page.getByTestId('trade-electrical').click();
+  await page.getByTestId('raise-next').click();
+  await page.getByTestId('raise-toast').waitFor();
+  const planKey = (/HL-\d+/.exec(await page.getByTestId('raise-toast').innerText()) ?? [''])[0];
+  await page.getByTestId('new-snag').getByRole('button', { name: 'Done here' }).click();
+  const newPin = page.getByTestId(`pin-${planKey}`);
+  await newPin.waitFor();
+  const [nx, ny] = await newPin.evaluate((el) => [parseFloat(el.style.left), parseFloat(el.style.top)]);
+  check(!!planKey && Math.abs(nx - 25) < 3 && Math.abs(ny - 75) < 3, `the raised item keeps pinX/pinY where it was dropped on the drawing (${planKey} at ${nx.toFixed(1)}%, ${ny.toFixed(1)}%)`);
+  await shot(page, '40-walk-on-plan');
+  await newPin.click();
+  await page.getByTestId('plan-thumb').waitFor();
+  await page.waitForTimeout(700);
+  check(/On the plan \(illustration\)/.test(await page.getByTestId('plan-thumb').innerText()), 'the punch item shows the plan thumbnail with its pin');
+  await shot(page, '41-plan-thumb');
   await page.context().close();
 }
 
@@ -780,34 +811,6 @@ if (!ONLY || ONLY === 'views') {
   await shot(page, '06c-panel-refused', { el: jobCard });
   await page.context().close();
 
-  // Walk on a drawing: the demo's Type A units have a drawn plan, labelled Illustration. Tap, pick the room, raise.
-  page = await open('?mock&reset&floor=12&flat=A-12-1202', { wait: 6000 });
-  await page.locator('[data-flat="A-12-1202"]').click();
-  const planImg = page.getByTestId('plan-image');
-  await planImg.waitFor();
-  check(/ILLUSTRATION/.test(decodeURIComponent((await planImg.getAttribute('src')) ?? '')) && (await page.getByTestId('pin-HL-5').isVisible()), 'a Type A unit walks on the drawn plan (labelled Illustration), with its punch item pinned on it');
-  const pbox = await planImg.boundingBox();
-  await page.mouse.click(pbox.x + pbox.width * 0.25, pbox.y + pbox.height * 0.75);
-  await page.getByTestId('plan-rooms').waitFor();
-  check((await page.getByTestId('plan-rooms').locator('[aria-pressed="true"]').count()) === 0 && (await page.getByTestId('plan-draft-pin').isVisible()), 'a tap on the drawing drops a pin and asks for the room, none picked');
-  await page.getByTestId('plan-rooms').getByRole('button', { name: 'Bedroom 1' }).click();
-  await page.fill('#st', 'Outlet cover cracked beside the bed');
-  await page.getByTestId('trade-electrical').click();
-  await page.getByTestId('raise-next').click();
-  await page.getByTestId('raise-toast').waitFor();
-  const planKey = (/HL-\d+/.exec(await page.getByTestId('raise-toast').innerText()) ?? [''])[0];
-  await page.getByTestId('new-snag').getByRole('button', { name: 'Done here' }).click();
-  const newPin = page.getByTestId(`pin-${planKey}`);
-  await newPin.waitFor();
-  const [nx, ny] = await newPin.evaluate((el) => [parseFloat(el.style.left), parseFloat(el.style.top)]);
-  check(!!planKey && Math.abs(nx - 25) < 3 && Math.abs(ny - 75) < 3, `the raised item keeps pinX/pinY where it was dropped on the drawing (${planKey} at ${nx.toFixed(1)}%, ${ny.toFixed(1)}%)`);
-  await shot(page, '40-walk-on-plan');
-  await newPin.click();
-  await page.getByTestId('plan-thumb').waitFor();
-  await page.waitForTimeout(700);
-  check(/On the plan \(illustration\)/.test(await page.getByTestId('plan-thumb').innerText()), 'the punch item shows the plan thumbnail with its pin');
-  await shot(page, '41-plan-thumb');
-  await page.context().close();
 
   page = await open('?mock&reset&persona=contractor&company=AquaSeal%20Contractors&snag=HL-3', { wait: 3000 });
   check(await page.getByTestId('record-form').isVisible(), 'contractor opens HL-3 straight on the record form');
