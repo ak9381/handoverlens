@@ -337,7 +337,13 @@ export class HandoverService {
     if (person.startsWith('tenant')) return 'Owner';
     // wa:<keyed hash>-<last 4> (or wa:<last 4> before the hash): only the last 4 digits are shown.
     if (person.startsWith('wa:')) return `WhatsApp crew …${person.slice(-4)}`;
-    if (viewer && person === viewer.accountId) return role ? `You (${role})` : 'You';
+    if (viewer && person === viewer.accountId) {
+      // In the demo one person plays every role, so "You recorded" then "You signed" reads as one person doing both.
+      // Show the fictional persona for the role they acted in; on a real site an actor has no role part and stays "You".
+      const personaName = viewer.demoMode && role ? SEED_NAMES[SEED_ACTORS[role as keyof typeof SEED_ACTORS]] : undefined;
+      if (personaName) return personaName;
+      return role ? `You (${role})` : 'You';
+    }
     return role ? `Teammate …${person.slice(-4)} (${role})` : `Teammate …${person.slice(-4)}`;
   }
 

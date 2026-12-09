@@ -273,7 +273,7 @@ describe('running bill (service)', () => {
     await m.svc.setActingRole(me, { role: 'qa' });
     await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Extra hand to carry tiles' });
     const sheet = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
-    expect(sheet.ok && sheet.data).toMatchObject({ status: 'certified', canCertify: false, certifiedBy: 'You (approver)', pageUrl: page?.url });
+    expect(sheet.ok && sheet.data).toMatchObject({ status: 'certified', canCertify: false, certifiedBy: 'Meera S. (approver)', pageUrl: page?.url });
     expect(sheet.ok && sheet.data.sheet.lines.find((l) => l.no === 1)?.certifiable).toBe(2);
     expect((await m.store.listAudit('bill:WO-113')).some((a) => a.action === 'running_bill_certified')).toBe(true);
   });

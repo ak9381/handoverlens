@@ -350,7 +350,7 @@ describe('list-claims (read only, for the Rovo agent)', () => {
     const writes = spyWrites(m);
     const one = await m.svc.listClaims(me, { issueKey: VARIANCE });
     expect(one.ok && one.data.claims?.[0]).toMatchObject({
-      step: 6, status: 'accepted', reviewedBy: 'You (qa)', reason: 'Extra hand needed to carry tiles', statusText: 'accepted by You (qa): Extra hand needed to carry tiles',
+      step: 6, status: 'accepted', reviewedBy: 'Priya N. (QA)', reason: 'Extra hand needed to carry tiles', statusText: 'accepted by Priya N. (QA): Extra hand needed to carry tiles',
     });
     const all = await m.svc.listClaims(me, {});
     expect(all.ok && all.data.items).toEqual([]);
