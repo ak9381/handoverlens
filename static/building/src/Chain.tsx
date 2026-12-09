@@ -284,7 +284,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
 }
 
 /** A reply drawn in the panel when Rovo chat is not used. `from` says honestly where it came from: the gate, the
- * method statement match or the who-pays rules, never "the agent" (with Rovo on, the button opens Rovo chat). */
+ * procedure match or the who-pays rules, never "the agent" (with Rovo on, the button opens Rovo chat). */
 type AgentReply = { title: string; from: string; kind?: 'rovo' | 'rules'; body: React.ReactNode } | null;
 
 /**
@@ -379,7 +379,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       return;
     }
     if (res === 'unavailable' && job === 'propose') {
-      setMsg({ kind: 'warning', text: 'Rovo is not available on this site. Use "Load steps from method statement" instead.' });
+      setMsg({ kind: 'warning', text: 'Rovo is not available on this site. Use "Load steps from the procedure" instead.' });
       return;
     }
     // Mock mode (or Rovo off for explain): the same actions the agent calls, rendered as its reply.
@@ -413,7 +413,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       const best = found.ok ? found.data.candidates[0] : undefined;
       if (!best) {
         setBusy(false);
-        setAgent({ title: 'Propose a fix plan', from: 'From the method statements', body: <p>No repair procedure matches this defect. Ask the approving engineer to add a method statement page labelled punchwalk-procedure.</p> });
+        setAgent({ title: 'Propose a fix plan', from: 'From the procedures', body: <p>No repair procedure matches this defect. Ask the approving engineer to add a procedure page labelled punchwalk-procedure.</p> });
         return;
       }
       const proc = await call<any>('getProcedure', { pageId: best.pageId });
@@ -423,7 +423,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       setBusy(false);
       setAgent({
         title: 'Propose a fix plan',
-        from: 'From the method statement',
+        from: 'From the procedure',
         body: (
           <>
             <p><b>Fit:</b> the punch item matches {best.title} defect types: {best.defectTypes.slice(0, 3).join('; ')}.</p>
@@ -624,7 +624,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {!contractor && !proofFirst && detailRow}
       {!contractor && !proofFirst && context}
       {snag.accessRequest && !done && <div className="hl-notice">Access requested: {snag.accessRequest}</div>}
-      {data.pageChanged && <div className="hl-msg warning">The method statement page changed since this plan was approved.</div>}
+      {data.pageChanged && <div className="hl-msg warning">The procedure page changed since this plan was approved.</div>}
       {!done && (snag.state === 'chain_complete' || pending.length > 0) && <Checkers issueKey={snag.issueKey} />}
     </>
   );
@@ -642,7 +642,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
         <>
           <div className={`hl-jobcard${neutral ? ' neutral' : ''}`} data-state={jobState}>
             {band}
-            {snag.lane !== 'quick' && <div className="hl-empty hl-no-steps" data-testid="no-steps">{plan ? 'The steps unlock once an engineer approves the fix plan (under More).' : 'No fix plan yet. Ask SmartSnagFix to propose one from the method statement (under More).'}</div>}
+            {snag.lane !== 'quick' && <div className="hl-empty hl-no-steps" data-testid="no-steps">{plan ? 'The steps unlock once an engineer approves the fix plan (under More).' : 'No fix plan yet. Ask SmartSnagFix to propose one from the procedure (under More).'}</div>}
           </div>
           {between}
         </>
@@ -919,7 +919,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
         <p>{plan?.status === 'returned' ? 'The plan was returned. Propose a new one.' : 'No fix plan yet.'}</p>
         <div className="hl-row" style={{ justifyContent: 'center' }}>
           <button className="hl-btn primary" disabled={busy} onClick={onAgent}>Ask SmartSnagFix to propose</button>
-          <button className="hl-btn" disabled={busy} onClick={() => act('proposeFromProcedure', {}, 'Plan loaded from the method statement as a proposal.')}>Load steps from method statement</button>
+          <button className="hl-btn" disabled={busy} onClick={() => act('proposeFromProcedure', {}, 'Plan loaded from the procedure as a proposal.')}>Load steps from the procedure</button>
         </div>
       </div>
     );
@@ -1041,7 +1041,7 @@ function ClaimCard({ stage, data, busy, act }: { stage: SnagChain['stages'][numb
         <b>{claimLine(stage.record?.claimReason)}</b>
       )}
       <div className="hl-claim-seen">
-        {rows.length > 0 && typeof stage.crew?.muster === 'number' && <span data-testid={`muster-count-${stage.seq}`}><Icon name="crew" size={14} /> <span>Muster that day: <b>{stage.crew.muster} crew</b></span></span>}
+        {rows.length > 0 && typeof stage.crew?.muster === 'number' && <span data-testid={`muster-count-${stage.seq}`}><Icon name="crew" size={14} /> <span>Headcount that day: <b>{stage.crew.muster} crew</b></span></span>}
         {rows.length > 0 && stage.record?.witnessCrew !== undefined && stage.record.witnessCrew !== stage.record.crew && <span data-testid={`witness-count-${stage.seq}`}><Icon name="check" size={14} /> <span>Confirmed by {stage.crew?.confirmedBy ?? 'an engineer'}: <b>{stage.record.witnessCrew} crew</b></span></span>}
         {cite && <span className="hl-claim-cite" title="Arithmetic against your procedure. Nothing is counted from the photo."><Cite m={cite} /></span>}
       </div>
@@ -1081,7 +1081,7 @@ function ProofMarks({ stage }: { stage: StageRow }) {
         <span title="When the photo was taken in SmartSnagFix, by the phone's clock">{r.capturedAt ? `photo in app · time from the phone · ${shortTime(r.capturedAt, tz)}` : 'capture time unknown'}</span>
       )}
       {r.doorCheck === 'ok' && <span title="Door code checked: the code on this unit's door was entered with the step">door ✓</span>}
-      {stage.crew && <span title="Crew by source: what the contractor claimed, what the day's muster counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}
+      {stage.crew && <span title="Crew by source: what the contractor claimed, what the daily headcount counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}
       {r.measuredQty !== undefined && stage.step?.quantity && <span title="Measured by the site engineer or the witness">measured {r.measuredQty} {stage.step.quantity.unit}{r.areaTag ? `, ${r.areaTag}` : ''}</span>}
     </small>
   );
@@ -1492,8 +1492,9 @@ function QuickFix({ data, role, busy, act }: TabProps) {
 type Nearby = { nearby: NearbyContractor[]; homeZip?: string; fictional?: string; scopeContractor?: string };
 
 /**
- * No contractor on the item: QA picks one. First "Who can fix this" (ranked by the service for this trade and home);
- * the work order list stays as the fallback, and as the only control when the ranked list is empty or fails to load.
+ * No contractor on the item: QA picks one from "Who can fix this" (ranked by the service for this trade and home), with
+ * one Assign button. The work order list is the control only when the ranked list is empty or fails to load, or folded
+ * under it for a work order contractor the ranked list leaves out. With neither, one sentence says so.
  * The server decides who may assign and what is valid; this card only sends the pick.
  */
 function AssignBox({ data, role, busy, act }: TabProps) {
@@ -1534,16 +1535,18 @@ function AssignBox({ data, role, busy, act }: TabProps) {
   const whyNot = busy ? undefined : !pick ? 'Pick a contractor.' : !pickWo ? undefined : needsWhy && why.trim().length < 3 ? 'Say why in a few words.' : undefined;
   // The ranked list is the control once it has rows; until then, and on an error, the work order list is.
   const listOnly = !!near && !ranked.length;
+  // Nothing to pick from at all: one sentence, not three.
+  const none = listOnly && !near?.error && !list.length;
+  // A work order contractor the ranked list leaves out (no base ZIP, say) keeps a way in; else one Assign button only.
+  const unranked = list.filter((w) => !ranked.some((r) => r.name === w.contractorName));
 
   const fallback = list.length ? (
     <>
       <div className="hl-row hl-assign-row">
         <select className="hl-select" aria-label="Work order" value={wo} onChange={(e) => setWo(e.target.value)}>
           <option value="">Pick a contractor</option>
-          {list.map((w) => {
-            const c = cardFor(scores, w.woId);
-            return <option key={w.woId} value={w.woId}>{w.contractorName} · {w.trade}{c ? ` · ${c.line}` : ''}</option>;
-          })}
+          {/* The record is said once, under the list, for the one picked. */}
+          {list.map((w) => <option key={w.woId} value={w.woId}>{w.contractorName} · {w.trade}</option>)}
         </select>
         <button className={`hl-btn${listOnly ? ' primary' : ''}`} disabled={busy || !wo} onClick={() => act('assignContractor', { woId: wo }, 'Contractor assigned.')}>Assign</button>
       </div>
@@ -1556,9 +1559,11 @@ function AssignBox({ data, role, busy, act }: TabProps) {
   return (
     <div className="hl-card-box hl-assign" data-testid="assign">
       {/* The title follows the list under it: "no contractor" only when there is truly none to pick. */}
-      <b data-testid="assign-title">{!staff ? 'No contractor assigned yet' : listOnly && !list.length ? 'No contractor covers this yet' : 'Assign a contractor'}</b>
+      <b data-testid="assign-title">{!staff ? 'No contractor assigned yet' : 'Assign a contractor'}</b>
       {staff && handedBack && <p className="hl-assign-why" data-testid="assign-handed-back">{scope} handed this punch item back. Pick who fixes it.</p>}
-      {staff ? (
+      {staff && none ? (
+        <p className="hl-field-help" data-testid="assign-none">No {TRADE[trade] ?? trade} contractor covers this yet. Add one in Settings.</p>
+      ) : staff ? (
         <>
           <WhoCanFix
             trade={TRADE[trade] ?? trade}
@@ -1588,9 +1593,9 @@ function AssignBox({ data, role, busy, act }: TabProps) {
               </div>
             )}
           </WhoCanFix>
-          {listOnly ? fallback : (
+          {listOnly ? fallback : unranked.length > 0 && (
             <details className="hl-assign-other">
-              <summary>Pick from the work order list</summary>
+              <summary>Not listed above? Pick from the work order list</summary>
               {fallback}
             </details>
           )}

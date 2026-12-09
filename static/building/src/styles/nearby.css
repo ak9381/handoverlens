@@ -77,3 +77,15 @@
 @media (max-width: 760px) {
   .hl-nearby-row { min-height: 64px; }
 }
+
+/* A contractor who handed the item back: under its own label, after the ranking, with a return mark for a number. */
+.hl-nearby-group { display: flex; align-items: center; gap: 6px; padding: var(--hl-s-150) var(--hl-s-150) var(--hl-s-050); border-bottom: 1px solid var(--hl-border); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; color: var(--hl-subtle); text-transform: none; }
+.hl-nearby-row.back .rank, .hl-proofmap-dot.back { border-style: dashed; color: var(--hl-subtle); }
+.hl-nearby-row.back .name { color: var(--hl-subtle); }
+
+/* In a narrow card the heading keeps one line and the trade goes under it. */
+@container (max-width: 519px) {
+  .hl-nearby-head { grid-template-columns: minmax(0, 1fr); }
+  .hl-nearby-head h3 { white-space: nowrap; }
+  .hl-nearby-head .meta { white-space: normal; text-wrap: pretty; }
+}

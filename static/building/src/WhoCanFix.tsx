@@ -2,7 +2,9 @@
 // (straight line miles from the service, no map tiles).
 // The list arrives ranked from the service (src/core/nearby.ts); this component never ranks, counts or measures.
 // A person picks. Self-contained: it takes props only, so the raise card and the panel's assign card can both mount it.
-import { useId, useState, type ReactNode } from 'react';
+// A contractor who handed this item back is not ranked: it sits in its own "Handed back" row under the ranking, so the
+// rule the header states (proven first time, then distance) stays true for every numbered row.
+import { Fragment, useId, useState, type ReactNode } from 'react';
 import type { NearbyContractor } from '@app/core/nearby';
 import { RING_MILES, placeDots } from '@app/core/proofmap';
 import { Icon } from './icons';
@@ -33,6 +35,10 @@ export type WhoCanFixProps = {
 
 const slug = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 const fmtMiles = (m: number) => `${m.toFixed(1)} mi`;
+/** The server's flag; an older server only says so at the start of the proof line. */
+const isBack = (it: NearbyContractor) => it.handedBack ?? /^handed this punch item back/i.test(it.proofLine ?? '');
+/** The proof line without the hand-back words: the row's group already says them. */
+const proofOf = (it: NearbyContractor) => (it.proofLine ?? '').replace(/^Handed this punch item back · /i, '');
 
 // The drawing: a 220 square, home in the middle, the 25 mile ring at 88.
 const SIZE = 220;
@@ -73,9 +79,15 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
   const group = useId();
   const [hot, setHot] = useState<string | null>(null);
   const loading = items === null && !error;
-  const list = items ?? [];
-  const mapped = list.map((it, i) => ({ it, rank: i + 1 })).filter((x) => x.it.miles !== undefined && x.it.bearing !== undefined);
-  const dots = placeDots(mapped.map((x) => ({ miles: x.it.miles as number, bearing: x.it.bearing as number })), { centre: C, radius: R, minRadius: 23, gap: 30 });
+  // The ranking, then whoever handed the item back (unnumbered). The service already sorts them last.
+  const all = items ?? [];
+  const ranked = all.filter((it) => !isBack(it));
+  const back = all.filter(isBack);
+  const list = [...ranked, ...back];
+  const rankOf = (i: number) => (i < ranked.length ? i + 1 : undefined);
+  const mapped = list.map((it, i) => ({ it, rank: rankOf(i) })).filter((x) => x.it.miles !== undefined && x.it.bearing !== undefined);
+  // 36 of 220: two numbered dots with their rings never touch, even when both sit inside the 5 mile ring.
+  const dots = placeDots(mapped.map((x) => ({ miles: x.it.miles as number, bearing: x.it.bearing as number })), { centre: C, radius: R, minRadius: 23, gap: 36 });
   const showMap = loading || mapped.length > 0;
   const within = mapped.filter((_, i) => !dots[i].beyond).length;
   const offMap = list.length - mapped.length;
@@ -120,16 +132,16 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
                     key={it.name}
                     type="button"
                     tabIndex={-1}
-                    className={`hl-proofmap-dot${value === it.name ? ' picked' : ''}${hot === it.name ? ' hot' : ''}${it.onWorkOrder ? ' wo' : ''}`}
+                    className={`hl-proofmap-dot${value === it.name ? ' picked' : ''}${hot === it.name ? ' hot' : ''}${it.onWorkOrder ? ' wo' : ''}${rank ? '' : ' back'}`}
                     style={{ left: pct(d.x), top: pct(d.y) }}
                     data-testid={`nearby-dot-${slug(it.name)}`}
-                    aria-label={`${rank}. ${it.name}, ${it.miles} miles`}
+                    aria-label={`${rank ? `${rank}. ` : 'Handed back: '}${it.name}, ${it.miles} miles`}
                     aria-pressed={value === it.name}
                     onClick={() => onPick(it.name)}
                     onMouseEnter={() => setHot(it.name)}
                     onMouseLeave={() => setHot(null)}
                   >
-                    {rank}
+                    {rank ?? <Icon name="repeat" size={11} />}
                     {d.beyond && <span className="far" style={{ transform: `rotate(${away}rad) translateX(16px)` }} aria-hidden="true" />}
                   </button>
                 );
@@ -158,9 +170,10 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
             ) : (
               <div className="hl-nearby-rows" role="radiogroup" aria-label="Who can fix this">
                 {list.map((it, i) => (
+                  <Fragment key={it.name}>
+                  {i === ranked.length && <div className="hl-nearby-group" data-testid="nearby-handed-back"><Icon name="repeat" size={12} />Handed back</div>}
                   <label
-                    key={it.name}
-                    className={`hl-nearby-row${value === it.name ? ' picked' : ''}`}
+                    className={`hl-nearby-row${value === it.name ? ' picked' : ''}${rankOf(i) ? '' : ' back'}`}
                     data-testid={`nearby-row-${slug(it.name)}`}
                     onMouseEnter={() => setHot(it.name)}
                     onMouseLeave={() => setHot(null)}
@@ -174,20 +187,22 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
                       onFocus={() => setHot(it.name)}
                       onBlur={() => setHot(null)}
                     />
-                    <span className="rank" aria-hidden="true">{i + 1}</span>
+                    <span className="rank" aria-hidden="true">{rankOf(i) ?? <Icon name="repeat" size={12} />}</span>
+                    {!rankOf(i) && <span className="hl-sr">Handed this punch item back: </span>}
                     <span className="who">
                       <span className="name">{it.name}</span>
                       {it.onWorkOrder && <span className="hl-nearby-chip"><Icon name="check" size={12} />On your work order</span>}
                     </span>
                     {it.miles !== undefined && <span className="miles">{fmtMiles(it.miles)}</span>}
-                    {it.proofLine && (
+                    {proofOf(it) && (
                       <span className="proof">
                         {it.proofShare !== undefined && <ProofBar closed={it.closed} proven={it.provenFirstTime} share={it.proofShare} />}
-                        {it.proofLine}
+                        {proofOf(it)}
                       </span>
                     )}
                     {it.licence && <span className="licence">{it.licence}</span>}
                   </label>
+                  </Fragment>
                 ))}
               </div>
             )}
