@@ -611,7 +611,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
             </div>
           </div>
           <div className="hl-row">
-            <button className="hl-btn primary" disabled={busy || !room} onClick={() => act('triageSnag', { decision: 'accept', discipline, room }, 'Accepted.')}>Accept</button>
+            <button className="hl-btn primary" disabled={busy || !room} onClick={() => act('triageSnag', { decision: 'accept', discipline, room }, 'Accepted as a punch item and sent to the contractor.')}>Accept</button>
             <input className="hl-input" style={{ flex: 1, minWidth: 160 }} placeholder={snag.source === 'tenant' ? 'Reason (the owner sees it)' : 'Reason'} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rejecting" list="hl-reject-reasons" />
             <datalist id="hl-reject-reasons">
               <option value="Homeowner maintenance, not a defect in the work." />

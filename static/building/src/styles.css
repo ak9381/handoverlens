@@ -780,7 +780,7 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-bill-sub .hl-ic { color: var(--hl-subtle); }
 .hl-days, .hl-bill-steps, .hl-ra-lines, .hl-ra-cum { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .hl-day { border: 1px solid var(--hl-border); border-radius: 10px; background: var(--hl-raised); padding: 8px 12px; display: grid; gap: 6px; }
-.hl-day.over, .hl-bill-steps li.over, .hl-ra-lines li.over { border-color: var(--hl-open); background: var(--hl-open-soft); }
+.hl-day.over, .hl-bill-steps li.over, .hl-ra-lines li.over { border-color: var(--hl-open); box-shadow: inset 0 0 0 1px var(--hl-open); }
 .hl-day-head { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; flex-wrap: wrap; font-size: 13px; }
 .hl-day-head small { color: var(--hl-subtle); }
 .hl-hbars { display: grid; gap: 3px; }

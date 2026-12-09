@@ -123,12 +123,17 @@ if (!ONLY || ONLY === 'start') {
   await page.getByTestId('start-open').click();
   await page.waitForTimeout(1500);
   check(/HL-10/.test(await page.locator('.hl-drawer h2').first().innerText().catch(() => '')), '"Open HL-10" opens that punch item');
-  await closeDrawer(page);
-  await page.getByTestId('start-hide').click();
+  check((await page.getByTestId('start-here').count()) === 0, 'the tip goes away once it has done its job');
   await page.reload();
   await page.waitForTimeout(3000);
-  check((await page.getByTestId('start-here').count()) === 0, 'hidden once, it stays hidden after a reload');
+  check((await page.getByTestId('start-here').count()) === 0, 'and stays away after a reload');
   await page.context().close();
+  // Dismissed with the cross: gone too.
+  const p2 = await open('?mock&reset', { wait: 3000 });
+  await p2.getByTestId('start-here').waitFor({ timeout: 15000 }).catch(() => {});
+  await p2.getByTestId('start-hide').click();
+  check((await p2.getByTestId('start-here').count()) === 0, 'the cross hides the tip');
+  await p2.context().close();
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -238,7 +243,7 @@ if (!ONLY || ONLY === 'loop') {
   check(dl.suggestedFilename() === 'bill-check-WO-113.csv' && /^Work order,Contractor,Punch item/.test(csv) && /Currency,Claimed amount,Certified amount,Withheld amount,Rate note/.test(csv) && /Labour day,.*HL-10 step 6.*,USD,1600,640,960,/.test(csv) && !/saving/i.test(csv), 'bill check CSV carries labour by day, currency and amount columns');
   const lead = await page.getByTestId('bill-held-WO-113').innerText().catch(() => '');
   // The seed's dates follow today, so the day itself is not fixed.
-  check(/^\$960 held on [A-Z][a-z]{2} \d{1,2}: 2 not seen on site and 1 over allowance not accepted\.$/.test(lead), `the bill leads with what is held, in one sentence (${lead})`);
+  check(/^\$960 withheld on [A-Z][a-z]{2} \d{1,2}: 2 not seen on site and 1 over allowance not accepted\.$/.test(lead), `the bill leads with what is held, in one sentence (${lead})`);
   await page.getByTestId('bill-open').scrollIntoViewIfNeeded();
   await shot(page, '35-bill-check');
   await tab(page, 'site');

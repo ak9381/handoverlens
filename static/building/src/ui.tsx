@@ -1,13 +1,9 @@
 import type { SnagState } from '@app/core/types';
-import { statusWord } from '@app/core/state';
+import { statusBucket, statusWord } from '@app/core/state';
 import { Icon } from './icons';
 
-// One of three words (Open, Being fixed, Proven): a new item is a quiet grey, never a red alarm.
-const LOZ: Record<SnagState, string> = {
-  raised: 'default', rca_recorded: 'inprogress', rca_confirmed: 'inprogress', plan_approved: 'inprogress', in_progress: 'inprogress',
-  chain_complete: 'inprogress', signed: 'success', closed: 'success', no_defect: 'success',
-};
-export const StateLozenge = ({ state }: { state: SnagState }) => <span className={`hl-loz ${LOZ[state]}`} data-testid="status-word">{statusWord(state)}</span>;
+// The same chip as the lists (unit table, plan list): one word, one colour per bucket, everywhere.
+export const StateLozenge = ({ state }: { state: SnagState }) => <span className={`hl-tag ${statusBucket(state)}`} data-testid="status-word">{statusWord(state)}</span>;
 
 const STAGE: Record<string, [string, string]> = {
   locked: ['Locked', 'default'], open: ['Open', 'default'], recorded: ['Recorded', 'inprogress'], witness_pending: ['Witness pending', 'warning'],

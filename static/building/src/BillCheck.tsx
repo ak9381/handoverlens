@@ -140,7 +140,7 @@ function Days({ s }: { s: BillStatement }) {
   // What is held comes first, in one sentence: how much, on which days, and why when it is one day.
   const held = list.filter(dayException);
   const heldMoney = held.reduce((t, d) => t + (d.withheldAmount ?? 0), 0);
-  const what = heldMoney > 0 ? `${money(heldMoney, s.currency)} held` : 'Not certified';
+  const what = heldMoney > 0 ? `${money(heldMoney, s.currency)} withheld` : 'Not certified';
   const heldLine = held.length === 1
     ? `${what} on ${shortDay(held[0].day)}${dayReasons(held[0]).length ? `: ${dayReasons(held[0]).join(' and ')}` : ''}.`
     : `${what} on ${plural(held.length, 'day')}: ${held.map((d) => shortDay(d.day)).join(', ')}.`;

@@ -2389,7 +2389,7 @@ export class HandoverService {
         f.total++;
         flats.set(sn.unitId, f);
         // What is waiting on the developer's people (QA, approver, witness)
-        const base = { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, since: sn.raisedAt };
+        const base = { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, since: sn.raisedAt, ...(DONE_STATES.includes(sn.state) ? { proven: true } : {}) };
         if (sn.triage === 'pending') {
           stats.tenantReports++;
           approvals.push({ ...base, role: 'qa', what: 'Triage the owner report' });
@@ -2966,7 +2966,7 @@ export function rulesSummary(r: RulesPack): RulesSummary {
 }
 export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; stagesTotal: number; citation?: string; source: 'qa' | 'tenant' | 'field' };
 export type ContractorQueue = { company: string; companies: string[]; items: QueueItem[] };
-export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string };
+export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean };
 type Tally = { open: number; fixing: number; verified: number; overdue: number; total: number };
 export type Dashboard = {
   projectName: string; tower: string; flatsTotal: number; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary;
