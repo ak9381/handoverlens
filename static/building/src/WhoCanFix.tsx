@@ -85,9 +85,9 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
     <section className={`hl-nearby${showMap ? '' : ' nomap'}`} data-testid="who-can-fix" aria-busy={loading || undefined}>
       <header className="hl-nearby-head">
         <h3>Who can fix this</h3>
-        <span className="meta">{trade}{homeZip ? ` · ZIP ${homeZip}` : ''}</span>
+        {/* Rovo only names the trade; SmartSnagFix ranks. So the credit sits on the trade, not on the ranking. */}
+        <span className="meta">{trade}{readFrom === 'rovo' ? ' (trade named by Rovo)' : ''}{homeZip ? ` · ZIP ${homeZip}` : ''}</span>
         <p>
-          {readFrom === 'rovo' && <span className="hl-agent-label rovo"><Icon name="spark" size={12} />Rovo draft</span>}
           Ranked by work proven first time, then distance.
         </p>
       </header>

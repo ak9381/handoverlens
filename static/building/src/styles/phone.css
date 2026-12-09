@@ -128,8 +128,9 @@
 .hl-demo-pill.bottom { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
 .hl-demo-toggle { position: relative; display: inline-flex; align-items: center; gap: 4px; max-width: min(320px, calc(100vw - 24px)); min-height: 28px; font-family: inherit; line-height: var(--hl-lh-caption); transition: color var(--hl-dur-1) var(--hl-ease), border-color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
 .hl-demo-toggle > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.hl-demo-toggle .hl-ic { flex: none; transform: rotate(90deg); transition: transform var(--hl-dur-2) var(--hl-ease); }
-.hl-demo-toggle[aria-expanded='true'] .hl-ic { transform: rotate(-90deg); }
+/* Down when closed, up when open. The flip is a mirror, not a half turn, so mid-way it never points right. */
+.hl-demo-toggle .hl-ic { flex: none; transform: rotate(90deg) scaleX(1); transition: transform var(--hl-dur-2) var(--hl-ease); }
+.hl-demo-toggle[aria-expanded='true'] .hl-ic { transform: rotate(90deg) scaleX(-1); }
 .hl-demo-toggle:hover { color: var(--hl-text); border-color: var(--hl-text); }
 .hl-demo-toggle:active { transform: scale(0.97); }
 .hl-demo-menu { animation: hl-demo-in var(--hl-dur-2) var(--hl-ease); transform-origin: top right; }

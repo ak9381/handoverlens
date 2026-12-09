@@ -1078,7 +1078,7 @@ if (!ONLY || ONLY === 'nearby') {
     const rows = await order('nearby-row-');
     const dots = await order('nearby-dot-');
     const cardText = await card.innerText();
-    check(rows.length >= 3 && rows[0] === 'aquaseal-contractors' && dots.join() === rows.join() && (await page.getByTestId('nearby-map').isVisible()) && /Ranked by work proven first time, then distance\./.test(cardText) && /Rovo draft/.test(cardText), `${w} px: who can fix this is a ranked list with a dot on the distance rings for each row (${rows.join(', ')})`);
+    check(rows.length >= 3 && rows[0] === 'aquaseal-contractors' && dots.join() === rows.join() && (await page.getByTestId('nearby-map').isVisible()) && /Ranked by work proven first time, then distance\./.test(cardText) && /trade named by Rovo/.test(cardText) && !/Rovo draft/.test(cardText), `${w} px: who can fix this is a ranked list with a dot on the distance rings for each row (${rows.join(', ')})`);
     const top = (await page.getByTestId('nearby-row-aquaseal-contractors').innerText()).replace(/\s+/g, ' ');
     check(/^1 AquaSeal Contractors On your work order \d+\.\d mi 2 of 3 proven first time/.test(top) && /Distance rings, straight line from the home\./.test(cardText) && /DemoDev contractors are fictional\./.test(cardText), `${w} px: the first row is the floor's own contractor with its record and distance; the rings and the data are labelled (${top})`);
     await page.getByTestId('nearby-row-aquaseal-contractors').click();

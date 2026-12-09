@@ -314,7 +314,7 @@ function ContractorStep() {
         {step && v.planApproved && (
           <>
             <span id="p-why" className="hl-psave-why"><WhyDisabled why={busy ? undefined : why} /></span>
-            <button className={`hl-btn big ${photo || numbersOnly ? 'primary' : ''}`} data-testid="portal-save" disabled={busy || !!why} aria-describedby="p-why" onClick={save}>{busy ? 'Saving...' : failed ? 'Try again' : `Save step ${step.seq}`}</button>
+            <button className={`hl-btn big ${photo || numbersOnly ? 'primary' : ''}`} data-testid="portal-save" disabled={busy || !!why} aria-describedby="p-why" onClick={save}>{busy ? 'Saving...' : failed ? 'Try again' : `Record step ${step.seq}`}</button>
           </>
         )}
         <ContractorActions

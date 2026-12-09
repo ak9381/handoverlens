@@ -338,7 +338,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
               </div>
             </section>
           ) : (
-            <button ref={raiseBtn} type="button" className={`hl-btn hl-plan-new${role === 'qa' ? ' primary' : ''}`} data-testid="plan-raise" onClick={() => startAt({ room: '', x: 0.5, y: 0.5, pick: true })}>Raise a punch item</button>
+            <button ref={raiseBtn} type="button" className="hl-btn hl-plan-new primary" data-testid="plan-raise" onClick={() => startAt({ room: '', x: 0.5, y: 0.5, pick: true })}>Raise a punch item</button>
           )}
           <section className="hl-plan-list" aria-labelledby="hl-plan-list-h">
             <h2 id="hl-plan-list-h">Punch items <span className="n">{unit.snags.length}</span></h2>

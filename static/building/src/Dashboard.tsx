@@ -12,7 +12,7 @@ import BillCheck from './BillCheck';
 import ContractorsCard from './Scorecards';
 import CrewToday from './CrewToday';
 import { Icon, type IconName } from './icons';
-import { IconCount, MiniRail } from './viz';
+import { MiniRail } from './viz';
 
 export type DashTab = 'site' | 'bills' | 'overview';
 const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'bills', label: 'Bills' }, { id: 'overview', label: 'Overview' }];
@@ -37,6 +37,18 @@ function firstTab(role?: Role | null): DashTab {
 const ROLE_LABEL: Record<string, string> = { qa: 'QA', approver: 'Approver', witness: 'Witness', contractor: 'Contractor' };
 const TRADE_LABEL: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
 const DAY = 24 * 60 * 60 * 1000;
+
+const GLYPH_TONE: Record<string, string> = { open: 'hold', fixing: 'wait', verified: 'ok' };
+/** A count beside its status mark: "◯ 2" open, "◐ 1" being fixed, "✓ 1" proven. The word is there for screen readers. */
+function GlyphCount({ shape, n, what }: { shape: 'open' | 'fixing' | 'verified'; n: number; what: string }) {
+  return (
+    <span className={`hl-icount ${GLYPH_TONE[shape]}`} title={`${n} ${what}`}>
+      <StatusGlyph shape={shape} />
+      <b>{n}</b>
+      <span className="hl-sr"> {what}</span>
+    </span>
+  );
+}
 
 /** How long a row has waited: short for the column, in full for the tooltip and for screen readers. */
 function waited(since: string): { short: string; long: string } {
@@ -329,13 +341,14 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
                   {/* The server's plain label ("Unit 201") when it sends one, else the unit id. */}
                   <b className="u">{(f as { label?: string }).label ?? f.unitId}</b>
                   <span className="c">
-                    {f.open > 0 && <IconCount icon="pin" n={f.open} what="open" tone="hold" />}
-                    {f.fixing > 0 && <IconCount icon="wrench" n={f.fixing} what="being fixed" tone="wait" />}
-                    {f.verified > 0 && <IconCount icon="check" n={f.verified} what="proven" tone="ok" />}
+                    {/* The tower's status marks (ring, half ring, tick), the same set as every other units list. */}
+                    {f.open > 0 && <GlyphCount shape="open" n={f.open} what="open" />}
+                    {f.fixing > 0 && <GlyphCount shape="fixing" n={f.fixing} what="being fixed" />}
+                    {f.verified > 0 && <GlyphCount shape="verified" n={f.verified} what="proven" />}
                   </span>
                   <span className="s">{f.ack ? <span className="hl-ack done"><Icon name="check" size={14} />Owner signed {fmtDate(f.ack.at, d.rules)}</span> : <span className="hl-ack">Owner has not signed</span>}</span>
                   <span className="r">
-                    {link && <a href={link.url} target="_blank" rel="noreferrer" data-testid={`report-link-${f.unitId}`} title={link.title}>Handover record</a>}
+                    {link && <a className="hl-link" href={link.url} target="_blank" rel="noreferrer" data-testid={`report-link-${f.unitId}`} title={link.title}>Handover record</a>}
                     {typeof rep === 'string' && rep.startsWith('error:') && <span className="hl-err-inline">{rep.slice(6)}</span>}
                     <button className="hl-link" disabled={rep === 'working'} onClick={() => makeReport(f.unitId)} data-testid={`make-report-${f.unitId}`} title="Handover record in Confluence">{link ? 'Regenerate' : 'Create record'}</button>
                     <button className="hl-btn subtle" onClick={() => onOpenFlat(f.unitId)} aria-label={`View ${f.unitId} in tower`} title="View in tower"><Icon name="pin" size={15} /></button>

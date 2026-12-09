@@ -234,7 +234,8 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-chain .hl-camframe .hl-camera-btn { width: auto; min-width: 200px; min-height: 56px; padding: 0 24px; }
 .hl-camframe.has { min-height: 0; padding: 0; border: 0; aspect-ratio: 4 / 3; box-shadow: inset 0 0 0 1px var(--hl-photo-edge); }
 .hl-chain .hl-camframe.has .hl-photo.big { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; margin: 0; border-radius: 0; }
-.hl-chain .hl-camframe.has .hl-camera-btn { position: absolute; top: 8px; right: 8px; min-width: 0; min-height: 32px; padding: 5px 12px; border-color: transparent; border-radius: var(--hl-r-sm); background: var(--hl-surface); box-shadow: var(--hl-shadow-raised); font-size: var(--hl-fs-body); }
+/* Retake sits low on the right, just above the time stamp: a label printed on the photo's top edge stays clear. */
+.hl-chain .hl-camframe.has .hl-camera-btn { position: absolute; bottom: 32px; right: 8px; min-width: 0; min-height: 32px; padding: 5px 12px; border-color: transparent; border-radius: var(--hl-r-sm); background: var(--hl-surface); box-shadow: var(--hl-shadow-raised); font-size: var(--hl-fs-body); }
 .hl-camframe.has .hl-camera-btn .hl-ic { width: 16px; height: 16px; }
 .hl-cam-stamp { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 12px; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; color: #fff; background: rgba(9, 30, 66, 0.72); }
 .hl-kept { display: grid; gap: 8px; }
@@ -328,3 +329,16 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
   .hl-jobcard, .hl-jobcard .hl-proofbar-cells i, .hl-jobcard .hl-tile-pic { transition: none; }
   .hl-jobcard[data-state='refused'], .hl-jobcard[data-state='refused'] .hl-proofbar-cells i:not(.done), .hl-jobcard .hl-gate-rules li, .hl-jobcard .hl-tile.fresh .hl-tile-badge, .hl-step-detail.picked .hl-stamped { animation: none; }
 }
+
+/* A photo that is still loading pulses like the other skeletons; one that is not there says so in words. */
+.hl-photo.hl-photo-wait { animation: hl-skel 1.2s ease-in-out infinite alternate; }
+.hl-photo.hl-photo-none { flex-direction: column; gap: 4px; padding: 4px; text-align: center; color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); text-wrap: balance; }
+.hl-photo.mini.hl-photo-none > span, .hl-photo.tile.hl-photo-none > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .hl-photo.hl-photo-wait { animation: none; } }
+
+/* The lock's reason takes its own line under the buttons, so Ask SmartSnagFix keeps its place in the row. */
+.hl-jobcard .hl-gate-actions .hl-gate-why { flex-basis: 100%; }
+/* Ready to sign is one colour family, the information blue: the band, the hang tag, the status chip and the facts. */
+.hl-jobcard[data-state='ready'] .hl-holdtag.big { background: var(--hl-info-soft); border-color: var(--hl-info-text); color: var(--hl-info-text); }
+.hl-jobcard[data-state='ready'] .hl-job-head .hl-tag { color: var(--hl-info-text); }
+.hl-jobcard[data-state='ready'] .hl-proofstrip { color: var(--hl-info-text); }

@@ -162,7 +162,8 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
       <section className="hl-room3d one" data-testid="room3d" aria-label="Room in 3D">
         {pickers}
         <b className="hl-row" style={{ gap: 6 }}><Icon name="cube" /> Room in 3D</b>
-        <span className="hl-room3d-one-text">{video ? 'Film the room for 10 seconds, or add a .glb or .ply file.' : 'Add a .glb or .ply from a free scanner app, or send it from the SmartSnagFix Scan iPhone app.'}</span>
+        {/* One empty-state sentence everywhere (panel and portal, with or without video scan); the buttons say how. */}
+        <span className="hl-room3d-one-text">No 3D view of this room yet.</span>
         {buttons(false)}
         {err && <div className="hl-msg error" role="alert" style={{ flexBasis: '100%' }}>{err}</div>}
         {view.note && <div className="hl-room3d-one-text" data-testid="room3d-note" style={{ flexBasis: '100%' }}>{view.note}</div>}

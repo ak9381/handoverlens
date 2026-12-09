@@ -198,3 +198,9 @@
   #dash-panel:has(> .hl-crew) > .hl-crew { order: 2; }
   #dash-panel:has(> .hl-crew) > .hl-raise, #dash-panel:has(> .hl-crew) > .hl-raise-bare { order: 3; align-self: flex-start; }
 }
+
+/* Units list status marks: the tower's glyphs take their bucket's colour. */
+.hl-icount .hl-glyph { flex: none; }
+.hl-icount.hold .hl-glyph { color: var(--hl-open-text); }
+.hl-icount.wait .hl-glyph { color: var(--hl-fixing-text); }
+.hl-icount.ok .hl-glyph { color: var(--hl-verified-text); }

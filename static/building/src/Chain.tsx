@@ -55,14 +55,18 @@ function Cite({ m }: { m?: Missing['citation'] }) {
  * hint is the step name or defect text that picks the drawing.
  */
 function PhotoThumb({ photoKey, hint, big, mini, tile }: { photoKey?: string; hint?: string; big?: boolean; mini?: boolean; tile?: boolean }) {
-  const [src, setSrc] = useState<string | undefined>();
+  // undefined while it loads; null when the store has no picture for the key (or the read failed).
+  const [src, setSrc] = useState<string | null | undefined>();
   useEffect(() => {
+    setSrc(undefined);
     if (!photoKey || isSeedPhoto(photoKey)) return;
-    call<{ dataUrl?: string }>('getPhoto', { photoKey }).then((r) => r.ok && setSrc(r.data.dataUrl));
+    call<{ dataUrl?: string }>('getPhoto', { photoKey }).then((r) => setSrc(r.ok && r.data.dataUrl ? r.data.dataUrl : null));
   }, [photoKey]);
   const size = big ? ' big' : mini ? ' mini' : tile ? ' tile' : '';
   const cls = `hl-photo${size}`;
-  if (!photoKey) return <span className={cls}>no photo</span>;
+  // No picture: say so plainly, with the camera mark, never a grey box of dots that reads as broken.
+  const none = <span className={`${cls} hl-photo-none`} data-testid="no-photo"><Icon name="camera" size={mini ? 12 : 16} /><span>No photo attached</span></span>;
+  if (!photoKey) return none;
   if (isSeedPhoto(photoKey)) {
     // Demo evidence: an AI sample photo where we have one, else the drawing. Either way it is labelled.
     const sample = samplePhotoUrl(hint);
@@ -76,7 +80,8 @@ function PhotoThumb({ photoKey, hint, big, mini, tile }: { photoKey?: string; hi
     );
   }
   if (src) return <img className={cls} src={src} alt="Step evidence" />;
-  return <span className={cls}>...</span>;
+  if (src === null) return none;
+  return <span className={`${cls} hl-photo-wait`} role="img" aria-label="Loading photo" />;
 }
 
 /** Seeded demo evidence with no sample photo: it shows as a drawing. */
@@ -264,10 +269,11 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
               {snag.lane === 'quick' ? 'Verify and close' : 'Sign and close'}
             </button>
           )}
-          {/* The reason a locked close gives sits on its line. Once refused, the rule list above says it. */}
-          {signs && !gate.allowed && !isRefused && <span className="hl-why hl-gate-why" id={whyId}>Every step needs proof first.</span>}
-          {/* The same outlined button on every punch item, beside a filled one or alone. */}
+          {/* The same outlined button on every punch item, always last in the action row under the headline, so it
+              never moves between roles or states. */}
           {role !== 'contractor' && <button className="hl-btn" onClick={onAsk}>Ask SmartSnagFix</button>}
+          {/* The reason a locked close gives sits on its own line under the buttons. Once refused, the rule list above says it. */}
+          {signs && !gate.allowed && !isRefused && <span className="hl-why hl-gate-why" id={whyId}>Every step needs proof first.</span>}
         </div>
       )}
       {children}
@@ -1348,7 +1354,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
           }
         }}
       >
-        Record step
+        Record step {nextStage.seq}
       </button>
       </div>
     </div>
@@ -1617,7 +1623,7 @@ function NoticeBox({ data, busy, act }: TabProps) {
   return (
     <div className="hl-row hl-notice" data-testid="notice">
       <label htmlFor="notice-date">{step.label}</label>
-      <input id="notice-date" type="date" className="hl-input" style={{ width: 150 }} autoFocus value={date} onChange={(e) => setDate(e.target.value)} />
+      <input id="notice-date" type="date" className="hl-input" autoFocus value={date} onChange={(e) => setDate(e.target.value)} />
       <button className="hl-btn" disabled={busy || !date} onClick={async () => { await act('setNotice', { date, field: step.field }, 'Saved.'); setDate(''); setOpen(false); }}>Save</button>
       <button className="hl-btn subtle" onClick={() => setOpen(false)}>Cancel</button>
     </div>
