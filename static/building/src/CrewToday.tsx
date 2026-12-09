@@ -9,6 +9,7 @@ import { call } from './api';
 import { preparePhoto } from './photo';
 import { Stepper } from './ui';
 import { Icon } from './icons';
+import { musterChanged } from './words';
 
 /** "Sam Lee" gives "SL", "Ana" gives "AN". */
 const initials = (name: string) => {
@@ -93,6 +94,8 @@ function Card({ r, onSaved }: { r: MusterToday['rows'][number]; onSaved: () => v
   };
   const id = `muster-${r.woId}`;
   const m = r.muster;
+  // One Save button: live while there is something new to save, plainly disabled once it is saved.
+  const changed = musterChanged({ n, ticked, adds: adds.length, shot: !!shot }, m);
   const saved = useSavedPhoto(m?.photoKey);
   return (
     <li className="hl-muster-row" data-testid={id}>
@@ -111,7 +114,7 @@ function Card({ r, onSaved }: { r: MusterToday['rows'][number]; onSaved: () => v
       <div className="hl-muster-act">
         <label htmlFor={`${id}-n`} className="hl-sr">Crew seen on site for {r.contractor}</label>
         <Stepper id={`${id}-n`} value={n} onChange={(v) => { dirty.current = true; setN(v); }} label={`crew for ${r.contractor}`} testId={`${id}-count`} big />
-        <button className="hl-btn primary hl-muster-save" disabled={busy} onClick={save} data-testid={`${id}-save`}>{m ? 'Update' : 'Save'}</button>
+        <button className="hl-btn primary hl-muster-save" disabled={busy || !changed} aria-describedby={m && !changed ? `${id}-saved` : undefined} onClick={save} data-testid={`${id}-save`}>Save</button>
       </div>
       <div className="hl-chips hl-roster" role="group" aria-label={`Who is on site for ${r.contractor}`} data-testid={`${id}-roster`}>
         {roster.map((name) => (

@@ -248,7 +248,7 @@ export default function RunningBill({ woId, refreshKey, onChanged }: { woId: str
         <div className="hl-ra-sheet" data-testid="ra-sheet">
           <div className="hl-bill-head">
             <span>Running bill {s.billNo} · {s.contractor} {s.woId}{s.from || s.to ? <small className="hl-bill-record"> · {s.from ? fmtDate(`${s.from}T12:00:00Z`) : ''} to {s.to ? fmtDate(`${s.to}T12:00:00Z`) : ''}</small> : null}{sheet.sample && <span className="hl-tag none" data-testid="ra-sample">Fictional sample bill</span>}</span>
-            <button className="hl-btn subtle" data-testid="ra-csv" onClick={() => download(`${s.billNo}-certification-${s.woId}.csv`, sheetCsv(s))}>Download CSV</button>
+            <button className="hl-link" data-testid="ra-csv" onClick={() => download(`${s.billNo}-certification-${s.woId}.csv`, sheetCsv(s))}>Download CSV</button>
           </div>
           <Header s={s} />
           {s.cumulative && <Account c={s.cumulative} currency={s.currency} />}

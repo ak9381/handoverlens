@@ -363,7 +363,7 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
         <div className="hl-bill" data-testid="bill-open">
           <div className="hl-bill-head">
             <span>{shown.contractor} · work order {shown.woId}{card ? <small className="hl-bill-record" data-testid="bill-record"> <ScoreIcons c={card} /></small> : null}</span>
-            <button className="hl-btn subtle" onClick={() => download(`bill-check-${shown.woId}.csv`, billCsv(shown))} data-testid="bill-csv">Download CSV</button>
+            <button className="hl-link" onClick={() => download(`bill-check-${shown.woId}.csv`, billCsv(shown))} data-testid="bill-csv">Download CSV</button>
           </div>
           <Totals a={shown.amounts} currency={shown.currency} testid="bill-wo-totals" />
           <Days key={`d-${shown.woId}`} s={shown} />
