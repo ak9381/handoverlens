@@ -265,7 +265,8 @@ export type Proof = {
   /** Accepted material per name and unit, per site day when known (an overlapping bill is checked by day). */
   materials: { name: string; unit: string; claimed: number; accepted: number; day?: string }[];
   /** Punch items on this work order: their state, and the steps verified and the site day of each step. */
-  items: Record<string, { state: SnagState; verified: number[]; stepDays: Record<number, string> }>;
+  /** comebacks: items that came back after this one; while one is open, this item's lump sum is held. */
+  items: Record<string, { state: SnagState; verified: number[]; stepDays: Record<number, string>; comebacks?: { issueKey: string; done: boolean }[] }>;
   /** The work order's BOQ, for bills with a part column. */
   boq?: BoqProof;
   /** The customer's own rates on the work order. Labour and material lines price only at these; none is "no rate". */
@@ -452,7 +453,9 @@ export function reconcile(lines: RaLine[], proof: Proof): ReconLine[] {
       kind = 'item';
       const done = item.state === 'closed' || item.state === 'signed';
       const ok = l.seq ? item.verified.includes(l.seq) : done;
-      proven = ok ? l.quantity : 0;
+      // A first visit that came back is not paid while the comeback is open: the repair is not proven to have held.
+      const open = (item.comebacks ?? []).filter((c) => !c.done).map((c) => c.issueKey);
+      proven = ok && !open.length ? l.quantity : 0;
       // A lump sum is paid once: what an earlier bill (or an earlier line on this one) certified is not paid again.
       const k = itemKey(l);
       const was = items.get(k);
@@ -460,7 +463,7 @@ export function reconcile(lines: RaLine[], proof: Proof): ReconLine[] {
       certifiable = round2(proven - before);
       if (before > 0) why.push([`already certified on ${was!.on}`, before]);
       if (certifiable > 0) items.set(k, { qty: round2((was?.qty ?? 0) + certifiable), on: was?.on ? `${was.on}, line ${l.no}` : `line ${l.no}` });
-      why.push(['step not verified', ok ? 0 : l.quantity]);
+      why.push(['step not verified', ok ? 0 : l.quantity], [`came back as ${open.join(', ')}, held until it is proven`, ok && open.length ? l.quantity : 0]);
     } else {
       kind = l.issueKey ? 'item' : 'other';
       why.push(['no matching proof', l.quantity]);
@@ -609,10 +612,21 @@ export function buildSheet(meta: { woId: string; contractor: string; billNo: str
   };
 }
 
-/** "Billed $2,754 · Certifiable $1,144 · Withheld $1,610" (certified, once an override changed it). */
+/**
+ * "Billed $2,754 · Certifiable $694 · Pay app #1 withheld $2,060" (certified, once an override changed it). The
+ * withheld total names its pay application, so it never reads as the step claims' withheld total on the same tab.
+ */
 export function sheetTotalsLine(s: CertSheet): string {
   const c = s.overrides ? `Certified ${money(s.totals.certified, s.currency)}` : `Certifiable ${money(s.totals.certifiable, s.currency)}`;
-  return `Billed ${money(s.totals.billed, s.currency)} · ${c} · Withheld ${money(s.totals.hold, s.currency)}`;
+  return `Billed ${money(s.totals.billed, s.currency)} · ${c} · ${withheldLabel(billLabel(s.billNo))} ${money(s.totals.hold, s.currency)}`;
+}
+
+/**
+ * The label for a withheld total, with its scope: "Step claims withheld" (the bill check of step claims at the work
+ * order's rates) or "Pay app #2 withheld" (one pay application's sheet). One work order never shows two bare "Withheld".
+ */
+export function withheldLabel(scope: string): string {
+  return `${scope} withheld`;
 }
 
 export const SHEET_CSV_HEADER = ['Pay application', 'Work order', 'Contractor', 'Line', 'Description', 'Quantity', 'Unit', 'Rate', 'Amount', 'Punch item', 'Step', 'Date', 'Kind', 'Proven', 'Certifiable', 'Difference', 'Reason', 'Certified', 'Certified amount', 'Withheld amount', 'Override reason', 'Currency', 'Part', 'SOV code', 'Rate note'];

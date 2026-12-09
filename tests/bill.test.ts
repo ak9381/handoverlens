@@ -1,7 +1,8 @@
 // Bill check: a contractor work order's crew and material claims against the allowance and the engineer's decision,
 // for the billing engineer to hold against the contractor's running bill. Read only.
 import { describe, expect, it, vi } from 'vitest';
-import { billCsv, csvField, type BillStatement } from '../src/core/bill';
+import { amountsLine, billCsv, csvField, type BillStatement } from '../src/core/bill';
+import { withheldLabel } from '../src/core/runningBill';
 import { SEED_SNAGS } from '../src/seed/demodev';
 import { makeService } from './helpers';
 
@@ -146,5 +147,13 @@ describe('bill CSV', () => {
     expect(v).toContain('"MS-WP-03 v');
     expect(v).toContain(',5,2,2,3,');
     expect(v).toContain('over, waiting on an engineer');
+  });
+});
+
+describe('every withheld total names its scope', () => {
+  it('step claims and a pay application never read as two bare "Withheld" totals', () => {
+    expect(amountsLine({ priced: 3, noRate: 0, claimed: 6188, certified: 5228, withheld: 960 }, 'USD')).toBe('Step claims: claimed $6,188 · certified $5,228 · withheld $960');
+    expect(withheldLabel('Step claims')).toBe('Step claims withheld');
+    expect(withheldLabel('Pay app #2')).toBe('Pay app #2 withheld');
   });
 });

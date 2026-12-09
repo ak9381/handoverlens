@@ -34,7 +34,8 @@ export type BillingHost = {
 /** A work order's bill check, precomputed on every write that changes it (the Bills tab reads one per work order). */
 export type BillSnapshot = { v: number; woId: string; at: string; statement: BillStatement; boq?: BoqStatus };
 /** Bump when the snapshot's shape or its sums change: an older snapshot is then rebuilt from the chains. */
-export const SNAPSHOT_VERSION = 1;
+// 2: bill parts carry comebackOf, so a first visit's lump sum is held while its comeback is open.
+export const SNAPSHOT_VERSION = 2;
 /** One work order's stored inputs for its bills: each item's part, the musters and the running bills. */
 type WoData = { wo: WorkOrder; s: Settings; parts: BillPart[]; musters: Muster[]; bills: RaBill[] };
 const inDays = (day: string, r: { from?: string; to?: string }) => (!r.from || day >= r.from) && (!r.to || day <= r.to);
@@ -512,7 +513,11 @@ export class BillingDesk {
     // Musters off: each step is a day of its crew (the fallback), within the allowance unless accepted.
     const days = st.labour?.days ?? st.rows.filter((r) => r.crewClaimed !== undefined).map((r) => ({ day: r.day ?? r.recordedAt.slice(0, 10), steps: [{ issueKey: r.issueKey, seq: r.seq }], claimed: r.crewClaimed ?? 0, certified: r.crewAccepted ?? 0, notSeen: 0, overAllowance: r.crewOver ?? 0, noMuster: false }));
     const items: Proof['items'] = {};
-    for (const p of d.parts) items[p.issueKey] = { state: p.state, verified: p.verified, stepDays: p.stepDays as unknown as Record<number, string> };
+    // shortcut: comebacks on this work order's items only; a comeback sent to another work order is not seen here.
+    for (const p of d.parts) {
+      const comebacks = d.parts.filter((q) => q.comebackOf === p.issueKey).map((q) => ({ issueKey: q.issueKey, done: q.state === 'closed' || q.state === 'signed' }));
+      items[p.issueKey] = { state: p.state, verified: p.verified, stepDays: p.stepDays as unknown as Record<number, string>, ...(comebacks.length ? { comebacks } : {}) };
+    }
     const mats = new Map<string, Proof['materials'][number]>();
     for (const r of st.rows) {
       if (r.materialClaimed === undefined) continue;

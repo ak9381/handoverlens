@@ -460,6 +460,8 @@ app:
             type: any
           recovery:
             type: any
+          comebackOf:
+            type: string
           at:
             type: string
         indexes:

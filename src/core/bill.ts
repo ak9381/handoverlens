@@ -179,10 +179,13 @@ export function money(n: number, currency = 'USD'): string {
   }
 }
 
-/** "Claimed $X · Certified $Y · Withheld $Z", or undefined when nothing on the work order is priced. */
+/** The scope of the bill check's totals: crew and material claimed on punch item steps, at the work order's rates. */
+export const STEP_CLAIMS = 'Step claims';
+
+/** "Step claims: claimed $X · certified $Y · withheld $Z", or undefined when nothing on the work order is priced. */
 export function amountsLine(a: BillAmounts, currency: string): string | undefined {
   if (!a.priced) return undefined;
-  return `Claimed ${money(a.claimed, currency)} · Certified ${money(a.certified, currency)} · Withheld ${money(a.withheld, currency)}`;
+  return `${STEP_CLAIMS}: claimed ${money(a.claimed, currency)} · certified ${money(a.certified, currency)} · withheld ${money(a.withheld, currency)}`;
 }
 
 /** One labour day priced at the work order's rate per person-day, or "no rate". */

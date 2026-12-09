@@ -20,6 +20,8 @@ export type BillPart = {
   /** Steps verified, and the site day each step was recorded (for punch item lines on a running bill). */
   verified: number[];
   stepDays: Record<string, string>;
+  /** The closed item this one came back after (the owner said it was not fixed). */
+  comebackOf?: string;
   /** Materials issued beyond the allowance and not returned, from the reconciliation at sign-off (src/core/materialsFlow.ts). */
   recovery?: RecoveryLine[];
   at: string;
@@ -61,6 +63,7 @@ export function billPart(c: GateInput & { plan?: FixPlan | null }, reviewer: (ac
     qty,
     verified: stages.filter((x) => x.status === 'verified').map((x) => x.seq),
     stepDays: Object.fromEntries(stages.filter((x) => x.record).map((x) => [String(x.seq), dayOf(x.record!.recordedAt)])),
+    ...(sn.comebackOf ? { comebackOf: sn.comebackOf } : {}),
     ...(recovery.length ? { recovery } : {}),
     at,
   };
