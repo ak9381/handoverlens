@@ -343,7 +343,7 @@ if (!ONLY || ONLY === 'loop') {
   check(!/AquaSeal|WO-1\d\d|Ravi|Priya|Meera|Arun|payer|back charge/i.test(tenantText0), 'tenant view hides contractor names, work orders, people and who-pays');
   const before = await page.locator('[data-testid^="tsnag-"]').count();
   await page.getByTestId('tenant-report-open').click();
-  await page.locator('.hl-chips button', { hasText: 'Common bath' }).click();
+  await page.locator('.hl-chips button', { hasText: 'Hall bath' }).click();
   await page.fill('#t-desc', 'Water seeps out under the shower screen, skirting outside damp');
   await page.locator('#t-photo').setInputFiles(await photo(page, 'damp'));
   await page.waitForTimeout(600);
@@ -385,7 +385,7 @@ if (!ONLY || ONLY === 'loop') {
 
   // Contractor of another company can't see it; AquaSeal can
   await persona(page, 'contractor');
-  await company(page, 'VoltLine Electricals');
+  await company(page, 'VoltLine Electric');
   check((await page.getByTestId(`qcard-${ref}`).count()) === 0, "another contractor company can't see the snag");
   check(!(await page.innerText('body')).includes('HL-3 '), 'VoltLine queue does not list AquaSeal snags');
   await company(page, 'AquaSeal Contractors');
@@ -1259,7 +1259,7 @@ if (!ONLY || ONLY === 'negative') {
   let page = await open('?mock&reset&persona=tenant&unit=A-12-1204&view=panel&issue=HL-3', { wait: 2500 });
   check(/tenant view/i.test(await page.innerText('body')) && !(await page.getByTestId('gate').count()), 'tenant cannot open an internal fix chain (panel refused)');
   await page.context().close();
-  page = await open('?mock&reset&persona=contractor&company=VoltLine%20Electricals&view=panel&issue=HL-3', { wait: 2500 });
+  page = await open('?mock&reset&persona=contractor&company=VoltLine%20Electric&view=panel&issue=HL-3', { wait: 2500 });
   check(/not in your queue/.test(await page.innerText('body')), "contractor can't open another company's snag");
   const errCard = page.getByTestId('chain-error');
   check((await errCard.isVisible()) && /HL-3 is not in your queue\./.test(await errCard.innerText()) && (await errCard.getByRole('button', { name: 'Try again' }).isVisible()) && (await page.getByTestId('gate').count()) === 0, 'a refused panel is an error card with the reason and Try again, and no chain');

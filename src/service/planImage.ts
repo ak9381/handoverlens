@@ -2,7 +2,7 @@
 // and sends one data URL; Forge's invoke request limit is 500 KB, so the server takes up to 460,000 characters.
 // A KVS value holds at most 240 KiB, so the image is stored in chunks with the photo storage (putPhoto/getPhoto).
 import type { PlanImageRef, Settings, Store } from './ports';
-import { DEMO_PLAN_TYPE } from '../seed/demoPlan';
+import { DEMO_PLAN_TYPES } from '../seed/demoPlan';
 
 export const PLAN_MAX_CHARS = 460_000;
 const CHUNK = 200_000;
@@ -32,5 +32,6 @@ export async function readPlanImage(store: Store, ref: PlanImageRef): Promise<st
 /** Plan images by unit type: the property's own, or the demo's drawn illustration when no property is set up. */
 export function planRefs(s: Settings): Record<string, PlanImageRef> {
   if (s.property) return s.plans ?? {};
-  return { [DEMO_PLAN_TYPE]: { key: 'demo', chunks: 0, at: '', illustration: true } };
+  // Both demo types are drawn, so the hero unit (Type B) shows the same detailed plan as Type A.
+  return Object.fromEntries(DEMO_PLAN_TYPES.map((t) => [t, { key: 'demo', chunks: 0, at: '', illustration: true }]));
 }

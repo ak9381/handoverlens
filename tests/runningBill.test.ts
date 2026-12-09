@@ -320,7 +320,7 @@ describe('running bill (service)', () => {
     expect(list.ok && list.data.canImport).toBe(false);
     const cert = await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' });
     expect(!cert.ok && cert.error.code).toBe('FORBIDDEN_ROLE');
-    await m.svc.setActingRole(me, { role: 'contractor', company: 'VoltLine Electricals' });
+    await m.svc.setActingRole(me, { role: 'contractor', company: 'VoltLine Electric' });
     const other = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
     expect(!other.ok && other.error.code).toBe('NOT_FOUND');
     // QA reads the sheet but does not certify.

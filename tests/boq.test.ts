@@ -356,7 +356,7 @@ describe('BOQ items and status (service)', () => {
 });
 
 describe('no double billing of a measured area', () => {
-  const tagged = (r: Partial<QtyRecord>) => rec({ seq: 7, work: false, unitId: 'A-14-1401', room: 'Common bath', area: 'bath floor', ...r });
+  const tagged = (r: Partial<QtyRecord>) => rec({ seq: 7, work: false, unitId: 'A-14-1401', room: 'Hall bath', area: 'bath floor', ...r });
 
   it('the area tag: optional, plain, short', () => {
     expect(checkArea('')).toEqual({ ok: true });

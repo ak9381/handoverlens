@@ -74,11 +74,11 @@ describe('request words (pure)', () => {
   });
 
   it('the description has the lines, citations, place and who asked, and no price words or long dashes', () => {
-    const d = requestDescription({ punchKey: 'HL-10', place: 'Unit 1401, Common bath', items, lines, askedBy: 'Priya N. (QA)', workOrder: 'WO-113 (AquaSeal Contractors)' });
+    const d = requestDescription({ punchKey: 'HL-10', place: 'Unit 1401, Hall bath', items, lines, askedBy: 'Priya N. (QA)', workOrder: 'WO-113 (AquaSeal Contractors)' });
     expect(d).toContain('Membrane: 1.5 gal');
     expect(d).toContain('[DemoDev MS-X-01 Sample repair, step 6](https://x/wiki/MS-X-01)');
     expect(d).toContain('BOQ WP-02');
-    expect(d).toContain('Unit 1401, Common bath');
+    expect(d).toContain('Unit 1401, Hall bath');
     expect(d).toContain('Priya N. (QA)');
     expect(d).toContain('Upper limits from your procedure, not a quote');
     expect(d).not.toMatch(/[\u2013\u2014$]|price|supplier|lead time/i);

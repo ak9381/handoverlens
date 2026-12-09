@@ -114,7 +114,7 @@ describe('personas are views; roles stay the permissions', () => {
     expect((await svc.saveProposal(me, { issueKey: key, pageId, stepIds: '1,2,3,4,5,6,7,8', causeClass: 'workmanship', causeNote: 'Leak under sink matches MS-WP-03.' })).ok).toBe(true);
 
     // contractor (other company) can't see it; AquaSeal can
-    await persona('contractor', { company: 'VoltLine Electricals' });
+    await persona('contractor', { company: 'VoltLine Electric' });
     q = await svc.contractorQueue(me);
     expect(q.ok && q.data.items.every((i) => i.woId === 'WO-121' || i.woId === 'WO-122')).toBe(true);
     const other = await svc.getSnagChain(me, { issueKey: key });
@@ -167,7 +167,7 @@ describe('personas are views; roles stay the permissions', () => {
     const stepLines = (mine?.history ?? []).map((h) => h.text).filter((t) => t.startsWith('Repair step done:'));
     const at = (re: RegExp) => stepLines.findIndex((t) => re.test(t));
     expect(stepLines).toHaveLength(8);
-    expect([at(/pressure test/), at(/membrane/), at(/ponding test/), at(/screed/)]).toEqual([4, 5, 6, 7]);
+    expect([at(/pressure test/), at(/membrane/), at(/ponding test/), at(/mortar bed/)]).toEqual([4, 5, 6, 7]);
     expect(mine?.history[0].text).toBe('You reported this problem.');
     expect(JSON.stringify(tv)).not.toMatch(/WO-1|AquaSeal|payer|back_charge|Loose waste coupling|demo:|akash/);
     const ack = await svc.tenantAcknowledge(me, { name: 'Asha Rao', accept: true });
@@ -252,7 +252,7 @@ describe('personas are views; roles stay the permissions', () => {
     who = await svc.whoami(me);
     expect(who.ok && (who.data as any).persona).toBe('developer');
     // the contractor view only lists the company's snags
-    await svc.setPersonaView(me, { persona: 'contractor', company: 'VoltLine Electricals' });
+    await svc.setPersonaView(me, { persona: 'contractor', company: 'VoltLine Electric' });
     const q = await svc.contractorQueue(me);
     expect(q.ok && q.data.items.length).toBeGreaterThan(0);
     expect(q.ok && q.data.items.every((i) => i.discipline === 'electrical')).toBe(true);

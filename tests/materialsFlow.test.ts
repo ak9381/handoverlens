@@ -36,7 +36,7 @@ async function site(policy?: (d: PolicyDraft) => void) {
   await ctx.store.putSettings({
     ...s, demoMode: false, materialsPolicy: pinned,
     roleMap: { priya: 'qa', quinn: 'qa', meera: 'approver', omar: 'approver', arun: 'witness', ravi: 'contractor', vik: 'contractor' },
-    companyMap: { ravi: 'AquaSeal Contractors', vik: 'VoltLine Electricals' },
+    companyMap: { ravi: 'AquaSeal Contractors', vik: 'VoltLine Electric' },
   });
   return ctx;
 }
@@ -429,7 +429,7 @@ describe('issue slip, crew receipt, returns and the site store', () => {
   it('the crew can confirm from the contractor portal, where the slip waits for them', async () => {
     const ctx = await site();
     const { svc, store } = ctx;
-    await store.putSettings({ ...(await store.getSettings()), portal: { projectKey: 'DCP', serviceDeskId: '14', requestTypeId: '320', url: 'https://x' }, portalCompanyMap: { ravi: 'AquaSeal Contractors', vik: 'VoltLine Electricals' } });
+    await store.putSettings({ ...(await store.getSettings()), portal: { projectKey: 'DCP', serviceDeskId: '14', requestTypeId: '320', url: 'https://x' }, portalCompanyMap: { ravi: 'AquaSeal Contractors', vik: 'VoltLine Electric' } });
     const requestKey = await ctx.jira.raisePortalRequest({ serviceDeskId: '14', requestTypeId: '320' }, ITEM, 'Repair steps');
     await send(ctx);
     must(await approve(ctx));

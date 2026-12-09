@@ -294,10 +294,10 @@ describe('reconciliation', () => {
 
   it('recovery lines for the bill check: only an excess, with the decision, and the totals count decided lines with a rate', () => {
     const lines = recon(approvedReq({ slips: [slip(3)] }));
-    const snag = (over: Partial<(typeof lines)[0]> = {}) => ({ issueKey: 'HL-99', unitId: 'A-14-1401', room: 'Common bath', materialsRequest: approvedReq({ recon: { at: '2026-12-09T10:00:00.000Z', lines: [{ ...lines[0], ...over }] } }) });
+    const snag = (over: Partial<(typeof lines)[0]> = {}) => ({ issueKey: 'HL-99', unitId: 'A-14-1401', room: 'Hall bath', materialsRequest: approvedReq({ recon: { at: '2026-12-09T10:00:00.000Z', lines: [{ ...lines[0], ...over }] } }) });
     const open = recoveryLines(snag(), () => 'approver', (iso) => iso.slice(0, 10));
     expect(open).toHaveLength(1);
-    expect(open[0]).toMatchObject({ issueKey: 'HL-99', room: 'Common bath', day: '2026-12-09', status: 'open', excess: 1.35, amount: 60.75 });
+    expect(open[0]).toMatchObject({ issueKey: 'HL-99', room: 'Hall bath', day: '2026-12-09', status: 'open', excess: 1.35, amount: 60.75 });
     expect(recoveryTotals(open)).toMatchObject({ open: 1, toRecover: 0, noRate: 0 });
     const decided = recoveryLines(snag({ decision: { action: 'recover', reason: 'lost_or_stolen', need: { ...NEED, doc: 'back-charge' }, first: sign('u2:approver') } }), () => 'approver', (iso) => iso.slice(0, 10));
     expect(decided[0]).toMatchObject({ status: 'recover', reason: 'lost_or_stolen', reasonLabel: 'Lost or stolen', decidedBy: 'approver' });

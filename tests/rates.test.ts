@@ -101,7 +101,7 @@ describe('rates in the bill check (service)', () => {
     await m.svc.setActingRole(me, { role: 'qa' });
     const qa = await m.svc.saveRates(me, { woId: 'WO-121', labourRate: 400 });
     expect(!qa.ok && qa.error.code).toBe('FORBIDDEN_ROLE');
-    await m.svc.setActingRole(me, { role: 'contractor', company: 'VoltLine Electricals' });
+    await m.svc.setActingRole(me, { role: 'contractor', company: 'VoltLine Electric' });
     expect((await m.svc.saveRates(me, { woId: 'WO-121', labourRate: 400 })).ok).toBe(false);
     await m.svc.setActingRole(me, { role: 'approver' });
     expect((await m.svc.saveRates(me, { woId: 'WO-121', labourRate: -1 })).ok).toBe(false);
@@ -147,9 +147,9 @@ describe('rates in the bill check (service)', () => {
     expect(wo113.materials).toEqual(expect.arrayContaining([{ name: 'Membrane', unit: 'gal' }, { name: 'Thinset', unit: 'bag' }]));
     await m.svc.setActingRole(me, { role: 'approver' });
     expect((await m.svc.getRates(me)).ok && ((await m.svc.getRates(me)) as { data: { canEdit: boolean } }).data.canEdit).toBe(true);
-    await m.svc.setActingRole(me, { role: 'contractor', company: 'VoltLine Electricals' });
+    await m.svc.setActingRole(me, { role: 'contractor', company: 'VoltLine Electric' });
     const own = await m.svc.getRates(me);
-    expect(own.ok && [...new Set(own.data.workorders.map((w) => w.contractor))]).toEqual(['VoltLine Electricals']);
+    expect(own.ok && [...new Set(own.data.workorders.map((w) => w.contractor))]).toEqual(['VoltLine Electric']);
     expect(own.ok && own.data.canEdit).toBe(false);
     await m.svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-12-1204' });
     expect((await m.svc.getRates(me)).ok).toBe(false);

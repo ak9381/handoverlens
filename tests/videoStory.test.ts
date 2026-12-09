@@ -88,7 +88,7 @@ describe('video story: HL-10 from raise to bill', () => {
     const r = await story(m, 'raised');
     expect(r).toMatchObject({ issueKey: HL10, story: 'raised', filmNext: expect.stringContaining('Rovo') });
     const c = await chainOf(m, HL10);
-    expect(c.snag).toMatchObject({ state: 'raised', woId: 'WO-113', rawText: SEED_SNAGS[9].rawText, unitId: 'A-14-1401', room: 'Common bath' });
+    expect(c.snag).toMatchObject({ state: 'raised', woId: 'WO-113', rawText: SEED_SNAGS[9].rawText, unitId: 'A-14-1401', room: 'Hall bath' });
     expect(c.snag?.photoKey).toMatch(/^seed\//);
     expect(c.rca).toBeUndefined();
     expect(c.plan).toBeUndefined();
