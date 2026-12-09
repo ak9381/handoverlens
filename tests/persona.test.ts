@@ -328,6 +328,35 @@ describe('rules packs', () => {
   });
 });
 
+describe('after closing the owner answers "Is it fixed?", not a punch list signature', () => {
+  it('the owner view asks the warranty question on each fixed item; yes is kept, no reopens it as a comeback', async () => {
+    const { svc, persona } = await setup();
+    await persona('tenant', { unitId: 'A-03-0302' });
+    const tv = await svc.tenantView(me);
+    if (!tv.ok) throw new Error(tv.error.message);
+    // The demo closed on its handover date months ago: the owner's step is the warranty question.
+    expect(tv.data.ownerStep).toBe('warranty');
+    const fixed = tv.data.snags.find((x) => x.status.label === 'Proven')!;
+    expect(fixed.canConfirm).toBe(true);
+    // Only items in the owner's own home.
+    expect((await svc.tenantConfirmFixed(me, { ref: 'HL-3', fixed: true })).ok).toBe(false);
+    expect((await svc.tenantConfirmFixed(me, { ref: fixed.ref, fixed: true })).ok).toBe(true);
+    const after = await svc.tenantView(me);
+    const same = after.ok ? after.data.snags.find((x) => x.ref === fixed.ref) : undefined;
+    expect(same).toMatchObject({ canConfirm: false, confirmedAt: expect.any(String) });
+    expect((await svc.tenantConfirmFixed(me, { ref: fixed.ref, fixed: false })).ok).toBe(false);
+
+    await persona('tenant', { unitId: 'A-05-0504' });
+    const tv2 = await svc.tenantView(me);
+    const item = tv2.ok ? tv2.data.snags.find((x) => x.canConfirm) : undefined;
+    const no = await svc.tenantConfirmFixed(me, { ref: item!.ref, fixed: false, note: 'The outlet is dead again' });
+    expect(no.ok && no.data.comeback).toMatch(/^HL-\d+$/);
+    const tv3 = await svc.tenantView(me);
+    expect(tv3.ok && tv3.data.snags.find((x) => x.ref === item!.ref)).toMatchObject({ canConfirm: false, cameBack: true });
+    expect(tv3.ok && tv3.data.snags.some((x) => x.reportedBy === 'you' && x.description.startsWith(`Came back after ${item!.ref}`))).toBe(true);
+  });
+});
+
 describe('the name shown for the viewer', () => {
   it('demo mode shows the fictional persona for the role acted in; a real site says You', () => {
     const { svc } = makeService();

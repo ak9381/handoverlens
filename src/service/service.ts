@@ -169,7 +169,25 @@ export class HandoverService {
     return this.safe(async () => {
       const o = await this.ownerOf(caller, p?.requestKey);
       if ('ok' in o) return o;
-      const sn = o.sn;
+      return this.confirmFixed(o.sn, p);
+    });
+  }
+
+  /** The same "Is it fixed?" from the owner view in the app (persona Owner), for an item in the owner's own unit. */
+  async tenantConfirmFixed(caller: Caller, p: { ref: string; fixed: boolean; note?: string }): Promise<Result<{ comeback?: string }>> {
+    return this.safe(async () => {
+      const tv = await this.tenantViewer(caller);
+      if ('ok' in tv) return tv;
+      const sn = await this.store.getSnag(String(p?.ref ?? ''));
+      if (!sn || sn.unitId !== tv.unitId) return fail('NOT_FOUND', 'That item is not in your home.');
+      if ((await this.store.listSnags()).some((x) => x.comebackOf === sn.issueKey)) return fail('INVALID_STATE', 'You already told us it is not fixed; it was reopened.');
+      if (sn.ownerConfirmedAt) return fail('INVALID_STATE', 'You already said it is fixed.');
+      return this.confirmFixed(sn, { fixed: p?.fixed === true, note: p?.note });
+    });
+  }
+
+  private async confirmFixed(sn: Snag, p: { fixed: boolean; note?: string }): Promise<Result<{ comeback?: string }>> {
+    {
       if (!DONE_STATES.includes(sn.state) || sn.state === 'no_defect') return fail('INVALID_STATE', 'It is not marked fixed yet.');
       const actor = TENANT_ACTOR(sn.unitId);
       if (p.fixed) {
@@ -184,9 +202,9 @@ export class HandoverService {
       await this.deps.jira.linkIssues(sn.issueKey, issueKey).catch(() => undefined);
       await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerRequestKey: undefined } }, { kind: 'audit', value: await this.audit(sn.issueKey, actor, 'owner_not_fixed', { comeback: issueKey }) }]);
       await this.commit([{ kind: 'snag', value: back }, { kind: 'audit', value: await this.audit(issueKey, actor, 'raised', { source: 'tenant', comebackOf: sn.issueKey }) }]);
-      await this.deps.jira.commentOnRequest(sn.ownerRequestKey!, `Thanks for telling us. We reopened it as ${issueKey}; this time every repair step is checked.`).catch(() => undefined);
+      if (sn.ownerRequestKey) await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `Thanks for telling us. We reopened it as ${issueKey}; this time every repair step is checked.`).catch(() => undefined);
       return ok({ comeback: issueKey });
-    });
+    }
   }
 
   /** Gate result, missing steps with citations, who it waits on, chain version and time. No notes, names or who pays. */
@@ -2333,6 +2351,7 @@ export class HandoverService {
       const s = await this.store.getSettings();
       const now = this.now();
       const snags = (await this.store.listSnags()).filter((x) => x.unitId === unit.unitId).sort((a, b) => b.raisedAt.localeCompare(a.raisedAt));
+      const comebacks = new Set(snags.map((x) => x.comebackOf).filter((k): k is string => !!k));
       const out: TenantSnag[] = [];
       for (const sn of snags) {
         const c = (await this.loadChain(sn.issueKey))!;
@@ -2376,10 +2395,17 @@ export class HandoverService {
           // The builder's warranty for this kind of work (a bathroom leak is plumbing: systems, 2 years by default), not
           // the 10-year limit to sue, which is the unit-wide liabilityEnds.
           cover: coverFor(String(sn.discipline), sn.raisedAt, unit.handoverDate ?? s.possessionDate, s.warranty),
+          // After closing the owner's step is the warranty "Is it fixed?" on each fixed item, not a punch list signature.
+          canConfirm: canOwnerConfirm(sn, comebacks),
+          ...(sn.ownerConfirmedAt ? { confirmedAt: sn.ownerConfirmedAt } : {}),
+          ...(comebacks.has(sn.issueKey) ? { cameBack: true } : {}),
         });
       }
       const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
+      const handover = unit.handoverDate ?? s.possessionDate;
       return ok({
+        // In the US the punch list is walked and signed before closing; after closing the owner answers "Is it fixed?".
+        ownerStep: handover && now.slice(0, 10) >= handover.slice(0, 10) ? 'warranty' : 'punch_list',
         unit: { unitId: unit.unitId, floor: unit.floor, flat: unit.flat, typeId: unit.typeId, rooms: unit.rooms },
         ...(planRefs(s)[unit.typeId] ? { drawing: { typeId: unit.typeId, at: planRefs(s)[unit.typeId].at, ...(planRefs(s)[unit.typeId].illustration ? { illustration: true } : {}) } } : {}),
         possessionDate: s.possessionDate,
@@ -3171,7 +3197,10 @@ export type ScanResult = {
 };
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
 /** cover: the builder's warranty for this punch item's kind of work (by its trade), and whether it was reported inside it. */
-export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string }[]; cover: ReturnType<typeof coverFor> };
+/** canConfirm: the owner can answer "Is it fixed?" (fixed, not answered, not reopened). cameBack: they said no and it was reopened. */
+export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true };
+/** Fixed and proven, not yet answered, and not already reopened as a comeback. */
+export const canOwnerConfirm = (sn: Snag, comebacks: Set<string>) => DONE_STATES.includes(sn.state) && sn.state !== 'no_defect' && !sn.ownerConfirmedAt && !comebacks.has(sn.issueKey);
 /** Trades a state licenses (plumber, electrician, HVAC contractor): only a work order for that trade takes the work. */
 export const LICENSED_TRADES: string[] = ['plumbing', 'electrical', 'mechanical'];
 const LICENSED_WHO: Record<string, string> = { plumbing: 'plumber', electrical: 'electrician', mechanical: 'HVAC contractor' };
@@ -3181,7 +3210,11 @@ export const WARRANTY_TRADES: Record<'workmanship' | 'systems' | 'structural', s
  * liabilityEnds: the rules pack's limit to sue (Texas: 10 years), not a warranty. warranty: the builder's own cover per
  * class of work from closing (default 1 year finishes, 2 years plumbing, electrical and HVAC, 10 years structure).
  */
-export type TenantView = { unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; drawing?: { typeId: string; at: string; illustration?: boolean }; possessionDate?: string; liabilityEnds?: string; warranty: { kind: 'workmanship' | 'systems' | 'structural'; trades: string[]; years: number; ends?: string }[]; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };
+/**
+ * ownerStep: what the owner is asked last. 'punch_list': before closing, sign the punch list. 'warranty': after
+ * closing (the US way), answer "Is it fixed?" on each fixed item; no punch list signature is asked for.
+ */
+export type TenantView = { ownerStep: 'punch_list' | 'warranty'; unit: { unitId: string; floor: number; flat: string; typeId: string; rooms: string[] }; drawing?: { typeId: string; at: string; illustration?: boolean }; possessionDate?: string; liabilityEnds?: string; warranty: { kind: 'workmanship' | 'systems' | 'structural'; trades: string[]; years: number; ends?: string }[]; fixDays: number; rules: RulesSummary; snags: TenantSnag[]; ack?: TenantAck };
 /** What the UI needs to word dates and the rules footer for the active pack. */
 export type RulesSummary = Pick<RulesPack, 'id' | 'label' | 'dueDays' | 'dueLabel' | 'coverYears' | 'coverLabel' | 'handoverWord' | 'clocks' | 'footer' | 'locale' | 'timeZone'>;
 export function rulesSummary(r: RulesPack): RulesSummary {
