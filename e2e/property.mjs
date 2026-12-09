@@ -86,13 +86,13 @@ check(/^[0-9a-f]{64}$/.test(await page.getByTestId('whatsapp-secret').innerText(
 check(/: connected/.test(await page.getByTestId('whatsapp-summary').innerText()), 'WhatsApp status reads connected after the secret is made');
 // Rates: the customer's own, per work order. Blank means no rate.
 check(/Labour: no rate/.test(await page.getByTestId('rates').innerText()), 'a new contractor has no rates until someone enters them');
-await page.getByTestId('rates-edit-C-lone-star-finishes-plumbing').click();
+await page.getByTestId('rates-edit-C-lone-star-finishes-architectural').click();
 await page.getByTestId('rate-labour').fill('300');
 await page.getByTestId('rate-retention').fill('5');
 await page.getByTestId('rate-save').click();
-await page.getByTestId('rates-C-lone-star-finishes-plumbing').getByText('Labour $300 per person-day').waitFor();
-check(/Labour \$300 per person-day/.test(await page.getByTestId('rates-C-lone-star-finishes-plumbing').innerText()) && !/Fictional/.test(await page.getByTestId('rates').innerText()), 'an admin enters a labour rate for one work order (no demo label on your own property)');
-check(/Retention 5%/.test(await page.getByTestId('rates-C-lone-star-finishes-plumbing').innerText()), 'retention is the customer\'s own percentage on the work order, shown with the rates');
+await page.getByTestId('rates-C-lone-star-finishes-architectural').getByText('Labour $300 per person-day').waitFor();
+check(/Labour \$300 per person-day/.test(await page.getByTestId('rates-C-lone-star-finishes-architectural').innerText()) && !/Fictional/.test(await page.getByTestId('rates').innerText()), 'an admin enters a labour rate for one work order (no demo label on your own property)');
+check(/Retention 5%/.test(await page.getByTestId('rates-C-lone-star-finishes-architectural').innerText()), 'retention is the customer\'s own percentage on the work order, shown with the rates');
 await page.screenshot({ path: `${OUT}/p04-settings-rates.png` });
 await page.getByTestId('tab-rules').click();
 check(/Tex\. Prop\. Code §27\.004\(b\)/.test(await page.getByTestId('rules').innerText()), 'rules tab shows Texas clocks with sources');
@@ -127,7 +127,8 @@ await page.getByTestId('trade-plumbing').click();
 await page.getByTestId('raise-next').click();
 await page.waitForTimeout(400);
 const t2 = await page.getByTestId('raise-toast').innerText();
-check(/plan ready from (SP-EN-01|\w)/.test(t2), `a leak at the window is a proven repair, with its plan built from the window procedure: "${t2}"`);
+// Lone Star Finishes does finishes only: a leak waits for a plumbing contractor, and the toast says where to add one.
+check(/No plumbing contractor yet: add one in Settings\./.test(t2), `a leak with no plumbing contractor says so and where to add one: "${t2}"`);
 check(await page.getByTestId('new-snag').isVisible(), 'the room stays picked for the next item');
 await page.screenshot({ path: `${OUT}/p05-walk.png` });
 // No contractor covers electrical here: it waits for QA to pick one.
@@ -149,6 +150,7 @@ await page.screenshot({ path: `${OUT}/p05b-dashboard.png` });
 
 // An electrician joins after the walk, so the outlet raised above waits for QA to assign it. Finishes never take it.
 await page.getByTestId('open-settings').click();
+await page.getByTestId('add-contractor').click();
 await page.getByTestId('c-company').fill('Pecan Electric');
 await page.getByTestId('c-trade-electrical').click();
 await page.getByTestId('c-save').click();
@@ -194,6 +196,9 @@ await page.setViewportSize({ width: 760, height: 900 });
 await page.goto(BASE + '?mock&view=panel&issue=HL-3&role=qa');
 await page.getByTestId('assign').waitFor();
 await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="assign"] option')].some((o) => / closed /.test(o.textContent ?? '')), null, { timeout: 5000 }).catch(() => undefined);
+// With an electrician on the ranked list, the work order list sits folded under it: open it.
+const otherList = page.getByTestId('assign').locator('details.hl-assign-other > summary');
+if (await otherList.count()) await otherList.click();
 const assignOpts = await page.getByTestId('assign').locator('option').allInnerTexts();
 check(assignOpts.some((o) => /^Pecan Electric · Electrical · 0 closed · 0 comebacks · no claims over allowance$/.test(o)) && !assignOpts.some((o) => /Lone Star Finishes/.test(o)), `the outlet is offered only to the electrician, each option with its record (${assignOpts.slice(1).join(' | ')})`);
 await page.getByTestId('assign').locator('select').selectOption('C-pecan-electric-electrical');
