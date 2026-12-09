@@ -95,7 +95,7 @@ function MusterSetting({ on, onSaved }: { on: boolean; onSaved: () => void }) {
   };
   return (
     <section className="hl-set-sec" data-testid="muster-setting" aria-labelledby="muster-h">
-      <h3 id="muster-h">Crew muster</h3>
+      <h3 id="muster-h">Crew count (muster)</h3>
       <label className="hl-set-check hl-muster-setting"><input type="checkbox" checked={on} data-testid="muster-on" aria-describedby="muster-help" onChange={(e) => flip(e.target.checked)} /> Count each crew once a day; bills certify up to it.</label>
       <p className="hl-field-help" id="muster-help">The site engineer counts each contractor's crew on site once a day, on the Site tab.</p>
       <Notice msg={msg} />

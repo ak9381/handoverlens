@@ -199,7 +199,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
   const pinProps = (s: PlanUnit['snags'][number]) => ({
     className: `hl-pin ${s.bucket}${hot === s.issueKey ? ' hot' : ''}`,
     'aria-pressed': selectedSnag === s.issueKey,
-    'aria-label': `${s.issueKey} ${s.stateLabel}`,
+    'aria-label': `${s.issueKey} ${statusWord(s.state)}`,
     title: `${s.issueKey}: ${s.rawText}`,
     'data-testid': `pin-${s.issueKey}`,
     onClick: (e: React.MouseEvent) => { e.stopPropagation(); onPickSnag(s.issueKey); },

@@ -4,7 +4,7 @@ import type {
   AuditEntry, CauseClass, Discipline, FixPlan, GateResult, MaterialRate, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
 } from '../core/types';
 import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
-import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
+import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, orderTenantHistory, TENANT_HISTORY_STAGE, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
 import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPage } from '../core/rulesPage';
 import { buildFlatReport, type FlatReportRow } from '../core/report';
@@ -2307,22 +2307,24 @@ export class HandoverService {
         const due = dueFor(externalView(sn), now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
         const status = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: done, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, this.rulesOf(s));
         // Plain-words history built from the chain itself (works for seeded snags too). No names, notes or costs.
-        const h: { at: string; text: string }[] = [];
-        const push = (at: string | undefined, action: string, detail?: Record<string, unknown>, stepName?: string) => {
+        // In the order of the repair, not of the clock: a witnessed step is stamped when the witness signs, which can
+        // be after a later step was recorded. A step's date is the day the work was recorded as done.
+        const entries: { at: string; text: string; stage: number; seq?: number }[] = [];
+        const push = (at: string | undefined, action: string, stage: number, detail?: Record<string, unknown>, stepName?: string, seq?: number) => {
           const text = at ? tenantHistoryWords(action, detail, stepName) : null;
-          if (text) h.push({ at: at!, text });
+          if (text) entries.push({ at: at!, text, stage, ...(seq === undefined ? {} : { seq }) });
         };
-        push(sn.raisedAt, 'raised', { source: sn.source });
+        push(sn.raisedAt, 'raised', TENANT_HISTORY_STAGE.raised, { source: sn.source });
         const audit = await this.store.listAudit(sn.issueKey);
         const triaged = audit.find((a) => a.action === 'triage_accepted' || a.action === 'triage_rejected');
-        if (triaged) push(triaged.at, triaged.action);
-        if (c.rca?.status === 'confirmed') push(c.rca.confirmedAt, 'rca_confirmed');
-        if (c.plan?.status === 'approved') push(c.plan.approvedAt, 'plan_approved');
-        for (const st of stages) {
-          if (st.status === 'verified') push(st.record?.witnessAt ?? st.record?.recordedAt, 'stage_verified', undefined, st.step?.name);
-        }
-        if (sn.signedAt) push(sn.signedAt, 'signed');
-        h.sort((a, b) => a.at.localeCompare(b.at));
+        if (triaged) push(triaged.at, triaged.action, TENANT_HISTORY_STAGE.triage);
+        if (c.rca?.status === 'confirmed') push(c.rca.confirmedAt, 'rca_confirmed', TENANT_HISTORY_STAGE.cause);
+        if (c.plan?.status === 'approved') push(c.plan.approvedAt, 'plan_approved', TENANT_HISTORY_STAGE.plan);
+        stages.forEach((st, i) => {
+          if (st.status === 'verified') push(st.record?.recordedAt ?? st.record?.witnessAt, 'stage_verified', TENANT_HISTORY_STAGE.step, undefined, st.step?.name, i);
+        });
+        if (sn.signedAt) push(sn.signedAt, 'signed', TENANT_HISTORY_STAGE.signed);
+        const h = orderTenantHistory(entries).map(({ at, text }) => ({ at, text }));
         out.push({
           ref: sn.issueKey,
           room: sn.room,

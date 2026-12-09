@@ -134,6 +134,17 @@ export function tenantHistoryWords(action: string, detail: Record<string, unknow
   }
 }
 
+/**
+ * The order an owner reads the history in: the life of the repair (reported, accepted, cause, plan, each step in
+ * the procedure's order, signed), not the clock. A witnessed step is stamped when the witness signs, which can be
+ * after a later step was recorded, so sorting by time alone puts the steps out of order. Entries of the same
+ * stage (two steps with no number) fall back to time.
+ */
+export const TENANT_HISTORY_STAGE = { raised: 0, triage: 1, cause: 2, plan: 3, step: 4, signed: 5 } as const;
+export function orderTenantHistory<T extends { at: string; stage: number; seq?: number }>(entries: T[]): T[] {
+  return [...entries].sort((a, b) => a.stage - b.stage || (a.seq ?? 0) - (b.seq ?? 0) || a.at.localeCompare(b.at));
+}
+
 /** What owners and contractors are shown: the builder's own target, never a statute's offer deadline as a fix promise. An accepted offer's repair deadline is a real promise, so it stays. */
 export function externalView<T extends { noticeAt?: string; acceptedAt?: string }>(snag: T): T {
   return snag.acceptedAt ? snag : { ...snag, noticeAt: undefined };

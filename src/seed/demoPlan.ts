@@ -50,8 +50,10 @@ function svg(): string {
     g += `<rect x="${px(x)}" y="${px(y) - 7}" width="${w * S}" height="14" fill="#fbfaf7" stroke="#3b3f44" stroke-width="2"/>`;
     g += `<line x1="${px(x)}" y1="${px(y)}" x2="${px(x + w)}" y2="${px(y)}" stroke="#3b3f44" stroke-width="2"/>`;
   }
+  // Room names sit in the top right corner of each room: clear of the door swings, and clear of the middle of the
+  // room, where a pin lands, so a pin never covers the name of the room it is in.
   for (const r of t.rooms) {
-    g += `<text x="${px(r.x + r.w / 2)}" y="${px(r.y + r.h / 2) + 10}" font-family="Helvetica, Arial, sans-serif" font-size="${r.h < 2 ? 26 : 32}" fill="#3b3f44" text-anchor="middle">${r.room}</text>`;
+    g += `<text x="${px(r.x + r.w) - 28}" y="${px(r.y) + 52}" font-family="Helvetica, Arial, sans-serif" font-size="${r.h < 2 ? 26 : 32}" fill="#3b3f44" text-anchor="end">${r.room}</text>`;
   }
   g += `<text x="${M}" y="${H - FOOT / 2 + 4}" font-family="Helvetica, Arial, sans-serif" font-size="28" font-weight="700" fill="#5b6066">ILLUSTRATION</text>`;
   g += `<text x="${M + 220}" y="${H - FOOT / 2 + 4}" font-family="Helvetica, Arial, sans-serif" font-size="28" fill="#5b6066">DemoDev Type A plan, fictional</text>`;
