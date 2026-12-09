@@ -1,7 +1,7 @@
 // Room in 3D, iPhone route: the RoomPlan layout check, the issue property check and the wall cut-outs for the dollhouse.
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { checkPhoneScan, LAYOUT_FORMAT, MAX_LAYOUT_BYTES, MAX_LAYOUT_ELEMENTS, parseLayout, wallPieces } from '../src/core/roomLayout';
+import { checkPhoneScan, floorFinishOf, LAYOUT_FORMAT, MAX_LAYOUT_BYTES, MAX_LAYOUT_ELEMENTS, parseLayout, wallPieces } from '../src/core/roomLayout';
 
 const ID = [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 1.2, -0.9, 1];
 const wall = { transform: ID, dimensions: [2.4, 2.4, 0] };
@@ -109,5 +109,24 @@ describe('dollhouse wall pieces', () => {
   });
   it('clips holes that run past the wall', () => {
     expect(area(wallPieces(2, 2, [{ x0: -1, x1: 0.5, y0: -1, y1: 3 }]))).toBeCloseTo(3, 6);
+  });
+});
+
+describe('the sample room is a real hall bath', () => {
+  it('5 ft by about 10 ft, an 8 ft ceiling, a tile floor, with a tub, a toilet and a sink', () => {
+    const sample = parseLayout(readFileSync('static/building/public/seed/sample-room.layout.json'));
+    if (!('layout' in sample)) throw new Error('the sample layout does not parse');
+    const l = sample.layout;
+    expect(l.room).toBe('Sample hall bath');
+    const [w, d] = l.floors[0].dimensions;
+    expect(Math.round(w / 0.3048)).toBe(10);
+    expect(Math.round(d / 0.3048)).toBe(5);
+    expect(Math.round(l.walls[0].dimensions[1] / 0.3048)).toBe(8);
+    expect(l.objects.map((o) => o.category).sort()).toEqual(['bathtub', 'sink', 'toilet']);
+    expect(floorFinishOf(l)).toBe('tile');
+  });
+  it('a room with no wet fixtures, named like a bedroom, gets a wood floor', () => {
+    expect(floorFinishOf({ room: 'Bedroom 2', objects: [] })).toBe('wood');
+    expect(floorFinishOf({ room: 'Hall bath', objects: [] })).toBe('tile');
   });
 });
