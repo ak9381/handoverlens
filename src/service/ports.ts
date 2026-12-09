@@ -146,7 +146,8 @@ export type AtomicOp =
 export type ConfluencePage = { pageId: string; title: string; version: number; url: string; body: string; spaceId?: string };
 
 export interface Jira {
-  createIssues(projectKey: string, issueTypeName: string, items: { summary: string; description: string }[]): Promise<string[]>;
+  /** labels: extra labels on top of the app's own (a materials request carries materials-request). */
+  createIssues(projectKey: string, issueTypeName: string, items: { summary: string; description: string; labels?: string[] }[]): Promise<string[]>;
   transition(issueKey: string, toCategory: 'new' | 'indeterminate' | 'done'): Promise<boolean>;
   /** The HL punch item a portal request is linked to (issue links), read with the app's rights after the caller is checked. */
   linkedPunchItem(requestKey: string, projectKey: string): Promise<string | undefined>;

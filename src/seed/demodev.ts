@@ -95,7 +95,9 @@ export const PROCEDURES: ProcedureDef[] = [
 // Fictional demo rates (USD), made up for the demo and labelled as such wherever an amount shows: labour per
 // person-day, material per unit. Thinset has no rate on purpose, so the bill check shows "no rate" instead of guessing.
 // The AquaSeal crew's WhatsApp number is fictional (US 555-01xx, reserved for fiction) so tests and e2e can use it.
-const AQUA = { labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }], crew: [{ name: 'Sample Crew A', phone: '15555550100' }] };
+// On AquaSeal's two work orders the builder supplies the materials (free issue) and AquaSeal bills labour only, so a
+// materials request for their repairs goes to the builder's purchasing. Every other contractor supplies its own.
+const AQUA = { labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }], crew: [{ name: 'Sample Crew A', phone: '15555550100' }], materialsBy: 'builder' as const };
 // WO-113's bill of quantities (fictional): the membrane in sq ft at a made-up rate, proven by MS-WP-03, with a made-up
 // norm of 60 sq ft per person-day ("your norm"). The labour tolerance is the default 1.2.
 const WO113_BOQ = [{ code: 'WP-02', description: 'Waterproofing membrane', unit: 'sq ft', contractQty: 120, rate: 6.5, procedureId: 'MS-WP-03', norm: { qty: 60, unit: 'sq ft', perPersonDay: 1 } }];

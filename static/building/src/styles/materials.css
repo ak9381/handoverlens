@@ -1,0 +1,65 @@
+/* Materials for this repair (MaterialsCard.tsx). One card, hairline rows, no state colour: a request is not proof.
+   Colours read the Atlassian token first, then the app's own property, then a light fallback (DESIGN.md roles). */
+.hl-mat {
+  --mat-ink: var(--ds-text, var(--hl-text, #172b4d));
+  --mat-subtle: var(--ds-text-subtle, var(--hl-subtle, #44546f));
+  --mat-rule: var(--ds-border, var(--hl-border, #091e4224));
+  --mat-link: var(--ds-link, var(--hl-link, #0c66e4));
+  --mat-neutral: var(--ds-background-neutral, var(--hl-neutral-soft, #091e420f));
+  --mat-danger: var(--ds-text-danger, var(--hl-open-text, #ae2e24));
+  --mat-focus: var(--ds-border-focused, var(--hl-focus, #388bff));
+  --mat-code: var(--ds-font-family-code, ui-monospace, 'SF Mono', Menlo, Consolas, monospace);
+  margin-top: 16px;
+  padding: 12px 16px;
+  border-radius: 8px;
+  color: var(--mat-ink);
+}
+.hl-mat-title { margin: 0 0 8px; font-size: 16px; line-height: 20px; font-weight: 600; text-wrap: balance; }
+.hl-mat-lines { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--mat-rule); }
+.hl-mat-line {
+  display: grid;
+  grid-template-columns: minmax(96px, 200px) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 4px 12px;
+  min-height: 44px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--mat-rule);
+  font-size: 14px;
+  line-height: 20px;
+}
+.hl-mat-name { font-weight: 600; overflow-wrap: anywhere; }
+.hl-mat-refs { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.hl-mat-cite,
+.hl-mat-boq {
+  font-family: var(--mat-code);
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  padding: 2px 6px;
+  border-radius: 3px;
+  white-space: nowrap;
+}
+.hl-mat-cite { color: var(--mat-link); border: 1px solid var(--mat-rule); text-decoration: none; }
+.hl-mat-cite:hover { text-decoration: underline; text-underline-offset: 2px; }
+.hl-mat-boq { color: var(--mat-subtle); background: var(--mat-neutral); }
+.hl-mat-qty { display: inline-flex; align-items: center; justify-content: flex-end; gap: 8px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-mat-qty.read { font-weight: 600; }
+.hl-mat-qty .hl-input { width: 76px; height: 32px; padding: 4px 8px; text-align: right; font-variant-numeric: tabular-nums; }
+.hl-mat-qty .hl-input[aria-invalid='true'] { border-color: var(--mat-danger); }
+.hl-mat-unit { color: var(--mat-subtle); font-size: 13px; min-width: 64px; }
+.hl-mat-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; margin-top: 12px; }
+.hl-mat-note { margin: 0; font-size: 12px; line-height: 16px; color: var(--mat-subtle); text-wrap: pretty; }
+.hl-mat-sent { margin: 0; font-size: 14px; line-height: 20px; font-weight: 600; }
+.hl-mat-sent a { color: var(--mat-link); font-variant-numeric: tabular-nums; }
+.hl-mat-error { margin: 8px 0 0; font-size: 12px; line-height: 16px; color: var(--mat-danger); }
+.hl-mat a:focus-visible,
+.hl-mat .hl-btn:focus-visible,
+.hl-mat .hl-input:focus-visible { outline: 2px solid var(--mat-focus); outline-offset: 2px; }
+
+@media (max-width: 480px) {
+  /* Phone: the name and the quantity share a row, the citation sits under them. */
+  .hl-mat-line { grid-template-columns: minmax(0, 1fr) auto; }
+  .hl-mat-refs { grid-column: 1 / -1; grid-row: 2; }
+  .hl-mat-qty .hl-input { height: 44px; font-size: 16px; }
+  .hl-mat-foot .hl-btn { width: 100%; min-height: 48px; }
+}

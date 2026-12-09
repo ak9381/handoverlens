@@ -124,7 +124,7 @@ export class MemoryStore implements Store {
 
 export class FakeJira implements Jira {
   counter = 0;
-  issues = new Map<string, { summary: string; description: string; status: 'To Do' | 'In Progress' | 'Done' }>();
+  issues = new Map<string, { summary: string; description: string; labels?: string[]; status: 'To Do' | 'In Progress' | 'Done' }>();
   /** Optional validator hook so tests can prove a Done transition is refused before signing. */
   validator?: (key: string) => Promise<{ result: boolean; errorMessage?: string }>;
   constructor(private project = 'HL') {}
@@ -163,7 +163,7 @@ export class FakeJira implements Jira {
     const a = this.attachments.get(id);
     return a ? base64ToBytes(a.base64) : undefined;
   }
-  async createIssues(projectKey: string, _type: string, items: { summary: string; description: string }[]) {
+  async createIssues(projectKey: string, _type: string, items: { summary: string; description: string; labels?: string[] }[]) {
     return items.map((it) => {
       const key = `${projectKey || this.project}-${++this.counter}`;
       this.issues.set(key, { ...it, status: 'To Do' });

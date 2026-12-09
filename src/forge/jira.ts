@@ -25,7 +25,7 @@ export class ForgeJira implements Jira {
     this.call = jiraCall(mode);
   }
 
-  async createIssues(projectKey: string, issueTypeName: string, items: { summary: string; description: string }[]) {
+  async createIssues(projectKey: string, issueTypeName: string, items: { summary: string; description: string; labels?: string[] }[]) {
     const keys: string[] = [];
     for (let i = 0; i < items.length; i += 50) {
       const res = await this.call(route`/rest/api/3/issue/bulk`, {
@@ -33,7 +33,7 @@ export class ForgeJira implements Jira {
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify({
           issueUpdates: items.slice(i, i + 50).map((it) => ({
-            fields: { project: { key: projectKey }, issuetype: { name: issueTypeName }, summary: it.summary, description: adf(it.description), labels: ['handoverlens'] },
+            fields: { project: { key: projectKey }, issuetype: { name: issueTypeName }, summary: it.summary, description: adf(it.description), labels: ['handoverlens', ...(it.labels ?? [])] },
           })),
         }),
       });

@@ -86,6 +86,8 @@ app:
             type: string
           nudgedOn:
             type: string
+          materialsRequest:
+            type: any
         indexes:
           - name: by-unit
             partition:
@@ -336,6 +338,8 @@ app:
             type: any
           boqTolerance:
             type: float
+          materialsBy:
+            type: string
         indexes:
           - name: by-tower
             partition:
@@ -562,6 +566,7 @@ modules:
         - draft-payer
         - create-handover-report
         - find-contractors
+        - draft-material-request
         - draft-local-rules
         - propose-layouts
   # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
@@ -672,6 +677,18 @@ modules:
           type: string
           required: false
           description: The room, if the user said it.
+    - key: draft-material-request
+      name: Draft a materials request
+      function: act-draft-materials
+      actionVerb: GET
+      description: Draft the materials an approved fix plan needs, as quantities from the procedure's own
+        allowances with citations. It sends nothing. A person sends it to purchasing from the SmartSnagFix panel.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the punch item, for example HL-10.
     - key: get-snag
       name: Get punch item
       function: act-get-snag
@@ -869,6 +886,8 @@ modules:
       handler: index.actDraftLocalRules
     - key: act-find-contractors
       handler: index.actFindContractors
+    - key: act-draft-materials
+      handler: index.actDraftMaterialRequest
     - key: act-propose-layouts
       handler: index.actProposeLayouts
     - key: daily-nudge

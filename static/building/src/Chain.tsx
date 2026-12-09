@@ -19,6 +19,7 @@ import { PlanThumb, pinOnImage } from './PlanImage';
 import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
 import RoomScanCard from './RoomScan';
+import MaterialsCard from './MaterialsCard';
 
 /** What sits under "More": everything that isn't the next action. */
 type Section = 'cause' | 'plan' | 'history';
@@ -485,6 +486,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
           <div className="hl-empty" data-testid="no-steps">{plan ? 'The steps unlock once an engineer approves the fix plan (under More).' : 'No fix plan yet. Ask SmartSnagFix to propose one from the method statement (under More).'}</div>
         )
       )}
+      {snag.lane !== 'quick' && plan?.status === 'approved' && <MaterialsCard key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} />}
       {contractor && !done && snag.woId && snag.state !== 'chain_complete' && (
         <ContractorActions busy={busy} onDispute={(reason) => act('disputeItem', { reason }, 'Sent back to the site team to re-route.')} onAccess={(when) => act('needAccess', { when }, 'Access requested.')} />
       )}

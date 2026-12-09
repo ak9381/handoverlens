@@ -169,6 +169,8 @@ export type Snag = {
   acceptedAt?: string;
   /** Day (YYYY-MM-DD) the daily overdue nudge last went out, so it is sent once a day at most. */
   nudgedOn?: string;
+  /** The materials request a person sent to purchasing for this repair (src/core/materials.ts). One per punch item. */
+  materialsRequest?: import('./materials').MaterialsRequest;
 };
 
 export type Persona = 'developer' | 'contractor' | 'tenant';
@@ -313,6 +315,8 @@ export type WorkOrder = {
   retentionPct?: number;
   /** The crew roster the site engineer ticks at the muster: names, phone optional. Builder staff only. */
   roster?: { name: string; phone?: string }[];
+  /** Who supplies the materials: the builder (free issue, the contractor bills labour only) or the contractor. Absent: the contractor. */
+  materialsBy?: import('./materials').MaterialsBy;
 };
 
 export type MaterialRate = { name: string; unit: string; rate: number };

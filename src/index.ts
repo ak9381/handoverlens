@@ -104,6 +104,9 @@ resolver.define('draftLocalRules', async (req: Req) => service().draftLocalRules
 resolver.define('approveLocalRules', async (req: Req) => service().approveLocalRules(caller(req), req.payload ?? {}));
 resolver.define('getScanDraft', async (req: Req) => service().getScanDraft(caller(req)));
 resolver.define('clearScanDraft', async (req: Req) => service().clearScanDraft(caller(req)));
+// Materials for this repair: the card reads the draft; only a person pressing "Send to purchasing" creates the Jira item.
+resolver.define('getMaterials', async (req: Req) => service().getMaterials(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('sendMaterialRequest', async (req: Req) => service().sendMaterialRequest(caller(req), { issueKey: issueKeyOf(req), items: req.payload?.items }));
 resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), req.payload));
 resolver.define('setupDemoDev', async (req: Req) => setupService().setupDemoDev(caller(req), req.payload ?? {}));
 resolver.define('resetDemo', async (req: Req) => service().resetDemo(caller(req), req.payload ?? {}));
@@ -181,7 +184,9 @@ export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
   );
 export const actFindContractors = async (p: ActionPayload, ctx: ActionContext) =>
   out(await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined }));
-export const actDraftLocalRules = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftLocalRules(actionCaller(ctx), { country: String(p.country ?? '') }));
+// Drafts only (the lines, cited, and who supplies them). It never writes to Jira; a person sends it from the panel.
+export const actDraftMaterialRequest = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftMaterialRequest(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actDraftLocalRules =async (p: ActionPayload, ctx: ActionContext) => out(await service().draftLocalRules(actionCaller(ctx), { country: String(p.country ?? '') }));
 // Rovo read a drawing: a draft of unit types and rooms. Admin only, from the context's accountId; nothing is applied.
 export const actProposeLayouts = async (p: ActionPayload, ctx: ActionContext) =>
   out(await property().proposeLayouts(actionCaller(ctx), { types: String(p.types ?? ''), notes: p.notes === undefined ? undefined : String(p.notes) }));
