@@ -252,7 +252,7 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number
                 );
               })}
             <Html position={[fw.x + fw.w / 2, y + 6.5, fw.z + fw.d / 2]} center zIndexRange={[20, 10]}>
-              <div className="hl-mini" data-flat={unitId} onClick={() => onOpenPlan(unitId)} style={selectedUnit === unitId ? { outline: '2px solid var(--hl-text)' } : undefined}>
+              <div className={`hl-mini${selectedUnit === unitId ? ' selected' : ''}`} data-flat={unitId} onClick={() => onOpenPlan(unitId)} style={selectedUnit === unitId ? { outline: '2px solid var(--hl-text)' } : undefined}>
                 <span className={`hl-dot ${bucket}`} />
                 <b>{unit?.flat ?? unitId.slice(-4)}</b>
                 <span>{unit && unit.openSnags + unit.fixingSnags > 0 ? `${unitCount(unit.openSnags, unit.fixingSnags)?.text} · ${unit.waitingOn}` : BUCKET_LABEL[bucket]}</span>
