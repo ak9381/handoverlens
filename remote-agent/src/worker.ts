@@ -24,6 +24,10 @@ export interface Env {
   /** Room in 3D: fal's API key (a secret), scans per day, and a high per-scan estimate for the shared USD cap. */
   FAL_KEY?: string;
   DAILY_SCANS_CAP?: string;
+  /** All sites together, per day: bounds the paid model whatever the number of installs. */
+  DAILY_SCANS_TOTAL_CAP?: string;
+  /** Room scans' own spend cap (USD per day), apart from the Auditor's. */
+  DAILY_SCAN_USD_CAP?: string;
   EST_USD_PER_SCAN?: string;
   STATE: KVNamespace;
 }
@@ -105,16 +109,24 @@ async function startScan(req: Request, env: Env, fit: Fit): Promise<Response> {
   const frames = body!.frames as string[];
 
   const today = new Date().toISOString().slice(0, 10);
+  // Each site has its own daily count, so one busy site never uses up another's; a total and a spend cap of the
+  // scans' own (apart from the Auditor's) bound the paid model. KV has no atomic add: two starts in the same instant
+  // can both pass, a small overshoot the caps' margins absorb.
+  const usedUp = () => json({ error: "Today's room scans are used up. Try again tomorrow." }, 429);
+  const siteKey = `scans:${install}`;
+  const siteCount = ((await env.STATE.get(siteKey, 'json')) as ScanCount | null) ?? undefined;
+  if (!underScanCap(siteCount, today, Number(env.DAILY_SCANS_CAP ?? '20'))) return usedUp();
   const count = ((await env.STATE.get('scans', 'json')) as ScanCount | null) ?? undefined;
-  if (!underScanCap(count, today, Number(env.DAILY_SCANS_CAP ?? '20'))) return json({ error: "Today's room scans are used up. Try again tomorrow." }, 429);
-  const spend = ((await env.STATE.get('spend', 'json')) as Spend | null) ?? undefined;
-  if (!underCap(spend, today, Number(env.DAILY_USD_CAP ?? '1'), Number(env.DAILY_CALLS_CAP ?? '200'))) return json({ error: "Today's room scans are used up. Try again tomorrow." }, 429);
+  if (!underScanCap(count, today, Number(env.DAILY_SCANS_TOTAL_CAP ?? '100'))) return usedUp();
+  const spend = ((await env.STATE.get('scan-spend', 'json')) as Spend | null) ?? undefined;
+  if (!underCap(spend, today, Number(env.DAILY_SCAN_USD_CAP ?? '2'), Number(env.DAILY_SCANS_TOTAL_CAP ?? '100'))) return usedUp();
 
   const r = await fetch(FAL_SUBMIT_URL, { method: 'POST', signal: AbortSignal.timeout(20_000), headers: falHeaders(env), body: JSON.stringify(falInput(frames)) }).catch(() => undefined);
   const sub = r?.ok ? readSubmit(await r.json().catch(() => null)) : undefined;
   if (!sub) return json({ error: 'The 3D service is busy. Try again in a minute.' }, 502);
+  await env.STATE.put(siteKey, JSON.stringify(addScan(siteCount, today)), { expirationTtl: 2 * SCAN_TTL_S });
   await env.STATE.put('scans', JSON.stringify(addScan(count, today)), { expirationTtl: 2 * SCAN_TTL_S });
-  await env.STATE.put('spend', JSON.stringify(addSpend(spend, today, Number(env.EST_USD_PER_SCAN ?? '0.04'))));
+  await env.STATE.put('scan-spend', JSON.stringify(addSpend(spend, today, Number(env.EST_USD_PER_SCAN ?? '0.04'))), { expirationTtl: 2 * SCAN_TTL_S });
   const scanId = crypto.randomUUID();
   const job: ScanJob = { install, ...sub, at: new Date().toISOString() };
   await env.STATE.put(`scan:${scanId}`, JSON.stringify(job), { expirationTtl: SCAN_TTL_S });

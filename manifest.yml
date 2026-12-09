@@ -881,7 +881,8 @@ modules:
       handler: index.whatsappHook
 remotes:
   # The Worker in remote-agent/. storage: the auditor's replies and room scan job ids, kept one day.
-  # compute: Room in 3D, where resolvers call it with invokeRemote (frames go on to the 3D model, nothing is kept).
+  # compute: Room in 3D, where resolvers call it with invokeRemote (off unless the site sets ROOM_SCAN_VIDEO=on; frames go to
+  # the 3D model on fal, which keeps its result at an unlisted link; the Worker keeps only the job id for a day).
   - key: chain-auditor
     baseUrl: https://handoverlens-auditor.told-you-so.workers.dev
     operations:

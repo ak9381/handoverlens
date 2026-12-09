@@ -82,14 +82,16 @@ export class RoomScanDesk extends HandoverService {
     if (seen?.sig === sig) return seen.note;
     const stored = await this.store.getMeta<RoomScan>(scanKey(issueKey));
     const result = await this.checkPhone(issueKey, raw, stored);
+    // Jira busy or failing for a moment: say so, and look again next time (never remember it as a refusal).
+    if (result && typeof result === 'object' && 'retry' in result) return `An iPhone scan is waiting: ${result.retry}. Open this punch item again in a minute.`;
     const note = typeof result === 'string' ? `An iPhone scan was ignored: ${result}.` : undefined;
     await this.store.putMeta(phoneKey(issueKey), { sig, ...(note ? { note } : {}) } satisfies PhoneSeen);
-    if (result && typeof result === 'object') await this.saveScan(result, 'room_scan_iphone');
+    if (result && typeof result === 'object' && !('retry' in result)) await this.saveScan(result, 'room_scan_iphone');
     return note;
   }
 
   /** The scan to store, a reason in plain words, or null when the property is older than the stored room (nothing to say). */
-  private async checkPhone(issueKey: string, raw: unknown, stored: RoomScan | undefined): Promise<RoomScan | string | null> {
+  private async checkPhone(issueKey: string, raw: unknown, stored: RoomScan | undefined): Promise<RoomScan | { retry: string } | string | null> {
     const c = checkPhoneScan(raw, this.now());
     if ('error' in c) return c.error;
     const p = c.scan;
@@ -98,11 +100,13 @@ export class RoomScanDesk extends HandoverService {
     try {
       files = await this.deps.jira.listAttachments(issueKey);
     } catch {
-      return 'its files could not be read';
+      return { retry: 'its files could not be read' };
     }
     const glb = files.find((f) => f.id === p.glb);
     const layout = p.layout ? files.find((f) => f.id === p.layout) : undefined;
     if (!glb) return 'its 3D file is not on this punch item';
+    // Jira attachment ids only grow: a property pointing at the stored file, or one attached before it, is a replay.
+    if (stored?.attachmentId && !(Number(glb.id) > Number(stored.attachmentId))) return null;
     if (p.layout && !layout) return 'its room layout is not on this punch item';
     // Whoever attached the files must be allowed to add a room (QA or the approver): the same rule as the panel.
     const authors = [glb, ...(layout ? [layout] : [])].map((f) => f.author);
@@ -110,14 +114,14 @@ export class RoomScanDesk extends HandoverService {
     if (!people.every((v) => v && canEditScan(v)) || new Set(authors).size !== 1) return "it was sent by someone who can't add scans";
     if (glb.size > MAX_FILE_BYTES) return 'its 3D file is too large';
     const bytes = await this.deps.jira.readAttachment(glb.id);
-    if (!bytes) return 'its 3D file could not be read';
+    if (!bytes) return { retry: 'its 3D file could not be read' };
     if (bytes.length > MAX_FILE_BYTES) return 'its 3D file is too large';
     if (modelFormat(bytes) !== 'glb') return 'its 3D file is not a glTF model';
     if (modelProblem(bytes)) return 'its 3D file could not be read';
     if (layout) {
       if (layout.size > MAX_LAYOUT_BYTES) return 'its room layout is too large';
       const text = await this.deps.jira.readAttachment(layout.id);
-      if (!text) return 'its room layout could not be read';
+      if (!text) return { retry: 'its room layout could not be read' };
       if ('error' in parseLayout(text)) return 'its room layout could not be read';
     }
     return {

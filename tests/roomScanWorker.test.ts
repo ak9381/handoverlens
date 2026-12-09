@@ -142,6 +142,18 @@ describe('/scan routes', () => {
     expect(third.status).toBe(429);
   });
 
+  it("one site's used-up day does not stop another site; the total cap still applies", async () => {
+    const w = await worker();
+    const today = new Date().toISOString().slice(0, 10);
+    const e = env();
+    e.STATE.m.set('scans:other-site', { v: JSON.stringify({ day: today, n: 2 }) });
+    expect((await w.fetch(post({ frames: frames(8) }), e)).status).toBe(200);
+    expect(e.STATE.m.has('scans:install-1')).toBe(true);
+    const full = env({ DAILY_SCANS_TOTAL_CAP: '1' });
+    full.STATE.m.set('scans', { v: JSON.stringify({ day: today, n: 1 }) });
+    expect((await w.fetch(post({ frames: frames(8) }), full)).status).toBe(429);
+  });
+
   it("another site's token can't poll this site's scan", async () => {
     const w = await worker();
     const e = env();

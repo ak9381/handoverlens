@@ -9,8 +9,11 @@ compatibility_date = "2026-12-01"
 FORGE_APP_ID = "73a636f3-6033-49a2-9506-a71d123cc880"
 DAILY_USD_CAP = "1"
 DAILY_CALLS_CAP = "200"
-# Room in 3D: scans per day, and a deliberately high estimate per scan counted against DAILY_USD_CAP.
+# Room in 3D: scans per day per site, and a deliberately high estimate per scan counted against DAILY_SCAN_USD_CAP.
 DAILY_SCANS_CAP = "20"
+# All sites together per day, and room scans' own USD cap (apart from the Auditor's DAILY_USD_CAP).
+DAILY_SCANS_TOTAL_CAP = "100"
+DAILY_SCAN_USD_CAP = "2"
 EST_USD_PER_SCAN = "0.04"
 
 [[kv_namespaces]]

@@ -27,7 +27,8 @@ const layoutJson = (extra: Record<string, unknown> = {}) =>
 async function setup() {
   const store = new MemoryStore();
   const jira = new FakeJira('HL');
-  let t = Date.parse('2026-12-08T06:00:00.000Z');
+  // The server's clock: every phone capture time in these tests is a little before it, as on a real phone.
+  let t = Date.parse('2026-12-08T07:30:00.000Z');
   let n = 0;
   const desk = new RoomScanDesk({ store, jira, confluence: new FakeConfluence(), now: () => new Date((t += 1000)).toISOString(), rand: () => String(++n) });
   await desk.seedDemo(me, {});
@@ -118,7 +119,7 @@ describe('iPhone scan intake', () => {
 
   it('keeps a newer room: an older phone scan is skipped quietly, a newer one replaces it', async () => {
     const { desk, store, jira, key } = await setup();
-    // A file uploaded in the panel at about 06:00.
+    // A file uploaded in the panel at about 07:30.
     const parts = toParts(bytesToBase64(glb()));
     for (let i = 0; i < parts.length; i++) await desk.roomScanPart(me, { issueKey: key, uploadId: 'up12345678', index: i, data: parts[i] });
     expect((await desk.saveRoomScanFile(me, { issueKey: key, uploadId: 'up12345678', parts: parts.length })).ok).toBe(true);
@@ -126,7 +127,7 @@ describe('iPhone scan intake', () => {
     let v = await view(desk, key);
     expect(v.scan?.source).toBe('file');
     expect(v.note).toBeUndefined();
-    await phoneSends(jira, key, { capturedAt: '2026-12-08T07:00:00Z' });
+    await phoneSends(jira, key, { capturedAt: '2026-12-08T07:35:00Z' });
     v = await view(desk, key);
     expect(v.scan?.source).toBe('iphone');
     // A file uploaded after that wins, and the same phone property is not adopted again.
@@ -167,5 +168,34 @@ describe('iPhone scan intake', () => {
     expect((await desk.getRoomScanLayout(me, { issueKey: key })).ok).toBe(false);
     await store.putSettings({ ...(await store.getSettings()), demoMode: false, roleMap: {} });
     expect((await desk.getRoomScanLayout({ accountId: 'stranger' }, { issueKey: key })).ok).toBe(false);
+  });
+
+  it('a replay of the stored file (or an older one) is skipped, even with a newer capture time', async () => {
+    const { desk, jira, key } = await setup();
+    const first = await phoneSends(jira, key, { capturedAt: '2026-12-08T07:00:00Z' });
+    expect((await view(desk, key)).scan?.attachmentId).toBe(first.glb);
+    // Someone with edit rights points the property back at the same file with a later time and a new pin.
+    await jira.setIssueProperty(key, PHONE_SCAN_PROPERTY, { v: 1, glb: first.glb, layout: first.layout, pin: [9, 9, 9], capturedAt: '2026-12-08T07:20:00Z', app: 'Holdpoint Scan 1.0' });
+    const v = await view(desk, key);
+    expect(v.scan?.pin).toEqual([0.45, 0.95, -0.9]);
+    expect(v.note).toBeUndefined();
+  });
+
+  it('a moment when Jira cannot hand over the file is retried, not remembered as a refusal', async () => {
+    const { desk, jira, key } = await setup();
+    const read = jira.readAttachment.bind(jira);
+    jira.readAttachment = async () => null;
+    await phoneSends(jira, key);
+    expect((await view(desk, key)).note).toMatch(/waiting: its 3D file could not be read/);
+    jira.readAttachment = read;
+    const v = await view(desk, key);
+    expect(v.scan?.source).toBe('iphone');
+    expect(v.note).toBeUndefined();
+  });
+
+  it('a capture time far in the future is refused, so it can never make later scans look older', async () => {
+    const { desk, jira, key } = await setup();
+    await phoneSends(jira, key, { capturedAt: '2026-12-09T07:00:00Z' });
+    expect((await view(desk, key)).note).toMatch(/capture time/);
   });
 });

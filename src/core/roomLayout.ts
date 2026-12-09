@@ -96,8 +96,8 @@ export function parseLayout(input: string | Uint8Array): { layout: RoomLayout } 
 /** What the Holdpoint Scan app writes to the issue property (see the iPhone scan contract). */
 export type PhoneScan = { glb: string; layout: string | null; pin: Vec3 | null; capturedAt: string; app?: string };
 const ATTACHMENT_ID = /^\d{1,20}$/;
-/** A phone clock a little ahead is fine; a date far in the future would beat every later scan. */
-const FUTURE_SLACK_MS = 24 * 3600_000;
+/** A phone's clock is close to the server's: a capture time far ahead would make every later scan look older. */
+const FUTURE_SLACK_MS = 10 * 60_000;
 
 /** The property's value, checked: a clean copy, or what is wrong in plain words. */
 export function checkPhoneScan(v: unknown, now: string): { scan: PhoneScan } | { error: string } {
