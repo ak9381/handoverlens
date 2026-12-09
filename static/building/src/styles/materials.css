@@ -56,7 +56,42 @@
 .hl-mat .hl-btn:focus-visible,
 .hl-mat .hl-input:focus-visible { outline: 2px solid var(--mat-focus); outline-offset: 2px; }
 
+/* Phase 2: the policy chip, the five steps, who supplies, the issued bar, and the action rows. */
+.hl-mat { --mat-ok: var(--ds-text-success, var(--hl-verified-text, #216e4e)); }
+.hl-mat-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; margin-bottom: 8px; }
+.hl-mat-head .hl-mat-title { margin: 0; }
+.hl-mat-steps { list-style: none; display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0 0 10px; padding: 0; font-size: 12px; line-height: 16px; color: var(--mat-subtle); }
+.hl-mat-steps li { display: inline-flex; align-items: center; gap: 4px; }
+.hl-mat-steps li.done { color: var(--mat-ok); }
+.hl-mat-steps li.now { color: var(--mat-ink); font-weight: 600; }
+.hl-mat-steps .dot { width: 6px; height: 6px; margin: 0 4px; border-radius: 50%; background: var(--mat-rule); }
+.hl-mat-by { font-size: 12px; line-height: 16px; color: var(--mat-subtle); white-space: nowrap; }
+.hl-mat-bar { grid-column: 1 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 10px; font-size: 12px; line-height: 16px; color: var(--mat-subtle); font-variant-numeric: tabular-nums; }
+.hl-mat-bar .hl-pbar { flex: 1 1 120px; max-width: 260px; }
+.hl-mat-bar .over { color: var(--mat-danger); font-weight: 600; }
+.hl-mat-next { margin: 10px 0 0; font-size: 14px; line-height: 20px; }
+.hl-mat-sent { margin-top: 4px; }
+.hl-mat-amount { font-weight: 400; color: var(--mat-subtle); font-variant-numeric: tabular-nums; }
+.hl-mat-act { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 10px; }
+.hl-mat-act .hl-input { flex: 1 1 140px; width: auto; min-width: 0; height: 32px; padding: 4px 8px; }
+.hl-mat-act .hl-select { width: auto; min-width: 0; height: 32px; padding: 4px 8px; }
+.hl-mat-form { display: inline-flex; align-items: center; gap: 8px; }
+.hl-mat-form .hl-input { flex: 0 0 76px; width: 76px; text-align: right; font-variant-numeric: tabular-nums; }
+.hl-mat-form .hl-mat-unit { min-width: 0; }
+.hl-mat-confirm { display: inline-flex; align-items: center; gap: 6px; margin-top: 10px; }
+.hl-mat-extra { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; margin-top: 8px; font-size: 13px; line-height: 18px; }
+.hl-mat-more { margin-top: 8px; font-size: 13px; }
+.hl-mat-more > summary { cursor: pointer; color: var(--mat-link); width: fit-content; }
+.hl-mat-recon { margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--mat-rule); font-size: 14px; line-height: 20px; }
+.hl-mat-recon p { margin: 0; display: flex; gap: 6px; align-items: flex-start; }
+.hl-mat-recon p .hl-ic { flex: none; margin-top: 2px; }
+.hl-mat-recon.open p, .hl-mat-recon.waiting_second p { color: var(--mat-danger); }
+.hl-mat select:focus-visible, .hl-mat summary:focus-visible { outline: 2px solid var(--mat-focus); outline-offset: 2px; }
+
 @media (max-width: 480px) {
+  .hl-mat-act .hl-btn, .hl-mat-confirm { min-height: 48px; }
+  .hl-mat-confirm { width: 100%; justify-content: center; font-size: 16px; }
+  .hl-mat-act .hl-input, .hl-mat-act .hl-select { height: 44px; font-size: 16px; }
   /* Phone: the name and the quantity share a row, the citation sits under them. */
   .hl-mat-line { grid-template-columns: minmax(0, 1fr) auto; }
   .hl-mat-refs { grid-column: 1 / -1; grid-row: 2; }

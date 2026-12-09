@@ -16,7 +16,7 @@ import { draftPayer } from '../core/payer';
 import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, witnessHeadcount } from '../core/claim';
 import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
-import { CONTRACTOR_NOTE, LIMITS_NOTE, MATERIALS_LABEL, checkItems, materialLines, requestDescription, requestSummary, suppliedBy, type MaterialLine, type MaterialsBy, type MaterialsRequest } from '../core/materials';
+import { MaterialsDesk } from './materialsDesk';
 import { BillingDesk, reviewerRole } from './billing';
 import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
 import { findWorkOrder } from '../core/scope';
@@ -496,127 +496,45 @@ export class HandoverService {
     });
   }
 
-  // ---------- materials for this repair (Rovo drafts; a person sends it to purchasing) ----------
-  /**
-   * The draft for one punch item: the approved plan's material allowances added up and cited, with who supplies them
-   * (the work order's materialsBy) and whether this viewer may send it. Refused until the plan is approved. Every
-   * check reads the caller's own role; the issue key is the only input and is validated here.
-   */
-  private async materialsFor(
-    caller: Caller,
-    rawKey: unknown,
-  ): Promise<{ stop: Result<never> } | { v: Viewer; c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>; wo?: WorkOrder; view: MaterialsView; staff: boolean; open: boolean }> {
-    const v = await this.viewer(caller);
-    if (!v) return { stop: fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.') };
-    const key = String(rawKey ?? '').trim().toUpperCase();
-    if (!/^[A-Z][A-Z0-9]+-\d+$/.test(key)) return { stop: fail('VALIDATION', 'Give the punch item key, for example HL-10.') };
-    const c = await this.loadChain(key);
-    if (!c) return { stop: fail('NOT_FOUND', `${key} is not a SmartSnagFix punch item.`) };
-    const blocked = await this.guard(v, c.snag);
-    if (blocked) return { stop: blocked };
-    if (!c.plan || c.plan.status !== 'approved' || !c.procedure) {
-      return { stop: fail('INVALID_STATE', `The materials for ${key} are drafted once its fix plan is approved. The approving engineer approves the plan first.`) };
-    }
-    const steps = new Map(c.procedure.steps.map((s) => [s.stepId, s]));
-    const planned = c.plan.stages.filter((s) => !s.removed).map((s) => steps.get(s.stepId)).filter((s): s is Step => !!s);
-    const wo = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId);
-    const lines = materialLines(planned, c.procedure, wo?.boq);
-    const by = suppliedBy(wo);
-    const site = await this.deps.jira.siteUrl().catch(() => '');
-    const browse = (k: string) => (site ? `${site}/browse/${k}` : undefined);
-    const request = c.snag.materialsRequest;
-    const staff = v.persona === 'developer' && (v.role === 'qa' || v.role === 'approver');
-    const open = c.snag.state !== 'closed' && c.snag.state !== 'no_defect';
-    const sendable = by === 'builder' && !request && lines.length > 0 && open;
-    const next = request
-      ? `Sent to purchasing as ${request.issueKey}.`
-      : lines.length === 0
-        ? 'The approved steps carry no material allowance, so there is nothing to request.'
-        : by === 'contractor'
-          ? `The contractor supplies these${wo ? ` on ${wo.woId}` : ''}, so nothing goes to purchasing.`
-          : open
-            ? 'A person (QA or the approving engineer) sends it from the SmartSnagFix panel. Nothing is requested until then.'
-            : `${key} is closed, so nothing more is requested for it.`;
-    const view: MaterialsView = {
-      issueKey: key,
-      lines,
-      suppliedBy: by,
-      ...(wo ? { contractor: wo.contractorName, woId: wo.woId } : {}),
-      note: by === 'contractor' ? CONTRACTOR_NOTE : LIMITS_NOTE,
-      canSend: staff && sendable,
-      next,
-      ...(request ? { request: { ...request, ...(browse(request.issueKey) ? { url: browse(request.issueKey) } : {}) } } : {}),
-      ...(sendable && browse(key) ? { sendLink: browse(key) } : {}),
-    };
-    return { v, c, wo, view, staff, open };
-  }
-
-  /** The panel's Materials card. Read only. */
-  async getMaterials(caller: Caller, p: { issueKey: string }): Promise<Result<MaterialsView>> {
-    return this.safe<MaterialsView>(async () => {
-      const m = await this.materialsFor(caller, p?.issueKey);
-      return 'stop' in m ? m.stop : ok(m.view);
+  // ---------- materials (src/service/materialsDesk.ts) ----------
+  /** Materials run on the service's own helpers; they stay private here and are handed over in one place. */
+  protected get materials(): MaterialsDesk {
+    return new MaterialsDesk({
+      deps: this.deps,
+      store: this.store,
+      now: () => this.now(),
+      rand: () => this.rand(),
+      viewer: (c) => this.viewer(c),
+      safe: (fn) => this.safe(fn),
+      loadChain: (k) => this.loadChain(k),
+      guard: (v, sn) => this.guard(v, sn),
+      commit: (ops) => this.commit(ops),
+      audit: (k, a, act, d) => this.audit(k, a, act, d),
+      demoDutyCheck: (v, others, what, key, override) => this.demoDutyCheck(v, others, what, key, override),
     });
   }
-
-  /**
-   * The Rovo action. It drafts and keeps the draft for the punch item (who asked, when, the full allowances); it never
-   * writes to Jira. A person sends the request from the panel.
-   */
-  async draftMaterialRequest(caller: Caller, p: { issueKey: string }): Promise<Result<MaterialsView>> {
-    return this.safe<MaterialsView>(async () => {
-      const m = await this.materialsFor(caller, p?.issueKey);
-      if ('stop' in m) return m.stop;
-      const items = m.view.lines.map((l) => ({ name: l.name, unit: l.unit, qty: l.max }));
-      await this.store.putMeta(`materials:${m.view.issueKey}`, { items, at: this.now(), by: m.v.actorId });
-      return ok(m.view);
-    });
-  }
-
-  /**
-   * A person (QA or the approving engineer, never the contractor) sends the request: one Jira work item for purchasing,
-   * labelled materials-request and linked to the punch item. Quantities may be lowered, never raised above the
-   * procedure's allowance. One request per punch item: a second send returns the first.
-   */
-  async sendMaterialRequest(caller: Caller, p: { issueKey: string; items?: unknown }): Promise<Result<{ request: MaterialsRequest & { url?: string }; existing: boolean }>> {
-    return this.safe<{ request: MaterialsRequest & { url?: string }; existing: boolean }>(async () => {
-      const m = await this.materialsFor(caller, p?.issueKey);
-      if ('stop' in m) return m.stop;
-      const { v, c, wo, view } = m;
-      if (!m.staff) return fail('FORBIDDEN_ROLE', 'QA or the approving engineer sends a materials request. A contractor or a witness cannot.');
-      if (view.request) return ok({ request: view.request, existing: true });
-      if (view.suppliedBy === 'contractor') return fail('INVALID_STATE', `The contractor supplies the materials${wo ? ` on ${wo.woId}` : ''}, so there is nothing to send to purchasing.`);
-      if (!m.open) return fail('INVALID_STATE', `${view.issueKey} is closed, so nothing more is requested for it.`);
-      if (view.lines.length === 0) return fail('INVALID_STATE', 'The approved steps carry no material allowance, so there is nothing to request.');
-      const checked = checkItems(view.lines, p?.items);
-      if (!checked.ok) return fail('VALIDATION', checked.message);
-      const s = await this.store.getSettings();
-      if (!s.projectKey) return fail('INVALID_STATE', 'SmartSnagFix is not set up yet.');
-      const [requestKey] = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', [
-        {
-          summary: requestSummary(view.issueKey, checked.items),
-          description: requestDescription({
-            punchKey: view.issueKey,
-            place: `Unit ${c.snag.unitId.split('-').pop()}, ${c.snag.room}`,
-            items: checked.items,
-            lines: view.lines,
-            askedBy: `${v.role === 'qa' ? 'QA' : 'The approving engineer'} (the reporter of this work item)`,
-            ...(wo ? { workOrder: `${wo.woId} (${wo.contractorName})` } : {}),
-          }),
-          labels: [MATERIALS_LABEL],
-        },
-      ]);
-      const request: MaterialsRequest = { issueKey: requestKey, items: checked.items, at: this.now(), by: v.actorId };
-      // Read the punch item again so a change made while Jira answered is not overwritten.
-      const snag = (await this.store.getSnag(view.issueKey)) ?? c.snag;
-      await this.commit([
-        { kind: 'snag', value: { ...snag, materialsRequest: request } },
-        { kind: 'audit', value: await this.audit(view.issueKey, v.actorId, 'materials_requested', { request: requestKey }) },
-      ]);
-      // The link is a convenience; the request already names the punch item in its summary and description.
-      await this.deps.jira.linkIssues(requestKey, view.issueKey).catch(() => undefined);
-      const site = await this.deps.jira.siteUrl().catch(() => '');
-      return ok({ request: { ...request, ...(site ? { url: `${site}/browse/${requestKey}` } : {}) }, existing: false });
+  getMaterials(caller: Caller, p: { issueKey: string }) { return this.materials.getMaterials(caller, p); }
+  draftMaterialRequest(caller: Caller, p: { issueKey: string }) { return this.materials.draftMaterialRequest(caller, p); }
+  explainMaterials(caller: Caller, p: { issueKey: string }) { return this.materials.explainMaterials(caller, p); }
+  sendMaterialRequest(caller: Caller, p: Parameters<MaterialsDesk['sendMaterialRequest']>[1]) { return this.materials.sendMaterialRequest(caller, p); }
+  requestExtraMaterials(caller: Caller, p: Parameters<MaterialsDesk['requestExtraMaterials']>[1]) { return this.materials.requestExtraMaterials(caller, p); }
+  reviewMaterialRequest(caller: Caller, p: Parameters<MaterialsDesk['reviewMaterialRequest']>[1]) { return this.materials.reviewMaterialRequest(caller, p); }
+  issueMaterials(caller: Caller, p: Parameters<MaterialsDesk['issueMaterials']>[1]) { return this.materials.issueMaterials(caller, p); }
+  confirmMaterialReceipt(caller: Caller, p: Parameters<MaterialsDesk['confirmMaterialReceipt']>[1]) { return this.materials.confirmMaterialReceipt(caller, p); }
+  returnMaterials(caller: Caller, p: Parameters<MaterialsDesk['returnMaterials']>[1]) { return this.materials.returnMaterials(caller, p); }
+  decideRecovery(caller: Caller, p: Parameters<MaterialsDesk['decideRecovery']>[1]) { return this.materials.decideRecovery(caller, p); }
+  getStock(caller: Caller) { return this.materials.getStock(caller); }
+  receiveStock(caller: Caller, p: Parameters<MaterialsDesk['receiveStock']>[1]) { return this.materials.receiveStock(caller, p); }
+  getMaterialsPolicy(caller: Caller) { return this.materials.getMaterialsPolicy(caller); }
+  draftMaterialsPolicy(caller: Caller) { return this.materials.draftMaterialsPolicy(caller); }
+  approveMaterialsPolicy(caller: Caller, p: { demoOverride?: boolean } = {}) { return this.materials.approveMaterialsPolicy(caller, p); }
+  /** The crew confirms an issue slip from the contractor portal: the person is checked against the work order first. */
+  async portalConfirmReceipt(caller: Caller, p: { requestKey: string; slipId: string }): Promise<Result<{ slipId: string }>> {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      const r = await this.materials.confirmFor(pc.v, pc.key, p?.slipId);
+      return r.ok ? ok({ slipId: r.data.slip.id }) : r;
     });
   }
 
@@ -1647,6 +1565,9 @@ export class HandoverService {
     if (!key) return fail('NOT_FOUND', 'This request is not linked to a punch item.');
     const snag = await this.store.getSnag(key);
     if (!snag) return fail('NOT_FOUND', `${key} is not a SmartSnagFix punch item.`);
+    // A materials request for purchasing lives in the same service project and links to the punch item too.
+    const asked = String(requestKey ?? '').toUpperCase();
+    if ([snag.materialsRequest, ...(snag.materialsRequest?.extras ?? [])].some((r) => r?.issueKey === asked)) return fail('NOT_FOUND', 'This is a materials request for purchasing, not a repair request.');
     const wo = (await this.store.listWorkOrders()).find((w) => w.woId === snag.woId);
     const company = s.portalCompanyMap?.[caller.accountId] ?? s.companyMap?.[caller.accountId] ?? (s.demoMode ? wo?.contractorName : undefined);
     if (!wo || company !== wo.contractorName) return fail('FORBIDDEN_ROLE', 'This punch item is on another company\'s work order.');
@@ -1690,6 +1611,7 @@ export class HandoverService {
             }
           : null,
         claims: stages.filter((x) => x.status === 'claim_pending').map((x) => ({ seq: x.seq, reason: x.record?.claimReason ?? '' })),
+        materialsToConfirm: (c.snag.materialsRequest?.slips ?? []).filter((sl) => !sl.confirmed && sl.toCompany === pc.v.company).map((sl) => ({ slipId: sl.id, name: sl.name, unit: sl.unit, qty: sl.qty, at: sl.at })),
         planApproved: c.plan?.status === 'approved',
         rules: rulesSummary(this.rulesOf(settings)),
         ...(await this.doorView(c.snag.unitId, pc.v.demoMode)),
@@ -2118,6 +2040,8 @@ export class HandoverService {
         { kind: 'snag', value: closed },
         { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'closed', { jiraMoved }) },
       ]);
+      // Materials are reconciled at sign-off: an excess becomes a recovery line on the bill check. Never blocks the close.
+      await this.materials.reconcileAtClose(c.snag.issueKey, v.actorId).catch(() => undefined);
       // Who pays draft (F9) and the handover record (F10) follow the close. A quick fix has no confirmed cause to draft from.
       if (c.snag.lane !== 'quick') await this.draftPayerFor(caller, { issueKey: c.snag.issueKey });
       let reportUrl: string | undefined;
@@ -2796,6 +2720,11 @@ export class HandoverService {
       if (from === 0) await this.store.putWorkOrders(WORK_ORDERS);
       // The BOQ rides on the work orders; its two-part RA-2 goes back with them, in the first batch.
       if (from === 0) await this.seedBoqBill();
+      // The sample site store goes back to its opening stock; a demo from before the Materials policy gets its page.
+      if (from === 0) {
+        const policy = await this.materials.demoPolicy(s, true);
+        if (policy.materialsPolicy) await this.store.putSettings({ ...(await this.store.getSettings()), ...policy });
+      }
       for (const def of from === 0 ? PROCEDURES : []) {
         const pageId = s.procedurePageIds?.[def.procedureId];
         if (pageId && !pageId.startsWith('local-')) {
@@ -2924,7 +2853,8 @@ export class HandoverService {
       if (s0.property) return fail('CONFLICT', `${s0.property.name} is set up here, so the demo can't load on top of it. Start over in Settings first, or try the demo on another site.`);
       // The demo tower has door codes on, so the sheet and the check can be tried.
       await this.doorSecret();
-      const s: Settings = { ...s0, doorCodes: true };
+      // The demo's Materials policy page sits next to the procedure pages, approved like the rest of the seeded chain.
+      const s: Settings = { ...s0, doorCodes: true, ...(await this.materials.demoPolicy(s0)) };
       await this.store.putSettings(s);
       // The demo was here before a property replaced it: bring back the same Jira issues instead of creating new ones.
       if (s.parkedDemo && !s.seededAt && s.parkedDemo.seedKeys.length === SEED_SNAGS.length) {
@@ -3083,23 +3013,13 @@ export type PortalView = {
   planApproved: boolean; rules: RulesSummary;
   /** The contractor's own claims over the allowance, waiting on the engineer (contractor portal only). */
   claims?: { seq: number; reason: string }[];
+  /** Issue slips the store recorded for this crew that nobody on the crew has confirmed yet (portalConfirmReceipt). */
+  materialsToConfirm?: { slipId: string; name: string; unit: string; qty: number; at: string }[];
   doorCodes?: boolean;
   demoDoorCode?: string;
 };
 export type ScanDraft = { trade?: string; defect: string; room?: string; at: string };
-/** The Materials card and the Rovo draft. next: one plain line on what happens now. sendLink: only while a person can still send it. */
-export type MaterialsView = {
-  issueKey: string;
-  lines: MaterialLine[];
-  suppliedBy: MaterialsBy;
-  contractor?: string;
-  woId?: string;
-  note: string;
-  canSend: boolean;
-  next: string;
-  request?: MaterialsRequest & { url?: string };
-  sendLink?: string;
-};
+export type { MaterialsView, PolicyView, LineStatus, ApprovalView, ExtraView, SlipView, ReconLineView, StockItem } from './materialsDesk';
 export type ScanResult = {
   matched: boolean;
   message?: string;

@@ -107,6 +107,19 @@ resolver.define('clearScanDraft', async (req: Req) => service().clearScanDraft(c
 // Materials for this repair: the card reads the draft; only a person pressing "Send to purchasing" creates the Jira item.
 resolver.define('getMaterials', async (req: Req) => service().getMaterials(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('sendMaterialRequest', async (req: Req) => service().sendMaterialRequest(caller(req), { issueKey: issueKeyOf(req), items: req.payload?.items }));
+// Materials phase 2: every decision is a person in the panel; the role comes from the caller, checked in the service.
+resolver.define('requestExtraMaterials', async (req: Req) => service().requestExtraMaterials(caller(req), { issueKey: issueKeyOf(req), items: req.payload?.items, reason: req.payload?.reason, note: req.payload?.note }));
+resolver.define('reviewMaterialRequest', async (req: Req) => service().reviewMaterialRequest(caller(req), { issueKey: issueKeyOf(req), decision: req.payload?.decision, extraId: req.payload?.extraId, reason: req.payload?.reason, demoOverride: req.payload?.demoOverride === true }));
+resolver.define('issueMaterials', async (req: Req) => service().issueMaterials(caller(req), { issueKey: issueKeyOf(req), name: req.payload?.name, unit: req.payload?.unit, qty: req.payload?.qty }));
+resolver.define('confirmMaterialReceipt', async (req: Req) => service().confirmMaterialReceipt(caller(req), { issueKey: issueKeyOf(req), slipId: req.payload?.slipId, demoOverride: req.payload?.demoOverride === true }));
+resolver.define('returnMaterials', async (req: Req) => service().returnMaterials(caller(req), { issueKey: issueKeyOf(req), name: req.payload?.name, unit: req.payload?.unit, qty: req.payload?.qty }));
+resolver.define('decideRecovery', async (req: Req) => service().decideRecovery(caller(req), { ...(req.payload ?? {}), issueKey: issueKeyOf(req), demoOverride: req.payload?.demoOverride === true }));
+resolver.define('getStock', async (req: Req) => service().getStock(caller(req)));
+resolver.define('receiveStock', async (req: Req) => service().receiveStock(caller(req), req.payload ?? {}));
+resolver.define('getMaterialsPolicy', async (req: Req) => service().getMaterialsPolicy(caller(req)));
+resolver.define('draftMaterialsPolicy', async (req: Req) => service().draftMaterialsPolicy(caller(req)));
+resolver.define('approveMaterialsPolicy', async (req: Req) => service().approveMaterialsPolicy(caller(req), { demoOverride: req.payload?.demoOverride === true }));
+resolver.define('portalConfirmReceipt', async (req: Req) => service('app').portalConfirmReceipt(caller(req), { requestKey: portalRequestKey(req), slipId: String(req.payload?.slipId ?? '') }));
 resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), req.payload));
 resolver.define('setupDemoDev', async (req: Req) => setupService().setupDemoDev(caller(req), req.payload ?? {}));
 resolver.define('resetDemo', async (req: Req) => service().resetDemo(caller(req), req.payload ?? {}));
@@ -186,6 +199,9 @@ export const actFindContractors = async (p: ActionPayload, ctx: ActionContext) =
   out(await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined }));
 // Drafts only (the lines, cited, and who supplies them). It never writes to Jira; a person sends it from the panel.
 export const actDraftMaterialRequest = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftMaterialRequest(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+// Read only, both: Rovo explains the materials on a punch item and reads the company's policy. It decides nothing.
+export const actExplainMaterials = async (p: ActionPayload, ctx: ActionContext) => out(await service().explainMaterials(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actMaterialsPolicy = async (_p: ActionPayload, ctx: ActionContext) => out(await service().getMaterialsPolicy(actionCaller(ctx)));
 export const actDraftLocalRules =async (p: ActionPayload, ctx: ActionContext) => out(await service().draftLocalRules(actionCaller(ctx), { country: String(p.country ?? '') }));
 // Rovo read a drawing: a draft of unit types and rooms. Admin only, from the context's accountId; nothing is applied.
 export const actProposeLayouts = async (p: ActionPayload, ctx: ActionContext) =>

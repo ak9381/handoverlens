@@ -182,10 +182,10 @@ export class FakeJira implements Jira {
   }
   properties = new Map<string, unknown>();
   links = new Map<string, string>();
-  portalRequests: { key: string; punchKey: string; summary: string }[] = [];
-  async raisePortalRequest(_portal: { serviceDeskId: string; requestTypeId: string }, punchKey: string, summary: string) {
+  portalRequests: { key: string; punchKey: string; summary: string; requestTypeId?: string; description?: string }[] = [];
+  async raisePortalRequest(portal: { serviceDeskId: string; requestTypeId: string }, punchKey: string, summary: string, description?: string) {
     const key = `DCP-${this.portalRequests.length + 1}`;
-    this.portalRequests.push({ key, punchKey, summary });
+    this.portalRequests.push({ key, punchKey, summary, requestTypeId: portal.requestTypeId, description });
     this.links.set(key, punchKey);
     return key;
   }
@@ -312,9 +312,11 @@ export class FakeJiraAdmin implements JiraAdmin {
     return [...this.projects.values()].find((p) => p.id === projectId)?.scheme;
   }
   hasJsm = true;
+  /** Whether the fake portal has a "Materials request" request type. */
+  purchasingType = true;
   async ensurePortal(key: string) {
     this.calls.push(`ensurePortal ${key}`);
-    return this.hasJsm ? { projectKey: key, serviceDeskId: '14', requestTypeId: '320', ownerRequestTypeId: '321', url: 'https://demodev.example.atlassian.net/servicedesk/customer/portal/14' } : undefined;
+    return this.hasJsm ? { projectKey: key, serviceDeskId: '14', requestTypeId: '320', ownerRequestTypeId: '321', ...(this.purchasingType ? { purchasingRequestTypeId: '322' } : {}), url: 'https://demodev.example.atlassian.net/servicedesk/customer/portal/14' } : undefined;
   }
   gated = new Map<string, string>();
   async ensureGatedScheme(schemeName: string) {

@@ -1,4 +1,5 @@
 // Confluence handover record page (storage format), doc 06.
+import { reconWords } from './materialsFlow';
 import type { FixPlan, PayerDraft, Procedure, Rca, Snag, StageRecord, WorkOrder } from './types';
 import { latestRecords } from './gate';
 import { formatLimit } from './procedure';
@@ -62,6 +63,7 @@ export function buildHandoverReport(input: {
   const certificate = snag.signedBy
     ? `<ac:structured-macro ac:name="tip"><ac:rich-text-body><p><strong>Hold released.</strong> ${proven} of ${live.length} steps proven. Signed by ${esc(name(snag.signedBy))}${signerDidNone ? ', who recorded none of them' : ''}, ${esc(when(snag.signedAt, rules))}.</p></ac:rich-text-body></ac:structured-macro>`
     : `<ac:structured-macro ac:name="info"><ac:rich-text-body><p><strong>Not signed yet.</strong> ${proven} of ${live.length} steps proven.</p></ac:rich-text-body></ac:structured-macro>`;
+  const recon = snag.materialsRequest?.recon;
   const procLink = procedure?.url ? `<a href="${esc(procedure.url)}">${esc(procedure.title)}</a>` : esc(procedure?.title ?? plan?.procedureId ?? '');
   return [
     `<h1>Handover record ${esc(snag.unitId)} · ${esc(snag.issueKey)}</h1>`,
@@ -92,6 +94,8 @@ export function buildHandoverReport(input: {
       `<tr><th>Approved by / at</th><td>${esc(plan?.approvedBy ? `${name(plan.approvedBy)}, ${when(plan.approvedAt, rules)}` : '')}</td></tr></tbody></table>`,
     `<h2>Stages</h2>`,
     `<table><tbody><tr><th>#</th><th>Step id</th><th>Name</th><th>Kind</th><th>Flags</th><th>Recorded by / at</th><th>Photo SHA-256 (first 8)</th><th>Reading and limit</th><th>Witness</th></tr>${stageRows}</tbody></table>`,
+    // Materials the builder issued, as reconciled at sign-off: one short line per material, quantities only.
+    ...(recon?.lines.length ? [`<h2>Materials</h2>`, `<ul>${recon.lines.map((l) => `<li>${esc(reconWords(l))}${l.policyCite ? ` (${esc(l.policyCite)})` : ''}</li>`).join('')}</ul>`] : []),
     `<h2>Who pays</h2>`,
     table([
       ['Basis', payer?.basis ?? ''],

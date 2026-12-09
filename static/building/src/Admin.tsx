@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { call, resetDemoInBatches } from './api';
 import { ErrorMsg, Spinner } from './ui';
 import WhatsAppConnect from './WhatsAppConnect';
+import MaterialsPolicyCard from './MaterialsPolicyCard';
 import { RULES, rulesFor } from '@app/core/rules';
 import type { Result } from '@app/core/types';
 import { SEED_SNAGS } from '@app/seed/demodev';
@@ -142,6 +143,7 @@ export default function Admin() {
           </div>
         )}
       </section>
+      <MaterialsPolicyCard ownProperty={!!s.settings.property} />
       <section className="hl-card-box">
         <div className="hl-label">WhatsApp for contractors</div>
         <WhatsAppConnect setMsg={setMsg} />

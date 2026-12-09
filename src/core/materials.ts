@@ -27,7 +27,21 @@ export type MaterialItem = { name: string; unit: string; qty: number };
  * The request kept on the punch item once a person sent it. issueKey is the Jira work item raised for purchasing
  * (not the punch item's own key). One per punch item.
  */
-export type MaterialsRequest = { issueKey: string; items: MaterialItem[]; at: string; by: string };
+export type MaterialsRequest = {
+  issueKey: string;
+  items: MaterialItem[];
+  at: string;
+  by: string;
+  /** Where it went: a request in the property's service project (JSM), else a Jira work item. */
+  via?: 'jsm' | 'jira';
+  // Phase 2 (src/core/materialsFlow.ts): approval against the company's limits, extra requests, what the store issued
+  // and the crew confirmed, what came back, and the reconciliation written at sign-off.
+  approval?: import('./materialsFlow').Approval;
+  extras?: import('./materialsFlow').ExtraRequest[];
+  slips?: import('./materialsFlow').IssueSlip[];
+  returns?: import('./materialsFlow').ReturnSlip[];
+  recon?: import('./materialsFlow').Recon;
+};
 
 export type MaterialsBy = 'builder' | 'contractor';
 /** Who supplies the materials on a work order. Absent means the contractor does. */
@@ -96,7 +110,7 @@ export function requestSummary(punchKey: string, items: MaterialItem[]): string 
 }
 
 /** The Jira work item's description: plain lines, one per material, each with its citation. */
-export function requestDescription(p: { punchKey: string; place: string; items: MaterialItem[]; lines: MaterialLine[]; askedBy: string; workOrder?: string }): string {
+export function requestDescription(p: { punchKey: string; place: string; items: MaterialItem[]; lines: MaterialLine[]; askedBy: string; workOrder?: string; /** Extra plain lines: who approves, the policy cited. */ more?: string[] }): string {
   const rows = p.items.map((i) => {
     const line = p.lines.find((l) => keyOf(l.name, l.unit) === keyOf(i.name, i.unit));
     const limit = line && line.max !== i.qty ? ` (allowance ${qtyWords(line.max, line.unit)})` : '';
@@ -110,6 +124,7 @@ export function requestDescription(p: { punchKey: string; place: string; items: 
     ...rows,
     '',
     LIMITS_NOTE,
+    ...(p.more ?? []),
     `Asked by: ${p.askedBy}`,
     `Punch item: ${p.punchKey}`,
   ].join('\n');
