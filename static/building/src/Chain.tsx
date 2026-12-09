@@ -192,7 +192,8 @@ type AgentReply = { title: string; from: string; body: React.ReactNode } | null;
  * One punch item, one view: the gate box says the next action, the steps list opens that step inline (record,
  * witness, crew, claim), and "More" holds the cause, the plan and the history.
  */
-export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }: { issueKey: string; onChanged?: () => void; roles?: Role[]; hideRoles?: boolean }) {
+/** `inJira`: the Jira issue panel, where Jira's own status sits next to it; the hold tag and the gate say the rest. */
+export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, inJira }: { issueKey: string; onChanged?: () => void; roles?: Role[]; hideRoles?: boolean; inJira?: boolean }) {
   const [data, setData] = useState<SnagChain | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [notIn, setNotIn] = useState(false);
@@ -421,7 +422,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles }:
         {data.drawing && <PlanThumb typeId={data.drawing.typeId} plan={data.drawing} pin={pinOnImage(snag, data.drawing.illustration)} label={`${snag.room}`} />}
         <div className="hl-row">
           <h2><HoldTag issueKey={snag.issueKey} proven={done} big /></h2>
-          <StateLozenge state={snag.state} />
+          {!inJira && <StateLozenge state={snag.state} />}
           {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
           {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} days</span>}
         </div>
