@@ -740,6 +740,8 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
   await page.getByTestId('ra-RA-2').click();
   await page.getByTestId('ra-cumulative').waitFor();
+  // The work order opens on Pay app #1 (the open one): wait for Pay app #2's own account, not the one it replaces.
+  await page.waitForFunction(() => /This bill \$420/.test(document.querySelector('[data-testid="ra-cumulative-line"]')?.textContent ?? '')).catch(() => {});
   const phoneOver = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   check(phoneOver <= 1 && /Previous certified \$0 · This bill \$420 · To date \$420/.test(await text(page, '[data-testid="ra-cumulative-line"]')), `phone: RA-2's running account fits (${phoneOver}px over)`);
   await page.getByTestId('ra-cumulative').scrollIntoViewIfNeeded();
@@ -1241,8 +1243,10 @@ if (!ONLY || ONLY === 'dark') {
   await page.locator('[data-flat="A-12-1204"]').click();
   await page.getByTestId('flat-plan').waitFor();
   await page.waitForTimeout(600);
-  const plan = { title: await contrast(page, '[data-testid="flat-plan"] h1'), item: await contrast(page, '.hl-plan-snag .words'), room: await contrast(page, '.hl-room .name') };
-  check((await isDark(page)) && (await page.getByTestId('pin-HL-3').isVisible()) && readable(plan), `dark: the unit plan, its room names and its punch item list are readable (${JSON.stringify(plan)})`);
+  // Unit 1204 is Type B, which has its own drawing: the room names are drawn on it, so the text checked is the title
+  // and the punch item list beside it.
+  const plan = { title: await contrast(page, '[data-testid="flat-plan"] h1'), item: await contrast(page, '.hl-plan-snag .words') };
+  check((await isDark(page)) && (await page.getByTestId('plan-image').isVisible()) && (await page.getByTestId('pin-HL-3').isVisible()) && readable(plan), `dark: the unit plan (its Type B drawing) and its punch item list are readable (${JSON.stringify(plan)})`);
   await shot(page, 'd04-flat-plan-dark');
   await page.getByTestId('pin-HL-3').click();
   await page.getByTestId('gate').waitFor();
