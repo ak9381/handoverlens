@@ -681,7 +681,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   const csv = 'Item,Description,Quantity,UOM,Unit price,Total\r\n1,"Labour, tiling crew",2,person-day,$320.00,$640.00\r\n\r\n2,"Thinset, 50 lb",1,bags,$30.00,$30.00\r\n';
   await page.getByTestId('ra-file').setInputFiles({ name: 'aquaseal-ra3.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await page.getByTestId('ra-mapping').waitFor();
-  check((await page.getByTestId('ra-map-unit').inputValue()) === '3' && (await page.getByTestId('ra-map-rate').inputValue()) === '4' && /^2 lines read\.$/.test(await text(page, '[data-testid="ra-preview"]')) && (await page.getByTestId('ra-billno').inputValue()) === '3' && /Import Pay app #3/.test(await text(page, '[data-testid="ra-import-go"]')) && (await page.getByTestId('ra-certify').count()) === 0, 'the CSV columns are guessed for a person to check; 2 lines read; the next number is Pay app #3, and no other bill's Certify bar shows while it is checked');
+  check((await page.getByTestId('ra-map-unit').inputValue()) === '3' && (await page.getByTestId('ra-map-rate').inputValue()) === '4' && /^2 lines read\.$/.test(await text(page, '[data-testid="ra-preview"]')) && (await page.getByTestId('ra-billno').inputValue()) === '3' && /Import Pay app #3/.test(await text(page, '[data-testid="ra-import-go"]')) && (await page.getByTestId('ra-certify').count()) === 0, 'the CSV columns are guessed for a person to check; 2 lines read; the next number is Pay app #3, and no Certify bar shows while it is checked');
   await page.getByTestId('ra-mapping').scrollIntoViewIfNeeded();
   await shot(page, '46-running-bill-import');
   await page.getByTestId('ra-import-go').click();
@@ -1125,6 +1125,7 @@ if (!ONLY || ONLY === 'nearby') {
   // The floor's contractor handed the item back, so this pick needs no second reason.
   check((await page.getByTestId('nearby-reason').count()) === 0 && (await page.getByTestId('nearby-assign').innerText()).trim() === 'Assign AquaSeal Contractors' && !(await page.getByTestId('nearby-assign').isDisabled()), 'assign card: a contractor with a work order can be assigned by name (no reason asked after a hand-back)');
   await assign.scrollIntoViewIfNeeded();
+  await page.waitForTimeout(400);
   await shot(page, '51-assign-who-can-fix');
   await page.getByTestId('nearby-assign').click();
   const assigned = await page.getByTestId('assign').waitFor({ state: 'detached' }).then(() => true, () => false);

@@ -86,8 +86,8 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
   const list = [...ranked, ...back];
   const rankOf = (i: number) => (i < ranked.length ? i + 1 : undefined);
   const mapped = list.map((it, i) => ({ it, rank: rankOf(i) })).filter((x) => x.it.miles !== undefined && x.it.bearing !== undefined);
-  // 36 of 220: two numbered dots with their rings never touch, even when both sit inside the 5 mile ring.
-  const dots = placeDots(mapped.map((x) => ({ miles: x.it.miles as number, bearing: x.it.bearing as number })), { centre: C, radius: R, minRadius: 23, gap: 36 });
+  // 40 of 220: two numbered dots with their rings never touch, even when both sit inside the 5 mile ring.
+  const dots = placeDots(mapped.map((x) => ({ miles: x.it.miles as number, bearing: x.it.bearing as number })), { centre: C, radius: R, minRadius: 23, gap: 40 });
   const showMap = loading || mapped.length > 0;
   const within = mapped.filter((_, i) => !dots[i].beyond).length;
   const offMap = list.length - mapped.length;

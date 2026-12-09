@@ -202,6 +202,8 @@ const assignBtns = await page.getByTestId('assign').locator('button', { hasText:
 check(!/Lone Star Finishes/.test(await page.getByTestId('who-can-fix').innerText()) && (await page.getByTestId('assign').locator('select').count()) === 0 && assignBtns === 1, `the outlet is offered only to the electrician, with one Assign button (${assignBtns})`);
 await pecan.click();
 check((await page.getByTestId('nearby-assign').innerText()).trim() === 'Assign Pecan Electric' && !(await page.getByTestId('nearby-assign').isDisabled()) && /No closed work here yet/.test(await pecan.innerText()), 'clicking the row picks it, and its record shows on the row');
+// Let the pick settle (row and button fade in) before the picture.
+await page.waitForTimeout(400);
 await page.screenshot({ path: `${OUT}/p07b-assign.png` });
 await page.context().close();
 
