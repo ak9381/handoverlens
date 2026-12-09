@@ -2,6 +2,7 @@ import { sampledForHeadcount } from '../src/core/proof';
 import { describe, expect, it } from 'vitest';
 import { makeService, photo, sha } from './helpers';
 import type { Persona, Role } from '../src/core/types';
+import type { Viewer } from '../src/service/service';
 import { dueFor, tenantStatus, liabilityEnds, tenantHistoryWords } from '../src/core/rera';
 
 const me = { accountId: 'akash' };
@@ -277,5 +278,20 @@ describe('rules packs', () => {
     expect(page?.body).toContain('within 30 days');
     expect(page?.body).not.toMatch(/six years/i);
     expect((await svc.saveSetup(me, { rulesPack: 'XX' })).ok).toBe(false);
+  });
+});
+
+describe('the name shown for the viewer', () => {
+  it('demo mode shows the fictional persona for the role acted in; a real site says You', () => {
+    const { svc } = makeService();
+    const demo: Viewer = { accountId: 'me', role: 'witness', actorId: 'me:witness', demoMode: true, persona: 'developer' };
+    expect(svc.nameOf('me:contractor', demo)).toBe('Ravi K. (contractor)');
+    expect(svc.nameOf('me:witness', demo)).toBe('Arun P. (witness)');
+    expect(svc.nameOf('me:qa', demo)).toBe('Priya N. (QA)');
+    expect(svc.nameOf('me:approver', demo)).toBe('Meera S. (approver)');
+    // Someone else on a demo site is still a teammate, never a persona.
+    expect(svc.nameOf('other:qa', demo)).toBe('Teammate \u2026ther (qa)');
+    // A real site: one account, one role, no role part on the actor.
+    expect(svc.nameOf('me', { ...demo, actorId: 'me', demoMode: false })).toBe('You');
   });
 });
