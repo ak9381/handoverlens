@@ -57,11 +57,12 @@ function PhotoThumb({ photoKey, hint, big, mini, tile }: { photoKey?: string; hi
   if (isSeedPhoto(photoKey)) {
     // Demo evidence: an AI sample photo where we have one, else the drawing. Either way it is labelled.
     const sample = samplePhotoUrl(hint);
-    const label = sample ? 'AI sample' : 'Illustration';
+    // A drawing carries its own "Illustration" label inside the image, so a second one is added only on a rail
+    // cell, where the square crop cuts the drawn label away. A sample photo has none, so it always gets ours.
     return (
       <span className={`hl-illus${size}${sample ? ' ai' : ''}`} data-testid="illustration">
         <img className={cls} src={sample ?? illustrationUrl(hint)} alt={`${sample ? 'AI-generated sample photo' : 'Illustration'}${hint ? `: ${hint}` : ''}`} />
-        <span className="hl-illus-tag" aria-hidden="true">{label}</span>
+        {(sample || tile) && <span className="hl-illus-tag" aria-hidden="true">{sample ? 'AI sample' : 'Illustration'}</span>}
       </span>
     );
   }
@@ -517,7 +518,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const head = (
     <div className="hl-job-head">
       <h2><HoldTag issueKey={snag.issueKey} proven={done} big refused={refused && showGate} /></h2>
-      {!inJira && <StateLozenge state={snag.state} />}
+      {!inJira && !recording && <StateLozenge state={snag.state} />}
       {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
       {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} days</span>}
       {contractor && <span className="hl-job-place">{unitLabel}, {snag.room}</span>}
@@ -982,7 +983,7 @@ function ClaimCard({ stage, data, busy, act }: { stage: SnagChain['stages'][numb
     (data.procedure && stage.step ? { pageId: data.procedure.pageId, pageTitle: data.procedure.title, pageVersion: data.procedure.version, url: data.procedure.url, stepNo: stage.step.stepNo, quote: stage.step.name } : undefined);
   const reasonId = `claim-reason-${stage.seq}`;
   return (
-    <section className="hl-card-box hl-claim" data-testid={`claim-${stage.seq}`}>
+    <section className="hl-card-box hl-claim" data-testid={`claim-${stage.seq}`} aria-label={`Step ${stage.seq} claim`}>
       <div className="hl-claim-title" title={stage.step?.name}><Icon name="scale" size={15} /> Step {stage.seq} claim</div>
       {rows.length ? (
         rows.map((row) => (
@@ -1000,19 +1001,18 @@ function ClaimCard({ stage, data, busy, act }: { stage: SnagChain['stages'][numb
         {rows.length > 0 && stage.record?.witnessCrew !== undefined && stage.record.witnessCrew !== stage.record.crew && <span data-testid={`witness-count-${stage.seq}`}><Icon name="check" size={14} /> <span>Confirmed by {stage.crew?.confirmedBy ?? 'an engineer'}: <b>{stage.record.witnessCrew} crew</b></span></span>}
         {cite && <span className="hl-claim-cite" title="Arithmetic against your procedure. Nothing is counted from the photo."><Cite m={cite} /></span>}
       </div>
-      <PhotoThumb photoKey={stage.record?.photoKey} hint={stage.step?.name} big />
       <div className="hl-chips hl-claim-reasons" role="group" aria-label="Quick reasons">
         {CLAIM_REASONS.map((r) => (
           <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>
         ))}
       </div>
       <label className="hl-sr" htmlFor={reasonId}>Reason</label>
-      <input id={reasonId} className="hl-input" placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} />
+      <input id={reasonId} className="hl-input" placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} aria-describedby={short ? `${reasonId}-why` : undefined} />
+      {short && <div className="hl-why" id={`${reasonId}-why`}>Add a reason</div>}
       <div className="hl-claim-actions">
         <button className="hl-btn primary" disabled={busy || short} onClick={() => act('reviewClaim', { seq: stage.seq, decision: 'accept', reason }, `Claim on step ${stage.seq} accepted.`)}>Accept with reason</button>
         <button className="hl-btn" disabled={busy || short} onClick={() => act('reviewClaim', { seq: stage.seq, decision: 'send_back', reason }, `Step ${stage.seq} sent back to the contractor.`)}>Send back</button>
       </div>
-      {short && <div className="hl-why">Add a reason</div>}
     </section>
   );
 }
@@ -1045,6 +1045,17 @@ function ProofMarks({ stage }: { stage: StageRow }) {
       {stage.crew && <span title="Crew by source: what the contractor claimed, what the day's muster counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}
       {r.measuredQty !== undefined && stage.step?.quantity && <span title="Measured by the site engineer or the witness">measured {r.measuredQty} {stage.step.quantity.unit}{r.areaTag ? `, ${r.areaTag}` : ''}</span>}
     </small>
+  );
+}
+
+/** Who recorded or who checked a step: initials in a small circle, then the words. No name means nobody has yet. */
+function NameChip({ label, name }: { label: string; name?: string }) {
+  const initials = (name ?? '').replace(/\(.*?\)/g, '').split(/\s+/).filter((w) => /^[A-Za-z]/.test(w)).slice(0, 2).map((w) => w[0].toUpperCase()).join('');
+  return (
+    <span className={`hl-who${name ? '' : ' none'}`}>
+      <span className="hl-who-dot" aria-hidden="true">{initials}</span>
+      {name ? `${label} ${name}` : label}
+    </span>
   );
 }
 
@@ -1085,8 +1096,13 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
   const cur = stages.find((s) => s.seq === sel);
   const open = cur ? inline(cur) : null;
   const cite = cur && data.procedure && cur.step ? { pageId: data.procedure.pageId, pageTitle: data.procedure.title, pageVersion: data.procedure.version, url: data.procedure.url, stepNo: cur.step.stepNo, quote: cur.step.name } : undefined;
-  // The claim card and the record form carry their own photo; the detail shows it only when nothing else does.
-  const ownPhoto = !!open && cur?.status !== 'verified';
+  // The record form holds the camera frame, so the stage shows no second photo there. Everywhere else the stage's
+  // stamped photo is the one photo, and the card under it (witness, crew, claim) carries none.
+  const ownPhoto = !!open && role === 'contractor' && nextStage?.seq === cur?.seq;
+  // Who checked it: the witness, else the engineer who accepted the claim. A step still waiting on a person says so.
+  const rec = cur?.record;
+  const checkedBy = rec?.witnessDecision === 'witnessed' && cur?.witnessByName ? cur.witnessByName : rec?.claimDecision === 'accepted' ? data.names[rec.claimReviewedBy ?? ''] : undefined;
+  const waitsOnCheck = !!rec && !checkedBy && (cur?.status === 'witness_pending' || cur?.status === 'headcount_pending' || cur?.status === 'claim_pending');
   // A step that became proven while this item was open: its check badge scales in once. Nothing animates on load.
   const seen = useRef<Map<number, string> | null>(null);
   const [fresh, setFresh] = useState<number[]>([]);
@@ -1133,13 +1149,27 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
               <div className="hl-step-detail-title">Step {cur.seq} · {cur.step?.name ?? cur.stepId}</div>
               <div className="hl-step-meta">
                 {cur.step?.witness && <span className="hl-flag">Witness</span>}
-                {cur.record ? <span>{cur.recordedByName}</span> : null}
                 {cur.record?.reading !== undefined ? <b>{cur.record.reading} {cur.step?.limit?.unit ?? ''}</b> : cur.step?.limit ? <span>{formatLimit(cur.step.limit)}</span> : null}
                 {cite && !(open && cur.status === 'claim_pending') && <Cite m={cite} />}
               </div>
             </div>
             <StageLozenge status={cur.status} />
           </div>
+          {cur.record && cur.recordedByName && (
+            <div className="hl-who-row">
+              <NameChip label="Recorded by" name={cur.recordedByName} />
+              {checkedBy ? <NameChip label="Checked by" name={checkedBy} /> : waitsOnCheck ? <NameChip label="Not checked yet" /> : null}
+            </div>
+          )}
+          {!cur.record?.photoKey && !ownPhoto && (
+            <div className="hl-stage-empty">
+              <Icon name="camera" size={20} />
+              <p>
+                <b>{cur.step?.witness ? 'Needs a photo and a witness.' : 'Needs a photo.'}</b>{' '}
+                <span>{data.workorder?.contractorName ?? 'The contractor'} records this step.</span>
+              </p>
+            </div>
+          )}
           {cur.record?.photoKey && !ownPhoto && (
             <figure className="hl-stamped" key={cur.seq}>
               <PhotoThumb photoKey={cur.record.photoKey} hint={cur.step?.name} big />
@@ -1194,58 +1224,69 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
       </div>
       {nextStage.record?.claimDecision === 'sent_back' && <div className="hl-msg warning">Claim sent back: {nextStage.record.claimNote}</div>}
       {redo ? (
-        <div data-testid="kept-photo">
+        <div className="hl-kept" data-testid="kept-photo">
           <PhotoThumb photoKey={redo.photoKey} hint={nextStage.step?.name} big />
           <div className="hl-helper">The photo stays. The engineer sent back the numbers only.</div>
         </div>
       ) : (
         <>
-          {data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} />}
-          {/* The camera only: the app stamps when the photo was taken, so an old photo can't be passed off as new. */}
-          <input ref={file} id="sp" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
-          <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
-          {photo && <img className="hl-photo big" src={photo.preview} alt="Step photo" />}
-          {photo && <div className="hl-helper" data-testid="photo-stamp">Taken {shortTime(photo.capturedAt)}</div>}
+          {/* The camera frame is where the photo will appear. The camera only: the app stamps when the photo was
+              taken, so an old photo can't be passed off as new. */}
+          <div className={`hl-camframe${photo ? ' has' : ''}`}>
+            <input ref={file} id="sp" type="file" accept="image/*" capture="environment" hidden onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
+            {photo && <img className="hl-photo big" src={photo.preview} alt="Step photo" />}
+            <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
+            {photo && <div className="hl-cam-stamp" data-testid="photo-stamp">Taken {shortTime(photo.capturedAt)}</div>}
+          </div>
           {perr && <ErrorMsg message={perr} />}
+        </>
+      )}
+      <div className="hl-record-fields">
+        {!redo && data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} />}
+        {!redo && (
           <div className="hl-field">
             <label htmlFor="pr">Photo taken in</label>
             <select id="pr" className="hl-select" value={room} onChange={(e) => setRoom(e.target.value)}>
               {rooms.map((r) => <option key={r}>{r}</option>)}
             </select>
           </div>
-        </>
-      )}
-      {allow?.crewMax !== undefined && (
-        <div className="hl-field">
-          <label htmlFor="crew">Crew on this step</label>
-          <Stepper id="crew" label="crew" value={crew} onChange={setCrew} min={1} describedBy="crew-h" />
-          <span id="crew-h" className="hl-helper">Procedure allows {allow.crewMax}</span>
-        </div>
-      )}
-      {allow?.material && (
-        <div className="hl-field">
-          <label htmlFor="mat">{allow.material.name} used ({allow.material.unit})</label>
-          <input id="mat" className="hl-input" inputMode="decimal" value={mat} onChange={(e) => setMat(e.target.value)} aria-describedby="mat-h" />
-          <span id="mat-h" className="hl-helper">Procedure allows {allow.material.max} {allow.material.unit}</span>
-        </div>
-      )}
-      {nextStage.step?.kind === 'test' && !redo && (
-        <div className="hl-field">
-          <label htmlFor="rd">Reading ({nextStage.step.limit?.unit})</label>
-          <input id="rd" className="hl-input" inputMode="decimal" value={reading} onChange={(e) => setReading(e.target.value)} placeholder={nextStage.step.limit ? formatLimit(nextStage.step.limit) : ''} />
-        </div>
-      )}
-      {!redo && (
-        <div className="hl-field">
-          <label htmlFor="nt">Note (optional)</label>
-          <input id="nt" className="hl-input" value={note} onChange={(e) => setNote(e.target.value)} />
-        </div>
-      )}
-      {over && <div className="hl-msg warning" data-testid="over-allowance">Over the allowance: someone on site confirms the crew, then an engineer checks this step.</div>}
+        )}
+        {nextStage.step?.kind === 'test' && !redo && (
+          <div className="hl-field">
+            <label htmlFor="rd">Reading ({nextStage.step.limit?.unit})</label>
+            <input id="rd" className="hl-input" inputMode="decimal" value={reading} onChange={(e) => setReading(e.target.value)} placeholder={nextStage.step.limit ? formatLimit(nextStage.step.limit) : ''} />
+          </div>
+        )}
+        {allow?.crewMax !== undefined && (
+          <div className="hl-field">
+            <label htmlFor="crew">Crew on this step</label>
+            <Stepper id="crew" label="crew" value={crew} onChange={setCrew} min={1} describedBy="crew-h" />
+            <span id="crew-h" className="hl-helper">Procedure allows {allow.crewMax}</span>
+          </div>
+        )}
+        {allow?.material && (
+          <div className="hl-field">
+            <label htmlFor="mat">{allow.material.name} used ({allow.material.unit})</label>
+            <input id="mat" className="hl-input" inputMode="decimal" value={mat} onChange={(e) => setMat(e.target.value)} aria-describedby="mat-h" />
+            <span id="mat-h" className="hl-helper">Procedure allows {allow.material.max} {allow.material.unit}</span>
+          </div>
+        )}
+        {over && <div className="hl-msg warning" data-testid="over-allowance">Over the allowance: someone on site confirms the crew, then an engineer checks this step.</div>}
+        {!redo && (
+          <div className="hl-field">
+            <label htmlFor="nt">Note (optional)</label>
+            <input id="nt" className="hl-input" value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+        )}
+      </div>
       {redo && !over && <div className="hl-msg info">A corrected claim goes back to the engineer to check.</div>}
+      {/* The save bar: the reason it is disabled sits directly above the button. On a phone it sticks to the bottom. */}
+      <div className="hl-savebar">
+      <span id="record-why" className="hl-savebar-why"><WhyDisabled why={busy ? undefined : why} /></span>
       <button
         className={`hl-btn big ${photo || redo ? 'primary' : ''}`}
         disabled={busy || (!photo && !redo) || needs || needsDoor}
+        aria-describedby="record-why"
         onClick={async () => {
           const seq = nextStage.seq;
           const lim = nextStage.step?.limit ? formatLimit(nextStage.step.limit) : '';
@@ -1274,7 +1315,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
       >
         Record step
       </button>
-      <WhyDisabled why={busy ? undefined : why} />
+      </div>
     </div>
   );
 }
@@ -1288,12 +1329,9 @@ function WitnessForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; 
   const q = s.step?.quantity;
   return (
     <div className="hl-card-box" data-testid={`witness-${s.seq}`}>
-      <div className="hl-row" style={{ margin: '0 0 8px' }}>
-        <PhotoThumb photoKey={s.record?.photoKey} hint={s.step?.name} />
-        <span style={{ fontSize: 12.5 }}>
-          Recorded by {s.recordedByName}{s.record?.reading !== undefined ? ` · reading ${s.record.reading} ${s.step?.limit?.unit ?? ''} (limit ${formatLimit(s.step?.limit ?? null)})` : ''}
-        </span>
-      </div>
+      <p className="hl-witness-line">
+        Recorded by {s.recordedByName}{s.record?.reading !== undefined ? ` · reading ${s.record.reading} ${s.step?.limit?.unit ?? ''} (limit ${formatLimit(s.step?.limit ?? null)})` : ''}
+      </p>
       {/* The witness counts the crew without seeing the contractor's number; a different count goes to an engineer. */}
       {s.step?.crewMax !== undefined && s.record?.crew !== undefined && (
         <div className="hl-field" style={{ maxWidth: 220, marginBottom: 8 }}>
