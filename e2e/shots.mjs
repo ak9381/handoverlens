@@ -1185,7 +1185,7 @@ if (!ONLY || ONLY === 'materials') {
   const before = await openBill();
   const line = (await text(page, '[data-testid="recovery-HL-10-Membrane"]')).replace(/\s+/g, ' ');
   check((await text(page, '[data-testid="bill-recovery-count-WO-113"]')) === '1 to decide · 0 to recover' && (await text(page, '[data-testid="bill-recovery-total-WO-113"]')).trim() === 'Not part of claimed, certified or withheld.' && (await text(page, '[data-testid="recovery-status-HL-10-Membrane"]')).trim() === 'To decide', 'bill check: materials to recover is a block of its own, 1 to decide, with no money counted until someone decides');
-  check(/^Membrane 1\.35 gal over the allowance HL-10 /.test(line) && /3 of 1\.65 gal allowed/.test(line) && /issued 3 gal, allowed 1\.65 \(1\.5 \+ 10% wastage\), used 1\.2, none returned: 1\.35 gal over the allowance/.test(line) && /Recover from running bill · 7 days notice/.test(line), `bill check: the line says what went out, what was allowed and what never came back (${line.slice(0, 150)})`);
+  check(/^Membrane 1\.35 gal over the allowance HL-10 /.test(line) && /3 of 1\.65 gal allowed/.test(line) && /issued 3 gal, allowed 1\.65 \(1\.5 \+ 10% wastage\), used 1\.2, none returned: 1\.35 gal over the allowance/.test(line) && /Recover from pay application · 7 days notice/.test(line), `bill check: the line says what went out, what was allowed and what never came back (${line.slice(0, 150)})`);
   const foldLine = await page.locator('.hl-bill-folded').first().evaluate((e) => ({ h: Math.round(e.getBoundingClientRect().height), border: getComputedStyle(e).borderTopWidth, bg: getComputedStyle(e).backgroundColor }));
   check(foldLine.h <= 40 && foldLine.border === '0px' && /rgba\(0, 0, 0, 0\)|transparent/.test(foldLine.bg), `bill check: a folded line stays a line of text, not a card (${JSON.stringify(foldLine)})`);
   await page.getByTestId('bill-recovery-WO-113').scrollIntoViewIfNeeded();
@@ -1195,7 +1195,7 @@ if (!ONLY || ONLY === 'materials') {
   const after = await openBill();
   const total = (await text(page, '[data-testid="bill-recovery-total-WO-113"]')).trim();
   check(decided.ok && (await text(page, '[data-testid="bill-recovery-count-WO-113"]')) === '0 to decide · 1 to recover' && (await text(page, '[data-testid="recovery-status-HL-10-Membrane"]')).trim() === 'Recover' && /^\$[\d,.]+ to recover at your rates\. Not part of claimed, certified or withheld\.$/.test(total), `bill check: once decided the line reads Recover and the block totals it (${total})`);
-  check(after.all === before.all && after.wo === before.wo && /^Claimed \$/.test(after.wo), `bill check: the money to recover is never added into claimed, certified or withheld (${after.wo.split('\n')[0]})`);
+  check(after.all === before.all && after.wo === before.wo && /^(Step claims: )?[Cc]laimed \$/.test(after.wo), `bill check: the money to recover is never added into claimed, certified or withheld (${after.wo.split('\n')[0]})`);
   await page.context().close();
 }
 
