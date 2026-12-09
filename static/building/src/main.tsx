@@ -1,6 +1,15 @@
 import { useEffect, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import './styles.css';
+// One partial per surface, after the foundation so their rules win. Each is owned by one redesign slice.
+import './styles/panel.css';
+import './styles/global.css';
+import './styles/dash.css';
+import './styles/bills.css';
+import './styles/phone.css';
+import './styles/home.css';
+import './styles/nearby.css';
+import './styles/admin.css';
 import { moduleContext, type ModuleKind } from './api';
 import PersonaApp from './PersonaApp';
 import Chain from './Chain';
