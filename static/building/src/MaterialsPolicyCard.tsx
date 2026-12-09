@@ -5,6 +5,8 @@ import { useCallback, useEffect, useState } from 'react';
 import type { PolicyView } from '@app/service/service';
 import { call } from './api';
 import { Why } from './viz';
+import { Icon } from './icons';
+import { Notice } from './WhatsAppConnect';
 
 export default function MaterialsPolicyCard({ ownProperty }: { ownProperty: boolean }) {
   const [view, setView] = useState<PolicyView | null>(null);
@@ -36,28 +38,29 @@ export default function MaterialsPolicyCard({ ownProperty }: { ownProperty: bool
   if (!view) return null;
   const { approved, draft: waiting, newer } = view;
   return (
-    <section className="hl-card-box" data-testid="materials-policy-card">
-      <span className="hl-label">
-        Materials policy: {approved ? (approved.url ? <a href={approved.url} target="_blank" rel="noreferrer">v{approved.version}</a> : `v${approved.version}`) : 'none approved'}
-        {newer && ` (the page is now v${newer.version})`}
-      </span>
-      <div className="hl-row" style={{ marginTop: 6, flexWrap: 'wrap' }}>
-        <button className="hl-btn" data-testid="draft-materials-policy" disabled={busy || !view.canDraft} onClick={draft}>{approved || waiting ? 'Read the page again' : 'Draft the page'}</button>
-        {waiting && <button className="hl-btn primary" data-testid="approve-materials-policy" disabled={busy || waiting.problems.length > 0} onClick={() => approve()}>Approve</button>}
-      </div>
+    <section className="hl-adm-sec" data-testid="materials-policy-card" aria-labelledby="matpol-h">
+      <h2 id="matpol-h">Materials policy</h2>
+      <p className="hl-adm-state">
+        <span className={`hl-wa-dot ${approved ? 'on' : 'off'}`} aria-hidden="true">{approved && <Icon name="check" size={12} />}</span>
+        <span>
+          {approved ? <>Approved: {approved.url ? <a href={approved.url} target="_blank" rel="noreferrer">v{approved.version}</a> : `v${approved.version}`}</> : 'No policy approved yet.'}
+          {newer && ` (the page is now v${newer.version})`}
+        </span>
+      </p>
       {waiting && (
-        <p style={{ fontSize: 13 }}>
+        <p className="hl-adm-wait">
           Waiting for approval: <a href={waiting.url} target="_blank" rel="noreferrer">{waiting.title}</a>
           {waiting.problems.length > 0 && `. ${waiting.problems.length} to fix on the page`}
         </p>
       )}
-      {waiting && waiting.problems.length > 0 && <Why label="What to fix?"><ul style={{ margin: 0, paddingLeft: 18 }}>{waiting.problems.map((p) => <li key={p}>{p}</li>)}</ul></Why>}
-      {msg && (
-        <div className={`hl-msg ${msg.kind}`} role="status">
-          {msg.text}
-          {msg.override && <div style={{ marginTop: 6 }}><button className="hl-btn" onClick={() => approve(true)}>Demo only: continue as the approver</button></div>}
-        </div>
-      )}
+      {waiting && waiting.problems.length > 0 && <Why label="What to fix?"><ul className="hl-adm-fixlist">{waiting.problems.map((p) => <li key={p}>{p}</li>)}</ul></Why>}
+      <div className="hl-set-actions">
+        {waiting && <button type="button" className="hl-btn primary" data-testid="approve-materials-policy" disabled={busy || waiting.problems.length > 0} onClick={() => approve()}>Approve</button>}
+        <button type="button" className="hl-btn" data-testid="draft-materials-policy" disabled={busy || !view.canDraft} onClick={draft}>{approved || waiting ? 'Read the page again' : 'Draft the page'}</button>
+      </div>
+      <Notice msg={msg}>
+        {msg?.override && <div className="hl-msg-override"><button type="button" className="hl-btn" onClick={() => approve(true)}>Demo only: continue as the approver</button></div>}
+      </Notice>
       <Why label="What is this?">{view.note} The page says who supplies each material, who approves and up to what amount, the wastage allowed and how an excess is recovered. No page: each work order decides who supplies.</Why>
     </section>
   );
