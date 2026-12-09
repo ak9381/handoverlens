@@ -126,16 +126,23 @@
 /* No approved plan yet: one dashed row where the rail will be. */
 .hl-jobcard .hl-no-steps { margin: 12px 0 0; padding: 12px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--jc-box); color: var(--hl-text); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 
-/* Cells under 80 px: the sample label shortens to "AI"; a drawing's label is left to the stage. */
+/* A drawing has its own label drawn into its corner. A square cell would cut that label in half, so the cell shows
+   the drawing's upper left and carries the one label we add. */
+.hl-jobcard .hl-tile-pic .hl-illus { overflow: hidden; }
+.hl-jobcard .hl-tile-pic .hl-illus:not(.ai) .hl-photo { object-position: 0 0; transform: scale(1.2); transform-origin: 0 0; }
+/* The before and after pair keeps each drawing's own label, at any size. */
+.hl-jobcard .hl-beforeafter .hl-illus-tag { right: 6px; bottom: 6px; }
+
+/* Cells under 80 px: the label shortens to "AI" on a sample photo and "Drawn" on a drawing. */
 @container job (max-width: 690px) {
-  .hl-jobcard .hl-tile-pic .hl-illus-tag { display: none; }
-  .hl-jobcard .hl-tile-pic .hl-illus.ai .hl-illus-tag { display: block; font-size: 0; }
-  .hl-jobcard .hl-tile-pic .hl-illus.ai .hl-illus-tag::after { content: 'AI'; font-size: var(--hl-fs-micro); }
+  .hl-jobcard .hl-tile-pic .hl-illus-tag { display: block; font-size: 0; }
+  .hl-jobcard .hl-tile-pic .hl-illus-tag::after { content: 'Drawn'; font-size: var(--hl-fs-micro); }
+  .hl-jobcard .hl-tile-pic .hl-illus.ai .hl-illus-tag::after { content: 'AI'; }
 }
 /* Phone: icons only. No label text, and the W flag becomes a corner dot. */
 @container job (max-width: 440px) {
   .hl-jobcard .hl-proofbar-cells, .hl-jobcard .hl-step-list.hl-strip { gap: 4px; }
-  .hl-jobcard .hl-tile-pic .hl-illus.ai .hl-illus-tag { display: none; }
+  .hl-jobcard .hl-tile-pic .hl-illus-tag { display: none; }
   .hl-jobcard .hl-tile-ph .hl-ic { width: 16px; height: 16px; }
   .hl-jobcard .hl-tile-badge { width: 14px; height: 14px; left: 2px; top: 2px; }
   .hl-jobcard .hl-tile-badge .hl-ic { width: 9px; height: 9px; }
@@ -148,9 +155,81 @@
 .hl-chain .hl-step-detail { margin: 0 0 12px; padding: 12px 16px; border-radius: var(--hl-r-md); background: var(--hl-surface); }
 .hl-chain .hl-step-detail-title { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; text-wrap: balance; }
 .hl-chain .hl-step-detail .hl-step-meta { margin-top: 4px; gap: 4px 8px; }
+.hl-chain .hl-step-detail .hl-step-meta:empty { display: none; }
+.hl-chain .hl-step-detail .hl-step-meta b { color: var(--hl-text); font-variant-numeric: tabular-nums; }
 /* Picking another cell crossfades the photo. Not on load. */
 .hl-step-detail.picked .hl-stamped { animation: hl-stage-in var(--hl-dur-1) var(--hl-ease); }
 @keyframes hl-stage-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Who recorded it and who checked it: two names side by side, so "a different person" can be seen. */
+.hl-who-row { display: flex; flex-wrap: wrap; gap: 4px 16px; }
+.hl-who { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); }
+.hl-who-dot { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; border-radius: 50%; background: var(--hl-neutral-soft); color: var(--hl-subtle); font-size: var(--hl-fs-micro); line-height: 1; font-weight: 600; }
+.hl-who.none { color: var(--hl-subtle); }
+.hl-who.none .hl-who-dot { background: none; box-shadow: inset 0 0 0 1px var(--hl-border-bold); }
+
+/* The photo and its stamp are one block, as wide as the photo and no wider. */
+.hl-chain .hl-step-detail .hl-stamped { position: relative; display: block; width: 100%; max-width: 480px; margin: 0; border-radius: var(--hl-r-md); overflow: hidden; }
+.hl-chain .hl-step-detail .hl-stamped::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hl-photo-edge); pointer-events: none; }
+.hl-chain .hl-step-detail .hl-stamped .hl-illus.big { display: block; max-width: none; margin: 0; }
+.hl-chain .hl-step-detail .hl-stamped .hl-photo.big { display: block; width: 100%; max-width: none; height: auto; max-height: none; aspect-ratio: 4 / 3; object-fit: cover; margin: 0; border-radius: 0; outline: 0; }
+.hl-chain .hl-step-detail .hl-stamp { border-radius: 0; padding: 4px 12px; }
+/* A sample photo's label sits top left, clear of the stamp. */
+.hl-chain .hl-step-detail .hl-illus.ai.big .hl-illus-tag { left: 8px; top: 8px; right: auto; bottom: auto; padding: 2px 6px; line-height: var(--hl-lh-micro); }
+/* A drawing keeps the label drawn into its corner, so its stamp sits under the picture, not over that label. */
+.hl-chain .hl-step-detail .hl-stamped:has(.hl-illus:not(.ai)) .hl-stamp { position: static; background: #22314f; }
+
+/* No photo yet: a dashed frame that says what proof the step needs and who records it. */
+.hl-stage-empty { display: flex; align-items: center; gap: 12px; min-height: 120px; max-width: 480px; padding: 16px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-md); background: var(--hl-neutral-soft); color: var(--hl-subtle); }
+.hl-stage-empty .hl-ic { flex: none; }
+.hl-stage-empty p { margin: 0; display: grid; gap: 2px; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
+.hl-stage-empty b { font-weight: 600; color: var(--hl-text); }
+
+/* What the role does about this step sits in the stage under a hairline, not in a card of its own. */
+.hl-chain .hl-step-detail .hl-step-inline { margin-top: 4px; }
+.hl-chain .hl-step-detail .hl-step-inline > .hl-card-box { margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--hl-border); border-radius: 0; background: none; box-shadow: none; }
+.hl-witness-line { margin: 0 0 8px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
+
+/* Claim check: the two numbers side by side, what is over in red, a reason, then the decision. */
+.hl-chain .hl-claim { gap: 12px; }
+.hl-chain .hl-claim-title { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
+.hl-chain .hl-claim-nums { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 32px; }
+.hl-chain .hl-claim-nums span { line-height: var(--hl-lh-caption); }
+.hl-chain .hl-claim-nums b { font-size: var(--hl-fs-num); line-height: var(--hl-lh-num); font-variant-numeric: tabular-nums; }
+.hl-chain .hl-claim-nums .hl-chip-over { align-self: flex-end; margin-bottom: 4px; padding: 2px 8px; border: 0; border-radius: var(--hl-r-xs); background: var(--hl-open-soft); color: var(--hl-open-text) !important; font-size: var(--hl-fs-caption) !important; line-height: var(--hl-lh-caption); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-chain .hl-claim-seen { gap: 4px 16px; }
+.hl-chain .hl-claim-reasons { margin: 0; gap: 8px; }
+.hl-chain .hl-claim-reasons button { min-height: 32px; padding: 5px 12px; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); transition: background-color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
+.hl-chain .hl-claim-reasons button:active { transform: scale(0.97); }
+.hl-chain .hl-claim > .hl-input { max-width: 480px; margin-top: -4px; }
+.hl-chain .hl-claim > .hl-why { margin: -8px 0 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
+.hl-chain .hl-claim-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.hl-chain .hl-claim-actions .hl-btn { min-height: 32px; }
+
+/* ---------- Record form (the crew's step screen) ---------- */
+.hl-chain .hl-step-detail .hl-step-card { gap: 12px; }
+.hl-chain .hl-step-card .hl-step-count { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; }
+.hl-chain .hl-step-card > .hl-msg { margin: 0; }
+/* The camera frame is where the photo will appear: dashed and empty with the one button, then filled by the photo. */
+.hl-camframe { position: relative; display: grid; place-items: center; max-width: 480px; min-height: 160px; padding: 16px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-md); background: var(--hl-neutral-soft); overflow: hidden; }
+.hl-chain .hl-camframe .hl-camera-btn { width: auto; min-width: 200px; min-height: 56px; padding: 0 24px; }
+.hl-camframe.has { min-height: 0; padding: 0; border: 0; aspect-ratio: 4 / 3; box-shadow: inset 0 0 0 1px var(--hl-photo-edge); }
+.hl-chain .hl-camframe.has .hl-photo.big { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; margin: 0; border-radius: 0; }
+.hl-chain .hl-camframe.has .hl-camera-btn { position: absolute; top: 8px; right: 8px; min-width: 0; min-height: 32px; padding: 5px 12px; border-color: transparent; border-radius: var(--hl-r-sm); background: var(--hl-surface); box-shadow: var(--hl-shadow-raised); font-size: var(--hl-fs-body); }
+.hl-camframe.has .hl-camera-btn .hl-ic { width: 16px; height: 16px; }
+.hl-cam-stamp { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 12px; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; color: #fff; background: rgba(9, 30, 66, 0.72); }
+.hl-kept { display: grid; gap: 8px; }
+.hl-chain .hl-kept .hl-illus.big, .hl-chain .hl-kept .hl-photo.big { max-width: 480px; margin: 0; }
+/* Fields in the order the crew fills them; two columns where the panel has the room. */
+.hl-record-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(220px, 100%), 1fr)); gap: 12px 16px; align-items: start; }
+.hl-record-fields:empty { display: none; }
+.hl-record-fields > .hl-msg, .hl-record-fields > .hl-helper { grid-column: 1 / -1; margin: 0; }
+.hl-record-fields .hl-door-input { max-width: none; }
+/* Save, with the reason it is disabled directly above it. */
+.hl-savebar { display: grid; gap: 4px; justify-items: start; }
+.hl-savebar-why:empty { display: none; }
+.hl-savebar-why .hl-why { margin: 0; }
+.hl-chain .hl-savebar .hl-btn.big { width: auto; min-width: 200px; min-height: 32px; font-size: var(--hl-fs-body); }
 
 /* ---------- Between the card and the stage ---------- */
 .hl-handover { margin: 0 0 12px; }
@@ -201,6 +280,19 @@
   .hl-chain:has(> .hl-demo-pill.inline) .hl-job-head { padding-right: 0; }
   .hl-chain .hl-step-detail { padding: 12px; }
   .hl-chain .hl-step-detail .hl-illus.big, .hl-chain .hl-step-detail .hl-illus.big .hl-photo { max-width: none; }
+  .hl-chain .hl-step-detail .hl-stamped, .hl-stage-empty, .hl-camframe, .hl-chain .hl-claim > .hl-input { max-width: none; }
+  .hl-chain .hl-step-detail-title { font-size: 22px; line-height: 28px; text-wrap: pretty; }
+  /* Claim check on a phone: 44 px reason chips, the two decisions side by side at 48 px. */
+  .hl-chain .hl-claim-reasons button { min-height: 44px; }
+  .hl-chain .hl-claim-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .hl-chain .hl-claim-actions .hl-btn { min-height: 48px; }
+  /* The camera frame takes the shape of the photo it will hold. */
+  .hl-camframe { aspect-ratio: 4 / 3; min-height: 0; }
+  .hl-chain .hl-camframe.has .hl-camera-btn { min-height: 44px; }
+  .hl-record-fields { grid-template-columns: minmax(0, 1fr); }
+  /* Save stays in reach: a bar stuck to the bottom of the screen, clear of the home indicator. */
+  .hl-savebar { position: sticky; bottom: 0; z-index: 2; justify-items: stretch; gap: 8px; margin: 0 -12px -12px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--hl-border); border-radius: 0 0 var(--hl-r-md) var(--hl-r-md); background: var(--hl-surface); }
+  .hl-chain .hl-savebar .hl-btn.big { width: 100%; min-height: 48px; font-size: var(--hl-fs-title-s); }
   .hl-reported { grid-template-columns: minmax(0, 1fr); gap: 0; }
   .hl-chain .hl-facts-line { margin-left: 0; }
   .hl-skel-rail { gap: 4px; }
