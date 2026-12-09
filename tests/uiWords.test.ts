@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { musterChanged, ownerState, plural, provenTitle, sampleNote, signedLine, unitCount } from '../static/building/src/words';
+import { musterChanged, ownerState, plural, provenTitle, sampleNote, signedLine, unitCount, unitWord, wastageWords } from '../static/building/src/words';
 
 describe('one vocabulary on every screen', () => {
   it('a unit count says the state that matches its glyph', () => {
@@ -43,5 +43,13 @@ describe('one vocabulary on every screen', () => {
     expect(musterChanged({ n: '2', ticked: ['Lee', 'Ana'], adds: 0, shot: false }, saved)).toBe(true);
     expect(musterChanged({ n: '2', ticked: ['Lee', 'Sam'], adds: 1, shot: false }, saved)).toBe(true);
     expect(musterChanged({ n: '2', ticked: ['Lee', 'Sam'], adds: 0, shot: true }, saved)).toBe(true);
+  });
+
+  it('units and allowances read as plain English', () => {
+    expect(unitWord(3, 'person-day')).toBe('person-days');
+    expect(unitWord(1, 'person-day')).toBe('person-day');
+    expect(unitWord(3, 'gal')).toBe('gal');
+    expect(wastageWords(1.5, 10)).toBe(' (1.5 + 10% wastage)');
+    expect(wastageWords(1.5, 0)).toBe('');
   });
 });

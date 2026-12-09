@@ -15,6 +15,7 @@ import { fmtDate } from '@app/core/rera';
 import { call, isForge, openIssue } from './api';
 import { cardFor, ScoreIcons, useScorecards } from './Scorecards';
 import { download } from './download';
+import { wastageWords } from './words';
 import RunningBill from './RunningBill';
 import { BoqCards } from './BoqCards';
 import { Icon, type IconName } from './icons';
@@ -270,7 +271,7 @@ function Recovery({ r, woId, currency }: { r: RecoveryTotals; woId: string; curr
               </div>
               <div className="hl-recovery-bar" aria-hidden="true">
                 <ProgressBar fill={Math.min(l.allowed, l.netIssued)} outline={l.netIssued} scale={Math.max(l.netIssued, l.allowed, 1e-9)} held label="" />
-                <span className="hl-boqbar-n"><b>{num(l.netIssued)}</b> of {num(l.allowed)} {l.unit} allowed</span>
+                <span className="hl-boqbar-n"><b>{num(l.netIssued)}</b> of {num(l.allowed)} {l.unit} allowed{wastageWords(l.allowance, l.wastagePct, num)}</span>
               </div>
               <p className="hl-recovery-words">{l.words}</p>
               <div className="hl-recovery-foot">

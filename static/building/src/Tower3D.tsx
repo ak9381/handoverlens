@@ -5,7 +5,7 @@ import * as THREE from 'three';
 import { FLAT_SLOTS, FLAT_TYPES, PLATE, TOWER, unitIdFor } from '@app/core/layout';
 import type { PlanUnit } from '@app/service/service';
 import { bucketColor, BUCKET_LABEL, useScene, type Bucket } from './colors';
-import { unitCount } from './words';
+import { plural, unitCount } from './words';
 
 export type TowerProps = {
   units: PlanUnit[];
@@ -411,7 +411,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
           <div className="hl-card" data-testid="hover-card">
             <div className="no">{hovered.unitId}</div>
             <div className="row">
-              <span>{hovered.openSnags + hovered.fixingSnags ? unitCount(hovered.openSnags, hovered.fixingSnags)?.text : 'Nothing waiting'}</span>
+              <span>{hovered.openSnags && !hovered.fixingSnags ? plural(hovered.openSnags, 'open punch item') : hovered.fixingSnags ? unitCount(hovered.openSnags, hovered.fixingSnags)?.text : 'Nothing waiting'}</span>
               <span className={`hl-tag ${hovered.worst}`}>{BUCKET_LABEL[hovered.worst as Bucket]}</span>
             </div>
             <div className="wait">{hovered.waitingOn ? `Waiting on ${hovered.waitingOn}` : hovered.verifiedSnags ? `${hovered.verifiedSnags} proven` : 'No punch items raised'}</div>

@@ -66,3 +66,9 @@ export function musterChanged(now: { n: string; ticked: string[]; adds: number; 
   const b = [...(saved.names ?? [])].sort();
   return a.length !== b.length || a.some((x, i) => x !== b[i]);
 }
+
+/** A counted unit takes a plural ("3 person-days"); measures stay as they are ("1.5 gal", "40 sq ft"). */
+export const unitWord = (n: number, unit: string) => (n !== 1 && /^(person-day|day|point|item|visit)$/.test(unit) ? `${unit}s` : unit);
+
+/** Where an allowance includes wastage, say how: " (1.5 + 10% wastage)". Nothing when there is none. */
+export const wastageWords = (allowance: number, wastagePct: number, fmt: (n: number) => string = String) => (wastagePct > 0 ? ` (${fmt(allowance)} + ${wastagePct}% wastage)` : '');

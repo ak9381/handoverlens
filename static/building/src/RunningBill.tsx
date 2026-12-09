@@ -8,6 +8,7 @@ import { money } from '@app/core/bill';
 import { fmtDate } from '@app/core/rera';
 import { call } from './api';
 import { download } from './download';
+import { unitWord } from './words';
 import { Icon } from './icons';
 import { BigNums, ProgressBar, ReasonChips, StackBar } from './viz';
 
@@ -103,7 +104,7 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides }: { 
             </div>
             <div className="hl-ra-line-bar" aria-hidden="true" title={`Billed ${trim(l.quantity)} ${l.unit} (${m(l.amount)}) · proven ${trim(l.proven)} · certifiable ${trim(l.certified)}`}>
               <ProgressBar fill={l.certified} outline={l.quantity} scale={Math.max(l.quantity, l.certified, 1e-9)} held={l.certified < l.quantity} label="" />
-              <span className="hl-boqbar-n"><b>{trim(l.certified)}</b> of {trim(l.quantity)} {l.unit}</span>
+              <span className="hl-boqbar-n"><b>{trim(l.certified)}</b> of {trim(l.quantity)} {unitWord(l.quantity, l.unit)}</span>
             </div>
             <div className="hl-ra-line-foot">
               <ReasonChips reasons={lineReasons(l)} tone={l.noRate && !l.reasons.length ? 'none' : 'hold'} />
