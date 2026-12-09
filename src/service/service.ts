@@ -2755,17 +2755,19 @@ export class HandoverService {
         }
       };
       let project = await admin.project(key);
+      // Say where things live on this site: punch items are issues in this Jira project, procedures and records are pages
+      // in this Confluence space. Nothing is kept only in the browser.
       await step('Jira project', async () => {
-        if (project) return `${key} already exists`;
+        if (project) return `Punch items are issues in the Jira project ${key}, which was already here`;
         await admin.createProject(key, `${name} punch list`.slice(0, 80), caller.accountId);
         project = await admin.project(key);
         if (!project) throw new Error('created, but not readable yet');
-        return `${key} created`;
+        return `Punch items are issues in the new Jira project ${key} (${name} punch list)`;
       }, `Create a company-managed project with key ${key}.`);
       await step('Confluence space', async () => {
-        if (await this.deps.confluence.spaceId(space)) return `${space} already exists`;
+        if (await this.deps.confluence.spaceId(space)) return `Procedures and handover records are pages in the Confluence space ${space}, which was already here`;
         await this.deps.confluence.createSpace(space, name.slice(0, 200));
-        return `${space} created`;
+        return `Procedures and handover records are pages in the new Confluence space ${space}`;
       }, `Create a Confluence space with key ${space} and install SmartSnagFix in Confluence.`);
       const s0 = await this.store.getSettings();
       await this.store.putSettings({ ...s0, projectKey: key, spaceKey: space, demoMode: s0.demoMode ?? true });

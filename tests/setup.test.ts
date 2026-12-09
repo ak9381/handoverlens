@@ -24,9 +24,13 @@ describe('Set up DemoDev', () => {
     expect(jiraAdmin.calls).toContain('createProject SKY');
     expect(jiraAdmin.calls.some((c) => c.startsWith('switchScheme'))).toBe(true);
     expect((await store.getSettings()).projectKey).toBe('SKY');
+    // Setup says where things live on the site, never that something is kept in a browser.
+    expect(first.data.steps[0].detail).toBe('Punch items are issues in the new Jira project SKY (DemoDev Skyline punch list)');
+    expect(first.data.steps[1].detail).toBe('Procedures and handover records are pages in the Confluence space SKYD, which was already here');
     const again = await svc.setupDemoDev(admin, { projectKey: 'SKY', spaceKey: 'SKYD' });
     expect(again.ok && again.data.steps.find((x) => x.label === 'Validator on Done')?.detail).toBe('already attached');
     expect(again.ok && again.data.steps.find((x) => x.label === 'Demo data')?.detail).toBe('already loaded');
+    expect(again.ok && again.data.steps[0].detail).toBe('Punch items are issues in the Jira project SKY, which was already here');
   });
 
   it('says how to attach the validator by hand when Jira does not list it, and still loads the data', async () => {
