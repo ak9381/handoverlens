@@ -52,7 +52,10 @@ export function DoorField({ door, demoCode, idPrefix = '' }: { door: ReturnType<
         On the sheet inside the door.
         {demoCode && (
           <>
-            {' '}Demo code <b>{demoCode}</b> <button type="button" className="hl-btn subtle" data-testid={`${idPrefix}door-demo-use`} onClick={() => door.setCode(demoCode)}>Use it</button>
+            {' '}
+            <span className="hl-door-demo">
+              Demo code <b>{demoCode}</b> <button type="button" className="hl-btn subtle" data-testid={`${idPrefix}door-demo-use`} onClick={() => door.setCode(demoCode)}>Use it</button>
+            </span>
           </>
         )}
       </span>

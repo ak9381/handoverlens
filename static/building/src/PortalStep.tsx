@@ -5,7 +5,7 @@ import type { PortalView } from '@app/service/service';
 import { formatLimit } from '@app/core/procedure';
 import { call } from './api';
 import { preparePhoto } from './photo';
-import { ErrorMsg, Spinner, Stepper, WhyDisabled } from './ui';
+import { ErrorMsg, HoldTag, Skeleton, Spinner, Stepper, WhyDisabled } from './ui';
 import ContractorActions from './ContractorActions';
 import { Icon } from './icons';
 import { DoorField, useDoorCode } from './DoorField';
@@ -40,24 +40,84 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
   };
   return (
     <div className="hl-portal" data-testid="owner-portal">
-      <div className="hl-portal-head"><span className="hl-brand-dot" /> {v.room} · {v.issueKey}</div>
-      <h2 className="hl-portal-title">{v.label}</h2>
-      <p>{v.detail}</p>
+      <div className="hl-portal-head"><HoldTag issueKey={v.issueKey} proven={v.confirmed} /> <span>{v.room}</span></div>
+      <h1 className="hl-portal-title">{v.label}</h1>
+      <p className="hl-portal-lead">{v.detail}</p>
       {v.comeback && <div className="hl-msg info">We reopened it as {v.comeback}. Every repair step is checked this time.</div>}
       {v.confirmed && <div className="hl-msg success">Thanks for confirming it's fixed.</div>}
       {v.canConfirm && !no && (
-        <div className="hl-row">
-          <button className="hl-btn primary big" disabled={busy} data-testid="owner-yes" onClick={() => answer(true)}>Yes, it's fixed</button>
-          <button className="hl-btn big" disabled={busy} data-testid="owner-no" onClick={() => setNo(true)}>No, still a problem</button>
-        </div>
+        <fieldset className="hl-portal-ask">
+          <legend>Is it fixed?</legend>
+          <button className="hl-btn primary big" disabled={busy} data-testid="owner-yes" onClick={() => answer(true)}>Yes, it is fixed</button>
+          <button className="hl-btn big" disabled={busy} data-testid="owner-no" onClick={() => setNo(true)}>No, not fixed</button>
+        </fieldset>
       )}
       {v.canConfirm && no && (
-        <div>
-          <textarea className="hl-textarea" rows={3} placeholder="What's still wrong?" value={note} onChange={(e) => setNote(e.target.value)} />
-          <button className="hl-btn primary big" disabled={busy} onClick={() => answer(false)}>Send</button>
+        <div className="hl-portal-fields">
+          <div className="hl-field">
+            <label htmlFor="o-note">What is still wrong?</label>
+            <textarea id="o-note" className="hl-textarea" rows={3} autoFocus value={note} onChange={(e) => setNote(e.target.value)} />
+          </div>
+          <div className="hl-portal-ask">
+            <button className="hl-btn primary big" disabled={busy} onClick={() => answer(false)}>{busy ? 'Sending...' : 'Send'}</button>
+            <button className="hl-btn big" disabled={busy} onClick={() => setNo(false)}>Back</button>
+          </div>
         </div>
       )}
       {err && <ErrorMsg message={err} />}
+    </div>
+  );
+}
+
+/** "DemoDev MS-WP-03 Bathroom waterproofing repair, step 6" as the chip the panel shows: "MS-WP-03 · step 6". */
+const citeShort = (c: string) => {
+  const m = /([A-Z]{2}-[A-Z]{2}-\d+).*, step (\w+)$/.exec(c);
+  return m ? `${m[1]} · step ${m[2]}` : c;
+};
+
+type Cell = 'done' | 'wait' | 'next' | 'rejected' | 'locked';
+const CELL_ICON = { done: 'check', wait: 'clock', next: 'camera', rejected: 'camera', locked: 'lock' } as const;
+
+/**
+ * The proof rail built from the counts the portal has: green for the proven steps, amber for a step saved and
+ * waiting on someone else, a ring on the step to record now, locks after it. Never more green than the server counted.
+ */
+function PortalRail({ v }: { v: PortalView }) {
+  const pending = new Set([...v.waitingOnWitness, ...(v.claims ?? []).map((c) => c.seq)]);
+  let green = v.done;
+  const cells: Cell[] = Array.from({ length: v.total }, (_, n) => {
+    const seq = n + 1;
+    if (v.next && seq === v.next.seq) return v.next.retry ? 'rejected' : 'next';
+    if (pending.has(seq)) return 'wait';
+    if (v.next && seq > v.next.seq) return 'locked';
+    if (green > 0) {
+      green -= 1;
+      return 'done';
+    }
+    return v.planApproved && v.next ? 'wait' : 'locked';
+  });
+  return (
+    <div className="hl-prail" style={{ ['--cols' as string]: v.total }} role="progressbar" aria-label="Steps done" aria-valuemin={0} aria-valuemax={v.total} aria-valuenow={v.done} aria-valuetext={`${v.done} of ${v.total} steps proven`}>
+      {cells.map((k, n) => (
+        <span key={n} className={k} aria-hidden="true">
+          <i><Icon name={CELL_ICON[k]} size={16} /></i>
+          <b>{n + 1}</b>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+/** While the step loads: the head, the rail and the camera frame, in the shape they will take. */
+function PortalSkeleton() {
+  return (
+    <div className="hl-portal" aria-busy="true">
+      <span className="hl-sr" role="status" aria-label="Loading" />
+      <Skeleton width="45%" height={20} />
+      <Skeleton width="70%" height={28} />
+      <Skeleton height={38} />
+      <Skeleton width="80%" height={24} />
+      <Skeleton className="hl-pframe-skel" height="auto" />
     </div>
   );
 }
@@ -75,6 +135,9 @@ function ContractorStep() {
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   // A failed upload keeps the photo and the numbers, so Retry sends the same thing again.
   const [failed, setFailed] = useState<string | null>(null);
+  // Receipts: the slip being confirmed, and a refusal shown under its own button.
+  const [slipBusy, setSlipBusy] = useState<string | null>(null);
+  const [slipErr, setSlipErr] = useState<{ slipId: string; text: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const door = useDoorCode(`portal-${requestParam() ?? ''}`);
   const load = async () => {
@@ -91,7 +154,7 @@ function ContractorStep() {
     setCrew(step?.crewMax !== undefined ? String(step.crewMax) : '');
   }, [step?.seq, step?.crewMax]);
   if (err) return <div className="hl-portal"><ErrorMsg message={err} /></div>;
-  if (!v) return <Spinner />;
+  if (!v) return <PortalSkeleton />;
   const onFile = async (f?: File) => {
     setPerr(null);
     if (!f) return;
@@ -133,6 +196,16 @@ function ContractorStep() {
     setMat('');
     load();
   };
+  const received = async (sl: NonNullable<PortalView['materialsToConfirm']>[number]) => {
+    setSlipBusy(sl.slipId);
+    setSlipErr(null);
+    const r = await call<{ slipId: string }>('portalConfirmReceipt', { slipId: sl.slipId, requestKey: requestParam() });
+    setSlipBusy(null);
+    if (!r.ok) return setSlipErr({ slipId: sl.slipId, text: r.error.message });
+    setMsg({ kind: 'success', text: `Receipt confirmed: ${sl.qty} ${sl.unit} ${sl.name}.` });
+    load();
+  };
+  const slips = v.materialsToConfirm ?? [];
   const quick = v.total === 1;
   const over = !!step && ((step.crewMax !== undefined && crew !== '' && Number(crew) > step.crewMax) || (!!step.material && mat !== '' && Number(Number(mat).toFixed(2)) > step.material.max));
   const why = !step
@@ -148,83 +221,105 @@ function ContractorStep() {
           : step.material && mat === ''
             ? `Add the ${step.material.name.toLowerCase()} used`
             : undefined;
+  const stamp = photo && capturedAt ? new Date(capturedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : null;
   return (
     <div className="hl-portal" data-testid="portal-step">
-      <div className="hl-kicker">{v.company} · {v.issueKey}</div>
-      <h1 className="hl-serif-title">Unit {v.unitId.split('-')[2] ?? v.unitId}, {v.room}</h1>
-      {step && <div className="hl-portal-progress" data-testid="portal-progress">{quick ? 'Quick fix: one after photo' : `Step ${step.seq} of ${v.total}`}</div>}
-      {!quick && (
-        <div className="hl-portal-bar" role="progressbar" aria-label="Steps done" aria-valuemin={0} aria-valuemax={v.total} aria-valuenow={v.done}>
-          <i style={{ width: `${(v.done / Math.max(1, v.total)) * 100}%` }} />
-        </div>
-      )}
+      <div className="hl-portal-head"><HoldTag issueKey={v.issueKey} /> <span>{v.company}</span></div>
+      <h1 className="hl-portal-title">Unit {v.unitId.split('-')[2] ?? v.unitId}, {v.room}</h1>
+      {!quick && v.total > 0 && <PortalRail v={v} />}
       {msg && <div className={`hl-msg ${msg.kind}`} role="status">{msg.text}</div>}
+      {slips.length > 0 && (
+        <section className="hl-receipts" aria-labelledby="p-receipts" data-testid="portal-receipts">
+          <h2 id="p-receipts">Materials from the store</h2>
+          <p className="hl-helper">Tap each one once it is in your hands.</p>
+          {slips.map((sl) => (
+            <div key={sl.slipId}>
+              <button type="button" className="hl-btn big hl-receipt" data-testid={`portal-receipt-${sl.slipId}`} disabled={slipBusy !== null} onClick={() => received(sl)}>
+                <Icon name="check" size={20} />
+                <span>
+                  <b>{slipBusy === sl.slipId ? 'Confirming...' : `Received ${sl.qty} ${sl.unit} ${sl.name}`}</b>
+                  <small>Issued {new Date(sl.at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}</small>
+                </span>
+              </button>
+              {slipErr?.slipId === sl.slipId && <ErrorMsg message={slipErr.text} />}
+            </div>
+          ))}
+        </section>
+      )}
       {!v.planApproved ? (
-        <p>The repair plan isn't approved yet. You'll get the steps here once it is.</p>
+        <p className="hl-portal-lead">The repair plan isn't approved yet. You'll get the steps here once it is.</p>
       ) : !step ? (
-        <p>Nothing to record right now. {v.waitingOnWitness.length ? 'The witness checks the hold points next.' : 'All steps are recorded.'}</p>
+        <p className="hl-portal-lead">Nothing to record right now. {v.waitingOnWitness.length ? 'The witness checks the hold points next.' : 'All steps are recorded.'}</p>
       ) : (
-        <section className="hl-portal-card">
-          <h2>{step.retry ? 'Again: ' : ''}{step.name}</h2>
+        <section className="hl-portal-card" aria-labelledby="p-step">
+          <div className="hl-portal-progress" data-testid="portal-progress">{quick ? 'Quick fix: one after photo' : `Step ${step.seq} of ${v.total}`}</div>
+          <h2 id="p-step">{step.retry ? 'Again: ' : ''}{step.name}</h2>
+          {step.citation && <small className="hl-cite-tag" title={step.citation}><Icon name="doc" size={12} /><span>{citeShort(step.citation)}</span></small>}
           {step.evidence && <div className="hl-helper hl-evidence"><Icon name="camera" size={14} /> <span>{step.evidence}</span></div>}
-          {step.citation && <small className="hl-cite-tag">{step.citation}</small>}
           {step.sentBack !== undefined && <div className="hl-msg warning">Claim sent back: {step.sentBack}</div>}
           {numbersOnly ? (
-            <div data-testid="portal-kept-photo">
-              {step.keptPhoto && <img src={step.keptPhoto} alt="Your photo from the first time" className="hl-portal-thumb" />}
+            <div data-testid="portal-kept-photo" className="hl-portal-kept">
+              {step.keptPhoto && <div className="hl-pframe has"><img src={step.keptPhoto} alt="Your photo from the first time" className="hl-portal-thumb" /></div>}
               <div className="hl-helper">Your photo stays. The engineer sent back the numbers only.</div>
             </div>
           ) : (
             <>
               <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { await onFile(e.target.files?.[0]); e.target.value = ''; }} />
-              <button className={`hl-btn big ${photo ? '' : 'primary'}`} data-testid="portal-photo" onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
-              {photo && <img src={photo} alt="Your photo for this step" className="hl-portal-thumb" data-testid="portal-thumb" />}
-              {photo && capturedAt && <div className="hl-helper">Taken {new Date(capturedAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })}</div>}
+              {/* The frame is where the photo will appear: empty it holds the one button, then the photo fills it. */}
+              <div className={`hl-pframe${photo ? ' has' : ''}`}>
+                {photo && <img src={photo} alt="Your photo for this step" className="hl-portal-thumb" data-testid="portal-thumb" />}
+                <button className={`hl-btn big hl-pframe-btn ${photo ? '' : 'primary'}`} data-testid="portal-photo" onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
+                {stamp && <span className="hl-pframe-stamp">Taken {stamp}</span>}
+              </div>
               {perr && <ErrorMsg message={perr} />}
               {/* The photo is the step's one job: the door code comes after it, not in front of it. */}
               {v.doorCodes && <DoorField door={door} demoCode={v.demoDoorCode} idPrefix="p-" />}
             </>
           )}
-          {step.kind === 'test' && !numbersOnly && (
-            <div className="hl-field">
-              <label htmlFor="p-reading">Reading{step.limit ? ` (limit ${formatLimit(step.limit)})` : ''}</label>
-              <input id="p-reading" className="hl-input" inputMode="decimal" value={reading} onChange={(e) => setReading(e.target.value)} />
-            </div>
-          )}
-          {step.crewMax !== undefined && (
-            <div className="hl-field">
-              <label htmlFor="p-crew">Crew on this step</label>
-              <Stepper id="p-crew" label="crew" value={crew} onChange={setCrew} min={1} describedBy="p-crew-h" testId="portal-crew" />
-              <span id="p-crew-h" className="hl-helper">Procedure allows {step.crewMax}</span>
-            </div>
-          )}
-          {step.material && (
-            <div className="hl-field">
-              <label htmlFor="p-mat">{step.material.name} used ({step.material.unit})</label>
-              <input id="p-mat" className="hl-input" data-testid="portal-mat" inputMode="decimal" value={mat} onChange={(e) => setMat(e.target.value)} aria-describedby="p-mat-h" />
-              <span id="p-mat-h" className="hl-helper">Procedure allows {step.material.max} {step.material.unit}</span>
-            </div>
-          )}
+          <div className="hl-portal-fields">
+            {step.kind === 'test' && !numbersOnly && (
+              <div className="hl-field">
+                <label htmlFor="p-reading">Reading{step.limit ? ` (limit ${formatLimit(step.limit)})` : ''}</label>
+                <input id="p-reading" className="hl-input" inputMode="decimal" value={reading} onChange={(e) => setReading(e.target.value)} />
+              </div>
+            )}
+            {step.crewMax !== undefined && (
+              <div className="hl-field">
+                <label htmlFor="p-crew">Crew on this step</label>
+                <Stepper id="p-crew" label="crew" value={crew} onChange={setCrew} min={1} describedBy="p-crew-h" testId="portal-crew" />
+                <span id="p-crew-h" className="hl-helper">Procedure allows {step.crewMax}</span>
+              </div>
+            )}
+            {step.material && (
+              <div className="hl-field">
+                <label htmlFor="p-mat">{step.material.name} used ({step.material.unit})</label>
+                <input id="p-mat" className="hl-input" data-testid="portal-mat" inputMode="decimal" value={mat} onChange={(e) => setMat(e.target.value)} aria-describedby="p-mat-h" />
+                <span id="p-mat-h" className="hl-helper">Procedure allows {step.material.max} {step.material.unit}</span>
+              </div>
+            )}
+          </div>
           {over && <div className="hl-msg warning" data-testid="portal-over">Over the allowance: the engineer will check this step.</div>}
-          {failed && (
-            <div className="hl-msg error" role="alert" data-testid="portal-failed">
-              Upload failed: {failed}
-              <div style={{ marginTop: 8 }}><button className="hl-btn" disabled={busy} onClick={save}>Retry</button></div>
-            </div>
-          )}
-          <button className={`hl-btn big ${photo || numbersOnly ? 'primary' : ''}`} data-testid="portal-save" disabled={busy || !!why} onClick={save}>{busy ? 'Saving...' : `Save step ${step.seq}`}</button>
-          <WhyDisabled why={busy ? undefined : why} />
+          {failed && <div className="hl-msg error" role="alert" data-testid="portal-failed">Upload failed: {failed}</div>}
         </section>
       )}
       {v.claims?.map((c) => (
         <div key={c.seq} className="hl-notice" data-testid={`portal-claim-${c.seq}`}>Step {c.seq} · {c.reason.replace(/, allowance/g, ' · allowance')}. Waiting on the engineer to check your claim.</div>
       ))}
       {v.waitingOnWitness.length > 0 && <div className="hl-helper">{quick ? 'The site team checks it next.' : `Waiting on the witness for step ${v.waitingOnWitness.join(', ')}.`}</div>}
-      <ContractorActions
-        busy={busy}
-        onDispute={async (reason) => { const r = await call('portalDispute', { reason, requestKey: requestParam() }); setMsg(r.ok ? { kind: 'success', text: 'Sent back to the site team to re-route.' } : { kind: 'error', text: r.error.message }); }}
-        onAccess={async (when) => { const r = await call<{ askedOwner: boolean }>('portalNeedAccess', { when, requestKey: requestParam() }); setMsg(r.ok ? { kind: 'success', text: r.data.askedOwner ? 'The owner has been asked.' : 'The site team has been told.' } : { kind: 'error', text: r.error.message }); }}
-      />
+      {/* Save stays in reach at the bottom, with the reason it is disabled right above it; the two ways out sit under it. */}
+      <div className="hl-psave">
+        {step && v.planApproved && (
+          <>
+            <span id="p-why" className="hl-psave-why"><WhyDisabled why={busy ? undefined : why} /></span>
+            <button className={`hl-btn big ${photo || numbersOnly ? 'primary' : ''}`} data-testid="portal-save" disabled={busy || !!why} aria-describedby="p-why" onClick={save}>{busy ? 'Saving...' : failed ? 'Try again' : `Save step ${step.seq}`}</button>
+          </>
+        )}
+        <ContractorActions
+          busy={busy}
+          onDispute={async (reason) => { const r = await call('portalDispute', { reason, requestKey: requestParam() }); setMsg(r.ok ? { kind: 'success', text: 'Sent back to the site team to re-route.' } : { kind: 'error', text: r.error.message }); }}
+          onAccess={async (when) => { const r = await call<{ askedOwner: boolean }>('portalNeedAccess', { when, requestKey: requestParam() }); setMsg(r.ok ? { kind: 'success', text: r.data.askedOwner ? 'The owner has been asked.' : 'The site team has been told.' } : { kind: 'error', text: r.error.message }); }}
+        />
+      </div>
     </div>
   );
 }

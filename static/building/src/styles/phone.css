@@ -1,1 +1,164 @@
 /* SmartSnagFix: the contractor on a phone: queue, step, portal, demo pill. Loaded after styles.css; use its --hl-* tokens. */
+
+/* ---------- Queue ---------- */
+.hl-cq-list { padding: 24px max(20px, env(safe-area-inset-right, 0px)) calc(40px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); }
+.hl-cq-title { margin: 0; font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
+/* The counts: one ruled strip, four cells. Red only when there is something to chase. */
+.hl-cq-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 16px 0 0; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-surface); }
+.hl-cq-stats > div { display: flex; flex-direction: column-reverse; padding: 8px 12px; min-width: 0; }
+.hl-cq-stats > div + div { border-left: 1px solid var(--hl-border); }
+.hl-cq-stats dd { margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--hl-text); }
+.hl-cq-stats dt { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); white-space: nowrap; }
+.hl-cq-stats .alarm dd, .hl-cq-stats .alarm dt { color: var(--hl-open-text); }
+.hl-cq-empty { margin: 24px 0 0; padding: 0; color: var(--hl-subtle); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
+.hl-cq .hl-cq-skel { margin-top: 12px; border-radius: var(--hl-r-md); }
+
+.hl-cq-section h2 { margin: 24px 0 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
+.hl-cq-section h2 span { min-width: 20px; padding: 0 6px; text-align: center; font-size: var(--hl-fs-caption); line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--hl-subtle); }
+/* The unit stays in view while its rows scroll under it. */
+.hl-cq-unit { position: sticky; top: 0; z-index: 1; margin: 0; padding: 12px 0 4px; background: var(--hl-bg); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+
+.hl-qcard { display: grid; gap: 8px; padding: 12px 16px; margin: 0 0 8px; font: inherit; background: var(--hl-surface); transition: border-color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
+.hl-qcard:active { transform: scale(0.99); }
+.hl-qcard:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-qhead { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; min-width: 0; }
+.hl-qhead b { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
+.hl-qhead .hl-due { margin-left: auto; font-variant-numeric: tabular-nums; }
+.hl-qcard .hl-qwait { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); text-wrap: pretty; }
+.hl-qmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+.hl-qmeta .hl-progress.cells { grid-auto-columns: 12px; height: 6px; }
+/* The row's one action: an ink bar across the card. Redo keeps the ink; the red is on the card and its rail cell. */
+.hl-qcard .hl-qgo { display: flex; align-items: center; justify-content: center; gap: 4px; justify-self: start; min-height: 32px; padding: 0 8px 0 12px; border-radius: var(--hl-r-sm); background: var(--hl-text); color: var(--hl-on-ink); font-size: var(--hl-fs-body); font-weight: 600; }
+.hl-qcard.redo .hl-qgo { background: var(--hl-text); }
+.hl-qcard:hover .hl-qgo { background: color-mix(in srgb, var(--hl-text) 86%, var(--hl-surface)); }
+/* Waiting on someone else: quieter, and nothing to tap for. */
+.hl-qcard.waiting { background: var(--hl-neutral-soft); border-color: transparent; }
+.hl-qcard.waiting:hover, .hl-qcard.waiting.active { border-color: var(--hl-border-bold); }
+.hl-qcard.done { background: none; }
+.hl-cq-more { margin-top: 8px; }
+
+/* The punch item over the queue: one bar with the way back. */
+.hl-cq-back { display: flex; align-items: center; min-height: 48px; padding: env(safe-area-inset-top, 0px) 16px 0; border-bottom: 1px solid var(--hl-border); }
+.hl-cq-drawer .hl-drawer-body { padding-bottom: env(safe-area-inset-bottom, 0px); }
+
+/* ---------- Portal: one step, camera first ---------- */
+.hl-portal { display: flex; flex-direction: column; gap: 12px; min-height: 100vh; min-height: 100dvh; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) 0 max(16px, env(safe-area-inset-left, 0px)); }
+.hl-portal > * { flex: none; margin-top: 0; margin-bottom: 0; }
+.hl-portal-head { gap: 8px; min-width: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-portal-head > span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-portal-title { font-size: 22px; line-height: 28px; letter-spacing: -0.01em; text-wrap: balance; }
+.hl-portal-lead { color: var(--hl-subtle); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; max-width: 60ch; }
+
+/* The rail from the step count: a box per step, its number under it. */
+.hl-prail { display: grid; grid-template-columns: repeat(var(--cols, 8), minmax(0, 1fr)); gap: 6px; }
+.hl-prail > span { display: grid; gap: 2px; min-width: 0; }
+.hl-prail i { display: grid; place-items: center; height: 38px; border: 1px solid var(--hl-border); border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-subtlest); }
+.hl-prail b { text-align: center; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--hl-subtle); }
+.hl-prail .done i { border-color: transparent; background: var(--hl-verified-soft); color: var(--hl-verified-text); }
+.hl-prail .wait i { border-color: transparent; background: var(--hl-fixing-soft); color: var(--hl-fixing-text); }
+.hl-prail .next i { border: 2px dashed var(--hl-text); background: var(--hl-surface); color: var(--hl-text); }
+.hl-prail .rejected i { border: 2px solid var(--hl-open); background: var(--hl-open-soft); color: var(--hl-open-text); }
+.hl-prail .next b, .hl-prail .rejected b { font-weight: 700; color: var(--hl-text); }
+
+/* The step is the page, not a box on it. */
+.hl-portal-card { gap: 8px; padding: 4px 0 0; border: 0; border-radius: 0; background: none; }
+.hl-portal-card .hl-portal-progress { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+.hl-portal-card h2 { margin: 0; font-size: 18px; line-height: 24px; font-weight: 600; text-wrap: balance; }
+.hl-portal-card .hl-cite-tag { justify-self: start; max-width: 100%; }
+.hl-portal-card .hl-cite-tag > span { overflow: hidden; text-overflow: ellipsis; }
+.hl-portal-card .hl-cite-tag .hl-ic { flex: none; }
+.hl-portal-card .hl-msg { margin: 0; }
+.hl-portal .hl-field { margin-bottom: 0; }
+
+/* The camera frame is where the photo will appear: dashed and empty with the one button, then filled by the photo. */
+.hl-pframe { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; max-height: 420px; width: 100%; margin-top: 4px; padding: 16px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-md); background: var(--hl-neutral-soft); overflow: hidden; }
+.hl-portal .hl-pframe-btn { width: auto; min-width: 200px; min-height: 56px; padding: 0 24px; gap: 8px; }
+.hl-pframe.has { padding: 0; border: 0; }
+.hl-pframe.has::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hl-photo-edge); pointer-events: none; }
+.hl-pframe .hl-portal-thumb { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; border-radius: 0; object-fit: cover; }
+.hl-portal .hl-pframe.has .hl-pframe-btn { position: absolute; top: 8px; right: 8px; min-width: 0; min-height: 44px; padding: 0 12px; border-color: transparent; background: var(--hl-surface); box-shadow: var(--hl-shadow-raised); font-size: var(--hl-fs-body); }
+.hl-pframe-stamp { position: absolute; left: 8px; bottom: 8px; padding: 2px 6px; border-radius: var(--hl-r-xs); background: var(--hl-surface); color: var(--hl-text); font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-portal .hl-pframe-skel { aspect-ratio: 4 / 3; border-radius: var(--hl-r-md); }
+.hl-portal-kept { display: grid; gap: 8px; }
+
+.hl-portal-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; align-items: start; }
+.hl-portal-fields:empty { display: none; }
+
+/* Materials the store issued to this crew: one large button per slip. */
+.hl-receipts { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-surface); }
+.hl-receipts h2 { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
+.hl-receipts > div { display: grid; gap: 4px; }
+.hl-portal .hl-receipt { justify-content: flex-start; gap: 12px; padding: 8px 16px; border-color: var(--hl-border-bold); font-weight: 600; white-space: normal; text-align: left; font-variant-numeric: tabular-nums; }
+.hl-receipt .hl-ic { flex: none; color: var(--hl-verified); }
+.hl-receipt > span { display: grid; flex: 1; min-width: 0; }
+.hl-receipt b { font-weight: 600; }
+.hl-receipt small { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 400; color: var(--hl-subtle); }
+.hl-receipt:disabled small { color: inherit; }
+.hl-receipts > p { margin: 0; }
+.hl-receipt:disabled .hl-ic { color: inherit; }
+.hl-receipts .hl-msg { margin: 0; }
+
+/* Save stays in reach: a bar stuck to the bottom, clear of the home indicator. Under it, the two ways out. */
+.hl-psave { position: sticky; bottom: 0; z-index: 2; display: grid; gap: 8px; margin: auto calc(-1 * max(16px, env(safe-area-inset-right, 0px))) 0 calc(-1 * max(16px, env(safe-area-inset-left, 0px))); padding: 8px max(16px, env(safe-area-inset-right, 0px)) calc(8px + env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); border-top: 1px solid var(--hl-border); background: var(--hl-surface); }
+.hl-psave-why:empty { display: none; }
+.hl-psave-why .hl-why { margin: 0; }
+.hl-psave .hl-cactions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; }
+.hl-psave .hl-cactions .hl-btn.subtle { min-height: 44px; }
+.hl-psave .hl-cactions .hl-input { grid-column: 1 / -1; }
+
+/* The owner's one question: two answers side by side. */
+.hl-portal-ask { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; min-width: 0; margin: 4px 0 0; padding: 0; border: 0; }
+.hl-portal-ask legend { padding: 0; margin-bottom: 8px; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
+.hl-portal-ask .hl-btn.big { padding: 0 8px; }
+
+/* The demo code stays on one line with its label. */
+.hl-door-demo { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; }
+.hl-door-demo b { font-family: var(--hl-mono); letter-spacing: 0.04em; }
+/* A link in the helper line: the mark stays text sized, the hit area does not. */
+.hl-door-demo .hl-btn.subtle { position: relative; min-height: 0; padding: 0 4px; font-size: inherit; line-height: inherit; }
+.hl-door-demo .hl-btn.subtle::before { content: ''; position: absolute; inset: -12px -8px; }
+
+/* ---------- Demo pill ---------- */
+.hl-demo-pill { right: max(12px, env(safe-area-inset-right, 0px)); }
+.hl-demo-pill.top { top: calc(11px + env(safe-area-inset-top, 0px)); }
+.hl-demo-pill.bottom { bottom: calc(12px + env(safe-area-inset-bottom, 0px)); }
+.hl-demo-toggle { position: relative; display: inline-flex; align-items: center; gap: 4px; max-width: min(320px, calc(100vw - 24px)); min-height: 28px; font-family: inherit; line-height: var(--hl-lh-caption); transition: color var(--hl-dur-1) var(--hl-ease), border-color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
+.hl-demo-toggle > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-demo-toggle .hl-ic { flex: none; transform: rotate(90deg); transition: transform var(--hl-dur-2) var(--hl-ease); }
+.hl-demo-toggle[aria-expanded='true'] .hl-ic { transform: rotate(-90deg); }
+.hl-demo-toggle:hover { color: var(--hl-text); border-color: var(--hl-text); }
+.hl-demo-toggle:active { transform: scale(0.97); }
+.hl-demo-menu { animation: hl-demo-in var(--hl-dur-2) var(--hl-ease); transform-origin: top right; }
+.hl-demo-pill.bottom .hl-demo-menu { transform-origin: bottom right; }
+@keyframes hl-demo-in { from { opacity: 0; transform: scale(0.97); } to { opacity: 1; transform: none; } }
+.hl-demo-group button { min-height: 28px; font-family: inherit; transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease), border-color var(--hl-dur-1) var(--hl-ease); }
+.hl-demo-group button:hover:not(:disabled):not([aria-pressed='true']) { border-color: var(--hl-border-bold); color: var(--hl-text); }
+.hl-demo-group button:disabled { cursor: not-allowed; }
+
+/* ---------- Phone sizes ---------- */
+@media (max-width: 760px) {
+  .hl-personabar { padding-top: calc(8px + env(safe-area-inset-top, 0px)); padding-left: max(16px, env(safe-area-inset-left, 0px)); }
+  .hl-cq-list { padding-top: 16px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+  .hl-qcard { gap: 8px; padding: 12px; }
+  .hl-qcard .hl-qwait { font-size: var(--hl-fs-body); }
+  .hl-qmeta { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+  .hl-qcard .hl-qgo { justify-self: stretch; min-height: 44px; margin-top: 4px; border-radius: var(--hl-r-md); font-size: var(--hl-fs-title-s); }
+  .hl-cq-more { min-height: 48px; }
+  .hl-cq-back .hl-btn.subtle { min-height: 44px; padding: 0 8px 0 4px; font-size: var(--hl-fs-title-s); font-weight: 600; }
+  /* The pill is small; its hit area is not. */
+  .hl-demo-toggle { max-width: calc(100vw - 150px); }
+  .hl-demo-toggle::before { content: ''; position: absolute; inset: -8px -4px; }
+  .hl-demo-group { gap: 8px; }
+  .hl-demo-group button { min-height: 44px; padding: 0 16px; font-size: var(--hl-fs-body); }
+  .hl-portal-lead { font-size: 16px; line-height: 24px; }
+  .hl-portal-card .hl-helper, .hl-portal .hl-field .hl-helper { font-size: var(--hl-fs-body); }
+  .hl-portal .hl-field label { font-size: var(--hl-fs-small); }
+  .hl-portal .hl-btn.big { font-size: var(--hl-fs-title-s); }
+  .hl-portal .hl-stepper { grid-template-columns: 56px 80px 56px; }
+  .hl-portal .hl-stepper .hl-btn { min-height: 48px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hl-qcard, .hl-demo-toggle, .hl-demo-toggle .hl-ic, .hl-demo-group button { transition: none; }
+  .hl-demo-menu { animation: none; }
+}
