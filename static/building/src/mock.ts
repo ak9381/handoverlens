@@ -6,6 +6,7 @@ import { FakeConfluence, FakeJira, MemoryStore } from '@app/service/memory';
 import { PropertySetup } from '@app/service/propertySetup';
 import { RoomScanDesk, SAMPLE_LAYOUT_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_ROOM_URL } from '@app/service/roomScan';
 import type { RoomScanner, ScanPoll } from '@app/service/ports';
+import { previewNow } from './previewClock';
 
 /**
  * Mock mode has no Worker and no model: "Scan the room" really reads the frames from the video, waits a few seconds,
@@ -75,11 +76,14 @@ export async function createMock() {
   const store = new MemoryStore();
   const jira = new FakeJira('HL');
   const confluence = new FakeConfluence();
+  // The demo property is in Texas: the preview's clock is site time there, pressed into working hours, so a run late
+  // at night anywhere still records daytime work (never a 10 PM step photo).
+  const now = previewNow;
   // WhatsAppDesk is the service plus the WhatsApp methods (Settings > Connect WhatsApp).
-  const svc = new WhatsAppDesk({ store, jira, confluence });
+  const svc = new WhatsAppDesk({ store, jira, confluence, now });
   jira.validator = (k) => svc.validateClose(k);
   const q = new URLSearchParams(location.search);
-  const rooms = new RoomScanDesk({ store, jira, confluence, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
+  const rooms = new RoomScanDesk({ store, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
   const as = q.get('as');
   const me = { accountId: as && /^[a-z][a-z0-9-]{1,30}$/.test(as) ? as : 'local-demo-user' };
@@ -97,7 +101,7 @@ export async function createMock() {
     // ?fresh: an empty site, as a judge or builder first sees it.
     await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL', spaceKey: 'DD', demoMode: true });
   }
-  const ps = new PropertySetup({ store, jira, confluence });
+  const ps = new PropertySetup({ store, jira, confluence, now });
   const persist = () => save({ store: store.snapshot(), jira: jira.snapshot(), confluence: confluence.snapshot() });
 
   // Deep links for demos and tests

@@ -4,6 +4,8 @@
 // time (read from the original file first: re-encoding drops it) or the file's date wins when either is older, so a
 // picked old photo is refused by the server, never passed off as new.
 import { exifCapturedAt } from '@app/core/exif';
+import { isForge } from './api';
+import { previewNow } from './previewClock';
 
 /** When the photo was taken: its EXIF time, else the older of the file's date and now (the moment the app got it). */
 async function captureTime(file: File): Promise<string> {
@@ -14,6 +16,8 @@ async function captureTime(file: File): Promise<string> {
     exif = undefined;
   }
   if (exif) return exif;
+  // The local preview runs on site hours (previewClock): its photos take that clock's time, like its service does.
+  if (!isForge) return previewNow();
   const now = Date.now();
   return new Date(file.lastModified > 0 ? Math.min(file.lastModified, now) : now).toISOString();
 }
