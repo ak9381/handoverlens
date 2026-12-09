@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { Persona, Role } from '@app/core/types';
 import { call } from './api';
-import Building, { PROPERTY_EVENT } from './Building';
+import Building, { BUILDING_EVENT, PROPERTY_EVENT } from './Building';
 import ContractorQueue from './ContractorQueue';
 import TenantHome from './TenantHome';
 import { ErrorMsg, Spinner } from './ui';
@@ -44,6 +44,13 @@ export default function PersonaApp() {
     window.addEventListener(PROPERTY_EVENT, load);
     return () => window.removeEventListener(PROPERTY_EVENT, load);
   }, [load]);
+  // The builder's view starts on the first choice (demo or my property) or the setup: no demo pill until a building is up.
+  const [buildingShown, setBuildingShown] = useState(false);
+  useEffect(() => {
+    const h = (e: Event) => setBuildingShown((e as CustomEvent<boolean>).detail);
+    window.addEventListener(BUILDING_EVENT, h);
+    return () => window.removeEventListener(BUILDING_EVENT, h);
+  }, []);
   // The building or a punch item switched the demo role (opening an approval, tapping a room as QA).
   useDemoRole((r) => setWho((w) => (w ? { ...w, role: r } : w)));
 
@@ -63,7 +70,7 @@ export default function PersonaApp() {
     <div className={`hl-shell persona-${persona}`} data-persona={persona}>
       <header className="hl-personabar">
         <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix</div>
-        {who.demoMode && !who.ownProperty && (
+        {who.demoMode && !who.ownProperty && (persona !== 'developer' || buildingShown) && (
           <DemoPill
             corner="inline"
             label={persona === 'developer' ? `acting as ${who.role && who.role !== 'contractor' ? ROLE_LABEL[who.role as Role] : 'QA'}` : persona === 'contractor' ? who.company ?? 'contractor' : `owner of ${flatLabel(who.unitId)}`}

@@ -15,10 +15,13 @@ import { webglAvailable } from './webgl';
 import { actAs, useDemoRole } from './DemoPill';
 import DoorCodes from './DoorCodes';
 import StartHere from './StartHere';
+import { plural, unitCount } from './words';
 
 const Tower3D = lazy(() => import('./Tower3D'));
 /** Fired once a builder's own property is set up: the shell drops the demo pill. */
 export const PROPERTY_EVENT = 'hl-property-ready';
+/** Says whether a building is on screen (true) or the first choice and setup are (false). */
+export const BUILDING_EVENT = 'hl-building-shown';
 /** Roles the developer's people play. The contractor role lives in the Contractor persona. */
 const DEV_ROLES: Role[] = ['qa', 'approver', 'witness'];
 type Filter = 'all' | 'open' | 'fixing' | 'verified';
@@ -182,6 +185,12 @@ export default function Building() {
     load();
   };
 
+  // The first choice and the setup wizard are not the demo: the shell shows its demo pill only once a building is up.
+  const onStart = !!view && ((!view.seeded && allUnits.length === 0) || !!onboard);
+  useEffect(() => {
+    if (view) window.dispatchEvent(new CustomEvent<boolean>(BUILDING_EVENT, { detail: !onStart }));
+  }, [view, onStart]);
+
   if (err && !view) return <div className="hl-page hl-loaderr"><ErrorMsg message={err} /><button type="button" className="hl-btn" onClick={retry}>Try again</button></div>;
   if (!view) return <ShellSkeleton />;
   if ((!view.seeded && allUnits.length === 0) || onboard) {
@@ -219,7 +228,7 @@ export default function Building() {
         <div className="hl-side-head">
           <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix</div>
           <div className="hl-project">{projectName}</div>
-          <div className="hl-project-sub">{isHomes ? `${units.length} ${units.length === 1 ? 'home' : 'homes'}` : `${bMeta?.name} · ${bMeta?.floors} floors · ${units.filter((u) => u.typeId !== 'common').length} units`}{view.projectKey ? ` · Jira ${view.projectKey}` : ''}</div>
+          <div className="hl-project-sub">{isHomes ? `${units.length} ${units.length === 1 ? 'home' : 'homes'}` : `${bMeta?.name} · ${plural(bMeta?.floors ?? 0, 'floor')} · ${plural(units.filter((u) => u.typeId !== 'common').length, 'unit')}`}{view.projectKey ? ` · Jira ${view.projectKey}` : ''}</div>
           <div className="hl-side-nav">
             <div className="hl-modes" role="tablist" aria-label="Developer view">
               <button role="tab" aria-selected={mode === 'overview'} data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); }}>Dashboard</button>
@@ -272,7 +281,7 @@ export default function Building() {
         <div className="hl-table-wrap">
           <table className="hl-flats" aria-label="Units">
             <thead>
-              <tr><th scope="col">Unit</th><th scope="col">Type</th><th scope="col">Open</th><th scope="col">Status</th></tr>
+              <tr><th scope="col">Unit</th><th scope="col">Type</th><th scope="col">To fix</th><th scope="col">Status</th></tr>
             </thead>
             <tbody>
               {noItems && filter === 'all' && rows.length > 0 && (
@@ -429,11 +438,12 @@ function ShellSkeleton() {
 function FlatGrid({ units, floors, floor, homes, onPick }: { units: PlanUnit[]; floors: number[]; floor: number | null; homes: boolean; onPick: (id: string) => void }) {
   const shown = floors.filter((f) => floor === null || f === floor);
   const cell = (u: PlanUnit) => {
-    const waiting = u.openSnags + u.fixingSnags;
+    // The word follows the glyph: the worst state's count, so a half ring never sits beside "open".
+    const waiting = unitCount(u.openSnags, u.fixingSnags);
     return (
-      <button key={u.unitId} type="button" className={`hl-grid-cell ${u.worst === 'none' ? '' : u.worst}`} data-testid={`cell-${u.unitId}`} onClick={() => onPick(u.unitId)} title={u.waitingOn}>
+      <button key={u.unitId} type="button" className={`hl-grid-cell ${u.worst === 'none' ? '' : u.worst}`} data-testid={`cell-${u.unitId}`} onClick={() => onPick(u.unitId)} title={waiting ? `${waiting.text}${u.waitingOn ? ` · waiting on ${u.waitingOn}` : ''}` : u.waitingOn}>
         <b>{u.flat}</b>
-        {waiting ? <span><StatusGlyph shape={u.worst as Bucket} />{waiting} open</span> : u.verifiedSnags ? <span><StatusGlyph shape="verified" />Proven</span> : null}
+        {waiting ? <span><StatusGlyph shape={waiting.shape} />{waiting.shape === 'open' ? `${u.openSnags} open` : `${u.fixingSnags} being fixed`}</span> : u.verifiedSnags ? <span><StatusGlyph shape="verified" />Proven</span> : null}
       </button>
     );
   };
