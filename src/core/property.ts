@@ -227,12 +227,33 @@ export function parseUnitCsv(name: string, csv: string): Built {
 
 export const isDate = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
 
+/** Every common area a large building has (the demo tower's list). A smaller building gets the ones it has. */
 export const COMMON_ROOMS = ['Lobby', 'Corridors', 'Stairs', 'Elevators', 'Roof', 'Exterior', 'Parking'];
+
+/**
+ * The common areas a building has, from its size: every building has an entrance (a lobby from 8 homes up), a roof and
+ * an exterior; corridors from 3 homes a floor, stairs from 2 floors, elevators from 4 floors, parking from 10 homes.
+ * A one-floor building with two homes has 3, not the tower's 7.
+ */
+export function commonRoomsFor(b: Pick<PropertyBuilding, 'floors' | 'unitsPerFloor'>): string[] {
+  const floors = Math.max(1, b.floors || 1);
+  const per = Math.max(1, b.unitsPerFloor || 1);
+  const homes = floors * per;
+  return [
+    homes >= 8 ? 'Lobby' : 'Entrance',
+    ...(per >= 3 ? ['Corridors'] : []),
+    ...(floors >= 2 ? ['Stairs'] : []),
+    ...(floors >= 4 ? ['Elevators'] : []),
+    'Roof',
+    'Exterior',
+    ...(homes >= 10 ? ['Parking'] : []),
+  ];
+}
 
 /** One "Common areas" location per building, where leaks often start. Floor 0 so it sorts first. */
 export function commonAreas(p: Property): Unit[] {
   if (p.kind !== 'building') return [];
-  return p.buildings.map((b) => ({ unitId: `${b.id}-00-common`, tower: b.id, floor: 0, flat: p.buildings.length > 1 ? `${b.name} common areas` : 'Common areas', typeId: 'common', rooms: COMMON_ROOMS }));
+  return p.buildings.map((b) => ({ unitId: `${b.id}-00-common`, tower: b.id, floor: 0, flat: p.buildings.length > 1 ? `${b.name} common areas` : 'Common areas', typeId: 'common', rooms: commonRoomsFor(b) }));
 }
 
 function slug(s: string) {
