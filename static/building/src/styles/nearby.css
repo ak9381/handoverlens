@@ -1,1 +1,77 @@
-/* SmartSnagFix: who can fix this. Loaded after styles.css; use its --hl-* tokens. */
+/* Who can fix this (WhoCanFix.tsx): a ranked one-choice list beside a drawn map. Ink only: the one colour is the
+   green of "proven first time" in the proof bar. The numbered mark on a row is the same mark as its dot on the map. */
+.hl-nearby { container-type: inline-size; margin: 0; padding: 0; border: 0; min-width: 0; }
+.hl-nearby-head { display: grid; grid-template-columns: 1fr auto; align-items: baseline; gap: 2px var(--hl-s-150); margin-bottom: var(--hl-s-150); }
+.hl-nearby-head h3 { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; color: var(--hl-text); }
+.hl-nearby-head .meta { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-nearby-head p { grid-column: 1 / -1; margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 4px var(--hl-s-100); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
+
+.hl-nearby-body { display: grid; gap: var(--hl-s-150); }
+@container (min-width: 520px) {
+  .hl-nearby-body { grid-template-columns: 216px minmax(0, 1fr); gap: var(--hl-s-300); align-items: start; }
+  .hl-nearby.nomap .hl-nearby-body { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* The drawn map. A 216 px square at every width, so a dot always clears the home and the first ring. */
+.hl-proofmap { position: relative; width: 216px; max-width: 100%; margin: 0 auto; }
+.hl-proofmap-draw { position: relative; aspect-ratio: 1; }
+.hl-proofmap-draw .ground { position: absolute; inset: 0; }
+.hl-proofmap-draw svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.hl-proofmap .ring { fill: none; stroke: var(--hl-border-bold); stroke-width: 1; stroke-dasharray: 2 4; vector-effect: non-scaling-stroke; }
+.hl-proofmap .north { stroke: var(--hl-subtlest); stroke-width: 1.5; stroke-linecap: round; }
+.hl-proofmap .north-label, .hl-proofmap .ring-label { fill: var(--hl-subtlest); font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums; }
+/* The label cuts its own gap in the ring behind it. */
+.hl-proofmap .ring-label { paint-order: stroke; stroke: var(--hl-surface); stroke-width: 6px; stroke-linejoin: round; }
+.hl-proofmap .home { position: absolute; left: 50%; top: 50%; display: grid; place-items: center; width: 18px; height: 18px; margin: -9px 0 0 -9px; color: var(--hl-text); }
+.hl-proofmap figcaption { margin-top: var(--hl-s-050); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtlest); text-align: center; text-wrap: balance; }
+
+.hl-proofmap-dot, .hl-nearby-row .rank { display: grid; place-items: center; box-sizing: border-box; border: 1.5px solid var(--hl-text); border-radius: 50%; background: var(--hl-surface); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-micro); line-height: 1; font-weight: 600; font-variant-numeric: tabular-nums; transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease), box-shadow var(--hl-dur-1) var(--hl-ease); }
+.hl-proofmap-dot { position: absolute; width: 20px; height: 20px; margin: -10px 0 0 -10px; padding: 0; cursor: pointer; box-shadow: 0 0 0 2px var(--hl-surface); }
+/* A 32 px target around a 20 px dot. */
+.hl-proofmap-dot::before { content: ''; position: absolute; inset: -6px; border-radius: 50%; }
+.hl-proofmap-dot.wo { box-shadow: 0 0 0 2px var(--hl-surface), 0 0 0 3px var(--hl-text); }
+.hl-proofmap-dot.hot, .hl-proofmap-dot:hover { box-shadow: 0 0 0 2px var(--hl-surface), 0 0 0 4px var(--hl-text); z-index: 1; }
+.hl-proofmap-dot.picked, .hl-nearby-row.picked .rank { background: var(--hl-text); color: var(--hl-on-ink); }
+.hl-proofmap-dot .far { position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: -3px 0 0 -4px; border: solid transparent; border-width: 3px 0 3px 8px; border-left-color: var(--hl-text); }
+
+/* The list: ruled rows, the whole row is the target. */
+.hl-nearby-list { min-width: 0; }
+.hl-nearby-rows { border-top: 1px solid var(--hl-border); }
+.hl-nearby-row { position: relative; display: grid; grid-template-columns: 24px minmax(0, 1fr) auto; align-items: center; gap: 2px var(--hl-s-150); min-height: 56px; box-sizing: border-box; padding: var(--hl-s-100) var(--hl-s-150); border-bottom: 1px solid var(--hl-border); cursor: pointer; color: var(--hl-text); transition: background-color var(--hl-dur-1) var(--hl-ease); }
+.hl-nearby-row:hover { background: var(--hl-hover); }
+.hl-nearby-row.picked { background: var(--hl-selected); }
+.hl-nearby-row:has(input:focus-visible) { outline: 2px solid var(--hl-focus); outline-offset: -2px; border-radius: var(--hl-r-xs); }
+.hl-nearby-row .rank { width: 24px; height: 24px; font-size: var(--hl-fs-caption); }
+.hl-nearby-row .who { display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--hl-s-100); min-width: 0; }
+.hl-nearby-row .name { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 600; overflow-wrap: anywhere; }
+.hl-nearby-row .miles { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-nearby-row .proof { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: 2px var(--hl-s-100); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+.hl-nearby-row .licence { grid-column: 2 / -1; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtlest); }
+.hl-nearby-chip { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 500; white-space: nowrap; }
+
+/* Proof bar: a filled segment is one closed item proven first time, a hollow one is a closed item that was not. */
+.hl-nearby-bar { display: inline-flex; gap: 2px; flex: none; }
+.hl-nearby-bar > span { width: 8px; height: 8px; box-sizing: border-box; border: 1px solid var(--hl-border-bold); border-radius: 2px; }
+.hl-nearby-bar > span.on { background: var(--hl-verified); border-color: var(--hl-verified); }
+.hl-nearby-bar.whole { width: 98px; height: 8px; box-sizing: border-box; border: 1px solid var(--hl-border-bold); border-radius: 2px; overflow: hidden; }
+.hl-nearby-bar.whole > span { height: 100%; border: 0; border-radius: 0; background: var(--hl-verified); }
+
+.hl-nearby-row.skel { cursor: default; grid-template-columns: 24px minmax(0, 1fr); }
+.hl-nearby-row.skel:hover { background: none; }
+.hl-nearby-row.skel > .hl-skel { border-radius: 50%; }
+
+.hl-nearby-empty, .hl-nearby-nozip, .hl-nearby-note { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); text-wrap: pretty; }
+.hl-nearby-empty { padding: var(--hl-s-150) 0; border-top: 1px solid var(--hl-border); border-bottom: 1px solid var(--hl-border); color: var(--hl-text); }
+.hl-nearby-nozip { margin-bottom: var(--hl-s-100); }
+.hl-nearby-note { margin-top: var(--hl-s-100); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtlest); }
+.hl-nearby-link { border: 0; padding: 0; background: none; font: inherit; color: var(--hl-link); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.hl-nearby-error { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hl-s-100); margin: 0; }
+.hl-nearby-pick { margin: var(--hl-s-100) 0 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); text-wrap: pretty; }
+.hl-nearby-pick b { color: var(--hl-text); font-weight: 600; }
+
+/* In the raise form it sits between two fields: a rule above and below sets it apart without a box in a box. */
+.hl-raise-form > .hl-nearby { padding: var(--hl-s-150) 0; border-top: 1px solid var(--hl-border); border-bottom: 1px solid var(--hl-border); }
+
+@media (max-width: 760px) {
+  .hl-nearby-row { min-height: 64px; }
+}

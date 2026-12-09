@@ -1,10 +1,11 @@
 // Raise a punch item in a few taps: unit, room, trade (5 buttons), words, one-tap photo.
 // When the SmartSnagFix agent has just looked at a photo in Rovo chat, its read is offered here as a draft.
 import { useEffect, useRef, useState } from 'react';
-import type { ScanDraft } from '@app/service/service';
+import type { ScanDraft, ScanResult } from '@app/service/service';
 import { DISCIPLINES } from '@app/core/types';
 import { call } from './api';
 import { preparePhoto } from './photo';
+import WhoCanFix from './WhoCanFix';
 
 const TRADE_LABEL: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
 
@@ -20,6 +21,9 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  // Who can fix this: the ranked contractors for the trade Rovo read from the photo. The person's pick is `pick`.
+  const [near, setNear] = useState<{ data?: ScanResult; error?: string } | null>(null);
+  const [pick, setPick] = useState('');
 
   useEffect(() => {
     call<ScanDraft | null>('getScanDraft').then((r) => {
@@ -30,6 +34,14 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
       }
     });
   }, []);
+  const findNearby = async (d: ScanDraft) => {
+    setNear(null);
+    const r = await call<ScanResult>('findContractors', { trade: d.trade, defect: d.defect, room: d.room });
+    setNear(r.ok ? { data: r.data } : { error: r.error.message });
+  };
+  useEffect(() => {
+    if (draft?.trade) findNearby(draft);
+  }, [draft]);
   useEffect(() => {
     if (!unitId) return setRooms([]);
     call<{ rooms: { room: string }[] }>('getUnit', { unitId }).then((r) => {
@@ -106,6 +118,22 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
               ))}
             </div>
           </div>
+          {draft?.trade && trade === draft.trade && (near === null || near.error || near.data?.nearby) && (
+            <WhoCanFix
+              trade={TRADE_LABEL[draft.trade]}
+              homeZip={near?.data?.homeZip}
+              items={near?.data?.nearby ?? null}
+              value={pick}
+              onPick={setPick}
+              readFrom="rovo"
+              error={near?.error}
+              onRetry={() => findNearby(draft)}
+              note={near?.data?.fictional}
+            >
+              {/* Honest about what the pick does today: the server still routes by the scope map. */}
+              {pick && <p className="hl-nearby-pick" role="status" data-testid="nearby-pick">You picked <b>{pick}</b>. The punch item still goes to the contractor on the floor's work order.</p>}
+            </WhoCanFix>
+          )}
           <div className="hl-field">
             <label htmlFor="rt">What's wrong</label>
             <textarea id="rt" className="hl-input" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Damp patch on the wall below the window" />

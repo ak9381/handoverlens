@@ -2,6 +2,7 @@
 // distance. Straight-line miles between ZIP centres; no map service, no GPS, no model. Pure, no Forge imports.
 import type { Scorecard } from './scorecard';
 import { SMALL_N } from './scorecard';
+import { bearingDeg } from './proofmap';
 
 export type Point = { lat: number; lng: number };
 
@@ -47,6 +48,8 @@ export type NearbyContractor = {
   name: string;
   /** Rounded to 0.1 mile; absent when either ZIP is not in the table. */
   miles?: number;
+  /** Compass bearing from the home to the contractor's base, 0 is north; present whenever miles is. For the drawn map. */
+  bearing?: number;
   onWorkOrder: boolean;
   closed: number;
   provenFirstTime: number;
@@ -105,7 +108,7 @@ export function rankNearby(p: { homeZip?: string; trade: string; directory: Dire
     const provenFirstTime = Math.max(0, closed - new Set(card?.comebacks.map((c) => c.of) ?? []).size);
     out.push({
       name: e.name,
-      ...(miles !== undefined ? { miles } : {}),
+      ...(home && base && miles !== undefined ? { miles, bearing: bearingDeg(home, base) } : {}),
       onWorkOrder: onWo.has(e.name),
       closed,
       provenFirstTime,

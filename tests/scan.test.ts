@@ -39,6 +39,10 @@ describe('find-contractors', () => {
     expect(aqua.onWorkOrder).toBe(true);
     expect(aqua.miles).toBeGreaterThan(1);
     expect(aqua.miles).toBeLessThan(5);
+    // AquaSeal's base (78741) is south-east of the demo tower (78701): the drawn map places its dot by this bearing.
+    expect(aqua.bearing).toBeGreaterThan(90);
+    expect(aqua.bearing).toBeLessThan(180);
+    for (const n of r.data.nearby!) expect(n.bearing === undefined).toBe(n.miles === undefined);
     for (const n of r.data.nearby!) if (!n.closed) expect(n.proofLine).toBe('No closed work here yet');
   });
 

@@ -27,6 +27,9 @@ class SampleScanner implements RoomScanner {
   }
 }
 
+/** Sample words for the mock-only ?scan= flag, in the words the DemoDev procedures list. */
+const SCAN_WORDS: Record<string, string> = { plumbing: 'Damp patch on the bathroom wall, water stain', electrical: 'Outlet position is on the wrong wall' };
+
 const DB = 'handoverlens-mock';
 const KEY = 'state-v2';
 
@@ -103,6 +106,14 @@ export async function createMock() {
   // Portal preview: ?view=portal&request=DCP-1&snag=HL-3 links a fake portal request to a punch item.
   if (q.get('view') === 'portal' && q.get('request') && q.get('snag')) await jira.linkIssues(q.get('request')!.toUpperCase(), q.get('snag')!);
   if (role) await svc.setActingRole(me, { role: role as any, issueKey: q.get('snag') ?? q.get('issue') ?? undefined, company: q.get('company') ?? undefined });
+  // ?scan=plumbing (mock only): as if Rovo had just read a photo and called find-contractors, so the raise card shows
+  // the scan draft and "Who can fix this". &scanzip=78999 sets the property ZIP first, to see the list without miles.
+  const scan = q.get('scan');
+  if (scan) {
+    const zip = q.get('scanzip');
+    if (zip && /^\d{5}$/.test(zip)) await store.putSettings({ ...(await store.getSettings()), homeZip: zip });
+    await svc.findContractors(me, { trade: scan, defect: SCAN_WORDS[scan] ?? 'Problem seen in the photo', room: scan === 'plumbing' ? 'Bath' : undefined });
+  }
   await persist();
 
   const S = svc as any;
