@@ -806,7 +806,11 @@ if (!ONLY || ONLY === 'views') {
   const savedCount = await page.getByTestId('muster-WO-113-count').inputValue();
   const anaOn = await page.getByTestId('muster-WO-113-name-Ana').getAttribute('aria-pressed');
   check(savedCount === '2' && anaOn === 'false', `phone: the ticked roster saves as the count (count ${savedCount}, Ana ${anaOn})`);
-  await page.getByTestId('muster-WO-113').scrollIntoViewIfNeeded();
+  // The card re-renders after the save: wait for it to settle before scrolling.
+  await page.getByTestId('muster-WO-113').scrollIntoViewIfNeeded().catch(async () => {
+    await page.waitForTimeout(800);
+    await page.getByTestId('muster-WO-113').scrollIntoViewIfNeeded();
+  });
   await shot(page, '49b-mobile-muster-roster');
   await page.context().close();
   // A witness can't save a muster: the server refuses it (the card is not even listed for them).

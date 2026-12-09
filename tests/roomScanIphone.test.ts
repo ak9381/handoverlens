@@ -184,7 +184,7 @@ describe('iPhone scan intake', () => {
   it('a moment when Jira cannot hand over the file is retried, not remembered as a refusal', async () => {
     const { desk, jira, key } = await setup();
     const read = jira.readAttachment.bind(jira);
-    jira.readAttachment = async () => null;
+    jira.readAttachment = async () => undefined;
     await phoneSends(jira, key);
     expect((await view(desk, key)).note).toMatch(/waiting: its 3D file could not be read/);
     jira.readAttachment = read;
