@@ -1,1 +1,167 @@
 /* SmartSnagFix: the global page: tower, sidebar, unit plan. Loaded after styles.css; use its --hl-* tokens. */
+
+/* ---------- shell ---------- */
+/* Controls that float over the canvas are level 1: a raised shadow in light, a 1 px edge as well in dark. Until the
+   scene has a dark palette the canvas sits in a framed viewport in dark, so a pale scene reads as a picture. */
+.hl-main { --hl-float-edge: transparent; --hl-frame: 0px; }
+html[data-color-mode='dark'] .hl-main { --hl-float-edge: var(--hl-border); --hl-frame: 8px; }
+@media (prefers-color-scheme: dark) {
+  html:not([data-color-mode='light']) .hl-main { --hl-float-edge: var(--hl-border); --hl-frame: 8px; }
+}
+@media (min-width: 761px) {
+  .hl-side { flex: none; width: 320px; min-width: 320px; max-width: 320px; }
+}
+
+/* ---------- sidebar head ---------- */
+.hl-side-head { padding: var(--hl-s-200) var(--hl-s-200) var(--hl-s-150); container-type: inline-size; }
+.hl-side-head .hl-brand { margin-bottom: var(--hl-s-100); }
+.hl-project { margin-top: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 600; letter-spacing: -0.005em; text-wrap: balance; overflow-wrap: anywhere; }
+.hl-project-sub { margin-top: var(--hl-s-025); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+.hl-side-nav { display: flex; align-items: center; justify-content: space-between; gap: var(--hl-s-100); width: 100%; margin-top: var(--hl-s-150); }
+.hl-app .hl-side-nav .hl-modes { margin-top: 0; flex: none; order: 0; }
+.hl-modes button { min-height: 28px; padding: 4px 12px; line-height: var(--hl-lh-small); transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease); }
+.hl-modes button:hover:not([aria-selected='true']) { color: var(--hl-text); }
+.hl-modes button:active { transform: scale(0.97); }
+.hl-side-tools { display: flex; align-items: center; gap: var(--hl-s-025); flex: none; }
+/* Door codes and Settings: an icon with its name. The name is always there for a screen reader and shows when the
+   sidebar is wide enough to hold it (a small tablet or a narrow panel, where the sidebar is the full width). */
+.hl-tool { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 32px; min-height: 32px; padding: 0 6px; border: 0; border-radius: var(--hl-r-sm); background: none; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 500; cursor: pointer; white-space: nowrap; transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
+.hl-tool:hover { background: var(--hl-hover); color: var(--hl-text); }
+.hl-tool:active { transform: scale(0.97); }
+.hl-tool-text { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+@container (min-width: 440px) {
+  .hl-tool { padding: 0 8px; }
+  .hl-tool-text { position: static; width: auto; height: auto; overflow: visible; clip: auto; }
+}
+
+/* ---------- start tip: an information card in the flow of the sidebar, never over the table ---------- */
+.hl-side .hl-start { display: grid; grid-template-columns: 16px minmax(0, 1fr) 24px; align-items: start; gap: var(--hl-s-100); margin: var(--hl-s-150) var(--hl-s-200) 0; padding: var(--hl-s-150); border-radius: var(--hl-r-md); background: var(--hl-info-soft); color: var(--hl-text); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); animation: none; }
+.hl-side .hl-start > .hl-ic { margin-top: 2px; color: var(--hl-info-text); }
+.hl-side .hl-start > span { padding-right: 0; text-wrap: pretty; }
+.hl-side .hl-start .hl-start-x { position: relative; top: auto; right: auto; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -2px -4px 0 0; padding: 0; color: var(--hl-subtle); transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease); }
+.hl-side .hl-start .hl-start-x:hover { background: var(--hl-hover); color: var(--hl-text); }
+/* The cross is small: widen what a finger or a pointer can hit without moving the mark. */
+.hl-side .hl-start .hl-start-x::after { content: ''; position: absolute; inset: -8px; }
+.hl-start-actions { grid-column: 2 / -1; display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050) var(--hl-s-150); }
+.hl-start-actions .hl-btn.subtle { padding-left: 0; padding-right: 0; }
+.hl-start-actions .hl-btn.subtle:hover:not(:disabled) { background: none; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------- counts: one strip, three cells, each a filter ---------- */
+.hl-stats { gap: 0; margin: var(--hl-s-150) var(--hl-s-200) 0; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-surface); overflow: hidden; }
+.hl-stat { min-width: 0; padding: var(--hl-s-100) var(--hl-s-150); border: 0; border-left: 1px solid var(--hl-border); border-radius: 0; background: none; transition: background-color var(--hl-dur-1) var(--hl-ease), box-shadow var(--hl-dur-1) var(--hl-ease); }
+.hl-stat:first-child { border-left: 0; }
+.hl-stat:hover { background: var(--hl-hover); border-color: var(--hl-border); }
+.hl-stat[aria-pressed='true'] { background: var(--hl-selected); border-color: var(--hl-border); box-shadow: inset 0 -2px 0 var(--hl-text); }
+.hl-stat:focus-visible { outline-offset: -2px; }
+.hl-stat b { font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); }
+.hl-stat span { gap: var(--hl-s-050); line-height: var(--hl-lh-caption); white-space: nowrap; }
+.hl-stat.open .hl-glyph { color: var(--hl-open-text); }
+.hl-stat.fixing .hl-glyph { color: var(--hl-fixing-text); }
+.hl-stat.verified .hl-glyph { color: var(--hl-verified-text); }
+
+/* ---------- find a unit, and the unit table ---------- */
+.hl-side-section { padding: var(--hl-s-200) var(--hl-s-200) var(--hl-s-150); }
+.hl-side-section .hl-label { margin: 0 0 6px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
+.hl-picker { gap: var(--hl-s-100); }
+.hl-table-wrap { scrollbar-width: thin; scrollbar-color: var(--hl-border-bold) transparent; }
+table.hl-flats { font-variant-numeric: tabular-nums; }
+/* A sticky header loses a collapsed border when rows scroll under it, so its rule is a shadow. */
+table.hl-flats th { z-index: 1; height: 32px; padding: 0 var(--hl-s-100); border-bottom: 0; box-shadow: inset 0 -1px 0 var(--hl-border); line-height: var(--hl-lh-caption); }
+table.hl-flats td { height: 36px; padding: 0 var(--hl-s-100); line-height: var(--hl-lh-small); }
+table.hl-flats th:first-child, table.hl-flats td:first-child { padding-left: var(--hl-s-200); }
+table.hl-flats th:last-child, table.hl-flats td:last-child { padding-right: var(--hl-s-200); }
+table.hl-flats tr:hover td { background: var(--hl-hover); }
+table.hl-flats tr[aria-selected='true'] td { background: var(--hl-selected); }
+table.hl-flats tr:last-child td { border-bottom: 0; }
+.hl-unit { display: block; width: 100%; height: 36px; padding: 0; border: 0; border-radius: var(--hl-r-xs); background: none; color: var(--hl-text); font-weight: 600; text-align: left; cursor: pointer; }
+table.hl-flats tr.note { cursor: default; }
+table.hl-flats tr.note:hover td { background: none; }
+table.hl-flats td.hl-empty { height: auto; padding-top: var(--hl-s-150); padding-bottom: var(--hl-s-150); color: var(--hl-subtle); }
+
+/* ---------- footer: one line ---------- */
+.hl-side-foot { justify-content: flex-start; align-items: center; gap: var(--hl-s-050); min-height: 40px; padding: var(--hl-s-050) var(--hl-s-200); line-height: var(--hl-lh-caption); white-space: nowrap; }
+.hl-side-foot .hl-btn.subtle { min-height: 24px; padding: 0; font-size: inherit; line-height: inherit; font-weight: 500; }
+.hl-side-foot .hl-btn.subtle:hover:not(:disabled) { background: none; text-decoration: underline; text-underline-offset: 2px; }
+
+/* ---------- canvas controls ---------- */
+.hl-main.tower .hl-canvas { inset: var(--hl-frame); border: 1px solid var(--hl-float-edge); border-radius: var(--hl-r-md); overflow: hidden; }
+.hl-topbar { top: calc(var(--hl-s-200) + var(--hl-frame)); left: calc(var(--hl-s-200) + var(--hl-frame)); right: calc(76px + var(--hl-frame)); gap: var(--hl-s-100); min-height: 32px; }
+.hl-crumbs { gap: 0; min-height: 32px; padding: 0 var(--hl-s-050); border: 1px solid var(--hl-float-edge); background: var(--hl-overlay); line-height: var(--hl-lh-small); }
+.hl-crumbs button { min-height: 24px; padding: 2px var(--hl-s-100); border-radius: var(--hl-r-xs); white-space: nowrap; transition: background-color var(--hl-dur-1) var(--hl-ease); }
+.hl-crumbs button:hover { background: var(--hl-hover); }
+.hl-crumbs button[aria-current='page'] { color: var(--hl-text); font-weight: 600; }
+.hl-crumbs .sep { flex: none; color: var(--hl-subtlest); }
+.hl-hint { min-height: 32px; display: inline-flex; align-items: center; padding: 0 var(--hl-s-150); border: 1px solid var(--hl-float-edge); box-shadow: var(--hl-shadow-raised); line-height: var(--hl-lh-caption); transition: opacity var(--hl-dur-2) var(--hl-ease-exit), visibility 0s linear var(--hl-dur-2); }
+.hl-hint.gone { opacity: 0; visibility: hidden; }
+.hl-slow { position: absolute; top: calc(64px + var(--hl-frame)); left: calc(var(--hl-s-200) + var(--hl-frame)); z-index: 3; }
+.hl-main-err { position: absolute; top: var(--hl-s-200); left: var(--hl-s-200); right: var(--hl-s-200); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
+.hl-main-err .hl-msg { flex: 1 1 240px; margin: 0; box-shadow: var(--hl-shadow-raised); }
+.hl-loaderr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
+.hl-loaderr .hl-msg { flex: 1 1 240px; margin: 0; }
+
+/* The legend is a toolbar at the bottom centre: what each colour on the tower means, then the view switch. */
+.hl-legend { bottom: calc(var(--hl-s-200) + var(--hl-frame)); gap: var(--hl-s-150); min-height: 36px; padding: 0 var(--hl-s-050) 0 var(--hl-s-150); border: 1px solid var(--hl-float-edge); line-height: var(--hl-lh-caption); color: var(--hl-subtle); white-space: nowrap; }
+.hl-legend:not(:has(.hl-toggle)) { padding-right: var(--hl-s-150); }
+.hl-legend .rule { flex: none; width: 1px; height: 16px; background: var(--hl-border); }
+.hl-legend .hl-toggle { min-height: 28px; margin-left: calc(var(--hl-s-100) * -1); padding: 0 var(--hl-s-100); border: 0; border-radius: var(--hl-r-xs); background: none; color: var(--hl-text); font-weight: 600; transition: background-color var(--hl-dur-1) var(--hl-ease); }
+.hl-legend .hl-toggle:hover { background: var(--hl-hover); }
+
+/* The floor scrubber: one 24 px row per floor, the state dot before the number. It scrolls on a short screen. */
+.hl-pill { right: calc(var(--hl-s-200) + var(--hl-frame)); width: 44px; max-height: calc(100% - 2 * (var(--hl-s-200) + var(--hl-frame))); padding: var(--hl-s-050); gap: 0; border: 1px solid var(--hl-float-edge); justify-content: flex-start; overflow-y: auto; scrollbar-width: none; }
+.hl-pill button { flex: none; display: grid; grid-template-columns: 6px 1fr; align-items: center; gap: var(--hl-s-050); width: 36px; height: 24px; padding: 0 6px 0 var(--hl-s-050); line-height: var(--hl-lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; text-align: right; transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease); }
+.hl-pill button:hover:not([aria-current='true']) { background: var(--hl-hover); color: var(--hl-text); }
+.hl-pill button .mark { position: static; width: 6px; height: 6px; }
+.hl-pill button .mark.none { background: none; }
+.hl-pill .cap { flex: none; padding: var(--hl-s-050) 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
+
+/* ---------- grid view (no WebGL, or a builder's own property): small cells in the state colours ---------- */
+.hl-grid { inset: 64px 76px 72px var(--hl-s-300); scrollbar-width: thin; scrollbar-color: var(--hl-border-bold) transparent; }
+.hl-grid-inner { gap: var(--hl-s-050); }
+.hl-grid-cell { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; gap: 0; min-width: 0; min-height: 44px; padding: var(--hl-s-050) var(--hl-s-100); background: var(--hl-surface); font-variant-numeric: tabular-nums; line-height: var(--hl-lh-caption); transition: border-color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
+.hl-grid-cell b { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; }
+.hl-grid-cell span { display: inline-flex; align-items: center; gap: var(--hl-s-050); color: var(--hl-subtle); white-space: nowrap; }
+.hl-grid-cell:hover { border-color: var(--hl-border-bold); }
+.hl-grid-cell:active { transform: scale(0.97); }
+.hl-grid-cell.open, .hl-grid-cell.fixing, .hl-grid-cell.verified { border-color: transparent; }
+.hl-grid-cell.open span { color: var(--hl-open-text); }
+.hl-grid-cell.fixing span { color: var(--hl-fixing-text); }
+.hl-grid-cell.verified span { color: var(--hl-verified-text); }
+.hl-grid-cell.open:hover { border-color: var(--hl-open); }
+.hl-grid-cell.fixing:hover { border-color: var(--hl-fixing-edge); }
+.hl-grid-cell.verified:hover { border-color: var(--hl-verified); }
+.hl-grid-floor { padding-right: var(--hl-s-100); font-variant-numeric: tabular-nums; }
+
+/* ---------- loading: the page in neutral blocks ---------- */
+.hl-app .hl-skel { display: block; border-radius: var(--hl-r-sm); background: var(--hl-neutral-soft); animation: hl-shell-skel 1.2s ease-in-out infinite alternate; }
+@keyframes hl-shell-skel { from { opacity: 1; } to { opacity: 0.45; } }
+.hl-side-head .hl-skel.gap { margin-top: var(--hl-s-150); }
+.hl-side-skel { display: grid; gap: var(--hl-s-200); padding: var(--hl-s-300) var(--hl-s-200); }
+.hl-canvas-wait { position: absolute; inset: 64px 76px 72px var(--hl-s-300); display: grid; grid-template-columns: repeat(4, minmax(72px, 130px)); justify-content: center; align-content: start; gap: var(--hl-s-050); overflow: hidden; }
+
+/* ---------- punch item drawer head ---------- */
+.hl-drawer-head { min-height: 48px; padding: var(--hl-s-100) var(--hl-s-200) var(--hl-s-100) var(--hl-s-300); border-bottom: 1px solid var(--hl-border); }
+.hl-drawer-head .hl-label { margin: 0; }
+
+/* ---------- touch and phone ---------- */
+@media (max-width: 480px), (max-width: 760px) and (pointer: coarse) {
+  .hl-tool { min-width: 44px; min-height: 44px; }
+  .hl-modes button { min-height: 40px; padding: 4px 16px; }
+  .hl-unit { height: 44px; }
+  table.hl-flats td { height: 44px; }
+  .hl-side-foot .hl-btn.subtle { min-height: 44px; }
+  .hl-legend .hl-toggle { min-height: 36px; }
+}
+@media (max-width: 760px) {
+  .hl-hint { display: none; }
+  /* The tip shows on a phone too, in the flow of the Tower tab. On the Dashboard tab the sidebar is only a bar of
+     links above the tabs, and the first card has to stay on the first screen, so the tip waits for the Tower tab. */
+  .hl-app.overview .hl-side .hl-start { display: none; }
+  .hl-app.overview .hl-side-head { padding: var(--hl-s-100) var(--hl-s-200); }
+  .hl-app.overview .hl-side-nav { margin-top: 0; }
+  .hl-topbar { right: calc(60px + var(--hl-frame)); }
+  .hl-pill { top: calc(60px + var(--hl-frame)); bottom: calc(60px + var(--hl-frame)); right: calc(var(--hl-s-100) + var(--hl-frame)); max-height: none; }
+  .hl-legend { gap: var(--hl-s-100); padding-left: var(--hl-s-100); }
+  .hl-grid { inset: 60px var(--hl-s-100) 64px; justify-content: flex-start; }
+  .hl-canvas-wait { inset: 60px var(--hl-s-100) 64px; }
+  .hl-drawer-head { padding-left: var(--hl-s-200); }
+}
