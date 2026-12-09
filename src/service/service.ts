@@ -6,6 +6,7 @@ import type {
 import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
 import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, orderTenantHistory, TENANT_HISTORY_STAGE, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
+import { atLocal, lastSiteTime, localHour, localParts, SITE_CLOSE_HOUR, SITE_OPEN_HOUR } from '../core/siteTime';
 import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPage } from '../core/rulesPage';
 import { buildFlatReport, type FlatReportRow } from '../core/report';
 import { guessDiscipline } from '../core/scope';
@@ -2839,7 +2840,7 @@ export class HandoverService {
     const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
     const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
     const procedure = proc ? await this.store.getProcedureCache(s.procedurePageIds?.[proc.procedureId] ?? '') : undefined;
-    return { wo, chain: buildSeedChain(sn, keys[i], wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined) };
+    return { wo, chain: buildSeedChain(sn, keys[i], wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined, this.rulesOf(s).timeZone) };
   }
 
   /** Replaces a seeded item's stored chain and its Jira text; returns the Jira status it belongs in (the caller moves it). */
@@ -3033,7 +3034,7 @@ export class HandoverService {
         const wo = findWorkOrder(wos, unitOf(sn.unitId), sn.discipline)!;
         const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
         const procedure = proc ? await this.store.getProcedureCache(pageIds[proc.procedureId]) : undefined;
-        const chain = buildSeedChain(sn, key, wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined);
+        const chain = buildSeedChain(sn, key, wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined, this.rulesOf(s).timeZone);
         const ops: AtomicOp[] = [{ kind: 'snag', value: chain.snag }];
         if (chain.rca) ops.push({ kind: 'rca', value: chain.rca });
         if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
@@ -3268,21 +3269,30 @@ function seedClaim(step: Step, variance?: { crew?: number; materialQty?: number 
 }
 
 /** Builds a consistent seeded chain for a target state. */
-export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedure: Procedure | undefined, nowMs: number, comebackOf?: string) {
-  // Seeded work happens in site hours: 8 AM Central (14:00 UTC) on the report day.
-  const day0 = nowMs - sn.daysAgo * 24 * HOUR;
-  const t0 = Date.UTC(new Date(day0).getUTCFullYear(), new Date(day0).getUTCMonth(), new Date(day0).getUTCDate(), 14);
-  let t = t0;
-  // Next slot in site hours: two hours later, or 8 AM Central the next day after 4 PM.
-  const at = (_hours = 3) => {
-    t += 2 * HOUR;
-    if (new Date(t).getUTCHours() >= 22) {
-      const d = new Date(t + 24 * HOUR);
-      t = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate(), 14);
-    }
-    return new Date(Math.min(t, nowMs - HOUR)).toISOString();
+export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedure: Procedure | undefined, nowMs: number, comebackOf?: string, timeZone = rulesFor().timeZone) {
+  // Seeded work happens in site hours in the property's time zone: from 8 AM on the report day, Monday to Saturday.
+  const tz = timeZone;
+  const notSunday = (ms: number, dir: 1 | -1) => {
+    let x = ms;
+    while (localParts(x, tz).weekday === 0) x = atLocal(x, tz, 8, localParts(x, tz).minute, dir);
+    return x;
   };
-  const raisedAt = new Date(t0).toISOString();
+  const t0 = notSunday(atLocal(nowMs - sn.daysAgo * 24 * HOUR, tz, 8), -1);
+  // Nothing seeded is later than an hour ago, and never at night: the latest site-hours time before that.
+  const latest = lastSiteTime(nowMs - HOUR, tz);
+  let t = t0;
+  let slot = 0;
+  // A few minutes past the hour, so a history doesn't read as one stamp per round hour.
+  const JITTER = [0, 14, 27, 9, 41, 22, 35, 5, 18, 31];
+  // Next time on site: gapHours later (a step about two hours on; a witness or a count half an hour on), or 8 AM the
+  // next working day when that would run past 4:45 PM.
+  const at = (gapHours = 2) => {
+    slot++;
+    t += gapHours * HOUR + (gapHours >= 2 ? JITTER[slot % JITTER.length] * 60_000 : 0);
+    if (localHour(t, tz) >= SITE_CLOSE_HOUR - 0.25 || localHour(t, tz) < SITE_OPEN_HOUR) t = notSunday(atLocal(t, tz, 8, JITTER[slot % JITTER.length], localHour(t, tz) < SITE_OPEN_HOUR ? 0 : 1), 1);
+    return new Date(Math.min(t, latest)).toISOString();
+  };
+  const raisedAt = new Date(Math.min(t0, latest)).toISOString();
   const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(comebackOf ? { comebackOf } : {}), ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
   const order: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed'];
   const target = sn.target === 'closed' ? 'closed' : (sn.target as SnagState);
@@ -3334,10 +3344,15 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
   snag.state = 'plan_approved';
   const stages = plan!.stages;
   const n = target === 'plan_approved' ? 0 : target === 'in_progress' ? Math.min(sn.recorded ?? 1, stages.length) : stages.length;
+  // A timed test (the 24 h ponding test, the held pressure test) runs its full period before the next step starts.
+  let waitUntil = 0;
   for (let i = 0; i < n; i++) {
     const st = stages[i];
     const step = procedure.steps.find((s) => s.stepId === st.stepId)!;
-    const recordedAt = at(4);
+    if (t < waitUntil) t = waitUntil;
+    const recordedAt = at();
+    const period = /^(\d+(?:\.\d+)?)\s*h/.exec(step.limit?.period ?? '');
+    if (period) waitUntil = Date.parse(recordedAt) + Number(period[1]) * HOUR;
     const reading = step.limit ? (step.limit.op === '<=' ? Number((step.limit.value * 0.4).toFixed(2)) : step.limit.value * 50) : undefined;
     const r: StageRecord = {
       key: `${key}#${st.seq}#1`,
@@ -3361,7 +3376,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
     r.receivedAt = recordedAt;
     if (step.witness) {
       r.witnessBy = SEED_ACTORS.witness;
-      r.witnessAt = at(1);
+      r.witnessAt = at(0.5);
       r.witnessDecision = 'witnessed';
     }
     // Quantities the seed asks for: the contractor's on the work step, the witness's measure at the hold point.
@@ -3369,7 +3384,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
     if (q && step.quantity) {
       const boqCode = boqCodeFor(wo.boq, procedure.procedureId, step.quantity.unit);
       if (q.qty !== undefined) Object.assign(r, { qty: q.qty, qtyUnit: step.quantity.unit });
-      if (q.measuredQty !== undefined) Object.assign(r, { measuredQty: q.measuredQty, measuredBy: SEED_ACTORS.witness, measuredAt: r.witnessAt ?? at(1) });
+      if (q.measuredQty !== undefined) Object.assign(r, { measuredQty: q.measuredQty, measuredBy: SEED_ACTORS.witness, measuredAt: r.witnessAt ?? at(0.5) });
       if (boqCode) r.boqCode = boqCode;
     }
     // Sampled or over-allowance crew claims were counted on site by QA (the same number the contractor claimed).
@@ -3377,7 +3392,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
       // On the demo's variance step QA counted what the muster counted (fewer than claimed).
       r.witnessCrew = sn.claim?.seq === st.seq && sn.claim.seen !== undefined ? sn.claim.seen : r.crew;
       r.headcountBy = SEED_ACTORS.qa;
-      r.headcountAt = at(1);
+      r.headcountAt = at(0.5);
     }
     records.push(r);
   }
@@ -3388,10 +3403,11 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
   snag.state = 'chain_complete';
   if (target === 'chain_complete') return { snag, rca, plan, records, payer };
   snag.state = 'closed';
+  if (t < waitUntil) t = waitUntil;
   snag.signedBy = SEED_ACTORS.witness;
   snag.signedAt = at();
-  const d = draftPayer({ issueKey: key, causeClass, snagWoId: wo.woId, snagContractor: wo.contractorName, now: at(1) });
-  if (d.ok) payer = { ...d.draft, status: 'confirmed', confirmedBy: SEED_ACTORS.approver, confirmedAt: at(1) };
+  const d = draftPayer({ issueKey: key, causeClass, snagWoId: wo.woId, snagContractor: wo.contractorName, now: at(0.5) });
+  if (d.ok) payer = { ...d.draft, status: 'confirmed', confirmedBy: SEED_ACTORS.approver, confirmedAt: at(0.5) };
   return { snag, rca, plan, records, payer };
 }
 
