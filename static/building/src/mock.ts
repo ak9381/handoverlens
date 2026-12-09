@@ -127,7 +127,7 @@ export async function createMock() {
     explainBlock: (p) => svc.explainBlock(me, p),
     propertySummary: () => ps.summary(me),
     createProperty: (p) => ps.createProperty(me, p),
-    setupWorkspace: async () => ({ ok: true, data: { steps: [{ label: 'Jira project', ok: true, detail: 'HL (local)' }] } }),
+    setupWorkspace: async () => ({ ok: true, data: { steps: [{ label: 'Jira project', ok: true, detail: 'HL, kept in this browser' }] } }),
     createStarterProcedures: () => ps.createStarterProcedures(me),
     saveContractor: (p) => ps.saveContractor(me, p?.contractor, p?.previousCompany),
     deleteContractor: (p) => ps.deleteContractor(me, p),
