@@ -95,6 +95,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
   const [urgent, setUrgent] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
+  const [toastWarn, setToastWarn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [hint, setHint] = useState<string | null>(null);
   const [hot, setHot] = useState<string | null>(null);
@@ -169,6 +170,8 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
     const r = await call<{ issueKey: string; woId: string; lane: string; contractor?: string; due?: string; planFrom?: string }>('createSnag', { unitId: unit.unitId, room: draft.room, discipline: disc, rawText: text, pinX: draft.x, pinY: draft.y, ...(draft.onPlan ? { onPlan: true } : {}), urgent, ...(photo ? { dataUrl: photo } : {}) });
     setBusy(false);
     if (!r.ok) return setErr(r.error.message);
+    // No contractor yet is a job for the user, so it reads as a warning, not a success.
+    setToastWarn(!r.data.contractor);
     setToast(r.data.contractor ? `${r.data.issueKey} → ${r.data.contractor} · ${r.data.lane === 'quick' ? 'quick fix' : r.data.planFrom ? `plan ready from ${(r.data as { planName?: string }).planName ?? r.data.planFrom}` : 'full procedure'}${r.data.due ? ` · ${r.data.due}` : ''}` : `${r.data.issueKey} raised. No ${TRADE[disc].toLowerCase()} contractor yet: add one in Settings.`);
     // Stay in the room for the next photo; the next pin goes beside this one, not on top of it.
     const step = draft.onPlan ? 0.06 : 0.25;
@@ -303,7 +306,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
         <div className="hl-plan-side">
           <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) setPhoto((await preparePhoto(f)).dataUrl); }} data-testid="walk-file" />
           {hint && <div className="hl-msg info" role="status">{hint}</div>}
-          {toast && <div className="hl-msg success" role="status" data-testid="raise-toast">{toast}</div>}
+          {toast && <div className={`hl-msg ${toastWarn ? 'warning' : 'success'}`} role="status" data-testid="raise-toast">{toast}</div>}
           {draft ? (
             <section ref={raiseCard} tabIndex={-1} className="hl-card-box hl-plan-raise" aria-label="New punch item" data-testid="new-snag">
               <div className="hl-plan-raise-head">

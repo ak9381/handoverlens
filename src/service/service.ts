@@ -607,7 +607,9 @@ export class HandoverService {
       if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only.');
       const [units, allSnags, wos, settings] = await Promise.all([this.store.listUnits(), this.store.listSnags(), this.store.listWorkOrders(), this.store.getSettings()]);
       const mine = v?.persona === 'contractor' ? new Set(wos.filter((w) => w.contractorName === v.company).map((w) => w.woId)) : null;
-      const snags = mine ? allSnags.filter((s) => mine.has(s.woId) && s.triage !== 'pending' && s.triage !== 'rejected') : allSnags;
+      // A report the site team turned down is not a punch item: it counts nowhere on the plan, for anyone.
+      const live = allSnags.filter((s) => s.triage !== 'rejected');
+      const snags = mine ? live.filter((s) => mine.has(s.woId) && s.triage !== 'pending') : live;
       // Every building of the property (the demo is tower A); a caller may ask for one building.
       const tower = p?.tower ?? '';
       const plans = new Map<string, FixPlan | undefined>();
