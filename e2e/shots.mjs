@@ -275,8 +275,8 @@ if (!ONLY || ONLY === 'loop') {
   check(/AquaSeal Contractors · Plumbing and waterproofing/.test(score) && /3 closed · 1 comeback \(1 of 3\) · 1 claim over allowance: 1 waiting/.test(score), `contractors card: AquaSeal's record as counts (${score.replace(/\n/g, ' ')})`);
   await page.getByTestId('score-WO-114').click();
   check(/HL-19 came back after HL-14/.test(await text(page, '[data-testid="score-open"]')) && /withheld \(fictional demo rates\)/.test(await text(page, '[data-testid="score-open"]')), 'contractor record names the comeback and labels the demo rates');
-  await page.getByTestId('scorecards').scrollIntoViewIfNeeded();
-  await shot(page, '34-contractors');
+  // The contractors card on its own: at 1440 x 900 it already shows on the first screen, so a page shot was 20 again.
+  await shot(page, '34-contractors', { el: page.getByTestId('scorecards') });
   check((await page.getByTestId('by-trade').innerText()).includes('HVAC'), 'breakdown by trade lists all five trades');
   check((await page.getByTestId('by-contractor').innerText()).includes('AquaSeal Contractors'), 'breakdown by contractor');
   await page.locator('#dash-panel').evaluate(() => document.querySelector('.hl-dash')?.scrollTo(0, 0));
@@ -647,6 +647,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('ra-file').setInputFiles({ name: 'aquaseal-ra2.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await page.getByTestId('ra-mapping').waitFor();
   check((await page.getByTestId('ra-map-unit').inputValue()) === '3' && (await page.getByTestId('ra-map-rate').inputValue()) === '4' && /^2 lines read\.$/.test(await text(page, '[data-testid="ra-preview"]')) && (await page.getByTestId('ra-billno').inputValue()) === 'RA-3', 'the CSV columns are guessed for a person to check; 2 lines read; the next number is RA-3');
+  await page.getByTestId('ra-mapping').scrollIntoViewIfNeeded();
   await shot(page, '46-running-bill-import');
   await page.getByTestId('ra-import-go').click();
   await page.getByTestId('ra-RA-3').waitFor();
@@ -1050,6 +1051,8 @@ if (!ONLY || ONLY === 'views') {
   await page.getByRole('button', { name: 'More: crew' }).click();
   check(await page.getByTestId('portal-over').isVisible(), 'portal: over the allowance warns that the engineer will check the step');
   await page.getByRole('button', { name: 'Fewer: crew' }).click();
+  // A phone has no hover: move the pointer off the stepper so the shot does not keep minus in its hover grey.
+  await page.mouse.move(0, 0);
   await shot(page, '38-mobile-portal-step');
   await page.context().close();
 }

@@ -182,6 +182,8 @@ check(/closed/i.test(await page.locator('.hl-drawer').innerText()), 'a different
 await noDemo(page, 'a closed punch item');
 await page.screenshot({ path: `${OUT}/p07-verified.png` });
 // QA picks a contractor for the unrouted item, with each contractor's record on its option.
+// The issue panel at the width Jira gives it, as in the other panel shots, not on a 1440 canvas.
+await page.setViewportSize({ width: 760, height: 900 });
 await page.goto(BASE + '?mock&view=panel&issue=HL-3&role=qa');
 await page.getByTestId('assign').waitFor();
 await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="assign"] option')].some((o) => / closed /.test(o.textContent ?? '')), null, { timeout: 5000 }).catch(() => undefined);
@@ -251,10 +253,11 @@ const planPng = await page.evaluate(() => {
   g.strokeRect(20, 320, 500, 260);
   g.font = '32px sans-serif';
   g.fillStyle = '#222';
-  g.fillText('Living', 200, 180);
-  g.fillText('Kitchen', 640, 180);
-  g.fillText('Bedroom 1', 190, 460);
-  g.fillText('Bedroom 2', 620, 460);
+  // Room names in each room's top left corner, as on a drawn plan, so a pin dropped mid-room never covers one.
+  g.fillText('Living', 44, 68);
+  g.fillText('Kitchen', 544, 68);
+  g.fillText('Bedroom 1', 44, 368);
+  g.fillText('Bedroom 2', 544, 368);
   return c.toDataURL('image/png').split(',')[1];
 });
 await page.getByTestId('plan-file-typea').setInputFiles({ name: 'plan.png', mimeType: 'image/png', buffer: Buffer.from(planPng, 'base64') });
