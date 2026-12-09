@@ -1532,6 +1532,7 @@ function AssignBox({ data, role, busy, act }: TabProps) {
 
   const fallback = list.length ? (
     <>
+      {!options.length && <p className="hl-assign-why" data-testid="assign-other-trades">No work order covers {TRADE[trade] ?? trade} yet. These are other trades' work orders.</p>}
       <div className="hl-row hl-assign-row">
         <select className="hl-select" aria-label="Work order" value={wo} onChange={(e) => setWo(e.target.value)}>
           <option value="">Pick a contractor</option>

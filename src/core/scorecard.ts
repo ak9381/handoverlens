@@ -99,7 +99,7 @@ export function scoreLine(s: Omit<Scorecard, 'line' | 'detail'>): string {
 export function scoreDetail(s: Omit<Scorecard, 'line' | 'detail'>): string {
   return [
     `${s.assigned} assigned`,
-    s.medianDaysToClose !== undefined ? `median ${s.medianDaysToClose} ${s.medianDaysToClose === 1 ? 'day' : 'days'} to close` : '',
+    s.medianDaysToClose !== undefined ? (s.medianDaysToClose < 1 ? 'median under a day to close' : `median ${s.medianDaysToClose} ${s.medianDaysToClose === 1 ? 'day' : 'days'} to close`) : '',
     s.withheld !== undefined ? `${money(s.withheld, s.currency)} withheld` : '',
   ].filter(Boolean).join(' · ');
 }
