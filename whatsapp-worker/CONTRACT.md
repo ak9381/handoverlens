@@ -1,6 +1,6 @@
-# Worker to Holdpoint contract (WhatsApp)
+# Worker to SmartSnagFix contract (WhatsApp)
 
-The `holdpoint-whatsapp` Worker calls one Forge **webtrigger** on Holdpoint. This page is the contract the Forge side must implement. The Worker side is `src/holdpoint.ts`.
+The `holdpoint-whatsapp` Worker calls one Forge **webtrigger** on SmartSnagFix. This page is the contract the Forge side must implement. The Worker side is `src/holdpoint.ts`.
 
 The Worker is one more way in, like the portal: the Forge side runs the **same record path and the same gate**. It never closes, signs off or approves anything, and there is no "done" operation.
 
@@ -21,7 +21,7 @@ The Worker is one more way in, like the portal: the Forge side runs the **same r
 4. Parse JSON; unknown `op` or bad fields: `400`.
 5. Business results, including refusals, are `200` with `ok: false`. Any non-2xx reply, or no reply in 20 s, makes the Worker tell the contractor "Something went wrong, send the photo again." and leaves that WhatsApp message unseen, so a redelivery is handled again.
 
-The secret is made by a Jira admin in Holdpoint: **Settings > Contractors > WhatsApp > Make the shared secret**. Holdpoint keeps it in Forge's encrypted secret storage and shows it once; Akash pastes it into the Worker with `npx wrangler secret put HOLDPOINT_HMAC_SECRET`. The same panel shows this site's webtrigger URL (Forge `webTrigger.getUrl('hl-whatsapp')`) for `npx wrangler secret put HOLDPOINT_WEBTRIGGER_URL`. Making a new secret stops the old one at once.
+The secret is made by a Jira admin in SmartSnagFix: **Settings > Contractors > WhatsApp > Make the shared secret**. SmartSnagFix keeps it in Forge's encrypted secret storage and shows it once; Akash pastes it into the Worker with `npx wrangler secret put HOLDPOINT_HMAC_SECRET`. The same panel shows this site's webtrigger URL (Forge `webTrigger.getUrl('hl-whatsapp')`) for `npx wrangler secret put HOLDPOINT_WEBTRIGGER_URL`. Making a new secret stops the old one at once.
 
 ### Limits
 

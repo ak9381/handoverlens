@@ -1,6 +1,6 @@
-# Holdpoint on WhatsApp (`holdpoint-whatsapp`)
+# SmartSnagFix on WhatsApp (`holdpoint-whatsapp`)
 
-A Cloudflare Worker that lets a contractor record punch item steps by chatting with the Holdpoint WhatsApp number. It is one more way in, like the contractor portal: the same gate, the same rules. It never closes anything.
+A Cloudflare Worker that lets a contractor record punch item steps by chatting with the SmartSnagFix WhatsApp number. It is one more way in, like the contractor portal: the same gate, the same rules. It never closes anything.
 
 **Judges can't message the test number (5 verified phones max); the portal remains the judge path.** In the README and video this is labelled "WhatsApp (demo number, up to 5 phones)".
 
@@ -10,7 +10,7 @@ A Cloudflare Worker that lets a contractor record punch item steps by chatting w
 2. A small deterministic chat (no LLM), per phone, kept 24 h in KV:
    - "hi" or "list": your open punch items and the next step to do.
    - Send a photo. Then, only if the step has them: "Crew on this step? (allowance 2)", "Membrane used in gal? (allowance 1.5)", "Door code for unit 1302?".
-   - The Worker downloads the photo from Meta and sends it, signed, to Holdpoint's Forge webtrigger. Holdpoint runs the portal record path and replies, for example "Saved step 6. Next: step 7 Ponding test, a witness must be there." or the gate's refusal.
+   - The Worker downloads the photo from Meta and sends it, signed, to SmartSnagFix's Forge webtrigger. SmartSnagFix runs the portal record path and replies, for example "Saved step 6. Next: step 7 Ponding test, a witness must be there." or the gate's refusal.
    - "next", "skip" / "other", "1" / "2" (pick from the list), "help".
    - "done" never closes: "Done needs every step. 2 of 8 left on HL-19."
    - Numbers are read leniently ("2 guys", "1.4 gal", "1,4"). A bad answer is asked again once with the allowance, then the step starts over.
@@ -74,6 +74,6 @@ Paste the printed id into `wrangler.toml` under `binding = "CHAT"` (replace `REP
 4. App settings, Basic: the **App secret** is `WHATSAPP_APP_SECRET`.
 5. Deploy the Worker (the lead does this), then WhatsApp, Configuration, Webhook: Callback URL = `https://<worker-url>/webhook`, Verify token = a string he chooses (the same value goes in `WHATSAPP_VERIFY_TOKEN`). Verify and save, then subscribe to the `messages` field.
 6. Put the five secrets into the Worker himself (commands above).
-7. Message the test number "hi" from his phone. A crew phone must be stored on a work order in Holdpoint first, or the reply is "This number is not on any work order."
+7. Message the test number "hi" from his phone. A crew phone must be stored on a work order in SmartSnagFix first, or the reply is "This number is not on any work order."
 
 Cost: messages from the test number to up to 5 verified recipients are free (Meta get-started guide). For a production number, replies inside the 24 h service window are free-form; check Meta's current rate card before going live. Messages outside the window need an approved template (not built).

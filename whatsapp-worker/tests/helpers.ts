@@ -42,7 +42,7 @@ export const membrane = (): OpenItem => ({
 export const ponding = (): OpenItem => ({ issueKey: 'HL-19', unit: '1302', room: 'Kitchen', step: { seq: 7, name: 'Ponding test', instruction: '24 hours, 2 in of water', witness: true }, left: 2, total: 8 });
 export const socket = (): OpenItem => ({ issueKey: 'HL-23', unit: '1305', room: 'Bedroom', step: { seq: 2, name: 'Chase wall', instruction: 'Cut chase to the marked line' }, left: 4, total: 5 });
 
-/** A fake Holdpoint gate: order-free, idempotent by waMessageId, flags crew over the allowance in its own words. */
+/** A fake SmartSnagFix gate: order-free, idempotent by waMessageId, flags crew over the allowance in its own words. */
 export function fakeHoldpoint(start: OpenItem[] = [membrane(), socket()]) {
   let items = start;
   const records: RecordStepRequest[] = [];

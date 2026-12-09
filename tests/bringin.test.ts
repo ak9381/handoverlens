@@ -1,10 +1,10 @@
-// Gate gap: an issue created straight in Jira in the Holdpoint project has no fix chain. It must not close ungated;
-// the issue panel brings it into Holdpoint through the same triage path as an owner report.
+// Gate gap: an issue created straight in Jira in the SmartSnagFix project has no fix chain. It must not close ungated;
+// the issue panel brings it into SmartSnagFix through the same triage path as an owner report.
 import { describe, expect, it } from 'vitest';
 import { makeService } from './helpers';
 
 const me = { accountId: 'akash' };
-const RAISE_FIRST = 'Raise this in Holdpoint first: open the Holdpoint panel on this issue.';
+const RAISE_FIRST = 'Raise this in SmartSnagFix first: open the SmartSnagFix panel on this issue.';
 
 async function withJiraIssue(summary = 'Water leak in unit 1204 master bath', description = 'Found on the walk. Tiles wet near the shower.') {
   const m = makeService();
@@ -13,8 +13,8 @@ async function withJiraIssue(summary = 'Water leak in unit 1204 master bath', de
   return { ...m, key };
 }
 
-describe('validateClose on an issue with no Holdpoint chain', () => {
-  it('refuses Done for an issue in the Holdpoint project that never went through Holdpoint', async () => {
+describe('validateClose on an issue with no SmartSnagFix chain', () => {
+  it('refuses Done for an issue in the SmartSnagFix project that never went through SmartSnagFix', async () => {
     const m = await withJiraIssue();
     expect(await m.svc.validateClose(m.key)).toEqual({ result: false, errorMessage: RAISE_FIRST });
     expect(await m.jira.transition(m.key, 'done')).toBe(false);
@@ -36,7 +36,7 @@ describe('validateClose on an issue with no Holdpoint chain', () => {
   });
 });
 
-describe('bring into Holdpoint', () => {
+describe('bring into SmartSnagFix', () => {
   it('QA brings it in: the unit is read from the words, it waits for triage, then the gate applies', async () => {
     const m = await withJiraIssue();
     await m.svc.setActingRole(me, { role: 'qa' });
@@ -64,7 +64,7 @@ describe('bring into Holdpoint', () => {
     expect(await m.store.getSnag(m.key)).toBeUndefined();
   });
 
-  it('refuses contractors, owners, items already in Holdpoint and other projects', async () => {
+  it('refuses contractors, owners, items already in SmartSnagFix and other projects', async () => {
     const m = await withJiraIssue();
     await m.svc.setActingRole(me, { role: 'contractor' });
     const asContractor = await m.svc.bringIntoHoldpoint(me, { issueKey: m.key });

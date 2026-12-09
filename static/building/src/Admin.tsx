@@ -100,13 +100,13 @@ export default function Admin() {
   if (!s) return <Spinner />;
   return (
     <div className="hl-page hl-admin" data-testid="admin">
-      <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint setup</div>
-      <h2 className="hl-admin-title">Holdpoint setup</h2>
+      <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix setup</div>
+      <h2 className="hl-admin-title">SmartSnagFix setup</h2>
       <section className="hl-card-box" data-testid="setup-demodev">
         <div className="hl-row">
           <button className="hl-btn primary" data-testid="setup-btn" disabled={busy} onClick={setup}>Set up the demo</button>
           <button className="hl-btn" data-testid="reset-btn" disabled={busy || !s.settings.seededAt} onClick={reset}>Reset the demo</button>
-          <span className="hl-helper">Your own property: Apps → Holdpoint → Set up my property.</span>
+          <span className="hl-helper">Your own property: Apps → SmartSnagFix → Set up my property.</span>
         </div>
         {steps && (
           <ul className="hl-steps" data-testid="setup-steps">

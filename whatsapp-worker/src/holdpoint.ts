@@ -1,4 +1,4 @@
-// Client for Holdpoint's Forge webtrigger. Every request is signed; the contract is in CONTRACT.md.
+// Client for SmartSnagFix's Forge webtrigger. Every request is signed; the contract is in CONTRACT.md.
 import { hmacSha256Hex } from './crypto';
 
 export type Step = {
@@ -54,7 +54,7 @@ type Fetch = typeof fetch;
 
 /**
  * The Worker answers Meta first and does the work in ctx.waitUntil, which Cloudflare may cut about 30 s after the
- * response. A Holdpoint call stops at 20 s so the reply (or the "send it again") still goes out in time.
+ * response. A SmartSnagFix call stops at 20 s so the reply (or the "send it again") still goes out in time.
  */
 export const HOLDPOINT_TIMEOUT_MS = 20_000;
 

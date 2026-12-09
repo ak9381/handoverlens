@@ -74,7 +74,7 @@ describe('conversation', () => {
     expect(await state(d)).toBeNull();
   });
 
-  it('over the allowance: the flag text comes from Holdpoint, not from here', async () => {
+  it('over the allowance: the flag text comes from SmartSnagFix, not from here', async () => {
     const d = deps();
     await handleMessage(text('hi'), d);
     await handleMessage(image(), d);
@@ -193,7 +193,7 @@ describe('conversation', () => {
     expect(await handleMessage(text('what now'), d)).toEqual(['Send a photo of step 6 on HL-19. Or reply help.']);
   });
 
-  it('Holdpoint down at submit: clear reply, and the message stays unseen so a redelivery is processed', async () => {
+  it('SmartSnagFix down at submit: clear reply, and the message stays unseen so a redelivery is processed', async () => {
     const hp = fakeHoldpoint([ponding()]);
     const record = hp.api.recordStep;
     hp.api.recordStep = async () => {
@@ -205,7 +205,7 @@ describe('conversation', () => {
     expect(await handleMessage(photo, d)).toEqual([TEXT.notReachable]);
     expect(TEXT.notReachable).toMatch(/^Something went wrong, send/);
     expect(d.mem.map.has(`seen:${photo.id}`)).toBe(false);
-    // Holdpoint is back; the same message comes again and is recorded once, then marked seen.
+    // SmartSnagFix is back; the same message comes again and is recorded once, then marked seen.
     hp.api.recordStep = record;
     expect(await handleMessage(photo, d)).toHaveLength(1);
     expect(d.hp.records).toHaveLength(1);

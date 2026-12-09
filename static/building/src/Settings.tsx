@@ -261,7 +261,7 @@ function Rules({ current, serviceTarget, warranty, onSaved, setMsg }: { current?
           <div className="hl-field" key={k}><label htmlFor={`w-${k}`}>Your warranty: {k} (years)</label><input id={`w-${k}`} type="number" min={0} max={30} className="hl-input" value={w[k]} onChange={(e) => setW({ ...w, [k]: Number(e.target.value) })} /></div>
         ))}
       </div>
-      <p className="hl-onboard-note">Information only, not legal advice. Elsewhere? Ask Holdpoint in Rovo.</p>
+      <p className="hl-onboard-note">Information only, not legal advice. Elsewhere? Ask SmartSnagFix in Rovo.</p>
       <button className="hl-btn primary" onClick={save}>Save rules</button>
     </div>
   );
@@ -283,7 +283,7 @@ function StartOver({ name, setMsg }: { name: string; setMsg: SetMsg }) {
   if (!open) return <div className="hl-startover"><button className="hl-btn subtle" onClick={() => setOpen(true)}>Delete this property…</button></div>;
   return (
     <div className="hl-startover hl-card-box">
-      <p title={`Holdpoint forgets ${name}, its units, contractors and punch items. Jira issues and Confluence pages stay.`}>Holdpoint forgets {name}; Jira and Confluence stay. Type the name to confirm.</p>
+      <p title={`SmartSnagFix forgets ${name}, its units, contractors and punch items. Jira issues and Confluence pages stay.`}>SmartSnagFix forgets {name}; Jira and Confluence stay. Type the name to confirm.</p>
       <div className="hl-row">
         <input className="hl-input" style={{ flex: 1 }} value={typed} onChange={(e) => setTyped(e.target.value)} placeholder={name} />
         <button className="hl-btn danger" disabled={typed.trim() !== name} onClick={async () => { const r = await call('clearProperty', { confirmName: typed }); if (!r.ok) return setMsg({ kind: 'error', text: r.error.message }); location.reload(); }}>Delete</button>

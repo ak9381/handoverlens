@@ -1,7 +1,7 @@
 // Rates to a payment certificate: the customer's own rates times the quantities an engineer accepted.
 // Labour is per person-day (by day from the crew muster; with musters off, each recorded step is one day of its crew);
 // material is per unit, by name.
-// No rate means "no rate" and the row stays out of the totals. Holdpoint never invents a rate.
+// No rate means "no rate" and the row stays out of the totals. SmartSnagFix never invents a rate.
 import { describe, expect, it } from 'vitest';
 import { billCsv, billStatement, money, type BillRow } from '../src/core/bill';
 import type { WorkOrder } from '../src/core/types';

@@ -13,7 +13,7 @@ export const DEMO_RA1_CSV = [
 ].join('\n');
 
 // A fictional two-part bill from AquaSeal for WO-113 (DemoDev demo data, made-up rates): the BOQ part bills the whole
-// 120 sq ft of membrane, the labour part bills 6 person-days for it. Holdpoint has 40 sq ft done and measured.
+// 120 sq ft of membrane, the labour part bills 6 person-days for it. SmartSnagFix has 40 sq ft done and measured.
 export const DEMO_RA2_CSV = [
   'Part,BOQ code,Description,Qty,Unit,Rate,Amount',
   'BOQ,WP-02,"Waterproofing membrane, bathrooms (fictional sample bill)",120,sq ft,$6.50,$780.00',

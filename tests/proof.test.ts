@@ -14,8 +14,8 @@ describe('capture time is required and never in the future', () => {
   const raisedAt = '2026-12-06T10:00:00.000Z';
   const now = '2026-12-06T12:00:00.000Z';
   it('refuses a photo with no capture time, and one stamped more than 5 minutes ahead of the server', () => {
-    expect(captureTimeProblem(undefined, raisedAt, now)).toBe('Take the photo in Holdpoint so its time is recorded.');
-    expect(captureTimeProblem('', raisedAt, now)).toMatch(/Take the photo in Holdpoint/);
+    expect(captureTimeProblem(undefined, raisedAt, now)).toBe('Take the photo in SmartSnagFix so its time is recorded.');
+    expect(captureTimeProblem('', raisedAt, now)).toMatch(/Take the photo in SmartSnagFix/);
     expect(captureTimeProblem('2026-12-06T12:06:00.000Z', raisedAt, now)).toMatch(/in the future/);
     expect(captureTimeProblem('2026-12-06T12:04:00.000Z', raisedAt, now)).toBeUndefined();
   });
@@ -25,7 +25,7 @@ describe('capture time is required and never in the future', () => {
     await m.svc.seedDemo(me, {});
     await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
     const none = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 3, photoKey: await photo(m.svc, me, 'HL-3', 'none'), capturedAt: undefined });
-    expect(!none.ok && none.error.message).toBe('Take the photo in Holdpoint so its time is recorded.');
+    expect(!none.ok && none.error.message).toBe('Take the photo in SmartSnagFix so its time is recorded.');
     expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 3, photoKey: await photo(m.svc, me, 'HL-3', 'stamped') })).ok).toBe(true);
     const rec = (await m.store.listRecords('HL-3')).find((r) => r.seq === 3 && !r.seeded)!;
     expect(rec.capturedAt).toBeTruthy();
@@ -38,13 +38,13 @@ describe('capture time is required and never in the future', () => {
     m.jira.links.set('DCP-1', 'HL-3');
     const sub = { accountId: 'portal-customer-1' };
     const r = await m.svc.portalRecordStep(sub, { requestKey: 'DCP-1', seq: 3, dataUrl: jpeg('p-none'), capturedAt: undefined });
-    expect(!r.ok && r.error.message).toMatch(/Take the photo in Holdpoint/);
+    expect(!r.ok && r.error.message).toMatch(/Take the photo in SmartSnagFix/);
     await m.svc.setActingRole(me, { role: 'qa' });
     const q = await m.svc.createSnag(me, { unitId: 'A-12-1204', room: 'Living', discipline: 'architectural', rawText: 'Scuffed paint by the door' });
     if (!q.ok) throw new Error(JSON.stringify(q));
     await m.svc.setActingRole(me, { role: 'contractor', issueKey: q.data.issueKey });
     const quick = await m.svc.recordStage(me, { issueKey: q.data.issueKey, seq: 1, photoKey: await photo(m.svc, me, q.data.issueKey, 'q'), capturedAt: undefined });
-    expect(!quick.ok && quick.error.message).toMatch(/Take the photo in Holdpoint/);
+    expect(!quick.ok && quick.error.message).toMatch(/Take the photo in SmartSnagFix/);
   });
 });
 

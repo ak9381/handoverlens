@@ -9,7 +9,7 @@
 //   With musters turned off for a property, each recorded step counts as one day of its crew (the old fallback).
 // - material: rate per unit for each material name, e.g. Membrane per gal. A different unit is not converted.
 // Claimed = claimed quantities x rates. Certified = accepted quantities x rates. Withheld = claimed - certified.
-// A row with any claim that has no rate is "no rate" and stays out of the totals: Holdpoint never invents a rate and
+// A row with any claim that has no rate is "no rate" and stays out of the totals: SmartSnagFix never invents a rate and
 // never claims a saving.
 import type { Snag, WorkOrder } from './types';
 import { stageStatuses, type GateInput } from './gate';

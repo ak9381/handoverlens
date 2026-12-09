@@ -1,4 +1,4 @@
-# Holdpoint on WhatsApp (Meta webhook -> Holdpoint Forge webtrigger). See README.md and CONTRACT.md.
+# SmartSnagFix on WhatsApp (Meta webhook -> SmartSnagFix Forge webtrigger). See README.md and CONTRACT.md.
 # Secrets (never in this file), set by the account owner with `npx wrangler secret put <NAME>`:
 #   WHATSAPP_TOKEN, WHATSAPP_APP_SECRET, WHATSAPP_VERIFY_TOKEN, HOLDPOINT_WEBTRIGGER_URL, HOLDPOINT_HMAC_SECRET
 name = "holdpoint-whatsapp"

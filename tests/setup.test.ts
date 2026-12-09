@@ -113,8 +113,8 @@ describe('a demo build that stopped part way', () => {
     const m = await interrupted();
     const keys = (await m.store.getSettings()).seedKeys!;
     expect(await m.store.getSnag(keys[0])).toBeUndefined();
-    expect(await m.svc.validateClose(keys[0])).toEqual({ result: false, errorMessage: 'Holdpoint is still building this demo item. Open Holdpoint setup and press Reset the demo.' });
-    // Issues Holdpoint never seeded still pass.
+    expect(await m.svc.validateClose(keys[0])).toEqual({ result: false, errorMessage: 'SmartSnagFix is still building this demo item. Open SmartSnagFix setup and press Reset the demo.' });
+    // Issues SmartSnagFix never seeded still pass.
     expect((await m.svc.validateClose('OTHER-1')).result).toBe(true);
   });
 

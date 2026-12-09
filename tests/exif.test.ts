@@ -1,6 +1,6 @@
 // Capture time: the browser reads when a photo was taken from its EXIF data; the server refuses a step photo taken
 // before the punch item was raised or more than 48 hours before it is recorded. No capture time: refused (the app
-// stamps every photo it takes, so a missing time means the photo did not come through Holdpoint's camera).
+// stamps every photo it takes, so a missing time means the photo did not come through SmartSnagFix's camera).
 import { describe, expect, it } from 'vitest';
 import { captureTimeProblem, exifCapturedAt } from '../src/core/exif';
 import { makeService, photo } from './helpers';
@@ -53,7 +53,7 @@ describe('capture time rule', () => {
   const raisedAt = '2026-12-05T10:00:00.000Z';
   const now = '2026-12-07T10:00:00.000Z';
   it('refuses before the item was raised, more than 48 hours old, or unknown', () => {
-    expect(captureTimeProblem(undefined, raisedAt, now)).toMatch(/Take the photo in Holdpoint/);
+    expect(captureTimeProblem(undefined, raisedAt, now)).toMatch(/Take the photo in SmartSnagFix/);
     expect(captureTimeProblem('2026-12-06T09:00:00.000Z', raisedAt, now)).toBeUndefined();
     expect(captureTimeProblem('2026-12-05T09:00:00.000Z', '2026-12-04T00:00:00.000Z', now)).toMatch(/more than 48 hours/);
     expect(captureTimeProblem('2026-12-05T09:45:00.000Z', raisedAt, now)).toMatch(/before this punch item was raised/);
@@ -78,7 +78,7 @@ describe('recording a step with a capture time', () => {
     expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 3, photoKey: await photo(m.svc, me, 'HL-3', 'fresh'), capturedAt: fresh })).ok).toBe(true);
     expect((await m.store.listRecords('HL-3')).find((r) => r.seq === 3 && !r.seeded)?.capturedAt).toBe(fresh);
     const unknown = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 4, photoKey: await photo(m.svc, me, 'HL-3', 'unknown'), capturedAt: undefined });
-    expect(!unknown.ok && unknown.error.message).toMatch(/Take the photo in Holdpoint/);
+    expect(!unknown.ok && unknown.error.message).toMatch(/Take the photo in SmartSnagFix/);
   });
 
   it('the portal applies the same rule', async () => {

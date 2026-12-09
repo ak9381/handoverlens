@@ -256,7 +256,7 @@ describe('pin and permissions', () => {
     // Another company's contractor can't even see it.
     await desk.setActingRole(me, { role: 'contractor', company: 'Some Other Co' });
     expect((await desk.getRoomScan(me, { issueKey: key })).ok).toBe(false);
-    // Outside demo mode, a person with no Holdpoint role gets nothing.
+    // Outside demo mode, a person with no SmartSnagFix role gets nothing.
     await store.putSettings({ ...(await store.getSettings()), demoMode: false, roleMap: {} });
     expect((await desk.getRoomScan({ accountId: 'stranger' }, { issueKey: key })).ok).toBe(false);
   });

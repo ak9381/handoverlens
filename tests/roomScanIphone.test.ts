@@ -1,4 +1,4 @@
-// Room in 3D, iPhone route: getRoomScan adopts the Holdpoint Scan app's issue property only when the files are on the
+// Room in 3D, iPhone route: getRoomScan adopts the SmartSnagFix Scan app's issue property only when the files are on the
 // same work item, sent by someone who may add a room, small enough, really glTF, with a valid layout, and newer.
 import { describe, expect, it } from 'vitest';
 import { RoomScanDesk } from '../src/service/roomScan';
@@ -41,7 +41,7 @@ async function phoneSends(jira: FakeJira, key: string, o: { author?: string; onK
   const author = o.author ?? 'judge';
   const g = await jira.attachFrom(author, o.onKey ?? key, 'room-20261208-0630.glb', o.bytes ?? glb(), 'model/gltf-binary');
   const l = o.layout === null ? null : await jira.attachFrom(author, key, 'room-20261208-0630.layout.json', o.layout ?? layoutJson(), 'application/json');
-  await jira.setIssueProperty(key, PHONE_SCAN_PROPERTY, { v: 1, glb: g.id, layout: l?.id ?? null, pin: 'pin' in o ? o.pin : [0.45, 0.95, -0.9], capturedAt: o.capturedAt ?? '2026-12-08T06:30:00Z', app: 'Holdpoint Scan 1.0' });
+  await jira.setIssueProperty(key, PHONE_SCAN_PROPERTY, { v: 1, glb: g.id, layout: l?.id ?? null, pin: 'pin' in o ? o.pin : [0.45, 0.95, -0.9], capturedAt: o.capturedAt ?? '2026-12-08T06:30:00Z', app: 'SmartSnagFix Scan 1.0' });
   return { glb: g.id, layout: l?.id };
 }
 const view = async (desk: RoomScanDesk, key: string) => {
@@ -57,7 +57,7 @@ describe('iPhone scan intake', () => {
     const v = await view(desk, key);
     expect(v.note).toBeUndefined();
     expect(v.videoScan).toBe(false); // no scanner set up: the panel hides "Scan the room"
-    expect(v.scan).toMatchObject({ source: 'iphone', attachmentId: ids.glb, layoutAttachmentId: ids.layout, pin: [0.45, 0.95, -0.9], capturedAt: '2026-12-08T06:30:00.000Z', app: 'Holdpoint Scan 1.0' });
+    expect(v.scan).toMatchObject({ source: 'iphone', attachmentId: ids.glb, layoutAttachmentId: ids.layout, pin: [0.45, 0.95, -0.9], capturedAt: '2026-12-08T06:30:00.000Z', app: 'SmartSnagFix Scan 1.0' });
     expect((await store.listAudit(key)).filter((a) => a.action === 'room_scan_iphone')).toHaveLength(1);
     const lay = await desk.getRoomScanLayout(me, { issueKey: key });
     expect(lay.ok && lay.data.layout.objects[0].category).toBe('toilet');
@@ -84,7 +84,7 @@ describe('iPhone scan intake', () => {
     expect(v.note).toBe('An iPhone scan was ignored: its 3D file is not on this punch item.');
   });
 
-  it("ignores a scan sent by someone who can't add scans (a contractor, or no Holdpoint role)", async () => {
+  it("ignores a scan sent by someone who can't add scans (a contractor, or no SmartSnagFix role)", async () => {
     const { desk, store, jira, key } = await setup();
     await store.setPersona('crew-7', 'contractor');
     await phoneSends(jira, key, { author: 'crew-7' });
@@ -175,7 +175,7 @@ describe('iPhone scan intake', () => {
     const first = await phoneSends(jira, key, { capturedAt: '2026-12-08T07:00:00Z' });
     expect((await view(desk, key)).scan?.attachmentId).toBe(first.glb);
     // Someone with edit rights points the property back at the same file with a later time and a new pin.
-    await jira.setIssueProperty(key, PHONE_SCAN_PROPERTY, { v: 1, glb: first.glb, layout: first.layout, pin: [9, 9, 9], capturedAt: '2026-12-08T07:20:00Z', app: 'Holdpoint Scan 1.0' });
+    await jira.setIssueProperty(key, PHONE_SCAN_PROPERTY, { v: 1, glb: first.glb, layout: first.layout, pin: [9, 9, 9], capturedAt: '2026-12-08T07:20:00Z', app: 'SmartSnagFix Scan 1.0' });
     const v = await view(desk, key);
     expect(v.scan?.pin).toEqual([0.45, 0.95, -0.9]);
     expect(v.note).toBeUndefined();

@@ -47,7 +47,7 @@ export function readStatus(b: unknown): StatusRead {
   if (r.status === 'IN_QUEUE' || r.status === 'IN_PROGRESS') return { state: 'running' };
   if (r.status === 'COMPLETED' && !r.error) return { state: 'completed' };
   if (r.status === 'COMPLETED') return { state: 'failed', message: 'The 3D model could not read this video. Film again slowly, walking around the room.' };
-  return { state: 'failed', message: 'The 3D service sent an answer Holdpoint does not understand. Try again.' };
+  return { state: 'failed', message: 'The 3D service sent an answer SmartSnagFix does not understand. Try again.' };
 }
 
 /** The point cloud file from VGGT's result (`point_cloud` is a File: url, content_type, file_name, file_size). */

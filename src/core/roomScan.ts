@@ -1,5 +1,5 @@
 // Room in 3D: the rules for a punch item's 3D room (a phone video turned into points, a 3D file from a scanner app, or
-// an iPhone LiDAR scan from the Holdpoint Scan app with its RoomPlan layout, see ./roomLayout.ts).
+// an iPhone LiDAR scan from the SmartSnagFix Scan app with its RoomPlan layout, see ./roomLayout.ts).
 // No Forge imports. The 3D file itself is a Jira attachment; this is only the small record and the input checks.
 // The pin is a location only: nothing here, or anywhere, lets it change the close gate.
 

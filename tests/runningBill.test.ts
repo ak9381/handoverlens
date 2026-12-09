@@ -1,4 +1,4 @@
-// The contractor's running bill, line by line, against what Holdpoint proved: CSV parsing, the reasons on each line,
+// The contractor's running bill, line by line, against what SmartSnagFix proved: CSV parsing, the reasons on each line,
 // and the certification sheet. Amounts only from the bill. Pure core tests here; the service tests follow.
 import { describe, expect, it } from 'vitest';
 import { applyOverrides, buildSheet, checkLines, cumulative, cumulativeLine, guessMapping, linesFromCsv, parseCsv, parseNumber, priorFrom, reconcile, sheetCsv, sheetTotalsLine, type CertSheet, type Proof, type RaLine } from '../src/core/runningBill';

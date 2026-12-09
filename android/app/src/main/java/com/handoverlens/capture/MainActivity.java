@@ -31,7 +31,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * Holdpoint Capture: walk a unit, take a photo, tap where the problem is, say or type what's wrong, pick the
+ * SmartSnagFix Capture: walk a unit, take a photo, tap where the problem is, say or type what's wrong, pick the
  * trade, send. It lands in Jira as a punch item, routed to the contractor on that floor's work order.
  */
 public class MainActivity extends Activity {
@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
     // ---------- sign in (once) ----------
     private void showSignIn(String error) {
         root.removeAllViews();
-        title("Holdpoint Capture");
+        title("SmartSnagFix Capture");
         text("Sign in to your Atlassian site once. Your API token is encrypted on this phone and only sent to your site.", 14, 0xFF44546F);
         EditText site = field("Site, e.g. your-site.atlassian.net", InputType.TYPE_TEXT_VARIATION_URI, secrets.site());
         EditText email = field("Atlassian email", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, secrets.email());
@@ -106,14 +106,14 @@ public class MainActivity extends Activity {
             }
             @Override public void onNothingSelected(AdapterView<?> a) {}
         });
-        // Units and rooms come from the Holdpoint project in Jira; the demo list is only a fallback.
+        // Units and rooms come from the SmartSnagFix project in Jira; the demo list is only a fallback.
         io.execute(() -> {
             Units.Catalog found = null;
             try { found = new JiraClient(secrets.site(), secrets.email(), secrets.token()).loadUnits(); } catch (Exception ignored) { }
             final Units.Catalog cat = found != null ? found : Units.demo();
             runOnUiThread(() -> {
                 catalog = cat;
-                where.setText(cat.fromJira ? cat.name + " · " + cat.units.size() + " units" : "No Holdpoint project found: using the built-in demo list.");
+                where.setText(cat.fromJira ? cat.name + " · " + cat.units.size() + " units" : "No SmartSnagFix project found: using the built-in demo list.");
                 unit.setAdapter(new ArrayAdapter<>(MainActivity.this, android.R.layout.simple_spinner_dropdown_item, cat.units));
             });
         });
@@ -143,7 +143,7 @@ public class MainActivity extends Activity {
         root.addView(note);
         Button speak = button("Say it", false);
         speak.setOnClickListener(v -> listen());
-        Button send = button("Send to Holdpoint", true);
+        Button send = button("Send to SmartSnagFix", true);
         send.setOnClickListener(v -> send(send));
         status = text("", 15, 0xFF172B4D);
         Button out = button("Sign out", false);
@@ -220,7 +220,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Downscale to 800 px and JPEG under 160 KB, so Holdpoint can fingerprint and keep it. */
+    /** Downscale to 800 px and JPEG under 160 KB, so SmartSnagFix can fingerprint and keep it. */
     private byte[] shrink(Uri uri) throws Exception {
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inJustDecodeBounds = true;
@@ -260,7 +260,7 @@ public class MainActivity extends Activity {
                 String key = j.raise(project, u, r, trade, text, photoView.px, photoView.py);
                 j.attach(key, jpeg);
                 runOnUiThread(() -> {
-                    say("Sent " + key + ". Holdpoint routes it to the contractor who covers that unit and trade.");
+                    say("Sent " + key + ". SmartSnagFix routes it to the contractor who covers that unit and trade.");
                     note.setText("");
                     jpeg = null;
                     photoView.setImageDrawable(null);

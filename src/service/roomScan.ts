@@ -2,7 +2,7 @@
 // Worker) or a 3D file from a free scanner app. Both end as a Jira attachment on the work item plus a small record.
 // Who may add or replace a scan or move its pin: the people who raise and edit punch items (QA, the approver).
 // Contractors may look at it on their own items. The pin is location only and never touches the gate.
-// A third way in: the Holdpoint Scan iPhone app attaches a LiDAR .glb and a RoomPlan layout to the work item and sets
+// A third way in: the SmartSnagFix Scan iPhone app attaches a LiDAR .glb and a RoomPlan layout to the work item and sets
 // the handoverlens.roomscan issue property; getRoomScan adopts it after checking the files and who sent them.
 import { HandoverService, type Viewer } from './service';
 import { fail, ok, type Result, type Snag } from '../core/types';
@@ -63,7 +63,7 @@ export class RoomScanDesk extends HandoverService {
   }
 
   /**
-   * The iPhone route. The Holdpoint Scan app attaches the files and sets the issue property; this adopts it when it is
+   * The iPhone route. The SmartSnagFix Scan app attaches the files and sets the issue property; this adopts it when it is
    * newer than the stored room and every check passes. Anything else keeps the old room and returns a quiet note.
    * Each property is looked at once (by its attachment ids and capture time), so a refused one is not checked again
    * and a room added later in the panel is not replaced by an old phone scan.
@@ -224,7 +224,7 @@ export class RoomScanDesk extends HandoverService {
         if (Date.parse(this.now()) - Date.parse(job.at) > JOB_MAX_MS) return end('The scan took too long. Try again with a shorter video.');
         return ok({ state: 'running' as const });
       }
-      if (modelFormat(r.glb) !== 'glb' || modelProblem(r.glb)) return end('The scan came back in a form Holdpoint cannot show. Try again.');
+      if (modelFormat(r.glb) !== 'glb' || modelProblem(r.glb)) return end('The scan came back in a form SmartSnagFix cannot show. Try again.');
       if (r.glb.length > MAX_SCAN_BYTES) return end('Scan too large, try a shorter video.');
       const at = this.now();
       const fileName = scanFileName('glb', at);

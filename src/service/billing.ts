@@ -50,10 +50,10 @@ export type MusterToday = { day: string; on: boolean; rows: MusterRow[] };
 export type RunningBillList = { woId: string; canImport: boolean; nextBillNo: string; bills: { billNo: string; status: RaBill['status']; importedAt: string; certifiedAt?: string; certifiedBy?: string; from?: string; to?: string; lines: number; sample?: boolean }[] };
 export type RunningBillSheet = { sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string };
 
-const SHEET_NOTE = 'Holdpoint recommends what is certifiable from the crew muster, the procedure allowances and the punch item states. The billing engineer certifies; a line certified above the recommendation carries a reason. Labour and material are priced at the rates on the work order (none: no rate, left out of the totals); the contractor\'s billed amount is shown for comparison. What another certified bill of this work order already certified is held.';
-const SCORE_NOTE = 'Counted from punch items and claims stored in Holdpoint. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Withheld uses only rates entered on the work order.';
+const SHEET_NOTE = 'SmartSnagFix recommends what is certifiable from the crew muster, the procedure allowances and the punch item states. The billing engineer certifies; a line certified above the recommendation carries a reason. Labour and material are priced at the rates on the work order (none: no rate, left out of the totals); the contractor\'s billed amount is shown for comparison. What another certified bill of this work order already certified is held.';
+const SCORE_NOTE = 'Counted from punch items and claims stored in SmartSnagFix. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Withheld uses only rates entered on the work order.';
 const MUSTER_PHOTO_MAX = 230_000;
-const BOQ_NOTE = 'Done counts quantities on verified steps only; where the site engineer measured the quantity, the measure wins. Labour seen is the crew muster on the days the item was worked. Justified is the quantity done over your norm, times your tolerance; Holdpoint certifies labour in half person-days, rounded down. Amounts use your BOQ rates and the work order labour rate only. The billing engineer certifies.';
+const BOQ_NOTE = 'Done counts quantities on verified steps only; where the site engineer measured the quantity, the measure wins. Labour seen is the crew muster on the days the item was worked. Justified is the quantity done over your norm, times your tolerance; SmartSnagFix certifies labour in half person-days, rounded down. Amounts use your BOQ rates and the work order labour rate only. The billing engineer certifies.';
 
 /** The demo's rates are made up: say so wherever an amount shows. */
 export function ratesNote(s: Settings): { ratesNote?: string } {
@@ -114,7 +114,7 @@ export class BillingDesk {
   /** Site staff, a Jira admin, or a contractor (their own work orders only). Owners and witnesses never. */
   async billViewer(caller: Caller, what: string): Promise<Viewer | Result<never>> {
     const v = await this.h.viewer(caller);
-    if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
+    if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role. Ask a Jira admin to add you in SmartSnagFix setup.');
     if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', `${what} is for the site team only.`);
     const staff = v.role === 'qa' || v.role === 'approver';
     if (!staff && v.persona !== 'contractor' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', `An engineer (QA or approver) or a Jira admin sees ${what.toLowerCase()}. Switch to QA.`);
@@ -356,7 +356,7 @@ export class BillingDesk {
   /** The developer's site engineer (QA). Never a contractor, never an owner. */
   private async musterRecorder(caller: Caller): Promise<Viewer | Result<never>> {
     const v = await this.h.viewer(caller);
-    if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+    if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
     if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The crew muster is for the site team only.');
     if (v.persona === 'contractor' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', "A contractor can't record a crew muster. The site engineer (QA) counts the crew on site.");
     if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'The site engineer (QA) records the crew muster. Switch to QA.');
@@ -465,7 +465,7 @@ export class BillingDesk {
   /** Musters on or off for the property (Jira admin). Off: labour falls back to one day per recorded step. */
   async setMusters(caller: Caller, p: { on: boolean }): Promise<Result<{ on: boolean }>> {
     return this.h.safe(async () => {
-      if (!caller?.accountId || !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'Only a Jira admin can change Holdpoint setup.');
+      if (!caller?.accountId || !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'Only a Jira admin can change SmartSnagFix setup.');
       await this.store.putSettings({ ...(await this.store.getSettings()), crewMusters: p?.on !== false });
       await this.refreshAll();
       return ok({ on: p?.on !== false });
@@ -476,7 +476,7 @@ export class BillingDesk {
   /** The billing engineer: an approver or a Jira admin, in the developer view. Never a contractor, never an owner. */
   private async billingEngineer(caller: Caller, what: string): Promise<Viewer | Result<never>> {
     const v = await this.h.viewer(caller);
-    if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+    if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
     if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Running bills are for the site team only.');
     if (v.persona === 'contractor' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', `A contractor can't ${what} their own bill. The billing engineer does.`);
     if (v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', `The billing engineer (an approver or a Jira admin) can ${what} a running bill. Switch to Approver.`);
@@ -503,7 +503,7 @@ export class BillingDesk {
   }
 
   /**
-   * What Holdpoint proved for one work order in the bill period: labour per day, accepted material per day, item
+   * What SmartSnagFix proved for one work order in the bill period: labour per day, accepted material per day, item
    * states; the customer's rates; and what the work order's other certified bills already certified.
    */
   private proofFrom(d: WoData, range: { from?: string; to?: string }, billNo?: string): Proof {
@@ -621,7 +621,7 @@ export class BillingDesk {
   }
 
   /**
-   * The billing engineer certifies the sheet: Holdpoint's recommendation per line, or an override with a reason.
+   * The billing engineer certifies the sheet: SmartSnagFix's recommendation per line, or an override with a reason.
    * The sheet is then frozen (who, when) and written to Confluence. The machine recommends; a person signs.
    */
   async certifyRunningBill(caller: Caller, p: { woId: string; billNo: string; overrides?: unknown; importedAt?: string }): Promise<Result<{ sheet: CertSheet; pageUrl?: string; pageError?: string }>> {
@@ -783,7 +783,7 @@ export class BillingDesk {
     return { woId: wo.woId, contractor: wo.contractorName, currency, tolerance: proof.tolerance, ...(bill ? { billNo: bill.billNo, billStatus: bill.status } : {}), ...period, cards: boqCards(proof, lines, currency), note: BOQ_NOTE, ...ratesNote(s) };
   }
 
-  /** What Holdpoint proved for a work order's BOQ in a period: quantity done and signed, and labour seen, per item. */
+  /** What SmartSnagFix proved for a work order's BOQ in a period: quantity done and signed, and labour seen, per item. */
   private boqProofFrom(d: WoData, range: { from?: string; to?: string }, billNo?: string): BoqProof {
     const { wo, s } = d;
     const items = wo.boq ?? [];

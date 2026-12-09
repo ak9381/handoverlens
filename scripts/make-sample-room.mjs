@@ -72,7 +72,7 @@ const min = [0, 1, 2].map((k) => Math.min(...pos.filter((_, i) => i % 3 === k)))
 const max = [0, 1, 2].map((k) => Math.max(...pos.filter((_, i) => i % 3 === k)));
 const bin = Buffer.concat([Buffer.from(posBytes.buffer), Buffer.from(colBytes.buffer)]);
 const gltf = {
-  asset: { version: '2.0', generator: 'Holdpoint sample room (generated)' },
+  asset: { version: '2.0', generator: 'SmartSnagFix sample room (generated)' },
   scene: 0,
   scenes: [{ nodes: [0] }],
   nodes: [{ mesh: 0, name: 'Sample 3D room' }],

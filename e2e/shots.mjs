@@ -285,7 +285,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.waitForTimeout(700);
   check((await page.getByTestId('triage').count()) === 0, 'QA accepted the report');
   // Rovo-style proposal (mock agent runs the same actions)
-  await page.getByRole('button', { name: 'Ask Holdpoint' }).first().click();
+  await page.getByRole('button', { name: 'Ask SmartSnagFix' }).first().click();
   check(await waitFor(page, '[data-testid="agent-reply"]'), 'agent reply shown');
   check(/Saved as a proposal|MS-WP-03/.test(await text(page, '[data-testid="agent-reply"]')), 'the plan was built from the cited procedure as soon as QA accepted it');
   check(/MS-WP-03|waterproofing/i.test(await text(page, '[data-testid="agent-reply"]')), 'proposal cites the method statement');
@@ -715,7 +715,7 @@ if (!ONLY || ONLY === 'views') {
     const r = await call('recordStage', { issueKey: 'HL-3', seq: 3, photoKey: up.data.photoKey });
     return r.ok ? 'saved' : r.error.message;
   });
-  check(noTime === 'Take the photo in Holdpoint so its time is recorded.', `a step photo without the app's capture time is refused (${noTime})`);
+  check(noTime === 'Take the photo in SmartSnagFix so its time is recorded.', `a step photo without the app's capture time is refused (${noTime})`);
   for (const [seq, fill] of [[3, {}], [4, {}], [5, { '#rd': '0.5' }], [6, { '#crew': '5', '#mat': '1' }]]) {
     await page.getByTestId('record-form').waitFor();
     if (await page.getByTestId('door-code').count()) await page.getByTestId('door-demo-use').click();
@@ -758,7 +758,7 @@ if (!ONLY || ONLY === 'views') {
   await page.context().close();
   // An issue made straight in Jira (no chain): the panel offers to bring it in, and the close gate refuses it meanwhile.
   page = await open('?mock&reset&view=panel&issue=HL-999', { w: 760, h: 900, wait: 2500 });
-  check(/not in Holdpoint yet/.test(await text(page, '[data-testid="bring-in"]')) && (await page.getByTestId('bring-in-go').isVisible()), 'issue panel offers Bring into Holdpoint for an issue with no chain');
+  check(/not in SmartSnagFix yet/.test(await text(page, '[data-testid="bring-in"]')) && (await page.getByTestId('bring-in-go').isVisible()), 'issue panel offers Bring into SmartSnagFix for an issue with no chain');
   await page.context().close();
   page = await open('?mock&reset&view=admin', { wait: 2500 });
   check(await page.getByTestId('admin').isVisible(), 'admin page renders');

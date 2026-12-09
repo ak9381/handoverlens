@@ -1,5 +1,5 @@
 // Starter repair procedures a new property gets in its Confluence space, one per "proven repair" type. The builder
-// edits them in Confluence; Holdpoint reads whatever the page says. Public codes are named, never quoted; steps and
+// edits them in Confluence; SmartSnagFix reads whatever the page says. Public codes are named, never quoted; steps and
 // limits are illustrative starting points, not engineering advice.
 import type { Step } from '../core/types';
 import type { Allowance, ProcedureDef } from './demodev';
@@ -19,7 +19,7 @@ const s = (stepNo: number, name: string, trade: string, kind: Step['kind'], flag
   ...(allow.material ? { material: allow.material } : {}),
 });
 
-const NOTE = 'Starter procedure from Holdpoint. Edit it to match how your company works; Holdpoint follows this page.';
+const NOTE = 'Starter procedure from SmartSnagFix. Edit it to match how your company works; SmartSnagFix follows this page.';
 
 export const STARTER_PROCEDURES: ProcedureDef[] = [
   {

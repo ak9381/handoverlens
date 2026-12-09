@@ -47,7 +47,7 @@ export function renderRulesPage(d: RulesDraft, status: 'Draft' | 'Approved', not
   const clocks = d.clocks.map((c) => `<tr><td>${esc(c.label)}</td><td>${esc(c.days)}</td><td>${esc(c.source)}</td><td>${c.url ? `<a href="${esc(c.url)}">${esc(c.url)}</a>` : ''}</td></tr>`).join('');
   return [
     `<p><strong>Status: ${status}.</strong> ${esc(note)}</p>`,
-    `<p><em>Holdpoint runs on this page only after a person approves it in Holdpoint setup. Every number needs a source; "${NOT_FOUND}" blocks approval. Information only, not legal advice.</em></p>`,
+    `<p><em>SmartSnagFix runs on this page only after a person approves it in SmartSnagFix setup. Every number needs a source; "${NOT_FOUND}" blocks approval. Information only, not legal advice.</em></p>`,
     `<h2>Rules</h2><table data-hl="rules"><tbody>${rows}</tbody></table>`,
     `<h2>Clocks</h2><table data-hl="clocks"><tbody><tr><th>Clock</th><th>Days</th><th>Source</th><th>Link</th></tr>${clocks}</tbody></table>`,
   ].join('');

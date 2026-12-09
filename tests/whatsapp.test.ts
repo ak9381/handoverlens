@@ -320,7 +320,7 @@ describe('contract with the Worker', () => {
     const item = open.ok ? open.items.find((i: { issueKey: string }) => i.issueKey === 'HL-3') : undefined;
     const saved = await client.recordStep({ phone: CREW, issueKey: 'HL-3', seq: item!.step.seq, photo: photo('client'), sentAt: new Date(ctx.now() - 30_000).toISOString(), doorCode: await door(ctx, 'HL-3'), waMessageId: 'wamid.CLIENT' });
     expect(saved).toMatchObject({ ok: true, next: { seq: 4 } });
-    // A wrong secret is a transport error for the Worker ("Holdpoint is not reachable").
+    // A wrong secret is a transport error for the Worker ("SmartSnagFix is not reachable").
     const bad = holdpointClient('https://example.invalid/x1/hl-whatsapp', 'wrong', fakeFetch, () => ctx.now());
     await expect(bad.openSteps(CREW)).rejects.toThrow(/401/);
   });

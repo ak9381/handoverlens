@@ -1,4 +1,4 @@
-// Holdpoint application service. Every public method returns a Result and never throws.
+// SmartSnagFix application service. Every public method returns a Result and never throws.
 // Check order in every write (doc 06): caller known -> separation of duties -> role -> state -> input.
 import type {
   AuditEntry, CauseClass, Discipline, FixPlan, GateResult, MaterialRate, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
@@ -252,8 +252,8 @@ export class HandoverService {
 
   /** Read/act guard for one snag. Tenants never see internal chains; contractors only see their company's work. */
   protected async guard(v: Viewer | undefined, snag: Snag): Promise<Result<never> | null> {
-    // No Holdpoint role means no access to fix chains (internal notes, names, who pays).
-    if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
+    // No SmartSnagFix role means no access to fix chains (internal notes, names, who pays).
+    if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role. Ask a Jira admin to add you in SmartSnagFix setup.');
     if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only. Switch persona to see the site team view.');
     if (v.persona === 'contractor') {
       if (snag.triage === 'pending' || snag.triage === 'rejected') return fail('NOT_FOUND', `${snag.issueKey} is not in your queue.`);
@@ -299,7 +299,7 @@ export class HandoverService {
   /** Setup, seed and reset change who may do what, so only Jira admins may call them (checked on the server). */
   protected async requireAdmin(caller: Caller): Promise<Result<never> | null> {
     if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
-    if (!(await this.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'Only a Jira admin can change Holdpoint setup.');
+    if (!(await this.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'Only a Jira admin can change SmartSnagFix setup.');
     return null;
   }
 
@@ -353,7 +353,7 @@ export class HandoverService {
           // Only pages in the procedures space set in admin count as the company's own procedure.
           const s = await this.store.getSettings();
           const allowed = s.spaceKey ? await this.deps.confluence.spaceId(s.spaceKey) : undefined;
-          if (!allowed || page.spaceId !== allowed) return { source: 'live', error: 'that page is not in the procedures space set in Holdpoint setup' };
+          if (!allowed || page.spaceId !== allowed) return { source: 'live', error: 'that page is not in the procedures space set in SmartSnagFix setup' };
           const parsed = parseProcedurePage(page.body, { pageId: page.pageId, title: page.title, version: page.version, url: page.url });
           if (!parsed.ok) return { source: 'live', error: parsed.error };
           await this.store.putProcedureCache(parsed.procedure);
@@ -408,13 +408,13 @@ export class HandoverService {
     });
   }
 
-  /** Rovo actions: procedures are company documents, so the caller needs a Holdpoint role. */
+  /** Rovo actions: procedures are company documents, so the caller needs a SmartSnagFix role. */
   async findProcedureFor(caller: Caller, p: { query: string; discipline?: string }) {
-    if (!(await this.viewer(caller))) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+    if (!(await this.viewer(caller))) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
     return this.findProcedure(p);
   }
   async getProcedureFor(caller: Caller, p: { pageId: string }) {
-    if (!(await this.viewer(caller))) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+    if (!(await this.viewer(caller))) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
     return this.getProcedure(p);
   }
 
@@ -427,7 +427,7 @@ export class HandoverService {
   async findContractors(caller: Caller, p: { trade: string; defect: string; room?: string }): Promise<Result<ScanResult>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const trade = String(p?.trade ?? '').toLowerCase().trim();
       const defect = String(p?.defect ?? '').slice(0, 300).trim();
       if (!defect) return fail('VALIDATION', 'defect is required: a few words for what the photo shows.');
@@ -480,13 +480,13 @@ export class HandoverService {
 
   // ---------- building / plan view ----------
   /**
-   * A unit type's plan image for the walk screen and the punch item's thumbnail. Anyone with a Holdpoint role may see
+   * A unit type's plan image for the walk screen and the punch item's thumbnail. Anyone with a SmartSnagFix role may see
    * a plan; an owner only their own unit's. The demo's drawing is drawn in the browser, so it never comes from here.
    */
   async getPlanImage(caller: Caller, p: { typeId: string }): Promise<Result<{ dataUrl?: string; illustration?: boolean }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const typeId = String(p?.typeId ?? '');
       if (v.persona === 'tenant') {
         const own = await this.store.getUnit(String(v.unitId ?? ''));
@@ -502,7 +502,7 @@ export class HandoverService {
   async getPlanView(caller: Caller, p: { tower?: string; floor?: number } = {}): Promise<Result<PlanView>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role. Ask a Jira admin to add you in SmartSnagFix setup.');
       if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only.');
       const [units, allSnags, wos, settings] = await Promise.all([this.store.listUnits(), this.store.listSnags(), this.store.listWorkOrders(), this.store.getSettings()]);
       const mine = v?.persona === 'contractor' ? new Set(wos.filter((w) => w.contractorName === v.company).map((w) => w.woId)) : null;
@@ -592,7 +592,7 @@ export class HandoverService {
   async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; onPlan?: boolean; dataUrl?: string; urgent?: boolean }): Promise<Result<{ issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string; planFrom?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Tenants report problems from the tenant view.');
       if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'Only QA raises punch items. Switch to QA.');
       const unit = await this.store.getUnit(String(p?.unitId));
@@ -675,7 +675,7 @@ export class HandoverService {
     return this.safe(async () => {
       const key = String(p?.issueKey ?? '').toUpperCase();
       const c = await this.loadChain(key);
-      if (!c) return fail('NOT_FOUND', `${key || 'This issue'} is not a Holdpoint punch item.`, { notInHoldpoint: true });
+      if (!c) return fail('NOT_FOUND', `${key || 'This issue'} is not a SmartSnagFix punch item.`, { notInHoldpoint: true });
       const v = await this.viewer(caller);
       const blocked = await this.guard(v, c.snag);
       if (blocked) return blocked;
@@ -731,7 +731,7 @@ export class HandoverService {
   async recordRca(caller: Caller, p: { issueKey: string; method: string; causeClass: string; causedByWo?: string; note: string; photoKey?: string }): Promise<Result<{ state: SnagState }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const blockedR = await this.guard(v, c.snag);
@@ -770,7 +770,7 @@ export class HandoverService {
   async reviewRca(caller: Caller, p: { issueKey: string; decision: 'confirm' | 'return'; reason?: string; demoOverride?: boolean }): Promise<Result<{ state: SnagState }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       if (c.rca) {
@@ -802,10 +802,10 @@ export class HandoverService {
   async saveProposal(caller: Caller, p: { issueKey: string; pageId: string; stepIds: string; causeClass: string; causeNote: string }, source: 'agent' | 'user' = 'agent'): Promise<Result<{ status: 'proposed'; stageCount: number; procedureVer: number }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role, so the plan was not saved.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role, so the plan was not saved.');
       const key = String(p?.issueKey ?? '').toUpperCase();
       const c = await this.loadChain(key);
-      if (!c) return fail('NOT_FOUND', `${key} is not a Holdpoint punch item.`);
+      if (!c) return fail('NOT_FOUND', `${key} is not a SmartSnagFix punch item.`);
       const blockedP = await this.guard(v, c.snag);
       if (blockedP) return blockedP;
       if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'QA has to triage this tenant report before a plan is proposed.');
@@ -877,7 +877,7 @@ export class HandoverService {
   async reviewPlan(caller: Caller, p: { issueKey: string; decision: 'approve' | 'return'; removals?: { seq: number; reason: string }[]; demoOverride?: boolean }): Promise<Result<{ state: SnagState }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       if (c.plan) {
@@ -942,7 +942,7 @@ export class HandoverService {
   async uploadPhoto(caller: Caller, p: { issueKey: string; dataUrl: string }): Promise<Result<{ photoKey: string; sha: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       if (String(p?.dataUrl ?? '').length > 230_000) return fail('VALIDATION', 'Photo is too large after compression (max about 170 KB).');
       const sha = await photoSha(String(p?.dataUrl ?? ''));
       if (!sha) return fail('VALIDATION', 'Photo must be a JPEG, PNG or WebP image.');
@@ -973,7 +973,7 @@ export class HandoverService {
 
   async getPhoto(caller: Caller, p: { photoKey: string }): Promise<Result<{ dataUrl?: string }>> {
     return this.safe(async () => {
-      if (!(await this.viewer(caller))) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!(await this.viewer(caller))) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       return ok({ dataUrl: await this.store.getPhoto(String(p?.photoKey)) });
     });
   }
@@ -982,7 +982,7 @@ export class HandoverService {
   async recordStage(caller: Caller, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; qty?: number | string; capturedAt?: string; doorCode?: string }): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       return this.recordStageFor(v, p);
     });
   }
@@ -1097,7 +1097,7 @@ export class HandoverService {
   async rejectQuickFix(caller: Caller, p: { issueKey: string; reason: string }): Promise<Result<{ lane: 'quick' | 'proven'; state: SnagState }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       if (v.role !== 'qa' && v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'QA checks fixes. Switch to QA.');
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
@@ -1123,7 +1123,7 @@ export class HandoverService {
   async suggestChecker(caller: Caller, p: { issueKey: string }): Promise<Result<{ people: { accountId: string; name: string; why: string }[] }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v || v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v || v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const people = this.deps.people;
@@ -1143,7 +1143,7 @@ export class HandoverService {
   async disputeItem(caller: Caller, p: { issueKey: string; reason: string }): Promise<Result<{ woId: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       return this.disputeFor(v, p);
     });
   }
@@ -1164,7 +1164,7 @@ export class HandoverService {
   async needAccess(caller: Caller, p: { issueKey: string; when: string }): Promise<Result<{ askedOwner: boolean }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       return this.needAccessFor(v, p);
     });
   }
@@ -1284,7 +1284,7 @@ export class HandoverService {
       if (!s.spaceKey) return fail('VALIDATION', 'Set the Confluence space first.');
       const known = /india|rera|^in$/i.test(country) ? RULES['IN-RERA'] : /california|^ca$|us-ca/i.test(country) ? RULES['US-CA'] : /texas|^tx$|us-tx/i.test(country) ? RULES['US-TX'] : undefined;
       const draft = known ? draftFromPack(known) : blankDraft(country);
-      const note = known ? `Drafted by Holdpoint from its cited library for ${known.label}. Check each source before approving.` : `No cited library for ${country} yet: fill every "not found" value from a real source, then approve.`;
+      const note = known ? `Drafted by SmartSnagFix from its cited library for ${known.label}. Check each source before approving.` : `No cited library for ${country} yet: fill every "not found" value from a real source, then approve.`;
       const title = `${s.property?.name ?? 'DemoDev'} local rules: ${draft.label}`;
       const body = renderRulesPage(draft, 'Draft', note);
       const existing = await this.deps.confluence.findPageByTitle(s.spaceKey, title);
@@ -1307,8 +1307,8 @@ export class HandoverService {
   async approveLocalRules(caller: Caller, p: { demoOverride?: boolean } = {}): Promise<Result<{ label: string; dueDays: number }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
-      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer approves local rules. Switch to Approver ("Acting as" on the Holdpoint page).');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer approves local rules. Switch to Approver ("Acting as" on the SmartSnagFix page).');
       const s = await this.store.getSettings();
       const d = s.rulesDraft;
       if (!d) return fail('INVALID_STATE', 'There is no drafted Local rules page.');
@@ -1318,7 +1318,7 @@ export class HandoverService {
       const page = await this.deps.confluence.getPage(d.pageId);
       if (!page) return fail('NOT_FOUND', 'The Local rules page is gone.');
       const allowed = s.spaceKey ? await this.deps.confluence.spaceId(s.spaceKey) : undefined;
-      if (!allowed || page.spaceId !== allowed) return fail('VALIDATION', 'That page is not in the procedures space set in Holdpoint setup.');
+      if (!allowed || page.spaceId !== allowed) return fail('VALIDATION', 'That page is not in the procedures space set in SmartSnagFix setup.');
       const parsed = parseRulesPage(page.body);
       if (!parsed.ok) return fail('VALIDATION', `The page could not be read: ${parsed.error}.`);
       if (parsed.problems.length) return fail('VALIDATION', `Not approved. Fix these on the page first: ${parsed.problems.join('; ')}.`);
@@ -1333,12 +1333,12 @@ export class HandoverService {
    * A punch item captured on the phone arrives as a plain Jira issue labelled handoverlens-capture, with a
    * handoverlens.capture property (unit, room, trade, words, the marked point) and the photo as an attachment.
    * This turns it into a punch item: checked against the tower and work orders, the photo fingerprinted from the
-   * attachment bytes. Someone without a Holdpoint role (outside demo mode) gets it queued for QA triage instead.
+   * attachment bytes. Someone without a SmartSnagFix role (outside demo mode) gets it queued for QA triage instead.
    */
   async ingestCapture(issueKey: string, accountId: string): Promise<Result<{ issueKey: string; woId: string; triage?: 'pending' }>> {
     return this.safe(async () => {
       const s = await this.store.getSettings();
-      if (!s.projectKey || !issueKey.startsWith(`${s.projectKey}-`)) return fail('NOT_FOUND', 'Not a Holdpoint project issue.');
+      if (!s.projectKey || !issueKey.startsWith(`${s.projectKey}-`)) return fail('NOT_FOUND', 'Not a SmartSnagFix project issue.');
       if (await this.store.getSnag(issueKey)) return fail('INVALID_STATE', 'Already a punch item.');
       const cap = await this.deps.jira.readCapture(issueKey);
       if (!cap || !cap.labels.includes('handoverlens-capture')) return fail('NOT_FOUND', 'Not a phone capture.');
@@ -1390,27 +1390,27 @@ export class HandoverService {
   }
 
   /**
-   * Gate gap: an issue created straight in Jira in the Holdpoint project has no chain, so the validator refuses Done.
+   * Gate gap: an issue created straight in Jira in the SmartSnagFix project has no chain, so the validator refuses Done.
    * QA brings it in from the issue panel: a phone capture takes the capture path; anything else becomes a punch item
    * waiting for triage (trade and room), exactly like an owner report. Its words are kept as the frozen raw text.
    */
   async bringIntoHoldpoint(caller: Caller, p: { issueKey: string }): Promise<Result<{ issueKey: string; woId: string; triage?: 'pending' }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
-      if (v.persona === 'tenant' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA brings issues into Holdpoint. Switch to QA.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role. Ask a Jira admin to add you in SmartSnagFix setup.');
+      if (v.persona === 'tenant' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA brings issues into SmartSnagFix. Switch to QA.');
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
       const s = await this.store.getSettings();
-      if (!s.projectKey || !key.startsWith(`${s.projectKey}-`)) return fail('NOT_FOUND', `Holdpoint only covers issues in project ${s.projectKey ?? '(not set up)'}.`);
+      if (!s.projectKey || !key.startsWith(`${s.projectKey}-`)) return fail('NOT_FOUND', `SmartSnagFix only covers issues in project ${s.projectKey ?? '(not set up)'}.`);
       if (await this.store.getSnag(key)) return fail('INVALID_STATE', 'Already a punch item.');
-      if (s.seedKeys?.includes(key)) return fail('INVALID_STATE', 'This demo item is still being built. Open Holdpoint setup and press Reset the demo.');
+      if (s.seedKeys?.includes(key)) return fail('INVALID_STATE', 'This demo item is still being built. Open SmartSnagFix setup and press Reset the demo.');
       const issue = await this.deps.jira.readCapture(key);
-      if (!issue) return fail('NOT_FOUND', `Holdpoint could not read ${key}.`);
+      if (!issue) return fail('NOT_FOUND', `SmartSnagFix could not read ${key}.`);
       if (issue.labels.includes('handoverlens-capture')) return this.ingestCapture(key, caller.accountId);
       const words = [issue.summary, issue.text].map((x) => String(x ?? '').trim()).filter(Boolean).join('\n').slice(0, 2000);
       if (words.length < 5) return fail('VALIDATION', 'Describe the problem in the issue first.');
       const { unit } = matchUnit((await this.store.listUnits()).filter((u) => u.typeId !== 'common'), words);
-      if (!unit) return fail('VALIDATION', "Holdpoint can't tell which unit this is. Put the unit number (for example 1204) in the summary, then try again.");
+      if (!unit) return fail('VALIDATION', "SmartSnagFix can't tell which unit this is. Put the unit number (for example 1204) in the summary, then try again.");
       const discipline = guessDiscipline(words);
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
       const now = this.now();
@@ -1500,11 +1500,11 @@ export class HandoverService {
   private async portalContractor(caller: Caller, requestKey: string): Promise<{ v: Viewer; key: string } | Result<never>> {
     if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Sign in to the portal first.');
     const s = await this.store.getSettings();
-    if (!s.projectKey) return fail('INVALID_STATE', 'Holdpoint is not set up yet.');
+    if (!s.projectKey) return fail('INVALID_STATE', 'SmartSnagFix is not set up yet.');
     const key = await this.deps.jira.linkedPunchItem(String(requestKey ?? '').toUpperCase(), s.projectKey);
     if (!key) return fail('NOT_FOUND', 'This request is not linked to a punch item.');
     const snag = await this.store.getSnag(key);
-    if (!snag) return fail('NOT_FOUND', `${key} is not a Holdpoint punch item.`);
+    if (!snag) return fail('NOT_FOUND', `${key} is not a SmartSnagFix punch item.`);
     const wo = (await this.store.listWorkOrders()).find((w) => w.woId === snag.woId);
     const company = s.portalCompanyMap?.[caller.accountId] ?? s.companyMap?.[caller.accountId] ?? (s.demoMode ? wo?.contractorName : undefined);
     if (!wo || company !== wo.contractorName) return fail('FORBIDDEN_ROLE', 'This punch item is on another company\'s work order.');
@@ -1598,7 +1598,7 @@ export class HandoverService {
   async witnessStage(caller: Caller, p: { issueKey: string; seq: number; decision: 'witnessed' | 'rejected'; reason?: string; crewSeen?: number; measuredQty?: number | string; areaTag?: string; demoOverride?: boolean }): Promise<Result<{ status: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const rec = latestRecords(c.records).get(Number(p.seq));
@@ -1654,7 +1654,7 @@ export class HandoverService {
   async confirmCrew(caller: Caller, p: { issueKey: string; seq: number; crewSeen: number; demoOverride?: boolean }): Promise<Result<{ status: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const blocked = await this.guard(v, c.snag);
@@ -1697,7 +1697,7 @@ export class HandoverService {
   async measureStep(caller: Caller, p: { issueKey: string; seq: number; measuredQty: number | string; areaTag?: string; demoOverride?: boolean }): Promise<Result<{ measuredQty: number }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const blocked = await this.guard(v, c.snag);
@@ -1800,7 +1800,7 @@ export class HandoverService {
   async reviewClaim(caller: Caller, p: { issueKey: string; seq: number; decision: 'accept' | 'send_back'; reason: string; demoOverride?: boolean }): Promise<Result<{ status: string; state: SnagState }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const blocked = await this.guard(v, c.snag);
@@ -1846,7 +1846,7 @@ export class HandoverService {
   async listClaims(caller: Caller, p: { issueKey?: string }): Promise<Result<ClaimsList>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role. Ask a Jira admin to add you in Holdpoint setup.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role. Ask a Jira admin to add you in SmartSnagFix setup.');
       if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Claims are for the site team only.');
       const view = (l: ClaimLine): ClaimView => {
         const { seq, recordedAt: _r, reviewedBy, ...rest } = l;
@@ -1857,7 +1857,7 @@ export class HandoverService {
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
       if (key) {
         const c = await this.loadChain(key);
-        if (!c) return fail('NOT_FOUND', `${key} is not a Holdpoint punch item.`);
+        if (!c) return fail('NOT_FOUND', `${key} is not a SmartSnagFix punch item.`);
         const blocked = await this.guard(v, c.snag);
         if (blocked) return blocked;
         return ok({ issueKey: key, claims: claimLines(c).map(view), note: CLAIMS_NOTE });
@@ -1932,7 +1932,7 @@ export class HandoverService {
   async explainBlock(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult>> {
     return this.safe(async () => {
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
-      if (!c) return fail('NOT_FOUND', `${p?.issueKey} is not a Holdpoint punch item.`);
+      if (!c) return fail('NOT_FOUND', `${p?.issueKey} is not a SmartSnagFix punch item.`);
       const blocked = await this.guard(await this.viewer(caller), c.snag);
       if (blocked) return blocked;
       return ok(evaluateGate(c));
@@ -1942,7 +1942,7 @@ export class HandoverService {
   async signAndClose(caller: Caller, p: { issueKey: string; spaceKey?: string; demoOverride?: boolean }): Promise<Result<{ state: SnagState; reportUrl?: string; gate?: GateResult; jiraMoved: boolean }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       const g = evaluateGate(c, { forSign: v.actorId });
@@ -1992,19 +1992,19 @@ export class HandoverService {
       if (!c) {
         // A demo build that stopped part way leaves seeded issues with no chain yet: they must not close ungated.
         const { seedKeys, projectKey } = await this.store.getSettings();
-        if (seedKeys?.includes(String(issueKey))) return { result: false, errorMessage: 'Holdpoint is still building this demo item. Open Holdpoint setup and press Reset the demo.' };
+        if (seedKeys?.includes(String(issueKey))) return { result: false, errorMessage: 'SmartSnagFix is still building this demo item. Open SmartSnagFix setup and press Reset the demo.' };
         // Created straight in Jira in the gated project: no chain means nothing proven, so it can't close ungated.
-        if (projectKey && String(issueKey).startsWith(`${projectKey}-`)) return { result: false, errorMessage: 'Raise this in Holdpoint first: open the Holdpoint panel on this issue.' };
+        if (projectKey && String(issueKey).startsWith(`${projectKey}-`)) return { result: false, errorMessage: 'Raise this in SmartSnagFix first: open the SmartSnagFix panel on this issue.' };
         return { result: true };
       }
       if (c.snag.state === 'no_defect') return { result: true };
       const g = evaluateGate(c);
       const signedOrClosed = c.snag.state === 'signed' || c.snag.state === 'closed';
       if (signedOrClosed && g.allowed) return { result: true };
-      if (g.allowed) return { result: false, errorMessage: `${issueKey}: the chain is complete but no witness has signed. Sign it in the Holdpoint panel.` };
+      if (g.allowed) return { result: false, errorMessage: `${issueKey}: the chain is complete but no witness has signed. Sign it in the SmartSnagFix panel.` };
       return { result: false, errorMessage: shortGateMessage(issueKey, g) };
     } catch {
-      return { result: false, errorMessage: 'Holdpoint could not check the fix chain. Try again.' };
+      return { result: false, errorMessage: 'SmartSnagFix could not check the fix chain. Try again.' };
     }
   }
 
@@ -2012,7 +2012,7 @@ export class HandoverService {
   async draftPayerFor(caller: Caller, p: { issueKey: string }): Promise<Result<PayerDraft>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       if (!c.rca || c.rca.status !== 'confirmed') return fail('INVALID_STATE', 'Who pays is drafted from a confirmed root cause. The cause is not confirmed yet.');
@@ -2040,7 +2040,7 @@ export class HandoverService {
   async reviewPayer(caller: Caller, p: { issueKey: string; decision: 'confirm' }): Promise<Result<{ payer: PayerDraft }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       if (v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer confirms who pays. Switch to Approver.');
       const payer = await this.store.getPayer(String(p?.issueKey));
       if (!payer) return fail('INVALID_STATE', 'No who-pays draft yet.');
@@ -2118,7 +2118,7 @@ export class HandoverService {
   async triageSnag(caller: Caller, p: { issueKey: string; decision: 'accept' | 'reject'; discipline?: string; room?: string; reason?: string }): Promise<Result<{ state: SnagState; woId: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const snag = await this.store.getSnag(String(p?.issueKey ?? '').toUpperCase());
       if (!snag) return fail('NOT_FOUND', 'Unknown punch item');
       const blocked = await this.guard(v, snag);
@@ -2244,12 +2244,12 @@ export class HandoverService {
       const tenantSha = p.dataUrl ? await photoSha(p.dataUrl) : undefined;
       if (p.dataUrl && (!tenantSha || p.dataUrl.length > 230_000)) return fail('VALIDATION', 'The photo could not be used. Try a smaller JPEG.');
       const s = await this.store.getSettings();
-      if (!s.projectKey) return fail('VALIDATION', 'The site team has not finished setting up Holdpoint yet.');
+      if (!s.projectKey) return fail('VALIDATION', 'The site team has not finished setting up SmartSnagFix yet.');
       const discipline = guessDiscipline(raw);
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
       if (!wo) return fail('VALIDATION', 'No contractor covers this flat yet. The site team has been told.');
       const [issueKey] = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', [
-        { summary: `[Owner report] ${snagSummary(unit.unitId, p.room, raw)}`, description: `Reported by the flat owner through Holdpoint. Needs QA triage.\n\n${snagDescription(unit.unitId, p.room, discipline, wo, raw)}` },
+        { summary: `[Owner report] ${snagSummary(unit.unitId, p.room, raw)}`, description: `Reported by the flat owner through SmartSnagFix. Needs QA triage.\n\n${snagDescription(unit.unitId, p.room, discipline, wo, raw)}` },
       ]);
       if (p.dataUrl) {
         photoKey = `${issueKey}/${tenantSha!.slice(0, 16)}`;
@@ -2439,7 +2439,7 @@ export class HandoverService {
   async createFlatReport(caller: Caller, p: { unitId: string; spaceKey?: string }): Promise<Result<{ pageId: string; url: string; title: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no Holdpoint role.');
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       if (v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Flat handover records are created from the developer view.');
       const unit = await this.store.getUnit(String(p?.unitId));
       if (!unit) return fail('NOT_FOUND', 'Unknown flat');
@@ -2497,7 +2497,7 @@ export class HandoverService {
           space = false;
         }
       }
-      checks.push({ id: 'space', label: 'Confluence space', ok: space, hint: space ? `${s.spaceKey} reachable` : 'Install Holdpoint in Confluence too and enter a space key you can write to.' });
+      checks.push({ id: 'space', label: 'Confluence space', ok: space, hint: space ? `${s.spaceKey} reachable` : 'Install SmartSnagFix in Confluence too and enter a space key you can write to.' });
       const procs = await this.store.listProcedureCache();
       checks.push({ id: 'procedures', label: 'Method statements', ok: procs.length >= 2, hint: `${procs.length} procedure pages cached (MS-WP-03, MS-EL-02 after seeding).` });
       checks.push({ id: 'seed', label: 'Demo data', ok: !!s.seededAt, hint: s.seededAt ? `Loaded ${s.seededAt}. Wow snag: ${s.wowIssueKey}` : 'Press Load demo data.' });
@@ -2576,7 +2576,7 @@ export class HandoverService {
       if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key) || !/^[A-Za-z0-9~]{1,255}$/.test(space)) return fail('VALIDATION', 'Project or space key looks wrong.');
       // The same workspace serves the demo and a builder's own property (withDemo: false skips the DemoDev data).
       const withDemo = p.withDemo !== false;
-      const name = withDemo ? 'DemoDev Skyline' : ((await this.store.getSettings()).property?.name ?? 'Holdpoint');
+      const name = withDemo ? 'DemoDev Skyline' : ((await this.store.getSettings()).property?.name ?? 'SmartSnagFix');
       const steps: SetupStep[] = [];
       const step = async (label: string, fn: () => Promise<string>, manual: string) => {
         try {
@@ -2597,18 +2597,18 @@ export class HandoverService {
         if (await this.deps.confluence.spaceId(space)) return `${space} already exists`;
         await this.deps.confluence.createSpace(space, name.slice(0, 200));
         return `${space} created`;
-      }, `Create a Confluence space with key ${space} and install Holdpoint in Confluence.`);
+      }, `Create a Confluence space with key ${space} and install SmartSnagFix in Confluence.`);
       const s0 = await this.store.getSettings();
       await this.store.putSettings({ ...s0, projectKey: key, spaceKey: space, demoMode: s0.demoMode ?? true });
       await step('Validator on Done', async () => {
         if (!project) throw new Error('no project');
-        const scheme = `${key}: Holdpoint gated`;
+        const scheme = `${key}: SmartSnagFix gated`;
         if ((await admin.schemeName(project.id)) === scheme) return 'already attached';
         const type = project.issueTypes.find((t) => t.name === (s0.issueTypeName || 'Task')) ?? project.issueTypes[0];
         const rule = type && (await admin.validatorRuleId(project.id, type.id));
-        if (!rule) throw new Error('Jira does not list the Holdpoint validator for this project yet');
+        if (!rule) throw new Error('Jira does not list the SmartSnagFix validator for this project yet');
         const statuses = await admin.statuses(key, type.name);
-        const id = await admin.ensureGatedScheme(scheme, `Holdpoint punch item workflow (${key})`, statuses, rule);
+        const id = await admin.ensureGatedScheme(scheme, `SmartSnagFix punch item workflow (${key})`, statuses, rule);
         await admin.switchScheme(project.id, id);
         return 'attached to every transition into Done';
       }, 'Add the validator "Fix chain complete and signed" to the Done transition of the project workflow (the panel gate works either way).');
@@ -2895,7 +2895,7 @@ export class HandoverService {
 }
 
 // ---------- helpers ----------
-/** The video story's buttons (Holdpoint setup, demo mode): the seed target HL-10 gets for each, and what to film next. */
+/** The video story's buttons (SmartSnagFix setup, demo mode): the seed target HL-10 gets for each, and what to film next. */
 export type VideoStory = 'raised' | 'two_steps' | 'claim' | 'normal';
 const VIDEO_STORIES: Record<VideoStory, { seed: Partial<SeedSnag>; photo: boolean; filmNext: (key: string) => string }> = {
   raised: { seed: { target: 'raised' }, photo: true, filmNext: (k) => `${k} is raised and sent to AquaSeal WO-113. Film next: Rovo proposes the cause and plan, then the engineer approves.` },
@@ -2920,7 +2920,7 @@ function ra1Csv(keys: string[], day: string): string {
   const comeback = SEED_SNAGS.find((sn) => sn.comebackOf !== undefined)!;
   return DEMO_RA1_CSV.replace(/\{DAY\}/g, day).replace(/\{HL10\}/g, variance).replace(/\{HL14\}/g, keys[comeback.comebackOf!]).replace(/\{HL19\}/g, keys[SEED_SNAGS.indexOf(comeback)]);
 }
-const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. Holdpoint only shows them.';
+const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. SmartSnagFix only shows them.';
 export type { BillStatements, RatesView, Scorecards, MusterToday, MusterRow, RunningBillList, RunningBillSheet, BoqView, BoqStatus } from './billing';
 export { parseRates } from './billing';
 export type ClaimView = Omit<ClaimLine, 'seq' | 'recordedAt' | 'reviewedBy'> & { step: number; reviewedBy?: string; statusText: string };
@@ -3063,7 +3063,7 @@ export function snagSummary(unitId: string, room: string, raw: string): string {
 }
 
 export function snagDescription(unitId: string, room: string, discipline: string, wo: WorkOrder | undefined, raw: string): string {
-  return `${raw}\n\nUnit: ${unitId}\nRoom: ${room}\nDiscipline: ${discipline}\nWork order: ${wo ? `${wo.woId} (${wo.contractorName}, ${wo.trade})` : 'none'}\n\nRaised with Holdpoint. This issue closes only when its fix chain is complete and signed (see the Holdpoint panel).`;
+  return `${raw}\n\nUnit: ${unitId}\nRoom: ${room}\nDiscipline: ${discipline}\nWork order: ${wo ? `${wo.woId} (${wo.contractorName}, ${wo.trade})` : 'none'}\n\nRaised with SmartSnagFix. This issue closes only when its fix chain is complete and signed (see the SmartSnagFix panel).`;
 }
 
 /** Seeded claims sit at the allowance (most of the material) unless the seed asks for a variance. */

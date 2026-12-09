@@ -144,7 +144,7 @@ describe('portal access without a Jira licence', () => {
     const r = await w.svc.createSnag(admin, { unitId: 'A-01-101', room: 'Bath', discipline: 'architectural', rawText: 'Chipped tile edge' });
     const req = (await w.store.getSnag(r.ok ? r.data.issueKey : ''))!.portalRequestKey!;
     expect(w.jira.participants.get(req)).toContain(mike);
-    // Mike, as a portal customer (no Holdpoint role), can open his request and record the after photo.
+    // Mike, as a portal customer (no SmartSnagFix role), can open his request and record the after photo.
     const view = await w.svc.portalView({ accountId: mike }, { requestKey: req });
     expect(view.ok && view.data.company).toBe('Lone Star');
     const own = await w.ps.saveOwners(admin, { owners: [{ unitId: 'A-01-102', email: 'jo@home.test' }] });

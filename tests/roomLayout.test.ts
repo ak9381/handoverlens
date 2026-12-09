@@ -23,7 +23,7 @@ const err = (v: unknown) => {
 };
 
 describe('room layout file', () => {
-  it('reads a good file and keeps only the fields Holdpoint knows', () => {
+  it('reads a good file and keeps only the fields SmartSnagFix knows', () => {
     const r = parseLayout(JSON.stringify({ ...good(), extra: '<script>', room: 'Common bath <b>' }));
     expect('layout' in r).toBe(true);
     if (!('layout' in r)) return;
@@ -77,9 +77,9 @@ describe('room layout file', () => {
 
 describe('iPhone scan property', () => {
   const now = '2026-12-10T10:00:00.000Z';
-  const ok = { v: 1, glb: '10001', layout: '10002', pin: [0.4, 1, -0.9], capturedAt: '2026-12-10T09:30:00Z', app: 'Holdpoint Scan 1.0' };
+  const ok = { v: 1, glb: '10001', layout: '10002', pin: [0.4, 1, -0.9], capturedAt: '2026-12-10T09:30:00Z', app: 'SmartSnagFix Scan 1.0' };
   it('takes the contract as written', () => {
-    expect(checkPhoneScan(ok, now)).toEqual({ scan: { glb: '10001', layout: '10002', pin: [0.4, 1, -0.9], capturedAt: '2026-12-10T09:30:00.000Z', app: 'Holdpoint Scan 1.0' } });
+    expect(checkPhoneScan(ok, now)).toEqual({ scan: { glb: '10001', layout: '10002', pin: [0.4, 1, -0.9], capturedAt: '2026-12-10T09:30:00.000Z', app: 'SmartSnagFix Scan 1.0' } });
     expect(checkPhoneScan({ ...ok, layout: null, pin: null }, now)).toMatchObject({ scan: { layout: null, pin: null } });
   });
   it('refuses anything else', () => {

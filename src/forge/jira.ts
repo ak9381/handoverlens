@@ -298,7 +298,7 @@ export class ForgeJiraAdmin implements JiraAdmin {
       workflows: [
         {
           name: workflowName,
-          description: 'Done is refused until the fix chain is complete and signed (Holdpoint).',
+          description: 'Done is refused until the fix chain is complete and signed (SmartSnagFix).',
           statuses: statuses.map((_, i) => ({ statusReference: ref(i), properties: {} })),
           transitions: [
             tr('1', 'Create', 'INITIAL', ref(first)),
@@ -313,7 +313,7 @@ export class ForgeJiraAdmin implements JiraAdmin {
     const sc = await this.call(route`/rest/api/3/workflowscheme`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ name: schemeName, description: 'Done needs a complete, signed fix chain (Holdpoint).', defaultWorkflow: workflowName, issueTypeMappings: {} }),
+      body: JSON.stringify({ name: schemeName, description: 'Done needs a complete, signed fix chain (SmartSnagFix).', defaultWorkflow: workflowName, issueTypeMappings: {} }),
     });
     if (!sc.ok) throw new Error(`Workflow scheme create failed (${sc.status})`);
     return String(((await sc.json()) as { id: number }).id);

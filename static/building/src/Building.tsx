@@ -175,7 +175,7 @@ export default function Building() {
     <div className={`hl-app ${view.property?.kind === 'home' ? 'home' : ''} ${mode === 'overview' ? 'overview' : ''}`} data-testid="building">
       <aside className="hl-side" aria-label="Tower picker">
         <div className="hl-side-head">
-          <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint</div>
+          <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix</div>
           <div className="hl-spread"><div className="hl-project">{projectName}</div><span className="hl-row" style={{ gap: 2 }}><button className="hl-btn subtle" data-testid="open-doors" onClick={() => setDoorsOpen(true)}>Door codes</button><button className="hl-btn subtle" data-testid="open-settings" onClick={() => setSettingsOpen(true)}>Settings</button></span></div>
           <div className="hl-project-sub">{isHomes ? `${units.length} ${units.length === 1 ? 'home' : 'homes'}` : `${bMeta?.name} · ${bMeta?.floors} floors · ${units.filter((u) => u.typeId !== 'common').length} units`}</div>
           <div className="hl-modes" role="tablist" aria-label="Developer view">

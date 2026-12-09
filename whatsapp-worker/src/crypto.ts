@@ -1,4 +1,4 @@
-// Small Web Crypto helpers shared by the Meta webhook check and the Holdpoint signer. No secrets live here.
+// Small Web Crypto helpers shared by the Meta webhook check and the SmartSnagFix signer. No secrets live here.
 
 const enc = new TextEncoder();
 

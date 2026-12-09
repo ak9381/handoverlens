@@ -1,6 +1,6 @@
-// The WhatsApp conversation: a deterministic per-phone state machine. No LLM. The gate in Holdpoint decides
+// The WhatsApp conversation: a deterministic per-phone state machine. No LLM. The gate in SmartSnagFix decides
 // everything that matters (order, duplicates, allowances, witnesses); this only collects the answers and passes
-// on Holdpoint's own reply text.
+// on SmartSnagFix's own reply text.
 import { bytesToBase64, toHex } from './crypto';
 import { type HoldpointApi, type OpenItem, type RecordStepRequest } from './holdpoint';
 import { isAllowedMime, MediaError, type Inbound, type MetaApi } from './meta';
@@ -38,7 +38,7 @@ const MAX_QTY = 10_000;
 const MAX_LIST = 9;
 
 export const TEXT = {
-  unknownPhone: 'This number is not on any work order. Ask your site engineer to add it in Holdpoint.',
+  unknownPhone: 'This number is not on any work order. Ask your site engineer to add it in SmartSnagFix.',
   nothingOpen: 'No open steps for you right now.',
   help: 'Send a photo for the step shown, then answer the questions.\nlist: your open steps\nnext: next punch item\nskip: pick another punch item\ndone: what is left\nhelp: this message',
   unsupported: 'I can read text and photos only. Send a photo, or reply help.',
@@ -54,8 +54,8 @@ export const TEXT = {
 
 /**
  * Handles one inbound WhatsApp message and returns the reply texts. A redelivered message id gets no reply. The id is
- * marked seen only once the message was handled: a throw, or Holdpoint not answering, leaves it unseen so a redelivery
- * is handled again (Holdpoint itself records a photo once per waMessageId).
+ * marked seen only once the message was handled: a throw, or SmartSnagFix not answering, leaves it unseen so a redelivery
+ * is handled again (SmartSnagFix itself records a photo once per waMessageId).
  */
 export async function handleMessage(msg: Inbound, deps: Deps): Promise<string[]> {
   const seenKey = `seen:${msg.id}`;
@@ -71,7 +71,7 @@ export async function handleMessage(msg: Inbound, deps: Deps): Promise<string[]>
   return replies.map(plain);
 }
 
-/** failed: Holdpoint did not answer, so the message is not marked seen. */
+/** failed: SmartSnagFix did not answer, so the message is not marked seen. */
 type Turn = { replies: string[]; next: ChatState | null; failed?: boolean };
 const say = (next: ChatState | null, ...replies: string[]): Turn => ({ replies, next });
 
@@ -152,7 +152,7 @@ async function done(state: ChatState | null, phone: string, deps: Deps): Promise
   const items = Array.isArray(r.items) ? r.items : [];
   const want = state?.items[state.current]?.issueKey;
   const item = items.find((i) => i.issueKey === want) ?? items[0];
-  if (!item) return say(state, `${TEXT.nothingOpen} QA closes each punch item in Holdpoint.`);
+  if (!item) return say(state, `${TEXT.nothingOpen} QA closes each punch item in SmartSnagFix.`);
   return say(state, `Done needs every step. ${item.left} of ${item.total} left on ${item.issueKey}.`);
 }
 
@@ -336,7 +336,7 @@ const cur = (s: ChatState): OpenItem => s.items[s.current] ?? s.items[0]!;
 const fresh = (s: ChatState): ChatState => ({ stage: s.stage, items: s.items, current: s.current, retries: 0 });
 const photoRef = (m: Extract<Inbound, { kind: 'image' }>): PhotoRef => ({ mediaId: m.mediaId, mime: m.mime, sha256b64: m.sha256b64, sentAt: m.sentAt, waMessageId: m.id });
 
-/** House style for every reply, including text that came from Holdpoint: no em or en dashes, never "snag". */
+/** House style for every reply, including text that came from SmartSnagFix: no em or en dashes, never "snag". */
 export function plain(s: string): string {
   return s
     .replace(/\s*[\u2013\u2014]\s*/g, ', ')

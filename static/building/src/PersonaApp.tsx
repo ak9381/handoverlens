@@ -62,7 +62,7 @@ export default function PersonaApp() {
   return (
     <div className={`hl-shell persona-${persona}`} data-persona={persona}>
       <header className="hl-personabar">
-        <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint</div>
+        <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix</div>
       </header>
       {who.demoMode && !who.ownProperty && (
         <DemoPill

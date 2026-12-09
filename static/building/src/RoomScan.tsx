@@ -1,6 +1,6 @@
 // Room in 3D card on step 1 (Raise): the room in 3D, with the punch item pinned in it. Three ways in: film the
-// room (frames go to Meta's VGGT through Holdpoint's service), upload a .glb/.ply from a free scanner app, or send an
-// iPhone LiDAR scan from the Holdpoint Scan app (it arrives on its own; a dollhouse from Apple RoomPlan's layout).
+// room (frames go to Meta's VGGT through SmartSnagFix's service), upload a .glb/.ply from a free scanner app, or send an
+// iPhone LiDAR scan from the SmartSnagFix Scan app (it arrives on its own; a dollhouse from Apple RoomPlan's layout).
 // The 3D view itself is a lazy chunk (RoomViewer), so the panel's first load is not slower.
 import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import { bytesToBase64, joinFrames, MAX_FILE_BYTES, SOURCE_LABEL, toParts, type RoomScan } from '@app/core/roomScan';
@@ -36,7 +36,7 @@ async function sendParts(issueKey: string, data: string, onPart: (done: number, 
 
 const DETAIL: Record<RoomScan['source'], string> = {
   sample: 'A generated room that ships with the demo, not a real scan.',
-  iphone: 'From the Holdpoint Scan iPhone app: LiDAR mesh and Apple RoomPlan layout, saved on this work item.',
+  iphone: 'From the SmartSnagFix Scan iPhone app: LiDAR mesh and Apple RoomPlan layout, saved on this work item.',
   video: 'Saved as an attachment on this work item.',
   file: 'Saved as an attachment on this work item.',
 };
@@ -162,7 +162,7 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
       <section className="hl-room3d one" data-testid="room3d" aria-label="Room in 3D">
         {pickers}
         <b className="hl-row" style={{ gap: 6 }}><Icon name="cube" /> Room in 3D</b>
-        <span className="hl-room3d-one-text">{video ? 'Film the room for 10 seconds, or add a .glb or .ply file.' : 'Add a .glb or .ply from a free scanner app, or send it from the Holdpoint Scan iPhone app.'}</span>
+        <span className="hl-room3d-one-text">{video ? 'Film the room for 10 seconds, or add a .glb or .ply file.' : 'Add a .glb or .ply from a free scanner app, or send it from the SmartSnagFix Scan iPhone app.'}</span>
         {buttons(false)}
         {err && <div className="hl-msg error" role="alert" style={{ flexBasis: '100%' }}>{err}</div>}
         {view.note && <div className="hl-room3d-one-text" data-testid="room3d-note" style={{ flexBasis: '100%' }}>{view.note}</div>}
@@ -225,8 +225,8 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
             </>
           ) : (
             <>
-              {video && <div>Holdpoint sends about 24 still frames to Meta's VGGT model, never the video, and saves the 3D file on this work item.</div>}
-              <div>Free scanner apps export .glb or .ply from a phone video. On a LiDAR iPhone, Holdpoint Scan sends the room here.</div>
+              {video && <div>SmartSnagFix sends about 24 still frames to Meta's VGGT model, never the video, and saves the 3D file on this work item.</div>}
+              <div>Free scanner apps export .glb or .ply from a phone video. On a LiDAR iPhone, SmartSnagFix Scan sends the room here.</div>
               {view.note && <div data-testid="room3d-note">{view.note}</div>}
             </>
           )}

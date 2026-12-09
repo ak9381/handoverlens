@@ -65,7 +65,7 @@ describe('2. the photo fingerprint is computed on the server', () => {
 });
 
 describe('4. no role, no fix chain', () => {
-  it('a user with no Holdpoint role (demo mode off) cannot read a chain, the block explanation or a photo', async () => {
+  it('a user with no SmartSnagFix role (demo mode off) cannot read a chain, the block explanation or a photo', async () => {
     const { svc, store } = await seeded();
     await store.putSettings({ ...(await store.getSettings()), demoMode: false, roleMap: { akash: 'qa' } });
     const chain = await svc.getSnagChain(stranger, { issueKey: 'HL-3' });
@@ -157,7 +157,7 @@ describe('9 Dec review: money on work orders', () => {
     }
   });
 
-  it('no Holdpoint role and the tenant view are refused the plan view', async () => {
+  it('no SmartSnagFix role and the tenant view are refused the plan view', async () => {
     const { svc, store } = await seeded();
     await svc.setPersonaView(admin, { persona: 'tenant', unitId: 'A-12-1204' });
     const tenant = await svc.getPlanView(admin, {});

@@ -1,4 +1,4 @@
-// The contractor's running account (RA) bill, line by line, against what Holdpoint proved for that work order:
+// The contractor's running account (RA) bill, line by line, against what SmartSnagFix proved for that work order:
 // labour against person-days certified from the crew muster, material against accepted quantities by name and unit,
 // punch item lines against the item's state. A bill with a part column has two parts (src/core/boq.ts): BOQ lines
 // against the quantity done and signed, and labour lines, linked by BOQ code, against the crew seen and your norm.
@@ -258,7 +258,7 @@ export type Prior = {
 };
 export const NO_PRIOR: Prior = { labour: {}, materials: {}, items: {} };
 
-/** What Holdpoint proved for the work order in the bill period. */
+/** What SmartSnagFix proved for the work order in the bill period. */
 export type Proof = {
   /** Labour per day (from musters; with musters off, one entry per step). */
   days: LabourDay[];
@@ -278,7 +278,7 @@ export type ReconLine = RaLine & {
   kind: RaKind;
   /** What the proof shows for this line (labour: seen on site; material: claimed and recorded; item: 1 when closed). */
   proven: number;
-  /** What Holdpoint recommends certifying (labour within the allowance or accepted; material accepted). */
+  /** What SmartSnagFix recommends certifying (labour within the allowance or accepted; material accepted). */
   certifiable: number;
   /** quantity - certifiable */
   difference: number;
@@ -500,7 +500,7 @@ export function applyOverrides(lines: ReconLine[], raw: unknown, by?: string): {
     const quantity = round2(q);
     if (quantity === line.certifiable) continue;
     const reason = String(o.reason ?? '').trim().slice(0, 300);
-    if (reason.length < 3) return { ok: false, message: `Line ${line.no}: say why you certify ${trimNum(quantity)} when Holdpoint shows ${trimNum(line.certifiable)}.` };
+    if (reason.length < 3) return { ok: false, message: `Line ${line.no}: say why you certify ${trimNum(quantity)} when SmartSnagFix shows ${trimNum(line.certifiable)}.` };
     line.override = { quantity, reason, ...(by ? { by } : {}) };
     line.certified = quantity;
     line.certifiedAmount = round2(Math.min(line.amount, quantity * line.unitRate));
@@ -646,7 +646,7 @@ export function certPage(s: CertSheet, by: string, at: string, note?: string): s
     `<p>Work order ${esc(s.woId)}, ${esc(s.contractor)}.${s.from || s.to ? ` Bill period ${esc(s.from ?? '')} to ${esc(s.to ?? '')}.` : ''} Certified by ${esc(by)} on ${esc(at.slice(0, 10))}.</p>`,
     note ? `<p><em>${esc(note)}</em></p>` : '',
     `<table><tbody><tr><th>Line</th><th>Description</th><th>Billed</th><th>Amount</th><th>Proven</th><th>Certified</th><th>Certified amount</th><th>Hold</th><th>Why</th></tr>${rows}</tbody></table>`,
-    '<p>Holdpoint recommends from the crew muster, the procedure allowances and the punch item states; the billing engineer certified this sheet. Labour and material are priced at the rates on the work order; the contractor\'s billed amount is for comparison. What an earlier certified bill already certified is held.</p>',
+    '<p>SmartSnagFix recommends from the crew muster, the procedure allowances and the punch item states; the billing engineer certified this sheet. Labour and material are priced at the rates on the work order; the contractor\'s billed amount is for comparison. What an earlier certified bill already certified is held.</p>',
   ].join('');
 }
 

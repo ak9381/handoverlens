@@ -276,7 +276,7 @@ export function seenAfterPrior(seenDays: Record<string, { day: string; qty: numb
 }
 
 // ---------- reconcile the two parts of a running bill ----------
-/** What Holdpoint proved for a work order's BOQ in the bill period. */
+/** What SmartSnagFix proved for a work order's BOQ in the bill period. */
 export type BoqProof = {
   items: BoqItem[];
   /** Quantity done and signed per code. */

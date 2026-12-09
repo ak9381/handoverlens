@@ -5,7 +5,7 @@ import { HOLDPOINT_TIMEOUT_MS, holdpointClient, HoldpointError, SIGNATURE_HEADER
 const SECRET = 'test-hmac-secret-not-real';
 const URL_ = 'https://example.test/x/webtrigger';
 
-describe('signing requests to Holdpoint', () => {
+describe('signing requests to SmartSnagFix', () => {
   it('signs "<timestamp>.<body>" with HMAC-SHA256, hex', async () => {
     const body = '{"op":"openSteps","phone":"16505551234"}';
     const h = await signRequest(SECRET, body, 1_765_200_000_123);
@@ -46,7 +46,7 @@ describe('signing requests to Holdpoint', () => {
 
   afterEach(() => vi.useRealTimers());
 
-  it('a slow Holdpoint is cut off at 20 s, well inside the Worker\'s 30 s after the response', async () => {
+  it('a slow SmartSnagFix is cut off at 20 s, well inside the Worker\'s 30 s after the response', async () => {
     expect(HOLDPOINT_TIMEOUT_MS).toBeLessThanOrEqual(20_000);
     vi.useFakeTimers();
     const f = ((_u: RequestInfo | URL, init?: RequestInit) =>

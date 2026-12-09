@@ -72,7 +72,7 @@ describe('routes', () => {
 });
 
 describe('end to end with stubbed network', () => {
-  it('"hi" from Meta -> signed openSteps to Holdpoint -> reply via Graph API', async () => {
+  it('"hi" from Meta -> signed openSteps to SmartSnagFix -> reply via Graph API', async () => {
     const calls: { url: string; headers: Record<string, string>; body: string }[] = [];
     vi.stubGlobal('fetch', async (u: RequestInfo | URL, init?: RequestInit) => {
       const url = String(u);

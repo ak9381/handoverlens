@@ -25,7 +25,7 @@ describe('phone capture ingest', () => {
     expect((await svc.ingestCapture(key, 'qa-phone')).ok).toBe(false);
   });
 
-  it('queues a capture from someone without a Holdpoint role for QA triage (demo mode off)', async () => {
+  it('queues a capture from someone without a SmartSnagFix role for QA triage (demo mode off)', async () => {
     const { svc, jira, store, key } = await seeded(false);
     jira.captures.set(key, { labels: ['handoverlens-capture'], capture: cap });
     expect((await svc.ingestCapture(key, 'stranger')).ok).toBe(true);

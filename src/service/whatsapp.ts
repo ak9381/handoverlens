@@ -212,7 +212,7 @@ export class WhatsAppDesk extends HandoverService {
   // ---------- recordStep ----------
   async whatsappRecordStep(req: WaRecordRequest): Promise<WaRecordStep> {
     const crew = await this.crewOf(req.phone);
-    if (!crew) return { ok: false, code: 'UNKNOWN_PHONE', message: 'This number is not on a Holdpoint work order. Ask the site team to add it.' };
+    if (!crew) return { ok: false, code: 'UNKNOWN_PHONE', message: 'This number is not on a SmartSnagFix work order. Ask the site team to add it.' };
     // The Worker may deliver the same photo twice; the first reply stands and nothing is recorded again.
     const seenKey = `wa-msg:${await sha256Hex(enc.encode(req.waMessageId))}`;
     const seen = await this.store.getMeta<{ phone: string; result: WaRecordStep }>(seenKey);

@@ -7,7 +7,7 @@ import type { LayoutDraft } from '@app/service/ports';
 import { askAgent, call } from './api';
 
 type UnitType = { label: string; rooms: string[] };
-const DRAWING_PROMPT = "I'll attach our floor plan. Read the unit types and rooms and propose them for Holdpoint.";
+const DRAWING_PROMPT = "I'll attach our floor plan. Read the unit types and rooms and propose them for SmartSnagFix.";
 const SHOWN = 12; // unit positions with their own type picker; later positions repeat the pattern
 
 type Step = 'start' | 'what' | 'units' | 'run' | 'done';
@@ -17,7 +17,7 @@ export function Start({ onDemo, onSetup, busy, error }: { onDemo: () => void; on
   return (
     <div className="hl-onboard" data-testid="start">
       <div className="hl-onboard-card">
-        <div className="hl-brand"><span className="hl-brand-dot" />Holdpoint</div>
+        <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix</div>
         <h1>Prove every repair before it closes.</h1>
         <div className="hl-onboard-actions">
           <button className="hl-btn primary big" data-testid="try-demo" disabled={busy} onClick={onDemo}>{busy ? 'Loading the demo…' : 'Try the demo'}</button>

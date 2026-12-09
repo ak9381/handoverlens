@@ -201,7 +201,7 @@ function labelFor(code: Missing['code']): string {
 
 /** Short form for the Jira validator error message. */
 export function shortGateMessage(issueKey: string, g: GateResult): string {
-  return `${g.counts.total === 1 && g.missing[0]?.stepId === QUICK_STEP ? g.explanationText : gateHeadline(issueKey, g.allowed, g.missing, g.counts)} Open the punch item in Holdpoint.`;
+  return `${g.counts.total === 1 && g.missing[0]?.stepId === QUICK_STEP ? g.explanationText : gateHeadline(issueKey, g.allowed, g.missing, g.counts)} Open the punch item in SmartSnagFix.`;
 }
 
 export const QUICK_STEP = 'QUICK#1';

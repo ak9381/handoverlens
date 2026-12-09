@@ -1,4 +1,4 @@
-/* Holdpoint Custom UI. Colours come from Atlassian design tokens (var(--ds-*)) when Jira provides them,
+/* SmartSnagFix Custom UI. Colours come from Atlassian design tokens (var(--ds-*)) when Jira provides them,
    with a light fallback for local mock mode. Status colours carry meaning only and always come with a word. */
 :root {
   --hl-bg: var(--ds-surface-sunken, #eeece7);

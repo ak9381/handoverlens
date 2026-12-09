@@ -179,7 +179,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, flash, closed }: { dat
               {snag.lane === 'quick' ? 'Verify and close' : 'Sign and close'}
             </button>
           )}
-          {role !== 'contractor' && <button className="hl-btn subtle" onClick={onAsk}>Ask Holdpoint</button>}
+          {role !== 'contractor' && <button className="hl-btn subtle" onClick={onAsk}>Ask SmartSnagFix</button>}
         </div>
       )}
     </section>
@@ -264,7 +264,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     const prompts = { propose: 'Propose a fix plan for this punch item', explain: "Why can't this punch item close?", payer: 'Who pays for this punch item?', report: 'Create the handover record for this punch item' };
     const res = await askAgent(`${prompts[job]} (${issueKey})`);
     if (res === 'opened') {
-      setMsg({ kind: 'info', text: 'Opened Holdpoint in Rovo chat. Refresh this panel after it saves a proposal.' });
+      setMsg({ kind: 'info', text: 'Opened SmartSnagFix in Rovo chat. Refresh this panel after it saves a proposal.' });
       return;
     }
     if (res === 'unavailable' && job === 'propose') {
@@ -482,7 +482,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
         plan && plan.status === 'approved' ? (
           <StepList {...stepProps} done={done} />
         ) : (
-          <div className="hl-empty" data-testid="no-steps">{plan ? 'The steps unlock once an engineer approves the fix plan (under More).' : 'No fix plan yet. Ask Holdpoint to propose one from the method statement (under More).'}</div>
+          <div className="hl-empty" data-testid="no-steps">{plan ? 'The steps unlock once an engineer approves the fix plan (under More).' : 'No fix plan yet. Ask SmartSnagFix to propose one from the method statement (under More).'}</div>
         )
       )}
       {contractor && !done && snag.woId && snag.state !== 'chain_complete' && (
@@ -576,9 +576,9 @@ function BringIn({ issueKey, onDone }: { issueKey: string; onDone: () => void })
   };
   return (
     <section className="hl-card-box" data-testid="bring-in">
-      <b>{issueKey} is not in Holdpoint yet</b>
-      <p style={{ fontSize: 13, color: 'var(--hl-subtle)', margin: '6px 0 10px' }}>It can't be closed until it is. Holdpoint reads the unit and room from its words, then QA checks the trade and room.</p>
-      <button className="hl-btn primary" disabled={busy} onClick={go} data-testid="bring-in-go">Bring into Holdpoint</button>
+      <b>{issueKey} is not in SmartSnagFix yet</b>
+      <p style={{ fontSize: 13, color: 'var(--hl-subtle)', margin: '6px 0 10px' }}>It can't be closed until it is. SmartSnagFix reads the unit and room from its words, then QA checks the trade and room.</p>
+      <button className="hl-btn primary" disabled={busy} onClick={go} data-testid="bring-in-go">Bring into SmartSnagFix</button>
       {err && <div style={{ marginTop: 8 }}><ErrorMsg message={err} /></div>}
     </section>
   );
@@ -740,7 +740,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
       <div className="hl-empty">
         <p>{plan?.status === 'returned' ? 'The plan was returned. Propose a new one.' : 'No fix plan yet.'}</p>
         <div className="hl-row" style={{ justifyContent: 'center' }}>
-          <button className="hl-btn primary" disabled={busy} onClick={onAgent}>Ask Holdpoint to propose</button>
+          <button className="hl-btn primary" disabled={busy} onClick={onAgent}>Ask SmartSnagFix to propose</button>
           <button className="hl-btn" disabled={busy} onClick={() => act('proposeFromProcedure', {}, 'Plan loaded from the method statement as a proposal.')}>Load steps from method statement</button>
         </div>
       </div>
@@ -758,7 +758,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
         </div>
         <div style={{ fontSize: 12, color: 'var(--hl-subtle)', marginTop: 4 }}>
           Page version {plan.pageVersion} · proposed by {data.names[plan.proposedBy]}
-          {plan.proposalSource === 'agent' ? ' via Holdpoint agent' : ''}
+          {plan.proposalSource === 'agent' ? ' via SmartSnagFix agent' : ''}
           {plan.approvedBy ? ` · approved by ${data.names[plan.approvedBy]}` : ''}
           {plan.proposedCause ? ` · proposed cause ${plan.proposedCause.replace('_', ' ')}` : ''}
         </div>
@@ -906,7 +906,7 @@ function ProofMarks({ stage }: { stage: StageRow }) {
       ) : r.channel === 'whatsapp' && r.capturedAt ? (
         <span title="Sent on WhatsApp at this time. WhatsApp removes the photo's own time, so this is a weaker mark than a photo taken in the app">WhatsApp {shortTime(r.capturedAt)}</span>
       ) : (
-        <span title="When the photo was taken in Holdpoint, by the phone's clock">{r.capturedAt ? `photo in app · time from the phone · ${shortTime(r.capturedAt)}` : 'capture time unknown'}</span>
+        <span title="When the photo was taken in SmartSnagFix, by the phone's clock">{r.capturedAt ? `photo in app · time from the phone · ${shortTime(r.capturedAt)}` : 'capture time unknown'}</span>
       )}
       {r.doorCheck === 'ok' && <span title="Door code checked: the code on this unit's door was entered with the step">door ✓</span>}
       {stage.crew && <span title="Crew by source: what the contractor claimed, what the day's muster counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}

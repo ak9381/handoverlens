@@ -1,8 +1,8 @@
 // Room in 3D, iPhone route: the room's layout (Apple RoomPlan's walls, doors, windows, floor and furniture boxes) sent
-// by the Holdpoint Scan app as a small JSON attachment, and the issue property that announces a new scan.
-// No Forge imports. Everything from the phone is untrusted: these checks decide what Holdpoint will read or show.
+// by the SmartSnagFix Scan app as a small JSON attachment, and the issue property that announces a new scan.
+// No Forge imports. Everything from the phone is untrusted: these checks decide what SmartSnagFix will read or show.
 
-/** The issue property the Holdpoint Scan app sets after it attaches the files. */
+/** The issue property the SmartSnagFix Scan app sets after it attaches the files. */
 export const PHONE_SCAN_PROPERTY = 'handoverlens.roomscan';
 export const LAYOUT_FORMAT = 'holdpoint-room/1';
 export const MAX_LAYOUT_ELEMENTS = 400;
@@ -50,7 +50,7 @@ function element(v: unknown): LayoutElement | string {
   return { transform: [...e.transform] as number[], dimensions: [...e.dimensions] as Vec3 };
 }
 
-/** The layout file as text: a clean copy with only the fields Holdpoint knows, or what is wrong in plain words. */
+/** The layout file as text: a clean copy with only the fields SmartSnagFix knows, or what is wrong in plain words. */
 export function parseLayout(input: string | Uint8Array): { layout: RoomLayout } | { error: string } {
   const bytes = typeof input === 'string' ? new TextEncoder().encode(input).length : input.length;
   if (bytes > MAX_LAYOUT_BYTES) return { error: 'The room layout is too large.' };
@@ -93,7 +93,7 @@ export function parseLayout(input: string | Uint8Array): { layout: RoomLayout } 
   return { layout: out };
 }
 
-/** What the Holdpoint Scan app writes to the issue property (see the iPhone scan contract). */
+/** What the SmartSnagFix Scan app writes to the issue property (see the iPhone scan contract). */
 export type PhoneScan = { glb: string; layout: string | null; pin: Vec3 | null; capturedAt: string; app?: string };
 const ATTACHMENT_ID = /^\d{1,20}$/;
 /** A phone's clock is close to the server's: a capture time far ahead would make every later scan look older. */

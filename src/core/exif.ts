@@ -87,10 +87,10 @@ const FUTURE_SKEW_MS = 5 * 60_000;
 
 /**
  * Why a step photo's capture time is refused, or undefined when it is fine. The app stamps every photo it takes, so
- * a missing time means the photo did not come through Holdpoint's camera.
+ * a missing time means the photo did not come through SmartSnagFix's camera.
  */
 export function captureTimeProblem(capturedAt: unknown, raisedAt: string, now: string): string | undefined {
-  if (capturedAt === undefined || capturedAt === null || capturedAt === '') return 'Take the photo in Holdpoint so its time is recorded.';
+  if (capturedAt === undefined || capturedAt === null || capturedAt === '') return 'Take the photo in SmartSnagFix so its time is recorded.';
   const at = Date.parse(String(capturedAt));
   if (Number.isNaN(at)) return 'The photo capture time could not be read. Take the photo again.';
   if (at > Date.parse(now) + FUTURE_SKEW_MS) return "This photo's time is in the future. Check the phone's clock and take it again.";

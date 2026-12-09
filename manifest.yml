@@ -3,7 +3,7 @@ app:
   runtime:
     name: nodejs24.x
   rovo:
-    tag: holdpt
+    tag: snagfix
     description: Proof-checked construction repairs. Explains what blocks a close, cites the procedure.
     keywords:
       - punch list
@@ -482,15 +482,15 @@ app:
 modules:
   jira:projectPage:
     - key: hl-plan
-      title: Holdpoint
+      title: SmartSnagFix
       resource: ui
       resolver:
         function: resolver
       layout: blank
-  # First open, before any project exists: Apps > Holdpoint. Same app as the project page.
+  # First open, before any project exists: Apps > SmartSnagFix. Same app as the project page.
   jira:globalPage:
     - key: hl-home
-      title: Holdpoint
+      title: SmartSnagFix
       icon: resource:ui;hl-icon.svg
       resource: ui
       resolver:
@@ -498,7 +498,7 @@ modules:
       layout: blank
   jira:issuePanel:
     - key: hl-chain
-      title: Holdpoint
+      title: SmartSnagFix
       icon: resource:ui;hl-icon.svg
       resource: ui
       resolver:
@@ -506,20 +506,20 @@ modules:
   # Shows on every work item's details, so a judge never has to add the panel by hand.
   jira:issueContext:
     - key: hl-context
-      title: Holdpoint
-      label: Holdpoint
+      title: SmartSnagFix
+      label: SmartSnagFix
       resource: ui
       resolver:
         function: resolver
   jira:adminPage:
     - key: hl-admin
-      title: Holdpoint setup
+      title: SmartSnagFix setup
       resource: ui
       resolver:
         function: resolver
   jiraServiceManagement:portalRequestDetail:
     - key: hl-portal-step
-      title: Holdpoint
+      title: SmartSnagFix
       resource: ui
       resolver:
         function: resolver
@@ -529,12 +529,12 @@ modules:
   jira:workflowValidator:
     - key: hl-chain-signed
       name: Fix chain complete and signed
-      description: Blocks a Holdpoint punch item from moving to Done until its fix chain
+      description: Blocks a SmartSnagFix punch item from moving to Done until its fix chain
         is complete and signed by a witness. Other issues pass.
       function: validate-close
   rovo:agent:
     - key: hl-agent
-      name: Holdpoint
+      name: SmartSnagFix
       description: Checks a construction punch item against the company's Confluence method
         statements, proposes a cause and fix steps with citations, explains why
         a punch item can't close, and drafts who pays. People sign.
@@ -564,11 +564,11 @@ modules:
         - find-contractors
         - draft-local-rules
         - propose-layouts
-  # Assignable agent: assign a punch item to "Holdpoint Auditor" (or @mention it) and it replies with what's
+  # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
     - key: hl-chain-auditor
-      name: Holdpoint Auditor
+      name: SmartSnagFix Auditor
       description: Assign a punch item to me and I list what its fix chain is missing, cited to your procedure. I can't close, sign or skip anything.
       productContexts:
         - jira
@@ -622,7 +622,7 @@ modules:
       function: act-draft-local-rules
       actionVerb: CREATE
       description: Write a draft Local rules page (defect cover, fix deadlines, local words, each with its source) for a
-        country or state into the company's Confluence space. A person approves it in Holdpoint before it applies.
+        country or state into the company's Confluence space. A person approves it in SmartSnagFix before it applies.
       inputs:
         country:
           title: Country or state
@@ -634,8 +634,8 @@ modules:
       function: act-propose-layouts
       actionVerb: CREATE
       description: After reading a floor plan or drawing the user attached, save the unit types and the room names
-        you can see as a draft for Holdpoint setup. Jira admins only. Saves a draft only; a person checks it and
-        creates the property in Holdpoint setup.
+        you can see as a draft for SmartSnagFix setup. Jira admins only. Saves a draft only; a person checks it and
+        creates the property in SmartSnagFix setup.
       inputs:
         types:
           title: Unit types and rooms
@@ -676,7 +676,7 @@ modules:
       name: Get punch item
       function: act-get-snag
       actionVerb: GET
-      description: Get a Holdpoint punch item by Jira issue key, with its root cause, fix
+      description: Get a SmartSnagFix punch item by Jira issue key, with its root cause, fix
         plan, stage status and close gate result.
       inputs:
         issueKey:

@@ -36,7 +36,7 @@ export function Stepper({ id, value, onChange, min = 0, label, describedBy, test
 export const WhyDisabled = ({ why }: { why?: string }) => (why ? <span className="hl-why">{why}</span> : null);
 
 /**
- * Holdpoint's one signature mark: a punch item's key on a site-style hang tag. Amber with a lock while the gate holds
+ * SmartSnagFix's one signature mark: a punch item's key on a site-style hang tag. Amber with a lock while the gate holds
  * it, green with a check once proven. The key is the tag's only text, so it reads the same in Jira and in lists.
  */
 export const HoldTag = ({ issueKey, proven, big }: { issueKey: string; proven?: boolean; big?: boolean }) => (

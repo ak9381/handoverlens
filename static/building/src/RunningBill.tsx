@@ -1,5 +1,5 @@
 // Bill check > Running bill: the billing engineer imports the contractor's running account bill (CSV, parsed here,
-// checked again on the server), Holdpoint reconciles each line against what it proved, and the engineer certifies
+// checked again on the server), SmartSnagFix reconciles each line against what it proved, and the engineer certifies
 // the sheet. A line certified above the recommendation needs a reason. Certified sheets are read only.
 import { useEffect, useState } from 'react';
 import type { RunningBillList, RunningBillSheet } from '@app/service/service';
@@ -24,7 +24,7 @@ function Import({ woId, next, onDone }: { woId: string; next: string; onDone: (b
   const [busy, setBusy] = useState(false);
   const read = async (f: File) => {
     setErr(null);
-    if (!/\.csv$/i.test(f.name)) return setErr('Holdpoint reads CSV. In Excel: File, Save As, CSV, then pick that file.');
+    if (!/\.csv$/i.test(f.name)) return setErr('SmartSnagFix reads CSV. In Excel: File, Save As, CSV, then pick that file.');
     const parsed = parseCsv(await f.text());
     if (parsed.length < 2) return setErr('That file has no lines under the header.');
     setFile(f.name);
@@ -227,7 +227,7 @@ export default function RunningBill({ woId, refreshKey }: { woId: string; refres
   const s = sheet?.sheet;
   return (
     <div className="hl-ra" data-testid="running-bill">
-      <h3 className="hl-bill-sub" title="The contractor's bill, line by line, against what Holdpoint proved"><Icon name="scale" size={15} /> Running bill</h3>
+      <h3 className="hl-bill-sub" title="The contractor's bill, line by line, against what SmartSnagFix proved"><Icon name="scale" size={15} /> Running bill</h3>
       {list.bills.length > 0 && (
         <div className="hl-chips" role="group" aria-label="Running bills">
           {list.bills.map((b) => <button key={b.billNo} aria-pressed={pick === b.billNo} data-testid={`ra-${b.billNo}`} onClick={() => setPick(b.billNo)}>{b.billNo} · {b.status === 'certified' ? 'certified' : 'to certify'}</button>)}
@@ -250,7 +250,7 @@ export default function RunningBill({ woId, refreshKey }: { woId: string; refres
           {sheet.canCertify && (
             <div className="hl-ra-certify">
               <button className="hl-btn primary big" disabled={busy} onClick={certify} data-testid="ra-certify"><Icon name="check" size={18} /> Certify {s.billNo}</button>
-              <span className="hl-ra-note" title="Holdpoint recommends; you certify. A line certified above the recommendation needs a reason.">You certify. Overrides need a reason.</span>
+              <span className="hl-ra-note" title="SmartSnagFix recommends; you certify. A line certified above the recommendation needs a reason.">You certify. Overrides need a reason.</span>
             </div>
           )}
           {msg && <div className={`hl-msg ${msg.kind}`} data-testid="ra-msg">{msg.text}</div>}

@@ -1,5 +1,5 @@
-// Holdpoint on WhatsApp: Meta webhook -> this Worker -> Holdpoint's Forge webtrigger (HMAC signed).
-// Contractors record punch item steps by chatting. The gate in Holdpoint decides; this Worker never closes anything.
+// SmartSnagFix on WhatsApp: Meta webhook -> this Worker -> SmartSnagFix's Forge webtrigger (HMAC signed).
+// Contractors record punch item steps by chatting. The gate in SmartSnagFix decides; this Worker never closes anything.
 import { handleMessage, TEXT, type Deps } from './chat';
 import { maskPhone, timingSafeEqual, verifyMetaSignature } from './crypto';
 import { holdpointClient } from './holdpoint';

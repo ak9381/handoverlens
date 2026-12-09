@@ -1,5 +1,5 @@
 // Raise a punch item in a few taps: unit, room, trade (5 buttons), words, one-tap photo.
-// When the Holdpoint agent has just looked at a photo in Rovo chat, its read is offered here as a draft.
+// When the SmartSnagFix agent has just looked at a photo in Rovo chat, its read is offered here as a draft.
 import { useEffect, useRef, useState } from 'react';
 import type { ScanDraft } from '@app/service/service';
 import { DISCIPLINES } from '@app/core/types';

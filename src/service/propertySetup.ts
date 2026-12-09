@@ -215,7 +215,7 @@ export class PropertySetup {
   }
 
   /**
-   * Start over: Holdpoint forgets the property, its units, contractors and punch items (the Jira issues and
+   * Start over: SmartSnagFix forgets the property, its units, contractors and punch items (the Jira issues and
    * Confluence pages stay). Admin only; the UI asks the admin to type the property's name first.
    */
   async clearProperty(caller: Caller, p: { confirmName: string }): Promise<Result<{ removed: number }>> {
@@ -247,7 +247,7 @@ export class PropertySetup {
       const notes = cleanNotes(p?.notes);
       const draft: LayoutDraft = { types: parsed.types, ...(notes ? { notes } : {}), proposedAt: this.now(), proposedBy: caller.accountId };
       await this.store.putSettings({ ...(await this.store.getSettings()), layoutDraft: draft });
-      return ok({ draft, next: 'Saved as a draft. Nothing changed yet. Open Holdpoint setup and press "Use these" to check the rooms, then Create.' });
+      return ok({ draft, next: 'Saved as a draft. Nothing changed yet. Open SmartSnagFix setup and press "Use these" to check the rooms, then Create.' });
     });
   }
 
