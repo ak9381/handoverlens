@@ -1,7 +1,7 @@
 // The contractor's running bill, line by line, against what SmartSnagFix proved: CSV parsing, the reasons on each line,
 // and the certification sheet. Amounts only from the bill. Pure core tests here; the service tests follow.
 import { describe, expect, it } from 'vitest';
-import { applyOverrides, buildSheet, checkLines, cumulative, cumulativeLine, guessMapping, linesFromCsv, parseCsv, parseNumber, priorFrom, reconcile, sheetCsv, sheetTotalsLine, type CertSheet, type Proof, type RaLine } from '../src/core/runningBill';
+import { applyOverrides, billNoFromFileName, buildSheet, checkLines, cumulative, cumulativeLine, guessMapping, linesFromCsv, parseCsv, parseNumber, priorFrom, reconcile, sheetCsv, sheetTotalsLine, type CertSheet, type Proof, type RaLine } from '../src/core/runningBill';
 import { SEED_SNAGS } from '../src/seed/demodev';
 import { makeService } from './helpers';
 
@@ -95,14 +95,14 @@ describe('reconcile', () => {
     expect(unknown).toMatchObject({ certifiable: 0, reasons: ['1 no matching proof'] });
   });
 
-  it('the sheet: lines with a difference first, totals billed, certifiable and hold', () => {
+  it('the sheet: lines in the bill\'s own order (1, 2), totals billed, certifiable and hold', () => {
     const recon = reconcile([line({ description: 'Membrane', quantity: 1.2, unit: 'gal', amount: 54 }), line({ no: 2, description: 'Labour', quantity: 5, unit: 'person-day', rate: 320, amount: 1600, day: '2026-11-27' })], proof);
     const s = buildSheet({ woId: 'WO-113', contractor: 'AquaSeal Contractors', billNo: 'RA-1', currency: 'USD' }, recon);
-    expect(s.lines.map((l) => l.no)).toEqual([2, 1]);
+    expect(s.lines.map((l) => l.no)).toEqual([1, 2]);
     expect(s.totals).toEqual({ billed: 1654, certifiable: 694, certified: 694, hold: 960 });
     const csv = sheetCsv(s).split('\r\n');
     expect(csv[0]).toMatch(/^Bill,Work order,Contractor,Line,Description/);
-    expect(csv[1]).toContain('2 not seen on site; 1 over allowance not accepted');
+    expect(csv[2]).toContain('2 not seen on site; 1 over allowance not accepted');
   });
 
   it('an override above the recommendation needs a reason, is capped at what was billed, and shows on the sheet', () => {
@@ -204,14 +204,33 @@ async function seeded() {
 }
 const ra2 = [{ description: 'Labour, membrane crew', quantity: 2, unit: 'person-day', rate: 320, amount: 640 }, { description: 'Thinset', quantity: 1, unit: 'bag', amount: 30 }];
 
+describe('bill number from a file name', () => {
+  it('reads RA-3 from aquaseal-ra3.csv and RA 03 spellings; nothing from a name without one', () => {
+    expect(billNoFromFileName('aquaseal-ra3.csv')).toBe('RA-3');
+    expect(billNoFromFileName('AquaSeal RA-03 (fictional sample).csv')).toBe('RA-3');
+    expect(billNoFromFileName('RA_12 final.csv')).toBe('RA-12');
+    expect(billNoFromFileName('bill.csv')).toBeUndefined();
+    expect(billNoFromFileName('extra3.csv')).toBeUndefined();
+  });
+});
+
 describe('running bill (service)', () => {
-  it('the demo RA-1 runs to the day of HL-10 step 6; RA-2 runs from the same start to date, so the periods differ', async () => {
+  it('the demo RA-1 covers the days of the work it bills; RA-2 starts the next day and runs to date, so the periods never overlap', async () => {
     const m = await seeded();
     const [ra1, ra2b] = [await m.store.getRunningBill('WO-113#RA-1'), await m.store.getRunningBill('WO-113#RA-2')];
-    // The labour line is dated the site day of HL-10 step 6, and RA-1 ends that day.
-    expect(ra1!.to).toBe(ra1!.lines[0].day);
-    expect(ra1!.from).toBe(ra2b!.from);
-    expect(ra1!.to! < ra2b!.to!).toBe(true);
+    const day = (iso: string) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago' }).format(new Date(iso));
+    // Every punch item RA-1 bills has its recorded work inside RA-1's period (HL-14's first visit included).
+    for (const key of new Set(ra1!.lines.map((l) => l.issueKey!))) {
+      for (const r of await m.store.listRecords(key)) {
+        if (ra1!.lines.some((l) => l.issueKey === key && l.seq !== undefined) && !ra1!.lines.some((l) => l.issueKey === key && l.seq === r.seq)) continue;
+        expect(day(r.recordedAt) >= ra1!.from! && day(r.recordedAt) <= ra1!.to!, `${key} step ${r.seq} on ${day(r.recordedAt)} is outside RA-1 ${ra1!.from} to ${ra1!.to}`).toBe(true);
+      }
+    }
+    for (const l of ra1!.lines) if (l.day) expect(l.day >= ra1!.from! && l.day <= ra1!.to!).toBe(true);
+    // RA-2 starts the day after RA-1 ends and runs to today.
+    const next = new Date(Date.parse(`${ra1!.to}T12:00:00Z`) + 24 * 3600_000).toISOString().slice(0, 10);
+    expect(ra2b!.from).toBe(next);
+    expect(ra2b!.to! >= ra2b!.from!).toBe(true);
   });
 
   it('the demo RA-1 (fictional) reads Billed $2,754 · Certifiable $1,144 · Withheld $1,610, with a reason on every held line', async () => {
@@ -223,7 +242,8 @@ describe('running bill (service)', () => {
     const r = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
     if (!r.ok) throw new Error(JSON.stringify(r));
     expect(sheetTotalsLine(r.data.sheet)).toBe('Billed $2,754 · Certifiable $1,144 · Withheld $1,610');
-    const [labour, open] = r.data.sheet.lines;
+    expect(r.data.sheet.lines.map((l) => l.no)).toEqual([1, 2, 3, 4]);
+    const [labour, open] = [r.data.sheet.lines[0], r.data.sheet.lines[3]];
     expect(labour).toMatchObject({ no: 1, kind: 'labour', issueKey: VARIANCE, quantity: 5, proven: 3, certifiable: 2, reasons: ['2 not seen on site', '1 over allowance not accepted'], holdAmount: 960 });
     expect(open).toMatchObject({ no: 4, kind: 'item', reasons: ['1 step not verified'], holdAmount: 650 });
     expect(r.data.sheet.lines.find((l) => l.no === 2)).toMatchObject({ kind: 'material', certifiable: 1.2, holdAmount: 0 });
@@ -247,7 +267,10 @@ describe('running bill (service)', () => {
     expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'bill 2', lines: ra2 })).ok).toBe(false);
     expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', lines: [{ description: 'x', quantity: 'many', amount: 1 }] })).ok).toBe(false);
     expect((await m.svc.importRunningBill(me, { woId: 'WO-999', billNo: 'RA-3', lines: ra2 })).ok).toBe(false);
-    const ok2 = await m.svc.importRunningBill(me, { woId: 'wo-113', billNo: 'ra-3', from: '2026-11-01', to: '2026-12-31', fileName: 'ra2.csv', lines: ra2 });
+    // A file named for another bill is refused under this number: aquaseal-ra2.csv is RA-2, never RA-3.
+    const misnamed = await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', fileName: 'aquaseal-ra2.csv', lines: ra2 });
+    expect(!misnamed.ok && misnamed.error.message).toBe('The file is named for RA-2, not RA-3. Import it as RA-2, or rename the file.');
+    const ok2 = await m.svc.importRunningBill(me, { woId: 'wo-113', billNo: 'ra-3', from: '2026-11-01', to: '2026-12-31', fileName: 'aquaseal-ra3.csv', lines: ra2 });
     expect(ok2.ok && ok2.data).toEqual({ billNo: 'RA-3', lines: 2 });
     // Not certified yet: it can be imported again.
     expect((await m.svc.importRunningBill(me, { woId: 'WO-113', billNo: 'RA-3', lines: ra2.slice(0, 1) })).ok).toBe(true);

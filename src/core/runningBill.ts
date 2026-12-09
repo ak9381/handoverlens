@@ -435,9 +435,11 @@ export function reconcile(lines: RaLine[], proof: Proof): ReconLine[] {
       }
     } else if (mat) {
       kind = 'material';
-      certifiable = draw(matched, 'cert');
-      draw(matched, 'prior');
-      const over = draw(matched, 'over');
+      // A dated line is checked against that day's accepted material, as a dated labour line is against that day's crew.
+      const fromMats = l.day ? matched.filter((m) => m.day === l.day) : matched;
+      certifiable = draw(fromMats, 'cert');
+      draw(fromMats, 'prior');
+      const over = draw(fromMats, 'over');
       proven = round2(certifiable + over);
       why.push(...alreadyWhy(), ['over allowance not accepted', over], ['no matching proof', left]);
       const rate = rates.materialRates?.find((r) => matKey(r.name, r.unit) === mat.key);
@@ -592,8 +594,9 @@ export const previousSheets = (bills: RaBill[], billNo: string): CertSheet[] =>
   bills.filter((b) => b.status === 'certified' && b.sheet && Number(b.billNo.slice(3)) < Number(billNo.slice(3))).sort((a, b) => Number(a.billNo.slice(3)) - Number(b.billNo.slice(3))).map((b) => b.sheet!);
 
 export function buildSheet(meta: { woId: string; contractor: string; billNo: string; from?: string; to?: string; currency: string }, lines: ReconLine[]): CertSheet {
-  const flagged = (l: ReconLine) => l.difference > 0 || !!l.override;
-  const sorted = [...lines.filter(flagged), ...lines.filter((l) => !flagged(l))];
+  // In the bill's own line order (1, 2, 3, 4), as the contractor numbered it: a costing engineer reads it side by side
+  // with the paper bill. Held lines stand out by their reason chips, not by moving.
+  const sorted = [...lines].sort((a, b) => a.no - b.no);
   const priced = lines.filter((l) => !l.noRate);
   const sum = (f: (l: ReconLine) => number) => round2(priced.reduce((n, l) => n + f(l), 0));
   const noRate = lines.length - priced.length;
@@ -675,6 +678,15 @@ export type RaBill = {
 };
 export const raKey = (woId: string, billNo: string) => `${woId}#${billNo}`;
 export const BILL_NO = /^RA-\d{1,4}$/;
+
+/**
+ * The bill number a file names, if it names one: "aquaseal-ra3.csv" and "AquaSeal RA-03 (fictional sample).csv" are
+ * RA-3. The import form offers it, and the server refuses a file imported under another number.
+ */
+export function billNoFromFileName(name: unknown): string | undefined {
+  const m = /(?:^|[^a-z0-9])ra[-_\s]?0*(\d{1,4})(?![0-9])/i.exec(String(name ?? ''));
+  return m && Number(m[1]) >= 1 ? `RA-${Number(m[1])}` : undefined;
+}
 
 /** "RA-1", "ra-01", "RA 1" and "RA1" are all "RA-1"; undefined when it is not a bill number (RA-1 up). */
 export function canonBillNo(raw: unknown): string | undefined {

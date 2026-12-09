@@ -647,7 +647,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await shot(page, '45-running-bill-sheet');
   // Import RA-3 from a CSV with its own column names.
   const csv = 'Item,Description,Quantity,UOM,Unit price,Total\r\n1,"Labour, tiling crew",2,person-day,$320.00,$640.00\r\n\r\n2,"Thinset, 50 lb",1,bags,$30.00,$30.00\r\n';
-  await page.getByTestId('ra-file').setInputFiles({ name: 'aquaseal-ra2.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
+  await page.getByTestId('ra-file').setInputFiles({ name: 'aquaseal-ra3.csv', mimeType: 'text/csv', buffer: Buffer.from(csv) });
   await page.getByTestId('ra-mapping').waitFor();
   check((await page.getByTestId('ra-map-unit').inputValue()) === '3' && (await page.getByTestId('ra-map-rate').inputValue()) === '4' && /^2 lines read\.$/.test(await text(page, '[data-testid="ra-preview"]')) && (await page.getByTestId('ra-billno').inputValue()) === 'RA-3', 'the CSV columns are guessed for a person to check; 2 lines read; the next number is RA-3');
   await page.getByTestId('ra-mapping').scrollIntoViewIfNeeded();

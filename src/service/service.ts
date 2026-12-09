@@ -2897,10 +2897,10 @@ export class HandoverService {
         const wo = WORK_ORDERS.find((w) => w.woId === full.wo.woId)!;
         await this.store.putWorkOrders([wo]);
         const dayOf = this.billing.dayOf(s);
-        const from = dayOf(new Date(nowMs - 20 * 24 * HOUR).toISOString());
         const step6 = full.chain.records.find((r) => r.seq === 6)!;
-        await this.billing.seedBoqBill(DEMO_RA2_CSV, wo.woId, from, dayOf(this.now()), SEED_ACTORS.approver);
-        await this.billing.seedRunningBill(ra1Csv(keys, dayOf(step6.recordedAt)), wo.woId, from, dayOf(step6.recordedAt), SEED_ACTORS.approver);
+        const ra = await this.raPeriods(keys, step6.recordedAt);
+        await this.billing.seedBoqBill(DEMO_RA2_CSV, wo.woId, ra.ra2.from, ra.ra2.to, SEED_ACTORS.approver);
+        await this.billing.seedRunningBill(ra1Csv(keys, dayOf(step6.recordedAt)), wo.woId, ra.ra1.from, ra.ra1.to, SEED_ACTORS.approver);
         const days = new Set(full.chain.records.filter((r) => r.crew !== undefined).map((r) => dayOf(r.recordedAt)));
         await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa, { woId: wo.woId, days });
         await this.billing.refreshSnapshot(wo, await this.store.getSettings());
@@ -2911,15 +2911,36 @@ export class HandoverService {
     });
   }
 
-  /** AquaSeal's fictional RA-2 for WO-113 (BOQ part and labour part for WP-02), from RA-1's start to date. */
+  /**
+   * The demo bills' periods. RA-1 covers the days of the work it bills (HL-14's first visit, HL-10 step 6, HL-19's
+   * return visit) and ends on the last of them; RA-2 runs from the next day to today. They never overlap, and no bill
+   * carries work dated outside its period. Before the chains exist (a first load), both are today.
+   */
+  private async raPeriods(keys: string[], step6At?: string): Promise<{ ra1: { from: string; to: string }; ra2: { from: string; to: string } }> {
+    const dayOf = this.billing.dayOf(await this.store.getSettings());
+    const today = dayOf(this.now());
+    const comeback = SEED_SNAGS.find((sn) => sn.comebackOf !== undefined)!;
+    const story = keys[SEED_SNAGS.findIndex((sn) => sn.claim?.seen !== undefined)];
+    const at = step6At ?? (story ? (await this.store.listRecords(story)).find((r) => r.seq === 6 && !r.superseded)?.recordedAt : undefined);
+    const days: string[] = at ? [dayOf(at)] : [];
+    for (const k of [keys[comeback.comebackOf!], keys[SEED_SNAGS.indexOf(comeback)]]) if (k) for (const r of await this.store.listRecords(k)) days.push(dayOf(r.recordedAt));
+    if (!days.length) return { ra1: { from: today, to: today }, ra2: { from: today, to: today } };
+    days.sort();
+    const shift = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 24 * HOUR).toISOString().slice(0, 10);
+    const last = days[days.length - 1];
+    const to = last < today ? last : shift(today, -1);
+    return { ra1: { from: days[0] < to ? days[0] : to, to }, ra2: { from: shift(to, 1), to: today } };
+  }
+
+  /** AquaSeal's fictional RA-2 for WO-113 (BOQ part and labour part for WP-02), from the day after RA-1 to date. */
   private async seedBoqBill(onlyIfMissing = false): Promise<void> {
     if (onlyIfMissing && (await this.store.getRunningBill('WO-113#RA-2'))) return;
-    const dayOf = this.billing.dayOf(await this.store.getSettings());
-    await this.billing.seedBoqBill(DEMO_RA2_CSV, 'WO-113', dayOf(new Date(Date.parse(this.now()) - 20 * 24 * HOUR).toISOString()), dayOf(this.now()), SEED_ACTORS.approver);
+    const { ra2 } = await this.raPeriods((await this.store.getSettings()).seedKeys ?? []);
+    await this.billing.seedBoqBill(DEMO_RA2_CSV, 'WO-113', ra2.from, ra2.to, SEED_ACTORS.approver);
     await this.billing.refreshAll();
   }
 
-  /** The demo's crew musters for every seeded day and AquaSeal's RA-1 (all fictional). */
+  /** The demo's crew musters for every seeded day, AquaSeal's RA-1 and RA-2 on periods that do not overlap (all fictional). */
   private async seedBilling(keys: string[]): Promise<void> {
     await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa);
     // The fictional RA-1 from AquaSeal for WO-113: its labour line is dated the day HL-10 step 6 was recorded.
@@ -2928,10 +2949,9 @@ export class HandoverService {
     const s = await this.store.getSettings();
     if (!rec || !variance) return this.billing.refreshAll();
     const dayOf = this.billing.dayOf(s);
-    const now = Date.parse(this.now());
-    // RA-1 runs to the day of its last billed work; RA-2 (seedBoqBill) runs to date from the same start, as a running
-    // account does, so the two periods differ and RA-2's "previous" is RA-1.
-    await this.billing.seedRunningBill(ra1Csv(keys, dayOf(rec.recordedAt)), 'WO-113', dayOf(new Date(now - 20 * 24 * HOUR).toISOString()), dayOf(rec.recordedAt), SEED_ACTORS.approver);
+    const ra = await this.raPeriods(keys, rec.recordedAt);
+    await this.billing.seedRunningBill(ra1Csv(keys, dayOf(rec.recordedAt)), 'WO-113', ra.ra1.from, ra.ra1.to, SEED_ACTORS.approver);
+    await this.billing.seedBoqBill(DEMO_RA2_CSV, 'WO-113', ra.ra2.from, ra.ra2.to, SEED_ACTORS.approver);
     await this.billing.refreshAll();
   }
 
