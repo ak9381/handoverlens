@@ -239,9 +239,11 @@ export function recoveryStatus(l: ReconLine): RecoveryStatus {
   return d.action === 'recover' ? 'recover' : 'accepted';
 }
 
-/** "Membrane: issued 3 gal, allowed 1.65, used 1.5, 1.35 not returned. Recover 1.35 gal at your rate, or accept with a reason." */
+/** "Membrane: issued 3 gal, allowed 1.65 (1.5 + 10% wastage), used 1.5, 1.35 not returned. Recover 1.35 gal at your rate, or accept with a reason." */
 export function reconWords(l: ReconLine): string {
-  const head = `${l.name}: issued ${qtyWords(l.issued, l.unit)}, allowed ${l.allowed}, used ${l.used}${l.returned ? `, returned ${l.returned}` : ''}`;
+  // The procedure step says 1.5; the policy's wastage makes it 1.65. Say both, so the two numbers never look like a clash.
+  const allowed = l.wastagePct > 0 ? `${l.allowed} (${l.allowance} + ${l.wastagePct}% wastage)` : `${l.allowed}`;
+  const head = `${l.name}: issued ${qtyWords(l.issued, l.unit)}, allowed ${allowed}, used ${l.used}${l.returned ? `, returned ${l.returned}` : ''}`;
   if (!(l.excess > 0)) return `${head}. Nothing to recover.`;
   const status = recoveryStatus(l);
   const tail =
