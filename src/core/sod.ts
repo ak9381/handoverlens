@@ -33,7 +33,7 @@ export const canWitness = (actor: string, recordedBy: string): SodCheck =>
 
 export function signerConflicts(signer: string, parties: { raisedBy?: string; rcaRecordedBy?: string; planApprovedBy?: string; stageRecorders: string[] }): string[] {
   const out: string[] = [];
-  if (sameActor(signer, parties.raisedBy)) out.push('you raised this snag');
+  if (sameActor(signer, parties.raisedBy)) out.push('you raised this punch item');
   if (sameActor(signer, parties.rcaRecordedBy)) out.push('you recorded the root cause');
   if (sameActor(signer, parties.planApprovedBy)) out.push('you approved the fix plan');
   if (parties.stageRecorders.some((r) => sameActor(signer, r))) out.push('you recorded a stage');

@@ -108,7 +108,7 @@ export function tenantStatus(input: { state: SnagState; triage?: string; stepsDo
 export function tenantHistoryWords(action: string, detail: Record<string, unknown> | undefined, stepName?: string): string | null {
   switch (action) {
     case 'raised':
-      return detail?.source === 'tenant' ? 'You reported this problem.' : 'Found at the pre-handover inspection.';
+      return detail?.source === 'tenant' ? 'You reported this problem.' : 'Found at the pre-closing walkthrough.';
     case 'triage_accepted':
       return 'The site team accepted your report.';
     case 'triage_rejected':

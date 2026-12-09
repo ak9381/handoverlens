@@ -260,7 +260,7 @@ export class HandoverService {
   protected async guard(v: Viewer | undefined, snag: Snag): Promise<Result<never> | null> {
     // No SmartSnagFix role means no access to fix chains (internal notes, names, who pays).
     if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role. Ask a Jira admin to add you in SmartSnagFix setup.');
-    if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only. Switch persona to see the site team view.');
+    if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The owner view shows your unit only. Switch persona to see the site team view.');
     if (v.persona === 'contractor') {
       if (snag.triage === 'pending' || snag.triage === 'rejected') return fail('NOT_FOUND', `${snag.issueKey} is not in your queue.`);
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId === snag.woId);
@@ -609,7 +609,7 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role. Ask a Jira admin to add you in SmartSnagFix setup.');
-      if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only.');
+      if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The owner view shows your unit only.');
       const [units, allSnags, wos, settings] = await Promise.all([this.store.listUnits(), this.store.listSnags(), this.store.listWorkOrders(), this.store.getSettings()]);
       const mine = v?.persona === 'contractor' ? new Set(wos.filter((w) => w.contractorName === v.company).map((w) => w.woId)) : null;
       // A report the site team turned down is not a punch item: it counts nowhere on the plan, for anyone.
@@ -700,7 +700,7 @@ export class HandoverService {
   async getUnit(caller: Caller, p: { unitId: string }): Promise<Result<{ unit: Unit; rooms: { room: string; snags: { issueKey: string; state: SnagState }[] }[] }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
-      if (v?.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only.');
+      if (v?.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The owner view shows your unit only.');
       const unit = await this.store.getUnit(String(p?.unitId));
       if (!unit) return fail('NOT_FOUND', 'Unknown unit');
       const snags = (await this.store.listSnags()).filter((s) => s.unitId === unit.unitId);
@@ -716,7 +716,7 @@ export class HandoverService {
       if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Tenants report problems from the tenant view.');
       if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'Only QA raises punch items. Switch to QA.');
       const unit = await this.store.getUnit(String(p?.unitId));
-      if (!unit) return fail('VALIDATION', 'Pick a flat.');
+      if (!unit) return fail('VALIDATION', 'Pick a unit.');
       if (!unit.rooms.includes(p.room)) return fail('VALIDATION', `Pick a room in ${unitWords(unit, unit.unitId)}.`);
       if (!DISCIPLINES.includes(p.discipline as Discipline)) return fail('VALIDATION', 'Pick a discipline.');
       const raw = String(p.rawText ?? '');
@@ -999,7 +999,7 @@ export class HandoverService {
       const found = await this.findProcedure({ query: `${c.snag.rawText} ${c.snag.room}`, discipline: String(c.snag.discipline) });
       if (!found.ok) return found as Result<never>;
       const best = found.data.candidates[0];
-      if (!best) return fail('NOT_FOUND', "I couldn't find a repair procedure for this defect. Ask the approving engineer to add a method statement page labelled punchwalk-procedure.");
+      if (!best) return fail('NOT_FOUND', "I couldn't find a repair procedure for this defect. Ask the approving engineer to add a procedure page labelled punchwalk-procedure.");
       const proc = (await this.loadProcedure(best.pageId)).procedure!;
       const r = await this.saveProposal(
         caller,
@@ -2215,7 +2215,7 @@ export class HandoverService {
       const v = await this.viewer(caller);
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
-      if (v?.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The tenant view shows your flat only.');
+      if (v?.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The owner view shows your unit only.');
       if (c.snag.state !== 'closed') return fail('INVALID_STATE', 'The handover record is written once the punch item is closed.');
       const settings = await this.store.getSettings();
       const spaceKey = p.spaceKey || settings.spaceKey;
@@ -2256,7 +2256,7 @@ export class HandoverService {
       } else if (p.persona === 'tenant') {
         const fallback = (await this.store.getUnit(DEFAULT_TENANT_UNIT)) ? DEFAULT_TENANT_UNIT : (await this.store.listUnits()).find((u) => u.typeId !== 'common')?.unitId ?? DEFAULT_TENANT_UNIT;
         const unitId = p.unitId || (saved.unitId && (await this.store.getUnit(saved.unitId)) ? saved.unitId : fallback);
-        if (!(await this.store.getUnit(unitId))) return fail('VALIDATION', `Unknown flat ${unitId}.`);
+        if (!(await this.store.getUnit(unitId))) return fail('VALIDATION', `Unknown unit ${unitId}.`);
         next.unitId = unitId;
         if (saved.company) next.company = saved.company;
       } else {
@@ -2283,7 +2283,7 @@ export class HandoverService {
       if (snag.triage !== 'pending') return fail('INVALID_STATE', 'This report has already been triaged.');
       if (p.decision !== 'accept' && p.decision !== 'reject') return fail('VALIDATION', 'Decision must be accept or reject.');
       const unit = await this.store.getUnit(snag.unitId);
-      if (!unit) return fail('NOT_FOUND', 'Unknown flat');
+      if (!unit) return fail('NOT_FOUND', 'Unknown unit');
       const now = this.now();
       if (p.decision === 'reject') {
         const reason = String(p.reason ?? '').trim();
@@ -2320,7 +2320,7 @@ export class HandoverService {
   // ---------- tenant view (demo persona; a real portal is post-hackathon) ----------
   private async tenantViewer(caller: Caller): Promise<Viewer | Result<never>> {
     const v = await this.viewer(caller);
-    if (!v || v.persona !== 'tenant' || !v.unitId) return fail('FORBIDDEN_ROLE', 'Switch persona to Tenant to see a flat as its owner.');
+    if (!v || v.persona !== 'tenant' || !v.unitId) return fail('FORBIDDEN_ROLE', 'Switch persona to Owner to see a unit as its owner.');
     return v;
   }
 
@@ -2329,7 +2329,7 @@ export class HandoverService {
       const tv = await this.tenantViewer(caller);
       if ('ok' in tv) return tv;
       const unit = await this.store.getUnit(tv.unitId!);
-      if (!unit) return fail('NOT_FOUND', 'Unknown flat');
+      if (!unit) return fail('NOT_FOUND', 'Unknown unit');
       const s = await this.store.getSettings();
       const now = this.now();
       const snags = (await this.store.listSnags()).filter((x) => x.unitId === unit.unitId).sort((a, b) => b.raisedAt.localeCompare(a.raisedAt));
@@ -2401,7 +2401,7 @@ export class HandoverService {
       const tv = await this.tenantViewer(caller);
       if ('ok' in tv) return tv;
       const unit = await this.store.getUnit(tv.unitId!);
-      if (!unit) return fail('NOT_FOUND', 'Unknown flat');
+      if (!unit) return fail('NOT_FOUND', 'Unknown unit');
       if (!unit.rooms.includes(p?.room)) return fail('VALIDATION', 'Pick the room where you see the problem.');
       const raw = String(p.description ?? '').trim();
       if (raw.length < 10 || raw.length > 1000) return fail('VALIDATION', 'Describe the problem in 10 to 1000 characters.');
@@ -2412,9 +2412,9 @@ export class HandoverService {
       if (!s.projectKey) return fail('VALIDATION', 'The site team has not finished setting up SmartSnagFix yet.');
       const discipline = guessDiscipline(raw);
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
-      if (!wo) return fail('VALIDATION', 'No contractor covers this flat yet. The site team has been told.');
+      if (!wo) return fail('VALIDATION', 'No contractor covers this unit yet. The site team has been told.');
       const [issueKey] = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', [
-        { summary: `[Owner report] ${snagSummary(unitWords(unit, unit.unitId, s.property), p.room, raw)}`, description: `Reported by the flat owner through SmartSnagFix. Needs QA triage.\n\n${snagDescription(unitWords(unit, unit.unitId, s.property), p.room, discipline, wo, raw)}` },
+        { summary: `[Owner report] ${snagSummary(unitWords(unit, unit.unitId, s.property), p.room, raw)}`, description: `Reported by the homeowner through SmartSnagFix. Needs QA triage.\n\n${snagDescription(unitWords(unit, unit.unitId, s.property), p.room, discipline, wo, raw)}` },
       ]);
       if (p.dataUrl) {
         photoKey = `${issueKey}/${tenantSha!.slice(0, 16)}`;
@@ -2616,9 +2616,9 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      if (v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Flat handover records are created from the developer view.');
+      if (v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Unit handover records are created from the developer view.');
       const unit = await this.store.getUnit(String(p?.unitId));
-      if (!unit) return fail('NOT_FOUND', 'Unknown flat');
+      if (!unit) return fail('NOT_FOUND', 'Unknown unit');
       const s = await this.store.getSettings();
       const spaceKey = p.spaceKey || s.spaceKey;
       if (!spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page.');
@@ -2643,7 +2643,7 @@ export class HandoverService {
       const base = `${label} handover record · ${siteDay(now, this.rulesOf(s).timeZone)}`;
       let res: { pageId: string; url: string; title: string } | { conflict: true } = { conflict: true };
       for (let n = 1; n <= 20 && 'conflict' in res; n++) res = await this.deps.confluence.createPage(spaceKey, n === 1 ? base : `${base} (${n})`, body, 'punchwalk-handover');
-      if ('conflict' in res) return fail('CONFLICT', 'Too many handover records for this flat today.');
+      if ('conflict' in res) return fail('CONFLICT', 'Too many handover records for this unit today.');
       await this.store.putMeta(`flatreport:${unit.unitId}`, { url: res.url, title: res.title, at: now });
       return ok(res);
     });
@@ -2677,7 +2677,7 @@ export class HandoverService {
       }
       checks.push({ id: 'space', label: 'Confluence space', ok: space, hint: space ? `Procedures and handover records go to the ${s.spaceKey} space.` : 'Install SmartSnagFix in Confluence too and enter a space key you can write to.' });
       const procs = await this.store.listProcedureCache();
-      checks.push({ id: 'procedures', label: 'Method statements', ok: procs.length >= 2, hint: `${procs.length} procedure pages cached (MS-WP-03, MS-EL-02 after seeding).` });
+      checks.push({ id: 'procedures', label: 'Procedures', ok: procs.length >= 2, hint: `${procs.length} procedure pages cached (MS-WP-03, MS-EL-02 after seeding).` });
       checks.push({ id: 'seed', label: 'Demo data', ok: !!s.seededAt, hint: s.seededAt ? `Loaded ${fmtDate(s.seededAt, this.rulesOf(s))}. The refused punch item is ${s.wowIssueKey}.` : 'Press Try the demo.' });
       return ok({ settings: s, checks });
     });
@@ -2718,7 +2718,7 @@ export class HandoverService {
       }
       if (p.possessionDate !== undefined) {
         const d = new Date(String(p.possessionDate));
-        if (Number.isNaN(d.getTime())) return fail('VALIDATION', 'Possession date looks wrong (for example 2026-10-07).');
+        if (Number.isNaN(d.getTime())) return fail('VALIDATION', 'Closing date looks wrong (for example 2026-10-07).');
         next.possessionDate = d.toISOString();
       }
       if (p.companyMap !== undefined) {
@@ -3108,7 +3108,7 @@ export type VideoStory = 'raised' | 'two_steps' | 'claim' | 'normal';
 const VIDEO_STORIES: Record<VideoStory, { seed: Partial<SeedSnag>; photo: boolean; filmNext: (key: string) => string }> = {
   raised: { seed: { target: 'raised' }, photo: true, filmNext: (k) => `${k} is raised and sent to AquaSeal WO-113. Film next: Rovo proposes the cause and plan, then the engineer approves.` },
   two_steps: { seed: { target: 'in_progress', recorded: 2 }, photo: true, filmNext: (k) => `${k} has an approved plan and 2 of 8 steps in. Film next: press Done in Jira and read the refusal.` },
-  claim: { seed: {}, photo: true, filmNext: (k) => `${k} has all 8 steps in and the claim on step 6 waiting. Film next: decide the claim, sign, then the bill and RA-2.` },
+  claim: { seed: {}, photo: true, filmNext: (k) => `${k} has all 8 steps in and the claim on step 6 waiting. Film next: decide the claim, sign, then the bill and Pay app #2.` },
   normal: { seed: {}, photo: false, filmNext: (k) => `${k} is back to the normal demo.` },
 };
 

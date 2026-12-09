@@ -127,7 +127,7 @@ export function parseProcedurePage(
       if (!yes(v) && !no(v)) return { ok: false, error: `Step ${stepNo}: ${label} must be yes or no` };
     }
     const limit = parseLimit(c[8]);
-    if (limit === 'invalid') return { ok: false, error: `Step ${stepNo}: limit "${c[8]}" is not in the form "<= 2 mm / 24 h"` };
+    if (limit === 'invalid') return { ok: false, error: `Step ${stepNo}: limit "${c[8]}" is not in the form "<= 0.08 in / 24 h"` };
     if (kind === 'test' && !limit) return { ok: false, error: `Step ${stepNo}: a test step needs a limit` };
     const crewMax = crewCol >= 0 ? parseCrew(c[crewCol] ?? '') : null;
     if (crewMax === 'invalid') return { ok: false, error: `Step ${stepNo}: crew allowance "${c[crewCol]}" must be a whole number of people, like 2` };
@@ -210,7 +210,7 @@ export function renderProcedurePage(p: {
     `<h2>Properties</h2><table><tbody>${props}</tbody></table>` +
     `<h2>Steps</h2><table><tbody><tr>${head}</tr>${rows}</tbody></table>` +
     `<h2>References</h2><ul>${refs}</ul>` +
-    `<p><em>Fictional DemoDev method statement for demonstration. Values are illustrative, not engineering advice.</em></p>`
+    `<p><em>Fictional DemoDev procedure for demonstration. Values are illustrative, not engineering advice.</em></p>`
   );
 }
 

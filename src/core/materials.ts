@@ -114,7 +114,7 @@ export function requestDescription(p: { punchKey: string; place: string; items: 
   const rows = p.items.map((i) => {
     const line = p.lines.find((l) => keyOf(l.name, l.unit) === keyOf(i.name, i.unit));
     const limit = line && line.max !== i.qty ? ` (allowance ${qtyWords(line.max, line.unit)})` : '';
-    return `${i.name}: ${qtyWords(i.qty, i.unit)}${limit}${line ? ` ${line.citations.join(' ')}` : ''}${line?.boqCode ? ` BOQ ${line.boqCode}` : ''}`;
+    return `${i.name}: ${qtyWords(i.qty, i.unit)}${limit}${line ? ` ${line.citations.join(' ')}` : ''}${line?.boqCode ? ` SOV ${line.boqCode}` : ''}`;
   });
   return [
     `Materials request for punch item ${p.punchKey}. A request to purchasing, not an order.`,

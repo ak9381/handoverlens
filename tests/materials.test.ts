@@ -77,7 +77,7 @@ describe('request words (pure)', () => {
     const d = requestDescription({ punchKey: 'HL-10', place: 'Unit 1401, Hall bath', items, lines, askedBy: 'Priya N. (QA)', workOrder: 'WO-113 (AquaSeal Contractors)' });
     expect(d).toContain('Membrane: 1.5 gal');
     expect(d).toContain('[DemoDev MS-X-01 Sample repair, step 6](https://x/wiki/MS-X-01)');
-    expect(d).toContain('BOQ WP-02');
+    expect(d).toContain('SOV WP-02');
     expect(d).toContain('Unit 1401, Hall bath');
     expect(d).toContain('Priya N. (QA)');
     expect(d).toContain('Upper limits from your procedure, not a quote');

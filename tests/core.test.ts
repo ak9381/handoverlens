@@ -16,7 +16,7 @@ describe('separation of duties (person + role)', () => {
     expect(canApprovePlan('a:approver', 'a:approver').ok).toBe(false);
     expect(canWitness('a:contractor', 'a:contractor').ok).toBe(false);
     expect(signerConflicts('a:witness', { raisedBy: 'a:qa', rcaRecordedBy: 'a:contractor', planApprovedBy: 'a:approver', stageRecorders: ['a:contractor'] })).toEqual([]);
-    expect(signerConflicts('a', { raisedBy: 'a', stageRecorders: [] })).toEqual(['you raised this snag']);
+    expect(signerConflicts('a', { raisedBy: 'a', stageRecorders: [] })).toEqual(['you raised this punch item']);
   });
 });
 
