@@ -174,7 +174,8 @@ function Loading() {
   );
 }
 
-export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; refreshKey: number; role?: Role | null }) {
+/** `onRaised`: a punch item was raised here, so the host's own unit list (the sidebar) reloads too. */
+export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey, role }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; onRaised?: () => void; refreshKey: number; role?: Role | null }) {
   const [d, setD] = useState<Data | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [reports, setReports] = useState<Record<string, { url: string; title: string } | string>>({});
@@ -286,7 +287,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
               ))}
             </ul>
           </section>
-          <RaiseCard units={d.flats.map((f) => f.unitId)} onRaised={(key, unitId) => { load(); onOpenSnag(key, unitId, 'qa'); }} />
+          <RaiseCard units={d.flats.map((f) => f.unitId)} onRaised={(key, unitId) => { load(); onRaised?.(); onOpenSnag(key, unitId, 'qa'); }} />
         </>)}
 
         {tab === 'bills' && <BillCheck refreshKey={refreshKey} />}
@@ -297,7 +298,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
           <Kpi shape="fixing" n={d.stats.fixing} label="Being fixed" tone="fixing" testid="kpi-fixing" />
           <Kpi shape="verified" n={d.stats.verified} label="Proven" tone="verified" testid="kpi-verified" />
           <Kpi icon="clock" n={d.stats.overdue} label="Overdue" tone={d.stats.overdue ? 'late' : ''} testid="kpi-overdue" />
-          <Kpi icon="chat" n={d.stats.tenantReports} label="Owner reports" tone="" testid="kpi-tenant" />
+          <Kpi icon="chat" n={d.stats.tenantReports} label="Owner reports to triage" tone="" testid="kpi-tenant" />
           <Kpi icon="scale" n={claimsToCheck} label="Claims to check" tone={claimsToCheck ? 'claim' : ''} testid="kpi-claims" />
         </div>
         <section className="hl-dcard hl-breakdown">
@@ -324,7 +325,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, refreshKey, role }: 
               const link = typeof rep === 'object' ? rep : f.report;
               return (
                 <li key={f.unitId} data-testid={`flat-row-${f.unitId}`}>
-                  <b className="u">{f.unitId}</b>
+                  {/* The server's plain label ("Unit 201") when it sends one, else the unit id. */}
+                  <b className="u">{(f as { label?: string }).label ?? f.unitId}</b>
                   <span className="c">
                     {f.open > 0 && <IconCount icon="pin" n={f.open} what="open" tone="hold" />}
                     {f.fixing > 0 && <IconCount icon="wrench" n={f.fixing} what="being fixed" tone="wait" />}

@@ -322,7 +322,7 @@ export default function Building() {
             {!planOpen && unit && <button className="hl-btn primary" onClick={() => setPlanOpen(true)}>Open rooms</button>}
           </div>
         )}
-        {mode === 'overview' && <Dashboard refreshKey={dashKey} role={role} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
+        {mode === 'overview' && <Dashboard refreshKey={dashKey} role={role} onRaised={load} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>
         {!grid && isDemo ? (
           <Suspense fallback={<CanvasWait />}>

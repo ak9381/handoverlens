@@ -1506,9 +1506,10 @@ function AssignBox({ data, role, busy, act }: TabProps) {
   const [why, setWhy] = useState('');
   const findNearby = useCallback(async () => {
     setNear(null);
-    const r = await call<Nearby>('nearbyContractors', { trade, unitId });
+    // The item's key lets the server rank a contractor who handed it back last.
+    const r = await call<Nearby>('nearbyContractors', { trade, unitId, issueKey });
     setNear(r.ok ? { data: r.data } : { error: r.error.message });
-  }, [trade, unitId]);
+  }, [trade, unitId, issueKey]);
   useEffect(() => {
     setPick('');
     setWhy('');
