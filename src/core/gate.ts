@@ -118,15 +118,15 @@ export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}):
     const step = stepsById.get(st.stepId);
     const rec = latest.get(st.seq);
     const base = { seq: st.seq, stepId: st.stepId, name: step?.name, beforeClosing: step?.beforeClosing, citation: citationFor(procedure, step) };
-    const bc = step?.beforeClosing ? 'before closing: ' : '';
+    // One wording for every step: "before closing" stays a flag on the entry (beforeClosing), not a second phrase.
     const issues: Missing[] = [];
     if (!rec) {
-      issues.push({ ...base, code: 'STEP_NOT_RECORDED', why: `${bc}not recorded` });
+      issues.push({ ...base, code: 'STEP_NOT_RECORDED', why: 'not recorded' });
     } else {
       recorded++;
-      if (!rec.photoKey) issues.push({ ...base, code: 'PHOTO_MISSING', why: `${bc}no photo` });
+      if (!rec.photoKey) issues.push({ ...base, code: 'PHOTO_MISSING', why: 'no photo' });
       if (rec.pinRoom !== snag.room) issues.push({ ...base, code: 'WRONG_ROOM', why: `photo pinned in ${rec.pinRoom}, the item is in ${snag.room}` });
-      if (step?.kind === 'test' && (rec.reading === undefined || rec.reading === null)) issues.push({ ...base, code: 'READING_MISSING', why: `${bc}no test reading` });
+      if (step?.kind === 'test' && (rec.reading === undefined || rec.reading === null)) issues.push({ ...base, code: 'READING_MISSING', why: 'no test reading' });
       else if (step && step.limit && !readingPasses(step.limit, rec.reading)) issues.push({ ...base, code: 'READING_OUT_OF_LIMIT', why: `reading ${rec.reading} ${step.limit.unit} is outside ${formatLimit(step.limit)}` });
       const at = workedAt(input.records, rec);
       if (prevAt && at < prevAt) issues.push({ ...base, code: 'ORDER_VIOLATION', why: 'recorded before the previous step' });
@@ -135,7 +135,7 @@ export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}):
         else if (rec.witnessDecision !== 'witnessed') issues.push({ ...base, code: 'WITNESS_PENDING', why: rec.witnessDecision === 'rejected' ? 'witness rejected this stage; record it again' : 'witness pending' });
       }
       // Crew seen on site: an over-allowance or sampled crew claim needs someone else's count first.
-      if (headcountPending(step, rec)) issues.push({ ...base, code: 'HEADCOUNT_PENDING', why: `${bc}claimed ${rec.crew} crew; someone on site who did not record it confirms the crew they saw` });
+      if (headcountPending(step, rec)) issues.push({ ...base, code: 'HEADCOUNT_PENDING', why: `claimed ${rec.crew} crew; someone on site who did not record it confirms the crew they saw` });
       else if (rec.headcountBy && sameActor(rec.headcountBy, rec.recordedBy)) issues.push({ ...base, code: 'HEADCOUNT_PENDING', why: 'crew confirmed by the person who recorded it' });
       // Claimed vs proven: over the procedure's crew or material allowance needs an engineer's decision.
       if (rec.claimDecision === 'accepted' && sameActor(rec.claimReviewedBy, rec.recordedBy)) issues.push({ ...base, code: 'CLAIM_CONFLICT', why: 'claim accepted by the person who recorded it' });
@@ -169,10 +169,27 @@ export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}):
 
 export function gateHeadline(issueKey: string, allowed: boolean, missing: Missing[], counts: GateResult['counts']): string {
   if (allowed) return `${issueKey} can close: all ${counts.total} steps are proven.`;
+  // Before an approved plan the steps are only a proposal: say what is missing in words, not "8 of 8 steps left".
+  const words = planWords(missing);
+  if (words) return `Can't close ${issueKey}: ${words}.`;
   const left = counts.total - counts.verified;
   if (counts.total > 0 && left > 0) return `Can't close ${issueKey}: ${left} of ${counts.total} steps left.`;
-  const n = missing.length;
-  return `Can't close ${issueKey}: ${n} ${n === 1 ? 'item' : 'items'} still open.`;
+  // Every step is in but something else holds it: name the first thing, never a bare "2 items still open".
+  const first = missing[0];
+  if (!first) return `Can't close ${issueKey}.`;
+  const what = first.seq ? `step ${first.seq} ${first.why}` : first.why;
+  return `Can't close ${issueKey}: ${what}${missing.length > 1 ? `, and ${missing.length - 1} more` : ''}.`;
+}
+
+/** "no root cause or fix plan yet", "fix plan not approved yet": the cause and plan gaps in the headline's words. */
+function planWords(missing: Missing[]): string {
+  const rca = missing.find((m) => m.code === 'RCA_NOT_CONFIRMED');
+  const plan = missing.find((m) => m.code === 'PLAN_NOT_APPROVED');
+  if (!plan) return '';
+  const noPlan = plan.why === 'no fix plan yet';
+  if (rca?.why === 'no root cause recorded' && noPlan) return 'no root cause or fix plan yet';
+  const planText = noPlan ? 'no fix plan yet' : plan.why === 'fix plan not approved' ? 'fix plan not approved yet' : plan.why;
+  return rca ? `${rca.why === 'no root cause recorded' ? 'no root cause yet' : rca.why}; ${planText}` : planText;
 }
 
 function explain(issueKey: string, allowed: boolean, missing: Missing[], counts: GateResult['counts']): string {
@@ -220,7 +237,9 @@ function quickGate(input: GateInput, opts: { forSign?: string }): GateResult {
   if (opts.forSign && rec && sameActor(opts.forSign, rec.recordedBy)) missing.push({ code: 'SIGNER_CONFLICT', why: "You can't verify your own fix." });
   const counts = { total: 1, recorded: rec ? 1 : 0, verified: missing.some((m) => m.seq === 1) ? 0 : 1, beforeClosingMissing: 0 };
   const allowed = missing.length === 0;
-  const head = allowed ? `${snag.issueKey} can close: the after photo is in.` : `Can't close ${snag.issueKey}: ${missing[0].code === 'SIGNER_CONFLICT' ? missing[0].why : `after photo ${missing[0].why}`}.`;
+  const m0 = missing[0];
+  const gap = m0?.code === 'SIGNER_CONFLICT' ? m0.why : m0?.why === 'rejected; take it again' ? 'after photo rejected; take it again' : 'needs the after photo';
+  const head = allowed ? `${snag.issueKey} can close: the after photo is in.` : `Can't close ${snag.issueKey}: ${gap}.`;
   return { allowed, state: snag.state, missing, counts, explanationText: allowed ? `${head} Someone who did not fix it can verify.` : head };
 }
 

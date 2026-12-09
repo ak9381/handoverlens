@@ -96,7 +96,7 @@ describe('video story: HL-10 from raise to bill', () => {
     expect(c.jira).toBe('To Do');
     const chain = await m.svc.getSnagChain(admin, { issueKey: HL10 });
     expect(chain.ok && chain.data.workorder?.contractorName).toBe('AquaSeal Contractors');
-    expect(await headline(m)).toBe(`Can't close ${HL10}: 2 items still open.`);
+    expect(await headline(m)).toBe(`Can't close ${HL10}: no root cause or fix plan yet.`);
   });
 
   it('2. Plan approved, 2 steps in: cause confirmed, MS-WP-03 plan approved, steps 1 and 2 drawn, Jira In Progress, Done refused 6 of 8', async () => {
