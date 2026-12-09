@@ -122,7 +122,7 @@ resolver.define('receiveStock', async (req: Req) => service().receiveStock(calle
 resolver.define('getMaterialsPolicy', async (req: Req) => service().getMaterialsPolicy(caller(req)));
 resolver.define('draftMaterialsPolicy', async (req: Req) => service().draftMaterialsPolicy(caller(req)));
 resolver.define('approveMaterialsPolicy', async (req: Req) => service().approveMaterialsPolicy(caller(req), { demoOverride: req.payload?.demoOverride === true }));
-resolver.define('portalConfirmReceipt', async (req: Req) => service('app').portalConfirmReceipt(caller(req), { requestKey: portalRequestKey(req), slipId: String(req.payload?.slipId ?? '') }));
+resolver.define('portalConfirmReceipt', async (req: Req) => service('app').portalConfirmReceipt(caller(req), { requestKey: portalRequestKey(req), slipId: String(req.payload?.slipId ?? ''), demoOverride: req.payload?.demoOverride === true }));
 resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), req.payload));
 resolver.define('setupDemoDev', async (req: Req) => setupService().setupDemoDev(caller(req), req.payload ?? {}));
 resolver.define('resetDemo', async (req: Req) => service().resetDemo(caller(req), req.payload ?? {}));

@@ -137,7 +137,7 @@ function ContractorStep() {
   const [failed, setFailed] = useState<string | null>(null);
   // Receipts: the slip being confirmed, and a refusal shown under its own button.
   const [slipBusy, setSlipBusy] = useState<string | null>(null);
-  const [slipErr, setSlipErr] = useState<{ slipId: string; text: string } | null>(null);
+  const [slipErr, setSlipErr] = useState<{ slipId: string; text: string; demo?: boolean } | null>(null);
   const file = useRef<HTMLInputElement>(null);
   const door = useDoorCode(`portal-${requestParam() ?? ''}`);
   const load = async () => {
@@ -196,12 +196,13 @@ function ContractorStep() {
     setMat('');
     load();
   };
-  const received = async (sl: NonNullable<PortalView['materialsToConfirm']>[number]) => {
+  const received = async (sl: NonNullable<PortalView['materialsToConfirm']>[number], demoOverride = false) => {
     setSlipBusy(sl.slipId);
     setSlipErr(null);
-    const r = await call<{ slipId: string }>('portalConfirmReceipt', { slipId: sl.slipId, requestKey: requestParam() });
+    const r = await call<{ slipId: string }>('portalConfirmReceipt', { slipId: sl.slipId, requestKey: requestParam(), ...(demoOverride ? { demoOverride: true } : {}) });
     setSlipBusy(null);
-    if (!r.ok) return setSlipErr({ slipId: sl.slipId, text: r.error.message });
+    // In demo mode one person plays the store and the crew: the server says so, and offers the demo-only path.
+    if (!r.ok) return setSlipErr({ slipId: sl.slipId, text: r.error.message, demo: !!(r.error.details as { demoOverride?: boolean } | undefined)?.demoOverride });
     setMsg({ kind: 'success', text: `Receipt confirmed: ${sl.qty} ${sl.unit} ${sl.name}.` });
     load();
   };
@@ -242,6 +243,7 @@ function ContractorStep() {
                 </span>
               </button>
               {slipErr?.slipId === sl.slipId && <ErrorMsg message={slipErr.text} />}
+              {slipErr?.slipId === sl.slipId && slipErr.demo && <button type="button" className="hl-btn" data-testid={`portal-receipt-demo-${sl.slipId}`} disabled={slipBusy === sl.slipId} onClick={() => received(sl, true)}>Demo only: continue as the crew</button>}
             </div>
           ))}
         </section>

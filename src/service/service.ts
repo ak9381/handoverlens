@@ -550,11 +550,12 @@ export class HandoverService {
   draftMaterialsPolicy(caller: Caller) { return this.materials.draftMaterialsPolicy(caller); }
   approveMaterialsPolicy(caller: Caller, p: { demoOverride?: boolean } = {}) { return this.materials.approveMaterialsPolicy(caller, p); }
   /** The crew confirms an issue slip from the contractor portal: the person is checked against the work order first. */
-  async portalConfirmReceipt(caller: Caller, p: { requestKey: string; slipId: string }): Promise<Result<{ slipId: string }>> {
+  async portalConfirmReceipt(caller: Caller, p: { requestKey: string; slipId: string; demoOverride?: boolean }): Promise<Result<{ slipId: string }>> {
     return this.safe(async () => {
       const pc = await this.portalContractor(caller, p?.requestKey);
       if ('ok' in pc) return pc;
-      const r = await this.materials.confirmFor(pc.v, pc.key, p?.slipId);
+      // In demo mode one person plays the store and the crew; the same demo check as every other duty decides it.
+      const r = await this.materials.confirmFor(pc.v, pc.key, p?.slipId, p?.demoOverride === true);
       return r.ok ? ok({ slipId: r.data.slip.id }) : r;
     });
   }

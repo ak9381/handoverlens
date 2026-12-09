@@ -18,7 +18,7 @@ export default function ContractorActions({ busy, onDispute, onAccess }: { busy:
     );
   return (
     <div className="hl-row hl-cactions">
-      <input className="hl-input" style={{ flex: 1 }} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={open === 'dispute' ? 'Whose work is it, or why not yours?' : 'When can you come? e.g. Tue 10 Dec, 9–11am'} data-testid="caction-text" />
+      <input className="hl-input" style={{ flex: 1 }} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder={open === 'dispute' ? 'Whose work is it, or why not yours?' : 'When can you come? e.g. Tue 10 Dec, 9 to 11 am'} data-testid="caction-text" />
       <button className="hl-btn primary" disabled={busy || text.trim().length < 3} onClick={go} data-testid="caction-send">Send</button>
       <button className="hl-btn" onClick={() => setOpen(null)}>Cancel</button>
     </div>
