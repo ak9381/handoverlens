@@ -235,7 +235,7 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
         ))}
       </div>
       <label className="hl-label" htmlFor="t-desc">What do you see?</label>
-      <textarea id="t-desc" className="hl-input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: water drips under the kitchen sink when the tap runs" />
+      <textarea id="t-desc" className="hl-input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: water seeps out under the shower screen" />
       <label className="hl-label" htmlFor="t-photo">Photo (helps the site team)</label>
       <input id="t-photo" className="hl-home-file" type="file" accept="image/*" capture="environment" onChange={async (e) => {
         const f = e.target.files?.[0];

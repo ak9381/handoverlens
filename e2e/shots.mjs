@@ -343,8 +343,8 @@ if (!ONLY || ONLY === 'loop') {
   check(!/AquaSeal|WO-1\d\d|Ravi|Priya|Meera|Arun|payer|back charge/i.test(tenantText0), 'tenant view hides contractor names, work orders, people and who-pays');
   const before = await page.locator('[data-testid^="tsnag-"]').count();
   await page.getByTestId('tenant-report-open').click();
-  await page.locator('.hl-chips button', { hasText: 'Kitchen' }).click();
-  await page.fill('#t-desc', 'Water drips under the kitchen sink when the tap runs');
+  await page.locator('.hl-chips button', { hasText: 'Common bath' }).click();
+  await page.fill('#t-desc', 'Water seeps out under the shower screen, skirting outside damp');
   await page.locator('#t-photo').setInputFiles(await photo(page, 'damp'));
   await page.waitForTimeout(600);
   await shot(page, '21-tenant-report-form');
@@ -394,7 +394,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.waitForTimeout(800);
   check((await page.locator('.hl-drawer [data-testid="demo-pill"]').count()) === 0 && (await page.locator('.hl-drawer [role="tab"]').count()) === 0, 'contractor persona: no role switcher and no tabs in the punch item');
   await more(page);
-  await page.fill('#n', 'Waste coupling under the sink is loose; water tracks along the cabinet base.');
+  await page.fill('#n', 'Grout cracked at the shower corner; water tracks under the skirting.');
   await page.locator('#ph').setInputFiles(await photo(page, 'pipe'));
   await page.waitForTimeout(700);
   await page.getByRole('button', { name: 'Record cause' }).click();
