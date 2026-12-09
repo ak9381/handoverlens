@@ -29,7 +29,7 @@ import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
-import { rankNearby, type NearbyContractor } from '../core/nearby';
+import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
 import { unitWords } from '../core/property';
 import { scorecards } from '../core/scorecard';
 import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
@@ -495,7 +495,12 @@ export class HandoverService {
   }
 
   /** The raise card's list for the trade the person has picked. Read only: it never touches the scan draft. */
-  async nearbyContractors(caller: Caller, p: { trade: string; unitId?: string; issueKey?: string }): Promise<Result<{ trade: string; nearby: NearbyContractor[]; homeZip?: string; fictional?: string; scopeContractor?: string }>> {
+  /**
+   * nearby: every contractor, ranked, with whoever handed this punch item back flagged (handedBack: true) and last;
+   * the screen ranks only the unflagged ones and shows the flagged in a "Handed back" row. handedBack: the same
+   * flagged entries on their own, for a screen that wants them apart.
+   */
+  async nearbyContractors(caller: Caller, p: { trade: string; unitId?: string; issueKey?: string }): Promise<Result<{ trade: string; nearby: NearbyContractor[]; handedBack: NearbyContractor[]; homeZip?: string; fictional?: string; scopeContractor?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -505,7 +510,7 @@ export class HandoverService {
       // The floor's work order contractor for this unit, so the card knows when a pick needs a reason.
       const unit = p?.unitId ? await this.store.getUnit(String(p.unitId)) : undefined;
       const scope = unit ? findWorkOrder(await this.store.listWorkOrders(), unit, trade)?.contractorName : undefined;
-      return ok({ trade, nearby: near.nearby, ...(near.homeZip ? { homeZip: near.homeZip } : {}), ...(near.fictional ? { fictional: near.fictional } : {}), ...(scope ? { scopeContractor: scope } : {}) });
+      return ok({ trade, nearby: near.nearby, handedBack: splitHandedBack(near.nearby).handedBack, ...(near.homeZip ? { homeZip: near.homeZip } : {}), ...(near.fictional ? { fictional: near.fictional } : {}), ...(scope ? { scopeContractor: scope } : {}) });
     });
   }
 

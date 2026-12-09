@@ -58,7 +58,7 @@ export type NearbyContractor = {
   /** 0..1 for the small bar; absent with no closed work. */
   proofShare?: number;
   licence?: string;
-  /** This contractor handed this punch item back ("not our work"): listed last, still pickable. */
+  /** This contractor handed this punch item back ("not our work"): sorted last, and the resolver returns it apart. */
   handedBack?: true;
 };
 
@@ -91,9 +91,17 @@ export function entryProblem(e: Partial<DirectoryEntry>): string | null {
 /**
  * Contractors for one trade who cover the home. Work order contractors always count as covering it (they are already
  * hired for this property). Order: proven first time share (closed work only), then distance, then name; contractors
- * with no closed work here come after, nearest first. A contractor who handed this punch item back goes last, with a
- * note, so the list never leads with the one who said it is not their work.
+ * with no closed work here come after, nearest first. A contractor who handed this punch item back goes last and is
+ * flagged, so the list never leads with the one who said it is not their work (splitHandedBack takes it out).
  */
+/**
+ * The ranked list without whoever handed the item back, and those apart: the ranking rule ("proven first time, then
+ * distance") stays true, and the screen shows them in their own "Handed back" row, still pickable.
+ */
+export function splitHandedBack(list: NearbyContractor[]): { nearby: NearbyContractor[]; handedBack: NearbyContractor[] } {
+  return { nearby: list.filter((x) => !x.handedBack), handedBack: list.filter((x) => x.handedBack) };
+}
+
 export function rankNearby(p: { homeZip?: string; trade: string; directory: DirectoryEntry[]; workOrderNames: string[]; cards: Scorecard[]; handedBack?: string[] }): NearbyContractor[] {
   const back = new Set(p.handedBack ?? []);
   const home = zipPoint(p.homeZip);
@@ -116,7 +124,7 @@ export function rankNearby(p: { homeZip?: string; trade: string; directory: Dire
       onWorkOrder: onWo.has(e.name),
       closed,
       provenFirstTime,
-      proofLine: back.has(e.name) ? `Handed this punch item back · ${proofLine(provenFirstTime, closed)}` : proofLine(provenFirstTime, closed),
+      proofLine: proofLine(provenFirstTime, closed),
       ...(closed ? { proofShare: provenFirstTime / closed } : {}),
       ...(e.licence ? { licence: e.licence } : {}),
       ...(back.has(e.name) ? { handedBack: true as const } : {}),

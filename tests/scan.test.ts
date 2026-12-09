@@ -101,7 +101,7 @@ describe('who can fix this: the read-only list and a pick on raise', () => {
     expect((await svc.nearbyContractors(me, { trade: 'astrology' })).ok).toBe(false);
   });
 
-  it('lists the contractor who handed this punch item back last, with a note', async () => {
+  it('returns the contractor who handed this punch item back apart from the ranking (a "Handed back" row)', async () => {
     const { svc } = await seeded();
     const before = await svc.nearbyContractors(me, { trade: 'plumbing', unitId: 'A-12-1204', issueKey: 'HL-3' });
     if (!before.ok) throw new Error('expected ok');
@@ -111,13 +111,16 @@ describe('who can fix this: the read-only list and a pick on raise', () => {
     await svc.setActingRole(me, { role: 'qa' });
     const r = await svc.nearbyContractors(me, { trade: 'plumbing', unitId: 'A-12-1204', issueKey: 'HL-3' });
     if (!r.ok) throw new Error('expected ok');
-    const last = r.data.nearby.at(-1)!;
-    expect(last).toMatchObject({ name: 'AquaSeal Contractors', handedBack: true });
-    expect(last.proofLine).toMatch(/^Handed this punch item back · /);
-    expect(r.data.nearby[0].name).not.toBe('AquaSeal Contractors');
+    expect(r.data.handedBack).toEqual([expect.objectContaining({ name: 'AquaSeal Contractors', handedBack: true, onWorkOrder: true })]);
+    // Still in the list, flagged and last, so a screen can show it in its own row; the ranking is the unflagged rest.
+    expect(r.data.nearby.at(-1)).toMatchObject({ name: 'AquaSeal Contractors', handedBack: true });
+    const ranked = r.data.nearby.filter((n) => !n.handedBack);
+    expect(ranked.map((n) => n.name)).not.toContain('AquaSeal Contractors');
+    expect(ranked.every((n, i, a) => i === 0 || (a[i - 1].closed ? 1 : 0) >= (n.closed ? 1 : 0))).toBe(true);
     // Without the item, the list ranks as before.
     const plain = await svc.nearbyContractors(me, { trade: 'plumbing', unitId: 'A-12-1204' });
     expect(plain.ok && plain.data.nearby[0].name).toBe('AquaSeal Contractors');
+    expect(plain.ok && plain.data.handedBack).toEqual([]);
   });
 
   it('keeps routing by the work order when the pick is the floor contractor, no reason needed', async () => {
