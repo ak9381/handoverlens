@@ -731,7 +731,7 @@ export class HandoverService {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Tenants report problems from the tenant view.');
+      if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Owners report problems from the owner view.');
       if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'Only QA raises punch items. Switch to QA.');
       const unit = await this.store.getUnit(String(p?.unitId));
       if (!unit) return fail('VALIDATION', 'Pick a unit.');
@@ -893,7 +893,7 @@ export class HandoverService {
       const blockedR = await this.guard(v, c.snag);
       if (blockedR) return blockedR;
       if (v.role !== 'contractor') return fail('FORBIDDEN_ROLE', "The contractor's engineer records the root cause. Switch to Contractor.");
-      if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'QA has to triage this tenant report first.');
+      if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'QA has to triage this owner report first.');
       if (!canDo(c.snag.state, 'recordRca')) return fail('INVALID_STATE', `Can't record a cause while the punch item is ${STATE_LABEL[c.snag.state]}.`);
       if (!CAUSE_CLASSES.includes(p.causeClass as CauseClass)) return fail('VALIDATION', 'Pick a cause class.');
       if (!p.method?.trim()) return fail('VALIDATION', 'Say how you found the cause (for example "moisture reading").');
@@ -964,7 +964,7 @@ export class HandoverService {
       if (!c) return fail('NOT_FOUND', `${key} is not a SmartSnagFix punch item.`);
       const blockedP = await this.guard(v, c.snag);
       if (blockedP) return blockedP;
-      if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'QA has to triage this tenant report before a plan is proposed.');
+      if (c.snag.triage === 'pending') return fail('INVALID_STATE', 'QA has to triage this owner report before a plan is proposed.');
       if (c.plan?.status === 'approved') return fail('INVALID_STATE', 'The plan is already approved; it cannot be replaced.');
       if (!canDo(c.snag.state, 'proposePlan')) return fail('INVALID_STATE', `Can't propose a plan while the punch item is ${STATE_LABEL[c.snag.state]}.`);
       if (!CAUSE_CLASSES.includes(String(p.causeClass).replace('-', '_') as CauseClass)) return fail('VALIDATION', `causeClass must be one of ${CAUSE_CLASSES.join(', ')}.`);
@@ -2297,7 +2297,7 @@ export class HandoverService {
       if (!snag) return fail('NOT_FOUND', 'Unknown punch item');
       const blocked = await this.guard(v, snag);
       if (blocked) return blocked;
-      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA triages tenant reports. Switch to QA.');
+      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA triages owner reports. Switch to QA.');
       if (snag.triage !== 'pending') return fail('INVALID_STATE', 'This report has already been triaged.');
       if (p.decision !== 'accept' && p.decision !== 'reject') return fail('VALIDATION', 'Decision must be accept or reject.');
       const unit = await this.store.getUnit(snag.unitId);
