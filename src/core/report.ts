@@ -20,6 +20,9 @@ const table = (rows: [string, unknown][]) =>
 const when = (iso: string | undefined, rules: RulesPack) =>
   iso ? new Date(iso).toLocaleString(rules.locale, { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit', timeZone: rules.timeZone }) : '';
 
+/** "Dec 9, 2026": the proven headline's date, the same words the panel uses. */
+const day = (iso: string, rules: RulesPack) => new Date(iso).toLocaleDateString(rules.locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: rules.timeZone });
+
 export function reportTitle(snag: Snag): string {
   return `${snag.unitId} · ${snag.issueKey}`;
 }
@@ -61,7 +64,7 @@ export function buildHandoverReport(input: {
   const recorders = new Set(live.map((s) => latest.get(s.seq)?.recordedBy).filter(Boolean).map((a) => personOf(a)));
   const signerDidNone = !!snag.signedBy && recorders.size > 0 && !recorders.has(personOf(snag.signedBy));
   const certificate = snag.signedBy
-    ? `<ac:structured-macro ac:name="tip"><ac:rich-text-body><p><strong>Hold released.</strong> ${proven} of ${live.length} steps proven. Signed by ${esc(name(snag.signedBy))}${signerDidNone ? ', who recorded none of them' : ''}, ${esc(when(snag.signedAt, rules))}.</p></ac:rich-text-body></ac:structured-macro>`
+    ? `<ac:structured-macro ac:name="tip"><ac:rich-text-body><p><strong>Proven and closed${snag.signedAt ? `, ${esc(day(snag.signedAt, rules))}` : ''}.</strong> ${proven} of ${live.length} steps proven. Signed by ${esc(name(snag.signedBy))}${signerDidNone ? ', who recorded none of them' : ''}, ${esc(when(snag.signedAt, rules))}.</p></ac:rich-text-body></ac:structured-macro>`
     : `<ac:structured-macro ac:name="info"><ac:rich-text-body><p><strong>Not signed yet.</strong> ${proven} of ${live.length} steps proven.</p></ac:rich-text-body></ac:structured-macro>`;
   const recon = snag.materialsRequest?.recon;
   const procLink = procedure?.url ? `<a href="${esc(procedure.url)}">${esc(procedure.title)}</a>` : esc(procedure?.title ?? plan?.procedureId ?? '');
