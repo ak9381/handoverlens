@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { musterChanged, ownerState, plural, provenTitle, sampleNote, signedLine, unitCount, unitWord, wastageWords } from '../static/building/src/words';
+import { feetInches, musterChanged, ownerState, plural, provenTitle, sampleNote, signedLine, tidyName, unitCount, unitWord, wastageWords } from '../static/building/src/words';
+import { countedUnits, unitStats } from '../static/building/src/counts';
 
 describe('one vocabulary on every screen', () => {
   it('a unit count says the state that matches its glyph', () => {
@@ -53,5 +54,30 @@ describe('one vocabulary on every screen', () => {
     expect(unitWord(3, 'gal')).toBe('gal');
     expect(wastageWords(1.5, 10)).toBe(' (1.5 + 10% wastage)');
     expect(wastageWords(1.5, 0)).toBe('');
+  });
+
+  it('a teammate with a useless id tail reads "Teammate (QA)"; a real tail and other names stay', () => {
+    expect(tidyName('Teammate …user (qa)')).toBe('Teammate (QA)');
+    expect(tidyName('Teammate …user (contractor)')).toBe('Teammate (Contractor)');
+    expect(tidyName('Teammate …user')).toBe('Teammate');
+    expect(tidyName('Teammate …4ef5 (witness)')).toBe('Teammate …4ef5 (Witness)');
+    expect(tidyName('Arun P. (witness)')).toBe('Arun P. (witness)');
+    expect(tidyName('You (qa)')).toBe('You (qa)');
+  });
+
+  it('room sizes read in feet and inches', () => {
+    expect(feetInches(2.4)).toBe('7 ft 10 in');
+    expect(feetInches(1.8)).toBe('5 ft 11 in');
+    expect(feetInches(3.048)).toBe('10 ft');
+  });
+
+  it('the sidebar counts a turned-down owner report nowhere, like the dashboard', () => {
+    const unit = (snags: { bucket: 'open' | 'fixing' | 'verified'; triage?: string }[]) => ({ openSnags: 9, fixingSnags: 9, verifiedSnags: 9, worst: 'verified' as const, snags });
+    const [a, b] = countedUnits([unit([{ bucket: 'verified', triage: 'rejected' }]), unit([{ bucket: 'open' }, { bucket: 'verified', triage: 'rejected' }, { bucket: 'fixing' }])]);
+    expect(a).toMatchObject({ openSnags: 0, fixingSnags: 0, verifiedSnags: 0, worst: 'none', snags: [] });
+    expect(b).toMatchObject({ openSnags: 1, fixingSnags: 1, verifiedSnags: 0, worst: 'open' });
+    expect(unitStats([a, b])).toEqual({ open: 1, fixing: 1, verified: 0 });
+    const kept = unit([{ bucket: 'open' }]);
+    expect(countedUnits([kept])[0]).toBe(kept);
   });
 });

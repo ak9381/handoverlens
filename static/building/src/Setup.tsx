@@ -27,7 +27,7 @@ export function Start({ onDemo, onSetup, busy, error }: { onDemo: () => void; on
             <p className="hl-onboard-note" id="start-demo-note">The demo: a 20-floor tower with 20 punch items. About a minute to load.</p>
           </div>
           <div className="hl-start-choice">
-            <button type="button" className="hl-btn big" data-testid="setup-own" disabled={busy} aria-describedby="start-own-note" onClick={onSetup}>Set up my property</button>
+            <button type="button" className="hl-btn big" data-testid="setup-own" disabled={busy} aria-describedby="start-own-note" onClick={onSetup}>Set up my own property</button>
             <p className="hl-onboard-note" id="start-own-note">One home, several homes or a building. No demo data.</p>
           </div>
         </div>

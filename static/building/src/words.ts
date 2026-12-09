@@ -67,6 +67,28 @@ export function musterChanged(now: { n: string; ticked: string[]; adds: number; 
   return a.length !== b.length || a.some((x, i) => x !== b[i]);
 }
 
+const ROLE_WORD: Record<string, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
+
+/**
+ * A teammate the server can only name by the tail of their account id: "Teammate …4ef5 (qa)". A tail with no digit
+ * (a local preview's made-up "…user") tells a reader nothing, so it goes: "Teammate (QA)". Other names pass through.
+ */
+export function tidyName(name: string): string {
+  const m = /^Teammate …(\S+?)(?: \((\w+)\))?$/.exec(name);
+  if (!m) return name;
+  const role = m[2] ? ROLE_WORD[m[2]] ?? m[2] : '';
+  if (/\d/.test(m[1])) return role ? `Teammate …${m[1]} (${role})` : name;
+  return role ? `Teammate (${role})` : 'Teammate';
+}
+
+/** A length in metres as a US reader reads it, to the nearest inch: 2.4 -> "7 ft 10 in", 3.048 -> "10 ft". */
+export function feetInches(m: number): string {
+  const inches = Math.round(m / 0.0254);
+  const ft = Math.floor(inches / 12);
+  const inch = inches % 12;
+  return inch ? `${ft} ft ${inch} in` : `${ft} ft`;
+}
+
 /** A counted unit takes a plural ("3 person-days"); measures stay as they are ("1.5 gal", "40 sq ft"). */
 export const unitWord = (n: number, unit: string) => (n !== 1 && /^(person-day|day|point|item|visit)$/.test(unit) ? `${unit}s` : unit);
 

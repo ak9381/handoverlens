@@ -20,7 +20,7 @@ import { illustrationUrl, isSeedPhoto, samplePhotoUrl } from '@app/seed/illustra
 import { PlanThumb, pinOnImage } from './PlanImage';
 import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
-import { provenTitle, sampleNote, signedLine } from './words';
+import { provenTitle, sampleNote, signedLine, tidyName } from './words';
 import RoomScanCard from './RoomScan';
 import MaterialsCard from './MaterialsCard';
 import WhoCanFix from './WhoCanFix';
@@ -307,7 +307,9 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     const r = await call<SnagChain>('getSnagChain', { issueKey });
     setNotIn(!r.ok && !!(r.error.details as { notInHoldpoint?: boolean } | undefined)?.notInHoldpoint);
     if (r.ok) {
-      setData(r.data);
+      // Names read the same everywhere on the item: a useless id tail ("Teammate …user") becomes "Teammate (QA)".
+      const d = r.data;
+      setData({ ...d, names: Object.fromEntries(Object.entries(d.names).map(([k, n]) => [k, tidyName(n)])), stages: d.stages.map((s) => ({ ...s, recordedByName: tidyName(s.recordedByName), witnessByName: tidyName(s.witnessByName) })) });
       setErr(null);
     } else setErr(r.error.message);
   }, [issueKey]);

@@ -117,7 +117,7 @@ await card.scrollIntoViewIfNeeded();
 const modeOn = (m) => page.getByTestId(`room3d-mode-${m}`).getAttribute('aria-pressed').catch(() => null);
 check((await page.getByTestId('room3d-mode-dollhouse').count()) === 1 && (await page.getByTestId('room3d-mode-scan').count()) === 1, 'the room has a two-option toggle: Dollhouse · Scan');
 check((await modeOn('dollhouse')) === 'true', 'Dollhouse is the default when the room has a layout');
-check(/2\.4 × 1\.8 m/.test(await page.getByTestId('room3d-size').innerText().catch(() => '')), 'the dollhouse shows the room size from the layout');
+check(/7 ft 10 in × 5 ft 11 in/.test(await page.getByTestId('room3d-size').innerText().catch(() => '')), 'the dollhouse shows the room size from the layout');
 await shot(page, 'room3d-dollhouse', card);
 const lightScene = await brightness(page, page.locator('.hl-room3d-view'));
 await page.getByTestId('room3d-mode-scan').click();

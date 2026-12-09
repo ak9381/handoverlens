@@ -174,7 +174,7 @@ export default function Admin() {
             );
           })}
         </ul>
-        <p className="hl-adm-own">Your own property: Apps → SmartSnagFix → Set up my property.</p>
+        <p className="hl-adm-own">Your own property: Apps → SmartSnagFix → Set up my own property.</p>
       </section>
 
       <section className="hl-adm-sec" data-testid="local-rules" aria-labelledby="adm-rules-h">
@@ -198,8 +198,12 @@ export default function Admin() {
 
       <MaterialsPolicyCard ownProperty={!!st.property} />
 
-      <WhatsAppConnect setMsg={setWaMsg} title="WhatsApp for contractors" level={2} />
-      <Notice msg={waMsg} />
+      {/* Plumbing a judge or a new admin does not need on day one: folded under one plain heading. */}
+      <details className="hl-adm-sec hl-adm-fold" data-testid="connections">
+        <summary><h2>Connections</h2></summary>
+        <WhatsAppConnect setMsg={setWaMsg} title="WhatsApp for contractors" level={3} />
+        <Notice msg={waMsg} />
+      </details>
 
       <details className="hl-adm-sec hl-adm-fold">
         <summary><h2>Advanced settings</h2></summary>
@@ -229,7 +233,8 @@ export default function Admin() {
 
       {st.demoMode !== false && st.seededAt && (
         <details className="hl-adm-sec hl-adm-fold" data-testid="video-story" open>
-          <summary><h2>Video story ({st.seedKeys?.[STORY_INDEX] ?? 'HL-10'})</h2></summary>
+          <summary><h2>Demo tools</h2></summary>
+          <h3 className="hl-adm-sub">Video story ({st.seedKeys?.[STORY_INDEX] ?? 'HL-10'})</h3>
           <p className="hl-adm-lead" id="story-help">For recording the demo video. Each button puts only this item, its bills and its crew counts into one state.</p>
           <div className="hl-adm-story" role="group" aria-describedby="story-help">
             {STORY.map((x) => <button key={x.id} type="button" className="hl-btn" data-testid={`video-story-${x.id}`} disabled={busy} onClick={() => videoStory(x.id)}>{x.label}</button>)}

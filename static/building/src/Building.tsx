@@ -16,6 +16,7 @@ import { actAs, useDemoRole } from './DemoPill';
 import DoorCodes from './DoorCodes';
 import StartHere from './StartHere';
 import { plural, unitCount } from './words';
+import { countedUnits, unitStats } from './counts';
 
 const Tower3D = lazy(() => import('./Tower3D'));
 /** Fired once a builder's own property is set up: the shell drops the demo pill. */
@@ -104,7 +105,9 @@ export default function Building() {
   const bMeta = buildings.find((b) => b.id === bId) ?? buildings[0];
   const projectName = view?.property?.name ?? TOWER.project;
   const isHomes = view?.property?.kind === 'home' || view?.property?.kind === 'homes';
-  const allUnits = view?.units ?? [];
+  // Counted like the dashboard: a turned-down owner report is in no tile and colours no unit. The plan still lists it.
+  const allUnits = useMemo(() => countedUnits(view?.units ?? []), [view]);
+  const stats = unitStats(allUnits);
   const units = allUnits.filter((u) => u.tower === bId);
   const floorList = [...new Set(units.map((u) => u.floor))].sort((a, b) => b - a);
   const byId = useMemo(() => new Map(units.map((u) => [u.unitId, u])), [units]);
@@ -256,7 +259,7 @@ export default function Building() {
           <div className="hl-stats" role="group" aria-label="Show units by status">
             {(['open', 'fixing', 'verified'] as const).map((b) => (
               <button key={b} type="button" className={`hl-stat ${b}`} aria-pressed={filter === b} onClick={() => setFilter(filter === b ? 'all' : b)}>
-                <b>{view.stats[b]}</b>
+                <b>{stats[b]}</b>
                 <span><StatusGlyph shape={b} />{BUCKET_LABEL[b]}</span>
               </button>
             ))}
@@ -380,7 +383,7 @@ export default function Building() {
         {planOpen && unit && (
           <div className="hl-scrim" onClick={() => { setPlanOpen(false); setSnag(null); }}>
             <FlatPlan
-              unit={unit}
+              unit={view.units.find((x) => x.unitId === unit.unitId) ?? unit}
               view={view}
               role={role ?? undefined}
               selectedSnag={snag}

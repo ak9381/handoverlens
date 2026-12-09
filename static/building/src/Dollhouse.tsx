@@ -9,6 +9,7 @@ import * as THREE from 'three';
 import { wallPieces, type LayoutCategory, type RoomLayout, type WallHole, type WallPiece } from '@app/core/roomLayout';
 import { isTap, PinLabel, round3 } from './RoomPin';
 import { useScene } from './colors';
+import { feetInches } from './words';
 
 /** Walls facing the camera stop here, in metres above the floor. */
 const CUT = 0.35;
@@ -425,7 +426,8 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin }: { is
     onPin(round3(root.worldToLocal(e.point.clone())));
   };
   const pr = Math.max(0.035, model.radius / 42);
-  const size = model.width && model.depth ? `${model.width.toFixed(1)} × ${model.depth.toFixed(1)} m` : '';
+  // Feet and inches, like every plan in the app (the 3D model itself is in metres).
+  const size = model.width && model.depth ? `${feetInches(model.width)} × ${feetInches(model.depth)}` : '';
 
   return (
     <>
