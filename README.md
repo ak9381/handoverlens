@@ -12,15 +12,17 @@ A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian
 
 *Why this exists:* SmartSnagFix is built by a former site civil engineer. On those sites, punch lists lived in Excel and chat groups, "done" was a tick, and the labour and material on a bill couldn't be checked.
 
-![The SmartSnagFix panel on HL-10: an amber hold tag on the key, the gate with one cell per step (seven proven, one amber for a claim waiting for an engineer), and every step's photo](docs/screenshots/live-gate-hl10.jpg)
+![The SmartSnagFix panel on HL-10: an amber hold tag on the key, the sentence "Can't close HL-10: 1 of 8 steps left", one photo tile per step (seven proven, one amber for a claim waiting for an engineer), then step 6 with its stamped photo, who recorded it and its claim](docs/screenshots/11-claim-check.png)
 
 | Jira refuses Done | Rovo says why, cited | A claim over the allowance waits for an engineer |
 |---|---|---|
-| ![Jira's transition fails: Can't close HL-3: 6 of 8 steps left](docs/screenshots/live-jira-refuses-hl3.jpg) | ![The SmartSnagFix agent lists each missing step with a link to the Confluence procedure](docs/screenshots/live-rovo-explains-hl3.jpg) | ![Claimed 5 crew, procedure allows 2, +3 over, with Accept with reason and Send back](docs/screenshots/live-claim-check-hl10.jpg) |
+| ![Jira's transition fails: Can't close HL-3: 6 of 8 steps left](docs/screenshots/live-jira-refuses-hl3.jpg) | ![The SmartSnagFix agent lists each missing step with a link to the Confluence procedure](docs/screenshots/live-rovo-explains-hl3.jpg) | ![Step 6 claim: claimed 5 crew, procedure allows 2, +3 over, the muster and the count confirmed by QA, with Accept with reason and Send back](docs/screenshots/11b-claim-card.png) |
 
-*Screenshots from a real Jira Cloud site. All data is fictional demo data; photos are labelled illustrations.*
+*The Jira and Rovo screenshots are from a real Jira Cloud site; the SmartSnagFix panel screenshots are the same screens in local preview. All data is fictional demo data; photos are labelled AI samples or illustrations.*
 
 **Reading the panel.** Every punch item carries a **hold tag** on its key: amber with a lock while the gate holds it, green with a check once proven. Under it, the **gate** has one cell per procedure step (amber while held, red for a moment when Jira refuses, green when proven), and the step photos come straight after. Four words cover every state: Open, Being fixed, Ready to sign, Proven. Before signing, the signer sees a green strip of what the chain proves; the Confluence handover record opens with "Hold released. 8 of 8 steps proven. Signed by …".
+
+![The refused moment on HL-3: the band turns red, the hold tag shows a cross, and a list says what the close needs and who acts on it: 6 steps need a photo (AquaSeal Contractors), sign-off by someone who recorded no step (QA or witness)](docs/screenshots/06c-panel-refused.png)
 
 ## Try it (about 3 minutes)
 
