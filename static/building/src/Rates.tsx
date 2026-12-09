@@ -1,5 +1,5 @@
-// Settings > Contractors > Rates: the customer's own rates per work order. Labour per person-day (per day, the crew
-// claimed capped by the crew muster) and a rate per unit for each material. Blank means no rate: the bill
+// Settings > Contractors > Rates: the customer's own rates per work order. Labor per person-day (per day, the crew
+// claimed capped by the daily headcount) and a rate per unit for each material. Blank means no rate: the bill
 // check then says "no rate" instead of guessing. Only an approver or a Jira admin can change them.
 import { useEffect, useState } from 'react';
 import type { RatesView } from '@app/service/service';
@@ -9,7 +9,7 @@ import { Why } from './viz';
 import { Notice, type Msg } from './ui';
 
 type Wo = RatesView['workorders'][number];
-const CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'INR'];
+const CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'AUD'];
 const key = (m: { name: string; unit: string }) => `${m.name.toLowerCase()}|${m.unit.toLowerCase()}`;
 
 /**
@@ -26,12 +26,12 @@ function materialsOf(w: Wo) {
 }
 
 function summary(w: Wo, currency: string): string {
-  const labour = w.labourRate !== undefined ? `Labour ${money(w.labourRate, currency)} per person-day` : 'Labour: no rate';
+  const labour = w.labourRate !== undefined ? `Labor ${money(w.labourRate, currency)} per person-day` : 'Labor: no rate';
   const mats = materialsOf(w).map((m) => {
     const r = w.materialRates.find((x) => key(x) === key(m));
     return r ? `${m.name} ${money(r.rate, currency)}/${m.unit}` : `${m.name}: no rate`;
   });
-  return [labour, ...mats, ...(w.retentionPct ? [`Retention ${w.retentionPct}%`] : [])].join(' · ');
+  return [labour, ...mats, ...(w.retentionPct ? [`Retainage ${w.retentionPct}%`] : [])].join(' · ');
 }
 
 /** A rate is a plain number, or blank for no rate. The server checks again. */
@@ -83,7 +83,7 @@ export default function Rates() {
           </div>
         )}
       </div>
-      <div className="hl-field-help">Your own rates. Blank means no rate. <Why>Labour is per person-day: each day, the crew claimed up to the crew counted on site that day (the muster). Material is per unit. Rows with no rate stay out of the bill check totals.</Why></div>
+      <div className="hl-field-help">Your own rates. Blank means no rate. <Why>Labor is per person-day: each day, the crew claimed up to the crew counted on site that day (the daily headcount). Material is per unit. Rows with no rate stay out of the bill check totals.</Why></div>
       <ul className="hl-rate-list">
         {d.workorders.map((w) => (
           <li key={w.woId} data-testid={`rates-${w.woId}`} className={edit?.woId === w.woId ? 'editing' : undefined}>
@@ -91,9 +91,9 @@ export default function Rates() {
             {edit?.woId === w.woId ? (
               <div className="hl-rate-edit">
                 <div className="hl-rate-fields">
-                  {field(`rl-${w.woId}`, 'Labour per person-day', edit.labour, (v) => setEdit({ ...edit, labour: v }), { testId: 'rate-labour' })}
+                  {field(`rl-${w.woId}`, 'Labor per person-day', edit.labour, (v) => setEdit({ ...edit, labour: v }), { testId: 'rate-labour' })}
                   {materialsOf(w).map((m, i) => field(`rm-${w.woId}-${i}`, `${m.name} per ${m.unit}`, edit.mats[key(m)] ?? '', (v) => setEdit({ ...edit, mats: { ...edit.mats, [key(m)]: v } })))}
-                  {field(`rr-${w.woId}`, 'Retention % on each bill (optional)', edit.retention, (v) => setEdit({ ...edit, retention: v }), { testId: 'rate-retention', placeholder: '0' })}
+                  {field(`rr-${w.woId}`, 'Retainage % on each pay application (optional)', edit.retention, (v) => setEdit({ ...edit, retention: v }), { testId: 'rate-retention', placeholder: '0' })}
                 </div>
                 <div className="hl-set-actions">
                   <button type="button" className="hl-btn primary" data-testid="rate-save" disabled={invalid} onClick={() => save(w)}>Save rates</button>

@@ -146,7 +146,7 @@ export default function CrewToday({ refreshKey, onSaved, timeZone }: { refreshKe
   if (!d || !d.on) return null;
   return (
     <section className="hl-dcard wide hl-crew" data-testid="crew-today">
-      <h2><Icon name="crew" size={16} /> Crew on site today <small>{fmtDate(`${d.day}T12:00:00Z`)}</small></h2>
+      <h2><Icon name="crew" size={16} /> Daily headcount <small>{fmtDate(`${d.day}T12:00:00Z`)}</small></h2>
       {!d.rows.length && <div className="hl-cq-empty">No contractor has work on site today.</div>}
       <ul className="hl-muster">
         {d.rows.map((r) => <Card key={r.woId} r={r} timeZone={timeZone} onSaved={() => { setTick((t) => t + 1); onSaved(); }} />)}

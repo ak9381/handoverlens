@@ -94,3 +94,23 @@ export const unitWord = (n: number, unit: string) => (n !== 1 && /^(person-day|d
 
 /** Where an allowance includes wastage, say how: " (1.5 + 10% wastage)". Nothing when there is none. */
 export const wastageWords = (allowance: number, wastagePct: number, fmt: (n: number) => string = String) => (wastagePct > 0 ? ` (${fmt(allowance)} + ${wastagePct}% wastage)` : '');
+
+/**
+ * A pay application's number as a US builder reads it: the stored id "RA-2" shows as "Pay app #2". Display only: the
+ * id stays the key in storage, CSV file names and the server. Anything not in that shape passes through.
+ */
+export const payApp = (billNo: string) => {
+  const m = /^RA-?(\d+)$/i.exec(billNo.trim());
+  return m ? `Pay app #${Number(m[1])}` : billNo;
+};
+
+/** Every stored bill id inside a sentence ("already counted on RA-2") read the same way ("on Pay app #2"). */
+export const payAppWords = (text: string) => text.replace(/\bRA-(\d+)\b/g, (_, n: string) => `Pay app #${Number(n)}`);
+
+/** A server sentence on the Bills tab in US words: pay app numbers, retainage, labor. Harmless once the server says them. */
+export const billWords = (text: string) =>
+  payAppWords(text)
+    .replace(/\bRetention\b/g, 'Retainage')
+    .replace(/\bretention\b/g, 'retainage')
+    .replace(/\bLabour\b/g, 'Labor')
+    .replace(/\blabour\b/g, 'labor');

@@ -2,7 +2,8 @@
 // A page over the main area, not a modal: the sidebar stays in reach. Every save reports beside its own button.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { TRADE_NAMES } from '@app/core/scope';
-import { RULES } from '@app/core/rules';
+import { rulesFor } from '@app/core/rules';
+import { PICK_RULES, pickable } from './rulesPick';
 import { DISCIPLINES } from '@app/core/types';
 import type { Contractor, PropertySummary } from '@app/service/propertySetup';
 import { call } from './api';
@@ -86,18 +87,18 @@ export default function Settings({ onClose, units, start = 'contractors' }: { on
   );
 }
 
-/** Crew musters on or off (a Jira admin): on, labour on the bill check is capped by the daily count on site. */
+/** The daily headcount on or off (a Jira admin): on, labor on the bill check is capped by the crew counted on site each day. */
 function MusterSetting({ on, onSaved }: { on: boolean; onSaved: () => void }) {
   const [msg, setMsg] = useState<Msg>(null);
   const flip = async (next: boolean) => {
     const r = await call('setMusters', { on: next });
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
-    setMsg({ kind: 'success', text: next ? 'Crew musters on: labour is certified up to the crew counted on site each day.' : 'Crew musters off: each recorded step counts as one day of its crew.' });
+    setMsg({ kind: 'success', text: next ? 'Daily headcount on: labor is certifiable up to the crew counted on site each day.' : 'Daily headcount off: each recorded step counts as one day of its crew.' });
     onSaved();
   };
   return (
     <section className="hl-set-sec" data-testid="muster-setting" aria-labelledby="muster-h">
-      <h3 id="muster-h">Crew count (muster)</h3>
+      <h3 id="muster-h">Daily headcount</h3>
       <label className="hl-set-check hl-muster-setting"><input type="checkbox" checked={on} data-testid="muster-on" aria-describedby="muster-help" onChange={(e) => flip(e.target.checked)} /> Count each crew once a day; bills certify up to it.</label>
       <p className="hl-field-help" id="muster-help">The site engineer counts each contractor's crew on site once a day, on the Site tab.</p>
       <Notice msg={msg} />
@@ -346,11 +347,11 @@ function Owners({ units, owners, onSaved }: { units: { unitId: string; flat: str
 }
 
 function Rules({ current, serviceTarget, warranty, onSaved }: { current?: string; serviceTarget: number; warranty?: { workmanship: number; systems: number; structural: number }; onSaved: () => void }) {
-  const [pack, setPack] = useState(current && current in RULES ? current : 'US-TX');
+  const [pack, setPack] = useState(pickable(current));
   const [days, setDays] = useState(serviceTarget);
   const [w, setW] = useState(warranty ?? { workmanship: 1, systems: 2, structural: 10 });
   const [msg, setMsg] = useState<Msg>(null);
-  const r = RULES[pack as keyof typeof RULES];
+  const r = rulesFor(pack);
   const daysBad = !(Number.isInteger(days) && days >= 1 && days <= 365);
   const save = async () => {
     const res = await call('saveSetup', { rulesPack: pack, serviceTargetDays: days, warranty: w });
@@ -364,7 +365,7 @@ function Rules({ current, serviceTarget, warranty, onSaved }: { current?: string
       <p className="hl-field-help">Due dates come from these rules, never from a guess.</p>
       <div className="hl-set-grid two">
         <div className="hl-field"><label htmlFor="rp2">Where the property is</label>
-          <select id="rp2" className="hl-select" value={pack} onChange={(e) => setPack(e.target.value)}>{Object.values(RULES).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
+          <select id="rp2" className="hl-select" value={pack} onChange={(e) => setPack(e.target.value)}>{PICK_RULES.map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}</select>
         </div>
         <div className="hl-field">
           <label htmlFor="st2">Your service target (days)</label>

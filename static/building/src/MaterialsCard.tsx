@@ -170,7 +170,7 @@ export default function MaterialsCard({ issueKey }: { issueKey: string }) {
                 </a>
                 {(l.boqCode || sp) && (
                   <span className="hl-mat-by" title={sp ? (sp.from === 'policy' ? sp.cite : 'Not on the Materials policy: from the work order') : undefined}>
-                    {[l.boqCode && `BOQ ${l.boqCode}`, sp && `${sp.by === 'builder' ? 'Builder' : sp.by === 'owner' ? 'Owner' : 'Contractor'}${sp.source ? `, ${sp.source}` : ''}`].filter(Boolean).join(' · ')}
+                    {[l.boqCode && `SOV ${l.boqCode}`, sp && `${sp.by === 'builder' ? 'Builder' : sp.by === 'owner' ? 'Owner' : 'Contractor'}${sp.source ? `, ${sp.source}` : ''}`].filter(Boolean).join(' · ')}
                   </span>
                 )}
               </span>

@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { commonRoomsFor, LAYOUTS, type PropertyKind } from '@app/core/property';
 import { FLAT_TYPES } from '@app/core/layout';
-import { RULES } from '@app/core/rules';
+import { PICK_RULES } from './rulesPick';
 import type { LayoutDraft } from '@app/service/ports';
 import { askAgent, call } from './api';
 import { Icon } from './icons';
@@ -206,7 +206,7 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
             <div className="hl-field">
               <label htmlFor="pst">Where</label>
               <select id="pst" className="hl-select" value={pack} aria-describedby="pst-help" onChange={(e) => setPack(e.target.value)}>
-                {Object.values(RULES).map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
+                {PICK_RULES.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
               </select>
             </div>
             <p className="hl-field-help" id="pst-help">Where it is sets the local rules for due dates. You can change it in Settings.</p>
