@@ -9,7 +9,8 @@ import FlatPlan from './FlatPlan';
 import Settings from './Settings';
 import { SetupWizard, Start } from './Setup';
 import { BUCKET_LABEL, type Bucket } from './colors';
-import { ErrorMsg, Spinner } from './ui';
+import { ErrorMsg, Skeleton, StatusGlyph } from './ui';
+import { Icon } from './icons';
 import { webglAvailable } from './webgl';
 import { actAs, useDemoRole } from './DemoPill';
 import DoorCodes from './DoorCodes';
@@ -21,6 +22,15 @@ export const PROPERTY_EVENT = 'hl-property-ready';
 /** Roles the developer's people play. The contractor role lives in the Contractor persona. */
 const DEV_ROLES: Role[] = ['qa', 'approver', 'witness'];
 type Filter = 'all' | 'open' | 'fixing' | 'verified';
+/** The canvas hint is shown until the first drag, once per browser. */
+const HINT_KEY = 'hl-hint-seen';
+const hintSeenBefore = () => {
+  try {
+    return localStorage.getItem(HINT_KEY) === '1';
+  } catch {
+    return false;
+  }
+};
 
 export default function Building() {
   const [view, setView] = useState<PlanView | null>(null);
@@ -47,13 +57,19 @@ export default function Building() {
   const [doorsOpen, setDoorsOpen] = useState(false);
   const [building, setBuilding] = useState<string>('');
   const [openFirst, setOpenFirst] = useState(false);
+  // Whether the hint was already used up when the page loaded (then it is not drawn at all), and whether it is now.
+  const [hintAtLoad] = useState(hintSeenBefore);
+  const [hintDone, setHintDone] = useState(hintAtLoad);
+  const floorsRef = useRef<HTMLDivElement>(null);
   const dragState = useRef({ moved: false });
   const rotation = useRef({ target: -0.55, idleSince: performance.now() });
 
   const load = useCallback(async () => {
     const [v, w] = await Promise.all([call<PlanView>('getPlanView', {}), call<any>('whoami')]);
-    if (v.ok) setView(v.data);
-    else setErr(v.error.message);
+    if (v.ok) {
+      setView(v.data);
+      setErr(null);
+    } else setErr(v.error.message);
     if (w.ok) {
       setRole(w.data.role);
       // A builder's own property never shows demo aids, even with demo mode on.
@@ -143,8 +159,31 @@ export default function Building() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, openFirst]);
 
-  if (err) return <div className="hl-page"><ErrorMsg message={err} /></div>;
-  if (!view) return <Spinner />;
+  // The floor scrubber scrolls on a short screen: keep the picked floor in sight without moving the page.
+  useEffect(() => {
+    const box = floorsRef.current;
+    const cur = box?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!box || !cur) return;
+    if (cur.offsetTop < box.scrollTop) box.scrollTop = cur.offsetTop - 4;
+    else if (cur.offsetTop + cur.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = cur.offsetTop + cur.offsetHeight - box.clientHeight + 4;
+  }, [floor, mode, view]);
+
+  const endHint = () => {
+    if (hintDone) return;
+    setHintDone(true);
+    try {
+      localStorage.setItem(HINT_KEY, '1');
+    } catch {
+      // Storage off in this browser: the hint simply shows again next time.
+    }
+  };
+  const retry = () => {
+    setErr(null);
+    load();
+  };
+
+  if (err && !view) return <div className="hl-page hl-loaderr"><ErrorMsg message={err} /><button type="button" className="hl-btn" onClick={retry}>Try again</button></div>;
+  if (!view) return <ShellSkeleton />;
   if ((!view.seeded && allUnits.length === 0) || onboard) {
     if (onboard === 'wizard') return <SetupWizard onCancel={() => setOnboard('start')} onDone={async () => { await call('setActingRole', { role: 'qa' }); setOnboard(null); await load(); setMode('tower'); setOpenFirst(true); window.dispatchEvent(new Event(PROPERTY_EVENT)); }} />;
     return (
@@ -171,30 +210,51 @@ export default function Building() {
     );
   }
 
+  const level = unit ? 'unit' : floor ? 'floor' : 'top';
+  const noItems = !allUnits.some((u) => u.snags.length);
+
   return (
     <div className={`hl-app ${view.property?.kind === 'home' ? 'home' : ''} ${mode === 'overview' ? 'overview' : ''}`} data-testid="building">
       <aside className="hl-side" aria-label="Tower picker">
         <div className="hl-side-head">
           <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix</div>
-          <div className="hl-spread"><div className="hl-project">{projectName}</div><span className="hl-row" style={{ gap: 2 }}><button className="hl-btn subtle" data-testid="open-doors" onClick={() => setDoorsOpen(true)}>Door codes</button><button className="hl-btn subtle" data-testid="open-settings" onClick={() => setSettingsOpen(true)}>Settings</button></span></div>
-          <div className="hl-project-sub">{isHomes ? `${units.length} ${units.length === 1 ? 'home' : 'homes'}` : `${bMeta?.name} · ${bMeta?.floors} floors · ${units.filter((u) => u.typeId !== 'common').length} units`}</div>
-          <div className="hl-modes" role="tablist" aria-label="Developer view">
-            <button role="tab" aria-selected={mode === 'overview'} data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); }}>Dashboard</button>
-            <button role="tab" aria-selected={mode === 'tower'} data-testid="mode-tower" onClick={() => setMode('tower')}>{isDemo ? 'Tower' : isHomes ? 'Homes' : 'Building'}</button>
+          <div className="hl-project">{projectName}</div>
+          <div className="hl-project-sub">{isHomes ? `${units.length} ${units.length === 1 ? 'home' : 'homes'}` : `${bMeta?.name} · ${bMeta?.floors} floors · ${units.filter((u) => u.typeId !== 'common').length} units`}{view.projectKey ? ` · Jira ${view.projectKey}` : ''}</div>
+          <div className="hl-side-nav">
+            <div className="hl-modes" role="tablist" aria-label="Developer view">
+              <button role="tab" aria-selected={mode === 'overview'} data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); }}>Dashboard</button>
+              <button role="tab" aria-selected={mode === 'tower'} data-testid="mode-tower" onClick={() => setMode('tower')}>{isDemo ? 'Tower' : isHomes ? 'Homes' : 'Building'}</button>
+            </div>
+            <span className="hl-side-tools">
+              <button type="button" className="hl-tool" data-testid="open-doors" title="Door codes" onClick={() => setDoorsOpen(true)}><KeyIcon /><span className="hl-tool-text">Door codes</span></button>
+              <button type="button" className="hl-tool" data-testid="open-settings" title="Settings" onClick={() => setSettingsOpen(true)}><SlidersIcon /><span className="hl-tool-text">Settings</span></button>
+            </span>
           </div>
-{mode !== 'overview' && (
-          <div className="hl-stats">
+        </div>
+        {demo && isDemo && view.seeded && (
+          <StartHere
+            story={view.storyIssueKey}
+            wow={view.wowIssueKey}
+            opened={snag}
+            onOpen={(key) => {
+              const u = view.units.find((x) => x.snags.some((s) => s.issueKey === key));
+              if (u) openSnagFrom(key, u.unitId);
+              else setSnag(key);
+            }}
+          />
+        )}
+        {mode !== 'overview' && (
+          <div className="hl-stats" role="group" aria-label="Show units by status">
             {(['open', 'fixing', 'verified'] as const).map((b) => (
-              <button key={b} className="hl-stat" aria-pressed={filter === b} onClick={() => setFilter(filter === b ? 'all' : b)}>
+              <button key={b} type="button" className={`hl-stat ${b}`} aria-pressed={filter === b} onClick={() => setFilter(filter === b ? 'all' : b)}>
                 <b>{view.stats[b]}</b>
-                <span><i className={`hl-dot ${b}`} />{BUCKET_LABEL[b]}</span>
+                <span><StatusGlyph shape={b} />{BUCKET_LABEL[b]}</span>
               </button>
             ))}
           </div>
-          )}
-        </div>
-        <div className="hl-side-section">
-          <span className="hl-label">Find a unit</span>
+        )}
+        <div className="hl-side-section" role="group" aria-labelledby="hl-find-label">
+          <span className="hl-label" id="hl-find-label">Find a unit</span>
           <div className="hl-picker">
             <select className="hl-select" aria-label="Building" value={bId} disabled={buildings.length < 2} onChange={(e) => { setBuilding(e.target.value); setFloor(null); setUnitId(null); }}>
               {buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
@@ -210,43 +270,42 @@ export default function Building() {
           </div>
         </div>
         <div className="hl-table-wrap">
-          <table className="hl-flats">
+          <table className="hl-flats" aria-label="Units">
             <thead>
-              <tr><th>Unit</th><th>Type</th><th>Open</th><th>Status</th></tr>
+              <tr><th scope="col">Unit</th><th scope="col">Type</th><th scope="col">Open</th><th scope="col">Status</th></tr>
             </thead>
             <tbody>
+              {noItems && filter === 'all' && rows.length > 0 && (
+                <tr className="note"><td colSpan={4} className="hl-empty">No punch items yet. Open a unit and tap a room.</td></tr>
+              )}
               {rows.map((u) => (
                 <tr key={u.unitId} aria-selected={u.unitId === unitId} onClick={() => { setMode('tower'); pickUnit(u.unitId, u.floor); }} onDoubleClick={() => openPlan(u.unitId)} onMouseEnter={() => setHover(u.unitId)} onMouseLeave={() => setHover(null)}>
-                  <td><b>{u.flat}</b></td>
+                  {/* The button gives the row a keyboard path; its click bubbles to the row. */}
+                  <td><button type="button" className="hl-unit" aria-current={u.unitId === unitId ? 'true' : undefined}>{u.flat}</button></td>
                   <td>{isDemo ? u.typeId : u.floor === 0 ? 'Common' : ''}</td>
                   <td>{u.openSnags + u.fixingSnags || ''}</td>
-                  <td><span className={`hl-tag ${u.worst}`}>{BUCKET_LABEL[u.worst as Bucket]}</span></td>
+                  <td><span className={`hl-tag ${u.worst}`}><StatusGlyph shape={u.worst as Bucket} />{BUCKET_LABEL[u.worst as Bucket]}</span></td>
                 </tr>
               ))}
               {rows.length === 0 && (
-                <tr><td colSpan={4} className="hl-empty">No units match.</td></tr>
+                <tr className="note"><td colSpan={4} className="hl-empty">No units match.</td></tr>
               )}
             </tbody>
           </table>
         </div>
-        {demo && isDemo && view.seeded && (
-          <StartHere
-            story={view.storyIssueKey}
-            wow={view.wowIssueKey}
-            onOpen={(key) => {
-              const u = view.units.find((x) => x.snags.some((s) => s.issueKey === key));
-              if (u) openSnagFrom(key, u.unitId);
-              else setSnag(key);
-            }}
-          />
+        {isDemo && (
+          <div className="hl-side-foot">
+            <span>Fictional DemoDev data ·</span>
+            <button className="hl-btn subtle" data-testid="own-from-demo" onClick={() => setOnboard('wizard')}>Set up my own property</button>
+          </div>
         )}
-        <div className="hl-side-foot">
-          <span>{isDemo ? <>Fictional DemoDev data · <button className="hl-btn subtle" data-testid="own-from-demo" onClick={() => setOnboard('wizard')}>Set up my own property</button></> : ''}</span>
-          <span>{view.projectKey ? `Jira ${view.projectKey}` : ''}</span>
-        </div>
       </aside>
 
-      <main className={`hl-main ${mode}`}>
+      <main
+        className={`hl-main ${mode}`}
+        onPointerMove={(e) => { if (e.buttons && (e.target as HTMLElement).tagName === 'CANVAS') endHint(); }}
+        onWheel={(e) => { if ((e.target as HTMLElement).tagName === 'CANVAS') endHint(); }}
+      >
         {view.property?.kind === 'home' && (
           <div className="hl-homebar">
             <b>{projectName}</b>
@@ -257,7 +316,7 @@ export default function Building() {
         {mode === 'overview' && <Dashboard refreshKey={dashKey} role={role} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>
         {!grid && isDemo ? (
-          <Suspense fallback={<Spinner />}>
+          <Suspense fallback={<CanvasWait />}>
             <Tower3D units={units} selectedFloor={floor} selectedUnit={unitId} hoverUnit={hover} onHover={setHover} onPickUnit={pickUnit} onOpenPlan={openPlan} onSlow={() => setSlowNote(true)} dragState={dragState} rotation={rotation} />
           </Suspense>
         ) : (
@@ -266,21 +325,21 @@ export default function Building() {
 
         <div className="hl-topbar">
           <nav className="hl-crumbs" aria-label="Breadcrumbs">
-            <button onClick={() => { setFloor(null); setUnitId(null); setPlanOpen(false); }}>{isDemo ? TOWER.name : projectName}</button>
-            {floor && (<><span className="sep">›</span><button onClick={() => { setUnitId(null); setPlanOpen(false); }}>Floor {floor}</button></>)}
-            {unit && (<><span className="sep">›</span><button onClick={() => setPlanOpen(true)}>{unit.flat}</button></>)}
+            <button type="button" aria-current={level === 'top' ? 'page' : undefined} onClick={() => { setFloor(null); setUnitId(null); setPlanOpen(false); }}>{isDemo ? TOWER.name : projectName}</button>
+            {floor && (<><Icon name="chevron" size={12} className="sep" /><button type="button" aria-current={level === 'floor' ? 'page' : undefined} onClick={() => { setUnitId(null); setPlanOpen(false); }}>Floor {floor}</button></>)}
+            {unit && (<><Icon name="chevron" size={12} className="sep" /><button type="button" aria-current="page" onClick={() => setPlanOpen(true)}>{unit.flat}</button></>)}
           </nav>
-          {!grid && isDemo && <span className="hl-hint">{floor ? 'Tap a unit card to open its plan' : 'Drag or scroll to turn the tower · tap a unit to slice its floor'}</span>}
+          {!grid && isDemo && !hintAtLoad && <span className={`hl-hint${hintDone ? ' gone' : ''}`} aria-hidden={hintDone || undefined}>{floor ? 'Tap a unit card to open its plan' : 'Drag or scroll to turn the tower · tap a unit to slice its floor'}</span>}
           {floor && unit && !planOpen && <button className="hl-btn primary" onClick={() => setPlanOpen(true)}>Open plan {unit.flat}</button>}
         </div>
 
-        {isDemo && !grid && <div className="hl-pill" aria-label="Floors">
-          <span className="cap">ROOF</span>
+        {isDemo && !grid && <div className="hl-pill" aria-label="Floors" role="group" ref={floorsRef}>
+          <span className="cap">Roof</span>
           {Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i).map((f) => {
             const b = floorBucket(f);
             return (
-              <button key={f} aria-current={floor === f} onClick={() => { setFloor(floor === f ? null : f); setUnitId(null); }} title={`Floor ${f}: ${BUCKET_LABEL[b]}`}>
-                {b !== 'none' && floor !== f && <i className={`mark hl-dot ${b}`} />}
+              <button key={f} type="button" aria-current={floor === f} aria-label={`Floor ${f}: ${BUCKET_LABEL[b]}`} onClick={() => { setFloor(floor === f ? null : f); setUnitId(null); }} title={`Floor ${f}: ${BUCKET_LABEL[b]}`}>
+                <i className={`mark hl-dot ${b}`} />
                 {f}
               </button>
             );
@@ -288,19 +347,25 @@ export default function Building() {
           <span className="cap">G</span>
         </div>}
 
-        <div className="hl-legend">
+        <div className="hl-legend" role="group" aria-label="Status colours">
           {(['open', 'fixing', 'verified', 'none'] as Bucket[]).map((b) => (
             <span key={b}><i className={`hl-dot ${b}`} />{BUCKET_LABEL[b]}</span>
           ))}
-          {isDemo && <button className="hl-toggle" onClick={() => setGrid(!grid)}>{grid ? '3D view' : 'Grid view'}</button>}
+          {isDemo && <><i className="rule" aria-hidden="true" /><button type="button" className="hl-toggle" onClick={() => setGrid(!grid)}>{grid ? '3D view' : 'Grid view'}</button></>}
         </div>
         {slowNote && !grid && (
-          <div className="hl-msg warning" style={{ position: 'absolute', top: 64, left: 16, zIndex: 3 }}>
+          <div className="hl-msg warning hl-slow">
             3D is running slowly on this device. <button className="hl-btn subtle" onClick={() => setGrid(true)}>Switch to grid</button>
           </div>
         )}
 
         </>)}
+        {err && (
+          <div className="hl-main-err">
+            <ErrorMsg message={err} />
+            <button type="button" className="hl-btn" onClick={retry}>Try again</button>
+          </div>
+        )}
         {doorsOpen && <DoorCodes onClose={() => setDoorsOpen(false)} />}
         {settingsOpen && <Settings units={allUnits} onClose={async () => { setSettingsOpen(false); await refresh(); }} />}
         {planOpen && unit && (
@@ -319,8 +384,8 @@ export default function Building() {
         )}
         {snag && (
           <aside className="hl-drawer" aria-label="Fix chain">
-            <div className="hl-spread" style={{ padding: '12px 24px', borderBottom: '1px solid var(--hl-border)' }}>
-              <span className="hl-label" style={{ margin: 0 }}>Punch item</span>
+            <div className="hl-spread hl-drawer-head">
+              <span className="hl-label">Punch item</span>
               <button className="hl-btn subtle" onClick={() => setSnag(null)}>Close</button>
             </div>
             <div className="hl-drawer-body">
@@ -333,13 +398,54 @@ export default function Building() {
   );
 }
 
+// Two icons used only by the sidebar, on the shared 24 px grid with a 2 px stroke. Decoration: the button text names them.
+const toolIcon = { className: 'hl-ic', width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false } as const;
+const KeyIcon = () => (
+  <svg {...toolIcon}><circle cx="7.5" cy="16.5" r="4.5" /><path d="M10.7 13.3L20 4M16.5 7.5l3 3M13.5 10.5l2.5 2.5" /></svg>
+);
+const SlidersIcon = () => (
+  <svg {...toolIcon}><path d="M4 7.5h8M18 7.5h2M4 16.5h2M12 16.5h8" /><circle cx="15" cy="7.5" r="2.5" /><circle cx="9" cy="16.5" r="2.5" /></svg>
+);
+
+/** While the tower loads: the frame of the grid view, in neutral blocks. */
+function CanvasWait() {
+  return (
+    <div className="hl-canvas-wait" role="status" aria-label="Loading">
+      {Array.from({ length: 24 }, (_, i) => <Skeleton key={i} height={44} />)}
+    </div>
+  );
+}
+
+/** The first load, in the shape of the page: sidebar rows and the canvas frame. */
+function ShellSkeleton() {
+  return (
+    <div className="hl-app" aria-busy="true">
+      <aside className="hl-side" aria-label="Tower picker">
+        <div className="hl-side-head">
+          <Skeleton width={168} height={24} />
+          <Skeleton width={196} height={12} className="gap" />
+          <Skeleton width={160} height={32} className="gap" />
+        </div>
+        <div className="hl-side-skel">
+          {Array.from({ length: 8 }, (_, i) => <Skeleton key={i} height={20} />)}
+        </div>
+      </aside>
+      <main className="hl-main tower"><CanvasWait /></main>
+    </div>
+  );
+}
+
 function FlatGrid({ units, floors, floor, homes, onPick }: { units: PlanUnit[]; floors: number[]; floor: number | null; homes: boolean; onPick: (id: string) => void }) {
   const shown = floors.filter((f) => floor === null || f === floor);
-  const cell = (u: PlanUnit) => (
-    <button key={u.unitId} className={`hl-grid-cell ${u.worst === 'none' ? '' : u.worst}`} data-testid={`cell-${u.unitId}`} onClick={() => onPick(u.unitId)} title={u.waitingOn}>
-      <b>{u.flat}</b> {u.openSnags + u.fixingSnags ? `· ${u.openSnags + u.fixingSnags} open` : u.verifiedSnags ? '· verified' : ''}
-    </button>
-  );
+  const cell = (u: PlanUnit) => {
+    const waiting = u.openSnags + u.fixingSnags;
+    return (
+      <button key={u.unitId} type="button" className={`hl-grid-cell ${u.worst === 'none' ? '' : u.worst}`} data-testid={`cell-${u.unitId}`} onClick={() => onPick(u.unitId)} title={u.waitingOn}>
+        <b>{u.flat}</b>
+        {waiting ? <span><StatusGlyph shape={u.worst as Bucket} />{waiting} open</span> : u.verifiedSnags ? <span><StatusGlyph shape="verified" />Proven</span> : null}
+      </button>
+    );
+  };
   if (homes) return <div className="hl-grid" data-testid="flat-grid"><div className="hl-grid-cards">{units.map(cell)}</div></div>;
   return (
     <div className="hl-grid" data-testid="flat-grid">
