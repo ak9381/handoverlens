@@ -320,3 +320,12 @@ button.hl-pin:active { transform: scale(0.97); }
   .hl-plan-body { padding: var(--hl-s-200); }
   .hl-plan .foot { padding: var(--hl-s-100) var(--hl-s-200); }
 }
+
+/* One home: no tower and no sidebar. One header row (name, Settings, Open rooms), the home as one card below it;
+   the canvas breadcrumb would only repeat the name, so it is hidden. */
+.hl-app.home .hl-topbar { display: none; }
+.hl-app.home .hl-homebar { top: 0; left: 0; right: 0; z-index: 3; padding: var(--hl-s-200) var(--hl-s-300); background: var(--hl-surface); border-bottom: 1px solid var(--hl-border); gap: var(--hl-s-100); }
+.hl-app.home .hl-homebar b { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hl-app.home .hl-grid { inset: 96px var(--hl-s-300) 72px var(--hl-s-300); }
+.hl-app.home .hl-grid { justify-content: flex-start; align-items: flex-start; }
+.hl-app.home .hl-grid-cards { width: min(320px, 100%); grid-template-columns: 1fr; }
