@@ -237,7 +237,8 @@ if (!ONLY || ONLY === 'loop') {
   const csv = await dl.createReadStream().then((s) => new Promise((res) => { let b = ''; s.on('data', (d) => (b += d)); s.on('end', () => res(b)); }));
   check(dl.suggestedFilename() === 'bill-check-WO-113.csv' && /^Work order,Contractor,Punch item/.test(csv) && /Currency,Claimed amount,Certified amount,Withheld amount,Rate note/.test(csv) && /Labour day,.*HL-10 step 6.*,USD,1600,640,960,/.test(csv) && !/saving/i.test(csv), 'bill check CSV carries labour by day, currency and amount columns');
   const lead = await page.getByTestId('bill-held-WO-113').innerText().catch(() => '');
-  check(/^\$960 held on Nov 27: 2 not seen on site and 1 over allowance not accepted\.$/.test(lead), `the bill leads with what is held, in one sentence (${lead})`);
+  // The seed's dates follow today, so the day itself is not fixed.
+  check(/^\$960 held on [A-Z][a-z]{2} \d{1,2}: 2 not seen on site and 1 over allowance not accepted\.$/.test(lead), `the bill leads with what is held, in one sentence (${lead})`);
   await page.getByTestId('bill-open').scrollIntoViewIfNeeded();
   await shot(page, '35-bill-check');
   await tab(page, 'site');
