@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Role } from '@app/core/types';
 import { call } from './api';
+import { Icon } from './icons';
 
 export const ROLE_LABEL: Record<Role, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
 const EVENT = 'hl-demo-role';
@@ -35,8 +36,18 @@ export function DemoPill({ label, roles, role, onRole, children, corner = 'top' 
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    // Escape closes the menu and hands focus back to the pill.
+    const esc = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return;
+      setOpen(false);
+      box.current?.querySelector<HTMLButtonElement>('.hl-demo-toggle')?.focus();
+    };
     document.addEventListener('mousedown', close);
-    return () => document.removeEventListener('mousedown', close);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('mousedown', close);
+      document.removeEventListener('keydown', esc);
+    };
   }, [open]);
   return (
     <div className={`hl-demo-pill ${corner}`} ref={box} data-testid="demo-pill">
@@ -55,7 +66,7 @@ export function DemoPill({ label, roles, role, onRole, children, corner = 'top' 
         </div>
       )}
       <button type="button" className="hl-demo-toggle" aria-expanded={open} data-testid="demo-pill-open" onClick={() => setOpen(!open)}>
-        Demo: {label} <span aria-hidden="true">▾</span>
+        <span>Demo: {label}</span> <Icon name="chevron" size={14} />
       </button>
     </div>
   );

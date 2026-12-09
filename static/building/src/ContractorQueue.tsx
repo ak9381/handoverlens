@@ -4,7 +4,9 @@ import type { ContractorQueue as Queue, QueueItem } from '@app/service/service';
 import { fmtDate } from '@app/core/rera';
 import { call } from './api';
 import Chain from './Chain';
-import { ErrorMsg, HoldTag, Spinner } from './ui';
+import { ErrorMsg, HoldTag, Skeleton } from './ui';
+import { MiniRail, type RailKind } from './viz';
+import { Icon } from './icons';
 
 const SECTIONS: { key: QueueItem['bucket']; title: string; empty: string }[] = [
   { key: 'redo', title: 'Needs redo', empty: 'Nothing sent back. Good.' },
@@ -24,6 +26,32 @@ function goLabel(next: string): string | null {
   return null;
 }
 
+/**
+ * The row's rail: the proven steps in green, then the step this crew records next (ringed) or redoes (red).
+ * The queue only knows the count, so the steps in between stay empty.
+ */
+function railKinds(i: QueueItem): RailKind[] {
+  const m = /^(Record|Redo) stage (\d+)/.exec(i.next);
+  const at = m && i.bucket !== 'done' && i.bucket !== 'waiting' ? Number(m[2]) - 1 : -1;
+  return Array.from({ length: i.stagesTotal }, (_, n) => (n < i.stagesDone ? 'done' : n === at ? (m![1] === 'Redo' ? 'rejected' : 'next') : 'locked'));
+}
+
+const unitLabel = (unitId: string) => `Unit ${unitId.split('-')[2] ?? unitId}`;
+
+/** While the queue loads: the title, the counts and three rows, in the shape they will take. */
+function QueueSkeleton() {
+  return (
+    <div className="hl-cq" data-testid="contractor-queue-loading" aria-busy="true">
+      <div className="hl-cq-list">
+        <span className="hl-sr" role="status" aria-label="Loading" />
+        <Skeleton width="60%" height={28} />
+        <Skeleton height={56} className="hl-cq-skel" />
+        {[0, 1, 2].map((n) => <Skeleton key={n} height={112} className="hl-cq-skel" />)}
+      </div>
+    </div>
+  );
+}
+
 export default function ContractorQueue({ company }: { company?: string }) {
   const [q, setQ] = useState<Queue | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -40,65 +68,72 @@ export default function ContractorQueue({ company }: { company?: string }) {
   }, [load]);
 
   if (err) return <div className="hl-page"><ErrorMsg message={err} /></div>;
-  if (!q) return <Spinner />;
+  if (!q) return <QueueSkeleton />;
   const count = (b: QueueItem['bucket']) => q.items.filter((i) => i.bucket === b).length;
   const overdue = q.items.filter((i) => i.overdue).length;
+  const stats: { n: number; word: string; alarm?: boolean }[] = [
+    { n: count('redo'), word: 'redo', alarm: true },
+    { n: count('todo'), word: 'to do' },
+    { n: count('waiting'), word: 'waiting' },
+    { n: overdue, word: 'overdue', alarm: true },
+  ];
   return (
     <div className="hl-cq" data-testid="contractor-queue">
       <div className="hl-cq-list">
-        <div className="hl-kicker">My queue</div>
-        <h1 className="hl-serif-title">{company || q.company || 'No company'}</h1>
-        <div className="hl-cq-chips">
-          <span className="open"><b>{count('redo')}</b> redo</span>
-          <span><b>{count('todo')}</b> to do</span>
-          <span><b>{count('waiting')}</b> waiting</span>
-          {overdue > 0 && <span className="open"><b>{overdue}</b> overdue</span>}
-        </div>
+        <h1 className="hl-cq-title">{company || q.company || 'No company'}</h1>
+        <dl className="hl-cq-stats" aria-label="My queue">
+          {stats.map((s) => (
+            <div key={s.word} className={s.alarm && s.n > 0 ? 'alarm' : ''}>
+              <dt>{s.word}</dt>
+              <dd>{s.n}</dd>
+            </div>
+          ))}
+        </dl>
+        {q.items.length === 0 && <p className="hl-cq-empty">No punch items for this company yet. New ones show here as soon as the site team assigns them.</p>}
         {SECTIONS.filter((s) => count(s.key) > 0 && (s.key !== 'done' || showDone)).map((s) => {
           // Crews work unit by unit: group the list by unit, overdue units first.
           const items = q.items.filter((i) => i.bucket === s.key).sort((a, b) => a.unitId.localeCompare(b.unitId) || a.dueAt.localeCompare(b.dueAt));
+          const units = [...new Set(items.map((i) => i.unitId))];
           return (
             <section key={s.key} className="hl-cq-section" data-testid={`queue-${s.key}`}>
               <h2>{s.title} <span>{items.length}</span></h2>
-              {items.length === 0 && <div className="hl-cq-empty">{s.empty}</div>}
-              {items.map((i, n) => (
-                <div key={i.issueKey} style={{ display: 'contents' }}>
-                {(n === 0 || items[n - 1].unitId !== i.unitId) && <div className="hl-cq-unit">Unit {i.unitId.split('-')[2] ?? i.unitId}</div>}
-                <button className={`hl-qcard ${i.bucket} ${open === i.issueKey ? 'active' : ''}`} data-testid={`qcard-${i.issueKey}`} onClick={() => setOpen(i.issueKey)}>
-                  <div className="hl-spread">
-                    <b className="hl-row" style={{ gap: 8 }}>{i.room} <HoldTag issueKey={i.issueKey} proven={i.bucket === 'done'} /></b>
-                    <span className={`hl-due ${i.overdue ? 'late' : i.daysLeft <= 7 && i.bucket !== 'done' ? 'soon' : ''}`}>
-                      {i.bucket === 'done' ? i.next : i.overdue ? `${-i.daysLeft}d overdue` : `due ${fmtDate(i.dueAt)}`}
-                    </span>
-                  </div>
-                  {(i.bucket === 'waiting' || (i.bucket !== 'done' && (!goLabel(i.next) || /returned/.test(i.next)))) && <div className="hl-qwait">{stepWords(i.next)}</div>}
-                  <div className="hl-qrow">
-                    <div className="meta" style={{ marginTop: 0 }}>
-                      {i.stagesTotal > 0 && (
-                        <span className="hl-progress" aria-label={`${i.stagesDone} of ${i.stagesTotal} steps verified`}>
-                          <i style={{ width: `${(i.stagesDone / i.stagesTotal) * 100}%` }} />
+              {units.map((u) => (
+                <div key={u} className="hl-cq-group">
+                  <h3 className="hl-cq-unit">{unitLabel(u)}</h3>
+                  {items.filter((i) => i.unitId === u).map((i) => {
+                    const go = i.bucket === 'todo' || i.bucket === 'redo' ? goLabel(i.next) : null;
+                    return (
+                      <button key={i.issueKey} className={`hl-qcard ${i.bucket} ${open === i.issueKey ? 'active' : ''}`} data-testid={`qcard-${i.issueKey}`} onClick={() => setOpen(i.issueKey)}>
+                        <span className="hl-qhead">
+                          <b>{i.room}</b>
+                          <HoldTag issueKey={i.issueKey} proven={i.bucket === 'done'} />
+                          <span className={`hl-due ${i.overdue ? 'late' : i.daysLeft <= 7 && i.bucket !== 'done' ? 'soon' : ''}`}>
+                            {i.bucket === 'done' ? i.next : i.overdue ? `${-i.daysLeft}d overdue` : `due ${fmtDate(i.dueAt)}`}
+                          </span>
                         </span>
-                      )}
-                      <span>{i.stagesTotal ? `${i.stagesDone}/${i.stagesTotal} steps` : i.stateLabel}</span>
-                      {i.source === 'tenant' && <span className="hl-loz information">Owner report</span>}
-                    </div>
-                    {(i.bucket === 'todo' || i.bucket === 'redo') && goLabel(i.next) && <span className="hl-qgo">{goLabel(i.next)} ›</span>}
-                  </div>
-                </button>
+                        {(i.bucket === 'waiting' || (i.bucket !== 'done' && (!go || /returned/.test(i.next)))) && <span className="hl-qwait">{stepWords(i.next)}</span>}
+                        <span className="hl-qmeta">
+                          {i.stagesTotal > 0 && <MiniRail kinds={railKinds(i)} label={`${i.stagesDone} of ${i.stagesTotal} steps verified`} />}
+                          <span>{i.stagesTotal ? `${i.stagesDone}/${i.stagesTotal} steps` : i.stateLabel}</span>
+                          {i.source === 'tenant' && <span className="hl-loz information">Owner report</span>}
+                        </span>
+                        {go && <span className="hl-qgo">{go} <Icon name="chevron" size={16} /></span>}
+                      </button>
+                    );
+                  })}
                 </div>
               ))}
             </section>
           );
         })}
         {count('done') > 0 && (
-          <button className="hl-btn subtle" onClick={() => setShowDone(!showDone)}>{showDone ? 'Hide done' : `Show done (${count('done')})`}</button>
+          <button className="hl-btn subtle hl-cq-more" aria-expanded={showDone} onClick={() => setShowDone(!showDone)}>{showDone ? 'Hide done' : `Show done (${count('done')})`}</button>
         )}
       </div>
       {open && (
         <aside className="hl-drawer hl-cq-drawer" aria-label="Fix chain">
-          <div className="hl-spread" style={{ padding: '12px 20px', borderBottom: '1px solid var(--hl-border)' }}>
+          <div className="hl-cq-back">
             <button className="hl-btn subtle" onClick={() => setOpen(null)} data-testid="back-to-queue">‹ Queue</button>
-
           </div>
           <div className="hl-drawer-body">
             <Chain issueKey={open} onChanged={load} roles={['contractor']} />
