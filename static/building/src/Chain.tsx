@@ -16,7 +16,7 @@ import { dayTime, shortTime, zoneOf } from './clock';
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole } from './DemoPill';
 import { DoorField, useDoorCode } from './DoorField';
 import ContractorActions from './ContractorActions';
-import { illustrationUrl, isSeedPhoto, samplePhotoUrl } from '@app/seed/illustrations';
+import { illustrationUrl, isSeedPhoto, samplePhotoUrl, seedPhotoSet } from '@app/seed/illustrations';
 import { PlanThumb, pinOnImage } from './PlanImage';
 import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
@@ -70,7 +70,8 @@ function PhotoThumb({ photoKey, hint, big, mini, tile }: { photoKey?: string; hi
   if (!photoKey) return none;
   if (isSeedPhoto(photoKey)) {
     // Demo evidence: an AI sample photo where we have one, else the drawing. Either way it is labelled.
-    const sample = samplePhotoUrl(hint);
+    // The item's own photo set rides in the key; an item without one shows drawings.
+    const sample = samplePhotoUrl(hint, seedPhotoSet(photoKey));
     // A drawing carries its own "Illustration" label inside the image. A sample photo has none, so it gets ours.
     // Rail cells carry no label of their own: one line under the rail says it once for all of them (SampleNote).
     return (
@@ -86,7 +87,7 @@ function PhotoThumb({ photoKey, hint, big, mini, tile }: { photoKey?: string; hi
 }
 
 /** Seeded demo evidence with no sample photo: it shows as a drawing. */
-const isDrawn = (photoKey?: string, hint?: string) => isSeedPhoto(photoKey) && !samplePhotoUrl(hint);
+const isDrawn = (photoKey?: string, hint?: string) => isSeedPhoto(photoKey) && !samplePhotoUrl(hint, seedPhotoSet(photoKey));
 
 /**
  * One line under the rail for seeded demo evidence, in place of a label on every cell: which step pictures are AI

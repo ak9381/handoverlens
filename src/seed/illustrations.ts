@@ -368,20 +368,52 @@ export function illustrationUrl(hint?: string): string {
 }
 
 /**
- * AI-generated sample photos (made with Google Gemini) for the kinds that have one. They ship with the UI under
- * seed/ and are always labelled "AI sample", so nobody mistakes them for a real site photo. Kinds without one
- * fall back to the drawing.
+ * AI-generated sample photos (made with Google Gemini) ship with the UI under seed/ and are always labelled
+ * "AI sample", so nobody mistakes them for a real site photo. They come in sets, one set per demo item, so no photo
+ * proves two items: set a is seed/<kind>.jpg, the others seed/<kind>-<set>.jpg. A kind a set lacks falls back to the
+ * drawing.
  */
-export const SAMPLE_PHOTO_KINDS: readonly IllustrationKind[] = ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane'];
+export const SAMPLE_PHOTO_SETS: Record<'a' | 'b' | 'c' | 'd' | 'e', readonly IllustrationKind[]> = {
+  a: ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane', 'ponding', 'tiles'],
+  b: ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane', 'ponding', 'tiles'],
+  c: ['damp', 'opened', 'pipe', 'repair', 'gauge'],
+  d: ['damp', 'opened'],
+  e: ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane', 'ponding', 'tiles'],
+};
+export type PhotoSet = keyof typeof SAMPLE_PHOTO_SETS;
+const isPhotoSet = (x: string | undefined): x is PhotoSet => !!x && Object.hasOwn(SAMPLE_PHOTO_SETS, x);
 
-/** A relative URL for the AI sample photo that suits the hint, or undefined when that kind has none. */
-export function samplePhotoUrl(hint?: string): string | undefined {
+/** The kinds set a has a photo for. */
+export const SAMPLE_PHOTO_KINDS: readonly IllustrationKind[] = SAMPLE_PHOTO_SETS.a;
+
+/** The file for a sample photo, relative to the UI: set a has no suffix. */
+export const samplePhotoFile = (kind: IllustrationKind, set: PhotoSet) => `seed/${kind}${set === 'a' ? '' : `-${set}`}.jpg`;
+
+/**
+ * A relative URL for the AI sample photo that suits the hint in that set, or undefined when the set has none for
+ * that kind. No set: undefined, so an item without its own set shows drawings and never borrows another's photos.
+ */
+export function samplePhotoUrl(hint?: string, set?: string): string | undefined {
+  if (!isPhotoSet(set)) return undefined;
   const kind = illustrationKind(hint);
-  return SAMPLE_PHOTO_KINDS.includes(kind) ? `./seed/${kind}.jpg` : undefined;
+  return SAMPLE_PHOTO_SETS[set].includes(kind) ? `./${samplePhotoFile(kind, set)}` : undefined;
 }
 
-/** Seeded evidence has a "seed/..." key and no stored photo: it shows a labelled illustration. */
+/** Seeded evidence has a "seed/..." key and no stored photo: it shows a sample photo or a labelled illustration. */
 export const isSeedPhoto = (photoKey?: string) => !!photoKey && photoKey.startsWith('seed/');
+
+/**
+ * The key for a seeded photo: seed/<issue>/<seq or raised>, plus /<set> when the item has its own photo set.
+ * The set rides in the key so the UI picks the photo without another lookup.
+ */
+export const seedPhotoKey = (issueKey: string, slot: number | string, set?: PhotoSet) => `seed/${issueKey}/${slot}${set ? `/${set}` : ''}`;
+
+/** The photo set a seeded key names, or undefined (no set, or not a seeded key). */
+export function seedPhotoSet(photoKey?: string): PhotoSet | undefined {
+  if (!photoKey || !isSeedPhoto(photoKey)) return undefined;
+  const parts = photoKey.split('/');
+  return parts.length === 4 && isPhotoSet(parts[3]) ? parts[3] : undefined;
+}
 
 export const ILLUSTRATION_KINDS = Object.keys(PICTURES) as IllustrationKind[];
 export const illustrationSvg = (kind: IllustrationKind) => PICTURES[kind];

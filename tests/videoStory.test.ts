@@ -89,7 +89,7 @@ describe('video story: HL-10 from raise to bill', () => {
     expect(r).toMatchObject({ issueKey: HL10, story: 'raised', filmNext: expect.stringContaining('Rovo') });
     const c = await chainOf(m, HL10);
     expect(c.snag).toMatchObject({ state: 'raised', woId: 'WO-113', rawText: SEED_SNAGS[9].rawText, unitId: 'A-14-1401', room: 'Hall bath' });
-    expect(c.snag?.photoKey).toMatch(/^seed\//);
+    expect(c.snag?.photoKey).toBe(`seed/${HL10}/raised/a`);
     expect(c.rca).toBeUndefined();
     expect(c.plan).toBeUndefined();
     expect(c.records).toEqual([]);
@@ -108,7 +108,7 @@ describe('video story: HL-10 from raise to bill', () => {
     expect(c.snag?.state).toBe('in_progress');
     expect(c.rca).toMatchObject({ status: 'confirmed' });
     expect(c.plan).toMatchObject({ status: 'approved', procedureId: 'MS-WP-03' });
-    expect(c.records.map((x) => [x.seq, x.photoKey?.startsWith('seed/')])).toEqual([[1, true], [2, true]]);
+    expect(c.records.map((x) => [x.seq, x.photoKey])).toEqual([[1, `seed/${HL10}/1/a`], [2, `seed/${HL10}/2/a`]]);
     expect(c.jira).toBe('In Progress');
     expect(await headline(m)).toBe(`Can't close ${HL10}: 6 of 8 steps left.`);
     const chain = await m.svc.getSnagChain(admin, { issueKey: HL10 });

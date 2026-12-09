@@ -346,7 +346,7 @@ if (!ONLY || ONLY === 'loop') {
   const before = await page.locator('[data-testid^="tsnag-"]').count();
   await page.getByTestId('tenant-report-open').click();
   await page.locator('.hl-chips button', { hasText: 'Hall bath' }).click();
-  await page.fill('#t-desc', 'Water seeps out under the shower screen, skirting outside damp');
+  await page.fill('#t-desc', 'Water seeps out under the shower screen, baseboard outside damp');
   await page.locator('#t-photo').setInputFiles(await photo(page, 'damp'));
   await page.waitForTimeout(600);
   await shot(page, '21-tenant-report-form');
@@ -398,7 +398,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.waitForTimeout(800);
   check((await page.locator('.hl-drawer [data-testid="demo-pill"]').count()) === 0 && (await page.locator('.hl-drawer [role="tab"]').count()) === 0, 'contractor persona: no role switcher and no tabs in the punch item');
   await more(page);
-  await page.fill('#n', 'Grout cracked at the shower corner; water tracks under the skirting.');
+  await page.fill('#n', 'Grout cracked at the shower corner; water tracks under the baseboard.');
   await page.locator('#ph').setInputFiles(await photo(page, 'pipe'));
   await page.waitForTimeout(700);
   await page.getByRole('button', { name: 'Record cause' }).click();
@@ -454,7 +454,7 @@ if (!ONLY || ONLY === 'loop') {
       reuseRefused = /already used/.test(await page.locator('.hl-drawer').innerText());
       continue;
     }
-    // Each step gets the AI sample photo that suits it (steps 7 and 8 have none and keep the drawn test photo).
+    // Each step gets the owner report's own AI sample photo (set e), ending on the finished tile at step 8.
     const pic = await photo(page, WET_AREA_STEP_KIND[seq]);
     if (seq === 1) usedPhoto = pic;
     const wrongDoor = (await door(page)) === 'wrong';

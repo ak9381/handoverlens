@@ -2,6 +2,7 @@
 // DemoDev Skyline is a fictional condo tower in Austin, Texas. Procedures name public codes only (no text copied);
 // steps, limits and crew or material allowances are illustrative, not engineering or estimating advice.
 import type { Step, WorkOrder } from '../core/types';
+import type { PhotoSet } from './illustrations';
 
 export type ProcedureDef = {
   procedureId: string;
@@ -176,13 +177,18 @@ export type SeedSnag = {
   qty?: { seq: number; qty?: number; measuredQty?: number }[];
   /** Index (in SEED_SNAGS) of the closed item this one came back after: the owner said it was not fixed. */
   comebackOf?: number;
+  /**
+   * This item's own AI sample photo set (static/building/public/seed), so no photo proves two items. Without one,
+   * its seeded evidence shows labelled drawings.
+   */
+  photoSet?: PhotoSet;
 };
 
 // Third entry is the wow snag, so on a fresh project it becomes HL-3.
 export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-03-0302', room: 'Bath', discipline: 'plumbing', rawText: 'Shower drain leaking, water stain at the bath door threshold', target: 'closed', daysAgo: 21, pinX: 0.3, pinY: 0.6 },
   { unitId: 'A-07-0701', room: 'Master bath', discipline: 'plumbing', rawText: 'Water stain on the ceiling below the bathroom of unit 0801', target: 'in_progress', recorded: 4, daysAgo: 64, pinX: 0.5, pinY: 0.4 },
-  { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Water seeping at the baseboard outside the shower. The tile in this corner looks recently reset.', target: 'in_progress', recorded: 2, wow: true, notice: true, daysAgo: 9, pinX: 0.35, pinY: 0.3 },
+  { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Water seeping at the baseboard outside the shower. The tile in this corner looks recently reset.', target: 'in_progress', recorded: 2, wow: true, notice: true, daysAgo: 9, pinX: 0.35, pinY: 0.3, photoSet: 'd' },
   { unitId: 'A-12-1201', room: 'Master bedroom', discipline: 'electrical', rawText: 'Outlet in master bedroom is on the wrong wall, drawing rev C moved it', target: 'raised', daysAgo: 3, pinX: 0.8, pinY: 0.5 },
   { unitId: 'A-12-1202', room: 'Living', discipline: 'architectural', rawText: 'Hairline crack in the drywall above the entry door', target: 'raised', daysAgo: 2, pinX: 0.6, pinY: 0.85 },
   { unitId: 'A-15-1503', room: 'Bath', discipline: 'plumbing', rawText: 'Shower floor ponding near the drain, water stands after use', target: 'rca_recorded', daysAgo: 6, pinX: 0.4, pinY: 0.6 },
@@ -192,17 +198,17 @@ export const SEED_SNAGS: SeedSnag[] = [
   // Every step recorded, but step 6 claims 5 crew against an allowance of 2 and the headcount was 3 on site that day:
   // it waits on an engineer's check, and the bill check certifies at most what was seen. The membrane covers 40 sq ft,
   // and the witness measured 40 sq ft at the ponding test (WO-113's SOV line WP-02).
-  { unitId: 'A-14-1401', room: 'Hall bath', discipline: 'plumbing', rawText: 'Leak at the shower valve inside the wall, wall wet outside the bath', target: 'chain_complete', claim: { seq: 6, crew: 5, seen: 3 }, qty: [{ seq: 6, qty: 40 }, { seq: 7, measuredQty: 40 }], daysAgo: 13, pinX: 0.5, pinY: 0.5 },
+  { unitId: 'A-14-1401', room: 'Hall bath', discipline: 'plumbing', rawText: 'Leak at the shower valve inside the wall, wall wet outside the bath', target: 'chain_complete', claim: { seq: 6, crew: 5, seen: 3 }, qty: [{ seq: 6, qty: 40 }, { seq: 7, measuredQty: 40 }], daysAgo: 13, pinX: 0.5, pinY: 0.5, photoSet: 'a' },
   { unitId: 'A-16-1602', room: 'Living', discipline: 'mechanical', rawText: 'AC drain line sweating where it enters the wall', target: 'raised', daysAgo: 1, pinX: 0.9, pinY: 0.2 },
   { unitId: 'A-02-0201', room: 'Living', discipline: 'structural', rawText: 'Honeycombing visible at the column base near the balcony door', target: 'raised', daysAgo: 70, pinX: 0.15, pinY: 0.15 },
   { unitId: 'A-19-1901', room: 'Master bath', discipline: 'plumbing', rawText: 'Water stain on the ceiling below the bathroom, growing', target: 'raised', daysAgo: 2, pinX: 0.5, pinY: 0.5 },
   // Closed a month ago; the same seepage came back in the same bathroom (the comeback below).
-  { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint, wall wet outside the bath', target: 'closed', daysAgo: 30, pinX: 0.4, pinY: 0.4 },
+  { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint, wall wet outside the bath', target: 'closed', daysAgo: 30, pinX: 0.4, pinY: 0.4, photoSet: 'b' },
   { unitId: 'A-11-1103', room: 'Bedroom 1', discipline: 'electrical', rawText: 'Light box not per the drawing, off center by 24 in', target: 'in_progress', recorded: 3, daysAgo: 8, pinX: 0.5, pinY: 0.5 },
   { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Bathroom leak at the floor drain', target: 'closed', daysAgo: 28, pinX: 0.6, pinY: 0.7 },
   { unitId: 'A-17-1701', room: 'Balcony', discipline: 'plumbing', rawText: 'Balcony drain slow, water stands near the door threshold', target: 'rca_confirmed', daysAgo: 7, pinX: 0.3, pinY: 0.5 },
   { unitId: 'A-20-2004', room: 'Master bedroom', discipline: 'electrical', rawText: 'Bedside switch on the wrong side of the bed per drawing', target: 'closed', daysAgo: 22, pinX: 0.7, pinY: 0.6 },
-  { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint again, baseboard outside the bath swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13 },
+  { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint again, baseboard outside the bath swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13, photoSet: 'c' },
   { unitId: 'A-08-0801', room: 'Living', discipline: 'electrical', rawText: 'Outlet position clashes with the closet on the drawing', target: 'raised', daysAgo: 1, pinX: 0.85, pinY: 0.7 },
 ];
 

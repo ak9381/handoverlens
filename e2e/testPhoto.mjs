@@ -1,17 +1,18 @@
 // A test photo for the e2e runs, unique per call so every step photo has its own fingerprint (a few dark blocks
 // along its label).
 // With a kind that has an AI sample photo in static/building/public/seed (the fictional DemoDev demo's own samples),
-// the photo is that sample with "AI sample" written into the picture, because an uploaded photo gets no label from
-// the UI. With no kind, or a kind that has no sample, it is a labelled drawing of a tiled wet area
-// ("Test photo (drawn)"). Never a real site or a real person.
-export const SAMPLE_KINDS = ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane'];
-/** The sample that suits each step of the demo's wet-area procedure (MS-WP-03). Steps 7 and 8 have none yet. */
-export const WET_AREA_STEP_KIND = { 1: 'damp', 2: 'opened', 3: 'pipe', 4: 'repair', 5: 'gauge', 6: 'membrane' };
+// the photo is that sample from set e with "AI sample" written into the picture, because an uploaded photo gets no
+// label from the UI. Set e is the e2e owner report's own room (a hall bath with a glass screen over a tub), so it
+// never repeats a seeded item's photos (sets a to d). With no kind, or a kind that has no sample, it is a labelled
+// drawing of a tiled wet area ("Test photo (drawn)"). Never a real site or a real person.
+export const SAMPLE_KINDS = ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane', 'ponding', 'tiles'];
+/** The sample that suits each step of the demo's wet-area procedure (MS-WP-03): 7 the ponding test, 8 the finished tile. */
+export const WET_AREA_STEP_KIND = { 1: 'damp', 2: 'opened', 3: 'pipe', 4: 'repair', 5: 'gauge', 6: 'membrane', 7: 'ponding', 8: 'tiles' };
 
 let count = 0;
 export async function testPhoto(page, kind) {
   const n = ++count;
-  const sample = SAMPLE_KINDS.includes(kind) ? `seed/${kind}.jpg` : null;
+  const sample = SAMPLE_KINDS.includes(kind) ? `seed/${kind}-e.jpg` : null;
   const b64 = await page.evaluate(async ({ n, sample }) => {
     const c = document.createElement('canvas');
     c.width = 480;

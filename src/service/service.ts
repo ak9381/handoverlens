@@ -29,6 +29,7 @@ import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
+import { seedPhotoKey } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
 import { unitWords } from '../core/property';
 import { scorecards } from '../core/scorecard';
@@ -2939,7 +2940,7 @@ export class HandoverService {
         const sn = { ...SEED_SNAGS[i], ...def.seed };
         const { chain } = await this.seedChainAt(i, keys, s, nowMs, sn);
         // Raised by the site engineer with a photo: seeded evidence, so the panel shows a labelled illustration.
-        if (def.photo) chain.snag.photoKey = `seed/${key}/raised`;
+        if (def.photo) chain.snag.photoKey = seedPhotoKey(key, 'raised', sn.photoSet);
         const to = await this.writeSeedChain(sn, full.wo, chain);
         await this.deps.jira.transition(key, to).catch(() => false);
         await this.publishGate(key);
@@ -3388,6 +3389,8 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
   };
   const raisedAt = new Date(Math.min(t0, latest)).toISOString();
   const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(comebackOf ? { comebackOf } : {}), ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
+  // An owner's written notice comes with their own photo, from the item's own sample set.
+  if (sn.notice && sn.photoSet) snag.photoKey = seedPhotoKey(key, 'raised', sn.photoSet);
   const order: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed'];
   const target = sn.target === 'closed' ? 'closed' : (sn.target as SnagState);
   const reach = (s: SnagState) => order.indexOf(target) >= order.indexOf(s);
@@ -3455,7 +3458,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
       seq: st.seq,
       attempt: 1,
       stepId: st.stepId,
-      photoKey: `seed/${key}/${st.seq}`,
+      photoKey: seedPhotoKey(key, st.seq, sn.photoSet),
       photoSha: fakeSha(`${key}-${st.seq}`),
       pinRoom: sn.room,
       recordedBy: SEED_ACTORS.contractor,
