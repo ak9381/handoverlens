@@ -244,7 +244,8 @@ function quickGate(input: GateInput, opts: { forSign?: string }): GateResult {
   const counts = { total: 1, recorded: rec ? 1 : 0, verified: missing.some((m) => m.seq === 1) ? 0 : 1, beforeClosingMissing: 0 };
   const allowed = missing.length === 0;
   const m0 = missing[0];
-  const gap = m0?.code === 'SIGNER_CONFLICT' ? m0.why : m0?.why === 'rejected; take it again' ? 'after photo rejected; take it again' : 'needs the after photo';
+  // No contractor yet: that is what holds it first, so the headline says so (the screen's next step is picking one).
+  const gap = m0?.code === 'SIGNER_CONFLICT' ? m0.why : m0?.why === 'rejected; take it again' ? 'after photo rejected; take it again' : !rec && !snag.woId ? 'no contractor yet, then the after photo' : 'needs the after photo';
   const head = allowed ? `${snag.issueKey} can close: the after photo is in.` : `Can't close ${snag.issueKey}: ${gap}.`;
   return { allowed, state: snag.state, missing, counts, explanationText: allowed ? `${head} Someone who did not fix it can verify.` : head };
 }

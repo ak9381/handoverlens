@@ -2,7 +2,12 @@
 // Units are metres. Plan origin is the flat's top-left corner (x right, y down) looking from above.
 
 export type RoomRect = { room: string; x: number; y: number; w: number; h: number };
-export type FlatType = { typeId: string; label: string; bhk: string; w: number; d: number; carpetSqm: number; rooms: RoomRect[] };
+/** A door opening on an inner wall: starts at (x, y), runs w metres (default 0.9) along a horizontal 'h' or vertical 'v' wall. */
+export type DoorSpec = { x: number; y: number; o: 'h' | 'v'; w?: number };
+/** A window on an outer wall: starts at (x, y), runs w metres along a horizontal (default) or vertical wall. */
+export type WindowSpec = { x: number; y: number; w: number; o?: 'h' | 'v' };
+/** doors and windows: drawn on the unit plan (FlatPlan) and the demo's drawing (src/seed/demoPlan.ts), to scale. */
+export type FlatType = { typeId: string; label: string; bhk: string; w: number; d: number; carpetSqm: number; rooms: RoomRect[]; doors?: DoorSpec[]; windows?: WindowSpec[] };
 
 export const FLAT_TYPES: Record<string, FlatType> = {
   B: {
@@ -23,6 +28,17 @@ export const FLAT_TYPES: Record<string, FlatType> = {
       { room: 'Hall bath', x: 7.25, y: 7, w: 1.52, h: 3 },
       { room: 'Bedroom 2', x: 8.77, y: 7, w: 3.23, h: 3 },
     ],
+    // Doors open from the left of each room's wall, clear of the room name (top right). A 28 in door to the hall bath.
+    doors: [
+      { x: 2.6, y: 1.5, o: 'h' }, // living to balcony
+      { x: 7, y: 2.1, o: 'v' }, // living to kitchen
+      { x: 7, y: 4.6, o: 'v' }, // living to dining
+      { x: 0.3, y: 7, o: 'h' }, // living to master bedroom
+      { x: 4.5, y: 8.2, o: 'v' }, // master bedroom to master bath
+      { x: 7.33, y: 7, o: 'h', w: 0.71 }, // dining to hall bath
+      { x: 8.9, y: 7, o: 'h' }, // dining to bedroom 2
+    ],
+    windows: [{ x: 0.9, y: 0, w: 4.8 }, { x: 8, y: 0, w: 3 }, { x: 0.8, y: 10, w: 2.8 }, { x: 5.2, y: 10, w: 1.2 }, { x: 9.4, y: 10, w: 2 }],
   },
   A: {
     typeId: 'A',
@@ -40,6 +56,14 @@ export const FLAT_TYPES: Record<string, FlatType> = {
       { room: 'Bedroom 1', x: 0, y: 6, w: 5, h: 4 },
       { room: 'Bedroom 2', x: 5, y: 6, w: 5, h: 4 },
     ],
+    doors: [
+      { x: 2.2, y: 1.5, o: 'h' }, // living to balcony
+      { x: 6, y: 4.3, o: 'v' }, // living to bath
+      { x: 6, y: 1.9, o: 'v' }, // living to kitchen
+      { x: 1.2, y: 6, o: 'h' }, // living to bedroom 1
+      { x: 5.6, y: 6, o: 'h' }, // living to bedroom 2
+    ],
+    windows: [{ x: 0.8, y: 0, w: 4 }, { x: 7, y: 0, w: 2.2 }, { x: 1, y: 10, w: 3 }, { x: 6, y: 10, w: 3 }],
   },
 };
 
