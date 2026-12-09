@@ -10,6 +10,7 @@ import { laneFor } from '@app/core/gate';
 import { statusWord } from '@app/core/state';
 import { HoldTag, Skeleton, StatusGlyph, statusShape, type StatusShape } from './ui';
 import { Icon } from './icons';
+import { MiniRail } from './viz';
 import type { PlanUnit, PlanView } from '@app/service/service';
 import { call } from './api';
 import { BUCKET_LABEL, type Bucket } from './colors';
@@ -350,7 +351,10 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
                     <button type="button" className={`hl-plan-snag${hot === s.issueKey ? ' hot' : ''}`} onClick={() => onPickSnag(s.issueKey)} aria-pressed={selectedSnag === s.issueKey} onMouseEnter={() => setHot(s.issueKey)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(s.issueKey)} onBlur={() => setHot(null)}>
                       <span className={`hl-plan-n ${s.bucket}`}>{i + 1}</span>
                       <span className="top">
-                        <HoldTag issueKey={s.issueKey} proven={s.bucket === 'verified'} />
+                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                          <HoldTag issueKey={s.issueKey} proven={s.bucket === 'verified'} />
+                          {s.rail && <MiniRail kinds={s.rail} label={`${s.rail.filter((k) => k === 'done').length} of ${s.rail.length} steps proven`} />}
+                        </span>
                         <span className={`hl-tag ${s.bucket}`}><StatusGlyph shape={statusShape(s.state)} />{statusWord(s.state)}</span>
                       </span>
                       <span className="words"><b>{s.room}:</b> {s.rawText}</span>

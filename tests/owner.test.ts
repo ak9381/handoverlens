@@ -109,6 +109,22 @@ describe('contractor: not ours, need access', () => {
     const chain = await w.svc.getSnagChain(admin, { issueKey: k });
     expect(chain.ok && chain.data.waitingOn).toBe('QA: pick a contractor');
   });
+
+  it('assign: an optional reason is kept in the audit, trimmed; none is stored when none is given', async () => {
+    const w = await world();
+    await w.svc.setActingRole(admin, { role: 'qa' });
+    const made = await w.svc.createSnag(admin, { unitId: 'A-01-101', room: 'Bath', discipline: 'plumbing', rawText: 'Tap drips at the basin' });
+    const k = made.ok ? made.data.issueKey : '';
+    const wos = (await w.store.listWorkOrders()).filter((x) => x.discipline === 'plumbing');
+    const assigned = async () => (await w.store.listAudit(k)).filter((a) => a.action === 'contractor_assigned').at(-1)?.detail;
+    expect((await w.svc.assignContractor(admin, { issueKey: k, woId: wos[0].woId, reason: '  Closer, and free this week  ' })).ok).toBe(true);
+    expect(await assigned()).toMatchObject({ woId: wos[0].woId, reason: 'Closer, and free this week' });
+    expect((await w.svc.assignContractor(admin, { issueKey: k, woId: wos[0].woId })).ok).toBe(true);
+    expect(await assigned()).not.toHaveProperty('reason');
+    // The role rule is unchanged: a contractor cannot assign, with or without a reason.
+    await w.svc.setActingRole(admin, { role: 'contractor', issueKey: k });
+    expect(await w.svc.assignContractor(admin, { issueKey: k, woId: wos[0].woId, reason: 'Ours' })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN_ROLE' } });
+  });
 });
 
 import { FakePeople } from '../src/service/memory';

@@ -1,1 +1,165 @@
 /* SmartSnagFix: the dashboard: Site and Overview, scorecards. Loaded after styles.css; use its --hl-* tokens. */
+
+/* ---------- head ---------- */
+.hl-dash-head { gap: var(--hl-s-050) var(--hl-s-150); }
+.hl-dash-title { font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); letter-spacing: -0.01em; text-wrap: balance; }
+.hl-dash-sub { font-variant-numeric: tabular-nums; }
+/* Beside the sidebar the project name is already on screen, so the dashboard keeps its own only for screen readers
+   and the facts line moves up to the end of the tab row. On a phone the sidebar title is hidden and this one shows. */
+@media (min-width: 761px) {
+  .hl-app.overview .hl-dash-inner { position: relative; }
+  .hl-app.overview .hl-dash-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .hl-app.overview .hl-dash-head { position: absolute; top: var(--hl-s-300); right: 28px; z-index: 3; height: 44px; align-items: center; pointer-events: none; }
+  .hl-app.overview .hl-dash-tabs { margin-top: 0; }
+}
+.hl-dash-count { font-variant-numeric: tabular-nums; }
+.hl-dash-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-150); margin: 0; }
+.hl-dash-error .hl-err-inline { display: inline-flex; align-items: center; gap: var(--hl-s-050); margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+.hl-dash-skel { display: grid; gap: var(--hl-s-200); margin-top: var(--hl-s-400); }
+
+/* ---------- rhythm: 16 between cards ---------- */
+#dash-panel > .hl-dcard { margin-top: var(--hl-s-200); }
+#dash-panel > .hl-dcard:first-child, #dash-panel > .hl-kpis.strip { margin-top: 0; }
+#dash-panel > .hl-raise, #dash-panel > .hl-raise-bare { margin-top: var(--hl-s-200); }
+#dash-panel .hl-dcard h2 { margin: 0 0 var(--hl-s-100); line-height: var(--hl-lh-title-s); }
+#dash-panel .hl-dcard h2 > span { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--hl-subtle); }
+#dash-panel .hl-dcard h2 > span.late { color: var(--hl-open-text); }
+
+/* ---------- Site: waiting on your team, overdue ---------- */
+/* One card, ruled rows, the same slots in the same order on every row: who, what, hold tag, place, rail, age.
+   The list is as long as its rows and scrolls with the page. */
+.hl-dlist.hl-wait { display: block; max-height: none; overflow: visible; container-type: inline-size; border-top: 1px solid var(--hl-border); }
+.hl-dlist.hl-wait li + li { border-top: 1px solid var(--hl-border); }
+.hl-dlist.hl-wait button {
+  display: grid; grid-template-columns: 72px auto minmax(0, 1fr) auto; grid-template-areas: 'chip what what when' '. tag where where' '. rail rail rail';
+  align-items: center; gap: var(--hl-s-050) var(--hl-s-150); width: calc(100% + var(--hl-s-200)); min-height: 44px; margin: 0 calc(var(--hl-s-100) * -1);
+  padding: var(--hl-s-100); border: 0; border-radius: var(--hl-r-sm); background: none; color: var(--hl-text); font: inherit; text-align: left; cursor: pointer;
+  transition: background-color var(--hl-dur-1) var(--hl-ease);
+}
+.hl-dlist.hl-wait button:hover { background: var(--hl-hover); }
+.hl-dlist.hl-wait button:focus-visible { outline-offset: -2px; }
+.hl-dlist.hl-wait .hl-rolechip, .hl-dlist.hl-wait .hl-due { grid-area: chip; align-self: center; justify-self: start; }
+.hl-rolechip { padding: 2px 6px; border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; }
+.hl-dlist.hl-wait .hl-due { border-radius: var(--hl-r-xs); padding: 2px 6px; line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; }
+.hl-dlist.hl-wait .what { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 600; white-space: normal; text-wrap: pretty; }
+.hl-dlist.hl-wait .tag { grid-area: tag; display: inline-flex; align-items: center; }
+.hl-dlist.hl-wait .where { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; white-space: normal; text-wrap: pretty; }
+.hl-dlist.hl-wait .rail { grid-area: rail; display: inline-flex; align-items: center; justify-self: start; }
+.hl-dlist.hl-wait .rail:empty { display: none; }
+.hl-dlist.hl-wait .when { justify-self: end; align-self: center; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
+/* Overdue rows: how late, where, hold tag, contractor, who it waits on. */
+.hl-dlist.hl-wait.late button { grid-template-columns: 72px auto minmax(0, 1fr); grid-template-areas: 'chip what what' '. tag where' '. when when'; }
+.hl-dlist.hl-wait.late .when { justify-self: start; white-space: normal; text-align: left; text-wrap: pretty; }
+/* Room for the rail at the end of the second line. */
+@container (min-width: 480px) {
+  .hl-dlist.hl-wait button { grid-template-areas: 'chip what what when' '. tag where rail'; }
+  .hl-dlist.hl-wait .rail { justify-self: end; }
+  .hl-dlist.hl-wait .rail:empty { display: inline-flex; }
+}
+/* Room for one line per row. */
+@container (min-width: 860px) {
+  .hl-dlist.hl-wait button { grid-template-columns: 72px minmax(0, 1.5fr) 88px minmax(0, 1fr) 92px 48px; grid-template-areas: 'chip what tag where rail when'; min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
+  .hl-dlist.hl-wait .what, .hl-dlist.hl-wait .where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hl-dlist.hl-wait .rail { justify-self: start; }
+  .hl-dlist.hl-wait.late button { grid-template-columns: 72px minmax(0, 1.5fr) 88px minmax(0, 1fr) minmax(0, 1.2fr); grid-template-areas: 'chip what tag where when'; }
+  .hl-dlist.hl-wait.late .when { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+}
+.hl-wait-empty { display: flex; align-items: center; gap: var(--hl-s-100); margin: 0; padding: var(--hl-s-100) 0 var(--hl-s-050); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-subtle); }
+.hl-wait-empty + .hl-dlist { display: none; }
+
+/* ---------- Overview: one stat strip, hairlines between the cells ---------- */
+.hl-kpis.strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; margin: 0; overflow: hidden; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-border); }
+.hl-kpis.strip .hl-kpi { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hl-s-025); padding: var(--hl-s-150) var(--hl-s-200); border: 0; border-radius: 0; background: var(--hl-surface); overflow: visible; }
+.hl-kpis.strip .hl-kpi b { grid-column: 1; grid-row: 1; font-size: var(--hl-fs-num); line-height: var(--hl-lh-num); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--hl-text); }
+.hl-kpis.strip .hl-kpi.late b { color: var(--hl-open-text); }
+.hl-kpis.strip .hl-kpi span { grid-column: 1; display: inline-flex; align-items: center; gap: var(--hl-s-050); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+.hl-kpis.strip .hl-kpi .hl-glyph, .hl-kpis.strip .hl-kpi .hl-ic { flex: none; vertical-align: 0; color: var(--hl-subtlest); }
+.hl-kpis.strip .hl-kpi.open .hl-glyph, .hl-kpis.strip .hl-kpi.late .hl-ic { color: var(--hl-open-text); }
+.hl-kpis.strip .hl-kpi.fixing .hl-glyph, .hl-kpis.strip .hl-kpi.claim .hl-ic { color: var(--hl-fixing-text); }
+.hl-kpis.strip .hl-kpi.verified .hl-glyph { color: var(--hl-verified-text); }
+
+/* ---------- Overview: by trade and by contractor, one key for both ---------- */
+.hl-legend-dots { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050) var(--hl-s-200); margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+.hl-legend-dots span { display: inline-flex; align-items: center; gap: 6px; }
+.hl-legend-dots .late .hl-ic { color: var(--hl-open-text); }
+.hl-swatch { display: block; width: 10px; height: 10px; border-radius: 2px; }
+.hl-swatch.open { background: var(--hl-open); }
+.hl-swatch.fixing { background: var(--hl-fixing); }
+.hl-swatch.verified { background: var(--hl-verified); }
+.hl-breakdown-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--hl-s-300) var(--hl-s-400); }
+.hl-bars { gap: var(--hl-s-100); }
+.hl-bar-row { grid-template-columns: minmax(88px, 148px) minmax(0, 1fr) 24px 36px; gap: var(--hl-s-150); min-height: 20px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-bar-row .name { text-transform: none; }
+.hl-bar-row .bar { display: block; height: 12px; border-radius: 0; background: none; overflow: visible; }
+.hl-bar-row .bar .fill { display: flex; gap: 2px; height: 100%; min-width: 4px; }
+.hl-bar-row .bar i { flex: 1 0 0; min-width: 3px; border-radius: 2px; }
+/* The amber solid is under 3:1 on a white surface, so the held shape gets the orange edge (as on the band). */
+.hl-bar-row .bar i.fixing, .hl-swatch.fixing { box-shadow: inset 0 0 0 1px var(--hl-fixing-edge); }
+.hl-bar-row .nums { font-weight: 600; color: var(--hl-text); text-align: right; font-variant-numeric: tabular-nums; }
+.hl-bar-row .late { font-variant-numeric: tabular-nums; }
+
+/* ---------- Overview: contractors, ruled rows that open ---------- */
+.hl-dlist.hl-score { display: block; max-height: none; overflow: visible; border-top: 1px solid var(--hl-border); }
+.hl-dlist.hl-score li + li { border-top: 1px solid var(--hl-border); }
+.hl-dlist.hl-score button:not(.hl-link) {
+  display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; grid-template-areas: 'chev what where'; align-items: center; gap: var(--hl-s-050) var(--hl-s-100);
+  width: calc(100% + var(--hl-s-200)); min-height: 40px; margin: 0 calc(var(--hl-s-100) * -1); padding: 6px var(--hl-s-100);
+  border: 0; border-radius: var(--hl-r-sm); background: none; color: var(--hl-text); font: inherit; text-align: left; cursor: pointer;
+  transition: background-color var(--hl-dur-1) var(--hl-ease);
+}
+.hl-dlist.hl-score button:not(.hl-link):hover { background: var(--hl-hover); }
+.hl-dlist.hl-score button:not(.hl-link):focus-visible { outline-offset: -2px; }
+.hl-dlist.hl-score .chev { grid-area: chev; color: var(--hl-subtlest); transition: transform var(--hl-dur-1) var(--hl-ease); }
+.hl-dlist.hl-score button[aria-expanded='true'] .chev { transform: rotate(90deg); }
+.hl-dlist.hl-score .what { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 600; white-space: normal; text-wrap: pretty; }
+.hl-dlist.hl-score .where { justify-self: end; }
+.hl-score-more { display: grid; gap: var(--hl-s-050); padding: 0 0 var(--hl-s-150) 22px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+.hl-score-how summary { display: inline-block; padding: var(--hl-s-025) 0; color: var(--hl-link); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; cursor: pointer; }
+.hl-score-how summary:hover { text-decoration: underline; }
+.hl-score-note { max-width: 75ch; margin: var(--hl-s-050) 0 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); text-wrap: pretty; }
+
+/* ---------- Overview: units, ruled rows ---------- */
+.hl-flatlist { display: block; container-type: inline-size; border-top: 1px solid var(--hl-border); }
+.hl-flatlist li { grid-template-columns: minmax(0, 1fr) auto auto; grid-template-areas: 'u c s' 'r r r'; gap: var(--hl-s-050) var(--hl-s-150); min-height: 40px; padding: var(--hl-s-100) 0; border: 0; border-radius: 0; background: none; }
+.hl-flatlist .u { grid-area: u; }
+.hl-flatlist .c { grid-area: c; }
+.hl-flatlist .s { grid-area: s; }
+.hl-flatlist .r { grid-area: r; justify-content: flex-start; margin-left: calc(var(--hl-s-050) * -1); }
+@container (min-width: 520px) {
+  .hl-flatlist li { grid-template-columns: 110px minmax(0, 1fr) auto auto; grid-template-areas: 'u c s r'; padding: var(--hl-s-050) 0; }
+  .hl-flatlist .r { justify-content: flex-end; margin-left: 0; }
+}
+.hl-flatlist li + li { border-top: 1px solid var(--hl-border); }
+.hl-flatlist .u { font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* ---------- the panel's assign card (Chain.tsx): who can fix this, then the work order list ---------- */
+.hl-assign > b { display: block; margin-bottom: var(--hl-s-150); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
+.hl-assign-act { display: grid; gap: var(--hl-s-100); margin-top: var(--hl-s-150); }
+.hl-assign-act .hl-field { margin: 0; }
+.hl-assign-act .hl-nearby-pick { margin: 0; }
+.hl-assign-act .hl-why { margin-top: 0; }
+.hl-assign-row { margin-top: var(--hl-s-100); }
+.hl-assign-row .hl-select { flex: 1; min-width: 0; width: auto; }
+.hl-assign-other { margin-top: var(--hl-s-150); padding-top: var(--hl-s-100); border-top: 1px solid var(--hl-border); }
+.hl-assign-other > summary { display: inline-block; padding: var(--hl-s-050) 0; color: var(--hl-link); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; cursor: pointer; }
+.hl-assign-other > summary:hover { text-decoration: underline; }
+
+@media (max-width: 1000px) {
+  .hl-kpis.strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hl-breakdown-cols { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 760px) {
+  .hl-dlist.hl-wait button { min-height: 56px; }
+  .hl-dlist.hl-score button:not(.hl-link) { min-height: 48px; }
+  .hl-score-how summary, .hl-assign-other > summary { padding: var(--hl-s-150) 0; }
+  .hl-bar-row .late { display: inline-flex; }
+}
+@media (max-width: 480px) {
+  .hl-kpis.strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .hl-kpis.strip .hl-kpi { padding: var(--hl-s-150); }
+  .hl-bar-row { grid-template-columns: minmax(72px, 124px) minmax(0, 1fr) 24px 32px; gap: var(--hl-s-100); }
+  .hl-dlist.hl-wait button { grid-template-columns: 64px auto minmax(0, 1fr) auto; }
+  .hl-dlist.hl-wait.late button { grid-template-columns: 64px auto minmax(0, 1fr); }
+  .hl-dlist.hl-score button:not(.hl-link) { grid-template-columns: 14px minmax(0, 1fr); grid-template-areas: 'chev what' '. where'; }
+  .hl-dlist.hl-score .where { justify-self: start; }
+}

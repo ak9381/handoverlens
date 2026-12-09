@@ -2,8 +2,36 @@ import { sampledForHeadcount } from '../src/core/proof';
 import { describe, expect, it } from 'vitest';
 import { makeService, photo } from './helpers';
 import type { Role } from '../src/core/types';
+import { railOf } from '../src/service/service';
 
 const me = { accountId: 'akash' };
+
+describe('list rows carry the proof rail', () => {
+  it('the plan view and the waiting list give one cell per plan step, from the gate statuses', async () => {
+    const { svc } = await setup();
+    const chain = await svc.getSnagChain(me, { issueKey: 'HL-3' });
+    const view = await svc.getPlanView(me, {});
+    const snags = view.ok ? view.data.units.flatMap((u) => u.snags) : [];
+    // HL-3: 2 of 8 steps proven, step 3 is the one to record, the rest wait their turn.
+    expect(chain.ok && chain.data.stages).toHaveLength(8);
+    expect(snags.find((s) => s.issueKey === 'HL-3')?.rail).toEqual(['done', 'done', 'next', 'locked', 'locked', 'locked', 'locked', 'locked']);
+    // A closed item is all proven; an item with no plan has no rail at all.
+    const closed = snags.find((s) => s.bucket === 'verified' && s.rail);
+    expect(closed?.rail?.every((c) => c === 'done')).toBe(true);
+    expect(snags.some((s) => s.state === 'raised' && s.rail === undefined)).toBe(true);
+    const dash = await svc.getDashboard(me);
+    const claim = dash.ok ? dash.data.approvals.find((a) => a.what.startsWith('Check the claim')) : undefined;
+    expect(claim?.rail).toHaveLength(8);
+    expect(claim?.rail?.[Number(claim.what.match(/step (\d+)/)?.[1]) - 1]).toBe('wait');
+    expect(dash.ok && dash.data.approvals.find((a) => a.what === 'Ask the agent for a fix plan')?.rail).toBeUndefined();
+  });
+
+  it('railOf marks only the first step to record as next', () => {
+    expect(railOf([{ status: 'verified' }, { status: 'witness_pending' }, { status: 'open' }, { status: 'open' }, { status: 'locked' }])).toEqual(['done', 'wait', 'next', 'locked', 'locked']);
+    expect(railOf([{ status: 'rejected' }, { status: 'open' }])).toEqual(['rejected', 'locked']);
+    expect(railOf([])).toEqual([]);
+  });
+});
 
 async function setup() {
   const ctx = makeService();
