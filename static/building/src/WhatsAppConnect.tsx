@@ -1,27 +1,12 @@
 // Settings > Contractors > WhatsApp: connect the holdpoint-whatsapp Worker. A Jira admin makes the shared secret here;
 // it shows once, to paste into the Worker. The webtrigger URL is this site's own (Forge webTrigger.getUrl).
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { call } from './api';
 import { Icon } from './icons';
 import { Why } from './viz';
+import { type Msg } from './ui';
 
 type Status = { connected: boolean; since?: string; url?: string };
-
-export type Msg = { kind: string; text: string } | null;
-
-/**
- * A message that belongs to one action: said to a screen reader when it appears, and placed beside that action.
- * It lives here because this file has no imports from the other setup screens, and all of them use it.
- */
-export function Notice({ msg, testId, children }: { msg: Msg; testId?: string; children?: ReactNode }) {
-  if (!msg) return null;
-  return (
-    <div className={`hl-msg hl-said ${msg.kind}`} role={msg.kind === 'error' ? 'alert' : 'status'} data-testid={testId}>
-      <Icon name={msg.kind === 'success' ? 'check' : msg.kind === 'info' ? 'info' : 'warning'} size={14} />
-      <span>{msg.text}{children}</span>
-    </div>
-  );
-}
 
 function Copy({ text, label, testId }: { text: string; label: string; testId: string }) {
   const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle');

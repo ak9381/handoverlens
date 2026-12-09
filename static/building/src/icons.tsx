@@ -24,6 +24,9 @@ const PATHS = {
   spark: <path d="M12 3.5l1.9 5.1a2.5 2.5 0 0 0 1.5 1.5l5.1 1.9-5.1 1.9a2.5 2.5 0 0 0-1.5 1.5L12 20.5l-1.9-5.1a2.5 2.5 0 0 0-1.5-1.5L3.5 12l5.1-1.9a2.5 2.5 0 0 0 1.5-1.5z" />,
   chevron: <path d="M9.5 6l6 6-6 6" />,
   cube: <><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" /></>,
+  key: <><circle cx="7.5" cy="16.5" r="4.5" /><path d="M10.7 13.3L20 4M16.5 7.5l3 3M13.5 10.5l2.5 2.5" /></>,
+  sliders: <><path d="M4 7.5h8M18 7.5h2M4 16.5h2M12 16.5h8" /><circle cx="15" cy="7.5" r="2.5" /><circle cx="9" cy="16.5" r="2.5" /></>,
+  plus: <path d="M12 5.5v13M5.5 12h13" />,
 } as const;
 
 export type IconName = keyof typeof PATHS;

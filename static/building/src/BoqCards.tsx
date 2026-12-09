@@ -182,8 +182,8 @@ export function BoqSettings({ setMsg }: { setMsg: (m: { kind: string; text: stri
   }, []);
   if (!wos.length) return null;
   return (
-    <section style={{ marginTop: 18 }} data-testid="boq-settings">
-      <h3 className="hl-label">BOQ items</h3>
+    <section data-testid="boq-settings">
+      <h3>BOQ items</h3>
       <select className="hl-input" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Work order">
         {wos.map((w) => <option key={w.woId} value={w.woId}>{w.contractor} · {w.woId} · {w.trade}</option>)}
       </select>

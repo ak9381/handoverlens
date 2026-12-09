@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { call, resetDemoInBatches } from './api';
-import { ErrorMsg, Spinner } from './ui';
-import WhatsAppConnect, { Notice, type Msg } from './WhatsAppConnect';
+import { ErrorMsg, Notice, Spinner, type Msg } from './ui';
+import WhatsAppConnect from './WhatsAppConnect';
 import { Icon } from './icons';
 import MaterialsPolicyCard from './MaterialsPolicyCard';
 import { RULES, rulesFor } from '@app/core/rules';

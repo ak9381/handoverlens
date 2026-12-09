@@ -226,8 +226,8 @@ export default function Building() {
               <button role="tab" aria-selected={mode === 'tower'} data-testid="mode-tower" onClick={() => setMode('tower')}>{isDemo ? 'Tower' : isHomes ? 'Homes' : 'Building'}</button>
             </div>
             <span className="hl-side-tools">
-              <button type="button" className="hl-tool" data-testid="open-doors" title="Door codes" onClick={() => setDoorsOpen(true)}><KeyIcon /><span className="hl-tool-text">Door codes</span></button>
-              <button type="button" className="hl-tool" data-testid="open-settings" title="Settings" onClick={() => setSettingsOpen(true)}><SlidersIcon /><span className="hl-tool-text">Settings</span></button>
+              <button type="button" className="hl-tool" data-testid="open-doors" title="Door codes" onClick={() => setDoorsOpen(true)}><Icon name="key" size={18} /><span className="hl-tool-text">Door codes</span></button>
+              <button type="button" className="hl-tool" data-testid="open-settings" title="Settings" onClick={() => setSettingsOpen(true)}><Icon name="sliders" size={18} /><span className="hl-tool-text">Settings</span></button>
             </span>
           </div>
         </div>
@@ -397,15 +397,6 @@ export default function Building() {
     </div>
   );
 }
-
-// Two icons used only by the sidebar, on the shared 24 px grid with a 2 px stroke. Decoration: the button text names them.
-const toolIcon = { className: 'hl-ic', width: 18, height: 18, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round', 'aria-hidden': true, focusable: false } as const;
-const KeyIcon = () => (
-  <svg {...toolIcon}><circle cx="7.5" cy="16.5" r="4.5" /><path d="M10.7 13.3L20 4M16.5 7.5l3 3M13.5 10.5l2.5 2.5" /></svg>
-);
-const SlidersIcon = () => (
-  <svg {...toolIcon}><path d="M4 7.5h8M18 7.5h2M4 16.5h2M12 16.5h8" /><circle cx="15" cy="7.5" r="2.5" /><circle cx="9" cy="16.5" r="2.5" /></svg>
-);
 
 /** While the tower loads: the frame of the grid view, in neutral blocks. */
 function CanvasWait() {

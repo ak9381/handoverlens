@@ -351,7 +351,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
                     <button type="button" className={`hl-plan-snag${hot === s.issueKey ? ' hot' : ''}`} onClick={() => onPickSnag(s.issueKey)} aria-pressed={selectedSnag === s.issueKey} onMouseEnter={() => setHot(s.issueKey)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(s.issueKey)} onBlur={() => setHot(null)}>
                       <span className={`hl-plan-n ${s.bucket}`}>{i + 1}</span>
                       <span className="top">
-                        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                        <span className="hl-plan-rail">
                           <HoldTag issueKey={s.issueKey} proven={s.bucket === 'verified'} />
                           {s.rail && <MiniRail kinds={s.rail} label={`${s.rail.filter((k) => k === 'done').length} of ${s.rail.length} steps proven`} />}
                         </span>

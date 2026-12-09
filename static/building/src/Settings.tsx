@@ -10,9 +10,9 @@ import { usePlanImage } from './PlanImage';
 import type { Layout } from '@app/core/property';
 import Rates from './Rates';
 import { BoqSettings } from './BoqCards';
-import WhatsAppConnect, { Notice, type Msg } from './WhatsAppConnect';
+import WhatsAppConnect from './WhatsAppConnect';
 import { Icon } from './icons';
-import { Skeleton } from './ui';
+import { Notice, Skeleton, type Msg } from './ui';
 
 /** One crew member per line, "Name, +1 555 555 0100". The server checks and normalises each phone. */
 const parseCrew = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.lastIndexOf(','); return i < 0 ? { name: '', phone: l } : { name: l.slice(0, i).trim(), phone: l.slice(i + 1).trim() }; });

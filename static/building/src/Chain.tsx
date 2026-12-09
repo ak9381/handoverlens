@@ -3,6 +3,7 @@ import type { GateResult, Role, Missing, CauseClass } from '@app/core/types';
 import { CAUSE_CLASSES, DISCIPLINES, ROLES } from '@app/core/types';
 import { dueWords, fmtDate } from '@app/core/rera';
 import { laneReason } from '@app/core/gate';
+import { statusBucket } from '@app/core/state';
 import { formatLimit } from '@app/core/procedure';
 import { numbersOnlyRedo } from '@app/core/claim';
 import { crewLine, proofFacts } from '@app/core/proof';
@@ -492,7 +493,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const context = (
     <>
       <section className="hl-facts" aria-label="What was reported">
-        {data.drawing && <PlanThumb typeId={data.drawing.typeId} plan={data.drawing} pin={pinOnImage(snag, data.drawing.illustration)} label={`${snag.room}`} />}
+        {data.drawing && <PlanThumb typeId={data.drawing.typeId} plan={data.drawing} pin={pinOnImage(snag, data.drawing.illustration)} label={`${snag.room}`} tone={statusBucket(snag.state)} />}
         {/* The raw text is the frozen original, so it reads as a quote. */}
         <div className="hl-reported">
           <span className="hl-reported-label">Reported</span>

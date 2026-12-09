@@ -1,5 +1,6 @@
 import type { SnagState } from '@app/core/types';
 import { statusBucket, statusWord } from '@app/core/state';
+import type { ReactNode } from 'react';
 import { Icon } from './icons';
 
 /**
@@ -86,3 +87,16 @@ export const HoldTag = ({ issueKey, proven, big, refused }: { issueKey: string; 
     {issueKey}
   </span>
 );
+
+export type Msg = { kind: string; text: string } | null;
+
+/** A message that belongs to one action: said to a screen reader when it appears, and placed beside that action. */
+export function Notice({ msg, testId, children }: { msg: Msg; testId?: string; children?: ReactNode }) {
+  if (!msg) return null;
+  return (
+    <div className={`hl-msg hl-said ${msg.kind}`} role={msg.kind === 'error' ? 'alert' : 'status'} data-testid={testId}>
+      <Icon name={msg.kind === 'success' ? 'check' : msg.kind === 'info' ? 'info' : 'warning'} size={14} />
+      <span>{msg.text}{children}</span>
+    </div>
+  );
+}

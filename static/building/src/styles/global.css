@@ -261,6 +261,7 @@ button.hl-pin:active { transform: scale(0.97); }
 }
 /* The thumbnail on a punch item: one small pin with a plain dot, its tip on the spot. */
 .hl-planthumb .hl-pin { margin: -22px 0 0 -9px; }
+.hl-planthumb .hl-pin.verified { width: 18px; height: 18px; }
 .hl-planthumb .hl-pin::after { content: ''; position: absolute; top: 50%; left: 50%; width: 6px; height: 6px; margin: -3px 0 0 -3px; border-radius: 50%; background: var(--hl-surface); }
 
 /* The list beside the plan: the row number is the pin number. */
@@ -279,6 +280,7 @@ button.hl-pin:active { transform: scale(0.97); }
 .hl-plan-snag .hl-plan-n.fixing { background: var(--hl-fixing); color: var(--hl-on-fixing); }
 .hl-plan-snag .hl-plan-n.verified { background: var(--hl-verified-soft); color: var(--hl-verified-text); box-shadow: inset 0 0 0 1.5px var(--hl-verified); }
 .hl-plan-snag .top { display: flex; align-items: center; justify-content: space-between; gap: var(--hl-s-100); min-height: 20px; }
+.hl-plan-snag .hl-plan-rail { display: inline-flex; align-items: center; gap: var(--hl-s-100); min-width: 0; }
 .hl-plan-snag .hl-tag { flex: none; white-space: nowrap; }
 .hl-plan-snag .words { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); text-wrap: pretty; }
 .hl-plan-snag .words b { font-weight: 600; }

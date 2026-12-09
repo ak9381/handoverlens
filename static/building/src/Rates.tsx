@@ -6,7 +6,7 @@ import type { RatesView } from '@app/service/service';
 import { money } from '@app/core/bill';
 import { call } from './api';
 import { Why } from './viz';
-import { Notice, type Msg } from './WhatsAppConnect';
+import { Notice, type Msg } from './ui';
 
 type Wo = RatesView['workorders'][number];
 const CURRENCIES = ['USD', 'CAD', 'EUR', 'GBP', 'AUD', 'INR'];

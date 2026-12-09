@@ -6,7 +6,7 @@ import type { PolicyView } from '@app/service/service';
 import { call } from './api';
 import { Why } from './viz';
 import { Icon } from './icons';
-import { Notice } from './WhatsAppConnect';
+import { Notice } from './ui';
 
 export default function MaterialsPolicyCard({ ownProperty }: { ownProperty: boolean }) {
   const [view, setView] = useState<PolicyView | null>(null);

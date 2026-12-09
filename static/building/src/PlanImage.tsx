@@ -42,14 +42,15 @@ export function pinOnImage(s: { pinOnPlan?: boolean; pinX?: number; pinY?: numbe
 }
 
 /** A small plan with one pin, for the punch item. */
-export function PlanThumb({ typeId, plan, pin, label }: { typeId: string; plan: { at: string; illustration?: boolean }; pin?: { x: number; y: number }; label: string }) {
+/** tone: the punch item's status colour, so a fixed problem's pin is not drawn red (neutral: ink, for no defect). */
+export function PlanThumb({ typeId, plan, pin, label, tone = 'open' }: { typeId: string; plan: { at: string; illustration?: boolean }; pin?: { x: number; y: number }; label: string; tone?: 'open' | 'fixing' | 'verified' | 'neutral' }) {
   const src = usePlanImage(typeId, plan);
   if (!src || !pin) return null;
   return (
     <figure className="hl-planthumb" data-testid="plan-thumb">
       <span className="hl-planimg">
         <img src={src} alt={`Plan: ${label}`} />
-        <span className="hl-pin open" style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} aria-hidden="true" />
+        <span className={`hl-pin ${tone}`} style={{ left: `${pin.x * 100}%`, top: `${pin.y * 100}%` }} aria-hidden="true" />
       </span>
       <figcaption>{plan.illustration ? 'On the plan (illustration)' : 'On the plan'}</figcaption>
     </figure>

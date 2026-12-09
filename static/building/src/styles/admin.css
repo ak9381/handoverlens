@@ -189,8 +189,7 @@
 
 /* The BOQ editor is another slice's component: here it only gets the section rhythm and heading. */
 .hl-set-boq:has(> section) { margin-top: var(--hl-s-400); padding-top: var(--hl-s-300); border-top: 1px solid var(--hl-border); }
-.hl-set-boq > section { margin-top: 0 !important; }
-.hl-set-boq > section > h3.hl-label { margin: 0 0 var(--hl-s-100); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); color: var(--hl-text); }
+.hl-set-boq > section > h3 { display: block; margin: 0 0 var(--hl-s-100); font-weight: 600; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); color: var(--hl-text); }
 
 /* WhatsApp. */
 .hl-wa-status { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050) var(--hl-s-100); margin: var(--hl-s-100) 0 var(--hl-s-100); }
