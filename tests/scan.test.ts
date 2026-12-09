@@ -25,6 +25,32 @@ describe('find-contractors', () => {
     expect(draft.ok && draft.data).toMatchObject({ trade: 'plumbing', room: 'Bath' });
   });
 
+  it('ranks who can fix it near the demo tower: work order first by proof, others by miles, out-of-area left out', async () => {
+    const { svc } = await seeded();
+    const r = await svc.findContractors(me, { trade: 'plumbing', defect: 'damp patch on bathroom wall' });
+    if (!r.ok) throw new Error('expected ok');
+    const names = r.data.nearby?.map((n) => n.name) ?? [];
+    expect(r.data.homeZip).toBe('78701');
+    expect(names).toContain('AquaSeal Contractors');
+    expect(names).toContain('Bluebonnet Pipeworks');
+    expect(names).not.toContain('Brushline Plumbing');
+    expect(names).not.toContain('Cedar Spark Electric');
+    const aqua = r.data.nearby!.find((n) => n.name === 'AquaSeal Contractors')!;
+    expect(aqua.onWorkOrder).toBe(true);
+    expect(aqua.miles).toBeGreaterThan(1);
+    expect(aqua.miles).toBeLessThan(5);
+    for (const n of r.data.nearby!) if (!n.closed) expect(n.proofLine).toBe('No closed work here yet');
+  });
+
+  it('a contractor sees who else could do it, but not their records', async () => {
+    const { svc } = await seeded();
+    await svc.setActingRole(me, { role: 'contractor', company: 'AquaSeal Contractors' });
+    const r = await svc.findContractors(me, { trade: 'plumbing', defect: 'damp patch on bathroom wall' });
+    if (!r.ok) throw new Error('expected ok');
+    expect(r.data.nearby!.length).toBeGreaterThan(1);
+    for (const n of r.data.nearby!) expect(n).toMatchObject({ closed: 0, proofLine: '' });
+  });
+
   it('with no matching procedure it lists no contractors and says so', async () => {
     const { svc } = await seeded();
     const crack = await svc.findContractors(me, { trade: 'architectural', defect: 'hairline crack in plaster' });

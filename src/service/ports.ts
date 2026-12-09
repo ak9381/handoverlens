@@ -50,6 +50,10 @@ export type Settings = {
   currency?: string;
   /** Daily crew musters drive labour on the bill check. On unless set to false (then each step is one day of its crew). */
   crewMusters?: boolean;
+  /** The property's 5-digit US ZIP, for "Who can fix this" distances. The demo tower uses DEMO_HOME_ZIP. */
+  homeZip?: string;
+  /** Contractors who could take work here, beyond the work orders (src/core/nearby.ts). The demo uses DEMO_DIRECTORY. */
+  contractorDirectory?: import('../core/nearby').DirectoryEntry[];
 };
 
 export type LayoutDraft = { types: import('../core/property').DraftType[]; notes?: string; proposedAt: string; proposedBy: string };

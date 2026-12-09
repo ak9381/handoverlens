@@ -25,7 +25,9 @@ import { photoBytes, photoSha, sha256Hex } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
-import { PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
+import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
+import { rankNearby, type NearbyContractor } from '../core/nearby';
+import { scorecards } from '../core/scorecard';
 import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
 
@@ -435,7 +437,10 @@ export class HandoverService {
       const raiseLink = s.projectKey && this.deps.appPageUrl ? await this.deps.appPageUrl(s.projectKey) : undefined;
       await this.store.putMeta(`scan:${v.accountId}`, { trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, defect, room: p.room ? String(p.room).slice(0, 60) : undefined, at: this.now() });
       const found = DISCIPLINES.includes(trade as Discipline) ? await this.findProcedure({ query: defect, discipline: trade }) : undefined;
-      const best = found?.ok ? found.data.candidates[0] : undefined;
+      // The demo tower follows DemoDev's own method statements first; a starter page only when none matches.
+      const demoPages = !s.property ? new Set(Object.values(s.procedurePageIds ?? {})) : undefined;
+      const candidates = found?.ok ? found.data.candidates : [];
+      const best = candidates.find((c) => demoPages?.has(c.pageId)) ?? candidates[0];
       if (!best) {
         return ok({ matched: false, message: "I couldn't find a repair procedure for this. Raise it and pick the trade yourself.", trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, contractors: [], raiseLink, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
       }
@@ -448,9 +453,21 @@ export class HandoverService {
         c.floors.push(`${w.floorFrom} to ${w.floorTo}`);
         byCompany.set(w.contractorName, c);
       }
+      const homeZip = s.homeZip ?? (!s.property ? DEMO_HOME_ZIP : undefined);
+      const nearby = rankNearby({
+        homeZip,
+        trade,
+        directory: s.contractorDirectory ?? (!s.property ? DEMO_DIRECTORY : []),
+        workOrderNames: [...byCompany.keys()],
+        cards: scorecards(await this.store.listWorkOrders(), await this.store.listSnags(), [], s.currency ?? 'USD'),
+      })
+        // A contractor sees who else could do the work, never their records.
+        .map((n) => (v.role === 'contractor' ? { ...n, closed: 0, provenFirstTime: 0, proofLine: '', proofShare: undefined } : n));
       return ok({
         matched: true,
         trade,
+        nearby,
+        ...(homeZip ? { homeZip } : {}),
         procedure: { title: best.title, url: best.url, version: best.version, stepCount: best.stepCount, firstStep: first ? { stepNo: first.stepNo, name: first.name, citation: `[${best.title}, step ${first.stepNo}](${best.url})` } : undefined },
         contractors: [...byCompany.values()],
         fictional: 'DemoDev contractors are fictional. On a real site these come from your own work orders.',
@@ -2951,6 +2968,9 @@ export type ScanResult = {
   trade?: string;
   procedure?: { title: string; url: string; version: number; stepCount: number; firstStep?: { stepNo: number; name: string; citation: string } };
   contractors: { name: string; workOrders: string[]; floors: string[] }[];
+  /** Who can fix this: contractors for the trade who cover the home, ranked (src/core/nearby.ts). */
+  nearby?: NearbyContractor[];
+  homeZip?: string;
   fictional?: string;
   raiseLink?: string;
   suggestion: string;

@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { entryProblem, milesBetween, proofLine, rankNearby, zipPoint, type DirectoryEntry } from '../src/core/nearby';
+import type { Scorecard } from '../src/core/scorecard';
+
+const card = (contractor: string, discipline: string, closed: number, comebackOf: string[] = []): Scorecard => ({
+  contractor, trade: discipline, discipline, woIds: [], assigned: closed, closed,
+  comebacks: comebackOf.map((of, i) => ({ issueKey: `HL-${900 + i}`, of, unitId: 'A-01-0101' })),
+  comebackRate: '', claimsOver: 0, claimsAccepted: 0, claimsSentBack: 0, claimsWaiting: 0, currency: 'USD', line: '', detail: '',
+});
+
+const dir: DirectoryEntry[] = [
+  { name: 'AquaSeal Contractors', trades: ['plumbing'], baseZip: '78741', radiusMiles: 25 },
+  { name: 'Bluebonnet Pipeworks', trades: ['plumbing'], baseZip: '78704', radiusMiles: 15 },
+  { name: 'Far Away Plumbing', trades: ['plumbing'], baseZip: '78613', radiusMiles: 5 },
+  { name: 'Cedar Spark Electric', trades: ['electrical'], baseZip: '78702', radiusMiles: 20 },
+];
+
+describe('nearby contractors', () => {
+  it('measures straight-line miles between ZIP centres', () => {
+    const m = milesBetween(zipPoint('78701')!, zipPoint('78741')!);
+    expect(m).toBeGreaterThan(2);
+    expect(m).toBeLessThan(4);
+    expect(milesBetween(zipPoint('78701')!, zipPoint('78701')!)).toBe(0);
+  });
+
+  it('gives no distance for a ZIP it does not know, never a guess', () => {
+    expect(zipPoint('10001')).toBeUndefined();
+    const r = rankNearby({ homeZip: '10001', trade: 'plumbing', directory: dir, workOrderNames: ['AquaSeal Contractors'], cards: [] });
+    expect(r.map((x) => x.name)).toEqual(['AquaSeal Contractors']);
+    expect(r[0].miles).toBeUndefined();
+  });
+
+  it('keeps only the trade, and only contractors whose area covers the home', () => {
+    const r = rankNearby({ homeZip: '78701', trade: 'plumbing', directory: dir, workOrderNames: [], cards: [] });
+    expect(r.map((x) => x.name)).toEqual(['Bluebonnet Pipeworks', 'AquaSeal Contractors']);
+  });
+
+  it('ranks proven first time ahead of distance, and no closed work last', () => {
+    const cards = [card('AquaSeal Contractors', 'plumbing', 4, ['HL-13']), card('Bluebonnet Pipeworks', 'plumbing', 3)];
+    const r = rankNearby({ homeZip: '78701', trade: 'plumbing', directory: [...dir, { name: 'New Crew Plumbing', trades: ['plumbing'], baseZip: '78701', radiusMiles: 10 }], workOrderNames: ['AquaSeal Contractors'], cards });
+    expect(r.map((x) => x.name)).toEqual(['Bluebonnet Pipeworks', 'AquaSeal Contractors', 'New Crew Plumbing']);
+    expect(r[1]).toMatchObject({ onWorkOrder: true, closed: 4, provenFirstTime: 3, proofLine: '3 of 4 proven first time' });
+    expect(r[2].proofLine).toBe('No closed work here yet');
+    expect(r[2].proofShare).toBeUndefined();
+  });
+
+  it('counts several comebacks on one item once', () => {
+    const r = rankNearby({ homeZip: '78701', trade: 'plumbing', directory: dir, workOrderNames: [], cards: [card('AquaSeal Contractors', 'plumbing', 2, ['HL-1', 'HL-1'])] });
+    expect(r[0].provenFirstTime).toBe(1);
+  });
+
+  it('says counts under five closed and a share from five', () => {
+    expect(proofLine(2, 2)).toBe('2 of 2 proven first time');
+    expect(proofLine(9, 10)).toBe('90% proven first time');
+    expect(proofLine(0, 0)).toBe('No closed work here yet');
+  });
+
+  it('checks typed-in directory entries', () => {
+    expect(entryProblem({ name: 'X', trades: ['plumbing'], baseZip: '78701', radiusMiles: 10 })).toBeNull();
+    expect(entryProblem({ name: 'X', trades: [], baseZip: '78701', radiusMiles: 10 })).toMatch(/trade/);
+    expect(entryProblem({ name: 'X', trades: ['plumbing'], baseZip: '787', radiusMiles: 10 })).toMatch(/ZIP/);
+    expect(entryProblem({ name: 'X', trades: ['plumbing'], baseZip: '78701', radiusMiles: 0 })).toMatch(/1 to 100/);
+  });
+});
