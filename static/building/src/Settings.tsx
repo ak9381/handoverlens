@@ -1,6 +1,7 @@
 // Settings for your own property: contractors, owners, local rules, procedures. One tab, one job.
 // A page over the main area, not a modal: the sidebar stays in reach. Every save reports beside its own button.
 import { useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { TRADE_NAMES } from '@app/core/scope';
 import { RULES } from '@app/core/rules';
 import { DISCIPLINES } from '@app/core/types';
 import type { Contractor, PropertySummary } from '@app/service/propertySetup';
@@ -17,7 +18,8 @@ import { Notice, Skeleton, type Msg } from './ui';
 /** One crew member per line, "Name, +1 555 555 0100". The server checks and normalises each phone. */
 const parseCrew = (text: string) => text.split('\n').map((l) => l.trim()).filter(Boolean).map((l) => { const i = l.lastIndexOf(','); return i < 0 ? { name: '', phone: l } : { name: l.slice(0, i).trim(), phone: l.slice(i + 1).trim() }; });
 
-const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
+// The one trade name per discipline, shared with the server (HVAC, never Mechanical).
+const TRADE = TRADE_NAMES;
 type Tab = 'contractors' | 'layouts' | 'owners' | 'rules' | 'procedures';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'contractors', label: 'Contractors' },
@@ -376,7 +378,7 @@ function Rules({ current, serviceTarget, warranty, onSaved }: { current?: string
           <tbody>
             <tr><td>Before handover</td><td>Due by the unit's handover date</td><td>Your schedule</td></tr>
             <tr><td>Owner reports a problem</td><td>{days} days</td><td>Your service target</td></tr>
-            {r.clocks.map((c) => <tr key={c.label}><td>{c.afterAcceptance ? 'Owner accepts offer' : 'Formal notice'}: {c.label.replace(/,? after .*| \(.*\)/, '').toLowerCase()}</td><td>{c.atDay ?? c.days} days</td><td>{c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.source}</a> : c.source}</td></tr>)}
+            {r.clocks.map((c) => <tr key={c.label}><td>{/* Each clock says what starts it: the formal notice, the builder's offer, or the owner's acceptance. */}{c.afterAcceptance ? 'Owner accepts offer' : c.afterOffer ? 'Builder makes an offer' : 'Formal notice'}: {c.label.replace(/,? after .*| \(.*\)/, '').toLowerCase()}</td><td>{c.atDay ?? c.days} days</td><td>{c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.source}</a> : c.source}</td></tr>)}
           </tbody>
         </table>
       </div>

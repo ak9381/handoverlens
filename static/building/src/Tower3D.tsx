@@ -409,7 +409,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
       {hovered && hoverPos && (
         <Html position={hoverPos} zIndexRange={[30, 20]} style={{ transform: 'translate(14px, -50%)' }}>
           <div className="hl-card" data-testid="hover-card">
-            <div className="no">{hovered.unitId}</div>
+            <div className="no">Unit {hovered.flat}</div>
             <div className="row">
               <span>{hovered.openSnags && !hovered.fixingSnags ? plural(hovered.openSnags, 'open punch item') : hovered.fixingSnags ? unitCount(hovered.openSnags, hovered.fixingSnags)?.text : 'Nothing waiting'}</span>
               <span className={`hl-tag ${hovered.worst}`}>{BUCKET_LABEL[hovered.worst as Bucket]}</span>

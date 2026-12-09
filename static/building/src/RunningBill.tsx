@@ -3,7 +3,7 @@
 // the sheet. A line certified above the recommendation needs a reason. Certified sheets are read only.
 import { useEffect, useState } from 'react';
 import type { RunningBillList, RunningBillSheet } from '@app/service/service';
-import { cumulativeLine, guessMapping, linesFromCsv, parseCsv, RA_FIELDS, sheetCsv, type Cumulative, type RaField, type RaMapping, type ReconLine } from '@app/core/runningBill';
+import { billNoFromFileName, cumulativeLine, guessMapping, linesFromCsv, parseCsv, RA_FIELDS, sheetCsv, type Cumulative, type RaField, type RaMapping, type ReconLine } from '@app/core/runningBill';
 import { money } from '@app/core/bill';
 import { fmtDate } from '@app/core/rera';
 import type { RulesPack } from '@app/core/rules';
@@ -30,8 +30,8 @@ function Import({ woId, next, onDone }: { woId: string; next: string; onDone: (b
     const parsed = parseCsv(await f.text());
     if (parsed.length < 2) return setErr('That file has no lines under the header.');
     setFile(f.name);
-    // The next free number at the time of this import (the list moves on after each import).
-    setBillNo(next);
+    // The number the file names ("aquaseal-ra3.csv" is RA-3), else the next free one at the time of this import.
+    setBillNo(billNoFromFileName(f.name) ?? next);
     setRows(parsed);
     setMap(guessMapping(parsed[0]));
   };

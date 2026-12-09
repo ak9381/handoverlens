@@ -1,6 +1,7 @@
 // The builder's dashboard, one job per tab. Site (QA): count the crew, then what waits on your team, then what is late.
 // Bills (approver, billing engineer): the bill check and running bills. Overview: counts, records, handover records.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
+import { TRADE_NAMES } from '@app/core/scope';
 import type { Dashboard as Data } from '@app/service/service';
 import type { Role } from '@app/core/types';
 import { fmtDate } from '@app/core/rera';
@@ -35,7 +36,8 @@ function firstTab(role?: Role | null): DashTab {
 }
 
 const ROLE_LABEL: Record<string, string> = { qa: 'QA', approver: 'Approver', witness: 'Witness', contractor: 'Contractor' };
-const TRADE_LABEL: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
+// The one trade name per discipline, shared with the server (HVAC, never Mechanical).
+const TRADE_LABEL = TRADE_NAMES;
 const DAY = 24 * 60 * 60 * 1000;
 
 const GLYPH_TONE: Record<string, string> = { open: 'hold', fixing: 'wait', verified: 'ok' };

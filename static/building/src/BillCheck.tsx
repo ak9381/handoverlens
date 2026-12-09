@@ -12,6 +12,7 @@ import { amountsLine, billCsv, billStatusText, billSummary, money, type BillAmou
 import { labourDayLine, type LabourDay } from '@app/core/muster';
 import type { RecoveryLine, RecoveryTotals } from '@app/core/materialsFlow';
 import { fmtDate } from '@app/core/rera';
+import { unitWords } from '@app/core/property';
 import type { DateRules } from './RunningBill';
 import { call, isForge, openIssue } from './api';
 import { cardFor, ScoreIcons, useScorecards } from './Scorecards';
@@ -211,8 +212,8 @@ function Table({ s }: { s: BillStatement }) {
         <ul className="hl-bill-steps" data-testid={`bill-table-${s.woId}`}>
           {rows.map((r) => (
             <li key={`${r.issueKey}-${r.seq}`} className={r.status === 'within' || r.status === 'accepted' ? '' : 'over'} data-testid={`bill-step-${r.issueKey}-${r.seq}`}>
-              <span className="hl-sr">{r.issueKey} step {r.seq} · {r.unitId}, {r.room} · {r.cite ?? ''} · crew claimed / allowed / accepted: {qty(r.crewClaimed, r.crewAllowed, r.crewAccepted)}{r.materialClaimed !== undefined ? ` · ${(r.materialName ?? 'material').toLowerCase()} claimed / allowed / accepted: ${qty(r.materialClaimed, r.materialAllowed, r.materialAccepted)} ${r.materialUnit ?? ''}` : ''}</span>
-              <span className="who" aria-hidden="true" title={`${r.unitId}, ${r.room} · ${r.cite ?? `step ${r.seq}`}${r.stepName ? ` · ${r.stepName}` : ''}`}><b>{r.issueKey}</b> <small>step {r.seq}</small></span>
+              <span className="hl-sr">{r.issueKey} step {r.seq} · {unitWords(undefined, r.unitId)}, {r.room} · {r.cite ?? ''} · crew claimed / allowed / accepted: {qty(r.crewClaimed, r.crewAllowed, r.crewAccepted)}{r.materialClaimed !== undefined ? ` · ${(r.materialName ?? 'material').toLowerCase()} claimed / allowed / accepted: ${qty(r.materialClaimed, r.materialAllowed, r.materialAccepted)} ${r.materialUnit ?? ''}` : ''}</span>
+              <span className="who" aria-hidden="true" title={`${unitWords(undefined, r.unitId)}, ${r.room} · ${r.cite ?? `step ${r.seq}`}${r.stepName ? ` · ${r.stepName}` : ''}`}><b>{r.issueKey}</b> <small>step {r.seq}</small></span>
               <span className="c-crew" aria-hidden="true"><Claim icon="crew" what="Crew" claimed={r.crewClaimed} allowed={r.crewAllowed} accepted={r.crewAccepted} /></span>
               <span className="c-mat" aria-hidden="true"><Claim icon="tag" what={r.materialName ?? 'Material'} claimed={r.materialClaimed} allowed={r.materialAllowed} accepted={r.materialAccepted} unit={r.materialUnit} /></span>
               <Money x={r} currency={s.currency} />
@@ -263,9 +264,9 @@ function Recovery({ r, woId, currency }: { r: RecoveryTotals; woId: string; curr
           return (
             <li key={`${l.issueKey}-${l.name}-${l.unit}`} className={l.status} data-testid={`recovery-${l.issueKey}-${l.name}`}>
               <div className="hl-recovery-top">
-                <span className="what"><b>{l.name}</b> <small>{num(l.excess)} {l.unit} not returned</small></span>
+                <span className="what"><b>{l.name}</b> <small>{num(l.excess)} {l.unit} over the allowance</small></span>
                 <span className="where">
-                  <button type="button" className="hl-link" onClick={() => openItem(l.issueKey)} title={`Open ${l.issueKey}: the decision is on its Materials card`}>{l.issueKey}</button> <small>{l.unitId}, {l.room}</small>
+                  <button type="button" className="hl-link" onClick={() => openItem(l.issueKey)} title={`Open ${l.issueKey}: the decision is on its Materials card`}>{l.issueKey}</button> <small>{unitWords(undefined, l.unitId)}, {l.room}</small>
                 </span>
                 <span className={`hl-tag ${chip.cls}`} data-testid={`recovery-status-${l.issueKey}-${l.name}`}><Icon name={chip.icon} size={12} />{chip.label}</span>
                 <span className="amt">{l.amount === undefined ? <span className="hl-tag none">no rate</span> : <b>{money(l.amount, currency)}</b>}</span>

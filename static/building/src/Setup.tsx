@@ -1,6 +1,6 @@
 // First open and setting up your own property. One goal per screen, one main button.
 import { useEffect, useRef, useState } from 'react';
-import { LAYOUTS, type PropertyKind } from '@app/core/property';
+import { commonRoomsFor, LAYOUTS, type PropertyKind } from '@app/core/property';
 import { FLAT_TYPES } from '@app/core/layout';
 import { RULES } from '@app/core/rules';
 import type { LayoutDraft } from '@app/service/ports';
@@ -85,6 +85,8 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
   const roomCount = kind === 'building' ? floors * Array.from({ length: perFloor }, (_, u) => typeAt(u + 1).rooms.length).reduce((a, b) => a + b, 0) : Array.from({ length: unitsCount }, (_, i) => typeAt(i + 1).rooms.length).reduce((a, b) => a + b, 0);
   const typesOk = types.every((t) => t.label.trim() && t.rooms.length);
   const whole = (n: number) => Number.isInteger(n) && n >= 1;
+  // The building's own common areas (a small one has fewer than the tower's seven), counted as the server makes them.
+  const commonCount = commonRoomsFor({ floors: whole(floors) ? floors : 1, unitsPerFloor: whole(perFloor) ? perFloor : 1 }).length;
   const countBad = kind === 'homes' && !whole(count);
   const floorsBad = kind === 'building' && !whole(floors);
   const perFloorBad = kind === 'building' && !whole(perFloor);
@@ -339,7 +341,7 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
             <button type="button" className="hl-btn" onClick={() => setStep('what')}>Back</button>
             <span className="hl-wiz-go">
               <span className="hl-wiz-sum" data-testid="preview">
-                {csv ? 'From your unit list' : `${unitsCount} ${unitsCount === 1 ? 'unit' : 'units'} · ${roomCount} rooms${kind === 'building' ? ' + 7 common areas' : ''}`}
+                {csv ? 'From your unit list' : `${unitsCount} ${unitsCount === 1 ? 'unit' : 'units'} · ${roomCount} rooms${kind === 'building' ? ` + ${commonCount} common areas` : ''}`}
                 {tooMany && ' · too many: upload a unit list instead'}
               </span>
               <button type="button" className="hl-btn primary" data-testid="create" disabled={(!csv && (!typesOk || tooMany || unitsCount < 1))} aria-describedby={whyNoCreate ? 'create-why' : undefined} onClick={run}>Create</button>

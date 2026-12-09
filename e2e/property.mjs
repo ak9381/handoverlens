@@ -68,7 +68,6 @@ check((await page.getByTestId('open-doors').isVisible()) && (await page.getByTes
 await page.getByTestId('open-settings').click();
 await page.getByTestId('c-company').fill('Lone Star Finishes');
 await page.getByTestId('c-trade-architectural').click();
-await page.getByTestId('c-trade-plumbing').click();
 await page.getByTestId('c-crew').fill('Sam, +1 (555) 555-0123');
 await page.getByTestId('c-save').click();
 await page.getByTestId('contractors').getByText('Whole property').waitFor();
@@ -148,6 +147,14 @@ for (const t of ['site', 'bills', 'overview']) {
 }
 await page.screenshot({ path: `${OUT}/p05b-dashboard.png` });
 
+// An electrician joins after the walk, so the outlet raised above waits for QA to assign it. Finishes never take it.
+await page.getByTestId('open-settings').click();
+await page.getByTestId('c-company').fill('Pecan Electric');
+await page.getByTestId('c-trade-electrical').click();
+await page.getByTestId('c-save').click();
+await page.getByTestId('contractors').getByText('Pecan Electric').waitFor();
+await page.getByTestId('settings').getByRole('button', { name: 'Close' }).click();
+
 // contractor: after photo. No demo pill on a real property: the contractor is their own login (here a deep link).
 await go(page, '?mock&persona=contractor&company=Lone%20Star%20Finishes');
 await page.getByTestId('qcard-HL-1').click();
@@ -188,9 +195,9 @@ await page.goto(BASE + '?mock&view=panel&issue=HL-3&role=qa');
 await page.getByTestId('assign').waitFor();
 await page.waitForFunction(() => [...document.querySelectorAll('[data-testid="assign"] option')].some((o) => / closed /.test(o.textContent ?? '')), null, { timeout: 5000 }).catch(() => undefined);
 const assignOpts = await page.getByTestId('assign').locator('option').allInnerTexts();
-check(assignOpts.some((o) => /^Lone Star Finishes · Finishes · 1 closed · 0 comebacks · no claims over allowance$/.test(o)), `each contractor option carries its record (${assignOpts.slice(1).join(' | ')})`);
-await page.getByTestId('assign').locator('select').selectOption('C-lone-star-finishes-architectural');
-check(/Lone Star Finishes: 1 closed[\s\S]*1 assigned/.test(await page.getByTestId('assign-record').innerText()), 'the picked contractor\'s record shows under the list');
+check(assignOpts.some((o) => /^Pecan Electric · Electrical · 0 closed · 0 comebacks · no claims over allowance$/.test(o)) && !assignOpts.some((o) => /Lone Star Finishes/.test(o)), `the outlet is offered only to the electrician, each option with its record (${assignOpts.slice(1).join(' | ')})`);
+await page.getByTestId('assign').locator('select').selectOption('C-pecan-electric-electrical');
+check(/^Pecan Electric: 0 closed/.test(await page.getByTestId('assign-record').innerText()), 'the picked contractor\'s record shows under the list');
 await page.screenshot({ path: `${OUT}/p07b-assign.png` });
 await page.context().close();
 

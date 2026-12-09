@@ -25,14 +25,15 @@ import RoomScanCard from './RoomScan';
 import MaterialsCard from './MaterialsCard';
 import WhoCanFix from './WhoCanFix';
 import type { NearbyContractor } from '@app/core/nearby';
-import { findWorkOrder } from '@app/core/scope';
+import { findWorkOrder, TRADE_NAMES } from '@app/core/scope';
 
 /** The property's time zone (from the rules), so every clock time on the punch item is site time. */
 const ZoneCtx = createContext<string | undefined>(undefined);
 
 /** What sits under "More": everything that isn't the next action. */
 type Section = 'cause' | 'plan' | 'history';
-const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
+// The one trade name per discipline, shared with the server (HVAC, never Mechanical).
+const TRADE = TRADE_NAMES;
 
 function Cite({ m }: { m?: Missing['citation'] }) {
   if (!m) return null;
@@ -1500,8 +1501,8 @@ function AssignBox({ data, role, busy, act }: TabProps) {
   const trade = String(data.snag.discipline);
   const { issueKey, unitId } = data.snag;
   const [wo, setWo] = useState('');
-  const options = data.workorders.filter((w) => w.discipline === data.snag.discipline);
-  const list = options.length ? options : data.workorders;
+  // Only this trade's work orders: the server refuses another trade's (Texas licenses plumbing, electrical and HVAC).
+  const list = data.workorders.filter((w) => w.discipline === data.snag.discipline);
   // Each contractor's record, counted from stored items, so QA picks with the history in view (staff only).
   const scores = useScorecards(staff ? issueKey : null);
   const picked = cardFor(scores, wo);
@@ -1536,7 +1537,6 @@ function AssignBox({ data, role, busy, act }: TabProps) {
 
   const fallback = list.length ? (
     <>
-      {!options.length && <p className="hl-assign-why" data-testid="assign-other-trades">No work order covers {TRADE[trade] ?? trade} yet. These are other trades' work orders.</p>}
       <div className="hl-row hl-assign-row">
         <select className="hl-select" aria-label="Work order" value={wo} onChange={(e) => setWo(e.target.value)}>
           <option value="">Pick a contractor</option>
@@ -1550,7 +1550,7 @@ function AssignBox({ data, role, busy, act }: TabProps) {
       {picked && <p className="hl-assign-record" data-testid="assign-record">{picked.contractor}: {picked.line} · {picked.detail}{picked.withheld !== undefined && scores?.ratesNote ? ` (${scores.ratesNote.toLowerCase()})` : ''}</p>}
     </>
   ) : (
-    <p className="hl-field-help">Add contractors in Settings first.</p>
+    <p className="hl-field-help" data-testid="assign-none">No work order covers {TRADE[trade] ?? trade} yet. Add a {TRADE[trade] ?? trade} contractor in Settings.</p>
   );
 
   return (

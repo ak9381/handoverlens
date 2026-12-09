@@ -136,3 +136,9 @@
 .hl-home-file { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-150); }
 .hl-home-file .hl-btn { display: inline-flex; align-items: center; gap: 6px; }
 .hl-home-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+
+/* The warranty classes: one row each, the class, its trades, how long and to when. */
+.hl-warranty { list-style: none; margin: 0 0 var(--hl-s-100); padding: 0; display: grid; gap: var(--hl-s-050); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-warranty li { display: flex; flex-wrap: wrap; gap: 0 var(--hl-s-100); }
+.hl-warranty li span:first-of-type { color: var(--hl-subtle); }
+.hl-warranty li span:last-child { margin-left: auto; font-variant-numeric: tabular-nums; }

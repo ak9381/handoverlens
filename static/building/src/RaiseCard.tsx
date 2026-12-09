@@ -1,13 +1,16 @@
 // Raise a punch item in a few taps: unit, room, trade (5 buttons), words, one-tap photo.
 // When the SmartSnagFix agent has just looked at a photo in Rovo chat, its read is offered here as a draft.
 import { useEffect, useRef, useState } from 'react';
+import { TRADE_NAMES } from '@app/core/scope';
+import { unitWords } from '@app/core/property';
 import type { ScanDraft, ScanResult } from '@app/service/service';
 import { DISCIPLINES } from '@app/core/types';
 import { call } from './api';
 import { preparePhoto } from './photo';
 import WhoCanFix from './WhoCanFix';
 
-const TRADE_LABEL: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
+// The one trade name per discipline, shared with the server (HVAC, never Mechanical).
+const TRADE_LABEL = TRADE_NAMES;
 
 export default function RaiseCard({ units, onRaised }: { units: string[]; onRaised: (issueKey: string, unitId: string) => void }) {
   const [draft, setDraft] = useState<ScanDraft | null>(null);
@@ -106,7 +109,8 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
               <label htmlFor="ru">Unit</label>
               <select id="ru" className="hl-input" value={unitId} onChange={(e) => setUnitId(e.target.value)}>
                 <option value="">Pick a unit</option>
-                {units.map((u) => <option key={u} value={u}>{u}</option>)}
+                {/* People read Unit 1204; the stored id stays the value. */}
+                {units.map((u) => <option key={u} value={u}>{unitWords(undefined, u)}</option>)}
               </select>
             </div>
             <div className="hl-field">

@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { TenantView, TenantSnag } from '@app/service/service';
 import { fmtDate } from '@app/core/rera';
+import { unitWords } from '@app/core/property';
 import { call } from './api';
 import { preparePhoto } from './photo';
 import { Icon } from './icons';
@@ -181,7 +182,7 @@ function TenantSnagCard({ s, drawing, rules }: { s: TenantSnag; drawing?: Tenant
         </>
       )}
       <div className="hl-ps-foot">
-        <small>{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'} · {fmtDate(s.reportedAt, rules)}</small>
+        <small>{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'} · {fmtDate(s.reportedAt, rules)}{s.cover ? ` · ${coverWords(s.cover)}` : ''}</small>
         <button className="hl-btn subtle hl-ps-more" onClick={() => setOpenHist(!openHist)} aria-expanded={openHist} aria-controls={histId}>{openHist ? 'Hide history' : 'What happened'}<Icon name="chevron" size={14} /></button>
       </div>
       <div id={histId} hidden={!openHist}>
@@ -301,12 +302,13 @@ function SignOff({ v, onDone }: { v: TenantView; onDone: () => void }) {
             else setErr(r.error.message);
           }}
         >
-          <p title="Signing confirms you received the keys.">{open ? `Sign for the keys. ${open === 1 ? 'The open item stays' : `${open} open items stay`} covered.` : 'Sign for the keys. Every item is fixed.'}</p>
+          {/* The keys changed hands at closing (the earlier date); this signs off the punch list, so the dates read in order. */}
+          <p>{v.possessionDate ? `Handed over at ${v.rules.handoverWord} on ${fmtDate(v.possessionDate, v.rules)}. ` : ''}{open ? `Sign off the punch list. ${open === 1 ? 'The open item stays' : `${open} open items stay`} on the builder's list.` : 'Sign off the punch list. Every item is fixed.'}</p>
           <label className="hl-label" htmlFor="t-sign-name">Your full name</label>
           <input id="t-sign-name" className="hl-input" value={name} onChange={(e) => setName(e.target.value)} aria-label="Your full name" autoComplete="name" />
           <div className="hl-home-check">
             <input id="t-sign-ok" type="checkbox" checked={ok} onChange={(e) => setOk(e.target.checked)} />
-            <label htmlFor="t-sign-ok">I confirm the handover of {v.unit.unitId}.</label>
+            <label htmlFor="t-sign-ok">I confirm the punch list for {unitWords({ ...v.unit, tower: '' }, v.unit.unitId)}.</label>
           </div>
           {err && <ErrorMsg message={err} />}
           <div className="hl-home-actions">
@@ -319,18 +321,34 @@ function SignOff({ v, onDone }: { v: TenantView; onDone: () => void }) {
   );
 }
 
-/** The cover window, in the rules pack's own words. Information, never a promise: the label and the note say so. */
+const KIND_WORD: Record<string, string> = { workmanship: 'Workmanship', systems: 'Systems', structural: 'Structure' };
+const yearWord = (n: number) => `${n} ${n === 1 ? 'year' : 'years'}`;
+/** One punch item's warranty in a few words: "Systems warranty, 2 years". */
+const coverWords = (c: { kind: string; years: number; inside?: boolean | null }) => `${KIND_WORD[c.kind] ?? c.kind} warranty, ${yearWord(c.years)}${c.inside === false ? ', reported after it ended' : ''}`;
+
+/**
+ * The builder's warranty by kind of work (when the server sends it), then the limit to sue, in the rules pack's own
+ * words. "Warranty" is the US word. Information, never a promise: the label and the note say so.
+ */
 function Cover({ v }: { v: TenantView }) {
-  if (!v.liabilityEnds) return null;
+  const classes = v.warranty ?? [];
+  if (!v.liabilityEnds && !classes.length) return null;
   const f = (iso?: string) => fmtDate(iso, v.rules);
   return (
     <section className="hl-tcard cover" data-testid="tenant-cover" aria-labelledby="t-cover-h">
-      <h2 id="t-cover-h">Cover window</h2>
-      <p>Ends {f(v.liabilityEnds)}{v.possessionDate ? `, counted from ${v.rules.handoverWord} on ${f(v.possessionDate)}` : ''}.</p>
+      <h2 id="t-cover-h">Warranty</h2>
+      {classes.length > 0 && (
+        <ul className="hl-warranty" data-testid="tenant-warranty">
+          {classes.map((w) => (
+            <li key={w.kind}><b>{KIND_WORD[w.kind] ?? w.kind}</b> <span>{w.trades.join(', ')}</span> <span>{yearWord(w.years)}{w.ends ? `, to ${f(w.ends)}` : ''}</span></li>
+          ))}
+        </ul>
+      )}
+      <p>{v.possessionDate ? `Counted from ${v.rules.handoverWord} on ${f(v.possessionDate)}.` : ''}{v.liabilityEnds ? ` Limit to sue ends ${f(v.liabilityEnds)}.` : ''}</p>
       <small>From the {v.rules.label} rules pack. Information only.</small>
       <details className="hl-home-more">
         <summary>About these dates</summary>
-        <p>The cover window is {v.rules.coverLabel}. Repair dates on this page come from the same rules pack.</p>
+        <p>The limit to sue is {v.rules.coverLabel}. Repair dates on this page come from the same rules pack.</p>
         <p>{v.rules.footer}</p>
       </details>
     </section>

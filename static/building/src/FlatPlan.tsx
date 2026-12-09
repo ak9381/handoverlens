@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { FLAT_TYPES, parseUnitId, FLAT_SLOTS, TOWER, type FlatType } from '@app/core/layout';
 import { DISCIPLINES, type Discipline } from '@app/core/types';
-import { guessDiscipline } from '@app/core/scope';
+import { guessDiscipline, TRADE_NAMES } from '@app/core/scope';
 import { laneFor } from '@app/core/gate';
 import { statusWord } from '@app/core/state';
 import { HoldTag, Skeleton, StatusGlyph, statusShape, type StatusShape } from './ui';
@@ -19,7 +19,8 @@ import { pinOnImage, usePlanLoad } from './PlanImage';
 
 type Draft = { room: string; x: number; y: number; onPlan?: boolean; pick?: boolean };
 type Props = { unit: PlanUnit; view: PlanView; role?: string; selectedSnag: string | null; onPickSnag: (k: string) => void; onClose: () => void; onCreated: (key: string) => void; onActAsQa?: () => Promise<void> };
-const TRADE: Record<string, string> = { plumbing: 'Plumbing', electrical: 'Electrical', architectural: 'Finishes', structural: 'Structure', mechanical: 'HVAC' };
+// The one trade name per discipline, shared with the server (HVAC, never Mechanical).
+const TRADE = TRADE_NAMES;
 
 /** A touch screen: a tap on the plan opens the camera in the same gesture (no extra screen). */
 const touch = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;

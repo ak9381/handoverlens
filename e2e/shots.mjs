@@ -1014,7 +1014,7 @@ if (!ONLY || ONLY === 'views') {
   await page.context().close();
   page = await open('?mock&reset&persona=tenant&unit=A-12-1204', { wait: 2500 });
   const cover = (await text(page, '[data-testid="tenant-cover"]')).replace(/\s+/g, ' ');
-  check(/^Cover window Ends [A-Z][a-z]{2} \d{1,2}, \d{4}, counted from closing on /.test(cover) && /From the Texas, USA rules pack\. Information only\./.test(cover) && !/six years/i.test(cover), `owner: the cover window comes from the rules pack, in its words (${cover.slice(0, 110)})`);
+  check(/^Warranty /.test(cover) && /Systems Plumbing, Electrical, HVAC 2 years, to [A-Z][a-z]{2} \d{1,2}, \d{4}/.test(cover) && /Counted from closing on [A-Z][a-z]{2} \d{1,2}, \d{4}\. Limit to sue ends [A-Z][a-z]{2} \d{1,2}, \d{4}\./.test(cover) && /From the Texas, USA rules pack\. Information only\./.test(cover) && !/six years/i.test(cover), `owner: the warranty by class and the limit to sue come from the rules pack, in its words (${cover.slice(0, 110)})`);
   await shot(page, '32-tenant-desktop');
   await page.context().close();
   for (const [name, q] of [
@@ -1185,7 +1185,7 @@ if (!ONLY || ONLY === 'materials') {
   const before = await openBill();
   const line = (await text(page, '[data-testid="recovery-HL-10-Membrane"]')).replace(/\s+/g, ' ');
   check((await text(page, '[data-testid="bill-recovery-count-WO-113"]')) === '1 to decide · 0 to recover' && (await text(page, '[data-testid="bill-recovery-total-WO-113"]')).trim() === 'Not part of claimed, certified or withheld.' && (await text(page, '[data-testid="recovery-status-HL-10-Membrane"]')).trim() === 'To decide', 'bill check: materials to recover is a block of its own, 1 to decide, with no money counted until someone decides');
-  check(/^Membrane 1\.35 gal not returned HL-10 /.test(line) && /3 of 1\.65 gal allowed/.test(line) && /issued 3 gal, allowed 1\.65 \(1\.5 \+ 10% wastage\), used 1\.2, none returned: 1\.35 gal over the allowance/.test(line) && /Recover from running bill · 7 days notice/.test(line), `bill check: the line says what went out, what was allowed and what never came back (${line.slice(0, 150)})`);
+  check(/^Membrane 1\.35 gal over the allowance HL-10 /.test(line) && /3 of 1\.65 gal allowed/.test(line) && /issued 3 gal, allowed 1\.65 \(1\.5 \+ 10% wastage\), used 1\.2, none returned: 1\.35 gal over the allowance/.test(line) && /Recover from running bill · 7 days notice/.test(line), `bill check: the line says what went out, what was allowed and what never came back (${line.slice(0, 150)})`);
   const foldLine = await page.locator('.hl-bill-folded').first().evaluate((e) => ({ h: Math.round(e.getBoundingClientRect().height), border: getComputedStyle(e).borderTopWidth, bg: getComputedStyle(e).backgroundColor }));
   check(foldLine.h <= 40 && foldLine.border === '0px' && /rgba\(0, 0, 0, 0\)|transparent/.test(foldLine.bg), `bill check: a folded line stays a line of text, not a card (${JSON.stringify(foldLine)})`);
   await page.getByTestId('bill-recovery-WO-113').scrollIntoViewIfNeeded();
