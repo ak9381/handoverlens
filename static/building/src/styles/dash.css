@@ -108,7 +108,8 @@
 .hl-breakdown-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--hl-s-300) var(--hl-s-400); }
 .hl-bars { gap: var(--hl-s-100); }
 .hl-bar-row { grid-template-columns: minmax(88px, 148px) minmax(0, 1fr) 24px 36px; gap: var(--hl-s-150); min-height: 20px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
-.hl-bar-row .name { text-transform: none; }
+/* A contractor's name is the row's content: it wraps to a second line rather than ending in an ellipsis. */
+.hl-bar-row .name { text-transform: none; white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-wrap: pretty; }
 .hl-bar-row .bar { display: block; height: 12px; border-radius: 0; background: none; overflow: visible; }
 .hl-bar-row .bar .fill { display: flex; gap: 2px; height: 100%; min-width: 4px; }
 .hl-bar-row .bar i { flex: 1 0 0; min-width: 3px; border-radius: 2px; }
@@ -161,6 +162,9 @@
 .hl-assign-act .hl-nearby-pick { margin: 0; }
 .hl-assign-act .hl-why { margin-top: 0; }
 .hl-assign-row { margin-top: var(--hl-s-100); }
+/* The other-trades line follows the ruled "no contractor" note: it keeps its own space instead of the pull-up it
+   takes under a heading, so the rule never runs through its text. */
+.hl-assign-why[data-testid='assign-other-trades'] { margin: var(--hl-s-150) 0 0; }
 .hl-assign-row .hl-select { flex: 1; min-width: 0; width: auto; }
 .hl-assign-other { margin-top: var(--hl-s-150); padding-top: var(--hl-s-100); border-top: 1px solid var(--hl-border); }
 .hl-assign-other > summary { display: inline-block; padding: var(--hl-s-050) 0; color: var(--hl-link); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; cursor: pointer; }
