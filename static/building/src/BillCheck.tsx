@@ -15,6 +15,7 @@ import { fmtDate } from '@app/core/rera';
 import { call, isForge, openIssue } from './api';
 import { cardFor, ScoreIcons, useScorecards } from './Scorecards';
 import { download } from './download';
+import { wastageWords } from './words';
 import RunningBill from './RunningBill';
 import { BoqCards } from './BoqCards';
 import { Icon, type IconName } from './icons';
@@ -270,7 +271,7 @@ function Recovery({ r, woId, currency }: { r: RecoveryTotals; woId: string; curr
               </div>
               <div className="hl-recovery-bar" aria-hidden="true">
                 <ProgressBar fill={Math.min(l.allowed, l.netIssued)} outline={l.netIssued} scale={Math.max(l.netIssued, l.allowed, 1e-9)} held label="" />
-                <span className="hl-boqbar-n"><b>{num(l.netIssued)}</b> of {num(l.allowed)} {l.unit} allowed</span>
+                <span className="hl-boqbar-n"><b>{num(l.netIssued)}</b> of {num(l.allowed)} {l.unit} allowed{wastageWords(l.allowance, l.wastagePct, num)}</span>
               </div>
               <p className="hl-recovery-words">{l.words}</p>
               <div className="hl-recovery-foot">
@@ -363,7 +364,7 @@ export default function BillCheck({ refreshKey }: { refreshKey: number }) {
         <div className="hl-bill" data-testid="bill-open">
           <div className="hl-bill-head">
             <span>{shown.contractor} · work order {shown.woId}{card ? <small className="hl-bill-record" data-testid="bill-record"> <ScoreIcons c={card} /></small> : null}</span>
-            <button className="hl-btn subtle" onClick={() => download(`bill-check-${shown.woId}.csv`, billCsv(shown))} data-testid="bill-csv">Download CSV</button>
+            <button className="hl-link" onClick={() => download(`bill-check-${shown.woId}.csv`, billCsv(shown))} data-testid="bill-csv">Download CSV</button>
           </div>
           <Totals a={shown.amounts} currency={shown.currency} testid="bill-wo-totals" />
           <Days key={`d-${shown.woId}`} s={shown} />

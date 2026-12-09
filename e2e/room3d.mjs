@@ -166,7 +166,11 @@ check(/\.glb or \.ply/.test(await card.innerText()), 'a file that is not .glb or
 // Close the earlier pages first: their 3D scenes keep the software GPU busy and the recorder below then gets no frames.
 for (const c of browser.contexts()) await c.close();
 page = await open('?mock&reset&view=panel&issue=HL-3&role=qa', { wait: 3500 });
-check((await page.getByTestId('room3d-scan').count()) === 1 && (await page.getByTestId('room3d-upload').count()) === 1, 'an item with no room offers "Scan the room" and "Upload 3D file"');
+check((await page.getByTestId('room3d-scan').count()) === 0 && (await page.getByTestId('room3d-upload').count()) === 1, 'with the video route off (the default) an item with no room offers only "Upload 3D file"');
+await page.context().close();
+// ?scanvideo: the mock's stand-in for a site that turned ROOM_SCAN_VIDEO on.
+page = await open('?mock&reset&scanvideo&view=panel&issue=HL-3&role=qa', { wait: 3500 });
+check((await page.getByTestId('room3d-scan').count()) === 1 && (await page.getByTestId('room3d-upload').count()) === 1, 'with the video route on, an item with no room offers "Scan the room" and "Upload 3D file"');
 await shot(page, 'room3d-empty', page.getByTestId('room3d'));
 const video = await makeVideo(page);
 await page.getByTestId('room3d-video-input').setInputFiles({ name: 'room.webm', mimeType: 'video/webm', buffer: video });

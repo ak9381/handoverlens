@@ -203,11 +203,14 @@ if (!ONLY || ONLY === 'start') {
   const page = await open('?mock&reset', { wait: 3000 });
   const line = page.getByTestId('start-here');
   check(await line.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false), 'a demo site shows the start line');
-  check(/Start with HL-10\./.test(await line.innerText()) && /Earlier stage: HL-3/.test(await line.innerText()), 'it names the video item (HL-10) and the earlier stage (HL-3)');
+  check(/Start with HL-3\. Try to move it to Done/.test(await line.innerText()) && /Then HL-10: Jira refuses a crew claim/.test(await line.innerText()), 'it names the refused item first (HL-3), then the claim (HL-10), in the README order');
   await shot(page, 'p00-start-here');
   await page.getByTestId('start-open').click();
   await page.waitForTimeout(1500);
-  check(/HL-10/.test(await page.locator('.hl-drawer h2').first().innerText().catch(() => '')), '"Open HL-10" opens that punch item');
+  check(/HL-3/.test(await page.locator('.hl-drawer h2').first().innerText().catch(() => '')) && (await page.getByTestId('start-here').count()) === 1, '"Open HL-3" opens that punch item and the tip stays for the next one');
+  await page.getByTestId('start-open-then').click();
+  await page.waitForTimeout(1500);
+  check(/HL-10/.test(await page.locator('.hl-drawer h2').first().innerText().catch(() => '')), '"Then HL-10" opens the claim');
   check((await page.getByTestId('start-here').count()) === 0, 'the tip goes away once it has done its job');
   await page.reload();
   await page.waitForTimeout(3000);
@@ -340,8 +343,8 @@ if (!ONLY || ONLY === 'loop') {
   check(!/AquaSeal|WO-1\d\d|Ravi|Priya|Meera|Arun|payer|back charge/i.test(tenantText0), 'tenant view hides contractor names, work orders, people and who-pays');
   const before = await page.locator('[data-testid^="tsnag-"]').count();
   await page.getByTestId('tenant-report-open').click();
-  await page.locator('.hl-chips button', { hasText: 'Kitchen' }).click();
-  await page.fill('#t-desc', 'Water drips under the kitchen sink when the tap runs');
+  await page.locator('.hl-chips button', { hasText: 'Common bath' }).click();
+  await page.fill('#t-desc', 'Water seeps out under the shower screen, skirting outside damp');
   await page.locator('#t-photo').setInputFiles(await photo(page, 'damp'));
   await page.waitForTimeout(600);
   await shot(page, '21-tenant-report-form');
@@ -351,7 +354,7 @@ if (!ONLY || ONLY === 'loop') {
   const ref = (okMsg.match(/HL-\d+/) || [])[0];
   check(!!ref, `tenant report logged with a reference (${ref})`);
   check((await page.locator('[data-testid^="tsnag-"]').count()) === before + 1, 'new report appears in the tenant list');
-  check((await text(page, `[data-testid="tsnag-${ref}"]`)).includes('Reported'), 'tenant sees plain status "Reported"');
+  check(/Open[\s\S]*The site team will inspect it/.test(await text(page, `[data-testid="tsnag-${ref}"]`)), 'tenant sees the staff state word "Open" with a plain sentence under it');
 
   // Contractor can't see it before triage
   await persona(page, 'contractor');
@@ -391,7 +394,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.waitForTimeout(800);
   check((await page.locator('.hl-drawer [data-testid="demo-pill"]').count()) === 0 && (await page.locator('.hl-drawer [role="tab"]').count()) === 0, 'contractor persona: no role switcher and no tabs in the punch item');
   await more(page);
-  await page.fill('#n', 'Waste coupling under the sink is loose; water tracks along the cabinet base.');
+  await page.fill('#n', 'Grout cracked at the shower corner; water tracks under the skirting.');
   await page.locator('#ph').setInputFiles(await photo(page, 'pipe'));
   await page.waitForTimeout(700);
   await page.getByRole('button', { name: 'Record cause' }).click();
@@ -534,7 +537,7 @@ if (!ONLY || ONLY === 'loop') {
   check(/Signed and closed/.test(signed), 'witness signs and the gate allows the close');
   check(/Jira moved to Done/.test(signed), 'Jira issue moved to Done through the validator');
   const sealed = await page.getByTestId('closed-sentence').innerText().catch(() => '');
-  check(/^8 of 8 steps proven\. Signed by Arun P\. \(witness\)\./.test(sealed) && !/recorded none/.test(sealed) && (await page.getByTestId('proof-bar').getAttribute('aria-label')) === '8 of 8 steps proven', `the closed card says what was proven and who signed, in one true sentence (${sealed})`);
+  check(/^Signed by Arun P\. \(witness\)\. 8 of 8 steps proven\./.test(sealed) && !/recorded no step/.test(sealed) && /^Proven and closed, /.test(await text(page, '[data-testid="gate"] h3')) && (await page.getByTestId('proof-bar').getAttribute('aria-label')) === '8 of 8 steps proven', `the closed card says what was proven and who signed, in one true sentence (${sealed})`);
   check(!/\bby You\b|You \((qa|contractor|approver|witness)\)/.test(signed), 'the closed punch item names the demo personas (Ravi K. recorded, Arun P. signed), never "You"');
   // The step photos are the demo's AI sample photos where one suits the step, each with its label in the picture.
   await page.waitForFunction(() => document.querySelectorAll('.hl-drawer [data-testid="steps"] .hl-tile-pic img').length === 8, null, { timeout: 6000 }).catch(() => {});
@@ -550,7 +553,7 @@ if (!ONLY || ONLY === 'loop') {
   // Tenant sees it fixed, signs handover
   await persona(page, 'tenant');
   const card = await text(page, `[data-testid="tsnag-${ref}"]`);
-  check(card.includes('Fixed and checked'), 'tenant sees the snag as fixed and checked');
+  check(card.includes('Proven') && !/Fixed and checked|Being repaired/.test(card), 'tenant sees the punch item as Proven, the same word staff see');
   await page.locator(`[data-testid="tsnag-${ref}"] button`, { hasText: 'What happened' }).click();
   const hist = await text(page, `[data-testid="tsnag-${ref}"]`);
   check(hist.includes('You reported this problem.') && hist.includes('signed it off'), 'tenant history is in plain words');

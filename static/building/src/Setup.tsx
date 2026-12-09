@@ -123,9 +123,10 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
     const r = await askAgent(DRAWING_PROMPT);
     if (r === 'opened') return setRovoMsg('Rovo is open. Attach the plan there. When it has proposed the rooms, press Check again.');
     if (r === 'unavailable') return setRovoMsg('Rovo is not on for this site. Add the unit types here instead.');
-    // Local preview: the same action Rovo calls, with what it would read off the fictional DemoDev plans.
+    // Local preview: the same action Rovo calls, with what it would read off the fictional DemoDev plans. No note: a
+    // builder setting up their own property sees no demo aids, and the draft is theirs to use, edit or discard.
     const read = ['A', 'B'].map((id) => `${FLAT_TYPES[id].label}: ${FLAT_TYPES[id].rooms.map((x) => x.room).join(', ')}`).join('; ');
-    await call('proposeLayouts', { types: read, notes: 'Local preview: a simulated Rovo read of the DemoDev plans.' });
+    await call('proposeLayouts', { types: read });
     setRovoMsg(null);
     await loadDraft();
   };

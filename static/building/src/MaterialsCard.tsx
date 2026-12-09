@@ -76,7 +76,7 @@ export default function MaterialsCard({ issueKey }: { issueKey: string }) {
   const waiting = can.approve || can.issue || view.slips.some((s) => s.canConfirm) || view.extras.some((e) => e.approval.canApprove) || !!view.recon?.lines.some((l) => l.canDecide);
   const open = openBy ?? waiting;
   const count = `${view.lines.length} ${view.lines.length === 1 ? 'material' : 'materials'}`;
-  const where = view.suppliedBy !== 'builder' ? '' : stage === 0 ? (view.canSend ? 'Not asked yet' : 'None asked') : STEPS[stage - 1];
+  const where = view.suppliedBy !== 'builder' ? '' : stage === 0 ? 'Not asked yet' : STEPS[stage - 1];
 
   const act = async (name: string, payload: Record<string, unknown>) => {
     setBusy(true);

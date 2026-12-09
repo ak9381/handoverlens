@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ContractorQueue as Queue, QueueItem } from '@app/service/service';
 import { fmtDate } from '@app/core/rera';
+import { statusWord } from '@app/core/state';
 import { call } from './api';
 import Chain from './Chain';
 import { ErrorMsg, HoldTag, Skeleton } from './ui';
@@ -113,8 +114,8 @@ export default function ContractorQueue({ company }: { company?: string }) {
                         </span>
                         {(i.bucket === 'waiting' || (i.bucket !== 'done' && (!go || /returned/.test(i.next)))) && <span className="hl-qwait">{stepWords(i.next)}</span>}
                         <span className="hl-qmeta">
-                          {i.stagesTotal > 0 && <MiniRail kinds={railKinds(i)} label={`${i.stagesDone} of ${i.stagesTotal} steps verified`} />}
-                          <span>{i.stagesTotal ? `${i.stagesDone}/${i.stagesTotal} steps` : i.stateLabel}</span>
+                          {i.stagesTotal > 0 && <MiniRail kinds={railKinds(i)} label={`${i.stagesDone} of ${i.stagesTotal} steps proven`} />}
+                          <span>{i.stagesTotal ? `${i.stagesDone}/${i.stagesTotal} steps` : statusWord(i.state)}</span>
                           {i.source === 'tenant' && <span className="hl-loz information">Owner report</span>}
                         </span>
                         {go && <span className="hl-qgo">{go} <Icon name="chevron" size={16} /></span>}

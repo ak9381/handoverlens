@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { FLAT_SLOTS, FLAT_TYPES, PLATE, TOWER, unitIdFor } from '@app/core/layout';
 import type { PlanUnit } from '@app/service/service';
 import { bucketColor, BUCKET_LABEL, useScene, type Bucket } from './colors';
+import { plural, unitCount } from './words';
 
 export type TowerProps = {
   units: PlanUnit[];
@@ -251,10 +252,10 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number
                 );
               })}
             <Html position={[fw.x + fw.w / 2, y + 6.5, fw.z + fw.d / 2]} center zIndexRange={[20, 10]}>
-              <div className="hl-mini" data-flat={unitId} onClick={() => onOpenPlan(unitId)} style={selectedUnit === unitId ? { outline: '2px solid var(--hl-text)' } : undefined}>
+              <div className={`hl-mini${selectedUnit === unitId ? ' selected' : ''}`} data-flat={unitId} onClick={() => onOpenPlan(unitId)} style={selectedUnit === unitId ? { outline: '2px solid var(--hl-text)' } : undefined}>
                 <span className={`hl-dot ${bucket}`} />
                 <b>{unit?.flat ?? unitId.slice(-4)}</b>
-                <span>{unit && unit.openSnags + unit.fixingSnags > 0 ? `${unit.openSnags + unit.fixingSnags} open · ${unit.waitingOn}` : BUCKET_LABEL[bucket]}</span>
+                <span>{unit && unit.openSnags + unit.fixingSnags > 0 ? `${unitCount(unit.openSnags, unit.fixingSnags)?.text} · ${unit.waitingOn}` : BUCKET_LABEL[bucket]}</span>
               </div>
             </Html>
           </group>
@@ -410,10 +411,10 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
           <div className="hl-card" data-testid="hover-card">
             <div className="no">{hovered.unitId}</div>
             <div className="row">
-              <span>{hovered.openSnags + hovered.fixingSnags} open snags</span>
+              <span>{hovered.openSnags && !hovered.fixingSnags ? plural(hovered.openSnags, 'open punch item') : hovered.fixingSnags ? unitCount(hovered.openSnags, hovered.fixingSnags)?.text : 'Nothing waiting'}</span>
               <span className={`hl-tag ${hovered.worst}`}>{BUCKET_LABEL[hovered.worst as Bucket]}</span>
             </div>
-            <div className="wait">{hovered.waitingOn ? `Waiting on ${hovered.waitingOn}` : hovered.verifiedSnags ? `${hovered.verifiedSnags} verified` : 'No punch items raised'}</div>
+            <div className="wait">{hovered.waitingOn ? `Waiting on ${hovered.waitingOn}` : hovered.verifiedSnags ? `${hovered.verifiedSnags} proven` : 'No punch items raised'}</div>
           </div>
         </Html>
       )}

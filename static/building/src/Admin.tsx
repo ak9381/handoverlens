@@ -21,8 +21,8 @@ const STORY_INDEX = SEED_SNAGS.findIndex((x) => x.claim?.seen !== undefined);
 const CHECKS: Record<string, { label: string; done: (st: any) => string; todo: (st: any) => string }> = {
   project: { label: 'Jira project', done: (st) => `${st.projectKey} is in place.`, todo: () => 'Set up the demo makes it.' },
   company: { label: 'Gate on Done', done: () => 'Jira can refuse Done until the repair is proven.', todo: () => 'Needs a company-managed project. The panel still holds the item.' },
-  issuetype: { label: 'Work type', done: (st) => `Punch items are created as ${st.issueTypeName || 'Task'}.`, todo: (st) => `The project has no ${st.issueTypeName || 'Task'} work type yet.` },
-  space: { label: 'Confluence space', done: (st) => `${st.spaceKey} is reachable.`, todo: () => 'Install SmartSnagFix in Confluence too.' },
+  issuetype: { label: 'Work type', done: (st) => `Punch items use the ${st.issueTypeName || 'Task'} work type.`, todo: (st) => `The project has no ${st.issueTypeName || 'Task'} work type yet.` },
+  space: { label: 'Confluence space', done: () => 'The space for the repair procedures is ready.', todo: () => 'Install SmartSnagFix in Confluence too.' },
   procedures: { label: 'Repair procedures', done: () => 'The procedure pages are in place.', todo: () => 'Set up the demo adds two pages.' },
   seed: { label: 'Demo data', done: () => `${SEED_SNAGS.length} punch items loaded.`, todo: () => 'Not loaded yet.' },
 };

@@ -19,6 +19,7 @@ import { illustrationUrl, isSeedPhoto, samplePhotoUrl } from '@app/seed/illustra
 import { PlanThumb, pinOnImage } from './PlanImage';
 import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
+import { provenTitle, sampleNote, signedLine } from './words';
 import RoomScanCard from './RoomScan';
 import MaterialsCard from './MaterialsCard';
 import WhoCanFix from './WhoCanFix';
@@ -82,14 +83,11 @@ const isDrawn = (photoKey?: string, hint?: string) => isSeedPhoto(photoKey) && !
  * samples and which are drawings. Nothing on a real property, where every photo is a stored one.
  */
 function SampleNote({ stages }: { stages: StageRow[] }) {
-  const seeded = stages.filter((s) => isSeedPhoto(s.record?.photoKey));
-  if (!seeded.length) return null;
-  const drawn = seeded.filter((s) => isDrawn(s.record?.photoKey, s.step?.name)).map((s) => s.seq);
-  const list = drawn.length > 1 ? `${drawn.slice(0, -1).join(', ')} and ${drawn[drawn.length - 1]}` : String(drawn[0]);
-  const words = drawn.length === seeded.length
-    ? 'Step pictures are illustrations.'
-    : `Step photos are AI samples.${drawn.length ? ` ${drawn.length === 1 ? 'Step' : 'Steps'} ${list} ${drawn.length === 1 ? 'is an illustration' : 'are illustrations'}.` : ''}`;
-  return <p className="hl-sample-note" data-testid="sample-note">{words}</p>;
+  const words = sampleNote(stages.map((s) => {
+    const key = s.record?.photoKey;
+    return { seq: s.seq, kind: !key ? 'none' : !isSeedPhoto(key) ? 'stored' : isDrawn(key, s.step?.name) ? 'drawn' : 'sample' };
+  }));
+  return words ? <p className="hl-sample-note" data-testid="sample-note">{words}</p> : null;
 }
 
 type Who = 'contractor' | 'QA' | 'approver' | 'witness' | string;
@@ -209,9 +207,9 @@ function gateRules(data: SnagChain): GateRule[] {
 function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, closed, head, children }: { data: SnagChain; role?: Role; busy: boolean; onGo: (to: GateGo['to']) => void; onAsk: () => void; onSign: () => void; onRefused: () => void; refused: boolean; closed?: string; head: React.ReactNode; children?: React.ReactNode }) {
   const { gate, snag } = data;
   const full = snag.lane !== 'quick' && data.plan?.status === 'approved' && data.stages.length > 0;
-  // A closed repair says what was proven and who signed, in one sentence; "who recorded none of them" only when true.
+  // A closed item says who signed and, for a full repair, what was proven; "who recorded no step" only when true.
   const sealed = closed && full ? proofFacts(data.stages, snag.signedBy) : null;
-  const title = sealed ? `Proven and closed${snag.signedAt ? `, ${new Date(snag.signedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}` : closed ?? gate.explanationText.split('\n')[0];
+  const title = closed ?? gate.explanationText.split('\n')[0];
   const { go, next, cite } = gateFor(data, role);
   const signs = role === 'witness' && !closed;
   const held = !gate.allowed && !closed;
@@ -221,9 +219,9 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
     <section className={`hl-gate ${held ? (isRefused ? 'refused' : 'held') : 'ok'}`} aria-live="polite" data-testid="gate">
       {head}
       <h3>{title}</h3>
-      {sealed && (
+      {closed && (
         <p className="hl-gate-sealed" data-testid="closed-sentence">
-          {sealed.proven} of {sealed.steps} steps proven. Signed by {data.names[snag.signedBy ?? ''] ?? 'the signer'}{sealed.signerRecordedNone ? ', who recorded none of them' : ''}.
+          {signedLine(data.names[snag.signedBy ?? ''] ?? 'the signer', !!sealed?.signerRecordedNone, sealed ? { proven: sealed.proven, of: sealed.steps } : undefined)}
         </p>
       )}
       {isRefused && (
@@ -264,8 +262,8 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
           )}
           {/* The reason a locked close gives sits on its line. Once refused, the rule list above says it. */}
           {signs && !gate.allowed && !isRefused && <span className="hl-why hl-gate-why" id={whyId}>Every step needs proof first.</span>}
-          {/* One obvious action: a text link beside a filled button, else the row's one bordered button. */}
-          {role !== 'contractor' && <button className={`hl-btn${go || (signs && gate.allowed) ? ' subtle' : ''}`} onClick={onAsk}>Ask SmartSnagFix</button>}
+          {/* The same outlined button on every punch item, beside a filled one or alone. */}
+          {role !== 'contractor' && <button className="hl-btn" onClick={onAsk}>Ask SmartSnagFix</button>}
         </div>
       )}
       {children}
@@ -565,7 +563,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       busy={busy}
       refused={refused}
       head={head}
-      closed={done ? `Closed${snag.signedAt ? ` ${new Date(snag.signedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' })}` : ''}: verified by ${data.names[snag.signedBy ?? ''] ?? 'someone who did no work on it'}` : undefined}
+      closed={done ? provenTitle(snag.signedAt) : undefined}
       onAsk={() => runAgent(gate.allowed || done ? 'payer' : plan ? 'explain' : 'propose')}
       onGo={goTo}
       onSign={sign}
@@ -1426,7 +1424,7 @@ function CrewForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; act
   return (
     <div className="hl-card-box hl-crew" data-testid={`crew-${s.seq}`}>
       <b>Confirm the crew on step {s.seq}</b>
-      <p className="hl-hint" style={{ margin: '4px 0 8px' }}>Over the allowance, or picked at random (1 step in 5): someone who did not record it counts the crew on site.</p>
+      <p className="hl-field-help" style={{ margin: '4px 0 8px' }}>Over the allowance, or picked at random (1 step in 5): someone who did not record it counts the crew on site.</p>
       <div className="hl-row">
         <label className="hl-sr" htmlFor={id}>Crew you saw</label>
         <input id={id} className="hl-input" style={{ width: 120 }} inputMode="numeric" placeholder="Crew you saw" value={seen} onChange={(e) => setSeen(e.target.value)} />
@@ -1454,7 +1452,7 @@ function QuickFix({ data, role, busy, act }: TabProps) {
         <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={r?.photoKey} hint={snag.rawText} big /></div>
         {role === 'qa' || role === 'witness' ? (
           <>
-            <p className="hl-hint">Not fixed? Say why and send it back.</p>
+            <p className="hl-field-help">Not fixed? Say why and send it back.</p>
             <div className="hl-row">
               <input className="hl-input" style={{ flex: 1 }} placeholder="Why it's not fixed" aria-label="Why it's not fixed" value={reason} onChange={(e) => setReason(e.target.value)} />
               <button className="hl-btn" data-testid="quick-reject" disabled={busy || reason.trim().length < 3} onClick={() => act('rejectQuickFix', { reason }, (d: { lane: string }) => ({ kind: 'warning', text: d.lane === 'proven' ? 'Sent back for the full procedure: every step of your procedure applies now.' : 'Sent back to the contractor with your reason.' }))}>Send back</button>
@@ -1475,11 +1473,11 @@ function QuickFix({ data, role, busy, act }: TabProps) {
           <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
           {photo && <img className="hl-photo big" src={photo.preview} alt="After" />}
           {perr && <div className="hl-msg error">{perr}</div>}
-          <button className={`hl-btn big ${photo ? 'primary' : ''}`} data-testid="quick-save" disabled={busy || !photo || needsDoor} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey, capturedAt: photo!.capturedAt, ...(data.doorCodes ? { doorCode: door.code } : {}) }, 'After photo sent. QA checks it next.'); if (d) { setPhoto(null); if (data.doorCodes) door.keep(door.code); } }}>Save after photo</button>
+          <button className={`hl-btn big ${photo ? 'primary' : ''}`} data-testid="quick-save" disabled={busy || !photo || needsDoor} onClick={async () => { const d = await act('recordStage', { seq: 1, photoKey: photo!.photoKey, capturedAt: photo!.capturedAt, ...(data.doorCodes ? { doorCode: door.code } : {}) }, 'After photo sent. QA or a witness checks it next.'); if (d) { setPhoto(null); if (data.doorCodes) door.keep(door.code); } }}>Save after photo</button>
           <WhyDisabled why={busy ? undefined : !photo ? 'Take a photo first' : needsDoor ? 'Enter the door code' : undefined} />
         </>
       ) : (
-        <p className="hl-hint">The contractor takes an after photo when it's fixed.</p>
+        <p className="hl-field-help">The contractor takes an after photo when it's fixed.</p>
       )}
     </div>
   );
@@ -1508,9 +1506,10 @@ function AssignBox({ data, role, busy, act }: TabProps) {
   const [why, setWhy] = useState('');
   const findNearby = useCallback(async () => {
     setNear(null);
-    const r = await call<Nearby>('nearbyContractors', { trade, unitId });
+    // The item's key lets the server rank a contractor who handed it back last.
+    const r = await call<Nearby>('nearbyContractors', { trade, unitId, issueKey });
     setNear(r.ok ? { data: r.data } : { error: r.error.message });
-  }, [trade, unitId]);
+  }, [trade, unitId, issueKey]);
   useEffect(() => {
     setPick('');
     setWhy('');
@@ -1546,7 +1545,7 @@ function AssignBox({ data, role, busy, act }: TabProps) {
       {picked && <p className="hl-assign-record" data-testid="assign-record">{picked.contractor}: {picked.line} · {picked.detail}{picked.withheld !== undefined && scores?.ratesNote ? ` (${scores.ratesNote.toLowerCase()})` : ''}</p>}
     </>
   ) : (
-    <p className="hl-hint">Add contractors in Settings first.</p>
+    <p className="hl-field-help">Add contractors in Settings first.</p>
   );
 
   return (
@@ -1592,7 +1591,7 @@ function AssignBox({ data, role, busy, act }: TabProps) {
           )}
         </>
       ) : (
-        <p className="hl-hint">QA picks one.</p>
+        <p className="hl-field-help">QA picks one.</p>
       )}
     </div>
   );
@@ -1606,15 +1605,16 @@ function NoticeBox({ data, busy, act }: TabProps) {
   const { snag } = data;
   const [date, setDate] = useState('');
   const [open, setOpen] = useState(false);
-  const step: { field: 'notice' | 'offer' | 'accepted'; link: string; label: string } | null = !snag.noticeAt
-    ? { field: 'notice', link: 'Record formal notice date', label: 'Formal notice received on' }
+  // One link label at every stage; the date field's own label says which date it is.
+  const step: { field: 'notice' | 'offer' | 'accepted'; label: string } | null = !snag.noticeAt
+    ? { field: 'notice', label: 'Formal notice received on' }
     : !snag.offerAt
-      ? { field: 'offer', link: 'Record written offer date', label: 'Written offer sent on' }
+      ? { field: 'offer', label: 'Written offer sent on' }
       : !snag.acceptedAt
-        ? { field: 'accepted', link: 'Record owner acceptance date', label: 'Owner accepted on' }
+        ? { field: 'accepted', label: 'Owner accepted on' }
         : null;
   if (!step) return null;
-  if (!open) return <button className="hl-btn subtle" data-testid="notice-open" onClick={() => setOpen(true)}>{step.link}</button>;
+  if (!open) return <button className="hl-btn subtle" data-testid="notice-open" onClick={() => setOpen(true)}>Record a notice date</button>;
   return (
     <div className="hl-row hl-notice" data-testid="notice">
       <label htmlFor="notice-date">{step.label}</label>
