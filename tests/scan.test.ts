@@ -85,3 +85,46 @@ describe('raise with a photo', () => {
     expect(d.ok && d.data).toBeNull();
   });
 });
+
+describe('who can fix this: the read-only list and a pick on raise', () => {
+  const raise = { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Damp patch on the wall by the shower' };
+
+  it('lists the ranked contractors for a trade without touching the scan draft, with the floor contractor', async () => {
+    const { svc } = await seeded();
+    const r = await svc.nearbyContractors(me, { trade: 'plumbing', unitId: 'A-12-1204' });
+    if (!r.ok) throw new Error('expected ok');
+    expect(r.data.nearby.map((n) => n.name)).toContain('Bluebonnet Pipeworks');
+    expect(r.data.scopeContractor).toBe('AquaSeal Contractors');
+    expect(r.data.fictional).toContain('fictional');
+    const d = await svc.getScanDraft(me);
+    expect(d.ok && d.data).toBeNull();
+    expect((await svc.nearbyContractors(me, { trade: 'astrology' })).ok).toBe(false);
+  });
+
+  it('keeps routing by the work order when the pick is the floor contractor, no reason needed', async () => {
+    const { svc, store } = await seeded();
+    const r = await svc.createSnag(me, { ...raise, picked: 'AquaSeal Contractors' });
+    if (!r.ok) throw new Error(r.error.message);
+    expect(r.data.contractor).toBe('AquaSeal Contractors');
+    expect((await store.getSnag(r.data.issueKey))?.pick).toBeUndefined();
+  });
+
+  it('needs a reason to pass over the floor contractor, then records the pick and waits for a work order', async () => {
+    const { svc, store } = await seeded();
+    const no = await svc.createSnag(me, { ...raise, picked: 'Bluebonnet Pipeworks' });
+    expect(!no.ok && no.error.message).toMatch(/AquaSeal Contractors has the work order.*why Bluebonnet Pipeworks/i);
+    const r = await svc.createSnag(me, { ...raise, picked: 'Bluebonnet Pipeworks', pickReason: 'Free this week' });
+    if (!r.ok) throw new Error(r.error.message);
+    expect(r.data.woId).toBe('');
+    const snag = await store.getSnag(r.data.issueKey);
+    expect(snag?.pick).toMatchObject({ contractor: 'Bluebonnet Pipeworks', reason: 'Free this week', scopeContractor: 'AquaSeal Contractors' });
+  });
+
+  it('refuses a name that is not on the ranked list for that trade and home', async () => {
+    const { svc } = await seeded();
+    for (const picked of ['Brushline Plumbing', 'Cedar Spark Electric', 'Anyone Ltd']) {
+      const r = await svc.createSnag(me, { ...raise, picked, pickReason: 'Because' });
+      expect(!r.ok && r.error.message).toMatch(/does not cover this home/);
+    }
+  });
+});

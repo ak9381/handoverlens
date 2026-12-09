@@ -22,8 +22,10 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const file = useRef<HTMLInputElement>(null);
   // Who can fix this: the ranked contractors for the trade Rovo read from the photo. The person's pick is `pick`.
-  const [near, setNear] = useState<{ data?: ScanResult; error?: string } | null>(null);
+  type Near = { nearby: NonNullable<ScanResult['nearby']>; homeZip?: string; fictional?: string; scopeContractor?: string };
+  const [near, setNear] = useState<{ data?: Near; error?: string } | null>(null);
   const [pick, setPick] = useState('');
+  const [why, setWhy] = useState('');
 
   useEffect(() => {
     call<ScanDraft | null>('getScanDraft').then((r) => {
@@ -34,14 +36,19 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
       }
     });
   }, []);
-  const findNearby = async (d: ScanDraft) => {
+  // Read only: it follows the trade the person has picked and never touches Rovo's draft.
+  const findNearby = async () => {
     setNear(null);
-    const r = await call<ScanResult>('findContractors', { trade: d.trade, defect: d.defect, room: d.room });
+    const r = await call<Near>('nearbyContractors', { trade, ...(unitId ? { unitId } : {}) });
     setNear(r.ok ? { data: r.data } : { error: r.error.message });
   };
   useEffect(() => {
-    if (draft?.trade) findNearby(draft);
-  }, [draft]);
+    setPick('');
+    setWhy('');
+    if (draft && trade) findNearby();
+  }, [draft, trade, unitId]);
+  // Passing over the floor's work order contractor needs a reason (the server checks it too).
+  const needsWhy = !!pick && pick !== near?.data?.scopeContractor;
   useEffect(() => {
     if (!unitId) return setRooms([]);
     call<{ rooms: { room: string }[] }>('getUnit', { unitId }).then((r) => {
@@ -59,13 +66,13 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
   const submit = async () => {
     setBusy(true);
     setMsg(null);
-    const r = await call<{ issueKey: string }>('createSnag', { unitId, room, discipline: trade, rawText: text, ...(photo ? { dataUrl: photo.dataUrl } : {}) });
+    const r = await call<{ issueKey: string; contractor?: string }>('createSnag', { unitId, room, discipline: trade, rawText: text, ...(photo ? { dataUrl: photo.dataUrl } : {}), ...(pick ? { picked: pick, ...(needsWhy ? { pickReason: why } : {}) } : {}) });
     setBusy(false);
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
     await call('clearScanDraft');
     setDraft(null);
     setOpen(false);
-    setMsg({ kind: 'success', text: `Raised ${r.data.issueKey}. It's routed to the contractor on that floor's work order.` });
+    setMsg({ kind: 'success', text: pick && needsWhy ? `Raised ${r.data.issueKey}. ${r.data.contractor ? `It goes to ${r.data.contractor}, as you picked.` : `It waits for a work order with ${pick}, as you picked.`}` : `Raised ${r.data.issueKey}. It's routed to the contractor on that floor's work order.` });
     onRaised(r.data.issueKey, unitId);
   };
 
@@ -118,20 +125,25 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
               ))}
             </div>
           </div>
-          {draft?.trade && trade === draft.trade && (near === null || near.error || near.data?.nearby) && (
+          {draft && trade && (near === null || near.error || near.data?.nearby) && (
             <WhoCanFix
-              trade={TRADE_LABEL[draft.trade]}
+              trade={TRADE_LABEL[trade]}
               homeZip={near?.data?.homeZip}
               items={near?.data?.nearby ?? null}
               value={pick}
               onPick={setPick}
-              readFrom="rovo"
+              readFrom={trade === draft.trade ? 'rovo' : undefined}
               error={near?.error}
-              onRetry={() => findNearby(draft)}
+              onRetry={findNearby}
               note={near?.data?.fictional}
             >
-              {/* Honest about what the pick does today: the server still routes by the scope map. */}
-              {pick && <p className="hl-nearby-pick" role="status" data-testid="nearby-pick">You picked <b>{pick}</b>. The punch item still goes to the contractor on the floor's work order.</p>}
+              {pick && !needsWhy && <p className="hl-nearby-pick" role="status" data-testid="nearby-pick"><b>{pick}</b> has the work order for this floor.</p>}
+              {needsWhy && (
+                <div className="hl-field" data-testid="nearby-pick">
+                  <label htmlFor="pick-why">{near?.data?.scopeContractor ? `${near.data.scopeContractor} has this floor's work order. Why ${pick} instead?` : `Why ${pick}?`}</label>
+                  <input id="pick-why" className="hl-input" value={why} maxLength={300} onChange={(e) => setWhy(e.target.value)} placeholder="Closer, and free this week" />
+                </div>
+              )}
             </WhoCanFix>
           )}
           <div className="hl-field">
@@ -144,7 +156,7 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
             {photo && <img src={photo.dataUrl} alt="Your photo" style={{ height: 44, borderRadius: 4 }} />}
             <span style={{ flex: 1 }} />
             <button className="hl-btn" onClick={() => setOpen(false)}>Cancel</button>
-            <button className="hl-btn primary" data-testid="raise-submit" disabled={busy || !unitId || !room || !trade || text.trim().length < 5} onClick={submit}>Raise punch item</button>
+            <button className="hl-btn primary" data-testid="raise-submit" disabled={busy || !unitId || !room || !trade || text.trim().length < 5 || (needsWhy && why.trim().length < 3)} onClick={submit}>Raise punch item</button>
           </div>
         </div>
       )}

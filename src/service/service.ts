@@ -443,38 +443,59 @@ export class HandoverService {
       const candidates = found?.ok ? found.data.candidates : [];
       const best = candidates.find((c) => demoPages?.has(c.pageId)) ?? candidates[0];
       if (!best) {
-        return ok({ matched: false, message: "I couldn't find a repair procedure for this. Raise it and pick the trade yourself.", trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, contractors: [], raiseLink, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
+        // No procedure to cite, but who covers the home for that trade is still worth showing.
+        const near = DISCIPLINES.includes(trade as Discipline) ? await this.nearbyFor(s, v, trade) : undefined;
+        return ok({ matched: false, message: "I couldn't find a repair procedure for this. Raise it and pick the trade yourself.", trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, contractors: [], ...(near ? { nearby: near.nearby, ...(near.homeZip ? { homeZip: near.homeZip } : {}), ...(near.fictional ? { fictional: near.fictional } : {}) } : {}), raiseLink, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
       }
       const proc = (await this.loadProcedure(best.pageId)).procedure;
       const first = proc?.steps[0];
-      const byCompany = new Map<string, { name: string; workOrders: string[]; floors: string[] }>();
-      for (const w of (await this.store.listWorkOrders()).filter((x) => x.discipline === trade)) {
-        const c = byCompany.get(w.contractorName) ?? { name: w.contractorName, workOrders: [], floors: [] };
-        c.workOrders.push(w.woId);
-        c.floors.push(`${w.floorFrom} to ${w.floorTo}`);
-        byCompany.set(w.contractorName, c);
-      }
-      const homeZip = s.homeZip ?? (!s.property ? DEMO_HOME_ZIP : undefined);
-      const nearby = rankNearby({
-        homeZip,
-        trade,
-        directory: s.contractorDirectory ?? (!s.property ? DEMO_DIRECTORY : []),
-        workOrderNames: [...byCompany.keys()],
-        cards: scorecards(await this.store.listWorkOrders(), await this.store.listSnags(), [], s.currency ?? 'USD'),
-      })
-        // A contractor sees who else could do the work, never their records.
-        .map((n) => (v.role === 'contractor' ? { ...n, closed: 0, provenFirstTime: 0, proofLine: '', proofShare: undefined } : n));
+      const near = await this.nearbyFor(s, v, trade);
       return ok({
         matched: true,
         trade,
-        nearby,
-        ...(homeZip ? { homeZip } : {}),
+        nearby: near.nearby,
+        ...(near.homeZip ? { homeZip: near.homeZip } : {}),
         procedure: { title: best.title, url: best.url, version: best.version, stepCount: best.stepCount, firstStep: first ? { stepNo: first.stepNo, name: first.name, citation: `[${best.title}, step ${first.stepNo}](${best.url})` } : undefined },
-        contractors: [...byCompany.values()],
-        fictional: 'DemoDev contractors are fictional. On a real site these come from your own work orders.',
+        contractors: near.contractors,
+        ...(near.fictional ? { fictional: near.fictional } : {}),
         raiseLink,
         suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis. QA confirms the trade when raising it.",
       });
+    });
+  }
+
+  /**
+   * Who can fix this, ranked, for one trade (src/core/nearby.ts). Shared by the Rovo action, the read-only resolver and
+   * the raise check, so all three rank the same way. A contractor sees who else could do the work, never their records.
+   */
+  private async nearbyFor(s: Settings, v: Viewer, trade: string): Promise<{ nearby: NearbyContractor[]; homeZip?: string; contractors: { name: string; workOrders: string[]; floors: string[] }[]; fictional?: string }> {
+    const wos = await this.store.listWorkOrders();
+    const byCompany = new Map<string, { name: string; workOrders: string[]; floors: string[] }>();
+    for (const w of wos.filter((x) => x.discipline === trade)) {
+      const c = byCompany.get(w.contractorName) ?? { name: w.contractorName, workOrders: [], floors: [] };
+      c.workOrders.push(w.woId);
+      c.floors.push(`${w.floorFrom} to ${w.floorTo}`);
+      byCompany.set(w.contractorName, c);
+    }
+    const demo = !s.property;
+    const homeZip = s.homeZip ?? (demo ? DEMO_HOME_ZIP : undefined);
+    const nearby = rankNearby({ homeZip, trade, directory: s.contractorDirectory ?? (demo ? DEMO_DIRECTORY : []), workOrderNames: [...byCompany.keys()], cards: scorecards(wos, await this.store.listSnags(), [], s.currency ?? 'USD') })
+      .map((n) => (v.role === 'contractor' ? { ...n, closed: 0, provenFirstTime: 0, proofLine: '', proofShare: undefined } : n));
+    return { nearby, ...(homeZip ? { homeZip } : {}), contractors: [...byCompany.values()], ...(demo ? { fictional: 'DemoDev contractors are fictional. On a real site these come from your own work orders and directory.' } : {}) };
+  }
+
+  /** The raise card's list for the trade the person has picked. Read only: it never touches the scan draft. */
+  async nearbyContractors(caller: Caller, p: { trade: string; unitId?: string }): Promise<Result<{ trade: string; nearby: NearbyContractor[]; homeZip?: string; fictional?: string; scopeContractor?: string }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      const trade = String(p?.trade ?? '').toLowerCase().trim();
+      if (!DISCIPLINES.includes(trade as Discipline)) return fail('VALIDATION', 'Pick a trade.');
+      const near = await this.nearbyFor(await this.store.getSettings(), v, trade);
+      // The floor's work order contractor for this unit, so the card knows when a pick needs a reason.
+      const unit = p?.unitId ? await this.store.getUnit(String(p.unitId)) : undefined;
+      const scope = unit ? findWorkOrder(await this.store.listWorkOrders(), unit, trade)?.contractorName : undefined;
+      return ok({ trade, nearby: near.nearby, ...(near.homeZip ? { homeZip: near.homeZip } : {}), ...(near.fictional ? { fictional: near.fictional } : {}), ...(scope ? { scopeContractor: scope } : {}) });
     });
   }
 
@@ -649,7 +670,7 @@ export class HandoverService {
   }
 
   // ---------- F1 raise ----------
-  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; onPlan?: boolean; dataUrl?: string; urgent?: boolean }): Promise<Result<{ issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string; planFrom?: string }>> {
+  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; onPlan?: boolean; dataUrl?: string; urgent?: boolean; picked?: string; pickReason?: string }): Promise<Result<{ issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string; planFrom?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -666,14 +687,29 @@ export class HandoverService {
       const settings = await this.store.getSettings();
       if (!settings.projectKey) return fail('VALIDATION', 'Set the Jira project key on the setup page first.');
       // No contractor covers it yet: it is still raised, and waits in "Needs a contractor".
-      const wo = findWorkOrder(await this.store.listWorkOrders(), unit, p.discipline);
+      const wos = await this.store.listWorkOrders();
+      let wo = findWorkOrder(wos, unit, p.discipline);
+      // A person may pick from "Who can fix this". The name must be on that ranked list (never trusted as sent), and
+      // passing over the floor's work order contractor needs a reason, kept on the punch item and in the audit.
+      let pick: Snag['pick'];
+      const picked = typeof p.picked === 'string' ? p.picked.trim() : '';
+      if (picked && picked !== wo?.contractorName) {
+        const near = await this.nearbyFor(settings, v, p.discipline);
+        if (!near.nearby.some((n) => n.name === picked)) return fail('VALIDATION', `${picked} does not cover this home for ${p.discipline} work. Pick from the list.`);
+        const reason = String(p.pickReason ?? '').trim();
+        if (reason.length < 3 || reason.length > 300) return fail('VALIDATION', `${wo ? `${wo.contractorName} has the work order for this floor. ` : ''}Say in a few words why ${picked} instead.`);
+        const theirs = wos.filter((w) => w.contractorName === picked && w.discipline === p.discipline);
+        pick = { contractor: picked, reason, ...(wo ? { scopeContractor: wo.contractorName } : {}), by: v.actorId, at: this.now() };
+        // Their own work order for this trade if they have one; otherwise it waits in "Needs a contractor" with the pick.
+        wo = findWorkOrder(theirs, unit, p.discipline) ?? theirs[0];
+      }
       const [issueKey] = await this.deps.jira.createIssues(settings.projectKey, settings.issueTypeName || 'Task', [
         { summary: snagSummary(unit.unitId, p.room, raw), description: snagDescription(unit.unitId, p.room, p.discipline, wo, raw) },
       ]);
       const now = this.now();
       const handover = unit.handoverDate ?? settings.possessionDate;
       const stage = handover && now >= handover ? 'warranty' : 'before_handover';
-      const snag: Snag = { issueKey, unitId: unit.unitId, room: p.room, discipline: p.discipline, rawText: raw, state: 'raised', raisedBy: v.actorId, raisedAt: now, woId: wo?.woId ?? '', lane: laneFor(p.discipline, raw), stage, ...(p.urgent === true || URGENT_SIGNS.test(raw) ? { urgent: true } : {}) };
+      const snag: Snag = { issueKey, unitId: unit.unitId, room: p.room, discipline: p.discipline, rawText: raw, state: 'raised', raisedBy: v.actorId, raisedAt: now, woId: wo?.woId ?? '', lane: laneFor(p.discipline, raw), stage, ...(p.urgent === true || URGENT_SIGNS.test(raw) ? { urgent: true } : {}), ...(pick ? { pick } : {}) };
       if (p.dataUrl && photoHash) {
         snag.photoKey = `${issueKey}/${photoHash.slice(0, 16)}`;
         await this.store.putPhoto(snag.photoKey, p.dataUrl);
@@ -686,7 +722,7 @@ export class HandoverService {
       if (onPlan) snag.pinOnPlan = true;
       await this.commit([
         { kind: 'snag', value: snag },
-        { kind: 'audit', value: await this.audit(issueKey, v.actorId, 'raised', { unitId: unit.unitId, room: p.room, woId: snag.woId, lane: snag.lane }) },
+        { kind: 'audit', value: await this.audit(issueKey, v.actorId, 'raised', { unitId: unit.unitId, room: p.room, woId: snag.woId, lane: snag.lane, ...(pick ? { picked: pick.contractor, reason: pick.reason, scopeContractor: pick.scopeContractor } : {}) }) },
       ]);
       await this.portalForQuick(snag, wo?.contractorName);
       const planFrom = await this.autoPlan(caller, snag);

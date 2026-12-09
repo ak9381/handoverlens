@@ -171,6 +171,8 @@ export type Snag = {
   nudgedOn?: string;
   /** The materials request a person sent to purchasing for this repair (src/core/materials.ts). One per punch item. */
   materialsRequest?: import('./materials').MaterialsRequest;
+  /** Picked from "Who can fix this" over the floor's work order contractor, with the person's reason. */
+  pick?: { contractor: string; reason: string; scopeContractor?: string; by: string; at: string };
 };
 
 export type Persona = 'developer' | 'contractor' | 'tenant';

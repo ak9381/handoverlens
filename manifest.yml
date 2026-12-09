@@ -88,6 +88,8 @@ app:
             type: string
           materialsRequest:
             type: any
+          pick:
+            type: any
         indexes:
           - name: by-unit
             partition:
