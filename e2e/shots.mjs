@@ -203,11 +203,14 @@ if (!ONLY || ONLY === 'start') {
   const page = await open('?mock&reset', { wait: 3000 });
   const line = page.getByTestId('start-here');
   check(await line.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false), 'a demo site shows the start line');
-  check(/Start with HL-10\./.test(await line.innerText()) && /Earlier stage: HL-3/.test(await line.innerText()), 'it names the video item (HL-10) and the earlier stage (HL-3)');
+  check(/Start with HL-3\. Try to move it to Done/.test(await line.innerText()) && /Then open HL-10/.test(await line.innerText()), 'it names the refused item first (HL-3), then the claim (HL-10), in the README order');
   await shot(page, 'p00-start-here');
   await page.getByTestId('start-open').click();
   await page.waitForTimeout(1500);
-  check(/HL-10/.test(await page.locator('.hl-drawer h2').first().innerText().catch(() => '')), '"Open HL-10" opens that punch item');
+  check(/HL-3/.test(await page.locator('.hl-drawer h2').first().innerText().catch(() => '')) && (await page.getByTestId('start-here').count()) === 1, '"Open HL-3" opens that punch item and the tip stays for the next one');
+  await page.getByTestId('start-open-then').click();
+  await page.waitForTimeout(1500);
+  check(/HL-10/.test(await page.locator('.hl-drawer h2').first().innerText().catch(() => '')), '"Then HL-10" opens the claim');
   check((await page.getByTestId('start-here').count()) === 0, 'the tip goes away once it has done its job');
   await page.reload();
   await page.waitForTimeout(3000);
