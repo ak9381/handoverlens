@@ -125,6 +125,19 @@ describe('contractor: not ours, need access', () => {
     await w.svc.setActingRole(admin, { role: 'contractor', issueKey: k });
     expect(await w.svc.assignContractor(admin, { issueKey: k, woId: wos[0].woId, reason: 'Ours' })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN_ROLE' } });
   });
+
+  it('electrical work never goes to a finishes work order: a licensed trade takes only its own trade\'s work', async () => {
+    const w = await world();
+    await w.svc.setActingRole(admin, { role: 'qa' });
+    const made = await w.svc.createSnag(admin, { unitId: 'A-02-201', room: 'Kitchen', discipline: 'electrical', rawText: 'Outlet by the window has no power' });
+    const k = made.ok ? made.data.issueKey : '';
+    const r = await w.svc.assignContractor(admin, { issueKey: k, woId: 'C-lone-star-architectural', reason: 'They are on site' });
+    expect(!r.ok && r.error.message).toBe("Electrical work needs a licensed electrician. Lone Star's work order is for Finishes. Add a licensed electrician in Settings.");
+    expect((await w.store.getSnag(k))).toMatchObject({ woId: '', discipline: 'electrical' });
+    // Finishes work may still go to the finishes work order.
+    const paint = await w.svc.createSnag(admin, { unitId: 'A-02-201', room: 'Kitchen', discipline: 'architectural', rawText: 'Paint scuff by the door' });
+    expect((await w.svc.assignContractor(admin, { issueKey: paint.ok ? paint.data.issueKey : '', woId: 'C-lone-star-architectural' })).ok).toBe(true);
+  });
 });
 
 import { FakePeople } from '../src/service/memory';

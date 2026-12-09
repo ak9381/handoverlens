@@ -1393,6 +1393,12 @@ export class HandoverService {
       if (DONE_STATES.includes(sn.state)) return fail('INVALID_STATE', `${sn.issueKey} is already closed.`);
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId === p.woId);
       if (!wo) return fail('VALIDATION', 'Pick a contractor.');
+      // Plumbing, electrical and HVAC work needs that trade's license (Texas licenses all three): a work order for another
+      // trade never takes it, and assigning one would quietly turn an outlet fault into finishes work.
+      if (LICENSED_TRADES.includes(String(sn.discipline)) && wo.discipline !== sn.discipline) {
+        const who = LICENSED_WHO[String(sn.discipline)];
+        return fail('VALIDATION', `${tradeName(String(sn.discipline))} work needs a licensed ${who}. ${wo.contractorName}'s work order is for ${tradeName(String(wo.discipline))}. Add a licensed ${who} in Settings.`);
+      }
       const reason = typeof p.reason === 'string' ? p.reason.trim().slice(0, 300) : '';
       await this.commit([{ kind: 'snag', value: { ...sn, woId: wo.woId, discipline: wo.discipline } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'contractor_assigned', { woId: wo.woId, from: sn.woId, ...(reason ? { reason } : {}) }) }]);
       await this.portalForQuick({ ...sn, woId: wo.woId }, wo.contractorName);
@@ -3155,6 +3161,9 @@ export type ScanResult = {
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
 /** cover: the builder's warranty for this punch item's kind of work (by its trade), and whether it was reported inside it. */
 export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string }[]; cover: ReturnType<typeof coverFor> };
+/** Trades a state licenses (plumber, electrician, HVAC contractor): only a work order for that trade takes the work. */
+export const LICENSED_TRADES: string[] = ['plumbing', 'electrical', 'mechanical'];
+const LICENSED_WHO: Record<string, string> = { plumbing: 'plumber', electrical: 'electrician', mechanical: 'HVAC contractor' };
 /** Which trades each warranty class covers, in the one trade names (tradeName). */
 export const WARRANTY_TRADES: Record<'workmanship' | 'systems' | 'structural', string[]> = { workmanship: ['Finishes'], systems: ['Plumbing', 'Electrical', 'HVAC'], structural: ['Structure'] };
 /**

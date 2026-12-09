@@ -123,15 +123,15 @@ export const DEMO_HOME_ZIP = '78701';
  * not hired here yet (no closed work in SmartSnagFix), and one whose area does not reach the tower.
  */
 export const DEMO_DIRECTORY: import('../core/nearby').DirectoryEntry[] = [
-  { name: 'AquaSeal Contractors', trades: ['plumbing'], baseZip: '78741', radiusMiles: 25, licence: 'Sample licence P-0114' },
-  { name: 'VoltLine Electricals', trades: ['electrical'], baseZip: '78723', radiusMiles: 25, licence: 'Sample licence E-0121' },
+  { name: 'AquaSeal Contractors', trades: ['plumbing'], baseZip: '78741', radiusMiles: 25, licence: 'Sample license P-0114' },
+  { name: 'VoltLine Electricals', trades: ['electrical'], baseZip: '78723', radiusMiles: 25, licence: 'Sample license E-0121' },
   { name: 'Finecraft Interiors', trades: ['architectural'], baseZip: '78704', radiusMiles: 20 },
   { name: 'Bedrock Structures', trades: ['structural'], baseZip: '78744', radiusMiles: 40 },
   { name: 'AirFlow MEP', trades: ['mechanical'], baseZip: '78758', radiusMiles: 30 },
-  { name: 'Bluebonnet Pipeworks', trades: ['plumbing'], baseZip: '78704', radiusMiles: 15, licence: 'Sample licence P-0207' },
+  { name: 'Bluebonnet Pipeworks', trades: ['plumbing'], baseZip: '78704', radiusMiles: 15, licence: 'Sample license P-0207' },
   { name: 'Pecan Street Drain Co', trades: ['plumbing'], baseZip: '78745', radiusMiles: 20 },
   { name: 'Brushline Plumbing', trades: ['plumbing'], baseZip: '78613', radiusMiles: 8 },
-  { name: 'Cedar Spark Electric', trades: ['electrical'], baseZip: '78702', radiusMiles: 20, licence: 'Sample licence E-0318' },
+  { name: 'Cedar Spark Electric', trades: ['electrical'], baseZip: '78702', radiusMiles: 20, licence: 'Sample license E-0318' },
   { name: 'Northline Wiring', trades: ['electrical'], baseZip: '78758', radiusMiles: 25 },
 ];
 
