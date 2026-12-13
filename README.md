@@ -37,7 +37,7 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2** in the procedure, so Jira refuses Done again. Ask Rovo "Which claims are waiting for a check?", then accept the claim with a reason as the engineer. The item can now be signed.
 4. On HL-3, open **Agents**, search "SmartSnagFix Auditor", press **Enable** once: it audits the chain and can't close anything.
 5. In **Rovo**, pick **SmartSnagFix**, attach a photo of something in your room and ask "Who fixes this?".
-6. **Set up my own property** (link at the bottom of the demo sidebar): one home, several homes, or a building, in two screens. Have a floor plan? Rovo can read it and propose the unit types and rooms; you check them and create.
+6. **Set up my own property** (link at the bottom of the demo sidebar). Your own building in 3 minutes: pick **A building**, press **Use sample drawings**, then **Next** and **Create**. Open the **Property book** pages in Confluence, ask Rovo "What rooms does unit 101 have?", then import the sample punch items CSV and try to move one to **Done**. Have your own floor plan? Upload it instead, or let Rovo read it and propose the unit types and rooms.
 
 ## What it does
 
@@ -63,10 +63,11 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 619 unit tests: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
+npm test           # 670 unit tests: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
-npm run e2e        # with dev:ui running: the demo journey, light and dark (243 checks)
+npm run e2e        # with dev:ui running: the demo journey, light and dark (247 checks)
 npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view (29 checks)
+node e2e/book.mjs       # your own building from sample drawings: place rooms, property book, Rovo answer, CSV import, gate (34 checks)
 node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify, assign with records, no demo aids on a real property (51 checks)
 ```
 

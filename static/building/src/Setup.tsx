@@ -11,6 +11,7 @@ import { Icon } from './icons';
 import { planFromUrl, preparePlan } from './photo';
 import { RoomBoxEditor } from './RoomBoxes';
 import { PropertyBookCard } from './PropertyBook';
+import { PunchImport } from './PunchImport';
 
 type UnitType = { label: string; rooms: string[]; boxes?: RoomBox[]; drawing?: string /* data URL */ };
 const DRAWING_PROMPT = "I'll attach our floor plan. Read the unit types and rooms and propose them for SmartSnagFix.";
@@ -483,7 +484,7 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
           <>
             <p className="hl-onboard-note">Contractors, owners and plan images are in Settings, whenever you need them.</p>
             <PropertyBookCard />
-            {/* Task 15 mounts <PunchImport /> here, under the property book. */}
+            <PunchImport />
             <button type="button" className="hl-btn primary big" data-testid="first-raise" onClick={onDone}>Raise your first punch item</button>
           </>
         )}

@@ -1,6 +1,6 @@
 // End-to-end: a judge's own building from sample drawings. Place the rooms on the plan (mouse, keyboard and touch),
-// Run writes the property book, the book card shows its pages, Rovo answers from it, and a tap on the plan picks the
-// room under it. Mock mode, real service code in the browser.
+// Run writes the property book, the book card shows its pages, Rovo answers from it, punch items come in from a CSV, a tap
+// on the plan picks the room under it, and an imported item is refused at Done until its fix is proven. Mock mode, real service code in the browser.
 // Needs: npm run dev:ui. Run: CHROME_PATH=... node e2e/book.mjs
 import { chromium } from '@playwright/test';
 import { mkdirSync } from 'node:fs';
@@ -182,6 +182,21 @@ await page.getByTestId('book-nochange').waitFor();
 check((await page.getByTestId('book-nochange').innerText()).trim() === 'No changes on the pages.', 'Check page changes: none yet');
 await page.screenshot({ path: `${OUT}/b08-book.png`, fullPage: true });
 
+// ---------- punch items from a CSV: three good rows, one unknown unit ----------
+const CSV = 'unit,room,trade,description\n101,Bath,plumbing,"Grout cracked, two tiles loose by the tub"\n102,Kitchen,electrical,Outlet by the sink is dead\n201,Living,HVAC,No air from the vent\n999,Bath,plumbing,Leak under the sink\n';
+await page.getByTestId('punch-csv').setInputFiles({ name: 'punch.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) });
+await page.getByTestId('punch-import-go').click();
+await page.getByTestId('punch-result').waitFor({ timeout: 20000 });
+check((await page.getByTestId('punch-result').innerText()).trim() === '3 punch items added.', 'CSV: 3 punch items added');
+const badRows = await page.getByTestId('punch-bad').locator('li').allInnerTexts();
+check(badRows.length === 1 && badRows[0].includes('Row 5: Unit 999 is not in this property.'), 'CSV: row 5 is listed with its reason');
+check(await page.getByTestId('punch-import-go').isDisabled(), 'CSV: Import is off once the items are in');
+await page.screenshot({ path: `${OUT}/b08b-import.png`, fullPage: true });
+const DEMO_TEXT = /Demo only|Demo:|demo override|Fictional|DemoDev|Illustration|illustration|AI sample|sample bill|Sample 3D room|SAMPLE 3D ROOM/;
+const demoHit = (await page.innerText('body')).match(DEMO_TEXT)?.[0];
+const demoAids = await page.locator('[data-testid="demo-pill"], [data-testid="demo-override"], [data-testid="illustration"], [data-testid="own-from-demo"], [data-testid$="door-demo-use"]').count();
+check(!demoHit && demoAids === 0, `done screen: no demo aids${demoHit ? ` (found "${demoHit}")` : ''}${demoAids ? ` (${demoAids} demo elements)` : ''}`);
+
 // ---------- a tap on the plan picks the room under it ----------
 await page.getByTestId('first-raise').click();
 await page.getByTestId('flat-plan').waitFor();
@@ -193,6 +208,19 @@ await img.click({ position: { x: ((bath.left + bath.width / 2) / 100) * ib.width
 const chip = page.getByTestId('plan-rooms').getByRole('button', { name: 'Bath', exact: true });
 check((await chip.getAttribute('aria-pressed')) === 'true', 'a tap on the Bath box picks Bath');
 await page.screenshot({ path: `${OUT}/b09-tap.png` });
+const pins = await page.getByTestId('plan-walk').locator('[data-testid^="pin-HL-"]').evaluateAll((els) => els.map((e) => e.dataset.testid.slice(4)));
+check(pins.length === 1, `the imported Bath item is pinned on unit 101's plan (${pins.join(', ')})`);
+
+// ---------- the imported item cannot reach Done until its fix is proven (same browser, state in IndexedDB) ----------
+await page.goto(`${BASE}?mock&view=panel&issue=${pins[0]}&role=witness`);
+const close = page.getByTestId('close-snag');
+await close.waitFor();
+check((await close.getAttribute('aria-disabled')) === 'true', `${pins[0]}: Close is held`);
+// aria-disabled, not disabled: Playwright would wait for it to enable, a person can press it.
+await close.click({ force: true });
+await page.getByTestId('gate-rules').waitFor();
+check(await page.getByTestId('gate-rules').isVisible(), `${pins[0]}: pressing Close shows what the close needs`);
+await page.screenshot({ path: `${OUT}/b10-gate.png` });
 await page.context().close();
 
 check(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
