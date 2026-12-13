@@ -177,7 +177,7 @@ export interface Jira {
   setProjectProperty(projectKey: string, propertyKey: string, value: unknown): Promise<void>;
   /** Publish a read-only JSON snapshot on the issue (handoverlens.gate). Nothing in the app reads it back. */
   setIssueProperty(issueKey: string, propertyKey: string, value: unknown): Promise<void>;
-  /** Rewrite summary and description (Reset DemoDev only). */
+  /** Rewrite summary and description, and swap the old handoverlens label for smartsnagfix (Reset DemoDev only). */
   updateIssue(issueKey: string, summary: string, description: string): Promise<void>;
   checkProject(projectKey: string): Promise<{ ok: boolean; style?: string; issueTypes: string[] }>;
   siteUrl(): Promise<string>;

@@ -158,3 +158,21 @@ describe('claims sent back and corrected', () => {
     expect(g.missing.find((m) => m.code === 'CLAIM_CONFLICT')?.seq).toBe(6);
   });
 });
+
+// Rovo shows a Confluence link as a chip with the page title only, so a step's number and name must sit in plain text
+// before its link, or the answer collapses to identical chips (judge run 15b, HL-42 on MS-EL-02).
+describe('every missing step is named before its citation, for every procedure', () => {
+  for (const id of ['MS-WP-03', 'MS-EL-02'] as const) {
+    it(id, () => {
+      const p = procedure(id);
+      const stages = p.steps.map((s, i) => ({ seq: i + 1, stepId: s.stepId }));
+      const g = evaluateGate({ snag, rca, plan: { ...plan, procedureId: id, pageId: p.pageId, stages }, records: [], procedure: p });
+      const stepLines = g.explanationText.split('\n').filter((l) => l.includes(`[${id}, step`));
+      expect(stepLines).toHaveLength(p.steps.length);
+      p.steps.forEach((s, i) => {
+        const name = s.name.replace(/^[A-Z][a-z]/, (t) => t.toLowerCase());
+        expect(stepLines[i].startsWith(`- Step ${i + 1}, ${name} [${id}, step ${s.stepNo}](`)).toBe(true);
+      });
+    });
+  }
+});

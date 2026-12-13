@@ -8,7 +8,7 @@ A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian
 
 **Who it is for.** The QA engineer and the costing engineer at a US multifamily developer or general contractor.
 
-**What is different.** Punch list tools such as Procore and Fieldwire record who signed an item off. In our reading of their public docs, they do not stop the system of record from closing the item until the company's own procedure is proven, and they do not check a crew claim against a counted headcount before the bill is paid. Ours is not an automatic verdict on a contractor's claim: it puts the claimed crew next to the headcount counted on site that day and the allowance in the procedure, and an engineer accepts or rejects it with a reason before the item can close or the bill is paid.
+**What is different.** Punch list tools such as Procore and Fieldwire record who signed an item off. In our reading of their public docs, they do not stop the system of record from closing the item until the company's own procedure is proven, and they do not check a crew claim against a counted headcount before the bill is paid. SmartSnagFix puts the claimed crew next to the headcount counted on site that day and the allowance in the procedure, and an engineer accepts or rejects the claim with a reason before the item can close or the bill is paid.
 
 **How SmartSnagFix solves it.** Each punch item goes to the contractor who covers that unit and trade. A leak, a live electrical fault or a structural crack follows the builder's own Confluence repair procedure, step by step: a photo and reading for each step, and the crew and material used, checked against the allowance in the procedure. Someone who did none of the work signs it off. Jira's own Done transition refuses anything less, and Rovo tells you why, citing the procedure.
 
@@ -28,13 +28,13 @@ A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian
 
 ![The refused moment on HL-3: the band turns red, the hold tag shows a cross, and a list says what the close needs and who acts on it: 6 steps need a photo (AquaSeal Contractors), sign-off by someone who recorded no step (QA or witness)](docs/screenshots/06c-panel-refused.png)
 
-## Try it (about 3 minutes)
+## Try it (about 10 minutes)
 
 Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin (Codegeist judge sites have Rovo). Steps 1 to 3 work on Jira alone; steps 4 and 5 need Rovo, and the Confluence parts (procedure links, property book) need Confluence. Without them the panel says so: "Rule check, no AI" and "not linked". Jira Service Management is optional (without it, contractors and owners need a Jira seat).
 
 1. Install from the install link (in the submission). In the install dialog, **tick Confluence** as well as Jira. Open **Apps → SmartSnagFix** and press **Try the demo**: a 20-floor tower in Austin, Texas, with 20 punch items, the gate on Done and a contractor portal. It takes about a minute.
 2. Open the Jira work item **HL-3** (search HL-3, or open it from the HL board), not the side panel in the app, and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 of 8 steps left." To see why, open the full **SmartSnagFix** panel: press the apps icon under the work item title and pick **SmartSnagFix** (a short version also sits in the right column, under Details). Press **Ask SmartSnagFix**. Rovo lists each missing step, linked to the Confluence procedure page.
-3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2** in the procedure, so Jira refuses Done again. Ask Rovo "Which claims are waiting for a check?", then accept the claim with a reason as an engineer: the **Demo: acting as QA** switch at the top of the panel picks who you play, and QA or Approver may check a claim. The item can now be signed.
+3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2** in the procedure, so Jira refuses Done again. Ask Rovo "Which claims are waiting for a check?", then accept the claim with a reason as an engineer: the **Demo: acting as QA** switch at the top of the panel picks who you play, and QA or Approver may check a claim. The switch is a demo aid so one person can play every role; it shows only on the demo, and on your own property each person acts in their own role. The item can now be signed.
 4. On HL-3, press the **Agents** button on the work item, search "SmartSnagFix Auditor", press **Enable** once: it lists what the chain is missing, built by fixed rules with no AI model, and can't close anything. (Agents in Jira needs a paid Jira plan with Rovo.)
 5. In **Rovo**, pick **SmartSnagFix**, attach a photo of something in your room and ask "Who fixes this?".
 6. **Set up my own property** (link at the bottom of the demo sidebar). This puts the demo away: HL-3 and the other demo items keep refusing Done, with a note to press **Settings → Bring the demo back**, which forgets your property and loads the demo again on the same items. Pick **A building**, type a name, **Next**, **Use sample drawings**, **Next** to see the rooms placed, and **Create**. Open the **Property book** pages in Confluence and ask Rovo "What rooms does unit 101 have?". Under **Punch items you already have**, press **Download a sample file**, then **Pick a CSV file** and choose it; try to move one of the new items to **Done**.
@@ -63,15 +63,15 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 801 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
+npm test           # 806 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
-npm run e2e        # with dev:ui running: the demo journey, light and dark (258 checks)
+npm run e2e        # with dev:ui running: the demo journey, light and dark (275 checks)
 npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view (29 checks)
-node e2e/book.mjs       # your own building from sample drawings: place rooms, property book, Rovo answer, CSV import, gate, the demo put away and brought back (39 checks)
+node e2e/book.mjs       # your own building from sample drawings: place rooms, property book, Rovo answer, CSV import, gate, the demo put away and brought back (42 checks)
 node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify, assign with records, no demo aids on a real property, a site without Confluence (57 checks)
 ```
 
-`npm run evals` runs fixed inputs through all 17 Rovo actions (refusals, citations, caller from context); what they check and the results: [docs/EVALS.md](docs/EVALS.md).
+`npm run evals` runs fixed inputs through all 19 Rovo actions (refusals, citations, caller from context); what they check and the results: [docs/EVALS.md](docs/EVALS.md).
 
 Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/dist` as it is. More: [DEPLOY.md](DEPLOY.md).
 

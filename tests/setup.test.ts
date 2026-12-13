@@ -70,6 +70,16 @@ describe('Reset DemoDev', () => {
     expect(chain.ok && chain.data.gate.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 of 8 steps left.");
     expect(jira.issues.get('HL-3')?.status).toBe('In Progress');
   });
+
+  it('relabels items seeded before the rename: handoverlens goes, smartsnagfix stays once, other labels are kept', async () => {
+    const { svc, jira } = makeService();
+    await svc.seedDemo(admin, {});
+    jira.issues.get('HL-3')!.labels = ['handoverlens', 'kept'];
+    jira.issues.get('HL-4')!.labels = ['smartsnagfix'];
+    await svc.resetDemo(admin);
+    expect(jira.issues.get('HL-3')?.labels).toEqual(['kept', 'smartsnagfix']);
+    expect(jira.issues.get('HL-4')?.labels).toEqual(['smartsnagfix']);
+  });
 });
 
 describe('contractor portal from setup', () => {

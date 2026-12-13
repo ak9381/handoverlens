@@ -150,6 +150,13 @@ export class ForgeJira implements Jira {
       body: JSON.stringify({ fields: { summary, description: adf(description) } }),
     });
     if (!r.ok) throw new Error(`Jira update failed (${r.status})`);
+    // Items seeded before the rename carry the old app label; swap it. A separate call, so a screen without labels
+    // never costs the summary and description their update.
+    await this.call(route`/rest/api/3/issue/${issueKey}`, {
+      method: 'PUT',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ update: { labels: [{ remove: 'handoverlens' }, { add: 'smartsnagfix' }] } }),
+    }).catch(() => undefined);
   }
 
   async transition(issueKey: string, toCategory: 'new' | 'indeterminate' | 'done') {

@@ -208,6 +208,24 @@ describe('explain-block', () => {
     expect(r.data.missing.length).toBeGreaterThan(0);
     for (const m of r.data.missing) expect(m.citation).toMatchObject({ url: expect.stringMatching(/^https:\/\//), stepNo: m.seq });
   });
+  it('HL-15 (MS-EL-02): every missing step line names its step number and name before its citation', async () => {
+    await freshSite();
+    const r = await call('explain-block', { issueKey: 'HL-15' });
+    expect(r.data.allowed).toBe(false);
+    const steps = r.data.missing.filter((m: { seq?: number }) => m.seq);
+    expect(steps).toHaveLength(4);
+    const lines = (r.data.explanationText as string).split('\n');
+    for (const m of steps) {
+      expect(m.citation).toMatchObject({ pageTitle: expect.stringContaining('MS-EL-02'), stepNo: m.seq });
+      const line = lines.find((l) => l.includes(`[MS-EL-02, step ${m.seq}](`));
+      expect(line?.toLowerCase().startsWith(`- step ${m.seq}, ${m.name.toLowerCase()} [ms-el-02, step ${m.seq}](https://`)).toBe(true);
+    }
+  });
+  it('the agent prompt keeps each step named outside its link and quotes the explanation line by line', () => {
+    const prompt = readFileSync('resource/agent/prompts/agent.txt', 'utf8');
+    expect(prompt).toContain('Write every step as "Step <n>, <step name>" in plain text, then its citation');
+    expect(prompt).toMatch(/B\. Explain a block: .*never shortened to the link alone/);
+  });
   it('explaining changes nothing: the item and its Jira status stay as they were', async () => {
     await freshSite();
     const before = stable([await site.store.getSnag('HL-3'), site.jira.issues.get('HL-3')]);

@@ -229,7 +229,7 @@ export class FakeJira implements Jira {
   }
   async updateIssue(key: string, summary: string, description: string) {
     const issue = this.issues.get(key);
-    if (issue) Object.assign(issue, { summary, description });
+    if (issue) Object.assign(issue, { summary, description, labels: [...(issue.labels ?? []).filter((l) => l !== 'handoverlens' && l !== 'smartsnagfix'), 'smartsnagfix'] });
   }
   async checkProject(projectKey: string) {
     return { ok: projectKey === this.project, style: 'classic', issueTypes: ['Task', 'Bug'] };
