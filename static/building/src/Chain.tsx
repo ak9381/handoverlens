@@ -1223,7 +1223,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
               <Icon name="camera" size={20} />
               <p>
                 <b>{cur.step?.witness ? 'Needs a photo and a witness.' : 'Needs a photo.'}</b>{' '}
-                <span>{data.workorder?.contractorName ?? 'The contractor'} records this step.</span>
+                <span>{data.workorder?.contractorName ? `${data.workorder.contractorName} records this step.` : 'A contractor records this step once QA assigns one.'}</span>
               </p>
             </div>
           )}
