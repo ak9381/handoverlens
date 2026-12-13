@@ -42,6 +42,8 @@ export type Settings = {
   companyMap?: Record<string, string>;
   /** Unit types and rooms Rovo read from a drawing. A draft only: setup applies it when a person presses "Use these". */
   layoutDraft?: LayoutDraft;
+  /** The property book's Confluence pages (src/service/propertyBook.ts), so Run again updates the same pages. */
+  book?: { pages: import('../core/propertyBook').BookPage[]; writtenAt: string };
   /** A plan image per unit type (typeId) of the current property or the demo, stored in chunks under photo keys. */
   plans?: Record<string, PlanImageRef>;
   /** Steps need the unit's door code (printed on a sheet for each door). Off by default; on for the demo tower. */

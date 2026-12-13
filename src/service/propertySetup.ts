@@ -10,6 +10,7 @@ import { DISCIPLINES, fail, ok, type Discipline, type Result, type Unit, type Wo
 import { STARTER_PROCEDURES } from '../seed/starter';
 import { TRADE_NAMES } from '../core/scope';
 import type { Caller, Deps } from './ports';
+import type { BookPage } from '../core/propertyBook';
 
 export const PROCEDURE_LABEL = 'punchwalk-procedure';
 
@@ -30,6 +31,8 @@ export type PropertySummary = {
   plans: Record<string, string>;
   /** Daily crew musters drive labour on the bill check (on unless turned off). */
   crewMusters: boolean;
+  /** The property book's pages in Confluence (empty until a Jira admin writes it). */
+  book: BookPage[];
 };
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -77,6 +80,7 @@ export class PropertySetup {
         ...(s.warranty ? { warranty: s.warranty } : {}),
         plans: Object.fromEntries(Object.entries(s.plans ?? {}).map(([t, r]) => [t, r.at])),
         crewMusters: s.crewMusters !== false,
+        book: s.book?.pages ?? [],
       });
     });
   }
