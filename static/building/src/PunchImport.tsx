@@ -1,6 +1,6 @@
 // Setup, optional: punch items a builder already has, from a CSV. Each row is raised through the normal raise path on
 // the server, in batches; every bad row is shown with its reason.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { Result } from '@app/core/types';
 import { IMPORT_BATCH } from '@app/core/punchCsv';
 import { call } from './api';
@@ -18,6 +18,11 @@ export function PunchImport({ onDone }: { onDone?: (created: number) => void }) 
   const [added, setAdded] = useState(0);
   const [bad, setBad] = useState<Batch['bad'] | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // Optional, so one line until asked for; the card it opens is the same.
+  const [open, setOpen] = useState(false);
+  const head = useRef<HTMLHeadingElement>(null);
+  // Opened by a tap: the line it replaced is gone, so focus moves to the card's heading.
+  useEffect(() => { if (open) head.current?.focus(); }, [open]);
 
   async function run() {
     if (!csv) return;
@@ -42,9 +47,15 @@ export function PunchImport({ onDone }: { onDone?: (created: number) => void }) 
     if (done) onDone?.(done);
   }
 
+  if (!open)
+    return (
+      <p className="hl-import-line" data-testid="punch-import">
+        Have a punch list already? <button type="button" className="hl-link" data-testid="punch-import-open" aria-expanded={false} onClick={() => setOpen(true)}>Import a CSV</button>
+      </p>
+    );
   return (
     <section className="hl-book" data-testid="punch-import" aria-labelledby="punch-h">
-      <h3 id="punch-h"><Icon name="plus" size={16} />Punch items you already have</h3>
+      <h3 id="punch-h" tabIndex={-1} ref={head}><Icon name="plus" size={16} />Punch items you already have</h3>
       <p className="hl-book-lead">Optional. A CSV with unit, room, trade and description. Each row is raised and goes to the contractor who covers its trade, or waits until you add one.</p>
       <button type="button" className="hl-btn subtle" onClick={() => download('punch-items-sample.csv', SAMPLE)}><Icon name="download" size={14} /> Download a sample file</button>
       <div className="hl-raise-bare">

@@ -43,9 +43,9 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
     <div className="hl-portal" data-testid="owner-portal">
       <div className="hl-portal-head"><HoldTag issueKey={v.issueKey} proven={v.confirmed} /> <span>{v.room}</span></div>
       <h1 className="hl-portal-title">{v.label}</h1>
-      <p className="hl-portal-lead">{v.detail}</p>
+      {/* One plain line: where it stands, and the owner's own answer once given. No banner. */}
+      <p className="hl-portal-lead" role="status" data-testid="owner-detail">{v.detail}{v.confirmed ? ' You said it is fixed.' : ''}</p>
       {v.comeback && <div className="hl-msg info">We reopened it as {v.comeback}. Every repair step is checked this time.</div>}
-      {v.confirmed && <div className="hl-msg success">Thanks for confirming it's fixed.</div>}
       {v.canConfirm && !no && (
         <fieldset className="hl-portal-ask">
           <legend>Is it fixed?</legend>
@@ -118,7 +118,7 @@ function PortalSkeleton() {
       <Skeleton width="70%" height={28} />
       <Skeleton height={38} />
       <Skeleton width="80%" height={24} />
-      <Skeleton className="hl-pframe-skel" height="auto" />
+      <Skeleton className="hl-pframe-skel" height={80} />
     </div>
   );
 }
@@ -255,7 +255,8 @@ function ContractorStep() {
         <p className="hl-portal-lead">Nothing to record right now. {v.waitingOnWitness.length ? 'The witness checks the hold points next.' : 'All steps are recorded.'}</p>
       ) : (
         <section className="hl-portal-card" aria-labelledby="p-step">
-          <div className="hl-portal-progress" data-testid="portal-progress">{quick ? 'Quick fix: one after photo' : `Step ${step.seq} of ${v.total}`}</div>
+          {/* The rail above shows which step this is; the words stay for a screen reader. A quick fix has no rail. */}
+          <div className={quick ? 'hl-portal-progress' : 'hl-sr'} data-testid="portal-progress">{quick ? 'Quick fix: one after photo' : `Step ${step.seq} of ${v.total}`}</div>
           <h2 id="p-step">{step.retry ? 'Again: ' : ''}{step.name}</h2>
           {step.citation && <small className="hl-cite-tag" title={step.citation}><Icon name="doc" size={12} /><span>{citeShort(step.citation)}</span></small>}
           {step.evidence && <div className="hl-helper hl-evidence"><Icon name="camera" size={14} /> <span>{step.evidence}</span></div>}

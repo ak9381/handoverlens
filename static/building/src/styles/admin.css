@@ -92,11 +92,8 @@
 .hl-addroom .hl-input { flex: 1 1 160px; max-width: 240px; }
 .hl-typeorder { gap: var(--hl-s-100) var(--hl-s-150); }
 /* Three ways to add layouts: one row of links in one size, wrapping as a row, starting on the fields' left edge. */
-.hl-drawing-row { flex-wrap: wrap; align-items: center; gap: 0 var(--hl-s-200); margin: calc(var(--hl-s-100) * -1) 0 var(--hl-s-200) calc(var(--hl-s-050) * -1 - 1px); }
-.hl-drawing-row .hl-btn.subtle { margin: 0; font-size: var(--hl-fs-body); }
-.hl-drawing-row .hl-csv { display: inline-flex; }
-.hl-drawing-row + .hl-msg { display: flex; align-items: flex-start; gap: var(--hl-s-100); margin: 0 0 var(--hl-s-200); }
-.hl-drawing-row + .hl-msg .hl-ic { flex: none; margin: 3px 0 0; }
+.hl-wiz-ways + .hl-msg { display: flex; align-items: flex-start; gap: var(--hl-s-100); margin: calc(var(--hl-s-200) * -1) 0 var(--hl-s-200); }
+.hl-wiz-ways + .hl-msg .hl-ic { flex: none; margin: 3px 0 0; }
 .hl-draftcard { padding: var(--hl-s-150) var(--hl-s-200); margin: 0 0 var(--hl-s-200); }
 .hl-draft-label { display: inline-flex; align-items: center; gap: 6px; padding: 2px 8px; border-radius: var(--hl-r-xs); background: var(--hl-rovo-soft); color: var(--hl-rovo-text); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; }
 .hl-draftcard ul { margin: var(--hl-s-100) 0; }
@@ -316,4 +313,40 @@
   .hl-wiz-go { flex-direction: column; align-items: flex-end; gap: var(--hl-s-100); }
   .hl-set-actions .hl-btn:not(.subtle) { flex: 1 1 auto; }
   .hl-adm-draft .hl-input { max-width: none; flex-basis: 100%; }
+}
+
+/* ---------- distilled wizard: one job per line, the rest one tap away ---------- */
+/* The other ways in (a drawing, a unit list): one quiet line of links under the title. */
+.hl-wiz-ways { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050) var(--hl-s-200); margin: calc(var(--hl-s-200) * -1) 0 var(--hl-s-300); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+/* A folded part reads as one line: its label, a short state, and the link that opens it. */
+.hl-wiz-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hl-s-050) var(--hl-s-150); margin: 0; font-variant-numeric: tabular-nums; }
+.hl-wiz-line .hl-field-label { margin: 0; }
+.hl-wiz-line .hl-wiz-drawn { display: inline; color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-wiz-ways .hl-link, .hl-wiz-line .hl-link { min-height: 32px; font-weight: 500; text-underline-offset: 3px; }
+.hl-wiz-addtype { justify-self: start; align-self: flex-start; margin-top: var(--hl-s-100); padding-left: 0; padding-right: 0; }
+.hl-wiz-fold > summary { display: inline-flex; align-items: center; min-height: 32px; color: var(--hl-link); font-size: var(--hl-fs-small); font-weight: 500; cursor: pointer; }
+.hl-wiz-fold > summary:hover { text-decoration: underline; text-underline-offset: 3px; }
+.hl-wiz-fold[open] > summary { margin-bottom: var(--hl-s-100); }
+
+/* The done screen: what was made, one row each, the label then a muted detail. A shape shows only on a failed row. */
+.hl-runlist.final { gap: 0; border-top: 1px solid var(--hl-border); }
+.hl-runlist.final li { padding: var(--hl-s-100) 0; border-bottom: 1px solid var(--hl-border); }
+.hl-runlist.final li:not(.fail) > i { display: none; }
+.hl-runlist.final li > span { display: grid; grid-template-columns: minmax(140px, 11rem) minmax(0, 1fr); gap: var(--hl-s-150); align-items: baseline; width: 100%; }
+.hl-runlist.final li > span > b { font-weight: 600; }
+.hl-runlist.final small { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-done-go { width: 100%; }
+
+/* The property book on the done screen: one link; its pages stay in Confluence. */
+.hl-book-one { margin: 0; }
+.hl-book-one a { color: var(--hl-link); font-weight: 600; text-underline-offset: 3px; }
+.hl-book h3[tabindex='-1']:focus { outline: none; }
+
+/* The import: one line until it is asked for. */
+.hl-import-line { margin: var(--hl-s-200) 0 0; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-import-line .hl-link { min-height: 32px; font-weight: 500; text-underline-offset: 3px; }
+
+@media (max-width: 760px) {
+  .hl-wiz-ways .hl-link, .hl-wiz-line .hl-link, .hl-wiz-fold > summary, .hl-import-line .hl-link { min-height: 44px; }
+  .hl-runlist.final li > span { grid-template-columns: minmax(0, 1fr); gap: 0; }
 }

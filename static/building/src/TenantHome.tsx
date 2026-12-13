@@ -29,10 +29,10 @@ function partsOf(detail: string): { lead: string; due?: string; done?: number; t
 
 const STEP_DONE = 'Repair step done: ';
 const REPORT_MAX = 1000;
-type HistoryItem = { text: string } | { steps: { n?: number; name: string }[] };
+type HistoryItem = { text: string } | { steps: number };
 /**
- * The history laid out for reading: one date per day, and a run of repair steps under one line with the steps
- * listed below it. The order and the words are the service's own.
+ * The history laid out for reading: one date per day, and a run of repair steps as one line with their count. Owners
+ * never see the procedure's step names (PRODUCT.md). The order and the other words are the service's own.
  */
 function historyDays(history: TenantSnag['history'], rules?: TenantView['rules']): { at: string; date: string; items: HistoryItem[] }[] {
   const days: { at: string; date: string; items: HistoryItem[] }[] = [];
@@ -42,12 +42,8 @@ function historyDays(history: TenantSnag['history'], rules?: TenantView['rules']
     if (!day || day.date !== date) days.push((day = { at: h.at, date, items: [] }));
     const last = day.items[day.items.length - 1];
     if (!h.text.startsWith(STEP_DONE)) day.items.push({ text: h.text });
-    else {
-      const name = h.text.slice(STEP_DONE.length).replace(/\.$/, '');
-      const step = name.charAt(0).toUpperCase() + name.slice(1);
-      if (last && 'steps' in last) last.steps.push({ n: h.step, name: step });
-      else day.items.push({ steps: [{ n: h.step, name: step }] });
-    }
+    else if (last && 'steps' in last) last.steps += 1;
+    else day.items.push({ steps: 1 });
   }
   return days;
 }
@@ -113,7 +109,6 @@ export default function TenantHome() {
         <header ref={top} className="hl-home-head">
           <div>
             <h1 className="hl-serif-title big">{/^\d/.test(v.unit.flat) ? `Unit ${v.unit.flat}` : v.unit.flat}</h1>
-            <p className="hl-home-sub">Your home</p>
           </div>
           {!reporting && (
             <div className="hl-home-bar">
@@ -138,7 +133,8 @@ export default function TenantHome() {
 
         <div className="hl-home-sect">
           <h2 className="hl-tenant-h">Your problems</h2>
-          {v.snags.length > 0 && <span className="hl-home-count">{[open ? `${open} open` : '', fixed ? `${fixed} proven` : ''].filter(Boolean).join(' · ')}</span>}
+          {/* Up to three cards are counted at a glance; the count earns its place from four. */}
+          {v.snags.length >= 4 && <span className="hl-home-count">{[open ? `${open} open` : '', fixed ? `${fixed} proven` : ''].filter(Boolean).join(' · ')}</span>}
         </div>
         {v.snags.length === 0 && (
           <div className="hl-home-empty">
@@ -150,7 +146,7 @@ export default function TenantHome() {
 
         {/* Before closing the owner signs the punch list; after closing (the US way) they answer "Is it fixed?" on each item. */}
         {(v.ownerStep === 'punch_list' || v.ack) && <SignOff v={v} onDone={load} />}
-        <Cover v={v} />
+        <Cover v={v} kind={(snags.find(isOpen) ?? snags[0])?.cover?.kind} />
       </div>
     </div>
   );
@@ -172,11 +168,12 @@ function TenantSnagCard({ s, drawing, rules, ask, onAnswered }: { s: TenantSnag;
       </div>
       <p className="desc">{s.description}</p>
       {proven ? (
-        <p className="hl-ps-proof"><Icon name="check" size={16} /><span>{s.status.detail}</span></p>
+        // One plain line: the sign-off and, once given, the owner's own answer. The chip above carries the check.
+        <p className="detail hl-ps-signed">{s.status.detail}{s.confirmedAt && <span data-testid={`tfixed-done-${s.ref}`}> You said it is fixed on {fmtDate(s.confirmedAt, rules)}.</span>}</p>
       ) : (
         <>
           {p.total ? (
-            <p className="detail hl-ps-rail"><MiniRail kinds={railKinds(p.done ?? 0, p.total)} /><span>{p.lead}</span></p>
+            <p className="detail hl-ps-rail"><MiniRail kinds={railKinds(p.done ?? 0, p.total)} label={p.lead} /><span aria-hidden="true">{p.done} of {p.total} done</span></p>
           ) : (
             p.lead && <p className="detail">{p.lead}</p>
           )}
@@ -185,23 +182,18 @@ function TenantSnagCard({ s, drawing, rules, ask, onAnswered }: { s: TenantSnag;
       )}
       {ask && <IsItFixed s={s} rules={rules} onAnswered={onAnswered} />}
       <div className="hl-ps-foot">
-        <small>{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'} · {fmtDate(s.reportedAt, rules)}{s.cover ? ` · ${coverWords(s.cover)}` : ''}</small>
         <button className="hl-btn subtle hl-ps-more" onClick={() => setOpenHist(!openHist)} aria-expanded={openHist} aria-controls={histId}>{openHist ? 'Hide history' : 'What happened'}<Icon name="chevron" size={14} /></button>
       </div>
       <div id={histId} hidden={!openHist}>
         {openHist && (
           <>
+            <p className="hl-ps-meta">{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'} · {fmtDate(s.reportedAt, rules)}{s.cover ? ` · ${coverWords(s.cover)}` : ''}</p>
             <ol className="hl-timeline">
               {historyDays(s.history, rules).map((d, i) => (
                 <li key={i}>
                   <time dateTime={d.at}>{d.date}</time>
                   <ul>
-                    {d.items.map((it, j) => ('steps' in it ? (
-                      <li key={j}>
-                        {it.steps.length === 1 ? 'Repair step done:' : `${it.steps.length} repair steps done:`}
-                        <ol className="hl-timeline-steps">{it.steps.map((st) => <li key={st.name} value={st.n}>{st.name}</li>)}</ol>
-                      </li>
-                    ) : <li key={j}>{it.text}</li>))}
+                    {d.items.map((it, j) => <li key={j}>{'steps' in it ? (it.steps === 1 ? '1 repair step, photographed.' : `${it.steps} repair steps, each photographed.`) : it.text}</li>)}
                   </ul>
                 </li>
               ))}
@@ -290,7 +282,7 @@ function IsItFixed({ s, rules, onAnswered }: { s: TenantSnag; rules?: TenantView
   const [no, setNo] = useState(false);
   const [note, setNote] = useState('');
   const noteId = useId();
-  if (s.confirmedAt) return <p className="hl-ps-proof" data-testid={`tfixed-done-${s.ref}`}><Icon name="check" size={16} /><span>You said it is fixed on {fmtDate(s.confirmedAt, rules)}.</span></p>;
+  if (s.confirmedAt) return null; // said in the card's sign-off line;
   if (s.cameBack) return <p className="detail" data-testid={`tfixed-back-${s.ref}`}>You told us it is not fixed. We reopened it, and every repair step is checked again.</p>;
   if (!s.canConfirm) return null;
   const answer = async (fixed: boolean) => {
@@ -335,9 +327,8 @@ function SignOff({ v, onDone }: { v: TenantView; onDone: () => void }) {
     <section className={`hl-tcard signoff${v.ack ? ' signed' : ''}`} data-testid="tenant-signoff" aria-labelledby="t-sign-h">
       <h2 id="t-sign-h">Handover sign-off</h2>
       {v.ack ? (
-        <div className="hl-ps-proof">
-          <Icon name="check" size={16} />
-          <p data-testid="signoff-done">Signed by <b>{v.ack.name}</b> on {fmtDate(v.ack.at, v.rules)}. {v.ack.openAtSignOff ? `${v.ack.openAtSignOff} item${v.ack.openAtSignOff > 1 ? 's were' : ' was'} still open and stay${v.ack.openAtSignOff > 1 ? '' : 's'} on the builder's list.` : 'Nothing was open.'}</p>
+        <div>
+          <p className="detail" data-testid="signoff-done">Signed by <b>{v.ack.name}</b> on {fmtDate(v.ack.at, v.rules)}. {v.ack.openAtSignOff ? `${v.ack.openAtSignOff} item${v.ack.openAtSignOff > 1 ? 's were' : ' was'} still open and stay${v.ack.openAtSignOff > 1 ? '' : 's'} on the builder's list.` : 'Nothing was open.'}</p>
         </div>
       ) : (
         <form
@@ -377,29 +368,29 @@ const yearWord = (n: number) => `${n} ${n === 1 ? 'year' : 'years'}`;
 const coverWords = (c: { kind: string; years: number; inside?: boolean | null }) => `${KIND_WORD[c.kind] ?? c.kind} warranty, ${yearWord(c.years)}${c.inside === false ? ', reported after it ended' : ''}`;
 
 /**
- * The builder's warranty by kind of work (when the server sends it), then the limit to sue, in the rules pack's own
- * words. "Warranty" is the US word. Information, never a promise: the label and the note say so.
+ * The builder's warranty in one line, naming the cover for the open problem (else the first one listed); "All dates" opens the
+ * warranty by kind of work and the limit to sue, in the rules pack's own words. Information, never a promise.
  */
-function Cover({ v }: { v: TenantView }) {
+function Cover({ v, kind }: { v: TenantView; kind?: string }) {
   const classes = v.warranty ?? [];
   if (!v.liabilityEnds && !classes.length) return null;
   const f = (iso?: string) => fmtDate(iso, v.rules);
+  const lead = classes.find((w) => w.kind === kind && w.ends);
   return (
-    <section className="hl-tcard cover" data-testid="tenant-cover" aria-labelledby="t-cover-h">
-      <h2 id="t-cover-h">Warranty</h2>
-      {classes.length > 0 && (
-        <ul className="hl-warranty" data-testid="tenant-warranty">
-          {classes.map((w) => (
-            <li key={w.kind}><b>{KIND_WORD[w.kind] ?? w.kind}</b> <span>{w.trades.join(', ')}</span> <span>{yearWord(w.years)}{w.ends ? `, to ${f(w.ends)}` : ''}</span></li>
-          ))}
-        </ul>
-      )}
-      <p>{v.possessionDate ? `Counted from ${v.rules.handoverWord} on ${f(v.possessionDate)}.` : ''}{v.liabilityEnds ? ` Limit to sue ends ${f(v.liabilityEnds)}.` : ''}</p>
-      <small>From the {v.rules.label} rules pack. Information only.</small>
+    <section className="hl-cover-line" data-testid="tenant-cover" aria-label="Warranty">
       <details className="hl-home-more">
-        <summary>About these dates</summary>
+        <summary><span><b>Warranty</b>{lead ? `: ${(KIND_WORD[lead.kind] ?? lead.kind).toLowerCase()} covered to ${f(lead.ends)}` : ''}</span><span className="hl-cover-all">All dates</span></summary>
+        {classes.length > 0 && (
+          <ul className="hl-warranty" data-testid="tenant-warranty">
+            {classes.map((w) => (
+              <li key={w.kind}><b>{KIND_WORD[w.kind] ?? w.kind}</b> <span>{w.trades.join(', ')}</span> <span>{yearWord(w.years)}{w.ends ? `, to ${f(w.ends)}` : ''}</span></li>
+            ))}
+          </ul>
+        )}
+        <p>{v.possessionDate ? `Counted from ${v.rules.handoverWord} on ${f(v.possessionDate)}.` : ''}{v.liabilityEnds ? ` Limit to sue ends ${f(v.liabilityEnds)}.` : ''}</p>
         <p>The limit to sue is {v.rules.coverLabel}. Repair dates on this page come from the same rules pack.</p>
         <p>{v.rules.footer}</p>
+        <small>From the {v.rules.label} rules pack. Information only.</small>
       </details>
     </section>
   );

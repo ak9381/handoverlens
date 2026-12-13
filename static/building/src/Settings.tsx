@@ -89,6 +89,35 @@ export default function Settings({ onClose, units, start = 'contractors' }: { on
   );
 }
 
+/**
+ * Maintenance, moved here from the bill check: bills are kept up to date on every write; this reads every chain
+ * again, one work order per call.
+ */
+function BillRecount() {
+  const [note, setNote] = useState<string | null>(null);
+  const run = async () => {
+    const r = await call<{ statements: { woId: string }[] }>('billStatement', {});
+    if (!r.ok) return setNote(r.error.message);
+    const ids = r.data.statements.map((s) => s.woId);
+    for (const [i, woId] of ids.entries()) {
+      setNote(`Recalculating ${i + 1} of ${ids.length}…`);
+      const x = await call('recalcBills', { woId });
+      if (!x.ok) return setNote(x.error.message);
+    }
+    setNote('Recalculated from every punch item.');
+  };
+  return (
+    <section className="hl-set-sec" aria-labelledby="recount-h">
+      <h3 id="recount-h">Bills</h3>
+      <p className="hl-field-help">Bills update on every change. Count them again only if one looks wrong.</p>
+      <div className="hl-set-actions">
+        <button type="button" className="hl-btn" data-testid="bill-recalc" disabled={!!note?.startsWith('Recalculating')} onClick={run}>Count the bills again</button>
+        {note && <span className="hl-why" data-testid="bill-recalc-msg" role="status">{note}</span>}
+      </div>
+    </section>
+  );
+}
+
 /** The daily headcount on or off (a Jira admin): on, labor on the bill check is capped by the crew counted on site each day. */
 function MusterSetting({ on, onSaved }: { on: boolean; onSaved: () => void }) {
   const [msg, setMsg] = useState<Msg>(null);
@@ -177,6 +206,7 @@ function Contractors({ list, musters, buildings, units, onSaved }: { list: Contr
             <BoqSettings setMsg={setBoqMsg} />
             <Notice msg={boqMsg} />
           </div>
+          <BillRecount />
           <MusterSetting on={musters} onSaved={onSaved} />
           <WhatsAppConnect setMsg={setWaMsg} />
           <Notice msg={waMsg} />
@@ -295,7 +325,7 @@ function Layouts({ layouts, plans, onSaved }: { layouts?: Layout[]; plans: Recor
           </li>
         ))}
       </ul>
-      <PropertyBookCard />
+      <PropertyBookCard manage />
     </section>
   );
 }
