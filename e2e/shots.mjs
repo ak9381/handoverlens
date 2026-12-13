@@ -519,7 +519,7 @@ if (!ONLY || ONLY === 'loop') {
   const who27 = await text(page, '.hl-drawer .hl-who-row');
   check(/Recorded by Ravi K\. \(contractor\)/.test(who27) && !/\bYou\b/.test(who27), `the stage names who recorded the step by the demo persona, not "You" (${who27.replace(/\s+/g, ' ')})`);
   const proof1 = await text(page, '[data-testid="proof-1"]');
-  check(/photo in app · time from the phone · \d/.test(proof1) && /door ✓/.test(proof1), `each step shows its proof marks: photo in app, the time and where it came from, door checked (${proof1})`);
+  check(/photo in app · time from the phone · \d/.test(proof1) && /door checked/.test(proof1), `each step shows its proof marks: photo in app, the time and where it came from, door checked (${proof1})`);
   for (let i = 0; i < 4; i++) {
     const w = page.locator('[data-testid^="witness-"] button', { hasText: /^Witness$/ }).first();
     if (!(await w.count())) break;
@@ -926,7 +926,7 @@ if (!ONLY || ONLY === 'views') {
   const heldRatios = await bandContrast(page);
   check(readable(heldRatios), `held band: every line is readable, 4.5 to 1 or better (${JSON.stringify(heldRatios)})`);
   await shot(page, '09-issue-panel');
-  check(/photo in app · [\s\S]*door ✓/.test(await text(page, '[data-testid="proof-1"]')), 'a recorded step shows when its photo was taken in the app, and the door check');
+  check(/photo in app · [\s\S]*door checked/.test(await text(page, '[data-testid="proof-1"]')), 'a recorded step shows when its photo was taken in the app, and the door check');
   check((await page.locator('[role="tab"]').count()) === 0 && (await page.getByTestId('steps').isVisible()) && (await page.getByTestId('more').getAttribute('open')) === null, 'one view: gate box, the steps list, cause, plan and history under More (no tabs)');
   const strip = page.getByTestId('steps');
   const tiles = await strip.locator('.hl-tile').evaluateAll((ts) => ts.map((t) => [t.className.split(' ').find((c) => ['done', 'wait', 'rejected', 'next', 'locked'].includes(c)), !!t.querySelector('.hl-tile-pic img')]));

@@ -17,6 +17,7 @@ import DoorCodes from './DoorCodes';
 import StartHere from './StartHere';
 import { plural, unitCount } from './words';
 import { countedUnits, unitStats } from './counts';
+import { useSnagUrl } from './snagUrl';
 
 const Tower3D = lazy(() => import('./Tower3D'));
 /** Fired once a builder's own property is set up: the shell drops the demo pill. */
@@ -49,6 +50,7 @@ export default function Building() {
   const [hover, setHover] = useState<string | null>(null);
   const [planOpen, setPlanOpen] = useState(false);
   const [snag, setSnag] = useState<string | null>(null);
+  useSnagUrl(snag, setSnag);
   const [filter, setFilter] = useState<Filter>('all');
   const [role, setRole] = useState<Role | null>(null);
   const [demo, setDemo] = useState(false);

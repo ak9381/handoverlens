@@ -137,8 +137,9 @@ function Card({ r, onSaved, timeZone }: { r: MusterToday['rows'][number]; onSave
 }
 
 /** timeZone: the property's zone, so "Saved 7:42 AM" is site time wherever the reviewer sits. */
-export default function CrewToday({ refreshKey, onSaved, timeZone }: { refreshKey: number; onSaved: () => void; timeZone?: string }) {
-  const [d, setD] = useState<MusterToday | null>(null);
+/** `initial`: the dashboard fetched the card with its own data, so the card is in place at first paint and nothing below it jumps. */
+export default function CrewToday({ refreshKey, onSaved, timeZone, initial }: { refreshKey: number; onSaved: () => void; timeZone?: string; initial?: MusterToday | null }) {
+  const [d, setD] = useState<MusterToday | null>(initial ?? null);
   const [tick, setTick] = useState(0);
   useEffect(() => {
     call<MusterToday>('musterToday').then((r) => setD(r.ok ? r.data : null));

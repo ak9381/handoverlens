@@ -2,7 +2,7 @@
 // Bills (approver, billing engineer): the bill check and running bills. Overview: counts, records, handover records.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { TRADE_NAMES } from '@app/core/scope';
-import type { Dashboard as Data } from '@app/service/service';
+import type { Dashboard as Data, MusterToday } from '@app/service/service';
 import type { Role } from '@app/core/types';
 import { fmtDate } from '@app/core/rera';
 import { zoneOf } from './clock';
@@ -195,6 +195,7 @@ function Loading() {
 /** `onRaised`: a punch item was raised here, so the host's own unit list (the sidebar) reloads too. */
 export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey, role }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; onRaised?: () => void; refreshKey: number; role?: Role | null }) {
   const [d, setD] = useState<Data | null>(null);
+  const [crew, setCrew] = useState<MusterToday | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [reports, setReports] = useState<Record<string, { url: string; title: string } | string>>({});
   const [tab, setTab] = useState<DashTab>(() => firstTab(role));
@@ -225,8 +226,10 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
     return () => window.removeEventListener(TAB_EVENT, h);
   }, []);
   const load = useCallback(async () => {
-    const r = await call<Data>('getDashboard');
+    // The crew card sits above the waiting list on a phone: it arrives with the dashboard so the list never moves down.
+    const [r, m] = await Promise.all([call<Data>('getDashboard'), call<MusterToday>('musterToday')]);
     setErr(r.ok ? null : r.error.message);
+    if (m.ok) setCrew(m.data);
     if (r.ok) setD(r.data);
   }, []);
   useEffect(() => {
@@ -278,10 +281,10 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
 
         <div id="dash-panel" role="tabpanel" aria-labelledby={`dash-tab-${tab}`}>
         {tab === 'site' && (<>
-          <CrewToday refreshKey={refreshKey} timeZone={zoneOf(d.rules)} onSaved={() => undefined} />
+          <CrewToday refreshKey={refreshKey} initial={crew} timeZone={zoneOf(d.rules)} onSaved={() => undefined} />
           <section className="hl-dcard hl-waitcard" data-testid="approvals">
             <h2>Waiting on your team <span>{d.approvals.length}</span></h2>
-            {d.approvals.length === 0 && <p className="hl-empty hl-wait-empty"><Icon name="check" size={16} /><span>Nothing is waiting on your team.</span></p>}
+            {d.approvals.length === 0 && <p className="hl-empty hl-wait-empty"><span>Nothing is waiting on your team.</span></p>}
             <ul className="hl-dlist hl-wait">
               {waitRows(d.approvals).slice(0, 12).map((r) => (
                 <li key={r.kind === 'one' ? `${r.a.issueKey}|${r.a.role}|${r.a.what}` : r.id}>
@@ -293,7 +296,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
 
           <section className="hl-dcard hl-waitcard" data-testid="overdue">
             <h2>Overdue <span className={d.overdue.length ? 'late' : ''}>{d.overdue.length}</span></h2>
-            {d.overdue.length === 0 && <p className="hl-empty hl-wait-empty"><Icon name="check" size={16} /><span>Nothing overdue.</span></p>}
+            {d.overdue.length === 0 && <p className="hl-empty hl-wait-empty"><span>Nothing overdue.</span></p>}
             <ul className="hl-dlist hl-wait late">
               {d.overdue.map((o) => (
                 <li key={o.issueKey}>
@@ -369,7 +372,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
           {/* Units with nothing open and no owner sign-off fold into one line: the list leads with what needs a hand. */}
           {d.flats.some((f) => !needsAction(f)) && (
             <p className="hl-bill-folded" data-testid="flats-folded">
-              <Icon name="check" size={14} />{d.flats.filter((f) => !needsAction(f)).length} others, nothing to do · <button className="hl-link" aria-expanded={allUnits} onClick={() => setAllUnits(!allUnits)}>{allUnits ? 'Hide' : 'Show'}</button>
+              {d.flats.filter((f) => !needsAction(f)).length} others, nothing to do · <button className="hl-link" aria-expanded={allUnits} onClick={() => setAllUnits(!allUnits)}>{allUnits ? 'Hide' : 'Show'}</button>
             </p>
           )}
         </section>

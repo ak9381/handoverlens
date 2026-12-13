@@ -7,6 +7,7 @@ import { call } from './api';
 import Chain from './Chain';
 import { ErrorMsg, HoldTag, Skeleton } from './ui';
 import { MiniRail, type RailKind } from './viz';
+import { useSnagUrl } from './snagUrl';
 import { Icon } from './icons';
 
 const SECTIONS: { key: QueueItem['bucket']; title: string; empty: string }[] = [
@@ -57,6 +58,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
   const [q, setQ] = useState<Queue | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [open, setOpen] = useState<string | null>(() => new URLSearchParams(location.search).get('snag'));
+  useSnagUrl(open, setOpen);
   const [showDone, setShowDone] = useState(false);
 
   const load = useCallback(async () => {

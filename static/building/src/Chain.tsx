@@ -168,7 +168,7 @@ function ProofBar({ stages, done }: { stages: StageRow[]; done: boolean }) {
 }
 
 /**
- * What the signer reads before signing: one green strip of facts from the chain (photos, witnessed hold points,
+ * What the signer reads before signing: one line of facts from the chain (photos, witnessed hold points,
  * confirmed crews, the procedure, and that the signer recorded none of the steps when that is true).
  */
 function ProofStrip({ data }: { data: SnagChain }) {
@@ -182,7 +182,7 @@ function ProofStrip({ data }: { data: SnagChain }) {
   ].filter(Boolean) as string[];
   return (
     <ul className="hl-proofstrip" data-testid="proof-strip" aria-label="What this repair proves">
-      {facts.map((t) => <li key={t}><Icon name="check" size={13} />{t[0].toUpperCase() + t.slice(1)}</li>)}
+      {facts.map((t) => <li key={t}>{t[0].toUpperCase() + t.slice(1)}</li>)}
     </ul>
   );
 }
@@ -1071,7 +1071,7 @@ type StageRow = SnagChain['stages'][number];
 type StepProps = TabProps & { nextStage?: StageRow };
 
 
-/** The proof on one recorded step, compact: "photo in app · time from the phone · 2:14 PM · door ✓ · claimed 5 · headcount 3 · confirmed by QA 3". */
+/** The proof on one recorded step, compact: "photo in app · time from the phone · 2:14 PM · door checked · claimed 5 · headcount 3 · confirmed by QA 3". */
 function ProofMarks({ stage }: { stage: StageRow }) {
   const tz = useContext(ZoneCtx);
   const r = stage.record;
@@ -1086,7 +1086,7 @@ function ProofMarks({ stage }: { stage: StageRow }) {
       ) : (
         <span title="When the photo was taken in SmartSnagFix, by the phone's clock">{r.capturedAt ? `photo in app · time from the phone · ${shortTime(r.capturedAt, tz)}` : 'capture time unknown'}</span>
       )}
-      {r.doorCheck === 'ok' && <span title="Door code checked: the code on this unit's door was entered with the step">door ✓</span>}
+      {r.doorCheck === 'ok' && <span title="Door code checked: the code on this unit's door was entered with the step">door checked</span>}
       {stage.crew && <span title="Crew by source: what the contractor claimed, what the daily headcount counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}
       {r.measuredQty !== undefined && stage.step?.quantity && <span title="Measured by the site engineer or the witness">measured {r.measuredQty} {stage.step.quantity.unit}{r.areaTag ? `, ${r.areaTag}` : ''}</span>}
     </small>

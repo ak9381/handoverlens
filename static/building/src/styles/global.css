@@ -1,12 +1,12 @@
 /* SmartSnagFix: the global page: tower, sidebar, unit plan. Loaded after styles.css; use its --hl-* tokens. */
 
 /* ---------- shell ---------- */
-/* Controls that float over the canvas are level 1: a raised shadow in light, a 1 px edge as well in dark. Until the
-   scene has a dark palette the canvas sits in a framed viewport in dark, so a pale scene reads as a picture. */
-.hl-main { --hl-float-edge: transparent; --hl-frame: 0px; }
-html[data-color-mode='dark'] .hl-main { --hl-float-edge: var(--hl-border); --hl-frame: 8px; }
+/* Controls that float over the canvas are raised paper with a 1 px bold rule, no shadow. In dark the canvas sits in
+   a framed viewport, so the scene reads as a picture. */
+.hl-main { --hl-float-edge: var(--hl-border-bold); --hl-frame: 0px; }
+html[data-color-mode='dark'] .hl-main { --hl-frame: 8px; }
 @media (prefers-color-scheme: dark) {
-  html:not([data-color-mode='light']) .hl-main { --hl-float-edge: var(--hl-border); --hl-frame: 8px; }
+  html:not([data-color-mode='light']) .hl-main { --hl-frame: 8px; }
 }
 @media (min-width: 761px) {
   .hl-side { flex: none; width: 320px; min-width: 320px; max-width: 320px; }
@@ -35,8 +35,8 @@ html[data-color-mode='dark'] .hl-main { --hl-float-edge: var(--hl-border); --hl-
 }
 
 /* ---------- start tip: an information card in the flow of the sidebar, never over the table ---------- */
-.hl-side .hl-start { display: grid; grid-template-columns: 16px minmax(0, 1fr) 24px; align-items: start; gap: var(--hl-s-100); margin: var(--hl-s-150) var(--hl-s-200) 0; padding: var(--hl-s-150); border-radius: var(--hl-r-md); background: var(--hl-info-soft); color: var(--hl-text); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); animation: none; }
-.hl-side .hl-start > .hl-ic { margin-top: 2px; color: var(--hl-info-text); }
+.hl-side .hl-start { display: grid; grid-template-columns: 16px minmax(0, 1fr) 24px; align-items: start; gap: var(--hl-s-100); margin: var(--hl-s-150) var(--hl-s-200) 0; padding: var(--hl-s-150); border: 1px solid var(--hl-border-bold); border-radius: 0; background: var(--hl-surface); color: var(--hl-text); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); animation: none; }
+.hl-side .hl-start > .hl-ic { margin-top: 2px; color: var(--hl-text); }
 .hl-side .hl-start > span { padding-right: 0; text-wrap: pretty; }
 .hl-side .hl-start .hl-start-x { position: relative; top: auto; right: auto; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; margin: -2px -4px 0 0; padding: 0; color: var(--hl-subtle); transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease); }
 .hl-side .hl-start .hl-start-x:hover { background: var(--hl-hover); color: var(--hl-text); }
@@ -92,11 +92,11 @@ table.hl-flats td.hl-empty { height: auto; padding-top: var(--hl-s-150); padding
 .hl-crumbs button:hover { background: var(--hl-hover); }
 .hl-crumbs button[aria-current='page'] { color: var(--hl-text); font-weight: 600; }
 .hl-crumbs .sep { flex: none; color: var(--hl-subtlest); }
-.hl-hint { min-height: 32px; display: inline-flex; align-items: center; padding: 0 var(--hl-s-150); border: 1px solid var(--hl-float-edge); box-shadow: var(--hl-shadow-raised); line-height: var(--hl-lh-caption); transition: opacity var(--hl-dur-2) var(--hl-ease-exit), visibility 0s linear var(--hl-dur-2); }
+.hl-hint { min-height: 32px; display: inline-flex; align-items: center; padding: 0 var(--hl-s-150); border: 1px solid var(--hl-float-edge); background: var(--hl-raised); line-height: var(--hl-lh-caption); transition: opacity var(--hl-dur-2) var(--hl-ease-exit), visibility 0s linear var(--hl-dur-2); }
 .hl-hint.gone { opacity: 0; visibility: hidden; }
 .hl-slow { position: absolute; top: calc(64px + var(--hl-frame)); left: calc(var(--hl-s-200) + var(--hl-frame)); z-index: 3; }
 .hl-main-err { position: absolute; top: var(--hl-s-200); left: var(--hl-s-200); right: var(--hl-s-200); z-index: 4; display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
-.hl-main-err .hl-msg { flex: 1 1 240px; margin: 0; box-shadow: var(--hl-shadow-raised); }
+.hl-main-err .hl-msg { flex: 1 1 240px; margin: 0; border: 1px solid var(--hl-border-bold); }
 .hl-loaderr { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
 .hl-loaderr .hl-msg { flex: 1 1 240px; margin: 0; }
 
@@ -234,7 +234,7 @@ table.hl-flats td.hl-empty { height: auto; padding-top: var(--hl-s-150); padding
    The button is the upright box (number, badge, hit area); the teardrop is drawn behind it. */
 .hl-pin { z-index: 1; width: 26px; height: 26px; margin: -31px 0 0 -13px; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; transform: none; transform-origin: 50% 170%; font: inherit; transition: transform var(--hl-dur-1) var(--hl-ease); }
 .hl-pin.open, .hl-pin.fixing, .hl-pin.verified, .hl-pin.draft { background: none; }
-.hl-pin::before { content: ''; position: absolute; inset: 0; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 2px solid var(--hl-surface); background: var(--hl-text); box-shadow: var(--hl-shadow-raised); transition: box-shadow var(--hl-dur-1) var(--hl-ease); }
+.hl-pin::before { content: ''; position: absolute; inset: 0; border-radius: 50% 50% 50% 0; transform: rotate(-45deg); border: 2px solid var(--hl-surface); background: var(--hl-text); box-shadow: 0 0 0 1px var(--hl-text); transition: box-shadow var(--hl-dur-1) var(--hl-ease); }
 .hl-pin.open::before { background: var(--hl-open); }
 .hl-pin.fixing::before { background: var(--hl-fixing); }
 .hl-pin span { position: relative; transform: none; line-height: 1; font-variant-numeric: tabular-nums; }
@@ -243,7 +243,7 @@ table.hl-flats td.hl-empty { height: auto; padding-top: var(--hl-s-150); padding
 /* Proven pins step back: smaller, a soft fill and a green edge. No see-through, so walls do not show in them. */
 .hl-pin.verified { opacity: 1; margin: -24px 0 0 -10px; }
 .hl-pin.verified:hover, .hl-pin.verified[aria-pressed='true'] { opacity: 1; }
-.hl-pin.verified::before { border: 1.5px solid var(--hl-verified); background: var(--hl-verified-soft); box-shadow: none; }
+.hl-pin.verified::before { border: 1.5px solid var(--hl-verified); background: var(--hl-verified-soft); box-shadow: 0 0 0 1.5px var(--hl-surface); }
 .hl-pin.verified span { color: var(--hl-verified-text); }
 .hl-pin-mark { position: absolute; top: -5px; right: -7px; display: grid; place-items: center; width: 14px; height: 14px; border-radius: 50%; background: var(--hl-surface); box-shadow: 0 0 0 1px var(--hl-border-bold); }
 .hl-pin.open .hl-pin-mark { color: var(--hl-open-text); }
@@ -253,7 +253,7 @@ table.hl-flats td.hl-empty { height: auto; padding-top: var(--hl-s-150); padding
 button.hl-pin:hover, button.hl-pin.hot { transform: scale(1.08); }
 button.hl-pin:active { transform: scale(0.97); }
 .hl-pin[aria-pressed='true'] { z-index: 2; outline: 0; }
-.hl-pin[aria-pressed='true']::before { box-shadow: 0 0 0 2px var(--hl-text), var(--hl-shadow-raised); }
+.hl-pin[aria-pressed='true']::before { box-shadow: 0 0 0 1px var(--hl-text), 0 0 0 3px var(--hl-surface), 0 0 0 5px var(--hl-text); }
 .hl-pin.verified[aria-pressed='true']::before { box-shadow: 0 0 0 2px var(--hl-surface), 0 0 0 4px var(--hl-text); }
 .hl-pin:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 4px; border-radius: 50%; }
 @media (pointer: coarse) {
@@ -337,9 +337,8 @@ button.hl-pin:active { transform: scale(0.97); }
 
 /* Column heads stay on one line ("To fix" never wraps to "To / fix"). */
 table.hl-flats th { white-space: nowrap; }
-/* The units list fades out at the bottom edge instead of cutting a row in half; the padding lets the last row
-   scroll clear of the fade. */
-.hl-table-wrap { mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); -webkit-mask-image: linear-gradient(to bottom, #000 calc(100% - 28px), transparent); padding-bottom: 28px; }
+/* The units list ends on a hard rule, no fade: rows scroll under the sidebar foot's top rule. */
+.hl-table-wrap { padding-bottom: var(--hl-s-100); }
 
 /* Date fields look the same on every screen: one width, tabular digits, a picker icon that reads in both themes. */
 input[type='date'].hl-input { width: 100%; max-width: 180px; font-variant-numeric: tabular-nums; color-scheme: light; }
