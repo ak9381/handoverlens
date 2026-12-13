@@ -119,12 +119,12 @@ function gateFor(data: SnagChain, role: Role | undefined) {
   const openSeq = stages.find((s) => s.status === 'open' || s.status === 'rejected')?.seq;
   const witnessSeq = stages.find((s) => s.status === 'witness_pending')?.seq;
   const crewSeq = first?.code === 'HEADCOUNT_PENDING' ? first.seq : stages.find((s) => s.status === 'headcount_pending')?.seq;
-  const stepName = first?.name && first.stepId !== 'QUICK#1' ? first.name.toLowerCase() : '';
   let what = rest;
   if (!gate.allowed && first) {
     if (claimSeq) what = `check the claim on step ${claimSeq}`;
     else if (first.code === 'HEADCOUNT_PENDING' && first.seq) what = `confirm the crew on step ${first.seq}`;
-    else if (first.seq && stepName) what = `step ${first.seq}, ${stepName}`;
+    // The step's name is the stage title right below the band: the band says the number only.
+    else if (first.seq && first.stepId !== 'QUICK#1') what = `step ${first.seq}`;
     else if (first.code === 'RCA_NOT_CONFIRMED') what = /no root cause/.test(first.why) ? 'record the cause' : 'confirm the cause';
     else if (first.code === 'PLAN_NOT_APPROVED') what = 'approve the fix plan';
   }
@@ -312,6 +312,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const [agent, setAgent] = useState<AgentReply>(null);
   // A refused close: counts the attempts, 0 when the band is back to held. It stays until a click or 8 seconds.
   const [refusal, setRefusal] = useState(0);
+  // Materials sit in More until they wait on the viewer ("Needs you"); then above it, and they stay there for this item.
+  const [matTop, setMatTop] = useState(false);
   useEffect(() => {
     if (!refusal) return;
     const t = setTimeout(() => setRefusal(0), 8000);
@@ -333,6 +335,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     setAgent(null);
     setMsg(null);
     setRefusal(0);
+    setMatTop(false);
     load();
   }, [load]);
 
@@ -487,7 +490,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
 
   const noticeDone = [snag.noticeAt && `Notice received ${fmtDate(snag.noticeAt, data.rules)}`, snag.offerAt && `offer ${fmtDate(snag.offerAt, data.rules)}`, snag.acceptedAt && `accepted ${fmtDate(snag.acceptedAt, data.rules)}`].filter(Boolean).join(' · ');
   const details = [
-    laneWhy && <div key="lane">Full procedure because: “{laneWhy}”</div>,
+    <div key="lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Full procedure'}{laneWhy ? ` because: “${laneWhy}”` : ''}</div>,
     data.due.stage === 'warranty' && data.cover.inside !== null && !done && (
       <div key="cover" className={data.cover.inside ? '' : 'hl-overdue'} data-testid="cover">
         {data.cover.inside ? `Inside ${data.cover.kind} cover (${data.cover.years} yr, to ${fmtDate(data.cover.ends, data.rules)})` : `Outside ${data.cover.kind} cover: it ended ${fmtDate(data.cover.ends, data.rules)}`}
@@ -503,16 +506,15 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     snag.source === 'tenant' && <div key="owner"><span className="hl-loz information">Reported by owner</span></div>,
     noticeDone && <div key="notice">{noticeDone}</div>,
     (role === 'qa' || role === 'approver') && snag.state === 'raised' && !data.quickRecord && <div key="switch"><LaneSwitch to={snag.lane === 'quick' ? 'proven' : 'quick'} busy={busy} act={act} /></div>,
+    // A rare admin action: it sits with the dates it records, behind the Details tap.
+    data.due.stage === 'warranty' && !done && (snag.source === 'tenant' || snag.noticeAt) && (role === 'qa' || role === 'approver') && <NoticeBox key="notice-box" data={data} role={role} busy={busy} act={act} />,
   ].filter(Boolean);
-  const detailRow = (details.length > 0 || ((role === 'qa' || role === 'approver') && data.due.stage === 'warranty' && !done)) && (
+  const detailRow = (
     <div className="hl-detail-row">
-      {details.length > 0 && (
-        <details className="hl-details" data-testid="details">
-          <summary>Details</summary>
-          <div className="hl-details-body">{details}</div>
-        </details>
-      )}
-      {data.due.stage === 'warranty' && !done && (snag.source === 'tenant' || snag.noticeAt) && (role === 'qa' || role === 'approver') && <NoticeBox data={data} role={role} busy={busy} act={act} />}
+      <details className="hl-details" data-testid="details">
+        <summary>Details</summary>
+        <div className="hl-details-body">{details}</div>
+      </details>
     </div>
   );
   // With the step strip on screen, the latest step photo is already there: the after photo shows once the item is done.
@@ -550,12 +552,9 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
         </div>
         <div className="sub hl-facts-line" data-testid="meta">
           <span>{unitLabel}, {snag.room}</span>
-          <span>{workorder ? workorder.contractorName : 'No contractor yet'}</span>
-          <span className="hl-lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Full procedure'}</span>
         </div>
       </section>
       {!(done && proofFirst) && beforeAfter}
-      <RoomScanCard key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} />
     </>
   );
 
@@ -638,6 +637,9 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     </>
   );
   const neutral = snag.state === 'no_defect';
+  const materials = snag.lane !== 'quick' && plan?.status === 'approved' && (
+    <MaterialsCard key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} onWaiting={(w) => { if (w) setMatTop(true); }} />
+  );
 
   const stepProps = { data, role, busy, act, nextStage };
   return (
@@ -646,7 +648,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     <div className="hl-chain" data-testid="chain" onClickCapture={(e) => { if (refusal && !(e.target as Element).closest('[data-testid="close-snag"]')) setRefusal(0); }}>
       {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
       {strip ? (
-        <StepList {...stepProps} done={done} state={jobState} neutral={neutral} band={band} between={between} />
+        <StepList {...stepProps} done={done} state={jobState} neutral={neutral} band={band} between={between} gateShown={showGate} />
       ) : (
         <>
           <div className={`hl-jobcard${neutral ? ' neutral' : ''}`} data-state={jobState}>
@@ -663,7 +665,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
           {between}
         </>
       )}
-      {snag.lane !== 'quick' && plan?.status === 'approved' && <MaterialsCard key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} />}
+      {materials && matTop && materials}
       {contractor && !done && snag.woId && snag.state !== 'chain_complete' && (
         <ContractorActions busy={busy} onDispute={(reason) => act('disputeItem', { reason }, 'Sent back to the site team to re-route.')} onAccess={(when) => act('needAccess', { when }, 'Access requested.')} />
       )}
@@ -690,7 +692,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       )}
 
       <details className="hl-more" data-testid="more" open={showMore} onToggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; if (o !== showMore) setMoreOpen(o); }}>
-        <summary>More: {snag.lane === 'quick' ? 'history' : 'cause, plan and history'}</summary>
+        <summary>More: {snag.lane === 'quick' ? 'history, room in 3D' : 'cause, plan, history, materials, room in 3D'}</summary>
         {snag.lane !== 'quick' && (
           <>
             <section className="hl-more-section" data-testid="more-cause">
@@ -713,6 +715,10 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
               </div>
             ))}
           </div>
+        </section>
+        {materials && !matTop && <section className="hl-more-section" data-testid="more-materials">{materials}</section>}
+        <section className="hl-more-section" data-testid="more-room3d">
+          <RoomScanCard key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} />
         </section>
       </details>
     </div>
@@ -1025,43 +1031,50 @@ const CLAIM_REASONS = ['Extra area opened', 'Access delay', 'Not justified'];
 function claimRows(stage: SnagChain['stages'][number]) {
   const r = stage.record;
   const s = stage.step;
-  const rows: { claimed: string; allowed: string; over: string }[] = [];
-  if (r?.crew !== undefined && s?.crewMax !== undefined && r.crew > s.crewMax) rows.push({ claimed: `${r.crew} crew`, allowed: `${s.crewMax}`, over: `+${r.crew - s.crewMax} over` });
-  if (r?.materialQty !== undefined && s?.material && r.materialQty > s.material.max) {
-    const m = s.material;
-    rows.push({ claimed: `${num(r.materialQty)} ${m.unit} ${m.name.toLowerCase()}`, allowed: `${num(m.max)} ${m.unit}`, over: `+${num(r.materialQty - m.max)} ${m.unit} over` });
-  }
+  const rows: { claimed: number; allowed: number; unit: string; seen?: number }[] = [];
+  // Seen on site: the day's headcount, else the count of the person who confirmed the crew.
+  if (r?.crew !== undefined && s?.crewMax !== undefined && r.crew > s.crewMax) rows.push({ claimed: r.crew, allowed: s.crewMax, unit: 'crew', seen: typeof stage.crew?.muster === 'number' ? stage.crew.muster : r.witnessCrew });
+  if (r?.materialQty !== undefined && s?.material && r.materialQty > s.material.max) rows.push({ claimed: r.materialQty, allowed: s.material.max, unit: `${s.material.unit} ${s.material.name.toLowerCase()}` });
   return rows;
 }
 
-/** One flagged claim for the engineer: claimed against allowed, the step photo, a reason, accept or send back. */
-function ClaimCard({ stage, data, busy, act }: { stage: SnagChain['stages'][number]; data: SnagChain; busy: boolean; act: TabProps['act'] }) {
+/**
+ * The claim as three bars on one scale, in the bill check's bar language: claimed (the part past what was seen or
+ * allowed hatched), seen on site, allowed. The number sits beside each bar, so the colour is never the only signal.
+ */
+function ClaimBars({ row, stage }: { row: ReturnType<typeof claimRows>[number]; stage: StageRow }) {
+  const max = Math.max(row.claimed, row.allowed, row.seen ?? 0, 1);
+  const w = (n: number) => ({ width: `${(n / max) * 100}%` });
+  const proven = Math.min(row.claimed, row.allowed, row.seen ?? row.claimed);
+  const confirmed = stage.crew?.confirmed;
+  const by = stage.crew?.confirmedBy ?? 'an engineer';
+  const bar = (k: string, v: number, parts: { n: number; cls: string }[], note?: React.ReactNode, testId?: string) => (
+    <div className="hl-hb" data-testid={testId}>
+      <span className="k">{k}</span>
+      <span className="track" aria-hidden="true">{parts.filter((p) => p.n > 0).map((p) => <i key={p.cls} className={p.cls} style={w(p.n)} />)}</span>
+      <span className="v">{num(v)} {row.unit}</span>
+      <span className="n">{note}</span>
+    </div>
+  );
+  return (
+    <div className="hl-hbars hl-claim-bars">
+      {bar('Claimed', row.claimed, [{ n: proven, cls: 'ok' }, { n: row.claimed - proven, cls: 'held' }], <span className="over">{num(row.claimed - row.allowed)} over</span>)}
+      {row.seen !== undefined &&
+        bar('Seen on site', row.seen, [{ n: row.seen, cls: 'seen' }], confirmed !== undefined && <span data-testid={`witness-count-${stage.seq}`}>{confirmed === row.seen ? `confirmed by ${by}` : `${by} counted ${confirmed}`}</span>, typeof stage.crew?.muster === 'number' ? `muster-count-${stage.seq}` : undefined)}
+      {bar('Allowed', row.allowed, [{ n: row.allowed, cls: 'allow' }])}
+    </div>
+  );
+}
+
+/** One flagged claim for the engineer: the three bars, a reason, accept or send back. The step photo is the stage's. */
+function ClaimCard({ stage, busy, act }: { stage: SnagChain['stages'][number]; busy: boolean; act: TabProps['act'] }) {
   const [reason, setReason] = useState('');
   const short = reason.trim().length < 3;
   const rows = claimRows(stage);
-  const cite =
-    data.gate.missing.find((m) => m.code === 'CLAIM_NOT_REVIEWED' && m.seq === stage.seq)?.citation ??
-    (data.procedure && stage.step ? { pageId: data.procedure.pageId, pageTitle: data.procedure.title, pageVersion: data.procedure.version, url: data.procedure.url, stepNo: stage.step.stepNo, quote: stage.step.name } : undefined);
   const reasonId = `claim-reason-${stage.seq}`;
   return (
     <section className="hl-card-box hl-claim" data-testid={`claim-${stage.seq}`} aria-label={`Step ${stage.seq} claim`}>
-      <div className="hl-claim-title" title={stage.step?.name}><Icon name="scale" size={15} /> Step {stage.seq} claim</div>
-      {rows.length ? (
-        rows.map((row) => (
-          <div key={row.claimed} className="hl-claim-nums">
-            <div><span>Claimed</span><b>{row.claimed}</b></div>
-            <div><span>Procedure allows</span><b>{row.allowed}</b></div>
-            <span className="hl-chip-over">{row.over}</span>
-          </div>
-        ))
-      ) : (
-        <b>{claimLine(stage.record?.claimReason)}</b>
-      )}
-      <div className="hl-claim-seen">
-        {rows.length > 0 && typeof stage.crew?.muster === 'number' && <span data-testid={`muster-count-${stage.seq}`}><Icon name="crew" size={14} /> <span>Headcount that day: <b>{stage.crew.muster} crew</b></span></span>}
-        {rows.length > 0 && stage.record?.witnessCrew !== undefined && stage.record.witnessCrew !== stage.record.crew && <span data-testid={`witness-count-${stage.seq}`}><Icon name="check" size={14} /> <span>Confirmed by {stage.crew?.confirmedBy ?? 'an engineer'}: <b>{stage.record.witnessCrew} crew</b></span></span>}
-        {cite && <span className="hl-claim-cite" title="Arithmetic against your procedure. Nothing is counted from the photo."><Cite m={cite} /></span>}
-      </div>
+      {rows.length ? rows.map((row) => <ClaimBars key={row.unit} row={row} stage={stage} />) : <b>{claimLine(stage.record?.claimReason)}</b>}
       <div className="hl-chips hl-claim-reasons" role="group" aria-label="Quick reasons">
         {CLAIM_REASONS.map((r) => (
           <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>
@@ -1130,7 +1143,7 @@ const TILE_ICON = { done: 'check', wait: 'clock', rejected: 'x', next: 'camera',
  * later steps a lock. Tapping a tile opens its detail under the strip (photo, reading, crew, proof, citation), and the
  * step that needs the viewer opens there by itself: record, witness, confirm the crew or check the claim.
  */
-function StepList({ data, role, busy, act, nextStage, done, state, neutral, band, between }: StepProps & { done: boolean; state: 'held' | 'ready' | 'refused' | 'ok'; neutral?: boolean; band: React.ReactNode; between: React.ReactNode }) {
+function StepList({ data, role, busy, act, nextStage, done, state, neutral, band, between, gateShown }: StepProps & { done: boolean; state: 'held' | 'ready' | 'refused' | 'ok'; neutral?: boolean; band: React.ReactNode; between: React.ReactNode; gateShown: boolean }) {
   const { stages } = data;
   const inline = (s: StageRow) => {
     if (done) return null;
@@ -1138,7 +1151,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
     if (role === 'contractor' && s.status === 'claim_pending') return <div className="hl-notice" data-testid={`my-claim-${s.seq}`}>{claimLine(s.record?.claimReason)}. Waiting on the engineer to check your claim.</div>;
     if (role === 'witness' && s.status === 'witness_pending') return <WitnessForm stage={s} busy={busy} act={act} />;
     if ((role === 'qa' || role === 'witness') && s.status === 'headcount_pending') return <CrewForm stage={s} busy={busy} act={act} />;
-    if ((role === 'qa' || role === 'approver') && s.status === 'claim_pending') return <ClaimCard stage={s} data={data} busy={busy} act={act} />;
+    if ((role === 'qa' || role === 'approver') && s.status === 'claim_pending') return <ClaimCard stage={s} busy={busy} act={act} />;
     if (role === 'qa' && s.status === 'verified' && s.record && measuresQty(s.step) && s.record.recordedBy !== data.viewer?.actorId) return <MeasureForm stage={s} busy={busy} act={act} />;
     return null;
   };
@@ -1210,24 +1223,20 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
                 {cur.step?.witness && <span className="hl-flag">Witness</span>}
                 {/* "held 15 min, 0 psi drop: pass": the reading with its period and verdict, the same words everywhere. */}
                 {cur.record?.reading !== undefined ? <b>{readingWords(cur.step?.limit ?? null, cur.record.reading)}</b> : cur.step?.limit ? <span>{formatLimit(cur.step.limit)}</span> : null}
-                {cite && !(open && cur.status === 'claim_pending') && <Cite m={cite} />}
+                {cite && !gateShown && <Cite m={cite} />}
               </div>
             </div>
-            <StageLozenge status={cur.status} />
+            {/* Who recorded it is on the photo stamp; who checked it is the one fact the stamp does not carry. */}
+            {cur.record && (checkedBy || waitsOnCheck) && (
+              <div className="hl-who-row">
+                {checkedBy ? <NameChip label="Checked by" name={checkedBy} /> : <NameChip label="Not checked yet" />}
+              </div>
+            )}
           </div>
-          {cur.record && cur.recordedByName && (
-            <div className="hl-who-row">
-              <NameChip label="Recorded by" name={cur.recordedByName} />
-              {checkedBy ? <NameChip label="Checked by" name={checkedBy} /> : waitsOnCheck ? <NameChip label="Not checked yet" /> : null}
-            </div>
-          )}
           {!cur.record?.photoKey && !ownPhoto && (
             <div className="hl-stage-empty">
-              <Icon name="camera" size={20} />
-              <p>
-                <b>{cur.step?.witness ? 'Needs a photo and a witness.' : 'Needs a photo.'}</b>{' '}
-                <span>{data.workorder?.contractorName ? `${data.workorder.contractorName} records this step.` : 'A contractor records this step once QA assigns one.'}</span>
-              </p>
+              <Icon name="camera" size={16} />
+              <p><b>{cur.step?.witness ? 'Needs a photo and a witness.' : 'Needs a photo.'}</b></p>
             </div>
           )}
           {cur.record?.photoKey && !ownPhoto && (
@@ -1239,7 +1248,12 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
               </figcaption>
             </figure>
           )}
-          <ProofMarks stage={cur} />
+          {cur.record && (
+            <details className="hl-proof-more">
+              <summary>How this photo is proven</summary>
+              <ProofMarks stage={cur} />
+            </details>
+          )}
           {open && <div className="hl-step-inline">{open}</div>}
         </section>
       )}
@@ -1273,7 +1287,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
   const why = !photo && !redo ? 'Take a photo first' : needs ? `Add the ${allow?.material && mat === '' ? `${allow.material.name.toLowerCase()} used` : 'crew'}` : needsDoor ? 'Enter the door code' : undefined;
   return (
     <div className="hl-step-card" data-testid="record-form">
-      <div className="hl-step-count">Step {nextStage.seq} of {data.stages.length}{redo ? ' · enter the numbers again' : nextStage.status === 'rejected' ? ' · record it again' : ''}</div>
+      {nextStage.status === 'rejected' && <div className="hl-step-count">{redo ? 'Enter the numbers again' : 'Record it again'}</div>}
       <div className="hl-helper hl-evidence">
         <Icon name="camera" size={14} />
         <span>
@@ -1303,7 +1317,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
       )}
       <div className="hl-record-fields">
         {!redo && data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} />}
-        {!redo && (
+        {!redo && photo && (
           <div className="hl-field">
             <label htmlFor="pr">Photo taken in</label>
             <select id="pr" className="hl-select" value={room} onChange={(e) => setRoom(e.target.value)}>

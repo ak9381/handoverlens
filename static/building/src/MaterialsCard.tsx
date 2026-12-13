@@ -34,7 +34,11 @@ function stageOf(v: MaterialsView): number {
 
 type Retry = { name: string; payload: Record<string, unknown> };
 
-export default function MaterialsCard({ issueKey }: { issueKey: string }) {
+/** An action on the card waits on this viewer: approve, issue, confirm a receipt, approve an extra or decide a recovery. */
+const waitsOn = (view: MaterialsView) => view.can.approve || view.can.issue || view.slips.some((s) => s.canConfirm) || view.extras.some((e) => e.approval.canApprove) || !!view.recon?.lines.some((l) => l.canDecide);
+
+/** `onWaiting` tells the panel when an action waits on the viewer, so it can lift the card above More. */
+export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: string; onWaiting?: (waiting: boolean) => void }) {
   const [view, setView] = useState<MaterialsView | null>(null);
   const [qty, setQty] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState(false);
@@ -65,6 +69,11 @@ export default function MaterialsCard({ issueKey }: { issueKey: string }) {
     void call<{ ownProperty?: boolean }>('whoami').then((r) => live.current && setOwnProperty(!r.ok || !!r.data.ownProperty));
   }, [load]);
 
+  const waiting = !!view && view.lines.length > 0 && waitsOn(view);
+  useEffect(() => {
+    onWaiting?.(waiting);
+  }, [waiting, onWaiting]);
+
   if (!view || view.lines.length === 0) return null;
   const { request, approval, can } = view;
   const builder = view.lines.filter((_, i) => view.supply[i]?.by === 'builder');
@@ -73,7 +82,6 @@ export default function MaterialsCard({ issueKey }: { issueKey: string }) {
   const firstProblem = problems.find((p) => p) ?? null;
   const nothing = editable && !firstProblem && builder.every((l) => Number(qty[keyOf(l)]) === 0);
   const stage = stageOf(view);
-  const waiting = can.approve || can.issue || view.slips.some((s) => s.canConfirm) || view.extras.some((e) => e.approval.canApprove) || !!view.recon?.lines.some((l) => l.canDecide);
   const open = openBy ?? waiting;
   const count = `${view.lines.length} ${view.lines.length === 1 ? 'material' : 'materials'}`;
   const where = view.suppliedBy !== 'builder' ? '' : stage === 0 ? 'Not asked yet' : STEPS[stage - 1];

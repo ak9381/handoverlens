@@ -29,7 +29,14 @@ async function open(q, { w = 760, h = 1000, wait = 2500 } = {}) {
   });
   await page.goto(BASE + q);
   await page.waitForTimeout(wait);
+  await openMore(page);
   return page;
+}
+/** The room in 3D sits under the punch item's More: open it. */
+async function openMore(page) {
+  const d = page.getByTestId('more').first();
+  if ((await d.count()) && (await d.getAttribute('open')) === null) await d.locator(':scope > summary').click();
+  await page.waitForTimeout(300);
 }
 async function shot(page, name, el) {
   const p = `${OUT[0]}/${name}.png`;
@@ -146,6 +153,7 @@ check(moved, 'a tap on the room (dollhouse) moves the pin');
 // Reload without ?reset, so the saved mock state comes back.
 await page.goto(BASE + '?mock&view=panel&issue=HL-10&role=qa');
 await page.waitForTimeout(3500);
+await openMore(page);
 await page.getByTestId('room3d-open').click();
 await page.getByTestId('room3d-canvas').first().waitFor();
 await page.waitForTimeout(1500);

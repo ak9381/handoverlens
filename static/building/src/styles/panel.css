@@ -140,7 +140,7 @@
 /* W: a witness hold point. */
 .hl-jobcard .hl-tile-hold { right: 3px; top: 3px; padding: 0 3px; font-size: var(--hl-fs-micro); line-height: 14px; font-weight: 700; border: 1px solid var(--hl-border-bold); border-radius: 2px; background: var(--hl-surface); color: var(--hl-text); }
 /* Demo evidence is labelled once for the whole rail, not on every cell. */
-.hl-sample-note { margin: 8px 0 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-text); opacity: 0.8; text-wrap: pretty; }
+.hl-sample-note { margin: 4px 0 0; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); color: var(--hl-text); opacity: 0.8; text-wrap: pretty; }
 /* Under each cell, the step number only. The name is in the stage, the title and the accessible name. */
 .hl-jobcard .hl-tile-name { display: block; overflow: visible; text-align: center; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-variant-numeric: tabular-nums; color: var(--hl-subtle); }
 .hl-jobcard .hl-tile-name b { font-weight: 600; color: inherit; }
@@ -203,10 +203,10 @@
 html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightness(0.8); }
 @media (prefers-color-scheme: dark) { html:not([data-color-mode='light']) .hl-chain .hl-illus:not(.ai) img { filter: brightness(0.8); } }
 
-/* No photo yet: a dashed frame that says what proof the step needs and who records it. */
-.hl-stage-empty { display: flex; align-items: center; gap: 12px; min-height: 120px; max-width: 480px; padding: 16px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-md); background: var(--hl-neutral-soft); color: var(--hl-subtle); }
+/* No photo yet: one dashed line that says what proof the step needs. The band already names who records it. */
+.hl-stage-empty { display: flex; align-items: center; gap: 8px; min-height: 48px; max-width: 480px; margin-top: 8px; padding: 0 12px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-subtle); }
 .hl-stage-empty .hl-ic { flex: none; }
-.hl-stage-empty p { margin: 0; display: grid; gap: 2px; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
+.hl-stage-empty p { margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
 .hl-stage-empty b { font-weight: 600; color: var(--hl-text); }
 
 /* What the role does about this step sits in the stage under a hairline, not in a card of its own. */
@@ -214,7 +214,31 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-chain .hl-step-detail .hl-step-inline > .hl-card-box { margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--hl-border); border-radius: 0; background: none; box-shadow: none; }
 .hl-witness-line { margin: 0 0 8px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
 
-/* Claim check: the two numbers side by side, what is over in red, a reason, then the decision. */
+/* The stage head: the step on the left, who checked it on the right. */
+.hl-chain .hl-step-detail-head { flex-wrap: wrap; row-gap: 4px; }
+.hl-chain .hl-step-detail-head > div:first-child { flex: 1 1 280px; min-width: 0; }
+.hl-chain .hl-step-detail-head .hl-who-row { flex: none; }
+/* How the photo is proven: one tap under the photo, the marks in a caption line. */
+.hl-proof-more { margin-top: 6px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
+.hl-proof-more > summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; color: var(--hl-link); font-weight: 600; }
+.hl-proof-more > summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; border-radius: var(--hl-r-xs); }
+.hl-proof-more .hl-proof { margin: 0 0 4px; }
+/* On the claim view the decision comes before the fold: the photo is capped at 400 px. */
+.hl-chain .hl-step-detail:has(.hl-claim) .hl-stamped { max-width: 400px; }
+
+/* Claim check: three bars on one scale (claimed, seen on site, allowed), as on the bill check, then the decision. */
+.hl-chain .hl-claim-bars { gap: 8px; max-width: 560px; }
+.hl-chain .hl-claim-bars .hl-hb { grid-template-columns: 92px minmax(48px, 1fr) 5.5em 8.5em; gap: 10px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-chain .hl-claim-bars .hl-hb .track { height: 10px; }
+.hl-chain .hl-claim-bars .hl-hb .v { text-align: left; font-weight: 600; white-space: nowrap; }
+.hl-chain .hl-claim-bars .hl-hb .n { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+.hl-chain .hl-claim-bars .hl-hb .n .over { color: var(--hl-open-text); font-weight: 600; font-variant-numeric: tabular-nums; }
+@media (max-width: 480px) {
+  .hl-chain .hl-claim-bars .hl-hb { grid-template-columns: 84px minmax(40px, 1fr) 4.5em; }
+  .hl-chain .hl-claim-bars .hl-hb .n { grid-column: 2 / -1; margin-top: -6px; }
+  .hl-chain .hl-claim-bars .hl-hb .n:empty { display: none; }
+}
+/* Claim check (older layout rules, kept for the reason chips and the decision row). */
 .hl-chain .hl-claim { gap: 12px; }
 .hl-chain .hl-claim-title { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
 .hl-chain .hl-claim-nums { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 8px 32px; }
@@ -235,7 +259,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-chain .hl-step-card .hl-step-count { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; }
 .hl-chain .hl-step-card > .hl-msg { margin: 0; }
 /* The camera frame is where the photo will appear: dashed and empty with the one button, then filled by the photo. */
-.hl-camframe { position: relative; display: grid; place-items: center; max-width: 480px; min-height: 160px; padding: 16px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-md); background: var(--hl-neutral-soft); overflow: hidden; }
+.hl-camframe { position: relative; display: grid; place-items: center; max-width: 480px; min-height: 80px; padding: 12px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-md); background: var(--hl-neutral-soft); overflow: hidden; }
 .hl-chain .hl-camframe .hl-camera-btn { width: auto; min-width: 200px; min-height: 56px; padding: 0 24px; }
 .hl-camframe.has { min-height: 0; padding: 0; border: 0; aspect-ratio: 4 / 3; box-shadow: inset 0 0 0 1px var(--hl-photo-edge); }
 .hl-chain .hl-camframe.has .hl-photo.big { position: absolute; inset: 0; display: block; width: 100%; height: 100%; max-width: none; max-height: none; object-fit: cover; margin: 0; border-radius: 0; }
@@ -331,8 +355,8 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
   .hl-chain .hl-claim-actions .hl-btn { min-height: 48px; }
   /* The camera frame takes the shape of the photo it will hold. */
   .hl-camframe { aspect-ratio: 4 / 3; min-height: 0; }
-  /* Before the photo the frame is only a target: shorter, so the door code and its demo line clear the save bar. */
-  .hl-camframe:not(.has) { aspect-ratio: 16 / 9; }
+  /* Before the photo the frame is only the button and 24 px of air, so the door code clears the save bar. */
+  .hl-camframe:not(.has) { aspect-ratio: auto; padding: 12px; }
   .hl-chain .hl-camframe.has .hl-camera-btn { min-height: 44px; }
   .hl-record-fields { grid-template-columns: minmax(0, 1fr); }
   /* Save stays in reach: a bar stuck to the bottom of the screen, clear of the home indicator. */
