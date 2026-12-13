@@ -63,6 +63,21 @@ describe('Forge adapters', () => {
     expect(calls[0]).toContain('space = "DD" AND label = "punchwalk-procedure"');
     expect(await new ForgeConfluence('user').listProcedurePages('DD" OR space = "X')).toEqual([]);
   });
+
+  it('Confluence page properties use the v2 page endpoints as the user, never the classic property API or the app', async () => {
+    userStatus = 200;
+    const wiki = new ForgeConfluence('user');
+    await wiki.getPageProperty('123', 'smartsnagfix.property');
+    await wiki.setPageProperty('123', 'smartsnagfix.property', { v: 1 });
+    expect(calls.length).toBeGreaterThan(1);
+    expect(calls.every((c) => c.startsWith('user wiki /wiki/api/v2/pages/123/properties'))).toBe(true);
+    expect(calls[0]).toContain('key=smartsnagfix.property');
+    expect(calls.some((c) => c.includes('/rest/api/content/123/property'))).toBe(false);
+  });
+
+  it('a refused property read is an error, not "no property"', async () => {
+    await expect(new ForgeConfluence('user').getPageProperty('123', 'k')).rejects.toThrow('403');
+  });
 });
 
 import { photoStorageKey } from '../src/forge/kvsStore';

@@ -225,7 +225,11 @@ export interface Confluence {
   listProcedurePages(spaceKey: string): Promise<ConfluencePage[]>;
   getPage(pageId: string): Promise<ConfluencePage | undefined>;
   spaceId(spaceKey: string): Promise<string | undefined>;
-  createPage(spaceKey: string, title: string, body: string, label: string): Promise<{ pageId: string; url: string; title: string } | { conflict: true }>;
+  createPage(spaceKey: string, title: string, body: string, label: string, parentId?: string): Promise<{ pageId: string; url: string; title: string } | { conflict: true }>;
+  /** A page content property (v2 API, page scopes). Undefined when the page has none under this key. */
+  getPageProperty<T = unknown>(pageId: string, key: string): Promise<{ id: string; version: number; value: T } | undefined>;
+  /** Creates the property, or updates it with the next version. */
+  setPageProperty(pageId: string, key: string, value: unknown): Promise<void>;
   findPageByTitle(spaceKey: string, title: string): Promise<{ pageId: string; url: string } | undefined>;
   /** Setup and reset only. */
   createSpace(spaceKey: string, name: string): Promise<void>;

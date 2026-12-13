@@ -55,10 +55,28 @@ export class ForgeConfluence implements Confluence {
     return body.results[0]?.id;
   }
 
-  async createPage(spaceKey: string, title: string, storage: string, label: string) {
+  // v2 page properties need only the page scopes; the classic /rest/api/content/{id}/property would need write:confluence-props.
+  async getPageProperty<T = unknown>(pageId: string, key: string) {
+    const r = await this.call(route`/wiki/api/v2/pages/${pageId}/properties?key=${key}`);
+    if (r.status === 404) return undefined;
+    if (!r.ok) throw new Error(`Confluence property read failed (${r.status})`);
+    const body = (await r.json()) as { results?: { id: string; key: string; value: T; version?: { number: number } }[] };
+    const p = body.results?.find((x) => x.key === key) ?? body.results?.[0];
+    return p ? { id: p.id, version: p.version?.number ?? 1, value: p.value } : undefined;
+  }
+
+  async setPageProperty(pageId: string, key: string, value: unknown) {
+    const cur = await this.getPageProperty(pageId, key);
+    const r = cur
+      ? await this.call(route`/wiki/api/v2/pages/${pageId}/properties/${cur.id}`, { method: 'PUT', body: JSON.stringify({ key, value, version: { number: cur.version + 1 } }) })
+      : await this.call(route`/wiki/api/v2/pages/${pageId}/properties`, { method: 'POST', body: JSON.stringify({ key, value }) });
+    if (!r.ok) throw new Error(`Confluence property write failed (${r.status})`);
+  }
+
+  async createPage(spaceKey: string, title: string, storage: string, label: string, parentId?: string) {
     const spaceId = await this.spaceId(spaceKey);
     if (!spaceId) throw new Error(`Confluence space ${spaceKey} not found or not readable`);
-    const r = await this.call(route`/wiki/api/v2/pages`, { method: 'POST', body: JSON.stringify({ spaceId, status: 'current', title, body: { representation: 'storage', value: storage } }) });
+    const r = await this.call(route`/wiki/api/v2/pages`, { method: 'POST', body: JSON.stringify({ spaceId, status: 'current', title, ...(parentId ? { parentId } : {}), body: { representation: 'storage', value: storage } }) });
     if (r.status === 400 || r.status === 409) {
       const text = await r.text();
       if (/already exists/i.test(text)) return { conflict: true as const };

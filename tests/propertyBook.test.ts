@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildProperty } from '../src/core/property';
 import { bookEntries, diffRooms, renderBookPage, roomsOnPage, type UnitTypeFacts } from '../src/core/propertyBook';
+import { FakeConfluence } from '../src/service/memory';
 
 function built() {
   const b = buildProperty({ name: 'Maple Court', kind: 'building', floors: 3, unitsPerFloor: 2, rooms: [], layouts: [{ label: 'Type A', rooms: ['Living', 'Bath'], boxes: [{ room: 'Bath', x: 0.5, y: 0.5, w: 0.3, h: 0.3 }] }, { label: 'Type B', rooms: ['Living', 'Kitchen'] }], typeOrder: [0, 1] });
@@ -40,5 +41,24 @@ describe('property book pages', () => {
     expect(diffRooms(['Living', 'Bath'], ['Living'])).toEqual({ changes: [{ kind: 'remove', room: 'Bath' }], problems: [] });
     expect(diffRooms(['Living'], ['Living', '<script>x</script>']).problems[0]).toMatch(/plain words/);
     expect(diffRooms(['Living'], []).problems).toEqual(['A unit type needs at least one room.']);
+  });
+});
+
+describe('the fake Confluence', () => {
+  it('keeps one property per page and key, versioned, and remembers the parent', async () => {
+    const c = new FakeConfluence();
+    const parentId = ((await c.createPage('DD', 'Index', '<p/>', 'l')) as { pageId: string }).pageId;
+    const id = ((await c.createPage('DD', 'Child', '<p/>', 'l', parentId)) as { pageId: string }).pageId;
+    expect(await c.getPageProperty(id, 'k')).toBeUndefined();
+    await c.setPageProperty(id, 'k', { a: 1 });
+    await c.setPageProperty(id, 'k', { a: 2 });
+    expect(await c.getPageProperty(id, 'k')).toMatchObject({ version: 2, value: { a: 2 } });
+    expect(c.parents.get(id)).toBe(parentId);
+    const copy = new FakeConfluence();
+    copy.restore(JSON.parse(JSON.stringify(c.snapshot())));
+    expect(await copy.getPageProperty(id, 'k')).toMatchObject({ version: 2 });
+    expect(copy.parents.get(id)).toBe(parentId);
+    copy.restore({ counter: 1, pages: [] });
+    expect(copy.props.size).toBe(0);
   });
 });

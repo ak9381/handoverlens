@@ -248,8 +248,22 @@ export class FakeConfluence implements Confluence {
   pages = new Map<string, ConfluencePage & { space: string; label: string }>();
   counter = 1000;
   down = false;
-  snapshot() { return { counter: this.counter, pages: [...this.pages] }; }
-  restore(d: ReturnType<FakeConfluence['snapshot']>) { this.counter = d.counter; this.pages = new Map(d.pages); }
+  /** Page content properties keyed `${pageId}/${key}`. */
+  props = new Map<string, { id: string; version: number; value: unknown }>();
+  /** Child page id to parent page id. */
+  parents = new Map<string, string>();
+  snapshot() { return { counter: this.counter, pages: [...this.pages], props: [...this.props], parents: [...this.parents] }; }
+  // An older snapshot (mock mode's saved state) has no props or parents.
+  restore(d: Pick<ReturnType<FakeConfluence['snapshot']>, 'counter' | 'pages'> & Partial<ReturnType<FakeConfluence['snapshot']>>) { this.counter = d.counter; this.pages = new Map(d.pages); this.props = new Map(d.props ?? []); this.parents = new Map(d.parents ?? []); }
+  async getPageProperty<T = unknown>(pageId: string, key: string) {
+    if (this.down) throw new Error('Confluence unavailable');
+    return this.props.get(`${pageId}/${key}`) as { id: string; version: number; value: T } | undefined;
+  }
+  async setPageProperty(pageId: string, key: string, value: unknown) {
+    if (this.down) throw new Error('Confluence unavailable');
+    const cur = this.props.get(`${pageId}/${key}`);
+    this.props.set(`${pageId}/${key}`, { id: cur?.id ?? `prop-${pageId}-${key}`, version: (cur?.version ?? 0) + 1, value: structuredClone(value) });
+  }
   async listProcedurePages(spaceKey: string) {
     if (this.down) throw new Error('Confluence unavailable');
     return [...this.pages.values()].filter((p) => p.label === 'punchwalk-procedure' && p.space === spaceKey).map((p) => ({ ...p, spaceId: `space-${p.space}` }));
@@ -262,11 +276,12 @@ export class FakeConfluence implements Confluence {
   async spaceId(spaceKey: string) {
     return spaceKey ? `space-${spaceKey}` : undefined;
   }
-  async createPage(space: string, title: string, body: string, label: string) {
+  async createPage(space: string, title: string, body: string, label: string, parentId?: string) {
     if ([...this.pages.values()].some((p) => p.space === space && p.title === title)) return { conflict: true as const };
     const pageId = String(++this.counter);
     const url = `https://demodev.example.atlassian.net/wiki/spaces/${space}/pages/${pageId}`;
     this.pages.set(pageId, { pageId, title, version: 1, url, body, space, label });
+    if (parentId) this.parents.set(pageId, parentId);
     return { pageId, url, title };
   }
   /** Every space key exists in the fake (see spaceId), so creating one is a no-op. */
