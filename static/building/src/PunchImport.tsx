@@ -43,9 +43,9 @@ export function PunchImport({ onDone }: { onDone?: (created: number) => void }) 
   }
 
   return (
-    <div className="hl-onboard-card" data-testid="punch-import">
-      <h2>Punch items you already have (optional)</h2>
-      <p className="hl-onboard-note">A CSV with unit, room, trade and description. Each row is raised and sent to its contractor.</p>
+    <section className="hl-book" data-testid="punch-import" aria-labelledby="punch-h">
+      <h3 id="punch-h"><Icon name="plus" size={16} />Punch items you already have</h3>
+      <p className="hl-book-lead">Optional. A CSV with unit, room, trade and description. Each row is raised and sent to its contractor.</p>
       <button type="button" className="hl-btn subtle" onClick={() => download('punch-items-sample.csv', SAMPLE)}><Icon name="download" size={14} /> Download a sample file</button>
       <div className="hl-raise-bare">
         <button type="button" className="hl-btn" disabled={!!progress || added > 0} onClick={() => file.current?.click()}>{csv ? csv.name : 'Pick a CSV file'}</button>
@@ -66,6 +66,6 @@ export function PunchImport({ onDone }: { onDone?: (created: number) => void }) 
           ))}
         </ul>
       )}
-    </div>
+    </section>
   );
 }
