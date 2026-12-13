@@ -616,7 +616,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
         <div className={`hl-agent ${agent.kind === 'rovo' ? 'rovo' : 'rules'}`} data-testid="agent-reply">
           <div className="who">
             {/* Says honestly where the reply came from: Rovo drafted it, or the gate and the rule tables did. */}
-            {agent.kind === 'rovo' ? <span className="hl-agent-label rovo"><Icon name="spark" size={12} />Rovo draft</span> : <span className="hl-agent-label">Rule check, no AI</span>}
+            {agent.kind === 'rovo' ? <span className="hl-agent-label rovo">Rovo draft</span> : <span className="hl-agent-label">Rule check, no AI</span>}
             <b>{agent.title}</b>
             <span className="hl-agent-from">{agent.from}</span>
           </div>
@@ -648,7 +648,14 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
         <>
           <div className={`hl-jobcard${neutral ? ' neutral' : ''}`} data-state={jobState}>
             {band}
-            {snag.lane !== 'quick' && <div className="hl-empty hl-no-steps" data-testid="no-steps">{plan ? 'The steps unlock once an engineer approves the fix plan (under More).' : 'No fix plan yet. Ask SmartSnagFix to propose one from the procedure (under More).'}</div>}
+            {snag.lane !== 'quick' && (
+              <div className="hl-empty hl-no-steps" data-testid="no-steps">
+                <p>{plan ? 'The steps unlock once an engineer approves the fix plan.' : 'No fix plan yet.'}</p>
+                {plan
+                  ? <button type="button" className="hl-btn" onClick={() => goTo('plan')} data-testid="no-steps-plan">See the fix plan</button>
+                  : <button type="button" className="hl-btn" disabled={busy} onClick={() => runAgent('propose')} data-testid="no-steps-propose">Propose a fix plan</button>}
+              </div>
+            )}
           </div>
           {between}
         </>
@@ -940,7 +947,7 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
           </b>
           <span className="hl-row hl-plan-marks">
             {/* Only where Rovo really drafted it: in mock mode the same proposal comes from the rule match, with no AI. */}
-            {isForge && plan.proposalSource === 'agent' && plan.status === 'proposed' && <span className="hl-agent-label rovo"><Icon name="spark" size={12} />Rovo draft</span>}
+            {isForge && plan.proposalSource === 'agent' && plan.status === 'proposed' && <span className="hl-agent-label rovo">Rovo draft</span>}
             <span className={`hl-loz ${plan.status === 'approved' ? 'success' : 'information'}`}>{plan.status === 'approved' ? 'Approved' : 'Proposed'}</span>
           </span>
         </div>

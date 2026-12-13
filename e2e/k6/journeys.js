@@ -32,7 +32,7 @@ export async function siteManager() {
     await page.getByTestId('muster-WO-113-count').fill('3');
     await pickPhoto(page, '[data-testid="muster-WO-113-file"]', DAMP);
     await page.getByTestId('muster-WO-113-shot').waitFor();
-    await timed('muster-save', () => page.getByTestId('muster-WO-113-save').click(), visible(page, '[data-testid="muster-WO-113-saved"]'));
+    await timed('muster-save', () => page.getByTestId('muster-save').click(), visible(page, '[data-testid="muster-WO-113-saved"]'));
     ok(/^Saved .* by .* · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')), 'site: muster saved with who and the photo');
 
     await timed('raise-open', () => page.getByTestId('raise-open').click(), visible(page, '#ru'));

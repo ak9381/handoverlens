@@ -29,7 +29,7 @@ function partsOf(detail: string): { lead: string; due?: string; done?: number; t
 
 const STEP_DONE = 'Repair step done: ';
 const REPORT_MAX = 1000;
-type HistoryItem = { text: string } | { steps: string[] };
+type HistoryItem = { text: string } | { steps: { n?: number; name: string }[] };
 /**
  * The history laid out for reading: one date per day, and a run of repair steps under one line with the steps
  * listed below it. The order and the words are the service's own.
@@ -45,8 +45,8 @@ function historyDays(history: TenantSnag['history'], rules?: TenantView['rules']
     else {
       const name = h.text.slice(STEP_DONE.length).replace(/\.$/, '');
       const step = name.charAt(0).toUpperCase() + name.slice(1);
-      if (last && 'steps' in last) last.steps.push(step);
-      else day.items.push({ steps: [step] });
+      if (last && 'steps' in last) last.steps.push({ n: h.step, name: step });
+      else day.items.push({ steps: [{ n: h.step, name: step }] });
     }
   }
   return days;
@@ -199,7 +199,7 @@ function TenantSnagCard({ s, drawing, rules, ask, onAnswered }: { s: TenantSnag;
                     {d.items.map((it, j) => ('steps' in it ? (
                       <li key={j}>
                         {it.steps.length === 1 ? 'Repair step done:' : `${it.steps.length} repair steps done:`}
-                        <ol className="hl-timeline-steps">{it.steps.map((name) => <li key={name}>{name}</li>)}</ol>
+                        <ol className="hl-timeline-steps">{it.steps.map((st) => <li key={st.name} value={st.n}>{st.name}</li>)}</ol>
                       </li>
                     ) : <li key={j}>{it.text}</li>))}
                   </ul>

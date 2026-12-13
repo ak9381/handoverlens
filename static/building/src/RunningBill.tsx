@@ -292,7 +292,7 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
           <Lines lines={s.lines} currency={s.currency} edit={sheet.canCertify} certified={sheet.status === 'certified'} overrides={overrides} setOverrides={setOverrides} />
           {sheet.canCertify && (
             <div className="hl-ra-certify">
-              <button className="hl-btn primary big" disabled={busy} onClick={certify} data-testid="ra-certify"><Icon name="check" size={18} /> Certify {payApp(s.billNo)}</button>
+              <button className="hl-btn primary big" disabled={busy} onClick={certify} data-testid="ra-certify">Certify {payApp(s.billNo)}</button>
               <span className="hl-ra-note" title="SmartSnagFix recommends; you certify. A line certified above the recommendation needs a reason.">You certify. Overrides need a reason.</span>
             </div>
           )}

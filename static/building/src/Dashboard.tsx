@@ -281,7 +281,6 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
 
         <div id="dash-panel" role="tabpanel" aria-labelledby={`dash-tab-${tab}`}>
         {tab === 'site' && (<>
-          <CrewToday refreshKey={refreshKey} initial={crew} timeZone={zoneOf(d.rules)} onSaved={() => undefined} />
           <section className="hl-dcard hl-waitcard" data-testid="approvals">
             <h2>Waiting on your team <span>{d.approvals.length}</span></h2>
             {d.approvals.length === 0 && <p className="hl-empty hl-wait-empty"><span>Nothing is waiting on your team.</span></p>}
@@ -311,6 +310,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
               ))}
             </ul>
           </section>
+          {/* The work first; the daily headcount is a short list under it. */}
+          <CrewToday refreshKey={refreshKey} initial={crew} timeZone={zoneOf(d.rules)} onSaved={() => undefined} />
           <RaiseCard units={d.flats.map((f) => f.unitId)} onRaised={(key, unitId) => { load(); onRaised?.(); onOpenSnag(key, unitId, 'qa'); }} />
         </>)}
 

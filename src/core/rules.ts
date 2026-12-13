@@ -1,5 +1,5 @@
 // Local defect rules as cited data, not constants. Information only, never legal advice.
-// Every number here has a source line. Sources checked 7–8 Dec 2026 (statute mirrors; see each url).
+// Every number here has a source line. Sources checked 7 and 8 Dec 2026 (statute mirrors; see each url).
 // The claim clocks run from the day the builder receives an owner's warranty claim. Items found before handover
 // are not claims: they are due by the unit's handover date (or BEFORE_HANDOVER_DAYS after they are raised).
 

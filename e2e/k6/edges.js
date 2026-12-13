@@ -79,8 +79,10 @@ async function doubleClicks() {
   // Site: a double click on the crew Save saves once (no "edited" on a first save).
   await page.goto(BASE + '?mock', { waitUntil: 'load' });
   await page.getByTestId('muster-WO-113-count').waitFor();
+  // Two fills: the row counts as touched whatever the pre-filled number was.
+  await page.getByTestId('muster-WO-113-count').fill('0');
   await page.getByTestId('muster-WO-113-count').fill('3');
-  await page.getByTestId('muster-WO-113-save').dblclick();
+  await page.getByTestId('muster-save').dblclick();
   await page.getByTestId('muster-WO-113-saved').waitFor();
   await page.waitForTimeout(800);
   const saved = await text(page, '[data-testid="muster-WO-113-saved"]');

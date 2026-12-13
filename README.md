@@ -2,9 +2,13 @@
 
 **Jira refuses to close a punch item until the repair is proven, step by step, by someone who didn't do it.**
 
-A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian Codegeist 2026 (Apps for Specialized Industries, Best Agents).
+A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian Codegeist 2026 (Apps for Specialized Industries, Best Agents). **Needs Jira, Confluence and Rovo** (Jira Service Management is optional).
 
 **The problem.** On a building site the developer's engineers hand punch items to contractors in a spreadsheet and a chat group. A contractor writes "done", ticks the row, and bills five laborers for a job three did. The leak comes back, and nobody can prove what was done, by whom, or what it cost.
+
+**Who it is for.** The QA engineer and the costing engineer at a US multifamily developer or general contractor.
+
+**What is different.** Punch list tools such as Procore and Fieldwire record who signed an item off. In our reading of their public docs, they do not stop the system of record from closing the item until the company's own procedure is proven, and they do not check a crew claim against a counted headcount before the bill is paid.
 
 **How SmartSnagFix solves it.** Each punch item goes to the contractor who covers that unit and trade. A leak, a live electrical fault or a structural crack follows the builder's own Confluence repair procedure, step by step: a photo and reading for each step, and the crew and material used, checked against the allowance in the procedure. Someone who did none of the work signs it off. Jira's own Done transition refuses anything less, and Rovo tells you why, citing the procedure.
 
@@ -33,18 +37,11 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2** in the procedure, so Jira refuses Done again. Ask Rovo "Which claims are waiting for a check?", then accept the claim with a reason as the engineer. The item can now be signed.
 4. On HL-3, open **Agents**, search "SmartSnagFix Auditor", press **Enable** once: it audits the chain and can't close anything.
 5. In **Rovo**, pick **SmartSnagFix**, attach a photo of something in your room and ask "Who fixes this?".
-6. **See the video's exact states.** In **SmartSnagFix setup** (Jira settings → Apps), the **Video story** buttons put HL-10 into each state shown in the demo video: just raised, plan approved with 2 steps in, all steps in with the claim waiting, and back to the normal demo.
-7. **Set up my own property** (link at the bottom of the demo sidebar): one home, several homes, or a building, in two screens. Have a floor plan? Rovo can read it and propose the unit types and rooms; you check them and create.
+6. **Set up my own property** (link at the bottom of the demo sidebar): one home, several homes, or a building, in two screens. Have a floor plan? Rovo can read it and propose the unit types and rooms; you check them and create.
 
 ## What it does
 
-- **Proof before close.** Every step of the company's Confluence procedure needs its proof (stamped photo, reading, witness); Jira's own Done transition refuses anything less.
-- **Claimed vs proven.** Crew and material claims are checked against the procedure's allowance; over it, an engineer who did not record the step decides.
-- **Bills, checked line by line.** The contractor's pay application is reconciled against what was proven, counted on site and allowed, priced only at your rates.
-- **Who can fix this.** From a photo, Rovo names the trade; SmartSnagFix ranks the contractors who cover the home by work proven first time, then distance.
-- **Materials for this repair.** Your Materials policy page in Confluence decides who supplies and approves; issued versus allowed is reconciled at sign-off.
-- **Separation of duties, on the server.** Nobody approves, witnesses, checks or signs their own work; Rovo explains and drafts, never decides.
-- **Portal for contractors and owners,** no Jira license: one step per screen on a phone, and "Is it fixed?" at the end.
+Every step of the company's Confluence procedure needs its proof (a stamped photo, a reading, a witness), and Jira's own Done transition refuses anything less. Crew and material claims are checked against the procedure's allowance and the daily headcount, and the contractor's pay application is checked line by line against what was proven, priced only at your rates. Nobody approves, witnesses or signs their own work, and the server enforces that; Rovo explains, drafts and suggests who can fix an item, but never decides. Contractors and owners use a phone portal with no Jira license: one step per screen, and "Is it fixed?" at the end.
 
 Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [docs/FEATURES.md](docs/FEATURES.md).
 

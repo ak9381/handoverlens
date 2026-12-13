@@ -15,6 +15,13 @@
 .hl-bill-strip > .hl-rchip { margin-top: var(--hl-s-100); }
 .hl-bill-strip .hl-stack-key { margin-top: var(--hl-s-100); }
 .hl-bill-totals { margin: var(--hl-s-100) 0; }
+/* Step claims as one line under the pay application: numbers in ink, the held amount in the hold red. */
+.hl-bill-line { margin: var(--hl-s-100) 0 var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.hl-bill-line b { color: var(--hl-text); font-weight: 600; }
+.hl-bill-line b.ok { color: var(--hl-verified-text); }
+.hl-bill-line b.hold { color: var(--hl-open-text, var(--hl-open)); }
+/* Scrolled to, a block lands under the sticky tab bar, not behind it. */
+.hl-dash [data-testid] { scroll-margin-top: 64px; }
 
 .hl-bill-recalc { margin: 0 0 var(--hl-s-150); align-items: center; }
 .hl-bill-recalc .hl-link { min-height: 24px; text-underline-offset: 2px; }
@@ -170,25 +177,47 @@
   .hl-hb { grid-template-columns: 84px 1fr 34px; }
 }
 
-/* ---------- Crew on site today ---------- */
-/* One card, one cell per contractor, hairlines between them. */
-.hl-crew .hl-muster { gap: 0 var(--hl-s-300); }
-.hl-crew .hl-muster-row { border: 0; border-top: 1px solid var(--hl-border); border-radius: 0; background: none; padding: var(--hl-s-200) 0; gap: var(--hl-s-150); }
+/* ---------- Daily headcount ---------- */
+/* One compact row per contractor, hairlines between them, one Save under the list. Names open below their row. */
+.hl-muster { list-style: none; margin: 0; padding: 0; display: grid; }
+.hl-muster-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-200); border-top: 1px solid var(--hl-border); padding: var(--hl-s-150) 0; min-width: 0; }
+.hl-muster-row:last-child { border-bottom: 1px solid var(--hl-border); }
+.hl-muster-who { display: flex; flex-direction: column; gap: 2px; flex: 1 1 180px; min-width: 0; }
 .hl-muster-who b { font-size: var(--hl-fs-body); }
-.hl-muster-who small { font-size: var(--hl-fs-small); }
-.hl-muster-shotbtn { border-width: 1px; border-radius: var(--hl-r-sm); transition: border-color var(--hl-dur-1) var(--hl-ease), background-color var(--hl-dur-1) var(--hl-ease); }
+.hl-muster-who small { font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-muster-row .hl-muster-saved { color: var(--hl-verified-text); font-weight: 500; font-variant-numeric: tabular-nums; }
+.hl-muster-row .hl-stepper { grid-template-columns: 44px 56px 44px; }
+.hl-muster-row .hl-stepper .hl-input { font-variant-numeric: tabular-nums; font-weight: 700; }
+.hl-muster-shotbtn { width: 44px; height: 44px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-surface); color: var(--hl-subtle); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; overflow: hidden; flex: none; transition: border-color var(--hl-dur-1) var(--hl-ease), background-color var(--hl-dur-1) var(--hl-ease); }
+.hl-muster-shotbtn img { width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 0; }
+.hl-muster-shotbtn:has(img) { border-style: solid; border-color: var(--hl-border); }
 .hl-muster-shotbtn:hover { border-color: var(--hl-text); background: var(--hl-hover); }
-.hl-muster-shotbtn:focus-visible, .hl-roster .hl-avatar:focus-visible, .hl-muster-more > summary.hl-avatar:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-muster-shotbtn:focus-visible, .hl-roster .hl-avatar:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
 .hl-muster-shotbtn:active, .hl-roster .hl-avatar:active { transform: scale(0.97); }
-.hl-muster-row .hl-muster-act > .hl-btn { border-radius: var(--hl-r-md); font-size: var(--hl-fs-title-s); }
-/* A ticked name is a selection, so it is ink. Green stays for the saved, stored count below. */
-.hl-roster .hl-avatar, .hl-muster-more > summary.hl-avatar { border-width: 1px; font-size: var(--hl-fs-small); font-weight: 600; transition: background-color var(--hl-dur-1) var(--hl-ease), border-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
-.hl-roster .hl-avatar:hover, .hl-muster-more > summary.hl-avatar:hover { border-color: var(--hl-border-bold); }
+.hl-muster-names { min-height: 44px; min-width: 88px; font-variant-numeric: tabular-nums; }
+.hl-muster-namebox { flex-basis: 100%; display: grid; gap: var(--hl-s-100); }
+.hl-muster-namebox[hidden] { display: none; }
+.hl-muster-row > .hl-msg { flex-basis: 100%; }
+.hl-muster-foot { display: flex; align-items: center; gap: var(--hl-s-200); margin-top: var(--hl-s-200); }
+.hl-muster-foot .hl-btn { min-height: 44px; min-width: 120px; }
+.hl-muster-left { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+/* A ticked name is a selection, so it is ink. Green stays for the saved, stored count. */
+.hl-roster { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
+.hl-roster .hl-avatar { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; border: 1px solid var(--hl-border); background: var(--hl-raised); color: var(--hl-subtle); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; letter-spacing: 0.02em; font-size: var(--hl-fs-small); font-weight: 600; transition: background-color var(--hl-dur-1) var(--hl-ease), border-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
+.hl-roster .hl-avatar:hover { border-color: var(--hl-border-bold); }
 .hl-roster .hl-avatar[aria-pressed='true'] { background: var(--hl-text); border-color: var(--hl-text); color: var(--hl-on-ink); }
-.hl-muster-more > summary.hl-avatar { font-size: var(--hl-fs-title); font-weight: 400; color: var(--hl-subtle); }
 .hl-roster-note { font-size: var(--hl-fs-small); }
 .hl-roster-add .hl-input { min-height: 44px; }
-.hl-muster-row .hl-muster-saved { font-size: var(--hl-fs-small); font-weight: 500; font-variant-numeric: tabular-nums; }
+/* On a phone the thumb does the counting: name on its own line, 56 px minus, plus, photo and Save. */
+@media (max-width: 760px) {
+  .hl-muster-who { flex-basis: 100%; }
+  .hl-muster-row .hl-stepper { grid-template-columns: 56px 56px 56px; }
+  .hl-muster-row .hl-stepper .hl-btn, .hl-muster-row .hl-stepper .hl-input { min-height: 56px; }
+  .hl-muster-shotbtn { width: 56px; height: 56px; }
+  .hl-muster-names { min-height: 56px; min-width: 0; flex: 1; padding: 0 8px; }
+  .hl-muster-foot { flex-wrap: wrap; }
+  .hl-muster-foot .hl-btn { min-height: 56px; flex: 1 1 100%; font-size: var(--hl-fs-title-s); }
+}
 
 /* ---------- 3D stages ---------- */
 /* Flat stages, a 1 px rule, no glow. The dollhouse stands on the page's own ground, so it follows the theme. A scan is

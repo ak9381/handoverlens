@@ -150,6 +150,7 @@
 
 /* No approved plan yet: one dashed row where the rail will be. */
 .hl-jobcard .hl-no-steps { margin: 12px 0 0; padding: 12px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--jc-box); color: var(--hl-text); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-jobcard .hl-no-steps p { margin: 0 0 8px; }
 
 /* A drawing has its own label drawn into its corner. A square cell would cut that label in half, so the cell shows
    the drawing's upper left; the line under the rail says which steps are drawings. */

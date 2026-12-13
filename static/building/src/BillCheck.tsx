@@ -23,7 +23,7 @@ import { billWords, payApp, wastageWords } from './words';
 import RunningBill from './RunningBill';
 import { BoqCards } from './BoqCards';
 import { Icon, type IconName } from './icons';
-import { BigNums, IconCount, ProgressBar, ReasonChip, ReasonChips, StackBar } from './viz';
+import { IconCount, ProgressBar, ReasonChip, ReasonChips } from './viz';
 
 const num = (n?: number) => (n === undefined ? '' : String(Number(n.toFixed(2))));
 const qty = (claimed?: number, allowed?: number, accepted?: number) => (claimed === undefined ? '' : `${num(claimed)} / ${allowed === undefined ? '-' : num(allowed)} / ${num(accepted)}`);
@@ -70,30 +70,18 @@ function MusterPhoto({ photoKey, day }: { photoKey: string; day: string }) {
 }
 
 /**
- * Claimed, certifiable and withheld as three big numbers and one bar. The sentence is the text alternative. These are
- * the step claims, so the withheld total says so ("Step claims withheld") and never reads as the pay application's.
+ * The step claims in one line: "Step claims: Claimed $1,200 · Certifiable $240 · Withheld $960". The pay application
+ * above holds the screen's one set of big numbers; these feed it, so they stay a line. `onToggle` adds "· Show".
  */
-function Totals({ a, currency, testid, small }: { a: BillAmounts; currency: string; testid: string; small?: boolean }) {
-  // The same sentence as the server's, in the screen's word for an amount nobody has signed yet.
-  const line = amountsLine(a, currency) && `Step claims: Claimed ${money(a.claimed, currency)} · Certifiable ${money(a.certified, currency)} · Withheld ${money(a.withheld, currency)}`;
-  const held = withheldLabel('Step claims');
+function Totals({ a, currency, testid, open, onToggle, controls }: { a: BillAmounts; currency: string; testid: string; open?: boolean; onToggle?: () => void; controls?: string }) {
   const none = a.noRate ? ` · ${a.noRate} ${a.noRate === 1 ? 'row' : 'rows'} with no rate, not in the totals` : '';
-  if (!line) return <div className="hl-bill-totals" data-testid={testid}>No rates entered for this work order{none}</div>;
+  const toggle = onToggle && <> · <button className="hl-link" onClick={onToggle} aria-expanded={!!open} aria-controls={controls} data-testid={`${testid}-show`}>{open ? 'Hide' : 'Show'}</button></>;
+  // The same sentence as the server's, in the screen's word for an amount nobody has signed yet.
+  if (!amountsLine(a, currency)) return <p className="hl-bill-line" data-testid={testid}>Step claims: no rates entered for this work order{none}{toggle}</p>;
   return (
-    <div className="hl-bill-strip">
-      <BigNums
-        testid={testid}
-        small={small}
-        sentence={`${line}${none}`}
-        items={[
-          { label: 'Claimed', value: money(a.claimed, currency) },
-          { label: 'Certifiable', value: money(a.certified, currency), tone: 'ok' },
-          { label: held, value: money(a.withheld, currency), tone: a.withheld ? 'hold' : 'plain' },
-        ]}
-      />
-      <StackBar label={line} segs={[{ value: a.certified, tone: 'ok', label: `Certifiable ${money(a.certified, currency)}` }, { value: a.withheld, tone: 'hold', label: `${held} ${money(a.withheld, currency)}` }]} />
-      {a.noRate > 0 && <ReasonChip tone="none" text={`${a.noRate} ${a.noRate === 1 ? 'row' : 'rows'} with no rate, not in the totals`} />}
-    </div>
+    <p className="hl-bill-line" data-testid={testid}>
+      Step claims: Claimed <b>{money(a.claimed, currency)}</b> · Certifiable <b className="ok">{money(a.certified, currency)}</b> · Withheld <b className={a.withheld ? 'hold' : undefined}>{money(a.withheld, currency)}</b>{none}{toggle}
+    </p>
   );
 }
 
@@ -323,6 +311,8 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
   const [billBump, setBillBump] = useState(0);
   // The work order whose pay application has loaded: the step claims and BOQ wait for it, so they are never pushed down.
   const [raReady, setRaReady] = useState<string | null>(null);
+  // A work order's step claims fold into one line until asked for; the pay application leads.
+  const [claimsOpen, setClaimsOpen] = useState<string | null>(null);
   useEffect(() => {
     call<BillStatements>('billStatement', {}).then((r) => (r.ok ? setData(r.data) : setErr(r.error.message)));
   }, [refreshKey, tick]);
@@ -395,10 +385,14 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
               <h3 className="hl-bill-sub" id={`claims-h-${shown.woId}`}><Icon name="crew" size={15} /> Step claims on punch items</h3>
               <button className="hl-link" onClick={() => download(`bill-check-${shown.woId}.csv`, billCsv(shown))} data-testid="bill-csv">Download CSV</button>
             </div>
-            <p className="hl-bill-relate" data-testid="bill-relate">{raShown ? `They feed ${payApp(raShown)} above: crew and material claimed on each step, at your rates.` : 'Crew and material claimed on each step, at your rates.'}</p>
-            <Totals a={shown.amounts} currency={shown.currency} testid="bill-wo-totals" small />
-            <Days key={`d-${shown.woId}`} s={shown} />
-            <Table key={`t-${shown.woId}`} s={shown} />
+            <Totals a={shown.amounts} currency={shown.currency} testid="bill-wo-totals" open={claimsOpen === shown.woId} onToggle={() => setClaimsOpen(claimsOpen === shown.woId ? null : shown.woId)} controls={`claims-${shown.woId}`} />
+            {claimsOpen === shown.woId && (
+              <div id={`claims-${shown.woId}`}>
+                <p className="hl-bill-relate" data-testid="bill-relate">{raShown ? `They feed ${payApp(raShown)} above: crew and material claimed on each step, at your rates.` : 'Crew and material claimed on each step, at your rates.'}</p>
+                <Days key={`d-${shown.woId}`} s={shown} />
+                <Table key={`t-${shown.woId}`} s={shown} />
+              </div>
+            )}
             {shown.recovery && <Recovery r={shown.recovery} woId={shown.woId} currency={shown.currency} />}
             {data && <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{billWords(data.note)}{data.ratesNote ? ` ${data.ratesNote}.` : ''}</p></details>}
           </section>

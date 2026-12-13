@@ -255,7 +255,7 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
               )}
               {draft && !usedDraft && (
                 <div className="hl-draftcard" data-testid="layout-draft">
-                  <b className="hl-draft-label"><Icon name="spark" size={14} />From your drawing (Rovo)</b>
+                  <b className="hl-draft-label">From your drawing (Rovo)</b>
                   <ul>{draft.types.map((t) => <li key={t.name}><b>{t.name}:</b> {t.rooms.join(', ')}</li>)}</ul>
                   {draft.notes && <small>Rovo's note: {draft.notes}</small>}
                   <div className="hl-row">
@@ -320,7 +320,7 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
               )}
               <div className="hl-row hl-drawing-row">
                 {types.length === 1 && <button type="button" className="hl-btn subtle" data-testid="add-type" onClick={() => { setTypes([...types, { label: 'Type 2', rooms: [] }]); setActive(1); setNaming(true); }}>Add another unit type</button>}
-                {!draft && <button type="button" className="hl-btn subtle" data-testid="read-drawing" onClick={readDrawing}><Icon name="spark" size={14} />Read a drawing with Rovo</button>}
+                {!draft && <button type="button" className="hl-btn subtle" data-testid="read-drawing" onClick={readDrawing}>Read a drawing with Rovo</button>}
                 {rovoMsg && <button type="button" className="hl-btn subtle" onClick={async () => { if (await loadDraft()) setRovoMsg(null); }}>Check again</button>}
                 {kind !== 'home' && (
                   <>
