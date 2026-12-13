@@ -24,6 +24,7 @@ import { provenTitle, sampleNote, signedLine, tidyName } from './words';
 import RoomScanCard from './RoomScan';
 import MaterialsCard from './MaterialsCard';
 import WhoCanFix from './WhoCanFix';
+import ResidentBriefCard from './ResidentBrief';
 import type { NearbyContractor } from '@app/core/nearby';
 import { findWorkOrder, TRADE_NAMES } from '@app/core/scope';
 
@@ -625,7 +626,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
         </div>
       )}
 
-      {snag.triage === 'pending' && <TriageBox data={data} role={role} busy={busy} act={act} />}
+      {/* Keyed on the fields a proposal can change, so an accepted change resets the pickers below. */}
+      {snag.triage === 'pending' && <TriageBox key={`${snag.room}|${snag.discipline}|${!!snag.urgent}`} data={data} role={role} busy={busy} act={act} />}
       {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
       {snag.lane === 'quick' && !done && <QuickFix data={data} role={role} busy={busy} act={act} />}
       {!contractor && !proofFirst && detailRow}
@@ -789,6 +791,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
       {snag.photoKey && <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={snag.photoKey} /></div>}
       {role === 'qa' ? (
         <>
+          {snag.source === 'tenant' && <ResidentBriefCard issueKey={snag.issueKey} busy={busy} act={act} />}
           <div className="hl-picker">
             <div className="hl-field">
               <label htmlFor="tri-d">Trade</label>

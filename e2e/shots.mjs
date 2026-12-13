@@ -350,7 +350,7 @@ if (!ONLY || ONLY === 'loop') {
   const before = await page.locator('[data-testid^="tsnag-"]').count();
   await page.getByTestId('tenant-report-open').click();
   await page.locator('.hl-chips button', { hasText: 'Hall bath' }).click();
-  await page.fill('#t-desc', 'Water seeps out under the shower screen, baseboard outside damp');
+  await page.fill('#t-desc', 'Water drips from the ceiling light by the shower, baseboard outside damp');
   await page.locator('#t-photo').setInputFiles(await photo(page, 'damp'));
   await page.waitForTimeout(600);
   await shot(page, '21-tenant-report-form');
@@ -378,6 +378,22 @@ if (!ONLY || ONLY === 'loop') {
   // The owner's photo loads after the box: the picture shows the photo, not its loading state.
   check(await page.locator('[data-testid="triage"] img').first().waitFor().then(() => true, () => false), "the triage box shows the owner's photo");
   await shot(page, '22-qa-triage');
+  // The resident brief: the owner's words quoted, where each field came from, the procedure cited. Rovo only proposes.
+  check(await waitFor(page, '[data-testid="resident-brief"]'), 'QA sees the resident brief in the triage box');
+  check((await text(page, '[data-testid="brief-words"]')).includes('Water drips from the ceiling light by the shower'), "the brief quotes the owner's words unchanged");
+  check(/The owner picked Hall bath/.test(await text(page, '[data-testid="brief-room"]')) && /"water"/.test(await text(page, '[data-testid="brief-trade"]')), 'each field says where it came from');
+  check(/MS-WP-03 · step 1/.test(await text(page, '[data-testid="brief-procedure"]')), 'the brief cites the procedure page and step');
+  check(/^Urgent\s*No/.test(await text(page, '[data-testid="brief-urgent"]')), 'the rules did not mark it urgent');
+  await page.getByTestId('ask-resident').click();
+  check(await waitFor(page, '[data-testid="draft-urgent"]'), 'Ask SmartSnagFix about this request: the proposed change waits as a Rovo draft (mock runs the same action)');
+  check(/^Urgent\s*No/.test(await text(page, '[data-testid="brief-urgent"]')), 'nothing changes until a person accepts');
+  await shot(page, '22b-resident-brief', { el: page.getByTestId('resident-brief') });
+  await page.getByTestId('draft-accept-urgent').click();
+  await page.waitForTimeout(500);
+  check(/a different QA has to accept it/.test(await text(page, '.hl-msg.error')), 'the person who asked Rovo cannot accept its proposal');
+  await page.getByTestId('demo-override').click();
+  await page.waitForTimeout(800);
+  check(/^Urgent\s*Yes[\s\S]*QA accepted a proposed change/.test(await text(page, '[data-testid="brief-urgent"]')) && /accepted/.test(await text(page, '[data-testid="draft-urgent"]')), 'QA accepts the one field; the brief says why it changed');
   await page.getByRole('button', { name: 'Accept', exact: true }).click();
   await page.waitForTimeout(700);
   check((await page.getByTestId('triage').count()) === 0, 'QA accepted the report');

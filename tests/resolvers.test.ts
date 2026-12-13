@@ -4,7 +4,7 @@ import { join } from 'node:path';
 
 // Mock mode routes any call name to the service, so a UI call with no live resolver passes every e2e check and
 // fails only on a real site (found live: the Contractors card). This test closes that gap.
-const MOCK_ONLY = new Set(['findProcedure', 'getProcedure', 'saveProposal', 'proposeLayouts']);
+const MOCK_ONLY = new Set(['findProcedure', 'getProcedure', 'saveProposal', 'proposeLayouts', 'proposeTriageChange']);
 
 describe('every UI call has a live resolver', () => {
   it('matches call(...) names in the UI against resolver.define(...) in src/index.ts', () => {
