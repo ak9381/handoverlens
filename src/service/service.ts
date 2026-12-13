@@ -31,7 +31,8 @@ import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHea
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedPhotoKey } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
-import { unitWords } from '../core/property';
+import { boxCenter, unitWords } from '../core/property';
+import { IMPORT_BATCH, parsePunchCsv } from '../core/punchCsv';
 import { scorecards } from '../core/scorecard';
 import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
@@ -788,6 +789,37 @@ export class HandoverService {
       const planName = planFrom ? plainProcedureName((await this.loadChain(issueKey))?.procedure?.title ?? '', planFrom) : undefined;
       const due = dueFor(snag, now, handover, this.rulesOf(settings), settings.serviceTargetDays);
       return ok({ issueKey, woId: snag.woId, lane: snag.lane!, contractor: wo?.contractorName, due: `${dueWords(due, this.rulesOf(settings)).toLowerCase()} ${fmtDate(due.dueAt, this.rulesOf(settings))}`, ...(planFrom ? { planFrom } : {}), ...(planName ? { planName } : {}) });
+    });
+  }
+
+  /**
+   * Punch items a builder already has, from a CSV. Each good row goes through createSnag (same role rule, routing,
+   * frozen raw text, close gate), IMPORT_BATCH rows per call from `from`. Bad rows come back on every call.
+   * shortcut: a retry after a failed batch can raise a row twice; the UI disables Import after any created row, upgrade with a per-row import id if builders re-run files.
+   */
+  async importPunchItems(caller: Caller, p: { csv: string; from?: number }): Promise<Result<{ created: { row: number; issueKey: string; contractor?: string }[]; bad: { row: number; reason: string }[]; next?: number; total: number }>> {
+    return this.safe(async () => {
+      const csv = typeof p?.csv === 'string' ? p.csv : '';
+      // 200 rows of up to 2000 characters, with room for the other cells.
+      if (!csv || csv.length > 500_000) return fail('VALIDATION', 'Pick a CSV file up to 500 KB.');
+      const all = await this.store.listUnits();
+      const parsed = parsePunchCsv(csv, all);
+      if ('error' in parsed) return fail('VALIDATION', parsed.error);
+      const from = Math.max(0, Math.floor(Number(p.from ?? 0)) || 0);
+      const settings = await this.store.getSettings();
+      const plans = planRefs(settings);
+      const units = new Map(all.map((u) => [u.unitId, u]));
+      const created: { row: number; issueKey: string; contractor?: string }[] = [];
+      for (const r of parsed.rows.slice(from, from + IMPORT_BATCH)) {
+        const typeId = units.get(r.unitId)!.typeId;
+        const box = plans[typeId] ? settings.property?.layouts.find((l) => l.id === typeId)?.boxes?.find((b) => b.room === r.room) : undefined;
+        const pin = box ? { ...boxCenter(box), onPlan: true } : { x: 0.5, y: 0.5, onPlan: false };
+        const res = await this.createSnag(caller, { unitId: r.unitId, room: r.room, discipline: r.discipline, rawText: r.rawText, pinX: pin.x, pinY: pin.y, onPlan: pin.onPlan });
+        if (!res.ok) return res;
+        created.push({ row: r.row, issueKey: res.data.issueKey, ...(res.data.contractor ? { contractor: res.data.contractor } : {}) });
+      }
+      const next = from + IMPORT_BATCH < parsed.rows.length ? from + IMPORT_BATCH : undefined;
+      return ok({ created, bad: parsed.bad, ...(next !== undefined ? { next } : {}), total: parsed.rows.length });
     });
   }
 
