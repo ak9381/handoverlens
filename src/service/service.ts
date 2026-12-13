@@ -28,6 +28,7 @@ import { photoBytes, photoSha, sha256Hex } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
+import { ACTIVITY_KEY, ACTIVITY_MAX, type ActivityEntry } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedPhotoKey } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
@@ -2579,6 +2580,27 @@ export class HandoverService {
   }
 
   // ---------- developer dashboard ----------
+  /**
+   * Agent activity (a Dashboard tab): the Rovo action calls the Forge entry point recorded, newest first, each with the
+   * human step that followed when there is one (a plan approved or sent back, who pays confirmed). Reads one bounded
+   * value, then the punch items it names (at most ACTIVITY_MAX).
+   */
+  async agentActivity(caller: Caller): Promise<Result<{ rows: ActivityRow[]; max: number }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Agent activity is for the site team.');
+      const list = (await this.store.getMeta<ActivityEntry[]>(ACTIVITY_KEY)) ?? [];
+      const keys = [...new Set(list.flatMap((e) => (e.issueKey ? [e.issueKey] : [])))];
+      const items = new Map(await Promise.all(keys.map(async (k) => [k, { snag: await this.store.getSnag(k), plan: await this.store.getPlan(k), payer: await this.store.getPayer(k) }] as const)));
+      const rows = list.map((e): ActivityRow => {
+        const it = e.issueKey ? items.get(e.issueKey) : undefined;
+        const checkpoint = e.kind !== 'ok' || !it ? undefined : e.action === 'save-proposal' ? planCheckpoint(it.plan, (a) => this.nameOf(a, v)) : e.action === 'draft-payer' ? payerCheckpoint(it.payer, (a) => this.nameOf(a, v)) : undefined;
+        return { ...e, byName: this.nameOf(e.by, v), ...(it?.snag ? { unitId: it.snag.unitId } : {}), ...(checkpoint ? { checkpoint } : {}) };
+      });
+      return ok({ rows, max: ACTIVITY_MAX });
+    });
+  }
+
   async getDashboard(caller: Caller): Promise<Result<Dashboard>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
@@ -3547,3 +3569,16 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
 }
 
 export { roomsFor };
+
+export type ActivityCheckpoint = { state: 'waiting' | 'approved' | 'rejected'; text: string };
+export type ActivityRow = ActivityEntry & { byName: string; unitId?: string; checkpoint?: ActivityCheckpoint };
+function planCheckpoint(plan: FixPlan | undefined, name: (a: string | undefined) => string): ActivityCheckpoint | undefined {
+  if (!plan) return undefined;
+  if (plan.status === 'approved') return { state: 'approved', text: `Approved by ${name(plan.approvedBy) || 'an engineer'}` };
+  if (plan.status === 'returned') return { state: 'rejected', text: 'Sent back by an engineer' };
+  return { state: 'waiting', text: 'Waiting for an engineer to approve' };
+}
+function payerCheckpoint(payer: PayerDraft | undefined, name: (a: string | undefined) => string): ActivityCheckpoint | undefined {
+  if (!payer) return undefined;
+  return payer.status === 'confirmed' ? { state: 'approved', text: `Confirmed by ${name(payer.confirmedBy) || 'the approving engineer'}` } : { state: 'waiting', text: 'Waiting for the approving engineer' };
+}

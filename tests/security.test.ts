@@ -12,7 +12,7 @@ describe('the property book action', () => {
     const m = parse(readFileSync('manifest.yml', 'utf8'));
     expect(m.modules.action.find((a: { key: string }) => a.key === 'read-property-book').actionVerb).toBe('GET');
     expect(m.modules['rovo:agent'][0].actions).toContain('read-property-book');
-    expect(readFileSync('src/index.ts', 'utf8')).toMatch(/actReadPropertyBook = async \(p: ActionPayload, ctx: ActionContext\) => out\(await book\(\)\.readBook\(actionCaller\(ctx\)/);
+    expect(readFileSync('src/index.ts', 'utf8')).toMatch(/actReadPropertyBook = async \(p: ActionPayload, ctx: ActionContext\) => out\('read-property-book', p, ctx, await book\(\)\.readBook\(actionCaller\(ctx\)/);
     expect(m.permissions.scopes).not.toContain('write:confluence-props');
     expect(m.permissions.scopes).not.toContain('write:confluence-file');
   });

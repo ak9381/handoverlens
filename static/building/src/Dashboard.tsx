@@ -12,17 +12,18 @@ import RaiseCard from './RaiseCard';
 import BillCheck from './BillCheck';
 import ContractorsCard from './Scorecards';
 import CrewToday from './CrewToday';
+import AgentActivity from './AgentActivity';
 import { Icon, type IconName } from './icons';
 import { MiniRail } from './viz';
 
-export type DashTab = 'site' | 'bills' | 'overview';
-const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'bills', label: 'Bills' }, { id: 'overview', label: 'Overview' }];
+export type DashTab = 'site' | 'bills' | 'overview' | 'agent';
+const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'bills', label: 'Bills' }, { id: 'overview', label: 'Overview' }, { id: 'agent', label: 'Agent activity' }];
 const TAB_KEY = 'hl-dash-tab';
 /** The tab a role opens on: the approver certifies bills; QA and witnesses work the site. */
 export const tabFor = (role?: Role | null): DashTab => (role === 'approver' ? 'bills' : 'site');
 /** Fired by the demo pill when the role is switched there: the dashboard opens that role's tab. */
 export const TAB_EVENT = 'hl-demo-tab';
-const isTab = (x: unknown): x is DashTab => x === 'site' || x === 'bills' || x === 'overview';
+const isTab = (x: unknown): x is DashTab => x === 'site' || x === 'bills' || x === 'overview' || x === 'agent';
 function firstTab(role?: Role | null): DashTab {
   const q = new URLSearchParams(location.search).get('tab');
   if (isTab(q)) return q;
@@ -316,6 +317,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
         </>)}
 
         {tab === 'bills' && <BillCheck refreshKey={refreshKey} rules={d.rules} />}
+
+        {tab === 'agent' && <AgentActivity refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />}
 
         {tab === 'overview' && (<>
         <div className="hl-kpis strip" data-testid="kpis">
