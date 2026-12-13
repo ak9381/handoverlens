@@ -65,6 +65,9 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
   const [draft, setDraft] = useState<LayoutDraft | null>(null);
   const [usedDraft, setUsedDraft] = useState(false);
   const [naming, setNaming] = useState(false);
+  // The rooms come from the layout; their list opens only to change it.
+  const [editRooms, setEditRooms] = useState(false);
+  const [sampleUsed, setSampleUsed] = useState(false);
   const [rovoMsg, setRovoMsg] = useState<string | null>(null);
   const [extraRoom, setExtraRoom] = useState('');
   const [count, setCount] = useState(12);
@@ -158,6 +161,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
       setActive(0);
       setNaming(false);
       setUploading(false);
+      setSampleUsed(true);
     } catch {
       setDrawMsg({ kind: 'error', text: 'The sample drawings did not load. Try again.' });
     }
@@ -169,6 +173,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
     try {
       const drawing = await preparePlan(f);
       setTypes((ts) => ts.map((t, j) => (j === i ? { ...t, drawing, boxes: [] } : t)));
+      setSampleUsed(false);
     } catch {
       setDrawMsg({ kind: 'error', text: `${f.name} is not an image we can read. Use a PNG or JPEG.` });
     }
@@ -309,6 +314,19 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
         <div className="hl-onboard-card">
           {stepLine(2)}
           <h2 ref={title} tabIndex={-1}>{kind === 'home' ? 'Which rooms?' : kind === 'homes' ? 'How many homes?' : 'Floors and units'}</h2>
+          {!csv && (
+            <p className="hl-wiz-ways">
+              {!draft && <button type="button" className="hl-link" data-testid="read-drawing" onClick={readDrawing}>Or read a drawing with Rovo</button>}
+              {rovoMsg && <button type="button" className="hl-link" onClick={async () => { if (await loadDraft()) setRovoMsg(null); }}>Check again</button>}
+              {kind !== 'home' && (
+                <>
+                  <button type="button" className="hl-link" onClick={() => csvFile.current?.click()}>Upload a unit list (CSV)</button>
+                  <input ref={csvFile} type="file" accept=".csv,text/csv" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCsv(await f.text()); }} />
+                </>
+              )}
+            </p>
+          )}
+          {rovoMsg && !csv && <div className="hl-msg info" data-testid="rovo-msg" role="status"><Icon name="info" size={14} />{rovoMsg}</div>}
           {csv ? (
             <div className="hl-msg success hl-wiz-csv" role="status"><Icon name="check" size={14} /><span>Unit list loaded: {csv.split(/\r?\n/).filter(Boolean).length - 1} rows.</span><button type="button" className="hl-btn subtle" onClick={() => setCsv(null)}>Remove</button></div>
           ) : (
@@ -351,13 +369,14 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
                   <span className="hl-field-label" id="ut-label">Unit types</span>
                   <div className="hl-row">
                     <div className="hl-pick" role="group" aria-labelledby="ut-label" data-testid="unit-types">
-                      {types.map((t, i) => <button key={i} type="button" aria-pressed={i === active} onClick={() => setActive(i)}>{t.label || 'Unnamed'}</button>)}
+                      {types.map((t, i) => <button key={i} type="button" aria-pressed={i === active} onClick={() => { setActive(i); setNaming(false); }}>{t.label || 'Unnamed'}</button>)}
                     </div>
+                    <button type="button" className="hl-btn subtle" data-testid="type-rename" aria-expanded={naming} onClick={() => setNaming(!naming)}>Rename</button>
                     <button type="button" className="hl-btn subtle" onClick={() => { setTypes([...types, { label: `Type ${types.length + 1}`, rooms: [] }]); setActive(types.length); setNaming(true); }}>Add a type</button>
                   </div>
                 </div>
               )}
-              {(types.length > 1 || naming) && (
+              {naming && (
                 <div className="hl-field">
                   <label htmlFor="tn">Unit type name</label>
                   <div className="hl-row">
@@ -374,17 +393,28 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
               </div>
               <div className="hl-field">
                 <span className="hl-field-label" id="rooms-label">Rooms</span>
-                <ul className="hl-chips" aria-labelledby="rooms-label">
-                  {rooms.map((r) => <li key={r} className="hl-chip">{r}<button type="button" aria-label={`Remove ${r}`} onClick={() => setRooms(rooms.filter((x) => x !== r))}><Icon name="x" size={12} /></button></li>)}
-                  {!rooms.length && <li className="hl-chips-none">No rooms yet.</li>}
-                </ul>
-                <div className="hl-row hl-addroom">
-                  <input className="hl-input" value={extraRoom} aria-label="Add a room" placeholder="Add a room, like Study" maxLength={40} onChange={(e) => setExtraRoom(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addRoom(); }} />
-                  <button type="button" className="hl-btn" disabled={!extraRoom.trim()} onClick={addRoom}>Add</button>
-                </div>
+                {editRooms || !rooms.length ? (
+                  <>
+                    <ul className="hl-chips" aria-labelledby="rooms-label">
+                      {rooms.map((r) => <li key={r} className="hl-chip">{r}<button type="button" aria-label={`Remove ${r}`} onClick={() => setRooms(rooms.filter((x) => x !== r))}><Icon name="x" size={12} /></button></li>)}
+                      {!rooms.length && <li className="hl-chips-none">No rooms yet.</li>}
+                    </ul>
+                    <div className="hl-row hl-addroom">
+                      <input className="hl-input" autoFocus={editRooms} value={extraRoom} aria-label="Add a room" placeholder="Add a room, like Study" maxLength={40} onChange={(e) => setExtraRoom(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addRoom(); }} />
+                      <button type="button" className="hl-btn" disabled={!extraRoom.trim()} onClick={addRoom}>Add</button>
+                    </div>
+                  </>
+                ) : (
+                  <p className="hl-wiz-line" data-testid="rooms-line">
+                    <span title={rooms.join(', ')}>{rooms.length} {rooms.length === 1 ? 'room' : 'rooms'}</span>
+                    <button type="button" className="hl-link" data-testid="rooms-edit" onClick={() => setEditRooms(true)}>Edit<span className="hl-sr"> the rooms of {cur.label}</span></button>
+                  </p>
+                )}
+                {types.length === 1 && <button type="button" className="hl-btn subtle hl-wiz-addtype" data-testid="add-type" onClick={() => { setTypes([...types, { label: 'Type 2', rooms: [] }]); setActive(1); setNaming(true); }}>Add another unit type</button>}
               </div>
               {types.length > 1 && (
-                <div className="hl-field">
+                <details className="hl-field hl-wiz-fold" data-testid="type-order">
+                  <summary>Mix types by position</summary>
                   <span className="hl-field-label">{kind === 'building' ? 'Unit type by position on each floor' : kind === 'homes' ? 'Unit type of each home' : 'Unit type'}</span>
                   <div className="hl-typeorder">
                     {Array.from({ length: shown }, (_, i) => (
@@ -397,28 +427,15 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
                     ))}
                   </div>
                   {positions > shown && <span className="hl-field-help">Then the same order repeats.</span>}
-                </div>
+                </details>
               )}
-              <div className="hl-row hl-drawing-row">
-                {types.length === 1 && <button type="button" className="hl-btn subtle" data-testid="add-type" onClick={() => { setTypes([...types, { label: 'Type 2', rooms: [] }]); setActive(1); setNaming(true); }}>Add another unit type</button>}
-                {!draft && <button type="button" className="hl-btn subtle" data-testid="read-drawing" onClick={readDrawing}>Read a drawing with Rovo</button>}
-                {rovoMsg && <button type="button" className="hl-btn subtle" onClick={async () => { if (await loadDraft()) setRovoMsg(null); }}>Check again</button>}
-                {kind !== 'home' && (
-                  <>
-                    <button type="button" className="hl-btn subtle hl-csv" onClick={() => csvFile.current?.click()}>Upload a unit list (CSV)</button>
-                    <input ref={csvFile} type="file" accept=".csv,text/csv" hidden onChange={async (e) => { const f = e.target.files?.[0]; if (f) setCsv(await f.text()); }} />
-                  </>
-                )}
-              </div>
-              {rovoMsg && <div className="hl-msg info" data-testid="rovo-msg" role="status"><Icon name="info" size={14} />{rovoMsg}</div>}
               <div className="hl-field hl-wiz-drawings">
-                <span className="hl-field-label" id="dw-label">Drawings</span>
-                <div className="hl-row" role="group" aria-labelledby="dw-label">
-                  <button type="button" className="hl-btn" data-testid="sample-drawings" aria-describedby="dw-help" onClick={useSample}>Use sample drawings</button>
-                  <button type="button" className="hl-btn" data-testid="upload-drawings" aria-expanded={uploading} onClick={() => setUploading(!uploading)}>Upload your drawings</button>
-                </div>
-                <p className="hl-field-help" id="dw-help">Our drawn sample plans, labelled Illustration. Swap in your own any time in Settings.</p>
-                <p className="hl-wiz-drawn" role="status">{drawn ? <><Icon name="check" size={14} />Drawings for {types.filter((t) => t.drawing).map((t) => t.label).join(', ')}. Next, place the rooms.</> : null}</p>
+                <p className="hl-wiz-line" role="group" aria-label="Drawings">
+                  <span className="hl-field-label">Drawings</span>
+                  <span className="hl-wiz-drawn" role="status">{drawn ? `${sampleUsed ? 'Sample drawings (labelled Illustration)' : 'Drawings'} for ${types.filter((t) => t.drawing).map((t) => t.label).join(', ')}. Next, place the rooms.` : 'None yet.'}</span>
+                  {!sampleUsed && <button type="button" className="hl-link" data-testid="sample-drawings" onClick={useSample}>Use sample drawings</button>}
+                  <button type="button" className="hl-link" data-testid="upload-drawings" aria-expanded={uploading} onClick={() => setUploading(!uploading)}>Upload yours</button>
+                </p>
                 {uploading && (
                   <ul className="hl-wiz-drawlist">
                     {types.map((t, i) => (
@@ -437,10 +454,12 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
               </div>
             </>
           )}
-          <div className="hl-field hl-wiz-narrow">
-            <label htmlFor="hd">Handover date (optional)</label>
+          {/* Optional, and per unit in Settings, Owners: folded so the screen stays on floors and units. */}
+          <details className="hl-field hl-wiz-narrow hl-wiz-fold">
+            <summary>Handover date (optional)</summary>
+            <label htmlFor="hd" className="hl-sr">Handover date</label>
             <input id="hd" type="date" className="hl-input" value={handover} onChange={(e) => setHandover(e.target.value)} />
-          </div>
+          </details>
           {whyNoCreate && <p className="hl-field-err hl-wiz-why" id="create-why" role="status">{whyNoCreate}</p>}
           <div className="hl-wiz-foot">
             <button type="button" className="hl-btn" onClick={() => setStep('what')}>Back</button>
@@ -496,7 +515,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
     <div className="hl-onboard" data-testid={step === 'done' ? 'setup-done' : 'setup-run'}>
       <div className="hl-onboard-card">
         <h2 ref={title} tabIndex={-1}>{step === 'done' ? outcome.title : `Setting up ${name}…`}</h2>
-        <ul className="hl-runlist" aria-live="polite">
+        <ul className={`hl-runlist${step === 'done' ? ' final' : ''}`} aria-live="polite">
           {lines.map((l) => (
             <li key={l.label} className={l.state}>
               <i aria-hidden="true">{l.state === 'fail' ? <Icon name="x" size={12} /> : null}</i>
@@ -514,11 +533,11 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
         )}
         {step === 'done' && (
           <>
-            {replacesDemo && <DemoBack name={name.trim()} />}
-            <p className="hl-onboard-note">Contractors, owners and plan images are in Settings, whenever you need them.</p>
+            {/* The one next action sits right under what was made; the book, the import and the way back follow. */}
+            <button type="button" className="hl-btn primary big hl-done-go" data-testid="first-raise" onClick={onDone}>{imported ? 'Raise a punch item' : 'Raise your first punch item'}</button>
             <PropertyBookCard />
             <PunchImport onDone={() => setImported(true)} />
-            <button type="button" className="hl-btn primary big" data-testid="first-raise" onClick={onDone}>{imported ? 'Raise a punch item' : 'Raise your first punch item'}</button>
+            {replacesDemo && <DemoBack name={name.trim()} />}
           </>
         )}
       </div>

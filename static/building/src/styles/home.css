@@ -5,7 +5,6 @@
 .hl-tenant ::selection { background: var(--hl-selected); color: var(--hl-text); }
 .hl-home-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--hl-s-200); margin-bottom: var(--hl-s-200); }
 .hl-home-head .hl-serif-title { margin: 0; text-wrap: balance; font-variant-numeric: tabular-nums; }
-.hl-home-sub { margin: var(--hl-s-025) 0 0; color: var(--hl-subtle); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
 .hl-home-bar { flex: none; }
 .hl-tenant-cta { width: auto; padding: 5px var(--hl-s-150); font-size: var(--hl-fs-body); border-radius: var(--hl-r-sm); }
 .hl-tenant .hl-msg { display: flex; align-items: flex-start; gap: var(--hl-s-100); margin: 0 0 var(--hl-s-200); }
@@ -35,20 +34,19 @@
 .hl-ps-head .hl-tag { flex: none; }
 .hl-tcard.snag .desc { margin-top: var(--hl-s-100); color: var(--hl-text); max-width: 68ch; }
 .hl-tcard.snag .detail { margin-top: var(--hl-s-100); color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
-.hl-ps-rail, .hl-ps-due, .hl-ps-proof { display: flex; align-items: flex-start; gap: var(--hl-s-100); }
+.hl-ps-rail, .hl-ps-due { display: flex; align-items: flex-start; gap: var(--hl-s-100); }
 .hl-tcard.snag .hl-ps-rail { margin-top: var(--hl-s-150); flex-wrap: wrap; align-items: center; gap: var(--hl-s-050) var(--hl-s-150); font-variant-numeric: tabular-nums; }
 .hl-ps-rail .hl-progress.cells { grid-auto-columns: 20px; gap: 3px; height: 6px; }
 .hl-ps-rail .hl-progress.cells i { border-radius: var(--hl-r-xs); }
-.hl-ps-due .hl-ic, .hl-ps-proof .hl-ic { margin-top: 2px; }
+.hl-ps-due .hl-ic { margin-top: 2px; }
 .hl-ps-due { font-variant-numeric: tabular-nums; }
 .hl-tcard.snag .hl-ps-due.late { color: var(--hl-open-text); }
-.hl-ps-proof { margin-top: var(--hl-s-150); padding: var(--hl-s-100) var(--hl-s-150); border-radius: var(--hl-r-sm); background: var(--hl-verified-soft); color: var(--hl-verified-text); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
-/* After closing: the owner's "Is it fixed?" on a fixed item, a quiet box under the proof line. */
+/* Proven: one plain line, no fill and no icon (the Proven chip carries the check). */
+.hl-tcard.snag .detail.hl-ps-signed { margin-top: var(--hl-s-100); color: var(--hl-text); font-variant-numeric: tabular-nums; }
+/* After closing: the owner's "Is it fixed?" on a fixed item, a quiet box under the sign-off line. */
 .hl-tfixed { margin-top: var(--hl-s-150); padding: var(--hl-s-150); border: 1px solid var(--hl-border); border-radius: var(--hl-r-sm); }
 .hl-tfixed .hl-home-actions { margin-top: var(--hl-s-100); }
 .hl-tfixed textarea { width: 100%; margin-top: var(--hl-s-050); }
-.hl-tcard p.hl-ps-proof { margin-top: var(--hl-s-150); }
-.hl-ps-proof b { font-weight: 600; }
 .hl-ps-foot { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 0 var(--hl-s-150); margin-top: var(--hl-s-100); }
 .hl-ps-more { white-space: nowrap; margin-right: calc(var(--hl-s-050) * -1); gap: var(--hl-s-050); }
 .hl-ps-more .hl-ic { transition: transform var(--hl-dur-2) var(--hl-ease); }
@@ -66,8 +64,7 @@
 .hl-timeline time { color: var(--hl-subtle); font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; }
 .hl-timeline > li > ul { display: grid; gap: var(--hl-s-100); }
 .hl-timeline > li > ul > li { text-wrap: pretty; }
-.hl-timeline .hl-timeline-steps { display: grid; gap: var(--hl-s-025); margin-top: var(--hl-s-050); padding-left: var(--hl-s-300); list-style: decimal; color: var(--hl-subtle); }
-.hl-timeline-steps li::marker { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-variant-numeric: tabular-nums; color: var(--hl-subtlest); }
+.hl-ps-meta { margin: var(--hl-s-100) 0 0; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-variant-numeric: tabular-nums; }
 .hl-tcard.snag .hl-planthumb { display: block; margin: var(--hl-s-150) 0 0; }
 .hl-tcard.snag .hl-planthumb img { max-height: 180px; }
 
@@ -94,12 +91,19 @@
 .hl-home-check { display: flex; align-items: center; gap: var(--hl-s-100); margin-top: var(--hl-s-150); min-height: 32px; }
 .hl-home-check input { flex: none; width: 16px; height: 16px; margin: 0; }
 .hl-home-check label { cursor: pointer; font-variant-numeric: tabular-nums; }
-.hl-tcard.signed .hl-ps-proof { margin-top: 0; }
+.hl-tcard.signed .detail { color: var(--hl-text); font-variant-numeric: tabular-nums; }
 
-/* the cover window: information, so it stays neutral */
-.hl-tcard.cover { background: none; border-color: var(--hl-border); }
-.hl-tcard.cover p { font-variant-numeric: tabular-nums; }
-.hl-tcard.cover > small { display: block; margin-top: var(--hl-s-050); }
+/* The warranty: one ruled line under the cards; All dates opens the classes and the limit to sue. Information, so neutral. */
+.hl-cover-line { margin-top: var(--hl-s-100); border-top: 1px solid var(--hl-border); font-variant-numeric: tabular-nums; }
+.hl-cover-line .hl-home-more { margin: 0; }
+.hl-cover-line .hl-home-more > summary { display: flex; justify-content: space-between; gap: var(--hl-s-150); width: 100%; min-height: 44px; color: var(--hl-text); font-weight: 400; font-size: var(--hl-fs-body); list-style: none; }
+.hl-cover-line .hl-home-more > summary::-webkit-details-marker { display: none; }
+.hl-cover-line summary b { font-weight: 600; }
+.hl-cover-all { flex: none; color: var(--hl-link); font-weight: 500; text-underline-offset: 3px; }
+.hl-cover-line summary:hover .hl-cover-all { text-decoration: underline; }
+.hl-cover-line summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-cover-line .hl-warranty { margin-top: var(--hl-s-050); }
+.hl-cover-line small { display: block; margin-top: var(--hl-s-100); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
 .hl-home-more { margin-top: var(--hl-s-100); }
 .hl-home-more > summary { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; color: var(--hl-link); font-weight: 500; font-size: var(--hl-fs-small); border-radius: var(--hl-r-xs); }
 .hl-home-more p { margin-top: var(--hl-s-100); color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); max-width: 68ch; }
@@ -108,15 +112,13 @@
 @media (max-width: 760px) {
   .hl-tenant-col { padding: var(--hl-s-200) var(--hl-s-200) var(--hl-s-400); font-size: 16px; line-height: 24px; }
   .hl-tenant.has-bar .hl-tenant-col { padding-bottom: calc(48px + var(--hl-s-600) + env(safe-area-inset-bottom, 0px)); }
-  .hl-home-sub { font-size: 16px; line-height: 24px; }
   /* The report button sits in the phone's bottom sheet: solid paper, a bold rule, the 12 px top corners. */
   .hl-home-bar { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: var(--hl-s-100) var(--hl-s-200) calc(var(--hl-s-100) + env(safe-area-inset-bottom, 0px)); background: var(--hl-surface); border: 1px solid var(--hl-border-bold); border-bottom: 0; border-radius: var(--hl-r-sheet) var(--hl-r-sheet) 0 0; }
   .hl-tenant-cta { width: 100%; min-height: 48px; font-size: var(--hl-fs-title-s); border-radius: var(--hl-r-sm); }
-  .hl-tcard.snag .detail, .hl-ps-proof, .hl-timeline > li, .hl-timeline time, .hl-home-more p { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+  .hl-tcard.snag .detail, .hl-ps-meta, .hl-timeline > li, .hl-timeline time, .hl-home-more p { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
   .hl-tcard small, .hl-home-count { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
   .hl-tcard.snag { padding-bottom: 0; }
   .hl-ps-foot { display: block; margin-top: var(--hl-s-150); }
-  .hl-ps-foot small { display: block; }
   .hl-btn.hl-ps-more { width: 100%; min-height: 48px; margin: var(--hl-s-150) 0 0; padding: 0; justify-content: space-between; border-top: 1px solid var(--hl-border); border-radius: 0; font-size: 16px; }
   .hl-btn.hl-ps-more:hover:not(:disabled) { background: none; border-top-color: var(--hl-border); }
   .hl-timeline { margin-top: 0; }

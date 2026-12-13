@@ -527,7 +527,11 @@ if (!ONLY || ONLY === 'loop') {
   await page.waitForTimeout(600);
   check(new RegExp(`already used on ${ref} step 1\\. Take a new one\\.`).test(await page.locator('.hl-drawer').innerText()), 'a photo already used on another punch item is refused, naming the item and step');
   await closeDrawer(page);
-  check(await waitFor(page, `[data-testid="queue-waiting"] [data-testid="qcard-${ref}"]`), 'after recording, the snag waits on the site team');
+  check(await waitFor(page, '[data-testid="queue-waiting-show"]') && /^Waiting on the site team: \d+ Show$/.test((await page.getByTestId('queue-waiting-show').innerText()).replace(/\s+/g, ' ')) && (await page.locator('[data-testid="queue-waiting"] [data-testid^="qcard-"]').count()) === 0, 'queue: waiting on the site team is one line, folded');
+  await page.getByTestId('queue-waiting-show').click();
+  check(await waitFor(page, `[data-testid="queue-waiting"] [data-testid="qcard-${ref}"]`), 'after recording, the snag waits on the site team (Show opens the rows)');
+  const queueText = await page.getByTestId('contractor-queue').innerText();
+  check((await page.locator('.hl-cq-stats').count()) === 0 && !/\d+\/\d+ steps|Owner report/.test(queueText), 'queue: no stats strip, no "n/8 steps" beside the rail, no Owner report chip');
 
   // Witness: gate refuses first, then witness the hold points and sign
   await persona(page, 'developer');
@@ -582,11 +586,14 @@ if (!ONLY || ONLY === 'loop') {
   await page.locator(`[data-testid="tsnag-${ref}"] button`, { hasText: 'What happened' }).click();
   const hist = await text(page, `[data-testid="tsnag-${ref}"]`);
   check(hist.includes('You reported this problem.') && hist.includes('signed it off'), 'tenant history is in plain words');
+  check(/\d+ repair steps, each photographed\./.test(hist) && !/Repair step done|Open up|membrane|coupling|Flood test/i.test(hist), 'owner history counts the repair steps and never names them (PRODUCT.md)');
   check(!/Waste coupling|AquaSeal|Priya|Arun|payer/i.test(await page.innerText('body')), 'tenant never sees internal notes, names or who-pays');
   // After closing (the US way) the owner answers "Is it fixed?" on the proven item; no punch list signature is asked.
   check((await page.getByTestId('tenant-signoff').count()) === 0, 'after closing the owner is not asked to sign the punch list');
   await page.getByTestId(`tfixed-yes-${ref}`).click();
   check(await waitFor(page, `[data-testid="tfixed-done-${ref}"]`), 'the owner answers "Is it fixed?" with Yes, and the day is kept');
+  const signLine = page.getByTestId(`tsnag-${ref}`).locator('.hl-ps-signed');
+  check((await signLine.count()) === 1 && /signed off[\s\S]*You said it is fixed on [A-Z][a-z]{2} \d{1,2}, \d{4}\./.test(await signLine.innerText()) && (await page.getByTestId(`tsnag-${ref}`).locator('.hl-ps-proof, .hl-msg').count()) === 0, 'proven card: one plain line for the sign-off and the owner\'s answer, no green banners');
   await page.getByTestId(`tsnag-${ref}`).scrollIntoViewIfNeeded();
   await page.evaluate((r) => document.querySelector(`[data-testid="tsnag-${r}"]`)?.scrollIntoView({ block: 'start' }), ref);
   await shot(page, '29-tenant-fixed-signed');
@@ -1059,8 +1066,12 @@ if (!ONLY || ONLY === 'views') {
   await shot(page, '31-contractor-queue-desktop');
   await page.context().close();
   page = await open('?mock&reset&persona=tenant&unit=A-12-1204', { wait: 2500 });
+  const coverLine = (await text(page, '[data-testid="tenant-cover"] summary')).replace(/\s+/g, ' ');
+  const home = await page.getByTestId('tenant-home').innerText();
+  check(/^Warranty: systems covered to [A-Z][a-z]{2} \d{1,2}, \d{4} ?All dates$/.test(coverLine) && !(await page.getByTestId('tenant-warranty').isVisible()) && !/Your home|\b1 open\b/.test(home) && /\b2 of 8 done\b/.test(home) && !/You reported this/.test(home), `owner: warranty is one line naming the open problem's cover; no "Your home", no "1 open"; "2 of 8 done" by the rail; report date behind What happened (${coverLine})`);
+  await page.getByTestId('tenant-cover').locator('summary').click();
   const cover = (await text(page, '[data-testid="tenant-cover"]')).replace(/\s+/g, ' ');
-  check(/^Warranty /.test(cover) && /Systems Plumbing, Electrical, HVAC 2 years, to [A-Z][a-z]{2} \d{1,2}, \d{4}/.test(cover) && /Counted from closing on [A-Z][a-z]{2} \d{1,2}, \d{4}\. Limit to sue ends [A-Z][a-z]{2} \d{1,2}, \d{4}\./.test(cover) && /From the Texas, USA rules pack\. Information only\./.test(cover) && !/six years/i.test(cover), `owner: the warranty by class and the limit to sue come from the rules pack, in its words (${cover.slice(0, 110)})`);
+  check(/^Warranty/.test(cover) && /Systems Plumbing, Electrical, HVAC 2 years, to [A-Z][a-z]{2} \d{1,2}, \d{4}/.test(cover) && /Counted from closing on [A-Z][a-z]{2} \d{1,2}, \d{4}\. Limit to sue ends [A-Z][a-z]{2} \d{1,2}, \d{4}\./.test(cover) && /From the Texas, USA rules pack\. Information only\./.test(cover) && !/six years/i.test(cover), `owner: the warranty by class and the limit to sue come from the rules pack, in its words (${cover.slice(0, 110)})`);
   await shot(page, '32-tenant-desktop');
   await page.context().close();
   for (const [name, q] of [
@@ -1099,7 +1110,7 @@ if (!ONLY || ONLY === 'views') {
   // Contractor portal on a phone (mock deep link links request DCP-1 to HL-19, next step 6 with a crew allowance)
   page = await open('?mock&reset&view=portal&request=DCP-1&snag=HL-19', { w: 390, h: 844, wait: 2500 });
   const take = await page.getByTestId('portal-photo').boundingBox();
-  check(!!take && take.height >= 56 && take.y + take.height <= 844 && /Step 6 of 8/.test(await page.getByTestId('portal-progress').innerText()), 'portal: "Step 6 of 8" and a big Take photo button on the first screen');
+  check(!!take && take.height >= 56 && take.y + take.height <= 844 && /Step 6 of 8/.test(await page.getByTestId('portal-progress').textContent()) && (await page.getByTestId('portal-progress').evaluate((e) => e.classList.contains('hl-sr'))), 'portal: "Step 6 of 8" for a screen reader (the rail shows it) and a big Take photo button on the first screen');
   check((await page.getByTestId('portal-crew').inputValue()) === '2' && (await page.getByTestId('portal-save').isDisabled()) && /Take a photo first/.test(await page.getByTestId('portal-step').innerText()), 'portal: crew starts at the allowance; Save says why it is disabled');
   await page.getByRole('button', { name: 'More: crew' }).click();
   check(await page.getByTestId('portal-over').isVisible(), 'portal: over the allowance warns that the engineer will check the step');

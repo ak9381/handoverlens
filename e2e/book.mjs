@@ -50,6 +50,9 @@ let page = await open('?mock&fresh&reset');
 await toRooms(page);
 const types = await page.getByTestId('unit-types').innerText();
 check(/Type A/.test(types) && /Type B/.test(types), 'sample drawings: Type A and Type B');
+check(/Sample drawings \(labelled Illustration\) for Type A, Type B\./.test(await page.getByTestId('setup-units').innerText()) && (await page.getByTestId('type-name').count()) === 0 && (await page.getByTestId('type-order').getAttribute('open')) === null, 'units: one drawings line says the samples are labelled; rename and the position grid are folded');
+await page.getByTestId('type-rename').click();
+check((await page.getByTestId('type-name').inputValue()) === 'Type A', 'Rename opens the selected type\'s name');
 await page.screenshot({ path: `${OUT}/b01-units.png` });
 await page.getByTestId('next-rooms').click();
 await page.getByTestId('room-boxes').waitFor();
@@ -170,20 +173,18 @@ await page.screenshot({ path: `${OUT}/b07-done.png`, fullPage: true });
 
 // ---------- the property book card ----------
 const pages = page.getByTestId('book-page');
-check((await pages.count()) === 4 && (await pages.allInnerTexts()).some((t) => t.includes('Maple Court: Type A')), 'book card: 4 page links, one is Maple Court: Type A');
-check((await pages.first().getAttribute('target')) === '_blank', 'book card: pages open in a new tab');
+check((await pages.count()) === 1 && (await pages.innerText()) === 'Open the property book (4 pages)' && (await page.getByTestId('book-check').count()) === 0, 'book card: one link to the book (4 pages); Check page changes lives in Settings');
+check((await pages.first().getAttribute('target')) === '_blank', 'book card: the book opens in a new tab');
 await page.getByTestId('book-ask').click();
 await page.getByTestId('book-answer').waitFor();
 const answer = await page.getByTestId('book-answer').innerText();
 check(/Unit 101 is Type A/.test(answer) && /local preview/i.test(answer), 'Ask Rovo: the answer names the unit type, labelled local preview');
 check((await page.getByTestId('book-answer').getByRole('link', { name: 'Maple Court: Type A, version 1' }).count()) === 1, 'Ask Rovo: cites Maple Court: Type A, version 1');
-await page.getByTestId('book-check').click();
-await page.getByTestId('book-nochange').waitFor();
-check((await page.getByTestId('book-nochange').innerText()).trim() === 'No changes on the pages.', 'Check page changes: none yet');
 await page.screenshot({ path: `${OUT}/b08-book.png`, fullPage: true });
 
 // ---------- punch items from a CSV: three good rows, one unknown unit ----------
 const CSV = 'unit,room,trade,description\n101,Bath,plumbing,"Grout cracked, two tiles loose by the tub"\n102,Kitchen,electrical,Outlet by the sink is dead\n201,Living,HVAC,No air from the vent\n999,Bath,plumbing,Leak under the sink\n';
+await page.getByTestId('punch-import-open').click();
 await page.getByTestId('punch-csv').setInputFiles({ name: 'punch.csv', mimeType: 'text/csv', buffer: Buffer.from(CSV) });
 await page.getByTestId('punch-import-go').click();
 await page.getByTestId('punch-result').waitFor({ timeout: 20000 });
@@ -210,6 +211,17 @@ check((await chip.getAttribute('aria-pressed')) === 'true', 'a tap on the Bath b
 await page.screenshot({ path: `${OUT}/b09-tap.png` });
 const pins = await page.getByTestId('plan-walk').locator('[data-testid^="pin-HL-"]').evaluateAll((els) => els.map((e) => e.dataset.testid.slice(4)));
 check(pins.length === 1, `the imported Bath item is pinned on unit 101's plan (${pins.join(', ')})`);
+
+// ---------- Settings, Layouts: every book page, and Check page changes ----------
+await page.getByRole('button', { name: 'Close', exact: true }).first().click();
+await page.getByTestId('open-settings').click();
+await page.getByTestId('tab-layouts').click();
+await page.getByTestId('book-check').waitFor();
+check((await page.getByTestId('book-page').count()) === 4 && (await page.getByTestId('book-page').allInnerTexts()).some((t) => t.includes('Maple Court: Type A')), 'Settings: the book lists its 4 pages, one is Maple Court: Type A');
+await page.getByTestId('book-check').click();
+await page.getByTestId('book-nochange').waitFor();
+check((await page.getByTestId('book-nochange').innerText()).trim() === 'No changes on the pages.', 'Settings: Check page changes, none yet');
+await page.screenshot({ path: `${OUT}/b08c-settings-book.png`, fullPage: true });
 
 // ---------- the imported item cannot reach Done until its fix is proven (same browser, state in IndexedDB) ----------
 await page.goto(`${BASE}?mock&view=panel&issue=${pins[0]}&role=witness`);

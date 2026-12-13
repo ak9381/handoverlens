@@ -10,7 +10,11 @@ type Msg = { kind: 'success' | 'error' | 'warning' | 'info'; text: string } | nu
 const words = (c: BookChange) => `${c.kind === 'add' ? 'Added' : 'Removed'} ${c.room}`;
 const idOf = (pageId: string, c: BookChange) => `${pageId}|${c.kind}|${c.room}`;
 
-export function PropertyBookCard() {
+/**
+ * manage: Settings, where the admin sees every page and checks people's page edits. Elsewhere (the done screen) the
+ * card is one link to the book (its children stay in Confluence) and the Rovo question.
+ */
+export function PropertyBookCard({ manage }: { manage?: boolean } = {}) {
   const [pages, setPages] = useState<BookPage[] | null>(null);
   const [unit, setUnit] = useState<string>();
   const [busy, setBusy] = useState('');
@@ -72,8 +76,12 @@ export function PropertyBookCard() {
   return (
     <section className="hl-book" data-testid="property-book" aria-labelledby="book-h">
       <h3 id="book-h"><Icon name="doc" size={16} />Property book</h3>
-      <p className="hl-book-lead">Your building on Confluence pages. People edit them; you accept each change.</p>
-      {pages.length ? (
+      <p className="hl-book-lead">{manage ? 'Your building as Confluence pages. People edit them; you accept each change.' : 'Your building as Confluence pages.'}</p>
+      {pages.length && !manage ? (
+        <p className="hl-book-one">
+          <a data-testid="book-page" href={(pages.find((p) => /property book$/i.test(p.title)) ?? pages[0]).url} target="_blank" rel="noreferrer">Open the property book ({pages.length} {pages.length === 1 ? 'page' : 'pages'})</a>
+        </p>
+      ) : pages.length ? (
         <ul className="hl-book-pages">
           {pages.map((p) => (
             <li key={p.pageId}>
@@ -89,7 +97,7 @@ export function PropertyBookCard() {
       )}
       {pages.length > 0 && (
         <div className="hl-row hl-book-actions">
-          <button type="button" className="hl-btn" data-testid="book-check" disabled={busy === 'check'} onClick={check}>{busy === 'check' ? 'Checking…' : 'Check page changes'}</button>
+          {manage && <button type="button" className="hl-btn" data-testid="book-check" disabled={busy === 'check'} onClick={check}>{busy === 'check' ? 'Checking…' : 'Check page changes'}</button>}
           <button type="button" className="hl-btn" data-testid="book-ask" disabled={!unit || busy === 'ask'} onClick={ask}><Icon name="chat" size={16} />Ask Rovo about a room</button>
         </div>
       )}

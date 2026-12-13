@@ -3,19 +3,20 @@
 /* ---------- Queue ---------- */
 .hl-cq-list { padding: 24px max(20px, env(safe-area-inset-right, 0px)) calc(40px + env(safe-area-inset-bottom, 0px)) max(20px, env(safe-area-inset-left, 0px)); }
 .hl-cq-title { margin: 0; font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); font-weight: 600; letter-spacing: -0.01em; text-wrap: balance; }
-/* The counts: one ruled strip, four cells. Red only when there is something to chase. */
-.hl-cq-stats { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 16px 0 0; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-surface); }
-.hl-cq-stats > div { display: flex; flex-direction: column-reverse; padding: 8px 12px; min-width: 0; }
-.hl-cq-stats > div + div { border-left: 1px solid var(--hl-border); }
-.hl-cq-stats dd { margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--hl-text); }
-.hl-cq-stats dt { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); white-space: nowrap; }
-.hl-cq-stats .alarm dd, .hl-cq-stats .alarm dt { color: var(--hl-open-text); }
 .hl-cq-empty { margin: 24px 0 0; padding: 0; color: var(--hl-subtle); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
 .hl-cq .hl-cq-skel { margin-top: 12px; border-radius: var(--hl-r-md); }
 
 .hl-cq-section h2 { margin: 24px 0 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
 .hl-cq-section h2 span { min-width: 20px; padding: 0 6px; text-align: center; font-size: var(--hl-fs-caption); line-height: 20px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--hl-subtle); }
 /* The unit stays in view while its rows scroll under it. */
+/* Waiting on the site team, and Done: one line each that opens the rows. The whole line is the button. */
+.hl-cq-section h2.hl-cq-fold { margin-top: 16px; font-size: var(--hl-fs-body); }
+[data-testid="queue-waiting"] + [data-testid="queue-done"] h2.hl-cq-fold { margin-top: 0; }
+.hl-cq-fold button { display: flex; align-items: center; gap: 4px; width: 100%; min-height: 44px; padding: 0; border: 0; border-top: 1px solid var(--hl-border); background: none; color: var(--hl-subtle); font: inherit; font-weight: 600; text-align: left; cursor: pointer; }
+.hl-cq-fold button span { padding: 0; min-width: 0; background: none; font-size: inherit; color: inherit; font-variant-numeric: tabular-nums; }
+.hl-cq-fold button em { margin-left: auto; font-style: normal; color: var(--hl-link); text-underline-offset: 3px; }
+.hl-cq-fold button:hover em { text-decoration: underline; }
+.hl-cq-fold button:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
 .hl-cq-unit { position: sticky; top: 0; z-index: 1; margin: 0; padding: 12px 0 4px; background: var(--hl-bg); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
 
 .hl-qcard { display: grid; gap: 8px; padding: 12px 16px; margin: 0 0 8px; font: inherit; background: var(--hl-surface); transition: border-color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
@@ -35,7 +36,6 @@
 .hl-qcard.waiting { background: var(--hl-neutral-soft); border-color: transparent; }
 .hl-qcard.waiting:hover, .hl-qcard.waiting.active { border-color: var(--hl-border-bold); }
 .hl-qcard.done { background: none; }
-.hl-cq-more { margin-top: 8px; }
 
 /* The punch item over the queue: one bar with the way back. */
 .hl-cq-back { display: flex; align-items: center; min-height: 48px; padding: env(safe-area-inset-top, 0px) 16px 0; border-bottom: 1px solid var(--hl-border); }
@@ -77,12 +77,14 @@
 /* The camera frame is where the photo will appear: dashed and empty with the one button, then filled by the photo. */
 .hl-pframe { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; max-height: 420px; width: 100%; margin-top: 4px; padding: 16px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-md); background: var(--hl-neutral-soft); overflow: hidden; }
 .hl-portal .hl-pframe-btn { width: auto; min-width: 200px; min-height: 56px; padding: 0 24px; gap: 8px; }
+/* Empty, the frame is only the button plus 12 px around it; the photo gives it its 4:3 shape. */
+.hl-pframe:not(.has) { aspect-ratio: auto; padding: 12px; }
 .hl-pframe.has { padding: 0; border: 0; }
 .hl-pframe.has::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hl-photo-edge); pointer-events: none; }
 .hl-pframe .hl-portal-thumb { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; border-radius: 0; object-fit: cover; }
 .hl-portal .hl-pframe.has .hl-pframe-btn { position: absolute; top: 8px; right: 8px; min-width: 0; min-height: 44px; padding: 0 12px; border-color: var(--hl-border-bold); background: var(--hl-raised); font-size: var(--hl-fs-body); }
 .hl-pframe-stamp { position: absolute; left: 8px; bottom: 8px; padding: 2px 6px; border-radius: var(--hl-r-xs); background: var(--hl-stamp); color: var(--hl-on-stamp); font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; font-variant-numeric: tabular-nums; }
-.hl-portal .hl-pframe-skel { aspect-ratio: 4 / 3; border-radius: var(--hl-r-md); }
+.hl-portal .hl-pframe-skel { border-radius: var(--hl-r-md); }
 .hl-portal-kept { display: grid; gap: 8px; }
 
 .hl-portal-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; align-items: start; }
@@ -149,7 +151,6 @@
   .hl-qcard .hl-qwait { font-size: var(--hl-fs-body); }
   .hl-qmeta { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
   .hl-qcard .hl-qgo { justify-self: stretch; min-height: 44px; margin-top: 4px; border-radius: var(--hl-r-sm); font-size: var(--hl-fs-title-s); }
-  .hl-cq-more { min-height: 48px; }
   .hl-cq-back .hl-btn.subtle { min-height: 44px; padding: 0 8px 0 4px; font-size: var(--hl-fs-title-s); font-weight: 600; }
   /* The label is small; its hit area is not. */
   .hl-demo-toggle { max-width: calc(100vw - 150px); }
