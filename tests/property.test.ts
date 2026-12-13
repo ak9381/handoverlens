@@ -73,7 +73,7 @@ describe('PropertySetup service', () => {
     expect((await svc.seedDemo(admin)).ok).toBe(true);
     const demoItems = (await store.listSnags()).length;
     const r = await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'building', floors: 2, unitsPerFloor: 2, rooms: ['Living', 'Bath'] }, handoverDate: '2027-01-15' });
-    expect(r.ok && r.data).toEqual({ units: 4, rooms: 4 * 2, common: 4, removedDemoItems: demoItems });
+    expect(r.ok && r.data).toEqual({ units: 4, rooms: 4 * 2, common: 4, removedDemoItems: demoItems, layouts: [{ id: 'default', label: 'Standard', rooms: ['Living', 'Bath'] }] });
     // Two floors of two homes: an entrance, stairs, the roof and the exterior. No lobby, elevators or parking.
     expect((await store.getUnit('A-00-common'))?.rooms).toEqual(['Entrance', 'Stairs', 'Roof', 'Exterior']);
     const units = await store.listUnits();

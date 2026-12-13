@@ -3,6 +3,7 @@
 // (src/core/layout.ts), to scale, with walls, doors, windows and room sizes in feet, labelled "Illustration" on the
 // image, rendered in the browser and never stored in KVS.
 import { FLAT_TYPES } from '../core/layout';
+import type { RoomBox } from '../core/property';
 
 /** The first type drawn (kept for callers that name one type). */
 export const DEMO_PLAN_TYPE = 'A';
@@ -34,6 +35,12 @@ export function demoPlanPoint(room: string, fx: number, fy: number, typeId: stri
   if (!r) return undefined;
   const { W, H } = sizeOf(typeId);
   return { x: (M + (r.x + r.w * fx) * S) / W, y: (M + (r.y + r.h * fy) * S) / H };
+}
+
+/** The drawn rooms of a type as room boxes on its drawing (fractions of the image), in the type's room order. */
+export function demoPlanBoxes(typeId: 'A' | 'B'): RoomBox[] {
+  const { W, H } = sizeOf(typeId);
+  return typeOf(typeId).rooms.map((r) => ({ room: r.room, x: (M + r.x * S) / W, y: (M + r.y * S) / H, w: (r.w * S) / W, h: (r.h * S) / H }));
 }
 
 function svg(typeId: string): string {

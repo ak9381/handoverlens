@@ -3,7 +3,9 @@
 import type { Unit } from './types';
 
 export type PropertyKind = 'home' | 'homes' | 'building';
-export type Layout = { id: string; label: string; rooms: string[] };
+/** A room's box on the unit type's plan image, as fractions of the image (0 to 1, top-left origin). */
+export type RoomBox = { room: string; x: number; y: number; w: number; h: number };
+export type Layout = { id: string; label: string; rooms: string[]; boxes?: RoomBox[] };
 export type PropertyBuilding = { id: string; name: string; floors: number; unitsPerFloor: number };
 export type Property = { name: string; kind: PropertyKind; buildings: PropertyBuilding[]; layouts: Layout[]; demo?: boolean };
 
@@ -24,7 +26,7 @@ export type PropertySpec = {
   rooms: string[];
   layoutLabel?: string;
   /** Several unit types, each with its own rooms (for example from a drawing Rovo read and a person confirmed). */
-  layouts?: { label: string; rooms: string[] }[];
+  layouts?: { label: string; rooms: string[]; boxes?: RoomBox[] }[];
   /** Which layout (index) each unit position takes: unit 1, 2, 3 on a floor, or home 1, 2, 3. Repeats when shorter. */
   typeOrder?: number[];
   /** homes: how many, and the name prefix ("Lot " gives Lot 1, Lot 2, ...). */
@@ -106,12 +108,47 @@ function specLayouts(spec: PropertySpec): Layout[] | string {
     const rooms = cleanRooms(l.rooms);
     if (!rooms.length) return `Add at least one room to ${label}.`;
     const base = slug(label).toLowerCase().replace(/^common$/, 'common1'); // "common" is the common areas
+    const boxes = cleanRoomBoxes(l.boxes, rooms);
+    if (typeof boxes === 'string') return boxes.replace('of this type', `of ${label}`);
     let id = base;
     for (let n = 2; out.some((x) => x.id === id); n++) id = `${base}${n}`;
-    out.push({ id, label, rooms });
+    out.push({ id, label, rooms, ...(boxes.length ? { boxes } : {}) });
   }
   return out;
 }
+
+/** Room boxes a person placed on a plan image, or the reason they can't be saved. One box per known room. */
+export function cleanRoomBoxes(boxes: unknown, rooms: string[]): RoomBox[] | string {
+  if (boxes === undefined || boxes === null) return [];
+  if (!Array.isArray(boxes)) return 'Room boxes must be a list.';
+  if (boxes.length > 30) return 'Up to 30 room boxes.';
+  const out: RoomBox[] = [];
+  for (const b of boxes as Record<string, unknown>[]) {
+    const room = plain(b?.room);
+    if (!rooms.includes(room)) return `${room} is not a room of this type.`;
+    if (out.some((o) => o.room === room)) return `${room} is placed twice.`;
+    const { x, y, w, h } = b;
+    if (![x, y, w, h].every((n) => typeof n === 'number' && Number.isFinite(n))) return 'Room boxes must be numbers.';
+    const [nx, ny, nw, nh] = [x, y, w, h] as number[];
+    if (nw < 0.02 || nh < 0.02) return `${room} is too small to tap.`;
+    // A hair over 1 so a box dragged to the very edge survives float rounding.
+    if (nx < 0 || ny < 0 || nx + nw > 1.0001 || ny + nh > 1.0001) return `Keep ${room} inside the drawing.`;
+    out.push({ room, x: nx, y: ny, w: nw, h: nh });
+  }
+  return out;
+}
+
+/** The room under a point on the plan image: the smallest box holding it, so a bath inside a living box wins. */
+export function roomAt(boxes: RoomBox[] | undefined, x: number, y: number): string | undefined {
+  let best: RoomBox | undefined;
+  for (const b of boxes ?? []) {
+    if (x < b.x || y < b.y || x > b.x + b.w || y > b.y + b.h) continue;
+    if (!best || b.w * b.h < best.w * best.h) best = b;
+  }
+  return best?.room;
+}
+
+export const boxCenter = (b: RoomBox): { x: number; y: number } => ({ x: b.x + b.w / 2, y: b.y + b.h / 2 });
 
 // ---------- a drawing Rovo read: unit types and rooms, a draft until a person confirms it ----------
 export const MAX_TYPES = 12;

@@ -1,6 +1,6 @@
 // Setting up a builder's own property: units, contractors, owners and starter procedures. Every write here is a
 // setup change, so the caller must be a Jira admin (checked as that user, never as the app).
-import { buildProperty, cleanNotes, commonAreas, isDate, parseLayoutTypes, parseUnitCsv, type Property, type PropertySpec } from '../core/property';
+import { buildProperty, cleanNotes, commonAreas, isDate, parseLayoutTypes, parseUnitCsv, type Layout, type Property, type PropertySpec } from '../core/property';
 import { photoSha } from '../core/photo';
 import { COUNTRY_CODE_MESSAGE, hasCountryCode, normalisePhone } from '../core/phone';
 import { isPlanImage, PLAN_MAX_CHARS, putPlanImage } from './planImage';
@@ -85,7 +85,7 @@ export class PropertySetup {
    * Creates (or replaces) the property from a few numbers or a unit list. Refuses when a punch item that is not demo
    * data sits on a unit that would disappear. Demo items are forgotten (their Jira issues stay).
    */
-  async createProperty(caller: Caller, p: { spec?: PropertySpec; csv?: string; name?: string; handoverDate?: string; usedDraft?: boolean }): Promise<Result<{ units: number; rooms: number; common: number; removedDemoItems: number }>> {
+  async createProperty(caller: Caller, p: { spec?: PropertySpec; csv?: string; name?: string; handoverDate?: string; usedDraft?: boolean }): Promise<Result<{ units: number; rooms: number; common: number; removedDemoItems: number; layouts: Layout[] }>> {
     return this.safe(async () => {
       const denied = await this.admin(caller);
       if (denied) return denied;
@@ -114,7 +114,7 @@ export class PropertySetup {
       await this.store.putUnits(units);
       if (s.projectKey) await this.publish?.().catch(() => undefined);
       const common = units.filter((u) => u.typeId === 'common').reduce((n, u) => n + u.rooms.length, 0);
-      return ok({ units: built.units.length, rooms: built.units.reduce((n, u) => n + u.rooms.length, 0), common, removedDemoItems: orphans.length });
+      return ok({ units: built.units.length, rooms: built.units.reduce((n, u) => n + u.rooms.length, 0), common, removedDemoItems: orphans.length, layouts: built.property.layouts });
     });
   }
 
