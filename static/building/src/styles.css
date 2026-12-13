@@ -1118,3 +1118,22 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-wiz-drawn:empty { display: none; }
 .hl-wiz-drawstate { color: var(--hl-subtle); font-size: var(--hl-fs-caption); }
 .hl-wiz-drawlist .hl-filebtn { min-width: 80px; }
+
+/* ---------- the property book: pages, page changes, Rovo's answer ---------- */
+.hl-book { display: grid; gap: var(--hl-s-100); margin: var(--hl-s-300) 0 var(--hl-s-200); padding-top: var(--hl-s-200); border-top: 1px solid var(--hl-border); text-align: left; }
+.hl-book h3 { display: flex; align-items: center; gap: var(--hl-s-100); margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; }
+.hl-book-lead { margin: 0; color: var(--hl-subtle); text-wrap: pretty; }
+.hl-book-pages { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hl-border); }
+.hl-book-pages li { padding: var(--hl-s-075) 0; border-bottom: 1px solid var(--hl-border); }
+.hl-book-pages a { color: var(--hl-link); text-underline-offset: 3px; }
+.hl-book-none { margin: 0; color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-book .hl-msg { margin: 0; }
+.hl-book-diff { display: grid; gap: var(--hl-s-100); padding: var(--hl-s-150) 0; border-top: 1px solid var(--hl-border); }
+.hl-book-diff-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hl-s-100); margin: 0; font-weight: 600; }
+.hl-book-diff-head span { color: var(--hl-subtle); font-size: var(--hl-fs-caption); font-weight: 400; font-variant-numeric: tabular-nums; }
+.hl-book-changes { list-style: none; margin: 0; padding: 0; }
+.hl-book-changes li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hl-s-100); padding: var(--hl-s-075) 0; border-bottom: 1px solid var(--hl-border); }
+.hl-book-answer { display: grid; gap: var(--hl-s-075); justify-items: start; padding: var(--hl-s-150) 0 0; border-top: 1px dotted var(--hl-border-bold); }
+.hl-book-answer p { margin: 0; text-wrap: pretty; }
+.hl-book-cites { display: flex; flex-wrap: wrap; gap: var(--hl-s-075); }
+.hl-book-pending { color: var(--hl-subtle); font-size: var(--hl-fs-small); }

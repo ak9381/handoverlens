@@ -14,6 +14,7 @@ import Rates from './Rates';
 import { BoqSettings } from './BoqCards';
 import WhatsAppConnect from './WhatsAppConnect';
 import { Icon } from './icons';
+import { PropertyBookCard } from './PropertyBook';
 import { Notice, Skeleton, type Msg } from './ui';
 
 /** One crew member per line, "Name, +1 555 555 0100". The server checks and normalises each phone. */
@@ -293,6 +294,7 @@ function Layouts({ layouts, plans, onSaved }: { layouts?: Layout[]; plans: Recor
           </li>
         ))}
       </ul>
+      <PropertyBookCard />
     </section>
   );
 }
