@@ -1,6 +1,7 @@
 // The property book: a Confluence page tree people read and edit, with the same facts in a content property the Rovo
 // agent reads. Writes run as the calling Jira admin (the resolver passes ForgeConfluence('user')).
-import { BOOK_LABEL, BOOK_PROPERTY_KEY, bookEntries, diffRooms, renderBookPage, roomsOnPage, type BookChange, type BookEntry, type BookFacts, type BookPage, type BookPageChanges, type UnitTypeFacts } from '../core/propertyBook';
+import { BOOK_LABEL, BOOK_PROPERTY_KEY, bookAnswer, bookEntries, diffRooms, renderBookPage, roomsOnPage, type BookAnswer, type BookChange, type BookEntry, type BookFacts, type BookPage, type BookPageChanges, type BookRead, type UnitTypeFacts } from '../core/propertyBook';
+import { parseLayoutTypes } from '../core/property';
 import { fail, ok, type Result } from '../core/types';
 import type { Caller, Deps, Settings } from './ports';
 
@@ -168,12 +169,50 @@ export class PropertyBook {
     });
   }
 
+  /**
+   * The Rovo action's read. Every page is read as the caller (the action passes ForgeConfluence('user')), so a page they
+   * cannot read is left out and counted. The caller comes from the action context; no input decides access.
+   */
+  async readBook(caller: Caller, q: { unit?: unknown; room?: unknown }): Promise<Result<BookAnswer>> {
+    return this.safe(async () => {
+      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
+      const unit = plainInput(q?.unit, 'unit');
+      const room = plainInput(q?.room, 'room');
+      if (unit && 'error' in unit) return fail('VALIDATION', unit.error);
+      if (room && 'error' in room) return fail('VALIDATION', room.error);
+      const s = await this.store.getSettings();
+      if (!s.book?.pages.length) return ok({ found: false, answer: 'No property book yet. A Jira admin writes it in SmartSnagFix setup.', citations: [], pendingEdits: [], hidden: 0 });
+      const reads: BookRead[] = [];
+      let hidden = 0;
+      for (const p of s.book.pages) {
+        const [prop, page] = await Promise.all([this.wiki.getPageProperty<BookFacts>(p.pageId, BOOK_PROPERTY_KEY), this.wiki.getPage(p.pageId)]).catch(() => [undefined, undefined]);
+        if (!prop || !page) {
+          hidden++;
+          continue;
+        }
+        const onPage = roomsOnPage(page.body);
+        const pending = prop.value.kind === 'unitType' && 'rooms' in onPage ? diffRooms(prop.value.rooms, onPage.rooms).changes : [];
+        reads.push({ page: { ...p, title: page.title, url: page.url }, version: page.version, facts: prop.value, pending });
+      }
+      const units = await this.store.listUnits();
+      return ok(bookAnswer(reads, { unit: unit?.value, room: room?.value }, units, hidden));
+    });
+  }
+
   private async ours(pageId: string, e: BookEntry): Promise<boolean> {
     const prop = await this.wiki.getPageProperty<BookFacts>(pageId, BOOK_PROPERTY_KEY).catch(() => undefined);
     const f = prop?.value;
     if (!f || f.kind !== e.kind || f.property !== e.facts.property) return false;
     return f.kind === 'unitType' ? f.typeId === e.key : f.kind === 'building' ? f.buildingId === e.key : true;
   }
+}
+
+/** An optional action input: absent or blank is no question; else plain words, 40 characters or fewer (the room-name rule). */
+function plainInput(v: unknown, name: string): { value: string } | { error: string } | undefined {
+  if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return undefined;
+  if (typeof v !== 'string') return { error: `${name} must be text.` };
+  const r = parseLayoutTypes([{ name: v, rooms: ['x'] }]);
+  return r.ok ? { value: r.types[0].name } : { error: `${name} must be plain words, 40 characters or fewer.` };
 }
 
 type Decision = BookChange & { accept: boolean };

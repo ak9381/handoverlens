@@ -106,6 +106,43 @@ async function editRooms(confluence: FakeConfluence, pageId: string, rooms: stri
   await confluence.updatePage(pageId, p.title, p.body.replace(/<h2>Rooms<\/h2><table>.*<\/table>$/, `<h2>Rooms</h2>${table}`));
 }
 
+describe('the agent reads the book as the asking user', () => {
+  it('answers from the pages, cited, with edits nobody accepted yet', async () => {
+    const { book, confluence, typeA } = await written();
+    await editRooms(confluence, typeA.pageId, [...roomsOf('A'), 'Study']);
+    const r = await book.readBook({ accountId: 'reader' }, { unit: '301', room: 'Bath' });
+    expect(r.ok && r.data).toMatchObject({ found: true, hidden: 0, citations: [{ title: 'Maple Court: Type A', url: typeA.url, version: 2 }], pendingEdits: [{ title: 'Maple Court: Type A', changes: [{ kind: 'add', room: 'Study' }] }] });
+    expect(r.ok && r.data.answer).toMatch(/^Unit 301 is Type A\. Type A has Bath\./);
+  });
+
+  it('readBook reads each page as the caller; pages the caller cannot read are left out and counted', async () => {
+    const { book, confluence, store } = await written();
+    const typeB = (await store.getSettings()).book!.pages.find((p) => p.key === 'typeb')!;
+    const read = confluence.getPageProperty.bind(confluence);
+    confluence.getPageProperty = async <T,>(id: string, key: string) => {
+      if (id === typeB.pageId) throw new Error('Confluence property read failed (403)');
+      return read<T>(id, key);
+    };
+    const r = await book.readBook(admin, { unit: '302' }); // 302 is Type B
+    expect(r.ok && r.data).toMatchObject({ found: false, answer: 'Unit 302 is not in the property book.', hidden: 1 });
+    expect(JSON.stringify(r)).not.toContain('Master bath');
+  });
+
+  it('readBook validates its inputs and needs a caller from the context', async () => {
+    const { book } = await written();
+    expect((await book.readBook({ accountId: '' }, {})).ok).toBe(false);
+    expect(await book.readBook(admin, { room: '<b>x</b>' })).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
+    expect(await book.readBook(admin, { unit: 'x'.repeat(41) })).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
+    expect(await book.readBook(admin, { unit: 42 })).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
+    expect(await book.readBook(admin, { unit: '', room: ' ' })).toMatchObject({ ok: true, data: { found: true } });
+  });
+
+  it('no book yet: the answer says so and points to setup', async () => {
+    const { book } = await setup();
+    expect(await book.readBook(admin, {})).toMatchObject({ ok: true, data: { found: false, answer: 'No property book yet. A Jira admin writes it in SmartSnagFix setup.', citations: [], hidden: 0 } });
+  });
+});
+
 describe('check page changes, a person accepts or rejects each', () => {
   it('a room a person adds on the page shows as a change; nothing changes until a person applies it', async () => {
     const { book, confluence, store, typeA } = await written();

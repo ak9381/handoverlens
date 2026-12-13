@@ -75,6 +75,51 @@ export function roomsOnPage(html: string): { rooms: string[] } | { error: string
   return { error: 'The page has no Rooms table.' };
 }
 
+/** One page of the book as the asking user read it: its facts, version, and Rooms table edits nobody accepted yet. */
+export type BookRead = { page: BookPage; version: number; facts: BookFacts; pending: BookChange[] };
+
+const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
+
+/**
+ * The agent's answer from the pages the user could read, cited to each page and version. Never names a room or unit
+ * that is not on a readable page. shortcut: answers one unit and one room per call, enough for the demo questions;
+ * add floors or counts when someone asks for them. A flat number shared by two buildings takes the first match.
+ */
+export function bookAnswer(read: BookRead[], q: { unit?: string; room?: string }, units: Pick<Unit, 'unitId' | 'flat' | 'typeId' | 'tower'>[], hidden: number): BookAnswer {
+  const cite = (r: BookRead) => ({ title: r.page.title, url: r.page.url, version: r.version });
+  const pendingEdits = read.filter((r) => r.pending.length).map((r) => ({ title: r.page.title, changes: r.pending }));
+  const answer = (found: boolean, text: string, cited: BookRead[]): BookAnswer => ({ found, answer: text, citations: cited.map(cite), pendingEdits, hidden });
+  const types = read.filter((r): r is BookRead & { facts: UnitTypeFacts } => r.facts.kind === 'unitType');
+  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+  if (q.unit) {
+    const want = q.unit;
+    const u = units.find((x) => same(x.unitId, want)) ?? units.find((x) => same(x.flat, want));
+    const t = u && types.find((r) => r.facts.typeId === u.typeId);
+    if (!u || !t) return answer(false, `Unit ${want} is not in the property book.`, []);
+    const label = t.facts.label;
+    const room = q.room ? t.facts.rooms.find((r) => same(r, q.room!)) : undefined;
+    if (q.room && !room) return answer(false, `${label} has no room called ${q.room} in the property book.`, [t]);
+    return answer(true, `Unit ${u.flat} is ${label}. ${room ? `${label} has ${room}. ` : ''}Rooms: ${t.facts.rooms.join(', ')}.`, [t]);
+  }
+  if (q.room) {
+    const want = q.room;
+    const has = types.filter((r) => r.facts.rooms.some((x) => same(x, want)));
+    if (!has.length) return answer(false, `No unit type has a room called ${want} in the property book.`, []);
+    const name = has[0].facts.rooms.find((x) => same(x, want))!;
+    return answer(true, `${name} is in ${has.map((r) => r.facts.label).join(' and ')}.`, has);
+  }
+  const index = read.find((r) => r.facts.kind === 'index');
+  if (!index || index.facts.kind !== 'index') return answer(false, 'You cannot read the property book.', []);
+  const f = index.facts;
+  const buildings = read.filter((r) => r.facts.kind === 'building');
+  const lines = buildings.map((r) => {
+    const b = r.facts as BuildingFacts;
+    return `${f.buildings === 1 ? 'Building' : b.name}: ${plural(b.floors, 'floor')}, ${plural(b.unitsPerFloor, 'unit')} per floor.`;
+  });
+  const head = `${f.property} has ${plural(f.buildings, 'building')}, ${plural(f.units, 'unit')} and ${plural(f.unitTypes.length, 'unit type')}: ${f.unitTypes.join(', ')}.`;
+  return answer(true, [head, ...lines].join(' '), [index, ...buildings]);
+}
+
 /** What a person changed in a Rooms table against the accepted rooms. Case and spaces don't count as a change. */
 export function diffRooms(accepted: string[], onPage: string[]): { changes: BookChange[]; problems: string[] } {
   if (!onPage.length) return { changes: [], problems: ['A unit type needs at least one room.'] };
