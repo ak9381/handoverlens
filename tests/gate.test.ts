@@ -31,6 +31,13 @@ describe('evaluateGate', () => {
     expect(g.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 of 8 steps left.");
     expect(g.missing[0].citation?.stepNo).toBe(3);
     expect(g.missing[0].citation?.url).toContain('MS-WP-03');
+    // The reason is said once, then one line per step cited by its code, not the page title.
+    const lines = g.explanationText.split('\n');
+    expect(lines[1]).toBe('Not recorded yet:');
+    expect(lines[2]).toMatch(/^- Step 3, [a-z].* \[MS-WP-03, step 3\]\(https:\/\/[^)]+\)$/);
+    expect(lines.filter((l) => l.startsWith('- Step'))).toHaveLength(6);
+    expect(g.explanationText).not.toMatch(/not recorded\./);
+    expect(lines.at(-1)).toBe('Open the punch item to record the missing steps.');
   });
   it('headline says what is missing in words before an approved plan, never "8 of 8 steps left" or "2 items still open"', () => {
     const head = (g: ReturnType<typeof evaluateGate>) => g.explanationText.split('\n')[0];
@@ -50,9 +57,9 @@ describe('evaluateGate', () => {
   it('all steps photographed and only claims waiting: the headline counts the claims, not "1 of 8 steps left"', () => {
     const claim = { crew: 5, claimFlag: 'over' as const, claimReason: 'Crew over the allowance', headcountBy: 'u:qa', witnessCrew: 3 };
     const one = evaluateGate({ snag, rca, plan, records: full().map((r) => (r.seq === 6 ? { ...r, ...claim } : r)), procedure: proc });
-    expect(one.explanationText.split('\n')[0]).toBe("Can't close HL-3. All 8 steps photographed. 1 claim waits for an engineer.");
+    expect(one.explanationText.split('\n')[0]).toBe("Can't close HL-3: 1 claim to check.");
     const two = evaluateGate({ snag, rca, plan, records: full().map((r) => (r.seq === 6 || r.seq === 8 ? { ...r, ...claim } : r)), procedure: proc });
-    expect(two.explanationText.split('\n')[0]).toBe("Can't close HL-3. All 8 steps photographed. 2 claims wait for an engineer.");
+    expect(two.explanationText.split('\n')[0]).toBe("Can't close HL-3: 2 claims to check.");
     // A step still missing as well: the step count leads, as before.
     const gap = evaluateGate({ snag, rca, plan, records: full().filter((r) => r.seq !== 8).map((r) => (r.seq === 6 ? { ...r, ...claim } : r)), procedure: proc });
     expect(gap.explanationText.split('\n')[0]).toBe("Can't close HL-3: 2 of 8 steps left.");

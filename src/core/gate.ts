@@ -176,7 +176,7 @@ export function gateHeadline(issueKey: string, allowed: boolean, missing: Missin
   // Every step has its photo and only claims hold it: say so, not "1 of 8 steps left" under eight photos.
   const claims = missing.filter((m) => m.code === 'CLAIM_NOT_REVIEWED').length;
   if (counts.total > 0 && claims > 0 && missing.every((m) => m.code === 'CLAIM_NOT_REVIEWED')) {
-    return `Can't close ${issueKey}. All ${counts.total} steps photographed. ${claims} ${claims === 1 ? 'claim waits' : 'claims wait'} for an engineer.`;
+    return `Can't close ${issueKey}: ${claims} ${claims === 1 ? 'claim' : 'claims'} to check.`;
   }
   if (counts.total > 0 && left > 0) return `Can't close ${issueKey}: ${left} of ${counts.total} steps left.`;
   // Every step is in but something else holds it: name the first thing, never a bare "2 items still open".
@@ -201,13 +201,30 @@ function planWords(missing: Missing[]): string {
 function explain(issueKey: string, allowed: boolean, missing: Missing[], counts: GateResult['counts']): string {
   const head = gateHeadline(issueKey, allowed, missing, counts);
   if (allowed) return `${head} A witness can sign.`;
-  const lines = missing.map((m) => {
-    const what = m.seq ? `Step ${m.seq}${m.name ? ` ${m.name}` : ''}` : labelFor(m.code);
-    const cite = m.citation ? ` [${m.citation.pageTitle}, step ${m.citation.stepNo}](${m.citation.url})` : '';
-    return `- ${what}: ${m.why}.${cite}`;
-  });
+  // Steps that share a reason sit under one lead line ("Not recorded yet:"), so the reason is said once, not per step.
+  const groups = new Map<string, Missing[]>();
+  for (const m of missing) groups.set(m.why, [...(groups.get(m.why) || []), m]);
+  const lines: string[] = [];
+  for (const [why, ms] of groups) {
+    const shared = ms.every((m) => m.seq) && (ms.length > 1 || why === 'not recorded');
+    if (shared) lines.push(why === 'not recorded' ? 'Not recorded yet:' : `${cap(why)}:`);
+    for (const m of ms) {
+      const what = m.seq ? `Step ${m.seq}${m.name ? `, ${lowerFirst(m.name)}` : ''}` : labelFor(m.code);
+      const cite = m.citation ? ` [${procCode(m.citation.pageTitle)}, step ${m.citation.stepNo}](${m.citation.url})` : '';
+      lines.push(shared ? `- ${what}${cite}` : `- ${what}: ${m.why}.${cite}`);
+    }
+  }
   return [head, ...lines, 'Open the punch item to record the missing steps.'].join('\n');
 }
+
+/** "DemoDev MS-WP-03 Bathroom waterproofing repair" cites as "MS-WP-03"; a title with no code stays whole. */
+function procCode(pageTitle: string): string {
+  return /\b[A-Z]{2,}(?:-[A-Z0-9]+)+\b/.exec(pageTitle)?.[0] ?? pageTitle;
+}
+
+const cap = (t: string) => t[0].toUpperCase() + t.slice(1);
+// "Open up ..." reads "open up ..." after "Step 3,"; an acronym like "GFCI test" keeps its case.
+const lowerFirst = (t: string) => (/^[A-Z][a-z]/.test(t) ? t[0].toLowerCase() + t.slice(1) : t);
 
 function labelFor(code: Missing['code']): string {
   switch (code) {
