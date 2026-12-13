@@ -84,7 +84,7 @@ export type RailKind = 'done' | 'wait' | 'rejected' | 'next' | 'locked';
 export const railKinds = (done: number, total: number): RailKind[] => Array.from({ length: Math.max(0, total) }, (_, i) => (i < done ? 'done' : 'locked'));
 
 /**
- * The proof rail at list size: one small segment per step, in the same colours as the rail cells. Without a label
+ * The proof rail at list size: one small segment per step, in the same colors as the rail cells. Without a label
  * it is decoration and the caller's text ("4/8 steps") carries the meaning; with one it is a picture with that name.
  */
 export function MiniRail({ kinds, label, testid }: { kinds: RailKind[]; label?: string; testid?: string }) {

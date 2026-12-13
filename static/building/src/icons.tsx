@@ -1,39 +1,53 @@
-// A small hand-drawn icon set: 24 px grid, 2 px stroke, round ends, drawn in the text colour.
+// SmartSnagFix's own icon set, drawn like marks on a drawing: a 20 px grid, a 1.5 px technical-pen line with square
+// ends and mitred corners, straight lines and 45 degree angles first, curves only where the object is round (clock,
+// lens, pin head, rings). Solid fills only for the status rings and a few marks. Drawn at 16 and 20 px; the status
+// rings also at 10 px. The stroke does not scale (styles.css sets vector-effect), so every size keeps the same pen.
 // Icons are decoration only (aria-hidden): the word or the number next to them carries the meaning.
 
+const F = { fill: 'currentColor' } as const;
+
 const PATHS = {
-  camera: <><path d="M4 8h3.2l1.8-2.5h6L16.8 8H20v11H4z" /><circle cx="12" cy="13.2" r="3.4" /></>,
-  lock: <><rect x="5" y="11" width="14" height="9" rx="2" /><path d="M8 11V8a4 4 0 0 1 8 0v3" /></>,
-  check: <path d="M5 12.5l4.5 4.5L19 7.5" />,
-  clock: <><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></>,
-  crew: <><circle cx="9" cy="8.5" r="3" /><path d="M3.5 19.5a5.5 5.5 0 0 1 11 0" /><circle cx="17" cy="9.5" r="2.4" /><path d="M15.8 14.3A4.5 4.5 0 0 1 21 18.8" /></>,
-  ruler: <><rect x="2.5" y="8" width="19" height="8" rx="1.5" /><path d="M6.5 8v3M10 8v4.5M13.5 8v3M17 8v4.5" /></>,
-  scale: <><path d="M12 4v15.5M7.5 19.5h9M5 7.5h14" /><path d="M5 7.5l-2.6 5.5a2.6 2.6 0 0 0 5.2 0z" /><path d="M19 7.5l-2.6 5.5a2.6 2.6 0 0 0 5.2 0z" /></>,
-  warning: <><path d="M12 3.8L2.8 19.8h18.4z" /><path d="M12 10v4.4M12 17.1v.2" /></>,
-  chat: <><path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v8a2.5 2.5 0 0 1-2.5 2.5H10l-4.5 3.5V17A2.5 2.5 0 0 1 4 14.5z" /><path d="M8.5 10.5h.01M12 10.5h.01M15.5 10.5h.01" /></>,
-  pin: <><path d="M12 21s-6.5-6.2-6.5-11a6.5 6.5 0 0 1 13 0c0 4.8-6.5 11-6.5 11z" /><circle cx="12" cy="10" r="2.4" /></>,
-  eyeOff: <><path d="M3 12s3.4-6 9-6 9 6 9 6-3.4 6-9 6-9-6-9-6z" /><circle cx="12" cy="12" r="2.4" /><path d="M4.5 4.5l15 15" /></>,
-  repeat: <><path d="M4.5 12a7.5 7.5 0 1 0 2.3-5.4" /><path d="M4.2 3.8v4.4h4.4" /></>,
-  tag: <><path d="M3.5 12.5V4.5h8l9 9-8 8z" /><circle cx="8" cy="9" r="1.5" /></>,
-  wrench: <path d="M14.8 3.6a5 5 0 0 0-4.4 7.1l-6.3 6.4a1.9 1.9 0 0 0 2.7 2.7l6.4-6.3a5 5 0 0 0 7.1-4.4l-2.9 1.6-2.4-.6-.6-2.4z" />,
-  x: <path d="M6.5 6.5l11 11M17.5 6.5l-11 11" />,
-  info: <><circle cx="12" cy="12" r="8.5" /><path d="M12 11v5.5M12 7.8v.2" /></>,
-  doc: <><path d="M6.5 3.5h7l4 4v13h-11z" /><path d="M13.5 3.5v4h4M9.5 12.5h5M9.5 16h5" /></>,
-  pen: <><path d="M4 20l1-4.2L16.2 4.6a1.9 1.9 0 0 1 2.7 0l.5.5a1.9 1.9 0 0 1 0 2.7L8.2 19z" /><path d="M14 6.8l3.2 3.2" /></>,
-  home: <><path d="M3.5 11.5L12 4l8.5 7.5" /><path d="M6 9.8V20h12V9.8" /><path d="M10 20v-5.5h4V20" /></>,
-  spark: <path d="M12 3.5l1.9 5.1a2.5 2.5 0 0 0 1.5 1.5l5.1 1.9-5.1 1.9a2.5 2.5 0 0 0-1.5 1.5L12 20.5l-1.9-5.1a2.5 2.5 0 0 0-1.5-1.5L3.5 12l5.1-1.9a2.5 2.5 0 0 0 1.5-1.5z" />,
-  chevron: <path d="M9.5 6l6 6-6 6" />,
-  cube: <><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" /><path d="M4 7.5l8 4.5 8-4.5M12 12v9" /></>,
-  key: <><circle cx="7.5" cy="16.5" r="4.5" /><path d="M10.7 13.3L20 4M16.5 7.5l3 3M13.5 10.5l2.5 2.5" /></>,
-  sliders: <><path d="M4 7.5h8M18 7.5h2M4 16.5h2M12 16.5h8" /><circle cx="15" cy="7.5" r="2.5" /><circle cx="9" cy="16.5" r="2.5" /></>,
-  plus: <path d="M12 5.5v13M5.5 12h13" />,
+  camera: <><path d="M2.5 6.5H6L7.5 4h5L14 6.5h3.5V16h-15z" /><circle cx="10" cy="11" r="3" /><path d="M14.5 9h1" /></>,
+  lock: <><path d="M6.5 9V5.5L8 4h4l1.5 1.5V9" /><path d="M4 9h12v8.5H4z" /><path d="M10 12v2.5" /></>,
+  check: <path d="M4 10.5l4 4 8-9" />,
+  clock: <><circle cx="10" cy="10" r="7.25" /><path d="M10 5.5V10h3.5" /></>,
+  crew: <><circle cx="7.5" cy="6.5" r="2.5" /><path d="M2.5 17v-3l2-2h6l2 2v3" /><circle cx="14" cy="7" r="2" /><path d="M14.5 12h1l2 2v3" /></>,
+  ruler: <><path d="M2 7h16v6H2z" /><path d="M5 7v2.5M8 7v3.5M11 7v2.5M14 7v3.5" /></>,
+  scale: <><path d="M10 3.5v13M6 16.5h8M3.5 6h13" /><path d="M1.5 11l2-5 2 5zM14.5 11l2-5 2 5z" /></>,
+  warning: <><path d="M10 2.5l8.5 14.5h-17z" /><path d="M10 8v3.5M10 13.5v1" /></>,
+  chat: <><path d="M2.5 3.5h15v10H8l-3.5 3v-3h-2z" /><path d="M6 7.5h8M6 10h5" /></>,
+  pin: <><path d="M10 18.5l-4.6-7.9a5.5 5.5 0 1 1 9.2 0z" /><circle cx="10" cy="7.5" r="2" /></>,
+  eyeOff: <><path d="M1.5 10l4-4.5h9l4 4.5-4 4.5h-9z" /><circle cx="10" cy="10" r="2.25" /><path d="M3 17L17 3" /></>,
+  repeat: <><path d="M4.5 9.5V4.5h11v11H8" /><path d="M10.5 13l-2.5 2.5 2.5 2.5" /></>,
+  tag: <><path d="M2.5 2.5H10l7.5 7.5-7.5 7.5-7.5-7.5z" /><path d="M5.5 5.5h2v2h-2z" {...F} /></>,
+  wrench: <path d="M2.5 16l6.8-6.8-.8-3 3.2-3.2 2.5.3L12 5.5 14.5 8l2.2-2.2.3 2.5-3.2 3.2-3-.8L4 17.5z" />,
+  x: <path d="M4.5 4.5l11 11M15.5 4.5l-11 11" />,
+  info: <><circle cx="10" cy="10" r="7.25" /><path d="M8.5 9H10v4.5M8 13.5h4M10 6v1" /></>,
+  doc: <><path d="M4.5 2.5H12L15.5 6v11.5h-11z" /><path d="M12 2.5V6h3.5M7 10h6M7 13h6" /></>,
+  pen: <><path d="M3 17l.8-3.5 9.7-9.7 2.7 2.7-9.7 9.7z" /><path d="M11.5 5.8l2.7 2.7" /></>,
+  home: <><path d="M2.5 9.5L10 3l7.5 6.5" /><path d="M4.5 8v9h11V8" /><path d="M8.5 17v-5h3v5" /></>,
+  spark: <><path d="M9 2.5l1.6 5.4 5.4 1.6-5.4 1.6L9 16.5l-1.6-5.4L2 9.5l5.4-1.6z" /><path d="M15.5 13.5v4M13.5 15.5h4" /></>,
+  chevron: <path d="M7.5 4.5L13 10l-5.5 5.5" />,
+  cube: <><path d="M10 2.5l7 3.75v7.5L10 17.5l-7-3.75v-7.5z" /><path d="M3 6.25L10 10l7-3.75M10 10v7.5" /></>,
+  key: <><circle cx="6.5" cy="13.5" r="3.5" /><path d="M9 11l8-8M14 6l2 2M11.5 8.5l1.5 1.5" /></>,
+  sliders: <><path d="M2.5 6h15M2.5 14h15" /><path d="M10.5 4h3v4h-3zM5.5 12h3v4h-3z" {...F} /></>,
+  plus: <path d="M10 4v12M4 10h12" />,
+  /* The status rings: hollow (open), half (being fixed), full (ready to sign). */
+  ringOpen: <circle cx="10" cy="10" r="6.5" />,
+  ringHalf: <><circle cx="10" cy="10" r="6.5" /><path d="M10 3.5a6.5 6.5 0 0 0 0 13z" {...F} /></>,
+  ringFull: <circle cx="10" cy="10" r="6.5" {...F} />,
+  /* A flat rule: "no defect", nothing to show. */
+  dash: <path d="M5 10h10" />,
+  caretDown: <path d="M5.5 8h9L10 13z" {...F} />,
+  download: <><path d="M10 3v9.5M6 9l4 4 4-4" /><path d="M3.5 14.5V17h13v-2.5" /></>,
+  witness: <><path d="M1.5 10l4-5h9l4 5-4 5h-9z" /><path d="M6.5 8l1.5 4.5 2-3 2 3L13.5 8" /></>,
 } as const;
 
 export type IconName = keyof typeof PATHS;
 
 export function Icon({ name, size = 16, className }: { name: IconName; size?: number; className?: string }) {
   return (
-    <svg className={`hl-ic${className ? ` ${className}` : ''}`} width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
+    <svg className={`hl-ic${className ? ` ${className}` : ''}`} width={size} height={size} viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="square" strokeLinejoin="miter" strokeMiterlimit={4} aria-hidden="true" focusable="false">
       {PATHS[name]}
     </svg>
   );

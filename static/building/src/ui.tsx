@@ -1,32 +1,18 @@
 import type { SnagState } from '@app/core/types';
 import { statusBucket, statusWord } from '@app/core/state';
 import type { ReactNode } from 'react';
-import { Icon } from './icons';
+import { Icon, type IconName } from './icons';
 
 /**
- * The shape that goes with each status word, so status is never colour alone: a hollow ring (open), a half ring
+ * The shape that goes with each status word, so status is never color alone: a hollow ring (open), a half ring
  * (being fixed), a full ring (ready to sign), a check (proven), a dash (no defect). Decoration: the word carries it.
  */
 export type StatusShape = 'open' | 'fixing' | 'ready' | 'verified' | 'none';
-export function StatusGlyph({ shape }: { shape: StatusShape }) {
-  return (
-    <svg className="hl-glyph" width={10} height={10} viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth={1.5} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false">
-      {shape === 'verified' ? (
-        <path d="M1.5 5.4l2.3 2.3 4.7-5" />
-      ) : shape === 'none' ? (
-        <path d="M2.5 5h5" />
-      ) : (
-        <>
-          <circle cx="5" cy="5" r="3.75" fill={shape === 'ready' ? 'currentColor' : 'none'} />
-          {shape === 'fixing' && <path d="M5 1.25a3.75 3.75 0 0 0 0 7.5z" fill="currentColor" stroke="none" />}
-        </>
-      )}
-    </svg>
-  );
-}
+const GLYPH: Record<StatusShape, IconName> = { open: 'ringOpen', fixing: 'ringHalf', ready: 'ringFull', verified: 'check', none: 'dash' };
+export const StatusGlyph = ({ shape }: { shape: StatusShape }) => <Icon name={GLYPH[shape]} size={10} className="hl-glyph" />;
 export const statusShape = (state: SnagState): StatusShape => (state === 'no_defect' ? 'none' : state === 'chain_complete' ? 'ready' : statusBucket(state));
 
-// The same chip as the lists (unit table, plan list): one shape, one word, one colour per bucket, everywhere.
+// The same chip as the lists (unit table, plan list): one shape, one word, one color per bucket, everywhere.
 export const StateLozenge = ({ state }: { state: SnagState }) => (
   <span className={`hl-tag ${statusBucket(state)}`} data-testid="status-word"><StatusGlyph shape={statusShape(state)} />{statusWord(state)}</span>
 );

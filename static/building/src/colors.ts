@@ -1,7 +1,7 @@
-// Scene colours for the 3D block model and the room viewer. WebGL materials can't read CSS tokens, so the palettes
-// live here: one for light Jira and one for dark, with the same three state hues as the solid state tokens in
+// Scene colors for the 3D block model and the room viewer. WebGL materials can't read CSS tokens, so the palettes
+// live here: warm paper and ink for light, warm charcoal for dark, with the same three state hues as the solid state tokens in
 // styles.css (--hl-open, --hl-fixing, --hl-verified). Everything that is not a state stays a quiet neutral, so the
-// only colour in the scene is a status. Colour always comes with a word in the UI.
+// only color in the scene is a status. Color always comes with a word in the UI.
 import { useSyncExternalStore } from 'react';
 
 export type Palette = {
@@ -11,7 +11,7 @@ export type Palette = {
   wall: string; roomFloor: string; tile: string; roomSnag: string;
   open: string; fixing: string; verified: string;
   hover: string; select: string;
-  /** Hemisphere light: sky colour, ground bounce and strength. */
+  /** Hemisphere light: sky color, ground bounce and strength. */
   hemiSky: string; hemiGround: string; hemi: number;
   /** Strength of the sun and of the fill light opposite it. */
   sun: number; fill: number;
@@ -20,72 +20,72 @@ export type Palette = {
 };
 
 const LIGHT: Palette = {
-  sky: '#F7F8F9',
-  ground: '#E9EBEE',
-  plaza: '#F4F5F7',
-  road: '#D9DDE2',
-  roadLine: '#F7F8F9',
-  tree: '#BCCBC1',
-  treeDark: '#A7B8AD',
-  trunk: '#B3B9C4',
-  neighbour: '#F4F5F7',
-  slab: '#FCFCFD',
-  podium: '#8590A2',
-  core: '#DCDFE4',
-  glass: '#C9D6E2',
-  mullion: '#FFFFFF',
-  wall: '#172B4D',
-  roomFloor: '#EEF0F2',
-  tile: '#E1E5EA',
-  roomSnag: '#FFECEB',
-  open: '#C9372C',
-  fixing: '#E2B203',
-  verified: '#1F845A',
-  hover: '#FFFFFF',
-  select: '#172B4D',
-  hemiSky: '#FFFFFF',
-  hemiGround: '#D5D9E0',
+  sky: '#EFECE5',
+  ground: '#E4DFD4',
+  plaza: '#ECE8DF',
+  road: '#D6D1C6',
+  roadLine: '#EFECE5',
+  tree: '#BFC6B4',
+  treeDark: '#A9B29E',
+  trunk: '#B5AE9F',
+  neighbour: '#ECE8DF',
+  slab: '#FAF8F3',
+  podium: '#8A857A',
+  core: '#DCD7CC',
+  glass: '#C9D2DA',
+  mullion: '#F8F6F1',
+  wall: '#1E1F21',
+  roomFloor: '#EDE9E1',
+  tile: '#E0DBD0',
+  roomSnag: '#F5DCD8',
+  open: '#B3261E',
+  fixing: '#C98A0B',
+  verified: '#2F6B45',
+  hover: '#FCFBF8',
+  select: '#1E1F21',
+  hemiSky: '#FCFBF8',
+  hemiGround: '#D6D1C6',
   hemi: 0.85,
   sun: 1.6,
   fill: 0.35,
-  pin: '#C9372C',
-  pinRing: '#FFFFFF',
+  pin: '#B3261E',
+  pinRing: '#F8F6F1',
 };
 
 const DARK: Palette = {
-  sky: '#161A1D',
-  ground: '#22272B',
-  plaza: '#2C333A',
-  road: '#1A1E22',
-  roadLine: '#38414A',
-  tree: '#55685D',
-  treeDark: '#465A4F',
-  trunk: '#596773',
-  neighbour: '#3B444C',
-  slab: '#738496',
-  podium: '#454F59',
-  core: '#596773',
-  glass: '#8696A7',
-  mullion: '#9FADBC',
-  wall: '#B6C2CF',
-  roomFloor: '#38414A',
-  tile: '#454F59',
-  roomSnag: '#42221F',
-  open: '#F87168',
-  fixing: '#F5CD47',
-  verified: '#4BCE97',
-  hover: '#FFFFFF',
-  select: '#DEE4EA',
-  hemiSky: '#DEE4EA',
-  hemiGround: '#596773',
+  sky: '#141311',
+  ground: '#1C1B18',
+  plaza: '#252420',
+  road: '#181715',
+  roadLine: '#36342F',
+  tree: '#56604F',
+  treeDark: '#475041',
+  trunk: '#5E5A52',
+  neighbour: '#36342F',
+  slab: '#77736A',
+  podium: '#45423C',
+  core: '#5E5A52',
+  glass: '#8A949C',
+  mullion: '#B3AEA3',
+  wall: '#E9E5DC',
+  roomFloor: '#36342F',
+  tile: '#45423C',
+  roomSnag: '#3D2220',
+  open: '#E5776D',
+  fixing: '#E0B04A',
+  verified: '#7CC096',
+  hover: '#E9E5DC',
+  select: '#E9E5DC',
+  hemiSky: '#E9E5DC',
+  hemiGround: '#5E5A52',
   hemi: 1.35,
   sun: 1.7,
   fill: 0.45,
-  pin: '#F87168',
-  pinRing: '#161A1D',
+  pin: '#E5776D',
+  pinRing: '#141311',
 };
 
-/** The light palette. Kept under its old name for code that only needs a fixed colour. */
+/** The light palette. Kept under its old name for code that only needs a fixed color. */
 export const SCENE = LIGHT;
 export const PALETTES = { light: LIGHT, dark: DARK } as const;
 export type SceneMode = keyof typeof PALETTES;
