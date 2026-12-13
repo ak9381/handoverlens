@@ -36,6 +36,8 @@ import { IMPORT_BATCH, parsePunchCsv } from '../core/punchCsv';
 import { scorecards } from '../core/scorecard';
 import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
+import { PropertyBook } from './propertyBook';
+import { checkTriageChange, residentBrief, TRIAGE_FIELDS, type ResidentBrief, type TriageChange, type TriageField } from '../core/residentBrief';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
 export type RecordStatus = 'verified' | 'witness_pending' | 'headcount_pending' | 'rejected';
@@ -2365,6 +2367,114 @@ export class HandoverService {
       await this.portalForQuick(next, wo?.contractorName);
       await this.autoPlan(caller, next);
       return ok({ state: next.state, woId: next.woId });
+    });
+  }
+
+  // ---------- resident brief (Rovo explains and proposes; QA accepts each change) ----------
+  /** A resident's request as a staff member may read it: no role, a contractor or the owner view get nothing. */
+  private async residentRequest(caller: Caller, issueKey: unknown): Promise<{ v: Viewer; snag: Snag; unit: Unit } | Result<never>> {
+    const v = await this.viewer(caller);
+    if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+    const key = String(issueKey ?? '').trim().toUpperCase();
+    const snag = await this.store.getSnag(key);
+    if (!snag) return fail('NOT_FOUND', `${key || 'That'} is not a SmartSnagFix punch item.`);
+    const blocked = await this.guard(v, snag);
+    if (blocked) return blocked;
+    if (v.persona === 'contractor') return fail('NOT_FOUND', `${key} is not in your queue.`);
+    if (snag.source !== 'tenant') return fail('NOT_FOUND', `${key} is not a resident request.`);
+    const unit = await this.store.getUnit(snag.unitId);
+    if (!unit) return fail('NOT_FOUND', 'Unknown unit');
+    return { v, snag, unit };
+  }
+
+  private async triageDraft(issueKey: string): Promise<TriageChange[]> {
+    return (await this.store.getMeta<TriageChange[]>(`triageDraft:${issueKey}`)) ?? [];
+  }
+
+  /** Read only, as the asking user: the rules' draft with the reason for each field, the procedure, duplicates and doubts. */
+  async residentBrief(caller: Caller, p: { issueKey: string }): Promise<Result<ResidentBrief>> {
+    return this.safe(async () => {
+      const r = await this.residentRequest(caller, p?.issueKey);
+      if ('ok' in r) return r;
+      const { snag, unit } = r;
+      const s = await this.store.getSettings();
+      const raised = (await this.store.listAudit(snag.issueKey)).find((a) => a.action === 'raised')?.detail as { matchedBy?: string } | undefined;
+      const unitLabel = unitWords(unit, unit.unitId, s.property);
+      // The property book page for this unit's type, read as the caller (a page they cannot read is left out).
+      const read = await new PropertyBook(this.deps).readBook(caller, { unit: unit.flat }).catch(() => undefined);
+      const book = read?.ok && read.data.found ? read.data.citations[0] : undefined;
+      const found = snag.rawText.trim() ? await this.findProcedure({ query: `${snag.rawText} ${snag.room}`, discipline: String(snag.discipline) }) : undefined;
+      const best = found?.ok ? found.data.candidates[0] : undefined;
+      const proc = best ? (await this.loadProcedure(best.pageId)).procedure : undefined;
+      const step = proc?.steps[0];
+      return ok(
+        residentBrief({
+          snag,
+          unit,
+          unitLabel,
+          homes: (await this.store.listUnits()).filter((u) => u.typeId !== 'common'),
+          matchedBy: snag.ownerRequestKey ? (raised?.matchedBy === 'email' ? 'email' : 'unit number') : 'owner app',
+          snags: await this.store.listSnags(),
+          procedure: proc && step ? { procedureId: proc.procedureId, title: proc.title, url: proc.url, version: proc.version, step } : undefined,
+          book,
+          draft: await this.triageDraft(snag.issueKey),
+        }),
+      );
+    });
+  }
+
+  /**
+   * Rovo's proposed change to one field of a resident request, saved as a draft for QA. Never changes the item. The
+   * proposer is the asking user from the context; a newer proposal for the same field replaces the open one.
+   */
+  async proposeTriageChange(caller: Caller, p: { issueKey: string; field: unknown; value: unknown; reason: unknown }, source: 'agent' | 'user' = 'agent'): Promise<Result<{ status: 'proposed'; field: TriageField; value: string }>> {
+    return this.safe(async () => {
+      const r = await this.residentRequest(caller, p?.issueKey);
+      if ('ok' in r) return r;
+      const { v, snag, unit } = r;
+      if (snag.triage !== 'pending') return fail('INVALID_STATE', 'QA already triaged this request. Nothing was saved.');
+      const c = checkTriageChange(p, unit, snag);
+      if ('error' in c) return fail('VALIDATION', c.error);
+      const draft = (await this.triageDraft(snag.issueKey)).filter((d) => !(d.field === c.field && d.status === 'open'));
+      draft.push({ ...c, proposedBy: v.actorId, source, at: this.now(), status: 'open' });
+      await this.store.putMeta(`triageDraft:${snag.issueKey}`, draft);
+      await this.store.addAudit(await this.audit(snag.issueKey, v.actorId, source === 'agent' ? 'triage_change_proposed_by_agent' : 'triage_change_proposed', { field: c.field, value: c.value }));
+      return ok({ status: 'proposed' as const, field: c.field, value: c.value });
+    });
+  }
+
+  /** QA accepts or rejects one proposed change. Accepting applies it to the waiting item; the proposer cannot accept it. */
+  async reviewTriageChange(caller: Caller, p: { issueKey: string; field: unknown; decision: unknown; demoOverride?: boolean }): Promise<Result<{ status: 'accepted' | 'rejected' }>> {
+    return this.safe(async () => {
+      const r = await this.residentRequest(caller, p?.issueKey);
+      if ('ok' in r) return r;
+      const { v, snag, unit } = r;
+      if (v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA accepts or rejects proposed changes. Switch to QA.');
+      if (snag.triage !== 'pending') return fail('INVALID_STATE', 'QA already triaged this request.');
+      if (p?.decision !== 'accept' && p?.decision !== 'reject') return fail('VALIDATION', 'Decision must be accept or reject.');
+      const draft = await this.triageDraft(snag.issueKey);
+      const change = draft.find((d) => d.field === p.field && d.status === 'open');
+      if (!change) return fail(TRIAGE_FIELDS.includes(p.field as TriageField) ? 'INVALID_STATE' : 'VALIDATION', 'No open proposed change for that field.');
+      let next = snag;
+      if (p.decision === 'accept') {
+        if (personOf(change.proposedBy) === personOf(v.actorId)) {
+          // Real site: never. Demo mode (one person plays every role): the refusal first, then a logged override.
+          if (!v.demoMode || p.demoOverride !== true) return fail('SOD_VIOLATION', 'You saved this proposal (Rovo saved it for you), so a different QA has to accept it.', v.demoMode ? { demoOverride: true, what: 'accept a change you proposed' } : undefined);
+          await this.store.addAudit(await this.audit(snag.issueKey, v.actorId, 'demo_override', { what: 'accept a change you proposed' }));
+        }
+        // Checked again: the unit's rooms may have changed since it was proposed.
+        const again = checkTriageChange(change, unit, snag);
+        if ('error' in again) return fail('VALIDATION', again.error.replace('Nothing was saved.', 'Reject it instead.'));
+        const { urgent: _u, ...notUrgent } = snag;
+        next = again.field === 'room' ? { ...snag, room: again.value } : again.field === 'trade' ? { ...snag, discipline: again.value } : again.value === 'yes' ? { ...snag, urgent: true } : notUrgent;
+      }
+      const status = p.decision === 'accept' ? ('accepted' as const) : ('rejected' as const);
+      await this.commit([
+        { kind: 'snag', value: next },
+        { kind: 'audit', value: await this.audit(snag.issueKey, v.actorId, `triage_change_${status}`, { field: change.field, value: change.value }) },
+      ]);
+      await this.store.putMeta(`triageDraft:${snag.issueKey}`, draft.map((d) => (d === change ? { ...d, status, decidedBy: v.actorId, decidedAt: this.now() } : d)));
+      return ok({ status });
     });
   }
 

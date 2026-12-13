@@ -67,6 +67,8 @@ resolver.define('saveSetup', async (req: Req) => service().saveSetup(caller(req)
 resolver.define('setPersonaView', async (req: Req) => service().setPersonaView(caller(req), req.payload));
 resolver.define('bringIntoHoldpoint', async (req: Req) => service().bringIntoHoldpoint(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('triageSnag', async (req: Req) => service().triageSnag(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('residentBrief', async (req: Req) => service().residentBrief(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('reviewTriageChange', async (req: Req) => service().reviewTriageChange(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('tenantView', async (req: Req) => service().tenantView(caller(req)));
 resolver.define('tenantRaiseSnag', async (req: Req) => service().tenantRaiseSnag(caller(req), req.payload));
 resolver.define('tenantAcknowledge', async (req: Req) => service().tenantAcknowledge(caller(req), req.payload));
@@ -224,6 +226,10 @@ export const actProposeLayouts = async (p: ActionPayload, ctx: ActionContext) =>
   out(await property().proposeLayouts(actionCaller(ctx), { types: String(p.types ?? ''), notes: p.notes === undefined ? undefined : String(p.notes) }));
 // Read only, as the asking user: pages they cannot read are left out. The caller comes from the context, never an input.
 export const actReadPropertyBook = async (p: ActionPayload, ctx: ActionContext) => out(await book().readBook(actionCaller(ctx), { unit: p.unit, room: p.room }));
+// Resident requests: the brief is read only; a proposal is a draft QA accepts field by field (never the proposer).
+export const actResidentBrief = async (p: ActionPayload, ctx: ActionContext) => out(await service().residentBrief(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actProposeTriageChange = async (p: ActionPayload, ctx: ActionContext) =>
+  out(await service().proposeTriageChange(actionCaller(ctx), { issueKey: actionIssueKey(p), field: p.field, value: p.value, reason: p.reason }));
 export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out(await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 // Optional key: only the model's explicit input picks one item. Blank lists every item waiting on an engineer.
 export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>

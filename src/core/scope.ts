@@ -20,12 +20,24 @@ export function findWorkOrder(workorders: WorkOrder[], unit: Pick<Unit, 'tower' 
   return workorders.filter((w) => w.discipline === discipline && covers(w, unit)).sort((a, b) => size(a) - size(b))[0];
 }
 
-/** Guess discipline and defect words from the raw text (UI default only; the user can change it). */
-export function guessDiscipline(text: string): Discipline {
+const TRADE_WORDS: [Discipline, RegExp][] = [
+  ['plumbing', /(leak|seep|damp|water|stain|drain|trap|pipe|tap|faucet|toilet|shower|ponding|wet)/],
+  ['electrical', /(socket|outlet|switch|wiring|light|point|breaker|gfci|mcb|db |earth|electric)/],
+  ['structural', /(crack|beam|column|slab|rebar|honeycomb|spall|foundation)/],
+  ['mechanical', /(ac |a\/c|hvac|duct|fan|exhaust|lift|elevator|pump|heater|furnace)/],
+];
+
+/** The trade the rules read from the words, and the word that decided it (no word: the architectural default). */
+export function tradeEvidence(text: string): { discipline: Discipline; word?: string } {
   const t = text.toLowerCase();
-  if (/(leak|seep|damp|water|stain|drain|trap|pipe|tap|faucet|toilet|shower|ponding|wet)/.test(t)) return 'plumbing';
-  if (/(socket|outlet|switch|wiring|light|point|breaker|gfci|mcb|db |earth|electric)/.test(t)) return 'electrical';
-  if (/(crack|beam|column|slab|rebar|honeycomb|spall|foundation)/.test(t)) return 'structural';
-  if (/(ac |a\/c|hvac|duct|fan|exhaust|lift|elevator|pump|heater|furnace)/.test(t)) return 'mechanical';
-  return 'architectural';
+  for (const [discipline, re] of TRADE_WORDS) {
+    const m = re.exec(t);
+    if (m) return { discipline, word: m[1].trim() };
+  }
+  return { discipline: 'architectural' };
+}
+
+/** Guess discipline from the raw text (UI default only; the user can change it). */
+export function guessDiscipline(text: string): Discipline {
+  return tradeEvidence(text).discipline;
 }

@@ -580,6 +580,8 @@ modules:
         - draft-local-rules
         - propose-layouts
         - read-property-book
+        - resident-brief
+        - propose-triage-change
   # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
@@ -684,6 +686,46 @@ modules:
           type: string
           required: false
           description: A room name, for example Bath.
+    - key: resident-brief
+      name: Brief me on a resident request
+      function: act-resident-brief
+      actionVerb: GET
+      description: Read only. A homeowner's request waiting for QA, as the asking user. The owner's words, the rules'
+        unit, room, trade and urgent flag with reasons and cited pages, the procedure step, duplicates and doubts.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the resident request, for example HL-21.
+    - key: propose-triage-change
+      name: Propose a change to a resident request
+      function: act-triage-change
+      actionVerb: CREATE
+      description: Save one proposed change to a resident request's room, trade or urgent flag, with a reason, as a
+        draft. Changes nothing; a different QA person accepts or rejects it in SmartSnagFix.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the resident request.
+        field:
+          title: Field
+          type: string
+          required: true
+          description: One of room, trade, urgent.
+        value:
+          title: Value
+          type: string
+          required: true
+          description: A room of that unit as the brief lists it, one of plumbing, electrical, architectural,
+            structural, mechanical, or yes or no for urgent.
+        reason:
+          title: Reason
+          type: string
+          required: true
+          description: One sentence quoting the owner's words that support the change, 300 characters max.
     - key: find-contractors
       name: Find contractors for a defect
       function: act-find-contractors
@@ -951,6 +993,10 @@ modules:
       handler: index.actProposeLayouts
     - key: act-read-property-book
       handler: index.actReadPropertyBook
+    - key: act-resident-brief
+      handler: index.actResidentBrief
+    - key: act-triage-change
+      handler: index.actProposeTriageChange
     - key: daily-nudge
       handler: index.dailyNudge
     - key: capture-created
