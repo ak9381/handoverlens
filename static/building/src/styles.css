@@ -757,7 +757,6 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-dash-tabs button { border: 0; background: none; padding: 10px 14px; min-height: 44px; cursor: pointer; font-weight: 600; font-size: var(--hl-fs-body); color: var(--hl-subtle); border-bottom: 2px solid transparent; margin-bottom: -1px; display: inline-flex; align-items: center; gap: 6px; }
 .hl-dash-tabs button[aria-selected='true'] { color: var(--hl-text); border-bottom-color: var(--hl-text); }
 .hl-dash-count { background: var(--hl-neutral-soft); border-radius: var(--hl-r-pill); padding: 0 7px; font-size: var(--hl-fs-caption); line-height: 18px; }
-.hl-dash-count.claim { background: var(--hl-fixing-soft); }
 #dash-panel > .hl-dcard.wide:first-child, #dash-panel > .hl-kpis:first-child { margin-top: 0; }
 @media (max-width: 760px) {
   .hl-dash-tabs { margin: 8px -12px 12px; padding: 0 12px; }
