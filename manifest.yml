@@ -579,6 +579,7 @@ modules:
         - materials-policy
         - draft-local-rules
         - propose-layouts
+        - read-property-book
   # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
@@ -665,6 +666,24 @@ modules:
           required: false
           description: What you could not read, and the unit mix if the drawing shows it, for example "4 units per
             floor, types A, B, B, A".
+    - key: read-property-book
+      name: Read the property book
+      function: act-read-property-book
+      actionVerb: GET
+      description: Read only. The building's units, unit types and rooms from the property book pages in Confluence,
+        as the asking user, with the page and version to cite, and any edits on the page nobody accepted yet.
+        Changes nothing.
+      inputs:
+        unit:
+          title: Unit
+          type: string
+          required: false
+          description: A unit number as people say it, for example 304.
+        room:
+          title: Room
+          type: string
+          required: false
+          description: A room name, for example Bath.
     - key: find-contractors
       name: Find contractors for a defect
       function: act-find-contractors
@@ -930,6 +949,8 @@ modules:
       handler: index.actMaterialsPolicy
     - key: act-propose-layouts
       handler: index.actProposeLayouts
+    - key: act-read-property-book
+      handler: index.actReadPropertyBook
     - key: daily-nudge
       handler: index.dailyNudge
     - key: capture-created

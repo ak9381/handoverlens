@@ -4,6 +4,7 @@
 import { WhatsAppDesk } from '@app/service/whatsapp';
 import { FakeConfluence, FakeJira, MemoryStore } from '@app/service/memory';
 import { PropertySetup } from '@app/service/propertySetup';
+import { PropertyBook } from '@app/service/propertyBook';
 import { RoomScanDesk, SAMPLE_LAYOUT_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_ROOM_URL } from '@app/service/roomScan';
 import type { RoomScanner, ScanPoll } from '@app/service/ports';
 import { previewNow } from './previewClock';
@@ -70,7 +71,7 @@ async function clear(): Promise<void> {
   await save(undefined);
 }
 
-const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors']);
+const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook']);
 
 export async function createMock() {
   const store = new MemoryStore();
@@ -103,6 +104,7 @@ export async function createMock() {
     await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL', spaceKey: 'DD', demoMode: true });
   }
   const ps = new PropertySetup({ store, jira, confluence, now });
+  const book = new PropertyBook({ store, jira, confluence, now });
   const persist = () => save({ store: store.snapshot(), jira: jira.snapshot(), confluence: confluence.snapshot() });
 
   // Deep links for demos and tests
@@ -140,6 +142,11 @@ export async function createMock() {
     clearProperty: (p) => ps.clearProperty(me, p),
     // agent simulation (mock only): the propose-layouts action Rovo calls after reading a drawing
     proposeLayouts: (p) => ps.proposeLayouts(me, p),
+    writePropertyBook: () => book.writeBook(me),
+    checkPropertyBook: () => book.checkBook(me),
+    applyBookChanges: (p) => book.applyBookChanges(me, p ?? {}),
+    // agent simulation (mock only): the read-property-book action Rovo calls
+    readPropertyBook: (p) => book.readBook(me, p ?? {}),
     getLayoutDraft: () => ps.getLayoutDraft(me),
     clearLayoutDraft: () => ps.clearLayoutDraft(me),
     savePlanImage: (p) => ps.savePlanImage(me, p),

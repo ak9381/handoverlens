@@ -4,6 +4,19 @@ import { jpeg, makeService, photo, sha } from './helpers';
 import type { Role } from '../src/core/types';
 import { renderProcedurePage } from '../src/core/procedure';
 import { PROCEDURES } from '../src/seed/demodev';
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+
+describe('the property book action', () => {
+  it('read-property-book is a GET action, and its caller comes from the context, never from an input', () => {
+    const m = parse(readFileSync('manifest.yml', 'utf8'));
+    expect(m.modules.action.find((a: { key: string }) => a.key === 'read-property-book').actionVerb).toBe('GET');
+    expect(m.modules['rovo:agent'][0].actions).toContain('read-property-book');
+    expect(readFileSync('src/index.ts', 'utf8')).toMatch(/actReadPropertyBook = async \(p: ActionPayload, ctx: ActionContext\) => out\(await book\(\)\.readBook\(actionCaller\(ctx\)/);
+    expect(m.permissions.scopes).not.toContain('write:confluence-props');
+    expect(m.permissions.scopes).not.toContain('write:confluence-file');
+  });
+});
 
 const admin = { accountId: 'akash' };
 const stranger = { accountId: 'mallory' };

@@ -6,6 +6,7 @@ import { KvsStore } from './forge/kvsStore';
 import { ForgeJira, ForgeJiraAdmin } from './forge/jira';
 import { ForgeConfluence } from './forge/confluence';
 import { PropertySetup } from './service/propertySetup';
+import { PropertyBook } from './service/propertyBook';
 import { ForgePeople } from './forge/people';
 import type { Caller } from './service/ports';
 import { whatsappDesk } from './forge/whatsapp';
@@ -135,6 +136,16 @@ const property = () => {
   ps.publish = () => service().publishUnits();
   return ps;
 };
+// The property book: Confluence pages written and read as the user (writes and Apply check for a Jira admin).
+const book = () => {
+  const b = new PropertyBook({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user') });
+  b.publish = () => service().publishUnits();
+  return b;
+};
+resolver.define('writePropertyBook', async (req: Req) => book().writeBook(caller(req)));
+resolver.define('checkPropertyBook', async (req: Req) => book().checkBook(caller(req)));
+resolver.define('applyBookChanges', async (req: Req) => book().applyBookChanges(caller(req), { pageId: req.payload?.pageId, version: req.payload?.version, decisions: req.payload?.decisions }));
+resolver.define('readPropertyBook', async (req: Req) => book().readBook(caller(req), { unit: req.payload?.unit, room: req.payload?.room }));
 resolver.define('propertySummary', async (req: Req) => property().summary(caller(req)));
 resolver.define('createProperty', async (req: Req) => property().createProperty(caller(req), req.payload));
 resolver.define('setupWorkspace', async (req: Req) => setupService().setupDemoDev(caller(req), { ...(req.payload ?? {}), withDemo: false }));
@@ -210,6 +221,8 @@ export const actDraftLocalRules =async (p: ActionPayload, ctx: ActionContext) =>
 // Rovo read a drawing: a draft of unit types and rooms. Admin only, from the context's accountId; nothing is applied.
 export const actProposeLayouts = async (p: ActionPayload, ctx: ActionContext) =>
   out(await property().proposeLayouts(actionCaller(ctx), { types: String(p.types ?? ''), notes: p.notes === undefined ? undefined : String(p.notes) }));
+// Read only, as the asking user: pages they cannot read are left out. The caller comes from the context, never an input.
+export const actReadPropertyBook = async (p: ActionPayload, ctx: ActionContext) => out(await book().readBook(actionCaller(ctx), { unit: p.unit, room: p.room }));
 export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out(await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 // Optional key: only the model's explicit input picks one item. Blank lists every item waiting on an engineer.
 export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>
