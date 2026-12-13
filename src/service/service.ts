@@ -2378,7 +2378,8 @@ export class HandoverService {
           if (st.status === 'verified') push(st.record?.recordedAt ?? st.record?.witnessAt, 'stage_verified', TENANT_HISTORY_STAGE.step, undefined, st.step?.name, i);
         });
         if (sn.signedAt) push(sn.signedAt, 'signed', TENANT_HISTORY_STAGE.signed);
-        const h = orderTenantHistory(entries).map(({ at, text }) => ({ at, text }));
+        // A step line keeps its real step number (step 5 of 8 reads "5.", not "1." under its date).
+        const h = orderTenantHistory(entries).map(({ at, text, stage, seq }) => ({ at, text, ...(stage === TENANT_HISTORY_STAGE.step && seq !== undefined ? { step: seq + 1 } : {}) }));
         out.push({
           ref: sn.issueKey,
           room: sn.room,
@@ -2530,7 +2531,9 @@ export class HandoverService {
           overdue: due.overdue,
           daysLeft: due.daysLeft,
           stagesDone: stages.filter((x) => x.status === 'verified').length,
+          stagesHeld: stages.filter((x) => x.status === 'claim_pending').length,
           stagesTotal: stages.length,
+          rail: railOf(stages),
           citation: citeStep?.step && c.procedure ? `${c.procedure.procedureId} v${c.procedure.version}, step ${citeStep.step.stepNo}` : undefined,
           source: sn.source ?? 'qa',
         });
@@ -2677,7 +2680,7 @@ export class HandoverService {
   }
 
   // ---------- setup and seed ----------
-  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[] }>> {
+  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
@@ -2706,7 +2709,7 @@ export class HandoverService {
       const procs = await this.store.listProcedureCache();
       checks.push({ id: 'procedures', label: 'Procedures', ok: procs.length >= 2, hint: `${procs.length} procedure pages cached (MS-WP-03, MS-EL-02 after seeding).` });
       checks.push({ id: 'seed', label: 'Demo data', ok: !!s.seededAt, hint: s.seededAt ? `Loaded ${fmtDate(s.seededAt, this.rulesOf(s))}. The refused punch item is ${s.wowIssueKey}.` : 'Press Try the demo.' });
-      return ok({ settings: s, checks });
+      return ok({ settings: s, checks, demoTools: !!this.deps.demoTools });
     });
   }
 
@@ -3199,7 +3202,7 @@ export type ScanResult = {
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
 /** cover: the builder's warranty for this punch item's kind of work (by its trade), and whether it was reported inside it. */
 /** canConfirm: the owner can answer "Is it fixed?" (fixed, not answered, not reopened). cameBack: they said no and it was reopened. */
-export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true };
+export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true };
 /** Fixed and proven, not yet answered, and not already reopened as a comeback. */
 export const canOwnerConfirm = (sn: Snag, comebacks: Set<string>) => DONE_STATES.includes(sn.state) && sn.state !== 'no_defect' && !sn.ownerConfirmedAt && !comebacks.has(sn.issueKey);
 /** Trades a state licenses (plumber, electrician, HVAC contractor): only a work order for that trade takes the work. */
@@ -3222,7 +3225,7 @@ export function rulesSummary(r: RulesPack): RulesSummary {
   const { id, label, dueDays, dueLabel, coverYears, coverLabel, handoverWord, clocks, footer, locale, timeZone } = r;
   return { id, label, dueDays, dueLabel, coverYears, coverLabel, handoverWord, clocks, footer, locale, timeZone };
 }
-export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; stagesTotal: number; citation?: string; source: 'qa' | 'tenant' | 'field' };
+export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; /** Photographed, held only by a claim check: the panel counts these as photographed too. */ stagesHeld: number; stagesTotal: number; rail: RailCell[]; citation?: string; source: 'qa' | 'tenant' | 'field' };
 export type ContractorQueue = { company: string; companies: string[]; items: QueueItem[] };
 /** A plan step as a list row draws it: the same five looks as the proof rail's cells. */
 export type RailCell = 'done' | 'wait' | 'rejected' | 'next' | 'locked';
@@ -3388,7 +3391,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
     return new Date(Math.min(t, latest)).toISOString();
   };
   const raisedAt = new Date(Math.min(t0, latest)).toISOString();
-  const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(comebackOf ? { comebackOf } : {}), ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
+  const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(comebackOf ? { comebackOf } : {}), ...(sn.urgent ? { urgent: true } : {}), ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
   // An owner's written notice comes with their own photo, from the item's own sample set.
   if (sn.notice && sn.photoSet) snag.photoKey = seedPhotoKey(key, 'raised', sn.photoSet);
   const order: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed'];

@@ -80,9 +80,10 @@ export async function createMock() {
   // at night anywhere still records daytime work (never a 10 PM step photo).
   const now = previewNow;
   // WhatsAppDesk is the service plus the WhatsApp methods (Settings > Connect WhatsApp).
-  const svc = new WhatsAppDesk({ store, jira, confluence, now });
-  jira.validator = (k) => svc.validateClose(k);
   const q = new URLSearchParams(location.search);
+  // ?demotools: the mock's stand-in for a site that set HL_DEMO_TOOLS on (Setup's video story buttons).
+  const svc = new WhatsAppDesk({ store, jira, confluence, now, demoTools: q.has('demotools') });
+  jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
   const as = q.get('as');

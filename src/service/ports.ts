@@ -252,6 +252,8 @@ export type Deps = {
   people?: People;
   /** Room in 3D from a video. Absent: "Scan the room" says it is not set up. */
   scanner?: RoomScanner;
+  /** Setup shows the video story buttons only when the site sets HL_DEMO_TOOLS=on (recording the demo, not for judges). */
+  demoTools?: boolean;
   now?: () => string;
   rand?: () => string;
 };

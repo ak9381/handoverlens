@@ -25,7 +25,7 @@ async function appPageUrl(projectKey: string) {
     return undefined;
   }
 }
-const service = (mode: 'user' | 'app' = 'user') => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, ...(mode === 'user' ? { people: new ForgePeople() } : {}) });
+const service = (mode: 'user' | 'app' = 'user') => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, demoTools: process.env.HL_DEMO_TOOLS === 'on', ...(mode === 'user' ? { people: new ForgePeople() } : {}) });
 // Only "Set up DemoDev" gets the Jira configuration port (manage-configuration scope); the service checks for a Jira admin.
 const setupService = () => new HandoverService({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), jiraAdmin: new ForgeJiraAdmin() });
 

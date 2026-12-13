@@ -134,7 +134,7 @@ html[data-color-mode='dark'] {
   --hl-link: var(--hl-accent);
   --hl-focus: var(--hl-accent);
   --hl-border-input: var(--hl-border-bold);
-  /* Rovo and information carry no hue of their own: a Rovo draft is the spark icon and the words, in ink. */
+  /* Rovo and information carry no hue of their own: a Rovo draft is a plain text label, in ink. */
   --hl-rovo-soft: var(--hl-sunken);
   --hl-rovo-text: var(--hl-text);
   --hl-info-soft: var(--hl-sunken);
@@ -715,28 +715,6 @@ details.hl-card-box summary { cursor: pointer; }
 }
 .hl-door-input::placeholder { letter-spacing: normal; text-transform: none; }
 
-/* Crew on site today (Site tab, QA): one card per contractor, big minus and plus, Save, an optional photo. */
-.hl-muster { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
-.hl-muster-row { border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); flex-wrap: wrap; align-items: center; background: var(--hl-raised); }
-.hl-muster-row > .hl-muster-saved, .hl-muster-row > .hl-msg { flex-basis: 100%; }
-.hl-muster-who { display: flex; flex-direction: column; gap: 2px; font-size: var(--hl-fs-body); flex: 1 1 160px; min-width: 0; }
-.hl-muster-who small { color: var(--hl-subtle); }
-.hl-muster-act { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.hl-stepper.big { grid-template-columns: 56px 72px 56px; }
-.hl-stepper.big .hl-btn { min-height: 56px; min-width: 56px; font-size: var(--hl-fs-title-l); }
-.hl-stepper.big .hl-input { font-size: var(--hl-fs-title); min-height: 56px; }
-.hl-muster-act > .hl-btn { min-height: 56px; min-width: 96px; font-size: var(--hl-fs-title-s); }
-.hl-muster-photo { display: flex; align-items: center; gap: 8px; }
-.hl-muster-photo img { width: 56px; height: 56px; object-fit: cover; border-radius: var(--hl-r-sm); border: 1px solid var(--hl-border); }
-.hl-muster-photo .hl-btn { min-height: 44px; padding-left: 0; }
-.hl-muster-saved { font-size: var(--hl-fs-small); color: var(--hl-verified-text); font-weight: 600; }
-@media (max-width: 760px) {
-  .hl-muster-who { flex-basis: 100%; }
-  .hl-muster-act { flex-wrap: nowrap; flex-basis: 100%; }
-  .hl-muster-act > .hl-btn { flex: 1; }
-}
-.hl-muster-more summary { font-size: var(--hl-fs-caption); color: var(--hl-subtle); cursor: pointer; }
-.hl-muster-more .hl-input { margin-top: 6px; }
 .hl-dev-details summary { font-size: var(--hl-fs-small); cursor: pointer; color: var(--hl-link); }
 .hl-planfig { margin: 0; display: flex; flex-direction: column; align-items: center; }
 .hl-plan-caption { font-size: var(--hl-fs-caption); color: var(--hl-subtle); text-align: center; }
@@ -772,8 +750,7 @@ span.hl-ra-note { margin-left: 8px; }
 }
 .hl-dlist.hl-bill-wos { max-height: none; }
 .hl-dlist.hl-bill-wos .where { white-space: normal; }
-/* Named roster on the muster card: one tap per name, 44px targets. */
-.hl-muster-row > .hl-roster { flex-basis: 100%; margin: 0; align-items: center; }
+/* Named roster on the headcount row: one tap per name, 44px targets. */
 .hl-roster button { min-height: 44px; padding: 8px 14px; font-size: var(--hl-fs-body); }
 .hl-roster-note { color: var(--hl-subtle); }
 .hl-roster-add { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
@@ -979,29 +956,7 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-claim-seen b { color: var(--hl-text); }
 .hl-claim .hl-illus.big, .hl-claim .hl-photo.big { max-width: 300px; }
 
-/* Crew count: who and the photo on top, the big number in the middle, the roster as initials to tick. */
-.hl-muster { grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); }
-.hl-muster-row { display: grid; gap: 10px; padding: 12px 14px; align-content: start; }
-.hl-muster-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-.hl-muster-row .hl-muster-who { flex: 1 1 auto; }
-.hl-muster-shotbtn { width: 56px; height: 56px; border: 1.5px dashed var(--hl-border-bold); background: var(--hl-surface); color: var(--hl-subtle); display: inline-flex; align-items: center; justify-content: center; padding: 0; cursor: pointer; overflow: hidden; }
-.hl-muster-shotbtn img { width: 100%; height: 100%; object-fit: cover; border: 0; border-radius: 0; }
-.hl-muster-shotbtn:has(img) { border-style: solid; border-color: var(--hl-border); }
-.hl-muster-row { min-width: 0; }
-.hl-muster-row .hl-muster-act { display: grid; grid-template-columns: auto minmax(64px, 1fr); gap: 8px; align-items: center; }
-.hl-muster-row .hl-muster-act > .hl-btn { min-height: 56px; min-width: 0; }
-.hl-muster-row .hl-stepper.big { grid-template-columns: 56px 72px 56px; }
-.hl-muster-row .hl-stepper.big .hl-input { font-size: var(--hl-fs-num); font-weight: 700; }
 .hl-roster { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0; }
-.hl-roster .hl-avatar, .hl-muster-more > summary.hl-avatar { width: 44px; height: 44px; min-height: 44px; padding: 0; border-radius: 50%; border: 1.5px solid var(--hl-border); background: var(--hl-raised); color: var(--hl-subtle); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; letter-spacing: 0.02em; }
-.hl-muster-more > summary.hl-avatar { list-style: none; border-style: dashed; }
-.hl-muster-more > summary.hl-avatar::-webkit-details-marker { display: none; }
-.hl-muster-more[open] { flex-basis: 100%; display: grid; gap: 6px; }
-.hl-muster-row .hl-muster-saved { display: flex; align-items: center; gap: 5px; }
-@media (max-width: 760px) {
-  .hl-muster { grid-template-columns: 1fr; }
-  .hl-muster-row .hl-muster-act { grid-template-columns: auto 1fr; }
-}
 .hl-proof { align-items: center; }
 
 /* Overview: KPI tiles with an icon, bars with a legend once per card, contractor records as icon counts. */

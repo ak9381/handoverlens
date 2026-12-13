@@ -174,6 +174,11 @@ describe('the seeded variance and the close gate', () => {
     await m.svc.setActingRole(me, { role: 'contractor', issueKey: VARIANCE });
     const q = await m.svc.contractorQueue(me);
     expect(q.ok && q.data.items.find((i) => i.issueKey === VARIANCE)?.next).toBe('Waiting on the engineer to check your claim');
+    // The queue counts the held step as photographed, as the panel's "All 8 steps photographed" does, and draws it amber.
+    const item = q.ok ? q.data.items.find((i) => i.issueKey === VARIANCE) : undefined;
+    expect(item && item.stagesDone + item.stagesHeld).toBe(item?.stagesTotal);
+    expect(item?.stagesHeld).toBe(1);
+    expect(item?.rail.filter((c) => c === 'wait')).toHaveLength(1);
   });
 });
 

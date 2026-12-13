@@ -168,6 +168,8 @@ describe('personas are views; roles stay the permissions', () => {
     const at = (re: RegExp) => stepLines.findIndex((t) => re.test(t));
     expect(stepLines).toHaveLength(8);
     expect([at(/pressure test/), at(/membrane/), at(/ponding test/), at(/mortar bed/)]).toEqual([4, 5, 6, 7]);
+    // Each step line carries its real step number, so a date group starting at step 5 reads 5, 6, 7 (not 1, 2, 3).
+    expect((mine?.history ?? []).filter((h) => h.step).map((h) => h.step)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(mine?.history[0].text).toBe('You reported this problem.');
     expect(JSON.stringify(tv)).not.toMatch(/WO-1|AquaSeal|payer|back_charge|Loose waste coupling|demo:|akash/);
     const ack = await svc.tenantAcknowledge(me, { name: 'Asha Rao', accept: true });

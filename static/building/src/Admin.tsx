@@ -26,7 +26,7 @@ const CHECKS: Record<string, { label: string; done: (st: any) => string; todo: (
   seed: { label: 'Demo data', done: () => `${SEED_SNAGS.length} punch items loaded.`, todo: () => 'Not loaded yet.' },
 };
 
-type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[] };
+type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools?: boolean };
 
 export default function Admin() {
   const [s, setS] = useState<Setup | null>(null);
@@ -230,7 +230,7 @@ export default function Admin() {
         <Notice msg={advMsg} />
       </details>
 
-      {st.demoMode !== false && st.seededAt && (
+      {s.demoTools && st.demoMode !== false && st.seededAt && (
         <details className="hl-adm-sec hl-adm-fold" data-testid="video-story" open>
           <summary><h2>Demo tools</h2></summary>
           <h3 className="hl-adm-sub">Video story ({st.seedKeys?.[STORY_INDEX] ?? 'HL-10'})</h3>

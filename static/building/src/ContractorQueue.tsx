@@ -6,7 +6,7 @@ import { statusWord } from '@app/core/state';
 import { call } from './api';
 import Chain from './Chain';
 import { ErrorMsg, HoldTag, Skeleton } from './ui';
-import { MiniRail, type RailKind } from './viz';
+import { MiniRail } from './viz';
 import { useSnagUrl } from './snagUrl';
 import { Icon } from './icons';
 
@@ -32,11 +32,6 @@ function goLabel(next: string): string | null {
  * The row's rail: the proven steps in green, then the step this crew records next (ringed) or redoes (red).
  * The queue only knows the count, so the steps in between stay empty.
  */
-function railKinds(i: QueueItem): RailKind[] {
-  const m = /^(Record|Redo) stage (\d+)/.exec(i.next);
-  const at = m && i.bucket !== 'done' && i.bucket !== 'waiting' ? Number(m[2]) - 1 : -1;
-  return Array.from({ length: i.stagesTotal }, (_, n) => (n < i.stagesDone ? 'done' : n === at ? (m![1] === 'Redo' ? 'rejected' : 'next') : 'locked'));
-}
 
 const unitLabel = (unitId: string) => `Unit ${unitId.split('-')[2] ?? unitId}`;
 
@@ -116,8 +111,8 @@ export default function ContractorQueue({ company }: { company?: string }) {
                         </span>
                         {(i.bucket === 'waiting' || (i.bucket !== 'done' && (!go || /returned/.test(i.next)))) && <span className="hl-qwait">{stepWords(i.next)}</span>}
                         <span className="hl-qmeta">
-                          {i.stagesTotal > 0 && <MiniRail kinds={railKinds(i)} label={`${i.stagesDone} of ${i.stagesTotal} steps proven`} />}
-                          <span>{i.stagesTotal ? `${i.stagesDone}/${i.stagesTotal} steps` : statusWord(i.state)}</span>
+                          {i.stagesTotal > 0 && <MiniRail kinds={i.rail} label={`${i.stagesDone} of ${i.stagesTotal} steps proven${i.stagesHeld ? `, ${i.stagesHeld} photographed and waiting on a claim check` : ''}`} />}
+                          <span>{i.stagesTotal ? `${i.stagesDone + i.stagesHeld}/${i.stagesTotal} steps` : statusWord(i.state)}</span>
                           {i.source === 'tenant' && <span className="hl-loz information">Owner report</span>}
                         </span>
                         {go && <span className="hl-qgo">{go} <Icon name="chevron" size={16} /></span>}
