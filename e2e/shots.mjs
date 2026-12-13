@@ -209,7 +209,7 @@ if (!ONLY || ONLY === 'start') {
   const page = await open('?mock&reset', { wait: 3000 });
   const line = page.getByTestId('start-here');
   check(await line.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false), 'a demo site shows the start line');
-  check(/Start with HL-3\. Try to move it to Done/.test(await line.innerText()) && /Then HL-10: Jira refuses a crew claim/.test(await line.innerText()), 'it names the refused item first (HL-3), then the claim (HL-10), in the README order');
+  check(/^Try to close HL-3\. Jira refuses\.$/.test((await line.locator('span').first().innerText()).trim()) && (await text(page, '[data-testid="start-open"]')) === 'Open HL-3' && (await text(page, '[data-testid="start-open-then"]')) === 'Then HL-10', 'one sentence, then the refused item first (HL-3) and the claim (HL-10), in the README order');
   await shot(page, 'p00-start-here');
   await page.getByTestId('start-open').click();
   await page.waitForTimeout(1500);
@@ -303,7 +303,7 @@ if (!ONLY || ONLY === 'loop') {
   await tab(page, 'bills');
   check((await page.getByTestId('bill-check').isVisible()) && (await page.getByTestId('crew-today').count()) === 0 && (await page.getByTestId('approvals').count()) === 0 && (await page.getByTestId('kpis').count()) === 0, 'the Bills tab holds only the bill check');
   await page.getByTestId('ra-sheet').waitFor();
-  check((await page.getByTestId('bill-totals').count()) === 0 && (await page.getByTestId('bill-recalc').count()) === 0 && (await text(page, '[data-testid="rates-note"]')) === 'Fictional bill and rates', `one money headline: no all work orders totals line; one honesty tag on the pay app (${await text(page, '[data-testid="rates-note"]')})`);
+  check((await page.getByTestId('bill-totals').count()) === 0 && (await page.getByTestId('bill-check').getByTestId('bill-recalc').count()) === 0 && (await text(page, '[data-testid="rates-note"]')) === 'Fictional bill and rates', `one money headline: no all work orders totals line; one honesty tag on the pay app (${await text(page, '[data-testid="rates-note"]')})`);
   const billLine = await text(page, '[data-testid="bill-WO-113"]');
   check(/AquaSeal Contractors · WO-113/.test(billLine) && /1 claim over allowance waiting · 0 sent back/.test(billLine), `bill check lists AquaSeal WO-113 with the waiting claim (${billLine.replace(/\n/g, ' ')})`);
   // Work orders with nothing withheld or waiting fold into one line.

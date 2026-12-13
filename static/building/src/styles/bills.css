@@ -258,7 +258,7 @@
 /* The work order picker: the open order and the fold line share one ruled box. */
 .hl-dlist.hl-bill-wos .hl-bill-wos-more { padding: var(--hl-s-050) var(--hl-s-200); }
 .hl-dlist.hl-bill-wos .hl-bill-wos-more .hl-bill-folded { margin: 0; }
-.hl-dlist.hl-bill-wos .hl-bill-wos-more button { display: inline; min-height: 24px; padding: 0; border-radius: var(--hl-r-xs); background: none; color: var(--hl-link); font-weight: 600; }
+.hl-dlist.hl-bill-wos .hl-bill-wos-more button { display: inline; width: auto; vertical-align: top; min-height: 0; height: 24px; line-height: 24px; padding: 0; border-radius: var(--hl-r-xs); background: none; color: var(--hl-link); font-weight: 600; }
 .hl-dlist.hl-bill-wos .hl-bill-wos-more button:hover { background: none; text-decoration: underline; }
 .hl-dlist.hl-bill-wos .where { display: inline-flex; align-items: center; gap: var(--hl-s-100); }
 .hl-dlist.hl-bill-wos .chev { flex: none; color: var(--hl-subtlest); transition: transform var(--hl-dur-1) var(--hl-ease); }
