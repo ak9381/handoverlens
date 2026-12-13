@@ -408,7 +408,6 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-serif-title.big { font-size: var(--hl-fs-title-l); }
 .hl-kpis { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; margin: 18px 0; border: 1px solid var(--hl-border); background: var(--hl-border); overflow: hidden; }
 .hl-kpis.small { grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 14px 0; }
-.hl-tenant .hl-kpis.small { grid-template-columns: repeat(3, 1fr); }
 .hl-kpi { background: var(--hl-surface); border: 0; border-radius: 0; padding: 12px 14px; position: relative; overflow: hidden; }
 .hl-kpi.late b { color: var(--hl-open-text); }
 .hl-kpi b { display: block; font-size: var(--hl-fs-num); line-height: 1.1; font-weight: 700; }
@@ -512,7 +511,6 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
   .hl-serif-title.big { font-size: var(--hl-fs-title-l); }
   .hl-kpis { grid-template-columns: repeat(2, 1fr); }
   .hl-kpis.small { grid-template-columns: repeat(2, 1fr); }
-  .hl-tenant .hl-kpis.small { grid-template-columns: repeat(3, 1fr); }
   .hl-cq-drawer { top: 0; }
   .hl-cq, .hl-tenant { overflow: visible; }
 }

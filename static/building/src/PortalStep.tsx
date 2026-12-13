@@ -237,7 +237,7 @@ function ContractorStep() {
           {slips.map((sl) => (
             <div key={sl.slipId}>
               <button type="button" className="hl-btn big hl-receipt" data-testid={`portal-receipt-${sl.slipId}`} disabled={slipBusy !== null} onClick={() => received(sl)}>
-                <Icon name="check" size={20} />
+                <Icon name="tag" size={20} />
                 <span>
                   <b>{slipBusy === sl.slipId ? 'Confirming...' : `Received ${sl.qty} ${sl.unit} ${sl.name}`}</b>
                   <small>Issued {dayTime(sl.at, zoneOf(v.rules))}</small>
