@@ -48,17 +48,30 @@ export async function preparePhoto(file: File): Promise<{ dataUrl: string; sha: 
  */
 export async function preparePlan(file: File): Promise<string> {
   const bmp = await createImageBitmap(file);
-  let side = Math.min(1600, Math.max(bmp.width, bmp.height));
+  // Drawings often have a transparent background; JPEG would turn it black.
+  return encodePlan(bmp, bmp.width, bmp.height, '#fff');
+}
+
+/** A drawing at an image URL (such as the sample plans' SVG data URLs), as a plan image the same size preparePlan makes. */
+export async function planFromUrl(url: string): Promise<string> {
+  const img = new Image();
+  img.src = url;
+  await img.decode();
+  // The sample drawings' own paper color, so the margin matches the plan.
+  return encodePlan(img, img.naturalWidth, img.naturalHeight, '#fbfaf7');
+}
+
+function encodePlan(src: CanvasImageSource, w: number, h: number, bg: string): string {
+  let side = Math.min(1600, Math.max(w, h));
   for (;;) {
-    const scale = side / Math.max(bmp.width, bmp.height);
+    const scale = side / Math.max(w, h);
     const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(bmp.width * scale));
-    c.height = Math.max(1, Math.round(bmp.height * scale));
+    c.width = Math.max(1, Math.round(w * scale));
+    c.height = Math.max(1, Math.round(h * scale));
     const g = c.getContext('2d')!;
-    // Drawings often have a transparent background; JPEG would turn it black.
-    g.fillStyle = '#fff';
+    g.fillStyle = bg;
     g.fillRect(0, 0, c.width, c.height);
-    g.drawImage(bmp, 0, 0, c.width, c.height);
+    g.drawImage(src, 0, 0, c.width, c.height);
     for (let q = 0.75; q >= 0.45; q -= 0.1) {
       const url = c.toDataURL('image/jpeg', q);
       if (url.length <= 450_000) return url;
