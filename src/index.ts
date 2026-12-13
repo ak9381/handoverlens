@@ -42,6 +42,7 @@ resolver.define('setActingRole', async (req: Req) => service().setActingRole(cal
 resolver.define('getPlanView', async (req: Req) => service().getPlanView(caller(req), req.payload));
 resolver.define('getUnit', async (req: Req) => service().getUnit(caller(req), req.payload));
 resolver.define('createSnag', async (req: Req) => service().createSnag(caller(req), req.payload));
+resolver.define('importPunchItems', async (req: Req) => service().importPunchItems(caller(req), { csv: req.payload?.csv, from: req.payload?.from }));
 resolver.define('getSnagChain', async (req: Req) => service().getSnagChain(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('recordRca', async (req: Req) => service().recordRca(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('reviewRca', async (req: Req) => service().reviewRca(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
