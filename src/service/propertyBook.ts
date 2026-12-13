@@ -1,8 +1,8 @@
 // The property book: a Confluence page tree people read and edit, with the same facts in a content property the Rovo
 // agent reads. Writes run as the calling Jira admin (the resolver passes ForgeConfluence('user')).
-import { BOOK_LABEL, BOOK_PROPERTY_KEY, bookEntries, renderBookPage, type BookEntry, type BookFacts, type BookPage } from '../core/propertyBook';
+import { BOOK_LABEL, BOOK_PROPERTY_KEY, bookEntries, diffRooms, renderBookPage, roomsOnPage, type BookChange, type BookEntry, type BookFacts, type BookPage, type BookPageChanges, type UnitTypeFacts } from '../core/propertyBook';
 import { fail, ok, type Result } from '../core/types';
-import type { Caller, Deps } from './ports';
+import type { Caller, Deps, Settings } from './ports';
 
 export class PropertyBook {
   /** Publishes the units for the phone app (HandoverService.publishUnits), when the project exists. */
@@ -87,10 +87,103 @@ export class PropertyBook {
     });
   }
 
+  /** What people changed in the Rooms tables of the unit type pages. Changes nothing. */
+  async checkBook(caller: Caller): Promise<Result<{ pages: BookPageChanges[] }>> {
+    return this.safe(async () => {
+      const denied = await this.admin(caller);
+      if (denied) return denied;
+      const s = await this.store.getSettings();
+      if (!s.property || !s.book) return fail('VALIDATION', 'Write the property book first.');
+      return ok({ pages: await this.changes(s) });
+    });
+  }
+
+  private async changes(s: Settings): Promise<BookPageChanges[]> {
+    const out: BookPageChanges[] = [];
+    for (const p of s.book?.pages ?? []) {
+      if (p.kind !== 'unitType') continue;
+      const c = await this.pageChanges(s, p);
+      if (c && (c.changes.length || c.problems.length)) out.push(c);
+    }
+    return out;
+  }
+
+  // The accepted rooms are the stored layout (the truth), never the content property a person could also edit.
+  private async pageChanges(s: Settings, p: BookPage): Promise<BookPageChanges | undefined> {
+    const layout = s.property?.layouts.find((l) => l.id === p.key);
+    const page = await this.wiki.getPage(p.pageId);
+    if (!layout || !page) return undefined;
+    const read = roomsOnPage(page.body);
+    const d = 'error' in read ? { changes: [], problems: [read.error] } : diffRooms(layout.rooms, read.rooms);
+    return { pageId: p.pageId, title: page.title, url: page.url, version: page.version, typeId: layout.id, ...d };
+  }
+
+  /**
+   * A person's decision on each change on one page. Refused unless the page is still the version they checked and
+   * the decisions match its changes exactly. Accepted changes update the unit type; the page is rewritten either way,
+   * so a rejected edit leaves the page (Confluence history keeps both).
+   */
+  async applyBookChanges(caller: Caller, p: { pageId: unknown; version: unknown; decisions: unknown }): Promise<Result<{ rooms: string[]; pages: BookPageChanges[] }>> {
+    return this.safe(async () => {
+      const denied = await this.admin(caller);
+      if (denied) return denied;
+      const decisions = cleanDecisions(p?.decisions);
+      if (typeof p?.pageId !== 'string' || !Number.isInteger(p?.version) || !decisions) return fail('VALIDATION', 'Give the page, its version and a decision for each change.');
+      const s = await this.store.getSettings();
+      const known = s.book?.pages.find((x) => x.pageId === p.pageId && x.kind === 'unitType');
+      const layout = s.property?.layouts.find((l) => l.id === known?.key);
+      if (!s.property || !known || !layout) return fail('NOT_FOUND', 'That page is not a unit type page of the property book.');
+      const now = await this.pageChanges(s, known);
+      if (!now) return fail('NOT_FOUND', 'The page is gone. Write the property book again.');
+      if (now.version !== p.version) return fail('CONFLICT', 'The page changed. Check again.');
+      if (now.problems.length) return fail('VALIDATION', now.problems.join(' '));
+      const sig = (c: BookChange) => `${c.kind}/${c.room}`;
+      const want = now.changes.map(sig).sort();
+      const got = decisions.map(sig).sort();
+      if (!want.length || want.join('|') !== got.join('|')) return fail('CONFLICT', 'The page changed. Check again.');
+      const accepted = decisions.filter((d) => d.accept);
+      const removed = new Set(accepted.filter((d) => d.kind === 'remove').map((d) => d.room));
+      const units = (await this.store.listUnits()).filter((u) => u.typeId === layout.id);
+      const ids = new Set(units.map((u) => u.unitId));
+      const snags = await this.store.listSnags();
+      for (const room of removed) {
+        const keys = snags.filter((x) => ids.has(x.unitId) && x.room === room).map((x) => x.issueKey);
+        if (keys.length) return fail('CONFLICT', `${room} has ${keys.length} punch item${keys.length === 1 ? '' : 's'}: ${keys.join(', ')}. Keep the room, or move them first.`);
+      }
+      const rooms = [...layout.rooms.filter((r) => !removed.has(r)), ...accepted.filter((d) => d.kind === 'add').map((d) => d.room)];
+      const { boxes: had, ...rest } = layout;
+      const boxes = had?.filter((b) => !removed.has(b.room));
+      const next = { ...rest, rooms, ...(boxes?.length ? { boxes } : {}) };
+      const property = { ...s.property, layouts: s.property.layouts.map((l) => (l.id === layout.id ? next : l)) };
+      if (accepted.length) {
+        await this.store.putSettings({ ...(await this.store.getSettings()), property });
+        await this.store.putUnits(units.map((u) => ({ ...u, rooms })));
+      }
+      const entry = bookEntries(property, await this.store.listUnits(), s.plans ?? {}, this.now()).find((e) => e.kind === 'unitType' && e.key === layout.id)!;
+      const facts = { ...(entry.facts as UnitTypeFacts), updatedBy: caller.accountId };
+      await this.wiki.updatePage(known.pageId, now.title, renderBookPage(facts, []));
+      await this.wiki.setPageProperty(known.pageId, BOOK_PROPERTY_KEY, facts);
+      if (accepted.length && s.projectKey) await this.publish?.().catch(() => undefined);
+      return ok({ rooms, pages: await this.changes(await this.store.getSettings()) });
+    });
+  }
+
   private async ours(pageId: string, e: BookEntry): Promise<boolean> {
     const prop = await this.wiki.getPageProperty<BookFacts>(pageId, BOOK_PROPERTY_KEY).catch(() => undefined);
     const f = prop?.value;
     if (!f || f.kind !== e.kind || f.property !== e.facts.property) return false;
     return f.kind === 'unitType' ? f.typeId === e.key : f.kind === 'building' ? f.buildingId === e.key : true;
   }
+}
+
+type Decision = BookChange & { accept: boolean };
+/** The person's decisions from the screen, or undefined when any of them is malformed. */
+function cleanDecisions(input: unknown): Decision[] | undefined {
+  if (!Array.isArray(input) || input.length > 60) return undefined;
+  const out: Decision[] = [];
+  for (const d of input as Record<string, unknown>[]) {
+    if ((d?.kind !== 'add' && d?.kind !== 'remove') || typeof d.room !== 'string' || d.room.length > 40 || typeof d.accept !== 'boolean') return undefined;
+    out.push({ kind: d.kind, room: d.room, accept: d.accept });
+  }
+  return out;
 }

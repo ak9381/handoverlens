@@ -1,7 +1,8 @@
 // The property book service: writes the page tree on Run, as the calling Jira admin.
 import { describe, expect, it } from 'vitest';
 import { FLAT_TYPES } from '../src/core/layout';
-import { BOOK_PROPERTY_KEY } from '../src/core/propertyBook';
+import { BOOK_PROPERTY_KEY, roomsOnPage } from '../src/core/propertyBook';
+import type { FakeConfluence } from '../src/service/memory';
 import { demoPlanBoxes } from '../src/seed/demoPlan';
 import { PropertyBook } from '../src/service/propertyBook';
 import { PropertySetup } from '../src/service/propertySetup';
@@ -77,7 +78,7 @@ describe('writing the property book', () => {
     expect(confluence.pages.get(typeB.pageId)!.label).toBe('smartsnagfix-property-book');
   });
 
-  it('only a Jira admin writes the book, and it needs a property and a space', async () => {
+  it('only a Jira admin writes the book, and it needs a property and a space (Check needs a written book)', async () => {
     const { book, jira, store } = await setup();
     jira.admins = new Set(['someone-else']);
     expect(await book.writeBook(admin)).toMatchObject({ ok: false, error: { code: 'FORBIDDEN_ROLE' } });
@@ -87,5 +88,114 @@ describe('writing the property book', () => {
     expect(await book.writeBook(admin)).toMatchObject({ ok: false, error: { code: 'VALIDATION', message: 'Set the Confluence space first.' } });
     await store.putSettings({ ...s, property: undefined });
     expect(await book.writeBook(admin)).toMatchObject({ ok: false, error: { code: 'VALIDATION', message: 'Set up a property first.' } });
+    expect(await book.checkBook(admin)).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
+  });
+});
+
+async function written() {
+  const m = await setup();
+  await m.book.writeBook(admin);
+  const typeA = (await m.store.getSettings()).book!.pages.find((p) => p.key === 'typea')!;
+  return { ...m, typeA };
+}
+
+/** A person edits the Rooms table in Confluence: the body changes and the page version goes up. */
+async function editRooms(confluence: FakeConfluence, pageId: string, rooms: string[]) {
+  const p = confluence.pages.get(pageId)!;
+  const table = `<table><tbody><tr><th>Room</th><th>On the drawing</th></tr>${rooms.map((r) => `<tr><td>${r}</td><td></td></tr>`).join('')}</tbody></table>`;
+  await confluence.updatePage(pageId, p.title, p.body.replace(/<h2>Rooms<\/h2><table>.*<\/table>$/, `<h2>Rooms</h2>${table}`));
+}
+
+describe('check page changes, a person accepts or rejects each', () => {
+  it('a room a person adds on the page shows as a change; nothing changes until a person applies it', async () => {
+    const { book, confluence, store, typeA } = await written();
+    await editRooms(confluence, typeA.pageId, [...roomsOf('A'), 'Study']);
+    const c = await book.checkBook(admin);
+    expect(c.ok && c.data.pages.map((p) => [p.typeId, p.changes])).toEqual([['typea', [{ kind: 'add', room: 'Study' }]]]);
+    expect((await store.getSettings()).property!.layouts[0].rooms).not.toContain('Study');
+    const v = c.ok ? c.data.pages[0].version : 0;
+    const a = await book.applyBookChanges(admin, { pageId: typeA.pageId, version: v, decisions: [{ kind: 'add', room: 'Study', accept: true }] });
+    expect(a.ok && a.data.rooms).toContain('Study');
+    expect(a.ok && a.data.pages).toEqual([]);
+    expect((await store.listUnits()).filter((u) => u.typeId === 'typea').every((u) => u.rooms.includes('Study'))).toBe(true);
+    expect((await store.listUnits()).filter((u) => u.typeId === 'typeb').some((u) => u.rooms.includes('Study'))).toBe(false);
+    expect((await confluence.getPageProperty(typeA.pageId, BOOK_PROPERTY_KEY))?.value).toMatchObject({ updatedBy: 'akash', rooms: [...roomsOf('A'), 'Study'] });
+    const again = await book.checkBook(admin);
+    expect(again.ok && again.data.pages).toEqual([]);
+  });
+
+  it('a rejected change puts the page back to the accepted rooms', async () => {
+    const { book, confluence, store, typeA } = await written();
+    await editRooms(confluence, typeA.pageId, roomsOf('A').filter((r) => r !== 'Bath'));
+    const c = await book.checkBook(admin);
+    const v = c.ok ? c.data.pages[0].version : 0;
+    const a = await book.applyBookChanges(admin, { pageId: typeA.pageId, version: v, decisions: [{ kind: 'remove', room: 'Bath', accept: false }] });
+    expect(a.ok && a.data.rooms).toEqual(roomsOf('A'));
+    expect(roomsOnPage(confluence.pages.get(typeA.pageId)!.body)).toEqual({ rooms: roomsOf('A') });
+    expect((await store.getSettings()).property!.layouts[0]).toMatchObject({ rooms: roomsOf('A'), boxes: demoPlanBoxes('A') });
+  });
+
+  it('an accepted remove drops the room and its box', async () => {
+    const { book, confluence, store, typeA } = await written();
+    await editRooms(confluence, typeA.pageId, roomsOf('A').filter((r) => r !== 'Balcony'));
+    const c = await book.checkBook(admin);
+    const a = await book.applyBookChanges(admin, { pageId: typeA.pageId, version: c.ok ? c.data.pages[0].version : 0, decisions: [{ kind: 'remove', room: 'Balcony', accept: true }] });
+    expect(a.ok).toBe(true);
+    const l = (await store.getSettings()).property!.layouts[0];
+    expect(l.rooms).not.toContain('Balcony');
+    expect(l.boxes!.map((b) => b.room)).not.toContain('Balcony');
+  });
+
+  it('removing a room that has punch items is refused, naming them, and nothing changes', async () => {
+    const { book, confluence, store, ps, svc, typeA } = await written();
+    await ps.saveContractor(admin, { company: 'Acme Plumbing', trades: ['plumbing'], area: { kind: 'all' }, emails: [] });
+    const raised = await svc.createSnag(admin, { unitId: 'A-01-101', room: 'Bath', discipline: 'plumbing', rawText: 'Leak under the sink' });
+    expect(raised.ok).toBe(true);
+    const propBefore = await confluence.getPageProperty(typeA.pageId, BOOK_PROPERTY_KEY);
+    await editRooms(confluence, typeA.pageId, roomsOf('A').filter((r) => r !== 'Bath'));
+    const c = await book.checkBook(admin);
+    const a = await book.applyBookChanges(admin, { pageId: typeA.pageId, version: c.ok ? c.data.pages[0].version : 0, decisions: [{ kind: 'remove', room: 'Bath', accept: true }] });
+    expect(!a.ok && a.error.message).toMatch(/^Bath has 1 punch item: HL-\d+\. Keep the room, or move them first\.$/);
+    expect((await store.getSettings()).property!.layouts[0].rooms).toContain('Bath');
+    expect(await confluence.getPageProperty(typeA.pageId, BOOK_PROPERTY_KEY)).toEqual(propBefore);
+  });
+
+  it('the page changed again after Check: Apply refuses and asks to check again', async () => {
+    const { book, confluence, store, typeA } = await written();
+    await editRooms(confluence, typeA.pageId, [...roomsOf('A'), 'Study']);
+    const c = await book.checkBook(admin);
+    await editRooms(confluence, typeA.pageId, [...roomsOf('A'), 'Study', 'Laundry']);
+    const a = await book.applyBookChanges(admin, { pageId: typeA.pageId, version: c.ok ? c.data.pages[0].version : 0, decisions: [{ kind: 'add', room: 'Study', accept: true }] });
+    expect(a).toMatchObject({ ok: false, error: { code: 'CONFLICT', message: 'The page changed. Check again.' } });
+    expect((await store.getSettings()).property!.layouts[0].rooms).not.toContain('Study');
+  });
+
+  it("decisions must match the page's changes exactly, and only a Jira admin applies", async () => {
+    const { book, confluence, jira, typeA } = await written();
+    await editRooms(confluence, typeA.pageId, [...roomsOf('A'), 'Study']);
+    const c = await book.checkBook(admin);
+    const version = c.ok ? c.data.pages[0].version : 0;
+    const wrong = await book.applyBookChanges(admin, { pageId: typeA.pageId, version, decisions: [{ kind: 'add', room: 'Garage', accept: true }] });
+    expect(wrong).toMatchObject({ ok: false, error: { code: 'CONFLICT', message: 'The page changed. Check again.' } });
+    const none = await book.applyBookChanges(admin, { pageId: typeA.pageId, version, decisions: [] });
+    expect(none.ok).toBe(false);
+    const notOurs = await book.applyBookChanges(admin, { pageId: '1', version, decisions: [{ kind: 'add', room: 'Study', accept: true }] });
+    expect(notOurs).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+    jira.admins = new Set(['someone-else']);
+    expect(await book.applyBookChanges(admin, { pageId: typeA.pageId, version, decisions: [{ kind: 'add', room: 'Study', accept: true }] })).toMatchObject({ ok: false, error: { code: 'FORBIDDEN_ROLE' } });
+    expect(await book.checkBook(admin)).toMatchObject({ ok: false, error: { code: 'FORBIDDEN_ROLE' } });
+  });
+
+  it('a page with a problem (markup in a room, or no rooms) shows the problem and cannot be applied', async () => {
+    const { book, confluence, typeA } = await written();
+    await editRooms(confluence, typeA.pageId, [...roomsOf('A'), '&lt;script&gt;x&lt;/script&gt;']);
+    const c = await book.checkBook(admin);
+    expect(c.ok && c.data.pages[0].problems[0]).toMatch(/plain words/);
+    const a = await book.applyBookChanges(admin, { pageId: typeA.pageId, version: c.ok ? c.data.pages[0].version : 0, decisions: [] });
+    expect(a).toMatchObject({ ok: false, error: { code: 'VALIDATION' } });
+    expect(!a.ok && a.error.message).toMatch(/plain words/);
+    await editRooms(confluence, typeA.pageId, []);
+    const empty = await book.checkBook(admin);
+    expect(empty.ok && empty.data.pages[0].problems).toEqual(['A unit type needs at least one room.']);
   });
 });
