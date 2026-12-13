@@ -4,7 +4,7 @@
 
 A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian Codegeist 2026 (Apps for Specialized Industries, Best Agents). **Needs Jira, Confluence and Rovo** (Jira Service Management is optional).
 
-**The problem.** On a building site the developer's engineers hand punch items to contractors in a spreadsheet and a chat group. A contractor writes "done", ticks the row, and bills five laborers for a job three did. The leak comes back, and nobody can prove what was done, by whom, or what it cost.
+**The problem.** On a building site the developer's engineers hand punch items to contractors in a spreadsheet and a chat group. A contractor writes "done", ticks the row, and bills five laborers for a job three did. The leak comes back, and nobody can prove what was done, by whom, or what it cost. Repairs after handover add up: publicly traded US home builders paid [$955 million in warranty claims in 2022](https://warrantyweek.com/archive/ww20230504.html).
 
 **Who it is for.** The QA engineer and the costing engineer at a US multifamily developer or general contractor.
 
@@ -14,7 +14,7 @@ A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian
 
 > **Rovo explains. The gate decides.**
 
-*Why this exists:* SmartSnagFix is built by a former site civil engineer. On those sites, punch lists lived in Excel and chat groups, "done" was a tick, and the labor and material on a bill couldn't be checked.
+*Why this exists:* SmartSnagFix is built by a former costing engineer at a large residential builder, now a software engineer. Contractor bills arrived with a crew count and a "done", the punch list lived in Excel and chat groups, and the labor and material on a bill couldn't be checked against what was proven.
 
 ![The SmartSnagFix panel on HL-10: an amber hold tag on the key, the sentence "Can't close HL-10. All 8 steps photographed. 1 claim waits for an engineer.", one AI sample photo tile per step (seven proven, one amber for a claim waiting for an engineer), then step 6 with its stamped photo, who recorded it and its claim](docs/screenshots/11-claim-check.png)
 
