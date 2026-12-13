@@ -13,6 +13,8 @@
   .hl-app.overview .hl-dash-tabs { margin-top: 0; }
 }
 .hl-dash-count { font-variant-numeric: tabular-nums; }
+/* Claims to check on the Bills tab: a count, so ink like the Site count, not an amber fill. */
+.hl-dash-count.claim { background: var(--hl-neutral-soft); }
 .hl-dash-error { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-150); margin: 0; }
 .hl-dash-error .hl-err-inline { display: inline-flex; align-items: center; gap: var(--hl-s-050); margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
 .hl-dash-skel { display: grid; gap: var(--hl-s-200); margin-top: var(--hl-s-400); }

@@ -159,7 +159,7 @@
 /* Names wrap: the description is what the line is about, so it is never cut to an ellipsis. */
 .hl-ra-what b, .hl-ra-what small { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; text-wrap: pretty; }
 /* Certify stays in reach while the lines scroll: the action row sticks to the bottom of the view, on the card's paper. */
-.hl-ra-certify { position: sticky; bottom: 0; z-index: 2; margin: var(--hl-s-200) -16px 0; padding: var(--hl-s-150) 16px; border-top: 1px solid var(--hl-border); background: var(--hl-surface); box-shadow: 0 -6px 12px -8px rgba(9, 30, 66, 0.28); }
+.hl-ra-certify { position: sticky; bottom: 0; z-index: 2; margin: var(--hl-s-200) -16px 0; padding: var(--hl-s-150) 16px; border-top: 1px solid var(--hl-border); background: var(--hl-surface); }
 .hl-ra-certify .hl-btn.big { padding: var(--hl-s-100) var(--hl-s-300); border-radius: var(--hl-r-md); }
 @media (min-width: 761px) { .hl-ra-certify .hl-btn.big { width: auto; flex: 0 0 auto; } }
 @media (max-width: 760px) {
@@ -191,24 +191,20 @@
 .hl-muster-row .hl-muster-saved { font-size: var(--hl-fs-small); font-weight: 500; font-variant-numeric: tabular-nums; }
 
 /* ---------- 3D stages ---------- */
-/* The dollhouse stands on the page's own ground: pale in light Jira, charcoal in dark. A scan is a cloud of lit
-   points, so it keeps a dark stage in both themes. Neutral greys, no navy. */
-.hl-room3d-view { background: #101214; }
-.hl-room3d-stage.dollhouse { --stage-ink: #44546F; background: radial-gradient(120% 90% at 50% 42%, #FFFFFF 0%, #F1F2F4 58%, #DCDFE4 100%); }
-.hl-room3d-stage.scan { --stage-ink: #C7D1DB; background: radial-gradient(120% 90% at 50% 42%, #22272B 0%, #161A1D 58%, #101214 100%); }
-html[data-color-mode='dark'] .hl-room3d-stage.dollhouse { --stage-ink: #C7D1DB; background: radial-gradient(120% 90% at 50% 42%, #2C333A 0%, #1D2125 58%, #101214 100%); }
-@media (prefers-color-scheme: dark) {
-  html:not([data-color-mode='light']) .hl-room3d-stage.dollhouse { --stage-ink: #C7D1DB; background: radial-gradient(120% 90% at 50% 42%, #2C333A 0%, #1D2125 58%, #101214 100%); }
-}
+/* Flat stages, a 1 px rule, no glow. The dollhouse stands on the page's own ground, so it follows the theme. A scan is
+   a cloud of lit points, so it keeps the dark ground in both themes (the dark palette's literal values). */
+.hl-room3d-view { background: #141311; }
+.hl-room3d-stage.dollhouse { --stage-ink: var(--hl-subtle); background: var(--hl-bg); border: 1px solid var(--hl-border); }
+.hl-room3d-stage.scan { --stage-ink: #B3AEA3; background: #141311; border: 1px solid #36342F; }
 .hl-room3d-stage > .hl-room3d-empty { color: var(--stage-ink); }
 .hl-room3d-size { color: var(--stage-ink); letter-spacing: 0; font-variant-numeric: tabular-nums; }
-.hl-room3d-modes { background: var(--hl-overlay, var(--hl-surface)); box-shadow: var(--hl-shadow-raised); }
+.hl-room3d-modes { background: var(--hl-raised); border: 1px solid var(--hl-border-bold); box-shadow: none; }
 .hl-room3d-modes button { color: var(--hl-subtle); min-height: 24px; transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease); }
 .hl-room3d-modes button:hover { color: var(--hl-text); }
 .hl-room3d-modes button[aria-pressed='true'] { background: var(--hl-text); color: var(--hl-on-ink); }
 .hl-room3d-modes button:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 1px; }
 .hl-room3d-pin { background: var(--hl-open); color: var(--hl-on-ink); font-family: var(--hl-mono); }
-.hl-room3d-fold img, .hl-room3d-fold-icon { background: #161A1D; }
+.hl-room3d-fold img, .hl-room3d-fold-icon { background: #141311; }
 @media (max-width: 760px) { .hl-room3d-modes button { min-height: 32px; padding: 6px 14px; } }
 
 /* Recount is a maintenance action: a quiet text link, not a call to action. */
@@ -227,3 +223,7 @@ html[data-color-mode='dark'] .hl-room3d-stage.dollhouse { --stage-ink: #C7D1DB; 
 .hl-bill-head .hl-link { font-size: var(--hl-fs-body); }
 /* The pay application is the work order's headline: its heading one size up from the sections under it. */
 .hl-ra > h3.hl-bill-sub { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); margin-top: var(--hl-s-150); }
+
+/* Money columns: the figures in the mono face, lined up by tabular digits; the words beside them stay in the text face. */
+.hl-bill-strip .hl-bignum b, .hl-ra-account .hl-bignum b, .hl-bill-money b, .hl-ra-amts b, .hl-boq-amts b, .hl-recovery-top .amt b, .hl-recovery-lead b { font-family: var(--hl-mono); font-variant-numeric: tabular-nums; letter-spacing: 0; }
+.hl-bill-money b small, .hl-ra-amts b small, .hl-boq-amts b small { font-family: var(--hl-font); }

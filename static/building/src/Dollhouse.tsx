@@ -18,14 +18,14 @@ const T = 0.1;
 const SLAB = 0.08;
 const CAP = 0.03;
 const UP = new THREE.Vector3(0, 1, 0);
-const C = { wall: '#ece7df', cap: '#b8afa2', slab: '#cfc7ba', door: '#08131d', glass: '#bfe2f5', frame: '#f8f6f1' };
-/** A small warm palette: fixtures white, wood for storage and tables, fabric for beds and sofas, appliances grey. */
+const C = { wall: '#EFECE5', cap: '#8A857A', slab: '#D6D1C6', door: '#1E1F21', glass: '#D3D8DA', frame: '#F8F6F1' };
+/** The paper palette as warm greys: fixtures paper, furniture and fabric in steps of grey, the TV ink. Only the floor keeps its wood or tile. */
 const CATEGORY: Record<LayoutCategory, string> = {
-  bathtub: '#f4f2ed', sink: '#f4f2ed', toilet: '#f4f2ed',
-  storage: '#b78a5c', table: '#b78a5c', chair: '#9a7452', stairs: '#c29b6c',
-  bed: '#d9ccb9', sofa: '#7f9186',
-  refrigerator: '#d5d9dd', stove: '#d5d9dd', oven: '#d5d9dd', dishwasher: '#d5d9dd', washerDryer: '#d5d9dd',
-  fireplace: '#9c9086', television: '#2e3540',
+  bathtub: '#F8F6F1', sink: '#F8F6F1', toilet: '#F8F6F1',
+  storage: '#B3AEA3', table: '#B3AEA3', chair: '#8F8A80', stairs: '#B3AEA3',
+  bed: '#E8E4DB', sofa: '#8A857A',
+  refrigerator: '#D6D1C6', stove: '#D6D1C6', oven: '#D6D1C6', dishwasher: '#D6D1C6', washerDryer: '#D6D1C6',
+  fireplace: '#6B675E', television: '#1E1F21',
 };
 const WATER = new Set<LayoutCategory>(['bathtub', 'sink']);
 
@@ -396,7 +396,7 @@ function Thing({ t }: { t: Thing }) {
       {/* Tubs and basins get a shallow inset on top, so they read as what they are. */}
       {WATER.has(t.category) && w > 0.2 && d > 0.2 && (
         <RoundedBox args={[w - 0.12, 0.02, d - 0.12]} radius={0.008} smoothness={2} position={[0, h / 2 - 0.004, 0]}>
-          <meshStandardMaterial color="#d9e4e8" roughness={0.25} />
+          <meshStandardMaterial color="#E8E4DB" roughness={0.25} />
         </RoundedBox>
       )}
     </group>
@@ -419,7 +419,7 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin }: { is
     return {
       wall: new THREE.MeshStandardMaterial({ color: C.wall, roughness: 0.92 }),
       cap: new THREE.MeshStandardMaterial({ color: C.cap, roughness: 0.9 }),
-      glass: new THREE.MeshStandardMaterial({ color: C.glass, emissive: '#8fc8ea', emissiveIntensity: 0.35, roughness: 0.1, transparent: true, opacity: 0.72, depthWrite: false }),
+      glass: new THREE.MeshStandardMaterial({ color: C.glass, emissive: '#B3AEA3', emissiveIntensity: 0.35, roughness: 0.1, transparent: true, opacity: 0.72, depthWrite: false }),
       frame: new THREE.MeshStandardMaterial({ color: C.frame, roughness: 0.5 }),
       door: new THREE.MeshBasicMaterial({ color: C.door, transparent: true, opacity: 0.55, depthWrite: false }),
       slab: new THREE.MeshStandardMaterial({ color: C.slab, roughness: 0.95 }),
@@ -431,7 +431,7 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin }: { is
   useEffect(() => () => floorGeo.dispose(), [floorGeo]);
   // The key light: a primitive so its target sits on the room (RoomPlan rooms are rarely at the origin).
   const keyLight = useMemo(() => {
-    const l = new THREE.DirectionalLight('#fff1dd', 2.4);
+    const l = new THREE.DirectionalLight('#FCFBF8', 2.4);
     l.position.copy(model.target).add(new THREE.Vector3(-2.2, 5.5, 3.2).multiplyScalar(model.radius / 2));
     l.target.position.copy(model.target);
     l.castShadow = true;
@@ -444,7 +444,7 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin }: { is
     return l;
   }, [model]);
   const fill = useMemo(() => {
-    const l = new THREE.DirectionalLight('#d6e4ff', 0.55);
+    const l = new THREE.DirectionalLight('#E9E5DC', 0.55);
     l.position.copy(model.target).add(new THREE.Vector3(3, 2, -2));
     l.target.position.copy(model.target);
     return l;
@@ -470,7 +470,7 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin }: { is
         gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }}
         onPointerDown={(e) => (down.current = { x: e.clientX, y: e.clientY })}
       >
-        <hemisphereLight args={['#fff8ee', '#40566b', 1.7]} />
+        <hemisphereLight args={['#FCFBF8', '#4E5054', 1.7]} />
         <ambientLight intensity={0.35} />
         <primitive object={keyLight} />
         <primitive object={keyLight.target} />
@@ -493,7 +493,7 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin }: { is
             </group>
           )}
         </primitive>
-        <ContactShadows position={[model.target.x, model.floorY - SLAB - 0.004, model.target.z]} scale={model.radius * 3.2} blur={2.6} far={1.2} opacity={0.65} resolution={512} frames={1} color="#01060b" />
+        <ContactShadows position={[model.target.x, model.floorY - SLAB - 0.004, model.target.z]} scale={model.radius * 3.2} blur={2.6} far={1.2} opacity={0.65} resolution={512} frames={1} color="#1E1F21" />
         <OrbitControls makeDefault enableDamping enablePan={false} minPolarAngle={0.2} maxPolarAngle={1.38} minDistance={model.radius * 0.8} maxDistance={model.radius * 5} />
         <Fit model={model} />
         <Cutaway model={model} onCut={setCut} />

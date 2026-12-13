@@ -24,6 +24,6 @@ export function reasonShort(text: string): { label: string; icon: ReasonIcon } {
   if (/waiting/.test(t)) return { label: 'waiting', icon: 'clock' };
   if (/sent back/.test(t)) return { label: 'sent back', icon: 'repeat' };
   if (/accepted/.test(t)) return { label: 'accepted', icon: 'check' };
-  if (/within/.test(t)) return { label: 'within', icon: 'check' };
+  if (/within/.test(t)) return { label: 'within', icon: 'scale' };
   return { label: t.split(/\s+/).slice(0, 3).join(' '), icon: 'info' };
 }

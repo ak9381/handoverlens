@@ -67,7 +67,8 @@ async function layoutOf(issueKey: string, scan: RoomScan): Promise<RoomLayout> {
   return parsed.layout;
 }
 
-const pointsMaterial = (colours: boolean) => new THREE.PointsMaterial({ size: 1, vertexColors: colours, color: colours ? 0xffffff : 0x8a8f99, sizeAttenuation: true, toneMapped: false });
+// 0xffffff is the vertex-colour multiplier (leaves scan colours as captured), not a white surface.
+const pointsMaterial = (colours: boolean) => new THREE.PointsMaterial({ size: 1, vertexColors: colours, color: colours ? 0xffffff : 0x8f8a80, sizeAttenuation: true, toneMapped: false });
 
 async function buildRoom(buf: ArrayBuffer, scan: RoomScan): Promise<Loaded> {
   // The same header check the server runs, again here: the loaders must never see counts the bytes can't back.
@@ -114,7 +115,7 @@ async function buildRoom(buf: ArrayBuffer, scan: RoomScan): Promise<Loaded> {
     const colours = !!g.getAttribute('color');
     if (g.index) {
       g.computeVertexNormals();
-      root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: colours, color: colours ? 0xffffff : 0xb8bcc4, side: THREE.DoubleSide })));
+      root.add(new THREE.Mesh(g, new THREE.MeshStandardMaterial({ vertexColors: colours, color: colours ? 0xffffff : 0xb3aea3, side: THREE.DoubleSide })));
     } else root.add(new THREE.Points(g, pointsMaterial(colours)));
   }
   // VGGT works in OpenCV camera axes (y down, z forward): turn it over so up is up.

@@ -5,7 +5,6 @@ import { useCallback, useEffect, useState } from 'react';
 import type { PolicyView } from '@app/service/service';
 import { call } from './api';
 import { Why } from './viz';
-import { Icon } from './icons';
 import { Notice } from './ui';
 
 export default function MaterialsPolicyCard({ ownProperty }: { ownProperty: boolean }) {
@@ -41,7 +40,7 @@ export default function MaterialsPolicyCard({ ownProperty }: { ownProperty: bool
     <section className="hl-adm-sec" data-testid="materials-policy-card" aria-labelledby="matpol-h">
       <h2 id="matpol-h">Materials policy</h2>
       <p className="hl-adm-state">
-        <span className={`hl-wa-dot ${approved ? 'on' : 'off'}`} aria-hidden="true">{approved && <Icon name="check" size={12} />}</span>
+        <span className={`hl-wa-dot ${approved ? 'on' : 'off'}`} aria-hidden="true" />
         <span>
           {approved ? <>Approved: {approved.url ? <a href={approved.url} target="_blank" rel="noreferrer">v{approved.version}</a> : `v${approved.version}`}</> : 'No policy approved yet.'}
           {newer && ` (the page is now v${newer.version})`}

@@ -24,15 +24,16 @@ export function useScorecards(refreshKey?: unknown): Scorecards | null {
 /** The card for a work order's contractor and trade. */
 export const cardFor = (d: Scorecards | null, woId: string): Scorecard | undefined => d?.cards.find((c) => c.woIds.includes(woId));
 
-/** A contractor's record as three icon counts: closed, comebacks, claims over allowance. The full line is for screen readers. */
+/** A contractor's record as three icon counts: closed, comebacks, claims over allowance. A record is a total, so it
+ * is ink; only comebacks (a fix that failed after it closed) stay red. The full line is for screen readers. */
 export function ScoreIcons({ c, testid }: { c: Scorecard; testid?: string }) {
   return (
     <span className="hl-score-icons" data-testid={testid}>
       <span className="hl-sr">{c.line}</span>
       <span aria-hidden="true" className="hl-score-icons-row">
-        <IconCount icon="check" n={c.closed} what="closed" tone="ok" />
+        <IconCount icon="check" n={c.closed} what="closed" tone="plain" />
         <IconCount icon="repeat" n={c.comebacks.length} what={c.comebacks.length === 1 ? 'comeback' : 'comebacks'} tone={c.comebacks.length ? 'hold' : 'plain'} />
-        <IconCount icon="scale" n={c.claimsOver} what="claims over allowance" tone={c.claimsWaiting ? 'wait' : 'plain'} />
+        <IconCount icon="scale" n={c.claimsOver} what="claims over allowance" tone="plain" />
       </span>
     </span>
   );

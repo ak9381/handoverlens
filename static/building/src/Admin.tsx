@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { call, resetDemoInBatches } from './api';
 import { ErrorMsg, Notice, Spinner, type Msg } from './ui';
 import WhatsAppConnect from './WhatsAppConnect';
-import { Icon } from './icons';
 import MaterialsPolicyCard from './MaterialsPolicyCard';
 import { RULES, rulesFor } from '@app/core/rules';
 import type { Result } from '@app/core/types';
@@ -166,7 +165,7 @@ export default function Admin() {
             const mine = CHECKS[c.id];
             return (
               <li key={c.id} className={c.ok ? 'ok' : 'todo'}>
-                <span className="mark" aria-hidden="true">{c.ok && <Icon name="check" size={12} />}</span>
+                <span className="mark" aria-hidden="true" />
                 <b>{mine?.label ?? c.label}</b>
                 <span className="hl-sr">{c.ok ? ', ready. ' : ', not ready. '}</span>
                 <span className="hint">{mine ? (c.ok ? mine.done(st) : mine.todo(st)) : c.hint}</span>

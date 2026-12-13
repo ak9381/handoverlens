@@ -45,7 +45,7 @@ function Folded({ n, open, onToggle, testid, what = 'row', rest = 'with nothing 
   if (!n) return null;
   return (
     <div className="hl-bill-folded" data-testid={testid}>
-      <Icon name="check" size={14} />{plural(n, what)} {rest} · <button className="hl-link" onClick={onToggle} aria-expanded={open}>{open ? 'Hide' : 'Show'}</button>
+      {plural(n, what)} {rest} · <button className="hl-link" onClick={onToggle} aria-expanded={open}>{open ? 'Hide' : 'Show'}</button>
     </div>
   );
 }
@@ -109,7 +109,7 @@ function Money({ x, currency, words }: { x: { claimedAmount?: number; certifiedA
     <span className="hl-bill-money">
       <span className="hl-sr">Claimed {money(x.claimedAmount, currency)} · Certifiable {money(x.certifiedAmount ?? 0, currency)}{held > 0 ? ` · Withheld ${money(held, currency)}` : ''}</span>
       <b className="ok" aria-hidden="true" title={words ? undefined : 'Certifiable'}>{money(x.certifiedAmount ?? 0, currency)}{words && <small> certifiable</small>}</b>
-      {held > 0 && <b className="hold" aria-hidden="true">{money(held, currency)} withheld</b>}
+      {held > 0 && <b className="hold" aria-hidden="true">{money(held, currency)}<small> withheld</small></b>}
     </span>
   );
 }
@@ -321,6 +321,8 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
   const [raShown, setRaShown] = useState<string | null>(null);
   // Certifying or importing a pay application changes the schedule of values cards: they reload with it.
   const [billBump, setBillBump] = useState(0);
+  // The work order whose pay application has loaded: the step claims and BOQ wait for it, so they are never pushed down.
+  const [raReady, setRaReady] = useState<string | null>(null);
   useEffect(() => {
     call<BillStatements>('billStatement', {}).then((r) => (r.ok ? setData(r.data) : setErr(r.error.message)));
   }, [refreshKey, tick]);
@@ -386,7 +388,8 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
             <span>{shown.contractor} · work order {shown.woId}{card ? <small className="hl-bill-record" data-testid="bill-record"> <ScoreIcons c={card} /></small> : null}</span>
           </div>
           {/* One headline per work order: the contractor's pay application. The step claims below feed it. */}
-          <RunningBill key={`r-${shown.woId}`} woId={shown.woId} refreshKey={refreshKey} rules={rules} onShown={setRaShown} onChanged={() => setBillBump((n) => n + 1)} />
+          <RunningBill key={`r-${shown.woId}`} woId={shown.woId} refreshKey={refreshKey} rules={rules} onShown={setRaShown} onReady={() => setRaReady(shown.woId)} onChanged={() => setBillBump((n) => n + 1)} />
+          {raReady === shown.woId && (<>
           <section className="hl-bill-claims" aria-labelledby={`claims-h-${shown.woId}`} data-testid="bill-claims">
             <div className="hl-bill-head">
               <h3 className="hl-bill-sub" id={`claims-h-${shown.woId}`}><Icon name="crew" size={15} /> Step claims on punch items</h3>
@@ -400,6 +403,7 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
             {data && <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{billWords(data.note)}{data.ratesNote ? ` ${data.ratesNote}.` : ''}</p></details>}
           </section>
           <BoqCards woId={shown.woId} refreshKey={refreshKey + billBump} />
+          </>)}
         </div>
       )}
     </section>

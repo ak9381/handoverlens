@@ -141,7 +141,10 @@ function Card({ r, onSaved, timeZone }: { r: MusterToday['rows'][number]; onSave
 export default function CrewToday({ refreshKey, onSaved, timeZone, initial }: { refreshKey: number; onSaved: () => void; timeZone?: string; initial?: MusterToday | null }) {
   const [d, setD] = useState<MusterToday | null>(initial ?? null);
   const [tick, setTick] = useState(0);
+  // The dashboard's first fetch already brought `initial`: skip the duplicate musterToday call on mount only.
+  const skipFirst = useRef(!!initial);
   useEffect(() => {
+    if (skipFirst.current) { skipFirst.current = false; return; }
     call<MusterToday>('musterToday').then((r) => setD(r.ok ? r.data : null));
   }, [refreshKey, tick]);
   if (!d || !d.on) return null;

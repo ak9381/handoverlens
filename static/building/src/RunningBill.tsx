@@ -107,7 +107,7 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides }: { 
               <span className="hl-ra-what" title={`${l.description}${where ? ` · ${where}` : ''}`}><b>{l.description}</b><small>{where}</small></span>
               <span className="hl-ra-amts">
                 <b className="ok">{m(l.certifiedAmount)}<small> {okWord}</small></b>
-                {l.holdAmount > 0 && <b className="hold">{m(l.holdAmount)} withheld</b>}
+                {l.holdAmount > 0 && <b className="hold">{m(l.holdAmount)}<small> withheld</small></b>}
               </span>
             </div>
             <div className="hl-ra-line-bar" aria-hidden="true" title={`Billed ${trim(l.quantity)} ${l.unit} (${m(l.amount)}) · proven ${trim(l.proven)} · certifiable ${trim(l.certified)}`}>
@@ -208,8 +208,9 @@ function Header({ s, certified }: { s: RunningBillSheet['sheet']; certified: boo
 /** The rules pack fields a date needs: dates read in the property's zone. */
 export type DateRules = Pick<RulesPack, 'locale' | 'timeZone'>;
 
-/** onShown: which bill is on screen, so the bill check above can name it. */
-export default function RunningBill({ woId, refreshKey, onChanged, onShown, rules }: { woId: string; refreshKey: number; onChanged?: () => void; onShown?: (billNo: string | null) => void; rules?: DateRules }) {
+/** onShown: which bill is on screen, so the bill check above can name it. onReady: the list and the open bill have
+ * loaded (or failed), so what the bill check puts under this card can appear without being pushed down. */
+export default function RunningBill({ woId, refreshKey, onChanged, onShown, onReady, rules }: { woId: string; refreshKey: number; onChanged?: () => void; onShown?: (billNo: string | null) => void; onReady?: () => void; rules?: DateRules }) {
   const [list, setList] = useState<RunningBillList | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [sheet, setSheet] = useState<RunningBillSheet | null>(null);
@@ -218,8 +219,11 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, rule
   const [tick, setTick] = useState(0);
   const [busy, setBusy] = useState(false);
   const [mapping, setMapping] = useState(false);
+  const [listDone, setListDone] = useState(false);
+  const [sheetFor, setSheetFor] = useState<string | null>(null);
   useEffect(() => {
     call<RunningBillList>('runningBills', { woId }).then((r) => {
+      setListDone(true);
       if (!r.ok) return setList(null);
       setList(r.data);
       // The open pay application leads: the first not yet certified (the one Certify acts on), else the latest.
@@ -228,7 +232,10 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, rule
   }, [woId, refreshKey, tick]);
   useEffect(() => {
     if (!pick) return setSheet(null);
-    call<RunningBillSheet>('runningBillSheet', { woId, billNo: pick }).then((r) => setSheet(r.ok ? r.data : null));
+    call<RunningBillSheet>('runningBillSheet', { woId, billNo: pick }).then((r) => {
+      setSheet(r.ok ? r.data : null);
+      setSheetFor(pick);
+    });
     setOverrides({});
   }, [woId, pick, refreshKey, tick]);
   // While a new bill's columns are being checked, no sheet is on screen: the Certify bar never names another bill.
@@ -236,6 +243,10 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, rule
   useEffect(() => {
     onShown?.(shownNo);
   }, [shownNo, onShown]);
+  const ready = listDone && (!pick || sheetFor === pick);
+  useEffect(() => {
+    if (ready) onReady?.();
+  }, [ready, onReady]);
   if (!list) return null;
   const certify = async () => {
     if (!sheet) return;

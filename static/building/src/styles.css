@@ -190,6 +190,8 @@ html[data-color-mode='dark'] {
 }
 * { box-sizing: border-box; }
 html, body, #root { margin: 0; height: 100%; }
+/* A new formatting context: the start-up spinner's 30px margin stays inside #root instead of collapsing through body and moving the page. */
+#root { display: flow-root; }
 body { font-family: var(--hl-font); color: var(--hl-text); background: var(--hl-surface); font-size: var(--hl-fs-body); line-height: 1.43; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; accent-color: var(--hl-accent); caret-color: var(--hl-text); font-synthesis: none; }
 button, input, select, textarea { font: inherit; }
 h1, h2, h3, h4 { text-wrap: balance; }

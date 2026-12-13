@@ -2,7 +2,6 @@
 // it shows once, to paste into the Worker. The webtrigger URL is this site's own (Forge webTrigger.getUrl).
 import { useEffect, useState } from 'react';
 import { call } from './api';
-import { Icon } from './icons';
 import { Why } from './viz';
 import { type Msg } from './ui';
 
@@ -51,7 +50,7 @@ export default function WhatsAppConnect({ setMsg, title = 'WhatsApp', level = 3 
     <section className="hl-set-sec hl-wa" data-testid="whatsapp" aria-labelledby="wa-h">
       <H id="wa-h">{title}</H>
       <div className="hl-wa-status">
-        <span className={`hl-wa-dot ${s.connected ? 'on' : 'off'}`} aria-hidden="true">{s.connected && <Icon name="check" size={12} />}</span>
+        <span className={`hl-wa-dot ${s.connected ? 'on' : 'off'}`} aria-hidden="true" />
         <span data-testid="whatsapp-summary">Contractors can record steps by WhatsApp: <b>{s.connected ? 'connected' : 'not connected'}</b>.</span> <Why>The same checks apply as in the portal; contractors can't close, sign or approve anything by WhatsApp.</Why>
       </div>
       <details className="hl-dev-details" data-testid="whatsapp-dev" open={!!secret}>

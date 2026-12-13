@@ -27,9 +27,10 @@
 .hl-said .hl-ic { flex: none; margin: 3px 0 0; }
 .hl-said > span { min-width: 0; overflow-wrap: anywhere; }
 
-/* Ready or not, as a shape and a word: a green disc with a check, or a hollow ring. */
+/* Ready or not, as a shape and a word: a solid ink disc (ready) or a hollow ring (not yet). */
 .hl-wa-dot, .hl-adm-checks .mark { display: inline-flex; align-items: center; justify-content: center; flex: none; width: 16px; height: 16px; border-radius: 50%; border: 1.5px solid var(--hl-border-bold); color: var(--hl-on-ink); }
-.hl-wa-dot.on, .hl-adm-checks .ok .mark { border-color: transparent; background: var(--hl-verified); }
+/* Ready and connected are set-up state, not proven work: ink, not green. */
+.hl-wa-dot.on, .hl-adm-checks .ok .mark { border-color: transparent; background: var(--hl-text); }
 
 /* A destructive step asks again in the page, in the refused colour, before anything is lost. */
 .hl-set-confirm { margin-top: var(--hl-s-150); padding: var(--hl-s-150) var(--hl-s-200); border-radius: var(--hl-r-md); background: var(--hl-open-soft); animation: hl-fade var(--hl-dur-2) var(--hl-ease); }
@@ -63,7 +64,7 @@
 
 .hl-choice { gap: var(--hl-s-100); margin-bottom: var(--hl-s-300); }
 .hl-choice button { grid-template-columns: 16px minmax(0, 1fr); column-gap: var(--hl-s-150); row-gap: 0; align-items: start; padding: var(--hl-s-150) var(--hl-s-200); min-height: 56px; transition: border-color var(--hl-dur-1) var(--hl-ease), background-color var(--hl-dur-1) var(--hl-ease); }
-.hl-choice button:hover:not([aria-checked='true']) { border-color: var(--hl-border-bold); background-image: linear-gradient(var(--hl-hover), var(--hl-hover)); }
+.hl-choice button:hover:not([aria-checked='true']) { border-color: var(--hl-border-bold); background-color: var(--hl-hover); }
 .hl-choice button .mark { grid-row: 1 / span 2; width: 16px; height: 16px; margin-top: 2px; border-radius: 50%; border: 1.5px solid var(--hl-border-bold); background: var(--hl-surface); }
 .hl-choice button[aria-checked='true'] .mark { border: 5px solid var(--hl-text); }
 .hl-choice button b { font-weight: 600; }
@@ -105,8 +106,9 @@
 .hl-runlist { gap: var(--hl-s-150); margin: 0 0 var(--hl-s-300); }
 .hl-runlist li { gap: var(--hl-s-150); }
 .hl-runlist li > i { display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; margin-top: 0; background: none; border: 1.5px solid var(--hl-border-bold); color: var(--hl-on-ink); font-style: normal; }
-.hl-runlist li.busy > i { border-color: var(--hl-fixing-edge); background: var(--hl-fixing); }
-.hl-runlist li.ok > i { border-color: transparent; background: var(--hl-verified); }
+/* Shape carries the state: outline waiting, hatch running, solid ink done, red with a cross only when a step failed. */
+.hl-runlist li.busy > i { border-color: var(--hl-text); background: repeating-linear-gradient(135deg, var(--hl-text) 0 1.5px, transparent 1.5px 4px); }
+.hl-runlist li.ok > i { border-color: transparent; background: var(--hl-text); }
 .hl-runlist li.fail > i { border-color: transparent; background: var(--hl-open); }
 .hl-runlist li.wait { color: var(--hl-subtle); }
 .hl-runlist small { font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
@@ -169,7 +171,7 @@
 /* Several from a few (trades): each its own toggle, a check as well as the fill when on. */
 .hl-setpage .hl-trades { gap: var(--hl-s-100); }
 .hl-setpage .hl-trades button { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 var(--hl-s-150); border-radius: var(--hl-r-sm); color: var(--hl-text); font-size: var(--hl-fs-body); transition: color var(--hl-dur-1) var(--hl-ease), background-color var(--hl-dur-1) var(--hl-ease), border-color var(--hl-dur-1) var(--hl-ease), transform var(--hl-dur-1) var(--hl-ease); }
-.hl-setpage .hl-trades button:hover:not([aria-pressed='true']) { border-color: var(--hl-border-bold); background-image: linear-gradient(var(--hl-hover), var(--hl-hover)); }
+.hl-setpage .hl-trades button:hover:not([aria-pressed='true']) { border-color: var(--hl-border-bold); background-color: var(--hl-hover); }
 .hl-setpage .hl-trades button:active { transform: scale(0.97); }
 .hl-setpage .hl-trades button .hl-ic { display: none; }
 .hl-setpage .hl-trades button[aria-pressed='true'] { color: var(--hl-on-ink); }

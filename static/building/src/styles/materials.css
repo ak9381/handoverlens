@@ -1,17 +1,17 @@
 /* Materials for this repair (MaterialsCard.tsx). One card, hairline rows, no state colour: a request is not proof.
-   Colours read the Atlassian token first, then the app's own property, then a light fallback (DESIGN.md roles). */
+   Paper and ink are the app's own (DESIGN.md roles); Jira's colour tokens are not read here. */
 .hl-mat {
-  --mat-ink: var(--ds-text, var(--hl-text, #172b4d));
-  --mat-subtle: var(--ds-text-subtle, var(--hl-subtle, #44546f));
-  --mat-rule: var(--ds-border, var(--hl-border, #091e4224));
-  --mat-link: var(--ds-link, var(--hl-link, #0c66e4));
-  --mat-neutral: var(--ds-background-neutral, var(--hl-neutral-soft, #091e420f));
-  --mat-danger: var(--ds-text-danger, var(--hl-open-text, #ae2e24));
-  --mat-focus: var(--ds-border-focused, var(--hl-focus, #388bff));
-  --mat-code: var(--ds-font-family-code, ui-monospace, 'SF Mono', Menlo, Consolas, monospace);
+  --mat-ink: var(--hl-text);
+  --mat-subtle: var(--hl-subtle);
+  --mat-rule: var(--hl-border);
+  --mat-link: var(--hl-link);
+  --mat-neutral: var(--hl-sunken);
+  --mat-danger: var(--hl-open-text);
+  --mat-focus: var(--hl-focus);
+  --mat-code: var(--hl-mono);
   margin-top: 16px;
   padding: 12px 16px;
-  border-radius: 8px;
+  border-radius: 0;
   color: var(--mat-ink);
 }
 .hl-mat-title { margin: 0 0 8px; font-size: 16px; line-height: 20px; font-weight: 600; text-wrap: balance; }
@@ -39,7 +39,7 @@
   line-height: 16px;
   font-weight: 500;
   padding: 2px 6px;
-  border-radius: 3px;
+  border-radius: var(--hl-r-xs);
   white-space: nowrap;
 }
 .hl-mat-cite { color: var(--mat-link); border: 1px solid var(--mat-rule); text-decoration: none; }
@@ -60,12 +60,13 @@
 .hl-mat .hl-input:focus-visible { outline: 2px solid var(--mat-focus); outline-offset: 2px; }
 
 /* Phase 2: the policy chip, the five steps, who supplies, the issued bar, and the action rows. */
-.hl-mat { --mat-ok: var(--ds-text-success, var(--hl-verified-text, #216e4e)); }
+/* A step done on a request is progress, not proof: ink. */
+.hl-mat { --mat-ok: var(--hl-text); }
 /* The summary row: the title, where the request stands, and a chevron. The whole row is the target. */
 .hl-mat { padding: 0; }
 .hl-mat-fold > *:not(summary) { margin-left: 16px; margin-right: 16px; }
 .hl-mat-fold > *:last-child { margin-bottom: 12px; }
-.hl-mat-head { display: flex; align-items: center; gap: 4px 12px; min-height: 44px; padding: 4px 16px; border-radius: 8px; cursor: pointer; list-style: none; transition: background-color var(--hl-dur-1, 120ms) var(--hl-ease, ease-out); }
+.hl-mat-head { display: flex; align-items: center; gap: 4px 12px; min-height: 44px; padding: 4px 16px; border-radius: 0; cursor: pointer; list-style: none; transition: background-color var(--hl-dur-1, 120ms) var(--hl-ease, ease-out); }
 .hl-mat-head::-webkit-details-marker { display: none; }
 .hl-mat-head:hover { background: var(--mat-neutral); }
 .hl-mat-head:focus-visible { outline: 2px solid var(--mat-focus); outline-offset: -2px; }

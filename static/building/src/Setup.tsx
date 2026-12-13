@@ -358,7 +358,7 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
         <ul className="hl-runlist" aria-live="polite">
           {lines.map((l) => (
             <li key={l.label} className={l.state}>
-              <i aria-hidden="true">{l.state === 'ok' ? <Icon name="check" size={12} /> : l.state === 'fail' ? <Icon name="x" size={12} /> : null}</i>
+              <i aria-hidden="true">{l.state === 'fail' ? <Icon name="x" size={12} /> : null}</i>
               <span><b>{l.label}</b><span className="hl-sr"> {l.state === 'ok' ? 'done' : l.state === 'fail' ? 'failed' : l.state === 'busy' ? 'in progress' : 'waiting'}</span>{l.detail && <small>{l.detail}</small>}</span>
             </li>
           ))}
