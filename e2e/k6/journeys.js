@@ -92,16 +92,18 @@ export async function contractor() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&persona=contractor&company=AquaSeal%20Contractors', '[data-testid="contractor-queue"]', { name: 'contractor' });
   try {
     await timed('queue-open-item', () => page.getByTestId('qcard-HL-3').click(), visible(page, '[data-testid="record-form"]'));
-    const step = await text(page, '[data-testid="record-form"] .hl-step-count');
+    // The step number is on the Record step button (the "Step N of M" line was cut on 15 Dec).
+    const stepLabel = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="record-form"] button')].map((b) => (b.textContent ?? '').trim()).find((t) => /^Record step \d+/.test(t)) ?? '');
+    const step = await stepLabel();
     if (await page.getByTestId('door-demo-use').count()) await page.getByTestId('door-demo-use').click();
     await timed('step-photo', () => pickPhoto(page, '#sp', OPENED), visible(page, '[data-testid="photo-stamp"]'));
     if (await page.locator('#crew').count()) await page.locator('#crew').fill('1');
     if (await page.locator('#mat').count()) await page.locator('#mat').fill('0.5');
-    const seq = (step.match(/Step (\d+)/) || [])[1];
+    const seq = (step.match(/Record step (\d+)/) || [])[1];
     await timed('step-record', () => page.getByTestId('record-form').getByRole('button', { name: `Record step ${seq}` }).click(), until(page, (s) => new RegExp(`Step ${s} recorded`).test(document.body.innerText), seq));
     ok(true, `contractor: step ${seq} recorded`);
-    const next = await page.waitForFunction((s) => (document.querySelector('[data-testid="record-form"] .hl-step-count')?.textContent ?? '') !== s, { timeout: 3000 }, step).then(() => true, () => false);
-    ok(next, `contractor: the form moves on from "${step}" to "${await text(page, '[data-testid="record-form"] .hl-step-count')}"`);
+    const next = await page.waitForFunction((s) => ([...document.querySelectorAll('[data-testid="record-form"] button')].map((b) => (b.textContent ?? '').trim()).find((t) => /^Record step \d+/.test(t)) ?? '') !== s, { timeout: 3000 }, step).then(() => true, () => false);
+    ok(next, `contractor: the form moves on from "${step}" to "${await stepLabel()}"`);
     const errs = await errors();
     ok(errs.length === 0, `contractor: no console errors (${errs.join(' | ')})`);
   } finally {
