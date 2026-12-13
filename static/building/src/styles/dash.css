@@ -207,3 +207,27 @@
 /* The sticky tab bar is a solid layer: content scrolls under it, never through it. A hard rule on its lower edge
    says so, and its z-index sits above anything in a card that makes its own layer (chips, the Certify bar). */
 .hl-dash-tabs { z-index: 4; background: var(--hl-bg); box-shadow: none; border-bottom: 1px solid var(--hl-border); isolation: isolate; }
+
+/* ---------- Agent activity: one ruled row per Rovo action call ---------- */
+/* Result, what came back, the item and the page it cited, the human step after, who asked and when. Stacks on a phone. */
+.hl-activity-note { margin: 0 0 var(--hl-s-100); color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-activity .hl-empty { display: flex; align-items: center; gap: var(--hl-s-075); }
+.hl-activity-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hl-border); container-type: inline-size; }
+.hl-activity-list li { display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-areas: 'kind what' '. item' '. check' '. who'; gap: var(--hl-s-050) var(--hl-s-150); align-items: center; padding: var(--hl-s-100) 0; border-bottom: 1px solid var(--hl-border); }
+.hl-activity-list .kind { grid-area: kind; justify-self: start; }
+.hl-activity-list .what { grid-area: what; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; min-width: 0; overflow-wrap: anywhere; }
+.hl-activity-list .what code { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); color: var(--hl-subtle); margin-right: var(--hl-s-050); }
+.hl-activity-list .item { grid-area: item; display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-075); min-width: 0; }
+.hl-activity-list .item:empty { display: none; }
+.hl-activity-list .item .hl-cite-tag { max-width: 100%; text-decoration: none; }
+.hl-activity-list .item .hl-cite-tag > span:not(.more) { overflow: hidden; text-overflow: ellipsis; }
+.hl-activity-list .item .hl-cite-tag .hl-ic { flex: none; }
+.hl-activity-list .item a.hl-cite-tag:hover { text-decoration: underline; text-underline-offset: 2px; }
+.hl-activity-list .check { grid-area: check; justify-self: start; }
+.hl-activity-list .check:empty { display: none; }
+.hl-activity-list .who { grid-area: who; color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; }
+@container (min-width: 860px) {
+  .hl-activity-list li { grid-template-columns: 96px minmax(0, 1.6fr) minmax(0, 1.2fr) minmax(0, 1fr) 150px; grid-template-areas: 'kind what item check who'; }
+  .hl-activity-list .who { justify-self: end; text-align: right; }
+  .hl-activity-list .item:empty, .hl-activity-list .check:empty { display: block; }
+}

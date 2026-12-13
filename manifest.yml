@@ -547,9 +547,9 @@ modules:
   rovo:agent:
     - key: hl-agent
       name: SmartSnagFix
-      description: Checks a construction punch item against the company's Confluence
-        procedures, proposes a cause and fix steps with citations, explains why
-        a punch item can't close, and drafts who pays. People sign.
+      description: Finds the company's Confluence repair procedure for a punch item, drafts a
+        cause and fix steps with citations, explains why Jira refuses to close it, and
+        drafts who pays. People approve and sign.
       prompt: resource:agent-res;prompts/agent.txt
       conversationStarters:
         - Who fixes this? (attach a photo of the problem)
@@ -587,7 +587,7 @@ modules:
   rovo:agentConnector:
     - key: hl-chain-auditor
       name: SmartSnagFix Auditor
-      description: Assign a punch item to me and I list what its fix chain is missing, cited to your procedure. I can't close, sign or skip anything.
+      description: Assign a punch item to me and I list what its fix chain is missing, cited to your procedure, by fixed rules. I can't close, sign or skip anything.
       productContexts:
         - jira
       protocols:

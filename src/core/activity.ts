@@ -1,0 +1,120 @@
+// Agent activity: one row per Rovo action call (what was asked, by whom, what came back, what it cited).
+// Pure: the Forge entry point records each row; the service lists them with the human step that followed.
+import type { ErrorCode, Result } from './types';
+
+export type ActivityKind = 'ok' | 'refused' | 'error';
+export type ActivityCitation = { label: string; url: string };
+export type ActivityEntry = {
+  at: string;
+  action: string;
+  issueKey?: string;
+  /** The accountId from the Forge context, never from an input. */
+  by: string;
+  kind: ActivityKind;
+  summary: string;
+  citations: ActivityCitation[];
+};
+
+/** Rows kept per site (one storage value, newest first). */
+export const ACTIVITY_MAX = 200;
+const MAX_CITES = 3;
+const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/** The server said no on purpose (a rule, a role, bad input); anything else is an error. */
+const REFUSALS: ErrorCode[] = ['FORBIDDEN_ROLE', 'SOD_VIOLATION', 'INVALID_STATE', 'GATE_BLOCKED', 'NOT_FOUND', 'VALIDATION', 'CONFLICT'];
+
+export function activityEntry(action: string, issueKey: string | undefined, by: string, r: Result<unknown>, at: string): ActivityEntry {
+  const base = { at, action: clip(action, 40), ...(issueKey ? { issueKey: clip(issueKey, 20) } : {}), by: clip(by, 128) };
+  if (!r.ok) return { ...base, kind: REFUSALS.includes(r.error.code) ? 'refused' : 'error', summary: clip(String(r.error.message ?? ''), 200), citations: [] };
+  return { ...base, kind: 'ok', summary: clip(summarize(action, r.data as Data), 200), citations: citationsIn(r.data) };
+}
+
+/** Newest first, at most ACTIVITY_MAX. */
+export function pushActivity(list: ActivityEntry[], e: ActivityEntry): ActivityEntry[] {
+  return [e, ...list].slice(0, ACTIVITY_MAX);
+}
+
+// Results are each action's own JSON; only the fields read here are typed.
+type Data = Record<string, any>; // any: each action has its own result shape; missing fields read as undefined
+const n = (x: unknown) => (Array.isArray(x) ? x.length : 0);
+const plural = (k: number, one: string, many = `${one}s`) => `${k} ${k === 1 ? one : many}`;
+
+/** One short sentence per action, from the result only. */
+function summarize(action: string, d: Data): string {
+  switch (action) {
+    case 'explain-block':
+      return d.allowed ? 'Can close: every step is proven' : `Can't close yet: ${plural(n(d.missing), 'step')} missing`;
+    case 'save-proposal':
+      return `Saved a proposal with ${plural(Number(d.stageCount) || 0, 'step')}; an engineer approves it`;
+    case 'draft-payer':
+      return d.status === 'confirmed' ? `Who pays, already confirmed: ${d.payer ?? ''}` : `Drafted who pays: ${d.payer ?? ''}`;
+    case 'find-procedure':
+      return n(d.candidates) ? `Found ${d.candidates[0].title ?? 'a procedure'}` : 'No matching procedure';
+    case 'get-procedure':
+      return `Read ${d.procedure?.title ?? 'the procedure'}`;
+    case 'get-snag':
+      return `Read ${d.snag?.issueKey ?? 'the punch item'}`;
+    case 'find-contractors':
+      return d.matched ? `Matched ${d.procedure?.title ?? 'a procedure'}; ${plural(n(d.contractors), 'contractor')} on work orders` : 'No matching procedure';
+    case 'list-claims':
+      return d.items ? `${plural(Number(d.total) || 0, 'item')} with a claim waiting` : `${plural(n(d.claims), 'claim')} on ${d.issueKey ?? 'the item'}`;
+    case 'bill-statement':
+      return d.summary ? String(d.summary) : `${plural(n(d.statements), 'work order')} read`;
+    case 'contractor-scorecard':
+      return `${plural(n(d.cards), 'contractor record')} read`;
+    case 'draft-local-rules':
+      return `Drafted ${d.title ?? 'a Local rules page'}; a person approves it`;
+    case 'propose-layouts':
+      return `Drafted ${plural(n(d.draft?.types), 'unit type')}; a person checks them in setup`;
+    case 'read-property-book':
+      return String(d.answer ?? 'Read the property book');
+    case 'draft-material-request':
+      return `Drafted ${plural(n(d.lines), 'material line')}; a person sends it`;
+    case 'explain-materials':
+      return `Explained ${plural(n(d.lines), 'materials line')}`;
+    case 'materials-policy':
+      return d.approved?.cite ? `Read ${d.approved.cite}` : 'No approved materials policy';
+    case 'create-handover-report':
+      return `Wrote ${d.title ?? 'the handover record'}`;
+    default:
+      return 'Answered';
+  }
+}
+
+const MD_LINK = /\[([^\]]{1,200})\]\((https:\/\/[^)\s]{1,400})\)/g;
+
+/** Every citation the result carries, in the order it gives them: page objects, page links and markdown links. */
+function citationsIn(data: unknown): ActivityCitation[] {
+  const found: ActivityCitation[] = [];
+  const seen = new Set<string>();
+  const add = (label: string, url: string) => {
+    const c = { label: clip(label, 120), url: clip(url, 400) };
+    const id = `${c.label}|${c.url}`;
+    if (!seen.has(id) && /^https:\/\//.test(c.url) && found.length < MAX_CITES) (seen.add(id), found.push(c));
+  };
+  const walk = (v: unknown, depth: number) => {
+    if (found.length >= MAX_CITES || depth > 8 || v === null || v === undefined) return;
+    if (typeof v === 'string') {
+      for (const m of v.matchAll(MD_LINK)) add(m[1], m[2]);
+      return;
+    }
+    if (Array.isArray(v)) return v.forEach((x) => walk(x, depth + 1));
+    if (typeof v !== 'object') return;
+    const o = v as Data;
+    const title = o.pageTitle ?? o.title ?? o.cite;
+    if (typeof o.url === 'string' && typeof title === 'string') add(typeof o.stepNo === 'number' ? `${title}, step ${o.stepNo}` : title, o.url);
+    for (const x of Object.values(o)) walk(x, depth + 1);
+  };
+  walk(data, 0);
+  return found;
+}
+
+/** The one storage value that holds a site's rows. */
+export const ACTIVITY_KEY = 'agentActivity';
+
+/**
+ * Adds a row: one read and one write of a bounded value.
+ * shortcut: two calls in the same instant can lose one row (no atomic append in KVS); use a transaction if rows must never drop.
+ */
+export async function recordActivity(store: { getMeta<T>(k: string): Promise<T | undefined>; putMeta(k: string, v: unknown): Promise<void> }, e: ActivityEntry): Promise<void> {
+  await store.putMeta(ACTIVITY_KEY, pushActivity((await store.getMeta<ActivityEntry[]>(ACTIVITY_KEY)) ?? [], e));
+}

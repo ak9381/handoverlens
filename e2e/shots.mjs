@@ -679,6 +679,12 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.goto(BASE + '?mock');
   await page.getByTestId('kpis').waitFor();
   check((await page.getByTestId('dash-tab-overview').getAttribute('aria-selected')) === 'true', 'the picked tab is kept on reload');
+  // Agent activity: the seed's sample Rovo calls, newest first, a refusal among them and the engineer's confirmation after a draft.
+  await tab(page, 'agent');
+  await page.getByTestId('agent-activity').waitFor();
+  const kinds = await page.getByTestId('activity-row').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-kind')));
+  check(kinds.length >= 5 && kinds.includes('refused') && (await page.getByTestId('activity-checkpoint').first().innerText()).startsWith('Confirmed by'), `Agent activity lists the sample Rovo calls with a refusal and a human checkpoint (${kinds.join(', ')})`);
+  check(await page.locator('[data-testid="agent-activity"] a.hl-cite-tag[href^="https://"]').count() > 0, 'Agent activity rows link the page they cited');
   await tab(page, 'bills');
   if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
   await page.getByTestId('ra-sheet').waitFor();

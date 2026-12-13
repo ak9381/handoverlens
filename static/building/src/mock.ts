@@ -8,6 +8,7 @@ import { PropertyBook } from '@app/service/propertyBook';
 import { RoomScanDesk, SAMPLE_LAYOUT_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_ROOM_URL } from '@app/service/roomScan';
 import type { RoomScanner, ScanPoll } from '@app/service/ports';
 import { previewNow } from './previewClock';
+import { activityEntry, recordActivity } from '@app/core/activity';
 
 /**
  * Mock mode has no Worker and no model: "Scan the room" really reads the frames from the video, waits a few seconds,
@@ -72,7 +73,7 @@ async function clear(): Promise<void> {
   await save(undefined);
 }
 
-const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'residentBrief']);
+const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief']);
 
 export async function createMock() {
   const store = new MemoryStore();
@@ -98,6 +99,17 @@ export async function createMock() {
     confluence.restore(saved.confluence);
   } else if (!q.has('fresh')) {
     await svc.seedDemo(me, {});
+    // Agent activity: sample rows from real calls on the seed, the way the Rovo actions make them (read only or refused,
+    // so the demo items do not change).
+    const procs = (await store.getSettings()).procedurePageIds ?? {};
+    const samples: [string, string | undefined, () => Promise<any>][] = [
+      ['find-procedure', 'HL-3', () => svc.findProcedureFor(me, { query: 'water seeping at the baseboard outside the shower', discipline: 'plumbing' })],
+      ['explain-block', 'HL-3', () => svc.explainBlock(me, { issueKey: 'HL-3' })],
+      ['save-proposal', 'HL-3', () => svc.saveProposal(me, { issueKey: 'HL-3', pageId: procs['MS-WP-03'] ?? '', stepIds: '1,8', causeClass: 'workmanship', causeNote: 'Sealant only.' }, 'agent')],
+      ['list-claims', undefined, () => svc.listClaims(me, {})],
+      ['draft-payer', 'HL-1', () => svc.draftPayerFor(me, { issueKey: 'HL-1' })],
+    ];
+    for (const [action, key, run] of samples) await recordActivity(store, activityEntry(action, key, me.accountId, await run(), now()));
     // HL-10 (the leak the video films) shows the generated sample room, pinned at its damp patch.
     if (await store.getSnag('HL-10')) await rooms.seedSampleScan('HL-10', SAMPLE_ROOM_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_LAYOUT_URL);
   } else {
@@ -126,13 +138,18 @@ export async function createMock() {
   await persist();
 
   const S = svc as any;
+  const logged = async (action: string, issueKey: string | undefined, pending: Promise<any>) => {
+    const r = await pending;
+    await recordActivity(store, activityEntry(action, issueKey ? String(issueKey).toUpperCase() : undefined, me.accountId, r, now()));
+    return r;
+  };
   const map: Record<string, (p: any) => Promise<any>> = {
     draftPayer: (p) => svc.draftPayerFor(me, p),
     // agent simulation (mock only): the same action calls the Rovo agent makes
     findProcedure: (p) => svc.findProcedure(p),
     getProcedure: (p) => svc.getProcedure(p),
-    saveProposal: (p) => svc.saveProposal(me, p, 'agent'),
-    explainBlock: (p) => svc.explainBlock(me, p),
+    saveProposal: (p) => logged('save-proposal', p?.issueKey, svc.saveProposal(me, p, 'agent')),
+    explainBlock: (p) => logged('explain-block', p?.issueKey, svc.explainBlock(me, p)),
     propertySummary: () => ps.summary(me),
     createProperty: (p) => ps.createProperty(me, p),
     setupWorkspace: async () => ({ ok: true, data: { steps: [{ label: 'Jira project', ok: true, detail: 'Project HL (local preview)' }] } }),
@@ -142,12 +159,12 @@ export async function createMock() {
     saveOwners: (p) => ps.saveOwners(me, p),
     clearProperty: (p) => ps.clearProperty(me, p),
     // agent simulation (mock only): the propose-layouts action Rovo calls after reading a drawing
-    proposeLayouts: (p) => ps.proposeLayouts(me, p),
+    proposeLayouts: (p) => logged('propose-layouts', undefined, ps.proposeLayouts(me, p)),
     writePropertyBook: () => book.writeBook(me),
     checkPropertyBook: () => book.checkBook(me),
     applyBookChanges: (p) => book.applyBookChanges(me, p ?? {}),
     // agent simulation (mock only): the read-property-book action Rovo calls
-    readPropertyBook: (p) => book.readBook(me, p ?? {}),
+    readPropertyBook: (p) => logged('read-property-book', undefined, book.readBook(me, p ?? {})),
     getLayoutDraft: () => ps.getLayoutDraft(me),
     clearLayoutDraft: () => ps.clearLayoutDraft(me),
     savePlanImage: (p) => ps.savePlanImage(me, p),

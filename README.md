@@ -35,13 +35,13 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 1. Install from the install link (in the submission). Open **Apps → SmartSnagFix** and press **Try the demo**: a 20-floor tower in Austin, Texas, with 20 punch items, the gate on Done and a contractor portal. It takes about a minute. A tip on that page says where to start.
 2. Open **HL-3** and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 of 8 steps left." In the **SmartSnagFix** panel press **Ask SmartSnagFix**: Rovo lists each missing step, linked to the Confluence procedure page.
 3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2** in the procedure, so Jira refuses Done again. Ask Rovo "Which claims are waiting for a check?", then accept the claim with a reason as the engineer. The item can now be signed.
-4. On HL-3, open **Agents**, search "SmartSnagFix Auditor", press **Enable** once: it audits the chain and can't close anything.
+4. On HL-3, open **Agents**, search "SmartSnagFix Auditor", press **Enable** once: it lists what the chain is missing, built by fixed rules with no AI model, and can't close anything.
 5. In **Rovo**, pick **SmartSnagFix**, attach a photo of something in your room and ask "Who fixes this?".
 6. **Set up my own property** (link at the bottom of the demo sidebar). Your own building in 3 minutes: pick **A building**, type a building name (Next stays off until it has one), press **Next**, then **Use sample drawings**, **Next** to see the rooms placed, and **Create**. Open the **Property book** pages in Confluence, ask Rovo "What rooms does unit 101 have?", then import the sample punch items CSV and try to move one to **Done**. Have your own floor plan? Upload it instead, or let Rovo read it and propose the unit types and rooms.
 
 ## What it does
 
-Every step of the company's Confluence procedure needs its proof (a stamped photo, a reading, a witness), and Jira's own Done transition refuses anything less. Crew and material claims are checked against the procedure's allowance and the daily headcount, and the contractor's pay application is checked line by line against what was proven, priced only at your rates. Nobody approves, witnesses or signs their own work, and the server enforces that; Rovo explains, drafts and suggests who can fix an item, but never decides. Contractors and owners use a phone portal with no Jira license: one step per screen, and "Is it fixed?" at the end.
+Every step of the company's Confluence procedure needs its proof (a stamped photo, a reading, a witness), and Jira's own Done transition refuses anything less. Crew and material claims are checked against the procedure's allowance and the daily headcount, and the contractor's pay application is checked line by line against what was proven, priced only at your rates. Nobody approves, witnesses or signs their own work, and the server enforces that. In a repair, Jira moves twice: to In Progress when an engineer approves the plan, and to Done when someone who did none of the work signs; the steps in between show in the SmartSnagFix panel. Rovo finds the procedure, explains, drafts and suggests who can fix an item, but never decides, and never sees the step photos: rules check those (the in-app time stamp, the capture time, a reuse fingerprint and the door code). Contractors and owners use a phone portal with no Jira license: one step per screen, and "Is it fixed?" at the end. Rules read each owner report (the unit, the trade, urgent words) and a QA person accepts or rejects it; no agent sorts them.
 
 Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [docs/FEATURES.md](docs/FEATURES.md).
 
@@ -57,19 +57,21 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 - `read:app-user-token`, `read:app-system-token`: so the SmartSnagFix Auditor reads as the person who asked.
 - A daily scheduled trigger (`hl-daily-nudge`): overdue items get a comment on their contractor's portal request.
 - A web trigger (`hl-whatsapp`) for WhatsApp updates from contractors. Off unless a Jira admin sets it up; every call must carry a signature made with the shared secret from Settings.
-- Outside hosts, as listed on the [privacy page](https://smartsnagfix.told-you-so.workers.dev): the SmartSnagFix Worker on Cloudflare (the Auditor; it keeps reply text for 24 hours). Through that Worker, AI rewording (Anthropic or Google) runs only if an API key is set on the Worker, and Room in 3D sends video frames to fal only with `ROOM_SCAN_VIDEO=on` and a fal key; both are off by default. WhatsApp (Meta, through a second Worker) is off unless set up. Because of the Worker, this version is not eligible for Runs on Atlassian.
+- Outside hosts, as listed on the [privacy page](https://smartsnagfix.told-you-so.workers.dev): the SmartSnagFix Worker on Cloudflare (the Auditor; it keeps reply text for 24 hours). The Auditor's reply is built by fixed rules; no AI model words it. Room in 3D sends video frames to fal only with `ROOM_SCAN_VIDEO=on` and a fal key; it is off by default. WhatsApp (Meta, through a second Worker) is off unless set up. Because of the Worker, this version is not eligible for Runs on Atlassian.
 
 ## Run it locally (no Atlassian site needed)
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 670 unit tests: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
+npm test           # 782 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
-npm run e2e        # with dev:ui running: the demo journey, light and dark (247 checks)
+npm run e2e        # with dev:ui running: the demo journey, light and dark (249 checks)
 npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view (29 checks)
 node e2e/book.mjs       # your own building from sample drawings: place rooms, property book, Rovo answer, CSV import, gate (34 checks)
 node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify, assign with records, no demo aids on a real property (51 checks)
 ```
+
+`npm run evals` runs fixed inputs through all 17 Rovo actions (refusals, citations, caller from context); what they check and the results: [docs/EVALS.md](docs/EVALS.md).
 
 Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/dist` as it is. More: [DEPLOY.md](DEPLOY.md).
 

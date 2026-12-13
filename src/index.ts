@@ -13,6 +13,7 @@ import { whatsappDesk } from './forge/whatsapp';
 import { RoomScanDesk } from './service/roomScan';
 import { ForgeRoomScanner } from './forge/roomScanner';
 import type { Result } from './core/types';
+import { activityEntry, recordActivity } from './core/activity';
 
 // Resolvers and Rovo actions run as the user; the workflow validator has no user, so it runs as the app.
 /** The app's project page on this site: /jira/software/projects/{key}/apps/{appId}/{environmentId}. */
@@ -91,6 +92,7 @@ resolver.define('saveBoqItems', async (req: Req) => service().saveBoqItems(calle
 resolver.define('boqStatus', async (req: Req) => service().boqStatus(caller(req), req.payload ?? {}));
 resolver.define('recalcBills', async (req: Req) => service().recalcBills(caller(req), req.payload ?? {}));
 resolver.define('getDashboard', async (req: Req) => service().getDashboard(caller(req)));
+resolver.define('agentActivity', async (req: Req) => service().agentActivity(caller(req)));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
 // Contractor portal (JSM customers): they can't call Jira as themselves (ECO-838). The service checks the person's
 // company against the work order first, then reads the request's link with the app's rights.
@@ -198,13 +200,21 @@ function actionIssueKey(p: ActionPayload): string {
   const fromCtx = String(p.context?.jira?.issueKey ?? '').toUpperCase();
   return KEY_RE.test(fromCtx) ? fromCtx : fromInput;
 }
-const out = <T>(r: Result<T>) => r; // actions return the Result object as-is (doc 06)
+/**
+ * Every action result passes here: it is returned as-is (doc 06) and recorded for the Agent activity view. The caller
+ * is the context's accountId. Recording never changes what Rovo gets back.
+ */
+async function out<T>(action: string, p: ActionPayload, ctx: ActionContext, r: Result<T>): Promise<Result<T>> {
+  const key = actionIssueKey(p);
+  await recordActivity(new KvsStore(), activityEntry(action, KEY_RE.test(key) ? key : undefined, actionCaller(ctx).accountId, r, new Date().toISOString())).catch(() => undefined);
+  return r;
+}
 
-export const actGetSnag = async (p: ActionPayload, ctx: ActionContext) => out(await service().getSnagChain(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
-export const actFindProcedure = async (p: ActionPayload, ctx: ActionContext) => out(await service().findProcedureFor(actionCaller(ctx), { query: String(p.query ?? ''), discipline: p.discipline ? String(p.discipline) : undefined }));
-export const actGetProcedure = async (p: ActionPayload, ctx: ActionContext) => out(await service().getProcedureFor(actionCaller(ctx), { pageId: String(p.pageId ?? '') }));
+export const actGetSnag = async (p: ActionPayload, ctx: ActionContext) => out('get-snag', p, ctx, await service().getSnagChain(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actFindProcedure = async (p: ActionPayload, ctx: ActionContext) => out('find-procedure', p, ctx, await service().findProcedureFor(actionCaller(ctx), { query: String(p.query ?? ''), discipline: p.discipline ? String(p.discipline) : undefined }));
+export const actGetProcedure = async (p: ActionPayload, ctx: ActionContext) => out('get-procedure', p, ctx, await service().getProcedureFor(actionCaller(ctx), { pageId: String(p.pageId ?? '') }));
 export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
-  out(
+  out('save-proposal', p, ctx,
     await service().saveProposal(actionCaller(ctx), {
       issueKey: actionIssueKey(p),
       pageId: String(p.pageId ?? ''),
@@ -214,41 +224,41 @@ export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
     }),
   );
 export const actFindContractors = async (p: ActionPayload, ctx: ActionContext) =>
-  out(await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined }));
+  out('find-contractors', p, ctx, await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined }));
 // Drafts only (the lines, cited, and who supplies them). It never writes to Jira; a person sends it from the panel.
-export const actDraftMaterialRequest = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftMaterialRequest(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actDraftMaterialRequest = async (p: ActionPayload, ctx: ActionContext) => out('draft-material-request', p, ctx, await service().draftMaterialRequest(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 // Read only, both: Rovo explains the materials on a punch item and reads the company's policy. It decides nothing.
-export const actExplainMaterials = async (p: ActionPayload, ctx: ActionContext) => out(await service().explainMaterials(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
-export const actMaterialsPolicy = async (_p: ActionPayload, ctx: ActionContext) => out(await service().getMaterialsPolicy(actionCaller(ctx)));
-export const actDraftLocalRules =async (p: ActionPayload, ctx: ActionContext) => out(await service().draftLocalRules(actionCaller(ctx), { country: String(p.country ?? '') }));
+export const actExplainMaterials = async (p: ActionPayload, ctx: ActionContext) => out('explain-materials', p, ctx, await service().explainMaterials(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actMaterialsPolicy = async (p: ActionPayload, ctx: ActionContext) => out('materials-policy', p, ctx, await service().getMaterialsPolicy(actionCaller(ctx)));
+export const actDraftLocalRules = async (p: ActionPayload, ctx: ActionContext) => out('draft-local-rules', p, ctx, await service().draftLocalRules(actionCaller(ctx), { country: String(p.country ?? '') }));
 // Rovo read a drawing: a draft of unit types and rooms. Admin only, from the context's accountId; nothing is applied.
 export const actProposeLayouts = async (p: ActionPayload, ctx: ActionContext) =>
-  out(await property().proposeLayouts(actionCaller(ctx), { types: String(p.types ?? ''), notes: p.notes === undefined ? undefined : String(p.notes) }));
+  out('propose-layouts', p, ctx, await property().proposeLayouts(actionCaller(ctx), { types: String(p.types ?? ''), notes: p.notes === undefined ? undefined : String(p.notes) }));
 // Read only, as the asking user: pages they cannot read are left out. The caller comes from the context, never an input.
-export const actReadPropertyBook = async (p: ActionPayload, ctx: ActionContext) => out(await book().readBook(actionCaller(ctx), { unit: p.unit, room: p.room }));
+export const actReadPropertyBook = async (p: ActionPayload, ctx: ActionContext) => out('read-property-book', p, ctx, await book().readBook(actionCaller(ctx), { unit: p.unit, room: p.room }));
 // Resident requests: the brief is read only; a proposal is a draft QA accepts field by field (never the proposer).
-export const actResidentBrief = async (p: ActionPayload, ctx: ActionContext) => out(await service().residentBrief(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actResidentBrief = async (p: ActionPayload, ctx: ActionContext) => out('resident-brief', p, ctx, await service().residentBrief(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actProposeTriageChange = async (p: ActionPayload, ctx: ActionContext) =>
-  out(await service().proposeTriageChange(actionCaller(ctx), { issueKey: actionIssueKey(p), field: p.field, value: p.value, reason: p.reason }));
-export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out(await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+  out('propose-triage-change', p, ctx, await service().proposeTriageChange(actionCaller(ctx), { issueKey: actionIssueKey(p), field: p.field, value: p.value, reason: p.reason }));
+export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out('explain-block', p, ctx, await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 // Optional key: only the model's explicit input picks one item. Blank lists every item waiting on an engineer.
 export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>
-  out(await service().listClaims(actionCaller(ctx), { issueKey: String(p.issueKey ?? '').trim() ? actionIssueKey(p) : undefined }));
+  out('list-claims', p, ctx, await service().listClaims(actionCaller(ctx), { issueKey: String(p.issueKey ?? '').trim() ? actionIssueKey(p) : undefined }));
 // Read only; who may see which work order comes from the caller's role and company, never from the inputs.
 // With a bill number and a work order: a summary of that running bill's certification sheet (still read only).
 // A work order with a BOQ also gets its BOQ cards (done, labour billed, seen and justified, certifiable and hold).
 export const actBillStatement = async (p: ActionPayload, ctx: ActionContext) => {
   const woId = String(p.woId ?? '').trim();
   const billNo = String(p.billNo ?? '').trim();
-  if (woId && billNo) return out(await service().certificationSummary(actionCaller(ctx), { woId, billNo }));
-  return out(await service().billStatement(actionCaller(ctx), { woId: woId || undefined, contractor: String(p.contractor ?? '').trim() || undefined }));
+  if (woId && billNo) return out('bill-statement', p, ctx, await service().certificationSummary(actionCaller(ctx), { woId, billNo }));
+  return out('bill-statement', p, ctx, await service().billStatement(actionCaller(ctx), { woId: woId || undefined, contractor: String(p.contractor ?? '').trim() || undefined }));
 };
 // Read only; the caller's role and company decide which contractors show, never the inputs.
 export const actContractorScorecard = async (p: ActionPayload, ctx: ActionContext) =>
-  out(await service().contractorScorecard(actionCaller(ctx), { contractor: String(p.contractor ?? '').trim() || undefined, woId: String(p.woId ?? '').trim() || undefined }));
-export const actDraftPayer = async (p: ActionPayload, ctx: ActionContext) => out(await service().draftPayerFor(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+  out('contractor-scorecard', p, ctx, await service().contractorScorecard(actionCaller(ctx), { contractor: String(p.contractor ?? '').trim() || undefined, woId: String(p.woId ?? '').trim() || undefined }));
+export const actDraftPayer = async (p: ActionPayload, ctx: ActionContext) => out('draft-payer', p, ctx, await service().draftPayerFor(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionContext) =>
-  out(await service().createHandoverReport(actionCaller(ctx), { issueKey: actionIssueKey(p), spaceKey: p.spaceKey ? String(p.spaceKey) : undefined }));
+  out('create-handover-report', p, ctx, await service().createHandoverReport(actionCaller(ctx), { issueKey: actionIssueKey(p), spaceKey: p.spaceKey ? String(p.spaceKey) : undefined }));
 
 // ---------- Android capture app: issues labelled handoverlens-capture become punch items ----------
 type IssueEvent = { issue?: { key?: string; fields?: { labels?: string[] } }; atlassianId?: string };
