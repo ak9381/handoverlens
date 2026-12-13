@@ -11,6 +11,7 @@ import WhoCanFix from './WhoCanFix';
 
 // The one trade name per discipline, shared with the server (HVAC, never Mechanical).
 const TRADE_LABEL = TRADE_NAMES;
+const TEXT_MAX = 2000;
 
 export default function RaiseCard({ units, onRaised }: { units: string[]; onRaised: (issueKey: string, unitId: string) => void }) {
   const [draft, setDraft] = useState<ScanDraft | null>(null);
@@ -64,7 +65,12 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
 
   const takePhoto = async (f?: File) => {
     if (!f) return;
-    setPhoto(await preparePhoto(f));
+    try {
+      setMsg(null);
+      setPhoto(await preparePhoto(f));
+    } catch {
+      setMsg({ kind: 'error', text: 'That file could not be read as a photo.' });
+    }
   };
   const submit = async () => {
     setBusy(true);
@@ -152,12 +158,14 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
           )}
           <div className="hl-field">
             <label htmlFor="rt">What's wrong</label>
-            <textarea id="rt" className="hl-input" rows={2} value={text} onChange={(e) => setText(e.target.value)} placeholder="Damp patch on the wall below the window" />
+            <textarea id="rt" className="hl-input" rows={2} value={text} maxLength={TEXT_MAX} aria-describedby="rt-count" onChange={(e) => setText(e.target.value)} placeholder="Damp patch on the wall below the window" />
+            {/* Quiet until the words are near the server's limit (createSnag keeps 2000). */}
+            <small id="rt-count" className="hl-helper" aria-live="polite">{text.length > TEXT_MAX - 200 ? `${text.length} of ${TEXT_MAX} characters` : ''}</small>
           </div>
-          <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => takePhoto(e.target.files?.[0])} data-testid="raise-file" />
+          <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; takePhoto(f); }} data-testid="raise-file" />
           <div className="hl-row">
-            <button type="button" className="hl-btn" data-testid="raise-photo" onClick={() => file.current?.click()}>{photo ? 'Photo added ✓ (tap to change)' : 'Add photo'}</button>
-            {photo && <img src={photo.dataUrl} alt="Your photo" style={{ height: 44, borderRadius: 4 }} />}
+            <button type="button" className="hl-btn" data-testid="raise-photo" onClick={() => file.current?.click()}>{photo ? 'Photo added. Tap to change.' : 'Add photo'}</button>
+            {photo && <img src={photo.dataUrl} alt="Your photo" style={{ height: 44 }} />}
             <span style={{ flex: 1 }} />
             <button className="hl-btn" onClick={() => setOpen(false)}>Cancel</button>
             <button className="hl-btn primary" data-testid="raise-submit" disabled={busy || !unitId || !room || !trade || text.trim().length < 5 || (needsWhy && why.trim().length < 3)} onClick={submit}>Raise punch item</button>

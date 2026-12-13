@@ -75,7 +75,7 @@ export function buildProperty(spec: PropertySpec): Built {
     const nb = int(spec.buildings ?? 1, 1, 26);
     const floors = int(spec.floors, 1, 200);
     const per = int(spec.unitsPerFloor, 1, 99);
-    if (!nb || !floors || !per) return { ok: false, error: 'Buildings 1–26, floors 1–200, units per floor 1–99.' };
+    if (!nb || !floors || !per) return { ok: false, error: 'Buildings 1 to 26, floors 1 to 200, units per floor 1 to 99.' };
     if (nb * floors * per > MAX_UNITS) return { ok: false, error: `That's ${nb * floors * per} units. Up to ${MAX_UNITS} per setup; upload a unit list for more detail.` };
     for (let b = 0; b < nb; b++) {
       const id = letter(b);

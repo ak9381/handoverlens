@@ -1,4 +1,4 @@
-// Demo mode only: one small floating pill in a corner says who you are acting as and lets you switch.
+// Demo mode only: one small dashed label in a corner says who you are acting as and lets you switch.
 // It is not product chrome: a real site never shows it, and the server refuses role switching outside demo mode.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { Role } from '@app/core/types';
@@ -8,7 +8,7 @@ import { Icon } from './icons';
 export const ROLE_LABEL: Record<Role, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
 const EVENT = 'hl-demo-role';
 
-/** Switches the demo role on the server, then tells every open view (the pill, the building, the punch item). */
+/** Switches the demo role on the server, then tells every open view (the label, the building, the punch item). */
 export async function actAs(role: Role, issueKey?: string): Promise<boolean> {
   const r = await call('setActingRole', { role, ...(issueKey ? { issueKey } : {}) });
   if (r.ok) window.dispatchEvent(new CustomEvent<Role>(EVENT, { detail: role }));
@@ -27,7 +27,7 @@ export function useDemoRole(onRole: (r: Role) => void) {
 }
 
 /**
- * The pill: "Demo: acting as QA ▾". The menu holds the role buttons, plus anything the host adds (the persona views,
+ * The label: "Demo: acting as QA" with a caret. The menu holds the role buttons, plus anything the host adds (the persona views,
  * the contractor company, the owner's unit).
  */
 export function DemoPill({ label, roles, role, onRole, children, corner = 'top' }: { label: string; roles?: Role[]; role?: Role | null; onRole?: (r: Role) => void; children?: ReactNode; corner?: 'top' | 'bottom' | 'inline' }) {
@@ -36,7 +36,7 @@ export function DemoPill({ label, roles, role, onRole, children, corner = 'top' 
   useEffect(() => {
     if (!open) return;
     const close = (e: MouseEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    // Escape closes the menu and hands focus back to the pill.
+    // Escape closes the menu and hands focus back to the label.
     const esc = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
       setOpen(false);
@@ -66,7 +66,7 @@ export function DemoPill({ label, roles, role, onRole, children, corner = 'top' 
         </div>
       )}
       <button type="button" className="hl-demo-toggle" aria-expanded={open} data-testid="demo-pill-open" onClick={() => setOpen(!open)}>
-        <span>Demo: {label}</span> <Icon name="chevron" size={14} />
+        <span>Demo: {label}</span> <Icon name="caretDown" size={14} />
       </button>
     </div>
   );

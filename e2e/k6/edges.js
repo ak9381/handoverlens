@@ -122,7 +122,8 @@ async function words() {
   // 2,001 characters: one over the server's limit. The user should be stopped while typing, or told the limit.
   await page.locator('#rt').fill('Leak '.repeat(400) + 'x');
   const typed = (await page.locator('#rt').inputValue()).length;
-  if (await page.getByTestId('raise-submit').isEnabled()) await page.getByTestId('raise-submit').click();
+  // Stopped at the box, the 2,000 kept are valid and the form stays open for the next check; only an overflow is sent.
+  if (typed > 2000 && (await page.getByTestId('raise-submit').isEnabled())) await page.getByTestId('raise-submit').click();
   await page.waitForTimeout(800);
   const said = await text(page, '.hl-msg.error');
   ok(typed <= 2000 || /2000/.test(said), `raise: 2,001 characters are stopped at the box or refused with the limit (kept ${typed}, said "${said}")`);
@@ -143,7 +144,7 @@ async function words() {
   ok(await o.page.getByTestId('tenant-report-submit').isDisabled(), 'owner: an empty report (spaces only) keeps Send disabled');
   await o.page.locator('#t-desc').fill('Damp '.repeat(200) + 'x');
   const otyped = (await o.page.locator('#t-desc').inputValue()).length;
-  await o.page.getByTestId('tenant-report-submit').click();
+  if (otyped > 1000) await o.page.getByTestId('tenant-report-submit').click();
   await o.page.waitForTimeout(800);
   const osaid = await text(o.page, '.hl-msg.error');
   ok(otyped <= 1000 || /1000/.test(osaid), `owner: 1,001 characters are stopped at the box or refused with the limit (kept ${otyped}, said "${osaid}")`);

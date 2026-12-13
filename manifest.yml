@@ -547,8 +547,8 @@ modules:
   rovo:agent:
     - key: hl-agent
       name: SmartSnagFix
-      description: Checks a construction punch item against the company's Confluence method
-        statements, proposes a cause and fix steps with citations, explains why
+      description: Checks a construction punch item against the company's Confluence
+        procedures, proposes a cause and fix steps with citations, explains why
         a punch item can't close, and drafts who pays. People sign.
       prompt: resource:agent-res;prompts/agent.txt
       conversationStarters:

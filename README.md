@@ -26,7 +26,7 @@ A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian
 
 ## Try it (about 3 minutes)
 
-Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. Jira Service Management is optional (without it, contractors and owners need a Jira seat).
+Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. Only Jira is required to install the app; the procedures and handover records live in Confluence, so the demo needs it too. Jira Service Management is optional (without it, contractors and owners need a Jira seat).
 
 1. Install from the install link (in the submission). Open **Apps → SmartSnagFix** and press **Try the demo**: a 20-floor tower in Austin, Texas, with 20 punch items, the gate on Done and a contractor portal. It takes about a minute. A tip on that page says where to start.
 2. Open **HL-3** and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 of 8 steps left." In the **SmartSnagFix** panel press **Ask SmartSnagFix**: Rovo lists each missing step, linked to the Confluence procedure page.
@@ -54,10 +54,13 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 - Confluence page, space and search scopes: read procedures, write handover records, starter procedures and Local rules pages.
 - `manage:jira-configuration`, `write:confluence-space`: used **only** by setup, after a server-side Jira admin check, to create the project, the gated workflow and the procedures space.
 - `read/write:servicedesk-request`: the contractor and owner portal requests and their status comments.
+- `manage:servicedesk-customer`: crews and homeowners whose emails are saved in Settings become portal customers, with no Jira seat.
 - `write:project.property:jira`: publishes the property's units for the Android app.
 - `read:graph:user:atlassian`, `read:graph:team:atlassian`: Teamwork Graph (Preview, read-only, as the user) to suggest an independent checker.
 - `read:app-user-token`, `read:app-system-token`: so the SmartSnagFix Auditor reads as the person who asked.
-- One outside host: the SmartSnagFix Worker (the Auditor, and Room in 3D, which passes video frames on to fal). Because of it, this version is not eligible for Runs on Atlassian.
+- A daily scheduled trigger (`hl-daily-nudge`): overdue items get a comment on their contractor's portal request.
+- A web trigger (`hl-whatsapp`) for WhatsApp updates from contractors. Off unless a Jira admin sets it up; every call must carry a signature made with the shared secret from Settings.
+- Outside hosts, as listed on the [privacy page](https://smartsnagfix.told-you-so.workers.dev): the SmartSnagFix Worker on Cloudflare (the Auditor; it keeps reply text for 24 hours). Through that Worker, AI rewording (Anthropic or Google) runs only if an API key is set on the Worker, and Room in 3D sends video frames to fal only with `ROOM_SCAN_VIDEO=on` and a fal key; both are off by default. WhatsApp (Meta, through a second Worker) is off unless set up. Because of the Worker, this version is not eligible for Runs on Atlassian.
 
 ## Run it locally (no Atlassian site needed)
 
@@ -80,7 +83,7 @@ Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/di
 - Setup can't create the owner request type through the API (it needs rights the app doesn't ask for); setup says how to add "Report a problem in my home" by hand in one minute.
 - Crew and material allowances in the demo procedures are illustrative, not industry figures.
 - Scale: the bill check reads one precomputed snapshot per work order, kept current on every write, with a Recalculate fallback. A load test on fictional data (500 punch items, 300 schedule of values lines, a 150-line pay application, 90 days of headcounts) keeps each bill request under 20 store reads; it ran about 9,000 before.
-- SmartSnagFix claims no savings. Amounts come only from rates the customer enters; withheld is what an engineer has not accepted yet, not a saving. Contractor records are counts from stored items. "Who can fix this" orders contractors by those counts and by distance; a person picks.
+- SmartSnagFix claims no savings. Amounts come only from rates the customer enters; withheld is the amount an engineer has not accepted yet, and SmartSnagFix does not count it as a saving. Contractor records are counts from stored items. "Who can fix this" orders contractors by those counts and by distance; a person picks.
 
 ## Credit
 

@@ -191,7 +191,7 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
                     {!rankOf(i) && <span className="hl-sr">Handed this punch item back: </span>}
                     <span className="who">
                       <span className="name">{it.name}</span>
-                      {it.onWorkOrder && <span className="hl-nearby-chip"><Icon name="check" size={12} />On your work order</span>}
+                      {it.onWorkOrder && <span className="hl-nearby-chip"><Icon name="doc" size={12} />On your work order</span>}
                     </span>
                     {it.miles !== undefined && <span className="miles">{fmtMiles(it.miles)}</span>}
                     {proofOf(it) && (

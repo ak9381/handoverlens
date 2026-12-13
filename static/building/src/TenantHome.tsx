@@ -28,6 +28,7 @@ function partsOf(detail: string): { lead: string; due?: string; done?: number; t
 }
 
 const STEP_DONE = 'Repair step done: ';
+const REPORT_MAX = 1000;
 type HistoryItem = { text: string } | { steps: string[] };
 /**
  * The history laid out for reading: one date per day, and a run of repair steps under one line with the steps
@@ -198,7 +199,7 @@ function TenantSnagCard({ s, drawing, rules, ask, onAnswered }: { s: TenantSnag;
                     {d.items.map((it, j) => ('steps' in it ? (
                       <li key={j}>
                         {it.steps.length === 1 ? 'Repair step done:' : `${it.steps.length} repair steps done:`}
-                        <ul className="hl-timeline-steps">{it.steps.map((name) => <li key={name}><Icon name="check" size={14} /><span>{name}</span></li>)}</ul>
+                        <ol className="hl-timeline-steps">{it.steps.map((name) => <li key={name}>{name}</li>)}</ol>
                       </li>
                     ) : <li key={j}>{it.text}</li>))}
                   </ul>
@@ -240,7 +241,9 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
         ))}
       </div>
       <label className="hl-label" htmlFor="t-desc">What do you see?</label>
-      <textarea id="t-desc" className="hl-input" rows={3} value={text} onChange={(e) => setText(e.target.value)} placeholder="For example: water seeps out under the shower screen" />
+      <textarea id="t-desc" className="hl-input" rows={3} value={text} maxLength={REPORT_MAX} aria-describedby="t-desc-count" onChange={(e) => setText(e.target.value)} placeholder="For example: water seeps out under the shower screen" />
+      {/* Quiet until the words are near the server's limit (tenantRaiseSnag keeps 1000). */}
+      <small id="t-desc-count" className="hl-home-limit" aria-live="polite">{text.length > REPORT_MAX - 100 ? `${text.length} of ${REPORT_MAX} characters` : ''}</small>
       <span className="hl-label" id="t-photo-l">Photo (helps the site team)</span>
       {/* A real button instead of the browser's "Choose File / No file chosen". The preview below shows the photo, so the
           line beside the button says only whether there is one: a camera file name ("IMG_2041.jpg") is noise to an owner. */}
@@ -304,7 +307,7 @@ function IsItFixed({ s, rules, onAnswered }: { s: TenantSnag; rules?: TenantView
       {no ? (
         <>
           <label className="hl-label" htmlFor={noteId}>What do you still see?</label>
-          <textarea id={noteId} className="hl-input" rows={2} value={note} onChange={(e) => setNote(e.target.value)} />
+          <textarea id={noteId} className="hl-input" rows={2} value={note} maxLength={1000} onChange={(e) => setNote(e.target.value)} />
           <div className="hl-home-actions">
             <button className="hl-btn primary" disabled={busy} onClick={() => answer(false)} data-testid={`tfixed-no-send-${s.ref}`}>Reopen it</button>
             <button className="hl-btn subtle" disabled={busy} onClick={() => setNo(false)}>Cancel</button>

@@ -66,9 +66,8 @@
 .hl-timeline time { color: var(--hl-subtle); font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; }
 .hl-timeline > li > ul { display: grid; gap: var(--hl-s-100); }
 .hl-timeline > li > ul > li { text-wrap: pretty; }
-.hl-timeline .hl-timeline-steps { display: grid; gap: var(--hl-s-025); margin-top: var(--hl-s-050); color: var(--hl-subtle); }
-.hl-timeline-steps li { display: flex; align-items: flex-start; gap: var(--hl-s-100); }
-.hl-timeline-steps .hl-ic { flex: none; margin-top: 3px; color: var(--hl-verified-text); }
+.hl-timeline .hl-timeline-steps { display: grid; gap: var(--hl-s-025); margin-top: var(--hl-s-050); padding-left: var(--hl-s-300); list-style: decimal; color: var(--hl-subtle); }
+.hl-timeline-steps li::marker { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-variant-numeric: tabular-nums; color: var(--hl-subtlest); }
 .hl-tcard.snag .hl-planthumb { display: block; margin: var(--hl-s-150) 0 0; }
 .hl-tcard.snag .hl-planthumb img { max-height: 180px; }
 
@@ -88,6 +87,9 @@
 .hl-tcard .hl-photo.big { display: block; width: auto; max-width: 100%; height: auto; max-height: 200px; margin-top: var(--hl-s-150); border-radius: var(--hl-r-md); }
 .hl-home-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--hl-s-100) var(--hl-s-150); margin-top: var(--hl-s-200); }
 .hl-home-why { text-wrap: pretty; }
+/* The quiet count under the report box: empty until the words are near the limit. */
+.hl-home-limit { display: block; margin-top: var(--hl-s-050); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; }
+.hl-home-limit:empty { margin: 0; }
 .hl-tcard.signoff .hl-label { margin-top: var(--hl-s-150); }
 .hl-home-check { display: flex; align-items: center; gap: var(--hl-s-100); margin-top: var(--hl-s-150); min-height: 32px; }
 .hl-home-check input { flex: none; width: 16px; height: 16px; margin: 0; }
@@ -107,10 +109,9 @@
   .hl-tenant-col { padding: var(--hl-s-200) var(--hl-s-200) var(--hl-s-400); font-size: 16px; line-height: 24px; }
   .hl-tenant.has-bar .hl-tenant-col { padding-bottom: calc(48px + var(--hl-s-600) + env(safe-area-inset-bottom, 0px)); }
   .hl-home-sub { font-size: 16px; line-height: 24px; }
-  .hl-home-bar { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: var(--hl-s-100) var(--hl-s-200) calc(var(--hl-s-100) + env(safe-area-inset-bottom, 0px)); background: var(--hl-surface); border-top: 1px solid var(--hl-border); }
-  /* Content fades as it passes under the bar instead of being sliced through a line of text. */
-  .hl-home-bar::before { content: ''; position: absolute; left: 0; right: 0; bottom: calc(100% + 1px); height: 20px; background: linear-gradient(to bottom, color-mix(in srgb, var(--hl-bg) 0%, transparent), var(--hl-bg)); pointer-events: none; }
-  .hl-tenant-cta { width: 100%; min-height: 48px; font-size: var(--hl-fs-title-s); border-radius: var(--hl-r-md); }
+  /* The report button sits in the phone's bottom sheet: solid paper, a bold rule, the 12 px top corners. */
+  .hl-home-bar { position: fixed; z-index: 5; left: 0; right: 0; bottom: 0; padding: var(--hl-s-100) var(--hl-s-200) calc(var(--hl-s-100) + env(safe-area-inset-bottom, 0px)); background: var(--hl-surface); border: 1px solid var(--hl-border-bold); border-bottom: 0; border-radius: var(--hl-r-sheet) var(--hl-r-sheet) 0 0; }
+  .hl-tenant-cta { width: 100%; min-height: 48px; font-size: var(--hl-fs-title-s); border-radius: var(--hl-r-sm); }
   .hl-tcard.snag .detail, .hl-ps-proof, .hl-timeline > li, .hl-timeline time, .hl-home-more p { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
   .hl-tcard small, .hl-home-count { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
   .hl-tcard.snag { padding-bottom: 0; }
@@ -122,7 +123,6 @@
   .hl-tcard.snag > div:last-child:not([hidden]) { padding-bottom: var(--hl-s-200); }
   .hl-timeline > li { grid-template-columns: minmax(0, 1fr); gap: var(--hl-s-050); }
   .hl-timeline time { font-weight: 600; color: var(--hl-text); }
-  .hl-timeline-steps .hl-ic { margin-top: 5px; }
   .hl-tcard .hl-label { font-size: var(--hl-fs-body); }
   .hl-tcard .hl-chips button { min-height: 44px; padding: var(--hl-s-100) var(--hl-s-200); font-size: 16px; }
   .hl-home-file .hl-btn { min-height: 44px; padding: var(--hl-s-100) var(--hl-s-200); font-size: 16px; }
