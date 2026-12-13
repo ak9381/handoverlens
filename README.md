@@ -71,6 +71,8 @@ node e2e/book.mjs       # your own building from sample drawings: place rooms, p
 node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify, assign with records, no demo aids on a real property (51 checks)
 ```
 
+`npm run evals` runs fixed inputs through all 17 Rovo actions (refusals, citations, caller from context); what they check and the results: [docs/EVALS.md](docs/EVALS.md).
+
 Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/dist` as it is. More: [DEPLOY.md](DEPLOY.md).
 
 ## Honest notes

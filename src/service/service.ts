@@ -2264,9 +2264,11 @@ export class HandoverService {
   async createHandoverReport(caller: Caller, p: { issueKey: string; spaceKey?: string }): Promise<Result<{ pageId: string; url: string; title: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
+      // Found by the action evals: without this, someone with no SmartSnagFix role could copy a chain into Confluence.
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
-      if (v?.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The owner view shows your unit only.');
+      if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The owner view shows your unit only.');
       if (c.snag.state !== 'closed') return fail('INVALID_STATE', 'The handover record is written once the punch item is closed.');
       const settings = await this.store.getSettings();
       const spaceKey = p.spaceKey || settings.spaceKey;
@@ -2284,7 +2286,7 @@ export class HandoverService {
         res = await this.deps.confluence.createPage(spaceKey, title, body, 'punchwalk-handover');
         if ('conflict' in res) return fail('CONFLICT', 'A page with this title already exists.');
       }
-      if (v) await this.store.addAudit(await this.audit(c.snag.issueKey, v.actorId, 'handover_report_created', { url: res.url }));
+      await this.store.addAudit(await this.audit(c.snag.issueKey, v.actorId, 'handover_report_created', { url: res.url }));
       return ok(res);
     });
   }
