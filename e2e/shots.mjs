@@ -88,7 +88,7 @@ async function bandContrast(page) {
 /** Mock mode: call the service as one demo role, taking the labelled demo override when the same person played an earlier role. */
 async function asRole(page, issueKey, role, name, payload = {}) {
   return page.evaluate(async ({ issueKey, role, name, payload }) => {
-    const { call } = await import('/src/api.ts');
+    const { call } = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/src\/api\.ts(\?|$)/.test(n)) ?? '/src/api.ts');
     await call('setActingRole', { role, issueKey });
     let r = await call(name, { issueKey, ...payload });
     if (!r.ok && r.error.code === 'SOD_VIOLATION') r = await call(name, { issueKey, ...payload, demoOverride: true });
@@ -868,7 +868,7 @@ if (!ONLY || ONLY === 'views') {
   // Proof that's hard to fake: no capture time is refused; an over-allowance crew claim waits for a headcount on site.
   page = await open('?mock&reset&view=panel&issue=HL-3&role=contractor', { w: 760, h: 1000, wait: 2500 });
   const noTime = await page.evaluate(async () => {
-    const { call } = await import('/src/api.ts');
+    const { call } = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/src\/api\.ts(\?|$)/.test(n)) ?? '/src/api.ts');
     const c = document.createElement('canvas');
     c.width = 12;
     c.height = 12;
