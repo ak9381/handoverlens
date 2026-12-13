@@ -1,0 +1,201 @@
+// End-to-end: a judge's own building from sample drawings. Place the rooms on the plan (mouse, keyboard and touch),
+// Run writes the property book, the book card shows its pages, Rovo answers from it, and a tap on the plan picks the
+// room under it. Mock mode, real service code in the browser.
+// Needs: npm run dev:ui. Run: CHROME_PATH=... node e2e/book.mjs
+import { chromium } from '@playwright/test';
+import { mkdirSync } from 'node:fs';
+import { testPhoto } from './testPhoto.mjs';
+
+const BASE = process.env.HL_URL ?? 'http://127.0.0.1:5173/';
+const OUT = process.env.HL_SHOTS ?? 'e2e/.shots';
+mkdirSync(OUT, { recursive: true });
+const browser = await chromium.launch({ executablePath: process.env.CHROME_PATH ?? '/usr/bin/google-chrome' });
+let passed = 0;
+let failed = 0;
+const errors = [];
+const check = (c, m) => {
+  console.log(`${c ? 'ok  ' : 'FAIL'} ${m}`);
+  c ? passed++ : failed++;
+};
+async function open(q, opts = {}) {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...opts });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', (e) => errors.push(e.message));
+  page.on('console', (m) => m.type() === 'error' && !/unmount|DevTools/i.test(m.text()) && errors.push(m.text()));
+  await page.goto(BASE + q);
+  await page.waitForTimeout(1500);
+  return page;
+}
+/** A box's place on the plan, in percent of the image, read from its style. */
+const boxAt = (page, room) =>
+  page.getByTestId(`room-box-${room}`).evaluate((el) => Object.fromEntries(['left', 'top', 'width', 'height'].map((k) => [k, parseFloat(el.style[k])])));
+/** Focus moves after the next frame: wait for it, briefly. */
+const focused = (page, id) => page.waitForFunction((t) => document.activeElement?.dataset.testid === t, id, { timeout: 1000 }).then(() => true, () => false);
+const inside = (b) => b.left >= 0 && b.top >= 0 && b.left + b.width <= 100.01 && b.top + b.height <= 100.01;
+
+async function toRooms(page) {
+  await page.getByTestId('setup-own').click();
+  await page.getByTestId('kind-building').click();
+  await page.getByTestId('prop-name').fill('Maple Court');
+  await page.getByTestId('next').click();
+  await page.getByTestId('floors').fill('3');
+  await page.getByTestId('per-floor').fill('2');
+  await page.getByTestId('sample-drawings').click();
+  await page.getByTestId('next-rooms').waitFor();
+}
+
+// ---------- sample drawings, place the rooms ----------
+let page = await open('?mock&fresh&reset');
+await toRooms(page);
+const types = await page.getByTestId('unit-types').innerText();
+check(/Type A/.test(types) && /Type B/.test(types), 'sample drawings: Type A and Type B');
+await page.screenshot({ path: `${OUT}/b01-units.png` });
+await page.getByTestId('next-rooms').click();
+await page.getByTestId('room-boxes').waitFor();
+check((await page.locator('[data-testid^="room-box-"]').count()) === 6, 'Place the rooms: 6 boxes on the Type A drawing');
+await page.screenshot({ path: `${OUT}/b02-rooms.png` });
+
+// mouse: drag a box, then drag its corner
+const before = await boxAt(page, 'Balcony');
+const bb = await page.getByTestId('room-box-Balcony').boundingBox();
+await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
+await page.mouse.down();
+await page.mouse.move(bb.x + bb.width / 2 + 30, bb.y + bb.height / 2 + 20, { steps: 5 });
+await page.mouse.up();
+const dragged = await boxAt(page, 'Balcony');
+check(dragged.left > before.left && dragged.top > before.top && inside(dragged), 'mouse: a box drags and stays inside the drawing');
+const corner = await page.getByTestId('room-box-Balcony').locator('.hl-rbox-size').boundingBox();
+await page.mouse.move(corner.x + corner.width / 2, corner.y + corner.height / 2);
+await page.mouse.down();
+await page.mouse.move(corner.x + 25, corner.y + 15, { steps: 5 });
+await page.mouse.up();
+const sized = await boxAt(page, 'Balcony');
+check(sized.width > dragged.width && sized.left === dragged.left, 'mouse: the corner square resizes');
+await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
+await page.mouse.down();
+await page.mouse.move(bb.x + 3000, bb.y - 3000, { steps: 5 });
+await page.mouse.up();
+check(inside(await boxAt(page, 'Balcony')), 'mouse: dragged far off, the box stops at the edge');
+
+// keyboard: arrows move, Shift resizes, Delete takes the box off, Place puts it back
+await page.getByTestId('room-box-Balcony').focus();
+const k0 = await boxAt(page, 'Balcony');
+await page.keyboard.press('ArrowDown');
+const k1 = await boxAt(page, 'Balcony');
+check(Math.abs(k1.top - k0.top - 1) < 0.01, 'keyboard: an arrow moves the box 1%');
+await page.keyboard.press('Shift+ArrowLeft');
+const k2 = await boxAt(page, 'Balcony');
+check(Math.abs(k1.width - k2.width - 1) < 0.01 && k2.left === k1.left, 'keyboard: Shift and an arrow resize the box');
+const ring = await page.getByTestId('room-box-Balcony').evaluate((el) => el.matches(':focus-visible') && getComputedStyle(el).outlineStyle !== 'none');
+check(ring, 'keyboard: the focused box shows a focus ring');
+await page.screenshot({ path: `${OUT}/b03-rooms-focus.png` });
+await page.keyboard.press('Delete');
+await page.getByTestId('room-place-Balcony').waitFor();
+check((await page.locator('[data-testid^="room-box-"]').count()) === 5 && (await focused(page, 'room-place-Balcony')), 'keyboard: Delete takes the box off and focus moves to its Place button');
+await page.keyboard.press('Enter');
+await page.getByTestId('room-box-Balcony').waitFor();
+check(await focused(page, 'room-box-Balcony'), 'Place puts the box back and focuses it');
+
+// rename: a duplicate is refused inline, a new name moves the box with it
+const name = page.getByLabel('Name of Balcony');
+await name.fill('Kitchen');
+await name.press('Enter');
+check(/Use a name no other room has/.test(await page.getByTestId('room-boxes').innerText()), 'rename: a name another room has is refused');
+await name.fill('Patio');
+await name.press('Enter');
+check((await page.getByTestId('room-box-Patio').count()) === 1 && (await page.getByTestId('room-box-Balcony').count()) === 0, 'rename: the box takes the new name');
+await page.getByLabel('Add a room').fill('Study');
+await page.getByLabel('Add a room').press('Enter');
+check((await page.getByTestId('room-box-Study').count()) === 1, 'Add a room adds its box');
+const bath = await boxAt(page, 'Bath');
+await page.context().close();
+
+// touch: a finger drags a box (Chrome turns touches into pointer events)
+page = await open('?mock&fresh&reset', { hasTouch: true, isMobile: true, viewport: { width: 390, height: 844 } });
+await toRooms(page);
+await page.screenshot({ path: `${OUT}/b04-units-390.png`, fullPage: true });
+await page.getByTestId('next-rooms').click();
+await page.getByTestId('room-boxes').waitFor();
+await page.screenshot({ path: `${OUT}/b05-rooms-390.png`, fullPage: true });
+const t0 = await boxAt(page, 'Living');
+const tb = await page.getByTestId('room-box-Living').boundingBox();
+const cdp = await page.context().newCDPSession(page);
+const touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+await touch('touchStart', tb.x + 10, tb.y + 10);
+for (let i = 1; i <= 5; i++) await touch('touchMove', tb.x + 10 + i * 4, tb.y + 10 + i * 3);
+await touch('touchEnd');
+const t1 = await boxAt(page, 'Living');
+check(t1.left > t0.left && t1.top > t0.top, 'touch: a finger drags a box');
+await page.context().close();
+
+// upload: your own drawing for a type; a PDF gets the same advice Settings gives
+page = await open('?mock&fresh&reset');
+await page.getByTestId('setup-own').click();
+await page.getByTestId('kind-building').click();
+await page.getByTestId('prop-name').fill('Maple Court');
+await page.getByTestId('next').click();
+await page.getByTestId('upload-drawings').click();
+await page.getByTestId('drawing-file-0').setInputFiles({ name: 'plan.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.4') });
+check(/export page 1 as a PNG or JPEG/.test(await page.getByTestId('setup-units').innerText()), 'upload: a PDF is refused with the export advice');
+await page.getByTestId('drawing-file-0').setInputFiles(await testPhoto(page));
+await page.getByTestId('next-rooms').click();
+await page.getByTestId('room-boxes').waitFor();
+check((await page.locator('[data-testid^="room-box-"]').count()) === 0 && (await page.locator('[data-testid^="room-place-"]').count()) > 0, 'upload: your own drawing starts with no boxes, every room has Place');
+await page.screenshot({ path: `${OUT}/b05b-rooms-upload.png` });
+await page.context().close();
+
+// dark, desktop
+page = await open('?mock&fresh&reset&theme=dark');
+await toRooms(page);
+await page.getByTestId('next-rooms').click();
+await page.getByTestId('room-boxes').waitFor();
+await page.screenshot({ path: `${OUT}/b06-rooms-dark.png` });
+await page.context().close();
+
+// ---------- Run writes the book ----------
+page = await open('?mock&fresh&reset');
+await toRooms(page);
+await page.getByTestId('next-rooms').click();
+await page.getByTestId('room-boxes').waitFor();
+await page.getByTestId('create').click();
+await page.getByTestId('setup-done').waitFor({ timeout: 20000 });
+const runlist = page.locator('.hl-runlist li');
+const bookLine = runlist.filter({ hasText: 'Property book' });
+check((await bookLine.count()) === 1 && /\bok\b/.test(await bookLine.getAttribute('class')) && /4 pages in Confluence/.test(await bookLine.innerText()), 'Run: Property book, 4 pages in Confluence');
+const drawLine = runlist.filter({ hasText: 'Drawings' });
+check((await drawLine.count()) === 1 && /\bok\b/.test(await drawLine.getAttribute('class')), 'Run: the drawings are saved');
+check((await runlist.locator('.fail').count()) === 0 && (await page.locator('.hl-runlist li.fail').count()) === 0, 'Run: no line failed');
+await page.screenshot({ path: `${OUT}/b07-done.png`, fullPage: true });
+
+// ---------- the property book card ----------
+const pages = page.getByTestId('book-page');
+check((await pages.count()) === 4 && (await pages.allInnerTexts()).some((t) => t.includes('Maple Court: Type A')), 'book card: 4 page links, one is Maple Court: Type A');
+check((await pages.first().getAttribute('target')) === '_blank', 'book card: pages open in a new tab');
+await page.getByTestId('book-ask').click();
+await page.getByTestId('book-answer').waitFor();
+const answer = await page.getByTestId('book-answer').innerText();
+check(/Unit 101 is Type A/.test(answer) && /local preview/i.test(answer), 'Ask Rovo: the answer names the unit type, labelled local preview');
+check((await page.getByTestId('book-answer').getByRole('link', { name: 'Maple Court: Type A, version 1' }).count()) === 1, 'Ask Rovo: cites Maple Court: Type A, version 1');
+await page.getByTestId('book-check').click();
+await page.getByTestId('book-nochange').waitFor();
+check((await page.getByTestId('book-nochange').innerText()).trim() === 'No changes on the pages.', 'Check page changes: none yet');
+await page.screenshot({ path: `${OUT}/b08-book.png`, fullPage: true });
+
+// ---------- a tap on the plan picks the room under it ----------
+await page.getByTestId('first-raise').click();
+await page.getByTestId('flat-plan').waitFor();
+check(/Unit 101/.test(await page.getByTestId('flat-plan').innerText()), 'first raise opens unit 101 (Type A)');
+const img = page.getByTestId('plan-image');
+await img.waitFor();
+const ib = await img.boundingBox();
+await img.click({ position: { x: ((bath.left + bath.width / 2) / 100) * ib.width, y: ((bath.top + bath.height / 2) / 100) * ib.height } });
+const chip = page.getByTestId('plan-rooms').getByRole('button', { name: 'Bath', exact: true });
+check((await chip.getAttribute('aria-pressed')) === 'true', 'a tap on the Bath box picks Bath');
+await page.screenshot({ path: `${OUT}/b09-tap.png` });
+await page.context().close();
+
+check(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
+await browser.close();
+console.log(`\n${passed} ok, ${failed} FAIL`);
+process.exit(failed ? 1 : 0);

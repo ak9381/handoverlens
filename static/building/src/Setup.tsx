@@ -1,17 +1,23 @@
 // First open and setting up your own property. One goal per screen, one main button.
 import { useEffect, useRef, useState } from 'react';
-import { commonRoomsFor, LAYOUTS, type PropertyKind } from '@app/core/property';
+import { commonRoomsFor, LAYOUTS, type Layout, type PropertyKind, type RoomBox } from '@app/core/property';
 import { FLAT_TYPES } from '@app/core/layout';
+import type { BookPage } from '@app/core/propertyBook';
+import { demoPlanBoxes, demoPlanUrl } from '@app/seed/demoPlan';
 import { PICK_RULES } from './rulesPick';
 import type { LayoutDraft } from '@app/service/ports';
 import { askAgent, call } from './api';
 import { Icon } from './icons';
+import { planFromUrl, preparePlan } from './photo';
+import { RoomBoxEditor } from './RoomBoxes';
+import { PropertyBookCard } from './PropertyBook';
 
-type UnitType = { label: string; rooms: string[] };
+type UnitType = { label: string; rooms: string[]; boxes?: RoomBox[]; drawing?: string /* data URL */ };
 const DRAWING_PROMPT = "I'll attach our floor plan. Read the unit types and rooms and propose them for SmartSnagFix.";
 const SHOWN = 12; // unit positions with their own type picker; later positions repeat the pattern
+const PDF_MSG = 'That is a PDF. Open it, export page 1 as a PNG or JPEG, then add that image.';
 
-type Step = 'start' | 'what' | 'units' | 'run' | 'done';
+type Step = 'start' | 'what' | 'units' | 'rooms' | 'run' | 'done';
 type RunLine = { label: string; state: 'wait' | 'busy' | 'ok' | 'fail'; detail?: string };
 
 export function Start({ onDemo, onSetup, busy, error }: { onDemo: () => void; onSetup: () => void; busy: boolean; error?: string }) {
@@ -62,6 +68,8 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
   const [handover, setHandover] = useState('');
   const [csv, setCsv] = useState<string | null>(null);
   const [lines, setLines] = useState<RunLine[]>([]);
+  const [uploading, setUploading] = useState(false);
+  const [drawMsg, setDrawMsg] = useState<{ kind: 'warning' | 'error'; text: string } | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const csvFile = useRef<HTMLInputElement>(null);
   // Each screen starts at its title, so a keyboard or screen reader user lands on the new question.
@@ -133,36 +141,84 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
     await loadDraft();
   };
 
+  // The judge path: our drawn Type A and Type B, each with its rooms already boxed on the drawing.
+  const useSample = async () => {
+    setDrawMsg(null);
+    try {
+      const ids = ['A', 'B'] as const;
+      const drawings = await Promise.all(ids.map((id) => planFromUrl(demoPlanUrl(id))));
+      setTypes(ids.map((id, i) => ({ label: FLAT_TYPES[id].label, rooms: FLAT_TYPES[id].rooms.map((r) => r.room), boxes: demoPlanBoxes(id), drawing: drawings[i] })));
+      setOrder([]);
+      setActive(0);
+      setNaming(false);
+      setUploading(false);
+    } catch {
+      setDrawMsg({ kind: 'error', text: 'The sample drawings did not load. Try again.' });
+    }
+  };
+  const addDrawing = async (i: number, f?: File) => {
+    if (!f) return;
+    if (f.type === 'application/pdf' || /\.pdf$/i.test(f.name)) return setDrawMsg({ kind: 'warning', text: PDF_MSG });
+    setDrawMsg(null);
+    try {
+      const drawing = await preparePlan(f);
+      setTypes((ts) => ts.map((t, j) => (j === i ? { ...t, drawing, boxes: [] } : t)));
+    } catch {
+      setDrawMsg({ kind: 'error', text: `${f.name} is not an image we can read. Use a PNG or JPEG.` });
+    }
+  };
+  const drawn = types.some((t) => t.drawing);
+
   const run = async () => {
     setStep('run');
     const plan: RunLine[] = [
       { label: 'Units and rooms', state: 'wait' },
+      ...(drawn && !csv ? [{ label: 'Drawings', state: 'wait' as const }] : []),
       { label: 'Jira: closing needs proof', state: 'wait' },
       { label: 'Repair procedures', state: 'wait' },
+      { label: 'Property book', state: 'wait' },
     ];
     setLines(plan);
-    const mark = (i: number, state: RunLine['state'], detail?: string) => setLines((l) => l.map((x, j) => (j === i ? { ...x, state, detail } : x)));
-    mark(0, 'busy');
-    const several = types.length > 1 || usedDraft;
-    const spec = { name: name.trim(), kind, rooms: types[0].rooms, layoutLabel: types[0].label, count, prefix: 'Home ', floors, unitsPerFloor: perFloor, ...(several ? { layouts: types, typeOrder: Array.from({ length: shown }, (_, i) => orderFor(i)) } : {}) };
-    const made = await call<{ units: number; rooms: number; common: number }>('createProperty', csv ? { name: name.trim(), csv, handoverDate: handover || undefined } : { spec, handoverDate: handover || undefined, usedDraft: usedDraft || undefined });
-    if (!made.ok) return mark(0, 'fail', made.error.message);
-    mark(0, 'ok', `${made.data.units} ${made.data.units === 1 ? 'unit' : 'units'} · ${made.data.rooms} rooms${made.data.common ? ` + ${made.data.common} common areas` : ''}`);
+    const mark = (label: string, state: RunLine['state'], detail?: string) => setLines((l) => l.map((x) => (x.label === label ? { ...x, state, detail } : x)));
+    mark('Units and rooms', 'busy');
+    const several = types.length > 1 || usedDraft || drawn; // boxes travel only with the layouts list
+    // A room removed on the units screen takes its box with it.
+    const layouts = types.map(({ label, rooms, boxes = [] }) => ({ label, rooms, boxes: boxes.filter((b) => rooms.includes(b.room)) }));
+    const spec = { name: name.trim(), kind, rooms: types[0].rooms, layoutLabel: types[0].label, count, prefix: 'Home ', floors, unitsPerFloor: perFloor, ...(several ? { layouts, typeOrder: Array.from({ length: shown }, (_, i) => orderFor(i)) } : {}) };
+    const made = await call<{ units: number; rooms: number; common: number; layouts: Layout[] }>('createProperty', csv ? { name: name.trim(), csv, handoverDate: handover || undefined } : { spec, handoverDate: handover || undefined, usedDraft: usedDraft || undefined });
+    if (!made.ok) return mark('Units and rooms', 'fail', made.error.message);
+    mark('Units and rooms', 'ok', `${made.data.units} ${made.data.units === 1 ? 'unit' : 'units'} · ${made.data.rooms} rooms${made.data.common ? ` + ${made.data.common} common areas` : ''}`);
     await call('saveSetup', { rulesPack: pack });
-    mark(1, 'busy');
+    if (drawn && !csv) {
+      mark('Drawings', 'busy');
+      const withDrawing = types.filter((t) => t.drawing);
+      let failed = '';
+      for (const t of withDrawing) {
+        // The server names each type from its label (cleaned), so match on the label; one type is the only one.
+        const typeId = made.data.layouts.length === 1 ? made.data.layouts[0].id : made.data.layouts.find((l) => l.label === t.label.trim())?.id;
+        const r = typeId ? await call('savePlanImage', { typeId, dataUrl: t.drawing }) : { ok: false as const, error: { message: `${t.label} has no units, so its drawing is not saved.` } };
+        if (!r.ok) failed = r.error.message;
+      }
+      mark('Drawings', failed ? 'fail' : 'ok', failed || `${withDrawing.length} ${withDrawing.length === 1 ? 'plan' : 'plans'}, rooms placed`);
+    }
+    mark('Jira: closing needs proof', 'busy');
     const ws = await call<{ steps: { label: string; ok: boolean; detail: string }[] }>('setupWorkspace', {});
     const bad = ws.ok ? ws.data.steps.find((s) => !s.ok) : undefined;
-    mark(1, ws.ok && !bad ? 'ok' : 'fail', ws.ok ? (bad ? `${bad.label}: ${bad.detail}` : ws.data.steps.map((s) => s.detail).join(' · ')) : ws.error.message);
-    mark(2, 'busy');
+    mark('Jira: closing needs proof', ws.ok && !bad ? 'ok' : 'fail', ws.ok ? (bad ? `${bad.label}: ${bad.detail}` : ws.data.steps.map((s) => s.detail).join(' · ')) : ws.error.message);
+    mark('Repair procedures', 'busy');
     const pr = await call<{ created: number; kept: number }>('createStarterProcedures');
-    mark(2, pr.ok ? 'ok' : 'fail', pr.ok ? (pr.data.created ? `${pr.data.created} starter procedures` : `Using your ${pr.data.kept} procedures`) : pr.error.message);
+    mark('Repair procedures', pr.ok ? 'ok' : 'fail', pr.ok ? (pr.data.created ? `${pr.data.created} starter procedures` : `Using your ${pr.data.kept} procedures`) : pr.error.message);
+    mark('Property book', 'busy');
+    const book = await call<{ pages: BookPage[] }>('writePropertyBook');
+    mark('Property book', book.ok ? 'ok' : 'fail', book.ok ? `${book.data.pages.length} pages in Confluence` : book.error.message);
     setStep('done');
   };
 
   const second = kind === 'home' ? 'Rooms' : kind === 'homes' ? 'Homes and rooms' : 'Floors and units';
+  const steps = drawn && !csv ? ['Property', second, 'Place rooms'] : ['Property', second];
   const stepLine = (n: number) => (
-    <ol className="hl-stepline" aria-label={`Step ${n} of 2`}>
-      {['Property', second].map((label, i) => (
+    <ol className="hl-stepline" aria-label={`Step ${n} of ${steps.length}`}>
+      {steps.map((label, i) => (
         <li key={label} className={i + 1 === n ? 'now' : i + 1 < n ? 'done' : ''} aria-current={i + 1 === n ? 'step' : undefined}>
           <span className="n" aria-hidden="true">{i + 1 < n ? <Icon name="check" size={12} /> : i + 1}</span>
           {label}
@@ -330,6 +386,30 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
                 )}
               </div>
               {rovoMsg && <div className="hl-msg info" data-testid="rovo-msg" role="status"><Icon name="info" size={14} />{rovoMsg}</div>}
+              <div className="hl-field hl-wiz-drawings">
+                <span className="hl-field-label" id="dw-label">Drawings</span>
+                <div className="hl-row" role="group" aria-labelledby="dw-label">
+                  <button type="button" className="hl-btn" data-testid="sample-drawings" aria-describedby="dw-help" onClick={useSample}>Use sample drawings</button>
+                  <button type="button" className="hl-btn" data-testid="upload-drawings" aria-expanded={uploading} onClick={() => setUploading(!uploading)}>Upload your drawings</button>
+                </div>
+                <p className="hl-field-help" id="dw-help">Our drawn sample plans, labelled Illustration. Swap in your own any time in Settings.</p>
+                <p className="hl-wiz-drawn" role="status">{drawn ? <><Icon name="check" size={14} />Drawings for {types.filter((t) => t.drawing).map((t) => t.label).join(', ')}. Next, place the rooms.</> : null}</p>
+                {uploading && (
+                  <ul className="hl-wiz-drawlist">
+                    {types.map((t, i) => (
+                      <li key={i}>
+                        <span>{t.label || 'Unnamed'}</span>
+                        <span className="hl-wiz-drawstate">{t.drawing ? 'Added' : 'No drawing'}</span>
+                        <label className="hl-btn hl-filebtn">
+                          {t.drawing ? 'Replace' : 'Add'}<span className="hl-sr"> the {t.label} drawing</span>
+                          <input type="file" className="hl-sr" accept="image/png,image/jpeg,application/pdf" data-testid={`drawing-file-${i}`} onChange={(e) => addDrawing(i, e.target.files?.[0])} />
+                        </label>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {drawMsg && <div className={`hl-msg ${drawMsg.kind}`} role="alert"><Icon name="warning" size={14} />{drawMsg.text}</div>}
+              </div>
             </>
           )}
           <div className="hl-field hl-wiz-narrow">
@@ -344,7 +424,42 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
                 {csv ? 'From your unit list' : `${unitsCount} ${unitsCount === 1 ? 'unit' : 'units'} · ${roomCount} rooms${kind === 'building' ? ` + ${commonCount} common areas` : ''}`}
                 {tooMany && ' · too many: upload a unit list instead'}
               </span>
-              <button type="button" className="hl-btn primary" data-testid="create" disabled={(!csv && (!typesOk || tooMany || unitsCount < 1))} aria-describedby={whyNoCreate ? 'create-why' : undefined} onClick={run}>Create</button>
+              {drawn && !csv ? (
+                <button type="button" className="hl-btn primary" data-testid="next-rooms" disabled={!typesOk || tooMany || unitsCount < 1} aria-describedby={whyNoCreate ? 'create-why' : undefined} onClick={() => setStep('rooms')}>Next</button>
+              ) : (
+                <button type="button" className="hl-btn primary" data-testid="create" disabled={(!csv && (!typesOk || tooMany || unitsCount < 1))} aria-describedby={whyNoCreate ? 'create-why' : undefined} onClick={run}>Create</button>
+              )}
+            </span>
+          </div>
+        </div>
+      </div>
+    );
+
+  if (step === 'rooms')
+    return (
+      <div className="hl-onboard" data-testid="setup-rooms">
+        <div className="hl-onboard-card wide">
+          {stepLine(3)}
+          <h2 ref={title} tabIndex={-1}>Place the rooms</h2>
+          <p className="hl-start-lead">Drag each box onto its room. Pins land in the right room.</p>
+          {types.length > 1 && (
+            <div className="hl-pick" role="group" aria-label="Unit type" data-testid="room-types">
+              {types.map((t, i) => <button key={i} type="button" aria-pressed={i === active} onClick={() => setActive(i)}>{t.label || 'Unnamed'}</button>)}
+            </div>
+          )}
+          {cur.drawing ? (
+            <RoomBoxEditor key={active} src={cur.drawing} alt={`Drawing of ${cur.label}`} rooms={cur.rooms} boxes={cur.boxes ?? []} onChange={(boxes, rooms) => setCur({ boxes, rooms })} />
+          ) : (
+            <div className="hl-field">
+              <p className="hl-field-help">{cur.label} has no drawing. Its units walk on a room list.</p>
+              <ul className="hl-chips" aria-label={`Rooms of ${cur.label}`}>{cur.rooms.map((r) => <li key={r} className="hl-chip">{r}</li>)}</ul>
+            </div>
+          )}
+          <div className="hl-wiz-foot">
+            <button type="button" className="hl-btn" onClick={() => setStep('units')}>Back</button>
+            <span className="hl-wiz-go">
+              <span className="hl-wiz-sum">{types.filter((t) => t.drawing).map((t) => `${t.label}: ${(t.boxes ?? []).length} of ${t.rooms.length} placed`).join(' · ')}</span>
+              <button type="button" className="hl-btn primary" data-testid="create" onClick={run}>Create</button>
             </span>
           </div>
         </div>
@@ -367,6 +482,8 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
         {step === 'done' && (
           <>
             <p className="hl-onboard-note">Contractors, owners and plan images are in Settings, whenever you need them.</p>
+            <PropertyBookCard />
+            {/* Task 15 mounts <PunchImport /> here, under the property book. */}
             <button type="button" className="hl-btn primary big" data-testid="first-raise" onClick={onDone}>Raise your first punch item</button>
           </>
         )}

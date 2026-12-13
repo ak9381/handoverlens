@@ -1083,3 +1083,57 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-holdtag.big .hl-ic, .hl-holdtag.refused .hl-ic { color: inherit; }
 .hl-holdtag.big::after, .hl-holdtag.refused::after { background: var(--hl-surface); }
 .hl-demo-note-inline { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+
+/* ---------- place the rooms: a box per room on the plan image ---------- */
+.hl-onboard-card.wide { width: min(920px, 100%); }
+.hl-boxed { display: grid; grid-template-columns: minmax(0, 1fr) 240px; gap: var(--hl-s-300); align-items: start; margin: var(--hl-s-150) 0; }
+/* A drawing is light paper in either theme, so the boxes on it keep light-theme ink and blue (the stamp tokens and the light accent). */
+.hl-boxed-plan .hl-planimg { --rbox-ink: var(--hl-stamp); --rbox-blue: #1E4E8C; display: block; touch-action: none; user-select: none; -webkit-user-select: none; }
+.hl-boxed-plan .hl-planimg img { width: 100%; }
+.hl-boxed-plan .hl-field-help { margin: var(--hl-s-100) 0 0; }
+.hl-rbox { position: absolute; display: block; padding: 0; margin: 0; border: 1.5px solid var(--rbox-ink); border-radius: 0; background: color-mix(in srgb, var(--rbox-blue) 10%, transparent); color: var(--hl-on-stamp); cursor: grab; touch-action: none; font: inherit; line-height: var(--hl-lh-caption); transition: background-color var(--hl-dur-1) var(--hl-ease); }
+.hl-rbox:hover { background: color-mix(in srgb, var(--rbox-blue) 18%, transparent); }
+.hl-rbox.dragging { cursor: grabbing; background: color-mix(in srgb, var(--rbox-blue) 22%, transparent); }
+/* The box in hand sits on top, so its corner square is never under a neighbor. */
+.hl-rbox:focus, .hl-rbox.dragging { z-index: 1; }
+.hl-rbox:focus-visible { outline: 2px solid var(--rbox-blue); outline-offset: 1px; border-color: var(--rbox-blue); }
+.hl-rbox-name { position: absolute; left: 0; top: 0; max-width: 100%; padding: 1px 4px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; background: var(--rbox-ink); color: var(--hl-on-stamp); font-size: var(--hl-fs-caption); font-weight: 600; }
+.hl-rbox-size { position: absolute; right: -1px; bottom: -1px; width: 10px; height: 10px; background: var(--rbox-ink); cursor: nwse-resize; touch-action: none; }
+/* The visible square is small; the hit area is not. */
+.hl-rbox-size::after { content: ''; position: absolute; inset: -9px; }
+@media (pointer: coarse) { .hl-rbox-size { width: 14px; height: 14px; } .hl-rbox-size::after { inset: -15px; } }
+.hl-boxed-side { display: grid; gap: var(--hl-s-100); }
+.hl-boxed-rooms { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--hl-border); }
+.hl-boxed-rooms li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--hl-s-100); padding: var(--hl-s-075) 0; border-bottom: 1px solid var(--hl-border); }
+.hl-boxed-rooms .hl-field-err { grid-column: 1 / -1; }
+.hl-boxed-placed { min-width: 64px; text-align: center; color: var(--hl-subtle); font-size: var(--hl-fs-caption); }
+.hl-boxed-rooms .hl-btn { min-width: 64px; }
+.hl-boxed-side .hl-addroom .hl-input { max-width: none; }
+@media (max-width: 760px) { .hl-boxed { grid-template-columns: minmax(0, 1fr); } }
+.hl-wiz-drawings { margin-bottom: var(--hl-s-200); }
+.hl-wiz-drawings .hl-field-help { margin: 0; }
+.hl-wiz-drawlist { list-style: none; margin: var(--hl-s-050) 0 0; padding: 0; border-top: 1px solid var(--hl-border); }
+.hl-wiz-drawlist li { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; align-items: center; gap: var(--hl-s-150); padding: var(--hl-s-075) 0; border-bottom: 1px solid var(--hl-border); }
+.hl-wiz-drawn { display: flex; align-items: center; gap: var(--hl-s-075); margin: 0; font-size: var(--hl-fs-small); color: var(--hl-verified-text); }
+.hl-wiz-drawn:empty { display: none; }
+.hl-wiz-drawstate { color: var(--hl-subtle); font-size: var(--hl-fs-caption); }
+.hl-wiz-drawlist .hl-filebtn { min-width: 80px; }
+
+/* ---------- the property book: pages, page changes, Rovo's answer ---------- */
+.hl-book { display: grid; gap: var(--hl-s-100); margin: var(--hl-s-300) 0 var(--hl-s-200); padding-top: var(--hl-s-200); border-top: 1px solid var(--hl-border); text-align: left; }
+.hl-book h3 { display: flex; align-items: center; gap: var(--hl-s-100); margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; }
+.hl-book-lead { margin: 0; color: var(--hl-subtle); text-wrap: pretty; }
+.hl-book-pages { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hl-border); }
+.hl-book-pages li { padding: var(--hl-s-075) 0; border-bottom: 1px solid var(--hl-border); }
+.hl-book-pages a { color: var(--hl-link); text-underline-offset: 3px; }
+.hl-book-none { margin: 0; color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-book .hl-msg { margin: 0; }
+.hl-book-diff { display: grid; gap: var(--hl-s-100); padding: var(--hl-s-150) 0; border-top: 1px solid var(--hl-border); }
+.hl-book-diff-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hl-s-100); margin: 0; font-weight: 600; }
+.hl-book-diff-head span { color: var(--hl-subtle); font-size: var(--hl-fs-caption); font-weight: 400; font-variant-numeric: tabular-nums; }
+.hl-book-changes { list-style: none; margin: 0; padding: 0; }
+.hl-book-changes li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hl-s-100); padding: var(--hl-s-075) 0; border-bottom: 1px solid var(--hl-border); }
+.hl-book-answer { display: grid; gap: var(--hl-s-075); justify-items: start; padding: var(--hl-s-150) 0 0; border-top: 1px dotted var(--hl-border-bold); }
+.hl-book-answer p { margin: 0; text-wrap: pretty; }
+.hl-book-cites { display: flex; flex-wrap: wrap; gap: var(--hl-s-075); }
+.hl-book-pending { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
