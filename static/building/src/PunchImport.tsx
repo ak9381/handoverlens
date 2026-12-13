@@ -1,0 +1,71 @@
+// Setup, optional: punch items a builder already has, from a CSV. Each row is raised through the normal raise path on
+// the server, in batches; every bad row is shown with its reason.
+import { useRef, useState } from 'react';
+import type { Result } from '@app/core/types';
+import { IMPORT_BATCH } from '@app/core/punchCsv';
+import { call } from './api';
+import { download } from './download';
+import { Icon } from './icons';
+
+type Batch = { created: { row: number; issueKey: string; contractor?: string }[]; bad: { row: number; reason: string }[]; next?: number; total: number };
+
+const SAMPLE = 'unit,room,trade,description\n101,Bath,plumbing,"Grout cracked, two tiles loose by the tub"\n102,Kitchen,electrical,Outlet by the sink is dead\n201,Living,HVAC,No air from the vent\n';
+
+export function PunchImport({ onDone }: { onDone?: (created: number) => void }) {
+  const file = useRef<HTMLInputElement>(null);
+  const [csv, setCsv] = useState<{ name: string; text: string } | null>(null);
+  const [progress, setProgress] = useState<string | null>(null);
+  const [added, setAdded] = useState(0);
+  const [bad, setBad] = useState<Batch['bad'] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  async function run() {
+    if (!csv) return;
+    setError(null);
+    setBad(null);
+    setProgress('Adding punch items');
+    let done = 0;
+    let from: number | undefined = 0;
+    while (from !== undefined) {
+      const r: Result<Batch> = await call<Batch>('importPunchItems', { csv: csv.text, from });
+      if (!r.ok) {
+        setError(r.error.message);
+        break;
+      }
+      done += r.data.created.length;
+      setAdded(done);
+      setBad(r.data.bad);
+      from = r.data.next;
+      if (from !== undefined) setProgress(`Adding ${Math.min(from + IMPORT_BATCH, r.data.total)} of ${r.data.total}`);
+    }
+    setProgress(null);
+    if (done) onDone?.(done);
+  }
+
+  return (
+    <div className="hl-onboard-card" data-testid="punch-import">
+      <h2>Punch items you already have (optional)</h2>
+      <p className="hl-onboard-note">A CSV with unit, room, trade and description. Each row is raised and sent to its contractor.</p>
+      <button type="button" className="hl-btn subtle" onClick={() => download('punch-items-sample.csv', SAMPLE)}><Icon name="download" size={14} /> Download a sample file</button>
+      <div className="hl-raise-bare">
+        <button type="button" className="hl-btn" disabled={!!progress || added > 0} onClick={() => file.current?.click()}>{csv ? csv.name : 'Pick a CSV file'}</button>
+        <input ref={file} type="file" accept=".csv,text/csv" hidden data-testid="punch-csv" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setCsv({ name: f.name, text: await f.text() }); setError(null); setBad(null); } }} />
+        <button type="button" className="hl-btn primary" data-testid="punch-import-go" disabled={!csv || !!progress || added > 0} onClick={run}>{added > 0 ? 'Added' : 'Import'}</button>
+      </div>
+      {progress && <ul className="hl-runlist" aria-live="polite"><li className="busy"><i aria-hidden="true" /><span>{progress}</span></li></ul>}
+      {!progress && bad && (
+        <div className={`hl-msg ${added ? 'success' : 'warning'}`} role="status" data-testid="punch-result">
+          {added ? `${added} ${added === 1 ? 'punch item' : 'punch items'} added.` : 'No punch items added. Fix the rows below and pick the file again.'}
+        </div>
+      )}
+      {error && <div className="hl-msg error" role="alert"><Icon name="warning" size={14} />{error}</div>}
+      {!!bad?.length && (
+        <ul className="hl-runlist" data-testid="punch-bad">
+          {bad.map((b) => (
+            <li key={b.row} className="fail"><i aria-hidden="true"><Icon name="x" size={12} /></i><span>Row {b.row}: {b.reason}</span></li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
