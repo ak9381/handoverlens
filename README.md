@@ -63,9 +63,9 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 670 unit tests: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
+npm test           # 782 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
-npm run e2e        # with dev:ui running: the demo journey, light and dark (247 checks)
+npm run e2e        # with dev:ui running: the demo journey, light and dark (249 checks)
 npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view (29 checks)
 node e2e/book.mjs       # your own building from sample drawings: place rooms, property book, Rovo answer, CSV import, gate (34 checks)
 node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify, assign with records, no demo aids on a real property (51 checks)
