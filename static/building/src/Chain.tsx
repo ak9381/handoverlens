@@ -197,7 +197,8 @@ const sentence = (t: string) => `${t[0].toUpperCase()}${t.slice(1)}${/[.!?]$/.te
  */
 function gateRules(data: SnagChain): GateRule[] {
   const { gate, workorder } = data;
-  const contractor = workorder?.contractorName ?? 'The contractor';
+  // No work order yet: nobody can record a step until QA assigns a contractor, so the band names that.
+  const contractor = workorder?.contractorName ?? 'QA assigns a contractor';
   const seqsOf = (codes: Missing['code'][]) => [...new Set(gate.missing.filter((m) => codes.includes(m.code) && (m.seq || m.stepId)).map((m) => m.seq ?? m.stepId))];
   const rows: GateRule[] = [];
   const photo = seqsOf(['STEP_NOT_RECORDED', 'PHOTO_MISSING']);

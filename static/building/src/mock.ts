@@ -34,7 +34,8 @@ class SampleScanner implements RoomScanner {
 const SCAN_WORDS: Record<string, string> = { plumbing: 'Damp patch on the bathroom wall, water stain', electrical: 'Outlet position is on the wrong wall' };
 
 const DB = 'handoverlens-mock';
-const KEY = 'state-v2';
+// v3: drops a demo saved before the seed renamed HL-10's room to Hall bath, so the preview matches Jira.
+const KEY = 'state-v3';
 
 function idb(): Promise<IDBDatabase | null> {
   return new Promise((resolve) => {

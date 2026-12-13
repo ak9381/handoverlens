@@ -54,6 +54,7 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
   const [step, setStep] = useState<Step>('what');
   const [kind, setKind] = useState<PropertyKind>('building');
   const [name, setName] = useState('');
+  const [imported, setImported] = useState(false);
   const [pack, setPack] = useState('US-TX');
   const [types, setTypes] = useState<UnitType[]>([{ label: LAYOUTS[2].label, rooms: LAYOUTS[2].rooms }]);
   const [active, setActive] = useState(0);
@@ -147,7 +148,7 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
     setDrawMsg(null);
     try {
       const ids = ['A', 'B'] as const;
-      const drawings = await Promise.all(ids.map((id) => planFromUrl(demoPlanUrl(id))));
+      const drawings = await Promise.all(ids.map((id) => planFromUrl(demoPlanUrl(id, true))));
       setTypes(ids.map((id, i) => ({ label: FLAT_TYPES[id].label, rooms: FLAT_TYPES[id].rooms.map((r) => r.room), boxes: demoPlanBoxes(id), drawing: drawings[i] })));
       setOrder([]);
       setActive(0);
@@ -484,8 +485,8 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
           <>
             <p className="hl-onboard-note">Contractors, owners and plan images are in Settings, whenever you need them.</p>
             <PropertyBookCard />
-            <PunchImport />
-            <button type="button" className="hl-btn primary big" data-testid="first-raise" onClick={onDone}>Raise your first punch item</button>
+            <PunchImport onDone={() => setImported(true)} />
+            <button type="button" className="hl-btn primary big" data-testid="first-raise" onClick={onDone}>{imported ? 'Raise a punch item' : 'Raise your first punch item'}</button>
           </>
         )}
       </div>

@@ -43,7 +43,7 @@ export function demoPlanBoxes(typeId: 'A' | 'B'): RoomBox[] {
   return typeOf(typeId).rooms.map((r) => ({ room: r.room, x: (M + r.x * S) / W, y: (M + r.y * S) / H, w: (r.w * S) / W, h: (r.h * S) / H }));
 }
 
-function svg(typeId: string): string {
+function svg(typeId: string, sample = false): string {
   const t = typeOf(typeId);
   const { doors = [], windows = [] } = t;
   const { W, H } = sizeOf(t.typeId);
@@ -86,12 +86,14 @@ function svg(typeId: string): string {
     g += `<text x="${px(r.x + r.w) - 20}" y="${top}" ${font} font-size="${big}" fill="#3b3f44" text-anchor="end">${r.room}</text>`;
     if (r.h >= 2) g += `<text x="${px(r.x + r.w) - 20}" y="${top + big}" ${font} font-size="${big - 8}" fill="#6b7076" text-anchor="end">${feetLabel(r.w, r.h)}</text>`;
   }
-  g += `<text x="${M}" y="${H - FOOT / 2 + 4}" ${font} font-size="28" font-weight="700" fill="#5b6066">ILLUSTRATION</text>`;
-  g += `<text x="${M + 220}" y="${H - FOOT / 2 + 4}" ${font} font-size="28" fill="#5b6066">DemoDev ${t.label} plan, fictional, sizes in feet</text>`;
+  // On a builder's own property the drawing is a stand-in for theirs: say sample, never DemoDev.
+  const [tag, words] = sample ? ['SAMPLE DRAWING', `${t.label} plan, not your building, sizes in feet`] : ['ILLUSTRATION', `DemoDev ${t.label} plan, fictional, sizes in feet`];
+  g += `<text x="${M}" y="${H - FOOT / 2 + 4}" ${font} font-size="28" font-weight="700" fill="#5b6066">${tag}</text>`;
+  g += `<text x="${M + (sample ? 300 : 220)}" y="${H - FOOT / 2 + 4}" ${font} font-size="28" fill="#5b6066">${words}</text>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${g}</svg>`;
 }
 
-/** The drawing of a type (A when none is given) as a data URL for an <img>. */
-export function demoPlanUrl(typeId: string = DEMO_PLAN_TYPE): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg(typeId))}`;
+/** The drawing of a type (A when none is given) as a data URL for an <img>; sample: captioned for a builder's own property. */
+export function demoPlanUrl(typeId: string = DEMO_PLAN_TYPE, sample = false): string {
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg(typeId, sample))}`;
 }

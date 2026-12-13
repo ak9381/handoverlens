@@ -179,6 +179,10 @@ describe('plan image: the walk screen', () => {
     expect(decodeURIComponent(demoPlanUrl())).toMatch(/ILLUSTRATION[\s\S]*Type A plan, fictional/);
     const b = decodeURIComponent(demoPlanUrl('B'));
     expect(b).toMatch(/Type B plan, fictional, sizes in feet/);
+    // On a builder's own property the same drawing says it is a sample, never DemoDev.
+    const own = decodeURIComponent(demoPlanUrl('A', true));
+    expect(own).toMatch(/SAMPLE DRAWING[\s\S]*Type A plan, not your building/);
+    expect(own).not.toMatch(/DemoDev|ILLUSTRATION/);
     // The hall bath is a real hall bath (5 x 10 ft), smaller than the master bath (9 x 10 ft); doors are drawn.
     expect(b).toContain('>Hall bath<');
     expect(b).toContain('>5 x 10 ft<');

@@ -8,7 +8,7 @@ A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian
 
 **Who it is for.** The QA engineer and the costing engineer at a US multifamily developer or general contractor.
 
-**What is different.** Punch list tools such as Procore and Fieldwire record who signed an item off. In our reading of their public docs, they do not stop the system of record from closing the item until the company's own procedure is proven, and they do not check a crew claim against a counted headcount before the bill is paid.
+**What is different.** Punch list tools such as Procore and Fieldwire record who signed an item off. In our reading of their public docs, they do not stop the system of record from closing the item until the company's own procedure is proven, and they do not check a crew claim against a counted headcount before the bill is paid. Ours is not an automatic verdict on a contractor's claim: it puts the claimed crew next to the headcount counted on site that day and the allowance in the procedure, and an engineer accepts or rejects it with a reason before the item can close or the bill is paid.
 
 **How SmartSnagFix solves it.** Each punch item goes to the contractor who covers that unit and trade. A leak, a live electrical fault or a structural crack follows the builder's own Confluence repair procedure, step by step: a photo and reading for each step, and the crew and material used, checked against the allowance in the procedure. Someone who did none of the work signs it off. Jira's own Done transition refuses anything less, and Rovo tells you why, citing the procedure.
 
@@ -37,7 +37,7 @@ Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. 
 3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2** in the procedure, so Jira refuses Done again. Ask Rovo "Which claims are waiting for a check?", then accept the claim with a reason as the engineer. The item can now be signed.
 4. On HL-3, open **Agents**, search "SmartSnagFix Auditor", press **Enable** once: it audits the chain and can't close anything.
 5. In **Rovo**, pick **SmartSnagFix**, attach a photo of something in your room and ask "Who fixes this?".
-6. **Set up my own property** (link at the bottom of the demo sidebar). Your own building in 3 minutes: pick **A building**, press **Use sample drawings**, then **Next** and **Create**. Open the **Property book** pages in Confluence, ask Rovo "What rooms does unit 101 have?", then import the sample punch items CSV and try to move one to **Done**. Have your own floor plan? Upload it instead, or let Rovo read it and propose the unit types and rooms.
+6. **Set up my own property** (link at the bottom of the demo sidebar). Your own building in 3 minutes: pick **A building**, type a building name (Next stays off until it has one), press **Next**, then **Use sample drawings**, **Next** to see the rooms placed, and **Create**. Open the **Property book** pages in Confluence, ask Rovo "What rooms does unit 101 have?", then import the sample punch items CSV and try to move one to **Done**. Have your own floor plan? Upload it instead, or let Rovo read it and propose the unit types and rooms.
 
 ## What it does
 
