@@ -67,22 +67,23 @@ public class MainActivity extends Activity {
     private void showSignIn(String error) {
         root.removeAllViews();
         title("SmartSnagFix Capture");
-        text("Sign in to your Atlassian site once. Your API token is encrypted on this phone and only sent to your site.", 14, 0xFF44546F);
+        text("Sign in to your Atlassian site once. Your API token is encrypted on this phone and only sent to your site. Make one at id.atlassian.com → Security → API tokens.", 14, 0xFF44546F);
         EditText site = field("Site, e.g. your-site.atlassian.net", InputType.TYPE_TEXT_VARIATION_URI, secrets.site());
         EditText email = field("Atlassian email", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, secrets.email());
-        EditText token = field("API token (id.atlassian.com → Security → API tokens)", InputType.TYPE_TEXT_VARIATION_PASSWORD, "");
+        EditText token = field("API token", InputType.TYPE_TEXT_VARIATION_PASSWORD, "");
         if (error != null) text(error, 14, 0xFFAE2E24);
         Button go = button("Sign in", true);
         go.setOnClickListener(v -> {
+            String s = site.getText().toString().trim(), e = email.getText().toString().trim(), t = token.getText().toString().trim();
+            if (s.isEmpty() || e.isEmpty() || t.isEmpty()) { (s.isEmpty() ? site : e.isEmpty() ? email : token).setError("Fill this in."); return; }
             go.setEnabled(false);
-            String s = site.getText().toString(), e = email.getText().toString(), t = token.getText().toString();
             io.execute(() -> {
                 try {
                     String name = new JiraClient(s, e, t).whoami();
                     secrets.save(s, e, t);
                     runOnUiThread(() -> { showCapture(); say("Signed in as " + name + "."); });
                 } catch (Exception ex) {
-                    runOnUiThread(() -> showSignIn(ex.getMessage()));
+                    runOnUiThread(() -> showSignIn(ex instanceof java.net.UnknownHostException ? "Can't reach " + s + ". Check the site name and your connection." : ex.getMessage()));
                 }
             });
         });
