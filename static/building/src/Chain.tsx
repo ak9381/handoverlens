@@ -45,9 +45,9 @@ function Cite({ m }: { m?: Missing['citation'] }) {
       {text}
     </a>
   ) : (
-    <span className="hl-cite-tag" title="Local copy (Confluence not connected)">
+    <span className="hl-cite-tag" title="The procedure page is not linked: Confluence is not connected on this site, so SmartSnagFix uses its own copy.">
       <Icon name="doc" size={12} />
-      {text}
+      {text} · not linked
     </span>
   );
 }
@@ -396,7 +396,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       if (r.ok)
         setAgent({
           title: "Why can't this punch item close?",
-          from: 'From the gate',
+          from: res === 'unavailable' ? 'From the gate. Rovo is not on this site.' : 'From the gate',
           body: (
             <>
               <p style={{ whiteSpace: 'pre-wrap' }}>{r.data.explanationText.split('\n')[0]}</p>

@@ -33,6 +33,8 @@ export type PropertySummary = {
   crewMusters: boolean;
   /** The property book's pages in Confluence (empty until a Jira admin writes it). */
   book: BookPage[];
+  /** The demo was put away by this property: Settings offers to bring it back. */
+  demoParked: boolean;
 };
 
 const EMAIL = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
@@ -81,6 +83,7 @@ export class PropertySetup {
         plans: Object.fromEntries(Object.entries(s.plans ?? {}).map(([t, r]) => [t, r.at])),
         crewMusters: s.crewMusters !== false,
         book: s.book?.pages ?? [],
+        demoParked: !!s.parkedDemo,
       });
     });
   }

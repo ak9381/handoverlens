@@ -6,7 +6,7 @@ import { rulesFor } from '@app/core/rules';
 import { PICK_RULES, pickable } from './rulesPick';
 import { DISCIPLINES } from '@app/core/types';
 import type { Contractor, PropertySummary } from '@app/service/propertySetup';
-import { call } from './api';
+import { bringDemoBack, call } from './api';
 import { preparePlan } from './photo';
 import { usePlanImage } from './PlanImage';
 import type { Layout } from '@app/core/property';
@@ -80,6 +80,7 @@ export default function Settings({ onClose, units, start = 'contractors' }: { on
             {sum && tab === 'owners' && <Owners units={units} onSaved={load} owners={sum.owners} />}
             {sum && tab === 'rules' && <Rules current={sum.rulesPack} serviceTarget={sum.serviceTargetDays} warranty={sum.warranty} onSaved={load} />}
             {sum && tab === 'procedures' && <Procedures list={sum.procedures} onSaved={load} />}
+            {sum?.property && sum.demoParked && <DemoBack name={sum.property.name} />}
             {sum?.property && <StartOver name={sum.property.name} />}
           </div>
         </div>
@@ -413,6 +414,35 @@ function Procedures({ list, onSaved }: { list: { title: string; url: string }[];
       <div className="hl-set-actions">
         <button type="button" className={`hl-btn${list.length ? '' : ' primary'}`} onClick={async () => { const r = await call<{ created: number }>('createStarterProcedures'); setMsg(r.ok ? { kind: 'success', text: `${r.data.created} starter pages added.` } : { kind: 'error', text: r.error.message }); onSaved(); }}>Add the starter procedures</button>
       </div>
+      <Notice msg={msg} />
+    </section>
+  );
+}
+
+/** The demo this property put away: one confirm, then the property is forgotten and the demo loads on the same issues. */
+export function DemoBack({ name }: { name: string }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<Msg>(null);
+  const go = async () => {
+    setBusy(true);
+    const e = await bringDemoBack(name);
+    setBusy(false);
+    if (e) return setMsg({ kind: 'error', text: e });
+    location.reload();
+  };
+  return (
+    <section className="hl-startover" aria-labelledby="demo-back-h" data-testid="demo-back">
+      <h3 id="demo-back-h">Bring the demo back</h3>
+      <p className="hl-field-help">The demo (HL-3, HL-10 and the rest) is put away while {name} is set up. Bringing it back forgets {name}; Jira issues stay.</p>
+      {!open ? (
+        <button type="button" className="hl-btn" data-testid="demo-back-open" onClick={() => setOpen(true)}>Bring the demo back…</button>
+      ) : (
+        <div className="hl-row">
+          <button type="button" className="hl-btn primary" data-testid="demo-back-go" disabled={busy} onClick={go}>{busy ? 'Loading the demo…' : `Forget ${name}, bring the demo back`}</button>
+          <button type="button" className="hl-btn" disabled={busy} onClick={() => setOpen(false)}>Keep {name}</button>
+        </div>
+      )}
       <Notice msg={msg} />
     </section>
   );

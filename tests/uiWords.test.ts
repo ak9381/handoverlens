@@ -81,3 +81,16 @@ describe('one vocabulary on every screen', () => {
     expect(countedUnits([kept])[0]).toBe(kept);
   });
 });
+
+describe('setup outcome', () => {
+  it('ready only when every part worked; otherwise says what worked, what did not, and what to do', async () => {
+    const { setupOutcome } = await import('../static/building/src/words');
+    expect(setupOutcome('Maple Court', [{ label: 'Units and rooms', state: 'ok' }, { label: 'Property book', state: 'ok' }])).toEqual({ title: 'Maple Court is ready.' });
+    const o = setupOutcome('Judge Test Tower', [{ label: 'Units and rooms', state: 'ok' }, { label: 'Jira: closing needs proof', state: 'ok' }, { label: 'Repair procedures', state: 'fail' }, { label: 'Property book', state: 'fail' }], true);
+    expect(o.title).not.toMatch(/ready/);
+    expect(o.title).toBe('Judge Test Tower is set up, but 2 of 4 parts did not finish.');
+    expect(o.worked).toBe('Working now: Units and rooms, Jira: closing needs proof.');
+    expect(o.todo).toMatch(/Confluence/);
+    expect(o.todo).toMatch(/site admin/);
+  });
+});

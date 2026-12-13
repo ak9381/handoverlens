@@ -223,6 +223,38 @@ check(await page.getByTestId('gate-rules').isVisible(), `${pins[0]}: pressing Cl
 await page.screenshot({ path: `${OUT}/b10-gate.png` });
 await page.context().close();
 
+// ---------- own property after the demo: the demo is put away honestly, its items still refuse Done, and it comes back ----------
+page = await open('?mock&reset');
+await page.getByTestId('own-from-demo').click();
+check(/puts the demo away/.test(await page.getByTestId('replaces-demo').innerText()), 'from the demo: setup warns that it puts the demo away');
+await page.getByTestId('kind-home').click();
+await page.getByTestId('prop-name').fill('Judge Home');
+await page.getByTestId('next').click();
+await page.getByTestId('create').click();
+await page.getByTestId('setup-done').waitFor({ timeout: 20000 });
+check(await page.getByTestId('demo-back').isVisible(), 'done screen offers Bring the demo back');
+await page.goto(`${BASE}?mock&view=panel&issue=HL-3`);
+await page.waitForTimeout(1500);
+const parked = await page.locator('body').innerText();
+check(/HL-3 is a demo item/.test(parked) && /Bring the demo back/.test(parked) && !/not in SmartSnagFix yet/.test(parked), 'HL-3 after own property: says it is a demo item and how to bring the demo back (no dead end)');
+const gate = await page.evaluate(async () => (await import('/src/api.ts')).call('getSnagChain', { issueKey: 'HL-3' }));
+check(gate && !gate.ok && /Bring the demo back/.test(gate.error.message), 'HL-3 after own property: the panel read is refused too, with the way back');
+await page.goto(`${BASE}?mock`);
+await page.waitForTimeout(1500);
+// A single home opens on its rooms over a scrim: close them, then Settings in the home bar.
+if (await page.locator('.hl-scrim').count()) await page.locator('.hl-scrim').click({ position: { x: 5, y: 5 } });
+await page.locator('.hl-homebar').getByRole('button', { name: 'Settings' }).click();
+await page.getByTestId('demo-back-open').click();
+await page.getByTestId('demo-back-go').click();
+await page.waitForURL(/mock/);
+await page.waitForTimeout(2500);
+await page.goto(`${BASE}?mock&view=panel&issue=HL-3`);
+await page.waitForTimeout(1500);
+const back = await page.evaluate(async () => (await import('/src/api.ts')).call('getSnagChain', { issueKey: 'HL-3' }));
+check(back.ok && /Can't close HL-3: 6 of 8 steps left/.test(await page.locator('body').innerText()), 'Bring the demo back: HL-3 is a punch item again, held by its steps (6 of 8 left)');
+await page.screenshot({ path: `${OUT}/b11-demo-back.png` });
+await page.context().close();
+
 check(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
 await browser.close();
 console.log(`\n${passed} ok, ${failed} FAIL`);

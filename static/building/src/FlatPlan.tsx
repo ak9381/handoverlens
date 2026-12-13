@@ -210,12 +210,15 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
   };
 
   const raise = async () => {
-    if (!draft?.room || !disc) return;
+    if (!draft?.room || !disc) return false;
     setBusy(true);
     setErr(null);
     const r = await call<{ issueKey: string; woId: string; lane: string; contractor?: string; due?: string; planFrom?: string }>('createSnag', { unitId: unit.unitId, room: draft.room, discipline: disc, rawText: text, pinX: draft.x, pinY: draft.y, ...(draft.onPlan ? { onPlan: true } : {}), urgent, ...(photo ? { dataUrl: photo } : {}) });
     setBusy(false);
-    if (!r.ok) return setErr(r.error.message);
+    if (!r.ok) {
+      setErr(r.error.message);
+      return false;
+    }
     // No contractor yet is a job for the user, so it reads as a warning, not a success.
     setToastWarn(!r.data.contractor);
     setToast(r.data.contractor ? `${r.data.issueKey} → ${r.data.contractor} · ${r.data.lane === 'quick' ? 'quick fix' : r.data.planFrom ? `plan ready from ${(r.data as { planName?: string }).planName ?? r.data.planFrom}` : 'full procedure'}${r.data.due ? ` · ${r.data.due}` : ''}` : `${r.data.issueKey} raised. No ${TRADE[disc].toLowerCase()} contractor yet: add one in Settings.`);
@@ -227,6 +230,15 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
     setDisc('');
     setUrgent(false);
     onCreated(r.data.issueKey);
+    return true;
+  };
+  // Done with words or a photo still in the card raises it first: leaving never drops a punch item without a word.
+  const done = async () => {
+    if (text.trim() || photo) {
+      if (missing) return setErr(`${missing} to raise this one, or clear the words to leave without raising it.`);
+      if (!(await raise())) return;
+    }
+    setDraft(null);
   };
 
   /** A tap on a room or on the drawing starts a new punch item there (QA only; demo mode offers to play QA). */
@@ -406,7 +418,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
               {err && <div className="hl-msg error" role="alert">{err}</div>}
               <div className="hl-plan-raise-foot">
                 <button type="button" className="hl-btn primary" data-testid="raise-next" disabled={busy || !!missing} aria-describedby={missing ? 'hl-raise-why' : undefined} onClick={raise}>Raise · next</button>
-                <button type="button" className="hl-btn" onClick={() => setDraft(null)}>{draft.onPlan ? 'Done here' : 'Done in this room'}</button>
+                <button type="button" className="hl-btn" data-testid="raise-done" disabled={busy} onClick={done}>{draft.onPlan ? 'Done here' : 'Done in this room'}</button>
                 {missing && <span className="hl-helper" id="hl-raise-why">{missing}</span>}
               </div>
             </section>

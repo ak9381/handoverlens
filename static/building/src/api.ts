@@ -87,3 +87,14 @@ export async function resetDemoInBatches(onProgress?: (done: number, total: numb
   }
   return 'Reset did not finish. Press it again.';
 }
+
+/** Forgets the own property (its Jira issues stay) and loads the demo again on the same HL issues. Returns an error or null. */
+export async function bringDemoBack(propertyName: string): Promise<string | null> {
+  const c = await call('clearProperty', { confirmName: propertyName });
+  if (!c.ok) return c.error.message;
+  const r = await call<{ chainsPending?: boolean; steps?: { ok: boolean; label: string; detail: string }[] }>('setupDemoDev', { deferChains: true });
+  if (!r.ok) return r.error.message;
+  const bad = r.data.steps?.find((x) => !x.ok && x.label === 'Demo data');
+  if (bad) return bad.detail;
+  return r.data.chainsPending ? resetDemoInBatches() : null;
+}

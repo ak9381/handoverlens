@@ -243,6 +243,37 @@ describe('start over', () => {
   });
 });
 
+describe('the demo put away by an own property', () => {
+  it('its items still refuse Done, the panel and Bring in say how to bring the demo back, and Settings knows', async () => {
+    const { ps, svc, store } = setup();
+    await svc.seedDemo(admin);
+    const key = (await store.getSettings()).seedKeys![2];
+    await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'home', rooms: ['Bath'] } });
+    const gate = await svc.validateClose(key);
+    expect(gate.result).toBe(false);
+    expect(gate.errorMessage).toMatch(/demo item/);
+    expect(gate.errorMessage).toMatch(/Bring the demo back/);
+    const panel = await svc.getSnagChain(admin, { issueKey: key });
+    expect(!panel.ok && panel.error.message).toMatch(/Bring the demo back/);
+    expect(!panel.ok && (panel.error.details as { notInHoldpoint?: boolean } | undefined)?.notInHoldpoint).toBeFalsy();
+    const s = await ps.summary(admin);
+    expect(s.ok && s.data.demoParked).toBe(true);
+  });
+});
+
+describe('a site without Confluence', () => {
+  it('an own property still raises punch items, and the gate holds them', async () => {
+    const { ps, svc, confluence, store } = setup();
+    confluence.down = true;
+    await ps.createProperty(admin, { spec: { name: 'Judge Test Tower', kind: 'building', floors: 2, unitsPerFloor: 2, rooms: ['Bath'] } });
+    await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL', spaceKey: 'DD' });
+    const r = await svc.createSnag(admin, { unitId: 'A-01-101', room: 'Bath', discipline: 'architectural', rawText: 'Cracked tile by the tub' });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    expect((await svc.validateClose(r.data.issueKey)).result).toBe(false);
+  });
+});
+
 describe('replacing a property', () => {
   it('a real property with items on removed units is protected; demo items are not', async () => {
     const { ps, svc, store } = setup();

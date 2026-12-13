@@ -199,7 +199,7 @@ export default function Building() {
   if (err && !view) return <div className="hl-page hl-loaderr"><ErrorMsg message={err} /><button type="button" className="hl-btn" onClick={retry}>Try again</button></div>;
   if (!view) return <ShellSkeleton />;
   if ((!view.seeded && allUnits.length === 0) || onboard) {
-    if (onboard === 'wizard') return <SetupWizard onCancel={() => setOnboard('start')} onDone={async () => { await call('setActingRole', { role: 'qa' }); setOnboard(null); await load(); setMode('tower'); setOpenFirst(true); window.dispatchEvent(new Event(PROPERTY_EVENT)); }} />;
+    if (onboard === 'wizard') return <SetupWizard replacesDemo={!!view.seeded && !view.property} onCancel={() => setOnboard('start')} onDone={async () => { await call('setActingRole', { role: 'qa' }); setOnboard(null); await load(); setMode('tower'); setOpenFirst(true); window.dispatchEvent(new Event(PROPERTY_EVENT)); }} />;
     return (
       <Start
         busy={startBusy}

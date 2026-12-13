@@ -33,7 +33,7 @@ export class ForgeJira implements Jira {
         headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
         body: JSON.stringify({
           issueUpdates: items.slice(i, i + 50).map((it) => ({
-            fields: { project: { key: projectKey }, issuetype: { name: issueTypeName }, summary: it.summary, description: adf(it.description), labels: ['handoverlens', ...(it.labels ?? [])] },
+            fields: { project: { key: projectKey }, issuetype: { name: issueTypeName }, summary: it.summary, description: adf(it.description), labels: ['smartsnagfix', ...(it.labels ?? [])] },
           })),
         }),
       });

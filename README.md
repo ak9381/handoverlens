@@ -30,14 +30,14 @@ A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian
 
 ## Try it (about 3 minutes)
 
-Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin. Only Jira is required to install the app; the procedures and handover records live in Confluence, so the demo needs it too. Jira Service Management is optional (without it, contractors and owners need a Jira seat).
+Needs an Atlassian Cloud site with Jira, Confluence and Rovo, and a Jira admin (Codegeist judge sites have Rovo). Steps 1 to 3 work on Jira alone; steps 4 and 5 need Rovo, and the Confluence parts (procedure links, property book) need Confluence. Without them the panel says so: "Rule check, no AI" and "not linked". Jira Service Management is optional (without it, contractors and owners need a Jira seat).
 
-1. Install from the install link (in the submission). Open **Apps → SmartSnagFix** and press **Try the demo**: a 20-floor tower in Austin, Texas, with 20 punch items, the gate on Done and a contractor portal. It takes about a minute. A tip on that page says where to start.
-2. Open **HL-3** and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 of 8 steps left." In the **SmartSnagFix** panel press **Ask SmartSnagFix**: Rovo lists each missing step, linked to the Confluence procedure page.
-3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2** in the procedure, so Jira refuses Done again. Ask Rovo "Which claims are waiting for a check?", then accept the claim with a reason as the engineer. The item can now be signed.
-4. On HL-3, open **Agents**, search "SmartSnagFix Auditor", press **Enable** once: it lists what the chain is missing, built by fixed rules with no AI model, and can't close anything.
+1. Install from the install link (in the submission). In the install dialog, **tick Confluence** as well as Jira. Open **Apps → SmartSnagFix** and press **Try the demo**: a 20-floor tower in Austin, Texas, with 20 punch items, the gate on Done and a contractor portal. It takes about a minute.
+2. Open the Jira work item **HL-3** (search HL-3, or open it from the HL board), not the side panel in the app, and try to move it to **Done**. Jira refuses: "Can't close HL-3: 6 of 8 steps left." The **SmartSnagFix** panel is in the right column of the work item, under Details: expand it and press **Ask SmartSnagFix**. Rovo lists each missing step, linked to the Confluence procedure page.
+3. Open **HL-10**. Every step has a photo, but step 6 claims **5 crew against an allowance of 2** in the procedure, so Jira refuses Done again. Ask Rovo "Which claims are waiting for a check?", then accept the claim with a reason as an engineer: the **Demo: acting as QA** switch at the top of the panel picks who you play, and QA or Approver may check a claim. The item can now be signed.
+4. On HL-3, press the **Agents** button on the work item, search "SmartSnagFix Auditor", press **Enable** once: it lists what the chain is missing, built by fixed rules with no AI model, and can't close anything. (Agents in Jira needs a paid Jira plan with Rovo.)
 5. In **Rovo**, pick **SmartSnagFix**, attach a photo of something in your room and ask "Who fixes this?".
-6. **Set up my own property** (link at the bottom of the demo sidebar). Your own building in 3 minutes: pick **A building**, type a building name (Next stays off until it has one), press **Next**, then **Use sample drawings**, **Next** to see the rooms placed, and **Create**. Open the **Property book** pages in Confluence, ask Rovo "What rooms does unit 101 have?", then import the sample punch items CSV and try to move one to **Done**. Have your own floor plan? Upload it instead, or let Rovo read it and propose the unit types and rooms.
+6. **Set up my own property** (link at the bottom of the demo sidebar). This puts the demo away: HL-3 and the other demo items keep refusing Done, with a note to press **Settings → Bring the demo back**, which forgets your property and loads the demo again on the same items. Pick **A building**, type a name, **Next**, **Use sample drawings**, **Next** to see the rooms placed, and **Create**. Open the **Property book** pages in Confluence and ask Rovo "What rooms does unit 101 have?". Under **Punch items you already have**, press **Download a sample file**, then **Pick a CSV file** and choose it; try to move one of the new items to **Done**.
 
 ## What it does
 
@@ -63,12 +63,12 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 782 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
+npm test           # 801 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
-npm run e2e        # with dev:ui running: the demo journey, light and dark (249 checks)
+npm run e2e        # with dev:ui running: the demo journey, light and dark (258 checks)
 npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view (29 checks)
-node e2e/book.mjs       # your own building from sample drawings: place rooms, property book, Rovo answer, CSV import, gate (34 checks)
-node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify, assign with records, no demo aids on a real property (51 checks)
+node e2e/book.mjs       # your own building from sample drawings: place rooms, property book, Rovo answer, CSV import, gate, the demo put away and brought back (39 checks)
+node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify, assign with records, no demo aids on a real property, a site without Confluence (57 checks)
 ```
 
 `npm run evals` runs fixed inputs through all 17 Rovo actions (refusals, citations, caller from context); what they check and the results: [docs/EVALS.md](docs/EVALS.md).

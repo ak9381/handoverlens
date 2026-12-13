@@ -114,3 +114,20 @@ export const billWords = (text: string) =>
     .replace(/\bretention\b/g, 'retainage')
     .replace(/\bLabour\b/g, 'Labor')
     .replace(/\blabour\b/g, 'labor');
+
+/**
+ * The setup result in words: "ready" only when every part worked. Otherwise what works now, and what to do about the
+ * rest (Confluence missing is the usual cause on a Jira-only site).
+ */
+export function setupOutcome(name: string, lines: { label: string; state: string }[], noConfluence = false): { title: string; worked?: string; todo?: string } {
+  const bad = lines.filter((l) => l.state === 'fail');
+  if (!bad.length) return { title: `${name} is ready.` };
+  const good = lines.filter((l) => l.state === 'ok').map((l) => l.label);
+  return {
+    title: `${name} is set up, but ${bad.length} of ${lines.length} parts did not finish.`,
+    ...(good.length ? { worked: `Working now: ${good.join(', ')}.` } : {}),
+    todo: noConfluence
+      ? 'Procedures and the property book are Confluence pages, and SmartSnagFix cannot reach Confluence on this site. A site admin adds Confluence to the site and connects SmartSnagFix to it, then press Try again.'
+      : 'Press Try again. If a part still fails, its note above says why.',
+  };
+}

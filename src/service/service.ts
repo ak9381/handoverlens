@@ -866,7 +866,11 @@ export class HandoverService {
     return this.safe(async () => {
       const key = String(p?.issueKey ?? '').toUpperCase();
       const c = await this.loadChain(key);
-      if (!c) return fail('NOT_FOUND', `${key || 'This issue'} is not a SmartSnagFix punch item.`, { notInHoldpoint: true });
+      if (!c) {
+        const parked = parkedDemoMessage(key, await this.store.getSettings());
+        if (parked) return fail('NOT_FOUND', parked);
+        return fail('NOT_FOUND', `${key || 'This issue'} is not a SmartSnagFix punch item.`, { notInHoldpoint: true });
+      }
       const v = await this.viewer(caller);
       const blocked = await this.guard(v, c.snag);
       if (blocked) return blocked;
@@ -1603,6 +1607,8 @@ export class HandoverService {
       const s = await this.store.getSettings();
       if (!s.projectKey || !key.startsWith(`${s.projectKey}-`)) return fail('NOT_FOUND', `SmartSnagFix only covers issues in project ${s.projectKey ?? '(not set up)'}.`);
       if (await this.store.getSnag(key)) return fail('INVALID_STATE', 'Already a punch item.');
+      const parked = parkedDemoMessage(key, s);
+      if (parked) return fail('INVALID_STATE', parked);
       if (s.seedKeys?.includes(key)) return fail('INVALID_STATE', 'This demo item is still being built. Open SmartSnagFix setup and press Reset the demo.');
       const issue = await this.deps.jira.readCapture(key);
       if (!issue) return fail('NOT_FOUND', `SmartSnagFix could not read ${key}.`);
@@ -2200,7 +2206,10 @@ export class HandoverService {
       const c = await this.loadChain(String(issueKey));
       if (!c) {
         // A demo build that stopped part way leaves seeded issues with no chain yet: they must not close ungated.
-        const { seedKeys, projectKey } = await this.store.getSettings();
+        const st = await this.store.getSettings();
+        const { seedKeys, projectKey } = st;
+        const parked = parkedDemoMessage(String(issueKey), st);
+        if (parked) return { result: false, errorMessage: parked };
         if (seedKeys?.includes(String(issueKey))) return { result: false, errorMessage: 'SmartSnagFix is still building this demo item. Open SmartSnagFix setup and press Reset the demo.' };
         // Created straight in Jira in the gated project: no chain means nothing proven, so it can't close ungated.
         if (projectKey && String(issueKey).startsWith(`${projectKey}-`)) return { result: false, errorMessage: 'Raise this in SmartSnagFix first: open the SmartSnagFix panel on this issue.' };
@@ -3691,4 +3700,10 @@ function planCheckpoint(plan: FixPlan | undefined, name: (a: string | undefined)
 function payerCheckpoint(payer: PayerDraft | undefined, name: (a: string | undefined) => string): ActivityCheckpoint | undefined {
   if (!payer) return undefined;
   return payer.status === 'confirmed' ? { state: 'approved', text: `Confirmed by ${name(payer.confirmedBy) || 'the approving engineer'}` } : { state: 'waiting', text: 'Waiting for the approving engineer' };
+}
+
+/** A demo item whose demo was put away by an own property: never closes, and says how to get the demo back. */
+export function parkedDemoMessage(issueKey: string, s: Pick<Settings, 'parkedDemo' | 'property'>): string | undefined {
+  if (!s.parkedDemo?.seedKeys.includes(issueKey)) return undefined;
+  return `${issueKey} is a demo item. The demo is put away while ${s.property?.name ?? 'your own property'} is set up here. To try it again: SmartSnagFix, Settings, Bring the demo back.`;
 }

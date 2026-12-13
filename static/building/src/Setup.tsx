@@ -12,6 +12,8 @@ import { planFromUrl, preparePlan } from './photo';
 import { RoomBoxEditor } from './RoomBoxes';
 import { PropertyBookCard } from './PropertyBook';
 import { PunchImport } from './PunchImport';
+import { DemoBack } from './Settings';
+import { setupOutcome } from './words';
 
 type UnitType = { label: string; rooms: string[]; boxes?: RoomBox[]; drawing?: string /* data URL */ };
 const DRAWING_PROMPT = "I'll attach our floor plan. Read the unit types and rooms and propose them for SmartSnagFix.";
@@ -50,7 +52,8 @@ const KINDS: { kind: PropertyKind; label: string; hint: string }[] = [
   { kind: 'building', label: 'A building', hint: 'Floors and units' },
 ];
 
-export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel: () => void }) {
+/** replacesDemo: the demo is loaded here, so setup says plainly that it puts the demo away (and offers it back at the end). */
+export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => void; onCancel: () => void; replacesDemo?: boolean }) {
   const [step, setStep] = useState<Step>('what');
   const [kind, setKind] = useState<PropertyKind>('building');
   const [name, setName] = useState('');
@@ -71,6 +74,7 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
   const [csv, setCsv] = useState<string | null>(null);
   const [lines, setLines] = useState<RunLine[]>([]);
   const [uploading, setUploading] = useState(false);
+  const [noConfluence, setNoConfluence] = useState(false);
   const [drawMsg, setDrawMsg] = useState<{ kind: 'warning' | 'error'; text: string } | null>(null);
   const title = useRef<HTMLHeadingElement>(null);
   const csvFile = useRef<HTMLInputElement>(null);
@@ -181,7 +185,7 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
       { label: 'Property book', state: 'wait' },
     ];
     setLines(plan);
-    const mark = (label: string, state: RunLine['state'], detail?: string) => setLines((l) => l.map((x) => (x.label === label ? { ...x, state, detail } : x)));
+    const mark = markLine;
     mark('Units and rooms', 'busy');
     const several = types.length > 1 || usedDraft || drawn; // boxes travel only with the layouts list
     // A room removed on the units screen takes its box with it.
@@ -203,10 +207,23 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
       }
       mark('Drawings', failed ? 'fail' : 'ok', failed || `${withDrawing.length} ${withDrawing.length === 1 ? 'plan' : 'plans'}, rooms placed`);
     }
+    await finish(mark);
+  };
+
+  // The parts after the units: the Done gate, the procedures and the property book. Try again runs only these.
+  const finish = async (mark: (label: string, state: RunLine['state'], detail?: string) => void) => {
     mark('Jira: closing needs proof', 'busy');
     const ws = await call<{ steps: { label: string; ok: boolean; detail: string }[] }>('setupWorkspace', {});
-    const bad = ws.ok ? ws.data.steps.find((s) => !s.ok) : undefined;
-    mark('Jira: closing needs proof', ws.ok && !bad ? 'ok' : 'fail', ws.ok ? (bad ? `${bad.label}: ${bad.detail}` : ws.data.steps.map((s) => s.detail).join(' · ')) : ws.error.message);
+    // The gate row is Jira's: the project and the validator. A missing Confluence is said on the rows that need it.
+    const jiraBad = ws.ok ? ws.data.steps.find((x) => !x.ok && (x.label === 'Jira project' || x.label === 'Validator on Done')) : undefined;
+    const conf = ws.ok ? ws.data.steps.find((x) => x.label === 'Confluence space' && !x.ok) : undefined;
+    mark('Jira: closing needs proof', ws.ok && !jiraBad ? 'ok' : 'fail', ws.ok ? (jiraBad ? `${jiraBad.label}: ${jiraBad.detail}` : ws.data.steps.filter((x) => x.label === 'Jira project' || x.label === 'Validator on Done').map((x) => x.detail).join(' · ')) : ws.error.message);
+    setNoConfluence(!!conf);
+    if (conf) {
+      mark('Repair procedures', 'fail', 'Needs Confluence, which SmartSnagFix cannot reach on this site.');
+      mark('Property book', 'fail', 'Needs Confluence, which SmartSnagFix cannot reach on this site.');
+      return setStep('done');
+    }
     mark('Repair procedures', 'busy');
     const pr = await call<{ created: number; kept: number }>('createStarterProcedures');
     mark('Repair procedures', pr.ok ? 'ok' : 'fail', pr.ok ? (pr.data.created ? `${pr.data.created} starter procedures` : `Using your ${pr.data.kept} procedures`) : pr.error.message);
@@ -214,6 +231,11 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
     const book = await call<{ pages: BookPage[] }>('writePropertyBook');
     mark('Property book', book.ok ? 'ok' : 'fail', book.ok ? `${book.data.pages.length} pages in Confluence` : book.error.message);
     setStep('done');
+  };
+  const markLine = (label: string, state: RunLine['state'], detail?: string) => setLines((l) => l.map((x) => (x.label === label ? { ...x, state, detail } : x)));
+  const tryAgain = async () => {
+    setStep('run');
+    await finish(markLine);
   };
 
   const second = kind === 'home' ? 'Rooms' : kind === 'homes' ? 'Homes and rooms' : 'Floors and units';
@@ -256,6 +278,7 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
               </button>
             ))}
           </div>
+          {replacesDemo && <div className="hl-msg warning" role="note" data-testid="replaces-demo"><Icon name="warning" size={14} /><span>This puts the demo away: HL-3, HL-10 and the other demo items stop working until you press Bring the demo back (in Settings). Your own property replaces it.</span></div>}
           <div className="hl-wiz-pair wide-first">
             <div className="hl-field">
               <label htmlFor="pn">Name</label>
@@ -468,10 +491,11 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
       </div>
     );
 
+  const outcome = setupOutcome(name.trim(), lines, noConfluence);
   return (
     <div className="hl-onboard" data-testid={step === 'done' ? 'setup-done' : 'setup-run'}>
       <div className="hl-onboard-card">
-        <h2 ref={title} tabIndex={-1}>{step === 'done' ? `${name} is ready.` : `Setting up ${name}…`}</h2>
+        <h2 ref={title} tabIndex={-1}>{step === 'done' ? outcome.title : `Setting up ${name}…`}</h2>
         <ul className="hl-runlist" aria-live="polite">
           {lines.map((l) => (
             <li key={l.label} className={l.state}>
@@ -481,8 +505,16 @@ export function SetupWizard({ onDone, onCancel }: { onDone: () => void; onCancel
           ))}
         </ul>
         {step === 'run' && lines.some((l) => l.state === 'fail') && <button type="button" className="hl-btn" onClick={() => setStep('units')}>Back</button>}
+        {step === 'done' && outcome.todo && (
+          <div className="hl-msg warning" role="status" data-testid="setup-todo">
+            <Icon name="warning" size={14} />
+            <span>{outcome.worked && <>{outcome.worked} </>}{outcome.todo}</span>
+            <button type="button" className="hl-btn" data-testid="setup-retry" onClick={tryAgain}>Try again</button>
+          </div>
+        )}
         {step === 'done' && (
           <>
+            {replacesDemo && <DemoBack name={name.trim()} />}
             <p className="hl-onboard-note">Contractors, owners and plan images are in Settings, whenever you need them.</p>
             <PropertyBookCard />
             <PunchImport onDone={() => setImported(true)} />

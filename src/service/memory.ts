@@ -274,9 +274,11 @@ export class FakeConfluence implements Confluence {
     return p ? { ...p, spaceId: `space-${p.space}` } : undefined;
   }
   async spaceId(spaceKey: string) {
+    if (this.down) return undefined;
     return spaceKey ? `space-${spaceKey}` : undefined;
   }
   async createPage(space: string, title: string, body: string, label: string, parentId?: string) {
+    if (this.down) throw new Error('Confluence unavailable');
     if ([...this.pages.values()].some((p) => p.space === space && p.title === title)) return { conflict: true as const };
     const pageId = String(++this.counter);
     const url = `https://demodev.example.atlassian.net/wiki/spaces/${space}/pages/${pageId}`;
@@ -285,7 +287,10 @@ export class FakeConfluence implements Confluence {
     return { pageId, url, title };
   }
   /** Every space key exists in the fake (see spaceId), so creating one is a no-op. */
-  async createSpace() {}
+  async createSpace() {
+    // A site with no Confluence answers like the judge's Jira-only site did.
+    if (this.down) throw new Error('Confluence space create failed (404)');
+  }
   async updatePage(pageId: string, title: string, body: string) {
     const p = this.pages.get(pageId);
     if (p) Object.assign(p, { title, body, version: p.version + 1 });

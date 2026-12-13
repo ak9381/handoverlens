@@ -304,6 +304,49 @@ await page.waitForTimeout(600);
 await page.screenshot({ path: `${OUT}/p13-plan-thumb.png` });
 await page.context().close();
 
+// ---------- a Jira-only site (no Confluence) in a short laptop window, as the judge walked it ----------
+{
+  const ctx = await browser.newContext({ viewport: { width: 1367, height: 713 } });
+  page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  page.on('pageerror', (e) => errors.push(e.message));
+  await go(page, '?mock&fresh&reset&noconfluence');
+  await page.getByTestId('setup-own').click();
+  await page.getByTestId('kind-building').click();
+  await page.getByTestId('prop-name').fill('Judge Test Tower');
+  await page.getByTestId('next').click();
+  const create = page.getByTestId('create');
+  const below = (await create.boundingBox()).y > 713;
+  await page.mouse.move(600, 400);
+  await page.mouse.wheel(0, 2000);
+  await page.waitForTimeout(400);
+  const b = await create.boundingBox();
+  check(below && b.y + b.height <= 713, `short window: Create starts below the fold and the wizard scrolls to it (${Math.round(b.y)})`);
+  await create.click();
+  await page.getByTestId('setup-done').waitFor({ timeout: 20000 });
+  const head = await page.getByTestId('setup-done').locator('h2').innerText();
+  check(!/ready/.test(head) && /2 of 4 parts did not finish/.test(head), `no Confluence: the done screen never says ready ("${head}")`);
+  const todo = await page.getByTestId('setup-todo').innerText();
+  check(/Working now: Units and rooms, Jira: closing needs proof/.test(todo) && /site admin adds Confluence/.test(todo) && (await page.getByTestId('setup-retry').isVisible()), 'no Confluence: says what works, what to do, and offers Try again');
+  check(/Needs Confluence/.test(await page.locator('.hl-runlist li.fail').first().innerText()), 'no Confluence: the failed rows say they need Confluence');
+  await page.screenshot({ path: `${OUT}/p14-no-confluence.png`, fullPage: true });
+  // "Done here" with words typed raises the item first: leaving never drops it without a word.
+  await page.getByTestId('first-raise').click();
+  await page.getByTestId('plan-raise').click();
+  await page.getByTestId('plan-rooms').getByRole('button', { name: 'Bath 1' }).click();
+  await page.locator('#st').fill('Cracked tile by the tub');
+  await page.getByTestId('trade-architectural').click();
+  await page.getByTestId('raise-done').click();
+  await page.getByTestId('raise-toast').waitFor();
+  check(/HL-\d+ raised|HL-\d+ →/.test(await page.getByTestId('raise-toast').innerText()) && (await page.getByTestId('new-snag').count()) === 0, 'Done here with words typed raises the item, says so, and closes the card');
+  await page.getByTestId('plan-raise').click();
+  await page.locator('#st').fill('Scuff');
+  await page.getByTestId('raise-done').click();
+  check(/Pick the room to raise this one/.test(await page.getByTestId('new-snag').innerText()), 'Done here with an unfinished item says what is missing instead of dropping it');
+  await page.screenshot({ path: `${OUT}/p15-done-here.png` });
+  await ctx.close();
+}
+
 await browser.close();
 check(errors.length === 0, `no page errors${errors.length ? `: ${errors.slice(0, 3).join(' | ')}` : ''}`);
 console.log(`\n${passed} passed, ${failed} failed`);

@@ -79,6 +79,8 @@ export async function createMock() {
   const store = new MemoryStore();
   const jira = new FakeJira('HL');
   const confluence = new FakeConfluence();
+  // ?noconfluence: a Jira-only site (no Confluence, or SmartSnagFix not connected to it).
+  confluence.down = new URLSearchParams(location.search).has('noconfluence');
   // The demo property is in Texas: the preview's clock is site time there, pressed into working hours, so a run late
   // at night anywhere still records daytime work (never a 10 PM step photo).
   const now = previewNow;
@@ -152,7 +154,7 @@ export async function createMock() {
     explainBlock: (p) => logged('explain-block', p?.issueKey, svc.explainBlock(me, p)),
     propertySummary: () => ps.summary(me),
     createProperty: (p) => ps.createProperty(me, p),
-    setupWorkspace: async () => ({ ok: true, data: { steps: [{ label: 'Jira project', ok: true, detail: 'Project HL (local preview)' }] } }),
+    setupWorkspace: async () => ({ ok: true, data: { steps: [{ label: 'Jira project', ok: true, detail: 'Project HL (local preview)' }, ...(confluence.down ? [{ label: 'Confluence space', ok: false, detail: 'Confluence space create failed (404). Create a Confluence space with key DD and install SmartSnagFix in Confluence.' }] : [])] } }),
     createStarterProcedures: () => ps.createStarterProcedures(me),
     saveContractor: (p) => ps.saveContractor(me, p?.contractor, p?.previousCompany),
     deleteContractor: (p) => ps.deleteContractor(me, p),

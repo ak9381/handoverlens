@@ -41,6 +41,9 @@
 
 /* ---------- first open and the wizard ---------- */
 .hl-onboard { align-items: start; padding: var(--hl-s-600) var(--hl-s-300); }
+/* Inside the shell (fixed to the Jira frame's height, overflow hidden) the wizard scrolls itself, so Next and Create
+   stay reachable on a short laptop screen. */
+.hl-shell-body > .hl-onboard { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .hl-onboard-card { width: min(560px, 100%); padding: var(--hl-s-400); background: var(--hl-surface); }
 .hl-onboard-card h1 { font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); letter-spacing: -0.01em; margin: var(--hl-s-300) 0 var(--hl-s-100); text-wrap: balance; }
 .hl-onboard-card h2 { font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); letter-spacing: -0.01em; margin: var(--hl-s-200) 0 var(--hl-s-300); text-wrap: balance; }
@@ -52,6 +55,7 @@
 .hl-onboard-note { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); text-wrap: pretty; }
 .hl-onboard-card > .hl-msg { display: flex; align-items: flex-start; gap: var(--hl-s-100); margin: var(--hl-s-200) 0 0; }
 .hl-onboard-card > .hl-msg .hl-ic { flex: none; margin: 3px 0 0; }
+.hl-onboard-card > .hl-msg .hl-btn { flex: none; white-space: nowrap; }
 
 .hl-stepline { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-150); list-style: none; margin: 0; padding: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtlest); }
 .hl-stepline li { display: inline-flex; align-items: center; gap: var(--hl-s-100); }
