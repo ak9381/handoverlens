@@ -13,7 +13,6 @@
 .hl-bill-strip .hl-stack { height: 8px; margin: 0; border: 1px solid var(--hl-border); border-top: 0; border-radius: 0 0 var(--hl-r-md) var(--hl-r-md); }
 .hl-bill-strip .hl-stack i + i { box-shadow: inset 1px 0 0 var(--hl-surface); }
 .hl-bill-strip > .hl-rchip { margin-top: var(--hl-s-100); }
-.hl-bill-strip .hl-stack-key { margin-top: var(--hl-s-100); }
 .hl-bill-totals { margin: var(--hl-s-100) 0; }
 /* Step claims as one line under the pay application: numbers in ink, the held amount in the hold red. */
 .hl-bill-line { margin: var(--hl-s-100) 0 var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; text-wrap: pretty; }
@@ -22,9 +21,6 @@
 .hl-bill-line b.hold { color: var(--hl-open-text, var(--hl-open)); }
 /* Scrolled to, a block lands under the sticky tab bar, not behind it. */
 .hl-dash [data-testid] { scroll-margin-top: 64px; }
-
-.hl-bill-recalc { margin: 0 0 var(--hl-s-150); align-items: center; }
-.hl-bill-recalc .hl-link { min-height: 24px; text-underline-offset: 2px; }
 
 /* Work orders that need a look: rows in one bordered list, the open one takes the selected fill. */
 .hl-dlist.hl-bill-wos { gap: 0; overflow: visible; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); }
@@ -140,7 +136,6 @@
 
 /* ---------- Running bill ---------- */
 .hl-ra { margin-top: var(--hl-s-300); padding-top: 0; }
-.hl-ra > .hl-bill-sub { margin-top: var(--hl-s-200); }
 .hl-ra .hl-chips { margin: 0 0 var(--hl-s-100); }
 .hl-ra .hl-chips button { min-height: 32px; font-variant-numeric: tabular-nums; transition: background-color var(--hl-dur-1) var(--hl-ease), border-color var(--hl-dur-1) var(--hl-ease); }
 .hl-ra .hl-chips button:hover { border-color: var(--hl-border-bold); }
@@ -236,23 +231,57 @@
 .hl-room3d-fold img, .hl-room3d-fold-icon { background: #141311; }
 @media (max-width: 760px) { .hl-room3d-modes button { min-height: 32px; padding: 6px 14px; } }
 
-/* Recount is a maintenance action: a quiet text link, not a call to action. */
-.hl-bill-recalc .hl-link { color: var(--hl-subtle); font-size: var(--hl-fs-small); font-weight: 400; text-decoration: underline; text-decoration-color: var(--hl-border); text-underline-offset: 3px; }
-.hl-bill-recalc .hl-link:hover { color: var(--hl-text); text-decoration: underline; }
 /* Where the bill check's withheld figure comes from, and which bill the running bill's numbers are. */
 .hl-bill-relate { margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); text-wrap: pretty; }
 /* The sticky Certify bar never hides the row being edited: scrolling to a row leaves room for the bar. */
 .hl-dash:has(.hl-ra-certify) { scroll-padding-bottom: 96px; }
 .hl-ra-lines > li { scroll-margin-bottom: 96px; }
 
-/* The step claims that feed the pay application: a labelled section under it, its totals one size down. */
-.hl-bill-claims { margin-top: var(--hl-s-400); padding-top: var(--hl-s-200); border-top: 1px solid var(--hl-border); }
+/* Under the pay application, the step claims and the schedule of values are one line each until tapped. */
+.hl-bill-claims { margin-top: var(--hl-s-300); padding-top: var(--hl-s-150); border-top: 1px solid var(--hl-border); }
+.hl-boq { margin-top: var(--hl-s-100); }
 .hl-bill-claims > .hl-bill-head { margin-bottom: var(--hl-s-050); }
-.hl-bill-claims > .hl-bill-head .hl-bill-sub { margin: 0; display: flex; align-items: center; gap: var(--hl-s-075, 6px); font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); }
 .hl-bill-head .hl-link { font-size: var(--hl-fs-body); }
-/* The pay application is the work order's headline: its heading one size up from the sections under it. */
-.hl-ra > h3.hl-bill-sub { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); margin-top: var(--hl-s-150); }
 
 /* Money columns: the figures in the mono face, lined up by tabular digits; the words beside them stay in the text face. */
 .hl-bill-strip .hl-bignum b, .hl-ra-account .hl-bignum b, .hl-bill-money b, .hl-ra-amts b, .hl-boq-amts b, .hl-recovery-top .amt b, .hl-recovery-lead b { font-family: var(--hl-mono); font-variant-numeric: tabular-nums; letter-spacing: 0; }
 .hl-bill-money b small, .hl-ra-amts b small, .hl-boq-amts b small { font-family: var(--hl-font); }
+
+/* ---------- Distill (15 Dec): one money headline, the rest one line each ---------- */
+/* A folded section: its name, what it withholds, Show. Text on the card, not a card of its own. */
+.hl-bill-fold { margin: 0; min-height: 32px; padding: var(--hl-s-050) 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; }
+.hl-bill-fold b { font-weight: 600; }
+.hl-bill-fold .hl-link { min-height: 24px; }
+.hl-bill-fold-body { margin-top: var(--hl-s-100); }
+.hl-bill-fold-body > .hl-bill-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--hl-s-050) var(--hl-s-200); margin: 0; }
+.hl-bill-fold-body > .hl-bill-head .hl-bill-line { margin: 0; }
+/* The work order picker: the open order and the fold line share one ruled box. */
+.hl-dlist.hl-bill-wos .hl-bill-wos-more { padding: var(--hl-s-050) var(--hl-s-200); }
+.hl-dlist.hl-bill-wos .hl-bill-wos-more .hl-bill-folded { margin: 0; }
+.hl-dlist.hl-bill-wos .hl-bill-wos-more button { display: inline; width: auto; vertical-align: top; min-height: 0; height: 24px; line-height: 24px; padding: 0; border-radius: var(--hl-r-xs); background: none; color: var(--hl-link); font-weight: 600; }
+.hl-dlist.hl-bill-wos .hl-bill-wos-more button:hover { background: none; text-decoration: underline; }
+.hl-dlist.hl-bill-wos .where { display: inline-flex; align-items: center; gap: var(--hl-s-100); }
+.hl-dlist.hl-bill-wos .chev { flex: none; color: var(--hl-subtlest); transition: transform var(--hl-dur-1) var(--hl-ease); }
+.hl-dlist.hl-bill-wos button[aria-expanded='true'] .chev { transform: rotate(90deg); }
+.hl-bill { margin-top: var(--hl-s-200); padding-top: 0; border-top: 0; }
+.hl-ra { margin-top: 0; }
+/* Pay app tabs with Import as a text link at the end of the row; the column check opens under the row. */
+.hl-ra-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-200); margin: 0 0 var(--hl-s-100); }
+.hl-ra-tabs > .hl-chips { margin: 0; }
+.hl-ra-tabs .hl-ra-import { display: contents; }
+.hl-ra-tabs .hl-ra-import > .hl-card-box, .hl-ra-tabs .hl-ra-import > .hl-msg { flex-basis: 100%; margin: 0; }
+.hl-ra-tabs .hl-ra-import > label.hl-link { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; }
+/* Override is a quiet text button at the end of a line; its input opens in the same place. */
+.hl-ra-ov-open { margin-left: auto; min-height: 32px; font-size: var(--hl-fs-small); }
+.hl-ra-account { margin: 0 0 var(--hl-s-100); }
+.hl-ra-account > div { margin-top: var(--hl-s-100); }
+/* One bar at the foot: Certify, then the sheet's state and its CSV, and the rule under them. */
+.hl-ra-bar-text { display: grid; gap: 2px; min-width: 0; }
+.hl-ra-bar-text .hl-ra-status { margin: 0; }
+.hl-ra-bar-text .hl-link { min-height: 24px; }
+.hl-ra-certify.done { position: static; margin-left: 0; margin-right: 0; padding-left: 0; padding-right: 0; background: none; }
+@media (max-width: 760px) {
+  .hl-bill-fold .hl-link, .hl-ra-ov-open, .hl-ra-tabs .hl-ra-import > label.hl-link { min-height: 44px; }
+  .hl-dlist.hl-bill-wos .hl-bill-wos-more button { display: inline-flex; align-items: center; min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) { .hl-dlist.hl-bill-wos .chev { transition: none; } }

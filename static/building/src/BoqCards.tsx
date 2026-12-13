@@ -1,5 +1,5 @@
 // Schedule of values (BOQ internally) + labor. Two parts of a pay application, kept separate and related by SOV code:
-// - BoqCards (Bills tab, under the step claims): one card per BOQ item, held items first. Done and signed against
+// - BoqCards (Bills tab, under the step claims): one line with what is withheld, opening to one card per BOQ item. Done and signed against
 //   the contract, labour billed, seen on site and justified at your norm, then what to certify and what to hold.
 // - BoqEditor (Settings): the customer's BOQ per work order (code, description, unit, contract quantity, rate, the
 //   procedure that proves it, your norm) and the labour tolerance. Only an approver or a Jira admin saves it.
@@ -13,6 +13,18 @@ import { Icon } from './icons';
 import { ProgressBar, ReasonChips, Why } from './viz';
 import { woLabel } from './Rates';
 import { billWords, payApp } from './words';
+
+/** A section folded to one line: its name, its withheld amount, and Show. `testid-show` is the button. */
+export function FoldLine({ what, amount, open, onToggle, controls, testid }: { what: string; amount: string; open: boolean; onToggle: () => void; controls: string; testid: string }) {
+  return (
+    <p className="hl-bill-fold" data-testid={testid}>
+      <b>{what}:</b> {amount} · <button className="hl-link" onClick={onToggle} aria-expanded={open} aria-controls={controls} data-testid={`${testid}-show`}>{open ? 'Hide' : 'Show'}</button>
+    </p>
+  );
+}
+
+/** "$960 withheld", "nothing withheld" or "no rates entered", for a fold line. */
+export const heldWords = (withheld: number, priced: boolean, currency: string) => (!priced ? 'no rates entered' : withheld > 0 ? `${money(withheld, currency)} withheld` : 'nothing withheld');
 
 type Card = BoqStatus['cards'][number];
 
@@ -63,6 +75,7 @@ function CardBox({ c, currency }: { c: Card; currency: string }) {
 export function BoqCards({ woId, refreshKey }: { woId: string; refreshKey?: number }) {
   const [d, setD] = useState<BoqStatus | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  const [open, setOpen] = useState(false);
   useEffect(() => {
     let live = true;
     call<BoqStatus>('boqStatus', { woId }).then((r) => {
@@ -78,14 +91,23 @@ export function BoqCards({ woId, refreshKey }: { woId: string; refreshKey?: numb
   }, [woId, refreshKey]);
   if (err) return <div className="hl-msg error" role="alert">{err}</div>;
   if (!d || !d.cards.length) return null;
+  // Folded to one line naming the items with money withheld: the pay application above is the screen's headline.
+  const held = d.cards.filter((c) => c.holdAmount > 0);
+  const total = held.reduce((n, c) => n + c.holdAmount, 0);
+  const amount = held.length ? `${held.map((c) => c.code).join(', ')} ${money(total, d.currency)} withheld` : 'nothing withheld';
   return (
     <section className="hl-boq" data-testid="boq-cards" aria-label={`Schedule of values items on ${d.woId}`}>
-      <h3 className="hl-bill-sub">
-        <Icon name="ruler" size={15} /> Schedule of values {d.billNo ? `· ${payApp(d.billNo)}${d.billStatus === 'certified' ? ' (certified)' : ''}` : '· not on a pay application yet'}{' '}
-        {d.ratesNote && <span className="hl-tag none">{d.ratesNote}</span>}
-      </h3>
-      <div className="hl-boqcards">{d.cards.map((c) => <CardBox key={c.code} c={c} currency={d.currency} />)}</div>
-      <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{billWords(d.note)} Labor tolerance {d.tolerance}.</p></details>
+      <FoldLine what="Schedule of values" amount={amount} open={open} onToggle={() => setOpen(!open)} controls={`boq-${d.woId}`} testid="boq-fold" />
+      {open && (
+        <div id={`boq-${d.woId}`} className="hl-bill-fold-body">
+          <p className="hl-bill-relate">
+            {d.billNo ? `${payApp(d.billNo)}${d.billStatus === 'certified' ? ' (certified)' : ''}` : 'Not on a pay application yet'}{' '}
+            {d.ratesNote && <span className="hl-tag none">{d.ratesNote}</span>}
+          </p>
+          <div className="hl-boqcards">{d.cards.map((c) => <CardBox key={c.code} c={c} currency={d.currency} />)}</div>
+          <p className="hl-bill-note">{billWords(d.note)} Labor tolerance {d.tolerance}.</p>
+        </div>
+      )}
     </section>
   );
 }

@@ -1,7 +1,9 @@
 // Bill check > Pay application (stored as a running bill, RA-1, RA-2): the billing engineer imports the contractor's
 // pay application (CSV, parsed here, checked again on the server), SmartSnagFix reconciles each line against what it
-// proved, and the engineer certifies the sheet. It is the work order's headline on the Bills tab. A line certified above the recommendation needs a reason. Certified sheets are read only.
-import { useEffect, useState } from 'react';
+// proved, and the engineer certifies the sheet. It is the work order's headline on the Bills tab: three numbers and a
+// bar, then the lines with something withheld (the rest fold), each with an Override on tap. A line certified above
+// the recommendation needs a reason. State, CSV and Certify sit in one bar at the foot. Certified sheets are read only.
+import { useEffect, useId, useState } from 'react';
 import type { RunningBillList, RunningBillSheet } from '@app/service/service';
 import { billLabel, billNoFromFileName, cumulativeLine, guessMapping, linesFromCsv, parseCsv, RA_FIELDS, sheetCsv, type Cumulative, type RaField, type RaMapping, type ReconLine, withheldLabel } from '@app/core/runningBill';
 import { money } from '@app/core/bill';
@@ -54,7 +56,7 @@ function Import({ woId, next, onDone, onMapping }: { woId: string; next: string;
   };
   return (
     <div className="hl-ra-import" data-testid="ra-import">
-      <label className="hl-btn" htmlFor={`ra-file-${woId}`} title="Excel? Save as CSV from Excel first.">Import pay app (CSV)</label>
+      <label className="hl-link" htmlFor={`ra-file-${woId}`} title="Import a pay app. Excel? Save as CSV from Excel first.">Import CSV</label>
       <input id={`ra-file-${woId}`} type="file" accept=".csv,text/csv" hidden data-testid="ra-file" onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) read(f); }} />
       {rows && preview && (
         <div className="hl-card-box" data-testid="ra-mapping">
@@ -90,12 +92,20 @@ const lineReasons = (l: ReconLine) => [...l.reasons.map(billWords), ...(l.noRate
 /** Each line as one compact row: what it is, a mini bar (billed outline, certifiable green, the rest hatched), two amounts, reason chips. */
 const KIND_LABEL: Record<string, string> = { boq: 'quantity (SOV)', labour: 'labor', material: 'material' };
 
+/** A line with nothing withheld, no override and a rate: it needs no look, so it folds. */
+const lineFull = (l: ReconLine) => !(l.difference > 0) && !l.override && !l.noRate;
+
 function Lines({ lines, currency, edit, certified, overrides, setOverrides }: { lines: ReconLine[]; currency: string; edit: boolean; certified: boolean; overrides: Record<number, Override>; setOverrides: (o: Record<number, Override>) => void }) {
   const m = (n: number) => money(n, currency);
   const okWord = certified ? 'certified' : 'certifiable';
+  const [all, setAll] = useState(false);
+  // Overrides are the exception: a line's input and its reason open on that line's Override button.
+  const [editing, setEditing] = useState<number[]>([]);
+  const full = lines.filter(lineFull).length;
   return (
+    <>
     <ul className="hl-ra-lines" data-testid="ra-lines">
-      {lines.map((l) => {
+      {lines.filter((l) => all || !lineFull(l) || editing.includes(l.no)).map((l) => {
         const o = overrides[l.no];
         const where = [l.issueKey && `${l.issueKey}${l.seq ? ` step ${l.seq}` : ''}`, l.day && fmtDate(`${l.day}T12:00:00Z`), l.kind && (KIND_LABEL[l.kind] ?? l.kind)].filter(Boolean).join(' · ');
         const held = l.difference > 0 || !!l.override;
@@ -116,9 +126,11 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides }: { 
             </div>
             <div className="hl-ra-line-foot">
               <ReasonChips reasons={lineReasons(l)} tone={l.noRate && !l.reasons.length ? 'none' : 'hold'} />
-              {edit && (
+              {edit && !editing.includes(l.no) && <button type="button" className="hl-link hl-ra-ov-open" data-testid={`ra-ov-open-${l.no}`} onClick={() => setEditing([...editing, l.no])}>Override<span className="hl-sr"> line {l.no}</span></button>}
+              {edit && editing.includes(l.no) && (
                 <span className="hl-ra-override">
-                  <input className="hl-input" inputMode="decimal" placeholder="Certify instead" aria-label={`Certify line ${l.no} instead`} value={o?.quantity ?? ''} data-testid={`ra-ov-${l.no}`} onChange={(e) => setOverrides({ ...overrides, [l.no]: { quantity: e.target.value, reason: o?.reason ?? '' } })} />
+                  {/* Opened by a tap on Override: the input takes the focus so the next keystroke lands in it. */}
+                  <input className="hl-input" inputMode="decimal" placeholder="Certify instead" aria-label={`Certify line ${l.no} instead`} value={o?.quantity ?? ''} data-testid={`ra-ov-${l.no}`} autoFocus onChange={(e) => setOverrides({ ...overrides, [l.no]: { quantity: e.target.value, reason: o?.reason ?? '' } })} />
                   {o?.quantity && <input className="hl-input" placeholder="Reason" aria-label={`Reason for line ${l.no}`} value={o.reason} data-testid={`ra-ov-why-${l.no}`} onChange={(e) => setOverrides({ ...overrides, [l.no]: { ...o, reason: e.target.value } })} />}
                 </span>
               )}
@@ -127,15 +139,31 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides }: { 
         );
       })}
     </ul>
+    {full > 0 && (
+      <div className="hl-bill-folded" data-testid="ra-lines-folded">
+        {full} {full === 1 ? 'line' : 'lines'} {okWord} in full · <button className="hl-link" onClick={() => setAll(!all)} aria-expanded={all}>{all ? 'Hide' : 'Show'}</button>
+      </div>
+    )}
+    </>
   );
 }
 
-/** The running account: per BOQ item one bar on the contract quantity, split into previous, this bill and the balance. */
+/**
+ * The running account as one line, "To date: $1,274 · Show". Show opens the split (previous, this bill, to date) and
+ * per BOQ item one bar on the contract quantity, split into previous, this bill and the balance.
+ */
 function Account({ c, currency }: { c: Cumulative; currency: string }) {
   const m = (n: number) => money(n, currency);
+  const [open, setOpen] = useState(false);
+  const id = useId();
   return (
     <div className="hl-ra-account" data-testid="ra-cumulative">
       <span className="hl-sr" data-testid="ra-cumulative-line">{billWords(cumulativeLine(c, currency))}</span>
+      <p className="hl-bill-fold">
+        {/* The screen reader line above says it in full. */}
+        <span aria-hidden="true"><b>To date:</b> {m(c.toDateAmount)} · </span><button className="hl-link" onClick={() => setOpen(!open)} aria-expanded={open} aria-controls={id} aria-label={`${open ? 'Hide' : 'Show'} the running account`} data-testid="ra-cumulative-show">{open ? 'Hide' : 'Show'}</button>
+      </p>
+      {open && <div id={id}>
       <div className="hl-bignums small" aria-hidden="true">
         <div className="hl-bignum prev"><b>{m(c.previousAmount)}</b><span>Previous{c.previousBills.length ? ` (${c.previousBills.map(payApp).join(', ')})` : ''}</span></div>
         <div className="hl-bignum ok"><b>{m(c.thisAmount)}</b><span>This bill</span></div>
@@ -162,15 +190,16 @@ function Account({ c, currency }: { c: Cumulative; currency: string }) {
           })}
         </ul>
       )}
+      </div>}
     </div>
   );
 }
 
 /**
  * Billed, certifiable (or certified) and withheld as three big numbers, and the bill as one stacked bar: certifiable
- * green, withheld red, no rate grey. The withheld total names its pay application ("Pay app #1 withheld"), so it never
- * reads as the step claims' withheld total under it; the CSV and the Confluence page keep the sheet's own column
- * name, "Hold".
+ * green, withheld red, no rate grey. The tiles carry the bar's colours, so the bar needs no key. The tile reads
+ * "Withheld" under the pay app's own name; screen readers hear "Pay app #1 withheld". The CSV and the Confluence page
+ * keep the sheet's own column name, "Hold".
  */
 function Header({ s, certified }: { s: RunningBillSheet['sheet']; certified: boolean }) {
   const m = (n: number) => money(n, s.currency);
@@ -188,7 +217,7 @@ function Header({ s, certified }: { s: RunningBillSheet['sheet']; certified: boo
         items={[
           { label: 'Billed', value: m(s.totals.billed), testid: 'ra-big-billed' },
           { label: okLabel, value: m(ok), tone: 'ok', testid: 'ra-big-ok' },
-          { label: held, value: m(s.totals.hold), tone: s.totals.hold ? 'hold' : 'plain', testid: 'ra-big-hold' },
+          { label: 'Withheld', value: m(s.totals.hold), tone: s.totals.hold ? 'hold' : 'plain', testid: 'ra-big-hold' },
         ]}
       />
       <StackBar
@@ -200,8 +229,21 @@ function Header({ s, certified }: { s: RunningBillSheet['sheet']; certified: boo
           { value: noRateAmount, tone: 'none', label: `No rate: ${m(noRateAmount)} billed, not in the totals` },
         ]}
       />
-      <div className="hl-stack-key" aria-hidden="true"><span><i className="ok" />{okLabel.toLowerCase()}</span><span><i className="hold" />withheld</span>{noRateAmount > 0 && <span><i className="none" />no rate</span>}{s.overrides ? <span><Icon name="warning" size={12} /> {s.overrides} override{s.overrides === 1 ? '' : 's'}</span> : null}</div>
     </div>
+  );
+}
+
+/**
+ * One honesty label for the sheet: "Fictional bill and rates" on the demo's sample bill at its fictional rates. It keeps
+ * both test ids: rates-note (the bill check's rates label) outside, ra-sample (the sample bill) inside.
+ */
+function Honesty({ sample, ratesNote }: { sample: boolean; ratesNote?: string }) {
+  if (!sample && !ratesNote) return null;
+  const text = sample && ratesNote ? 'Fictional bill and rates' : sample ? 'Fictional sample bill' : ratesNote;
+  return (
+    <span className="hl-tag none" data-testid={ratesNote ? 'rates-note' : undefined}>
+      {sample ? <span data-testid="ra-sample">{text}</span> : text}
+    </span>
   );
 }
 
@@ -210,7 +252,9 @@ export type DateRules = Pick<RulesPack, 'locale' | 'timeZone'>;
 
 /** onShown: which bill is on screen, so the bill check above can name it. onReady: the list and the open bill have
  * loaded (or failed), so what the bill check puts under this card can appear without being pushed down. */
-export default function RunningBill({ woId, refreshKey, onChanged, onShown, onReady, rules }: { woId: string; refreshKey: number; onChanged?: () => void; onShown?: (billNo: string | null) => void; onReady?: () => void; rules?: DateRules }) {
+/** ratesNote: the demo's fictional rates label, merged into the sheet's own tag. onNote: how the sheet is worked out,
+ * said once at the foot of the bill check. */
+export default function RunningBill({ woId, refreshKey, onChanged, onShown, onReady, onNote, ratesNote, rules }: { woId: string; refreshKey: number; onChanged?: () => void; onShown?: (billNo: string | null) => void; onReady?: () => void; onNote?: (note: string | null) => void; ratesNote?: string; rules?: DateRules }) {
   const [list, setList] = useState<RunningBillList | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [sheet, setSheet] = useState<RunningBillSheet | null>(null);
@@ -243,6 +287,10 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
   useEffect(() => {
     onShown?.(shownNo);
   }, [shownNo, onShown]);
+  const note = sheet && !mapping ? billWords(sheet.note) : null;
+  useEffect(() => {
+    onNote?.(note);
+  }, [note, onNote]);
   const ready = listDone && (!pick || sheetFor === pick);
   useEffect(() => {
     if (ready) onReady?.();
@@ -270,34 +318,36 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
   const s = sheet?.sheet;
   return (
     <div className="hl-ra" data-testid="running-bill">
-      <h3 className="hl-bill-sub" title="The contractor's bill, line by line, against what SmartSnagFix proved"><Icon name="scale" size={15} /> Pay application <small>the contractor's bill, checked line by line</small></h3>
-      {list.bills.length > 0 && (
-        <div className="hl-chips" role="group" aria-label="Pay applications">
-          {list.bills.map((b) => <button key={b.billNo} aria-pressed={pick === b.billNo} data-testid={`ra-${b.billNo}`} onClick={() => setPick(b.billNo)}>{payApp(b.billNo)} · {b.status === 'certified' ? 'certified' : 'to certify'}</button>)}
-        </div>
-      )}
-      {!list.bills.length && <div className="hl-cq-empty">No pay application imported for {woId} yet.</div>}
-      {list.canImport && <Import woId={woId} next={list.nextBillNo} onMapping={setMapping} onDone={(no) => { setPick(no); setTick((t) => t + 1); onChanged?.(); }} />}
+      {/* The pay applications as one row of tabs, Import as a text link at its end. */}
+      <div className="hl-ra-tabs">
+        {list.bills.length > 0 && (
+          <div className="hl-chips" role="group" aria-label="Pay applications">
+            {list.bills.map((b) => <button key={b.billNo} aria-pressed={pick === b.billNo} data-testid={`ra-${b.billNo}`} onClick={() => setPick(b.billNo)}>{payApp(b.billNo)} · {b.status === 'certified' ? 'certified' : 'to certify'}</button>)}
+          </div>
+        )}
+        {!list.bills.length && <span className="hl-cq-empty">No pay application imported for {woId} yet.</span>}
+        {list.canImport && <Import woId={woId} next={list.nextBillNo} onMapping={setMapping} onDone={(no) => { setPick(no); setTick((t) => t + 1); onChanged?.(); }} />}
+      </div>
       {s && sheet && !mapping && (
         <div className="hl-ra-sheet" data-testid="ra-sheet">
           <div className="hl-bill-head">
-            <span>{payApp(s.billNo)}{s.from || s.to ? <small className="hl-bill-record"> · {s.from ? fmtDate(`${s.from}T12:00:00Z`) : ''} to {s.to ? fmtDate(`${s.to}T12:00:00Z`) : ''}</small> : null}{sheet.sample && <span className="hl-tag none" data-testid="ra-sample">Fictional sample bill</span>}</span>
-            <button className="hl-link" data-testid="ra-csv" onClick={() => download(`${s.billNo}-certification-${s.woId}.csv`, sheetCsv(s))}>Download CSV</button>
+            <span>{payApp(s.billNo)}{s.from || s.to ? <small className="hl-bill-record"> · {s.from ? fmtDate(`${s.from}T12:00:00Z`) : ''} to {s.to ? fmtDate(`${s.to}T12:00:00Z`) : ''}</small> : null}<Honesty sample={!!sheet.sample} ratesNote={ratesNote} /></span>
           </div>
           <Header s={s} certified={sheet.status === 'certified'} />
           {s.cumulative && <Account c={s.cumulative} currency={s.currency} />}
-          <p className="hl-ra-note hl-ra-status" data-testid="ra-status">
-            {sheet.status === 'certified' ? <><Icon name="lock" size={14} /> Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt, rules)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : <><Icon name="clock" size={14} /> Not certified yet <small title={`Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt, rules)}`}>· imported by {sheet.importedBy}, {fmtDate(sheet.importedAt, rules)}</small></>}
-          </p>
           <Lines lines={s.lines} currency={s.currency} edit={sheet.canCertify} certified={sheet.status === 'certified'} overrides={overrides} setOverrides={setOverrides} />
-          {sheet.canCertify && (
-            <div className="hl-ra-certify">
-              <button className="hl-btn primary big" disabled={busy} onClick={certify} data-testid="ra-certify">Certify {payApp(s.billNo)}</button>
-              <span className="hl-ra-note" title="SmartSnagFix recommends; you certify. A line certified above the recommendation needs a reason.">You certify. Overrides need a reason.</span>
-            </div>
-          )}
           {msg && <div className={`hl-msg ${msg.kind}`} data-testid="ra-msg">{msg.text}</div>}
-          <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{billWords(sheet.note)}</p></details>
+          {/* One bar: the decision, the sheet's state and its CSV. It sticks to the foot while there is a decision to take. */}
+          <div className={`hl-ra-certify${sheet.canCertify ? '' : ' done'}`}>
+            {sheet.canCertify && <button className="hl-btn primary big" disabled={busy} onClick={certify} data-testid="ra-certify">Certify {payApp(s.billNo)}</button>}
+            <span className="hl-ra-bar-text">
+              <span className="hl-ra-note hl-ra-status" data-testid="ra-status">
+                {sheet.status === 'certified' ? <><Icon name="lock" size={14} /> Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt, rules)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : <>Not certified <small title={`Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt, rules)}`}>· imported by {sheet.importedBy}, {fmtDate(sheet.importedAt, rules)}</small></>}
+                <span aria-hidden="true"> · </span><button className="hl-link" data-testid="ra-csv" onClick={() => download(`${s.billNo}-certification-${s.woId}.csv`, sheetCsv(s))}>Download CSV</button>
+              </span>
+              {sheet.canCertify && <small className="hl-ra-note" title="SmartSnagFix recommends; you certify. A line certified above the recommendation needs a reason.">You certify. Overrides need a reason.</small>}
+            </span>
+          </div>
         </div>
       )}
     </div>
