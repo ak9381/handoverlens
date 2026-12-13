@@ -227,7 +227,8 @@
 #crew-rows { margin-top: var(--hl-s-100); }
 /* The chart's head: the By contractor / By trade switch, the key beside it. */
 .hl-breakdown-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hl-s-100) var(--hl-s-200); margin-bottom: var(--hl-s-200); }
-.hl-breakdown-head .hl-modes { margin: 0; }
+/* The sidebar's switch takes order 1 on a phone; this one stays first in its row. */
+.hl-app .hl-breakdown-head .hl-modes { margin: 0; order: 0; }
 .hl-breakdown-head .hl-modes button { min-height: 32px; padding: 0 var(--hl-s-150); }
 .hl-breakdown-head .hl-legend-dots { margin: 0; }
 /* A contractor's bar is a button that opens its record under it; the chevron sits before the name. */
