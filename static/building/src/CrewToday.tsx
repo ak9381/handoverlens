@@ -1,4 +1,5 @@
-// Site > Daily headcount: the site engineer (QA) counts each contractor's crew once a day. One compact row per
+// Site > Daily headcount: the site engineer (QA) counts each contractor's crew once a day. Folded to one line ("Daily
+// headcount, Dec 13: not counted yet · Count") under the work, since it is a chore, not the day's job. Count opens one compact row per
 // contractor with work today: minus and plus, pre-filled (today's count, else the last one, else the crew claimed
 // today), an optional crew photo, names on tap, and one Save for the whole list. The server checks the role, stamps
 // the time and the day. Only QA gets rows back.
@@ -161,6 +162,7 @@ export default function CrewToday({ refreshKey, onSaved, timeZone, initial }: { 
   const [, setVersion] = useState(0);
   const notify = () => setVersion((v) => v + 1);
   const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(false);
   const saving = useRef(false);
   if (!d || !d.on) return null;
   const live = new Set(d.rows.map((r) => r.woId));
@@ -176,10 +178,16 @@ export default function CrewToday({ refreshKey, onSaved, timeZone, initial }: { 
     setTick((t) => t + 1);
     onSaved();
   };
+  const counted = d.rows.filter((r) => r.muster).length;
+  const state = !d.rows.length ? 'no crew on site today' : counted === d.rows.length ? 'every crew counted' : counted ? `${counted} of ${d.rows.length} counted` : 'not counted yet';
+  // The rows stay mounted while folded: a count typed and then folded away is still there for Save.
   return (
-    <section className="hl-dcard wide hl-crew" data-testid="crew-today">
-      <h2><Icon name="crew" size={16} /> Daily headcount <small>{fmtDate(`${d.day}T12:00:00Z`)}</small></h2>
-      {!d.rows.length && <div className="hl-cq-empty">No contractor has work on site today.</div>}
+    <section className={`hl-dcard wide hl-crew${open ? ' open' : ''}`} data-testid="crew-today">
+      <h2>
+        <Icon name="crew" size={16} /> Daily headcount, {fmtDate(`${d.day}T12:00:00Z`)}: <small className="hl-crew-state">{state}</small>
+        {d.rows.length > 0 && <> · <button type="button" className="hl-link" aria-expanded={open} aria-controls="crew-rows" data-testid="crew-today-open" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Count'}</button></>}
+      </h2>
+      <div id="crew-rows" hidden={!open}>
       <ul className="hl-muster">
         {d.rows.map((r) => <Row key={r.woId} r={r} timeZone={timeZone} report={(wo, x) => rows.current.set(wo, x)} notify={notify} />)}
       </ul>
@@ -189,6 +197,7 @@ export default function CrewToday({ refreshKey, onSaved, timeZone, initial }: { 
           <small className="hl-muster-left" aria-live="polite">{busy ? 'Saving…' : pending.length === 0 ? (d.rows.every((r) => r.muster) ? 'Every count is saved.' : 'Count a crew, then Save.') : pending.length === 1 ? '1 count to save.' : `${pending.length} counts to save.`}</small>
         </div>
       )}
+      </div>
     </section>
   );
 }

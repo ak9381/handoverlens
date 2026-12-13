@@ -15,7 +15,7 @@ import { webglAvailable } from './webgl';
 import { actAs, useDemoRole } from './DemoPill';
 import DoorCodes from './DoorCodes';
 import StartHere from './StartHere';
-import { plural, unitCount } from './words';
+import { unitCount } from './words';
 import { countedUnits, unitStats } from './counts';
 import { useSnagUrl } from './snagUrl';
 
@@ -104,7 +104,6 @@ export default function Building() {
   const isDemo = !view?.property;
   const buildings = view?.property?.buildings ?? [{ id: 'A', name: TOWER.name, floors: TOWER.floors, unitsPerFloor: 4 }];
   const bId = building || buildings[0]?.id || 'A';
-  const bMeta = buildings.find((b) => b.id === bId) ?? buildings[0];
   const projectName = view?.property?.name ?? TOWER.project;
   const isHomes = view?.property?.kind === 'home' || view?.property?.kind === 'homes';
   // Counted like the dashboard: a turned-down owner report is in no tile and colours no unit. The plan still lists it.
@@ -225,10 +224,8 @@ export default function Building() {
   }
 
   const level = unit ? 'unit' : floor ? 'floor' : 'top';
-  // The Type column only when some unit has a type to show (own properties often have none): no empty column.
-  const typeOf = (u: PlanUnit) => (isDemo ? u.typeId : u.floor === 0 ? 'Common' : '');
-  const showType = rows.some((u) => typeOf(u));
-  const cols = showType ? 4 : 3;
+  // Unit, to fix, status: the unit's type is on its plan, not needed to pick it here.
+  const cols = 3;
   const noItems = !allUnits.some((u) => u.snags.length);
 
   return (
@@ -237,7 +234,6 @@ export default function Building() {
         <div className="hl-side-head">
           <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix</div>
           <div className="hl-project">{projectName}</div>
-          <div className="hl-project-sub">{isHomes ? `${units.length} ${units.length === 1 ? 'home' : 'homes'}` : `${bMeta?.name} · ${plural(bMeta?.floors ?? 0, 'floor')} · ${plural(units.filter((u) => u.typeId !== 'common').length, 'unit')}`}{view.projectKey ? ` · Jira ${view.projectKey}` : ''}</div>
           <div className="hl-side-nav">
             <div className="hl-modes" role="tablist" aria-label="Developer view">
               <button role="tab" aria-selected={mode === 'overview'} data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); }}>Dashboard</button>
@@ -271,12 +267,16 @@ export default function Building() {
             ))}
           </div>
         )}
+        {/* One tower: no tower picker (a select that cannot change is noise). Homes have no floors either. */}
+        {(buildings.length > 1 || !isHomes) && (
         <div className="hl-side-section" role="group" aria-labelledby="hl-find-label">
           <span className="hl-label" id="hl-find-label">Find a unit</span>
           <div className="hl-picker">
-            <select className="hl-select" aria-label="Building" value={bId} disabled={buildings.length < 2} onChange={(e) => { setBuilding(e.target.value); setFloor(null); setUnitId(null); }}>
-              {buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
-            </select>
+            {buildings.length > 1 && (
+              <select className="hl-select" aria-label="Building" value={bId} onChange={(e) => { setBuilding(e.target.value); setFloor(null); setUnitId(null); }}>
+                {buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+              </select>
+            )}
             {!isHomes && (
               <select className="hl-select" aria-label="Floor" value={floor ?? ''} onChange={(e) => { const f = e.target.value ? Number(e.target.value) : null; setFloor(f); setUnitId(null); }}>
                 <option value="">All floors</option>
@@ -287,10 +287,11 @@ export default function Building() {
             )}
           </div>
         </div>
+        )}
         <div className="hl-table-wrap">
           <table className="hl-flats" aria-label="Units">
             <thead>
-              <tr><th scope="col">Unit</th>{showType && <th scope="col">Type</th>}<th scope="col">To fix</th><th scope="col">Status</th></tr>
+              <tr><th scope="col">Unit</th><th scope="col">To fix</th><th scope="col">Status</th></tr>
             </thead>
             <tbody>
               {noItems && filter === 'all' && rows.length > 0 && (
@@ -300,7 +301,6 @@ export default function Building() {
                 <tr key={u.unitId} aria-selected={u.unitId === unitId} onClick={() => { setMode('tower'); pickUnit(u.unitId, u.floor); }} onDoubleClick={() => openPlan(u.unitId)} onMouseEnter={() => setHover(u.unitId)} onMouseLeave={() => setHover(null)}>
                   {/* The button gives the row a keyboard path; its click bubbles to the row. */}
                   <td><button type="button" className="hl-unit" aria-current={u.unitId === unitId ? 'true' : undefined}>{u.flat}</button></td>
-                  {showType && <td>{typeOf(u)}</td>}
                   <td>{u.openSnags + u.fixingSnags || ''}</td>
                   <td><span className={`hl-tag ${u.worst}`}><StatusGlyph shape={u.worst as Bucket} />{BUCKET_LABEL[u.worst as Bucket]}</span></td>
                 </tr>

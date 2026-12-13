@@ -29,6 +29,8 @@ export async function siteManager() {
   const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
   try {
     ok(await page.getByTestId('crew-today').waitFor().then(() => true, () => false), 'site: the Site tab opens on crew today');
+    // The daily headcount is one line until Count.
+    await page.getByTestId('crew-today-open').click();
     await page.getByTestId('muster-WO-113-count').fill('3');
     await pickPhoto(page, '[data-testid="muster-WO-113-file"]', DAMP);
     await page.getByTestId('muster-WO-113-shot').waitFor();
@@ -59,10 +61,11 @@ export async function siteManager() {
 export async function billCheck() {
   const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'bills' });
   try {
-    await timed('tab-bills', () => page.getByTestId('dash-tab-bills').click(), visible(page, '[data-testid="bill-totals"]'));
-    const totals = await text(page, '[data-testid="bill-totals"]');
-    ok(/[Cc]laimed \$[\d,]+ · [Cc]ertifi(ed|able) \$[\d,]+ · [Ww]ithheld \$[\d,]+/.test(totals), `bills: totals line first (${totals})`);
-    ok(/[Ww]ithheld \$960/.test(await text(page, '[data-testid="bill-wo-totals"]')), 'bills: WO-113 withholds $960');
+    await timed('tab-bills', () => page.getByTestId('dash-tab-bills').click(), visible(page, '[data-testid="ra-totals"]'));
+    const totals = await text(page, '[data-testid="ra-totals"]');
+    ok(/Billed \$2,754 · Certifiable \$694 · (Pay app #1 )?[Ww]ithheld \$2,060/.test(totals), `bills: the pay app is the one money headline (${totals})`);
+    await page.getByTestId('bill-wo-totals').waitFor();
+    ok(/\$960 withheld/.test(await text(page, '[data-testid="bill-wo-totals"]')), 'bills: WO-113 step claims withhold $960');
     const before = await count(page, '[data-testid^="bill-WO-"]');
     await timed('bill-show-folded', () => page.getByTestId('bill-wos-folded').getByRole('button', { name: 'Show' }).click(), until(page, (n) => document.querySelectorAll('[data-testid^="bill-WO-"]').length > n, before));
     ok(true, 'bills: Show lists the folded work orders');
@@ -75,8 +78,8 @@ export async function billCheck() {
     await page.getByTestId('ra-certify').waitFor();
     await timed('certify', () => page.getByTestId('ra-certify').click(), visible(page, '[data-testid="ra-page"]'));
     ok(/Certified by .* Read only\./.test(await text(page, '[data-testid="ra-status"]')), `bills: Pay app #1 certified, read only (${await text(page, '[data-testid="ra-status"]')})`);
-    await timed('tab-overview', () => page.getByTestId('dash-tab-overview').click(), visible(page, '[data-testid="kpi-claims"]'));
-    ok((await text(page, '[data-testid="kpi-claims"]')) === '1', 'bills: overview counts the one claim over allowance');
+    await timed('tab-overview', () => page.getByTestId('dash-tab-overview').click(), visible(page, '[data-testid="kpi-open"]'));
+    ok((await text(page, '[data-testid="dash-tab-bills"] .hl-dash-count')) === '1', 'bills: the Bills tab counts the one claim over allowance');
     const errs = await errors();
     ok(errs.length === 0, `bills: no console errors (${errs.join(' | ')})`);
   } finally {

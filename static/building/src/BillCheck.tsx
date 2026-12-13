@@ -1,10 +1,11 @@
-// Bill check: per contractor work order, the contractor's pay application first (its one headline: Billed,
-// Certifiable, Withheld), then the step claims that feed it: labor by day against the daily headcount, and each step's
+// Bill check: pick a work order (one line, the rest folded), then the contractor's pay application, the screen's one
+// money headline (Billed, Certifiable, Withheld). Under it, one line each that opens on tap: the step claims that feed
+// it (labor by day against the daily headcount, and each step's
 // crew and material claimed against the allowance and the engineer's decision, priced only with the rates entered on
 // the work order. "Certifiable" is what SmartSnagFix recommends; "Certified" only ever means a person signed.
 // Pictures first: big totals and a stacked bar, then per day three bars on one scale (claimed, seen on site, allowed)
 // with the certified part green and the held part hatched red. Reasons are chips; the full sentence is on the chip.
-// Rows with nothing withheld fold into one line. CSV is built here in the browser.
+// Rows with nothing withheld fold into one line, and so do the schedule of values cards. CSV is built here in the browser.
 // Materials to recover (issued, over the allowance, never returned) sit in a block of their own under the claims:
 // they are never part of claimed, certifiable or withheld, and they are decided on the punch item, not here.
 import { useEffect, useState } from 'react';
@@ -12,16 +13,14 @@ import type { BillStatements } from '@app/service/service';
 import { amountsLine, billCsv, billStatusText, billSummary, money, type BillAmounts, type BillRow, type BillStatement } from '@app/core/bill';
 import { labourDayLine, type LabourDay } from '@app/core/muster';
 import type { RecoveryLine, RecoveryTotals } from '@app/core/materialsFlow';
-import { withheldLabel } from '@app/core/runningBill';
 import { fmtDate } from '@app/core/rera';
 import { unitWords } from '@app/core/property';
 import type { DateRules } from './RunningBill';
 import { call, isForge, openIssue } from './api';
-import { cardFor, ScoreIcons, useScorecards } from './Scorecards';
 import { download } from './download';
 import { billWords, payApp, wastageWords } from './words';
 import RunningBill from './RunningBill';
-import { BoqCards } from './BoqCards';
+import { BoqCards, FoldLine, heldWords } from './BoqCards';
 import { Icon, type IconName } from './icons';
 import { IconCount, ProgressBar, ReasonChip, ReasonChips } from './viz';
 
@@ -70,20 +69,20 @@ function MusterPhoto({ photoKey, day }: { photoKey: string; day: string }) {
 }
 
 /**
- * The step claims in one line: "Step claims: Claimed $1,200 · Certifiable $240 · Withheld $960". The pay application
- * above holds the screen's one set of big numbers; these feed it, so they stay a line. `onToggle` adds "· Show".
+ * The step claims in full, once they are opened: "Claimed $1,200 · Certifiable $240 · Withheld $960". The pay
+ * application above holds the screen's one set of big numbers; these feed it, so they stay a line.
  */
-function Totals({ a, currency, testid, open, onToggle, controls }: { a: BillAmounts; currency: string; testid: string; open?: boolean; onToggle?: () => void; controls?: string }) {
+function Totals({ a, currency, testid }: { a: BillAmounts; currency: string; testid: string }) {
   const none = a.noRate ? ` · ${a.noRate} ${a.noRate === 1 ? 'row' : 'rows'} with no rate, not in the totals` : '';
-  const toggle = onToggle && <> · <button className="hl-link" onClick={onToggle} aria-expanded={!!open} aria-controls={controls} data-testid={`${testid}-show`}>{open ? 'Hide' : 'Show'}</button></>;
   // The same sentence as the server's, in the screen's word for an amount nobody has signed yet.
-  if (!amountsLine(a, currency)) return <p className="hl-bill-line" data-testid={testid}>Step claims: no rates entered for this work order{none}{toggle}</p>;
+  if (!amountsLine(a, currency)) return <p className="hl-bill-line" data-testid={testid}>No rates entered for this work order{none}</p>;
   return (
     <p className="hl-bill-line" data-testid={testid}>
-      Step claims: Claimed <b>{money(a.claimed, currency)}</b> · Certifiable <b className="ok">{money(a.certified, currency)}</b> · Withheld <b className={a.withheld ? 'hold' : undefined}>{money(a.withheld, currency)}</b>{none}{toggle}
+      Claimed <b>{money(a.claimed, currency)}</b> · Certifiable <b className="ok">{money(a.certified, currency)}</b> · Withheld <b className={a.withheld ? 'hold' : undefined}>{money(a.withheld, currency)}</b>{none}
     </p>
   );
 }
+
 
 /**
  * Certifiable in green and withheld in red, or "no rate". With `words` each amount says what it is ("$640 certifiable",
@@ -302,11 +301,10 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
   // tab never opens on a bare list. null: closed on purpose.
   const [picked, setOpen] = useState<string | null | undefined>(undefined);
   const [allWos, setAllWos] = useState(false);
-  const scores = useScorecards(refreshKey);
-  const [tick, setTick] = useState(0);
-  const [recalc, setRecalc] = useState<string | null>(null);
   // The pay application on screen above the step claims (stored as RA-1, RA-2...), so their lead line can name it.
   const [raShown, setRaShown] = useState<string | null>(null);
+  // How the pay application on screen is worked out: said once, at the foot of the tab, with the step claims' note.
+  const [raNote, setRaNote] = useState<string | null>(null);
   // Certifying or importing a pay application changes the schedule of values cards: they reload with it.
   const [billBump, setBillBump] = useState(0);
   // The work order whose pay application has loaded: the step claims and BOQ wait for it, so they are never pushed down.
@@ -315,88 +313,65 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
   const [claimsOpen, setClaimsOpen] = useState<string | null>(null);
   useEffect(() => {
     call<BillStatements>('billStatement', {}).then((r) => (r.ok ? setData(r.data) : setErr(r.error.message)));
-  }, [refreshKey, tick]);
-  // Bills are kept up to date on every write; Recalculate reads every chain again, one work order per call.
-  const recalculate = async () => {
-    const ids = (data?.statements ?? []).map((s) => s.woId);
-    for (const [i, woId] of ids.entries()) {
-      setRecalc(`Recalculating ${i + 1} of ${ids.length}…`);
-      const r = await call('recalcBills', { woId });
-      if (!r.ok) return setRecalc(r.error.message);
-    }
-    setRecalc('Recalculated from every punch item.');
-    setTick((t) => t + 1);
-  };
+  }, [refreshKey]);
   // Work orders with claims to check or sent back come first: that's where the engineer's attention goes.
   const attention = (s: BillStatement) => (s.counts.waiting ?? 0) * 2 + (s.counts.sent_back ?? 0) + (s.amounts.withheld > 0 ? 1 : 0);
   const list = (data?.statements ?? []).filter((s) => s.rows.length).sort((a, b) => attention(b) - attention(a));
   const open = picked === undefined ? list[0]?.woId ?? null : picked;
   const shown = list.find((s) => s.woId === open);
-  const currency = list[0]?.currency ?? 'USD';
-  const add = (a: number, b: number) => Number((a + b).toFixed(2));
-  const sum: BillAmounts = list.reduce((t, s) => ({ claimed: add(t.claimed, s.amounts.claimed), certified: add(t.certified, s.amounts.certified), withheld: add(t.withheld, s.amounts.withheld), priced: t.priced + s.amounts.priced, noRate: t.noRate + s.amounts.noRate }), { claimed: 0, certified: 0, withheld: 0, priced: 0, noRate: 0 });
-  const card = shown && cardFor(scores, shown.woId);
-  const needs = list.filter((s) => !woClear(s));
-  const clear = list.length - needs.length;
+  const clear = list.filter(woClear).length;
+  // The demo's rates are fictional: the label rides on the pay application's own tag, and sits here only when no pay
+  // application is on screen to carry it.
+  const ratesHere = !!data?.ratesNote && !(shown && raReady === shown.woId && raShown);
   return (
     <section className="hl-dcard wide" data-testid="bill-check">
-      <h2 title={data?.musters ? 'Your rates times what was seen on site and accepted' : 'Your rates times what an engineer accepted'}>Bill check {data?.ratesNote && <span className="hl-tag none" data-testid="rates-note">{data.ratesNote}</span>}</h2>
-      {list.length > 0 && <p className="hl-bill-relate">Step claims on every work order, at your rates.</p>}
+      <h2 title={data?.musters ? 'Your rates times what was seen on site and accepted' : 'Your rates times what an engineer accepted'}>Bill check {ratesHere && <span className="hl-tag none" data-testid="rates-note">{data?.ratesNote}</span>}</h2>
       {err && <div className="hl-cq-empty">{err}</div>}
       {!data && !err && <div className="hl-cq-empty" data-testid="bill-loading">Working out the bills…</div>}
       {data && !list.length && <div className="hl-cq-empty">No crew or material claims recorded yet.</div>}
-      {list.length > 0 && <Totals a={sum} currency={currency} testid="bill-totals" />}
-      {data && (
-        <div className="hl-bill-recalc">
-          <button className="hl-link" onClick={recalculate} disabled={!!recalc && recalc.startsWith('Recalculating')} data-testid="bill-recalc">Count the bills again</button>
-          {recalc && <small data-testid="bill-recalc-msg">{recalc}</small>}
-        </div>
-      )}
+      {/* The work order picker: what needs a look, one line each; the rest fold into its last line. */}
       <ul className="hl-dlist hl-bill-wos">
         {list.filter((s) => allWos || !woClear(s) || s.woId === open).map((s) => (
           <li key={s.woId}>
             <button onClick={() => setOpen(open === s.woId ? null : s.woId)} data-testid={`bill-${s.woId}`} aria-expanded={open === s.woId}>
               <span className="what">{s.contractor} · {s.woId}</span>
               <span className="where">
-                <span className="hl-sr">{s.amounts.priced ? `Withheld ${money(s.amounts.withheld, s.currency)} · ` : ''}{billSummary(s)}{s.labour?.noMuster ? ` · ${s.labour.noMuster} person-days with no daily headcount` : ''}</span>
+                <span className="hl-sr">{billSummary(s)}{s.labour?.noMuster ? ` · ${s.labour.noMuster} person-days with no daily headcount` : ''}</span>
                 <span className="hl-score-icons-row" aria-hidden="true">
-                  {s.amounts.priced > 0 && <IconCount icon="warning" n={money(s.amounts.withheld, s.currency)} what="withheld" tone={s.amounts.withheld ? 'hold' : 'plain'} />}
-                  <IconCount icon="clock" n={s.counts.waiting} what="waiting" tone={s.counts.waiting ? 'wait' : 'plain'} />
+                  {s.counts.waiting > 0 && <IconCount icon="clock" n={s.counts.waiting} what="waiting" tone="wait" />}
                   {s.counts.sent_back > 0 && <IconCount icon="repeat" n={s.counts.sent_back} what="sent back" tone="hold" />}
                   {(s.labour?.noMuster ?? 0) > 0 && <IconCount icon="crew" n={s.labour?.noMuster ?? 0} what="person-days with no daily headcount" tone="hold" />}
                   {(s.recovery?.open ?? 0) > 0 && <IconCount icon="tag" n={s.recovery?.open ?? 0} what="materials to decide" tone="wait" />}
                 </span>
+                <Icon name="chevron" size={14} className="chev" />
               </span>
             </button>
           </li>
         ))}
+        {clear > 0 && <li className="hl-bill-wos-more"><Folded n={clear} what="work order" rest="with nothing to check" open={allWos} onToggle={() => setAllWos(!allWos)} testid="bill-wos-folded" /></li>}
       </ul>
-      <Folded n={clear} what="work order" rest="with nothing to check" open={allWos} onToggle={() => setAllWos(!allWos)} testid="bill-wos-folded" />
       {shown && (
         <div className="hl-bill" data-testid="bill-open">
-          <div className="hl-bill-head">
-            <span>{shown.contractor} · work order {shown.woId}{card ? <small className="hl-bill-record" data-testid="bill-record"> <ScoreIcons c={card} /></small> : null}</span>
-          </div>
-          {/* One headline per work order: the contractor's pay application. The step claims below feed it. */}
-          <RunningBill key={`r-${shown.woId}`} woId={shown.woId} refreshKey={refreshKey} rules={rules} onShown={setRaShown} onReady={() => setRaReady(shown.woId)} onChanged={() => setBillBump((n) => n + 1)} />
+          {/* One headline per work order: the contractor's pay application. Everything under it is one line until tapped. */}
+          <RunningBill key={`r-${shown.woId}`} woId={shown.woId} refreshKey={refreshKey} rules={rules} ratesNote={data?.ratesNote} onShown={setRaShown} onNote={setRaNote} onReady={() => setRaReady(shown.woId)} onChanged={() => setBillBump((n) => n + 1)} />
           {raReady === shown.woId && (<>
-          <section className="hl-bill-claims" aria-labelledby={`claims-h-${shown.woId}`} data-testid="bill-claims">
-            <div className="hl-bill-head">
-              <h3 className="hl-bill-sub" id={`claims-h-${shown.woId}`}><Icon name="crew" size={15} /> Step claims on punch items</h3>
-              <button className="hl-link" onClick={() => download(`bill-check-${shown.woId}.csv`, billCsv(shown))} data-testid="bill-csv">Download CSV</button>
-            </div>
-            <Totals a={shown.amounts} currency={shown.currency} testid="bill-wo-totals" open={claimsOpen === shown.woId} onToggle={() => setClaimsOpen(claimsOpen === shown.woId ? null : shown.woId)} controls={`claims-${shown.woId}`} />
+          <section className="hl-bill-claims" aria-label={`Step claims on ${shown.woId}`} data-testid="bill-claims">
+            <FoldLine what="Step claims" amount={heldWords(shown.amounts.withheld, shown.amounts.priced > 0, shown.currency)} open={claimsOpen === shown.woId} onToggle={() => setClaimsOpen(claimsOpen === shown.woId ? null : shown.woId)} controls={`claims-${shown.woId}`} testid="bill-wo-totals" />
             {claimsOpen === shown.woId && (
-              <div id={`claims-${shown.woId}`}>
+              <div id={`claims-${shown.woId}`} className="hl-bill-fold-body">
+                <div className="hl-bill-head">
+                  <Totals a={shown.amounts} currency={shown.currency} testid="bill-wo-amounts" />
+                  <button className="hl-link" onClick={() => download(`bill-check-${shown.woId}.csv`, billCsv(shown))} data-testid="bill-csv">Download CSV</button>
+                </div>
                 <p className="hl-bill-relate" data-testid="bill-relate">{raShown ? `They feed ${payApp(raShown)} above: crew and material claimed on each step, at your rates.` : 'Crew and material claimed on each step, at your rates.'}</p>
                 <Days key={`d-${shown.woId}`} s={shown} />
                 <Table key={`t-${shown.woId}`} s={shown} />
               </div>
             )}
             {shown.recovery && <Recovery r={shown.recovery} woId={shown.woId} currency={shown.currency} />}
-            {data && <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{billWords(data.note)}{data.ratesNote ? ` ${data.ratesNote}.` : ''}</p></details>}
           </section>
           <BoqCards woId={shown.woId} refreshKey={refreshKey + billBump} />
+          {data && <details className="hl-bill-how"><summary>How this is worked out</summary><p className="hl-bill-note">{raNote ? `${raNote} ` : ''}{billWords(data.note)}{data.ratesNote ? ` ${data.ratesNote}.` : ''}</p></details>}
           </>)}
         </div>
       )}

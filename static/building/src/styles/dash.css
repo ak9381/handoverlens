@@ -83,13 +83,13 @@
   .hl-main:has(> .hl-drawer) > .hl-dash { right: min(560px, 100%); }
 }
 @media (prefers-reduced-motion: reduce) {
-  .hl-dlist.hl-wait .group .chev, .hl-dlist.hl-score .chev { transition: none; }
+  .hl-dlist.hl-wait .group .chev, .hl-bar-pick .chev { transition: none; }
 }
 .hl-wait-empty { display: flex; align-items: center; gap: var(--hl-s-100); margin: 0; padding: var(--hl-s-100) 0 var(--hl-s-050); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-subtle); }
 .hl-wait-empty + .hl-dlist { display: none; }
 
 /* ---------- Overview: one stat strip, hairlines between the cells ---------- */
-.hl-kpis.strip { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 1px; margin: 0; overflow: hidden; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-border); }
+.hl-kpis.strip { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0; overflow: hidden; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-border); }
 .hl-kpis.strip .hl-kpi { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--hl-s-025); padding: var(--hl-s-150) var(--hl-s-200); border: 0; border-radius: 0; background: var(--hl-surface); overflow: visible; }
 .hl-kpis.strip .hl-kpi b { grid-column: 1; grid-row: 1; font-size: var(--hl-fs-num); line-height: var(--hl-lh-num); font-weight: 700; font-variant-numeric: tabular-nums; color: var(--hl-text); }
 .hl-kpis.strip .hl-kpi.late b { color: var(--hl-open-text); }
@@ -98,7 +98,7 @@
 .hl-kpis.strip .hl-kpi .hl-glyph, .hl-kpis.strip .hl-kpi .hl-ic { flex: none; vertical-align: 0; color: var(--hl-text); }
 .hl-kpis.strip .hl-kpi.late .hl-ic { color: var(--hl-open-text); }
 
-/* ---------- Overview: by trade and by contractor, one key for both ----------
+/* ---------- Overview: one chart, by contractor or by trade ----------
    Ink only, the state is in the shape: open is an outline, being fixed is a hatch in an outline, proven is solid.
    Red is kept for the one thing that needs action, the overdue count at the end of the row. */
 .hl-legend-dots { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050) var(--hl-s-200); margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
@@ -108,7 +108,6 @@
 .hl-swatch.open, .hl-bar-row .bar i.open { background: none; box-shadow: inset 0 0 0 1.5px var(--hl-text); }
 .hl-swatch.fixing, .hl-bar-row .bar i.fixing { box-shadow: inset 0 0 0 1.5px var(--hl-text); background: repeating-linear-gradient(135deg, var(--hl-text) 0 1.5px, transparent 1.5px 4px); }
 .hl-swatch.verified, .hl-bar-row .bar i.verified { background: var(--hl-text); }
-.hl-breakdown-cols { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--hl-s-300) var(--hl-s-400); }
 .hl-bars { gap: var(--hl-s-100); }
 .hl-bar-row { grid-template-columns: minmax(88px, 148px) minmax(0, 1fr) 24px 36px; gap: var(--hl-s-150); min-height: 20px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 /* A contractor's name is the row's content: it wraps to a second line rather than ending in an ellipsis. */
@@ -119,21 +118,6 @@
 .hl-bar-row .nums { font-weight: 600; color: var(--hl-text); text-align: right; font-variant-numeric: tabular-nums; }
 .hl-bar-row .late { font-variant-numeric: tabular-nums; color: var(--hl-open-text); font-weight: 600; }
 
-/* ---------- Overview: contractors, ruled rows that open ---------- */
-.hl-dlist.hl-score { display: block; max-height: none; overflow: visible; border-top: 1px solid var(--hl-border); }
-.hl-dlist.hl-score li + li { border-top: 1px solid var(--hl-border); }
-.hl-dlist.hl-score button:not(.hl-link) {
-  display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; grid-template-areas: 'chev what where'; align-items: center; gap: var(--hl-s-050) var(--hl-s-100);
-  width: calc(100% + var(--hl-s-200)); min-height: 40px; margin: 0 calc(var(--hl-s-100) * -1); padding: 6px var(--hl-s-100);
-  border: 0; border-radius: var(--hl-r-sm); background: none; color: var(--hl-text); font: inherit; text-align: left; cursor: pointer;
-  transition: background-color var(--hl-dur-1) var(--hl-ease);
-}
-.hl-dlist.hl-score button:not(.hl-link):hover { background: var(--hl-hover); }
-.hl-dlist.hl-score button:not(.hl-link):focus-visible { outline-offset: -2px; }
-.hl-dlist.hl-score .chev { grid-area: chev; color: var(--hl-subtlest); transition: transform var(--hl-dur-1) var(--hl-ease); }
-.hl-dlist.hl-score button[aria-expanded='true'] .chev { transform: rotate(90deg); }
-.hl-dlist.hl-score .what { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 600; white-space: normal; text-wrap: pretty; }
-.hl-dlist.hl-score .where { justify-self: end; }
 .hl-score-more { display: grid; gap: var(--hl-s-050); padding: 0 0 var(--hl-s-150) 22px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
 .hl-score-how summary { display: inline-block; padding: var(--hl-s-025) 0; color: var(--hl-link); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; cursor: pointer; }
 .hl-score-how summary:hover { text-decoration: underline; }
@@ -171,13 +155,9 @@
 .hl-assign-other > summary { display: inline-block; padding: var(--hl-s-050) 0; color: var(--hl-link); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; cursor: pointer; }
 .hl-assign-other > summary:hover { text-decoration: underline; }
 
-@media (max-width: 1000px) {
-  .hl-kpis.strip { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-  .hl-breakdown-cols { grid-template-columns: minmax(0, 1fr); }
-}
+
 @media (max-width: 760px) {
   .hl-dlist.hl-wait button { min-height: 56px; }
-  .hl-dlist.hl-score button:not(.hl-link) { min-height: 48px; }
   .hl-score-how summary, .hl-assign-other > summary { padding: var(--hl-s-150) 0; }
   .hl-bar-row .late { display: inline-flex; }
 }
@@ -187,8 +167,6 @@
   .hl-bar-row { grid-template-columns: minmax(72px, 124px) minmax(0, 1fr) 24px 32px; gap: var(--hl-s-100); }
   .hl-dlist.hl-wait button { grid-template-columns: 64px auto minmax(0, 1fr) auto; }
   .hl-dlist.hl-wait.late button { grid-template-columns: 88px auto minmax(0, 1fr); }
-  .hl-dlist.hl-score button:not(.hl-link) { grid-template-columns: 14px minmax(0, 1fr); grid-template-areas: 'chev what' '. where'; }
-  .hl-dlist.hl-score .where { justify-self: start; }
 }
 
 /* Desktop Site tab: what waits on the team comes first, the crew counters after it. On a phone the crew card stays
@@ -230,4 +208,42 @@
   .hl-activity-list li { grid-template-columns: 96px minmax(0, 1.6fr) minmax(0, 1.2fr) minmax(0, 1fr) 150px; grid-template-areas: 'kind what item check who'; }
   .hl-activity-list .who { justify-self: end; text-align: right; }
   .hl-activity-list .item:empty, .hl-activity-list .check:empty { display: block; }
+}
+
+/* ---------- Distill (15 Dec): the work first, one chart ---------- */
+/* Overdue: one red line at the foot of the waiting card; Show opens the same rows under it. */
+.hl-overdue { margin-top: var(--hl-s-100); border-top: 1px solid var(--hl-border); }
+.hl-overdue-line { margin: 0; padding: var(--hl-s-100) 0; color: var(--hl-open-text); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; }
+.hl-overdue-line b { font-weight: 600; }
+.hl-overdue-line .hl-link { min-height: 24px; }
+.hl-overdue > .hl-dlist.hl-wait { border-top: 0; }
+.hl-overdue > .hl-dlist.hl-wait[hidden] { display: none; }
+/* Daily headcount folded to its heading line: the date, how far the count got, Count. */
+.hl-crew > h2 { display: block; font-variant-numeric: tabular-nums; }
+.hl-crew > h2 .hl-ic, .hl-overdue-line .hl-ic { vertical-align: -2px; margin-right: var(--hl-s-050); }
+.hl-crew:not(.open) > h2 { margin-bottom: 0; }
+.hl-crew > h2 .hl-crew-state { font-size: inherit; font-weight: 400; color: var(--hl-subtle); }
+.hl-crew > h2 .hl-link { min-height: 24px; font-size: var(--hl-fs-body); }
+#crew-rows { margin-top: var(--hl-s-100); }
+/* The chart's head: the By contractor / By trade switch, the key beside it. */
+.hl-breakdown-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--hl-s-100) var(--hl-s-200); margin-bottom: var(--hl-s-200); }
+.hl-breakdown-head .hl-modes { margin: 0; }
+.hl-breakdown-head .hl-modes button { min-height: 32px; padding: 0 var(--hl-s-150); }
+.hl-breakdown-head .hl-legend-dots { margin: 0; }
+/* A contractor's bar is a button that opens its record under it; the chevron sits before the name. */
+.hl-bar-pick > button { display: grid; grid-template-columns: 14px minmax(0, 1fr); align-items: center; gap: var(--hl-s-100); width: calc(100% + var(--hl-s-200)); min-height: 32px; margin: 0 calc(var(--hl-s-100) * -1); padding: 0 var(--hl-s-100); border: 0; border-radius: var(--hl-r-sm); background: none; color: var(--hl-text); font: inherit; text-align: left; cursor: pointer; transition: background-color var(--hl-dur-1) var(--hl-ease); }
+.hl-bar-pick > button:hover { background: var(--hl-hover); }
+.hl-bar-pick > button:focus-visible { outline-offset: -2px; }
+.hl-bar-pick .chev { color: var(--hl-subtlest); transition: transform var(--hl-dur-1) var(--hl-ease); }
+.hl-bar-pick > button[aria-expanded='true'] .chev { transform: rotate(90deg); }
+.hl-bars:has(.hl-bar-pick) > .hl-bar-row { padding-left: calc(14px + var(--hl-s-100)); }
+.hl-bar-pick .hl-score-more { padding: var(--hl-s-050) 0 var(--hl-s-150) 22px; }
+.hl-bar-pick .hl-score-more b { color: var(--hl-text); font-weight: 600; }
+.hl-breakdown .hl-score-how { margin-top: var(--hl-s-150); }
+@media (max-width: 760px) {
+  .hl-bar-pick > button { min-height: 48px; }
+  .hl-overdue-line .hl-link, .hl-crew > h2 .hl-link, .hl-breakdown-head .hl-modes button { min-height: 44px; }
+}
+@media (max-width: 480px) {
+  .hl-kpis.strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }

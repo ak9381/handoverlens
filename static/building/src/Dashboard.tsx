@@ -1,6 +1,7 @@
-// The builder's dashboard, one job per tab. Site (QA): count the crew, then what waits on your team, then what is late.
-// Bills (approver, billing engineer): the bill check and running bills. Overview: counts, records, handover records.
-import { useCallback, useEffect, useId, useRef, useState } from 'react';
+// The builder's dashboard, one job per tab. Site (QA): what waits on your team, what is late as one line, then the
+// daily headcount as one line. Bills (approver, billing engineer): the bill check. Overview: four counts, one chart
+// (by contractor, or by trade) whose rows open the contractor's record, and the units ready for a handover record.
+import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from 'react';
 import { TRADE_NAMES } from '@app/core/scope';
 import type { Dashboard as Data, MusterToday } from '@app/service/service';
 import type { Role } from '@app/core/types';
@@ -10,7 +11,7 @@ import { call } from './api';
 import { HoldTag, Skeleton, StatusGlyph, type StatusShape } from './ui';
 import RaiseCard from './RaiseCard';
 import BillCheck from './BillCheck';
-import ContractorsCard from './Scorecards';
+import { ContractorRecord, cardsOf, useScorecards } from './Scorecards';
 import CrewToday from './CrewToday';
 import AgentActivity from './AgentActivity';
 import { Icon, type IconName } from './icons';
@@ -41,8 +42,8 @@ const ROLE_LABEL: Record<string, string> = { qa: 'QA', approver: 'Approver', wit
 const TRADE_LABEL = TRADE_NAMES;
 const DAY = 24 * 60 * 60 * 1000;
 
-/** A unit that needs a hand: something still open or being fixed, or an owner sign-off to file. */
-const needsAction = (f: Data['flats'][number]) => f.open + f.fixing > 0 || !!f.ack;
+/** A unit ready for its handover record: it has punch items and every one is proven. */
+const ready = (f: Data['flats'][number]) => f.open + f.fixing === 0 && f.verified > 0;
 
 const GLYPH_TONE: Record<string, string> = { open: 'hold', fixing: 'wait', verified: 'ok' };
 /** A count beside its status mark: "◯ 2" open, "◐ 1" being fixed, "✓ 1" proven. The word is there for screen readers. */
@@ -135,13 +136,13 @@ function WaitGroup({ g, onOpen }: { g: Extract<WaitRow, { kind: 'group' }>; onOp
  * Open, being fixed and proven as one stacked bar per row. Every bar in both charts is drawn on the same scale
  * (`max`), so a longer bar always means more punch items. The count sits at the end; late items are a red count.
  */
-function Bars({ rows, max, testid }: { rows: Data['byDiscipline']; max: number; testid: string }) {
+function Bars({ rows, max, testid, row }: { rows: Data['byDiscipline']; max: number; testid: string; row?: (key: string, bar: ReactElement) => ReactElement }) {
   return (
     <div className="hl-bars" data-testid={testid}>
       {rows.map((r) => {
         const total = r.open + r.fixing + r.verified;
-        return (
-          <div className="hl-bar-row" key={r.key}>
+        const bar = (
+          <span className="hl-bar-row" key={r.key}>
             <span className="name" title={r.key}>{r.key}</span>
             <span className="bar" role="img" aria-label={`${r.key}: ${r.open} open, ${r.fixing} being fixed, ${r.verified} proven${r.overdue ? `, ${r.overdue} overdue` : ''}`}>
               <span className="fill" style={{ width: `${(total / max) * 100}%` }}>
@@ -152,14 +153,15 @@ function Bars({ rows, max, testid }: { rows: Data['byDiscipline']; max: number; 
             </span>
             <span className="nums" title={`${r.open} open, ${r.fixing} being fixed, ${r.verified} proven`}>{total}</span>
             <span className={`late ${r.overdue ? 'on' : ''}`}>{r.overdue ? <><Icon name="clock" size={12} /> {r.overdue}<span className="hl-sr"> overdue</span></> : ''}</span>
-          </div>
+          </span>
         );
+        return row ? row(r.key, bar) : bar;
       })}
     </div>
   );
 }
 
-/** One key for both charts. Hidden from screen readers: each bar says its own counts. */
+/** The chart's key. Hidden from screen readers: each bar says its own counts. */
 const Legend = () => (
   <p className="hl-legend-dots" aria-hidden="true">
     <span><i className="hl-swatch open" />Open</span>
@@ -176,6 +178,82 @@ function Kpi({ shape, icon, n, label, tone, testid }: { shape?: StatusShape; ico
       <b data-testid={testid}>{n}</b>
       <span>{shape ? <StatusGlyph shape={shape} /> : icon ? <Icon name={icon} size={12} /> : null}{label}</span>
     </div>
+  );
+}
+
+/** What is late, as one red line at the foot of the waiting card. Late items wait on contractors, not on the team,
+ * so they need a glance: Show opens the same rows. */
+function Overdue({ rows, onOpen }: { rows: Data['overdue']; onOpen: (issueKey: string, unitId: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const id = useId();
+  if (!rows.length) return null;
+  return (
+    <div className="hl-overdue" data-testid="overdue">
+      <p className="hl-overdue-line">
+        <Icon name="clock" size={14} /><b>{rows.length} overdue</b> · <button className="hl-link" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button>
+      </p>
+      <ul id={id} className="hl-dlist hl-wait late" hidden={!open}>
+        {rows.map((o) => (
+          <li key={o.issueKey}>
+            <button onClick={() => onOpen(o.issueKey, o.unitId)}>
+              <span className="hl-due late">{o.daysLate}d overdue</span>
+              <span className="what">Unit {unitNo(o.unitId)}, {o.room} · {TRADE_LABEL[o.discipline] ?? o.discipline}</span>
+              <span className="tag"><HoldTag issueKey={o.issueKey} /></span>
+              <span className="where">{o.contractor}</span>
+              <span className="when">waiting on {o.waitingOn}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+type By = 'contractor' | 'trade';
+const BY: { id: By; label: string }[] = [{ id: 'contractor', label: 'By contractor' }, { id: 'trade', label: 'By trade' }];
+
+/**
+ * The overview's one chart: by contractor (default) or by trade, one scale for both. A contractor's row opens that
+ * contractor's record under it (closed, comebacks, claims, withheld), so the contractors are listed once.
+ */
+function Breakdown({ byTrade, byContractor, refreshKey, onOpenSnag }: { byTrade: Data['byDiscipline']; byContractor: Data['byContractor']; refreshKey: number; onOpenSnag: (issueKey: string, unitId: string) => void }) {
+  const [by, setBy] = useState<By>('contractor');
+  const [open, setOpen] = useState<string | null>(null);
+  const scores = useScorecards(refreshKey);
+  const max = Math.max(1, ...byTrade.map((r) => r.total), ...byContractor.map((r) => r.total));
+  const record = (key: string, bar: ReactElement) => {
+    const cards = scores ? cardsOf(scores, key) : [];
+    if (!scores || !cards.length) return bar;
+    const id = `score-more-${cards[0].woIds[0]}`;
+    return (
+      <div className="hl-bar-pick" key={key}>
+        <button type="button" aria-expanded={open === key} aria-controls={open === key ? id : undefined} onClick={() => setOpen(open === key ? null : key)} data-testid={`score-${cards[0].woIds[0]}`}>
+          <Icon name="chevron" size={14} className="chev" />
+          {bar}
+          <span className="hl-sr">{cards.map((c) => `${c.contractor} · ${c.trade}: ${c.line}`).join('. ')}</span>
+        </button>
+        {open === key && <ContractorRecord id={id} cards={cards} d={scores} onOpenSnag={onOpenSnag} />}
+      </div>
+    );
+  };
+  return (
+    <section className="hl-dcard hl-breakdown" data-testid="breakdown">
+      <div className="hl-breakdown-head">
+        <div className="hl-modes" role="tablist" aria-label="Chart">
+          {BY.map((b) => <button key={b.id} type="button" role="tab" id={`by-${b.id}-tab`} aria-selected={by === b.id} aria-controls="by-panel" data-testid={`by-${b.id}-tab`} onClick={() => setBy(b.id)}>{b.label}</button>)}
+        </div>
+        <Legend />
+      </div>
+      <div id="by-panel" role="tabpanel" aria-labelledby={`by-${by}-tab`}>
+        {by === 'contractor' ? <Bars rows={byContractor} max={max} testid="by-contractor" row={record} /> : <Bars rows={byTrade} max={max} testid="by-trade" />}
+      </div>
+      {by === 'contractor' && scores?.note && (
+        <details className="hl-score-how">
+          <summary>How this is counted</summary>
+          <p className="hl-score-note">{scores.note}</p>
+        </details>
+      )}
+    </section>
   );
 }
 
@@ -200,7 +278,6 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
   const [err, setErr] = useState<string | null>(null);
   const [reports, setReports] = useState<Record<string, { url: string; title: string } | string>>({});
   const [tab, setTab] = useState<DashTab>(() => firstTab(role));
-  const [allUnits, setAllUnits] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   // The tab you are on is kept for a reload in this browser tab.
   useEffect(() => {
@@ -259,8 +336,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
   const openApproval = (a: Approval) => onOpenSnag(a.issueKey, a.unitId, a.role);
   const claimsToCheck = d.approvals.filter((a) => a.what.startsWith('Check the claim')).length;
   const byTrade = d.byDiscipline.map((r) => ({ ...r, key: TRADE_LABEL[r.key] ?? r.key }));
-  // One scale for both charts, so a trade's bar and a contractor's bar can be compared.
-  const barMax = Math.max(1, ...byTrade.map((r) => r.total), ...d.byContractor.map((r) => r.total));
+  const readyUnits = d.flats.filter(ready);
   // The property closed: owners are past the punch list signature (the owner view asks "Is it fixed?" instead).
   const afterClosing = !!d.possessionDate && new Date().toISOString().slice(0, 10) >= d.possessionDate.slice(0, 10);
   return (
@@ -268,7 +344,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
       <div className="hl-dash-inner">
         <header className="hl-dash-head">
           <h1 className="hl-dash-title">{d.projectName}</h1>
-          <div className="hl-dash-sub">{d.flatsTotal} units · rules: {d.rules.label}</div>
+          <div className="hl-dash-sub">rules: {d.rules.label}</div>
         </header>
         <div className="hl-dash-tabs" role="tablist" aria-label="Dashboard">
           {TABS.map((t) => (
@@ -292,26 +368,10 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
                 </li>
               ))}
             </ul>
+            <Overdue rows={d.overdue} onOpen={(k, u) => onOpenSnag(k, u)} />
           </section>
 
-          <section className="hl-dcard hl-waitcard" data-testid="overdue">
-            <h2>Overdue <span className={d.overdue.length ? 'late' : ''}>{d.overdue.length}</span></h2>
-            {d.overdue.length === 0 && <p className="hl-empty hl-wait-empty"><span>Nothing overdue.</span></p>}
-            <ul className="hl-dlist hl-wait late">
-              {d.overdue.map((o) => (
-                <li key={o.issueKey}>
-                  <button onClick={() => onOpenSnag(o.issueKey, o.unitId)}>
-                    <span className="hl-due late">{o.daysLate}d overdue</span>
-                    <span className="what">Unit {unitNo(o.unitId)}, {o.room} · {TRADE_LABEL[o.discipline] ?? o.discipline}</span>
-                    <span className="tag"><HoldTag issueKey={o.issueKey} /></span>
-                    <span className="where">{o.contractor}</span>
-                    <span className="when">waiting on {o.waitingOn}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </section>
-          {/* The work first; the daily headcount is a short list under it. */}
+          {/* The work first; the daily headcount is one line under it that opens to the counters. */}
           <CrewToday refreshKey={refreshKey} initial={crew} timeZone={zoneOf(d.rules)} onSaved={() => undefined} />
           <RaiseCard units={d.flats.map((f) => f.unitId)} onRaised={(key, unitId) => { load(); onRaised?.(); onOpenSnag(key, unitId, 'qa'); }} />
         </>)}
@@ -326,29 +386,14 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
           <Kpi shape="fixing" n={d.stats.fixing} label="Being fixed" tone="fixing" testid="kpi-fixing" />
           <Kpi shape="verified" n={d.stats.verified} label="Proven" tone="verified" testid="kpi-verified" />
           <Kpi icon="clock" n={d.stats.overdue} label="Overdue" tone={d.stats.overdue ? 'late' : ''} testid="kpi-overdue" />
-          <Kpi icon="chat" n={d.stats.tenantReports} label="Owner reports to triage" tone="" testid="kpi-tenant" />
-          <Kpi icon="scale" n={claimsToCheck} label="Claims to check" tone={claimsToCheck ? 'claim' : ''} testid="kpi-claims" />
         </div>
-        <section className="hl-dcard hl-breakdown">
-          <Legend />
-          <div className="hl-breakdown-cols">
-            <div>
-              <h2>By trade</h2>
-              <Bars rows={byTrade} max={barMax} testid="by-trade" />
-            </div>
-            <div>
-              <h2>By contractor</h2>
-              <Bars rows={d.byContractor} max={barMax} testid="by-contractor" />
-            </div>
-          </div>
-        </section>
-
-        <ContractorsCard refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
+        <Breakdown byTrade={byTrade} byContractor={d.byContractor} refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
 
         <section className="hl-dcard wide" data-testid="flats">
-          <h2>Units <span>{d.flats.length}</span></h2>
+          <h2>Ready for a handover record <span>{readyUnits.length}</span></h2>
+          {!readyUnits.length && <p className="hl-empty hl-wait-empty"><span>No unit has every punch item proven yet.</span></p>}
           <ul className="hl-flatlist">
-            {[...d.flats.filter(needsAction), ...(allUnits ? d.flats.filter((f) => !needsAction(f)) : [])].map((f) => {
+            {readyUnits.map((f) => {
               const rep = reports[f.unitId];
               const link = typeof rep === 'object' ? rep : f.report;
               return (
@@ -373,12 +418,6 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
               );
             })}
           </ul>
-          {/* Units with nothing open and no owner sign-off fold into one line: the list leads with what needs a hand. */}
-          {d.flats.some((f) => !needsAction(f)) && (
-            <p className="hl-bill-folded" data-testid="flats-folded">
-              {d.flats.filter((f) => !needsAction(f)).length} others, nothing to do · <button className="hl-link" aria-expanded={allUnits} onClick={() => setAllUnits(!allUnits)}>{allUnits ? 'Hide' : 'Show'}</button>
-            </p>
-          )}
         </section>
         </>)}
         </div>

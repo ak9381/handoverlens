@@ -80,6 +80,7 @@ async function doubleClicks() {
 
   // Site: a double click on the crew Save saves once (no "edited" on a first save).
   await page.goto(BASE + '?mock', { waitUntil: 'load' });
+  await page.getByTestId('crew-today-open').click();
   await page.getByTestId('muster-WO-113-count').waitFor();
   // Two fills: the row counts as touched whatever the pre-filled number was.
   await page.getByTestId('muster-WO-113-count').fill('0');
@@ -170,6 +171,7 @@ async function photos() {
   await o.context.close();
 
   const s = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  await s.page.getByTestId('crew-today-open').click();
   await pickPhoto(s.page, '[data-testid="muster-WO-113-file"]', NOT_A_PHOTO);
   ok(await until(s.page, () => /could not be read/.test(document.querySelector('[data-testid="crew-today"]')?.innerText ?? ''), null, 3000), 'site: crew photo that is not a photo is refused in words');
   await raiseForm(s.page);
