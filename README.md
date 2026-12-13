@@ -57,7 +57,7 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 - `read:app-user-token`, `read:app-system-token`: so the SmartSnagFix Auditor reads as the person who asked.
 - A daily scheduled trigger (`hl-daily-nudge`): overdue items get a comment on their contractor's portal request.
 - A web trigger (`hl-whatsapp`) for WhatsApp updates from contractors. Off unless a Jira admin sets it up; every call must carry a signature made with the shared secret from Settings.
-- Outside hosts, as listed on the [privacy page](https://smartsnagfix.told-you-so.workers.dev): the SmartSnagFix Worker on Cloudflare (the Auditor; it keeps reply text for 24 hours). Through that Worker, AI rewording (Anthropic or Google) runs only if an API key is set on the Worker, and Room in 3D sends video frames to fal only with `ROOM_SCAN_VIDEO=on` and a fal key; both are off by default. WhatsApp (Meta, through a second Worker) is off unless set up. Because of the Worker, this version is not eligible for Runs on Atlassian.
+- Outside hosts, as listed on the [privacy page](https://smartsnagfix.told-you-so.workers.dev): the SmartSnagFix Worker on Cloudflare (the Auditor; it keeps reply text for 24 hours). The Auditor's reply is built by fixed rules; no AI model words it. Room in 3D sends video frames to fal only with `ROOM_SCAN_VIDEO=on` and a fal key; it is off by default. WhatsApp (Meta, through a second Worker) is off unless set up. Because of the Worker, this version is not eligible for Runs on Atlassian.
 
 ## Run it locally (no Atlassian site needed)
 

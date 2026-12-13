@@ -1,6 +1,5 @@
 // Chain Auditor: the logic of SmartSnagFix's assignable agent, with no network and no secrets (unit tested).
-// The gate decides; this only words the answer. A model may reword it, but its text is used only if it keeps
-// the exact headline and every citation link. Otherwise the plain answer goes out.
+// The gate decides; this only words the answer, by fixed rules. No model is called.
 
 export type GateSnapshot = {
   allowed: boolean;
@@ -65,22 +64,7 @@ export function plainAnswer(issueKey: string, s: GateSnapshot): string {
   return lines.join('\n');
 }
 
-/** The model's wording is used only if it keeps the headline and every citation link exactly. */
-export function acceptRewrite(plain: string, s: GateSnapshot, rewrite: string | undefined): string {
-  if (!rewrite) return plain;
-  const urls = [...s.missing, ...(s.claims ?? [])].flatMap((m) => (m.citation ? [m.citation.url] : []));
-  const claims = (s.claims ?? []).map((c) => c.claimed);
-  const keeps = rewrite.includes(s.headline) && urls.every((u) => rewrite.includes(u)) && claims.every((c) => rewrite.includes(c)) && /final word/i.test(rewrite);
-  const overclaims = /\b(i have|i've|i will|i'll) (closed|signed|approved|witnessed|skipped)\b/i.test(rewrite);
-  return keeps && !overclaims && rewrite.length < 4000 ? rewrite : plain;
-}
-
-export const REWRITE_PROMPT =
-  'Rewrite this SmartSnagFix gate report as a short, plain note to a construction site team. Keep the first bold line exactly. ' +
-  'Keep every bullet, step number and every link exactly as written. Keep the last sentence exactly. Do not add steps, advice, ' +
-  'dates or promises. You cannot close, sign, approve or skip anything; never say you did. No emojis.\n\n';
-
-/** Hard daily spend cap. Cost is estimated from the token counts the provider returns. */
+/** Hard daily spend cap for the paid room scan model (Room in 3D). */
 export type Spend = { day: string; usd: number; calls: number };
 export function underCap(spend: Spend | undefined, today: string, capUsd: number, capCalls: number): boolean {
   if (!spend || spend.day !== today) return capUsd > 0 && capCalls > 0;

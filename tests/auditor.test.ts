@@ -1,6 +1,8 @@
-// The assignable agent's logic: what it reads, what it says, when it trusts a model's wording, and the spend cap.
+// The assignable agent's logic: what it reads, what it says (rules only, no model), and the room scan spend cap.
 import { describe, expect, it } from 'vitest';
-import { acceptRewrite, addSpend, claimLine, plainAnswer, readInvocation, underCap, type GateSnapshot } from '../remote-agent/src/auditor';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { addSpend, claimLine, plainAnswer, readInvocation, underCap, type GateSnapshot } from '../remote-agent/src/auditor';
 
 const snap: GateSnapshot = {
   allowed: false,
@@ -31,15 +33,10 @@ describe('Chain Auditor', () => {
     expect(a).toMatch(/can't close, sign or skip/);
   });
 
-  it("uses a model's wording only if it keeps the headline, every link and the final-word line, and never claims to close", () => {
-    const plain = plainAnswer('HL-3', snap);
-    expect(acceptRewrite(plain, snap, undefined)).toBe(plain);
-    expect(acceptRewrite(plain, snap, 'All good, ship it.')).toBe(plain);
-    const dropsLink = plain.replace('https://x/wiki/p/1#5', 'https://elsewhere');
-    expect(acceptRewrite(plain, snap, dropsLink)).toBe(plain);
-    expect(acceptRewrite(plain, snap, `${plain}\nI have closed HL-3.`)).toBe(plain);
-    const good = `Quick update.\n${plain}`;
-    expect(acceptRewrite(plain, snap, good)).toBe(good);
+  it('has no outside AI path: the reply is the rule-built text only', () => {
+    const src = ['worker.ts', 'auditor.ts'].map((f) => readFileSync(join(__dirname, '../remote-agent/src', f), 'utf8')).join('\n');
+    expect(src).not.toMatch(/anthropic|gemini|googleapis|ANTHROPIC_API_KEY|reword|acceptRewrite/i);
+    expect(readFileSync(join(__dirname, '../remote-agent/wrangler.toml'), 'utf8')).not.toMatch(/ANTHROPIC|GEMINI|DAILY_USD_CAP|DAILY_CALLS_CAP/);
   });
 
   it('adds one line per claim, waiting or decided, and older snapshots without claims still work', () => {
@@ -53,15 +50,14 @@ describe('Chain Auditor', () => {
     expect(claimLine({ step: 2, claimed: 'claimed 3 gal membrane, allowance 1.5 gal', status: 'sent_back', by: 'the approver', citation: null })).toBe(
       'Step 2: claimed 3 gal membrane, allowance 1.5 gal · sent back by the approver',
     );
-    // A closed-able item still reports the accepted variance, and a rewrite that drops it is refused.
+    // A closed-able item still reports the accepted variance.
     const done: GateSnapshot = { ...snap, allowed: true, headline: 'HL-10 can close: all 8 steps are proven.', missing: [], claims: [{ step: 6, claimed: 'claimed 5 crew, allowance 2', status: 'accepted', by: 'QA', citation: cite }] };
     const a = plainAnswer('HL-10', done);
     expect(a).toContain('- Step 6: claimed 5 crew, allowance 2 · accepted by QA ([DemoDev MS-WP-03, step 6](https://x/wiki/p/1#6))');
-    expect(acceptRewrite(a, done, a.replace(/^- Step 6.*$/m, ''))).toBe(a);
     expect(plainAnswer('HL-3', snap)).not.toMatch(/claimed/);
   });
 
-  it('stops paid calls at the daily cap and starts again the next day', () => {
+  it('stops paid room scans at the daily cap and starts again the next day', () => {
     let s = addSpend(undefined, '2026-12-08', 0.6);
     expect(underCap(s, '2026-12-08', 1, 100)).toBe(true);
     s = addSpend(s, '2026-12-08', 0.5);

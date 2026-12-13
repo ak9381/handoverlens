@@ -4,7 +4,7 @@
 // Room in 3D (/scan): SmartSnagFix's resolver sends a phone video's still frames (invokeRemote, same token check); this
 // passes them to Meta's VGGT on fal under a daily cap and hands the point cloud (GLB) back. It keeps only job ids.
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { acceptRewrite, addSpend, plainAnswer, readInvocation, REWRITE_PROMPT, task, underCap, type GateSnapshot, type Spend } from './auditor';
+import { addSpend, plainAnswer, readInvocation, task, underCap, type GateSnapshot, type Spend } from './auditor';
 import {
   addScan, checkFrames, FAL_SUBMIT_URL, falInput, MAX_GLB_BYTES, NOT_SET_UP, readPointCloud, readStatus, readSubmit, SCAN_ID, SCAN_TTL_S, TOO_LARGE, underScanCap,
   type ScanCount, type ScanJob,
@@ -12,21 +12,12 @@ import {
 
 export interface Env {
   FORGE_APP_ID: string;
-  ANTHROPIC_API_KEY?: string;
-  GEMINI_API_KEY?: string;
-  CLAUDE_MODEL?: string;
-  GEMINI_MODEL?: string;
-  DAILY_USD_CAP?: string;
-  DAILY_CALLS_CAP?: string;
-  // Conservative per-million-token estimates for the cap (not quoted prices): high on purpose, so the cap trips early.
-  EST_USD_PER_M_IN?: string;
-  EST_USD_PER_M_OUT?: string;
   /** Room in 3D: fal's API key (a secret), scans per day, and a high per-scan estimate for the shared USD cap. */
   FAL_KEY?: string;
   DAILY_SCANS_CAP?: string;
   /** All sites together, per day: bounds the paid model whatever the number of installs. */
   DAILY_SCANS_TOTAL_CAP?: string;
-  /** Room scans' own spend cap (USD per day), apart from the Auditor's. */
+  /** Room scans' spend cap (USD per day). */
   DAILY_SCAN_USD_CAP?: string;
   EST_USD_PER_SCAN?: string;
   STATE: KVNamespace;
@@ -76,8 +67,8 @@ export default {
       if (!snap) {
         t = task(id, contextId, 'TASK_STATE_COMPLETED', `I can't see a SmartSnagFix snapshot for ${inv.issueKey}. Open its SmartSnagFix panel once, or ask a Jira admin to open SmartSnagFix setup.`, now);
       } else {
-        const plain = plainAnswer(inv.issueKey, snap);
-        t = task(id, contextId, 'TASK_STATE_COMPLETED', acceptRewrite(plain, snap, await reword(env, plain, now)), now);
+        // Rule-built text only: no model words the Auditor's reply.
+        t = task(id, contextId, 'TASK_STATE_COMPLETED', plainAnswer(inv.issueKey, snap), now);
       }
     }
     await env.STATE.put(`task:${id}`, JSON.stringify(t), { expirationTtl: 86_400 });
@@ -110,7 +101,7 @@ async function startScan(req: Request, env: Env, fit: Fit): Promise<Response> {
 
   const today = new Date().toISOString().slice(0, 10);
   // Each site has its own daily count, so one busy site never uses up another's; a total and a spend cap of the
-  // scans' own (apart from the Auditor's) bound the paid model. KV has no atomic add: two starts in the same instant
+  // scans' own bound the paid model. KV has no atomic add: two starts in the same instant
   // can both pass, a small overshoot the caps' margins absorb.
   const usedUp = () => json({ error: "Today's room scans are used up. Try again tomorrow." }, 429);
   const siteKey = `scans:${install}`;
@@ -165,55 +156,4 @@ async function readSnapshot(req: Request, fit: Fit, issueKey: string): Promise<G
   const r = await fetch(`${base}/rest/api/3/issue/${issueKey}/properties/handoverlens.gate`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
   if (!r.ok) return undefined;
   return ((await r.json()) as { value?: GateSnapshot }).value;
-}
-
-/** Claude first, Gemini second, both under a hard daily cap. Any failure returns undefined: the plain answer goes out. */
-async function reword(env: Env, plain: string, now: string): Promise<string | undefined> {
-  const today = now.slice(0, 10);
-  const capUsd = Number(env.DAILY_USD_CAP ?? '1');
-  const capCalls = Number(env.DAILY_CALLS_CAP ?? '200');
-  const inM = Number(env.EST_USD_PER_M_IN ?? '5');
-  const outM = Number(env.EST_USD_PER_M_OUT ?? '25');
-  const tries: [string | undefined, () => Promise<{ text?: string; tin: number; tout: number }>][] = [
-    [env.ANTHROPIC_API_KEY, () => claude(env, plain)],
-    [env.GEMINI_API_KEY, () => gemini(env, plain)],
-  ];
-  for (const [key, call] of tries) {
-    if (!key) continue;
-    const spend = (await env.STATE.get('spend', 'json')) as Spend | null;
-    if (!underCap(spend ?? undefined, today, capUsd, capCalls)) return undefined;
-    try {
-      const r = await call();
-      await env.STATE.put('spend', JSON.stringify(addSpend(spend ?? undefined, today, (r.tin * inM + r.tout * outM) / 1e6)));
-      if (r.text) return r.text;
-    } catch {
-      /* next provider, then the plain answer */
-    }
-  }
-  return undefined;
-}
-
-async function claude(env: Env, plain: string) {
-  const r = await fetch('https://api.anthropic.com/v1/messages', {
-    method: 'POST',
-    signal: AbortSignal.timeout(15_000),
-    headers: { 'x-api-key': env.ANTHROPIC_API_KEY!, 'anthropic-version': '2023-06-01', 'content-type': 'application/json' },
-    body: JSON.stringify({ model: env.CLAUDE_MODEL ?? 'claude-haiku-5-5', max_tokens: 600, messages: [{ role: 'user', content: REWRITE_PROMPT + plain }] }),
-  });
-  if (!r.ok) throw new Error(`claude ${r.status}`);
-  const b = (await r.json()) as { content?: { type: string; text?: string }[]; usage?: { input_tokens?: number; output_tokens?: number } };
-  return { text: b.content?.find((c) => c.type === 'text')?.text, tin: b.usage?.input_tokens ?? 2000, tout: b.usage?.output_tokens ?? 600 };
-}
-
-async function gemini(env: Env, plain: string) {
-  const model = env.GEMINI_MODEL ?? 'gemini-3.8-flash';
-  const r = await fetch(`https://aiplatform.googleapis.com/v1/publishers/google/models/${model}:generateContent`, {
-    method: 'POST',
-    signal: AbortSignal.timeout(15_000),
-    headers: { 'x-goog-api-key': env.GEMINI_API_KEY!, 'content-type': 'application/json' },
-    body: JSON.stringify({ contents: [{ role: 'user', parts: [{ text: REWRITE_PROMPT + plain }] }], generationConfig: { maxOutputTokens: 600 } }),
-  });
-  if (!r.ok) throw new Error(`gemini ${r.status}`);
-  const b = (await r.json()) as { candidates?: { content?: { parts?: { text?: string }[] } }[]; usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number } };
-  return { text: b.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join(''), tin: b.usageMetadata?.promptTokenCount ?? 2000, tout: b.usageMetadata?.candidatesTokenCount ?? 600 };
 }
