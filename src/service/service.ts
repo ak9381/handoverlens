@@ -21,6 +21,7 @@ import { claimLines, type ClaimLine } from '../core/claimLines';
 import { MaterialsDesk } from './materialsDesk';
 import { BillingDesk, reviewerRole } from './billing';
 import { LoopDesk } from './loop';
+import { VpDesk } from './vp';
 import { appendStepToPage, replaceStepInPage, parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
 import { COMMON_AT, groupComebacks, limitsOf, tightenStep, WINDOW_DAYS, type ComebackStep, type ProcedureChange } from '../core/comebacks';
 import { findWorkOrder, tradeName } from '../core/scope';
@@ -2482,6 +2483,31 @@ export class HandoverService {
     });
   }
   getItemThread(caller: Caller, p: { issueKey: string }) { return this.loop.getItemThread(caller, p); }
+
+  // ---------- VP view, item trail and weekly page (src/service/vp.ts) ----------
+  protected get vp(): VpDesk {
+    return new VpDesk({
+      deps: this.deps,
+      store: this.store,
+      now: () => this.now(),
+      viewer: (c) => this.viewer(c),
+      safe: (fn) => this.safe(fn),
+      loadChain: (k) => this.loadChain(k),
+      nameOf: (a, v) => this.nameOf(a, v),
+      rules: (s) => this.rulesOf(s),
+      billing: this.billing,
+      teamsOf: (id) => this.deps.people?.teamsOf(id) ?? Promise.resolve([]),
+      // The loop checks access again for each item, as that viewer.
+      thread: async (k, v) => {
+        const r = await this.loop.getItemThread({ accountId: v.accountId }, { issueKey: k });
+        return r.ok ? r.data.rows : [];
+      },
+    });
+  }
+  getVpSummary(caller: Caller, p: { project?: string } = {}) { return this.vp.getVpSummary(caller, p); }
+  getItemTrail(caller: Caller, p: { issueKey: string }) { return this.vp.getItemTrail(caller, p); }
+  vpBrief(caller: Caller, p: { contractor?: string } = {}) { return this.vp.vpBrief(caller, p); }
+  writeVpReport(caller: Caller) { return this.vp.writeVpReport(caller); }
   contractorScorecard(caller: Caller, p: Parameters<BillingDesk['contractorScorecard']>[1] = {}) { return this.billing.contractorScorecard(caller, p); }
   getRates(caller: Caller) { return this.billing.getRates(caller); }
   saveRates(caller: Caller, p: Parameters<BillingDesk['saveRates']>[1]) { return this.billing.saveRates(caller, p); }

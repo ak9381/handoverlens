@@ -38,6 +38,7 @@ const ACTIONS: Record<string, { fn: Act; sample: () => Promise<Record<string, un
   'comeback-patterns': { fn: app.actComebackPatterns, sample: async () => ({ procedure: 'MS-WP-03' }) },
   'propose-procedure-change': { fn: app.actProposeProcedureChange, sample: async () => ({ ...CHANGE }) },
   'item-thread': { fn: app.actItemThread, sample: async () => ({ issueKey: 'HL-19' }) },
+  'vp-brief': { fn: app.actVpBrief, sample: async () => ({}) },
 };
 /** What Rovo sends for the seeded shower wall joint comebacks (fictional): its wording and reading, the group's keys. */
 const CHANGE = { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', comebackKeys: 'HL-19,HL-23,HL-24', reading: 'All three came back where the tile meets the tub or shower: the grout at that joint cracked.' };
@@ -722,5 +723,32 @@ describe('item-thread', () => {
     await freshSite();
     const r = await call('item-thread', { issueKey: 'HL-9999' });
     expect(!r.ok && r.error!.code).toBe('NOT_FOUND');
+  });
+});
+
+describe('vp-brief', () => {
+  it('every line has sources, and the discrepancies found on the seed are there', async () => {
+    await freshSite();
+    const r = await call('vp-brief', {});
+    expect(r.ok).toBe(true);
+    const lines = r.data.lines as { text: string; sources: string[] }[];
+    expect(lines.length).toBeGreaterThan(0);
+    expect(lines.every((l) => l.sources.length > 0)).toBe(true);
+    expect(lines.some((l) => l.text.startsWith('Out of line:') && l.sources.includes('HL-19'))).toBe(true);
+    expect(r.data.note).toBeTruthy();
+  });
+
+  it('a named contractor keeps only lines with sources', async () => {
+    await freshSite();
+    const r = await call('vp-brief', { contractor: 'AquaSeal' });
+    expect(r.ok).toBe(true);
+    expect((r.data.lines as { sources: string[] }[]).every((l) => l.sources.length > 0)).toBe(true);
+  });
+
+  it('a contractor caller is refused; the role comes from the context, not the inputs', async () => {
+    await freshSite();
+    await site.store.putSettings({ ...(await site.store.getSettings()), demoMode: false, roleMap: { [ADMIN]: 'qa', volt: 'contractor' }, companyMap: { volt: 'VoltLine Electric' } });
+    const r = await call('vp-brief', { role: 'qa' }, 'volt');
+    expect(!r.ok && r.error!.code).toBe('FORBIDDEN_ROLE');
   });
 });

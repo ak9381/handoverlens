@@ -29,6 +29,15 @@ describe('manifest', () => {
     expect(thread).toMatchObject({ function: 'act-item-thread', actionVerb: 'GET', inputs: { issueKey: { required: true } } });
     expect(listed.has('item-thread')).toBe(true);
   });
+
+  it('vp-brief is a read-only action on the agent with an optional contractor, and its description names no issue key', () => {
+    const brief = m.action.find((a: { key: string }) => a.key === 'vp-brief');
+    expect(brief).toMatchObject({ function: 'act-vp-brief', actionVerb: 'GET', inputs: { contractor: { required: false } } });
+    expect(brief.description.length).toBeLessThanOrEqual(255);
+    expect(brief.description).not.toMatch(/\b[A-Z][A-Z0-9]+-\d+\b/);
+    expect(listed.has('vp-brief')).toBe(true);
+    expect(m.function.find((f: { key: string }) => f.key === 'act-vp-brief')).toMatchObject({ handler: 'index.actVpBrief' });
+  });
 });
 
 // Forge custom entities refuse attributes the manifest doesn't declare ("semantic errors" on a live site only).

@@ -296,3 +296,15 @@ describe('a large property', () => {
     expect(new Set(calls).size).toBe(500);
   }, 60_000);
 });
+
+describe('wired in the service', () => {
+  it('the trail of HL-19 carries the real thread; each row key starts with its item key (the UI maps rows by it)', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(me, {});
+    const r = data(await m.svc.getItemTrail(me, { issueKey: 'HL-19' }));
+    expect(r.thread.length).toBeGreaterThan(5);
+    expect(new Set(r.thread.map((row) => row.key.split('#')[0]))).toEqual(new Set(r.trail.items.map((i) => i.issueKey)));
+    expect(data(await m.svc.getVpSummary(me, {})).numbers.held.n).toBeGreaterThan(0);
+    expect(data(await m.svc.vpBrief(me, {})).lines.length).toBeGreaterThan(0);
+  });
+});

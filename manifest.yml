@@ -595,6 +595,7 @@ modules:
         - comeback-patterns
         - propose-procedure-change
         - item-thread
+        - vp-brief
   # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
@@ -656,6 +657,18 @@ modules:
           - propose-procedure-change
           - get-procedure
   action:
+    - key: vp-brief
+      name: VP brief for the project
+      function: act-vp-brief
+      actionVerb: GET
+      description: Read only. The project's numbers and what is out of line by fixed rules (comebacks at one step, held
+        money grown, crew above headcount, decisions waiting), each line with its punch items or pay app lines.
+      inputs:
+        contractor:
+          title: Contractor
+          type: string
+          required: false
+          description: The contractor company name, or part of it. Leave blank for the whole project.
     - key: item-thread
       name: Decision thread of a punch item
       function: act-item-thread
@@ -1100,6 +1113,8 @@ modules:
       handler: index.actComebackPatterns
     - key: act-item-thread
       handler: index.actItemThread
+    - key: act-vp-brief
+      handler: index.actVpBrief
     - key: act-procedure-change
       handler: index.actProposeProcedureChange
     - key: daily-nudge
