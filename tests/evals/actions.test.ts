@@ -40,7 +40,12 @@ const ACTIONS: Record<string, { fn: Act; sample: () => Promise<Record<string, un
   'item-thread': { fn: app.actItemThread, sample: async () => ({ issueKey: 'HL-19' }) },
   'vp-brief': { fn: app.actVpBrief, sample: async () => ({}) },
   'walk-answers': { fn: app.actWalkAnswers, sample: async () => ({ ...WALK }) },
+  'send-fixer-request': { fn: app.actSendFixerRequest, sample: async () => ({ ...JOB }) },
+  'fixer-replies': { fn: app.actFixerReplies, sample: async () => ({}) },
+  'pick-fixer': { fn: app.actPickFixer, sample: async () => ({ fixer: 'Shinglecrest Roofing' }) },
 };
+/** What Rovo sends after job E's questions for a damp ceiling under the roof near the demo home (fictional fixers). */
+const JOB = { trade: 'roofer', zip: '78701', defect: 'damp patch on the bedroom ceiling', area: 'Upstairs bedroom ceiling', answers: 'Q: Is it wet now?\nA: Damp, no drips\nQ: How big?\nA: About 1 foot', photoRead: 'A brown damp stain on a ceiling near the wall.' };
 /** What Rovo sends after walking the demo's owner report HL-27 (waiting for QA triage) with the person. */
 const WALK = { issueKey: 'HL-27', spot: 'behind the toilet, low on the wall', extent: 'about 2 feet wide', wetOrHazard: 'yes, water on the floor', trade: 'plumbing', photoRead: 'A dark stain low on the wall behind the toilet, with peeling paint.', qa: 'Q: Where in the room is it?\nA: behind the toilet, low on the wall\nQ: How big is it?\nA: about 2 feet wide\nQ: Is it wet now, or a live hazard?\nA: yes, water on the floor' };
 /** What Rovo sends for the seeded shower wall joint comebacks (fictional): its wording and reading, the group's keys. */
@@ -93,6 +98,9 @@ describe('every action', () => {
       // The property book is read as the asking user (their Confluence permissions apply), so no SmartSnagFix role is needed.
       // find-contractors answers anyone with links only (a ZIP is needed, so this sample is refused for want of one).
       if (key === 'find-contractors') expect(forged.error!.code).toBe('VALIDATION');
+      // The fixer network is for anyone signed in; a stranger only ever sees their own jobs.
+      else if (key === 'send-fixer-request') expect(forged.ok).toBe(true);
+      else if (key === 'fixer-replies' || key === 'pick-fixer') expect(forged.error!.code).toBe('NOT_FOUND');
       else if (key !== 'read-property-book') expect(forged.ok ? '' : forged.error!.code).toBe('FORBIDDEN_ROLE');
     });
   }
@@ -461,6 +469,58 @@ describe('find-contractors', () => {
     expect(r.data.publicOnly).toBe(true);
     expect(r.data.nearby).toBeUndefined();
     expect(r.data.raiseLink).toBeUndefined();
+  });
+});
+
+describe('fixer network: send-fixer-request, fixer-replies, pick-fixer', () => {
+  it('a person with no role sends one job to the nearest approved roofers (fictional in the demo), no address kept', async () => {
+    await freshSite();
+    await rolesOn();
+    const r = await call('send-fixer-request', JOB, 'mallory');
+    expect(r.data).toMatchObject({ sent: true, jobId: 'FJ-1', trade: 'roofer', zip: '78701', sentTo: [{ fixer: 'Shinglecrest Roofing' }, { fixer: 'Raftmark Roofing' }], note: expect.stringContaining('DemoDev fixers are fictional') });
+    expect(r.data.sentTo[0].miles).toBeLessThan(r.data.sentTo[1].miles);
+    expect(JSON.stringify(r.data)).not.toMatch(/recommend|best/i);
+  });
+  it('a double confirm sends nothing twice; 3 jobs a day per person; a street address is refused', async () => {
+    await freshSite();
+    const a = await call('send-fixer-request', JOB, 'mallory');
+    const b = await call('send-fixer-request', JOB, 'mallory');
+    expect(b.data).toMatchObject({ jobId: a.data.jobId, alreadySent: true });
+    expect((await site.store.listMeta('fixerjob:')).length).toBe(1);
+    await call('send-fixer-request', { ...JOB, defect: 'second leak' }, 'mallory');
+    await call('send-fixer-request', { ...JOB, defect: 'third leak' }, 'mallory');
+    const fourth = await call('send-fixer-request', { ...JOB, defect: 'fourth leak' }, 'mallory');
+    expect(fourth.error).toMatchObject({ code: 'INVALID_STATE', message: expect.stringContaining('3 job requests today') });
+    expect((await call('send-fixer-request', JOB, 'trent')).ok).toBe(true);
+    expect((await call('send-fixer-request', { ...JOB, area: '1204 Oak Street, upstairs' }, 'trent')).error!.message).toMatch(/Leave the street address out/);
+  });
+  it('bad inputs are refused with nothing sent', async () => {
+    await freshSite();
+    for (const bad of [{ trade: 'astrologer' }, { zip: '7870' }, { zip: '78701-1234' }, { defect: ' ' }]) expect((await call('send-fixer-request', { ...JOB, ...bad }, 'mallory')).error!.code).toBe('VALIDATION');
+    expect((await site.store.listMeta('fixerjob:')).length).toBe(0);
+  });
+  it('no fixer covers the ZIP: falls back to the Google Maps link and the license lookup', async () => {
+    await freshSite();
+    const r = await call('send-fixer-request', { ...JOB, zip: '10001' }, 'mallory');
+    expect(r.data).toMatchObject({ sent: false, publicSearch: { mapsUrl: 'https://www.google.com/maps/search/?api=1&query=roofer+near+10001', note: 'Results come from Google, not SmartSnagFix. We have not checked them.' } });
+  });
+  it('replies and the pick are the sender\'s only; a forged accountId in the inputs changes nothing', async () => {
+    const { svc } = await freshSite();
+    await call('send-fixer-request', { ...JOB, accountId: ADMIN, caller: ADMIN }, 'mallory');
+    expect((await call('fixer-replies', {})).error!.code).toBe('NOT_FOUND');
+    expect((await call('fixer-replies', { accountId: 'mallory' })).error!.code).toBe('NOT_FOUND');
+    expect((await call('pick-fixer', { fixer: 'Shinglecrest Roofing', accountId: 'mallory' })).error!.code).toBe('NOT_FOUND');
+    // Demo mode: the preview replies for a fictional fixer from its request.
+    expect((await svc.fixerJobReply({ accountId: ADMIN }, { requestKey: 'FJ-1-1', price: 480, earliest: '2030-02-01' })).ok).toBe(true);
+    const rows = (await call('fixer-replies', {}, 'mallory')).data;
+    expect(rows).toMatchObject({ jobId: 'FJ-1', rows: [{ fixer: 'Shinglecrest Roofing', status: 'quoted', price: 480, earliest: '2030-02-01', licence: expect.stringMatching(/^SAMPLE-/), licenseUrl: 'https://www.tdlr.texas.gov/verify.htm' }, { fixer: 'Raftmark Roofing', status: 'sent' }], note: expect.stringContaining('has not checked them') });
+    expect(JSON.stringify(rows)).not.toMatch(/recommend|best/i);
+    expect((await call('pick-fixer', { fixer: 'Raftmark Roofing' }, 'mallory')).error!.code).toBe('INVALID_STATE');
+    expect((await call('pick-fixer', { fixer: 'Nobody Roofing' }, 'mallory')).error!.code).toBe('NOT_FOUND');
+    const pick = await call('pick-fixer', { fixer: 'Shinglecrest Roofing' }, 'mallory');
+    expect(pick.data).toMatchObject({ picked: 'Shinglecrest Roofing', message: expect.stringContaining('not chosen') });
+    expect((await call('fixer-replies', {}, 'mallory')).data.rows.map((x: { status: string }) => x.status)).toEqual(['chosen', 'not_chosen']);
+    expect((await call('pick-fixer', { fixer: 'Shinglecrest Roofing' }, 'mallory')).error!.code).toBe('INVALID_STATE');
   });
 });
 

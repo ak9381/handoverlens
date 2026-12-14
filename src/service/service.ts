@@ -22,6 +22,7 @@ import { MaterialsDesk } from './materialsDesk';
 import { BillingDesk, reviewerRole } from './billing';
 import { LoopDesk } from './loop';
 import { VpDesk } from './vp';
+import { FixerDesk } from './fixers';
 import { appendStepToPage, replaceStepInPage, parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
 import { COMMON_AT, groupComebacks, limitsOf, tightenStep, WINDOW_DAYS, type ComebackStep, type ProcedureChange } from '../core/comebacks';
 import { findWorkOrder, tradeName } from '../core/scope';
@@ -2549,6 +2550,19 @@ export class HandoverService {
   }
   getVpSummary(caller: Caller, p: { project?: string } = {}) { return this.vp.getVpSummary(caller, p); }
   getItemTrail(caller: Caller, p: { issueKey: string }) { return this.vp.getItemTrail(caller, p); }
+
+  // ---------- fixer network (src/service/fixers.ts) ----------
+  protected get fixers(): FixerDesk {
+    return new FixerDesk({ deps: this.deps, store: this.store, now: () => this.now(), viewer: (c) => this.viewer(c), safe: (fn) => this.safe(fn) });
+  }
+  listFixers(caller: Caller) { return this.fixers.listFixers(caller); }
+  decideFixer(caller: Caller, p: { fixerId: string; decision: string }) { return this.fixers.decideFixer(caller, p); }
+  fixerPortalView(caller: Caller, p: { requestKey: string }) { return this.fixers.fixerPortalView(caller, p); }
+  fixerJoinSave(caller: Caller, p: Record<string, unknown> & { requestKey?: string }) { return this.fixers.fixerJoinSave(caller, p); }
+  fixerJobReply(caller: Caller, p: { requestKey?: string; decline?: boolean; price?: unknown; earliest?: unknown }) { return this.fixers.fixerJobReply(caller, p); }
+  sendFixerRequest(caller: Caller, p: Record<string, unknown>) { return this.fixers.sendFixerRequest(caller, p); }
+  fixerReplies(caller: Caller, p: { jobId?: string }) { return this.fixers.fixerReplies(caller, p); }
+  pickFixer(caller: Caller, p: { jobId?: string; fixer?: string }) { return this.fixers.pickFixer(caller, p); }
   vpBrief(caller: Caller, p: { contractor?: string } = {}) { return this.vp.vpBrief(caller, p); }
   writeVpReport(caller: Caller) { return this.vp.writeVpReport(caller); }
   contractorScorecard(caller: Caller, p: Parameters<BillingDesk['contractorScorecard']>[1] = {}) { return this.billing.contractorScorecard(caller, p); }

@@ -3,7 +3,7 @@
 // the user should see; a failed check is a bug to write up. Run: k6 run e2e/k6/feature-edges.js (HL_ONLY=badInput).
 import { browser } from 'k6/browser';
 import { BASE, ACTION_BUDGET_MS, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, shiftSoFar, sideways } from './lib.js';
-import { CSV_GOOD, csvFile, toUnits, toDone, editTypePage, ownerReports, showWaiting, ownerSaysNotFixed, toHold, openTrail, threadRows, loaded3d, WALK, walkRows } from './features.js';
+import { JOIN, ROOF_JOB, fillJoin, CSV_GOOD, csvFile, toUnits, toDone, editTypePage, ownerReports, showWaiting, ownerSaysNotFixed, toHold, openTrail, threadRows, loaded3d, WALK, walkRows } from './features.js';
 
 const SLOW_BUDGET_MS = 2 * ACTION_BUDGET_MS;
 const ACTIONS = ['cpu4x-book-ask', 'cpu4x-csv-import', 'cpu4x-brief-ask', 'cpu4x-procedure-approve', 'cpu4x-tab-agent', 'cpu4x-override-open', 'cpu4x-room-nudge', 'cpu4x-vp-tab', 'cpu4x-vp-rollup', 'cpu4x-trail-open', 'cpu4x-trail-pick'];
@@ -577,7 +577,78 @@ async function fixerEdges() {
   }
 }
 
-const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges };
+/** Fixer network screens: bad input refused in words with nothing saved, double taps, a reload, 390 px and 2560 px. */
+async function fixerNetworkEdges() {
+  const a = await openPage(browser, '?mock&reset&view=portal&request=DCP-902&fixerjoin', '[data-testid="fixer-join"]', { width: 390, height: 844, name: 'portal' });
+  try {
+    const page = a.page;
+    let r = await sideways(page);
+    ok(r.scroll <= 0, `390px join form: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
+    await fillJoin(page, { ...JOIN, zip: '7872' });
+    await page.getByTestId('fx-save').click();
+    await page.locator('.hl-msg.error').waitFor();
+    const pending = async () => ((await call(page, 'listFixers')).data?.fixers ?? []).filter((f) => f.status === 'pending').length;
+    ok(/5 digit ZIP/.test(await text(page, '.hl-msg.error')) && (await pending()) === 0, 'fixer join: a bad ZIP is refused in words and nothing is saved');
+    await page.getByTestId('fx-zip').fill(JOIN.zip);
+    await page.getByTestId('fx-save').dblclick();
+    await page.waitForTimeout(800);
+    ok((await pending()) === 1 && (await count(page, '.hl-msg.error')) === 0, `fixer join: a double tap saves one application (${await pending()} waiting)`);
+    // Reload without ?reset (which would wipe the preview): the same request opened again.
+    await page.goto(BASE + '?mock&view=portal&request=DCP-902&fixerjoin', { waitUntil: 'load' });
+    await page.getByTestId('fixer-join-status').waitFor();
+    ok(/Waiting for the builder/.test(await text(page, '[data-testid="fixer-join-status"]')) && (await page.getByTestId('fx-licence').inputValue()) === JOIN.licence, 'fixer join: after a reload the form keeps the details and still waits');
+
+    // Settings, Fixers: 390 px and a double tap on Approve, as a different person.
+    await page.goto(BASE + '?mock&as=checker', { waitUntil: 'load' });
+    await page.getByTestId('open-settings').first().click();
+    await page.getByTestId('tab-fixers').click();
+    await page.getByTestId('fixer-f-DCP-902').waitFor();
+    r = await sideways(page);
+    ok(r.scroll <= 0, `390px Fixers tab: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
+    await page.locator('[data-testid="fixer-f-DCP-902"] [data-testid="fixer-approve"]').dblclick();
+    await page.waitForTimeout(800);
+    ok((await text(page, '[data-testid="fixer-f-DCP-902"] [data-testid="fixer-status"]')) === 'Approved' && (await count(page, '.hl-msg.error')) === 0, 'Fixers tab: a double tap on Approve approves once, no error');
+
+    // A job: a bad price refused in words, a double tap on Send gives one reply, a decline on another offer.
+    const sent = await call(page, 'sendFixerRequest', ROOF_JOB);
+    ok(sent.ok && sent.data.sent, 'fixer edges: the job is sent');
+    const names = sent.ok && sent.data.sent ? sent.data.sentTo.map((x) => x.fixer) : [];
+    const key = `${sent.data.jobId}-${names.indexOf('Northgate Roof Care') + 1}`;
+    await page.goto(BASE + `?mock&view=portal&request=${key}`, { waitUntil: 'load' });
+    await page.getByTestId('fixer-job').waitFor();
+    await page.waitForTimeout(1200);
+    const sh = await shiftSoFar(page);
+    ok(sh.total < 0.1, `fixer job from a link: layout shift ${sh.total.toFixed(4)}${sh.big ? ` (${sh.big})` : ''}`);
+    await page.getByTestId('job-price').fill('abc');
+    await page.getByTestId('job-date').fill('2030-01-05');
+    await page.getByTestId('job-send').click();
+    await page.locator('.hl-msg.error').waitFor();
+    ok(/price in dollars/.test(await text(page, '.hl-msg.error')), 'fixer job: a price that is not a number is refused in words');
+    await page.getByTestId('job-price').fill('450');
+    await page.getByTestId('job-send').dblclick();
+    await page.getByTestId('job-status').waitFor();
+    await page.waitForTimeout(600);
+    ok((await count(page, '.hl-msg.error')) === 0 && /You sent your price/.test(await text(page, '[data-testid="job-status"]')), 'fixer job: a double tap on Send sends one price');
+    const other = `${sent.data.jobId}-${names.findIndex((n) => n !== 'Northgate Roof Care') + 1}`;
+    for (const w of [390, 2560]) {
+      await page.setViewportSize({ width: w, height: 900 });
+      await page.goto(BASE + `?mock&view=portal&request=${other}`, { waitUntil: 'load' });
+      await page.getByTestId('fixer-job').waitFor();
+      r = await sideways(page);
+      ok(r.scroll <= 0, `${w}px fixer job: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
+    }
+    ok((await count(page, '[data-testid="fixer-demo"]')) === 1, 'fixer job: a fictional fixer\'s request says it is a demo reply');
+    await page.getByTestId('job-decline').click();
+    await page.getByTestId('job-status').waitFor();
+    ok(/You declined this job/.test(await text(page, '[data-testid="job-status"]')), 'fixer job: decline is recorded');
+    const e = await errs(page);
+    ok(e.length === 0, `fixer network edges: no console errors (${e.join(' | ')})`);
+  } finally {
+    await a.context.close();
+  }
+}
+
+const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges, fixerNetworkEdges };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

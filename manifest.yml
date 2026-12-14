@@ -614,6 +614,9 @@ modules:
         - propose-procedure-change
         - item-thread
         - vp-brief
+        - send-fixer-request
+        - fixer-replies
+        - pick-fixer
         - walk-answers
   # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
@@ -710,6 +713,72 @@ modules:
           type: string
           required: true
           description: The Jira issue key of the punch item, a work item key like ABC-123.
+    - key: send-fixer-request
+      name: Send a job to nearby fixers
+      function: act-send-fixer-request
+      actionVerb: CREATE
+      description: Only after the person says yes. Sends one job to up to 3 nearest approved fixers of the trade, who reply
+        with a price and a date. No street address. No fixer in range gives a Google Maps link instead.
+      inputs:
+        trade:
+          title: Trade
+          type: string
+          required: true
+          description: One of roofer, plumber, electrician, hvac, general-contractor, drywall-painter, mold-water, structural-engineer.
+        zip:
+          title: ZIP
+          type: string
+          required: true
+          description: The home's 5 digit US ZIP.
+        defect:
+          title: Defect
+          type: string
+          required: true
+          description: A few plain words for the problem, for example damp patch on the bedroom ceiling. 300 characters max.
+        area:
+          title: Area
+          type: string
+          required: false
+          description: The room or area in the person's words, never a street address. 80 characters max.
+        answers:
+          title: Answers
+          type: string
+          required: false
+          description: Your follow-up questions and the person's answers, one Q and A per line. 600 characters max.
+        photoRead:
+          title: Photo read
+          type: string
+          required: false
+          description: Your one sentence read of the photo, a suggestion. 300 characters max.
+    - key: fixer-replies
+      name: List fixer replies
+      function: act-fixer-replies
+      actionVerb: GET
+      description: Read only. The replies to a job the person sent to fixers, in the order sent, each with price, earliest
+        date, miles and license number. Blank job ID reads their latest job.
+      inputs:
+        jobId:
+          title: Job ID
+          type: string
+          required: false
+          description: The job ID from send-fixer-request, like FJ-12.
+    - key: pick-fixer
+      name: Pick a fixer
+      function: act-pick-fixer
+      actionVerb: CREATE
+      description: Only when the person names the fixer they pick, after fixer-replies. Records the pick; the others are told
+        not chosen. Never pick for them.
+      inputs:
+        jobId:
+          title: Job ID
+          type: string
+          required: false
+          description: The job ID, like FJ-12. Blank means the person's latest job.
+        fixer:
+          title: Fixer
+          type: string
+          required: true
+          description: The fixer's name exactly as fixer-replies gave it.
     - key: walk-answers
       name: Save site walk answers
       function: act-walk-answers
@@ -1201,6 +1270,12 @@ modules:
       handler: index.actVpBrief
     - key: act-walk-answers
       handler: index.actWalkAnswers
+    - key: act-send-fixer-request
+      handler: index.actSendFixerRequest
+    - key: act-fixer-replies
+      handler: index.actFixerReplies
+    - key: act-pick-fixer
+      handler: index.actPickFixer
     - key: act-procedure-change
       handler: index.actProposeProcedureChange
     - key: daily-nudge

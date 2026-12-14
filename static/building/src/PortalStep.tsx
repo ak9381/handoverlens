@@ -2,6 +2,8 @@
 // Photo and reading only. Witnessing, approving and signing stay with the builder's staff.
 import { useEffect, useRef, useState } from 'react';
 import type { PortalView } from '@app/service/service';
+import type { FixerPortalView } from '@app/service/fixers';
+import FixerPortal from './FixerPortal';
 import { formatLimit } from '@app/core/procedure';
 import { call } from './api';
 import { preparePhoto } from './photo';
@@ -19,11 +21,20 @@ const requestParam = () => new URLSearchParams(location.search).get('request') ?
 /** The portal request decides the screen: an owner's own report, or a contractor's repair steps. */
 export default function PortalStep() {
   const [owner, setOwner] = useState<OwnerView | null | undefined>(undefined);
+  const [fixer, setFixer] = useState<FixerPortalView | null | undefined>(undefined);
   useEffect(() => {
-    call<OwnerView>('ownerView', { requestKey: requestParam() }).then((r) => setOwner(r.ok ? r.data : null));
+    call<OwnerView>('ownerView', { requestKey: requestParam() }).then(async (r) => {
+      // Not an owner's report: maybe a fixer's own request (joining, or a job to price).
+      if (!r.ok) {
+        const f = await call<FixerPortalView>('fixerPortalView', { requestKey: requestParam() });
+        setFixer(f.ok ? f.data : null);
+      }
+      setOwner(r.ok ? r.data : null);
+    });
   }, []);
   if (owner === undefined) return <Spinner />;
   if (owner) return <OwnerScreen v={owner} onChange={setOwner} />;
+  if (fixer) return <FixerPortal v={fixer} onChange={setFixer} />;
   return <ContractorStep />;
 }
 

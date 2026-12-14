@@ -20,6 +20,7 @@ const ACTIONS = [
   'vp-tab', 'vp-num-open', 'vp-key-thread', 'vp-ask', 'vp-rollup', 'trail-open', 'trail-pick', 'vp-gadget', 'vp-report',
   'walk-ask', 'walk-accept',
   'demo-progress-first', 'settings-import',
+  'fixer-join', 'fixer-tab', 'fixer-approve', 'fixer-reply',
 ];
 // Bringing the demo back reloads 27 seeded punch items behind a progress line: a batch job a person watches, held to
 // the 3 s first-screen budget rather than the 1 s tap budget.
@@ -830,7 +831,71 @@ export async function fixer() {
   }
 }
 
-const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp, walk, walkAccepted, fixer };
+export const JOIN = { name: 'Northgate Roof Care', zip: '78727', miles: '30', licence: 'RC-20931', state: 'TX', contact: '512-555-0142' };
+export const ROOF_JOB = { trade: 'roofer', zip: '78701', defect: 'damp patch on the bedroom ceiling', area: 'Upstairs bedroom ceiling', answers: 'Q: Wet now?\nA: Damp, no drips', photoRead: 'A brown damp stain on a ceiling near the wall.' };
+/** Fills the "Join as a fixer" form the way a fixer would on a phone. */
+export async function fillJoin(page, j = JOIN) {
+  await page.getByTestId('fx-name').fill(j.name);
+  await page.getByTestId('fx-trade-roofer').check();
+  await page.getByTestId('fx-zip').fill(j.zip);
+  await page.getByTestId('fx-miles').fill(j.miles);
+  await page.getByTestId('fx-licence').fill(j.licence);
+  await page.getByTestId('fx-state').fill(j.state);
+  await page.getByTestId('fx-contact').fill(j.contact);
+}
+
+/**
+ * The fixer network: a fixer joins in the help center, a different QA person approves them in Settings, a resident's
+ * job (the Rovo action, simulated) reaches them, they reply with a price in the portal, the resident picks them.
+ */
+export async function fixerNetwork() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&view=portal&request=DCP-901&fixerjoin', '[data-testid="fixer-join"]', { width: 390, height: 844, name: 'portal' });
+  try {
+    await fillJoin(page);
+    await timed('fixer-join', () => page.getByTestId('fx-save').click(), () => until(page, () => /Waiting for the builder/.test(document.querySelector('[data-testid="fixer-join-status"]')?.textContent ?? '')));
+    ok(/Waiting for the builder to check your license/.test(await text(page, '[data-testid="fixer-join-status"]')), 'fixer network: the join form is sent and waits for the check');
+    // A different person, playing QA, checks the license and approves.
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(BASE + '?mock&as=checker', { waitUntil: 'load' });
+    await page.getByTestId('open-settings').first().click();
+    await timed('fixer-tab', () => page.getByTestId('tab-fixers').click(), visible(page, '[data-testid="fixer-f-DCP-901"]'));
+    const row = '[data-testid="fixer-f-DCP-901"]';
+    ok((await text(page, `${row} [data-testid="fixer-licence"]`)) === 'License RC-20931 (TX)' && (await page.locator(`${row} [data-testid="fixer-lookup"]`).getAttribute('href')) === 'https://www.tdlr.texas.gov/verify.htm', 'fixer network: the row shows the license number beside the Texas lookup');
+    ok(/fictional/i.test(await text(page, '[data-testid="fixers-fictional"]')), 'fixer network: the DemoDev fixers are labelled fictional');
+    await timed('fixer-approve', () => page.locator(`${row} [data-testid="fixer-approve"]`).click(), () => until(page, () => document.querySelectorAll('[data-testid="fixers-waiting"] li').length === 0));
+    ok((await text(page, `${row} [data-testid="fixer-status"]`)) === 'Approved', 'fixer network: approved, and moved into the network');
+    // A resident with no tie to the builder sends the job (the Rovo action), then the fixer replies in the portal.
+    await page.goto(BASE + '?mock&as=resident', { waitUntil: 'load' });
+    const sent = await call(page, 'sendFixerRequest', ROOF_JOB);
+    const names = sent.ok && sent.data.sent ? sent.data.sentTo.map((x) => x.fixer) : [];
+    ok(names.length === 3 && names.includes('Northgate Roof Care'), `fixer network: the job goes to the 3 nearest roofers, the new one included (${names.join(', ') || (sent.ok ? sent.data.message : sent.error.message)})`);
+    const key = `${sent.data.jobId}-${names.indexOf('Northgate Roof Care') + 1}`;
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(BASE + `?mock&view=portal&request=${key}`, { waitUntil: 'load' });
+    await page.getByTestId('fixer-job').waitFor();
+    ok((await text(page, '[data-testid="job-area"]')) === ROOF_JOB.area && !/resident/.test(await text(page, '[data-testid="fixer-job"]')), 'fixer network: the fixer sees the area and the words, never who sent it');
+    await page.getByTestId('job-price').fill('450');
+    await page.getByTestId('job-date').fill('2030-01-05');
+    await timed('fixer-reply', () => page.getByTestId('job-send').click(), visible(page, '[data-testid="job-status"], .hl-msg.error'));
+    ok(/You sent your price\. \$450, from 2030-01-05\./.test(await text(page, '[data-testid="job-status"]')), `fixer network: the price and date are sent (${await text(page, '[data-testid="job-status"], .hl-msg.error')})`);
+    // The resident reads the replies and picks; the fixer's screen says so.
+    await page.goto(BASE + '?mock&as=resident', { waitUntil: 'load' });
+    const replies = await call(page, 'fixerReplies', {});
+    const mine = replies.ok ? replies.data.rows.find((r) => r.fixer === 'Northgate Roof Care') : undefined;
+    ok(mine && mine.status === 'quoted' && mine.price === 450 && !/recommend|best/i.test(JSON.stringify(replies.data)), 'fixer network: the reply is listed with its price, no ranking words');
+    const pick = await call(page, 'pickFixer', { fixer: 'Northgate Roof Care' });
+    ok(pick.ok && pick.data.contact === JOIN.contact, `fixer network: the resident picks and gets the fixer's contact (${pick.ok ? pick.data.picked : pick.error.message})`);
+    await page.goto(BASE + `?mock&view=portal&request=${key}`, { waitUntil: 'load' });
+    await page.getByTestId('job-status').waitFor();
+    ok(/You were chosen/.test(await text(page, '[data-testid="job-status"]')), 'fixer network: the fixer sees they were chosen');
+    const errs = await errors();
+    ok(errs.length === 0, `fixer network: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp, walk, walkAccepted, fixer, fixerNetwork };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

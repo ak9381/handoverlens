@@ -210,7 +210,7 @@ export class FakeJira implements Jira {
   async raisePortalRequest(portal: { serviceDeskId: string; requestTypeId: string }, punchKey: string, summary: string, description?: string) {
     const key = `DCP-${this.portalRequests.length + 1}`;
     this.portalRequests.push({ key, punchKey, summary, requestTypeId: portal.requestTypeId, description });
-    this.links.set(key, punchKey);
+    if (punchKey) this.links.set(key, punchKey);
     return key;
   }
   captures = new Map<string, { labels: string[]; capture?: unknown; photoDataUrl?: string }>();

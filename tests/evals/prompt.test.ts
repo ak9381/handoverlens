@@ -214,6 +214,20 @@ describe('job E: who fixes this, for anyone', () => {
     expect(e).toContain('exactly "Results come from Google, not SmartSnagFix. We have not checked them."');
     expect(e).toContain('Never name, rank or rate a real business, and never say "recommended" or "best".');
   });
+  it('the fixer network: ask before sending, list replies in the order given, the person picks', () => {
+    expect(e).toContain('ask once "Do you want me to send this job to up to 3 fixers near <zip>?" and only after a yes call send-fixer-request');
+    expect(e).toContain('area (never a street address)');
+    expect(e).toContain('If the person says no, or sent is false, and there is a publicSearch: [Search for');
+    expect(e).toContain('call fixer-replies and give one line per row in the order given');
+    expect(e).toContain('Call pick-fixer only with the fixer the person names; never pick or suggest one yourself.');
+    expect(e.indexOf('Report it to your builder')).toBeLessThan(e.indexOf('send-fixer-request'));
+    expect(action('send-fixer-request')).toMatchObject({ actionVerb: 'CREATE', inputs: { zip: { required: true }, trade: { required: true } } });
+    expect(action('send-fixer-request').description).toMatch(/^Only after the person says yes\./);
+    expect(action('pick-fixer')).toMatchObject({ actionVerb: 'CREATE' });
+    expect(action('pick-fixer').description).toMatch(/Never pick for them\./);
+    expect(action('fixer-replies').actionVerb).toBe('GET');
+    for (const k of ['send-fixer-request', 'fixer-replies', 'pick-fixer']) expect(manifest.modules['rovo:agent'][0].actions).toContain(k);
+  });
   it('find-contractors takes an optional ZIP; its description fits and names no issue key', () => {
     const a = action('find-contractors');
     expect(a.actionVerb).toBe('GET');
