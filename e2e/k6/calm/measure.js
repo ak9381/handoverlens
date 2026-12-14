@@ -8,6 +8,11 @@ export function calmCounts(rootSel) {
   const root = (rootSel && document.querySelector(rootSel)) || document.body;
   const drawn = (el) => {
     if (el.closest('.hl-sr')) return false;
+    // Inside a closed <details> (other than its summary) Chrome keeps a box but draws nothing.
+    for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) {
+      const sum = d.querySelector(':scope > summary');
+      if (!d.open && !(sum && sum.contains(el))) return false;
+    }
     const r = el.getBoundingClientRect();
     if (r.width < 2 || r.height < 2) return false;
     const s = getComputedStyle(el);
@@ -25,7 +30,7 @@ export function calmCounts(rootSel) {
 }
 
 /**
- * The screens of the calm pass, each in the state a person lands in. `open` is clicked after load (the panel's More).
+ * The screens of the calm pass, each in the state a person lands in. `open` (one selector or a list) is clicked after load (the panel's More, Settings).
  * Budgets are the most each may show after the pass, per width; "before" is what 9dbd012 showed (see redesign-calm.js).
  */
 export const SCREENS = [
@@ -36,7 +41,7 @@ export const SCREENS = [
   { name: 'vp', q: '?mock&reset&role=qa&tab=vp', ready: '[data-testid="dashboard"]' },
   { name: 'bills', q: '?mock&reset&role=approver&tab=bills', ready: '[data-testid="dashboard"]' },
   { name: 'agent', q: '?mock&reset&tab=agent', ready: '[data-testid="dashboard"]' },
-  { name: 'settings-contractors', q: '?mock&reset&role=qa&settings=contractors', ready: '[data-testid="tab-contractors"]' },
+  { name: 'settings-contractors', q: '?mock&reset&role=qa', ready: '[data-testid="dashboard"]', open: ['[data-testid="open-settings"]', '[data-testid="tab-contractors"]'] },
   { name: 'witness-home', q: '?mock&reset&role=witness', ready: '[data-testid="dashboard"]' },
   { name: 'approver-plan', q: '?mock&reset&view=panel&issue=HL-17&role=approver', ready: '[data-testid="chain"]' },
   { name: 'triage-hl25', q: '?mock&reset&view=panel&issue=HL-25&role=qa', ready: '[data-testid="chain"]' },

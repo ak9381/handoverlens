@@ -12,8 +12,8 @@ export async function openScreen(name, width) {
   const s = screen(name);
   const a = await openPage(browser, s.q, s.ready, { width, height: width === 390 ? 844 : 900, name });
   await a.page.waitForTimeout(1500);
-  if (s.open) {
-    await a.page.locator(s.open).first().click();
+  for (const sel of [].concat(s.open || [])) {
+    await a.page.locator(sel).first().click();
     await a.page.waitForTimeout(600);
   }
   a.counts = await a.page.evaluate(calmCounts);
