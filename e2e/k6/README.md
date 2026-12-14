@@ -11,9 +11,9 @@ HL_ONLY=photos k6 run e2e/k6/edges.js          # one edge group (doubleClicks, w
                                                # widths, slowPhone, layoutShift)
 HL_ONLY=book k6 run e2e/k6/features.js         # one feature (book, csvRetry, brief, procedureStep, procedureTighten,
                                                # hold, activity, demoBack, distilled, demoLoad, checkers,
-                                               # settingsImport, loop, vp, walk)
+                                               # settingsImport, loop, vp, walk, walkAccepted, fixer)
 HL_ONLY=badInput k6 run e2e/k6/feature-edges.js # one edge group (doubleTaps, badInput, reloadMidFlow, backButton, widths,
-                                               # slowPhone, layoutShift, vpEdges, walkEdges)
+                                               # slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges)
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```
@@ -74,6 +74,10 @@ suites run.
   - Who can check it on HL-10 after its claim is accepted: only the person given the QA role, never the preview site's
     bot account or a person with no role.
   - Settings, Punch items, Import a CSV: the import any time, not only on the one-time ready screen.
+  - Find a fixer (the find-contractors action Rovo calls after a photo, simulated in the preview): a ZIP near the
+    property gets the DemoDev list and no Maps link; a ZIP beyond it adds the Google Maps search link and the note;
+    a Texas ZIP gets the TDLR license lookup. A caller with no role is checked in tests/evals (the preview gives
+    everyone a demo role). `fixerEdges`: bad ZIPs refused in words, a trade outside the list, a double call.
 - `feature-edges.js`: the same features under double taps (Run, Ask Rovo, Import, Ask SmartSnagFix, Accept, Approve,
   marking a failed step), bad files and words (empty, header only, wrong columns, a photo named .csv, every row bad, a
   duplicate or blank room name, a page with its Rooms table removed, a reason too short), a reload while placing rooms,

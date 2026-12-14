@@ -811,7 +811,26 @@ export async function settingsImport() {
   }
 }
 
-const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp, walk, walkAccepted };
+/** Find a fixer: near the property the DemoDev list as before; a ZIP beyond its area adds a Google Maps search link. */
+export async function fixer() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    const defect = 'water stain on the ceiling below a bath';
+    const near = await call(page, 'findContractors', { trade: 'plumbing', defect, zip: '78741' });
+    ok(near.ok && near.data.matched && near.data.nearby.length > 0 && /fictional/.test(near.data.fictional) && !near.data.publicSearch, `fixer: near the property, the DemoDev list and no Maps link (${near.ok ? near.data.nearby.length : near.error.message})`);
+    const far = await call(page, 'findContractors', { trade: 'roofer', defect: 'damp patch under the roof', zip: '10001' });
+    const ps = far.ok ? far.data.publicSearch : undefined;
+    ok(!!ps && ps.mapsUrl === 'https://www.google.com/maps/search/?api=1&query=roofer+near+10001' && ps.note === 'Results come from Google, not SmartSnagFix. We have not checked them.', `fixer: a ZIP beyond the property gets the Maps search link and the note (${ps ? ps.mapsUrl : far.ok ? 'none' : far.error.message})`);
+    const tx = await call(page, 'findContractors', { trade: 'electrician', defect: 'dead outlet', zip: '75201' });
+    ok(tx.ok && tx.data.publicSearch.licenceUrl === 'https://www.tdlr.texas.gov/verify.htm', 'fixer: a Texas ZIP gets the TDLR license lookup');
+    const errs = await errors();
+    ok(errs.length === 0, `fixer: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp, walk, walkAccepted, fixer };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

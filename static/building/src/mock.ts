@@ -165,6 +165,8 @@ export async function createMock() {
     explainBlock: (p) => logged('explain-block', p?.issueKey, svc.explainBlock(me, p)),
     // agent simulation (mock only): the walk-answers action Rovo calls after the site walk's questions
     walkAnswers: (p) => logged('walk-answers', p?.issueKey, svc.walkAnswers(me, p ?? {})),
+    // agent simulation (mock only): the find-contractors action Rovo calls after reading a photo of a defect
+    findContractors: (p) => logged('find-contractors', undefined, svc.findContractors(me, p ?? {})),
     propertySummary: () => ps.summary(me),
     createProperty: (p) => ps.createProperty(me, p),
     setupWorkspace: (p) => svc.setupDemoDev(me, { ...(p ?? {}), withDemo: false }),
