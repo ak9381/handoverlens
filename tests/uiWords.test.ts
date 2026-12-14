@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { feetInches, musterChanged, ownerState, plural, provenTitle, sampleNote, signedLine, tidyName, unitCount, unitWord, wastageWords } from '../static/building/src/words';
+import { draftSource, feetInches, musterChanged, ownerState, plural, provenTitle, sampleNote, signedLine, tidyName, unitCount, unitWord, wastageWords } from '../static/building/src/words';
 import { countedUnits, unitStats } from '../static/building/src/counts';
 
 describe('one vocabulary on every screen', () => {
@@ -92,5 +92,12 @@ describe('setup outcome', () => {
     expect(o.worked).toBe('Working now: Units and rooms, Jira: closing needs proof.');
     expect(o.todo).toMatch(/Confluence/);
     expect(o.todo).toMatch(/site admin/);
+  });
+});
+
+describe('who drafted a resident request change', () => {
+  it('in Jira it is Rovo; in the local preview it says plainly that a rule stands in for Rovo', () => {
+    expect(draftSource(true)).toEqual({ label: 'Rovo draft', note: "Nothing changes until QA accepts. The person who asked can't accept." });
+    expect(draftSource(false)).toEqual({ label: 'Local preview stand-in, not Rovo', note: "A rule played Rovo here (water near a light or outlet is urgent). In Jira, Rovo reads the brief and proposes. Nothing changes until QA accepts; the person who asked can't accept." });
   });
 });
