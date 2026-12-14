@@ -87,7 +87,9 @@ export default function Rates() {
       <ul className="hl-rate-list">
         {d.workorders.map((w) => (
           <li key={w.woId} data-testid={`rates-${w.woId}`} className={edit?.woId === w.woId ? 'editing' : undefined}>
-            <div className="hl-rate-who"><b>{w.contractor}</b><small>{woLabel(w)}</small></div>
+            {/* One contractor per fold: the name at sight, its rates and Edit on a tap. */}
+            <details className="hl-rate-fold" data-testid={`rates-fold-${w.woId}`}>
+            <summary className="hl-rate-who"><b>{w.contractor}</b><small>{woLabel(w)}</small></summary>
             {edit?.woId === w.woId ? (
               <div className="hl-rate-edit">
                 <div className="hl-rate-fields">
@@ -107,6 +109,7 @@ export default function Rates() {
                 {d.canEdit && <button type="button" className="hl-btn subtle" data-testid={`rates-edit-${w.woId}`} aria-label={`Edit rates for ${w.contractor}, ${w.trade}`} onClick={() => open(w)}>Edit rates</button>}
               </>
             )}
+            </details>
           </li>
         ))}
       </ul>

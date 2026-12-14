@@ -104,6 +104,8 @@ const RULE: Record<Discrepancy['rule'], string> = {
 };
 
 type Reply = { kind: 'mock' | 'unavailable'; ask: string };
+/** More than two sources that are not punch items: a list long enough to fold. */
+const longSrc = (sources: string[]) => sources.filter((k) => !isIssueKey(k)).length > 2;
 
 /** What the rules found, in rule order. "Ask the agent" opens Rovo with the question written; the preview says so. */
 export function Discrepancies({ list, onKey, onNoRovo }: { list: Discrepancy[]; onKey: (k: string) => void; onNoRovo?: () => void }) {
@@ -125,10 +127,17 @@ export function Discrepancies({ list, onKey, onNoRovo }: { list: Discrepancy[]; 
               <Icon name="warning" size={16} className="warn" />
               <b className="rule">{RULE[d.rule]}</b>
               <span className="text">{d.text}</span>
-              <Keys keys={d.sources} onKey={onKey} />
-              <button type="button" className="hl-btn ask" onClick={() => ask(d)} data-testid={`vp-ask-${d.rule}`}>
-                <Icon name="chat" size={14} />Ask the agent about this
-              </button>
+              <span className="hl-vp-src">
+                {/* Punch items stay one tap away; a long list of pay app lines folds behind its count. */}
+                <Keys keys={d.sources.filter((k) => isIssueKey(k) || !longSrc(d.sources))} onKey={onKey} />
+                {longSrc(d.sources) && (
+                  <details className="hl-vp-srcfold" data-testid={`vp-src-${d.rule}`}>
+                    <summary>{d.sources.filter((k) => !isIssueKey(k)).length} sources</summary>
+                    <Keys keys={d.sources.filter((k) => !isIssueKey(k))} onKey={onKey} />
+                  </details>
+                )}
+              </span>
+              <button type="button" className="hl-link ask" onClick={() => ask(d)} data-testid={`vp-ask-${d.rule}`}>Ask the agent about this</button>
               {r && (
                 <div className="hl-agent rules hl-vp-reply" role="status" data-testid="vp-agent-reply">
                   <div className="who"><span className="hl-agent-label">{r.kind === 'mock' ? 'Local preview, no Rovo' : 'Rovo is not on'}</span></div>

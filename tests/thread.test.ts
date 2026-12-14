@@ -1,6 +1,6 @@
 // The item's decision thread: one row per stored audit entry, oldest first, evidence only from stored records.
 import { describe, expect, it } from 'vitest';
-import { itemThread } from '../src/core/thread';
+import { auditWords, itemThread } from '../src/core/thread';
 import type { AuditEntry, StageRecord } from '../src/core/types';
 
 let n = 0;
@@ -54,5 +54,14 @@ describe('itemThread', () => {
   it('nobody notified says so', () => {
     const [r] = itemThread([e('28T15:02', 'smartsnagfix', 'reviewer_notified', { role: 'qa', accountIds: [], waitingOn: 'triage' })], [], nameOf, limitOf);
     expect(r.words).toBe('No one else to notify (QA)');
+  });
+});
+
+describe('auditWords', () => {
+  it('says every item action as words, never a log code', () => {
+    const acts = ['rca_recorded', 'stage_witness_pending', 'stage_claim_pending', 'comeback_step_marked', 'contractor_assigned', 'access_requested', 'lane_set', 'photo_added', 'owner_confirmed', 'handover_report_created', 'contractor_disputed', 'something_new_here'];
+    for (const a of acts) expect(auditWords(e('29T10:00', 'paula', a, { seq: 2, stepId: 'MS-WP-03#2', causeClass: 'workmanship', woId: 'WO-113', when: 'Monday' }), nameOf)).not.toMatch(/_|^[a-z]/);
+    expect(auditWords(e('29T10:00', 'paula', 'rca_recorded', { causeClass: 'workmanship' }), nameOf)).toBe('Recorded cause: workmanship');
+    expect(auditWords(e('29T10:00', 'ray', 'stage_claim_pending', { seq: 6 }), nameOf)).toBe('Recorded step 6');
   });
 });

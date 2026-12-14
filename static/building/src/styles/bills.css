@@ -302,3 +302,10 @@
 @media (max-width: 760px) {
   .hl-held-acts .hl-btn, .hl-held-form .hl-input { min-height: 48px; }
 }
+
+/* ---------- A pay app line: amount, state and its bar at sight; claim, reasons and Override on a tap ---------- */
+.hl-ra-line-more > summary { display: grid; gap: var(--hl-s-100); list-style: none; cursor: pointer; }
+.hl-ra-line-more > summary::-webkit-details-marker { display: none; }
+.hl-ra-line-more > summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-ra-line-more > summary:hover .hl-ra-what b { text-decoration: underline; text-underline-offset: 2px; }
+.hl-ra-line-more > :not(summary) { margin-top: var(--hl-s-100); }

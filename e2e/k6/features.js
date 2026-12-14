@@ -522,6 +522,8 @@ export async function distilled() {
     const bigs = await bp.evaluate(() => [...document.querySelectorAll('[data-testid="ra-sheet"] .hl-bignum')].map((n) => n.innerText.replace(/\s+/g, ' ')));
     ok((await count(bp, '[data-testid="ra-totals"]')) === 1 && bigs.length === 3 && /Billed/.test(bigs[0]) && /Certifiable/.test(bigs[1]) && /Withheld/.test(bigs[2]), `distilled: Bills has one money headline, Billed, Certifiable, Withheld (${bigs.join(' | ')})`);
     ok((await count(bp, '[data-testid^="ra-ov-"]:not([data-testid^="ra-ov-open"])')) === 0 && (await count(bp, '[data-testid="ra-ov-open-1"]')) === 1, 'distilled: the override boxes are folded behind Override');
+    // Override sits behind a tap on its line (calm pass): the line opens first, then Override.
+    await bp.locator('[data-testid="ra-line-more-1"] > summary').click();
     await timed('override-open', () => bp.getByTestId('ra-ov-open-1').click(), visible(bp, '[data-testid="ra-ov-1"]'));
     ok(true, 'distilled: a tap on Override opens the line\'s box');
     const after = await shiftSoFar(bp);

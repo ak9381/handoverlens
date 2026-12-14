@@ -193,26 +193,29 @@
 .hl-activity-note { margin: 0 0 var(--hl-s-100); color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-activity .hl-empty { display: flex; align-items: center; gap: var(--hl-s-075); }
 .hl-activity-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hl-border); container-type: inline-size; }
-/* Narrow: what came back leads; the result word sits with who and when on the last line. */
-.hl-activity-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'what what' 'item item' 'check check' 'kind who'; gap: var(--hl-s-075) var(--hl-s-100); align-items: center; padding: var(--hl-s-150) 0; border-bottom: 1px solid var(--hl-border); }
-.hl-activity-list .kind { grid-area: kind; justify-self: start; }
+/* One ruled row: the result word, the action, who and when. A tap opens what came back, the item, the page and the checkpoint. */
+.hl-activity-list li { padding: var(--hl-s-100) 0; border-bottom: 1px solid var(--hl-border); }
+.hl-activity-more > summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--hl-s-050) var(--hl-s-150); min-height: 36px; list-style: none; cursor: pointer; }
+.hl-activity-more > summary::-webkit-details-marker { display: none; }
+.hl-activity-more > summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-activity-more > summary:hover .act { text-decoration: underline; text-underline-offset: 2px; }
+.hl-activity-list .kind { justify-self: start; }
 /* An answer is the usual case: its word stays, without a fill. Only a refusal or an error carries the red chip. */
 .hl-activity-list li.ok .kind { padding-left: 0; padding-right: 0; background: none; color: var(--hl-subtle); font-weight: 400; }
-.hl-activity-list .what { grid-area: what; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; min-width: 0; overflow-wrap: anywhere; }
-.hl-activity-list .what code { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); color: var(--hl-subtle); margin-right: var(--hl-s-050); }
-.hl-activity-list .item { grid-area: item; display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-075); min-width: 0; }
+.hl-activity-list .act { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); min-width: 0; overflow-wrap: anywhere; }
+.hl-activity-list .who { color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; text-align: right; }
+.hl-activity-body { display: grid; gap: var(--hl-s-075); padding: var(--hl-s-100) 0 var(--hl-s-050); }
+.hl-activity-list .what { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; min-width: 0; overflow-wrap: anywhere; }
+.hl-activity-list .item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-075); min-width: 0; }
 .hl-activity-list .item:empty { display: none; }
 .hl-activity-list .item .hl-cite-tag { max-width: 100%; text-decoration: none; }
 .hl-activity-list .item .hl-cite-tag > span:not(.more) { overflow: hidden; text-overflow: ellipsis; }
 .hl-activity-list .item .hl-cite-tag .hl-ic { flex: none; }
 .hl-activity-list .item a.hl-cite-tag:hover { text-decoration: underline; text-underline-offset: 2px; }
-.hl-activity-list .check { grid-area: check; justify-self: start; }
-.hl-activity-list .check:empty { display: none; }
-.hl-activity-list .who { grid-area: who; color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; }
-@container (min-width: 860px) {
-  .hl-activity-list li { grid-template-columns: 88px minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1.3fr) 140px; grid-template-areas: 'kind what item check who'; gap: var(--hl-s-050) var(--hl-s-150); padding: var(--hl-s-100) 0; }
-  .hl-activity-list .who { justify-self: end; text-align: right; }
-  .hl-activity-list .item:empty, .hl-activity-list .check:empty { display: block; }
+.hl-activity-list .check { justify-self: start; }
+@container (max-width: 420px) {
+  .hl-activity-more > summary { grid-template-columns: auto minmax(0, 1fr); }
+  .hl-activity-list .who { grid-column: 1 / -1; text-align: left; }
 }
 
 /* ---------- Distill (15 Dec): the work first, one chart ---------- */

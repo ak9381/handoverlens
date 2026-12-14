@@ -172,6 +172,8 @@ async function showWaiting(page) {
 }
 const photo = testPhoto;
 const text = async (page, sel) => (await page.locator(sel).first().innerText().catch(() => ''));
+/** Opens every pay app line's fold (amount and bar at sight; reasons, claim and Override behind a tap on the line). */
+const openLines = (page) => page.evaluate(() => document.querySelectorAll('[data-testid^="ra-line-more-"]:not([open]) > summary').forEach((x) => x.click()));
 const num = async (page, id) => Number(await page.getByTestId(id).innerText());
 /** A dashboard count the overview no longer shows as a cell (owner reports to triage), read from the mock service. */
 const dashStat = (page, k) => page.evaluate(async (k) => {
@@ -786,6 +788,8 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await tab(page, 'agent');
   await page.getByTestId('agent-activity').waitFor();
   const kinds = await page.getByTestId('activity-row').evaluateAll((rows) => rows.map((r) => r.getAttribute('data-kind')));
+  // A row's summary, item, page and checkpoint sit behind a tap on the row (calm pass): open them, as a person would.
+  await page.evaluate(() => document.querySelectorAll('[data-testid="activity-row"] details:not([open]) > summary').forEach((x) => x.click()));
   check(kinds.length >= 5 && kinds.includes('refused') && (await page.getByTestId('activity-checkpoint').first().innerText()).startsWith('Confirmed by'), `Agent activity lists the sample Rovo calls with a refusal and a human checkpoint (${kinds.join(', ')})`);
   check(await page.locator('[data-testid="agent-activity"] a.hl-cite-tag[href^="https://"]').count() > 0, 'Agent activity rows link the page they cited');
   await tab(page, 'bills');
@@ -796,6 +800,8 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('ra-RA-1').click();
   await page.waitForFunction(() => /2,754/.test(document.querySelector('[data-testid="ra-totals"]')?.textContent ?? ''));
   check(/Billed \$2,754; Certifiable \$694; (Pay app #1 )?[Ww]ithheld \$2,060/.test(await text(page, '[data-testid="ra-totals"]')) && (await page.getByTestId('ra-sample').isVisible()), `the demo RA-1 (fictional sample) reads Billed, Certifiable, Withheld (${await text(page, '[data-testid="ra-totals"]')})`);
+  // A line's reasons, claim and Override sit behind a tap on the line (calm pass): open every line, as a person would.
+  await openLines(page);
   const l1 = (await text(page, '[data-testid="ra-line-1"]')).replace(/\s+/g, ' ');
   check(/2 not seen on site/.test(l1) && /1 over allowance not accepted/.test(l1) && /\$960/.test(l1), `RA-1 line 1 (5 person-days billed) holds $960: 2 not seen on site, 1 over allowance (${l1})`);
   check(/step not verified/.test(await text(page, '[data-testid="ra-line-4"]')), 'RA-1 line 4 (a punch item still open) is held: step not verified');
@@ -828,6 +834,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   // Certify RA-1: line 1 certified at 3 (above the 2 recommended) needs a reason.
   await page.getByTestId('ra-RA-1').click();
   await page.waitForTimeout(500);
+  await openLines(page);
   await page.getByTestId('ra-ov-open-1').click();
   await page.getByTestId('ra-ov-1').fill('3');
   await page.getByTestId('ra-certify').click();
@@ -838,6 +845,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('ra-page').waitFor();
   const status = await text(page, '[data-testid="ra-status"]');
   check(/Certified by Megan Shaw \(approver\) on .*Read only\./.test(status) && (await page.getByTestId('ra-certify').count()) === 0 && (await page.getByTestId('ra-ov-1').count()) === 0, `certified: who and when, read only, a Confluence page link (${status})`);
+  await openLines(page);
   check(/Certified \$1,014; (Pay app #1 )?[Ww]ithheld \$1,740/.test(await text(page, '[data-testid="ra-totals"]')) && /override: Third man signed in late/.test(await text(page, '[data-testid="ra-line-1"]')), 'the override and its reason show on the certified sheet');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('ra-csv').click()]);
   check(dl.suggestedFilename() === 'RA-1-certification-WO-113.csv', 'the certification sheet downloads as CSV');
@@ -870,6 +878,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('ra-import-go').click();
   await page.getByTestId('ra-RA-4').waitFor();
   await page.waitForFunction(() => /already counted/.test(document.querySelector('[data-testid="ra-line-1"]')?.textContent ?? ''));
+  await openLines(page);
   const dup = (await text(page, '[data-testid="ra-line-1"]')).replace(/\s+/g, ' ');
   check(/40 sq ft already counted on Pay app #2/.test(dup) && /\$260/.test(dup), `the same membrane billed again is held: already counted on Pay app #2 (${dup})`);
   check(/Previous certified \$1,274; This bill \$0/.test(await text(page, '[data-testid="ra-cumulative-line"]')), 'RA-4 starts from RA-1 and RA-2 certified to date');

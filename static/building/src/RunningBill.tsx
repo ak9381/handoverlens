@@ -189,6 +189,9 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides, clai
         return (
           <li key={l.no} className={held ? 'over' : ''} data-testid={`ra-line-${l.no}`}>
             <span className="hl-sr">Line {l.no}, {l.description}, {where}: billed {l.quantity} {l.unit} {m(l.amount)}, proven {l.proven}, {okWord} {l.certified}{l.override ? ` (recommended ${l.certifiable})` : ''} {m(l.certifiedAmount)}, withheld {m(l.holdAmount)}.</span>
+            {/* Amount, state and one bar at sight; the claim, the reason chips and Override open on a tap on the line. */}
+            <details className="hl-ra-line-more" data-testid={`ra-line-more-${l.no}`} open={editing.includes(l.no) || undefined}>
+            <summary aria-label={`Line ${l.no}, ${l.description}`}>
             <div className="hl-ra-line-top" aria-hidden="true">
               <span className="hl-ra-no">{l.no}</span>
               <span className="hl-ra-what" title={`${l.description}${where ? `, ${where}` : ''}`}><b>{l.description}</b><small>{where}</small></span>
@@ -201,6 +204,7 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides, clai
               <ProgressBar fill={l.certified} outline={l.quantity} scale={Math.max(l.quantity, l.certified, 1e-9)} held={l.certified < l.quantity} label="" />
               <span className="hl-boqbar-n"><b>{trim(l.certified)}</b> of {trim(l.quantity)} {unitWord(l.quantity, l.unit)}</span>
             </div>
+            </summary>
             {claim && <HeldClaim row={claim} onDecided={() => onClaimDecided?.()} />}
             <div className="hl-ra-line-foot">
               <ReasonChips reasons={lineReasons(l)} tone={l.noRate && !l.reasons.length ? 'none' : 'hold'} />
@@ -213,6 +217,7 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides, clai
                 </span>
               )}
             </div>
+            </details>
           </li>
         );
       })}

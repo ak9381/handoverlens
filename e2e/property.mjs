@@ -91,6 +91,8 @@ await page.getByTestId('whatsapp-secret').waitFor();
 check(/^[0-9a-f]{64}$/.test(await page.getByTestId('whatsapp-secret').innerText()) && /HOLDPOINT_HMAC_SECRET[\s\S]*/.test(await page.getByTestId('whatsapp').innerText()) && /HOLDPOINT_WEBTRIGGER_URL/.test(await page.getByTestId('whatsapp').innerText()), 'Connect WhatsApp shows the secret once with the wrangler commands');
 check(/: connected/.test(await page.getByTestId('whatsapp-summary').innerText()), 'WhatsApp status reads connected after the secret is made');
 // Rates: the customer's own, per work order. Blank means no rate.
+// Each contractor's rates fold (calm pass): open the fold, then Edit rates.
+await page.locator('[data-testid="rates-fold-C-lone-star-finishes-architectural"] > summary').click();
 check(/Labor: no rate/.test(await page.getByTestId('rates').innerText()), 'a new contractor has no rates until someone enters them');
 await page.getByTestId('rates-edit-C-lone-star-finishes-architectural').click();
 await page.getByTestId('rate-labour').fill('300');

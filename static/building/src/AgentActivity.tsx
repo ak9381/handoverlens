@@ -43,22 +43,28 @@ export default function AgentActivity({ refreshKey, onOpenSnag }: { refreshKey: 
           const c = r.checkpoint ? CHECK[r.checkpoint.state] : undefined;
           return (
             <li key={`${r.at}-${i}`} className={r.kind} data-testid="activity-row" data-kind={r.kind}>
-              <span className={`hl-tag ${k.tone} kind`}><Icon name={k.icon} size={12} />{k.word}</span>
-              <span className="what">
-                <code>{r.action}</code> {r.summary}
-              </span>
-              <span className="item">
-                {r.issueKey && r.unitId ? (
-                  <button type="button" className="hl-link" onClick={() => onOpenSnag(r.issueKey!, r.unitId!)} aria-label={`Open ${r.issueKey}`}><HoldTag issueKey={r.issueKey} /></button>
-                ) : r.issueKey ? <HoldTag issueKey={r.issueKey} /> : null}
-                {r.citations[0] && (
-                  <a className="hl-cite-tag" href={r.citations[0].url} target="_blank" rel="noreferrer" title={r.citations.map((x) => x.label).join('\n')}>
-                    <Icon name="doc" size={12} /><span>{chip(r.citations[0].label)}</span>{r.citations.length > 1 && <span className="more">+{r.citations.length - 1}</span>}
-                  </a>
-                )}
-              </span>
-              {r.checkpoint && c ? <span className={`hl-tag ${c.tone} check`} data-testid="activity-checkpoint"><Icon name={c.icon} size={12} />{r.checkpoint.text}</span> : <span className="check" />}
-              <span className="who">{r.byName}, {when(r.at)}</span>
+              {/* The action and who and when at sight; what came back, the item, the page and the checkpoint on a tap. */}
+              <details className="hl-activity-more">
+                <summary>
+                  <span className={`hl-tag ${k.tone} kind`}><Icon name={k.icon} size={12} />{k.word}</span>
+                  <code className="act">{r.action}</code>
+                  <span className="who">{r.byName}, {when(r.at)}</span>
+                </summary>
+                <div className="hl-activity-body">
+                  <span className="what">{r.summary}</span>
+                  <span className="item">
+                    {r.issueKey && r.unitId ? (
+                      <button type="button" className="hl-link" onClick={() => onOpenSnag(r.issueKey!, r.unitId!)} aria-label={`Open ${r.issueKey}`}><HoldTag issueKey={r.issueKey} /></button>
+                    ) : r.issueKey ? <HoldTag issueKey={r.issueKey} /> : null}
+                    {r.citations[0] && (
+                      <a className="hl-cite-tag" href={r.citations[0].url} target="_blank" rel="noreferrer" title={r.citations.map((x) => x.label).join('\n')}>
+                        <Icon name="doc" size={12} /><span>{chip(r.citations[0].label)}</span>{r.citations.length > 1 && <span className="more">+{r.citations.length - 1}</span>}
+                      </a>
+                    )}
+                  </span>
+                  {r.checkpoint && c ? <span className={`hl-tag ${c.tone} check`} data-testid="activity-checkpoint"><Icon name={c.icon} size={12} />{r.checkpoint.text}</span> : null}
+                </div>
+              </details>
             </li>
           );
         })}

@@ -76,6 +76,9 @@ async function acceptFirst(page, reason) {
 async function billJourney() {
   const { context, page } = await openPage(browser, BILLS, '[data-testid="running-bill"]', { width: 1440, height: 900, name: 'bills' });
   try {
+    // The claim sits behind a tap on its pay app line (calm pass): open the held lines, as the approver would.
+    await page.locator('[data-testid^="ra-line-more-"] > summary').first().waitFor({ timeout: 10000 });
+    await page.evaluate(() => document.querySelectorAll('[data-testid^="ra-line-more-"]:not([open]) > summary').forEach((x) => x.click()));
     await page.locator('[data-testid^="held-claim-"]').first().waitFor({ timeout: 10000 });
     ok((await count(page, '[data-testid="ra-lines"] [data-testid^="held-claim-"] [data-testid="reading-bar"]')) > 0, 'bills: a held line shows the claim against the allowance as a bar');
     ok((await count(page, '[data-testid="ra-lines"] [data-testid^="held-claim-"] [data-testid^="row-thumb"]')) > 0, 'bills: a held line shows its step photo slot');
