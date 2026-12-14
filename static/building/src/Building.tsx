@@ -20,6 +20,7 @@ import { countedUnits, unitStats } from './counts';
 import { useSnagUrl } from './snagUrl';
 
 const Tower3D = lazy(preload3D);
+const UnitView = lazy(() => import('./UnitView'));
 /** Fired once a builder's own property is set up: the shell drops the demo pill. */
 export const PROPERTY_EVENT = 'hl-property-ready';
 /** Says whether a building is on screen (true) or the first choice and setup are (false). */
@@ -69,6 +70,9 @@ export default function Building() {
   // A link to a dashboard tab (?tab=bills) is a link to the lists.
   const [dashView, setDashView] = useState<DashView>(() => (new URLSearchParams(location.search).has('tab') ? 'list' : 'tower'));
   const [dashFloor, setDashFloor] = useState<number | null>(null);
+  // The unit opened from the dashboard tower: the whole unit as a model, a marker for every item.
+  const [unitView, setUnitView] = useState<string | null>(null);
+  const unitViewFrom = useRef<HTMLElement | null>(null);
   const [demo, setDemo] = useState(false);
   const [grid, setGrid] = useState(() => !webglAvailable() || new URLSearchParams(location.search).has('grid'));
   const [slowNote, setSlowNote] = useState(false);
@@ -164,11 +168,16 @@ export default function Building() {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) setGrid(true);
     setMode('tower');
   };
-  /** Opens a unit from the dashboard tower. Today that is the unit's plan; a whole-unit 3D view plugs in here. */
+  /** Opens a unit from the dashboard tower: the whole unit as a model with every item's marker (tap one to replay it). */
   function openUnit(id: string) {
-    setUnitId(id);
-    setPlanOpen(true);
+    unitViewFrom.current = document.activeElement as HTMLElement | null;
+    setUnitView(id);
   }
+  const closeUnit = () => {
+    setUnitView(null);
+    // Back to the unit it was opened from (a grid cell or the tower's unit key), for the keyboard.
+    setTimeout(() => unitViewFrom.current?.focus?.(), 0);
+  };
   const pickView = (v: DashView) => {
     setDashView(v);
     try {
@@ -368,7 +377,7 @@ export default function Building() {
           </div>
         )}
         {mode === 'overview' && <Dashboard view={dashView} onView={pickView} title={projectName} tower={
-          <TowerBoard units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} floor={dashFloor} onFloor={setDashFloor} hover={hover} onHover={setHover} onOpenUnit={openUnit} onSlow={() => setGrid(true)} dragState={dragState} rotation={rotation} />
+          <TowerBoard units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} floor={dashFloor} onFloor={setDashFloor} hover={hover} onHover={setHover} onOpenUnit={openUnit} onSlow={() => !unitView && setGrid(true)} dragState={dragState} rotation={rotation} />
         } refreshKey={dashKey} role={role} onRaised={load} onTab={setDashTab} onRaiseFromTower={raiseFromTower} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>
         {!grid && isDemo ? (
@@ -409,6 +418,15 @@ export default function Building() {
         )}
         {doorsOpen && <DoorCodes onClose={() => setDoorsOpen(false)} />}
         {settingsOpen && <Settings units={allUnits} onClose={async () => { setSettingsOpen(false); await refresh(); }} />}
+        {unitView && (
+          <div className="hl-scrim" onClick={closeUnit}>
+            <div className="hl-unitview" role="dialog" aria-modal="true" aria-label={`Unit ${unitView.split('-')[2] ?? unitView}`} data-testid="unit-view" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && closeUnit()}>
+              <Suspense fallback={<CanvasWait />}>
+                <UnitView unitId={unitView} role={role ?? undefined} onClose={closeUnit} />
+              </Suspense>
+            </div>
+          </div>
+        )}
         {planOpen && unit && (
           <div className="hl-scrim" onClick={() => { setPlanOpen(false); setSnag(null); }}>
             <FlatPlan

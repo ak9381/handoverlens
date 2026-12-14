@@ -18,6 +18,8 @@ export const options = { scenarios: { tower: browserScenario({ maxDuration: '8m'
 
 const HOME = '?mock&reset';
 const READY = '[data-testid="dashboard"][data-view="tower"]';
+// A unit opened from the tower: the whole unit as a model (UnitView), a marker for every item.
+const UV = '[data-testid="unit-view"] [data-testid="replay"]';
 const CANVAS = '[data-testid="tower-canvas"] canvas';
 const errs = (page) => page.evaluate(() => window.__errs);
 // The scene palette's four unit colors (static/building/src/colors.ts, light).
@@ -101,10 +103,25 @@ async function hoverAndOpen() {
       }
     }
     ok(/^Unit \d{4}: (\d+ (open|being fixed|proven|waiting on you)(, )?)+$|^Unit \d{4}: no punch items$/.test(line), `mouse hover shows one line for the unit ("${line}")`);
-    await timed('tower-open-unit', () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2), visible(page, '[data-testid="flat-plan"]'));
-    ok(true, 'a click on a unit opens the unit');
+    await timed('tower-open-unit', () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2), visible(page, UV));
+    ok(true, 'a click on a unit opens the whole unit view');
     await page.keyboard.press('Escape');
     await page.waitForTimeout(300);
+    // Unit 1302 by its key: the whole unit, nothing picked, one marker for each of its punch items.
+    const plan = await call(page, 'getPlanView', {});
+    const items = plan.data.units.find((u) => u.unitId === 'A-13-1302').snags.filter((x) => x.triage !== 'rejected').map((x) => x.issueKey).sort();
+    await page.evaluate(() => document.querySelector('[data-testid="key-A-13-1302"]').focus());
+    await page.keyboard.press('Enter');
+    await page.locator(UV).waitFor({ timeout: 15000 });
+    await until(page, (n) => document.querySelectorAll('[data-testid="unit-view"] [data-testid^="unit-pin-"]').length >= n, items.length, 15000);
+    const shown = await page.evaluate(() => ({ mode: document.querySelector('[data-testid="replay"]').dataset.mode, title: document.querySelector('#hl-replay-h').textContent, pins: [...document.querySelectorAll('[data-testid="unit-view"] [data-testid^="unit-pin-"]')].map((b) => b.dataset.testid.slice(9)).sort() }));
+    ok(shown.mode === 'unit' && shown.title === 'Unit 1302' && items.length > 0 && JSON.stringify(shown.pins) === JSON.stringify(items), `the unit opens as the whole unit model with a marker per item (${shown.mode}, "${shown.title}", markers ${shown.pins.join(', ')}; items ${items.join(', ')})`);
+    // The marker rides the turning model (never stable for a pointer click): its own button press.
+    await page.evaluate((k) => document.querySelector(`[data-testid="unit-pin-${k}"]`).click(), items[0]);
+    ok(await until(page, (k) => (document.querySelector('#hl-replay-h') || {}).textContent === `Watch the repair of ${k}`, items[0], 10000), `a marker replays that item (${items[0]})`);
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(400);
+    ok((await count(page, '[data-testid="unit-view"]')) === 0 && (await page.evaluate(() => document.activeElement && document.activeElement.dataset.key)) === 'A-13-1302', 'Escape closes the unit and focus is back on it');
     // A known unit through its key: the exact line.
     await page.evaluate(() => document.querySelector('[data-testid="key-A-15-1503"]').focus());
     await until(page, () => !!document.querySelector('[data-testid="hover-card"]'), null, 3000);
@@ -196,7 +213,7 @@ async function reducedMotionGrid() {
     await until(page, () => /^Unit 1503/.test((document.querySelector('[data-testid="tower-line"]') || {}).textContent || ''), null, 3000);
     const line = (await text(page, '[data-testid="tower-line"]')).trim();
     ok(line === 'Unit 1503: 1 open, 1 waiting on you', `grid: hover shows the same line ("${line}")`);
-    await timed('grid-open-unit', () => page.locator('[data-testid="cell-A-15-1503"]').click(), visible(page, '[data-testid="flat-plan"]'));
+    await timed('grid-open-unit', () => page.locator('[data-testid="cell-A-15-1503"]').click(), visible(page, UV));
   } finally {
     await context.close();
   }
@@ -242,7 +259,7 @@ async function keyboard() {
     ok(line.startsWith('Unit 1902:'), `the focused unit shows its line ("${line}")`);
     const label = await page.evaluate(() => document.activeElement.getAttribute('aria-label'));
     ok(label === line, `a screen reader hears the same line ("${label}")`);
-    await timed('tower-key-open', () => page.keyboard.press('Enter'), visible(page, '[data-testid="flat-plan"]'));
+    await timed('tower-key-open', () => page.keyboard.press('Enter'), visible(page, UV));
   } finally {
     await context.close();
   }

@@ -61,3 +61,9 @@ html[data-color-mode='dark'] { --hl-tone-clear: #E6E6E6; --hl-tone-clear-edge: #
 
 /* Under a contractor's queue: the building for where the work is, after the decisions. */
 .hl-cq-tower .hl-board { height: 60vh; min-height: 380px; margin-top: var(--hl-s-150); }
+
+/* A unit opened from the tower: the whole unit model over the dashboard, flat, one 1 px edge. */
+.hl-unitview { width: min(980px, 100%); max-height: 100%; overflow: auto; background: var(--hl-bg); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-md); }
+.hl-unitview .hl-replay { margin: 0; border: 0; }
+.hl-unitview .hl-replay-stage { height: min(62vh, 600px); }
+.hl-unitview .hl-canvas-wait { position: static; height: 420px; }
