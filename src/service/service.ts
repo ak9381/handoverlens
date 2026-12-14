@@ -2949,8 +2949,8 @@ export class HandoverService {
 
   // ---------- site walk (Rovo asks, a person answers, QA applies at triage) ----------
   /**
-   * Saves a walk's answers and the agent's photo read as suggestions for QA triage, with trail rows. Changes no field
-   * of the item. Same role rule as raising (QA). A second confirm reports the first save and writes nothing.
+   * Saves a walk's answers and the agent's photo read with trail rows, on any item that is not done. While triage is
+   * pending they are QA's triage suggestions; after it they stay on the trail only. Changes no field of the item. Same role rule as raising (QA). A second confirm reports the first save and writes nothing.
    */
   async walkAnswers(caller: Caller, p: Record<string, unknown>): Promise<Result<{ status: 'saved' | 'already-saved'; issueKey: string; suggestion: { trade?: string; urgent: boolean; sameAs?: string }; message: string; link: string }>> {
     return this.safe(async () => {
@@ -2963,14 +2963,18 @@ export class HandoverService {
       const blocked = await this.guard(v, snag);
       if (blocked) return blocked;
       const link = `${await this.deps.jira.siteUrl()}/browse/${key}`;
+      // Triage still pending: the walk prefills QA's triage. Already accepted (QA raised it, or QA triaged): trail only.
+      const pending = snag.triage === 'pending';
       const reply = (w: Walk, status: 'saved' | 'already-saved') => {
         const suggestion = { ...(w.trade ? { trade: w.trade } : {}), urgent: w.urgent, ...(w.sameAs ? { sameAs: w.sameAs } : {}) };
-        const said = status === 'saved' ? `Saved your answers on ${key} as suggestions.` : `Your answers on ${key} were already saved; nothing more was saved.`;
-        return ok({ status, issueKey: key, suggestion, message: `${w.urgent ? 'Make it safe first. ' : ''}${said} QA accepts them at triage in SmartSnagFix.`, link });
+        const said = status === 'already-saved' ? `Your answers on ${key} were already saved; nothing more was saved.`
+          : pending ? `Saved your answers on ${key} as suggestions. QA accepts them at triage in SmartSnagFix.`
+          : `Saved to ${key}'s trail. QA already accepted it, so the trade and urgency stay as QA set them.`;
+        return ok({ status, issueKey: key, suggestion, message: `${w.urgent ? 'Make it safe first. ' : ''}${said}`, link });
       };
       const saved = await this.store.getMeta<WalkSaved>(`walk:${key}`);
       if (saved) return reply(saved, 'already-saved');
-      if (snag.triage !== 'pending') return fail('INVALID_STATE', `QA already triaged ${key}. Nothing was saved.`);
+      if (DONE_STATES.includes(snag.state)) return fail('INVALID_STATE', `${key} is done. Nothing was saved.`);
       const w = checkWalk(p);
       if ('error' in w) return fail('VALIDATION', `${w.error} Nothing was saved.`);
       if (w.sameAs && (w.sameAs === key || !(await this.store.getSnag(w.sameAs)))) return fail('VALIDATION', `sameAs: ${w.sameAs} is not another SmartSnagFix punch item. Nothing was saved.`);

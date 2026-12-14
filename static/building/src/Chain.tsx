@@ -729,6 +729,13 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
             </section>
           </>
         )}
+        {/* A walk saved after triage stays on the trail; the site team sees it here (the server sends it to them only). */}
+        {data.walk && snag.triage !== 'pending' && !contractor && (
+          <section className="hl-more-section" data-testid="more-walk">
+            <h4>Site walk</h4>
+            <WalkCard walk={data.walk} />
+          </section>
+        )}
         <section className="hl-more-section" data-testid="more-history">
           <h4>History</h4>
           <div className="hl-audit">
