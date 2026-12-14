@@ -766,7 +766,7 @@ export class HandoverService {
       if (!defect) return fail('VALIDATION', 'defect is required: a few words for what the photo shows.');
       const s = await this.store.getSettings();
       const raiseLink = s.projectKey && this.deps.appPageUrl ? await this.deps.appPageUrl(s.projectKey) : undefined;
-      await this.store.putMeta(`scan:${v.accountId}`, { trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, defect, room: p.room ? String(p.room).slice(0, 60) : undefined, at: this.now() });
+      await this.store.putMeta(`scan:${v.accountId}`, { trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, defect, room: p.room ? String(p.room).slice(0, 60) : undefined, at: this.now(), place: placeOf(s) });
       const found = DISCIPLINES.includes(trade as Discipline) ? await this.findProcedure({ query: defect, discipline: trade }) : undefined;
       // The demo tower follows DemoDev's own method statements first; a starter page only when none matches.
       const demoPages = !s.property ? new Set(Object.values(s.procedurePageIds ?? {})) : undefined;
@@ -848,8 +848,9 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v) return ok(null);
       const d = await this.store.getMeta<ScanDraft>(`scan:${v.accountId}`);
-      // A scan is offered for a day, then forgotten.
-      return ok(d && Date.parse(this.now()) - Date.parse(d.at) < 24 * HOUR ? d : null);
+      // A scan is offered for a day, then forgotten; and only where it was made (a demo scan never shows on a property).
+      const here = placeOf(await this.store.getSettings());
+      return ok(d && Date.parse(this.now()) - Date.parse(d.at) < 24 * HOUR && (d.place ?? DEMO_PLACE) === here ? d : null);
     });
   }
 
@@ -3938,7 +3939,10 @@ export type PortalView = {
   doorCodes?: boolean;
   demoDoorCode?: string;
 };
-export type ScanDraft = { trade?: string; defect: string; room?: string; at: string };
+/** place: the property it was made for, or the demo (placeOf). */
+export type ScanDraft = { trade?: string; defect: string; room?: string; at: string; place?: string };
+const DEMO_PLACE = 'demo';
+const placeOf = (s: Settings) => (s.property ? `property:${s.property.name}` : DEMO_PLACE);
 export type { MaterialsView, PolicyView, LineStatus, ApprovalView, ExtraView, SlipView, ReconLineView, StockItem } from './materialsDesk';
 export type ScanResult = {
   matched: boolean;
