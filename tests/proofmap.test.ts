@@ -1,6 +1,6 @@
 // The drawn map's geometry: bearings from the home, the ring scale, and dots that never sit on each other.
 import { describe, expect, it } from 'vitest';
-import { ZIP_POINTS } from '../src/core/nearby';
+import { zipPoint } from '../src/core/nearby';
 import { bearingDeg, placeDots, ringFraction } from '../src/core/proofmap';
 
 describe('bearingDeg', () => {
@@ -12,7 +12,7 @@ describe('bearingDeg', () => {
     expect(bearingDeg(home, { lat: 30, lng: -97.1 })).toBe(270);
   });
   it('puts south Austin below and to the left of downtown', () => {
-    const b = bearingDeg(ZIP_POINTS['78701'], ZIP_POINTS['78745']);
+    const b = bearingDeg(zipPoint('78701')!, zipPoint('78745')!);
     expect(b).toBeGreaterThan(180);
     expect(b).toBeLessThan(270);
   });

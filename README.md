@@ -89,6 +89,8 @@ Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/di
 
 The idea comes from [Punchwalk](https://github.com/lucianobogo/punchwalk) by Luciano Bogomolni, released under the MIT license. SmartSnagFix is a fresh TypeScript rebuild for Atlassian Forge and shares no code with it.
 
+ZIP code locations for "Who can fix this" come from the [US Census Bureau ZCTA Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) (2026), a public domain work of the US government.
+
 ## License
 
 MIT. See [LICENSE](LICENSE).
