@@ -18,6 +18,7 @@ import VpView from './VpView';
 import ProcedureChanges, { type View as ProcedureView } from './ProcedureChanges';
 import { Icon, type IconName } from './icons';
 import { MiniRail } from './viz';
+import RowThumb, { byDecision, fromPhone, overdueWords, type Decision } from './Rows';
 
 export type DashTab = 'site' | 'bills' | 'overview' | 'vp' | 'agent';
 const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'bills', label: 'Bills' }, { id: 'overview', label: 'Overview' }, { id: 'vp', label: 'VP' }, { id: 'agent', label: 'Agent activity' }];
@@ -39,7 +40,6 @@ function firstTab(role?: Role | null): DashTab {
   return tabFor(role);
 }
 
-const ROLE_LABEL: Record<string, string> = { qa: 'QA', approver: 'Approver', witness: 'Witness', contractor: 'Contractor' };
 // The one trade name per discipline, shared with the server (HVAC, never Mechanical).
 const TRADE_LABEL = TRADE_NAMES;
 const DAY = 24 * 60 * 60 * 1000;
@@ -94,15 +94,20 @@ function waitRows(approvals: Approval[]): WaitRow[] {
 }
 const GROUP_FROM = 3;
 
-/** One punch item waiting on the team. In a group the job is already said, so the row leads with the place. */
+const slug = (w: Decision) => w.replace(/\s+/g, '-').toLowerCase();
+
+/** One punch item waiting on the team: photo, what, hold tag, place, rail, age. In a group the job is already said, so the row leads with the place. */
 function WaitItem({ a, sub, onOpen }: { a: Approval; sub?: boolean; onOpen: (a: Approval) => void }) {
   const age = waited(a.since);
   const done = a.rail?.filter((k) => k === 'done').length ?? 0;
   const place = `Unit ${unitNo(a.unitId)}, ${a.room}`;
   return (
-    <button className={sub ? 'sub' : undefined} onClick={() => onOpen(a)} data-testid={`approval-${a.issueKey}`}>
-      {!sub && <span className="hl-rolechip">{ROLE_LABEL[a.role]}</span>}
-      <span className="what">{sub ? <><span className="hl-sr">{stepWords(a.what)}: </span>{place}</> : stepWords(a.what)}</span>
+    <button className={`hl-wait-row${sub ? ' sub' : ''}`} onClick={() => onOpen(a)} data-testid={`approval-${a.issueKey}`}>
+      <span className="thumb"><RowThumb photo={a.photo} phoneOnly /></span>
+      <span className="what">
+        {sub ? <><span className="hl-sr">{stepWords(a.what)}: </span>{place}</> : stepWords(a.what)}
+        {fromPhone(a) && <span className="hl-tag none hl-wait-phone" data-testid={`phone-${a.issueKey}`}>phone</span>}
+      </span>
       <span className="tag"><HoldTag issueKey={a.issueKey} proven={a.proven} /></span>
       {!sub && <span className="where">{place}</span>}
       <span className="rail">{a.rail && <MiniRail kinds={a.rail} label={`${done} of ${a.rail.length} steps proven`} />}</span>
@@ -120,8 +125,8 @@ function WaitGroup({ g, onOpen }: { g: Extract<WaitRow, { kind: 'group' }>; onOp
   const age = waited(oldest.since);
   return (
     <>
-      <button className="group" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} data-testid="approval-group">
-        <span className="hl-rolechip">{ROLE_LABEL[g.role]}</span>
+      <button className="group hl-wait-row" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)} data-testid="approval-group">
+        <span className="thumb"><span className="hl-rowthumb count" aria-hidden="true"><b>{g.items.length}</b></span></span>
         <span className="what">{g.what}</span>
         <span className="tag n">{g.items.length} punch items</span>
         <span className="where"><Icon name="chevron" size={14} className="chev" />{open ? 'Hide' : 'Show'}</span>
@@ -130,6 +135,51 @@ function WaitGroup({ g, onOpen }: { g: Extract<WaitRow, { kind: 'group' }>; onOp
       <ul id={id} className="hl-wait-sub" hidden={!open}>
         {open && g.items.map((a) => <li key={a.issueKey}><WaitItem a={a} sub onOpen={onOpen} /></li>)}
       </ul>
+    </>
+  );
+}
+
+/**
+ * Waiting on your team: the count per decision as one ruled strip (each jumps to its group), then the groups, each a
+ * heading over photo rows. The same job on three or more items folds into one row inside its group.
+ */
+function Waiting({ approvals, onOpen }: { approvals: Approval[]; onOpen: (a: Approval) => void }) {
+  const base = useId();
+  const groups = byDecision(approvals);
+  // The strip counts what a person decides; asking the agent for a plan is one folded row, not a decision.
+  const decide = groups.filter((g) => g.word !== 'Fix plan');
+  const gid = (w: Decision) => `${base}-${slug(w)}`;
+  const jump = (w: Decision) => {
+    const h = document.getElementById(gid(w));
+    h?.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    h?.focus({ preventScroll: true });
+  };
+  return (
+    <>
+      {decide.length > 1 && (
+        <ul className="hl-wait-strip" aria-label="Waiting, by decision" data-testid="wait-strip">
+          {decide.map((g) => (
+            <li key={g.word}>
+              {/* In-page links, not buttons: each goes to its group; the page's buttons stay the decisions. */}
+              <a href={`#${gid(g.word)}`} onClick={(e) => { e.preventDefault(); jump(g.word); }} data-testid={`wait-strip-${slug(g.word)}`}>
+                <b>{g.items.length}</b> {g.word}
+              </a>
+            </li>
+          ))}
+        </ul>
+      )}
+      {groups.map((g) => (
+        <div key={g.word} className="hl-wait-grp" data-testid={`wait-group-${slug(g.word)}`}>
+          <h3 id={gid(g.word)} tabIndex={-1}>{g.word} <span>{g.items.length}</span></h3>
+          <ul className="hl-dlist hl-wait">
+            {waitRows(g.items).map((r) => (
+              <li key={r.kind === 'one' ? `${r.a.issueKey}|${r.a.role}|${r.a.what}` : r.id}>
+                {r.kind === 'one' ? <WaitItem a={r.a} onOpen={onOpen} /> : <WaitGroup g={r} onOpen={onOpen} />}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))}
     </>
   );
 }
@@ -198,7 +248,7 @@ function Overdue({ rows, onOpen }: { rows: Data['overdue']; onOpen: (issueKey: s
         {rows.map((o) => (
           <li key={o.issueKey}>
             <button onClick={() => onOpen(o.issueKey, o.unitId)}>
-              <span className="hl-due late">{o.daysLate}d overdue</span>
+              <span className="hl-due late">{overdueWords(o.daysLate)}</span>
               <span className="what">Unit {unitNo(o.unitId)}, {o.room} · {TRADE_LABEL[o.discipline] ?? o.discipline}</span>
               <span className="tag"><HoldTag issueKey={o.issueKey} /></span>
               <span className="where">{o.contractor}</span>
@@ -282,6 +332,19 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
   const [reports, setReports] = useState<Record<string, { url: string; title: string } | string>>({});
   const [tab, setTab] = useState<DashTab>(() => firstTab(role));
   const root = useRef<HTMLDivElement>(null);
+  const tabRow = useRef<HTMLDivElement>(null);
+  const tabs = TABS.filter((t) => t.id !== 'vp' || role !== 'witness');
+  // On a phone the tab row scrolls inside itself: the selected tab is always brought fully into it (the row only,
+  // never the page), so "Agent activity" is never left cut off when it is the one open.
+  useEffect(() => {
+    const row = tabRow.current;
+    const sel = row?.querySelector<HTMLElement>('[aria-selected="true"]');
+    if (!row || !sel || row.scrollWidth <= row.clientWidth) return;
+    const r = row.getBoundingClientRect();
+    const s = sel.getBoundingClientRect();
+    if (s.left < r.left) row.scrollLeft += s.left - r.left - 12;
+    else if (s.right > r.right) row.scrollLeft += s.right - r.right + 12;
+  }, [tab, d]);
   // The tab you are on is kept for a reload in this browser tab.
   useEffect(() => {
     try {
@@ -351,9 +414,18 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
           <h1 className="hl-dash-title">{d.projectName}</h1>
           <div className="hl-dash-sub">rules: {d.rules.label}</div>
         </header>
-        <div className="hl-dash-tabs" role="tablist" aria-label="Dashboard">
-          {TABS.filter((t) => t.id !== 'vp' || role !== 'witness').map((t) => (
-            <button key={t.id} role="tab" id={`dash-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="dash-panel" data-testid={`dash-tab-${t.id}`} onClick={() => setTab(t.id)}>
+        <div className="hl-dash-tabs" role="tablist" aria-label="Dashboard" ref={tabRow} onKeyDown={(e) => {
+          // Arrow keys move along the tabs (one tab stop for the row), as a tab list does.
+          const i = tabs.findIndex((t) => t.id === tab);
+          const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
+          if (to === null) return;
+          e.preventDefault();
+          const next = tabs[(to + tabs.length) % tabs.length].id;
+          setTab(next);
+          tabRow.current?.querySelector<HTMLElement>(`#dash-tab-${next}`)?.focus();
+        }}>
+          {tabs.map((t) => (
+            <button key={t.id} role="tab" id={`dash-tab-${t.id}`} aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1} aria-controls="dash-panel" data-testid={`dash-tab-${t.id}`} onClick={() => setTab(t.id)}>
               {t.label}
               {t.id === 'site' && d.approvals.length + d.overdue.length > 0 && <span className="hl-dash-count">{d.approvals.length + d.overdue.length}</span>}
               {t.id === 'bills' && claimsToCheck > 0 && <span className="hl-dash-count claim">{claimsToCheck}</span>}
@@ -366,13 +438,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
           <section className="hl-dcard hl-waitcard" data-testid="approvals">
             <h2>Waiting on your team <span>{d.approvals.length}</span></h2>
             {d.approvals.length === 0 && <p className="hl-empty hl-wait-empty"><span>Nothing is waiting on your team.</span></p>}
-            <ul className="hl-dlist hl-wait">
-              {waitRows(d.approvals).slice(0, 12).map((r) => (
-                <li key={r.kind === 'one' ? `${r.a.issueKey}|${r.a.role}|${r.a.what}` : r.id}>
-                  {r.kind === 'one' ? <WaitItem a={r.a} onOpen={openApproval} /> : <WaitGroup g={r} onOpen={openApproval} />}
-                </li>
-              ))}
-            </ul>
+            <Waiting approvals={d.approvals} onOpen={openApproval} />
             <Overdue rows={d.overdue} onOpen={(k, u) => onOpenSnag(k, u)} />
           </section>
 

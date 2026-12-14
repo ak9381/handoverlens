@@ -6,7 +6,7 @@
 import { useEffect, useId, useState } from 'react';
 import type { RunningBillList, RunningBillSheet } from '@app/service/service';
 import { billLabel, billNoFromFileName, cumulativeLine, guessMapping, linesFromCsv, parseCsv, RA_FIELDS, sheetCsv, type Cumulative, type RaField, type RaMapping, type ReconLine, withheldLabel } from '@app/core/runningBill';
-import { money } from '@app/core/bill';
+import { money, type BillRow } from '@app/core/bill';
 import { fmtDate } from '@app/core/rera';
 import type { RulesPack } from '@app/core/rules';
 import { call } from './api';
@@ -14,6 +14,8 @@ import { download } from './download';
 import { billWords, payApp, unitWord } from './words';
 import { Icon } from './icons';
 import { BigNums, ProgressBar, ReasonChips, StackBar } from './viz';
+import { ReadingBar, type DecideProps } from './Decide';
+import RowThumb from './Rows';
 
 type Override = { quantity: string; reason: string };
 
@@ -87,6 +89,79 @@ function Import({ woId, next, onDone, onMapping }: { woId: string; next: string;
 }
 
 const trim = (n: number) => String(Number(n.toFixed(2)));
+
+/** The claim's readings against the allowance: crew, then material, each only when the step has an allowance. */
+type Reading = NonNullable<DecideProps['reading']>;
+function claimReadings(r: BillRow): Reading[] {
+  const all: (Reading | null)[] = [
+    r.crewClaimed !== undefined && r.crewAllowed !== undefined ? { value: r.crewClaimed, limit: r.crewAllowed, op: '<=' as const, unit: r.crewClaimed === 1 ? 'person' : 'crew' } : null,
+    r.materialClaimed !== undefined && r.materialAllowed !== undefined ? { value: r.materialClaimed, limit: r.materialAllowed, op: '<=' as const, unit: `${r.materialUnit ?? ''} ${(r.materialName ?? 'material').toLowerCase()}`.trim() } : null,
+  ];
+  return all.filter((x): x is Reading => !!x);
+}
+
+const ASK: Record<'accept' | 'send_back', { label: string; q: string; done: string }> = {
+  accept: { label: 'Accept', q: 'Why is the extra fine?', done: 'accepted' },
+  send_back: { label: 'Send back', q: 'What should they fix?', done: 'sent back' },
+};
+
+/**
+ * A claim over the allowance, on its bill line: the step photo, the claim against the allowance as a bar, and, while
+ * it waits on an engineer, Accept and Send back for this line only. Either needs a reason (the server checks it, and
+ * refuses the person who recorded the step). Certify stays the one primary, at the foot of the sheet.
+ */
+export function HeldClaim({ row, onDecided }: { row: BillRow; onDecided: () => void }) {
+  const [mode, setMode] = useState<'accept' | 'send_back' | null>(null);
+  const [reason, setReason] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<{ text: string; demo: boolean } | null>(null);
+  const id = useId();
+  const key = `${row.issueKey}-${row.seq}`;
+  const waiting = row.status === 'waiting';
+  const short = reason.trim().length < 3;
+  const send = async (demoOverride = false) => {
+    if (!mode || short || busy) return;
+    setBusy(true);
+    setErr(null);
+    const r = await call<{ status: string }>('reviewClaim', { issueKey: row.issueKey, seq: row.seq, decision: mode, reason: reason.trim(), ...(demoOverride ? { demoOverride: true } : {}) });
+    setBusy(false);
+    if (!r.ok) return setErr({ text: r.error.message, demo: !!(r.error.details as { demoOverride?: boolean } | undefined)?.demoOverride });
+    setMode(null);
+    setReason('');
+    onDecided();
+  };
+  return (
+    <div className="hl-held-claim" data-testid={`held-claim-${key}`}>
+      <RowThumb photo={row.photoKey ? { key: row.photoKey, hint: row.stepName ?? `Step ${row.seq}` } : undefined} />
+      <div className="hl-held-body">
+        {claimReadings(row).map((x) => <ReadingBar key={x.unit} {...x} />)}
+        {waiting && !mode && (
+          <div className="hl-held-acts">
+            <button type="button" className="hl-btn" data-testid={`claim-accept-${key}`} onClick={() => setMode('accept')}>Accept<span className="hl-sr"> the claim on {row.issueKey} step {row.seq}</span></button>
+            <button type="button" className="hl-btn" data-testid={`claim-sendback-${key}`} onClick={() => setMode('send_back')}>Send back<span className="hl-sr"> the claim on {row.issueKey} step {row.seq}</span></button>
+          </div>
+        )}
+        {waiting && mode && (
+          <form className="hl-held-form" onSubmit={(e) => { e.preventDefault(); void send(); }}>
+            <label htmlFor={`${id}-r`}>{ASK[mode].q}</label>
+            <input id={`${id}-r`} className="hl-input" autoFocus maxLength={300} value={reason} onChange={(e) => setReason(e.target.value)} data-testid={`claim-reason-${key}`} aria-describedby={short ? `${id}-w` : undefined} />
+            <div className="hl-held-acts">
+              <button type="submit" className="hl-btn" aria-disabled={short || busy ? true : undefined} data-testid={`claim-send-${key}`}>{ASK[mode].label}</button>
+              <button type="button" className="hl-btn subtle" onClick={() => { setMode(null); setReason(''); setErr(null); }}>Cancel</button>
+              {short && <span id={`${id}-w`} className="hl-why">Say why in a few words.</span>}
+            </div>
+          </form>
+        )}
+        {err && (
+          <div className="hl-msg error" role="alert" data-testid={`claim-err-${key}`}>
+            {err.text}
+            {err.demo && <> <button type="button" className="hl-btn" disabled={busy} onClick={() => send(true)} data-testid={`claim-demo-${key}`}>Demo only: continue as this role</button></>}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
 const lineReasons = (l: ReconLine) => [...l.reasons.map(billWords), ...(l.noRate ? [`${l.noRate}, not in the totals`] : []), ...(l.override ? [`override: ${l.override.reason}`] : [])];
 
 /** Each line as one compact row: what it is, a mini bar (billed outline, certifiable green, the rest hatched), two amounts, reason chips. */
@@ -95,7 +170,7 @@ const KIND_LABEL: Record<string, string> = { boq: 'quantity (SOV)', labour: 'lab
 /** A line with nothing withheld, no override and a rate: it needs no look, so it folds. */
 const lineFull = (l: ReconLine) => !(l.difference > 0) && !l.override && !l.noRate;
 
-function Lines({ lines, currency, edit, certified, overrides, setOverrides }: { lines: ReconLine[]; currency: string; edit: boolean; certified: boolean; overrides: Record<number, Override>; setOverrides: (o: Record<number, Override>) => void }) {
+function Lines({ lines, currency, edit, certified, overrides, setOverrides, claims = [], onClaimDecided }: { lines: ReconLine[]; currency: string; edit: boolean; certified: boolean; overrides: Record<number, Override>; setOverrides: (o: Record<number, Override>) => void; claims?: BillRow[]; onClaimDecided?: () => void }) {
   const m = (n: number) => money(n, currency);
   const okWord = certified ? 'certified' : 'certifiable';
   const [all, setAll] = useState(false);
@@ -109,6 +184,8 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides }: { 
         const o = overrides[l.no];
         const where = [l.issueKey && `${l.issueKey}${l.seq ? ` step ${l.seq}` : ''}`, l.day && fmtDate(`${l.day}T12:00:00Z`), l.kind && (KIND_LABEL[l.kind] ?? l.kind)].filter(Boolean).join(' · ');
         const held = l.difference > 0 || !!l.override;
+        // A held line drawn from one step's claim over the allowance: that step's photo and claim, and its decision.
+        const claim = held && l.issueKey && l.seq ? claims.find((c) => c.issueKey === l.issueKey && c.seq === l.seq && c.status !== 'within') : undefined;
         return (
           <li key={l.no} className={held ? 'over' : ''} data-testid={`ra-line-${l.no}`}>
             <span className="hl-sr">Line {l.no}, {l.description}, {where}: billed {l.quantity} {l.unit} {m(l.amount)}, proven {l.proven}, {okWord} {l.certified}{l.override ? ` (recommended ${l.certifiable})` : ''} {m(l.certifiedAmount)}, withheld {m(l.holdAmount)}.</span>
@@ -124,6 +201,7 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides }: { 
               <ProgressBar fill={l.certified} outline={l.quantity} scale={Math.max(l.quantity, l.certified, 1e-9)} held={l.certified < l.quantity} label="" />
               <span className="hl-boqbar-n"><b>{trim(l.certified)}</b> of {trim(l.quantity)} {unitWord(l.quantity, l.unit)}</span>
             </div>
+            {claim && <HeldClaim row={claim} onDecided={() => onClaimDecided?.()} />}
             <div className="hl-ra-line-foot">
               <ReasonChips reasons={lineReasons(l)} tone={l.noRate && !l.reasons.length ? 'none' : 'hold'} />
               {edit && !editing.includes(l.no) && <button type="button" className="hl-link hl-ra-ov-open" data-testid={`ra-ov-open-${l.no}`} onClick={() => setEditing([...editing, l.no])}>Override<span className="hl-sr"> line {l.no}</span></button>}
@@ -254,7 +332,7 @@ export type DateRules = Pick<RulesPack, 'locale' | 'timeZone'>;
  * loaded (or failed), so what the bill check puts under this card can appear without being pushed down. */
 /** ratesNote: the demo's fictional rates label, merged into the sheet's own tag. onNote: how the sheet is worked out,
  * said once at the foot of the bill check. */
-export default function RunningBill({ woId, refreshKey, onChanged, onShown, onReady, onNote, ratesNote, rules }: { woId: string; refreshKey: number; onChanged?: () => void; onShown?: (billNo: string | null) => void; onReady?: () => void; onNote?: (note: string | null) => void; ratesNote?: string; rules?: DateRules }) {
+export default function RunningBill({ woId, refreshKey, onChanged, onShown, onReady, onNote, ratesNote, rules, claims, onClaimDecided }: { woId: string; refreshKey: number; onChanged?: () => void; onShown?: (billNo: string | null) => void; onReady?: () => void; onNote?: (note: string | null) => void; ratesNote?: string; rules?: DateRules; claims?: BillRow[]; onClaimDecided?: () => void }) {
   const [list, setList] = useState<RunningBillList | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [sheet, setSheet] = useState<RunningBillSheet | null>(null);
@@ -335,7 +413,7 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
           </div>
           <Header s={s} certified={sheet.status === 'certified'} />
           {s.cumulative && <Account c={s.cumulative} currency={s.currency} />}
-          <Lines lines={s.lines} currency={s.currency} edit={sheet.canCertify} certified={sheet.status === 'certified'} overrides={overrides} setOverrides={setOverrides} />
+          <Lines lines={s.lines} currency={s.currency} edit={sheet.canCertify} certified={sheet.status === 'certified'} overrides={overrides} setOverrides={setOverrides} claims={claims} onClaimDecided={() => { setTick((t) => t + 1); onClaimDecided?.(); }} />
           {msg && <div className={`hl-msg ${msg.kind}`} data-testid="ra-msg">{msg.text}</div>}
           {/* One bar: the decision, the sheet's state and its CSV. It sticks to the foot while there is a decision to take. */}
           <div className={`hl-ra-certify${sheet.canCertify ? '' : ' done'}`}>
