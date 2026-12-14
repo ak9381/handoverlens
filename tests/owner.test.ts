@@ -142,12 +142,14 @@ describe('contractor: not ours, need access', () => {
 
 import { FakePeople } from '../src/service/memory';
 import { HandoverService } from '../src/service/service';
-describe('suggested checker (Teamwork Graph, then the project)', () => {
-  it('teammates first, then project people; never anyone who did work on it', async () => {
+describe('suggested checker (people with a checking role; teammates first)', () => {
+  it('only QA and approvers, teammates first; never a bot, someone with no role, or anyone who did work on it', async () => {
     const w = await world();
     const people = new FakePeople();
-    people.team.set('akash', ['priya', 'ravi']);
-    people.project = [{ accountId: 'sam', name: 'Sam' }, { accountId: 'akash', name: 'Akash' }];
+    // Codegeist sites carry bot accounts of Jira's person type in every project: only a SmartSnagFix role counts.
+    people.team.set('akash', ['priya', 'ravi', 'bob', 'dana']);
+    people.project = [{ accountId: 'config-fy26-bot', name: 'config-fy26-bot' }, { accountId: 'sam', name: 'Sam' }, { accountId: 'akash', name: 'Akash' }];
+    await w.store.putSettings({ ...(await w.store.getSettings()), roleMap: { priya: 'qa', ravi: 'qa', sam: 'approver', dana: 'contractor', akash: 'qa' } });
     const svc = new HandoverService({ store: w.store, jira: w.jira, confluence: w.confluence, people });
     await svc.setActingRole(admin, { role: 'qa' });
     const r = await svc.createSnag(admin, { unitId: 'A-01-101', room: 'Bath', discipline: 'architectural', rawText: 'Chipped tile edge' });
@@ -158,7 +160,7 @@ describe('suggested checker (Teamwork Graph, then the project)', () => {
     // This service is built here, outside the test helper, so it stamps the capture time the way the app does.
     await svc.recordStage(ravi, { issueKey: k, seq: 1, photoKey: await photo(svc, ravi, k, 'r1'), capturedAt: new Date().toISOString() });
     const s = await svc.suggestChecker(admin, { issueKey: k });
-    expect(s.ok && s.data.people.map((x) => [x.accountId, x.why])).toEqual([['priya', 'on your team'], ['sam', 'in this project']]);
+    expect(s.ok && s.data.people.map((x) => [x.accountId, x.why])).toEqual([['priya', 'QA, on your team'], ['sam', 'approving engineer']]);
   });
 });
 

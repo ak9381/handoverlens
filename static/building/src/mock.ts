@@ -2,7 +2,7 @@
 // State is saved to IndexedDB after every call, so a reload keeps your demo where you left it.
 // ?reset starts again from the seed.
 import { WhatsAppDesk } from '@app/service/whatsapp';
-import { FakeConfluence, FakeJira, MemoryStore } from '@app/service/memory';
+import { FakeConfluence, FakeJira, FakeJiraAdmin, FakePeople, MemoryStore } from '@app/service/memory';
 import { PropertySetup } from '@app/service/propertySetup';
 import { PropertyBook } from '@app/service/propertyBook';
 import { RoomScanDesk, SAMPLE_LAYOUT_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_ROOM_URL } from '@app/service/roomScan';
@@ -82,13 +82,19 @@ export async function createMock() {
   const confluence = new FakeConfluence();
   // ?noconfluence: a Jira-only site (no Confluence, or SmartSnagFix not connected to it).
   confluence.down = new URLSearchParams(location.search).has('noconfluence');
+  // The preview's Confluence has the demo's space only; a property's setup makes its own.
+  confluence.spaces = new Set(['DD']);
   // The demo property is in Texas: the preview's clock is site time there, pressed into working hours, so a run late
   // at night anywhere still records daytime work (never a 10 PM step photo).
   const now = previewNow;
   // WhatsAppDesk is the service plus the WhatsApp methods (Settings > Connect WhatsApp).
   const q = new URLSearchParams(location.search);
   // ?demotools: the mock's stand-in for a site that set HL_DEMO_TOOLS on (Setup's video story buttons).
-  const svc = new WhatsAppDesk({ store, jira, confluence, now, demoTools: q.has('demotools') });
+  // Setup runs the real parts against a fake Jira configuration (the HL project is already there, as on the dev site).
+  // Fictional people on the site, a bot among them as on Codegeist sites: only someone given a checking role is offered.
+  const people = new FakePeople();
+  people.project = [{ accountId: 'site-config-bot', name: 'site-config-bot' }, { accountId: 'dana-lee', name: 'Dana Lee' }, { accountId: 'omar-diaz', name: 'Omar Diaz' }];
+  const svc = new WhatsAppDesk({ store, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, demoTools: q.has('demotools') });
   jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
@@ -142,6 +148,8 @@ export async function createMock() {
   await persist();
 
   const S = svc as any;
+  const slowSetup = Math.min(5000, Math.max(40, Number(q.get('slowsetup')) || 40));
+  const SETUP_CALLS = new Set(['setupDemoDev', 'setupWorkspace', 'resetDemo', 'clearProperty']);
   const logged = async (action: string, issueKey: string | undefined, pending: Promise<any>) => {
     const r = await pending;
     await recordActivity(store, activityEntry(action, issueKey ? String(issueKey).toUpperCase() : undefined, me.accountId, r, now()));
@@ -163,7 +171,7 @@ export async function createMock() {
     walkAnswers: (p) => logged('walk-answers', p?.issueKey, svc.walkAnswers(me, p ?? {})),
     propertySummary: () => ps.summary(me),
     createProperty: (p) => ps.createProperty(me, p),
-    setupWorkspace: async () => ({ ok: true, data: { steps: [{ label: 'Jira project', ok: true, detail: 'Project HL (local preview)' }, ...(confluence.down ? [{ label: 'Confluence space', ok: false, detail: 'Confluence space create failed (404). Create a Confluence space with key DD and install SmartSnagFix in Confluence.' }] : [])] } }),
+    setupWorkspace: (p) => svc.setupDemoDev(me, { ...(p ?? {}), withDemo: false }),
     createStarterProcedures: () => ps.createStarterProcedures(me),
     saveContractor: (p) => ps.saveContractor(me, p?.contractor, p?.previousCompany),
     deleteContractor: (p) => ps.deleteContractor(me, p),
@@ -180,10 +188,7 @@ export async function createMock() {
     clearLayoutDraft: () => ps.clearLayoutDraft(me),
     savePlanImage: (p) => ps.savePlanImage(me, p),
     removePlanImage: (p) => ps.removePlanImage(me, p),
-    setupDemoDev: async () => {
-      const r = await svc.seedDemo(me, {});
-      return r.ok ? { ok: true, data: { steps: [{ label: 'Demo data', ok: true, detail: `${r.data.snags} punch items loaded` }], wowIssueKey: r.data.wowIssueKey } } : r;
-    },
+    setupDemoDev: (p) => svc.setupDemoDev(me, p ?? {}),
     seedDemo: async (p) => {
       const r = await svc.seedDemo(me, p);
       return r;
@@ -203,18 +208,16 @@ export async function createMock() {
       setPreviewAhead(previewAhead() + ms);
       return { ok: true, data: { now: previewNow() } };
     },
-    resetDemo: async () => {
-      await clear();
-      return { ok: true, data: {} };
-    },
+    resetDemo: (p) => svc.resetDemo(me, p ?? {}),
   };
   return {
     call: async (name: string, payload: any) => {
-      await new Promise((r) => setTimeout(r, 40));
+      // ?slowsetup=ms: each setup or reset call takes that long, as on a slow new site (the progress lines can be seen).
+      await new Promise((r) => setTimeout(r, SETUP_CALLS.has(name) ? slowSetup : 40));
       const fn = map[name] ?? (typeof S[name] === 'function' ? (p: any) => S[name](me, p) : null);
       if (!fn) return { ok: false, error: { code: 'NOT_FOUND', message: `No mock for ${name}` } };
       const out = await fn(payload);
-      if (!READS.has(name) && name !== 'resetDemo') await persist();
+      if (!READS.has(name)) await persist();
       return out;
     },
   };

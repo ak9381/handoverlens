@@ -173,6 +173,9 @@ export class FakeJira implements Jira {
       return key;
     });
   }
+  async findIssuesBySummary(projectKey: string, summaries: string[]) {
+    return Object.fromEntries([...this.issues].filter(([k, i]) => k.startsWith(`${projectKey}-`) && summaries.includes(i.summary)).map(([k, i]) => [i.summary, k]));
+  }
   async transition(key: string, to: 'new' | 'indeterminate' | 'done') {
     const issue = this.issues.get(key);
     if (!issue) return false;
@@ -260,9 +263,9 @@ export class FakeConfluence implements Confluence {
   props = new Map<string, { id: string; version: number; value: unknown }>();
   /** Child page id to parent page id. */
   parents = new Map<string, string>();
-  snapshot() { return { counter: this.counter, pages: [...this.pages], props: [...this.props], parents: [...this.parents] }; }
-  // An older snapshot (mock mode's saved state) has no props or parents.
-  restore(d: Pick<ReturnType<FakeConfluence['snapshot']>, 'counter' | 'pages'> & Partial<ReturnType<FakeConfluence['snapshot']>>) { this.counter = d.counter; this.pages = new Map(d.pages); this.props = new Map(d.props ?? []); this.parents = new Map(d.parents ?? []); }
+  snapshot() { return { counter: this.counter, pages: [...this.pages], props: [...this.props], parents: [...this.parents], ...(this.spaces ? { spaces: [...this.spaces] } : {}) }; }
+  // An older snapshot (mock mode's saved state) has no props, parents or spaces.
+  restore(d: Pick<ReturnType<FakeConfluence['snapshot']>, 'counter' | 'pages'> & Partial<ReturnType<FakeConfluence['snapshot']>>) { this.counter = d.counter; this.pages = new Map(d.pages); this.props = new Map(d.props ?? []); this.parents = new Map(d.parents ?? []); if (d.spaces) this.spaces = new Set(d.spaces); }
   async getPageProperty<T = unknown>(pageId: string, key: string) {
     if (this.down) throw new Error('Confluence unavailable');
     return this.props.get(`${pageId}/${key}`) as { id: string; version: number; value: T } | undefined;
@@ -281,9 +284,11 @@ export class FakeConfluence implements Confluence {
     const p = this.pages.get(id);
     return p ? { ...p, spaceId: `space-${p.space}` } : undefined;
   }
+  /** The spaces on the site; unset, every key answers as a space (most tests need no setup). */
+  spaces?: Set<string>;
   async spaceId(spaceKey: string) {
     if (this.down) return undefined;
-    return spaceKey ? `space-${spaceKey}` : undefined;
+    return spaceKey && (!this.spaces || this.spaces.has(spaceKey)) ? `space-${spaceKey}` : undefined;
   }
   async createPage(space: string, title: string, body: string, label: string, parentId?: string) {
     if (this.down) throw new Error('Confluence unavailable');
@@ -294,10 +299,10 @@ export class FakeConfluence implements Confluence {
     if (parentId) this.parents.set(pageId, parentId);
     return { pageId, url, title };
   }
-  /** Every space key exists in the fake (see spaceId), so creating one is a no-op. */
-  async createSpace() {
+  async createSpace(spaceKey: string) {
     // A site with no Confluence answers like the judge's Jira-only site did.
     if (this.down) throw new Error('Confluence space create failed (404)');
+    this.spaces?.add(spaceKey);
   }
   async updatePage(pageId: string, title: string, body: string) {
     const p = this.pages.get(pageId);
@@ -365,6 +370,5 @@ export class FakePeople {
   async teammates(id: string) { return this.team.get(id) ?? []; }
   teams = new Map<string, { id: string; name?: string }[]>();
   async teamsOf(id: string) { return this.teams.get(id) ?? []; }
-  async projectPeople() { return this.project; }
   async names(ids: string[]) { return Object.fromEntries(ids.map((i) => [i, this.project.find((p) => p.accountId === i)?.name ?? `Person ${i}`])); }
 }

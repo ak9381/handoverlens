@@ -1,6 +1,7 @@
 // One call surface for the UI. Inside Jira it uses the Forge bridge; on localhost it runs the real
 // service code in the browser with in-memory adapters (mock mode, for development and screenshots).
 import type { Result } from '@app/core/types';
+import { bringBack, loadDemo, resetInBatches, setupInParts } from './demoLoad';
 
 export const isForge = typeof window !== 'undefined' && window.self !== window.top && !new URLSearchParams(location.search).has('mock');
 
@@ -71,31 +72,12 @@ export async function openIssue(issueKey: string, siteUrl?: string) {
   } else if (siteUrl) window.open(`${siteUrl}/browse/${issueKey}`, '_blank');
 }
 
-/**
- * Builds or resets the demo's punch items in batches of 5, so no single call hits Forge's 25-second limit.
- * Calls onProgress with (done, total) after each batch. Returns an error message, or null when finished.
- */
-/** addFrom: setup added seed items past this index; build only those, so the items already here keep their state. */
-export async function resetDemoInBatches(onProgress?: (done: number, total: number) => void, addFrom?: number): Promise<string | null> {
-  let from = addFrom ?? 0;
-  for (let guard = 0; guard < 10; guard++) {
-    const r = await call<{ reset: number; next?: number; total?: number }>('resetDemo', { from, count: 5, ...(addFrom !== undefined ? { add: true } : {}) });
-    if (!r.ok) return r.error.message;
-    const total = r.data.total ?? 27;
-    onProgress?.(Math.min(total, (r.data.next ?? total)), total);
-    if (r.data.next === undefined) return null;
-    from = r.data.next;
-  }
-  return 'Reset did not finish. Press it again.';
-}
-
+/** Reset the demo, 5 items a call (demoLoad.ts). Returns an error message, or null when finished. */
+export const resetDemoInBatches = (onProgress?: (done: number, total: number) => void, addFrom?: number) => resetInBatches(call, onProgress, addFrom);
+/** Try the demo, one part a call, saying which part it is on (demoLoad.ts). */
+export const loadDemoInParts = (onProgress: (text: string) => void, payload?: Record<string, unknown>) => loadDemo(call, onProgress, payload);
+/** An own property's Jira project, Confluence space, gate and portal, one part a call. */
+export const workspaceInParts = (onProgress: (text: string) => void) => setupInParts(call, 'setupWorkspace', onProgress);
 /** Forgets the own property (its Jira issues stay) and loads the demo again on the same HL issues. Returns an error or null. */
-export async function bringDemoBack(propertyName: string): Promise<string | null> {
-  const c = await call('clearProperty', { confirmName: propertyName });
-  if (!c.ok) return c.error.message;
-  const r = await call<{ chainsPending?: boolean; addFrom?: number; steps?: { ok: boolean; label: string; detail: string }[] }>('setupDemoDev', { deferChains: true });
-  if (!r.ok) return r.error.message;
-  const bad = r.data.steps?.find((x) => !x.ok && x.label === 'Demo data');
-  if (bad) return bad.detail;
-  return r.data.chainsPending ? resetDemoInBatches(undefined, r.data.addFrom) : null;
-}
+export const bringDemoBack = (propertyName: string, onProgress: (text: string) => void = () => undefined) => bringBack(call, propertyName, onProgress);
+

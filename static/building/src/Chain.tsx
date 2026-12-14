@@ -1813,7 +1813,7 @@ function NoticeBox({ data, busy, act }: TabProps) {
   );
 }
 
-/** People who could check it and did none of the work (Teamwork Graph teammates, then the project). A suggestion only. */
+/** People with a checking role (QA or approver) who did none of the work, teammates first. A suggestion only. */
 function Checkers({ issueKey }: { issueKey: string }) {
   const [list, setList] = useState<{ accountId: string; name: string; why: string }[]>([]);
   useEffect(() => {
