@@ -1,0 +1,215 @@
+// The item trail, the contractor roll-up and the VP numbers: counted from stored punch items, causes, steps, decisions
+// and pay app lines only. No model, no ranking. Every number carries the keys (or pay app lines) behind it.
+// Pure, no Forge imports.
+import type { FixPlan, PayerDraft, Rca, Snag, StageRecord, WorkOrder } from './types';
+import { CAUSE_CLASSES } from './types';
+import type { ComebackStep } from './comebacks';
+import { comebackRate } from './scorecard';
+import { money } from './bill';
+import type { CauseBucket, Cited, HeldLine, Opened, Rollup, StepGroup, Trail, TrailItem, VpNumbers } from './vpTypes';
+
+export type ItemFacts = {
+  snag: Snag;
+  rca?: Rca;
+  plan?: FixPlan;
+  records: StageRecord[];
+  payer?: PayerDraft;
+  /** The step QA marked as failed when this item came back. */
+  failed?: ComebackStep;
+  stepName: (procedureId: string, version: string, stepId: string) => { stepNo: number; name: string } | undefined;
+  /** Steps verified, and the plan's steps. */
+  proven: number;
+  total: number;
+};
+/** weekFrom, weekTo: site days (YYYY-MM-DD). overdue: the keys the due rules found late. */
+export type VpInput = { facts: ItemFacts[]; wos: WorkOrder[]; lines: HeldLine[]; overdue: Set<string>; now: string; weekFrom: string; weekTo: string; currency: string };
+
+export const VP_NOTE =
+  "Counted from punch items, causes, steps, decisions and pay app lines stored in SmartSnagFix. A comeback counts against the contractor who fixed the first visit. Under five closed items the rate is a count. Money held is the hold on pay app lines; on a bill not yet certified it is SmartSnagFix's recommendation.";
+
+const isLive = (s: Snag) => s.triage !== 'pending' && s.triage !== 'rejected';
+const isClosed = (s: Snag) => s.state === 'closed' || s.state === 'signed';
+const isOpen = (s: Snag) => !isClosed(s) && s.state !== 'no_defect';
+const cited = (sources: string[], text = String(sources.length)): Cited => ({ n: sources.length, text, sources });
+const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
+export const lineRef = (l: HeldLine) => `${l.woId} ${l.label} line ${l.lineNo}`;
+const sum = (xs: number[]) => Number(xs.reduce((n, x) => n + x, 0).toFixed(2));
+
+/** Money held on these lines; "no pay app" when there are none. Recommended while any line is not certified. */
+function heldOf(lines: HeldLine[], currency: string): Cited & { recommended: boolean } {
+  const n = sum(lines.map((l) => l.hold));
+  return { n, text: lines.length ? money(n, currency) : 'no pay app', sources: lines.filter((l) => l.hold > 0).map(lineRef), recommended: lines.some((l) => !l.certified) };
+}
+
+/** "4 (80%)" or "1 (1 of 2)": the comeback count, with the rate (a count under five closed) when anything closed. */
+const comebackText = (n: number, closed: number) => (closed ? `${n} (${comebackRate(n, closed)})` : String(n));
+
+function opened(s: Snag): Opened {
+  const base = { by: s.raisedBy, at: s.raisedAt };
+  if (s.comebackOf) return { kind: 'comeback', of: s.comebackOf, ...base };
+  return { kind: s.source === 'tenant' ? 'owner' : s.source === 'field' ? 'field' : 'qa', ...base };
+}
+
+/** Comebacks of closed items (wherever QA routed them), and the closed items with none: proven first time. */
+function provenAndComebacks(closed: ItemFacts[], live: ItemFacts[]) {
+  const fixed = new Set(closed.map((f) => f.snag.issueKey));
+  const comebacks = live.filter((f) => f.snag.comebackOf && fixed.has(f.snag.comebackOf));
+  const back = new Set(comebacks.map((f) => f.snag.comebackOf));
+  const first = closed.filter((f) => !back.has(f.snag.issueKey)).map((f) => f.snag.issueKey);
+  return {
+    provenFirstTime: cited(first, closed.length ? `${first.length} of ${closed.length}` : 'none closed'),
+    comebacks: cited(comebacks.map((f) => f.snag.issueKey), comebackText(comebacks.length, closed.length)),
+    comebackFacts: comebacks,
+  };
+}
+
+/** The failed step on a comeback, named from the procedure version the first visit's plan pinned. */
+function failedStep(f: ItemFacts, byKey: Map<string, ItemFacts>): TrailItem['failedStep'] {
+  if (!f.failed) return undefined;
+  const procedureId = f.failed.stepId.split('#')[0];
+  const version = byKey.get(f.snag.comebackOf ?? '')?.plan?.pageVersion ?? '';
+  const named = f.stepName(procedureId, version, f.failed.stepId);
+  return { procedureId, version, stepNo: named?.stepNo ?? Number(f.failed.stepId.split('#')[1]), stepName: named?.name ?? '', note: f.failed.note, ...(f.failed.by ? { by: f.failed.by } : {}) };
+}
+
+function trailItem(f: ItemFacts, input: VpInput, byKey: Map<string, ItemFacts>, children: Map<string, string[]>): TrailItem {
+  const s = f.snag;
+  const wo = input.wos.find((w) => w.woId === s.woId);
+  const recs = f.records.filter((r) => !r.superseded);
+  const lines = input.lines.filter((l) => l.issueKey === s.issueKey);
+  const crews = recs.flatMap((r) => (r.crew !== undefined ? [r.crew] : []));
+  const fs = failedStep(f, byKey);
+  return {
+    issueKey: s.issueKey,
+    unitId: s.unitId,
+    room: s.room,
+    state: s.state,
+    opened: opened(s),
+    cause: f.rca ? { cause: f.rca.causeClass, status: f.rca.status, ...(f.rca.causedByWo ? { causedByWo: f.rca.causedByWo } : {}), recordedBy: f.rca.recordedBy, ...(f.rca.confirmedBy ? { confirmedBy: f.rca.confirmedBy } : {}) } : { cause: 'not_recorded' },
+    ...(f.plan ? { procedure: { procedureId: f.plan.procedureId, version: f.plan.pageVersion, proven: f.proven, total: f.total } } : {}),
+    ...(fs ? { failedStep: fs } : {}),
+    contractor: wo?.contractorName ?? 'Unassigned',
+    woId: s.woId,
+    crew: uniq(recs.map((r) => r.recordedBy)),
+    ...(crews.length ? { crewMax: Math.max(...crews) } : {}),
+    checkers: uniq([...recs.flatMap((r) => [r.witnessBy, r.headcountBy, r.claimReviewedBy, r.measuredBy]), s.signedBy]),
+    lines,
+    held: sum(lines.map((l) => l.hold)),
+    ...(f.payer ? { payer: { kind: f.payer.payerKind, status: f.payer.status } } : {}),
+    ...(s.comebackOf ? { comebackOf: s.comebackOf } : {}),
+    comebacks: children.get(s.issueKey) ?? [],
+    ...(s.comebackOf && !byKey.has(s.comebackOf) ? { missingOriginal: true } : {}),
+  };
+}
+
+/**
+ * The chain an item is part of: back to the first visit, then every comeback after it, first visit on top. A missing
+ * first visit stops the walk (missingOriginal); a cycle stops it too, never loops.
+ */
+export function itemTrail(focus: string, input: VpInput): Trail | undefined {
+  const live = input.facts.filter((f) => isLive(f.snag));
+  const byKey = new Map(live.map((f) => [f.snag.issueKey, f]));
+  if (!byKey.has(focus)) return undefined;
+  const children = new Map<string, string[]>();
+  for (const f of [...live].sort((a, b) => a.snag.raisedAt.localeCompare(b.snag.raisedAt))) {
+    const of = f.snag.comebackOf;
+    if (of) children.set(of, [...(children.get(of) ?? []), f.snag.issueKey]);
+  }
+  let root = focus;
+  const back = new Set([root]);
+  for (let of = byKey.get(root)!.snag.comebackOf; of && byKey.has(of) && !back.has(of); of = byKey.get(of)!.snag.comebackOf) {
+    root = of;
+    back.add(of);
+  }
+  const order: string[] = [];
+  const seen = new Set<string>();
+  for (let queue = [root]; queue.length; ) {
+    const k = queue.shift()!;
+    if (seen.has(k)) continue;
+    seen.add(k);
+    order.push(k);
+    queue = [...queue, ...(children.get(k) ?? [])];
+  }
+  const items = order.map((k) => trailItem(byKey.get(k)!, input, byKey, children));
+  const lines = items.flatMap((i) => i.lines);
+  const held = heldOf(lines, input.currency);
+  return { focus, items, held: { n: held.n, text: money(held.n, input.currency), sources: held.sources }, currency: input.currency };
+}
+
+/** Comebacks by the step QA marked as failed: biggest group first, keys in the order given. */
+function byStep(comebacks: ItemFacts[], byKey: Map<string, ItemFacts>): StepGroup[] {
+  const groups = new Map<string, StepGroup>();
+  for (const f of comebacks) {
+    const fs = failedStep(f, byKey);
+    if (!fs) continue;
+    const k = `${fs.procedureId}|${fs.stepNo}`;
+    const g = groups.get(k) ?? { procedureId: fs.procedureId, stepNo: fs.stepNo, stepName: fs.stepName, keys: [] };
+    g.keys.push(f.snag.issueKey);
+    groups.set(k, g);
+  }
+  return [...groups.values()].sort((a, b) => b.keys.length - a.keys.length || a.procedureId.localeCompare(b.procedureId) || a.stepNo - b.stepNo);
+}
+
+/** Confirmed causes by class; recorded or returned and not yet confirmed: waiting; none: not recorded. */
+function causes(mine: ItemFacts[]): CauseBucket[] {
+  const bucket = (f: ItemFacts): CauseBucket['cause'] => (!f.rca ? 'not_recorded' : f.rca.status === 'confirmed' ? f.rca.causeClass : 'waiting');
+  const order: CauseBucket['cause'][] = [...CAUSE_CLASSES, 'waiting', 'not_recorded'];
+  return order.map((cause) => ({ cause, keys: mine.filter((f) => bucket(f) === cause).map((f) => f.snag.issueKey) })).filter((b) => b.keys.length);
+}
+
+/** One roll-up per contractor and trade (its work orders together), in work order order, like the scorecards. */
+export function rollups(input: VpInput): Rollup[] {
+  const live = input.facts.filter((f) => isLive(f.snag));
+  const byKey = new Map(live.map((f) => [f.snag.issueKey, f]));
+  const groups = new Map<string, WorkOrder[]>();
+  for (const w of input.wos) {
+    const k = `${w.contractorName}|${w.discipline}`;
+    groups.set(k, [...(groups.get(k) ?? []), w]);
+  }
+  return [...groups.values()].map((list) => {
+    const ids = new Set(list.map((w) => w.woId));
+    const mine = live.filter((f) => ids.has(f.snag.woId));
+    const closed = mine.filter((f) => isClosed(f.snag));
+    const pc = provenAndComebacks(closed, live);
+    const payers = new Map<string, Rollup['payers'][number]>();
+    for (const f of mine) {
+      if (!f.payer) continue;
+      const k = `${f.payer.payerKind}|${f.payer.status}`;
+      const p = payers.get(k) ?? { kind: f.payer.payerKind, status: f.payer.status, keys: [] };
+      p.keys.push(f.snag.issueKey);
+      payers.set(k, p);
+    }
+    return {
+      contractor: list[0].contractorName,
+      trade: list[0].trade,
+      woIds: list.map((w) => w.woId),
+      items: cited(mine.map((f) => f.snag.issueKey)),
+      closed: cited(closed.map((f) => f.snag.issueKey)),
+      provenFirstTime: pc.provenFirstTime,
+      comebacks: pc.comebacks,
+      byStep: byStep(pc.comebackFacts, byKey),
+      causes: causes(mine),
+      held: heldOf(input.lines.filter((l) => ids.has(l.woId)), input.currency),
+      payers: [...payers.values()],
+    };
+  });
+}
+
+/** The VP's strip: one project's numbers, each with the punch items (or pay app lines) behind it. */
+export function vpNumbers(input: VpInput): VpNumbers {
+  const live = input.facts.filter((f) => isLive(f.snag));
+  const keys = (pred: (f: ItemFacts) => boolean) => live.filter(pred).map((f) => f.snag.issueKey);
+  const closed = live.filter((f) => isClosed(f.snag));
+  const pc = provenAndComebacks(closed, live);
+  // shortcut: compares the UTC date of signedAt with the site week; upgrade to site days if a close near midnight matters.
+  const inWeek = (iso?: string) => !!iso && iso.slice(0, 10) >= input.weekFrom && iso.slice(0, 10) <= input.weekTo;
+  return {
+    open: cited(keys((f) => isOpen(f.snag))),
+    overdue: cited(keys((f) => input.overdue.has(f.snag.issueKey))),
+    provenThisWeek: cited(keys((f) => isClosed(f.snag) && inWeek(f.snag.signedAt))),
+    provenFirstTime: pc.provenFirstTime,
+    comebacks: pc.comebacks,
+    held: heldOf(input.lines, input.currency),
+    backCharges: cited(keys((f) => f.payer?.payerKind === 'back_charge' || f.payer?.payerKind === 'fixer_own_cost')),
+  };
+}
