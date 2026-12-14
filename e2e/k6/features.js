@@ -578,6 +578,11 @@ export async function loop() {
     ok(rows.some((r) => /\|reviewer_notified\|.*\bNotified\b/.test(r)), `loop: the owner's report on the triage queue shows "Notified" in its thread (${rows.map((r) => r.split('|')[1]).join(', ')})`);
     const errs = await errors();
     ok(errs.length === 0, `loop: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 /**
  * 10. Try the demo on a slow new site (?slowsetup: each setup call takes 600 ms): the screen names each part as it runs,
  * counts the punch items and the fix chains, and lands on the dashboard with HL-3 held by its steps.
