@@ -5,6 +5,7 @@ import { formatLimit, readingPasses } from './procedure';
 import { sameActor, signerConflicts } from './sod';
 import { claimPending } from './claim';
 import { headcountPending } from './proof';
+import { periodMs } from './comebacks';
 
 export type GateInput = {
   snag: Snag;
@@ -12,6 +13,8 @@ export type GateInput = {
   plan?: FixPlan | null;
   records: StageRecord[];
   procedure?: Procedure | null;
+  /** Step ids whose hold or cure time the gate times: the ones a procedure change tightened, from that version on. */
+  timed?: string[];
 };
 
 export function citationFor(proc: Procedure | null | undefined, step: Step | undefined): Citation | undefined {
@@ -149,6 +152,22 @@ export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}):
     if (issues.length === 0) verified++;
     else if (step?.beforeClosing) beforeClosingMissing++;
     missing.push(...issues);
+  }
+
+  // (3b) A hold or cure time a procedure change tightened: the next step may not start before it has run.
+  // shortcut: only tightened times are timed (older pages' times are evidence wording) and a timed last step has no
+  // next step to time; widen once every page's times should be enforced.
+  for (const [i, st] of active.entries()) {
+    if (!input.timed?.includes(st.stepId)) continue;
+    const step = stepsById.get(st.stepId);
+    const ms = periodMs(step?.limit?.period);
+    const rec = latest.get(st.seq);
+    const next = active[i + 1] ? latest.get(active[i + 1].seq) : undefined;
+    if (!step || !ms || !rec || !next) continue;
+    const gap = Date.parse(workedAt(input.records, next)) - Date.parse(workedAt(input.records, rec));
+    if (gap >= ms) continue;
+    const ran = gap < 2 * 3_600_000 ? `${Math.max(0, Math.round(gap / 60_000))} min` : `${(gap / 3_600_000).toFixed(1)} h`;
+    missing.push({ seq: st.seq, stepId: st.stepId, name: step.name, beforeClosing: step.beforeClosing, citation: citationFor(procedure, step), code: 'HELD_TOO_SHORT', why: `the next step started ${ran} after it; the procedure needs ${step.limit!.period}` });
   }
 
   // (4) Signer independence.

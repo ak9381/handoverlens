@@ -1,5 +1,6 @@
-// Procedure changes: the comebacks the rules grouped (photos; the ones left out greyed), the step Rovo drafted with the
-// comebacks it cites, and Approve or Reject for the approving engineer. The server checks who may decide and writes the
+// Procedure changes: the comebacks the rules grouped (photos; the ones left out greyed), what Rovo drafted (an added
+// step, or one limit of the failed step going from X to Y) with the step and comebacks it cites, and Approve or Reject
+// for the approving engineer. The server checks who may decide and writes the
 // Confluence version; this card only shows where things stand.
 import { useCallback, useEffect, useState } from 'react';
 import type { HandoverService } from '@app/service/service';
@@ -70,20 +71,31 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty }
             {group && (
               <p className="hl-pc-line">
                 <Icon name="repeat" size={16} />
-                <span><b>{group.comebacks.length} came back</b> at step {group.stepNo} of {p.procedureId}</span>
+                <span><b>{group.comebacks.length} came back</b> at <a className="hl-link" href={p.url} target="_blank" rel="noreferrer" data-testid="failed-step-cite">{p.procedureId}, step {group.stepNo}</a></span>
               </p>
             )}
             {change ? (
               <>
-                <p className={`hl-pc-step ${change.status}`} data-testid="proposed-step">
-                  <span className="hl-pc-no">{change.status === 'approved' ? <Icon name="check" size={14} /> : <Icon name="plus" size={14} />} Step {change.stepNo}</span>
-                  <span>{change.step.name}</span>
-                </p>
+                {change.kind === 'tighten-limit' && change.tighten ? (
+                  <p className={`hl-pc-step ${change.status}`} data-testid="proposed-limit" title={change.step.name}>
+                    <span className="hl-pc-no">{change.status === 'approved' ? <Icon name="check" size={14} /> : <Icon name="sliders" size={14} />} Step {change.stepNo}</span>
+                    <span className="hl-pc-limit">
+                      <s data-testid="limit-from">{change.tighten.fromText}</s>
+                      <Icon name="chevron" size={14} />
+                      <b data-testid="limit-to">{change.tighten.toText}</b>
+                    </span>
+                  </p>
+                ) : (
+                  <p className={`hl-pc-step ${change.status}`} data-testid="proposed-step">
+                    <span className="hl-pc-no">{change.status === 'approved' ? <Icon name="check" size={14} /> : <Icon name="plus" size={14} />} Step {change.stepNo}</span>
+                    <span>{change.step.name}</span>
+                  </p>
+                )}
                 <p className="hl-pc-cites">
                   {change.comebacks.map((k) => <span key={k} className="hl-flag">{k}</span>)}
                   {change.status === 'approved' && <a className="hl-link" href={change.url} target="_blank" rel="noreferrer" data-testid="procedure-version">Version {change.toVersion}</a>}
                 </p>
-                <Why label="Rovo's reading">{change.reading} Rules grouped the comebacks; Rovo wrote these words.</Why>
+                <Why label="Rovo's reading">{change.reading} {change.kind === 'tighten-limit' ? 'Rules grouped the comebacks and allow only a stricter limit; Rovo picked the number.' : 'Rules grouped the comebacks; Rovo wrote these words.'}</Why>
                 {change.status === 'draft' && view.canDecide && (
                   <div className="hl-set-actions">
                     <button type="button" className="hl-btn primary" data-testid="approve-procedure-change" disabled={busy} onClick={() => decide(change.id, 'approve')}>Approve</button>

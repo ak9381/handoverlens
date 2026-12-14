@@ -662,9 +662,16 @@ modules:
       name: Propose a procedure change
       function: act-procedure-change
       actionVerb: CREATE
-      description: Save a draft that adds one step at the end of a procedure, citing every comeback in the rules' group
-        and no other. Changes nothing; a different approver approves it before Confluence is updated.
+      description: Save a draft that adds one step at the end of a procedure, or makes one limit of the failed step
+        stricter, citing every comeback in the rules' group and no other. Changes nothing; a different approver
+        approves it before Confluence is updated.
       inputs:
+        kind:
+          title: Kind of change
+          type: string
+          required: false
+          description: add-step (the default) or tighten-limit. tighten-limit only when the failed step has the limit
+            the notes point at.
         procedureId:
           title: Procedure id
           type: string
@@ -673,9 +680,21 @@ modules:
         stepName:
           title: New step
           type: string
-          required: true
-          description: The new step's wording, 10 to 140 characters, for example "Seal the shower wall joint with
-            backer rod and sealant, then flood test".
+          required: false
+          description: add-step only, the new step's wording, 10 to 140 characters, for example "Seal the shower wall
+            joint with backer rod and sealant, then flood test". Leave it out for tighten-limit.
+        limit:
+          title: Limit to tighten
+          type: string
+          required: false
+          description: tighten-limit only, which limit of the failed step, one of reading, time (a hold or cure
+            time), pressure (a test pressure in the step), crew or material (an allowance).
+        to:
+          title: New limit
+          type: string
+          required: false
+          description: tighten-limit only, the new number in the step's own unit, for example 30 for "15 min" to "30
+            min". It must be stricter; a looser value is refused.
         evidence:
           title: Evidence
           type: string

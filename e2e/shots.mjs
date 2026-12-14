@@ -95,6 +95,45 @@ async function asRole(page, issueKey, role, name, payload = {}) {
     return r;
   }, { issueKey, role, name, payload });
 }
+/** Mock mode: the owner of a unit answers "Is it fixed? No" on a closed item; returns the comeback's key. */
+async function ownerSaysNotFixed(page, unitId, ref, note) {
+  return page.evaluate(async ({ unitId, ref, note }) => {
+    const { call } = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/src\/api\.ts(\?|$)/.test(n)) ?? '/src/api.ts');
+    await call('setPersonaView', { persona: 'tenant', unitId });
+    const r = await call('tenantConfirmFixed', { ref, fixed: false, note });
+    await call('setPersonaView', { persona: 'developer' });
+    return r.ok ? r.data.comeback : JSON.stringify(r);
+  }, { unitId, ref, note });
+}
+/**
+ * Mock mode: the contractor records steps through the service as the app does (a distinct photo each, its capture time,
+ * the unit's door code). Returns a spare photo for a root cause and each step's result ("ok" or the refusal).
+ */
+async function recordSteps(page, issueKey, steps) {
+  return page.evaluate(async ({ issueKey, steps }) => {
+    const { call } = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/src\/api\.ts(\?|$)/.test(n)) ?? '/src/api.ts');
+    await call('setActingRole', { role: 'contractor', issueKey });
+    const upload = async (n) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 16;
+      const g = c.getContext('2d');
+      g.fillStyle = `rgb(${(n * 37) % 255},${(n * 91) % 255},${Date.now() % 255})`;
+      g.fillRect(0, 0, 3 + (n % 12), 4);
+      const up = await call('uploadPhoto', { issueKey, dataUrl: c.toDataURL('image/png') });
+      return up.ok ? up.data.photoKey : '';
+    };
+    // The preview's clock (the mock service's own), so a capture time is never in its future.
+    const { previewNow } = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/src\/previewClock\.ts(\?|$)/.test(n)) ?? '/src/previewClock.ts');
+    const rcaPhoto = await upload(99);
+    const door = (await call('getSnagChain', { issueKey })).data?.demoDoorCode;
+    const results = [];
+    for (const s of steps) {
+      const r = await call('recordStage', { issueKey, ...s, photoKey: await upload(s.seq), capturedAt: previewNow(), ...(door ? { doorCode: door } : {}) });
+      results.push(r.ok ? 'ok' : `${s.seq}: ${r.error.message}`);
+    }
+    return { rcaPhoto, results };
+  }, { issueKey, steps });
+}
 /** True when the page really is in dark mode: the flag is set and the page background is dark. */
 async function isDark(page) {
   return page.evaluate(() => {
@@ -1442,6 +1481,90 @@ if (!ONLY || ONLY === 'procedure') {
   await page.getByTestId('steps').waitFor().catch(() => {});
   await page.waitForTimeout(800);
   check((await page.locator('[data-testid^="step-row-"]').count()) === 8, 'HL-3 keeps the 8 steps of the version its plan pinned');
+  await page.context().close();
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2d. A comeback on the real path: the owner says "not fixed", QA marks the failed step at triage
+// ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'comeback') {
+  const page = await open('?mock&reset&role=qa', { wait: 3000 });
+  const key = await ownerSaysNotFixed(page, 'A-05-0504', 'HL-8', 'The outlet is dead again');
+  check(/^HL-\d+$/.test(key), `the owner's "not fixed" on HL-8 opens a comeback (${key})`);
+  await page.setViewportSize({ width: 760, height: 900 });
+  await page.goto(BASE + `?mock&view=panel&issue=${key}&role=qa`);
+  const box = page.getByTestId('failed-step');
+  check(await waitFor(page, '[data-testid="failed-step"]'), 'QA triages the comeback: a step picker from the procedure HL-8 followed');
+  check((await box.locator('option').count()) === 8 && (await page.getByTestId('triage-accept').isDisabled()), 'Accept waits until QA picks the step that failed and says why');
+  await page.getByTestId('failed-step-pick').selectOption('MS-EL-02#4');
+  await page.getByTestId('failed-step-why').fill('Insulation test read low; the box was wet');
+  await shot(page, '63-comeback-mark-step');
+  await page.getByTestId('triage-accept').click();
+  check(await waitFor(page, '[data-testid="comeback-mark"]'), 'accepted: the comeback shows the step QA marked');
+  check(/step 4 failed/.test(await page.getByTestId('comeback-mark').innerText()), 'the mark names step 4');
+  const pat = await asRole(page, undefined, 'qa', 'comebackPatterns', { procedure: 'MS-EL-02' });
+  const g = pat.ok ? pat.data.procedures[0].groups.find((x) => x.stepNo === 4) : undefined;
+  check(!!g && g.comebacks.some((c) => c.issueKey === key && /dead again/.test(c.ownerWords)), 'the grouping rules read the mark, with the owner words as they were said');
+  await page.context().close();
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2e. Tighten a limit: three comebacks at one step, Rovo's stricter number, a second person approves, the gate enforces
+// it on a new item while an older item keeps its limit
+// ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'tighten') {
+  let page = await open('?mock&reset&role=qa', { wait: 3000 });
+  // The seeded decoy HL-26 failed at MS-EL-02 step 5 (the patch); two owners say "not fixed" and QA marks step 5 too.
+  for (const [unitId, ref] of [['A-05-0504', 'HL-8'], ['A-20-2004', 'HL-18']]) {
+    const key = await ownerSaysNotFixed(page, unitId, ref, 'The patch around the outlet cracked again');
+    const t = await asRole(page, key, 'qa', 'triageSnag', { decision: 'accept', discipline: 'electrical', failedStep: '5', failedReason: 'Patch laid thick in one coat; it cracked as it dried' });
+    check(t.ok, `QA marks step 5 on the comeback of ${ref} (${key})`);
+  }
+  const pat = await asRole(page, undefined, 'qa', 'comebackPatterns', { procedure: 'MS-EL-02' });
+  const group = pat.ok ? pat.data.procedures[0].groups.find((g) => g.common) : undefined;
+  check(group?.stepNo === 5 && group.limits.some((l) => l.kind === 'material' && l.value === 5 && l.stricter === 'lower'), 'the rules make a common group at step 5, with its material allowance and which way is stricter');
+  const words = { kind: 'tighten-limit', procedureId: 'MS-EL-02', limit: 'material', comebackKeys: (group?.comebacks ?? []).map((c) => c.issueKey).join(','), reading: 'All three patches went on thick in one coat and cracked as they dried.' };
+  const loose = await asRole(page, undefined, 'qa', 'proposeProcedureChange', { ...words, to: '6' });
+  check(!loose.ok && /loosen/.test(loose.error.message), 'a looser allowance is refused, nothing saved');
+  const draft = await asRole(page, undefined, 'qa', 'proposeProcedureChange', { ...words, to: '3' });
+  check(draft.ok && draft.data.kind === 'tighten-limit' && draft.data.stepNo === 5, 'Rovo saves the stricter allowance as a draft, same step number');
+  await page.goto(BASE + '?mock&role=approver&tab=site');
+  const card = page.getByTestId('procedure-change-MS-EL-02');
+  check(await waitFor(page, '[data-testid="procedure-change-MS-EL-02"]'), 'the approver sees the change on the Procedure changes card');
+  check((await card.getByTestId('limit-from').innerText()) === 'Patching plaster 5 lb' && (await card.getByTestId('limit-to').innerText()) === 'Patching plaster 3 lb', 'the card shows the limit going from 5 lb to 3 lb');
+  check(/MS-EL-02, step 5/.test(await card.getByTestId('failed-step-cite').innerText()) && (await card.locator('.hl-pc-cites .hl-flag').count()) === 3, 'with the step it cites and the three comebacks');
+  await shot(page, '64-procedure-change-tighten', { el: page.getByTestId('procedure-changes') });
+  await card.getByTestId('approve-procedure-change').click();
+  await page.waitForTimeout(800);
+  check(/proposed this change/.test(await card.innerText()), 'the proposer cannot approve: the server refuses first');
+  await override(page);
+  check(await waitFor(page, '[data-testid="procedure-version"]'), 'approved: the card links the new Confluence version');
+  // HL-7 pinned the old version (5 lb): 4 lb is within it. A new item pins the new one (3 lb): 4 lb waits on the engineer.
+  const made = await asRole(page, undefined, 'qa', 'createSnag', { unitId: 'A-12-1201', room: 'Master bedroom', discipline: 'electrical', rawText: 'Dead outlet in the master bedroom after it was moved to the new wall' });
+  const key = made.ok ? made.data.issueKey : 'HL-0';
+  const evidence = await recordSteps(page, key, []);
+  const rca = await asRole(page, key, 'contractor', 'recordRca', { method: 'opened the box', causeClass: 'workmanship', note: 'Loose neutral at the moved outlet', photoKey: evidence.rcaPhoto });
+  const conf = await asRole(page, key, 'qa', 'reviewRca', { decision: 'confirm' });
+  const appr = await asRole(page, key, 'approver', 'reviewPlan', { decision: 'approve' });
+  check(rca.ok && conf.ok && appr.ok, `the new item's plan is approved on the new version (${[rca, conf, appr].map((r) => r.ok || r.error.message).join(' / ')})`);
+  const steps = [1, 2, 3, 4, 5].map((seq) => ({ seq, reading: seq === 4 ? 5 : undefined, crew: 1, materialQty: seq === 5 ? 4 : 1 }));
+  const fresh = await recordSteps(page, key, steps);
+  const old = await recordSteps(page, 'HL-7', steps);
+  check(fresh.results.every((r) => r === 'ok') && old.results.every((r) => r === 'ok'), `steps 1 to 5 recorded on both items (${[...fresh.results, ...old.results].join(',')})`);
+  const newChain = (await asRole(page, key, 'qa', 'getSnagChain')).data;
+  const oldChain = (await asRole(page, 'HL-7', 'qa', 'getSnagChain')).data;
+  check(newChain?.stages[4]?.record?.claimFlag === 'over' && newChain.gate.missing.some((m) => m.code === 'CLAIM_NOT_REVIEWED' && m.stepId === 'MS-EL-02#5'), 'the new item: 4 lb is over the new 3 lb allowance, so Done waits on the engineer');
+  check(!oldChain?.stages[4]?.record?.claimFlag && !oldChain.gate.missing.some((m) => m.code === 'CLAIM_NOT_REVIEWED'), 'HL-7 keeps the version it pinned: 4 lb is within 5 lb');
+  await page.setViewportSize({ width: 760, height: 900 });
+  await page.goto(BASE + `?mock&view=panel&issue=${key}&role=qa`);
+  check(await waitFor(page, '[data-testid="tightened-5"]'), 'the new item marks step 5 as tightened');
+  await page.getByTestId('step-row-5').locator('button').click();
+  check(/Patching plaster 5 lb to Patching plaster 3 lb after 3 comebacks/.test(await page.getByTestId('tightened').innerText()), 'the step detail says from what to what, after 3 comebacks');
+  await shot(page, '65-step-tightened');
+  await page.goto(BASE + '?mock&view=panel&issue=HL-7&role=qa');
+  await page.getByTestId('steps').waitFor().catch(() => {});
+  await page.waitForTimeout(800);
+  check((await page.getByTestId('tightened-5').count()) === 0, 'HL-7 shows no tightened step');
   await page.context().close();
 }
 

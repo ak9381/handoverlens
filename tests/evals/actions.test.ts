@@ -507,6 +507,36 @@ describe('propose-procedure-change', () => {
     expect(r.error!.message).toContain('No common cause found');
     expect(await site.store.getMeta('procedureChanges')).toBeUndefined();
   });
+  // The seeded group failed at step 8, which carries a crew allowance (2) and a material allowance (Thinset 1 bag).
+  const TIGHTEN = { kind: 'tighten-limit', procedureId: 'MS-WP-03', limit: 'material', to: '0.5', comebackKeys: 'HL-19,HL-23,HL-24', reading: 'All three were regrouted with a full bag of thinset over a small area; the joint cracked.' };
+  it('tighten-limit saves a draft only: the stricter limit from what to what, the page unchanged, numbering kept', async () => {
+    await freshSite();
+    const pageId = await pageOf('MS-WP-03');
+    const v = (await site.confluence.getPage(pageId))!.version;
+    const r = await call('propose-procedure-change', TIGHTEN);
+    expect(r.data).toMatchObject({ status: 'draft', kind: 'tighten-limit', stepNo: 8, from: 'Thinset 1 bag', to: 'Thinset 0.5 bag', comebacks: ['HL-19', 'HL-23', 'HL-24'] });
+    expect((await site.confluence.getPage(pageId))!.version).toBe(v);
+    expect((await site.store.getMeta<any[]>('procedureChanges'))![0]).toMatchObject({ kind: 'tighten-limit', step: { name: 'Lay the mortar bed, retile, grout, photograph the finished area', material: { max: 0.5 } } });
+  });
+  it('a loosening is refused, and nothing is saved', async () => {
+    await freshSite();
+    const r = await call('propose-procedure-change', { ...TIGHTEN, limit: 'crew', to: '3' });
+    expect(r.ok).toBe(false);
+    expect(r.error!.message).toMatch(/would loosen step 8 from 2 people to 3 people/);
+    expect(await site.store.getMeta('procedureChanges')).toBeUndefined();
+  });
+  it('rewording the step, a limit the step does not have, or another kind is refused, and nothing is saved', async () => {
+    await freshSite();
+    expect((await call('propose-procedure-change', { ...TIGHTEN, stepName: 'Lay the mortar bed, retile with any adhesive, grout' })).error!.message).toMatch(/keeps the step's wording/);
+    expect((await call('propose-procedure-change', { ...TIGHTEN, limit: 'time', to: '30' })).error!.message).toMatch(/no time limit/);
+    expect((await call('propose-procedure-change', { ...TIGHTEN, kind: 'remove-step' })).error!.message).toMatch(/kind must be add-step or tighten-limit/);
+    expect(await site.store.getMeta('procedureChanges')).toBeUndefined();
+  });
+  it('comeback-patterns lists the failed step limits and which way is stricter, for the agent to choose the kind', async () => {
+    await freshSite();
+    const r = await call('comeback-patterns', { procedure: 'MS-WP-03' });
+    expect(r.data.procedures[0].groups[0].limits).toEqual([{ kind: 'crew', value: 2, unit: 'people', stricter: 'lower' }, { kind: 'material', value: 1, unit: 'bag', stricter: 'lower' }]);
+  });
   it('a forged accountId in the inputs does not let the proposer approve: the server refuses self-approval', async () => {
     await freshSite();
     await call('propose-procedure-change', { ...CHANGE, accountId: 'someone-else', proposedBy: 'someone-else' });

@@ -13,6 +13,8 @@
 .hl-pc-line { display: flex; align-items: center; gap: var(--hl-s-050); margin: var(--hl-s-100) 0 0; }
 .hl-pc-step { display: flex; align-items: baseline; gap: var(--hl-s-100); margin: var(--hl-s-100) 0 0; padding: var(--hl-s-100); border: 1px dashed var(--hl-border-bold); background: var(--hl-raised); }
 .hl-pc-step.approved { border-style: solid; border-color: var(--hl-verified); }
+.hl-pc-limit { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050); font-family: var(--hl-mono); }
+.hl-pc-limit s { color: var(--hl-subtle); }
 .hl-pc-no { display: inline-flex; align-items: center; gap: 4px; flex: none; font-family: var(--hl-mono); font-weight: 600; }
 .hl-pc-cites { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050); margin: var(--hl-s-050) 0 0; font-family: var(--hl-mono); }
 .hl-pc-wait, .hl-pc-note { margin: var(--hl-s-100) 0 0; font-size: var(--hl-fs-small); color: var(--hl-subtle); }

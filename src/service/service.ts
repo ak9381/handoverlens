@@ -20,8 +20,8 @@ import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
 import { MaterialsDesk } from './materialsDesk';
 import { BillingDesk, reviewerRole } from './billing';
-import { appendStepToPage, parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
-import { COMMON_AT, groupComebacks, WINDOW_DAYS, type ComebackStep, type ProcedureChange } from '../core/comebacks';
+import { appendStepToPage, replaceStepInPage, parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
+import { COMMON_AT, groupComebacks, limitsOf, tightenStep, WINDOW_DAYS, type ComebackStep, type ProcedureChange } from '../core/comebacks';
 import { findWorkOrder, tradeName } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
 import { allUnits, fakeSha, FLAT_TYPES, roomsFor } from '../core/layout';
@@ -204,7 +204,8 @@ export class HandoverService {
       const note = String(p.note ?? '').trim().slice(0, 1000);
       const raw = `Came back after ${sn.issueKey}: ${note || sn.rawText}`.slice(0, 2000);
       const [issueKey] = await this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', [{ summary: snagSummary(unitWords(await this.store.getUnit(sn.unitId), sn.unitId, s.property), sn.room, raw), description: `${raw}\n\nThe owner says ${sn.issueKey} is not fixed. The full procedure applies.` }]);
-      const back: Snag = { issueKey, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: raw, state: 'raised', raisedBy: actor, raisedAt: this.now(), woId: sn.woId, source: 'tenant', stage: 'warranty', lane: 'proven', comebackOf: sn.issueKey, ownerRequestKey: sn.ownerRequestKey, ownerNotified: 'Reported again' };
+      // Waits for QA triage: QA marks which step of the original procedure failed before it is routed.
+      const back: Snag = { issueKey, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: raw, state: 'raised', raisedBy: actor, raisedAt: this.now(), woId: sn.woId, source: 'tenant', triage: 'pending', stage: 'warranty', lane: 'proven', comebackOf: sn.issueKey, ownerRequestKey: sn.ownerRequestKey, ownerNotified: 'Reported again' };
       await this.deps.jira.linkIssues(sn.issueKey, issueKey).catch(() => undefined);
       await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerRequestKey: undefined } }, { kind: 'audit', value: await this.audit(sn.issueKey, actor, 'owner_not_fixed', { comeback: issueKey }) }]);
       await this.commit([{ kind: 'snag', value: back }, { kind: 'audit', value: await this.audit(issueKey, actor, 'raised', { source: 'tenant', comebackOf: sn.issueKey }) }]);
@@ -473,6 +474,43 @@ export class HandoverService {
   }
 
   // ---------- procedure change from comebacks (rules group, Rovo words, a different approver signs) ----------
+  /** What QA picks from on a comeback: every step of the procedure version the original item's plan pinned (no plan: none). */
+  private async comebackChoices(sn: Snag): Promise<{ procedureId: string; version?: number; steps: Step[] } | undefined> {
+    if (!sn.comebackOf) return undefined;
+    const plan = await this.store.getPlan(sn.comebackOf);
+    const proc = plan ? await this.pinnedProcedure(plan.pageId, plan.pageVersion) : undefined;
+    return proc ? { procedureId: proc.procedureId, version: proc.version, steps: proc.steps } : { procedureId: '', steps: [] };
+  }
+
+  /** A comeback on its chain: what it came back after, the steps QA picks from, and the step QA marked. */
+  private async comebackView(sn: Snag): Promise<ComebackView> {
+    const choices = (await this.comebackChoices(sn))!;
+    const mark = (await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps'))?.[sn.issueKey];
+    const pick = (s: Step) => ({ stepId: s.stepId, stepNo: s.stepNo, name: s.name });
+    const step = mark && choices.steps.find((s) => s.stepId === mark.stepId);
+    return {
+      of: sn.comebackOf!,
+      procedureId: choices.procedureId,
+      ...(choices.version !== undefined ? { version: choices.version } : {}),
+      steps: choices.steps.map(pick),
+      ...(mark ? { marked: { ...(step ? pick(step) : { stepId: mark.stepId, stepNo: Number(mark.stepId.split('#')[1]), name: '' }), note: mark.note } } : {}),
+    };
+  }
+
+  /** QA's mark on a comeback at triage, checked against the original item's pinned steps. Not a comeback, or no steps: none. */
+  private async failedStepOf(sn: Snag, p: { failedStep?: unknown; failedReason?: unknown }, actor: string, at: string): Promise<ComebackStep | Result<never> | undefined> {
+    const choices = await this.comebackChoices(sn);
+    if (!choices?.steps.length) return undefined;
+    const raw = String(p?.failedStep ?? '').trim().toUpperCase().slice(0, 40);
+    const of = `${choices.procedureId} as ${sn.comebackOf} followed it`;
+    if (!raw) return fail('VALIDATION', `Pick which step failed: a step of ${of}.`);
+    const step = choices.steps.find((s) => s.stepId.toUpperCase() === raw || String(s.stepNo) === raw);
+    if (!step) return fail('VALIDATION', `${raw} is not a step of ${of} (steps 1 to ${choices.steps.length}).`);
+    const note = String(p?.failedReason ?? '').replace(/\s+/g, ' ').trim();
+    if (note.length < 5 || note.length > 200) return fail('VALIDATION', 'Give a short reason why that step failed (5 to 200 characters).');
+    return { stepId: step.stepId, note, by: actor, at };
+  }
+
   /** Every comeback QA marked with a failed step, with what Rovo may read: owner words, QA's note, unit type, room. */
   private async comebackFacts() {
     const [snags, steps, s] = await Promise.all([this.store.listSnags(), this.store.getMeta<Record<string, ComebackStep>>('comebackSteps'), this.store.getSettings()]);
@@ -523,7 +561,7 @@ export class HandoverService {
       .map((pr) => {
         const mine = groups.filter((g) => g.procedureId === pr.procedureId).map((g) => {
           const step = pr.steps.find((x) => x.stepId === g.stepId);
-          return { stepId: g.stepId, stepNo: step?.stepNo ?? Number(g.stepId.split('#')[1]), stepName: step?.name ?? '', citation: step ? `[${pr.title}, step ${step.stepNo}](${pr.url})` : '', common: g.common, comebacks: g.items.map(({ procedureId: _a, stepId: _b, pageId: _c, ...c }) => c) };
+          return { stepId: g.stepId, stepNo: step?.stepNo ?? Number(g.stepId.split('#')[1]), stepName: step?.name ?? '', citation: step ? `[${pr.title}, step ${step.stepNo}](${pr.url})` : '', limits: step ? limitsOf(step) : [], common: g.common, comebacks: g.items.map(({ procedureId: _a, stepId: _b, pageId: _c, ...c }) => c) };
         });
         return { procedureId: pr.procedureId, title: pr.title, pageId: pr.pageId, version: pr.version, url: pr.url, verdict: mine.some((g) => g.common) ? 'Common cause found' : 'No common cause found', groups: mine };
       });
@@ -535,17 +573,21 @@ export class HandoverService {
   }
 
   /**
-   * Rovo action propose-procedure-change (CREATE): saves a draft that adds one step at the end of the procedure. The
-   * cited comebacks must be exactly one group the rules made (3 or more on one failed step). Changes nothing else.
+   * Rovo action propose-procedure-change (CREATE): saves a draft. kind add-step (the default) adds one step at the end
+   * of the procedure; kind tighten-limit makes one limit of the failed step stricter (limit: reading, time, pressure,
+   * crew or material; to: the new number), and the rules in core/comebacks refuse anything looser. The cited comebacks
+   * must be exactly one group the rules made (3 or more on one failed step). Changes nothing else.
    */
-  async proposeProcedureChange(caller: Caller, p: { procedureId?: unknown; stepName?: unknown; evidence?: unknown; comebackKeys?: unknown; reading?: unknown }, source: 'agent' | 'user' = 'agent') {
+  async proposeProcedureChange(caller: Caller, p: { kind?: unknown; procedureId?: unknown; stepName?: unknown; evidence?: unknown; comebackKeys?: unknown; reading?: unknown; limit?: unknown; to?: unknown }, source: 'agent' | 'user' = 'agent') {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA or the approving engineer proposes a procedure change. Nothing was saved.');
+      const kind = p?.kind === undefined || p.kind === null || p.kind === '' ? 'add-step' : p.kind;
+      if (kind !== 'add-step' && kind !== 'tighten-limit') return fail('VALIDATION', 'kind must be add-step or tighten-limit. Nothing was saved.');
       const name = String(p?.stepName ?? '').replace(/\s+/g, ' ').trim();
       const evidence = String(p?.evidence ?? '').replace(/\s+/g, ' ').trim() || 'Photo of each part of the step';
       const reading = String(p?.reading ?? '').replace(/\s+/g, ' ').trim();
-      if (name.length < 10 || name.length > 140) return fail('VALIDATION', 'stepName must be 10 to 140 characters. Nothing was saved.');
+      if (kind === 'add-step' && (name.length < 10 || name.length > 140)) return fail('VALIDATION', 'stepName must be 10 to 140 characters. Nothing was saved.');
       if (evidence.length > 200) return fail('VALIDATION', 'evidence must be 200 characters or fewer. Nothing was saved.');
       if (!reading || reading.length > 400) return fail('VALIDATION', 'reading is required, 400 characters max. Nothing was saved.');
       const pat = (await this.patterns(String(p?.procedureId ?? '').trim())).procedures[0];
@@ -564,7 +606,18 @@ export class HandoverService {
       const proc = (await this.loadProcedure(pat.pageId, true)).procedure;
       if (!proc) return fail('NOT_FOUND', 'The procedure page could not be read. Nothing was saved.');
       const failed = proc.steps.find((x) => x.stepId === group.stepId);
+      let edit: Pick<ProcedureChange, 'kind' | 'step' | 'stepNo' | 'tighten'> = { kind: 'add-step', step: { name, trade: failed?.trade ?? '', kind: 'work', required: true, beforeClosing: true, witness: false, evidence, limit: null }, stepNo: proc.steps.length + 1 };
+      if (kind === 'tighten-limit') {
+        if (!failed) return fail('NOT_FOUND', `Step ${group.stepNo} is not on the page any more. Nothing was saved.`);
+        const t = tightenStep(failed, p?.limit, p?.to);
+        if (!t.ok) return fail('VALIDATION', `${t.error} Nothing was saved.`);
+        // Only the limit changes: Rovo's own wording for the step is never written into a tightened step.
+        if (name && name !== t.step.name) return fail('VALIDATION', `A tightened limit keeps the step's wording ("${t.step.name}"); leave stepName out. Nothing was saved.`);
+        const { stepId: _id, stepNo: _no, ...step } = t.step;
+        edit = { kind: 'tighten-limit', step, stepNo: failed.stepNo, tighten: t.tightening };
+      }
       const change: ProcedureChange = {
+        ...edit,
         id: `pc-${proc.procedureId}-v${proc.version}-${all.length + 1}`,
         pageId: proc.pageId,
         procedureId: proc.procedureId,
@@ -572,17 +625,15 @@ export class HandoverService {
         url: proc.url,
         fromVersion: proc.version,
         failedStepId: group.stepId,
-        step: { name, trade: failed?.trade ?? '', kind: 'work', required: true, beforeClosing: true, witness: false, evidence, limit: null },
         reading,
         comebacks: group.comebacks.map((c) => c.issueKey),
         status: 'draft',
         proposedBy: v.actorId,
         proposedAt: this.now(),
-        stepNo: proc.steps.length + 1,
       };
       await this.store.putMeta('procedureChanges', [...all, change]);
-      for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, v.actorId, 'procedure_change_proposed', { procedureId: change.procedureId, source }));
-      return ok({ status: 'draft' as const, id: change.id, procedureId: change.procedureId, stepNo: change.stepNo, comebacks: change.comebacks, note: 'Saved as a draft. A different person with the approver role approves it in SmartSnagFix.' });
+      for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, v.actorId, 'procedure_change_proposed', { procedureId: change.procedureId, kind: change.kind, source, ...(change.tighten ? { from: change.tighten.fromText, to: change.tighten.toText } : {}) }));
+      return ok({ status: 'draft' as const, id: change.id, kind: change.kind!, procedureId: change.procedureId, stepNo: change.stepNo, comebacks: change.comebacks, ...(change.tighten ? { from: change.tighten.fromText, to: change.tighten.toText } : {}), note: 'Saved as a draft. A different person with the approver role approves it in SmartSnagFix.' });
     });
   }
 
@@ -618,8 +669,9 @@ export class HandoverService {
       const page = await this.deps.confluence.getPage(change.pageId);
       if (!page) return fail('NOT_FOUND', 'The procedure page is gone. Nothing changed.');
       if (page.version !== change.fromVersion) return fail('CONFLICT', `${change.procedureId} changed since the draft (now version ${page.version}). Reject this one and ask again. Nothing changed.`);
-      const next = appendStepToPage(page.body, change.step);
-      if (!next.ok) return fail('VALIDATION', `The page could not take the step: ${next.error}. Nothing changed.`);
+      const tighten = change.kind === 'tighten-limit';
+      const next = tighten ? { ...replaceStepInPage(page.body, change.stepNo!, change.step), stepNo: change.stepNo! } : appendStepToPage(page.body, change.step);
+      if (!next.ok) return fail('VALIDATION', `The page could not take the ${tighten ? 'new limit' : 'step'}: ${next.error}. Nothing changed.`);
       // Plans that pinned this version keep it (pinnedProcedure reads this copy).
       await this.pinProcedureVersion(change.pageId);
       try {
@@ -630,7 +682,7 @@ export class HandoverService {
       const live = await this.loadProcedure(change.pageId, true);
       const version = live.procedure?.version ?? page.version + 1;
       await save({ ...change, status: 'approved', ...decided, toVersion: version, stepNo: next.stepNo });
-      for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, v.actorId, 'procedure_changed', { procedureId: change.procedureId, version, stepNo: next.stepNo }));
+      for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, v.actorId, 'procedure_changed', { procedureId: change.procedureId, kind: change.kind ?? 'add-step', version, stepNo: next.stepNo, ...(change.tighten ? { from: change.tighten.fromText, to: change.tighten.toText } : {}) }));
       return ok({ status: 'approved' as const, version, url: live.procedure?.url ?? change.url, stepNo: next.stepNo });
     });
   }
@@ -1018,7 +1070,14 @@ export class HandoverService {
       this.store.getPayer(issueKey),
     ]);
     const procedure = plan ? await this.pinnedProcedure(plan.pageId, plan.pageVersion) : undefined;
-    return { snag, rca, plan, records, payer, procedure };
+    // A hold or cure time a procedure change tightened is timed by the gate, on plans that pinned that version or later.
+    const timed = plan ? (await this.learnedFor(plan)).filter((x) => x.tighten?.kind === 'time').map((x) => x.tighten!.stepId) : [];
+    return { snag, rca, plan, records, payer, procedure, ...(timed.length ? { timed } : {}) };
+  }
+
+  /** Approved procedure changes this plan's pinned version includes (the plan pinned that version or a later one). */
+  private async learnedFor(plan: FixPlan): Promise<ProcedureChange[]> {
+    return (await this.procedureChanges()).filter((x) => x.status === 'approved' && x.pageId === plan.pageId && Number(plan.pageVersion) >= (x.toVersion ?? Infinity));
   }
 
   /**
@@ -1060,10 +1119,16 @@ export class HandoverService {
       const gate = evaluateGate(c);
       const crewOf = await this.crewSources(c, settings, v);
       // A step a procedure change added (from this plan's version on): "added after 3 comebacks" on the step list.
-      const learned = c.plan ? (await this.procedureChanges()).filter((x) => x.status === 'approved' && x.pageId === c.plan!.pageId && Number(c.plan!.pageVersion) >= (x.toVersion ?? Infinity)) : [];
-      const addedAfter = (stepId: string) => learned.find((x) => `${x.procedureId}#${x.stepNo}` === stepId)?.comebacks.length;
+      // A limit a procedure change tightened: "tightened from 15 min to 30 min after 3 comebacks" (latest change wins).
+      const learned = c.plan ? await this.learnedFor(c.plan) : [];
+      const addedAfter = (stepId: string) => learned.find((x) => x.kind !== 'tighten-limit' && `${x.procedureId}#${x.stepNo}` === stepId)?.comebacks.length;
+      const tightened = (stepId: string) => {
+        const x = learned.filter((l) => l.tighten?.stepId === stepId).at(-1);
+        return x?.tighten ? { tightened: { kind: x.tighten.kind, from: x.tighten.fromText, to: x.tighten.toText, after: x.comebacks.length } } : {};
+      };
       const stages = stageStatuses(c).map((s) => ({
         ...(addedAfter(s.stepId) ? { addedAfter: addedAfter(s.stepId) } : {}),
+        ...tightened(s.stepId),
         seq: s.seq,
         stepId: s.stepId,
         status: s.status,
@@ -1103,6 +1168,7 @@ export class HandoverService {
         waitingOn: c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stages),
         due: dueFor(c.snag, this.now(), unit?.handoverDate ?? settings.possessionDate, rules, settings.serviceTargetDays),
         rules: rulesSummary(rules),
+        ...(c.snag.comebackOf && v?.persona !== 'tenant' ? { comeback: await this.comebackView(c.snag) } : {}),
         ...(await this.doorView(c.snag.unitId, !!v?.demoMode)),
       });
     });
@@ -2521,7 +2587,11 @@ export class HandoverService {
   }
 
   // ---------- QA triage of tenant reports ----------
-  async triageSnag(caller: Caller, p: { issueKey: string; decision: 'accept' | 'reject'; discipline?: string; room?: string; reason?: string }): Promise<Result<{ state: SnagState; woId: string }>> {
+  /**
+   * failedStep and failedReason: on a comeback, the step of the original item's procedure that failed (a step id or its
+   * number in the version that item pinned) and QA's short reason. Required to accept one; what the grouping rules read.
+   */
+  async triageSnag(caller: Caller, p: { issueKey: string; decision: 'accept' | 'reject'; discipline?: string; room?: string; reason?: string; failedStep?: unknown; failedReason?: unknown }): Promise<Result<{ state: SnagState; woId: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -2554,13 +2624,17 @@ export class HandoverService {
       if (!DISCIPLINES.includes(discipline as Discipline)) return fail('VALIDATION', 'Pick a discipline.');
       const room = p.room && unit.rooms.includes(p.room) ? p.room : snag.room;
       if (!room) return fail('VALIDATION', 'The owner did not say which room. Pick one.');
+      const failed = await this.failedStepOf(snag, p, v.actorId, now);
+      if (failed && 'ok' in failed) return failed;
       // Nobody covers this trade yet: accept anyway; it waits for a contractor.
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
       const next: Snag = { ...snag, triage: 'accepted', discipline, room, woId: wo?.woId ?? '', lane: snag.lane === 'proven' ? 'proven' : laneFor(discipline, snag.rawText) };
       await this.commit([
         { kind: 'snag', value: next },
         { kind: 'audit', value: await this.audit(snag.issueKey, v.actorId, 'triage_accepted', { discipline, woId: next.woId }) },
+        ...(failed ? [{ kind: 'audit' as const, value: await this.audit(snag.issueKey, v.actorId, 'comeback_step_marked', { stepId: failed.stepId, reason: failed.note, comebackOf: snag.comebackOf }) }] : []),
       ]);
+      if (failed) await this.store.putMeta('comebackSteps', { ...((await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps')) ?? {}), [snag.issueKey]: failed });
       await this.portalForQuick(next, wo?.contractorName);
       await this.autoPlan(caller, next);
       return ok({ state: next.state, woId: next.woId });
@@ -3275,7 +3349,9 @@ export class HandoverService {
 
   /** The failed step QA marked on each seeded comeback (fictional), by issue key: what the comeback patterns group. */
   private async seedComebackSteps(keys: string[]) {
-    const steps: Record<string, ComebackStep> = {};
+    // QA's marks on comebacks outside the seed (triaged on this site) stay; the seeded items get the seed's again.
+    const seeded = new Set(keys);
+    const steps: Record<string, ComebackStep> = Object.fromEntries(Object.entries((await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps')) ?? {}).filter(([k]) => !seeded.has(k)));
     SEED_SNAGS.forEach((sn, i) => {
       const orig = sn.comebackOf !== undefined ? SEED_SNAGS[sn.comebackOf] : undefined;
       const proc = orig && PROCEDURES.find((d) => d.discipline === orig.discipline);
@@ -3663,14 +3739,14 @@ export function waitingWords(w: string): string {
   return `Waiting on ${who} to ${what}`;
 }
 export function waitFor(s: Snag, hasPlan: boolean): string {
-  if (s.triage === 'pending') return 'QA: triage the owner report';
+  if (s.triage === 'pending') return s.comebackOf ? 'QA: mark the step that failed' : 'QA: triage the owner report';
   if (!s.woId && !DONE_STATES.includes(s.state)) return 'QA: pick a contractor';
   if (s.lane === 'quick') return s.state === 'chain_complete' ? 'QA: check the after photo' : DONE_STATES.includes(s.state) || s.state === 'signed' ? 'nobody' : 'contractor: after photo';
   return waitingOn(s.state, hasPlan);
 }
 export type PlanUnit = { unitId: string; tower: string; floor: number; flat: string; typeId: string; rooms: string[]; openSnags: number; fixingSnags: number; verifiedSnags: number; worst: 'none' | 'open' | 'fixing' | 'verified'; waitingOn: string; snags: PlanSnag[] };
 export type PlanView = { tower: string; property?: import('../core/property').Property; projectKey?: string; seeded: boolean; wowIssueKey?: string; /** The demo's video item (HL-10 on a fresh site): the judges' start line opens it. */ storyIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; plans: Record<string, { at: string; illustration?: boolean }>; stats: { open: number; fixing: number; verified: number } };
-export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources; /** A procedure change added this step after this many comebacks. */ addedAfter?: number };
+export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources; /** A procedure change added this step after this many comebacks. */ addedAfter?: number; /** A procedure change tightened one of this step's limits, from what to what, after this many comebacks. */ tightened?: { kind: import('../core/comebacks').LimitKind; from: string; to: string; after: number } };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;
   stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; ownProperty?: boolean } | null;
@@ -3685,7 +3761,10 @@ export type SnagChain = {
   /** Steps need the unit's door code. demoDoorCode: demo mode only, the code printed on the door. */
   doorCodes?: boolean;
   demoDoorCode?: string;
+  /** A comeback (site staff only): the item it came back after, the steps of the version that item pinned, QA's mark. */
+  comeback?: ComebackView;
 };
+export type ComebackView = { of: string; procedureId: string; version?: number; steps: { stepId: string; stepNo: number; name: string }[]; marked?: { stepId: string; stepNo: number; name: string; note: string } };
 
 /** "contractor: record step 3" reads "Waiting on AquaSeal Contractors: record step 3." Roles in plain words. */
 export function nextStepWords(wait: string, contractor?: string): string {
