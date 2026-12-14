@@ -534,7 +534,50 @@ async function walkEdges() {
   await a.context.close();
 }
 
-const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges };
+/** Site walk on a done item: refused, nothing saved, and the panel offers no Ask. */
+async function walkDoneEdge() {
+  const a = await openPage(browser, '?mock&reset&view=panel&issue=HL-27&role=qa', '[data-testid="ask-walk"]', { width: 760, height: 900, name: 'panel' });
+  try {
+    let key;
+    for (let i = 1; i <= 40 && !key; i++) {
+      const c = await call(a.page, 'getSnagChain', { issueKey: `HL-${i}` });
+      if (c.ok && c.data.snag.state === 'closed') key = `HL-${i}`;
+    }
+    ok(!!key, `walk done: the demo has a closed item (${key})`);
+    const n = (await call(a.page, 'getItemThread', { issueKey: key })).data?.rows?.length ?? -1;
+    const r = await call(a.page, 'walkAnswers', { ...WALK, issueKey: key });
+    const after = (await call(a.page, 'getItemThread', { issueKey: key })).data?.rows?.length ?? -2;
+    ok(!r.ok && r.error.code === 'INVALID_STATE' && r.error.message === `${key} is done. Nothing was saved.` && after === n, `walk done: refused and nothing saved (${r.ok ? r.data.status : r.error.message}, ${n} to ${after} rows)`);
+    await a.page.goto(BASE + `?mock&view=panel&issue=${key}&role=qa`, { waitUntil: 'load' });
+    await a.page.getByTestId('more').waitFor();
+    ok((await count(a.page, '[data-testid="ask-walk"]')) === 0 && (await count(a.page, '[data-testid="more-walk"]')) === 0, 'walk done: no Ask and no walk card on a done item');
+    const e = await errs(a.page);
+    ok(e.length === 0, `walk done: no console errors (${e.join(' | ')})`);
+  } finally {
+    await a.context.close();
+  }
+}
+
+/** Find a fixer: bad ZIPs and an unknown trade are refused in words; a double call gives the same links. */
+async function fixerEdges() {
+  const a = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    for (const zip of ['7870', '78701-1234', 'abcde', '78701&q=x']) {
+      const r = await call(a.page, 'findContractors', { trade: 'plumbing', defect: 'wet wall', zip });
+      ok(!r.ok && r.error.code === 'VALIDATION' && /5 digit US ZIP/.test(r.error.message), `fixer: ZIP "${zip}" is refused in words (${r.ok ? 'accepted' : r.error.message})`);
+    }
+    const odd = await call(a.page, 'findContractors', { trade: 'astrologer', defect: 'wet wall', zip: '10001' });
+    ok(odd.ok && !odd.data.publicSearch, 'fixer: a trade outside the list gets no Maps link');
+    const [x, y] = await Promise.all([1, 2].map(() => call(a.page, 'findContractors', { trade: 'hvac', defect: 'no air', zip: '10001' })));
+    ok(x.ok && y.ok && x.data.publicSearch.mapsUrl === y.data.publicSearch.mapsUrl, 'fixer: a double call gives the same link');
+    const e = await errs(a.page);
+    ok(e.length === 0, `fixer edges: no console errors (${e.join(' | ')})`);
+  } finally {
+    await a.context.close();
+  }
+}
+
+const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

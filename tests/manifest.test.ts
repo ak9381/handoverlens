@@ -23,6 +23,22 @@ describe('manifest', () => {
     ]);
   });
 
+  // The phone's "Waiting on me" JQL: a module only (a minor version), no new scope, egress, web trigger or remote.
+  it('handoverlens.waiting is indexed for JQL, and nothing else that needs consent changed', () => {
+    const full = parse(readFileSync('manifest.yml', 'utf8'));
+    expect(m['jira:entityProperty']).toEqual([{
+      key: 'hl-waiting-index', entityType: 'issue', propertyKey: 'handoverlens.waiting',
+      values: [
+        { path: 'who', type: 'user', searchAlias: 'ssfWaitingWho' },
+        { path: 'waitingOn', type: 'string', searchAlias: 'ssfWaitingOn' },
+        { path: 'since', type: 'date', searchAlias: 'ssfWaitingSince' },
+      ],
+    }]);
+    expect(Object.keys(full.permissions)).toEqual(['scopes', 'content']);
+    expect(m.webtrigger.map((w: { key: string }) => w.key)).toEqual(['hl-whatsapp']);
+    expect(full.remotes.map((r: { key: string }) => r.key)).toEqual(['chain-auditor']);
+  });
+
   it('the VP gadget loads the same UI and resolver; item-thread is a read-only action on the agent', () => {
     expect(m['jira:dashboardGadget']).toEqual([expect.objectContaining({ key: 'hl-vp-gadget', resource: 'ui', resolver: { function: 'resolver' }, thumbnail: 'resource:ui;hl-icon.svg' })]);
     const thread = m.action.find((a: { key: string }) => a.key === 'item-thread');

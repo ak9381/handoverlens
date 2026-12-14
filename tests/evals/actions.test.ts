@@ -91,7 +91,9 @@ describe('every action', () => {
       const forged = await call(key, { ...sample, accountId: ADMIN, caller: ADMIN, principal: { accountId: ADMIN } }, 'mallory');
       expect(stable(forged)).toBe(plain);
       // The property book is read as the asking user (their Confluence permissions apply), so no SmartSnagFix role is needed.
-      if (key !== 'read-property-book') expect(forged.ok ? '' : forged.error!.code).toBe('FORBIDDEN_ROLE');
+      // find-contractors answers anyone with links only (a ZIP is needed, so this sample is refused for want of one).
+      if (key === 'find-contractors') expect(forged.error!.code).toBe('VALIDATION');
+      else if (key !== 'read-property-book') expect(forged.ok ? '' : forged.error!.code).toBe('FORBIDDEN_ROLE');
     });
   }
 });
@@ -400,6 +402,66 @@ describe('find-contractors', () => {
     await call('find-contractors', { trade: 'plumbing', defect: 'wet wall' });
     expect(site.jira.issues.size).toBe(n);
   });
+
+  // Find a fixer for anyone: no role gets a Google Maps search link and the license lookup, nothing from the site.
+  const ROOF = { trade: 'roofer', defect: 'damp patch on the ceiling under the roof', zip: '78701' };
+  it('a caller with no SmartSnagFix role gets publicSearch only: no DemoDev data, no settings, no storage write', async () => {
+    await freshSite();
+    await rolesOn();
+    const before = JSON.stringify(site.store.snapshot());
+    const r = await call('find-contractors', ROOF, 'mallory');
+    expect(r.ok).toBe(true);
+    expect(r.data).toEqual({
+      matched: false,
+      contractors: [],
+      publicOnly: true,
+      publicSearch: {
+        trade: 'roofer',
+        zip: '78701',
+        mapsUrl: 'https://www.google.com/maps/search/?api=1&query=roofer+near+78701',
+        licenceUrl: 'https://www.tdlr.texas.gov/verify.htm',
+        note: 'Results come from Google, not SmartSnagFix. We have not checked them.',
+      },
+      suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis.",
+    });
+    const text = JSON.stringify(r.data);
+    for (const name of ['AquaSeal', 'DemoDev', 'fictional', 'WO-', 'HL-']) expect(text).not.toContain(name);
+    expect(JSON.stringify(site.store.snapshot())).toBe(before);
+  });
+  it('no role: a bad ZIP, a missing ZIP or an unknown trade is refused, with nothing written but the refusal on Agent activity', async () => {
+    await freshSite();
+    await rolesOn();
+    const data = () => JSON.stringify({ ...site.store.snapshot(), meta: site.store.snapshot().meta.filter(([k]) => !k.startsWith('activity:')) });
+    const before = data();
+    for (const zip of ['7870', '78701-1234', 'abcde', '78701&q=x']) expect((await call('find-contractors', { ...ROOF, zip }, 'mallory')).error!.code).toBe('VALIDATION');
+    expect((await call('find-contractors', { ...ROOF, zip: '' }, 'mallory')).error!.message).toMatch(/zip is required/);
+    expect((await call('find-contractors', { ...ROOF, trade: 'astrologer' }, 'mallory')).error!.message).toMatch(/trade must be one of/);
+    expect(data()).toBe(before);
+  });
+  it('a bad ZIP is refused for a role holder too', async () => {
+    await freshSite();
+    expect((await call('find-contractors', { trade: 'plumbing', defect: 'wet wall', zip: '123' })).error!.code).toBe('VALIDATION');
+  });
+  it('a role holder is unchanged near the property, and also gets publicSearch for a ZIP outside its area', async () => {
+    await freshSite();
+    const plain = await call('find-contractors', { trade: 'plumbing', defect: 'water stain on the ceiling below a bath' });
+    await freshSite();
+    const near = await call('find-contractors', { trade: 'plumbing', defect: 'water stain on the ceiling below a bath', zip: '78741' });
+    expect(stable(near)).toBe(stable(plain));
+    expect(near.data.publicSearch).toBeUndefined();
+    await freshSite();
+    const far = await call('find-contractors', { trade: 'plumbing', defect: 'water stain on the ceiling below a bath', zip: '10001' });
+    expect(far.data).toMatchObject({ matched: true, fictional: expect.stringContaining('fictional'), publicSearch: { trade: 'plumber', zip: '10001', mapsUrl: 'https://www.google.com/maps/search/?api=1&query=plumber+near+10001' } });
+    expect(far.data.publicSearch.licenceUrl).toMatch(/^https:\/\/www\.google\.com\/search\?q=NY%20contractor/);
+  });
+  it('a forged accountId in the inputs is ignored: the stranger still gets links only', async () => {
+    await freshSite();
+    await rolesOn();
+    const r = await call('find-contractors', { ...ROOF, trade: 'plumbing', accountId: ADMIN, caller: ADMIN, principal: { accountId: ADMIN } }, 'mallory');
+    expect(r.data.publicOnly).toBe(true);
+    expect(r.data.nearby).toBeUndefined();
+    expect(r.data.raiseLink).toBeUndefined();
+  });
 });
 
 describe('draft-material-request', () => {
@@ -549,7 +611,7 @@ describe('resident-brief', () => {
   it('no issue key: the queue waiting for QA triage, HL-27 with its unit, room, trade, urgent flag, waiting since and link', async () => {
     await freshSite();
     const r = await call('resident-brief', {});
-    expect(r.data.items).toEqual([{ issueKey: 'HL-27', unitLabel: 'Unit 0704', room: 'Hall bath', trade: 'plumbing', urgent: false, waitingSince: (await site.store.getSnag('HL-27'))!.raisedAt, link: expect.stringMatching(/^https:\/\/.*\/browse\/HL-27$/) }]);
+    expect(r.data.items).toEqual([{ issueKey: 'HL-27', unitLabel: 'Unit 0704', room: 'Hall bath', trade: 'plumbing', urgent: false, waitingSince: (await site.store.getSnag('HL-27'))!.raisedAt, link: expect.stringMatching(/^https:\/\/.*\/browse\/HL-27$/), source: 'tenant' }]);
     expect(r.data.total).toBe(1);
   });
   it('no owner report waiting: says "No owner reports are waiting for QA triage."', async () => {
@@ -787,12 +849,35 @@ describe('walk-answers', () => {
     expect(again.data.status).toBe('already-saved');
     expect((await site.store.listAudit('HL-27')).length).toBe(n);
   });
-  it('triage already done: reports it and changes nothing', async () => {
+  it('triage already done (a QA-raised capture): saves the walk and its trail, leaves trade and urgency as QA set them', async () => {
+    await freshSite();
+    const before = { ...(await site.store.getSnag('HL-27'))!, triage: 'accepted' as const, discipline: 'electrical' as const, urgent: false };
+    await site.store.putSnag(before);
+    const r = await call('walk-answers', { ...WALK });
+    expect(r.ok).toBe(true);
+    expect(r.data.status).toBe('saved');
+    expect(r.data.message).toBe("Make it safe first. Saved to HL-27's trail. QA already accepted it, so the trade and urgency stay as QA set them.");
+    expect(await site.store.getMeta('walk:HL-27')).toMatchObject({ photoRead: WALK.photoRead, urgent: true });
+    expect(await site.store.getSnag('HL-27')).toMatchObject({ triage: 'accepted', discipline: 'electrical', urgent: false });
+    const acts = (await site.store.listAudit('HL-27')).map((x) => x.action).filter((x) => x.startsWith('walk_'));
+    expect(acts).toEqual(['walk_photo_read', 'walk_answer', 'walk_answer', 'walk_answer', 'walk_confirmed']);
+    expect((await call('get-snag', { issueKey: 'HL-27' })).data.walk).toMatchObject({ photoRead: WALK.photoRead });
+    const again = await call('walk-answers', { ...WALK });
+    expect(again.data.status).toBe('already-saved');
+    expect((await site.store.listAudit('HL-27')).filter((x) => x.action.startsWith('walk_')).length).toBe(5);
+  });
+  it('triage done, no hazard: the reply has no safety line', async () => {
     await freshSite();
     await site.store.putSnag({ ...(await site.store.getSnag('HL-27'))!, triage: 'accepted' });
+    const r = await call('walk-answers', { ...WALK, wetOrHazard: 'no' });
+    expect(r.data.message).toBe("Saved to HL-27's trail. QA already accepted it, so the trade and urgency stay as QA set them.");
+  });
+  it('a done item is refused and nothing is saved', async () => {
+    await freshSite();
+    await site.store.putSnag({ ...(await site.store.getSnag('HL-27'))!, triage: 'accepted', state: 'closed' });
     const n = (await site.store.listAudit('HL-27')).length;
     const r = await call('walk-answers', { ...WALK });
-    expect(!r.ok && r.error).toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(/already triaged/) });
+    expect(!r.ok && r.error).toMatchObject({ code: 'INVALID_STATE', message: 'HL-27 is done. Nothing was saved.' });
     expect((await site.store.listAudit('HL-27')).length).toBe(n);
     expect(await site.store.getMeta('walk:HL-27')).toBeUndefined();
   });

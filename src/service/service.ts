@@ -34,7 +34,9 @@ import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHea
 import { ACTIVITY_MAX, listActivity, type ActivityEntry } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedOwnerPhotoKey, seedPhotoKey } from '../seed/illustrations';
-import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
+import { milesBetween, rankNearby, splitHandedBack, zipPoint, type NearbyContractor } from '../core/nearby';
+import { RING_MILES } from '../core/proofmap';
+import { FIXER_TRADES, publicSearch, validZip, type PublicSearch } from '../core/fixer';
 import { boxCenter, unitWords } from '../core/property';
 import { IMPORT_BATCH, parsePunchCsv } from '../core/punchCsv';
 import { scorecards } from '../core/scorecard';
@@ -79,7 +81,7 @@ const importHeldWords = (h: ImportHold | undefined, now: string) =>
 /** Jira issue property with a read-only gate snapshot for outside agents (the assignable agent). Never read by the gate. */
 export const GATE_PROPERTY = 'handoverlens.gate';
 
-export type TriageQueue = { items: { issueKey: string; unitLabel: string; room: string; trade: string; urgent: boolean; waitingSince: string; link: string }[]; total: number; message?: 'No owner reports are waiting for QA triage.' };
+export type TriageQueue = { items: { issueKey: string; unitLabel: string; room: string; trade: string; urgent: boolean; waitingSince: string; link: string; /** field: a phone capture. */ source: 'tenant' | 'field' }[]; total: number; message?: 'No owner reports are waiting for QA triage.' };
 
 export class HandoverService {
   constructor(protected deps: Deps) {}
@@ -764,15 +766,26 @@ export class HandoverService {
    * procedure (cited) and the contractors on work orders for that trade, and keeps a prefilled draft so the raise form
    * can offer it. Rovo's read is a suggestion; a person confirms the trade before anything is created.
    */
-  async findContractors(caller: Caller, p: { trade: string; defect: string; room?: string }): Promise<Result<ScanResult>> {
+  async findContractors(caller: Caller, p: { trade: string; defect: string; room?: string; zip?: string }): Promise<Result<ScanResult>> {
     return this.safe(async () => {
+      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
+      const zip = String(p?.zip ?? '').trim();
+      if (zip && !validZip(zip)) return fail('VALIDATION', 'zip must be a 5 digit US ZIP, like 78701.');
       const v = await this.viewer(caller);
-      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      // No SmartSnagFix role (a resident or a visitor): a Google Maps search link and the license lookup only. Nothing
+      // from this site is read out or written, and no DemoDev contractor is named.
+      if (!v) {
+        if (!zip) return fail('VALIDATION', 'zip is required: the 5 digit US ZIP of the home.');
+        const search = publicSearch(p?.trade, zip);
+        if (!search) return fail('VALIDATION', `trade must be one of: ${FIXER_TRADES.join(', ')}.`);
+        return ok({ matched: false, contractors: [], publicSearch: search, publicOnly: true, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
+      }
       const trade = String(p?.trade ?? '').toLowerCase().trim();
       const defect = String(p?.defect ?? '').slice(0, 300).trim();
       if (!defect) return fail('VALIDATION', 'defect is required: a few words for what the photo shows.');
       const s = await this.store.getSettings();
       const raiseLink = s.projectKey && this.deps.appPageUrl ? await this.deps.appPageUrl(s.projectKey) : undefined;
+      const extra = this.fixerExtras(s, trade, zip);
       await this.store.putMeta(`scan:${v.accountId}`, { trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, defect, room: p.room ? String(p.room).slice(0, 60) : undefined, at: this.now(), place: placeOf(s) });
       const found = DISCIPLINES.includes(trade as Discipline) ? await this.findProcedure({ query: defect, discipline: trade }) : undefined;
       // The demo tower follows DemoDev's own method statements first; a starter page only when none matches.
@@ -782,7 +795,7 @@ export class HandoverService {
       if (!best) {
         // No procedure to cite, but who covers the home for that trade is still worth showing.
         const near = DISCIPLINES.includes(trade as Discipline) ? await this.nearbyFor(s, v, trade) : undefined;
-        return ok({ matched: false, message: "I couldn't find a repair procedure for this. Raise it and pick the trade yourself.", trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, contractors: [], ...(near ? { nearby: near.nearby, ...(near.homeZip ? { homeZip: near.homeZip } : {}), ...(near.fictional ? { fictional: near.fictional } : {}) } : {}), raiseLink, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
+        return ok({ matched: false, message: "I couldn't find a repair procedure for this. Raise it and pick the trade yourself.", trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, contractors: [], ...(near ? { nearby: near.nearby, ...(near.homeZip ? { homeZip: near.homeZip } : {}), ...(near.fictional ? { fictional: near.fictional } : {}) } : {}), raiseLink, ...extra, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
       }
       const proc = (await this.loadProcedure(best.pageId)).procedure;
       const first = proc?.steps[0];
@@ -796,9 +809,23 @@ export class HandoverService {
         contractors: near.contractors,
         ...(near.fictional ? { fictional: near.fictional } : {}),
         raiseLink,
+        ...extra,
         suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis. QA confirms the trade when raising it.",
       });
     });
+  }
+
+  /**
+   * ownerPortalUrl: the owner's "Report a problem in my home" form, for a home under the builder's warranty.
+   * publicSearch: only when the ZIP the person gave is beyond the largest ring around the property (or either is unknown).
+   */
+  private fixerExtras(s: Settings, trade: string, zip: string): Pick<ScanResult, 'publicSearch' | 'ownerPortalUrl'> {
+    const portal = s.portal?.url && s.portal.ownerRequestTypeId ? `${s.portal.url}/create/${s.portal.ownerRequestTypeId}` : undefined;
+    const home = zipPoint(s.homeZip ?? (!s.property ? DEMO_HOME_ZIP : undefined));
+    const there = zipPoint(zip);
+    const outside = !!zip && (!home || !there || milesBetween(home, there) > RING_MILES[RING_MILES.length - 1]);
+    const search = outside ? publicSearch(trade, zip) : null;
+    return { ...(search ? { publicSearch: search } : {}), ...(portal ? { ownerPortalUrl: portal } : {}) };
   }
 
   /**
@@ -2498,6 +2525,7 @@ export class HandoverService {
     });
   }
   getItemThread(caller: Caller, p: { issueKey: string }) { return this.loop.getItemThread(caller, p); }
+  waitingFor(caller: Caller, p: { issueKey: string }) { return this.loop.waitingFor(caller, p); }
 
   // ---------- VP view, item trail and weekly page (src/service/vp.ts) ----------
   protected get vp(): VpDesk {
@@ -2886,10 +2914,11 @@ export class HandoverService {
       const { projectKey, property } = await this.store.getSettings();
       const site = await this.deps.jira.siteUrl();
       const waiting = (await this.store.listSnags())
-        .filter((sn) => sn.source === 'tenant' && sn.triage === 'pending' && (!projectKey || sn.issueKey.startsWith(`${projectKey}-`)))
+        // Owner reports and phone captures (a capture with no trade is held for QA to confirm the drafted one).
+        .filter((sn) => (sn.source === 'tenant' || sn.source === 'field') && sn.triage === 'pending' && (!projectKey || sn.issueKey.startsWith(`${projectKey}-`)))
         .sort((a, b) => a.raisedAt.localeCompare(b.raisedAt));
       const items = await Promise.all(
-        waiting.slice(0, 20).map(async (sn) => ({ issueKey: sn.issueKey, unitLabel: unitWords(await this.store.getUnit(sn.unitId), sn.unitId, property), room: sn.room, trade: String(sn.discipline), urgent: !!sn.urgent, waitingSince: sn.raisedAt, link: `${site}/browse/${sn.issueKey}` })),
+        waiting.slice(0, 20).map(async (sn) => ({ issueKey: sn.issueKey, unitLabel: unitWords(await this.store.getUnit(sn.unitId), sn.unitId, property), room: sn.room, trade: String(sn.discipline), urgent: !!sn.urgent, waitingSince: sn.raisedAt, link: `${site}/browse/${sn.issueKey}`, source: sn.source === 'field' ? ('field' as const) : ('tenant' as const) })),
       );
       return ok({ items, total: waiting.length, ...(waiting.length ? {} : { message: 'No owner reports are waiting for QA triage.' as const }) });
     });
@@ -2952,8 +2981,8 @@ export class HandoverService {
 
   // ---------- site walk (Rovo asks, a person answers, QA applies at triage) ----------
   /**
-   * Saves a walk's answers and the agent's photo read as suggestions for QA triage, with trail rows. Changes no field
-   * of the item. Same role rule as raising (QA). A second confirm reports the first save and writes nothing.
+   * Saves a walk's answers and the agent's photo read with trail rows, on any item that is not done. While triage is
+   * pending they are QA's triage suggestions; after it they stay on the trail only. Changes no field of the item. Same role rule as raising (QA). A second confirm reports the first save and writes nothing.
    */
   async walkAnswers(caller: Caller, p: Record<string, unknown>): Promise<Result<{ status: 'saved' | 'already-saved'; issueKey: string; suggestion: { trade?: string; urgent: boolean; sameAs?: string }; message: string; link: string }>> {
     return this.safe(async () => {
@@ -2966,14 +2995,18 @@ export class HandoverService {
       const blocked = await this.guard(v, snag);
       if (blocked) return blocked;
       const link = `${await this.deps.jira.siteUrl()}/browse/${key}`;
+      // Triage still pending: the walk prefills QA's triage. Already accepted (QA raised it, or QA triaged): trail only.
+      const pending = snag.triage === 'pending';
       const reply = (w: Walk, status: 'saved' | 'already-saved') => {
         const suggestion = { ...(w.trade ? { trade: w.trade } : {}), urgent: w.urgent, ...(w.sameAs ? { sameAs: w.sameAs } : {}) };
-        const said = status === 'saved' ? `Saved your answers on ${key} as suggestions.` : `Your answers on ${key} were already saved; nothing more was saved.`;
-        return ok({ status, issueKey: key, suggestion, message: `${w.urgent ? 'Make it safe first. ' : ''}${said} QA accepts them at triage in SmartSnagFix.`, link });
+        const said = status === 'already-saved' ? `Your answers on ${key} were already saved; nothing more was saved.`
+          : pending ? `Saved your answers on ${key} as suggestions. QA accepts them at triage in SmartSnagFix.`
+          : `Saved to ${key}'s trail. QA already accepted it, so the trade and urgency stay as QA set them.`;
+        return ok({ status, issueKey: key, suggestion, message: `${w.urgent ? 'Make it safe first. ' : ''}${said}`, link });
       };
       const saved = await this.store.getMeta<WalkSaved>(`walk:${key}`);
       if (saved) return reply(saved, 'already-saved');
-      if (snag.triage !== 'pending') return fail('INVALID_STATE', `QA already triaged ${key}. Nothing was saved.`);
+      if (DONE_STATES.includes(snag.state)) return fail('INVALID_STATE', `${key} is done. Nothing was saved.`);
       const w = checkWalk(p);
       if ('error' in w) return fail('VALIDATION', `${w.error} Nothing was saved.`);
       if (w.sameAs && (w.sameAs === key || !(await this.store.getSnag(w.sameAs)))) return fail('VALIDATION', `sameAs: ${w.sameAs} is not another SmartSnagFix punch item. Nothing was saved.`);
@@ -3190,6 +3223,7 @@ export class HandoverService {
           rail: railOf(stages),
           citation: citeStep?.step && c.procedure ? `${c.procedure.procedureId} v${c.procedure.version}, step ${citeStep.step.stepNo}` : undefined,
           source: sn.source ?? 'qa',
+          ...rowPhoto(sn, stages),
         });
       }
       const order = { redo: 0, todo: 1, waiting: 2, done: 3 } as const;
@@ -3259,10 +3293,10 @@ export class HandoverService {
         f.total++;
         flats.set(sn.unitId, f);
         // What is waiting on the developer's people (QA, approver, witness)
-        const base: Omit<Approval, 'role' | 'what'> = { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, since: sn.raisedAt, ...(DONE_STATES.includes(sn.state) ? { proven: true } : {}) };
+        const base: Omit<Approval, 'role' | 'what'> = { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, since: sn.raisedAt, source: sn.source ?? 'qa', ...rowPhoto(sn), ...(DONE_STATES.includes(sn.state) ? { proven: true } : {}) };
         if (sn.triage === 'pending') {
           stats.tenantReports++;
-          approvals.push({ ...base, role: 'qa', what: 'Triage the owner report' });
+          approvals.push({ ...base, role: 'qa', what: sn.source === 'field' ? 'Triage the phone capture' : 'Triage the owner report' });
           continue;
         }
         if (bucket === 'verified') {
@@ -3275,7 +3309,7 @@ export class HandoverService {
         }
         const c = (await this.loadChain(sn.issueKey))!;
         const rail = railOf(stageStatuses(c));
-        if (rail.length) Object.assign(base, { rail });
+        if (rail.length) Object.assign(base, { rail }, rowPhoto(sn, stageStatuses(c)));
         if (sn.state === 'raised' && !c.plan) approvals.push({ ...base, role: 'qa', what: 'Ask SmartSnagFix for a fix plan' });
         if (sn.state === 'rca_recorded') approvals.push({ ...base, role: 'qa', what: 'Confirm the root cause', since: c.rca?.recordedAt ?? base.since });
         if (sn.state === 'rca_confirmed' && c.plan?.status === 'proposed') approvals.push({ ...base, role: 'approver', what: 'Approve the fix plan', since: c.rca?.confirmedAt ?? base.since });
@@ -4058,6 +4092,11 @@ export type ScanResult = {
   homeZip?: string;
   fictional?: string;
   raiseLink?: string;
+  /** Links only, never a business: a Google Maps search for the trade near the ZIP and the state's license lookup. */
+  publicSearch?: PublicSearch;
+  /** The caller has no SmartSnagFix role: publicSearch is all there is, and the call is not recorded. */
+  publicOnly?: true;
+  ownerPortalUrl?: string;
   suggestion: string;
 };
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
@@ -4086,7 +4125,14 @@ export function rulesSummary(r: RulesPack): RulesSummary {
   const { id, label, dueDays, dueLabel, coverYears, coverLabel, handoverWord, clocks, footer, locale, timeZone } = r;
   return { id, label, dueDays, dueLabel, coverYears, coverLabel, handoverWord, clocks, footer, locale, timeZone };
 }
-export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; /** Photographed, held only by a claim check: the panel counts these as photographed too. */ stagesHeld: number; stagesTotal: number; rail: RailCell[]; citation?: string; source: 'qa' | 'tenant' | 'field' };
+/** A list row's photo: the raise photo, else the latest recorded step photo. The hint picks a seeded sample. */
+export type RowPhoto = { key: string; hint: string };
+export function rowPhoto(sn: Pick<Snag, 'photoKey' | 'rawText'>, stages: { record?: { photoKey?: string }; step?: { name: string } }[] = []): { photo?: RowPhoto } {
+  if (sn.photoKey) return { photo: { key: sn.photoKey, hint: sn.rawText } };
+  const last = [...stages].reverse().find((x) => x.record?.photoKey);
+  return last ? { photo: { key: last.record!.photoKey!, hint: last.step?.name ?? sn.rawText } } : {};
+}
+export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; /** Photographed, held only by a claim check: the panel counts these as photographed too. */ stagesHeld: number; stagesTotal: number; rail: RailCell[]; citation?: string; source: 'qa' | 'tenant' | 'field'; photo?: RowPhoto };
 export type ContractorQueue = { company: string; companies: string[]; items: QueueItem[] };
 /** A plan step as a list row draws it: the same five looks as the proof rail's cells. */
 export type RailCell = 'done' | 'wait' | 'rejected' | 'next' | 'locked';
@@ -4096,7 +4142,7 @@ export function railOf(stages: { status: string }[]): RailCell[] {
   const next = stages.findIndex((s) => s.status === 'open' || s.status === 'rejected');
   return stages.map((s, i) => (s.status === 'verified' ? 'done' : s.status === 'rejected' ? 'rejected' : s.status === 'open' ? (i === next ? 'next' : 'locked') : s.status === 'locked' ? 'locked' : 'wait'));
 }
-export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean; /** One cell per plan step. Absent with no plan. */ rail?: RailCell[] };
+export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean; /** One cell per plan step. Absent with no plan. */ rail?: RailCell[]; source?: 'qa' | 'tenant' | 'field'; photo?: RowPhoto };
 type Tally = { open: number; fixing: number; verified: number; overdue: number; total: number };
 export type Dashboard = {
   projectName: string; tower: string; flatsTotal: number; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary;
@@ -4116,7 +4162,7 @@ export function waitingWords(w: string): string {
   return `Waiting on ${who} to ${what}`;
 }
 export function waitFor(s: Snag, hasPlan: boolean): string {
-  if (s.triage === 'pending') return s.comebackOf ? 'QA: mark the step that failed' : 'QA: triage the owner report';
+  if (s.triage === 'pending') return s.comebackOf ? 'QA: mark the step that failed' : s.source === 'field' ? 'QA: triage the phone capture' : 'QA: triage the owner report';
   if (!s.woId && !DONE_STATES.includes(s.state)) return 'QA: pick a contractor';
   if (s.lane === 'quick') return s.state === 'chain_complete' ? 'QA: check the after photo' : DONE_STATES.includes(s.state) || s.state === 'signed' ? 'nobody' : 'contractor: after photo';
   return waitingOn(s.state, hasPlan);

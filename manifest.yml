@@ -553,6 +553,22 @@ modules:
       description: Blocks a SmartSnagFix punch item from moving to Done until its fix chain
         is complete and signed by a witness. Other issues pass.
       function: validate-close
+  # The Capture app's "Waiting on me": JQL as the signed-in user on the property the review loop writes (account IDs,
+  # the role word and a time only). A module, not a scope: no consent again.
+  jira:entityProperty:
+    - key: hl-waiting-index
+      entityType: issue
+      propertyKey: handoverlens.waiting
+      values:
+        - path: who
+          type: user
+          searchAlias: ssfWaitingWho
+        - path: waitingOn
+          type: string
+          searchAlias: ssfWaitingOn
+        - path: since
+          type: date
+          searchAlias: ssfWaitingSince
   rovo:agent:
     - key: hl-agent
       name: SmartSnagFix
@@ -698,8 +714,8 @@ modules:
       name: Save site walk answers
       function: act-walk-answers
       actionVerb: CREATE
-      description: Call once, after the site walk questions are answered. Saves the answers and your photo read as
-        suggestions for QA triage of a punch item. Changes no field; QA accepts them in SmartSnagFix.
+      description: Call once, after the site walk questions are answered. Saves the answers and your photo read on a punch
+        item that is not done, as suggestions for QA triage, or on the trail if QA already accepted it. Changes no field.
       inputs:
         issueKey:
           title: Issue key
@@ -904,13 +920,20 @@ modules:
       function: act-find-contractors
       actionVerb: GET
       description: After describing a user's photo of a defect, look up the matching repair procedure
-        (cited) and the contractors on work orders for that trade. The user confirms before anything is raised.
+        (cited) and the contractors on work orders for that trade, or for anyone a Google Maps search link and
+        the state license lookup. Nothing is raised.
       inputs:
         trade:
           title: Trade
           type: string
           required: true
-          description: One of plumbing, electrical, architectural, structural, mechanical.
+          description: One of plumbing, electrical, architectural, structural, mechanical, roofer, plumber,
+            electrician, hvac, general-contractor, drywall-painter, mold-water.
+        zip:
+          title: ZIP
+          type: string
+          required: false
+          description: The home's 5 digit US ZIP, if the user gave it.
         defect:
           title: Defect
           type: string

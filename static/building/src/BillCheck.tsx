@@ -19,7 +19,7 @@ import type { DateRules } from './RunningBill';
 import { call, isForge, openIssue } from './api';
 import { download } from './download';
 import { billWords, payApp, wastageWords } from './words';
-import RunningBill from './RunningBill';
+import RunningBill, { HeldClaim } from './RunningBill';
 import { BoqCards, FoldLine, heldWords } from './BoqCards';
 import { Icon, type IconName } from './icons';
 import { IconCount, ProgressBar, ReasonChip, ReasonChips } from './viz';
@@ -199,7 +199,7 @@ function Claim({ icon, claimed, allowed, accepted, unit, what }: { icon: 'crew' 
   );
 }
 
-function Table({ s }: { s: BillStatement }) {
+function Table({ s, onDecided }: { s: BillStatement; onDecided: () => void }) {
   const [all, setAll] = useState(false);
   const rows = all ? s.rows : s.rows.filter(exception);
   return (
@@ -218,6 +218,7 @@ function Table({ s }: { s: BillStatement }) {
               <span className="st">
                 <ReasonChip tone={STATUS_TONE[r.status]} text={`${billStatusText(r.status)}${r.reason ? `: ${r.reason}` : ''}${r.reviewer ? ` (${r.reviewer})` : ''}`} />
               </span>
+              {r.status !== 'within' && <HeldClaim row={r} onDecided={onDecided} />}
             </li>
           ))}
         </ul>
@@ -311,9 +312,15 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
   const [raReady, setRaReady] = useState<string | null>(null);
   // A work order's step claims fold into one line until asked for; the pay application leads.
   const [claimsOpen, setClaimsOpen] = useState<string | null>(null);
+  // A claim accepted or sent back on a line changes the statement: it reloads with the pay application.
+  const [decided, setDecided] = useState(0);
+  const onDecided = () => {
+    setDecided((n) => n + 1);
+    setBillBump((n) => n + 1);
+  };
   useEffect(() => {
     call<BillStatements>('billStatement', {}).then((r) => (r.ok ? setData(r.data) : setErr(r.error.message)));
-  }, [refreshKey]);
+  }, [refreshKey, decided]);
   // Work orders with claims to check or sent back come first: that's where the engineer's attention goes.
   const attention = (s: BillStatement) => (s.counts.waiting ?? 0) * 2 + (s.counts.sent_back ?? 0) + (s.amounts.withheld > 0 ? 1 : 0);
   const list = (data?.statements ?? []).filter((s) => s.rows.length).sort((a, b) => attention(b) - attention(a));
@@ -353,7 +360,7 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
       {shown && (
         <div className="hl-bill" data-testid="bill-open">
           {/* One headline per work order: the contractor's pay application. Everything under it is one line until tapped. */}
-          <RunningBill key={`r-${shown.woId}`} woId={shown.woId} refreshKey={refreshKey} rules={rules} ratesNote={data?.ratesNote} onShown={setRaShown} onNote={setRaNote} onReady={() => setRaReady(shown.woId)} onChanged={() => setBillBump((n) => n + 1)} />
+          <RunningBill key={`r-${shown.woId}`} woId={shown.woId} refreshKey={refreshKey} rules={rules} ratesNote={data?.ratesNote} onShown={setRaShown} onNote={setRaNote} onReady={() => setRaReady(shown.woId)} onChanged={() => setBillBump((n) => n + 1)} claims={shown.rows} onClaimDecided={onDecided} />
           {raReady === shown.woId && (<>
           <section className="hl-bill-claims" aria-label={`Step claims on ${shown.woId}`} data-testid="bill-claims">
             <FoldLine what="Step claims" amount={heldWords(shown.amounts.withheld, shown.amounts.priced > 0, shown.currency)} open={claimsOpen === shown.woId} onToggle={() => setClaimsOpen(claimsOpen === shown.woId ? null : shown.woId)} controls={`claims-${shown.woId}`} testid="bill-wo-totals" />
@@ -365,7 +372,7 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
                 </div>
                 <p className="hl-bill-relate" data-testid="bill-relate">{raShown ? `They feed ${payApp(raShown)} above: crew and material claimed on each step, at your rates.` : 'Crew and material claimed on each step, at your rates.'}</p>
                 <Days key={`d-${shown.woId}`} s={shown} />
-                <Table key={`t-${shown.woId}`} s={shown} />
+                <Table key={`t-${shown.woId}`} s={shown} onDecided={onDecided} />
               </div>
             )}
             {shown.recovery && <Recovery r={shown.recovery} woId={shown.woId} currency={shown.currency} />}

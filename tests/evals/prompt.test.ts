@@ -183,4 +183,42 @@ describe('site walk: read the raise photo, ask up to 4 questions one at a time, 
     expect(a.inputs.trade.required).toBe(false);
     expect(a.inputs.sameAs.required).toBe(false);
   });
+  it('the skill no longer says a triaged item saves nothing: the walk saves to the trail on any item not done', () => {
+    const walk = readFileSync('skills/site-walk/SKILL.md', 'utf8');
+    expect(walk).not.toMatch(/already triaged/);
+    expect(walk).toMatch(/on any item that is not done/);
+    expect(action('walk-answers').description).toMatch(/not done/);
+  });
+});
+
+// Find a fixer: a person with no SmartSnagFix role gets links only (FIXER-SEARCH-RESEARCH-14DEC).
+describe('job E: who fixes this, for anyone', () => {
+  const e = job('E');
+  it('photo read is a suggestion, then at most 3 questions one per message, hazard first, ZIP only if unknown', () => {
+    expect(e).toContain('labelled "My read of the photo (a suggestion):"');
+    expect(e).toContain('Ask at most 3 short questions, one per message, waiting for each answer');
+    expect(e).toContain('and if yes say "Make it safe first."');
+    expect(e).toContain('is the home under a builder warranty');
+    expect(e).toContain("Ask the ZIP only if you don't know it.");
+    expect(e.indexOf('Make it safe first')).toBeLessThan(e.indexOf('Call find-contractors'));
+  });
+  it('names the trade, then a warranty home goes to the builder first', () => {
+    expect(e).toContain('"This needs a licensed electrician."');
+    expect(e).toContain('say "Report it to your builder" first, as [Report it to your builder](ownerPortalUrl) when given');
+    expect(e).toContain('"Report a problem in my home"');
+    expect(e).toContain('"DemoDev contractors are fictional"');
+  });
+  it('otherwise the Maps link, the license lookup and the exact honesty line; never a rank or a business', () => {
+    expect(e).toContain('[Search for <trade>s near <zip> on Google Maps](mapsUrl)');
+    expect(e).toContain('[Check the license](licenceUrl)');
+    expect(e).toContain('exactly "Results come from Google, not SmartSnagFix. We have not checked them."');
+    expect(e).toContain('Never name, rank or rate a real business, and never say "recommended" or "best".');
+  });
+  it('find-contractors takes an optional ZIP; its description fits and names no issue key', () => {
+    const a = action('find-contractors');
+    expect(a.actionVerb).toBe('GET');
+    expect(a.inputs.zip.required).toBe(false);
+    expect(a.description.length).toBeLessThanOrEqual(255);
+    expect(a.description).not.toMatch(/\b[A-Z][A-Z0-9]+-\d+\b/);
+  });
 });

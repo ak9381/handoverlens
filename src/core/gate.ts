@@ -107,6 +107,13 @@ export function holdBefore(input: GateInput, seq: number, now: string): { seq: n
 }
 
 export function evaluateGate(input: GateInput, opts: { forSign?: string; now?: string } = {}): GateResult {
+  const g = chainGate(input, opts);
+  // Before triage the decision is QA's trade and room, not a cause or plan: the headline names it (the lines stay).
+  if (input.snag.triage !== 'pending' || g.allowed) return g;
+  return { ...g, explanationText: [`Triage ${input.snag.issueKey}: check the trade and room.`, ...g.explanationText.split('\n').slice(1)].join('\n') };
+}
+
+function chainGate(input: GateInput, opts: { forSign?: string; now?: string }): GateResult {
   const { snag, rca, plan, procedure } = input;
   const missing: Missing[] = [];
   const stepsById = new Map((procedure?.steps || []).map((s) => [s.stepId, s]));

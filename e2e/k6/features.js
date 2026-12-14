@@ -760,6 +760,35 @@ export async function walk() {
   }
 }
 
+/** Site walk on an item QA already accepted (a QA-raised capture skips triage): saved to the trail, its card in More. */
+export async function walkAccepted() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&view=panel&issue=HL-27&role=qa', '[data-testid="ask-walk"]', { width: 760, height: 900, name: 'panel' });
+  try {
+    const t = await call(page, 'triageSnag', { issueKey: 'HL-27', decision: 'accept', discipline: 'plumbing', room: 'Hall bath' });
+    ok(t.ok, `walk accepted: QA accepts HL-27 first (${t.ok ? 'ok' : t.error.message})`);
+    await page.goto(BASE + '?mock&view=panel&issue=HL-27&role=qa', { waitUntil: 'load' });
+    await page.getByTestId('ask-walk').waitFor();
+    ok((await count(page, '[data-testid="ask-walk"]')) === 1, 'walk accepted: Ask still shows on an accepted item with a photo and no walk');
+    const first = await call(page, 'walkAnswers', WALK);
+    const n = (await walkRows(page)).length;
+    const again = await call(page, 'walkAnswers', WALK);
+    ok(first.ok && first.data.status === 'saved' && first.data.message === "Make it safe first. Saved to HL-27's trail. QA already accepted it, so the trade and urgency stay as QA set them.", `walk accepted: saved to the trail, hazard line first (${first.ok ? first.data.message : first.error.message})`);
+    ok(again.ok && again.data.status === 'already-saved' && (await walkRows(page)).length === n, `walk accepted: a double confirm saves once (${again.ok ? again.data.status : again.error.message}, ${n} rows)`);
+    const rows = (await walkRows(page)).map((x) => x.action);
+    ok(['walk_photo_read', 'walk_answer', 'walk_confirmed'].every((a) => rows.includes(a)), `walk accepted: the thread has the walk rows (${rows.join(', ')})`);
+    const c = await call(page, 'getSnagChain', { issueKey: 'HL-27' });
+    ok(c.ok && c.data.snag.discipline === 'plumbing' && !c.data.snag.urgent, `walk accepted: trade and urgency stay as QA set them (${c.ok ? `${c.data.snag.discipline} ${c.data.snag.urgent}` : c.error.message})`);
+    await page.goto(BASE + '?mock&view=panel&issue=HL-27&role=qa', { waitUntil: 'load' });
+    await page.locator('[data-testid="more-walk"] [data-testid="walk-card"]').waitFor();
+    ok((await text(page, '[data-testid="more-walk"] [data-testid="walk-card"]')).includes(WALK.photoRead), 'walk accepted: the saved walk card shows in More');
+    ok((await count(page, '[data-testid="ask-walk"]')) === 0 && (await count(page, '[data-testid="triage"]')) === 0, 'walk accepted: no Ask and no triage box once saved');
+    const errs = await errors();
+    ok(errs.length === 0, `walk accepted: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** 12. The CSV import any time: Settings, Punch items, Import a CSV (not only on the one-time ready screen). */
 export async function settingsImport() {
   const { context, page, errors } = await openPage(browser, '?mock&fresh&reset', '[data-testid="start"]', { name: 'setup' });
@@ -782,7 +811,26 @@ export async function settingsImport() {
   }
 }
 
-const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp, walk };
+/** Find a fixer: near the property the DemoDev list as before; a ZIP beyond its area adds a Google Maps search link. */
+export async function fixer() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    const defect = 'water stain on the ceiling below a bath';
+    const near = await call(page, 'findContractors', { trade: 'plumbing', defect, zip: '78741' });
+    ok(near.ok && near.data.matched && near.data.nearby.length > 0 && /fictional/.test(near.data.fictional) && !near.data.publicSearch, `fixer: near the property, the DemoDev list and no Maps link (${near.ok ? near.data.nearby.length : near.error.message})`);
+    const far = await call(page, 'findContractors', { trade: 'roofer', defect: 'damp patch under the roof', zip: '10001' });
+    const ps = far.ok ? far.data.publicSearch : undefined;
+    ok(!!ps && ps.mapsUrl === 'https://www.google.com/maps/search/?api=1&query=roofer+near+10001' && ps.note === 'Results come from Google, not SmartSnagFix. We have not checked them.', `fixer: a ZIP beyond the property gets the Maps search link and the note (${ps ? ps.mapsUrl : far.ok ? 'none' : far.error.message})`);
+    const tx = await call(page, 'findContractors', { trade: 'electrician', defect: 'dead outlet', zip: '75201' });
+    ok(tx.ok && tx.data.publicSearch.licenceUrl === 'https://www.tdlr.texas.gov/verify.htm', 'fixer: a Texas ZIP gets the TDLR license lookup');
+    const errs = await errors();
+    ok(errs.length === 0, `fixer: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp, walk, walkAccepted, fixer };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

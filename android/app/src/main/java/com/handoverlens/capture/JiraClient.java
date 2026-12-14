@@ -105,8 +105,74 @@ final class JiraClient {
         return new JSONObject(res).optJSONObject("value");
     }
 
+    /** A refusal from Jira, kept apart from no signal (any other IOException): 401 means sign in again, 400 not set up. */
+    static final class HttpError extends java.io.IOException {
+        final int code;
+        HttpError(int code) { super("Jira said " + code); this.code = code; }
+    }
+
+    /**
+     * The items waiting on the signed-in person in the loaded SmartSnagFix project, oldest first, at most 30.
+     * One call; the camera screen's count is this list's size.
+     */
+    java.util.List<Waiting.Row> waitingOnMe(Units.Catalog loaded) throws java.io.IOException {
+        String jql = Waiting.jql(loaded.projectKey, loaded);
+        HttpURLConnection c = open("/rest/api/3/search/jql?jql=" + java.net.URLEncoder.encode(jql, "UTF-8")
+                + "&fields=summary,attachment&properties=" + Waiting.PROP + "&maxResults=" + Waiting.MAX, "GET");
+        String res = read(c);
+        if (c.getResponseCode() >= 300) throw new HttpError(c.getResponseCode());
+        java.util.List<Waiting.Row> out = new java.util.ArrayList<>();
+        try {
+            JSONArray issues = new JSONObject(res).optJSONArray("issues");
+            for (int i = 0; issues != null && i < issues.length(); i++) {
+                JSONObject is = issues.getJSONObject(i);
+                String key = is.optString("key");
+                if (!Waiting.ISSUE.matcher(key).matches()) continue; // the key goes into a URL: only a real key
+                JSONObject f = is.optJSONObject("fields");
+                JSONObject props = is.optJSONObject("properties");
+                JSONObject w = props == null ? null : props.optJSONObject(Waiting.PROP);
+                out.add(new Waiting.Row(key, Waiting.word(w == null ? null : w.optString("waitingOn")),
+                        Waiting.place(f == null ? null : f.optString("summary")), Waiting.parseSince(w == null ? null : w.optString("since")),
+                        firstPhoto(f == null ? null : f.optJSONArray("attachment"))));
+            }
+        } catch (org.json.JSONException e) {
+            throw new java.io.IOException("Unreadable answer from Jira", e);
+        }
+        return out;
+    }
+
+    /** The raise photo: the earliest image attachment. */
+    private static String firstPhoto(JSONArray atts) {
+        String id = null, at = null;
+        for (int i = 0; atts != null && i < atts.length(); i++) {
+            JSONObject a = atts.optJSONObject(i);
+            if (a == null || !a.optString("mimeType").startsWith("image/") || !a.optString("id").matches("[0-9]+")) continue;
+            String created = a.optString("created");
+            if (at == null || created.compareTo(at) < 0) { id = a.optString("id"); at = created; }
+        }
+        return id;
+    }
+
+    /** A small picture of an attachment, as the signed-in person. */
+    byte[] thumbnail(String attachmentId) throws java.io.IOException {
+        if (attachmentId == null || !attachmentId.matches("[0-9]+")) throw new java.io.IOException("not an attachment id");
+        HttpURLConnection c = open("/rest/api/3/attachment/thumbnail/" + attachmentId, "GET");
+        c.setRequestProperty("Accept", "image/*");
+        if (c.getResponseCode() >= 300) throw new HttpError(c.getResponseCode());
+        try (InputStream in = c.getInputStream()) {
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0 && b.size() < 2_000_000) b.write(buf, 0, n);
+            return b.toByteArray();
+        }
+    }
+
     /** The item in Jira, where the Rovo chat (and the SmartSnagFix agent) is one tap away. */
     String browseUrl(String issueKey) { return base + "/browse/" + issueKey; }
+
+    /** The same link from the site name alone (no token needed to build a link). */
+    static String browseUrl(String site, String issueKey) { return new JiraClient(site, "", "").browseUrl(issueKey); }
 
     /** Signed-in check: who am I on this site. */
     String whoami() throws Exception {
@@ -116,7 +182,7 @@ final class JiraClient {
         return new JSONObject(res).optString("displayName", "you");
     }
 
-    private HttpURLConnection open(String path, String method) throws Exception {
+    private HttpURLConnection open(String path, String method) throws java.io.IOException {
         HttpURLConnection c = (HttpURLConnection) new URL(base + path).openConnection();
         c.setRequestMethod(method);
         c.setConnectTimeout(15000);
@@ -126,12 +192,12 @@ final class JiraClient {
         return c;
     }
 
-    private static void write(HttpURLConnection c, byte[] data) throws Exception {
+    private static void write(HttpURLConnection c, byte[] data) throws java.io.IOException {
         c.setDoOutput(true);
         try (OutputStream o = c.getOutputStream()) { o.write(data); }
     }
 
-    private static String read(HttpURLConnection c) throws Exception {
+    private static String read(HttpURLConnection c) throws java.io.IOException {
         InputStream in = c.getResponseCode() >= 300 ? c.getErrorStream() : c.getInputStream();
         if (in == null) return "";
         ByteArrayOutputStream b = new ByteArrayOutputStream();

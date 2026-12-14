@@ -9,6 +9,7 @@ import { ErrorMsg, HoldTag, Skeleton } from './ui';
 import { MiniRail } from './viz';
 import { useSnagUrl } from './snagUrl';
 import { Icon } from './icons';
+import RowThumb, { overdueWords } from './Rows';
 
 const SECTIONS: { key: QueueItem['bucket']; title: string; empty: string }[] = [
   { key: 'redo', title: 'Needs redo', empty: 'Nothing sent back. Good.' },
@@ -102,12 +103,13 @@ export default function ContractorQueue({ company }: { company?: string }) {
                   {items.filter((i) => i.unitId === u).map((i) => {
                     const go = sectionOf(i) === 'todo' || i.bucket === 'redo' ? goLabel(i.next) : null;
                     return (
-                      <button key={i.issueKey} className={`hl-qcard ${sectionOf(i)} ${open === i.issueKey ? 'active' : ''}`} data-testid={`qcard-${i.issueKey}`} onClick={() => setOpen(i.issueKey)}>
+                      <button key={i.issueKey} className={`hl-qcard hl-qrow ${sectionOf(i)} ${open === i.issueKey ? 'active' : ''}`} data-testid={`qcard-${i.issueKey}`} onClick={() => setOpen(i.issueKey)}>
+                        <span className="hl-qthumb"><RowThumb photo={i.photo} phoneOnly /></span>
                         <span className="hl-qhead">
                           <b>{i.room}</b>
                           <HoldTag issueKey={i.issueKey} proven={i.bucket === 'done'} />
                           <span className={`hl-due ${i.overdue ? 'late' : i.daysLeft <= 7 && i.bucket !== 'done' ? 'soon' : ''}`}>
-                            {i.bucket === 'done' ? i.next : i.overdue ? `${-i.daysLeft}d overdue` : `due ${fmtDate(i.dueAt)}`}
+                            {i.bucket === 'done' ? i.next : i.overdue ? overdueWords(-i.daysLeft) : `due ${fmtDate(i.dueAt)}`}
                           </span>
                         </span>
                         {(sectionOf(i) === 'waiting' || (i.bucket !== 'done' && (!go || /returned/.test(i.next)))) && <span className="hl-qwait">{stepWords(i.next)}</span>}

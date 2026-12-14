@@ -188,6 +188,7 @@ resolver.define('getVpSummary', async (req: Req) => service().getVpSummary(calle
 resolver.define('getItemTrail', async (req: Req) => service().getItemTrail(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('writeVpReport', async (req: Req) => service().writeVpReport(caller(req)));
 resolver.define('getItemThread', async (req: Req) => service().getItemThread(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('waitingFor', async (req: Req) => service().waitingFor(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('assignContractor', async (req: Req) => service().assignContractor(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 
 export const handler = resolver.getDefinitions();
@@ -230,8 +231,11 @@ export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
       causeNote: String(p.causeNote ?? ''),
     }),
   );
-export const actFindContractors = async (p: ActionPayload, ctx: ActionContext) =>
-  out('find-contractors', p, ctx, await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined }));
+export const actFindContractors = async (p: ActionPayload, ctx: ActionContext) => {
+  const r = await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined, zip: p.zip ? String(p.zip) : undefined });
+  // A caller with no SmartSnagFix role gets links only, and leaves nothing in this site's storage (no activity row).
+  return r.ok && r.data.publicOnly ? r : out('find-contractors', p, ctx, r);
+};
 // Drafts only (the lines, cited, and who supplies them). It never writes to Jira; a person sends it from the panel.
 export const actDraftMaterialRequest = async (p: ActionPayload, ctx: ActionContext) => out('draft-material-request', p, ctx, await service().draftMaterialRequest(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 // Read only, both: Rovo explains the materials on a punch item and reads the company's policy. It decides nothing.
