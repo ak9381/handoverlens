@@ -423,6 +423,8 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
   const S = useScene();
   const group = useRef<THREE.Group>(null);
   const tapped = useRef<string | null>(null);
+  // On a phone the line sits centred above the unit, so it never runs off the screen or under the floor rail.
+  const narrow = useThree((t) => t.size.width < 600);
   const byId = useMemo(() => new Map(units.map((u) => [u.unitId, u])), [units]);
   useFrame((_, dt) => {
     if (!group.current) return;
@@ -478,7 +480,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
         </mesh>
       </FloorGroup>
       {hovered && hoverPos && (
-        <Html position={hoverPos} zIndexRange={[30, 20]} style={{ transform: 'translate(14px, -50%)' }}>
+        <Html position={hoverPos} zIndexRange={[30, 20]} style={{ transform: narrow ? 'translate(-50%, calc(-100% - 10px))' : 'translate(14px, -50%)' }}>
           <div className="hl-card line" data-testid="hover-card">
             <i className={`hl-dot tone-${toneOf(hovered).tone}`} />
             {lineOf(hovered, role)}
