@@ -52,6 +52,15 @@ describe('decision thread groups', () => {
     expect(g[1].rows[1].evidence.crew).toBe('2 crew, allowance 2');
   });
 
+  it('a step that waits on a decision keeps its own line, so its notice follows it', () => {
+    const rows = [
+      ...[3, 4].map((n) => row({ key: `HL-3#s${n}`, action: 'stage_verified', seq: n, words: `Recorded step ${n}` })),
+      row({ key: 'HL-3#s5', action: 'stage_witness_pending', seq: 5, words: 'Recorded step 5' }),
+      row({ key: 'HL-3#s6', action: 'stage_verified', seq: 6, words: 'Recorded step 6' }),
+    ];
+    expect(groupThread(rows).map((g) => g.words)).toEqual(['Recorded steps 3 and 4', 'Recorded step 5', 'Recorded step 6']);
+  });
+
   it('a different person, item or day starts a new line', () => {
     const rows = [
       row({ key: 'HL-14#1', action: 'stage_verified', seq: 1 }),

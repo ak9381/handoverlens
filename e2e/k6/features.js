@@ -17,7 +17,7 @@ const ACTIONS = [
   'tab-agent',
   'claim-open', 'override-open',
   'loop-trail-open', 'loop-thread', 'loop-witness',
-  'vp-tab', 'vp-num-open', 'vp-key-thread', 'vp-ask', 'vp-rollup', 'trail-open', 'trail-pick', 'vp-gadget', 'vp-report',
+  'vp-tab', 'vp-num-open', 'vp-key-thread', 'vp-ask', 'vp-rollup', 'trail-open', 'trail-pick', 'vp-gadget', 'vp-gadget-ask', 'vp-report',
 ];
 // Bringing the demo back reloads 27 seeded punch items behind a progress line: a batch job a person watches, held to
 // the 3 s first-screen budget rather than the 1 s tap budget.
@@ -571,7 +571,7 @@ export async function loop() {
     await page.getByTestId('trail-view-thread').click();
     await page.getByTestId('thread').waitFor();
     rows = await threadRows(page);
-    ok(rows.some((r) => /\|reviewer_notified\|Notified/.test(r)), `loop: the owner's report on the triage queue shows "Notified" in its thread (${rows.map((r) => r.split('|')[1]).join(', ')})`);
+    ok(rows.some((r) => /\|reviewer_notified\|.*\bNotified\b/.test(r)), `loop: the owner's report on the triage queue shows "Notified" in its thread (${rows.map((r) => r.split('|')[1]).join(', ')})`);
     const errs = await errors();
     ok(errs.length === 0, `loop: no console errors (${errs.join(' | ')})`);
   } finally {
@@ -650,6 +650,18 @@ export async function vp() {
     ok(errs.length === 0, `vp: no console errors on the gadget (${errs.join(' | ')})`);
   } finally {
     await g.context.close();
+  }
+
+  // Rovo off (or not open in a gadget): Ask opens the VP tab instead.
+  const off = await openPage(browser, '?mock&role=qa&view=gadget&rovo=off', '[data-testid="vp-gadget"]', { name: 'gadget' });
+  try {
+    await off.page.getByTestId('vp-ask-comebacks_at_step').waitFor();
+    await timed('vp-gadget-ask', () => off.page.getByTestId('vp-ask-comebacks_at_step').click(), visible(off.page, '[data-testid="dashboard"][data-tab="vp"] [data-testid="vp-strip"]'));
+    ok((await count(off.page, '[data-testid="vp-gadget"]')) === 0 && (await count(off.page, '[data-testid="dashboard"][data-tab="vp"]')) === 1, 'vp: with Rovo off the gadget\'s Ask opens the VP tab');
+    const errs = await off.errors();
+    ok(errs.length === 0, `vp: no console errors on the gadget fallback (${errs.join(' | ')})`);
+  } finally {
+    await off.context.close();
   }
 }
 

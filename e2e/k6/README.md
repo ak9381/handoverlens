@@ -59,7 +59,7 @@ suites run.
     discrepancies on the seed in rule order, a number opening its items, Ask the agent with the question written, a
     discrepancy key opening its drawer on the decision thread, Close back to the tab, AquaSeal's roll-up (step 8: HL-19,
     HL-23, HL-24), Write this week's report (same title on a second press), no layout shift; HL-19's trail graph (HL-14
-    and HL-19, "$650 held", one dashed comeback edge, a node tap scrolls the thread); the gadget with no 3D code.
+    and HL-19, "$650 held", one dashed comeback edge, a node tap scrolls the thread); the gadget with no 3D code; with Rovo off (`?rovo=off`) the gadget's Ask opens the VP tab.
 - `feature-edges.js`: the same features under double taps (Run, Ask Rovo, Import, Ask SmartSnagFix, Accept, Approve,
   marking a failed step), bad files and words (empty, header only, wrong columns, a photo named .csv, every row bad, a
   duplicate or blank room name, a page with its Rooms table removed, a reason too short), a reload while placing rooms,

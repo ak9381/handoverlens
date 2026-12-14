@@ -196,10 +196,11 @@ describe('trail', () => {
     expect(trail.items[1].teams).toEqual({ crew: ['AquaSeal crew'], checker: ['Site QA'], same: false });
   });
 
-  it('an item waiting on triage is not on a trail', async () => {
+  it('an item waiting on triage is on its own trail only (QA reads its thread before triage), and on no other', async () => {
     const m = await seeded();
-    const r = await m.vp.getItemTrail(me, { issueKey: 'HL-27' });
-    expect(!r.ok && r.error.code).toBe('NOT_FOUND');
+    const r = data(await m.vp.getItemTrail(me, { issueKey: 'HL-27' }));
+    expect(r.trail.items.map((i) => i.issueKey)).toEqual(['HL-27']);
+    expect(data(await m.vp.getVpSummary(me, {})).numbers.open.sources).not.toContain('HL-27');
   });
 });
 

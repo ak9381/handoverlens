@@ -60,10 +60,11 @@ describe('item trail', () => {
     noDash(t);
   });
 
-  it('triage pending or rejected items are left out of the trail', () => {
-    const f = [facts(snag('A', closedOn('2026-11-05'))), facts(snag('B', { comebackOf: 'A', triage: 'rejected' })), facts(snag('C', { triage: 'pending' }))];
+  it('triage pending or rejected items are left out of the trail, except the item asked about (its thread waits on QA)', () => {
+    const f = [facts(snag('A', closedOn('2026-11-05'))), facts(snag('B', { comebackOf: 'A', triage: 'rejected' })), facts(snag('C', { triage: 'pending' })), facts(snag('D', { comebackOf: 'A', triage: 'pending' }))];
     expect(keys(itemTrail('A', input(f)))).toEqual(['A']);
-    expect(itemTrail('C', input(f))).toBeUndefined();
+    expect(keys(itemTrail('C', input(f)))).toEqual(['C']);
+    expect(keys(itemTrail('D', input(f)))).toEqual(['A', 'D']);
   });
 });
 

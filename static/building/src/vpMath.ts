@@ -58,7 +58,8 @@ export function trailLayout(items: Pick<TrailItem, 'issueKey' | 'comebackOf'>[])
   return { w, h, nodes, edges };
 }
 
-const STEP_ROW = /^stage_(verified|witness_pending|headcount_pending)$/;
+// Only steps with nothing to check fold together: a step that waits on a decision keeps its line, its notice after it.
+const STEP_ROW = /^stage_verified$/;
 
 /** Step numbers as words: "1 to 4" when they run on, else "1, 3 and 5". */
 export function stepRun(seqs: number[]): string {

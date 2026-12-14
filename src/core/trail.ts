@@ -108,7 +108,8 @@ function trailItem(f: ItemFacts, input: VpInput, byKey: Map<string, ItemFacts>, 
  * first visit stops the walk (missingOriginal); a cycle stops it too, never loops.
  */
 export function itemTrail(focus: string, input: VpInput): Trail | undefined {
-  const live = input.facts.filter((f) => isLive(f.snag));
+  // The item asked about is always on its own trail, even while it waits on triage.
+  const live = input.facts.filter((f) => isLive(f.snag) || f.snag.issueKey === focus);
   const byKey = new Map(live.map((f) => [f.snag.issueKey, f]));
   if (!byKey.has(focus)) return undefined;
   const children = new Map<string, string[]>();
