@@ -25,6 +25,7 @@ public class SelfCheck extends Instrumentation {
         String screen = args.getString("screen");
         if (screen != null && screen.startsWith("waiting")) { showWaiting(screen); return; }
         if (screen != null && (screen.startsWith("reports") || screen.startsWith("recheck"))) { showReports(screen); return; }
+        if (screen != null && screen.startsWith("public")) { showPublic(screen); return; }
         Bundle out = new Bundle();
         int run = 0;
         try {
@@ -204,6 +205,59 @@ public class SelfCheck extends Instrumentation {
             boolean backend = false;
             if (si.metaData != null) for (String k : si.metaData.keySet()) backend |= k.startsWith("backend:");
             run++; check(!backend, "no usage-logging backend is registered");
+
+            // Public mode: the ZIP check, the look payload, the safety rules, and no ranking words anywhere.
+            for (String z : new String[]{"78701", " 10001 "}) { run++; check(Public.validZip(z), "valid ZIP " + z); }
+            for (String z : new String[]{null, "", "7870", "787011", "7870a", "78 01"}) { run++; check(!Public.validZip(z), "bad ZIP " + z); }
+            android.graphics.Bitmap big = android.graphics.Bitmap.createBitmap(1280, 720, android.graphics.Bitmap.Config.ARGB_8888);
+            big.eraseColor(0xFFB8B2A6);
+            byte[] small = Public.forLook(big, 0.5, 0.5);
+            android.graphics.BitmapFactory.Options bo = new android.graphics.BitmapFactory.Options();
+            bo.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(small, 0, small.length, bo);
+            run++; check(bo.outWidth == 768 && bo.outHeight == 432 && small.length < 150_000 && (small[0] & 0xFF) == 0xFF && (small[1] & 0xFF) == 0xD8, "the look photo is a JPEG of 768 px at most, under 150 KB");
+            JSONObject l1 = Public.lookPayload(small, " Stain on the ceiling ", "78701", 1, new ArrayList<>());
+            run++; check(l1.getString("image").startsWith("data:image/jpeg;base64,") && "Stain on the ceiling".equals(l1.getString("words")) && "78701".equals(l1.getString("zip"))
+                    && l1.getInt("round") == 1 && !l1.has("answers") && l1.length() == 4, "round 1 payload: photo, words, ZIP, round, nothing else");
+            List<String[]> qa = new ArrayList<>();
+            qa.add(new String[]{"Is it still dripping?", "Yes"});
+            JSONObject l2 = Public.lookPayload(null, "Stain", "78701", 2, qa);
+            run++; check(!l2.has("image") && l2.getJSONArray("answers").length() == 1 && "Yes".equals(l2.getJSONArray("answers").getJSONObject(0).getString("a")), "round 2 payload: text only, with the answer");
+            boolean refusedPayload = true;
+            for (Object[] bad : new Object[][]{{"7870", 1, 0}, {"78701", 4, 3}, {"78701", 2, 0}, {"78701", 0, 0}}) {
+                List<String[]> sofar = new ArrayList<>();
+                for (int k = 0; k < (int) bad[2]; k++) sofar.add(new String[]{"q", "a"});
+                try { Public.lookPayload(small, "x", (String) bad[0], (int) bad[1], sofar); refusedPayload = false; } catch (IllegalArgumentException e) { }
+            }
+            try { Public.lookPayload(null, "x", "78701", 1, new ArrayList<>()); refusedPayload = false; } catch (IllegalArgumentException e) { }
+            run++; check(refusedPayload, "bad ZIP, bad round, missing answers or no photo in round 1 are refused");
+            run++; check(Public.safetyLine("electric").equals("Make it safe first. Switch off the breaker for that area and keep away from it.")
+                    && Public.safetyLine("water").equals("Make it safe first. Turn off the water at the main valve.")
+                    && Public.safetyLine("none").isEmpty() && Public.safetyLine(null).isEmpty() && Public.safetyLine("lava").isEmpty(), "safety lines from the table");
+            for (String h : new String[]{"none", "fire", "gas", "electric", "water", "structure"}) {
+                boolean says911 = Public.safetyLine(h).contains("911");
+                run++; check(says911 == Public.calls911(h) && says911 == (h.equals("fire") || h.equals("gas")), "911 only for fire and gas: " + h);
+            }
+            Public.Read rd = new Public.Read("A stain.", "plumber", "plumber", "water", "", null);
+            run++; check(rd.safety.equals(Public.safetyLine("water")), "the read shows the rule line, never the model's words");
+            for (String line : Public.allWords()) { run++; check(!Public.ranks(line) && !line.contains("\u00b7") && !line.contains("\u2014") && !line.contains("\u2013"), "no ranking words or banned marks: " + line); }
+            run++; check(Public.ranks("The best plumber") && Public.ranks("Recommended") && Public.ranks("top rated fixers") && !Public.ranks("Stop the leak"), "the ranking check catches ranking words");
+            Public.Fixer fictional = new Public.Fixer("Leakwise Plumbing", "plumber", 3.2, "SAMPLE-PLU-0301", "TX", null, "512-555-0110", null, null, true);
+            Public.Fixer joined = new Public.Fixer("Austin Pipe Co", "plumber", -1, "M-1", "TX", null, null, "a@b.example", "2026-12", false);
+            run++; check("plumber, 3.2 miles".equals(fictional.line("plumber")) && "Fictional, for the demo.".equals(fictional.sinceLine())
+                    && "plumber".equals(joined.line("plumber")) && "On SmartSnagFix since Dec 2026".equals(joined.sinceLine()), "fixer row lines");
+            String body = Public.mailBody("Leakwise Plumbing", "Stain on the ceiling", rd, qa, "78701");
+            run++; check(body.contains("What we see (a suggestion): A stain.") && body.contains("Is it still dripping? Yes") && body.contains("78701") && !Public.ranks(body), "the email carries the read, labelled a suggestion");
+            run++; check("tel:5125550110".equals(String.valueOf(Public.dial("512-555-0110").getData())) && android.content.Intent.ACTION_DIAL.equals(Public.dial("1").getAction()), "Call opens the dialer, never calls by itself");
+            android.content.Intent noPhoto = Public.mail("a@b.example", "s", "b", null);
+            run++; check(android.content.Intent.ACTION_SENDTO.equals(noPhoto.getAction()) && !noPhoto.hasExtra(android.content.Intent.EXTRA_STREAM), "Email without the photo carries no photo");
+            android.content.Intent withPhoto = Public.mail("a@b.example", "s", "b", PhotoProvider.uri());
+            android.content.Intent inner = withPhoto.getParcelableExtra(android.content.Intent.EXTRA_INTENT);
+            run++; check(inner != null && PhotoProvider.uri().equals(inner.getParcelableExtra(android.content.Intent.EXTRA_STREAM)), "Email with the photo attaches it");
+            Public.Fixers parsed = Public.fixersOf(new JSONObject("{\"fixers\":[{\"name\":\"A\",\"trades\":[\"plumber\"],\"miles\":2.5,\"licence\":\"L\",\"licenceState\":\"TX\",\"phone\":\"512-555-0110\",\"fictional\":true}],\"note\":\"n\",\"mapsUrl\":\"https://www.google.com/maps/search/?api=1&query=x\",\"tradeLabel\":\"plumber\"}"));
+            run++; check(parsed.rows.size() == 1 && parsed.rows.get(0).miles == 2.5 && parsed.rows.get(0).email == null && parsed.rows.get(0).fictional && "plumber".equals(parsed.tradeLabel), "fixer list parses");
+            Public.Read pr = Public.Read.of(new JSONObject("{\"seen\":\"S\",\"trade\":\"electrician\",\"tradeLabel\":\"electrician\",\"hazard\":\"fire\",\"safety\":\"ignored\",\"question\":\"Q?\",\"choices\":[\"Yes\",\"No\"]}"));
+            run++; check(pr.safety.equals(Public.safetyLine("fire")) && pr.choices.size() == 2 && "Q?".equals(pr.question), "read parses; the safety line is the phone's own rule");
         } catch (Throwable t) {
             failed.add("crashed: " + t);
         }
@@ -326,6 +380,68 @@ public class SelfCheck extends Instrumentation {
                             set(a, "sentHazard", args.getString("hazard") != null);
                         }
                     }
+                    java.lang.reflect.Method show = MainActivity.class.getDeclaredMethod("show", Class.forName("com.handoverlens.capture.MainActivity$Screen"));
+                    show.setAccessible(true);
+                    show.invoke(a, Enum.valueOf((Class) Class.forName("com.handoverlens.capture.MainActivity$Screen"), screen));
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+            Thread.sleep(20000);
+            out.putString(Instrumentation.REPORT_KEY_STREAMRESULT, "shown\n");
+        } catch (Throwable t) {
+            out.putString(Instrumentation.REPORT_KEY_STREAMRESULT, "FAIL " + t + "\n");
+        }
+        finish(0, out);
+    }
+
+    /**
+     * Shows public mode's screens with sample data (no network, nothing sent, the saved site untouched):
+     * -e screen public-start | public-zip | public-words | public-read | public-read-fire | public-read-last |
+     * public-warranty | public-builder | public-fixers | public-none. The fixers are the fictional DemoDev ones.
+     */
+    private void showPublic(String which) {
+        Bundle out = new Bundle();
+        try {
+            android.content.Intent i = new android.content.Intent(getTargetContext(), MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            MainActivity a = (MainActivity) startActivitySync(i);
+            android.graphics.Bitmap photo = android.graphics.Bitmap.createBitmap(600, 800, android.graphics.Bitmap.Config.ARGB_8888);
+            photo.eraseColor(0xFFCCCCCC);
+            android.graphics.Canvas cv = new android.graphics.Canvas(photo);
+            cv.drawRect(0, 0, 600, 260, paint(0xFFB4B4B4)); // a ceiling
+            cv.drawCircle(330, 180, 70, paint(0xFF9A8F7E)); // a stain on it
+            boolean fire = which.equals("public-read-fire");
+            Public.Read read = fire
+                    ? new Public.Read("Black scorch marks around a wall outlet, and the cover plate is melted at one corner.", "electrician", "electrician", "fire", "", null)
+                    : new Public.Read("A brown water stain on the ceiling, about a foot across, near the light fitting.", "plumber", "plumber", "water",
+                    which.equals("public-read-last") ? "" : "Is it still dripping, or is it dry to the touch?", java.util.Arrays.asList("Still dripping", "Dry", "Not sure"));
+            List<String[]> answers = new ArrayList<>();
+            if (which.equals("public-read-last")) { answers.add(new String[]{"Is it still dripping, or is it dry to the touch?", "Still dripping"}); answers.add(new String[]{"Is there a bathroom above it?", "Yes"}); }
+            Public.Fixers list = new Public.Fixers();
+            list.note = which.equals("public-none") ? Public.NOTE : "Results come from fixers who joined SmartSnagFix. We have not checked them. DemoDev fixers are fictional, for the demo.";
+            list.tradeLabel = "plumber";
+            list.mapsUrl = "https://www.google.com/maps/search/?api=1&query=plumber+near+78701";
+            list.licenceUrl = "https://tsbpe.texas.gov/find-a-licenseregistration/";
+            if (!which.equals("public-none")) {
+                list.rows.add(new Public.Fixer("Leakwise Plumbing", "plumber", 2.6, "SAMPLE-PLU-0301", "TX", list.licenceUrl, "512-555-0110", "demo-fixer-1@example.com", null, true));
+                list.rows.add(new Public.Fixer("Pipewren Plumbing", "plumber", 5.9, "SAMPLE-PLU-0302", "TX", list.licenceUrl, "512-555-0111", "demo-fixer-2@example.com", null, true));
+            }
+            String screen = which.equals("public-start") ? "START" : which.equals("public-zip") ? "P_ZIP" : which.equals("public-words") ? "P_WORDS"
+                    : which.startsWith("public-read") ? "P_READ" : which.equals("public-warranty") ? "P_WARRANTY" : which.equals("public-builder") ? "P_BUILDER" : "P_FIXERS";
+            runOnMainSync(() -> {
+                try {
+                    set(a, "sample", true);
+                    set(a, "publicMode", !screen.equals("START"));
+                    set(a, "zip", which.equals("public-zip") ? "" : "78701");
+                    set(a, "bmp", photo);
+                    set(a, "px", 0.55);
+                    set(a, "py", 0.22);
+                    set(a, "noteText", "Water stain on the ceiling under the bathroom");
+                    set(a, "status", "");
+                    set(a, "read", which.equals("public-words") ? null : read);
+                    java.lang.reflect.Field af = MainActivity.class.getDeclaredField("answers");
+                    af.setAccessible(true);
+                    ((List<String[]>) af.get(a)).clear();
+                    ((List<String[]>) af.get(a)).addAll(answers);
+                    set(a, "fixerList", list);
                     java.lang.reflect.Method show = MainActivity.class.getDeclaredMethod("show", Class.forName("com.handoverlens.capture.MainActivity$Screen"));
                     show.setAccessible(true);
                     show.invoke(a, Enum.valueOf((Class) Class.forName("com.handoverlens.capture.MainActivity$Screen"), screen));

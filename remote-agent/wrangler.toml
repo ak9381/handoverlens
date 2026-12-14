@@ -14,6 +14,18 @@ DAILY_SCANS_TOTAL_CAP = "100"
 DAILY_SCAN_USD_CAP = "2"
 EST_USD_PER_SCAN = "0.04"
 
+# Public mode (src/public.ts): photo looks per caller per day (round 1), follow-up rounds per caller, all looks per
+# day together (bounds the Workers AI bill), fixer lookups per caller; the 8 fictional DemoDev fixers while "on".
+PUBLIC_LOOKS_PER_DAY = "10"
+PUBLIC_ROUNDS_PER_DAY = "20"
+PUBLIC_LOOKS_TOTAL_PER_DAY = "500"
+PUBLIC_FIXER_LOOKUPS_PER_DAY = "60"
+PUBLIC_DEMO_FIXERS = "on"
+
+# Workers AI (Gemma 4 vision): the owner's Cloudflare account, no key.
+[ai]
+binding = "AI"
+
 [[kv_namespaces]]
 binding = "STATE"
 id = "c4f8244dfa0a45c68e19ff31939b5c32"

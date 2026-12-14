@@ -16,6 +16,8 @@ export type Fixer = {
   /** Two letter state that issued the license. */
   licenceState: string;
   contact: string;
+  /** Ticked "Show my business to people nearby who ask SmartSnagFix" (src/core/publicDirectory.ts). */
+  publish?: true;
   accountId?: string;
   joinRequestKey?: string;
   status: FixerStatus;
@@ -49,7 +51,7 @@ const clean = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').tr
 const STATES = new Set('AL AK AZ AR CA CO CT DE DC FL GA HI ID IL IN IA KS KY LA ME MD MA MI MN MS MO MT NE NV NH NJ NM NY NC ND OH OK OR PA RI SC SD TN TX UT VT VA WA WV WI WY'.split(' '));
 
 /** A fixer's own form from the portal, checked. Returns the fields or the problem in plain words. */
-export function fixerForm(p: Record<string, unknown>): { ok: true; value: Pick<Fixer, 'name' | 'trades' | 'baseZip' | 'radiusMiles' | 'licence' | 'licenceState' | 'contact'> } | { ok: false; problem: string } {
+export function fixerForm(p: Record<string, unknown>): { ok: true; value: Pick<Fixer, 'name' | 'trades' | 'baseZip' | 'radiusMiles' | 'licence' | 'licenceState' | 'contact' | 'publish'> } | { ok: false; problem: string } {
   const name = clean(p.name, 80);
   const trades = (Array.isArray(p.trades) ? p.trades : String(p.trades ?? '').split(',')).map((t) => clean(t, 40).toLowerCase()).filter(Boolean);
   const baseZip = clean(p.baseZip, 10);
@@ -64,7 +66,7 @@ export function fixerForm(p: Record<string, unknown>): { ok: true; value: Pick<F
   if (!/^[A-Za-z0-9-]{3,40}$/.test(licence)) return { ok: false, problem: 'Give your license number as it is printed (letters, numbers and dashes).' };
   if (!STATES.has(licenceState)) return { ok: false, problem: 'Give the two letter state that issued your license, like TX.' };
   if (contact.length < 5) return { ok: false, problem: 'Give a phone number or email the person can reach you on.' };
-  return { ok: true, value: { name, trades: [...new Set(trades)], baseZip, radiusMiles, licence, licenceState, contact } };
+  return { ok: true, value: { name, trades: [...new Set(trades)], baseZip, radiusMiles, licence, licenceState, contact, ...(p.publish === true ? { publish: true as const } : {}) } };
 }
 
 /** The state lookup for a fixer's license: the issuing state first, else the state of their base ZIP. */

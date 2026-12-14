@@ -5,6 +5,7 @@ import { PROCEDURES } from '../src/seed/demodev';
 import type { Procedure } from '../src/core/types';
 import { doorCode } from '../src/core/proof';
 import { holdBefore } from '../src/core/gate';
+import type { PublicDirectory } from '../src/service/ports';
 
 export function procedure(id: 'MS-WP-03' | 'MS-EL-02'): Procedure {
   const def = PROCEDURES.find((p) => p.procedureId === id)!;
@@ -14,14 +15,14 @@ export function procedure(id: 'MS-WP-03' | 'MS-EL-02'): Procedure {
 }
 
 /** opts.waitHolds false: a step recorded inside the hold before it is refused, as on site, instead of the clock moving on. */
-export function makeService(opts: { waitHolds?: boolean } = {}) {
+export function makeService(opts: { waitHolds?: boolean; publicDirectory?: PublicDirectory } = {}) {
   let t = Date.parse('2026-12-06T06:00:00.000Z');
   const store = new MemoryStore();
   const jira = new FakeJira('HL');
   const confluence = new FakeConfluence();
   const jiraAdmin = new FakeJiraAdmin();
   let n = 0;
-  const svc = new HandoverService({ store, jira, confluence, jiraAdmin, now: () => new Date((t += 60_000)).toISOString(), rand: () => String(++n) });
+  const svc = new HandoverService({ store, jira, confluence, jiraAdmin, now: () => new Date((t += 60_000)).toISOString(), rand: () => String(++n), ...(opts.publicDirectory ? { publicDirectory: opts.publicDirectory } : {}) });
   jira.validator = (key) => svc.validateClose(key);
   // The app stamps every step photo with the moment it was taken, and a contractor at the door enters its code.
   // Tests get both unless they pass the field themselves (capturedAt: undefined counts as passed: "missing").

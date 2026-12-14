@@ -1,0 +1,204 @@
+// Public mode (no sign-in): anyone with the phone app sends a photo, words and a ZIP; Gemma 4 reads it (vision.ts),
+// fixed rules give the safety line, and the published fixer directory lists who is near. Nothing the person sends is
+// stored: not the photo, not the words, not the ZIP, not the IP (the rate count is keyed by a hash of IP and day).
+// See docs/superpowers/specs/2026-12-15-public-phone-design.md.
+import { fixerName, fixerTradeKey, publicSearch, tradeLicenceUrl, stateOfZip, validZip } from '../../src/core/fixer';
+import { nearestFixers, type Fixer } from '../../src/core/fixerNetwork';
+import { checkSnapshot, demoDirectory, type PublishedFixer } from '../../src/core/publicDirectory';
+import { runVision, type AiRunner, type Hazard } from './vision';
+
+/** The KV calls public mode makes (Workers KV satisfies it; tests pass a fake). */
+export type PublicKV = {
+  get(key: string, type: 'json'): Promise<unknown>;
+  put(key: string, value: string, o?: { expirationTtl?: number }): Promise<void>;
+  list(o: { prefix: string }): Promise<{ keys: { name: string }[] }>;
+};
+export type PublicEnv = {
+  STATE: PublicKV;
+  AI?: AiRunner;
+  PUBLIC_LOOKS_PER_DAY?: string;
+  PUBLIC_ROUNDS_PER_DAY?: string;
+  PUBLIC_LOOKS_TOTAL_PER_DAY?: string;
+  PUBLIC_FIXER_LOOKUPS_PER_DAY?: string;
+  PUBLIC_DEMO_FIXERS?: string;
+};
+
+export const MAX_IMAGE_CHARS = 200_000;
+export const MAX_IMAGE_PX = 768;
+export const MAX_ROUNDS = 3;
+export const FIXERS_SHOWN = 5;
+export const LABEL = 'What we see (a suggestion)';
+export const DIRECTORY_NOTE = 'Results come from fixers who joined SmartSnagFix. We have not checked them.';
+export const FICTIONAL_NOTE = 'DemoDev fixers are fictional, for the demo.';
+const DAY_TTL_S = 2 * 86_400;
+
+/** Fixed rules, never model words. 911 only for fire (fire, smoke, sparks) and gas. */
+export const SAFETY: Record<Hazard, string> = {
+  none: '',
+  fire: 'Get everyone out now and call 911.',
+  gas: 'Leave the home now and call 911 from outside. Do not switch anything on or off.',
+  electric: 'Make it safe first. Switch off the breaker for that area and keep away from it.',
+  water: 'Make it safe first. Turn off the water at the main valve.',
+  structure: 'Make it safe first. Keep everyone away from that area.',
+};
+
+/** What the person says beats the model when it names a danger: fire and gas first, then the rest. */
+export function hazardOf(words: string, model: Hazard): Hazard {
+  // A beeping alarm is not a fire: the device names are taken out before the danger words are read.
+  const w = words.toLowerCase().replace(/\b(smoke|fire|gas|co|carbon monoxide) (alarm|detector)s?\b/g, ' ');
+  if (/\b(fire|flames?|smoke|smoking|sparks?|sparking|burning smell|smells? burning)\b/.test(w)) return 'fire';
+  if (/\b(gas|propane)\b/.test(w) && /\b(smell|smells|leak|leaking|hiss|hissing)\b/.test(w)) return 'gas';
+  if (model === 'fire' || model === 'gas') return model;
+  if (model !== 'none') return model;
+  if (/\b(shock|shocked|exposed wires?|live wires?)\b/.test(w)) return 'electric';
+  if (/\b(flooding|flood|gushing|burst)\b/.test(w)) return 'water';
+  if (/\b(sagging|collapsing|falling)\b/.test(w)) return 'structure';
+  return 'none';
+}
+
+/** Width and height from a JPEG's frame header (SOF0 to SOF15 but not DHT, JPG or DAC); undefined if not a JPEG. */
+export function jpegSize(b: Uint8Array): { w: number; h: number } | undefined {
+  if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return undefined;
+  let i = 2;
+  while (i + 9 < b.length) {
+    if (b[i] !== 0xff) return undefined;
+    const m = b[i + 1];
+    if (m === 0xff) { i++; continue; }
+    const len = (b[i + 2] << 8) | b[i + 3];
+    if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: (b[i + 5] << 8) | b[i + 6], w: (b[i + 7] << 8) | b[i + 8] };
+    i += 2 + len;
+  }
+  return undefined;
+}
+
+function b64bytes(s: string): Uint8Array | undefined {
+  try {
+    const bin = atob(s);
+    const out = new Uint8Array(bin.length);
+    for (let k = 0; k < bin.length; k++) out[k] = bin.charCodeAt(k);
+    return out;
+  } catch {
+    return undefined;
+  }
+}
+
+export type LookAsk = { image?: string; words: string; zip: string; round: number; answers: { q: string; a: string }[] };
+const clip = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+
+/** The request, checked: round 1 needs the photo, rounds 2 and 3 are text only and carry the answers so far. */
+export function checkLook(b: unknown): { ok: true; ask: LookAsk } | { ok: false; status: number; problem: string } {
+  const r = (b ?? {}) as Record<string, unknown>;
+  const round = Number(r.round ?? 1);
+  if (!Number.isInteger(round) || round < 1 || round > MAX_ROUNDS) return { ok: false, status: 400, problem: `round is 1 to ${MAX_ROUNDS}.` };
+  const zip = clip(r.zip, 10);
+  if (!validZip(zip)) return { ok: false, status: 400, problem: 'Give a 5 digit US ZIP, like 78701.' };
+  const words = clip(r.words, 500);
+  const raw = Array.isArray(r.answers) ? r.answers : [];
+  if (raw.length > MAX_ROUNDS - 1) return { ok: false, status: 400, problem: 'At most 2 answers.' };
+  const answers = raw.map((x) => ({ q: clip((x as { q?: unknown })?.q, 200), a: clip((x as { a?: unknown })?.a, 200) })).filter((x) => x.a);
+  if (answers.length !== round - 1) return { ok: false, status: 400, problem: 'Send one answer for each round so far.' };
+  if (round > 1) {
+    if (r.image !== undefined) return { ok: false, status: 400, problem: 'Only the first round carries the photo.' };
+    return { ok: true, ask: { words, zip, round, answers } };
+  }
+  const image = r.image;
+  if (typeof image !== 'string' || !image.startsWith('data:image/jpeg;base64,')) return { ok: false, status: 400, problem: 'Send the photo as a JPEG data URL.' };
+  if (image.length > MAX_IMAGE_CHARS) return { ok: false, status: 413, problem: 'The photo is too large. Send it at 768 px or less.' };
+  const bytes = b64bytes(image.slice('data:image/jpeg;base64,'.length));
+  const size = bytes && jpegSize(bytes);
+  if (!size) return { ok: false, status: 400, problem: 'The photo is not a JPEG.' };
+  if (size.w > MAX_IMAGE_PX || size.h > MAX_IMAGE_PX) return { ok: false, status: 413, problem: 'The photo is too large. Send it at 768 px or less.' };
+  return { ok: true, ask: { image, words, zip, round: 1, answers: [] } };
+}
+
+/** The caller's daily key: a hash of IP and day, so the IP itself is never stored. */
+export async function callerKey(ip: string, day: string): Promise<string> {
+  const d = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(`${day}|${ip}`));
+  return [...new Uint8Array(d)].map((x) => x.toString(16).padStart(2, '0')).join('').slice(0, 32);
+}
+
+/**
+ * Adds one to a daily count if it is under the cap; false when it is full.
+ * shortcut: KV has no atomic add, so two calls in the same instant can both pass; move to a Durable Object if abuse shows.
+ */
+export async function take(kv: PublicKV, key: string, cap: number): Promise<boolean> {
+  const n = Number((await kv.get(key, 'json')) ?? 0);
+  if (!(cap > 0) || n >= cap) return false;
+  await kv.put(key, String(n + 1), { expirationTtl: DAY_TTL_S });
+  return true;
+}
+
+export type PublicFixerRow = { name: string; trades: string[]; miles?: number; licence: string; licenceState: string; licenseUrl?: string; phone?: string; email?: string; since?: string; fictional?: true };
+
+/** Nearest first, with the nearestFixers code of the fixer network; up to FIXERS_SHOWN. Never ranked by anything else. */
+export function fixersNear(directory: PublishedFixer[], trade: string, zip: string): PublicFixerRow[] {
+  const asFixers: Fixer[] = directory.map((f, i) => ({ id: String(i), name: f.name, trades: f.trades, baseZip: f.baseZip, radiusMiles: f.radiusMiles, licence: f.licence, licenceState: f.licenceState, contact: '', status: 'approved' }));
+  return nearestFixers(asFixers, trade, zip, FIXERS_SHOWN).map(({ fixer, miles }) => {
+    const f = directory[Number(fixer.id)];
+    const lic = tradeLicenceUrl(trade, f.licenceState);
+    return { name: f.name, trades: f.trades, ...(miles !== undefined ? { miles } : {}), licence: f.licence, licenceState: f.licenceState, ...(lic ? { licenseUrl: lic } : {}), ...(f.phone ? { phone: f.phone } : {}), ...(f.email ? { email: f.email } : {}), ...(f.since ? { since: f.since } : {}), ...(f.fictional ? { fictional: true as const } : {}) };
+  });
+}
+
+/** Every site's pushed snapshot, plus the fictional DemoDev fixers while the demo is on. */
+async function directory(env: PublicEnv): Promise<PublishedFixer[]> {
+  const out: PublishedFixer[] = env.PUBLIC_DEMO_FIXERS === 'on' ? demoDirectory() : [];
+  // shortcut: one KV read per installation on each lookup; cache a merged copy when installs pass a few hundred.
+  const keys = await env.STATE.list({ prefix: 'pubdir:' });
+  for (const k of keys.keys) {
+    const snap = (await env.STATE.get(k.name, 'json')) as PublishedFixer[] | null;
+    if (Array.isArray(snap)) out.push(...snap);
+  }
+  return out;
+}
+
+const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
+
+/** /public/* routes. verifyInstall checks the Forge Invocation Token and gives the installation, for the directory push only. */
+export async function publicRoute(req: Request, env: PublicEnv, verifyInstall: () => Promise<string | undefined>): Promise<Response> {
+  const path = new URL(req.url).pathname;
+  const day = new Date().toISOString().slice(0, 10);
+  const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
+
+  if (path === '/public/directory' && req.method === 'POST') {
+    const install = await verifyInstall();
+    if (!install) return new Response('Unauthorized', { status: 401 });
+    const snap = checkSnapshot(await req.json().catch(() => null));
+    if (!snap.ok) return json({ error: snap.problem }, 400);
+    await env.STATE.put(`pubdir:${install}`, JSON.stringify(snap.fixers));
+    return json({ ok: true, count: snap.fixers.length });
+  }
+
+  if (path === '/public/fixers' && req.method === 'GET') {
+    const q = new URL(req.url).searchParams;
+    const name = fixerName(q.get('trade') ?? '');
+    const zip = clip(q.get('zip'), 10);
+    const search = publicSearch(q.get('trade') ?? '', zip);
+    if (!name || !search) return json({ error: 'Give a trade we know and a 5 digit US ZIP.' }, 400);
+    if (!(await take(env.STATE, `pub:fixers:${await callerKey(ip, day)}`, Number(env.PUBLIC_FIXER_LOOKUPS_PER_DAY ?? '60')))) return json({ error: 'Too many lookups today. Try again tomorrow.' }, 429);
+    const key = fixerTradeKey(q.get('trade') ?? '')!;
+    const rows = fixersNear(await directory(env), key, zip);
+    const licenceUrl = tradeLicenceUrl(key, stateOfZip(zip));
+    return json({ zip, trade: key, tradeLabel: name.tradeLabel, fixers: rows, note: rows.some((r) => r.fictional) ? `${DIRECTORY_NOTE} ${FICTIONAL_NOTE}` : DIRECTORY_NOTE, mapsUrl: search.mapsUrl, ...(licenceUrl ? { licenceUrl } : {}) });
+  }
+
+  if (path === '/public/look' && req.method === 'POST') {
+    if (Number(req.headers.get('content-length') ?? '0') > MAX_IMAGE_CHARS + 4_000) return json({ error: 'The photo is too large. Send it at 768 px or less.' }, 413);
+    const checked = checkLook(await req.json().catch(() => null));
+    if (!checked.ok) return json({ error: checked.problem }, checked.status);
+    const ask = checked.ask;
+    if (!env.AI) return json({ error: 'The photo reader is not set up.' }, 503);
+    const who = await callerKey(ip, day);
+    const usedUp = () => json({ error: 'You have used today\'s photo looks. Try again tomorrow.' }, 429);
+    if (ask.round === 1) {
+      if (!(await take(env.STATE, `pub:looks:${day}`, Number(env.PUBLIC_LOOKS_TOTAL_PER_DAY ?? '500')))) return usedUp();
+      if (!(await take(env.STATE, `pub:look:${who}`, Number(env.PUBLIC_LOOKS_PER_DAY ?? '10')))) return usedUp();
+    } else if (!(await take(env.STATE, `pub:round:${who}`, Number(env.PUBLIC_ROUNDS_PER_DAY ?? '20')))) return usedUp();
+    const read = await runVision(env.AI, { image: ask.image, words: ask.words, answers: ask.answers, context: 'A home in the United States. The person has no builder login.', askQuestion: ask.round < MAX_ROUNDS });
+    if (!read) return json({ error: 'The photo reader is busy. Try again in a minute.' }, 502);
+    const hazard = hazardOf([ask.words, ...ask.answers.map((a) => a.a)].join(' '), read.hazard);
+    return json({ label: LABEL, seen: read.seen, trade: read.trade, tradeLabel: fixerName(read.trade)?.tradeLabel ?? read.trade, hazard, safety: SAFETY[hazard], round: ask.round, ...(read.question ? { question: read.question, choices: read.choices } : {}) });
+  }
+
+  return new Response('Not found', { status: 404 });
+}

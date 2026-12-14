@@ -9,6 +9,10 @@
         <intent><action android:name="android.speech.RecognitionService" /></intent>
         <!-- Items open in Chrome by package, so the Jira app (no SmartSnagFix panel) does not catch the link. -->
         <package android:name="com.android.chrome" />
+        <!-- Public mode: Call opens the dialer, Email the mail app. -->
+        <intent><action android:name="android.intent.action.DIAL" /><data android:scheme="tel" /></intent>
+        <intent><action android:name="android.intent.action.SENDTO" /><data android:scheme="mailto" /></intent>
+        <intent><action android:name="android.intent.action.SEND" /><data android:mimeType="image/jpeg" /></intent>
     </queries>
     <application
         android:label="SmartSnagFix Capture"
@@ -19,6 +23,8 @@
         <service android:name="com.google.android.datatransport.runtime.backends.TransportBackendDiscovery" android:exported="false">
             <meta-data android:name="backend:com.google.android.datatransport.cct.CctBackendFactory" tools:node="remove" />
         </service>
+        <!-- Public mode: the photo, lent read only to the mail app the person picks for one email. -->
+        <provider android:name=".PhotoProvider" android:authorities="com.handoverlens.capture.photo" android:exported="false" android:grantUriPermissions="true" />
         <activity android:name=".MainActivity" android:exported="true" android:windowSoftInputMode="adjustResize"
             android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden">
             <intent-filter>

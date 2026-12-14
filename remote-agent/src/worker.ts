@@ -9,6 +9,7 @@ import {
   addScan, checkFrames, FAL_SUBMIT_URL, falInput, MAX_GLB_BYTES, NOT_SET_UP, readPointCloud, readStatus, readSubmit, SCAN_ID, SCAN_TTL_S, TOO_LARGE, underScanCap,
   type ScanCount, type ScanJob,
 } from './scan';
+import { publicRoute, type PublicEnv } from './public';
 
 export interface Env {
   FORGE_APP_ID: string;
@@ -22,6 +23,8 @@ export interface Env {
   EST_USD_PER_SCAN?: string;
   STATE: KVNamespace;
 }
+// Public mode's bindings and caps (src/public.ts): Workers AI and the daily limits.
+export type WorkerEnv = Env & PublicEnv;
 
 type Fit = { app?: { apiBaseUrl?: string; installationId?: string }; context?: { cloudId?: string } };
 
@@ -30,9 +33,11 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const rpcError = (id: unknown, code: number, message: string) => json({ jsonrpc: '2.0', id, error: { code, message } });
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/healthz') return new Response('ok');
+    // Public mode: no sign-in, except the directory push, which carries the Forge token like every other route.
+    if (url.pathname.startsWith('/public/')) return publicRoute(req, env, async () => { const f = await verifyFit(req, env); return f ? installOf(f) || undefined : undefined; });
     const scanRoute = url.pathname === '/scan' ? 'start' : /^\/scan\/[^/]+$/.test(url.pathname) ? 'poll' : undefined;
     if (scanRoute === 'start' && req.method !== 'POST') return new Response('Not found', { status: 404 });
     if (scanRoute === 'poll' && req.method !== 'GET') return new Response('Not found', { status: 404 });

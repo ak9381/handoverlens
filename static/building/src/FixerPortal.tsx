@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import type { FixerPortalView } from '@app/service/fixers';
 import { call } from './api';
+import { CONSENT_LINE } from '@app/core/publicDirectory';
 import { ErrorMsg } from './ui';
 
 const requestParam = () => new URLSearchParams(location.search).get('request') ?? undefined;
@@ -17,6 +18,8 @@ function JoinForm({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'join' 
   const f = v.fixer;
   const [form, setForm] = useState({ name: f?.name ?? '', baseZip: f?.baseZip ?? '', radiusMiles: String(f?.radiusMiles ?? 25), licence: f?.licence ?? '', licenceState: f?.licenceState ?? '', contact: f?.contact ?? '' });
   const [trades, setTrades] = useState<string[]>(f?.tradeKeys ?? []);
+  // Off until the fixer ticks it: nothing goes to the public directory without this.
+  const [publish, setPublish] = useState(f?.publish === true);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) => setForm({ ...form, [k]: e.target.value });
@@ -24,7 +27,7 @@ function JoinForm({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'join' 
     if (busy) return;
     setBusy(true);
     setErr(null);
-    const r = await call<{ fixer: unknown }>('fixerJoinSave', { requestKey: requestParam(), ...form, radiusMiles: Number(form.radiusMiles), trades });
+    const r = await call<{ fixer: unknown }>('fixerJoinSave', { requestKey: requestParam(), ...form, radiusMiles: Number(form.radiusMiles), trades, publish });
     if (!r.ok) {
       setBusy(false);
       return setErr(r.error.message);
@@ -64,6 +67,10 @@ function JoinForm({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'join' 
           <div className="hl-field"><label htmlFor="fx-state">State</label><input id="fx-state" className="hl-input" maxLength={2} placeholder="TX" value={form.licenceState} onChange={set('licenceState')} data-testid="fx-state" /></div>
         </div>
         <div className="hl-field"><label htmlFor="fx-contact">Phone or email for the homeowner</label><input id="fx-contact" className="hl-input" autoComplete="tel" value={form.contact} onChange={set('contact')} data-testid="fx-contact" /></div>
+        <label className="hl-fixer-trade" data-testid="fx-publish-row">
+          <input type="checkbox" checked={publish} data-testid="fx-publish" onChange={(e) => setPublish(e.target.checked)} /> {CONSENT_LINE}
+        </label>
+        <p className="hl-fixer-note">Once the builder approves you, people without a builder login who ask SmartSnagFix about a problem near you see your business name, trades, area, license and contact.</p>
         <button type="button" className="hl-btn primary big" disabled={busy} data-testid="fx-save" onClick={save}>{busy ? 'Sending...' : f ? 'Save changes' : 'Send to the builder'}</button>
       </div>
       {err && <ErrorMsg message={err} />}

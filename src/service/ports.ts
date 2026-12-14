@@ -216,6 +216,11 @@ export type JiraAttachment = { id: string; fileName: string; size: number; mimeT
 
 /** One poll of a room scan on the outside service (remote-agent/, Forge Invocation Token checked there). */
 export type ScanPoll = { state: 'running' } | { state: 'done'; glb: Uint8Array; sample?: boolean } | { state: 'failed'; message: string };
+/** The public fixer directory on the Worker (remote-agent/ /public/directory): this site's published snapshot, whole. */
+export interface PublicDirectory {
+  push(fixers: import('../core/publicDirectory').PublishedFixer[]): Promise<void>;
+}
+
 export interface RoomScanner {
   start(frames: string[]): Promise<{ scanId: string } | { error: string; unavailable?: boolean }>;
   poll(scanId: string): Promise<ScanPoll>;
@@ -279,6 +284,8 @@ export type Deps = {
   people?: People;
   /** Room in 3D from a video. Absent: "Scan the room" says it is not set up. */
   scanner?: RoomScanner;
+  /** Where approved fixers who agreed to be shown are published. Absent: nothing leaves the site. */
+  publicDirectory?: PublicDirectory;
   /** Setup shows the video story buttons only when the site sets HL_DEMO_TOOLS=on (recording the demo, not for judges). */
   demoTools?: boolean;
   now?: () => string;

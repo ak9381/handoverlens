@@ -12,6 +12,7 @@ import type { Caller } from './service/ports';
 import { whatsappDesk } from './forge/whatsapp';
 import { RoomScanDesk } from './service/roomScan';
 import { ForgeRoomScanner } from './forge/roomScanner';
+import { ForgePublicDirectory } from './forge/publicDirectory';
 import type { Result } from './core/types';
 import { activityEntry, recordActivity } from './core/activity';
 
@@ -27,7 +28,9 @@ async function appPageUrl(projectKey: string) {
     return undefined;
   }
 }
-const service = (mode: 'user' | 'app' = 'user') => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, demoTools: process.env.HL_DEMO_TOOLS === 'on', ...(mode === 'user' ? { people: new ForgePeople() } : {}) });
+const service = (mode: 'user' | 'app' = 'user') => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, demoTools: process.env.HL_DEMO_TOOLS === 'on', ...(mode === 'user' ? { people: new ForgePeople() } : {}),
+  // Approved fixers who ticked the consent box are published for the phone's public mode; a site turns it off with PUBLIC_DIRECTORY=off.
+  ...(process.env.PUBLIC_DIRECTORY === 'off' ? {} : { publicDirectory: new ForgePublicDirectory() }) });
 // Only "Set up DemoDev" gets the Jira configuration port (manage-configuration scope); the service checks for a Jira admin.
 const setupService = () => new HandoverService({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), jiraAdmin: new ForgeJiraAdmin() });
 
