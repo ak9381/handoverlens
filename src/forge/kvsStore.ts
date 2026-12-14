@@ -266,8 +266,14 @@ export class KvsStore implements Store {
   }
   async clearChain(issueKey: string) {
     await Promise.all([kvs.entity('rca').delete(issueKey), kvs.entity('fixplan').delete(issueKey), kvs.entity('payer_draft').delete(issueKey)]);
-    for (const r of await this.listRecords(issueKey)) await kvs.entity('stage_record').delete(r.key);
-    for (const a of await this.listAudit(issueKey)) await kvs.entity('audit').delete(a.key);
+    // A seeded item has 20 to 30 audit rows: delete in transactions of 25 (the KVS limit) so Reset stays inside 25 s.
+    const [records, audit] = await Promise.all([this.listRecords(issueKey), this.listAudit(issueKey)]);
+    const dels = [...records.map((r) => ({ key: r.key, entityName: 'stage_record' })), ...audit.map((a) => ({ key: a.key, entityName: 'audit' }))];
+    for (let i = 0; i < dels.length; i += 25) {
+      let tx = kvs.transact();
+      for (const d of dels.slice(i, i + 25)) tx = tx.delete(d.key, { entityName: d.entityName });
+      await tx.execute();
+    }
   }
   async atomically(ops: AtomicOp[]) {
     for (let i = 0; i < ops.length; i += 25) {
