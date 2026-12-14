@@ -1280,23 +1280,6 @@ modules:
           description: Confluence space key; defaults to the one on the setup page.
   # Teamwork Graph connector: each punch item's proof record, its unit, building, work order and contractor go into the
   # graph so Rovo Search, Chat and any agent can read them. A site admin connects it in Atlassian Administration.
-  graph:connector:
-    - key: hl-graph
-      name: SmartSnagFix
-      icons:
-        light: https://raw.githubusercontent.com/ak9381/handoverlens/12bb4e6c51b39a09e688968bf8e0b84020e1ed26/static/building/public/hl-icon.svg
-        dark: https://raw.githubusercontent.com/ak9381/handoverlens/12bb4e6c51b39a09e688968bf8e0b84020e1ed26/static/building/public/hl-icon.svg
-      documentationLink: https://github.com/ak9381/handoverlens
-      objectTypes:
-        - atlassian:document
-        - atlassian:customer-org
-      capabilities:
-        replicatesPermissions: false
-        syncFidelity: upsert
-        supportsIncrementalSync: true
-      datasource:
-        onConnectionChange:
-          function: twg-connection-change
   function:
     - key: resolver
       handler: index.handler
@@ -1412,10 +1395,6 @@ permissions:
     # Teamwork Graph (Preview, read-only, as the user): suggest a teammate who did none of the work to check it.
     - read:graph:user:atlassian
     - read:graph:team:atlassian
-    # Teamwork Graph connector: push the proof records (graph:connector). Read and delete come with the connector module.
-    - write:object:jira
-    - read:object:jira
-    - delete:object:jira
     # Set up DemoDev only: create the procedures space.
     - write:confluence-space
   content:
