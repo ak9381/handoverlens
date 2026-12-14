@@ -18,6 +18,7 @@ const ACTIONS = [
   'claim-open', 'override-open',
   'loop-trail-open', 'loop-thread', 'loop-witness',
   'vp-tab', 'vp-num-open', 'vp-key-thread', 'vp-ask', 'vp-rollup', 'trail-open', 'trail-pick', 'vp-gadget', 'vp-report',
+  'demo-progress-first', 'settings-import',
 ];
 // Bringing the demo back reloads 27 seeded punch items behind a progress line: a batch job a person watches, held to
 // the 3 s first-screen budget rather than the 1 s tap budget.
@@ -474,7 +475,8 @@ export async function demoBack() {
     await page.goto(BASE + '?mock', { waitUntil: 'load' });
     await page.locator('.hl-homebar').waitFor();
     // A single home opens on its rooms over a scrim: Escape closes them, then Settings in the home bar.
-    if (await page.locator('.hl-scrim').count()) await page.keyboard.press('Escape');
+    // The rooms open a moment after the home bar shows: wait for them, then close them (a bare count raced on a busy machine).
+    if (await page.locator('.hl-scrim').waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.keyboard.press('Escape');
     await page.locator('.hl-homebar').getByRole('button', { name: 'Settings' }).click();
     await page.getByTestId('demo-back-open').click();
     await timed('demo-back', () => page.getByTestId('demo-back-go').click(), visible(page, '[data-testid="dashboard"]', 20000));
@@ -576,6 +578,52 @@ export async function loop() {
     ok(rows.some((r) => /\|reviewer_notified\|.*\bNotified\b/.test(r)), `loop: the owner's report on the triage queue shows "Notified" in its thread (${rows.map((r) => r.split('|')[1]).join(', ')})`);
     const errs = await errors();
     ok(errs.length === 0, `loop: no console errors (${errs.join(' | ')})`);
+/**
+ * 10. Try the demo on a slow new site (?slowsetup: each setup call takes 600 ms): the screen names each part as it runs,
+ * counts the punch items and the fix chains, and lands on the dashboard with HL-3 held by its steps.
+ */
+export async function demoLoad() {
+  const { context, page, errors } = await openPage(browser, '?mock&fresh&reset&slowsetup=600', '[data-testid="start"]', { name: 'setup' });
+  try {
+    await timed('demo-progress-first', () => page.getByTestId('try-demo').click(), () => page.waitForFunction(() => /\S/.test(document.querySelector('[data-testid="demo-progress"]')?.textContent ?? ''), { timeout: 5000 }));
+    const seen = new Set();
+    for (let i = 0; i < 900 && !(await count(page, '[data-testid="dashboard"]')); i++) {
+      const t = await text(page, '[data-testid="demo-progress"]').catch(() => '');
+      if (t.trim()) seen.add(t.trim());
+      await page.waitForTimeout(50);
+    }
+    const lines = [...seen];
+    ok(lines[0] === 'Creating the Jira project', `demo load: the first line names the first part ("${lines[0]}")`);
+    ok(lines.includes('Creating 27 punch items: 10 of 27') && lines.includes('Creating 27 punch items: 20 of 27'), `demo load: the punch items are counted as they are made (${lines.filter((l) => /punch items/.test(l)).join(' | ')})`);
+    ok(lines.some((l) => /^Building the fix chains: \d+ of 27$/.test(l)), `demo load: the fix chains are counted (${lines.filter((l) => /chains/.test(l)).join(' | ')})`);
+    ok((await count(page, '[data-testid="dashboard"]')) === 1, 'demo load: it lands on the dashboard');
+    const chain = await call(page, 'getSnagChain', { issueKey: 'HL-3' });
+    ok(chain.ok && /^Can't close HL-3: 6 of 8 steps left\./.test(chain.data.gate.explanationText), `demo load: HL-3 is held by its steps (${chain.ok ? chain.data.gate.explanationText.split('\n')[0] : chain.error.message})`);
+    const setup = await call(page, 'getSetup');
+    ok(setup.ok && setup.data.checks.find((c) => c.id === 'seed').ok, 'demo load: setup says the demo data is ready only now, with every chain built');
+    const errs = await errors();
+    ok(errs.length === 0, `demo load: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** 11. Who can check it: only people given a checking role, never a site bot or someone with no role. */
+export async function checkers() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    // The preview's site has a bot, Dana Lee and Omar Diaz; only Dana is QA.
+    const saved = await call(page, 'saveSetup', { roleMap: { 'dana-lee': 'qa' } });
+    ok(saved.ok, `checkers: QA role saved for Dana Lee (${saved.ok ? 'ok' : saved.error.message})`);
+    // As on the walked site: QA accepts HL-10's claim, the item waits for its check, and the panel says who can check it.
+    const accepted = await asRole(page, 'HL-10', 'qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Counted on site' });
+    ok(accepted.ok, `checkers: the claim on HL-10 is accepted (${accepted.ok ? accepted.data.state : accepted.error.message})`);
+    await page.goto(BASE + '?mock&view=panel&issue=HL-10', { waitUntil: 'load' });
+    const shown = await page.getByTestId('checkers').waitFor({ timeout: 10000 }).then(() => true, () => false);
+    const said = shown ? await text(page, '[data-testid="checkers"]') : '';
+    ok(/Dana Lee \(QA\)/.test(said) && !/bot|Omar/i.test(said), `checkers: only the QA is offered, no bot and no one without a role ("${said}")`);
+    const errs = await errors();
+    ok(errs.length === 0, `checkers: no console errors (${errs.join(' | ')})`);
   } finally {
     await context.close();
   }
@@ -667,7 +715,29 @@ export async function vp() {
   }
 }
 
-const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, loop, vp };
+/** 12. The CSV import any time: Settings, Punch items, Import a CSV (not only on the one-time ready screen). */
+export async function settingsImport() {
+  const { context, page, errors } = await openPage(browser, '?mock&fresh&reset', '[data-testid="start"]', { name: 'setup' });
+  try {
+    await toDone(page);
+    await page.goto(BASE + '?mock', { waitUntil: 'load' });
+    await page.getByTestId('open-settings').first().waitFor();
+    await page.getByTestId('open-settings').first().click();
+    await page.getByTestId('tab-items').click();
+    await page.getByTestId('punch-import').waitFor();
+    ok(/Import a CSV/.test(await text(page, '[data-testid="punch-import"] h3')), 'settings import: Settings, Punch items opens Import a CSV');
+    await page.setInputFiles('[data-testid="punch-csv"]', csvFile(CSV_GOOD));
+    await timed('settings-import', () => page.getByTestId('punch-import-go').click(), visible(page, '[data-testid="punch-result"]', 20000));
+    ok((await text(page, '[data-testid="punch-result"]')).trim() === '3 punch items added.', `settings import: the good rows go in (${await text(page, '[data-testid="punch-result"]')})`);
+    ok((await count(page, '[data-testid="punch-bad"] li')) === 1, 'settings import: the bad row is listed with its reason');
+    const errs = await errors();
+    ok(errs.length === 0, `settings import: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

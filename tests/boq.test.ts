@@ -347,7 +347,7 @@ describe('BOQ items and status (service)', () => {
     await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' });
     await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-2' });
     const first = await m.svc.resetDemo(me, { from: 0, count: 5 });
-    expect(first.ok && first.data.next).toBe(5);
+    expect(first.ok && first.data.next).toBe(2);
     expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')?.boq?.[0].code).toBe('WP-02');
     expect(await m.store.getRunningBill('WO-113#RA-2')).toMatchObject({ status: 'imported', sample: true, lines: [{ part: 'boq' }, { part: 'labour' }] });
     // Loading the demo again on a seeded site keeps a certified RA-2.

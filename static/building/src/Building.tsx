@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { Role } from '@app/core/types';
 import { TOWER } from '@app/core/layout';
 import type { PlanUnit, PlanView } from '@app/service/service';
-import { call, resetDemoInBatches } from './api';
+import { call, loadDemoInParts } from './api';
 import Chain from './Chain';
 import Dashboard from './Dashboard';
 import FlatPlan from './FlatPlan';
@@ -59,6 +59,7 @@ export default function Building() {
   const [onboard, setOnboard] = useState<'start' | 'wizard' | null>(null);
   const [startBusy, setStartBusy] = useState(false);
   const [startErr, setStartErr] = useState<string | undefined>();
+  const [startNow, setStartNow] = useState<string | undefined>();
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [doorsOpen, setDoorsOpen] = useState(false);
   const [building, setBuilding] = useState<string>('');
@@ -190,32 +191,31 @@ export default function Building() {
   };
 
   // The first choice and the setup wizard are not the demo: the shell shows its demo pill only once a building is up.
-  const onStart = !!view && ((!view.seeded && allUnits.length === 0) || !!onboard);
+  // A demo load that stopped part way shows the start screen again: Try the demo finishes it.
+  const firstScreen = !!view && ((!view.seeded && allUnits.length === 0) || !!view.demoUnfinished);
+  const onStart = firstScreen || !!onboard;
   useEffect(() => {
     if (view) window.dispatchEvent(new CustomEvent<boolean>(BUILDING_EVENT, { detail: !onStart }));
   }, [view, onStart]);
 
   if (err && !view) return <div className="hl-page hl-loaderr"><ErrorMsg message={err} /><button type="button" className="hl-btn" onClick={retry}>Try again</button></div>;
   if (!view) return <ShellSkeleton />;
-  if ((!view.seeded && allUnits.length === 0) || onboard) {
+  if (firstScreen || onboard) {
     if (onboard === 'wizard') return <SetupWizard replacesDemo={!!view.seeded && !view.property} onCancel={() => setOnboard('start')} onDone={async () => { await call('setActingRole', { role: 'qa' }); setOnboard(null); await load(); setMode('tower'); setOpenFirst(true); window.dispatchEvent(new Event(PROPERTY_EVENT)); }} />;
     return (
       <Start
         busy={startBusy}
         error={startErr}
+        progress={startNow}
+        unfinished={!!view.demoUnfinished}
         onSetup={() => setOnboard('wizard')}
         onDemo={async () => {
           setStartBusy(true);
           setStartErr(undefined);
-          const r = await call<{ steps?: { ok: boolean; label: string; detail: string }[]; chainsPending?: boolean; addFrom?: number }>('setupDemoDev', { deferChains: true });
-          if (r.ok && r.data.chainsPending) {
-            const e = await resetDemoInBatches(undefined, r.data.addFrom);
-            if (e) { setStartBusy(false); return setStartErr(e); }
-          }
+          const r = await loadDemoInParts(setStartNow);
           setStartBusy(false);
-          if (!r.ok) return setStartErr(r.error.message);
-          const bad = r.data.steps?.find((x) => !x.ok && x.label === 'Demo data');
-          if (bad) return setStartErr(bad.detail);
+          setStartNow(undefined);
+          if (r.error) return setStartErr(r.error);
           setOnboard(null);
           await load();
         }}

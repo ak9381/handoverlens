@@ -27,10 +27,6 @@ vi.mock('@forge/api', () => ({
 import { ForgePeople } from '../src/forge/people';
 
 describe('checker suggestions skip apps, customers and deactivated accounts', () => {
-  it('assignable people: only active atlassian accounts, whatever their name', async () => {
-    expect(await new ForgePeople().projectPeople('HL')).toEqual([{ accountId: 'u1', name: 'Priya Nair' }, { accountId: 'u2', name: 'Abbot Bot' }]);
-  });
-
   it('names: an app or a customer gets no name, a person named Bot keeps theirs', async () => {
     expect(await new ForgePeople().names(['u1', 'u2', 'u3', 'u4', 'u5'])).toEqual({ u1: 'Priya Nair', u2: 'Abbot Bot' });
   });

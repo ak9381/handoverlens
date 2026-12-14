@@ -44,6 +44,21 @@ export class ForgeJira implements Jira {
     return keys;
   }
 
+  async findIssuesBySummary(projectKey: string, summaries: string[]) {
+    // The app's own label narrows it; the newest 100 cover a seed batch made a moment ago.
+    const res = await this.call(route`/rest/api/3/search/jql`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ jql: `project = "${projectKey}" AND labels = smartsnagfix ORDER BY created DESC`, fields: ['summary'], maxResults: 100 }),
+    });
+    if (!res.ok) throw new Error(`Jira search failed (${res.status})`);
+    const body = (await res.json()) as { issues?: { key: string; fields?: { summary?: string } }[] };
+    const want = new Set(summaries);
+    const out: Record<string, string> = {};
+    for (const i of body.issues ?? []) if (i.fields?.summary && want.has(i.fields.summary) && !out[i.fields.summary]) out[i.fields.summary] = i.key;
+    return out;
+  }
+
   async raisePortalRequest(portal: { serviceDeskId: string; requestTypeId: string }, punchKey: string, summary: string, description: string) {
     const r = await this.call(route`/rest/servicedeskapi/request`, {
       method: 'POST',

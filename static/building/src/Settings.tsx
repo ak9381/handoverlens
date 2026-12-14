@@ -15,6 +15,7 @@ import { BoqSettings } from './BoqCards';
 import WhatsAppConnect from './WhatsAppConnect';
 import { Icon } from './icons';
 import { PropertyBookCard } from './PropertyBook';
+import { PunchImport } from './PunchImport';
 import { Notice, Skeleton, type Msg } from './ui';
 
 /** One crew member per line, "Name, +1 555 555 0100". The server checks and normalises each phone. */
@@ -22,13 +23,15 @@ const parseCrew = (text: string) => text.split('\n').map((l) => l.trim()).filter
 
 // The one trade name per discipline, shared with the server (HVAC, never Mechanical).
 const TRADE = TRADE_NAMES;
-type Tab = 'contractors' | 'layouts' | 'owners' | 'rules' | 'procedures';
+type Tab = 'contractors' | 'layouts' | 'owners' | 'rules' | 'procedures' | 'items';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'contractors', label: 'Contractors' },
   { id: 'layouts', label: 'Layouts' },
   { id: 'owners', label: 'Owners' },
   { id: 'rules', label: 'Rules' },
   { id: 'procedures', label: 'Procedures' },
+  // QA's way in to a punch list they already have, any time (the ready screen offers it once).
+  { id: 'items', label: 'Punch items' },
 ];
 
 export default function Settings({ onClose, units, start = 'contractors' }: { onClose: () => void; units: { unitId: string; flat: string; tower: string; floor: number }[]; start?: Tab }) {
@@ -80,6 +83,7 @@ export default function Settings({ onClose, units, start = 'contractors' }: { on
             {sum && tab === 'owners' && <Owners units={units} onSaved={load} owners={sum.owners} />}
             {sum && tab === 'rules' && <Rules current={sum.rulesPack} serviceTarget={sum.serviceTargetDays} warranty={sum.warranty} onSaved={load} />}
             {sum && tab === 'procedures' && <Procedures list={sum.procedures} onSaved={load} />}
+            {sum && tab === 'items' && <div className="hl-set-sec first" data-testid="items"><PunchImport open /></div>}
             {sum?.property && sum.demoParked && <DemoBack name={sum.property.name} />}
             {sum?.property && <StartOver name={sum.property.name} />}
           </div>
@@ -456,9 +460,9 @@ export function DemoBack({ name }: { name: string }) {
   const [msg, setMsg] = useState<Msg>(null);
   const go = async () => {
     setBusy(true);
-    const e = await bringDemoBack(name);
+    const e = await bringDemoBack(name, (text) => setMsg({ kind: 'info', text: `${text}.` }));
     setBusy(false);
-    if (e) return setMsg({ kind: 'error', text: e });
+    if (e) return setMsg({ kind: 'error', text: `${e} Open SmartSnagFix again and press Try the demo: it carries on where it stopped.` });
     location.reload();
   };
   return (
