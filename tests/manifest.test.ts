@@ -14,15 +14,15 @@ describe('manifest', () => {
   });
 
   // No new scope: a new one makes every site admin consent again (the 21 scopes at 7c0679a, copied here on purpose).
-  // 15 Dec: the Teamwork Graph connector (graph:connector + write/read/delete:object:jira) is held out of production: Forge
-  // refused its manifest ("No baseUrl provided in context"). Its code stays off until the module is added back.
-  it('the scopes are exactly the 21 granted ones', () => {
+  // 15 Dec: + write/read/delete:object:jira for the Teamwork Graph connector (graph:connector). A major version: existing
+  // installs keep the old version until a site admin accepts the upgrade; a fresh install (judges) consents once.
+  it('the scopes are exactly the 24 granted ones', () => {
     expect(parse(readFileSync('manifest.yml', 'utf8')).permissions.scopes).toEqual([
       'storage:app', 'read:jira-work', 'write:jira-work', 'read:jira-user', 'read:page:confluence', 'write:page:confluence',
       'read:space:confluence', 'search:confluence', 'read:confluence-content.all', 'write:confluence-content', 'read:confluence-props',
       'read:servicedesk-request', 'write:servicedesk-request', 'manage:servicedesk-customer', 'read:app-user-token', 'read:app-system-token',
       'manage:jira-configuration', 'write:project.property:jira', 'read:graph:user:atlassian', 'read:graph:team:atlassian',
-      'write:confluence-space',
+      'write:object:jira', 'read:object:jira', 'delete:object:jira', 'write:confluence-space',
     ]);
   });
 
@@ -46,7 +46,10 @@ describe('manifest', () => {
     }]);
     expect(Object.keys(full.permissions)).toEqual(['scopes', 'content']);
     expect(m.webtrigger.map((w: { key: string }) => w.key)).toEqual(['hl-whatsapp']);
-    expect(m['graph:connector']).toBeUndefined();
+    // The Teamwork Graph connector: documents and customer orgs only, no form (no credentials), upsert.
+    expect(m['graph:connector']).toEqual([expect.objectContaining({ key: 'hl-graph', objectTypes: ['atlassian:document', 'atlassian:customer-org'], datasource: { onConnectionChange: { function: 'twg-connection-change' } } })]);
+    // documentationLink passes forge lint but fails the deploy ("No baseUrl provided in context").
+    expect(m['graph:connector'][0]).not.toHaveProperty('documentationLink');
     expect(full.remotes.map((r: { key: string }) => r.key)).toEqual(['chain-auditor']);
   });
 
