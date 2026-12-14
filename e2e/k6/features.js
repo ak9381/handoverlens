@@ -17,13 +17,15 @@ const ACTIONS = [
   'tab-agent',
   'claim-open', 'override-open',
   'loop-trail-open', 'loop-thread', 'loop-witness',
-  'vp-tab', 'vp-num-open', 'vp-key-thread', 'vp-ask', 'vp-rollup', 'trail-open', 'trail-pick', 'vp-gadget', 'vp-gadget-ask', 'vp-report',
+  'vp-tab', 'vp-num-open', 'vp-key-thread', 'vp-ask', 'vp-rollup', 'trail-open', 'trail-pick', 'vp-gadget', 'vp-report',
 ];
 // Bringing the demo back reloads 27 seeded punch items behind a progress line: a batch job a person watches, held to
 // the 3 s first-screen budget rather than the 1 s tap budget.
 const BATCH = ['demo-back'];
+// The gadget's Ask with Rovo off loads the whole SmartSnagFix page on its VP tab: a first screen, not a tap.
+const PAGE = ['vp-gadget-ask'];
 const t = thresholds(ACTIONS);
-for (const a of BATCH) t[`action_ms{action:${a}}`] = ['max<3000'];
+for (const a of [...BATCH, ...PAGE]) t[`action_ms{action:${a}}`] = ['max<3000'];
 export const options = { scenarios: { features: browserScenario({ maxDuration: '6m' }) }, thresholds: t };
 
 /** A box's place on the plan, in percent of the image, read from its style. */
