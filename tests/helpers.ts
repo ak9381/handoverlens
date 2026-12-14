@@ -4,6 +4,7 @@ import { parseProcedurePage, renderProcedurePage } from '../src/core/procedure';
 import { PROCEDURES } from '../src/seed/demodev';
 import type { Procedure } from '../src/core/types';
 import { doorCode } from '../src/core/proof';
+import { holdBefore } from '../src/core/gate';
 
 export function procedure(id: 'MS-WP-03' | 'MS-EL-02'): Procedure {
   const def = PROCEDURES.find((p) => p.procedureId === id)!;
@@ -12,7 +13,8 @@ export function procedure(id: 'MS-WP-03' | 'MS-EL-02'): Procedure {
   return r.procedure;
 }
 
-export function makeService() {
+/** opts.waitHolds false: a step recorded inside the hold before it is refused, as on site, instead of the clock moving on. */
+export function makeService(opts: { waitHolds?: boolean } = {}) {
   let t = Date.parse('2026-12-06T06:00:00.000Z');
   const store = new MemoryStore();
   const jira = new FakeJira('HL');
@@ -31,11 +33,29 @@ export function makeService() {
     if (!('doorCode' in p) && secret && sn) extra.doorCode = await doorCode(secret, (await store.getSettings()).projectKey ?? '', sn.unitId);
     return extra;
   };
+  // A contractor waits out the hold or cure time before the next step (the record path refuses it sooner): the test
+  // clock jumps past it, so tests about other rules record steps in a row.
+  const waitHold = async (issueKey: string | undefined, seq: unknown) => {
+    if (opts.waitHolds === false || !issueKey) return;
+    const plan = await store.getPlan(issueKey);
+    if (!plan) return;
+    const proc = await store.getProcedureCache(plan.pageId);
+    const hold = proc && holdBefore({ snag: (await store.getSnag(issueKey))!, plan, records: await store.listRecords(issueKey), procedure: proc }, Number(seq), new Date(t).toISOString());
+    if (hold) t += hold.leftMs + 60_000;
+  };
   const record = svc.recordStage.bind(svc);
-  svc.recordStage = async (c, p) => record(c, { ...(await stamp(String(p?.issueKey ?? '').toUpperCase(), p)), ...p });
+  svc.recordStage = async (c, p) => {
+    const key = String(p?.issueKey ?? '').toUpperCase();
+    await waitHold(key, p?.seq);
+    return record(c, { ...(await stamp(key, p)), ...p });
+  };
   const portal = svc.portalRecordStep.bind(svc);
-  svc.portalRecordStep = async (c, p) => portal(c, { ...(await stamp(jira.links.get(String(p?.requestKey ?? '').toUpperCase()), p)), ...p });
-  return { svc, store, jira, confluence, jiraAdmin };
+  svc.portalRecordStep = async (c, p) => {
+    const key = jira.links.get(String(p?.requestKey ?? '').toUpperCase());
+    await waitHold(key, (p as { seq?: unknown })?.seq);
+    return portal(c, { ...(await stamp(key, p)), ...p });
+  };
+  return { svc, store, jira, confluence, jiraAdmin, wait: (ms: number) => void (t += ms) };
 }
 
 export const sha = (c: string) => c.repeat(64).slice(0, 64);

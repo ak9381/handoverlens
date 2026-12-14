@@ -11,7 +11,7 @@ import { atLocal, lastSiteTime, localHour, localParts, SITE_CLOSE_HOUR, SITE_OPE
 import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPage } from '../core/rulesPage';
 import { buildFlatReport, type FlatReportRow } from '../core/report';
 import { guessDiscipline } from '../core/scope';
-import { evaluateGate, shortGateMessage, stageStatuses, latestRecords, laneFor, QUICK_STEP, URGENT_SIGNS } from '../core/gate';
+import { evaluateGate, holdBefore, shortGateMessage, stageStatuses, latestRecords, laneFor, QUICK_STEP, URGENT_SIGNS } from '../core/gate';
 import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, sameActor } from '../core/sod';
 import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL, DONE_STATES } from '../core/state';
 import { draftPayer } from '../core/payer';
@@ -242,7 +242,7 @@ export class HandoverService {
       if (!c) return;
       // The bill check reads each item's part and its work order's snapshot, so they follow every write to the chain.
       await this.billing.chainChanged(c).catch(() => undefined);
-      const g = evaluateGate(c);
+      const g = evaluateGate(c, { now: this.now() });
       const chainVersion = (await this.store.listAudit(issueKey)).length;
       const settings = await this.store.getSettings();
       await this.deps.jira.setIssueProperty(issueKey, GATE_PROPERTY, {
@@ -1130,9 +1130,7 @@ export class HandoverService {
       this.store.getPayer(issueKey),
     ]);
     const procedure = plan ? await this.pinnedProcedure(plan.pageId, plan.pageVersion) : undefined;
-    // A hold or cure time a procedure change tightened is timed by the gate, on plans that pinned that version or later.
-    const timed = plan ? (await this.learnedFor(plan)).filter((x) => x.tighten?.kind === 'time').map((x) => x.tighten!.stepId) : [];
-    return { snag, rca, plan, records, payer, procedure, ...(timed.length ? { timed } : {}) };
+    return { snag, rca, plan, records, payer, procedure };
   }
 
   /** Approved procedure changes this plan's pinned version includes (the plan pinned that version or a later one). */
@@ -1176,7 +1174,7 @@ export class HandoverService {
       if (blocked) return blocked;
       const [unit, wos, auditList, settings] = await Promise.all([this.store.getUnit(c.snag.unitId), this.store.listWorkOrders(), this.store.listAudit(key), this.store.getSettings()]);
       const rules = this.rulesOf(settings);
-      const gate = evaluateGate(c);
+      const gate = evaluateGate(c, { now: this.now() });
       const crewOf = await this.crewSources(c, settings, v);
       // A step a procedure change added (from this plan's version on): "added after 3 comebacks" on the step list.
       // A limit a procedure change tightened: "tightened from 15 min to 30 min after 3 comebacks" (latest change wins).
@@ -1510,6 +1508,9 @@ export class HandoverService {
       if (!st) return fail('VALIDATION', `Plan has no stage ${p.seq}.`);
       if (st.status === 'locked') return fail('VALIDATION', `Stage ${seq} is locked. Record stage ${statuses.find((s) => s.status === 'open' || s.status === 'rejected')?.seq ?? seq - 1} first.`);
       if (st.status === 'verified' || st.status === 'witness_pending' || st.status === 'headcount_pending' || st.status === 'claim_pending') return fail('INVALID_STATE', `Stage ${seq} is already recorded.`);
+      // A hold or cure time on the step before (a held pressure test, a 24 h ponding test) runs in full first.
+      const hold = holdBefore(c, seq, this.now());
+      if (hold) return fail('VALIDATION', `Step ${seq} opens when step ${hold.seq}'s ${hold.period} hold has run: ${hold.left} left.`);
       const step = st.step;
       // A claim sent back is a correction of the numbers: the photo, room and reading of that attempt stay, so the
       // evidence can't be swapped for a photo taken after later steps (the order check keeps the first attempt's time).
@@ -2441,7 +2442,7 @@ export class HandoverService {
       const v = await this.viewer(caller);
       const blockedC = await this.guard(v, c.snag);
       if (blockedC) return blockedC;
-      const g = evaluateGate(c, v?.role === 'witness' ? { forSign: v.actorId } : {});
+      const g = evaluateGate(c, { now: this.now(), ...(v?.role === 'witness' ? { forSign: v.actorId } : {}) });
       if (!g.allowed && v) {
         const e = await this.audit(c.snag.issueKey, v.actorId, 'close_refused', { missing: g.missing.length });
         await this.store.addAudit(e);
@@ -2459,7 +2460,7 @@ export class HandoverService {
       // Who acts next, in the panel's own words, so Rovo names the contractor that records a step and never guesses a role.
       const wait = c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stageStatuses(c));
       const contractor = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId)?.contractorName;
-      return ok({ ...evaluateGate(c), nextStep: nextStepWords(wait, contractor) });
+      return ok({ ...evaluateGate(c, { now: this.now() }), nextStep: nextStepWords(wait, contractor) });
     });
   }
 
@@ -2469,7 +2470,7 @@ export class HandoverService {
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
-      const g = evaluateGate(c, { forSign: v.actorId });
+      const g = evaluateGate(c, { forSign: v.actorId, now: this.now() });
       const conflict = g.missing.find((m) => m.code === 'SIGNER_CONFLICT');
       if (conflict) return fail('SOD_VIOLATION', conflict.why, g);
       if (v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'The QA witness signs and closes. Switch to Witness.', g);
@@ -2527,7 +2528,7 @@ export class HandoverService {
         return { result: true };
       }
       if (c.snag.state === 'no_defect') return { result: true };
-      const g = evaluateGate(c);
+      const g = evaluateGate(c, { now: this.now() });
       const signedOrClosed = c.snag.state === 'signed' || c.snag.state === 'closed';
       if (signedOrClosed && g.allowed) return { result: true };
       if (g.allowed) return { result: false, errorMessage: `${issueKey}: the chain is complete but no witness has signed. Sign it in the SmartSnagFix panel.` };
@@ -3492,7 +3493,7 @@ export class HandoverService {
         await this.billing.refreshSnapshot(wo, await this.store.getSettings());
       }
       const c = await this.loadChain(key);
-      const headline = c ? evaluateGate(c).explanationText.split('\n')[0] : '';
+      const headline = c ? evaluateGate(c, { now: this.now() }).explanationText.split('\n')[0] : '';
       return ok({ issueKey: key, story, filmNext: def.filmNext(key), headline, ...(part === 0 ? { next: 1 } : {}) });
     });
   }

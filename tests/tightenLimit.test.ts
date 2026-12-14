@@ -106,8 +106,8 @@ describe('replaceStepInPage', () => {
 const me = { accountId: 'akash' };
 const other = { accountId: 'meera-real' };
 
-async function setup() {
-  const ctx = makeService();
+async function setup(opts: { waitHolds?: boolean } = {}) {
+  const ctx = makeService(opts);
   const seeded = await ctx.svc.seedDemo(me, {});
   if (!seeded.ok) throw new Error(JSON.stringify(seeded));
   const as = async (role: Role, issueKey?: string) => expect((await ctx.svc.setActingRole(me, { role, issueKey })).ok).toBe(true);
@@ -182,9 +182,9 @@ describe('propose-procedure-change, kind tighten-limit', () => {
 });
 
 describe('approve a tightened limit: the page, the old items, the new items', () => {
-  it('a longer hold: v+1 keeps the numbering; new items are held at the gate if the next step starts too soon, old ones are not', async () => {
-    const ctx = await setup();
-    const { svc, as, confluence, pageOf, store } = ctx;
+  it('a longer hold: v+1 keeps the numbering; a new item cannot record the next step until 30 min have run', async () => {
+    const ctx = await setup({ waitHolds: false });
+    const { svc, as, confluence, pageOf, store, wait } = ctx;
     await markAt(ctx, 'MS-WP-03#5');
     const pageId = await pageOf('MS-WP-03');
     const v = (await confluence.getPage(pageId))!.version;
@@ -202,18 +202,21 @@ describe('approve a tightened limit: the page, the old items, the new items', ()
     expect(live.ok && live.data.procedure.steps[4].limit).toMatchObject({ period: '30 min' });
     expect((await store.listAudit('HL-19')).find((a) => a.action === 'procedure_changed')?.detail).toMatchObject({ kind: 'tighten-limit', stepNo: 5, from: '15 min', to: '30 min' });
 
-    // HL-3 pinned the old version: 15 min, no hold check.
+    // HL-3 pinned the old version: its step 5 still holds 15 min.
     const old = await svc.getSnagChain(me, { issueKey: 'HL-3' });
     expect(old.ok && old.data.stages[4].step?.limit?.period).toBe('15 min');
     expect(old.ok && old.data.stages[4]).not.toHaveProperty('tightened');
 
-    // A new item pins v+1: step 5 shows the tightened limit, and step 6 started 10 minutes after the test is refused.
+    // A new item pins v+1: step 5 shows the tightened limit, and step 6 is refused until the 30 min hold has run.
     const key = await newItem(ctx, 'A-13-1302', 'Bath', 'plumbing', 'Seepage at the shower wall joint, wall wet outside the bath');
     const chain = await svc.getSnagChain(me, { issueKey: key });
     expect(chain.ok && chain.data.stages[4]).toMatchObject({ step: { limit: { period: '30 min' } }, tightened: { from: '15 min', to: '30 min', after: 3 } });
-    for (let seq = 1; seq <= 8; seq++) expect((await svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `s${seq}`), reading: ({ 5: 0, 7: 0.02 } as Record<number, number>)[seq], crew: 1, materialQty: 1 })).ok).toBe(true);
-    const gate = await svc.getSnagChain(me, { issueKey: key });
-    expect(gate.ok && gate.data.gate.missing.find((m) => m.code === 'HELD_TOO_SHORT')).toMatchObject({ seq: 5, stepId: 'MS-WP-03#5', why: expect.stringMatching(/next step started \d+ min after.*30 min/) });
+    const rec = async (seq: number) => svc.recordStage(me, { issueKey: key, seq, photoKey: await photo(svc, me, key, `s${seq}`), reading: ({ 5: 0, 7: 0.02 } as Record<number, number>)[seq], crew: 1, materialQty: 1 });
+    for (let seq = 1; seq <= 5; seq++) expect((await rec(seq)).ok).toBe(true);
+    const early = await rec(6);
+    expect(!early.ok && early.error.message).toMatch(/^Step 6 opens when step 5's 30 min hold has run: \d+ min left\.$/);
+    wait(30 * 60_000);
+    expect((await rec(6)).ok).toBe(true);
   });
 
   it('the hold check itself: the next step 30 minutes or more after the test passes, sooner is held', () => {
@@ -222,17 +225,18 @@ describe('approve a tightened limit: the page, the old items, the new items', ()
     const proc = { ...WP, steps: WP.steps.map((s) => (s.stepNo === 5 ? { ...r.step, stepId: s.stepId, stepNo: 5 } : s)) };
     const at = (min: number) => new Date(Date.parse('2026-12-10T15:00:00Z') + min * 60_000).toISOString();
     const rec = (seq: number, min: number) => ({ key: `X#${seq}#1`, issueKey: 'X', seq, attempt: 1, stepId: `MS-WP-03#${seq}`, photoKey: 'p', pinRoom: 'Bath', recordedBy: 'c', recordedAt: at(min), pass: true, ...(seq === 5 ? { reading: 0 } : {}) });
-    const input = (gap: number) => ({
+    const input = (gap: number, p = proc) => ({
       snag: { issueKey: 'X', unitId: 'u', room: 'Bath', discipline: 'plumbing', rawText: 'x', state: 'in_progress' as const, raisedBy: 'q', raisedAt: at(0), woId: 'W' },
       plan: { issueKey: 'X', procedureId: 'MS-WP-03', pageId: 'p', pageVersion: '4', proposedBy: 'q', proposalSource: 'user' as const, status: 'approved' as const, stages: [{ seq: 5, stepId: 'MS-WP-03#5' }, { seq: 6, stepId: 'MS-WP-03#6' }] },
       records: [rec(5, 0), rec(6, gap)],
-      procedure: proc,
-      timed: ['MS-WP-03#5'],
+      procedure: p,
     });
-    const held = (gap: number) => evaluateGate(input(gap)).missing.filter((m) => m.code === 'HELD_TOO_SHORT');
+    const held = (gap: number, p = proc) => evaluateGate(input(gap, p)).missing.filter((m) => m.code === 'HELD_TOO_SHORT');
     expect(held(29)).toHaveLength(1);
     expect(held(30)).toEqual([]);
-    expect(evaluateGate({ ...input(5), timed: [] }).missing.filter((m) => m.code === 'HELD_TOO_SHORT')).toEqual([]);
+    // The page's own 15 min is timed too, not only a tightened time.
+    expect(held(5, WP)).toHaveLength(1);
+    expect(held(15, WP)).toEqual([]);
   });
 
   it('a stricter insulation reading: a new item reading 1.5 MOhm is refused, an old item at 1.5 still passes', async () => {

@@ -13,8 +13,6 @@ export type GateInput = {
   plan?: FixPlan | null;
   records: StageRecord[];
   procedure?: Procedure | null;
-  /** Step ids whose hold or cure time the gate times: the ones a procedure change tightened, from that version on. */
-  timed?: string[];
 };
 
 export function citationFor(proc: Procedure | null | undefined, step: Step | undefined): Citation | undefined {
@@ -81,7 +79,34 @@ function workedAt(records: StageRecord[], rec: StageRecord): string {
   return sentBack.length ? sentBack.sort()[0] : rec.recordedAt;
 }
 
-export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}): GateResult {
+/** The hold or cure time a step's limit names ("15 min", "24 h"), parsed as the procedure change code reads it. */
+export function holdMs(step: Step | undefined): number | undefined {
+  return periodMs(step?.limit?.period);
+}
+
+/** "12 min" under two hours, "3.5 h" from there on. A time left rounds up (never "0 min left"), a time run rounds down. */
+function duration(ms: number, up = true): string {
+  return ms < 2 * 3_600_000 ? `${up ? Math.max(1, Math.ceil(ms / 60_000)) : Math.max(0, Math.floor(ms / 60_000))} min` : `${(ms / 3_600_000).toFixed(1)} h`;
+}
+
+/**
+ * The hold the stage before seq is still on, if any: its step's hold or cure time has not run since it was recorded.
+ * The record path refuses the next step until then, with the time left.
+ */
+export function holdBefore(input: GateInput, seq: number, now: string): { seq: number; period: string; left: string; leftMs: number } | undefined {
+  const active = (input.plan?.stages || []).filter((s) => !s.removed).sort((a, b) => a.seq - b.seq);
+  const i = active.findIndex((s) => s.seq === seq);
+  if (i <= 0) return undefined;
+  const prev = active[i - 1];
+  const step = (input.procedure?.steps || []).find((s) => s.stepId === prev.stepId);
+  const ms = holdMs(step);
+  const rec = latestRecords(input.records).get(prev.seq);
+  if (!ms || !rec) return undefined;
+  const left = Date.parse(workedAt(input.records, rec)) + ms - Date.parse(now);
+  return left > 0 ? { seq: prev.seq, period: step!.limit!.period!, left: duration(left), leftMs: left } : undefined;
+}
+
+export function evaluateGate(input: GateInput, opts: { forSign?: string; now?: string } = {}): GateResult {
   const { snag, rca, plan, procedure } = input;
   const missing: Missing[] = [];
   const stepsById = new Map((procedure?.steps || []).map((s) => [s.stepId, s]));
@@ -154,20 +179,24 @@ export function evaluateGate(input: GateInput, opts: { forSign?: string } = {}):
     missing.push(...issues);
   }
 
-  // (3b) A hold or cure time a procedure change tightened: the next step may not start before it has run.
-  // shortcut: only tightened times are timed (older pages' times are evidence wording) and a timed last step has no
-  // next step to time; widen once every page's times should be enforced.
+  // (3b) A hold or cure time written in a step: the next step may not start before it has run, and a timed last step
+  // holds Done until it has run (only when the caller gives the time now: a sign, the Jira validator, the panel).
   for (const [i, st] of active.entries()) {
-    if (!input.timed?.includes(st.stepId)) continue;
     const step = stepsById.get(st.stepId);
-    const ms = periodMs(step?.limit?.period);
+    const ms = holdMs(step);
     const rec = latest.get(st.seq);
-    const next = active[i + 1] ? latest.get(active[i + 1].seq) : undefined;
-    if (!step || !ms || !rec || !next) continue;
-    const gap = Date.parse(workedAt(input.records, next)) - Date.parse(workedAt(input.records, rec));
-    if (gap >= ms) continue;
-    const ran = gap < 2 * 3_600_000 ? `${Math.max(0, Math.round(gap / 60_000))} min` : `${(gap / 3_600_000).toFixed(1)} h`;
-    missing.push({ seq: st.seq, stepId: st.stepId, name: step.name, beforeClosing: step.beforeClosing, citation: citationFor(procedure, step), code: 'HELD_TOO_SHORT', why: `the next step started ${ran} after it; the procedure needs ${step.limit!.period}` });
+    if (!step || !ms || !rec) continue;
+    const base = { seq: st.seq, stepId: st.stepId, name: step.name, beforeClosing: step.beforeClosing, citation: citationFor(procedure, step), code: 'HELD_TOO_SHORT' as const };
+    const startedAt = Date.parse(workedAt(input.records, rec));
+    if (i < active.length - 1) {
+      const next = latest.get(active[i + 1].seq);
+      if (!next) continue;
+      const gap = Date.parse(workedAt(input.records, next)) - startedAt;
+      if (gap < ms) missing.push({ ...base, why: `the next step started ${duration(gap, false)} after it; the procedure needs ${step.limit!.period}` });
+    } else if (opts.now) {
+      const left = startedAt + ms - Date.parse(opts.now);
+      if (left > 0) missing.push({ ...base, why: `on its ${step.limit!.period} hold, ${duration(left)} left` });
+    }
   }
 
   // (4) Signer independence.

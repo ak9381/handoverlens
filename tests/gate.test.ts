@@ -8,9 +8,10 @@ const snag: Snag = { issueKey: 'HL-3', unitId: 'A-12-1204', room: 'Master bath',
 const rca: Rca = { issueKey: 'HL-3', method: 'm', causeClass: 'workmanship', note: 'n', status: 'confirmed', recordedBy: 'u:contractor', recordedAt: '2026-12-01T01:00:00Z', confirmedBy: 'u:qa', confirmedAt: '2026-12-01T02:00:00Z' };
 const plan: FixPlan = { issueKey: 'HL-3', procedureId: 'MS-WP-03', pageId: proc.pageId, pageVersion: '3', proposedBy: 'u:qa', proposalSource: 'agent', status: 'approved', approvedBy: 'u:approver', approvedAt: '2026-12-01T03:00:00Z', stages: proc.steps.map((s, i) => ({ seq: i + 1, stepId: s.stepId })) };
 
+// Step 8 starts a day after step 7: the ponding test holds 24 h first.
 function rec(seq: number, over: Partial<StageRecord> = {}): StageRecord {
   const step = proc.steps[seq - 1];
-  const r: StageRecord = { key: `HL-3#${seq}#1`, issueKey: 'HL-3', seq, attempt: 1, stepId: step.stepId, photoKey: `k${seq}`, photoSha: `s${seq}`, pinRoom: 'Master bath', recordedBy: 'u:contractor', recordedAt: `2026-12-02T0${seq}:00:00Z`, pass: true };
+  const r: StageRecord = { key: `HL-3#${seq}#1`, issueKey: 'HL-3', seq, attempt: 1, stepId: step.stepId, photoKey: `k${seq}`, photoSha: `s${seq}`, pinRoom: 'Master bath', recordedBy: 'u:contractor', recordedAt: seq === 8 ? '2026-12-03T08:00:00Z' : `2026-12-02T0${seq}:00:00Z`, pass: true };
   if (step.limit) r.reading = step.limit.op === '<=' ? step.limit.value / 2 : step.limit.value * 2;
   if (step.witness) Object.assign(r, { witnessBy: 'u:witness', witnessAt: `2026-12-02T0${seq}:30:00Z`, witnessDecision: 'witnessed' });
   return { ...r, ...over };
