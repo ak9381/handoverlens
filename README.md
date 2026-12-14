@@ -63,7 +63,7 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 883 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
+npm test           # 915 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
 npm run e2e        # with dev:ui running: the demo journey, light and dark (275 checks)
 npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view (29 checks)

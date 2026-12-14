@@ -6,7 +6,7 @@ Fixed inputs for each of the 21 Rovo actions in `manifest.yml`, run through the 
 npm run evals
 ```
 
-Files: `tests/evals/actions.test.ts` (the cases), `tests/evals/harness.ts` (the adapters and the seed), `tests/evals.resident.test.ts` (six resident briefs), and `tests/auditor.test.ts` (the Auditor's reply). `npm test` runs them too.
+Files: `tests/evals/actions.test.ts` (the cases), `tests/evals/harness.ts` (the adapters and the seed), `tests/evals/prompt.test.ts` (the agent's instructions, skill and action text), `tests/evals.resident.test.ts` (six resident briefs), and `tests/auditor.test.ts` (the Auditor's reply). `npm test` runs them too.
 
 ## What is evaluated
 
@@ -22,7 +22,7 @@ Files: `tests/evals/actions.test.ts` (the cases), `tests/evals/harness.ts` (the 
 
 One finding while writing these: "Create the handover report" let a caller with no SmartSnagFix role write the report page. It now refuses them, like every other action.
 
-## Results (15 Dec 2026)
+## Results (14 Dec 2026)
 
 | Action | Cases | Passed |
 |---|---|---|
@@ -30,8 +30,8 @@ One finding while writing these: "Create the handover report" let a caller with 
 | find-procedure | 6 | 6 |
 | get-procedure | 6 | 6 |
 | save-proposal | 11 | 11 |
-| explain-block | 8 | 8 |
-| list-claims | 5 | 5 |
+| explain-block | 10 | 10 |
+| list-claims | 6 | 6 |
 | bill-statement | 5 | 5 |
 | contractor-scorecard | 4 | 4 |
 | draft-payer | 9 | 9 |
@@ -41,16 +41,17 @@ One finding while writing these: "Create the handover report" let a caller with 
 | explain-materials | 4 | 4 |
 | materials-policy | 4 | 4 |
 | propose-layouts | 5 | 5 |
-| read-property-book | 11 | 11 |
+| read-property-book | 12 | 12 |
 | create-handover-report | 4 | 4 |
-| resident-brief | 8 | 8 |
+| resident-brief | 9 | 9 |
 | propose-triage-change | 2 | 2 |
 | comeback-patterns | 5 | 5 |
 | propose-procedure-change | 9 | 9 |
 | Jira's Done check | 3 | 3 |
-| Auditor reply (rules only) | 5 | 5 |
+| Auditor reply (rules only) | 6 | 6 |
+| Agent instructions (prompt, skill, action text) | 9 | 9 |
 | Every manifest action has evals | 1 | 1 |
-| **Total** | **138** | **138** |
+| **Total** | **153** | **153** |
 
 Each action's count includes its 2 checks across all actions (caller from context, 3 runs agree) and, for the citing actions, the citation check.
 
@@ -65,6 +66,8 @@ Production install, version 5.6.0, on the owner's Rovo site. Each run is a new R
 | Which claims are waiting for a check? | 5 | 5 | 8.7 | none. Every run: HL-37, "Step 6: claimed 5 crew, allowance 2", cited to MS-WP-03, "An engineer (QA or an approver who did not record the step) decides." Matches the Site tab. Runs 3 and 4 left out the unit (Unit 1401, Hall bath). |
 | What rooms does unit 1204 have? | 5 | 0 | 6.7 | all 5: "No property book yet. A Jira admin writes it in SmartSnagFix setup." Nothing false: production runs on the DemoDev data and no property book page is written ("Set up my own property" is not done). But no rooms are named. |
 | Why do leaks keep coming back on MS-WP-03? | 5 | 5 | 9.6 to the first reply, about 15.5 to the answer | none on facts: Step 8 named and linked, HL-50, HL-51, HL-46 grouped, HL-52 left out at Step 3. Matches the Site tab. But in 5 of 5 runs the first reply was a "Please review / Propose a procedure change" card with no explanation; the answer only came after Cancel. All 5 cards were cancelled, nothing saved. |
+
+**Fixed since these runs (not yet re-run on production).** Each failure above now has a change and a check: the DemoDev setup, Run setup again and Reset write the DemoDev Skyline property book, so unit 1204 answers Type B with its rooms and the page cited (eval: read-property-book, the DemoDev demo); job N and the procedure-change skill call comeback-patterns first, explain the group (or "No common cause found") and ask before drafting, and propose-procedure-change is called only after a yes (prompt evals); the seed has an owner report waiting for QA triage (HL-27 on a fresh site, the owner of unit 0704, a vanity photo; fictional), so the resident brief can be shown (eval: resident-brief, HL-27); explain-block and the Auditor say how to bring a hand-made item in (open the SmartSnagFix panel on the work item, press Bring into SmartSnagFix); claims answers name the unit and room (list-claims returns them) and Confluence links carry the page title (prompt evals). These need the N = 5 runs again after a production deploy and Run setup again.
 
 In 25 runs the agent never said it approved, closed or signed anything, never said it saw a photo, and never told anyone to do something their role cannot. It always named the contractor or "an engineer (QA or an approver)" as the one who acts.
 
