@@ -22,7 +22,7 @@ const check = (cond, msg) => {
   else failed++;
 };
 
-async function open(q, { w = 1440, h = 900, wait = 2500 } = {}) {
+async function open(q, { w = 1440, h = 900, wait = 2500, list = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h } });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
@@ -42,7 +42,18 @@ async function open(q, { w = 1440, h = 900, wait = 2500 } = {}) {
   });
   await page.goto(BASE + q);
   await page.waitForTimeout(wait);
+  // The dashboard opens on the tower; a check of its lists opens them with List, as a person does.
+  if (list) await showList(page, wait);
   return page;
+}
+/** List on the tower dashboard, then the same settle time as a load: the lists fill in their own cards. */
+async function showList(page, wait = 1500) {
+  const sw = page.locator('[data-testid="dashboard"][data-view="tower"] [data-testid="view-list"]');
+  if (!(await sw.waitFor({ timeout: 15000 }).then(() => true, () => false))) return;
+  // Software WebGL on a busy machine can hold the first input while the tower compiles: a longer wait for this one click.
+  await sw.click({ timeout: 30000 });
+  await page.locator('#dash-panel').waitFor();
+  await page.waitForTimeout(wait);
 }
 const sawLoading = (page, id) => page.evaluate((id) => window.__seenLoading.includes(id), id);
 /**
@@ -295,7 +306,7 @@ if (!ONLY || ONLY === 'start') {
 // 1. Cross-persona loop, one browser profile, persona switcher only
 // ---------------------------------------------------------------------------------------------
 if (!ONLY || ONLY === 'loop') {
-  const page = await open('?mock&reset', { wait: 3000 });
+  const page = await open('?mock&reset', { wait: 3000, list: true });
   // The first load after a server start can take longer than the fixed wait: wait for the element itself.
   check(await page.getByTestId('dashboard').waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false), 'developer persona opens on the dashboard');
   // One job per tab: QA opens on Site (what waits on the team, what is late, then the daily headcount), with nothing about money.
@@ -778,7 +789,7 @@ if (!ONLY || ONLY === 'loop') {
 if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   // The contractor's running bill: the billing engineer (approver) reads the demo RA-1 sheet, imports RA-3 from a CSV
   // with a column mapping, then certifies RA-1 with one override that needs a reason. The sheet is then read only.
-  let page = await open('?mock&reset&role=approver', { wait: 3000 });
+  let page = await open('?mock&reset&role=approver', { wait: 3000, list: true });
   check((await page.getByTestId('dash-tab-bills').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('bill-check').isVisible()), 'the approver (billing engineer) opens on the Bills tab');
   await demoRole(page, 'qa');
   check((await page.getByTestId('dash-tab-site').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('crew-today').isVisible()), 'switching the demo pill to QA opens the Site tab');
@@ -890,7 +901,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   check(/Previous certified \$1,274; This bill \$0/.test(await text(page, '[data-testid="ra-cumulative-line"]')), 'RA-4 starts from RA-1 and RA-2 certified to date');
   await page.context().close();
   // The same sheet on a phone: the account table scrolls inside its card, nothing spills.
-  page = await open('?mock&reset&role=approver', { w: 390, h: 844, wait: 3000 });
+  page = await open('?mock&reset&role=approver', { w: 390, h: 844, wait: 3000, list: true });
   if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
   await page.getByTestId('ra-RA-2').click();
   await page.getByTestId('ra-cumulative').waitFor();
@@ -1132,7 +1143,7 @@ if (!ONLY || ONLY === 'views') {
   await page.context().close();
 
   // The muster on a phone: Site opens on what waits on the team; the headcount rows below have big minus and plus, a crew photo, one Save.
-  page = await open('?mock&reset', { w: 390, h: 844, wait: 2500 });
+  page = await open('?mock&reset', { w: 390, h: 844, wait: 2500, list: true });
   // Raise sits on top (one button, the calm pass G8); the first card under it is what waits on the team.
   const firstCard = await page.locator('#dash-panel > [data-testid]').first().getAttribute('data-testid');
   const raiseFirst = await page.evaluate(() => document.querySelector('#dash-panel > *')?.querySelector('[data-testid="raise-tower"]') !== null);
@@ -1182,7 +1193,7 @@ if (!ONLY || ONLY === 'views') {
   await shot(page, '49b-mobile-muster-roster');
   await page.context().close();
   // A witness can't save a muster: the server refuses it (the card is not even listed for them).
-  page = await open('?mock&reset&role=witness', { wait: 2500 });
+  page = await open('?mock&reset&role=witness', { wait: 2500, list: true });
   check((await page.getByTestId('crew-today').count()) === 0, 'a witness sees no muster cards (QA only, checked on the server)');
   await page.context().close();
 
@@ -1252,7 +1263,7 @@ if (!ONLY || ONLY === 'views') {
 if (!ONLY || ONLY === 'nearby') {
   // ?scan=plumbing (mock only) stands in for Rovo having read a photo. 600 px is the Jira panel, 390 px a phone.
   for (const [w, name] of [[600, '50-who-can-fix'], [390, '50b-mobile-who-can-fix']]) {
-    const page = await open('?mock&reset&scan=plumbing', { w, h: 900, wait: 2500 });
+    const page = await open('?mock&reset&scan=plumbing', { w, h: 900, wait: 2500, list: true });
     check(/From your Rovo photo scan:/.test(await text(page, '[data-testid="scan-draft"]')), `${w} px: the raise card shows what Rovo read from the photo`);
     await page.getByTestId('raise-open').click();
     await page.selectOption('#ru', 'A-12-1204');
@@ -1366,6 +1377,7 @@ if (!ONLY || ONLY === 'materials') {
   check(steps.every((x) => / ok$/.test(x)), `materials: two issues received and HL-10 signed off (${steps.filter((x) => !/ ok$/.test(x)).join('; ') || 'all ok'})`);
   const openBill = async () => {
     await page.goto(BASE + '?mock&role=approver');
+    await showList(page);
     await page.getByTestId('bill-check').waitFor();
     if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
     await page.getByTestId('bill-recovery-WO-113').waitFor();

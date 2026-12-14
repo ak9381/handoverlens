@@ -57,13 +57,16 @@ function CameraRig({ selectedFloor }: { selectedFloor: number | null }) {
 }
 
 function FpsWatch({ onSlow }: { onSlow: () => void }) {
-  const s = useRef({ n: 0, t: 0, done: false });
+  const s = useRef({ n: 0, t: 0, skip: 10, done: false });
   useFrame((_, dt) => {
     const st = s.current;
     if (st.done) return;
+    // The first frames compile shaders and are slow everywhere: they are not counted.
+    if (st.skip > 0) return void st.skip--;
     st.n++;
     st.t += dt;
-    if (st.n >= 120) {
+    // A second and a half of frames, or 120, whichever comes first: a slow device gets the flat grid without a long wait.
+    if (st.n >= 120 || (st.t >= 1.5 && st.n >= 8)) {
       st.done = true;
       if (st.t / st.n > 0.07) onSlow();
     }
