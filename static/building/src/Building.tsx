@@ -82,7 +82,8 @@ export default function Building() {
   const [openFirst, setOpenFirst] = useState(false);
   // Raise from the Site tab: the tower opens and the first tap on a unit opens its plan (tower, unit, spot, photo, send).
   const [raising, setRaising] = useState(false);
-  const [dashTab, setDashTab] = useState<DashTab | null>(null);
+  // From the link at once (?tab=vp), so the sidebar is right on the first paint and nothing moves when the tab reports in.
+  const [dashTab, setDashTab] = useState<DashTab | null>(() => (new URLSearchParams(location.search).get('tab') as DashTab | null));
   const [find, setFind] = useState('');
   // Whether the hint was already used up when the page loaded (then it is not drawn at all), and whether it is now.
   const [hintAtLoad] = useState(hintSeenBefore);
@@ -264,8 +265,9 @@ export default function Building() {
   const cols = 3;
   const noItems = !allUnits.some((u) => u.snags.length);
   const onTowerDash = mode === 'overview' && dashView === 'tower';
+  const onVp = mode === 'overview' && dashTab === 'vp' && dashView === 'list';
   // The VP reads numbers, and the dashboard tower is the units: neither has the unit list beside it.
-  const onVp = (mode === 'overview' && dashTab === 'vp' && dashView === 'list') || onTowerDash;
+  const noUnitList = onVp || onTowerDash;
 
   return (
     <div className={`hl-app ${view.property?.kind === 'home' ? 'home' : ''} ${mode === 'overview' ? 'overview' : ''}`} data-testid="building">
@@ -308,7 +310,7 @@ export default function Building() {
           </div>
         )}
         {/* One tower: no tower picker (a select that cannot change is noise). */}
-        {!onVp && (
+        {!noUnitList && (
         <div className="hl-side-section" role="group" aria-labelledby="hl-find-label">
           <span className="hl-label" id="hl-find-label">Find a unit</span>
           <div className="hl-picker">
@@ -322,7 +324,7 @@ export default function Building() {
           </div>
         </div>
         )}
-        {!onVp && <div className="hl-table-wrap">
+        {!noUnitList && <div className="hl-table-wrap">
           <table className="hl-flats" aria-label="Units">
             <thead>
               <tr><th scope="col">Unit</th><th scope="col">To fix</th><th scope="col">Status</th></tr>

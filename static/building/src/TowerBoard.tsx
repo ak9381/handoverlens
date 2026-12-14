@@ -142,7 +142,7 @@ function UnitKeys({ units, role, onHover, onOpen }: { units: PlanUnit[]; role?: 
     box.current?.querySelector<HTMLElement>(`[data-key="${u.unitId}"]`)?.focus();
   };
   return (
-    <div className="hl-unitkeys" role="group" aria-label="Units. Arrow keys move between units and floors, Enter opens one." ref={box}>
+    <div className="hl-unitkeys hl-sr" role="group" aria-label="Units. Arrow keys move between units and floors, Enter opens one." ref={box}>
       {rows.map((row, r) => row.map((u, c) => (
         <button key={u.unitId} type="button" data-key={u.unitId} data-testid={`key-${u.unitId}`} data-tone={toneOf(u).tone} tabIndex={u.unitId === cur ? 0 : -1} aria-label={lineOf(u, role)}
           onFocus={() => { setAt(u.unitId); onHover(u.unitId); }} onBlur={() => onHover(null)} onKeyDown={(e) => move(e, r, c)} onClick={() => onOpen(u.unitId)}>

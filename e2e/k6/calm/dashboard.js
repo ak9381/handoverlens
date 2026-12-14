@@ -20,9 +20,10 @@ const BEFORE = {
   'witness-home': { 390: [21, 19], 1440: [48, 67] },
 };
 const BUDGET = {
-  site: { 390: [24, 18], 1440: [48, 63] },
-  dashboard: { 390: [24, 18], 1440: [48, 63] },
-  'witness-home': { 390: [13, 12], 1440: [37, 57] },
+  // +1 control on each list screen since 15 Dec: the List switch (the dashboard opens on the tower; List shows these lists).
+  site: { 390: [25, 18], 1440: [49, 63] },
+  dashboard: { 390: [25, 18], 1440: [49, 63] },
+  'witness-home': { 390: [14, 12], 1440: [38, 57] },
 };
 
 const num = async (page, sel) => Number(((await text(page, sel)) || '').replace(/\D+/g, '') || NaN);
