@@ -7,20 +7,20 @@ import { WIDTHS, openScreen, withinBudget, foldOpens, noShift, onePrimary } from
 // [controls, texts] at first sight. Before: 9dbd012 (production 5.16.0), measured with calm/measure.js.
 // HL-10 as QA: the claim was on the card and again in the step below (a second photo, bars, chips, Accept, Send back).
 const HL10_BEFORE = { 390: [24, 27], 1440: [24, 27] };
-const HL10_BUDGET = { 390: [20, 27], 1440: [20, 27] };
+const HL10_BUDGET = { 390: [19, 22], 1440: [19, 22] }; // after: 19 and 22
 // HL-10's More, opened: cause, an 8-row plan table with its tags, 18 history rows, trail, materials, room in 3D.
 const MORE_BEFORE = { 390: [28, 116], 1440: [28, 116] };
-const MORE_BUDGET = { 390: [28, 50], 1440: [28, 50] };
+const MORE_BUDGET = { 390: [25, 24], 1440: [25, 24] }; // after: 25 and 24
 // HL-17 as the approver: the card, then the band repeating Review the fix plan and Ask, then More open with the plan.
 const PLAN_BEFORE = { 390: [21, 73], 1440: [21, 73] };
-const PLAN_BUDGET = { 390: [21, 73], 1440: [21, 73] };
+const PLAN_BUDGET = { 390: [11, 18], 1440: [11, 18] }; // after: 11 and 18
 // HL-25 as QA (a comeback before its plan): the band said "record the cause" over the comeback.
 const CB_BEFORE = { 390: [10, 21], 1440: [10, 21] };
-const CB_BUDGET = { 390: [10, 21], 1440: [10, 21] };
+const CB_BUDGET = { 390: [10, 12], 1440: [10, 12] }; // after: 10 and 12
 
 // Drawn: a box, and no closed <details> above it (Chrome keeps a box for what a closed fold hides).
 const drawn = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => {
-  for (let d = e.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) {
+  for (let d = e.parentElement && e.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) {
     const sum = d.querySelector(':scope > summary');
     if (!d.open && !(sum && sum.contains(e))) return false;
   }

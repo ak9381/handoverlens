@@ -38,7 +38,7 @@ export function withinBudget(name, width, counts, budget, before) {
 export async function foldOpens(page, label, summarySel, factSel) {
   // Drawn: has a box and no closed <details> above it hides it (Chrome keeps a box for what a closed fold hides).
   const drawn = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].some((e) => {
-    for (let d = e.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) {
+    for (let d = e.parentElement && e.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) {
       const sum = d.querySelector(':scope > summary');
       if (!d.open && !(sum && sum.contains(e))) return false;
     }
@@ -67,7 +67,7 @@ export async function noShift(page, label) {
 /** The one primary action: at most one drawn .hl-btn.primary on the screen. */
 export async function onePrimary(page, label, root = 'body') {
   const n = await page.evaluate((r) => [...(document.querySelector(r) ?? document.body).querySelectorAll('.hl-btn.primary')].filter((e) => {
-    for (let d = e.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) {
+    for (let d = e.parentElement && e.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) {
       const sum = d.querySelector(':scope > summary');
       if (!d.open && !(sum && sum.contains(e))) return false;
     }

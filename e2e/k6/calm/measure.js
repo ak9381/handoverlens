@@ -9,7 +9,7 @@ export function calmCounts(rootSel) {
   const drawn = (el) => {
     if (el.closest('.hl-sr')) return false;
     // Inside a closed <details> (other than its summary) Chrome keeps a box but draws nothing.
-    for (let d = el.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) {
+    for (let d = el.parentElement && el.parentElement.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) {
       const sum = d.querySelector(':scope > summary');
       if (!d.open && !(sum && sum.contains(el))) return false;
     }
