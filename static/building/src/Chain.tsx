@@ -23,6 +23,7 @@ import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
 import { provenTitle, sampleNote, signedLine, tidyName } from './words';
 import RoomScanCard from './RoomScan';
+import { TrailBlock, takeThreadRequest } from './Trail';
 import MaterialsCard from './MaterialsCard';
 import WhoCanFix from './WhoCanFix';
 import ResidentBriefCard, { preloadBrief } from './ResidentBrief';
@@ -308,8 +309,13 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const [parked, setParked] = useState(false);
   type Override = { name: string; payload: any; success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string }) };
   const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info' | 'warning'; text: string; override?: Override } | null>(null);
+  // Opened from the VP view on its thread: More and the Trail open, on the Thread view.
+  const [threadFirst] = useState(() => takeThreadRequest(issueKey));
+  const [trailOpen, setTrailOpen] = useState(threadFirst);
+  // Who was told this item waits on them (the reviewer loop), shown under the band.
+  const [notified, setNotified] = useState<{ names: string[]; at: string } | null>(null);
   // "More" opens by itself before the plan is approved (the cause and the plan are then the work); a gate button opens it too.
-  const [moreOpen, setMoreOpen] = useState<boolean | null>(null);
+  const [moreOpen, setMoreOpen] = useState<boolean | null>(threadFirst ? true : null);
   const [busy, setBusy] = useState(false);
   const [agent, setAgent] = useState<AgentReply>(null);
   // A refused close: counts the attempts, 0 when the band is back to held. It stays until a click or 8 seconds.
@@ -323,7 +329,9 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   }, [refusal]);
 
   const load = useCallback(async () => {
-    const r = await call<SnagChain>('getSnagChain', { issueKey });
+    // The thread is read with the chain, so the notified line arrives with the band and never pushes it down.
+    const [r, t] = await Promise.all([call<SnagChain>('getSnagChain', { issueKey }), call<{ notified?: { names: string[]; at: string } }>('getItemThread', { issueKey })]);
+    setNotified(t.ok && t.data.notified?.names.length ? t.data.notified : null);
     setNotIn(!r.ok && !!(r.error.details as { notInHoldpoint?: boolean } | undefined)?.notInHoldpoint);
     setParked(!r.ok && !!(r.error.details as { parked?: boolean } | undefined)?.parked);
     if (r.ok) {
@@ -609,6 +617,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   // item needs before its steps (triage, a contractor, the quick fix).
   const between = (
     <>
+      {notified && !done && <p className="hl-notified" data-testid="notified"><Icon name="witness" size={14} />{notified.names.join(' and ')} {notified.names.length > 1 ? 'were' : 'was'} notified {clockTime(notified.at, zoneOf(data.rules))}</p>}
       {sameSigner && <p className="hl-demo-caveat" data-testid="demo-caveat">Demo: one Jira user played both people. A real site refuses that.</p>}
       {snag.state === 'closed' && <div className="hl-row hl-handover"><HandoverLink issueKey={issueKey} /></div>}
       {msg && (
@@ -728,6 +737,12 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
             ))}
           </div>
         </section>
+        {data.viewer?.role !== 'tenant' && (
+          <details className="hl-more-section hl-trail-box" data-testid="more-trail" open={trailOpen} onToggle={(e) => setTrailOpen((e.currentTarget as HTMLDetailsElement).open)}>
+            <summary><h4>Trail</h4><span>graph and decision thread</span></summary>
+            {trailOpen && <TrailBlock issueKey={snag.issueKey} timeZone={zoneOf(data.rules)} start={threadFirst ? 'thread' : 'graph'} refreshKey={data.audit.length} />}
+          </details>
+        )}
         {materials && !matTop && <section className="hl-more-section" data-testid="more-materials">{materials}</section>}
         <section className="hl-more-section" data-testid="more-room3d">
           <RoomScanCard key={`${snag.issueKey}-${role ?? 'owner'}`} issueKey={snag.issueKey} />

@@ -9,6 +9,7 @@ import { RoomScanDesk, SAMPLE_LAYOUT_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SA
 import type { RoomScanner, ScanPoll } from '@app/service/ports';
 import { previewAhead, previewNow, setPreviewAhead } from './previewClock';
 import { activityEntry, recordActivity } from '@app/core/activity';
+import { vpFixtures } from './vpFixture';
 
 /**
  * Mock mode has no Worker and no model: "Scan the room" really reads the frames from the video, waits a few seconds,
@@ -73,7 +74,7 @@ async function clear(): Promise<void> {
   await save(undefined);
 }
 
-const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief', 'getProcedureChanges']);
+const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief', 'getProcedureChanges', 'getItemTrail', 'getItemThread', 'getVpSummary']);
 
 export async function createMock() {
   const store = new MemoryStore();
@@ -148,7 +149,10 @@ export async function createMock() {
     await persist();
     return r;
   };
+  // The VP and loop desks' calls: stand-ins until those desks are in the service (each drops out once it is).
+  const vp: Record<string, (p: any) => Promise<any>> = Object.fromEntries(Object.entries(vpFixtures(svc, me)).filter(([k]) => typeof S[k] !== 'function'));
   const map: Record<string, (p: any) => Promise<any>> = {
+    ...vp,
     draftPayer: (p) => svc.draftPayerFor(me, p),
     // agent simulation (mock only): the same action calls the Rovo agent makes
     findProcedure: (p) => svc.findProcedure(p),
