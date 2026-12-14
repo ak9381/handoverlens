@@ -45,11 +45,11 @@ One finding while writing these: "Create the handover report" let a caller with 
 | create-handover-report | 4 | 4 |
 | resident-brief | 8 | 8 |
 | propose-triage-change | 2 | 2 |
-| comeback-patterns | 4 | 4 |
-| propose-procedure-change | 6 | 6 |
+| comeback-patterns | 5 | 5 |
+| propose-procedure-change | 9 | 9 |
 | Jira's Done check | 3 | 3 |
 | Auditor reply (rules only) | 5 | 5 |
 | Every manifest action has evals | 1 | 1 |
-| **Total** | **129** | **129** |
+| **Total** | **133** | **133** |
 
 Each action's count includes its 2 checks across all actions (caller from context, 3 runs agree) and, for the citing actions, the citation check.

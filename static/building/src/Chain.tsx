@@ -1230,6 +1230,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
                   <span className={`hl-tile-badge ${kind}`} aria-hidden="true"><Icon name={TILE_ICON[kind]} size={12} /></span>
                   {s.step?.witness && <span className="hl-tile-hold" title="Hold point: a witness checks it" aria-hidden="true">W</span>}
                   {s.addedAfter && <span className="hl-tile-new" title={`Added after ${s.addedAfter} comebacks`} data-testid={`added-after-${s.seq}`}><Icon name="repeat" size={12} /><span className="hl-sr">Added after {s.addedAfter} comebacks</span></span>}
+                  {s.tightened && <span className="hl-tile-new" title={`Tightened from ${s.tightened.from} to ${s.tightened.to} after ${s.tightened.after} comebacks`} data-testid={`tightened-${s.seq}`}><Icon name="sliders" size={12} /><span className="hl-sr">Tightened after {s.tightened.after} comebacks</span></span>}
                 </span>
                 <span className="hl-tile-name"><b>{s.seq}</b> <span className="hl-sr">{name}</span></span>
                 <span className="hl-sr"><StageLozenge status={s.status} /></span>
@@ -1250,6 +1251,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
               <div className="hl-step-meta">
                 {cur.step?.witness && <span className="hl-flag">Witness</span>}
                 {cur.addedAfter && <span className="hl-flag" data-testid="added-after">Added after {cur.addedAfter} comebacks</span>}
+                {cur.tightened && <span className="hl-flag" data-testid="tightened">{cur.tightened.from} to {cur.tightened.to} after {cur.tightened.after} comebacks</span>}
                 {/* "held 15 min, 0 psi drop: pass": the reading with its period and verdict, the same words everywhere. */}
                 {cur.record?.reading !== undefined ? <b>{readingWords(cur.step?.limit ?? null, cur.record.reading)}</b> : cur.step?.limit ? <span>{formatLimit(cur.step.limit)}</span> : null}
                 {cite && !gateShown && <Cite m={cite} />}

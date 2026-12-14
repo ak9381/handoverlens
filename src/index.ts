@@ -245,7 +245,7 @@ export const actProposeTriageChange = async (p: ActionPayload, ctx: ActionContex
 // Procedure change from comebacks: rules group the comebacks (read only); a proposal is a draft a different approver signs.
 export const actComebackPatterns = async (p: ActionPayload, ctx: ActionContext) => out('comeback-patterns', p, ctx, await service().comebackPatterns(actionCaller(ctx), { procedure: String(p.procedure ?? '') }));
 export const actProposeProcedureChange = async (p: ActionPayload, ctx: ActionContext) =>
-  out('propose-procedure-change', p, ctx, await service().proposeProcedureChange(actionCaller(ctx), { procedureId: p.procedureId, stepName: p.stepName, evidence: p.evidence, comebackKeys: p.comebackKeys, reading: p.reading }));
+  out('propose-procedure-change', p, ctx, await service().proposeProcedureChange(actionCaller(ctx), { kind: p.kind, procedureId: p.procedureId, stepName: p.stepName, evidence: p.evidence, limit: p.limit, to: p.to, comebackKeys: p.comebackKeys, reading: p.reading }));
 export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out('explain-block', p, ctx, await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 // Optional key: only the model's explicit input picks one item. Blank lists every item waiting on an engineer.
 export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>

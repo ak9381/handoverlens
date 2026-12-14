@@ -98,7 +98,8 @@ export type MissingCode =
   | 'SIGNER_CONFLICT'
   | 'CLAIM_NOT_REVIEWED'
   | 'CLAIM_CONFLICT'
-  | 'HEADCOUNT_PENDING';
+  | 'HEADCOUNT_PENDING'
+  | 'HELD_TOO_SHORT';
 
 export type Missing = {
   code: MissingCode;

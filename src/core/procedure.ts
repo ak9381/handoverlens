@@ -249,3 +249,27 @@ export function appendStepToPage(storageHtml: string, step: Omit<Step, 'stepId' 
   rows[rows.length - 1].insertAdjacentHTML('afterend', `<tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`);
   return { ok: true, storage: root.toString(), stepNo };
 }
+
+/**
+ * A new version of a procedure page with one step's row rewritten in place (a tightened limit): its wording, evidence,
+ * limit and allowance cells take the step's values; its number, trade, kind and flags, every other row and the rest of
+ * the page stay as they were, so step ids and numbering never change.
+ */
+export function replaceStepInPage(storageHtml: string, stepNo: number, step: Omit<Step, 'stepId' | 'stepNo'>): { ok: true; storage: string } | ParseError {
+  const root = parse(storageHtml || '');
+  const rows = root.querySelectorAll('table')[1]?.querySelectorAll('tr') ?? [];
+  if (rows.length < 2) return { ok: false, error: 'Steps table is empty' };
+  const row = rows[stepNo];
+  const cells = row?.querySelectorAll('td,th') ?? [];
+  if (!row || cellText(cells[0]) !== String(stepNo)) return { ok: false, error: `The page has no step ${stepNo}` };
+  const header = rows[0].querySelectorAll('th,td').map((c) => cellText(c).toLowerCase());
+  const set = (i: number, v: string) => {
+    if (i >= 0 && cells[i]) cells[i].set_content(v);
+  };
+  set(1, esc(step.name));
+  set(7, esc(step.evidence));
+  set(8, esc(formatLimit(step.limit)));
+  set(header.findIndex((h, i) => i >= 9 && h.startsWith('crew')), step.crewMax === undefined ? '' : String(step.crewMax));
+  set(header.findIndex((h, i) => i >= 9 && h.startsWith('material')), esc(formatMaterial(step.material)));
+  return { ok: true, storage: root.toString() };
+}
