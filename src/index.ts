@@ -188,6 +188,7 @@ resolver.define('getVpSummary', async (req: Req) => service().getVpSummary(calle
 resolver.define('getItemTrail', async (req: Req) => service().getItemTrail(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('writeVpReport', async (req: Req) => service().writeVpReport(caller(req)));
 resolver.define('getItemThread', async (req: Req) => service().getItemThread(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('waitingFor', async (req: Req) => service().waitingFor(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('assignContractor', async (req: Req) => service().assignContractor(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 
 export const handler = resolver.getDefinitions();

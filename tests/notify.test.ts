@@ -46,7 +46,7 @@ describe('pickReviewers', () => {
 describe('notifyText', () => {
   const base = { actorName: 'Ray Kim', company: 'AquaSeal', issueKey: 'HL-50', place: 'Unit 1302 · Bath', what: 'recorded step 5', evidence: 'Pressure test at 100 psi, held 15 min. Reading 0 psi drop, limit <= 1.5 (MS-WP-03 · step 5)', waitingOn: 'witness' as const, role: 'witness' as const, more: 0 };
   it('one sentence of what happened, what waits and where to decide', () => {
-    expect(notifyText({ ...base, mentioned: 1 })).toBe('Ray Kim (AquaSeal) recorded step 5 on HL-50, Unit 1302 · Bath: Pressure test at 100 psi, held 15 min. Reading 0 psi drop, limit <= 1.5 (MS-WP-03 · step 5). It waits on your witness check. Approve or reject in the SmartSnagFix panel on this item.');
+    expect(notifyText({ ...base, mentioned: 1 })).toBe('Ray Kim (AquaSeal) recorded step 5 on HL-50, Unit 1302 · Bath: Pressure test at 100 psi, held 15 min. Reading 0 psi drop, limit <= 1.5 (MS-WP-03 · step 5). It waits on your witness check. Open HL-50 in a browser to approve or reject. The Jira mobile app does not show SmartSnagFix.');
   });
   it('no one to mention says so; more says how many; demo says it is a demo', () => {
     expect(notifyText({ ...base, mentioned: 0 })).toContain('It waits on a witness check. No one else with the witness role to notify.');

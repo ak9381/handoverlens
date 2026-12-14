@@ -192,6 +192,11 @@ export interface Jira {
   setProjectProperty(projectKey: string, propertyKey: string, value: unknown): Promise<void>;
   /** Publish a read-only JSON snapshot on the issue (handoverlens.gate). Nothing in the app reads it back. */
   setIssueProperty(issueKey: string, propertyKey: string, value: unknown): Promise<void>;
+  /**
+   * handoverlens.waiting (indexed for the phone's JQL), written or with null deleted, always as the app: a witness or
+   * portal customer who decides may have no edit permission on the item.
+   */
+  setWaitingProperty(issueKey: string, value: import('../core/notify').WaitingProp | null): Promise<void>;
   /** Rewrite summary and description, and swap the old handoverlens label for smartsnagfix (Reset DemoDev only). */
   updateIssue(issueKey: string, summary: string, description: string): Promise<void>;
   checkProject(projectKey: string): Promise<{ ok: boolean; style?: string; issueTypes: string[] }>;
