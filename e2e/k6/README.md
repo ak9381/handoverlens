@@ -65,6 +65,9 @@ suites run.
     walk-answers saves once (a second confirm writes nothing), triage shows the photo read and each answer labelled as a
     Rovo suggestion with the trade and urgent flag prefilled, one tap Accept applies them, and the thread shows the read,
     the answers, the confirm and then triage.
+  - Site walk on an item QA already accepted (as a QA-raised capture is): Ask still shows, walk-answers saves to the
+    trail with "QA already accepted it" (trade and urgency unchanged), a second confirm writes nothing, and the saved
+    walk card shows in More. On a closed item walk-answers is refused with nothing saved (feature-edges.js).
   - Try the demo on a slow new site (`?slowsetup=600`: each setup call takes 600 ms): the progress line names each part,
     counts the punch items (10 of 27, 20 of 27) and the fix chains, lands on the dashboard, HL-3 is held by 6 of 8
     steps, and setup calls the demo data ready only then.

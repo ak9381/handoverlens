@@ -760,6 +760,35 @@ export async function walk() {
   }
 }
 
+/** Site walk on an item QA already accepted (a QA-raised capture skips triage): saved to the trail, its card in More. */
+export async function walkAccepted() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&view=panel&issue=HL-27&role=qa', '[data-testid="ask-walk"]', { width: 760, height: 900, name: 'panel' });
+  try {
+    const t = await call(page, 'triageSnag', { issueKey: 'HL-27', decision: 'accept', discipline: 'plumbing', room: 'Hall bath' });
+    ok(t.ok, `walk accepted: QA accepts HL-27 first (${t.ok ? 'ok' : t.error.message})`);
+    await page.goto(BASE + '?mock&view=panel&issue=HL-27&role=qa', { waitUntil: 'load' });
+    await page.getByTestId('ask-walk').waitFor();
+    ok((await count(page, '[data-testid="ask-walk"]')) === 1, 'walk accepted: Ask still shows on an accepted item with a photo and no walk');
+    const first = await call(page, 'walkAnswers', WALK);
+    const n = (await walkRows(page)).length;
+    const again = await call(page, 'walkAnswers', WALK);
+    ok(first.ok && first.data.status === 'saved' && first.data.message === "Make it safe first. Saved to HL-27's trail. QA already accepted it, so the trade and urgency stay as QA set them.", `walk accepted: saved to the trail, hazard line first (${first.ok ? first.data.message : first.error.message})`);
+    ok(again.ok && again.data.status === 'already-saved' && (await walkRows(page)).length === n, `walk accepted: a double confirm saves once (${again.ok ? again.data.status : again.error.message}, ${n} rows)`);
+    const rows = (await walkRows(page)).map((x) => x.action);
+    ok(['walk_photo_read', 'walk_answer', 'walk_confirmed'].every((a) => rows.includes(a)), `walk accepted: the thread has the walk rows (${rows.join(', ')})`);
+    const c = await call(page, 'getSnagChain', { issueKey: 'HL-27' });
+    ok(c.ok && c.data.snag.discipline === 'plumbing' && !c.data.snag.urgent, `walk accepted: trade and urgency stay as QA set them (${c.ok ? `${c.data.snag.discipline} ${c.data.snag.urgent}` : c.error.message})`);
+    await page.goto(BASE + '?mock&view=panel&issue=HL-27&role=qa', { waitUntil: 'load' });
+    await page.locator('[data-testid="more-walk"] [data-testid="walk-card"]').waitFor();
+    ok((await text(page, '[data-testid="more-walk"] [data-testid="walk-card"]')).includes(WALK.photoRead), 'walk accepted: the saved walk card shows in More');
+    ok((await count(page, '[data-testid="ask-walk"]')) === 0 && (await count(page, '[data-testid="triage"]')) === 0, 'walk accepted: no Ask and no triage box once saved');
+    const errs = await errors();
+    ok(errs.length === 0, `walk accepted: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** 12. The CSV import any time: Settings, Punch items, Import a CSV (not only on the one-time ready screen). */
 export async function settingsImport() {
   const { context, page, errors } = await openPage(browser, '?mock&fresh&reset', '[data-testid="start"]', { name: 'setup' });
@@ -782,7 +811,7 @@ export async function settingsImport() {
   }
 }
 
-const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp, walk };
+const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp, walk, walkAccepted };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

@@ -787,12 +787,35 @@ describe('walk-answers', () => {
     expect(again.data.status).toBe('already-saved');
     expect((await site.store.listAudit('HL-27')).length).toBe(n);
   });
-  it('triage already done: reports it and changes nothing', async () => {
+  it('triage already done (a QA-raised capture): saves the walk and its trail, leaves trade and urgency as QA set them', async () => {
+    await freshSite();
+    const before = { ...(await site.store.getSnag('HL-27'))!, triage: 'accepted' as const, discipline: 'electrical' as const, urgent: false };
+    await site.store.putSnag(before);
+    const r = await call('walk-answers', { ...WALK });
+    expect(r.ok).toBe(true);
+    expect(r.data.status).toBe('saved');
+    expect(r.data.message).toBe("Make it safe first. Saved to HL-27's trail. QA already accepted it, so the trade and urgency stay as QA set them.");
+    expect(await site.store.getMeta('walk:HL-27')).toMatchObject({ photoRead: WALK.photoRead, urgent: true });
+    expect(await site.store.getSnag('HL-27')).toMatchObject({ triage: 'accepted', discipline: 'electrical', urgent: false });
+    const acts = (await site.store.listAudit('HL-27')).map((x) => x.action).filter((x) => x.startsWith('walk_'));
+    expect(acts).toEqual(['walk_photo_read', 'walk_answer', 'walk_answer', 'walk_answer', 'walk_confirmed']);
+    expect((await call('get-snag', { issueKey: 'HL-27' })).data.walk).toMatchObject({ photoRead: WALK.photoRead });
+    const again = await call('walk-answers', { ...WALK });
+    expect(again.data.status).toBe('already-saved');
+    expect((await site.store.listAudit('HL-27')).filter((x) => x.action.startsWith('walk_')).length).toBe(5);
+  });
+  it('triage done, no hazard: the reply has no safety line', async () => {
     await freshSite();
     await site.store.putSnag({ ...(await site.store.getSnag('HL-27'))!, triage: 'accepted' });
+    const r = await call('walk-answers', { ...WALK, wetOrHazard: 'no' });
+    expect(r.data.message).toBe("Saved to HL-27's trail. QA already accepted it, so the trade and urgency stay as QA set them.");
+  });
+  it('a done item is refused and nothing is saved', async () => {
+    await freshSite();
+    await site.store.putSnag({ ...(await site.store.getSnag('HL-27'))!, triage: 'accepted', state: 'closed' });
     const n = (await site.store.listAudit('HL-27')).length;
     const r = await call('walk-answers', { ...WALK });
-    expect(!r.ok && r.error).toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(/already triaged/) });
+    expect(!r.ok && r.error).toMatchObject({ code: 'INVALID_STATE', message: 'HL-27 is done. Nothing was saved.' });
     expect((await site.store.listAudit('HL-27')).length).toBe(n);
     expect(await site.store.getMeta('walk:HL-27')).toBeUndefined();
   });

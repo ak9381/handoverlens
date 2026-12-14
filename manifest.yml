@@ -698,8 +698,8 @@ modules:
       name: Save site walk answers
       function: act-walk-answers
       actionVerb: CREATE
-      description: Call once, after the site walk questions are answered. Saves the answers and your photo read as
-        suggestions for QA triage of a punch item. Changes no field; QA accepts them in SmartSnagFix.
+      description: Call once, after the site walk questions are answered. Saves the answers and your photo read on a punch
+        item that is not done, as suggestions for QA triage, or on the trail if QA already accepted it. Changes no field.
       inputs:
         issueKey:
           title: Issue key

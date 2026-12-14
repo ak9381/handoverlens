@@ -183,4 +183,10 @@ describe('site walk: read the raise photo, ask up to 4 questions one at a time, 
     expect(a.inputs.trade.required).toBe(false);
     expect(a.inputs.sameAs.required).toBe(false);
   });
+  it('the skill no longer says a triaged item saves nothing: the walk saves to the trail on any item not done', () => {
+    const walk = readFileSync('skills/site-walk/SKILL.md', 'utf8');
+    expect(walk).not.toMatch(/already triaged/);
+    expect(walk).toMatch(/on any item that is not done/);
+    expect(action('walk-answers').description).toMatch(/not done/);
+  });
 });

@@ -534,7 +534,31 @@ async function walkEdges() {
   await a.context.close();
 }
 
-const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges };
+/** Site walk on a done item: refused, nothing saved, and the panel offers no Ask. */
+async function walkDoneEdge() {
+  const a = await openPage(browser, '?mock&reset&view=panel&issue=HL-27&role=qa', '[data-testid="ask-walk"]', { width: 760, height: 900, name: 'panel' });
+  try {
+    let key;
+    for (let i = 1; i <= 40 && !key; i++) {
+      const c = await call(a.page, 'getSnagChain', { issueKey: `HL-${i}` });
+      if (c.ok && c.data.snag.state === 'closed') key = `HL-${i}`;
+    }
+    ok(!!key, `walk done: the demo has a closed item (${key})`);
+    const n = (await call(a.page, 'getItemThread', { issueKey: key })).data?.rows?.length ?? -1;
+    const r = await call(a.page, 'walkAnswers', { ...WALK, issueKey: key });
+    const after = (await call(a.page, 'getItemThread', { issueKey: key })).data?.rows?.length ?? -2;
+    ok(!r.ok && r.error.code === 'INVALID_STATE' && r.error.message === `${key} is done. Nothing was saved.` && after === n, `walk done: refused and nothing saved (${r.ok ? r.data.status : r.error.message}, ${n} to ${after} rows)`);
+    await a.page.goto(BASE + `?mock&view=panel&issue=${key}&role=qa`, { waitUntil: 'load' });
+    await a.page.getByTestId('more').waitFor();
+    ok((await count(a.page, '[data-testid="ask-walk"]')) === 0 && (await count(a.page, '[data-testid="more-walk"]')) === 0, 'walk done: no Ask and no walk card on a done item');
+    const e = await errs(a.page);
+    ok(e.length === 0, `walk done: no console errors (${e.join(' | ')})`);
+  } finally {
+    await a.context.close();
+  }
+}
+
+const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;
