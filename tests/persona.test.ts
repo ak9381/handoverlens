@@ -91,7 +91,7 @@ describe('personas are views; roles stay the permissions', () => {
     expect((await svc.reviewRca(me, { issueKey: 'HL-6', decision: 'confirm' })).ok).toBe(false);
     expect((await svc.triageSnag(me, { issueKey: key, decision: 'accept' })).ok).toBe(false);
     const tvJson = JSON.stringify(tv);
-    expect(tvJson).not.toMatch(/WO-1|AquaSeal|payer|Priya|Ravi|Meera|Arun|demo:/);
+    expect(tvJson).not.toMatch(/WO-1|AquaSeal|payer|Paula Nash|Ray Kim|Megan Shaw|Aaron Price|demo:/);
     expect(tv.ok && tv.data.snags.every((s) => true)).toBe(true);
 
     // contractor can't see an untriaged report
@@ -172,7 +172,7 @@ describe('personas are views; roles stay the permissions', () => {
     expect((mine?.history ?? []).filter((h) => h.step).map((h) => h.step)).toEqual([1, 2, 3, 4, 5, 6, 7, 8]);
     expect(mine?.history[0].text).toBe('You reported this problem.');
     expect(JSON.stringify(tv)).not.toMatch(/WO-1|AquaSeal|payer|back_charge|Loose waste coupling|demo:|akash/);
-    const ack = await svc.tenantAcknowledge(me, { name: 'Asha Rao', accept: true });
+    const ack = await svc.tenantAcknowledge(me, { name: 'Hannah Cole', accept: true });
     expect(ack.ok && ack.data.openAtSignOff).toBe(1); // HL-3 is still open in this flat
 
     // developer: counts moved, report per flat
@@ -180,12 +180,12 @@ describe('personas are views; roles stay the permissions', () => {
     const after = await svc.getDashboard(me);
     expect(after.ok && after.data.stats.verified).toBe(verified0 + 1);
     const flat = after.ok ? after.data.flats.find((f) => f.unitId === 'A-12-1204') : undefined;
-    expect(flat?.ack?.name).toBe('Asha Rao');
+    expect(flat?.ack?.name).toBe('Hannah Cole');
     const rep = await svc.createFlatReport(me, { unitId: 'A-12-1204' });
     expect(rep.ok, JSON.stringify(rep)).toBe(true);
     const page = rep.ok ? confluence.pages.get(rep.data.pageId) : undefined;
     expect(page?.body).toContain(key);
-    expect(page?.body).toContain('Asha Rao');
+    expect(page?.body).toContain('Hannah Cole');
     // Default rules pack: Texas, cited.
     expect(page?.body).toContain('Prop. Code §27.004');
     expect(page?.body).not.toMatch(/six years/i);
@@ -363,10 +363,10 @@ describe('the name shown for the viewer', () => {
   it('demo mode shows the fictional persona for the role acted in; a real site says You', () => {
     const { svc } = makeService();
     const demo: Viewer = { accountId: 'me', role: 'witness', actorId: 'me:witness', demoMode: true, persona: 'developer' };
-    expect(svc.nameOf('me:contractor', demo)).toBe('Ravi K. (contractor)');
-    expect(svc.nameOf('me:witness', demo)).toBe('Arun P. (witness)');
-    expect(svc.nameOf('me:qa', demo)).toBe('Priya N. (QA)');
-    expect(svc.nameOf('me:approver', demo)).toBe('Meera S. (approver)');
+    expect(svc.nameOf('me:contractor', demo)).toBe('Ray Kim (contractor)');
+    expect(svc.nameOf('me:witness', demo)).toBe('Aaron Price (witness)');
+    expect(svc.nameOf('me:qa', demo)).toBe('Paula Nash (QA)');
+    expect(svc.nameOf('me:approver', demo)).toBe('Megan Shaw (approver)');
     // Someone else on a demo site is still a teammate, never a persona.
     expect(svc.nameOf('other:qa', demo)).toBe('Teammate \u2026ther (qa)');
     // A real site: one account, one role, no role part on the actor.

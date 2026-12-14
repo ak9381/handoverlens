@@ -304,7 +304,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByTestId('muster-WO-114-shot').waitFor();
   await page.getByTestId('muster-save').click();
   const saved = await waitFor(page, '[data-testid="muster-WO-113-saved"]');
-  check(saved && /^Saved \d{1,2}:\d{2} [AP]M by Priya N\. · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === '3', `the muster saves with the server time, who counted and the crew photo (${await text(page, '[data-testid="muster-WO-113-saved"]')})`);
+  check(saved && /^Saved \d{1,2}:\d{2} [AP]M by Paula Nash · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === '3', `the muster saves with the server time, who counted and the crew photo (${await text(page, '[data-testid="muster-WO-113-saved"]')})`);
   check(await waitFor(page, '[data-testid="muster-WO-114-saved"]') && /· photo$/.test(await text(page, '[data-testid="muster-WO-114-saved"]')), 'one Save stored both changed rows (WO-113 and WO-114, each with its photo)');
   await page.getByTestId('crew-today').scrollIntoViewIfNeeded();
   await shot(page, '44-crew-today');
@@ -409,7 +409,7 @@ if (!ONLY || ONLY === 'loop') {
   await persona(page, 'tenant');
   check(await page.getByTestId('tenant-home').isVisible(), 'tenant persona shows the flat owner view');
   const tenantText0 = await page.innerText('body');
-  check(!/AquaSeal|WO-1\d\d|Ravi|Priya|Meera|Arun|payer|back charge/i.test(tenantText0), 'tenant view hides contractor names, work orders, people and who-pays');
+  check(!/AquaSeal|WO-1\d\d|Ray Kim|Paula Nash|Megan Shaw|Aaron Price|payer|back charge/i.test(tenantText0), 'tenant view hides contractor names, work orders, people and who-pays');
   const before = await page.locator('[data-testid^="tsnag-"]').count();
   await page.getByTestId('tenant-report-open').click();
   await page.locator('.hl-chips button', { hasText: 'Hall bath' }).click();
@@ -613,9 +613,9 @@ if (!ONLY || ONLY === 'loop') {
   await page.waitForTimeout(900);
   check((await page.getByTestId('close-snag').isDisabled()) && /witness|left/i.test(await page.getByTestId('gate').innerText()), 'close is disabled while hold points wait for the witness; the gate says why');
   await shot(page, '27-gate-refusal-witness');
-  // Demo personas by name: the step was recorded as the contractor, so it reads "Ravi K.", never "You".
+  // Demo personas by name: the step was recorded as the contractor, so it reads "Ray Kim", never "You".
   const who27 = await text(page, '.hl-drawer [data-testid="photo-stamp"]');
-  check(/Ravi K\. \(contractor\)/.test(who27) && !/\bYou\b/.test(who27), `the photo stamp names who recorded the step by the demo persona, not "You" (${who27.replace(/\s+/g, ' ')})`);
+  check(/Ray Kim \(contractor\)/.test(who27) && !/\bYou\b/.test(who27), `the photo stamp names who recorded the step by the demo persona, not "You" (${who27.replace(/\s+/g, ' ')})`);
   const proof1 = await page.getByTestId('proof-1').first().textContent();
   check(/photo in app · time from the phone · \d/.test(proof1) && /door checked/.test(proof1), `each step shows its proof marks: photo in app, the time and where it came from, door checked (${proof1})`);
   for (let i = 0; i < 4; i++) {
@@ -648,8 +648,8 @@ if (!ONLY || ONLY === 'loop') {
   check(/Signed and closed/.test(signed), 'witness signs and the gate allows the close');
   check(/Jira moved to Done/.test(signed), 'Jira issue moved to Done through the validator');
   const sealed = await page.getByTestId('closed-sentence').innerText().catch(() => '');
-  check(/^Signed by Arun P\. \(witness\)\. 8 of 8 steps proven\./.test(sealed) && !/recorded no step/.test(sealed) && /^Proven and closed, /.test(await text(page, '[data-testid="gate"] h3')) && (await page.getByTestId('proof-bar').getAttribute('aria-label')) === '8 of 8 steps proven', `the closed card says what was proven and who signed, in one true sentence (${sealed})`);
-  check(!/\bby You\b|You \((qa|contractor|approver|witness)\)/.test(signed), 'the closed punch item names the demo personas (Ravi K. recorded, Arun P. signed), never "You"');
+  check(/^Signed by Aaron Price \(witness\)\. 8 of 8 steps proven\./.test(sealed) && !/recorded no step/.test(sealed) && /^Proven and closed, /.test(await text(page, '[data-testid="gate"] h3')) && (await page.getByTestId('proof-bar').getAttribute('aria-label')) === '8 of 8 steps proven', `the closed card says what was proven and who signed, in one true sentence (${sealed})`);
+  check(!/\bby You\b|You \((qa|contractor|approver|witness)\)/.test(signed), 'the closed punch item names the demo personas (Ray Kim recorded, Aaron Price signed), never "You"');
   // The step photos are the demo's AI sample photos where one suits the step, each with its label in the picture.
   await page.waitForFunction(() => document.querySelectorAll('.hl-drawer [data-testid="steps"] .hl-tile-pic img').length === 8, null, { timeout: 6000 }).catch(() => {});
   const tilePics = await page.locator('.hl-drawer [data-testid="steps"] .hl-tile-pic img').evaluateAll((imgs) => imgs.map((i) => { let h = 0; for (let k = 0; k < i.src.length; k++) h = (h * 31 + i.src.charCodeAt(k)) | 0; return h; }));
@@ -669,7 +669,7 @@ if (!ONLY || ONLY === 'loop') {
   const hist = await text(page, `[data-testid="tsnag-${ref}"]`);
   check(hist.includes('You reported this problem.') && hist.includes('signed it off'), 'tenant history is in plain words');
   check(/\d+ repair steps, each photographed\./.test(hist) && !/Repair step done|Open up|membrane|coupling|Flood test/i.test(hist), 'owner history counts the repair steps and never names them (PRODUCT.md)');
-  check(!/Waste coupling|AquaSeal|Priya|Arun|payer/i.test(await page.innerText('body')), 'tenant never sees internal notes, names or who-pays');
+  check(!/Waste coupling|AquaSeal|Paula Nash|Aaron Price|payer/i.test(await page.innerText('body')), 'tenant never sees internal notes, names or who-pays');
   // After closing (the US way) the owner answers "Is it fixed?" on the proven item; no punch list signature is asked.
   check((await page.getByTestId('tenant-signoff').count()) === 0, 'after closing the owner is not asked to sign the punch list');
   await page.getByTestId(`tfixed-yes-${ref}`).click();
@@ -824,7 +824,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('ra-certify').click();
   await page.getByTestId('ra-page').waitFor();
   const status = await text(page, '[data-testid="ra-status"]');
-  check(/Certified by Meera S\. \(approver\) on .*Read only\./.test(status) && (await page.getByTestId('ra-certify').count()) === 0 && (await page.getByTestId('ra-ov-1').count()) === 0, `certified: who and when, read only, a Confluence page link (${status})`);
+  check(/Certified by Megan Shaw \(approver\) on .*Read only\./.test(status) && (await page.getByTestId('ra-certify').count()) === 0 && (await page.getByTestId('ra-ov-1').count()) === 0, `certified: who and when, read only, a Confluence page link (${status})`);
   check(/Certified \$1,014 · (Pay app #1 )?[Ww]ithheld \$1,740/.test(await text(page, '[data-testid="ra-totals"]')) && /override: Third man signed in late/.test(await text(page, '[data-testid="ra-line-1"]')), 'the override and its reason show on the certified sheet');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('ra-csv').click()]);
   check(dl.suggestedFilename() === 'RA-1-certification-WO-113.csv', 'the certification sheet downloads as CSV');
@@ -1071,7 +1071,7 @@ if (!ONLY || ONLY === 'views') {
   const det = await text(page, '[data-testid="step-detail"]');
   check(/^Step 1 · Photograph stain/.test(det) && (await page.getByTestId('step-detail').locator('[data-testid="illustration"]').count()) === 1 && /How this photo is proven/.test(det) && /photo in app/.test(det), 'tapping a tile opens its detail: the step, its picture (labelled illustration) and, one tap on, the proof line');
   const stamp1 = (await text(page, '[data-testid="step-detail"] [data-testid="photo-stamp"]')).replace(/\s+/g, ' ');
-  check(/Ravi K\. \(contractor\)/.test(stamp1) && !/Recorded by/.test(det) && (await page.locator('.hl-stage-empty').count()) === 0, `a recorded step names who recorded it once, on the photo stamp (${stamp1})`);
+  check(/Ray Kim \(contractor\)/.test(stamp1) && !/Recorded by/.test(det) && (await page.locator('.hl-stage-empty').count()) === 0, `a recorded step names who recorded it once, on the photo stamp (${stamp1})`);
   await more(page);
   check((await page.getByTestId('more-cause').isVisible()) && (await page.getByTestId('more-plan').isVisible()) && (await page.getByTestId('more-history').isVisible()) && (await page.getByTestId('more-room3d').isVisible()) && (await page.locator('[data-testid="more"] [data-testid="materials"]').isVisible()), 'More holds the cause, the plan, the history, the materials and the room in 3D');
   await page.context().close();
@@ -1121,7 +1121,7 @@ if (!ONLY || ONLY === 'views') {
   await page.waitForTimeout(400);
   await shot(page, '48-mobile-muster');
   await page.getByTestId('muster-save').click();
-  check(await waitFor(page, '[data-testid="muster-WO-113-saved"]') && /^Saved \d{1,2}:\d{2} [AP]M by Priya N\. · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === String(Number(prefill) + 1), `phone: one tap and Save; "${await text(page, '[data-testid="muster-WO-113-saved"]')}"`);
+  check(await waitFor(page, '[data-testid="muster-WO-113-saved"]') && /^Saved \d{1,2}:\d{2} [AP]M by Paula Nash · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === String(Number(prefill) + 1), `phone: one tap and Save; "${await text(page, '[data-testid="muster-WO-113-saved"]')}"`);
   check((await page.locator('#dash-panel').innerText()).split(/\s+/).filter(Boolean).length < 400 && !/[\u2013\u2014]/.test(await page.locator('#dash-panel').innerText()), 'phone: the Site tab stays short, with no long dashes');
   await shot(page, '49-mobile-muster-saved');
   // Named roster: names typed once become the roster; the next save is one tap per name and the count follows.

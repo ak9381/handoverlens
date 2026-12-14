@@ -50,7 +50,7 @@ export function provenTitle(signedAt?: string, locale = 'en-US', timeZone?: stri
 }
 
 /**
- * The line under it: who signed (the name carries the role, "Arun P. (witness)"), whether they recorded any step,
+ * The line under it: who signed (the name carries the role, "Aaron Price (witness)"), whether they recorded any step,
  * and for a full repair how many steps were proven.
  */
 export function signedLine(name: string, recordedNone: boolean, steps?: { proven: number; of: number }): string {

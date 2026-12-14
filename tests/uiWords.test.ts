@@ -34,8 +34,8 @@ describe('one vocabulary on every screen', () => {
     expect(provenTitle()).toBe('Proven and closed');
     // Signed at 2 AM UTC on Dec 10 is still Dec 9 on a Texas site.
     expect(provenTitle('2026-12-10T02:00:00Z', 'en-US', 'America/Chicago')).toBe('Proven and closed, Dec 9, 2026');
-    expect(signedLine('Arun P. (witness)', true, { proven: 8, of: 8 })).toBe('Signed by Arun P. (witness), who recorded no step. 8 of 8 steps proven.');
-    expect(signedLine('Arun P. (witness)', false)).toBe('Signed by Arun P. (witness).');
+    expect(signedLine('Aaron Price (witness)', true, { proven: 8, of: 8 })).toBe('Signed by Aaron Price (witness), who recorded no step. 8 of 8 steps proven.');
+    expect(signedLine('Aaron Price (witness)', false)).toBe('Signed by Aaron Price (witness).');
   });
 
   it('the crew Save is live only when something changed', () => {
@@ -61,7 +61,7 @@ describe('one vocabulary on every screen', () => {
     expect(tidyName('Teammate …user (contractor)')).toBe('Teammate (Contractor)');
     expect(tidyName('Teammate …user')).toBe('Teammate');
     expect(tidyName('Teammate …4ef5 (witness)')).toBe('Teammate …4ef5 (Witness)');
-    expect(tidyName('Arun P. (witness)')).toBe('Arun P. (witness)');
+    expect(tidyName('Aaron Price (witness)')).toBe('Aaron Price (witness)');
     expect(tidyName('You (qa)')).toBe('You (qa)');
   });
 

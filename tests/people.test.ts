@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
 const USERS = [
-  { accountId: 'u1', displayName: 'Priya Nair', accountType: 'atlassian', active: true },
+  { accountId: 'u1', displayName: 'Carla Bennett', accountType: 'atlassian', active: true },
   { accountId: 'u2', displayName: 'Abbot Bot', accountType: 'atlassian', active: true },
   { accountId: 'u3', displayName: 'Jira Automation', accountType: 'app', active: true },
   { accountId: 'u4', displayName: 'Maple Court owner', accountType: 'customer', active: true },
@@ -28,6 +28,6 @@ import { ForgePeople } from '../src/forge/people';
 
 describe('checker suggestions skip apps, customers and deactivated accounts', () => {
   it('names: an app or a customer gets no name, a person named Bot keeps theirs', async () => {
-    expect(await new ForgePeople().names(['u1', 'u2', 'u3', 'u4', 'u5'])).toEqual({ u1: 'Priya Nair', u2: 'Abbot Bot' });
+    expect(await new ForgePeople().names(['u1', 'u2', 'u3', 'u4', 'u5'])).toEqual({ u1: 'Carla Bennett', u2: 'Abbot Bot' });
   });
 });

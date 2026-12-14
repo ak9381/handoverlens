@@ -110,8 +110,8 @@ describe('reconcile', () => {
     expect(applyOverrides(recon, [{ no: 1, quantity: 3 }]).ok).toBe(false);
     expect(applyOverrides(recon, [{ no: 1, quantity: 6, reason: 'more' }]).ok).toBe(false);
     expect(applyOverrides(recon, [{ no: 9, quantity: 1, reason: 'x y z' }]).ok).toBe(false);
-    const r = applyOverrides(recon, [{ no: 1, quantity: 3, reason: 'Third man seen at the gate late' }], 'Meera');
-    expect(r.ok && r.lines[0]).toMatchObject({ certified: 3, certifiedAmount: 960, holdAmount: 640, override: { quantity: 3, reason: 'Third man seen at the gate late', by: 'Meera' } });
+    const r = applyOverrides(recon, [{ no: 1, quantity: 3, reason: 'Third man seen at the gate late' }], 'Megan');
+    expect(r.ok && r.lines[0]).toMatchObject({ certified: 3, certifiedAmount: 960, holdAmount: 640, override: { quantity: 3, reason: 'Third man seen at the gate late', by: 'Megan' } });
     const s = buildSheet({ woId: 'W', contractor: 'C', billNo: 'RA-1', currency: 'USD' }, r.ok ? r.lines : []);
     expect(s).toMatchObject({ overrides: 1, totals: { certifiable: 640, certified: 960, hold: 640 } });
   });
@@ -312,7 +312,7 @@ describe('running bill (service)', () => {
     await m.svc.setActingRole(me, { role: 'qa' });
     await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Extra hand to carry tiles' });
     const sheet = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
-    expect(sheet.ok && sheet.data).toMatchObject({ status: 'certified', canCertify: false, certifiedBy: 'Meera S. (approver)', pageUrl: page?.url });
+    expect(sheet.ok && sheet.data).toMatchObject({ status: 'certified', canCertify: false, certifiedBy: 'Megan Shaw (approver)', pageUrl: page?.url });
     expect(sheet.ok && sheet.data.sheet.lines.find((l) => l.no === 1)?.certifiable).toBe(2);
     expect((await m.store.listAudit('bill:WO-113')).some((a) => a.action === 'running_bill_certified')).toBe(true);
   });

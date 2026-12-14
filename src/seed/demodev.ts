@@ -146,10 +146,10 @@ export const SEED_ACTORS = {
   witness: 'demo:arun:witness',
 };
 export const SEED_NAMES: Record<string, string> = {
-  'demo:priya:qa': 'Priya N. (QA)',
-  'demo:ravi:contractor': 'Ravi K. (contractor)',
-  'demo:meera:approver': 'Meera S. (approver)',
-  'demo:arun:witness': 'Arun P. (witness)',
+  'demo:priya:qa': 'Paula Nash (QA)',
+  'demo:ravi:contractor': 'Ray Kim (contractor)',
+  'demo:meera:approver': 'Megan Shaw (approver)',
+  'demo:arun:witness': 'Aaron Price (witness)',
   agent: 'SmartSnagFix agent',
 };
 
