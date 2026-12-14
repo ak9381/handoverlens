@@ -2,6 +2,7 @@
 // Values checked 14 Dec on the seeded demo: HL-14 (closed) came back as HL-19 (5 of 8 steps recorded).
 import { describe, expect, it } from 'vitest';
 import { buildReplay, chainKeys, type Replay, type ReplayItem } from '../src/core/replay';
+import { demoPlanPoint, demoPlanRoomPoint } from '../src/seed/demoPlan';
 import { makeService } from './helpers';
 
 const me = { accountId: 'akash' };
@@ -123,5 +124,50 @@ describe('getItemReplay on the seeded demo', () => {
     const r = data(await m.svc.portalReplay(me, { requestKey: 'DCP-7' }));
     expect(r.focus).toBe('HL-19');
     expect((await m.svc.portalReplay(me, { requestKey: 'DCP-404' })).ok).toBe(false);
+  });
+});
+
+describe('the unit model data', () => {
+  it('the raise photo and a re-check with its photo are events', () => {
+    const it0: ReplayItem = {
+      snag: { issueKey: 'X-2', unitId: 'U', room: 'Bath', raisedAt: 't0', raisedBy: 'q', photoKey: 'raise-ph' },
+      audit: [
+        { key: 'X-2#1', issueKey: 'X-2', at: '2026-01-01T01:00:00Z', actor: 'q:qa', action: 'raised' },
+        { key: 'X-2#2', issueKey: 'X-2', at: '2026-01-01T02:00:00Z', actor: 'q:qa', action: 'recheck_passed', detail: { photoKey: 'recheck-ph' } },
+      ],
+      records: [],
+      steps: [],
+    };
+    const staff = buildReplay('X-2', [it0], { owner: false, nameOf: () => 'Paula Nash (QA)' });
+    expect(staff.events.map((e) => [e.kind, e.photoKey])).toEqual([['reported', 'raise-ph'], ['rechecked', 'recheck-ph']]);
+    expect(staff.events[1].label).toBe('Paula Nash checked it again and found it fixed.');
+    expect(buildReplay('X-2', [it0], { owner: true, nameOf: () => 'Paula Nash (QA)' }).events[1].label).toBe('QA checked it again and found it fixed.');
+  });
+
+  it('a pin dropped on the drawing comes back to the same spot in its room', () => {
+    const at = demoPlanPoint('Bath', 0.3, 0.7, 'A')!;
+    const back = demoPlanRoomPoint('Bath', at.x, at.y, 'A')!;
+    expect(back.x).toBeCloseTo(0.3, 6);
+    expect(back.y).toBeCloseTo(0.7, 6);
+    expect(demoPlanRoomPoint('Garage', 0.5, 0.5, 'A')).toBeUndefined();
+  });
+
+  it('HL-19 carries every item in its unit as a marker, in its state now', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const r = data(await m.svc.getItemReplay(me, { issueKey: 'HL-19' }));
+    expect(r.items!.map((i) => [i.issueKey, i.room, i.state])).toEqual([['HL-14', 'Bath', 'proven'], ['HL-19', 'Bath', 'fixing']]);
+    for (const i of r.items!) expect(i.x >= 0 && i.x <= 1 && i.y >= 0 && i.y <= 1).toBe(true);
+    expect(data(await m.svc.getUnitItems(me, { unitId: 'A-13-1302' })).items).toEqual(r.items);
+  });
+
+  it('the owner reads their own unit only; a contractor reads its own items only', async () => {
+    const m = await seeded();
+    await m.svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-13-1302' });
+    expect(data(await m.svc.getUnitItems(me, { unitId: 'A-13-1302' })).items.length).toBe(2);
+    expect((await m.svc.getUnitItems(me, { unitId: 'A-12-1204' })).ok).toBe(false);
+    await m.svc.setPersonaView(me, { persona: 'developer' });
+    await m.svc.setActingRole(me, { role: 'contractor', company: 'Finecraft Interiors' });
+    expect(data(await m.svc.getUnitItems(me, { unitId: 'A-13-1302' })).items).toEqual([]);
   });
 });
