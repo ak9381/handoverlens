@@ -262,3 +262,53 @@ describe('a site loaded with the older 20-item seed', () => {
     for (const d of days.slice(1)) expect((await m.store.getMuster(d))?.headcount).toBe((await ref.store.getMuster(d))!.headcount);
   });
 });
+
+describe('a demo put away while it had the older 20-item seed', () => {
+  async function parkedOld() {
+    const m = makeService();
+    await m.svc.seedDemo(admin);
+    const s = await m.store.getSettings();
+    for (const k of s.seedKeys!.slice(20)) {
+      await m.store.removeSnag(k);
+      m.jira.issues.delete(k);
+    }
+    await m.store.putSettings({ ...s, seedKeys: s.seedKeys!.slice(0, 20) });
+    const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });
+    expect((await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'home', rooms: ['Bath'] } })).ok).toBe(true);
+    expect((await m.store.getSettings()).parkedDemo?.seedKeys).toHaveLength(20);
+    return { ...m, ps, old: s.seedKeys!.slice(0, 20) };
+  }
+
+  it('Bring the demo back restores it on the same 20 issues and adds the 6 missing ones, in batches', async () => {
+    const m = await parkedOld();
+    expect((await m.ps.clearProperty(admin, { confirmName: 'Maple Court' })).ok).toBe(true);
+    const r = await m.svc.setupDemoDev(admin, { deferChains: true });
+    expect(r.ok && r.data.steps.find((x) => x.label === 'Demo data')?.ok).toBe(true);
+    expect(r.ok && r.data.chainsPending).toBe(true);
+    let next: number | undefined = r.ok ? (r.data.addFrom ?? 0) : 0;
+    while (next !== undefined) {
+      const b = await m.svc.resetDemo(admin, { from: next, count: 5 });
+      if (!b.ok) throw new Error(JSON.stringify(b));
+      next = b.data.next;
+    }
+    const s = await m.store.getSettings();
+    expect(s.seedKeys).toHaveLength(26);
+    expect(s.seedKeys!.slice(0, 20)).toEqual(m.old);
+    expect(s.parkedDemo).toBeUndefined();
+    expect(m.jira.issues.size).toBe(26);
+    for (const k of s.seedKeys!) expect(await m.store.getSnag(k)).toBeTruthy();
+    expect((await m.store.getSnag(s.seedKeys![22]))?.comebackOf).toBe(s.seedKeys![20]);
+    expect((await m.svc.resetDemo(admin)).ok).toBe(true);
+  });
+
+  it('in one call too: the same issues back and the missing ones added, never refused', async () => {
+    const m = await parkedOld();
+    await m.ps.clearProperty(admin, { confirmName: 'Maple Court' });
+    const back = await m.svc.seedDemo(admin, {});
+    expect(back.ok && back.data).toMatchObject({ snags: 26, added: 6 });
+    const s = await m.store.getSettings();
+    expect(s.seedKeys!.slice(0, 20)).toEqual(m.old);
+    expect(m.jira.issues.size).toBe(26);
+    expect((await m.store.getSnag(s.seedKeys![2]))?.unitId).toBe('A-12-1204');
+  });
+});

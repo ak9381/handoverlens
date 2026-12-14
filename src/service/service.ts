@@ -3465,6 +3465,14 @@ export class HandoverService {
     await this.billing.refreshAll();
   }
 
+  /** Jira issues for the seed items from `from` to the end of the seed, in seed order. */
+  private async createSeedIssues(s: Settings, from: number): Promise<string[]> {
+    return this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', SEED_SNAGS.slice(from).map((sn) => {
+      const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
+      return { summary: snagSummary(unitWords(undefined, sn.unitId), sn.room, sn.rawText), description: snagDescription(unitWords(undefined, sn.unitId), sn.room, sn.discipline, wo, sn.rawText) };
+    }));
+  }
+
   /** Loads DemoDev: units, work orders, two procedure pages, 26 punch items (HL-3 is the refused one on a fresh project). Idempotent. */
   async seedDemo(caller: Caller, p: { reset?: boolean; deferChains?: boolean } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean; chainsPending?: boolean; added?: number; addFrom?: number }>> {
     return this.safe(async () => {
@@ -3479,14 +3487,21 @@ export class HandoverService {
       const s: Settings = { ...s0, doorCodes: true, ...(await this.materials.demoPolicy(s0)) };
       await this.store.putSettings(s);
       // The demo was here before a property replaced it: bring back the same Jira issues instead of creating new ones.
-      if (s.parkedDemo && !s.seededAt && s.parkedDemo.seedKeys.length === SEED_SNAGS.length) {
+      // Put away with an older, shorter seed, it also gets the items the seed has gained since (new issues at its end).
+      if (s.parkedDemo?.seedKeys.length && !s.seededAt) {
+        const parked = s.parkedDemo.seedKeys.slice(0, SEED_SNAGS.length);
+        if (parked.length < SEED_SNAGS.length && !s.projectKey) return fail('VALIDATION', 'Set the Jira project key first.');
+        const added = parked.length < SEED_SNAGS.length ? await this.createSeedIssues(s, parked.length) : [];
+        const seedKeys = [...parked, ...added];
+        const wowIssueKey = s.parkedDemo.wowIssueKey ?? seedKeys[SEED_SNAGS.findIndex((sn) => sn.wow)];
         await this.store.putUnits(allUnits());
         await this.store.putWorkOrders(WORK_ORDERS);
-        await this.store.putSettings({ ...s, seedKeys: s.parkedDemo.seedKeys, wowIssueKey: s.parkedDemo.wowIssueKey, seededAt: this.now(), parkedDemo: undefined });
-        if (p.deferChains) return ok({ units: allUnits().length, workorders: WORK_ORDERS.length, procedures: PROCEDURES.length, snags: SEED_SNAGS.length, wowIssueKey: s.parkedDemo.wowIssueKey, alreadySeeded: false, chainsPending: true });
+        await this.store.putSettings({ ...s, seedKeys, wowIssueKey, seededAt: this.now(), parkedDemo: undefined });
+        const base = { units: allUnits().length, workorders: WORK_ORDERS.length, procedures: PROCEDURES.length, alreadySeeded: false, ...(added.length ? { added: added.length } : {}) };
+        if (p.deferChains) return ok({ ...base, snags: SEED_SNAGS.length, wowIssueKey, chainsPending: true });
         const back = await this.resetDemo(caller);
         if (!back.ok) return back;
-        return ok({ units: allUnits().length, workorders: WORK_ORDERS.length, procedures: PROCEDURES.length, snags: back.data.reset, wowIssueKey: back.data.wowIssueKey, alreadySeeded: false });
+        return ok({ ...base, snags: back.data.reset, wowIssueKey: back.data.wowIssueKey });
       }
       const units: Unit[] = allUnits();
       await this.store.putUnits(units);
@@ -3535,10 +3550,7 @@ export class HandoverService {
         // the items past the end and build only those (the items already here keep their state).
         if (keys.length && keys.length < SEED_SNAGS.length && s.projectKey) {
           const addFrom = keys.length;
-          const added = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', SEED_SNAGS.slice(addFrom).map((sn) => {
-            const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
-            return { summary: snagSummary(unitWords(undefined, sn.unitId), sn.room, sn.rawText), description: snagDescription(unitWords(undefined, sn.unitId), sn.room, sn.discipline, wo, sn.rawText) };
-          }));
+          const added = await this.createSeedIssues(s, addFrom);
           keys = [...keys, ...added];
           await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys });
           const base = { units: units.length, workorders: WORK_ORDERS.length, procedures: procCount, wowIssueKey: s.wowIssueKey, alreadySeeded: false, added: added.length };
