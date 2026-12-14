@@ -1,6 +1,6 @@
 plugins { id 'com.android.application' }
 
-// HandoverLens Capture: photo, marked spot, note by voice or text -> a punch item in Jira.
+// HandoverLens Capture: camera first; photo, marked spot, note by voice or text -> a punch item in Jira.
 // Plain Android framework only (no third-party libraries).
 android {
     namespace 'com.handoverlens.capture'

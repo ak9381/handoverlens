@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Paper and ink, also for the system's dialogs (unit and room picker): no teal, no capitals. -->
+    <style name="Capture" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:colorPrimary">#172B4D</item>
+        <item name="android:colorAccent">#172B4D</item>
+        <item name="android:windowBackground">#EFECE5</item>
+        <item name="android:alertDialogTheme">@style/Capture.Dialog</item>
+    </style>
+    <style name="Capture.Dialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">#172B4D</item>
+        <item name="android:colorBackground">#EFECE5</item>
+        <item name="android:textColorPrimary">#172B4D</item>
+        <item name="android:buttonBarButtonStyle">@style/Capture.DialogButton</item>
+    </style>
+    <style name="Capture.DialogButton" parent="@android:style/Widget.Material.Button.Borderless.Colored">
+        <item name="android:textAllCaps">false</item>
+        <item name="android:textSize">18sp</item>
+        <item name="android:minHeight">56dp</item>
+    </style>
+</resources>

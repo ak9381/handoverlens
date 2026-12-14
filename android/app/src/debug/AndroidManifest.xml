@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Debug builds only: on-phone checks with no test library (none is available offline).
+     Run: adb shell am instrument -w com.handoverlens.capture/.SelfCheck -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <instrumentation android:name=".SelfCheck" android:targetPackage="com.handoverlens.capture" />
+</manifest>

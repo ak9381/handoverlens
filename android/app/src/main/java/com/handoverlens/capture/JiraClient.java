@@ -12,7 +12,7 @@ import org.json.JSONObject;
 
 /**
  * Raises the capture as a Jira issue in the SmartSnagFix project, as the signed-in person (their own API token).
- * The unit, room, trade, words and marked point travel as the handoverlens.capture property in the create call,
+ * The unit, room, words and marked point travel as the handoverlens.capture property in the create call,
  * so SmartSnagFix can route it the moment it exists. The photo follows as an attachment.
  */
 final class JiraClient {
@@ -25,9 +25,17 @@ final class JiraClient {
         auth = "Basic " + Base64.encodeToString((email.trim() + ":" + token.trim()).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
     }
 
+    /**
+     * The handoverlens.capture property. No trade: the phone doesn't ask for one; SmartSnagFix drafts it from the
+     * words and holds the item for QA triage, where QA confirms it.
+     */
+    static JSONObject capture(String unit, String room, String text, double px, double py) throws Exception {
+        return new JSONObject().put("unitId", unit).put("room", room).put("text", text).put("pointX", px).put("pointY", py);
+    }
+
     /** unitLabel is the name people know (Unit 0101) for the summary; unit is the stored id SmartSnagFix routes by. */
-    String raise(String project, String unit, String unitLabel, String room, String trade, String text, double px, double py) throws Exception {
-        JSONObject capture = new JSONObject().put("unitId", unit).put("room", room).put("trade", trade).put("text", text).put("pointX", px).put("pointY", py);
+    String raise(String project, String unit, String unitLabel, String room, String text, double px, double py) throws Exception {
+        JSONObject capture = capture(unit, room, text, px, py);
         String summary = "[" + unitLabel + " · " + room + "] " + (text.length() > 80 ? text.substring(0, 80) + "…" : text);
         JSONObject doc = new JSONObject().put("type", "doc").put("version", 1).put("content", new JSONArray().put(
                 new JSONObject().put("type", "paragraph").put("content", new JSONArray().put(new JSONObject().put("type", "text").put("text", text + "\n\nCaptured on the SmartSnagFix Capture app.")))));
