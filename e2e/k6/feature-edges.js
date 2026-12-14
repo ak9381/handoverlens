@@ -558,7 +558,26 @@ async function walkDoneEdge() {
   }
 }
 
-const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge };
+/** Find a fixer: bad ZIPs and an unknown trade are refused in words; a double call gives the same links. */
+async function fixerEdges() {
+  const a = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    for (const zip of ['7870', '78701-1234', 'abcde', '78701&q=x']) {
+      const r = await call(a.page, 'findContractors', { trade: 'plumbing', defect: 'wet wall', zip });
+      ok(!r.ok && r.error.code === 'VALIDATION' && /5 digit US ZIP/.test(r.error.message), `fixer: ZIP "${zip}" is refused in words (${r.ok ? 'accepted' : r.error.message})`);
+    }
+    const odd = await call(a.page, 'findContractors', { trade: 'astrologer', defect: 'wet wall', zip: '10001' });
+    ok(odd.ok && !odd.data.publicSearch, 'fixer: a trade outside the list gets no Maps link');
+    const [x, y] = await Promise.all([1, 2].map(() => call(a.page, 'findContractors', { trade: 'hvac', defect: 'no air', zip: '10001' })));
+    ok(x.ok && y.ok && x.data.publicSearch.mapsUrl === y.data.publicSearch.mapsUrl, 'fixer: a double call gives the same link');
+    const e = await errs(a.page);
+    ok(e.length === 0, `fixer edges: no console errors (${e.join(' | ')})`);
+  } finally {
+    await a.context.close();
+  }
+}
+
+const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;
