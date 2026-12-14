@@ -285,3 +285,20 @@
   .hl-dlist.hl-bill-wos .hl-bill-wos-more button { display: inline-flex; align-items: center; min-height: 44px; }
 }
 @media (prefers-reduced-motion: reduce) { .hl-dlist.hl-bill-wos .chev { transition: none; } }
+
+/* ---------- Redesign (16 Dec): a held line shows its step photo and the claim against the allowance ---------- */
+/* Photo left, the claim as a reading bar (hatched red past the allowance), then Accept and Send back for this line.
+   Both are outlined: the one filled button on the sheet stays Certify at its foot. */
+.hl-held-claim { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; gap: var(--hl-s-150); padding: var(--hl-s-100) 0 0; }
+.hl-bill-steps li > .hl-held-claim { grid-column: 1 / -1; }
+.hl-held-body { display: grid; gap: var(--hl-s-100); min-width: 0; }
+.hl-held-body .hl-readbar { max-width: 420px; }
+.hl-held-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
+.hl-held-acts .hl-why { margin: 0; }
+.hl-held-form { display: grid; gap: var(--hl-s-075); max-width: 420px; }
+.hl-held-form label { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; }
+.hl-held-form .hl-input { margin: 0; }
+.hl-held-body .hl-msg { margin: 0; }
+@media (max-width: 760px) {
+  .hl-held-acts .hl-btn, .hl-held-form .hl-input { min-height: 48px; }
+}
