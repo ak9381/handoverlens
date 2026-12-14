@@ -1,5 +1,5 @@
-// Who could check this work? Teammates from Teamwork Graph (Preview, read-only, as the user), else people who can be
-// assigned in the Jira project. Suggestions only: the server still refuses anyone who did the work.
+// Who could check this work? The service offers people with a checking role in SmartSnagFix; Teamwork Graph (Preview,
+// read-only, as the user) says which are on the asker's team. Suggestions only: the server still refuses anyone who did the work.
 import api, { route } from '@forge/api';
 import type { People } from '../service/ports';
 
@@ -34,13 +34,6 @@ export class ForgePeople implements People {
     } catch {
       return [];
     }
-  }
-
-  async projectPeople(projectKey: string): Promise<{ accountId: string; name: string }[]> {
-    const r = await api.asUser().requestJira(route`/rest/api/3/user/assignable/search?project=${projectKey}&maxResults=50`, { headers: { Accept: 'application/json' } });
-    if (!r.ok) return [];
-    const list = (await r.json()) as { accountId: string; displayName: string; accountType?: string; active?: boolean }[];
-    return list.filter(isPerson).map((u) => ({ accountId: u.accountId, name: u.displayName }));
   }
 
   async names(accountIds: string[]): Promise<Record<string, string>> {

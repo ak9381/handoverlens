@@ -2,7 +2,7 @@
 // State is saved to IndexedDB after every call, so a reload keeps your demo where you left it.
 // ?reset starts again from the seed.
 import { WhatsAppDesk } from '@app/service/whatsapp';
-import { FakeConfluence, FakeJira, FakeJiraAdmin, MemoryStore } from '@app/service/memory';
+import { FakeConfluence, FakeJira, FakeJiraAdmin, FakePeople, MemoryStore } from '@app/service/memory';
 import { PropertySetup } from '@app/service/propertySetup';
 import { PropertyBook } from '@app/service/propertyBook';
 import { RoomScanDesk, SAMPLE_LAYOUT_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_ROOM_URL } from '@app/service/roomScan';
@@ -90,7 +90,10 @@ export async function createMock() {
   const q = new URLSearchParams(location.search);
   // ?demotools: the mock's stand-in for a site that set HL_DEMO_TOOLS on (Setup's video story buttons).
   // Setup runs the real parts against a fake Jira configuration (the HL project is already there, as on the dev site).
-  const svc = new WhatsAppDesk({ store, jira, confluence, jiraAdmin: new FakeJiraAdmin(), now, demoTools: q.has('demotools') });
+  // Fictional people on the site, a bot among them as on Codegeist sites: only someone given a checking role is offered.
+  const people = new FakePeople();
+  people.project = [{ accountId: 'site-config-bot', name: 'site-config-bot' }, { accountId: 'dana-lee', name: 'Dana Lee' }, { accountId: 'omar-diaz', name: 'Omar Diaz' }];
+  const svc = new WhatsAppDesk({ store, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, demoTools: q.has('demotools') });
   jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).

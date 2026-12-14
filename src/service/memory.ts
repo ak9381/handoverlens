@@ -363,6 +363,5 @@ export class FakePeople {
   team = new Map<string, string[]>();
   project: { accountId: string; name: string }[] = [];
   async teammates(id: string) { return this.team.get(id) ?? []; }
-  async projectPeople() { return this.project; }
   async names(ids: string[]) { return Object.fromEntries(ids.map((i) => [i, this.project.find((p) => p.accountId === i)?.name ?? `Person ${i}`])); }
 }

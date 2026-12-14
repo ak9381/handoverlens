@@ -251,10 +251,9 @@ export interface Confluence {
   updatePage(pageId: string, title: string, storage: string): Promise<void>;
 }
 
-/** Suggestions for an independent checker: teammates (Teamwork Graph) and people in the project. */
+/** Suggestions for an independent checker: teammates (Teamwork Graph) and people's names (people only, no apps). */
 export interface People {
   teammates(accountId: string): Promise<string[]>;
-  projectPeople(projectKey: string): Promise<{ accountId: string; name: string }[]>;
   names(accountIds: string[]): Promise<Record<string, string>>;
 }
 

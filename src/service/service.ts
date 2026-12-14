@@ -1684,12 +1684,17 @@ export class HandoverService {
       const s = await this.store.getSettings();
       if (!people || !s.projectKey) return ok({ people: [] });
       const took = new Set([c.snag.raisedBy, c.rca?.recordedBy, c.rca?.confirmedBy, c.plan?.approvedBy, ...c.records.map((r) => r.recordedBy)].filter(Boolean).map((a) => personOf(a!)));
-      const [team, project] = await Promise.all([people.teammates(caller.accountId), people.projectPeople(s.projectKey)]);
-      const names = { ...Object.fromEntries(project.map((x) => [x.accountId, x.name])), ...(await people.names(team.filter((t) => !project.some((x) => x.accountId === t)))) };
-      const out: { accountId: string; name: string; why: string }[] = [];
-      for (const id of team) if (!took.has(id) && names[id]) out.push({ accountId: id, name: names[id], why: 'on your team' });
-      for (const x of project) if (!took.has(x.accountId) && !out.some((o) => o.accountId === x.accountId)) out.push({ ...x, why: 'in this project' });
-      return ok({ people: out.slice(0, 5) });
+      const can = Object.entries(s.roleMap ?? {}).filter(([id, role]) => (role === 'qa' || role === 'approver') && id !== caller.accountId && !took.has(id));
+      if (!can.length) return ok({ people: [] });
+      const team = new Set(await people.teammates(caller.accountId));
+      // Teammates first; the rest keep the order they were given their roles in.
+      const ranked = [...can.filter(([id]) => team.has(id)), ...can.filter(([id]) => !team.has(id))].slice(0, 5);
+      const names = await people.names(ranked.map(([id]) => id));
+      const out = ranked.filter(([id]) => names[id]).map(([id, role]) => {
+        const what = role === 'qa' ? 'QA' : 'approving engineer';
+        return { accountId: id, name: names[id], why: team.has(id) ? `${what}, on your team` : what };
+      });
+      return ok({ people: out });
     });
   }
 
