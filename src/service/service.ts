@@ -1277,6 +1277,8 @@ export class HandoverService {
         rules: rulesSummary(rules),
         ...(c.snag.comebackOf && v?.persona !== 'tenant' ? { comeback: await this.comebackView(c.snag, v) } : {}),
         ...(await this.doorView(c.snag.unitId, !!v?.demoMode)),
+        // The site walk's answers, as suggestions for QA triage (the site team only).
+        ...(v?.persona === 'developer' ? await this.store.getMeta<WalkSaved>(`walk:${key}`).then((walk) => (walk ? { walk } : {})) : {}),
       });
     });
   }
@@ -2734,7 +2736,7 @@ export class HandoverService {
    * failedStep and failedReason: on a comeback, the step of the original item's procedure that failed (a step id or its
    * number in the version that item pinned) and QA's short reason. Required to accept one; what the grouping rules read.
    */
-  async triageSnag(caller: Caller, p: { issueKey: string; decision: 'accept' | 'reject'; discipline?: string; room?: string; reason?: string; failedStep?: unknown; failedReason?: unknown }): Promise<Result<{ state: SnagState; woId: string }>> {
+  async triageSnag(caller: Caller, p: { issueKey: string; decision: 'accept' | 'reject'; discipline?: string; room?: string; reason?: string; failedStep?: unknown; failedReason?: unknown; urgent?: unknown }): Promise<Result<{ state: SnagState; woId: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -2771,10 +2773,10 @@ export class HandoverService {
       if (failed && 'ok' in failed) return failed;
       // Nobody covers this trade yet: accept anyway; it waits for a contractor.
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
-      const next: Snag = { ...snag, triage: 'accepted', discipline, room, woId: wo?.woId ?? '', lane: snag.lane === 'proven' ? 'proven' : laneFor(discipline, snag.rawText) };
+      const next: Snag = { ...snag, triage: 'accepted', discipline, room, woId: wo?.woId ?? '', lane: snag.lane === 'proven' ? 'proven' : laneFor(discipline, snag.rawText), ...(p.urgent === true ? { urgent: true } : {}) };
       await this.commit([
         { kind: 'snag', value: next },
-        { kind: 'audit', value: await this.audit(snag.issueKey, v.actorId, 'triage_accepted', { discipline, woId: next.woId }) },
+        { kind: 'audit', value: await this.audit(snag.issueKey, v.actorId, 'triage_accepted', { discipline, woId: next.woId, ...(p.urgent === true ? { urgent: true } : {}) }) },
         ...(failed ? [{ kind: 'audit' as const, value: await this.audit(snag.issueKey, v.actorId, 'comeback_step_marked', { stepId: failed.stepId, reason: failed.note, comebackOf: snag.comebackOf }) }] : []),
       ]);
       if (failed) await this.store.putMeta('comebackSteps', { ...((await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps')) ?? {}), [snag.issueKey]: failed });
@@ -3981,6 +3983,8 @@ export type SnagChain = {
   cover: ReturnType<typeof coverFor>;
   /** What a person (and Rovo) calls the unit: "Unit 1204". snag.unitId stays the stored id. */
   unitLabel: string;
+  /** The site walk's answers and Rovo's photo read, suggestions for QA triage (site team only). */
+  walk?: WalkSaved;
   /** The unit type has a plan image: the punch item's pin can be shown on it. */
   drawing?: { typeId: string; at: string; illustration?: boolean };
   /** Steps need the unit's door code. demoDoorCode: demo mode only, the code printed on the door. */

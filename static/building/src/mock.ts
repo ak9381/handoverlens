@@ -159,6 +159,8 @@ export async function createMock() {
     getProcedure: (p) => svc.getProcedure(p),
     saveProposal: (p) => logged('save-proposal', p?.issueKey, svc.saveProposal(me, p, 'agent')),
     explainBlock: (p) => logged('explain-block', p?.issueKey, svc.explainBlock(me, p)),
+    // agent simulation (mock only): the walk-answers action Rovo calls after the site walk's questions
+    walkAnswers: (p) => logged('walk-answers', p?.issueKey, svc.walkAnswers(me, p ?? {})),
     propertySummary: () => ps.summary(me),
     createProperty: (p) => ps.createProperty(me, p),
     setupWorkspace: async () => ({ ok: true, data: { steps: [{ label: 'Jira project', ok: true, detail: 'Project HL (local preview)' }, ...(confluence.down ? [{ label: 'Confluence space', ok: false, detail: 'Confluence space create failed (404). Create a Confluence space with key DD and install SmartSnagFix in Confluence.' }] : [])] } }),

@@ -326,6 +326,13 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-tri-reject { display: flex; flex: 1 1 280px; gap: 8px; min-width: 0; }
 .hl-tri-reject .hl-input { flex: 1; min-width: 0; }
 .hl-triage .hl-picker + .hl-picker, .hl-triage [data-testid='failed-step'] { margin-top: 12px; }
+/* Site walk: Rovo's suggestions in triage, and the button that hands an item to Rovo. */
+.hl-triage .hl-agent[data-testid='walk-card'] { margin: 12px 0; }
+.hl-walk-qa { list-style: none; margin: 6px 0; padding: 0; display: grid; gap: 4px; }
+.hl-walk-qa li { overflow-wrap: anywhere; }
+.hl-walk-qa span { color: var(--hl-subtle); }
+.hl-ask-walk { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 8px; min-width: 0; max-width: 100%; }
+.hl-ask-walk .hl-msg { overflow-wrap: anywhere; }
 @media (max-width: 480px) {
   .hl-brief-rows > div { grid-template-columns: 64px minmax(0, 1fr); }
   .hl-tri-actions > .hl-btn { flex: 1 1 100%; }

@@ -792,6 +792,17 @@ describe('walk-answers', () => {
     expect(await bad({ spot: 'x'.repeat(201) })).toBe('VALIDATION');
     expect(await site.store.getMeta('walk:HL-27')).toBeUndefined();
   });
+  it('QA sees the walk on the item and accepts it in one call with the suggested trade and urgent flag; a contractor never sees it', async () => {
+    const { svc } = await freshSite();
+    await call('walk-answers', { ...WALK, trade: 'architectural' });
+    const chain = await call('get-snag', { issueKey: 'HL-27' });
+    expect(chain.data.walk).toMatchObject({ trade: 'architectural', urgent: true, photoRead: WALK.photoRead, qa: [{ q: 'Where in the room is it?', a: 'behind the toilet, low on the wall' }, {}, {}] });
+    const t = await svc.triageSnag({ accountId: ADMIN }, { issueKey: 'HL-27', decision: 'accept', discipline: chain.data.walk.trade, room: 'Hall bath', urgent: chain.data.walk.urgent });
+    expect(t.ok).toBe(true);
+    expect(await site.store.getSnag('HL-27')).toMatchObject({ triage: 'accepted', discipline: 'architectural', urgent: true });
+    await svc.setActingRole({ accountId: ADMIN }, { role: 'contractor', company: 'AquaSeal Contractors' });
+    expect(JSON.stringify(await call('get-snag', { issueKey: 'HL-27' }))).not.toContain(WALK.photoRead);
+  });
   it('no hazard: not urgent and no safety line; trade and sameAs are optional', async () => {
     await freshSite();
     const r = await call('walk-answers', { ...WALK, wetOrHazard: 'no', trade: '', sameAs: 'HL-3' });
