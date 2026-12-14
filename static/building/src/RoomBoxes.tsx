@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import type { RoomBox } from '@app/core/property';
 import { moveBox, newBox, resizeBox } from './roomBoxMath';
+import { Icon } from './icons';
 
 type Props = { src: string; alt: string; rooms: string[]; boxes: RoomBox[]; onChange: (boxes: RoomBox[], rooms: string[]) => void };
 type Drag = { room: string; mode: 'move' | 'size'; x: number; y: number; start: RoomBox; id: number };
@@ -125,7 +126,7 @@ export function RoomBoxEditor({ src, alt, rooms, boxes, onChange }: Props) {
                   onBlur={() => rename(i)}
                   onKeyDown={(e) => { if (e.key === 'Enter') rename(i); }}
                 />
-                {placed ? <span className="hl-boxed-placed">Placed</span> : <button type="button" className="hl-btn" data-testid={`room-place-${r}`} onClick={() => place(r)}>Place</button>}
+                {placed ? <span className="hl-boxed-placed"><Icon name="check" size={12} />Placed</span> : <button type="button" className="hl-btn" data-testid={`room-place-${r}`} onClick={() => place(r)}>Place</button>}
                 {bad === i && <span className="hl-field-err" id={`rbox-err-${i}`} role="alert">{NAME_TAKEN}</span>}
               </li>
             );

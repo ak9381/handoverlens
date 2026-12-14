@@ -6,7 +6,7 @@ import type { BookPage } from '@app/core/propertyBook';
 import { demoPlanBoxes, demoPlanUrl } from '@app/seed/demoPlan';
 import { PICK_RULES } from './rulesPick';
 import type { LayoutDraft } from '@app/service/ports';
-import { askAgent, call } from './api';
+import { askAgent, call, isForge } from './api';
 import { Icon } from './icons';
 import { planFromUrl, preparePlan } from './photo';
 import { RoomBoxEditor } from './RoomBoxes';
@@ -52,9 +52,44 @@ const KINDS: { kind: PropertyKind; label: string; hint: string }[] = [
   { kind: 'building', label: 'A building', hint: 'Floors and units' },
 ];
 
+const WIZARD: Step[] = ['what', 'units', 'rooms'];
+/**
+ * Browser Back walks the wizard's steps, as snagUrl.ts does for an open punch item: each step forward pushes one
+ * history entry (same URL), Back shows the step before, and Back from the first step leaves the wizard for the start
+ * screen instead of the page. Once the property is being made (run, done) Back no longer reopens a form. Off inside
+ * Jira: the app is an iframe there and the browser history belongs to Jira.
+ */
+function useWizardHistory(step: Step, setStep: (s: Step) => void, onCancel: () => void) {
+  const now = useRef(step);
+  now.current = step;
+  useEffect(() => {
+    if (isForge) return;
+    const onPop = (e: PopStateEvent) => {
+      if (now.current === 'run' || now.current === 'done') return;
+      const s = (e.state as { hlSetup?: Step } | null)?.hlSetup;
+      if (s) setStep(s);
+      else onCancel();
+    };
+    window.addEventListener('popstate', onPop);
+    return () => window.removeEventListener('popstate', onPop);
+  }, [setStep, onCancel]);
+  useEffect(() => {
+    if (isForge || !WIZARD.includes(step)) return;
+    const at = (history.state as { hlSetup?: Step } | null)?.hlSetup;
+    if (at === step) return;
+    try {
+      if (!at || WIZARD.indexOf(step) > WIZARD.indexOf(at)) history.pushState({ hlSetup: step }, '');
+      else history.replaceState({ hlSetup: step }, '');
+    } catch {
+      /* history blocked (a sandboxed frame): the wizard still works, only Back leaves it */
+    }
+  }, [step]);
+}
+
 /** replacesDemo: the demo is loaded here, so setup says plainly that it puts the demo away (and offers it back at the end). */
 export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => void; onCancel: () => void; replacesDemo?: boolean }) {
   const [step, setStep] = useState<Step>('what');
+  useWizardHistory(step, setStep, onCancel);
   const [kind, setKind] = useState<PropertyKind>('building');
   const [name, setName] = useState('');
   const [imported, setImported] = useState(false);
@@ -250,7 +285,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
       {steps.map((label, i) => (
         <li key={label} className={i + 1 === n ? 'now' : i + 1 < n ? 'done' : ''} aria-current={i + 1 === n ? 'step' : undefined}>
           <span className="n" aria-hidden="true">{i + 1 < n ? <Icon name="check" size={12} /> : i + 1}</span>
-          {label}
+          <span className="l">{label}</span>
         </li>
       ))}
     </ol>

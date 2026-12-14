@@ -46,7 +46,10 @@ export function PunchImport({ onDone }: { onDone?: (created: number) => void }) 
       const r: Result<Batch> = await call<Batch>('importPunchItems', { csv: csv.text, from });
       if (!r.ok) {
         setError(r.error.message);
-        setStoppedAt(from);
+        // A file refused as a whole (empty, no rows, wrong columns, not a CSV) can never import: pick another one.
+        if (r.error.code === 'VALIDATION') setCsv(null);
+        // Anything else (a role, a time limit, the network) can pass next time: try again from where it stopped.
+        else setStoppedAt(from);
         break;
       }
       // On a retry, rows the failed batch raised before it stopped come back as already added: they count as added now.
@@ -74,10 +77,11 @@ export function PunchImport({ onDone }: { onDone?: (created: number) => void }) 
   return (
     <section className="hl-book" data-testid="punch-import" aria-labelledby="punch-h">
       <h3 id="punch-h" tabIndex={-1} ref={head}><Icon name="plus" size={16} />Punch items you already have</h3>
-      <p className="hl-book-lead">Optional. A CSV with unit, room, trade and description. Each row is raised and goes to the contractor who covers its trade, or waits until you add one.</p>
-      <button type="button" className="hl-btn subtle" onClick={() => download('punch-items-sample.csv', SAMPLE)}><Icon name="download" size={14} /> Download a sample file</button>
+      <p className="hl-book-lead">A CSV with unit, room, trade and description. Each row goes to the contractor for its trade.</p>
+      <button type="button" className="hl-btn subtle hl-import-sample" onClick={() => download('punch-items-sample.csv', SAMPLE)}><Icon name="download" size={14} /> Download a sample file</button>
       <div className="hl-raise-bare">
-        <button type="button" className="hl-btn" disabled={!!progress || finished} onClick={() => file.current?.click()}>{csv ? csv.name : 'Pick a CSV file'}</button>
+        {/* Once the rows are in, the file is a name, not a dead button. */}
+        {finished && csv ? <span className="hl-import-file">{csv.name}</span> : <button type="button" className="hl-btn" disabled={!!progress} onClick={() => file.current?.click()}>{csv ? csv.name : 'Pick a CSV file'}</button>}
         <input ref={file} type="file" accept=".csv,text/csv" hidden data-testid="punch-csv" onChange={async (e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) { setCsv({ name: f.name, text: await f.text() }); setError(null); setBad(null); setHeld([]); setStoppedAt(undefined); } }} />
         {stoppedAt !== undefined && !progress ? (
           <button type="button" className="hl-btn primary" data-testid="punch-import-retry" onClick={() => run(stoppedAt, true)}>Try the rest again</button>

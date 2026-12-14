@@ -497,7 +497,7 @@ table.hl-steps tr.current td { background: var(--hl-selected); }
 .hl-tcard textarea.hl-input { width: 100%; resize: vertical; font: inherit; }
 .hl-tcard .hl-input { width: 100%; }
 .hl-photo.big { width: auto; max-width: 100%; height: auto; max-height: 180px; margin-top: 8px; }
-.hl-triage { border-color: var(--hl-info-text); background: var(--hl-info-soft); }
+.hl-triage { border-color: var(--hl-border-bold); }
 .hl-triage .hl-select, .hl-triage .hl-input { background: var(--hl-raised); }
 
 @media (max-width: 1000px) {
@@ -566,7 +566,7 @@ ul.hl-steps { list-style: none; padding: 0; margin: 12px 0 0; display: grid; gap
 .hl-lane { color: var(--hl-subtle); }
 .hl-notice { margin: 10px 0; padding: 8px 12px; border: 1px dashed var(--hl-border); border-radius: var(--hl-r-md); font-size: var(--hl-fs-small); }
 .hl-room[aria-pressed='true'] { outline-offset: -2px; }
-.hl-startover { margin-top: 18px; border-top: 1px solid var(--hl-border); padding-top: 10px; }
+.hl-startover { margin-top: var(--hl-s-300); border-top: 1px solid var(--hl-border); padding-top: var(--hl-s-200); }
 .hl-portal-head { display: flex; align-items: center; color: var(--hl-subtle); }
 .hl-portal-title { font-weight: 600; margin: 0; }
 .hl-cactions { margin-top: 8px; }
@@ -738,7 +738,9 @@ span.hl-ra-note { margin-left: 8px; }
 #dash-panel > .hl-dcard.wide:first-child, #dash-panel > .hl-kpis:first-child { margin-top: 0; }
 @media (max-width: 760px) {
   .hl-dash-tabs { margin: 8px -12px 12px; padding: 0 12px; }
-  .hl-dash-tabs button { flex: 1; justify-content: center; }
+  /* Four tabs: one line each, and the row scrolls sideways before a label wraps. */
+  .hl-dash-tabs { overflow-x: auto; scrollbar-width: none; }
+  .hl-dash-tabs button { flex: 1 0 auto; justify-content: center; white-space: nowrap; padding: 10px 10px; }
 }
 .hl-bill-folded { font-size: var(--hl-fs-small); color: var(--hl-subtle); }
 .hl-bill-photo { display: block; margin-top: 6px; max-width: 220px; width: 100%; border: 1px solid var(--hl-border); }
@@ -1106,7 +1108,7 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-boxed-rooms { list-style: none; margin: 0; padding: 0; display: grid; border-top: 1px solid var(--hl-border); }
 .hl-boxed-rooms li { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--hl-s-100); padding: var(--hl-s-075) 0; border-bottom: 1px solid var(--hl-border); }
 .hl-boxed-rooms .hl-field-err { grid-column: 1 / -1; }
-.hl-boxed-placed { min-width: 64px; text-align: center; color: var(--hl-subtle); font-size: var(--hl-fs-caption); }
+.hl-boxed-placed { display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 64px; color: var(--hl-subtle); font-size: var(--hl-fs-caption); }
 .hl-boxed-rooms .hl-btn { min-width: 64px; }
 .hl-boxed-side .hl-addroom .hl-input { max-width: none; }
 @media (max-width: 760px) { .hl-boxed { grid-template-columns: minmax(0, 1fr); } }

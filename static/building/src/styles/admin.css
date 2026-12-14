@@ -65,6 +65,10 @@
 .hl-stepline .now .n { background: var(--hl-text); border-color: var(--hl-text); color: var(--hl-on-ink); }
 .hl-stepline .done { color: var(--hl-subtle); }
 .hl-stepline .done .n { border-color: var(--hl-text); color: var(--hl-text); }
+@media (max-width: 480px) {
+  .hl-stepline li + li::before { width: 16px; }
+  .hl-stepline .done .l { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+}
 
 .hl-choice { gap: var(--hl-s-100); margin-bottom: var(--hl-s-300); }
 .hl-choice button { grid-template-columns: 16px minmax(0, 1fr); column-gap: var(--hl-s-150); row-gap: 0; align-items: start; padding: var(--hl-s-150) var(--hl-s-200); min-height: 56px; transition: border-color var(--hl-dur-1) var(--hl-ease), background-color var(--hl-dur-1) var(--hl-ease); }
@@ -227,6 +231,8 @@
 .hl-set-doclist .hl-ic { flex: none; color: var(--hl-subtle); }
 
 /* Deleting: at the foot, apart from everything else. */
+.hl-startover > h3 { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); }
+.hl-startover > h3 + .hl-field-help { margin: var(--hl-s-050) 0 var(--hl-s-150); }
 .hl-startover.hl-set-danger { margin-top: var(--hl-s-600); padding-top: var(--hl-s-300); border-top: 1px solid var(--hl-border); }
 .hl-set-danger > h3 { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; }
 .hl-set-danger > h3 + .hl-field-help { margin: var(--hl-s-050) 0 var(--hl-s-150); }
@@ -343,6 +349,10 @@
 .hl-book h3[tabindex='-1']:focus { outline: none; }
 
 /* The import: one line until it is asked for. */
+.hl-book > .hl-import-sample { justify-self: start; padding-left: 0; padding-right: 0; }
+.hl-book > .hl-raise-bare { margin: var(--hl-s-050) 0 0; }
+.hl-import-file { font-family: var(--hl-mono); font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-book > .hl-runlist { margin: 0; }
 .hl-import-line { margin: var(--hl-s-200) 0 0; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-import-line .hl-link { min-height: 32px; font-weight: 500; text-underline-offset: 3px; }
 

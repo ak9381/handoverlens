@@ -14,7 +14,7 @@ import BillCheck from './BillCheck';
 import { ContractorRecord, cardsOf, useScorecards } from './Scorecards';
 import CrewToday from './CrewToday';
 import AgentActivity from './AgentActivity';
-import ProcedureChanges from './ProcedureChanges';
+import ProcedureChanges, { type View as ProcedureView } from './ProcedureChanges';
 import { Icon, type IconName } from './icons';
 import { MiniRail } from './viz';
 
@@ -276,6 +276,7 @@ function Loading() {
 export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey, role }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; onRaised?: () => void; refreshKey: number; role?: Role | null }) {
   const [d, setD] = useState<Data | null>(null);
   const [crew, setCrew] = useState<MusterToday | null>(null);
+  const [changes, setChanges] = useState<ProcedureView | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [reports, setReports] = useState<Record<string, { url: string; title: string } | string>>({});
   const [tab, setTab] = useState<DashTab>(() => firstTab(role));
@@ -306,9 +307,11 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
   }, []);
   const load = useCallback(async () => {
     // The crew card sits above the waiting list on a phone: it arrives with the dashboard so the list never moves down.
-    const [r, m] = await Promise.all([call<Data>('getDashboard'), call<MusterToday>('musterToday')]);
+    // So do the procedure changes above the crew card: a card that arrived later would push it down.
+    const [r, m, pc] = await Promise.all([call<Data>('getDashboard'), call<MusterToday>('musterToday'), call<ProcedureView>('getProcedureChanges')]);
     setErr(r.ok ? null : r.error.message);
     if (m.ok) setCrew(m.data);
+    setChanges(pc.ok ? pc.data : null);
     if (r.ok) setD(r.data);
   }, []);
   useEffect(() => {
@@ -372,7 +375,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
             <Overdue rows={d.overdue} onOpen={(k, u) => onOpenSnag(k, u)} />
           </section>
 
-          <ProcedureChanges refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
+          <ProcedureChanges refreshKey={refreshKey} initial={changes} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
 
           {/* The work first; the daily headcount is one line under it that opens to the counters. */}
           <CrewToday refreshKey={refreshKey} initial={crew} timeZone={zoneOf(d.rules)} onSaved={() => undefined} />

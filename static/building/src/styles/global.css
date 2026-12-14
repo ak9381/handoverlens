@@ -63,6 +63,7 @@ html[data-color-mode='dark'] .hl-main { --hl-frame: 8px; }
 .hl-side-section { padding: var(--hl-s-200) var(--hl-s-200) var(--hl-s-150); }
 .hl-side-section .hl-label { margin: 0 0 6px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
 .hl-picker { gap: var(--hl-s-100); }
+@media (max-width: 480px) { .hl-picker { grid-template-columns: minmax(0, 1fr); } }
 .hl-table-wrap { scrollbar-width: thin; scrollbar-color: var(--hl-border-bold) transparent; }
 table.hl-flats { font-variant-numeric: tabular-nums; }
 /* A sticky header loses a collapsed border when rows scroll under it, so its rule is a shadow. */

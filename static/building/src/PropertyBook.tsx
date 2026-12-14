@@ -76,7 +76,7 @@ export function PropertyBookCard({ manage }: { manage?: boolean } = {}) {
   return (
     <section className="hl-book" data-testid="property-book" aria-labelledby="book-h">
       <h3 id="book-h"><Icon name="doc" size={16} />Property book</h3>
-      <p className="hl-book-lead">{manage ? 'Your building as Confluence pages. People edit them; you accept each change.' : 'Your building as Confluence pages.'}</p>
+      {manage && <p className="hl-book-lead">Your building as Confluence pages. People edit them; you accept each change.</p>}
       {pages.length && !manage ? (
         <p className="hl-book-one">
           <a data-testid="book-page" href={(pages.find((p) => /property book$/i.test(p.title)) ?? pages[0]).url} target="_blank" rel="noreferrer">Open the property book ({pages.length} {pages.length === 1 ? 'page' : 'pages'})</a>
