@@ -3,6 +3,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { checkLookInput, cropBox, dropInventedMeasures, LOOK_MODELS, LOOK_TRADES, lookMessages, modelInput, readLook, replyText } from '../remote-agent/src/look';
 import { FIXER_TRADES } from '../src/core/fixer';
+import { lookAnswer, wantsPhoto } from '../remote-agent/src/auditor';
 
 vi.mock('../remote-agent/node_modules/jose', () => ({
   createRemoteJWKSet: () => ({}),
@@ -62,6 +63,27 @@ describe('look input and output', () => {
   });
 });
 
+describe('the Auditor reads the stored photo read back', () => {
+  it('"read the photo on HL-61" is a photo question; a close question that names the after photo is not', () => {
+    expect(wantsPhoto('Read the photo on HL-61')).toBe(true);
+    expect(wantsPhoto('what does the picture show on HL-61?')).toBe(true);
+    expect(wantsPhoto('photo read for HL-61')).toBe(true);
+    expect(wantsPhoto("Why can't HL-61 close? The after photo is there.")).toBe(false);
+  });
+  it('answers in fixed words from the property, says it never saw the image, and handles none, pending and error', () => {
+    const a = lookAnswer('HL-61', { round: 2, seen: 'Exposed wires in an open box.', trade: 'electrician', hazard: true, question: null, answers: [{ q: 'Is the power on?', a: 'yes' }], status: 'ready' });
+    expect(a).toContain('- Seen: Exposed wires in an open box.');
+    expect(a).toContain('this needs a licensed electrician.');
+    expect(a).toContain('Make it safe first');
+    expect(a).toContain('- Asked: Is the power on? Answered: yes');
+    expect(a).toMatch(/I did not see the image\. A suggestion/);
+    expect(lookAnswer('HL-61', undefined)).toMatch(/^HL-61 has no photo read\./);
+    expect(lookAnswer('HL-61', { status: 'pending', seen: '' })).toMatch(/being read now/);
+    expect(lookAnswer('HL-61', { status: 'error', seen: '' })).toMatch(/could not be read/);
+    expect(a).not.toMatch(/[\u2013\u2014\u00b7]/);
+  });
+});
+
 // ---------- the route ----------
 class FakeKV {
   m = new Map<string, string>();
@@ -83,7 +105,9 @@ const images = () => {
 };
 const env = (extra: Record<string, unknown> = {}) => ({ FORGE_APP_ID: 'app', STATE: new FakeKV(), DAILY_LOOKS_CAP: '2', AI: ai(async () => ({ response: good })), ...extra });
 const post = (body: unknown, token = 'good') => new Request('https://w.example/look', { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify(body) });
-const worker = async () => (await import('../remote-agent/src/worker')).default as unknown as { fetch(r: Request, e: Record<string, unknown>): Promise<Response> };
+// Imported by path at run time: the root typecheck has no Workers types (as tests/roomScanWorker.test.ts).
+const WORKER = '../remote-agent/src/worker';
+const worker = async () => ((await import(/* @vite-ignore */ WORKER)) as { default: { fetch(r: Request, e: Record<string, unknown>): Promise<Response> } }).default;
 
 describe('/look route', () => {
   it('refuses a call without a Forge token, and a GET', async () => {

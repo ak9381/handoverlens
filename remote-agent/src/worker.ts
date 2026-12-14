@@ -1,10 +1,12 @@
 // SmartSnagFix Auditor: a Forge remote agent (rovo:agentConnector, A2A 1.0 JSON-RPC) on Cloudflare Workers.
 // Assign a punch item to it, or @mention it: it reads the item's handoverlens.gate snapshot with the user's own
-// Jira token and replies with what is missing, cited. It can't change anything in Jira.
+// Jira token and replies with what is missing, cited. It can't change anything in Jira. "Read the photo on HL-61" gets
+// the stored photo read (handoverlens.look) instead; no image passes through Rovo.
+// Photo read (/look): the capture trigger sends the crop around the pin; Gemma 4 on Workers AI reads it (Mistral if not).
 // Room in 3D (/scan): SmartSnagFix's resolver sends a phone video's still frames (invokeRemote, same token check); this
 // passes them to Meta's VGGT on fal under a daily cap and hands the point cloud (GLB) back. It keeps only job ids.
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { addSpend, noSnapshotAnswer, plainAnswer, readInvocation, task, underCap, type GateSnapshot, type Spend } from './auditor';
+import { addSpend, lookAnswer, noSnapshotAnswer, plainAnswer, readInvocation, task, underCap, wantsPhoto, type GateSnapshot, type Spend, type StoredLook } from './auditor';
 import {
   addScan, checkFrames, FAL_SUBMIT_URL, falInput, MAX_GLB_BYTES, NOT_SET_UP, readPointCloud, readStatus, readSubmit, SCAN_ID, SCAN_TTL_S, TOO_LARGE, underScanCap,
   type ScanCount, type ScanJob,
@@ -76,8 +78,11 @@ export default {
     let t;
     if (!inv.issueKey) {
       t = task(id, contextId, 'TASK_STATE_INPUT_REQUIRED', 'Which punch item? Give me its key, for example HL-3.', now);
+    } else if (wantsPhoto(inv.text)) {
+      // "Read the photo on HL-61": the stored photo read, as the user who asked. No image passes through Rovo.
+      t = task(id, contextId, 'TASK_STATE_COMPLETED', lookAnswer(inv.issueKey, await readProperty<StoredLook>(req, fit, inv.issueKey, 'handoverlens.look')), now);
     } else {
-      const snap = await readSnapshot(req, fit, inv.issueKey);
+      const snap = await readProperty<GateSnapshot>(req, fit, inv.issueKey, 'handoverlens.gate');
       if (!snap) {
         t = task(id, contextId, 'TASK_STATE_COMPLETED', noSnapshotAnswer(inv.issueKey), now);
       } else {
@@ -237,12 +242,12 @@ export async function runLook(env: Env, i: LookInput, models: readonly string[] 
   return { error: 'The photo could not be read just now.', ms: Date.now() - t0 };
 }
 
-/** The gate snapshot, read as the user who asked (their Jira permissions apply); the system token only if no user. */
-async function readSnapshot(req: Request, fit: Fit, issueKey: string): Promise<GateSnapshot | undefined> {
+/** An issue property (the gate snapshot, the photo read), read as the user who asked (their Jira permissions apply); the system token only if no user. */
+async function readProperty<T>(req: Request, fit: Fit, issueKey: string, propertyKey: 'handoverlens.gate' | 'handoverlens.look'): Promise<T | undefined> {
   const token = req.headers.get('x-forge-oauth-user') ?? req.headers.get('x-forge-oauth-system');
   const base = fit.app?.apiBaseUrl;
   if (!token || !base || !/^[A-Z][A-Z0-9]{1,9}-\d+$/.test(issueKey)) return undefined;
-  const r = await fetch(`${base}/rest/api/3/issue/${issueKey}/properties/handoverlens.gate`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+  const r = await fetch(`${base}/rest/api/3/issue/${issueKey}/properties/${propertyKey}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
   if (!r.ok) return undefined;
-  return ((await r.json()) as { value?: GateSnapshot }).value;
+  return ((await r.json()) as { value?: T }).value;
 }
