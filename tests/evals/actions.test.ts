@@ -549,7 +549,7 @@ describe('resident-brief', () => {
   it('no issue key: the queue waiting for QA triage, HL-27 with its unit, room, trade, urgent flag, waiting since and link', async () => {
     await freshSite();
     const r = await call('resident-brief', {});
-    expect(r.data.items).toEqual([{ issueKey: 'HL-27', unitLabel: 'Unit 0704', room: 'Hall bath', trade: 'plumbing', urgent: false, waitingSince: (await site.store.getSnag('HL-27'))!.raisedAt, link: expect.stringMatching(/^https:\/\/.*\/browse\/HL-27$/) }]);
+    expect(r.data.items).toEqual([{ issueKey: 'HL-27', unitLabel: 'Unit 0704', room: 'Hall bath', trade: 'plumbing', urgent: false, waitingSince: (await site.store.getSnag('HL-27'))!.raisedAt, link: expect.stringMatching(/^https:\/\/.*\/browse\/HL-27$/), source: 'tenant' }]);
     expect(r.data.total).toBe(1);
   });
   it('no owner report waiting: says "No owner reports are waiting for QA triage."', async () => {

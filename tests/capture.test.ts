@@ -1,6 +1,6 @@
 // Android capture app: a phone-raised Jira issue (label handoverlens-capture) becomes a punch item.
 import { describe, expect, it } from 'vitest';
-import { jpeg, makeService } from './helpers';
+import { cameBack, jpeg, makeService } from './helpers';
 
 const cap = { unitId: 'A-12-1204', room: 'Master bath', trade: 'plumbing', text: 'Damp patch at the skirting by the shower', pointX: 0.4, pointY: 0.7 };
 
@@ -41,6 +41,45 @@ describe('phone capture ingest', () => {
     jira.captures.set(other, { labels: ['handoverlens-capture'], capture: { ...cap, trade: 'roofing' } });
     const r = await svc.ingestCapture(other, 'qa-phone');
     expect(!r.ok && r.error.message).toBe('Unknown trade.');
+  });
+
+  it('a phone capture waiting for triage is in the triage queue as a field capture, with its own waiting line', async () => {
+    const ctx = await seeded(true);
+    ctx.jira.captures.set(ctx.key, { labels: ['handoverlens-capture'], capture: { ...cap, trade: '' } });
+    expect((await ctx.svc.ingestCapture(ctx.key, 'qa-phone')).ok).toBe(true);
+    const me = { accountId: 'akash' };
+    await ctx.svc.setActingRole(me, { role: 'qa' });
+    const q = await ctx.svc.triageQueue(me);
+    expect(q.ok && q.data.items.find((i) => i.issueKey === ctx.key)).toMatchObject({ source: 'field', trade: 'plumbing', room: 'Master bath' });
+    const chain = await ctx.svc.getSnagChain(me, { issueKey: ctx.key });
+    expect(chain.ok && chain.data.waitingOn).toBe('QA: triage the phone capture');
+    // An owner report keeps its words, and a comeback keeps its own line.
+    await ctx.svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-13-1302' });
+    const own = await ctx.svc.tenantRaiseSnag(me, { room: 'Bath', description: 'Water stain under the sink cabinet' });
+    await ctx.svc.setPersonaView(me, { persona: 'developer' });
+    const ref = own.ok ? own.data.ref : '';
+    const q2 = await ctx.svc.triageQueue(me);
+    expect(q2.ok && q2.data.items.find((i) => i.issueKey === ref)?.source).toBe('tenant');
+    const oc = await ctx.svc.getSnagChain(me, { issueKey: ref });
+    expect(oc.ok && oc.data.waitingOn).toBe('QA: triage the owner report');
+    const back = await cameBack(ctx, 'A-03-0302', 'HL-1', 'Leaking again at the joint');
+    await ctx.svc.setPersonaView(me, { persona: 'developer' });
+    const bc = await ctx.svc.getSnagChain(me, { issueKey: back });
+    expect(bc.ok && bc.data.waitingOn).toBe('QA: mark the step that failed');
+  });
+
+  it('accepting a phone capture keeps the raw words frozen and takes the trade QA confirms', async () => {
+    const ctx = await seeded(true);
+    ctx.jira.captures.set(ctx.key, { labels: ['handoverlens-capture'], capture: { ...cap, trade: '' } });
+    await ctx.svc.ingestCapture(ctx.key, 'qa-phone');
+    const me = { accountId: 'akash' };
+    await ctx.svc.setActingRole(me, { role: 'qa' });
+    const raw = (await ctx.store.getSnag(ctx.key))!.rawText;
+    const r = await ctx.svc.triageSnag(me, { issueKey: ctx.key, decision: 'accept', discipline: 'architectural', room: 'Master bath' });
+    expect(r.ok).toBe(true);
+    expect(await ctx.store.getSnag(ctx.key)).toMatchObject({ rawText: raw, discipline: 'architectural', triage: 'accepted' });
+    const q = await ctx.svc.triageQueue(me);
+    expect(q.ok && q.data.items.some((i) => i.issueKey === ctx.key)).toBe(false);
   });
 
   it('ignores issues without the label, with an unknown room, or outside the project', async () => {

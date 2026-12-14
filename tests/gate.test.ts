@@ -20,6 +20,17 @@ const full = () => [1, 2, 3, 4, 5, 6, 7, 8].map((n) => rec(n));
 const codes = (g: ReturnType<typeof evaluateGate>) => g.missing.map((m) => m.code);
 
 describe('evaluateGate', () => {
+  it('a report waiting for QA triage says triage first, not "no root cause or fix plan yet"; it still cannot close', () => {
+    const g = evaluateGate({ snag: { ...snag, state: 'raised', triage: 'pending', source: 'field' }, rca: null, plan: null, records: [], procedure: proc });
+    expect(g.allowed).toBe(false);
+    expect(g.explanationText.split('\n')[0]).toBe('Triage HL-3: check the trade and room.');
+    expect(g.explanationText).not.toMatch(/no root cause or fix plan yet/);
+    const quick = evaluateGate({ snag: { ...snag, state: 'raised', triage: 'pending', lane: 'quick', woId: '' }, rca: null, plan: null, records: [], procedure: proc });
+    expect(quick.explanationText.split('\n')[0]).toBe('Triage HL-3: check the trade and room.');
+    // Accepted: the chain's own words again.
+    expect(evaluateGate({ snag: { ...snag, state: 'raised', triage: 'accepted' }, rca: null, plan: null, records: [], procedure: proc }).explanationText.split('\n')[0]).toBe("Can't close HL-3: no root cause or fix plan yet.");
+  });
+
   it('allows a complete, independent chain', () => {
     const g = evaluateGate({ snag, rca, plan, records: full(), procedure: proc });
     expect(g.allowed).toBe(true);

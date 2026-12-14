@@ -5,7 +5,9 @@ import { fail, ok, type AuditEntry, type FixPlan, type Procedure, type Rca, type
 import type { ThreadRow, WaitingOn } from '../core/vpTypes';
 import { clearsWait, notifyText, pickReviewers, waitingOn, type WaitingProp } from '../core/notify';
 import { APP_ACTOR, itemThread } from '../core/thread';
-import { personOf, roleOf } from '../core/sod';
+import { canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, sameActor, signerConflicts, type SodCheck } from '../core/sod';
+import { latestRecords, stageStatuses } from '../core/gate';
+import { DONE_STATES } from '../core/state';
 import { unitWords } from '../core/property';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
@@ -40,6 +42,54 @@ const limitText = (p: Procedure | undefined, stepId: string) => {
   const l = p?.steps.find((s) => s.stepId === stepId)?.limit;
   return l ? `${l.op} ${l.value}` : undefined;
 };
+
+/** The one decision a person may take on an item next (the panel's decision card reads it). */
+export type Decision = 'triage' | 'witness' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm';
+/** mine: the caller's role takes it. why: the server would refuse this caller (they did the work), in its own words. */
+export type WaitingFor = { decision: Decision; step?: number; mine: boolean; why?: string };
+type Next = { decision: Decision; roles: Role[]; step?: number; refuse?: (actor: string) => string | undefined };
+
+/** The next decision, in the waiting line's order (service waitFor and waitingOnDetailed). No new rule: the roles and refusals are the resolvers'. */
+function nextDecision(c: Chain): Next | Next[] | undefined {
+  const { snag, rca, plan } = c;
+  if (snag.triage === 'pending') return { decision: 'triage', roles: ['qa'] };
+  if (DONE_STATES.includes(snag.state) || snag.state === 'signed' || !snag.woId) return undefined;
+  if (snag.state === 'chain_complete') {
+    const latest = [...latestRecords(c.records).values()].map((r) => r.recordedBy);
+    return { decision: 'sign', roles: ['witness'], refuse: (a) => {
+      const why = signerConflicts(a, { raisedBy: snag.raisedBy, rcaRecordedBy: rca?.recordedBy, planApprovedBy: plan?.approvedBy, stageRecorders: latest });
+      return why.length ? `You can't sign: ${why.join(', ')}.` : undefined;
+    } };
+  }
+  if (snag.lane === 'quick') return { decision: 'record', roles: ['contractor'], step: 1 };
+  if (snag.state === 'raised') return plan ? { decision: 'record', roles: ['contractor'] } : undefined;
+  if (snag.state === 'rca_recorded') return { decision: 'confirm', roles: ['qa'], refuse: (a) => (rca ? msg(canConfirmRca(a, rca.recordedBy)) : undefined) };
+  if (snag.state === 'rca_confirmed') return { decision: 'plan', roles: ['approver'], refuse: (a) => (plan ? msg(canApprovePlan(a, plan.proposedBy)) : undefined) };
+  const st = stageStatuses(c);
+  const by = (s?: { record?: StageRecord }) => s?.record?.recordedBy;
+  const wp = st.find((s) => s.status === 'witness_pending');
+  const open = st.find((s) => s.status === 'open' || s.status === 'rejected');
+  const hp = st.find((s) => s.status === 'headcount_pending');
+  const cp = st.find((s) => s.status === 'claim_pending');
+  // A hold point and the next step can wait at once ("contractor: record step 6; witness: step 5"): both are listed.
+  const all: Next[] = [];
+  if (open) all.push({ decision: 'record', roles: ['contractor'], step: open.seq });
+  if (wp) all.push({ decision: 'witness', roles: ['witness'], step: wp.seq, refuse: (a) => msg(canWitness(a, by(wp) ?? '')) });
+  if (hp) all.push({ decision: 'headcount', roles: ['qa', 'witness'], step: hp.seq, refuse: (a) => (sameActor(a, by(hp)) ? 'You recorded this step, so someone else on site confirms the crew.' : undefined) });
+  if (cp) all.push({ decision: 'claim', roles: ['qa', 'approver'], step: cp.seq, refuse: (a) => (sameActor(a, by(cp)) ? 'You recorded this step, so an engineer who did not has to check the claim.' : undefined) });
+  return all;
+}
+const msg = (s: SodCheck) => (s.ok ? undefined : s.message);
+
+/** The caller's own decision when one waits on their role, else the first one in the waiting line. */
+export function decisionFor(c: Chain, v: { role: Role | 'tenant'; actorId: string }): WaitingFor | undefined {
+  const list = ([] as (Next | undefined)[]).concat(nextDecision(c)).filter((x): x is Next => !!x);
+  const d = list.find((x) => (x.roles as string[]).includes(v.role)) ?? list[0];
+  if (!d) return undefined;
+  const mine = (d.roles as string[]).includes(v.role);
+  const why = mine ? d.refuse?.(v.actorId) : undefined;
+  return { decision: d.decision, ...(d.step !== undefined ? { step: d.step } : {}), mine, ...(why ? { why } : {}) };
+}
 
 export class LoopDesk {
   constructor(private h: LoopHost) {}
@@ -186,6 +236,20 @@ export class LoopDesk {
     const person = personOf(actor);
     const contractor = roleOf(actor) === 'contractor' || s.roleMap?.[person] === 'contractor' || !!s.portalCompanyMap?.[person];
     return contractor ? (await this.h.store.listWorkOrders()).find((w) => w.woId === snag.woId)?.contractorName : undefined;
+  }
+
+  /** The decision that waits on this item, and whether it is the caller's. null: nothing waits on a person. */
+  async waitingFor(caller: Caller, p: { issueKey: string }): Promise<Result<WaitingFor | null>> {
+    return this.h.safe(async () => {
+      const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      const v = await this.h.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      const c = await this.h.loadChain(key);
+      if (!c) return fail('NOT_FOUND', `${key || 'This issue'} is not a SmartSnagFix punch item.`);
+      const blocked = await this.h.guard(v, c.snag);
+      if (blocked) return blocked;
+      return ok(decisionFor(c, v) ?? null);
+    });
   }
 
   /** One item's thread for the panel and Rovo: site staff, a Jira admin, a contractor on its own work order. */

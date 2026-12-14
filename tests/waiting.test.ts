@@ -3,7 +3,7 @@
 // or slow write never blocks or undoes the event: it is audited and the daily nudge writes it again.
 import { describe, expect, it } from 'vitest';
 import { cameBack, jpeg, makeService } from './helpers';
-import { LoopDesk } from '../src/service/loop';
+import { LoopDesk, decisionFor } from '../src/service/loop';
 import { WAITING_PROP, clearsWait, type WaitingProp } from '../src/core/notify';
 import type { Role } from '../src/core/types';
 
@@ -133,5 +133,43 @@ describe('waiting property', () => {
     expect((await ctx.jira.searchJql(q, 'wit')).map((i) => i.key)).toEqual(['HL-3']);
     expect(await ctx.jira.searchJql(q, 'ray')).toEqual([]);
     expect((await ctx.jira.searchJql(q, 'wit'))[0].properties[WAITING_PROP]).toMatchObject({ waitingOn: 'witness' });
+  });
+});
+
+describe('waitingFor: the decision that waits on the caller, from the existing chain and role checks', () => {
+  it('the witness sees the hold point as theirs; QA sees it waits on someone else', async () => {
+    const ctx = await team();
+    for (const seq of [3, 4]) await step(ctx, seq);
+    await step(ctx, 5, { reading: 0 });
+    expect(await ctx.svc.waitingFor({ accountId: 'wit' }, { issueKey: 'HL-3' })).toEqual({ ok: true, data: { decision: 'witness', step: 5, mine: true } });
+    // Step 6 can be recorded while step 5 waits on the witness: QA sees the waiting line's first decision, not theirs.
+    expect(await ctx.svc.waitingFor(admin, { issueKey: 'HL-3' })).toEqual({ ok: true, data: { decision: 'record', step: 6, mine: false } });
+    expect(await ctx.svc.waitingFor(ray, { issueKey: 'HL-3' })).toMatchObject({ ok: true, data: { decision: 'record', step: 6, mine: true } });
+    await ctx.svc.witnessStage({ accountId: 'wit' }, { issueKey: 'HL-3', seq: 5, decision: 'witnessed' });
+    const next = await ctx.svc.waitingFor({ accountId: 'wit' }, { issueKey: 'HL-3' });
+    expect(next.ok && next.data).toEqual({ decision: 'record', step: 6, mine: false });
+  });
+
+  it("a pending triage is QA's; an unknown item and a caller with no role are refused", async () => {
+    const ctx = makeService();
+    await ctx.svc.seedDemo(admin, {});
+    await ctx.svc.setPersonaView(admin, { persona: 'tenant', unitId: 'A-13-1302' });
+    const own = await ctx.svc.tenantRaiseSnag(admin, { room: 'Bath', description: 'Water stain under the sink cabinet' });
+    await ctx.svc.setPersonaView(admin, { persona: 'developer' });
+    await ctx.svc.setActingRole(admin, { role: 'qa' });
+    const r = await ctx.svc.waitingFor(admin, { issueKey: own.ok ? own.data.ref : '' });
+    expect(r.ok && r.data).toEqual({ decision: 'triage', mine: true });
+    expect((await ctx.svc.waitingFor(admin, { issueKey: 'HL-999' })).ok).toBe(false);
+    await ctx.store.putSettings({ ...(await ctx.store.getSettings()), demoMode: false, roleMap: {} });
+    const none = await ctx.svc.waitingFor({ accountId: 'nobody' }, { issueKey: 'HL-3' });
+    expect(!none.ok && none.error.code).toBe('FORBIDDEN_ROLE');
+  });
+
+  it('the person who did the work is told why, in the words the server refuses with', () => {
+    const base = { issueKey: 'HL-3', unitId: 'A-1', room: 'Bath', discipline: 'plumbing', rawText: 'leak', raisedBy: 'qa1', raisedAt: '2026-12-01T00:00:00Z', woId: 'WO-1' };
+    const rca = { issueKey: 'HL-3', method: 'm', causeClass: 'workmanship', note: 'n', status: 'recorded', recordedBy: 'meg', recordedAt: 'x' };
+    expect(decisionFor({ snag: { ...base, state: 'rca_recorded' }, rca, records: [] } as never, { role: 'qa', actorId: 'meg' })).toEqual({ decision: 'confirm', mine: true, why: 'You recorded this cause, so someone else has to confirm it.' });
+    expect(decisionFor({ snag: { ...base, state: 'rca_recorded' }, rca, records: [] } as never, { role: 'qa', actorId: 'qa2' })).toEqual({ decision: 'confirm', mine: true });
+    expect(decisionFor({ snag: { ...base, state: 'closed' }, records: [] } as never, { role: 'qa', actorId: 'qa2' })).toBeUndefined();
   });
 });

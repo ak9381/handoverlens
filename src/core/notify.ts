@@ -45,7 +45,8 @@ export function notifyText(p: { actorName: string; company?: string; issueKey: s
     `It waits on ${p.mentioned ? 'your' : 'a'} ${WAIT_WORDS[p.waitingOn]}.`,
     p.mentioned ? '' : `No one else with the ${who} role to notify.`,
     p.more ? `And ${p.more} more ${who}.` : '',
-    'Approve or reject in the SmartSnagFix panel on this item.',
+    // A phone opens the link in the Jira app, which shows no Forge panel: send the reviewer to a browser.
+    `Open ${p.issueKey} in a browser to approve or reject. The Jira mobile app does not show SmartSnagFix.`,
   ].filter(Boolean).join(' ');
 }
 

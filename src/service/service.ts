@@ -79,7 +79,7 @@ const importHeldWords = (h: ImportHold | undefined, now: string) =>
 /** Jira issue property with a read-only gate snapshot for outside agents (the assignable agent). Never read by the gate. */
 export const GATE_PROPERTY = 'handoverlens.gate';
 
-export type TriageQueue = { items: { issueKey: string; unitLabel: string; room: string; trade: string; urgent: boolean; waitingSince: string; link: string }[]; total: number; message?: 'No owner reports are waiting for QA triage.' };
+export type TriageQueue = { items: { issueKey: string; unitLabel: string; room: string; trade: string; urgent: boolean; waitingSince: string; link: string; /** field: a phone capture. */ source: 'tenant' | 'field' }[]; total: number; message?: 'No owner reports are waiting for QA triage.' };
 
 export class HandoverService {
   constructor(protected deps: Deps) {}
@@ -2498,6 +2498,7 @@ export class HandoverService {
     });
   }
   getItemThread(caller: Caller, p: { issueKey: string }) { return this.loop.getItemThread(caller, p); }
+  waitingFor(caller: Caller, p: { issueKey: string }) { return this.loop.waitingFor(caller, p); }
 
   // ---------- VP view, item trail and weekly page (src/service/vp.ts) ----------
   protected get vp(): VpDesk {
@@ -2886,10 +2887,11 @@ export class HandoverService {
       const { projectKey, property } = await this.store.getSettings();
       const site = await this.deps.jira.siteUrl();
       const waiting = (await this.store.listSnags())
-        .filter((sn) => sn.source === 'tenant' && sn.triage === 'pending' && (!projectKey || sn.issueKey.startsWith(`${projectKey}-`)))
+        // Owner reports and phone captures (a capture with no trade is held for QA to confirm the drafted one).
+        .filter((sn) => (sn.source === 'tenant' || sn.source === 'field') && sn.triage === 'pending' && (!projectKey || sn.issueKey.startsWith(`${projectKey}-`)))
         .sort((a, b) => a.raisedAt.localeCompare(b.raisedAt));
       const items = await Promise.all(
-        waiting.slice(0, 20).map(async (sn) => ({ issueKey: sn.issueKey, unitLabel: unitWords(await this.store.getUnit(sn.unitId), sn.unitId, property), room: sn.room, trade: String(sn.discipline), urgent: !!sn.urgent, waitingSince: sn.raisedAt, link: `${site}/browse/${sn.issueKey}` })),
+        waiting.slice(0, 20).map(async (sn) => ({ issueKey: sn.issueKey, unitLabel: unitWords(await this.store.getUnit(sn.unitId), sn.unitId, property), room: sn.room, trade: String(sn.discipline), urgent: !!sn.urgent, waitingSince: sn.raisedAt, link: `${site}/browse/${sn.issueKey}`, source: sn.source === 'field' ? ('field' as const) : ('tenant' as const) })),
       );
       return ok({ items, total: waiting.length, ...(waiting.length ? {} : { message: 'No owner reports are waiting for QA triage.' as const }) });
     });
@@ -4116,7 +4118,7 @@ export function waitingWords(w: string): string {
   return `Waiting on ${who} to ${what}`;
 }
 export function waitFor(s: Snag, hasPlan: boolean): string {
-  if (s.triage === 'pending') return s.comebackOf ? 'QA: mark the step that failed' : 'QA: triage the owner report';
+  if (s.triage === 'pending') return s.comebackOf ? 'QA: mark the step that failed' : s.source === 'field' ? 'QA: triage the phone capture' : 'QA: triage the owner report';
   if (!s.woId && !DONE_STATES.includes(s.state)) return 'QA: pick a contractor';
   if (s.lane === 'quick') return s.state === 'chain_complete' ? 'QA: check the after photo' : DONE_STATES.includes(s.state) || s.state === 'signed' ? 'nobody' : 'contractor: after photo';
   return waitingOn(s.state, hasPlan);
