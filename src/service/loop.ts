@@ -26,8 +26,10 @@ export type LoopHost = {
 
 type NotifyDetail = { role: Role; accountIds: string[]; waitingOn: WaitingOn; seq?: number; demo?: boolean };
 type Pending = { issueKey: string; text: string; mentions: string[]; detail: NotifyDetail };
-/** Comments that failed, for the daily nudge to try once more. */
-const RETRY = 'notifyRetry';
+/** Comments that failed, one meta key each, for the daily nudge to try once more. */
+const RETRY = 'notifyRetry:';
+/** The failure's audit key, kept to the characters a storage key allows. */
+const retryKey = (auditKey: string) => RETRY + auditKey.replace(/[^a-zA-Z0-9:._#-]/g, '-');
 
 /** An Atlassian account (not an owner, a WhatsApp number, a seeded person or the agent). */
 const isAccount = (person: string) => !!person && !/^(tenant|wa|demo):/.test(person) && person !== 'agent' && person !== APP_ACTOR;
@@ -80,19 +82,20 @@ export class LoopDesk {
 
   /** The daily nudge: each failed comment is tried once more, then left in the audit as failed. */
   async retryFailed(): Promise<void> {
-    const list = (await this.h.store.getMeta<Pending[]>(RETRY)) ?? [];
-    if (!list.length) return;
-    // shortcut: read-then-clear is not atomic; a failure landing in between can be lost. Fine for a daily retry.
-    await this.h.store.putMeta(RETRY, []);
-    for (const p of list) await this.send(p, false).catch(() => undefined);
+    // Each entry is deleted by its own key, so a failure queued while this runs stays for the next nudge.
+    for (const { key, value } of await this.h.store.listMeta<Pending>(RETRY)) {
+      await this.h.store.deleteMeta(key);
+      await this.send(value, false).catch(() => undefined);
+    }
   }
 
   private async send(p: Pending, queueOnFail: boolean): Promise<void> {
     try {
       await this.h.deps.jira.commentOnIssue(p.issueKey, p.text, p.mentions);
     } catch {
-      await this.h.store.addAudit(await this.h.audit(p.issueKey, APP_ACTOR, 'reviewer_notify_failed', { ...p.detail, ...(queueOnFail ? {} : { retried: true }) }));
-      if (queueOnFail) await this.h.store.putMeta(RETRY, [...((await this.h.store.getMeta<Pending[]>(RETRY)) ?? []), p]);
+      const failed = await this.h.audit(p.issueKey, APP_ACTOR, 'reviewer_notify_failed', { ...p.detail, ...(queueOnFail ? {} : { retried: true }) });
+      await this.h.store.addAudit(failed);
+      if (queueOnFail) await this.h.store.putMeta(retryKey(failed.key), p);
       return;
     }
     await this.h.store.addAudit(await this.h.audit(p.issueKey, APP_ACTOR, 'reviewer_notified', p.detail));

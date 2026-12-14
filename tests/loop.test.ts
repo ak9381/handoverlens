@@ -117,6 +117,36 @@ describe('review loop', () => {
     await ctx.svc.nudgeOverdue();
     expect(ctx.jira.issueComments).toHaveLength(1);
   });
+
+  it('a failure that lands while the nudge reads the retry queue is kept for the next nudge', async () => {
+    const ctx = await team();
+    for (const seq of [3, 4]) await step(ctx, seq);
+    const post = ctx.jira.commentOnIssue.bind(ctx.jira);
+    const down = async () => { throw new Error('Jira is down'); };
+    ctx.jira.commentOnIssue = down;
+    await step(ctx, 5, { reading: 0 });
+    ctx.jira.commentOnIssue = post;
+    // Right after the nudge reads the queue, another comment fails and is queued.
+    let armed = true;
+    const store = ctx.store as unknown as Record<string, (k: string) => Promise<unknown>>;
+    for (const m of ['getMeta', 'listMeta']) {
+      const orig = store[m].bind(ctx.store);
+      store[m] = async (k: string) => {
+        const r = await orig(k);
+        if (armed && k.startsWith('notifyRetry')) {
+          armed = false;
+          ctx.jira.commentOnIssue = down;
+          await ctx.svc['loop']['send']({ issueKey: 'HL-3', text: 'Late comment', mentions: [], detail: { role: 'qa', accountIds: [], waitingOn: 'sign' } }, true);
+          ctx.jira.commentOnIssue = post;
+        }
+        return r;
+      };
+    }
+    await ctx.svc.nudgeOverdue();
+    await ctx.svc.nudgeOverdue();
+    expect(ctx.jira.issueComments.map((c) => c.text)).toContain('Late comment');
+    expect(ctx.jira.issueComments).toHaveLength(2);
+  });
 });
 
 describe('decision thread', () => {
