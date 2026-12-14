@@ -1,0 +1,18 @@
+// Shared contract for the VP view, trail, thread and reviewer notify (Tracks A, B and C).
+import type { CauseClass, PayerDraft, Role } from './types';
+export type Cited = { n: number; text: string; sources: string[] };
+export type HeldLine = { woId: string; billNo: string; label: string; lineNo: number; issueKey?: string; amount: number; hold: number; reasons: string[]; certified: boolean };
+export type Opened = { kind: 'qa' | 'owner' | 'field' | 'comeback'; of?: string; by: string; at: string };
+export type TrailCause = { cause: CauseClass | 'not_recorded'; status?: 'recorded' | 'confirmed' | 'returned'; causedByWo?: string; recordedBy?: string; confirmedBy?: string };
+export type TrailItem = { issueKey: string; unitId: string; room: string; state: string; opened: Opened; cause: TrailCause; procedure?: { procedureId: string; version: string; proven: number; total: number }; failedStep?: { procedureId: string; version: string; stepNo: number; stepName: string; note: string; by?: string }; contractor: string; woId: string; crew: string[]; crewMax?: number; checkers: string[]; teams?: { checker: string[]; crew: string[]; same: boolean }; lines: HeldLine[]; held: number; payer?: { kind: PayerDraft['payerKind']; status: PayerDraft['status'] }; comebackOf?: string; comebacks: string[]; missingOriginal?: boolean };
+export type Trail = { focus: string; items: TrailItem[]; held: Cited; currency: string };
+export type StepGroup = { procedureId: string; stepNo: number; stepName: string; keys: string[] };
+export type CauseBucket = { cause: CauseClass | 'waiting' | 'not_recorded'; keys: string[] };
+export type Rollup = { contractor: string; trade: string; woIds: string[]; items: Cited; closed: Cited; provenFirstTime: Cited; comebacks: Cited; byStep: StepGroup[]; causes: CauseBucket[]; held: Cited & { recommended: boolean }; payers: { kind: PayerDraft['payerKind']; status: PayerDraft['status']; keys: string[] }[] };
+export type Discrepancy = { rule: 'comebacks_at_step' | 'held_grew' | 'first_time_dropped' | 'crew_above_headcount' | 'waiting_review'; text: string; sources: string[]; ask: string };
+export type VpNumbers = { open: Cited; overdue: Cited; provenThisWeek: Cited; provenFirstTime: Cited; comebacks: Cited; held: Cited & { recommended: boolean }; backCharges: Cited };
+export type VpSummary = { asOf: string; week: { from: string; to: string }; currency: string; numbers: VpNumbers; contractors: Rollup[]; discrepancies: Discrepancy[]; note: string };
+export type ThreadRow = { key: string; at: string; actor: string; role?: Role | 'owner' | 'app'; action: string; words: string; evidence: { photoKey?: string; reading?: string; crew?: string; cite?: string; ownerWords?: string }; reason?: string; seq?: number; demo?: boolean };
+export type WaitingOn = 'witness' | 'headcount' | 'claim' | 'sign' | 'triage' | 'check';
+export type NotifyPlan = { role: Role; waitingOn: WaitingOn; mention: string[]; more: number; text: string };
+export type ProjectOption = { key: string; name: string };
