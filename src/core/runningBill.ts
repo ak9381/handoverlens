@@ -17,19 +17,28 @@ export { isLabourUnit, normUnit } from './units';
 // ---------- CSV ----------
 /** RFC 4180 style: quoted fields with commas, doubled quotes and line breaks; CRLF or LF; blank lines dropped. */
 export function parseCsv(text: string): string[][] {
-  const src = text.replace(/^﻿/, '');
-  const rows: string[][] = [];
+  return parseCsvLines(text).map((r) => r.cells);
+}
+
+/** parseCsv, keeping the 1-based line in the file where each record starts (blank lines and line breaks in cells counted). */
+export function parseCsvLines(text: string): { line: number; cells: string[] }[] {
+  const src = text.replace(/^\uFEFF/, '');
+  const rows: { line: number; cells: string[] }[] = [];
   let row: string[] = [];
   let field = '';
   let quoted = false;
+  let line = 1;
+  let start = 1;
   for (let i = 0; i < src.length; i++) {
     const ch = src[i];
+    const eol = ch === '\n' || (ch === '\r' && src[i + 1] !== '\n');
     if (quoted) {
       if (ch === '"' && src[i + 1] === '"') {
         field += '"';
         i++;
       } else if (ch === '"') quoted = false;
       else field += ch;
+      if (eol) line++;
     } else if (ch === '"' && field.trim() === '') {
       quoted = true;
       field = '';
@@ -39,14 +48,15 @@ export function parseCsv(text: string): string[][] {
     } else if (ch === '\n' || ch === '\r') {
       if (ch === '\r' && src[i + 1] === '\n') i++;
       row.push(field.trim());
-      rows.push(row);
+      rows.push({ line: start, cells: row });
       row = [];
       field = '';
+      start = ++line;
     } else field += ch;
   }
   row.push(field.trim());
-  rows.push(row);
-  return rows.filter((r) => r.some((c) => c !== ''));
+  rows.push({ line: start, cells: row });
+  return rows.filter((r) => r.cells.some((c) => c !== ''));
 }
 
 /** "$1,234.50", "USD 45", "₹ 1,23,456", "(120.00)" and "1234" to a number; undefined when it is not one. */

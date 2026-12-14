@@ -23,6 +23,16 @@ describe('parsePunchCsv', () => {
       { row: 6, reason: 'Unit is empty.' },
     ] });
   });
+  it('row numbers are the real line numbers in the file, blank lines and multi-line cells included', () => {
+    const csv = '\nunit,room,trade,description\n\n304,Bath,plumbing,Leak under sink\r\n\r\n999,Bath,plumbing,Leak under sink\n304,Bath,plumbing,"Two lines\nof text"\n\n304,Bath,painting,Leak under sink\n';
+    expect(parsePunchCsv(csv, units)).toEqual({
+      rows: [
+        { row: 4, unitId: 'A-03-304', room: 'Bath', discipline: 'plumbing', rawText: 'Leak under sink' },
+        { row: 7, unitId: 'A-03-304', room: 'Bath', discipline: 'plumbing', rawText: 'Two lines\nof text' },
+      ],
+      bad: [{ row: 6, reason: 'Unit 999 is not in this property.' }, { row: 10, reason: 'Trade must be plumbing, electrical, finishes, structure or HVAC.' }],
+    });
+  });
   it('refuses a file without the four columns, or with too many rows', () => {
     expect(parsePunchCsv('unit,room,description\n304,Bath,x', units)).toEqual({ error: 'The header needs these columns: unit, room, trade, description. Missing: trade.' });
     expect(parsePunchCsv('unit,room,trade,description\n', units)).toEqual({ error: 'The file has a header but no punch items.' });

@@ -1,6 +1,6 @@
 // Punch items a builder already has, from a CSV (unit, room, trade, description). Every bad row is named with its
 // reason; the description is the frozen raw text exactly as the cell reads (after the CSV parser's trim).
-import { parseCsv } from './runningBill';
+import { parseCsvLines } from './runningBill';
 import { DISCIPLINES, type Discipline, type Unit } from './types';
 import { TRADE_NAMES } from './scope';
 
@@ -30,10 +30,10 @@ function unitOf(cell: string, units: PunchUnit[]): PunchUnit | string {
   return hits[0] ?? `Unit ${cell} is not in this property.`;
 }
 
-// shortcut: row numbers count non-blank records (parseCsv drops blank lines), so a blank line mid-file shifts them; upgrade if builders' files have gaps.
+/** Row numbers are the line in the file where the record starts, so a builder can find it in a text editor. */
 export function parsePunchCsv(csv: string, units: PunchUnit[]): { rows: PunchRow[]; bad: { row: number; reason: string }[] } | { error: string } {
-  const [header = [], ...body] = parseCsv(String(csv ?? ''));
-  const names = header.map((h) => h.toLowerCase());
+  const [head, ...body] = parseCsvLines(String(csv ?? ''));
+  const names = (head?.cells ?? []).map((h) => h.toLowerCase());
   const missing = PUNCH_CSV_COLUMNS.filter((c) => !names.includes(c));
   if (missing.length) return { error: `The header needs these columns: ${PUNCH_CSV_COLUMNS.join(', ')}. Missing: ${missing.join(', ')}.` };
   if (!body.length) return { error: 'The file has a header but no punch items.' };
@@ -41,8 +41,7 @@ export function parsePunchCsv(csv: string, units: PunchUnit[]): { rows: PunchRow
   const [ui, ri, ti, di] = PUNCH_CSV_COLUMNS.map((c) => names.indexOf(c));
   const rows: PunchRow[] = [];
   const bad: { row: number; reason: string }[] = [];
-  body.forEach((cells, i) => {
-    const row = i + 2;
+  body.forEach(({ line: row, cells }) => {
     const cell = (n: number) => cells[n] ?? '';
     const unit = unitOf(cell(ui), units);
     if (typeof unit === 'string') return bad.push({ row, reason: unit });
