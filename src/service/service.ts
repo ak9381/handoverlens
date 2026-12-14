@@ -3154,13 +3154,11 @@ export class HandoverService {
         }
       };
       let project = await admin.project(key);
-      let createdProject = false;
       // Say where things live on this site: punch items are issues in this Jira project, procedures and records are pages
       // in this Confluence space. Nothing is kept only in the browser.
       await step('Jira project', async () => {
         if (project) return `Punch items are issues in the Jira project ${key}, which was already here`;
         await admin.createProject(key, `${name} punch list`.slice(0, 80), caller.accountId);
-        createdProject = true;
         project = await admin.project(key);
         if (!project) throw new Error('created, but not readable yet');
         return `Punch items are issues in the new Jira project ${key} (${name} punch list)`;
@@ -3175,27 +3173,14 @@ export class HandoverService {
       await step('Validator on Done', async () => {
         if (!project) throw new Error('no project');
         const scheme = `${key}: SmartSnagFix gated`;
-        const lean = `${key}: SmartSnagFix punch items`;
-        const current = await admin.schemeName(project.id);
-        if (current === lean) return 'already attached';
+        if ((await admin.schemeName(project.id)) === scheme) return 'already attached';
         const type = project.issueTypes.find((t) => t.name === (s0.issueTypeName || 'Task')) ?? project.issueTypes[0];
         const rule = type && (await admin.validatorRuleId(project.id, type.id));
         if (!rule) throw new Error('Jira does not list the SmartSnagFix validator for this project yet');
         const statuses = await admin.statuses(key, type.name);
-        // Only a project setup made (the Kanban template's four statuses, under the name setup gives it) loses
-        // Backlog and Selected for Development. Anyone else's project keeps every status it has.
-        const kanban = ['Backlog', 'Selected for Development', 'In Progress', 'Done'];
-        const fromTemplate = statuses.length === kanban.length && statuses.every((st) => kanban.includes(st.name));
-        if (!(fromTemplate && (createdProject || project.name.endsWith(' punch list')))) {
-          if (current === scheme) return 'already attached';
-          const id = await admin.ensureGatedScheme(scheme, `SmartSnagFix punch item workflow (${key})`, statuses, rule);
-          await admin.switchScheme(project.id, id);
-          return 'attached to every transition into Done';
-        }
-        const keep = [await admin.ensureStatus('Open', 'TODO'), statuses.find((st) => st.name === 'In Progress')!, statuses.find((st) => st.name === 'Done')!];
-        const id = await admin.ensureGatedScheme(lean, `SmartSnagFix punch items (${key})`, keep, rule);
-        await admin.switchScheme(project.id, id, keep);
-        return `attached to every transition into Done. Punch items are Open, In Progress or Done. On the ${key} board, drag Open into the first column (Board settings, Columns)`;
+        const id = await admin.ensureGatedScheme(scheme, `SmartSnagFix punch item workflow (${key})`, statuses, rule);
+        await admin.switchScheme(project.id, id);
+        return 'attached to every transition into Done';
       }, 'Add the validator "Fix chain complete and signed" to the Done transition of the project workflow (the panel gate works either way).');
       await step('Contractor portal', async () => {
         const portal = await admin.ensurePortal('DCP', withDemo ? 'DemoDev Contractor Portal' : `${name} portal`.slice(0, 80), caller.accountId);

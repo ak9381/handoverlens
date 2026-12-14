@@ -206,12 +206,10 @@ export interface RoomScanner {
  * admin-checked "Set up DemoDev" action may use this port (tests/setup.test.ts proves nothing else touches it).
  */
 export interface JiraAdmin {
-  project(key: string): Promise<{ id: string; name: string; issueTypes: { id: string; name: string }[] } | undefined>;
+  project(key: string): Promise<{ id: string; issueTypes: { id: string; name: string }[] } | undefined>;
   createProject(key: string, name: string, leadAccountId: string): Promise<void>;
   /** Statuses a work type uses in the project, with Jira's category. */
   statuses(projectKey: string, issueTypeName: string): Promise<{ id: string; name: string; category: 'TODO' | 'IN_PROGRESS' | 'DONE' }[]>;
-  /** Finds the site's global status with this name and category, or creates it. */
-  ensureStatus(name: string, category: 'TODO' | 'IN_PROGRESS' | 'DONE'): Promise<{ id: string; name: string; category: 'TODO' | 'IN_PROGRESS' | 'DONE' }>;
   /** The id Jira gives our Forge validator (from /workflows/capabilities), or undefined if the app isn't installed there. */
   validatorRuleId(projectId: string, issueTypeId: string): Promise<string | undefined>;
   /** Name of the workflow scheme the project uses now. */
@@ -220,8 +218,8 @@ export interface JiraAdmin {
   ensureGatedScheme(schemeName: string, workflowName: string, statuses: { id: string; name: string; category: 'TODO' | 'IN_PROGRESS' | 'DONE' }[], validatorRuleId: string): Promise<string>;
   /** Creates the contractor portal (a JSM service project) if missing; undefined when the site has no JSM. */
   ensurePortal(key: string, name: string, leadAccountId: string): Promise<{ projectKey: string; serviceDeskId: string; requestTypeId: string; url: string; ownerRequestTypeId?: string; purchasingRequestTypeId?: string } | undefined>;
-  /** Moves the project to the scheme (Jira runs this as an async task). With keep, items in any other status move to the kept status of the same category. */
-  switchScheme(projectId: string, schemeId: string, keep?: { id: string; category: 'TODO' | 'IN_PROGRESS' | 'DONE' }[]): Promise<void>;
+  /** Moves the project to the scheme (Jira runs this as an async task). */
+  switchScheme(projectId: string, schemeId: string): Promise<void>;
 }
 
 export interface Confluence {

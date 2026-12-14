@@ -302,39 +302,26 @@ export class FakeConfluence implements Confluence {
 }
 
 /** In-memory Jira configuration, with a call log so tests can prove only setup uses it. */
-type St = { id: string; name: string; category: 'TODO' | 'IN_PROGRESS' | 'DONE' };
-const KANBAN: St[] = [
-  { id: '10032', name: 'Backlog', category: 'TODO' },
-  { id: '10033', name: 'Selected for Development', category: 'TODO' },
-  { id: '3', name: 'In Progress', category: 'IN_PROGRESS' },
-  { id: '10002', name: 'Done', category: 'DONE' },
-];
 export class FakeJiraAdmin implements JiraAdmin {
   calls: string[] = [];
-  projects = new Map<string, { id: string; name: string; issueTypes: { id: string; name: string }[]; scheme: string; statuses: St[] }>([['HL', { id: '10202', name: 'HL', issueTypes: [{ id: '10002', name: 'Task' }], scheme: 'HL: Software Simplified Workflow Scheme', statuses: [...KANBAN] }]]);
-  /** Global statuses the site has beyond the template's (a site with no "Open" gets one created). */
-  globalStatuses: St[] = [{ id: '1', name: 'Open', category: 'TODO' }];
-  /** Status moves each scheme switch made: old status id to new, per issue type. */
-  moves: { projectId: string; issueTypeId: string; from: string; to: string }[] = [];
+  projects = new Map<string, { id: string; issueTypes: { id: string; name: string }[]; scheme: string }>([['HL', { id: '10202', issueTypes: [{ id: '10002', name: 'Task' }], scheme: 'HL: Software Simplified Workflow Scheme' }]]);
   installed = true;
   async project(key: string) {
     this.calls.push(`project ${key}`);
     const p = this.projects.get(key);
-    return p ? { id: p.id, name: p.name, issueTypes: p.issueTypes } : undefined;
+    return p ? { id: p.id, issueTypes: p.issueTypes } : undefined;
   }
-  async createProject(key: string, name: string) {
+  async createProject(key: string) {
     this.calls.push(`createProject ${key}`);
-    this.projects.set(key, { id: String(10300 + this.projects.size), name, issueTypes: [{ id: '10002', name: 'Task' }], scheme: `${key}: Software Simplified Workflow Scheme`, statuses: [...KANBAN] });
+    this.projects.set(key, { id: String(10300 + this.projects.size), issueTypes: [{ id: '10002', name: 'Task' }], scheme: `${key}: Software Simplified Workflow Scheme` });
   }
-  async statuses(projectKey: string) {
+  async statuses() {
     this.calls.push('statuses');
-    return [...(this.projects.get(projectKey)?.statuses ?? KANBAN)];
-  }
-  async ensureStatus(name: string, category: St['category']) {
-    this.calls.push(`ensureStatus ${name}`);
-    let st = this.globalStatuses.find((x) => x.name === name && x.category === category);
-    if (!st) this.globalStatuses.push((st = { id: String(20000 + this.globalStatuses.length), name, category }));
-    return st;
+    return [
+      { id: '10032', name: 'Backlog', category: 'TODO' as const },
+      { id: '3', name: 'In Progress', category: 'IN_PROGRESS' as const },
+      { id: '10002', name: 'Done', category: 'DONE' as const },
+    ];
   }
   async validatorRuleId() {
     this.calls.push('validatorRuleId');
@@ -351,24 +338,16 @@ export class FakeJiraAdmin implements JiraAdmin {
     this.calls.push(`ensurePortal ${key}`);
     return this.hasJsm ? { projectKey: key, serviceDeskId: '14', requestTypeId: '320', ownerRequestTypeId: '321', ...(this.purchasingType ? { purchasingRequestTypeId: '322' } : {}), url: 'https://demodev.example.atlassian.net/servicedesk/customer/portal/14' } : undefined;
   }
-  /** Gated schemes by name: id and the workflow's statuses (every transition into a Done status carries the validator). */
-  gated = new Map<string, { id: string; statuses: St[]; validatorOn: string[] }>();
-  async ensureGatedScheme(schemeName: string, _workflowName: string, statuses: St[], validatorRuleId: string) {
+  gated = new Map<string, string>();
+  async ensureGatedScheme(schemeName: string) {
     this.calls.push(`ensureGatedScheme ${schemeName}`);
-    if (!this.gated.has(schemeName)) this.gated.set(schemeName, { id: String(10400 + this.gated.size), statuses, validatorOn: validatorRuleId ? statuses.filter((x) => x.category === 'DONE').map((x) => x.name) : [] });
-    return this.gated.get(schemeName)!.id;
+    if (!this.gated.has(schemeName)) this.gated.set(schemeName, String(10400 + this.gated.size));
+    return this.gated.get(schemeName)!;
   }
-  async switchScheme(projectId: string, schemeId: string, keep?: { id: string; category: St['category'] }[]) {
+  async switchScheme(projectId: string, schemeId: string) {
     this.calls.push(`switchScheme ${projectId} ${schemeId}`);
-    const target = [...this.gated].find(([, g]) => g.id === schemeId);
-    const p = [...this.projects.values()].find((x) => x.id === projectId);
-    if (!p || !target) return;
-    const dropped = p.statuses.filter((st) => !target[1].statuses.some((t) => t.id === st.id));
-    // Jira refuses a switch that drops a status without saying where its items go.
-    if (dropped.length && !keep?.length) throw new Error('Workflow scheme switch failed (400)');
-    for (const t of p.issueTypes) for (const st of dropped) this.moves.push({ projectId, issueTypeId: t.id, from: st.id, to: (keep!.find((k) => k.category === st.category) ?? keep![0]).id });
-    p.scheme = target[0];
-    p.statuses = [...target[1].statuses];
+    const name = [...this.gated].find(([, id]) => id === schemeId)?.[0];
+    for (const p of this.projects.values()) if (p.id === projectId && name) p.scheme = name;
   }
 }
 
