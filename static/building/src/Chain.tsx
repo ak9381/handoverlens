@@ -24,6 +24,7 @@ import { Icon } from './icons';
 import { provenTitle, sampleNote, signedLine, tidyName } from './words';
 import RoomScanCard from './RoomScan';
 import { TrailBlock, takeThreadRequest } from './Trail';
+import { ReplayButton } from './Replay';
 import MaterialsCard from './MaterialsCard';
 import WhoCanFix from './WhoCanFix';
 import AskWalk from './AskWalk';
@@ -715,6 +716,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
           {between}
         </>
       )}
+      <ReplayButton key={snag.issueKey} issueKey={snag.issueKey} />
       {materials && matTop && materials}
       {contractor && !done && snag.woId && snag.state !== 'chain_complete' && (
         <ContractorActions busy={busy} onDispute={(reason) => act('disputeItem', { reason }, 'Sent back to the site team to re-route.')} onAccess={(when) => act('needAccess', { when }, 'Your access request is sent.')} />

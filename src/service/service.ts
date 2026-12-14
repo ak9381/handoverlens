@@ -45,6 +45,7 @@ import type { AtomicOp, Caller, Deps, Settings } from './ports';
 import { PropertyBook } from './propertyBook';
 import { checkTriageChange, residentBrief, TRIAGE_FIELDS, type ResidentBrief, type TriageChange, type TriageField } from '../core/residentBrief';
 import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
+import { buildReplay, chainKeys, type Replay, type ReplayItem } from '../core/replay';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
 export type RecordStatus = 'verified' | 'witness_pending' | 'headcount_pending' | 'rejected';
@@ -2547,6 +2548,40 @@ export class HandoverService {
   }
   getVpSummary(caller: Caller, p: { project?: string } = {}) { return this.vp.getVpSummary(caller, p); }
   getItemTrail(caller: Caller, p: { issueKey: string }) { return this.vp.getItemTrail(caller, p); }
+
+  // ---------- Watch the repair: one item's chain as a timeline (src/core/replay.ts) ----------
+  /** Site staff and a contractor on their own work orders read names; an owner reads their own unit's items, by role. */
+  async getItemReplay(caller: Caller, p: { issueKey: string }): Promise<Result<Replay>> {
+    return this.safe(async () => this.replayFor(await this.viewer(caller), String(p?.issueKey ?? '').trim().toUpperCase()));
+  }
+
+  /** The crew portal's read-only replay: the punch item linked to the request, on the caller's company's work order. */
+  async portalReplay(caller: Caller, p: { requestKey: string }): Promise<Result<Replay>> {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      return this.replayFor(pc.v, pc.key);
+    });
+  }
+
+  private async replayFor(v: Viewer | undefined, key: string): Promise<Result<Replay>> {
+    const snags = await this.store.listSnags();
+    const focus = snags.find((x) => x.issueKey === key);
+    if (!focus) return fail('NOT_FOUND', `${key || 'That punch item'} is not a SmartSnagFix punch item.`);
+    const owner = v?.persona === 'tenant';
+    const blocked = async (sn: Snag) => (owner ? (sn.unitId === v!.unitId ? null : fail<never>('NOT_FOUND', `${sn.issueKey} is not in your home.`)) : this.guard(v, sn));
+    const no = await blocked(focus);
+    if (no) return no;
+    const items: ReplayItem[] = [];
+    // Each item on the chain is checked on its own: a comeback on another company's work order stays out.
+    for (const k of chainKeys(snags, key)) {
+      if (await blocked(snags.find((x) => x.issueKey === k)!)) continue;
+      const c = (await this.loadChain(k))!;
+      items.push({ snag: c.snag, audit: await this.store.listAudit(k), records: c.records, steps: c.procedure?.steps ?? [] });
+    }
+    const s = await this.store.getSettings();
+    return ok(buildReplay(key, items, { owner, nameOf: (a) => this.nameOf(a, v), timeZone: this.rulesOf(s).timeZone }));
+  }
 
   // ---------- fixer network (src/service/fixers.ts) ----------
   protected get fixers(): FixerDesk {

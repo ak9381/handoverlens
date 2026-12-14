@@ -9,6 +9,7 @@ import { dayDate } from './clock';
 import { Icon } from './icons';
 import { Skeleton, statusShape, type StatusShape } from './ui';
 import Thread, { scrollThreadTo } from './Thread';
+import { ReplayButton } from './Replay';
 import { PAYER_WORDS, causeWord, money, trailLayout, type TrailNode } from './vpMath';
 
 const OPENED: Record<TrailItem['opened']['kind'], string> = { qa: 'QA walk', owner: 'Owner report', field: 'Phone capture', comeback: 'Comeback' };
@@ -191,6 +192,7 @@ export function TrailBlock({ issueKey, timeZone, start = 'graph', refreshKey }: 
         <button type="button" aria-pressed={view === 'thread'} onClick={() => setView('thread')} data-testid="trail-view-thread">Thread</button>
       </div>
       {view === 'graph' ? <Trail data={d.trail} picked={picked} timeZone={timeZone} onPick={pick} /> : <Thread rows={d.thread} picked={picked} timeZone={timeZone} onPick={(k) => { setPicked(k); setView('graph'); }} />}
+      <ReplayButton key={issueKey} issueKey={issueKey} />
     </div>
   );
 }

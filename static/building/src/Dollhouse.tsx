@@ -403,7 +403,8 @@ function Thing({ t }: { t: Thing }) {
   );
 }
 
-export default function Dollhouse({ issueKey, layout, pin, canPin, onPin }: { issueKey: string; layout: RoomLayout; pin?: [number, number, number]; canPin: boolean; onPin: (p: [number, number, number]) => void }) {
+/** children: extra meshes in the room's own coordinates (the repair replay's marker and crew), drawn over the same room. */
+export default function Dollhouse({ issueKey, layout, pin, canPin, onPin, children }: { issueKey: string; layout: RoomLayout; pin?: [number, number, number]; canPin: boolean; onPin: (p: [number, number, number]) => void; children?: React.ReactNode }) {
   const model = useMemo(() => buildModel(layout), [layout]);
   // The pin is the refused red of the page's theme, with a ring that separates it from any floor.
   const S = useScene();
@@ -480,6 +481,7 @@ export default function Dollhouse({ issueKey, layout, pin, canPin, onPin }: { is
           <mesh geometry={floorGeo} material={[mats.floor, mats.slab]} rotation={[-Math.PI / 2, 0, 0]} position={[0, model.floorY - SLAB, 0]} receiveShadow />
           {model.walls.map((w, i) => <WallMesh key={i} w={w} cut={cut[i] === '1'} mats={mats} />)}
           {model.things.map((t, i) => <Thing key={i} t={t} />)}
+          {children}
           {pinAt && (
             <group position={pinAt}>
               <mesh>

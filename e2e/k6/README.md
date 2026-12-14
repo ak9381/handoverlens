@@ -95,6 +95,10 @@ suites run.
   a list) and 2560 px, a phone CPU 4x slower, a contractor on the gadget, the gadget from a link. `walkEdges`: a double
   tap on Ask, bad walk answers refused with nothing saved, and the walk card at 390 px and 2560 px from a link (no
   sideways scroll, no layout shift).
+- `replay.js`: "Watch the repair". Journeys: open from the item panel, play to the end (green at the sign-off), the
+  HL-14 to HL-19 comeback turning red again, open from the VP trail, the crew portal read only, the owner reading roles
+  and never names. Edges: reduced motion, the keyboard alone, no WebGL (the list), 390 px, no layout shift, opening in
+  1.5 s at 1440 px and 3 s at 4x CPU, three.js loaded only once a replay opens, the canvas gone after Close.
 - `lib.js`: opening a page, the timed action helper, in-page error and layout shift capture, the budgets.
 - `run.sh`: what `npm run e2e:k6` runs.
 

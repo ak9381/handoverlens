@@ -1,0 +1,127 @@
+// "Watch the repair": the timeline from the chain and its audit rows (src/core/replay.ts), and who may read it.
+// Values checked 14 Dec on the seeded demo: HL-14 (closed) came back as HL-19 (5 of 8 steps recorded).
+import { describe, expect, it } from 'vitest';
+import { buildReplay, chainKeys, type Replay, type ReplayItem } from '../src/core/replay';
+import { makeService } from './helpers';
+
+const me = { accountId: 'akash' };
+const data = <T>(r: { ok: true; data: T } | { ok: false; error: unknown }): T => {
+  if (!r.ok) throw new Error(JSON.stringify(r));
+  return r.data;
+};
+async function seeded() {
+  const m = makeService();
+  await m.svc.seedDemo(me, {});
+  return m;
+}
+const BANNED = /[–—·]|\breal\b/i;
+
+describe('chainKeys', () => {
+  const snags = [
+    { issueKey: 'HL-1', raisedAt: '2026-11-01' },
+    { issueKey: 'HL-5', raisedAt: '2026-11-09', comebackOf: 'HL-2' },
+    { issueKey: 'HL-2', raisedAt: '2026-11-05', comebackOf: 'HL-1' },
+    { issueKey: 'HL-3', raisedAt: '2026-11-04' },
+  ];
+  it('runs from the first visit to the last comeback, from any item on the chain', () => {
+    expect(chainKeys(snags, 'HL-2')).toEqual(['HL-1', 'HL-2', 'HL-5']);
+    expect(chainKeys(snags, 'HL-5')).toEqual(['HL-1', 'HL-2', 'HL-5']);
+    expect(chainKeys(snags, 'HL-3')).toEqual(['HL-3']);
+    expect(chainKeys(snags, 'HL-9')).toEqual([]);
+  });
+  it('stops on a loop instead of running for ever', () => {
+    expect(chainKeys([{ issueKey: 'A-1', raisedAt: '1', comebackOf: 'A-2' }, { issueKey: 'A-2', raisedAt: '2', comebackOf: 'A-1' }], 'A-1').sort()).toEqual(['A-1', 'A-2']);
+  });
+});
+
+describe('buildReplay', () => {
+  const item: ReplayItem = {
+    snag: { issueKey: 'X-1', unitId: 'U', room: 'Bath', raisedAt: 't0', raisedBy: 'q', pinX: 2, pinY: 0.25 },
+    audit: [
+      { key: 'X-1#3', issueKey: 'X-1', at: '2026-01-01T03:00:00Z', actor: 'c:contractor', action: 'stage_witness_pending', detail: { seq: 5, stepId: 'P#5' } },
+      { key: 'X-1#1', issueKey: 'X-1', at: '2026-01-01T01:00:00Z', actor: 'q:qa', action: 'raised' },
+      { key: 'X-1#2', issueKey: 'X-1', at: '2026-01-01T02:00:00Z', actor: 'a:approver', action: 'plan_approved' },
+      { key: 'X-1#4', issueKey: 'X-1', at: '2026-01-01T04:00:00Z', actor: 'q:qa', action: 'reviewer_notified' },
+      { key: 'X-1#5', issueKey: 'X-1', at: '2026-01-01T05:00:00Z', actor: 'w:witness', action: 'signed' },
+    ],
+    records: [{ key: 'r', issueKey: 'X-1', seq: 5, attempt: 1, stepId: 'P#5', pinRoom: 'Bath', reading: 0, readingUnit: 'psi drop', recordedBy: 'c:contractor', recordedAt: '2026-01-01T03:00:00Z', pass: true, crew: 2, photoKey: 'ph' }],
+    steps: [{ stepId: 'P#5', stepNo: 5, name: 'Pressure test', limit: { op: '<=', value: 1.5, unit: 'psi drop' } }],
+  };
+  const names: Record<string, string> = { 'q:qa': 'Paula Nash (QA)', 'c:contractor': 'Ray Kim (contractor)', 'a:approver': 'Megan Shaw (approver)', 'w:witness': 'Aaron Price (witness)' };
+  it('sorts by time, leaves notices out and words a step as the caption says it', () => {
+    const r = buildReplay('X-1', [item], { owner: false, nameOf: (a) => names[a] });
+    expect(r.events.map((e) => [e.kind, e.state])).toEqual([['reported', 'open'], ['plan_approved', 'fixing'], ['step_recorded', 'fixing'], ['signed', 'proven']]);
+    expect(r.events[2]).toMatchObject({ stepNo: 5, name: 'Pressure test', crew: 2, photoKey: 'ph', reading: '0 psi drop', limit: '1.5', label: "Ray Kim's crew of 2 recorded step 5: 0 psi drop, limit 1.5." });
+    expect(r.events[0].label).toBe('Paula Nash reported it in the Bath.');
+    expect(r.spots).toEqual([{ issueKey: 'X-1', room: 'Bath', x: 1, y: 0.25 }]);
+  });
+  it('an owner reads roles: no names, step names, readings or crew', () => {
+    const r = buildReplay('X-1', [item], { owner: true, nameOf: (a) => names[a] });
+    const text = JSON.stringify(r);
+    for (const n of ['Paula', 'Ray', 'Megan', 'Aaron', 'Pressure test', 'psi']) expect(text).not.toContain(n);
+    expect(r.events.every((e) => e.crew === undefined && e.name === undefined && e.reading === undefined)).toBe(true);
+    expect(r.events[2].label).toBe('The contractor recorded repair step 5 with a photo.');
+    expect(r.events[3].label).toBe('QA signed it off as proven.');
+  });
+});
+
+describe('getItemReplay on the seeded demo', () => {
+  it('HL-19 plays HL-14 to green, then "Came back as HL-19" turns it red, then amber', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const r = data(await m.svc.getItemReplay(me, { issueKey: 'HL-19' })) as Replay;
+    expect(r.focus).toBe('HL-19');
+    expect(r.unitId).toBe('A-13-1302');
+    expect(r.spots.map((s) => s.issueKey)).toEqual(['HL-14', 'HL-19']);
+    const at = r.events.map((e) => e.at);
+    expect([...at].sort()).toEqual(at);
+    const signed = r.events.findIndex((e) => e.kind === 'signed');
+    const back = r.events.findIndex((e) => e.kind === 'came_back');
+    expect(r.events[signed]).toMatchObject({ issueKey: 'HL-14', state: 'proven' });
+    expect(r.events[back]).toMatchObject({ issueKey: 'HL-19', state: 'open', label: 'Came back as HL-19, so the spot is open again.' });
+    expect(back).toBeGreaterThan(signed);
+    expect(r.events.at(-1)!.state).toBe('fixing');
+    expect(r.events.filter((e) => e.issueKey === 'HL-14' && e.kind === 'step_recorded')).toHaveLength(8);
+    const s5 = r.events.find((e) => e.issueKey === 'HL-14' && e.kind === 'step_recorded' && e.stepNo === 5)!;
+    expect(s5.label).toMatch(/^Ray Kim recorded step 5: 0 psi drop, limit 1\.5\.$/);
+    expect(s5.photoKey).toBe('seed/HL-14/5/b');
+    const s2 = r.events.find((e) => e.issueKey === 'HL-14' && e.stepNo === 2)!;
+    expect(s2).toMatchObject({ crew: 2, label: "Ray Kim's crew of 2 recorded step 2." });
+    for (const e of r.events) {
+      expect(e.label).not.toMatch(BANNED);
+      expect(e.label.split(' ').length).toBeGreaterThan(2);
+    }
+    // The same chain from the first visit.
+    expect(data(await m.svc.getItemReplay(me, { issueKey: 'HL-14' })).events.length).toBe(r.events.length);
+  });
+
+  it('the owner of A-13-1302 reads roles only; another unit is refused', async () => {
+    const m = await seeded();
+    await m.svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-13-1302' });
+    const r = data(await m.svc.getItemReplay(me, { issueKey: 'HL-19' }));
+    expect(JSON.stringify(r)).not.toMatch(/Paula|Ray Kim|Megan|Aaron|workmanship|psi/);
+    expect(r.events.some((e) => e.crew !== undefined)).toBe(false);
+    const other = await m.svc.getItemReplay(me, { issueKey: 'HL-10' });
+    expect(other.ok).toBe(false);
+  });
+
+  it('a contractor reads its own items only; no role at all is refused', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'contractor', company: 'AquaSeal Contractors' });
+    expect((await m.svc.getItemReplay(me, { issueKey: 'HL-19' })).ok).toBe(true);
+    await m.svc.setActingRole(me, { role: 'contractor', company: 'Finecraft Interiors' });
+    expect((await m.svc.getItemReplay(me, { issueKey: 'HL-19' })).ok).toBe(false);
+    expect((await m.svc.getItemReplay(me, { issueKey: 'HL-999' })).ok).toBe(false);
+    // Outside demo mode an account with no role reads nothing.
+    await m.store.putSettings({ ...(await m.store.getSettings()), demoMode: false });
+    expect((await m.svc.getItemReplay({ accountId: 'nobody-here' }, { issueKey: 'HL-19' })).ok).toBe(false);
+  });
+
+  it('the crew portal replays the linked item, read only, for its own company', async () => {
+    const m = await seeded();
+    await m.jira.linkIssues('DCP-7', 'HL-19');
+    const r = data(await m.svc.portalReplay(me, { requestKey: 'DCP-7' }));
+    expect(r.focus).toBe('HL-19');
+    expect((await m.svc.portalReplay(me, { requestKey: 'DCP-404' })).ok).toBe(false);
+  });
+});
