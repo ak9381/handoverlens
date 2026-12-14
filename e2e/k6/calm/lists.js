@@ -19,7 +19,8 @@ const BUDGET = {
   vp: { 390: [34, 18], 1440: [61, 71] },
   bills: { 390: [24, 26], 1440: [51, 74] },
   agent: { 390: [15, 7], 1440: [42, 55] },
-  'settings-contractors': { 390: [56, 60], 1440: [83, 108] },
+  // 57 at 390: the calm dashboard behind the Settings drawer has one more control (Search units beside Raise).
+  'settings-contractors': { 390: [57, 60], 1440: [83, 108] },
 };
 
 // innerText leaves out what a closed fold hides, so this is the text a person sees.

@@ -444,6 +444,8 @@ export async function activity() {
   const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
   try {
     await timed('tab-agent', () => page.getByTestId('dash-tab-agent').click(), visible(page, '[data-testid="activity-row"]'));
+    // A row's summary, item, page and checkpoint sit behind a tap on the row (calm pass): open them, as a person would.
+    await page.evaluate(() => document.querySelectorAll('[data-testid="activity-row"] details:not([open]) > summary').forEach((x) => x.click()));
     const before = await rowsNow(page);
     ok(before.length >= 5 && before.some((r) => r.startsWith('refused|')), `activity: the sample calls are listed, a refusal among them (${before.length})`);
     ok((await count(page, '[data-testid="agent-activity"] a.hl-cite-tag[href^="https://"]')) > 0, 'activity: rows carry a citation chip that links the page');
@@ -453,6 +455,7 @@ export async function activity() {
     await page.getByTestId('dash-tab-site').click();
     await page.getByTestId('dash-tab-agent').click();
     await page.getByTestId('activity-row').first().waitFor();
+    await page.evaluate(() => document.querySelectorAll('[data-testid="activity-row"] details:not([open]) > summary').forEach((x) => x.click()));
     const after = await rowsNow(page);
     ok(after.length === before.length + 1 && /^ok\|explain-block\|HL-3/.test(after[0]) && after[1] === before[0], `activity: the new call is the first row, the rest move down (now ${after.slice(0, 3).join(' ; ')}, before ${before.slice(0, 3).join(' ; ')})`);
     const errs = await errors();
@@ -782,6 +785,10 @@ export async function walkAccepted() {
     const c = await call(page, 'getSnagChain', { issueKey: 'HL-27' });
     ok(c.ok && c.data.snag.discipline === 'plumbing' && !c.data.snag.urgent, `walk accepted: trade and urgency stay as QA set them (${c.ok ? `${c.data.snag.discipline} ${c.data.snag.urgent}` : c.error.message})`);
     await page.goto(BASE + '?mock&view=panel&issue=HL-27&role=qa', { waitUntil: 'load' });
+    // The walk card sits in its own fold under More (calm pass): open More, then Site walk, as a person would.
+    await page.locator('[data-testid="more-walk"]').waitFor({ state: 'attached' });
+    if ((await page.getByTestId('more').getAttribute('open')) === null) await page.locator('[data-testid="more"] > summary').click();
+    if ((await page.getByTestId('more-walk').getAttribute('open')) === null) await page.locator('[data-testid="more-walk"] > summary').click();
     await page.locator('[data-testid="more-walk"] [data-testid="walk-card"]').waitFor();
     ok((await text(page, '[data-testid="more-walk"] [data-testid="walk-card"]')).includes(WALK.photoRead), 'walk accepted: the saved walk card shows in More');
     ok((await count(page, '[data-testid="ask-walk"]')) === 0 && (await count(page, '[data-testid="triage"]')) === 0, 'walk accepted: no Ask and no triage box once saved');

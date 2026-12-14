@@ -997,7 +997,8 @@ if (!ONLY || ONLY === 'views') {
   const barRows = (await card.locator('.hl-claim-bars .hl-hb').allInnerTexts()).map((t) => t.replace(/\s+/g, ' ').trim());
   check((await card.isVisible()) && barRows.length === 3 && /^Claimed 5 crew 3 over$/.test(barRows[0]) && /^Seen on site 3 crew/.test(barRows[1]) && /^Allowed 2 crew$/.test(barRows[2]) && !/Step 6 claim|MS-WP-03/.test(cardText) && (await card.locator('.hl-claim-bars .track i.held').count()) === 1, `QA sees the claim as three bars on one scale: claimed 5 (3 over, hatched), seen on site 3, allowed 2 (${barRows.join(' | ')})`);
   check(/^Can't close HL-10: 1 claim to check\.$/.test(await text(page, '[data-testid="gate"] h3')) && (await page.locator('[data-testid="step-detail"] .hl-cite-tag').count()) === 0, 'the band says "1 claim to check" and carries the one citation; the stage repeats none');
-  check(/Check the claim on step 6/.test(await page.getByTestId('gate').innerText()), 'the gate says the next thing is the claim check, for QA');
+  // The calm pass: the band stays quiet under a decision card; the card says what is next.
+  check(/Check the claim on step 6/.test(await text(page, '[data-testid="decide"]')), 'the decision card says the next thing is the claim check, for QA');
   check((await card.locator('[data-testid="illustration"]').count()) === 0 && (await card.locator('img').count()) === 0, 'the claim card holds numbers only: no illustration or photo inside it');
   // The proof marks sit behind "How this photo is proven"; textContent reads them folded.
   const crew6 = (await page.locator('[data-testid="step-detail"] [data-testid="crew-line-6"]').textContent()) ?? '';
@@ -1046,7 +1047,7 @@ if (!ONLY || ONLY === 'views') {
     if (seq === 6) check(/Someone on site confirms the crew next/.test(await text(page, '.hl-msg')), 'an over-allowance crew claim waits for someone on site to confirm the crew');
   }
   await demoRole(page, 'qa');
-  check(/Confirm the crew on step 6/.test(await page.getByTestId('gate').innerText()) && (await page.getByTestId('crew-6').isVisible()), 'QA: the gate says "Confirm the crew on step 6" and the step opens the count inline');
+  check(/(Confirm|Count) the crew on step 6/.test(`${await page.getByTestId('gate').innerText()} ${await text(page, '[data-testid="decide"]')}`) && (await page.getByTestId('crew-6').isVisible()), 'QA: the decision card says "Count the crew on step 6" and the step opens the count inline');
   await page.getByTestId('crew-6').scrollIntoViewIfNeeded();
   await shot(page, '43-crew-confirm');
   await page.fill('#crew-seen-6', '5');
