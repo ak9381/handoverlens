@@ -66,13 +66,15 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
     private static final int SPEECH = 2, CAM_PERM = 10, MIC_PERM = 11;
-    private enum Screen { SIGN_IN, CAMERA, PIN, SENT }
+    private enum Screen { SIGN_IN, CAMERA, PIN, SENT, WAITING }
     // The web app's tokens (DESIGN.md): paper and ink, blueprint blue only for the one action; flat, no shadows, no gradients.
     static final int GROUND = 0xFFEFECE5, PAPER = 0xFFF8F6F1, RAISED = 0xFFFCFBF8, INK = 0xFF1E1F21, SUBTLE = 0xFF4E5054,
             RULE_BOLD = 0xFF8A857A, ACCENT = 0xFF1E4E8C, ON_ACCENT = 0xFFF8F6F1, REFUSED = 0xFFB3261E;
     static final int[] PALETTE = {GROUND, PAPER, RAISED, INK, SUBTLE, RULE_BOLD, ACCENT, ON_ACCENT, REFUSED};
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
+    // Thumbs load beside the main queue, so a slow picture never holds up a Send.
+    private final ExecutorService thumbIo = Executors.newFixedThreadPool(2);
     private SecretStore secrets;
     private Place place;
     private FrameLayout frame;
@@ -99,7 +101,15 @@ public class MainActivity extends Activity {
     private Button shutter;
 
     // Views of the current screen.
-    private TextView statusView, placeBar;
+    private TextView statusView, placeBar, waitingEntry;
+    private LinearLayout waitingBody;
+
+    // "Waiting on me": one JQL call feeds both the camera's count and the list.
+    private java.util.List<Waiting.Row> waitingRows;
+    private String waitingError, myName;
+    private boolean waitingOff, waitingLoading, sample;
+    private long waitingAt;
+    private final java.util.Map<String, Bitmap> thumbs = new java.util.HashMap<>();
     private EditText note;
     private Button talk;
     private SpeechRecognizer rec;
@@ -126,6 +136,8 @@ public class MainActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (screen == Screen.CAMERA) show(Screen.CAMERA);
+        // Back from the browser, where a decision may have been taken: read the list again (at most once a minute).
+        if ((screen == Screen.CAMERA || screen == Screen.WAITING) && SystemClock.uptimeMillis() - waitingAt > 60_000) refreshWaiting();
     }
 
     @Override
@@ -141,6 +153,7 @@ public class MainActivity extends Activity {
         if (rec != null) rec.destroy();
         camThread.quitSafely();
         io.shutdown();
+        thumbIo.shutdown();
     }
 
     @Override
@@ -153,13 +166,14 @@ public class MainActivity extends Activity {
     /** Pin: back is Retake. Sent: back is Next defect. Camera and sign in: the system's back (leave the app). */
     private void goBack() {
         if (screen == Screen.PIN && !sending) retake();
+        else if (screen == Screen.WAITING) show(Screen.CAMERA);
         else if (screen == Screen.SENT) nextDefect();
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (screen == Screen.PIN || screen == Screen.SENT) goBack(); else super.onBackPressed();
+        if (screen == Screen.PIN || screen == Screen.SENT || screen == Screen.WAITING) goBack(); else super.onBackPressed();
     }
 
     private void handleBack(boolean on) {
@@ -182,13 +196,16 @@ public class MainActivity extends Activity {
         frame.removeAllViews();
         statusView = null;
         placeBar = null;
+        waitingEntry = null;
+        waitingBody = null;
         note = null;
         talk = null;
-        handleBack(s == Screen.PIN || s == Screen.SENT);
+        handleBack(s == Screen.PIN || s == Screen.SENT || s == Screen.WAITING);
         lightBars(s != Screen.CAMERA);
         if (s == Screen.CAMERA) showCamera();
         else if (s == Screen.PIN) showPin();
         else if (s == Screen.SENT) showSent();
+        else if (s == Screen.WAITING) showWaiting();
         frame.requestApplyInsets(); // new views only get the bar sizes on a fresh pass
     }
 
@@ -237,6 +254,7 @@ public class MainActivity extends Activity {
                 catalog = cat;
                 catalogNote = cat.fromJira ? "" : "No SmartSnagFix project found: using the built-in demo list.";
                 refreshPlace();
+                refreshWaiting();
                 if (screen == Screen.CAMERA && preview != null && place.unit(catalog) == null) pickPlace();
             });
         });
@@ -337,7 +355,7 @@ public class MainActivity extends Activity {
         statusView.setBackground(box(INK, INK));
         statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        sl.bottomMargin = dp(140);
+        sl.bottomMargin = dp(214);
         sl.leftMargin = sl.rightMargin = dp(16);
         over.addView(statusView, sl);
         setStatus(status.isEmpty() ? catalogNote : status);
@@ -358,6 +376,21 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams shl = new FrameLayout.LayoutParams(dp(92), dp(92), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         shl.bottomMargin = dp(32);
         over.addView(shutter, shl);
+
+        // Above the shutter row: the items whose next decision is mine (hidden until the list is read, or if the site has no index yet).
+        waitingEntry = new TextView(this);
+        waitingEntry.setTextSize(18);
+        waitingEntry.setTypeface(Typeface.DEFAULT_BOLD);
+        waitingEntry.setTextColor(PAPER);
+        waitingEntry.setGravity(Gravity.CENTER);
+        waitingEntry.setMinHeight(dp(56));
+        waitingEntry.setPadding(dp(20), dp(8), dp(20), dp(8));
+        waitingEntry.setBackground(box(INK, RULE_BOLD));
+        waitingEntry.setOnClickListener(v -> { show(Screen.WAITING); refreshWaiting(); });
+        FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+        wl.bottomMargin = dp(140);
+        over.addView(waitingEntry, wl);
+        refreshWaitingEntry();
         frame.addView(over, new FrameLayout.LayoutParams(-1, -1));
     }
 
@@ -771,6 +804,203 @@ public class MainActivity extends Activity {
     }
 
     private void nextDefect() { retake(); }
+
+    // ---------- waiting on me ----------
+    private JiraClient client() throws Exception { return new JiraClient(secrets.site(), secrets.email(), secrets.token()); }
+
+    /** One JQL call as the signed-in person; its rows feed the camera's count and the list. */
+    private void refreshWaiting() {
+        if (sample || waitingOff || waitingLoading || catalog == null || !catalog.fromJira || !secrets.has()) return;
+        waitingLoading = true;
+        if (screen == Screen.WAITING && waitingError != null) { waitingError = null; fillWaiting(); }
+        final Units.Catalog cat = catalog;
+        io.execute(() -> {
+            java.util.List<Waiting.Row> rows = null;
+            String name = myName;
+            int refused = 0;
+            boolean offline = false;
+            try {
+                JiraClient j = client();
+                rows = j.waitingOnMe(cat);
+                if (rows.isEmpty() && name == null) { try { name = j.whoami(); } catch (Exception ignored) { } }
+            } catch (JiraClient.HttpError e) {
+                refused = e.code;
+            } catch (Exception e) {
+                offline = true;
+            }
+            final java.util.List<Waiting.Row> got = rows;
+            final String who = name;
+            final int code = refused;
+            final boolean noSignal = offline;
+            runOnUiThread(() -> {
+                waitingLoading = false;
+                waitingAt = SystemClock.uptimeMillis();
+                if (sample) return;
+                if (code == 401) { showSignIn("Sign in again: your site did not accept the saved API token."); return; }
+                myName = who;
+                if (got != null) { waitingRows = got; waitingError = null; }
+                // 400: the site has no SmartSnagFix waiting index yet (the JQL alias is unknown), so hide the entry.
+                else if (code == 400) { waitingOff = true; waitingError = "Not set up on this site yet."; }
+                else waitingError = noSignal ? "No signal. Try again." : "Jira could not answer (" + code + "). Try again.";
+                refreshWaitingEntry();
+                if (screen == Screen.WAITING) fillWaiting();
+            });
+        });
+    }
+
+    private void refreshWaitingEntry() {
+        if (waitingEntry == null) return;
+        boolean on = !waitingOff && (waitingRows != null || waitingError != null);
+        waitingEntry.setVisibility(on ? View.VISIBLE : View.GONE);
+        String n = waitingRows == null ? "" : Waiting.count(waitingRows.size());
+        waitingEntry.setText(n.isEmpty() ? "Waiting on me" : "Waiting on me  " + n);
+        waitingEntry.setContentDescription(n.isEmpty() ? "Waiting on me. Opens the list." : "Waiting on me, " + n + ". Opens the list.");
+    }
+
+    private void showWaiting() {
+        frame.setBackgroundColor(GROUND);
+        LinearLayout outer = column(dp(16));
+        padForBars(outer);
+        frame.addView(outer, new FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        outer.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        Button back = button(null, "Camera", false, 56);
+        back.setContentDescription("Back to the camera");
+        back.setPadding(dp(20), 0, dp(20), 0);
+        back.setOnClickListener(v -> show(Screen.CAMERA));
+        head.addView(back, new LinearLayout.LayoutParams(-2, dp(56)));
+        head.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
+        Button again = button(null, "Refresh", false, 56);
+        again.setContentDescription("Refresh the list");
+        again.setPadding(dp(20), 0, dp(20), 0);
+        again.setOnClickListener(v -> refreshWaiting());
+        head.addView(again, new LinearLayout.LayoutParams(-2, dp(56)));
+
+        ScrollView scroll = new ScrollView(this);
+        waitingBody = column(0);
+        scroll.addView(waitingBody);
+        // Pull down at the top to refresh (the Refresh button does the same for TalkBack and gloves).
+        final float[] downY = {-1};
+        scroll.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) downY[0] = scroll.getScrollY() == 0 ? e.getY() : -1;
+            else if (e.getAction() == MotionEvent.ACTION_UP && downY[0] >= 0 && scroll.getScrollY() == 0 && e.getY() - downY[0] > dp(96)) refreshWaiting();
+            return false;
+        });
+        LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1);
+        sp.topMargin = dp(8);
+        outer.addView(scroll, sp);
+        fillWaiting();
+    }
+
+    private void fillWaiting() {
+        if (waitingBody == null) return;
+        waitingBody.removeAllViews();
+        LinearLayout title = new LinearLayout(this);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.addView(title(text(null, "Waiting on me", 24, INK)), new LinearLayout.LayoutParams(0, -2, 1));
+        if (waitingRows != null && waitingError == null) {
+            TextView n = text(null, Waiting.count(waitingRows.size()), 24, INK);
+            n.setTypeface(Typeface.DEFAULT_BOLD);
+            n.setContentDescription(waitingRows.size() == 1 ? "1 item" : Waiting.count(waitingRows.size()) + " items");
+            title.addView(n);
+        }
+        waitingBody.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        TextView live = text(waitingBody, "", 18, INK);
+        live.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        if (waitingError != null) {
+            live.setText(waitingError);
+            live.setTextColor(waitingOff ? INK : REFUSED);
+            if (!waitingOff) button(waitingBody, "Retry", true, 64).setOnClickListener(v -> refreshWaiting());
+            return;
+        }
+        if (waitingRows == null || waitingLoading && waitingRows.isEmpty()) { live.setText("Loading"); return; }
+        if (waitingRows.isEmpty()) {
+            live.setText("Nothing waits on you.");
+            if (myName != null) text(waitingBody, "Signed in as " + myName + ".", 16, SUBTLE);
+            return;
+        }
+        live.setVisibility(View.GONE);
+        long now = System.currentTimeMillis();
+        for (Waiting.Row r : waitingRows) waitingBody.addView(waitingRow(r, now));
+    }
+
+    /** Photo first, then the decision word and key, the place, and how long it has waited. One tap opens it in the browser. */
+    private View waitingRow(Waiting.Row r, long now) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(88));
+        row.setPadding(0, dp(12), 0, dp(12));
+        // A 1 dp rule under each row; the ripple is the press feedback (no shadow, no card).
+        LayerDrawable under = new LayerDrawable(new android.graphics.drawable.Drawable[]{new android.graphics.drawable.ColorDrawable(GROUND), new android.graphics.drawable.ColorDrawable(RULE_BOLD)});
+        under.setLayerGravity(1, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+        under.setLayerHeight(1, dp(1));
+        row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(RULE_BOLD), under, null));
+
+        View thumb;
+        Bitmap b = r.thumbId == null ? null : thumbs.get(r.thumbId);
+        if (r.thumbId == null) {
+            TextView none = new TextView(this);
+            none.setText("No photo");
+            none.setTextSize(12);
+            none.setTextColor(SUBTLE);
+            none.setGravity(Gravity.CENTER);
+            GradientDrawable dash = new GradientDrawable();
+            dash.setColor(PAPER);
+            dash.setStroke(dp(1), RULE_BOLD, dp(4), dp(3));
+            none.setBackground(dash);
+            thumb = none;
+        } else {
+            android.widget.ImageView img = new android.widget.ImageView(this);
+            img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            img.setBackground(box(PAPER, RULE_BOLD));
+            img.setPadding(dp(1), dp(1), dp(1), dp(1));
+            if (b != null) img.setImageBitmap(b); else loadThumb(r.thumbId, img);
+            thumb = img;
+        }
+        thumb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        row.addView(thumb, new LinearLayout.LayoutParams(dp(64), dp(64)));
+
+        LinearLayout mid = column(0);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, -2, 1);
+        ml.leftMargin = dp(14);
+        row.addView(mid, ml);
+        TextView top = text(mid, r.word + "  " + r.key, 18, INK);
+        top.setTypeface(Typeface.DEFAULT_BOLD);
+        top.setPadding(0, 0, 0, dp(2));
+        TextView where = text(mid, r.place, 16, SUBTLE);
+        where.setPadding(0, 0, 0, 0);
+        where.setMaxLines(2);
+        String age = Waiting.age(r.since, now);
+        TextView ago = text(row, age, 16, SUBTLE);
+        ago.setPadding(dp(10), 0, 0, 0);
+
+        row.setContentDescription(r.word + " " + r.key + ", " + r.place + (age.isEmpty() ? "" : ", waiting " + Waiting.spoken(age)) + ". Opens in the browser.");
+        row.setFocusable(true);
+        row.setClickable(true);
+        row.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(JiraClient.browseUrl(secrets.site(), r.key)))));
+        return row;
+    }
+
+    private void loadThumb(String id, android.widget.ImageView into) {
+        thumbIo.execute(() -> {
+            try {
+                byte[] data = client().thumbnail(id);
+                BitmapFactory.Options o = new BitmapFactory.Options();
+                o.inJustDecodeBounds = true;
+                BitmapFactory.decodeByteArray(data, 0, data.length, o);
+                int step = 1;
+                while (Math.min(o.outWidth, o.outHeight) / (step * 2) >= dp(64)) step *= 2;
+                o = new BitmapFactory.Options();
+                o.inSampleSize = step;
+                Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length, o);
+                if (b == null) return;
+                runOnUiThread(() -> { thumbs.put(id, b); into.setImageBitmap(b); });
+            } catch (Exception ignored) { } // the row still opens; the frame stays empty
+        });
+    }
+
 
     // ---------- small view helpers ----------
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
