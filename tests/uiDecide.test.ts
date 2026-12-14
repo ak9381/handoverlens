@@ -6,7 +6,6 @@ import { describe, expect, it, vi } from 'vitest';
 
 // ui.tsx reads the shared core through the UI's @app alias, which the root config does not have.
 vi.mock('@app/core/state', () => import('../src/core/state'));
-vi.mock('@app/core/sod', () => import('../src/core/sod'));
 
 // The UI package has its own React; load it from there so the card and the renderer share one copy.
 const uiRequire = createRequire(resolve('static/building/package.json'));

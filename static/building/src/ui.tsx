@@ -1,6 +1,5 @@
 import type { Role, SnagState } from '@app/core/types';
 import type { SnagChain } from '@app/service/service';
-import { personOf } from '@app/core/sod';
 import { statusBucket, statusWord } from '@app/core/state';
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from './icons';
@@ -77,6 +76,8 @@ export const HoldTag = ({ issueKey, proven, big, refused }: { issueKey: string; 
 /** The decision waiting on the viewer, in the shape of the `waitingFor` resolver (src/service/loop.ts). */
 export type WaitingFor = { decision: 'triage' | 'witness' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm'; step?: number; mine: boolean; why?: string } | null;
 
+// The person behind a demo actor id, as core/sod.ts personOf (kept here so ui.tsx loads with no more of the core).
+const personOf = (actor: string) => actor.replace(/:(qa|contractor|approver|witness)$/, '');
 const SELF_STEP = 'You recorded this step. Someone else checks it.';
 
 /**
