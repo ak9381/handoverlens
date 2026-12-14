@@ -25,7 +25,7 @@ export function closeRefusal(v: { issueKey: string; done: number; total: number;
     missing,
     sentence: `Can't close ${v.issueKey} yet. ${missing} step${missing === 1 ? ' has' : 's have'} no proof.`,
     cite: v.next?.citation ? citeShort(v.next.citation) : v.next ? `Step ${v.next.seq}` : undefined,
-    needs: v.next?.evidence ? `needs ${v.next.evidence.charAt(0).toLowerCase()}${v.next.evidence.slice(1)}` : 'needs a photo',
+    needs: v.next?.evidence ? `needs ${/^photo\b/i.test(v.next.evidence) ? 'a p' : v.next.evidence.charAt(0).toLowerCase()}${v.next.evidence.slice(1)}` : 'needs a photo',
   };
 }
 

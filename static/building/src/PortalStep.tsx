@@ -252,7 +252,8 @@ function ContractorStep() {
   // Door code, crew and material fold under one line. The fold opens itself when one of them is still needed
   // (the site's door code, a material amount) or over its allowance, so Record never waits on a hidden field.
   const hasMore = !!step && ((!!v.doorCodes && !numbersOnly) || step.crewMax !== undefined || !!step.material);
-  const mustOpen = !!step && (needDoor || (step.crewMax !== undefined && crew === '') || (!!step.material && mat === '') || over);
+  // Not the crew: it starts at the allowance, and an emptied crew field is one the user already has open.
+  const mustOpen = !!step && (needDoor || (!!step.material && mat === '') || over);
   const stamp = photo && capturedAt ? clockTime(capturedAt, zone) : null;
   const refusal = recorded || !step ? null : closeRefusal(v);
   return (
@@ -262,7 +263,8 @@ function ContractorStep() {
       {!quick && v.total > 0 && (
         <div className="hl-pprog">
           {/* The visible count; portal-progress below says the same to a screen reader, next to the step name. */}
-          {step && !recorded && <p className="hl-pstepof" aria-hidden="true" data-testid="portal-stepof">Step {step.seq} of {v.total}</p>}
+          {/* It stays while the recorded line shows (naming that step), so the rail never jumps up and back. */}
+          {(recorded || step) && <p className="hl-pstepof" aria-hidden="true" data-testid="portal-stepof">Step {recorded?.seq ?? step?.seq} of {v.total}</p>}
           <PortalRail v={v} />
         </div>
       )}
