@@ -111,4 +111,9 @@ describe('resident requests: list the triage queue first, never guess a key', ()
     const rule = prompt.split('\n').find((l) => l.startsWith('12. ')) ?? '';
     expect(rule).toMatch(/Never wrap a link in extra square brackets: write \[<page title>\]\(<url>\), never \[\[<page title>\]\(<url>\)\]\./);
   });
+  it('job M: the brief keeps reasons as plain text and cites the property book once on its own line (live runs wrapped inline links in brackets)', () => {
+    expect(m).toMatch(/each with its reason unchanged as plain text and no link on that line/);
+    expect(m).toMatch(/one line "Property book: \[<page title>\]\(<url>\)"/);
+    expect(m).not.toMatch(/its page cited as \[page title, version N\]\(url\)/);
+  });
 });
