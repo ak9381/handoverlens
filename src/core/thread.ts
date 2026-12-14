@@ -1,0 +1,93 @@
+// One item's decision thread from its audit log (the trail in time order). Every row is a stored entry; evidence
+// comes only from the stage record it names, never invented. Pure: names and limits come in as functions.
+import type { AuditEntry, Role, StageRecord } from './types';
+import type { ThreadRow } from './vpTypes';
+import { roleOf } from './sod';
+import { ROLE_WORDS } from './notify';
+
+/** The app's own rows (a reviewer notified) are written with this actor. */
+export const APP_ACTOR = 'smartsnagfix';
+
+type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string };
+
+const stepNo = (stepId?: string) => (stepId ? stepId.split('#')[1] : undefined);
+const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]} · step ${stepNo(stepId)}` : undefined);
+const sentence = (action: string) => action.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
+
+function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string {
+  const step = d.seq !== undefined ? `step ${d.seq}` : 'a step';
+  switch (e.action) {
+    case 'raised': return d.comebackOf ? `Came back after ${d.comebackOf}` : d.source === 'tenant' ? 'Owner reported' : d.source === 'field' ? 'Captured on the phone' : d.source === 'jira' ? 'Brought in from Jira' : 'Raised on a walk';
+    case 'comeback_step_marked': return `Marked step ${stepNo(d.stepId)} as failed`;
+    case 'comeback_step_corrected': return `Changed failed step from ${stepNo(d.from)} to ${stepNo(d.to)}`;
+    case 'owner_not_fixed': return 'Owner said it is not fixed';
+    case 'triage_accepted': return 'Accepted at triage';
+    case 'triage_rejected': return 'Rejected at triage';
+    case 'rca_recorded': return `Recorded cause: ${String(d.causeClass ?? '').replace(/_/g, ' ')}${d.method ? ` · ${d.method}` : ''}`;
+    case 'rca_confirmed': return 'Confirmed the cause';
+    case 'rca_returned': return 'Returned the cause';
+    case 'plan_proposed': return 'Proposed the plan';
+    case 'plan_proposed_by_agent': return 'Rovo drafted the plan';
+    case 'plan_approved': return 'Approved the plan';
+    case 'plan_returned': return 'Returned the plan';
+    case 'stage_verified': case 'stage_witness_pending': case 'stage_headcount_pending': return `Recorded ${step}`;
+    case 'stage_rejected': return `Recorded ${step}, outside the procedure`;
+    case 'quick_fix_recorded': return 'Recorded the quick fix';
+    case 'quick_fix_rejected': return 'Rejected the quick fix';
+    case 'reviewer_notified': {
+      const who = ROLE_WORDS[d.role ?? 'qa'];
+      return d.accountIds?.length ? `Notified ${d.accountIds.map(nameOf).join(', ')} (${who})` : `No one else to notify (${who})`;
+    }
+    case 'reviewer_notify_failed': return `Could not notify the ${ROLE_WORDS[d.role ?? 'qa']}; the daily nudge tries again`;
+    case 'stage_witnessed': return `Witnessed ${step}`;
+    case 'stage_witness_rejected': return `Rejected ${step} at the witness check`;
+    case 'crew_confirmed': return d.crewSeen !== undefined ? `Confirmed ${d.crewSeen} crew seen on ${step}` : `Confirmed the crew on ${step}`;
+    case 'quantity_measured': return `Measured ${step}: ${d.measuredQty}`;
+    case 'claim_accepted': return `Accepted the claim on ${step}`;
+    case 'claim_sent_back': return `Sent the claim on ${step} back`;
+    case 'close_refused': return `Close refused: ${d.missing ?? 'some'} step${d.missing === 1 ? '' : 's'} missing`;
+    case 'signed': return 'Signed';
+    case 'closed': return 'Closed';
+    case 'payer_drafted': return 'Rovo drafted who pays';
+    case 'payer_confirmed': return 'Confirmed who pays';
+    case 'demo_override': return `Demo: one person played both roles${d.what ? ` (${d.what})` : ''}`;
+    default: return sentence(e.action);
+  }
+}
+
+/** The record an entry is about: same step, the latest attempt recorded by then. */
+function recordFor(e: AuditEntry, d: Detail, records: StageRecord[]): StageRecord | undefined {
+  if (d.seq === undefined && e.action !== 'quick_fix_recorded') return undefined;
+  const seq = d.seq ?? 1;
+  return records.filter((r) => r.seq === seq && r.recordedAt <= e.at).sort((a, b) => a.recordedAt.localeCompare(b.recordedAt)).at(-1);
+}
+
+const RECORDING = new Set(['stage_verified', 'stage_witness_pending', 'stage_headcount_pending', 'stage_rejected', 'quick_fix_recorded']);
+
+/** rawText: the item's frozen words, shown on the row an owner raised. limitOf: the step's limit as text ("<= 1.5"). */
+export function itemThread(audit: AuditEntry[], records: StageRecord[], nameOf: (actor: string) => string, limitOf: (stepId: string) => string | undefined, rawText?: string): ThreadRow[] {
+  const sorted = [...audit].sort((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key));
+  return sorted.map((e) => {
+    const d = (e.detail ?? {}) as Detail;
+    const owner = e.actor.startsWith('tenant');
+    const role: ThreadRow['role'] = e.actor === APP_ACTOR ? 'app' : owner ? 'owner' : (roleOf(e.actor) as Role | undefined);
+    const evidence: ThreadRow['evidence'] = {};
+    if (e.action === 'raised' && (owner || d.source === 'tenant') && rawText) evidence.ownerWords = rawText;
+    const stepId = d.stepId ?? (e.action === 'comeback_step_corrected' ? d.to : undefined);
+    const cite = citeOf(stepId);
+    if (cite) evidence.cite = cite;
+    const r = RECORDING.has(e.action) ? recordFor(e, d, records) : undefined;
+    if (r?.photoKey) evidence.photoKey = r.photoKey;
+    if (r?.reading !== undefined) {
+      const limit = limitOf(r.stepId);
+      evidence.reading = `${r.reading} ${r.readingUnit ?? ''}`.trim() + (limit ? `, limit ${limit}` : '');
+    }
+    if (r?.crew !== undefined) evidence.crew = `${r.crew} crew`;
+    const row: ThreadRow = { key: e.key, at: e.at, actor: e.actor === APP_ACTOR ? 'SmartSnagFix' : nameOf(e.actor), action: e.action, words: words(e, d, nameOf), evidence };
+    if (role) row.role = role;
+    if (typeof d.reason === 'string' && d.reason) row.reason = d.reason;
+    if (d.seq !== undefined) row.seq = d.seq;
+    if (e.action === 'demo_override' || (e.detail as { demo?: boolean } | undefined)?.demo) row.demo = true;
+    return row;
+  });
+}
