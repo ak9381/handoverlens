@@ -24,20 +24,89 @@ function standIn(b: ResidentBrief): { field: 'urgent'; value: 'yes'; reason: str
 
 /** Briefs read with the panel, so the triage box opens with its brief in place and nothing below it jumps. */
 const loaded = new Map<string, ResidentBrief>();
+// The rule rows sit in the decision card, the proposals in the triage box: both follow one copy of the brief.
+const listeners = new Set<() => void>();
 export async function preloadBrief(issueKey: string): Promise<void> {
   const r = await call<ResidentBrief>('residentBrief', { issueKey });
   if (r.ok) loaded.set(issueKey, r.data);
 }
 
-export default function ResidentBriefCard({ issueKey, busy, act }: { issueKey: string; busy: boolean; act: Act }) {
+function useBrief(issueKey: string) {
   const [b, setB] = useState<ResidentBrief | null>(() => loaded.get(issueKey) ?? null);
+  useEffect(() => {
+    const on = () => setB(loaded.get(issueKey) ?? null);
+    listeners.add(on);
+    on();
+    return () => void listeners.delete(on);
+  }, [issueKey]);
+  return b;
+}
+
+/** The rules' reading of the owner's words, one row per field with where it came from (a rule check, no AI). */
+export function BriefRules({ issueKey }: { issueKey: string }) {
+  const b = useBrief(issueKey);
+  if (!b) return null;
+  const s = b.suggestion;
+  const rows: [string, string, { reason: string; cite?: { title: string; url: string; version: number } }][] = [
+    ['Unit', b.unitLabel, s.unit],
+    ['Room', s.room.value || 'Not given', s.room],
+    ['Trade', TRADE_NAMES[s.trade.value] ?? s.trade.value, s.trade],
+    ['Urgent', s.urgent.value ? 'Yes' : 'No', s.urgent],
+  ];
+  return (
+    <div className="hl-agent rules">
+      <div className="who">
+        <span className="hl-agent-label">Rule check, no AI</span>
+        <b>What the rules made of it</b>
+      </div>
+      <dl className="hl-brief-rows">
+        {rows.map(([label, value, f]) => (
+          <div key={label} data-testid={`brief-${label.toLowerCase()}`}>
+            <dt>{label}</dt>
+            <dd>
+              <b>{value}</b> <span className="hl-brief-why">{f.reason}</span>
+              {f.cite && <a className="hl-cite-tag" href={f.cite.url} target="_blank" rel="noreferrer"><Icon name="doc" size={12} />{f.cite.title} · v{f.cite.version}</a>}
+            </dd>
+          </div>
+        ))}
+        <div data-testid="brief-procedure">
+          <dt>Procedure</dt>
+          <dd>
+            {b.procedure.found ? (
+              <>
+                <a className="hl-cite-tag" href={b.procedure.url} target="_blank" rel="noreferrer"><Icon name="doc" size={12} />{b.procedure.procedureId} · step {b.procedure.step}</a>{' '}
+                <span className="hl-brief-why">{b.procedure.stepName}</span>
+              </>
+            ) : (
+              <span className="hl-brief-why">{b.procedure.text}</span>
+            )}
+          </dd>
+        </div>
+        <div data-testid="brief-duplicates">
+          <dt>Same room</dt>
+          <dd>{b.duplicates.length ? b.duplicates.map((d) => <b key={d.issueKey}>{d.issueKey} </b>) : <span className="hl-brief-why">No open item.</span>}</dd>
+        </div>
+      </dl>
+      {b.uncertain.length > 0 && (
+        <ul className="hl-brief-doubts" data-testid="brief-uncertain">
+          {b.uncertain.map((u) => <li key={u}><Icon name="warning" size={14} />{u}</li>)}
+        </ul>
+      )}
+      <p className="hl-agent-from">{b.note}</p>
+    </div>
+  );
+}
+
+/** rulesInCard: the decision card above shows the rule rows, so the box keeps the words, the proposals and Ask. */
+export default function ResidentBriefCard({ issueKey, busy, act, rulesInCard }: { issueKey: string; busy: boolean; act: Act; rulesInCard?: boolean }) {
+  const b = useBrief(issueKey);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const load = async () => {
     const r = await call<ResidentBrief>('residentBrief', { issueKey });
     if (r.ok) {
       loaded.set(issueKey, r.data);
-      setB(r.data);
+      listeners.forEach((f) => f());
     } else setErr(r.error.message);
   };
   useEffect(() => {
@@ -60,57 +129,11 @@ export default function ResidentBriefCard({ issueKey, busy, act }: { issueKey: s
 
   if (err) return <p className="hl-why">{err}</p>;
   if (!b) return null;
-  const s = b.suggestion;
   const source = draftSource(isForge);
-  const rows: [string, string, { reason: string; cite?: { title: string; url: string; version: number } }][] = [
-    ['Unit', b.unitLabel, s.unit],
-    ['Room', s.room.value || 'Not given', s.room],
-    ['Trade', TRADE_NAMES[s.trade.value] ?? s.trade.value, s.trade],
-    ['Urgent', s.urgent.value ? 'Yes' : 'No', s.urgent],
-  ];
   return (
     <div className="hl-brief" data-testid="resident-brief">
       <blockquote className="hl-brief-words" data-testid="brief-words">"{b.words}"</blockquote>
-      <div className="hl-agent rules">
-        <div className="who">
-          <span className="hl-agent-label">Rule check, no AI</span>
-          <b>What the rules made of it</b>
-        </div>
-        <dl className="hl-brief-rows">
-          {rows.map(([label, value, f]) => (
-            <div key={label} data-testid={`brief-${label.toLowerCase()}`}>
-              <dt>{label}</dt>
-              <dd>
-                <b>{value}</b> <span className="hl-brief-why">{f.reason}</span>
-                {f.cite && <a className="hl-cite-tag" href={f.cite.url} target="_blank" rel="noreferrer"><Icon name="doc" size={12} />{f.cite.title} · v{f.cite.version}</a>}
-              </dd>
-            </div>
-          ))}
-          <div data-testid="brief-procedure">
-            <dt>Procedure</dt>
-            <dd>
-              {b.procedure.found ? (
-                <>
-                  <a className="hl-cite-tag" href={b.procedure.url} target="_blank" rel="noreferrer"><Icon name="doc" size={12} />{b.procedure.procedureId} · step {b.procedure.step}</a>{' '}
-                  <span className="hl-brief-why">{b.procedure.stepName}</span>
-                </>
-              ) : (
-                <span className="hl-brief-why">{b.procedure.text}</span>
-              )}
-            </dd>
-          </div>
-          <div data-testid="brief-duplicates">
-            <dt>Same room</dt>
-            <dd>{b.duplicates.length ? b.duplicates.map((d) => <b key={d.issueKey}>{d.issueKey} </b>) : <span className="hl-brief-why">No open item.</span>}</dd>
-          </div>
-        </dl>
-        {b.uncertain.length > 0 && (
-          <ul className="hl-brief-doubts" data-testid="brief-uncertain">
-            {b.uncertain.map((u) => <li key={u}><Icon name="warning" size={14} />{u}</li>)}
-          </ul>
-        )}
-        <p className="hl-agent-from">{b.note}</p>
-      </div>
+      {!rulesInCard && <BriefRules issueKey={issueKey} />}
       {b.draft.length > 0 && (
         <div className="hl-agent rovo" data-testid="triage-draft">
           <div className="who">

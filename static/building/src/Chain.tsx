@@ -11,7 +11,7 @@ import { measuresQty } from '@app/core/boq';
 import type { SnagChain } from '@app/service/service';
 import { askAgent, call, isForge } from './api';
 import { preparePhoto } from './photo';
-import { ErrorMsg, HoldTag, Skeleton, StageLozenge, StateLozenge, Stepper, WhyDisabled } from './ui';
+import { ErrorMsg, HoldTag, Skeleton, StageLozenge, StateLozenge, Stepper, WhyDisabled, waitingFixture, type WaitingFor } from './ui';
 import { clockTime, dayTime, shortTime, zoneOf } from './clock';
 import { previewNow } from './previewClock';
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole } from './DemoPill';
@@ -27,7 +27,8 @@ import { TrailBlock, takeThreadRequest } from './Trail';
 import MaterialsCard from './MaterialsCard';
 import WhoCanFix from './WhoCanFix';
 import AskWalk from './AskWalk';
-import ResidentBriefCard, { preloadBrief } from './ResidentBrief';
+import ResidentBriefCard, { BriefRules, preloadBrief } from './ResidentBrief';
+import Decide, { ReadingBar, REJECT_REASONS, rejectWhy, type DecideProps } from './Decide';
 import type { NearbyContractor } from '@app/core/nearby';
 import { findWorkOrder, TRADE_NAMES } from '@app/core/scope';
 
@@ -225,13 +226,15 @@ function gateRules(data: SnagChain): GateRule[] {
  * sentence, who it waits on with the citation, the one action, and last the caps that sit on the rail. `refused` is
  * the moment after a close was tried and refused: the band lists each unmet rule and who acts on it.
  */
-function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, closed, head, children }: { data: SnagChain; role?: Role; busy: boolean; onGo: (to: GateGo['to']) => void; onAsk: () => void; onSign: () => void; onRefused: () => void; refused: boolean; closed?: string; head: React.ReactNode; children?: React.ReactNode }) {
+function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, closed, head, children, carded }: { carded?: boolean; data: SnagChain; role?: Role; busy: boolean; onGo: (to: GateGo['to']) => void; onAsk: () => void; onSign: () => void; onRefused: () => void; refused: boolean; closed?: string; head: React.ReactNode; children?: React.ReactNode }) {
   const { gate, snag } = data;
   const full = snag.lane !== 'quick' && data.plan?.status === 'approved' && data.stages.length > 0;
   // A closed item says who signed and, for a full repair, what was proven; "who recorded no step" only when true.
   const sealed = closed && full ? proofFacts(data.stages, snag.signedBy) : null;
   const title = closed ?? gate.explanationText.split('\n')[0];
-  const { go, next, cite } = gateFor(data, role);
+  const { go: goAll, next, cite } = gateFor(data, role);
+  // The decision card above already holds this action as its one primary: the band keeps the words, not a second button.
+  const go = carded ? undefined : goAll;
   const signs = role === 'witness' && !closed;
   const held = !gate.allowed && !closed;
   const isRefused = refused && held;
@@ -269,7 +272,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
           {signs && (
             // While held the button stays reachable (aria-disabled, not disabled): pressing it is the refused close.
             <button
-              className={`hl-btn ${gate.allowed && !go ? 'primary' : ''}`}
+              className={`hl-btn ${gate.allowed && !go && !carded ? 'primary' : ''}`}
               disabled={gate.allowed && busy}
               aria-disabled={!gate.allowed || undefined}
               aria-describedby={!gate.allowed && !isRefused ? whyId : undefined}
@@ -318,6 +321,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   // "More" opens by itself before the plan is approved (the cause and the plan are then the work); a gate button opens it too.
   const [moreOpen, setMoreOpen] = useState<boolean | null>(threadFirst ? true : null);
   const [busy, setBusy] = useState(false);
+  // The last message answers the card: it stays at the top, where the card was, after the card moves on.
+  const [msgAtTop, setMsgAtTop] = useState(false);
   const [agent, setAgent] = useState<AgentReply>(null);
   // A refused close: counts the attempts, 0 when the band is back to held. It stays until a click or 8 seconds.
   const [refusal, setRefusal] = useState(0);
@@ -356,6 +361,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const act = async (name: string, payload: any, success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string })) => {
     setBusy(true);
     setMsg(null);
+    setMsgAtTop(false);
     const r = await call<any>(name, { issueKey, ...payload });
     setBusy(false);
     if (!r.ok) {
@@ -579,6 +585,16 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   );
 
   const refused = refusal > 0 && !gate.allowed && !done;
+  const cardAct: typeof act = (...a) => {
+    const r = act(...a);
+    setMsgAtTop(true);
+    return r;
+  };
+  // The one decision that waits on this person goes first, above the band. The contractor's record form already is.
+  // shortcut: the fixture reads the chain the server sent; when S3's waitingFor resolver merges, read it with the chain
+  // in load() (one more call in the Promise.all) and use its answer here.
+  const waits: WaitingFor = waitingFixture(data, role);
+  const card = waits?.mine && !recording && waits.decision !== 'record' ? <DecisionCard key={`${waits.decision}|${sigOf(stages)}`} data={data} role={role} w={waits} act={cardAct} goTo={goTo} sign={() => { const r = sign(); setMsgAtTop(true); return r; }} /> : null;
   // The job card's colour: red for the moment a close is refused, green once proven, calm blue when every step is in
   // and only the signature is left (still held: the tag keeps its lock), amber until then. No defect has no colour.
   const jobState = done ? 'ok' : refused ? 'refused' : snag.state === 'chain_complete' && gate.missing.every((m) => m.code === 'SIGNER_CONFLICT') ? 'ready' : 'held';
@@ -592,7 +608,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       <h2><HoldTag issueKey={snag.issueKey} proven={done} big refused={refused && showGate} /></h2>
       {!inJira && !recording && <StateLozenge state={snag.state} />}
       {snag.urgent && !done && <span className="hl-loz danger">Urgent</span>}
-      {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} days</span>}
+      {data.due.overdue && !done && <span className="hl-loz danger" data-testid="overdue">Overdue {-data.due.daysLeft} {-data.due.daysLeft === 1 ? 'day' : 'days'}</span>}
       {contractor && <span className="hl-job-place">{unitLabel}, {snag.room}</span>}
     </div>
   );
@@ -608,12 +624,28 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       onGo={goTo}
       onSign={sign}
       onRefused={tryClose}
+      carded={!!card}
     >
       {done && proofFirst && beforeAfter}
     </GateBox>
   ) : (
     head
   );
+  // An action's answer sits beside the control that made it: under the card while the card is on screen.
+  const msgBlock = msg && (
+        <div className={`hl-msg ${msg.kind}`} role="status">
+          {msg.text}
+          {msg.override && (
+            <div className="hl-msg-override">
+              <button className="hl-btn" data-testid="demo-override" disabled={busy} onClick={() => (msgAtTop ? cardAct : act)(msg.override!.name, { ...msg.override!.payload, demoOverride: true }, msg.override!.success)}>
+                Demo only: continue as the {role ? ROLE_LABEL[role].toLowerCase() : 'next role'}
+              </button>
+              <div className="hl-msg-note">Logged as a demo override. On a real site this needs a different person.</div>
+            </div>
+          )}
+        </div>
+      );
+  const cardMsg = !!card || msgAtTop;
   // What sits between the job card and the stage: the handover link, messages, the agent's reply and whatever the
   // item needs before its steps (triage, a contractor, the quick fix).
   const between = (
@@ -621,19 +653,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {notified && !done && <p className="hl-notified" data-testid="notified"><Icon name="witness" size={14} />{notified.names.join(' and ')} {notified.names.length > 1 ? 'were' : 'was'} notified {clockTime(notified.at, zoneOf(data.rules))}</p>}
       {sameSigner && <p className="hl-demo-caveat" data-testid="demo-caveat">Demo: one Jira user played both people. A real site refuses that.</p>}
       {snag.state === 'closed' && <div className="hl-row hl-handover"><HandoverLink issueKey={issueKey} /></div>}
-      {msg && (
-        <div className={`hl-msg ${msg.kind}`} role="status">
-          {msg.text}
-          {msg.override && (
-            <div className="hl-msg-override">
-              <button className="hl-btn" data-testid="demo-override" disabled={busy} onClick={() => act(msg.override!.name, { ...msg.override!.payload, demoOverride: true }, msg.override!.success)}>
-                Demo only: continue as the {role ? ROLE_LABEL[role].toLowerCase() : 'next role'}
-              </button>
-              <div className="hl-msg-note">Logged as a demo override. On a real site this needs a different person.</div>
-            </div>
-          )}
-        </div>
-      )}
+      {!cardMsg && msgBlock}
       {agent && (
         <div className={`hl-agent ${agent.kind === 'rovo' ? 'rovo' : 'rules'}`} data-testid="agent-reply">
           <div className="who">
@@ -650,7 +670,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {data.comeback?.marked && <ComebackMark data={data} role={role} busy={busy} act={act} />}
       {/* The site walk: Rovo reads the raise photo and asks the follow-ups. QA only (walk-answers saves as QA). */}
       {role === 'qa' && !done && snag.photoKey && !data.walk && <div className="hl-row"><AskWalk issueKey={snag.issueKey} /></div>}
-      {snag.triage === 'pending' && <TriageBox key={`${snag.room}|${snag.discipline}|${!!snag.urgent}`} data={data} role={role} busy={busy} act={act} />}
+      {snag.triage === 'pending' && <TriageBox key={`${snag.room}|${snag.discipline}|${!!snag.urgent}`} data={data} role={role} busy={busy} act={act} rulesInCard={!!card} />}
       {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
       {snag.lane === 'quick' && !done && <QuickFix data={data} role={role} busy={busy} act={act} />}
       {!contractor && !proofFirst && detailRow}
@@ -671,6 +691,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     <ZoneCtx.Provider value={zoneOf(data.rules)}>
     <div className="hl-chain" data-testid="chain" onClickCapture={(e) => { if (refusal && !(e.target as Element).closest('[data-testid="close-snag"]')) setRefusal(0); }}>
       {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
+      {card}
+      {cardMsg && msgBlock}
       {strip ? (
         <StepList {...stepProps} done={done} state={jobState} neutral={neutral} band={band} between={between} gateShown={showGate} />
       ) : (
@@ -754,6 +776,142 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     </div>
     </ZoneCtx.Provider>
   );
+}
+
+
+const sigOf = (stages: StageRow[]) => stages.map((s) => s.status).join(',');
+
+/** A photo as a src for the card: a stored photo read from the store, or the labelled sample or drawing of the demo. */
+function usePhotoSrc(photoKey: string | undefined, hint: string | undefined): { src: string; sample: boolean; alt: string } | undefined {
+  const [stored, setStored] = useState<string | undefined>();
+  useEffect(() => {
+    setStored(undefined);
+    if (!photoKey || isSeedPhoto(photoKey)) return;
+    let live = true;
+    call<{ dataUrl?: string }>('getPhoto', { photoKey }).then((r) => { if (live && r.ok && r.data.dataUrl) setStored(r.data.dataUrl); });
+    return () => { live = false; };
+  }, [photoKey]);
+  if (!photoKey) return undefined;
+  if (isSeedPhoto(photoKey)) {
+    const sample = seedSampleUrl(photoKey, hint);
+    return { src: sample ?? illustrationUrl(hint), sample: true, alt: `${sample ? 'AI-generated sample photo' : 'Illustration'}${hint ? `: ${hint}` : ''}` };
+  }
+  return stored ? { src: stored, sample: false, alt: hint ? `Photo: ${hint}` : 'Photo' } : undefined;
+}
+
+const TRIAGE_REASONS = ['Homeowner maintenance, not a defect in the work.', 'Outside the warranty period for this kind of work.', 'Damage after handover, not covered.', 'Checked on site: no defect found.', 'Other'];
+const CLAIM_BACK = ['Not justified', 'Photo does not show it', 'Other'];
+/** The reason the server stores: the picked reason, the note after it; "Other" is the note alone. */
+const reasonText = (reason: string, note: string) => (reason === 'Other' ? note : note ? `${reason}. ${note}` : reason);
+const procCode = (title: string) => (title.replace('DemoDev ', '').match(/^[A-Z]{2}-[A-Z]{2}-\d+/) ?? [title])[0];
+
+/**
+ * The decision card for the one decision waiting on the viewer. It acts through the same resolvers as the forms in
+ * the stage; anything needing a typed number (a crew count, a claim reason) takes the viewer to that form instead.
+ */
+function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; role?: Role; w: NonNullable<WaitingFor>; act: TabProps['act']; goTo: (to: GateGo['to']) => void; sign: () => Promise<unknown> }) {
+  const { snag, stages, viewer } = data;
+  const tz = zoneOf(data.rules);
+  const key = snag.issueKey;
+  const st = w.decision === 'witness' ? 'witness_pending' : w.decision === 'claim' ? 'claim_pending' : w.decision === 'headcount' ? 'headcount_pending' : '';
+  const cur = st ? stages.find((s) => s.status === st) : undefined;
+  const lastShot = w.decision === 'sign' ? [...stages].reverse().find((s) => s.record?.photoKey) : undefined;
+  const shotOf = w.decision === 'triage' ? undefined : cur ?? lastShot;
+  const photoKey = w.decision === 'triage' ? snag.photoKey : shotOf?.record?.photoKey;
+  const p = usePhotoSrc(photoKey, w.decision === 'triage' ? snag.rawText : shotOf?.step?.name);
+  // A role that may not take this decision never sees its button (a contractor never sees Approve).
+  if (role === 'contractor' || viewer?.role === 'tenant') return null;
+  const stamp = shotOf?.record
+    ? `${key} · step ${shotOf.seq}${shotOf.record.capturedAt ? ` · ${shortTime(shotOf.record.capturedAt, tz)}` : ''}${shotOf.recordedByName ? ` · ${shotOf.recordedByName}` : ''}`
+    : `${key} · ${snag.room || 'room not given'} · ${shortTime(snag.raisedAt, tz)}`;
+  const photo = p ? { ...p, stamp } : undefined;
+  const cite = cur?.step && data.procedure ? { code: procCode(data.procedure.title), step: cur.step.stepNo, href: data.procedure.url } : undefined;
+  const limit = cur?.step?.limit;
+  const reading = cur?.record?.reading !== undefined && limit ? { value: cur.record.reading, unit: limit.unit, limit: limit.value, op: limit.op } : undefined;
+  const raiser = data.names[snag.raisedBy] ?? '';
+  const stepName = (cur?.step?.name ?? '').toLowerCase();
+  let props: Omit<DecideProps, 'issueKey'>;
+
+  if (w.decision === 'triage') {
+    const trade = String(data.walk?.trade ?? snag.discipline);
+    const needStep = !!data.comeback?.steps.length;
+    props = {
+      sentence: `Triage ${key}: check the trade and room.`,
+      who: snag.source === 'tenant' ? 'Reported by the owner' : snag.source === 'field' ? `Raised on the phone${raiser ? ` by ${raiser}` : ''}` : raiser ? `Raised by ${raiser}` : undefined,
+      primary: {
+        label: `Accept as ${TRADE[trade] ?? trade}`,
+        testid: 'decide-triage-accept',
+        disabledWhy: w.why ?? (!snag.room ? 'Pick the room in the triage box first.' : needStep ? 'Mark the step that failed in the triage box first.' : undefined),
+        onClick: async () => { await act('triageSnag', { decision: 'accept', discipline: trade, room: snag.room, ...(data.walk ? { urgent: !!data.walk.urgent } : {}) }, 'Accepted as a punch item and sent to the contractor.'); },
+      },
+      secondary: {
+        label: 'Not a defect',
+        testid: 'decide-triage-reject',
+        reasons: TRIAGE_REASONS,
+        onSubmit: async (reason, note) => { await act('triageSnag', { decision: 'reject', reason: reasonText(reason, note) }, 'Marked as not a defect. The owner sees your reason.'); },
+      },
+      details: (
+        <>
+          <span className="hl-reported-label">Reported</span>
+          <blockquote className="raw">{snag.rawText}</blockquote>
+          {snag.source === 'tenant' && <BriefRules issueKey={key} />}
+        </>
+      ),
+    };
+  } else if (w.decision === 'witness' && cur) {
+    // A step with a crew allowance needs the count the witness saw: that number is typed in the stage form.
+    const needsCount = cur.step?.crewMax !== undefined && cur.record?.crew !== undefined;
+    props = {
+      sentence: `Witness step ${cur.seq}: ${stepName}.`,
+      who: cur.recordedByName ? `${cur.recordedByName} recorded it` : undefined,
+      primary: needsCount
+        ? { label: `Count the crew on step ${cur.seq}`, testid: 'decide-witness', disabledWhy: w.why, onClick: async () => goTo('step') }
+        : { label: 'Approve', testid: 'decide-witness', disabledWhy: w.why, onClick: async () => { await act('witnessStage', { seq: cur.seq, decision: 'witnessed' }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${cur.seq} witnessed. An engineer checks the claim next.` } : { kind: 'success', text: `Step ${cur.seq} witnessed.` })); } },
+      secondary: { label: 'Reject', testid: 'decide-reject', reasons: REJECT_REASONS, onSubmit: async (reason, note) => { await act('witnessStage', { seq: cur.seq, decision: 'rejected', reason: reasonText(reason, note) }, `Step ${cur.seq} rejected.`); } },
+    };
+  } else if (w.decision === 'claim' && cur) {
+    const r = cur.record;
+    const s = cur.step;
+    const crew = r?.crew !== undefined && s?.crewMax !== undefined && r.crew > s.crewMax;
+    const mat = !crew && r?.materialQty !== undefined && !!s?.material && r.materialQty > s.material.max;
+    props = {
+      sentence: `Check the claim on step ${cur.seq}: ${crew ? 'crew over the allowance' : mat ? `${s!.material!.name.toLowerCase()} over the allowance` : 'over the allowance'}.`,
+      who: cur.recordedByName ? `${cur.recordedByName} claimed it` : undefined,
+      // The claim as the reading bar: what was claimed against what the procedure allows.
+      ...(crew ? { reading: { value: r!.crew!, unit: 'crew', limit: s!.crewMax!, op: '<=' as const } } : mat ? { reading: { value: r!.materialQty!, unit: s!.material!.unit, limit: s!.material!.max, op: '<=' as const } } : {}),
+      primary: { label: 'Accept with a reason', testid: 'decide-claim', disabledWhy: w.why, onClick: async () => goTo('claim') },
+      secondary: { label: 'Send back', testid: 'decide-claim-back', reasons: CLAIM_BACK, onSubmit: async (reason, note) => { await act('reviewClaim', { seq: cur.seq, decision: 'send_back', reason: reasonText(reason, note) }, `Step ${cur.seq} sent back to the contractor.`); } },
+    };
+  } else if (w.decision === 'headcount' && cur) {
+    props = {
+      sentence: `Count the crew on step ${cur.seq}: ${stepName}.`,
+      who: cur.recordedByName ? `${cur.recordedByName} recorded it` : undefined,
+      primary: { label: 'Count the crew', testid: 'decide-crew', disabledWhy: w.why, onClick: async () => goTo('crew') },
+    };
+  } else if (w.decision === 'sign') {
+    props = {
+      sentence: `Every step is proven. Sign and close ${key}.`,
+      who: stages.length ? `${stages.length} of ${stages.length} steps proven` : undefined,
+      primary: { label: snag.lane === 'quick' ? 'Verify and close' : 'Sign and close', testid: 'decide-sign', disabledWhy: w.why, onClick: async () => { await sign(); } },
+    };
+  } else if (w.decision === 'plan' && data.plan) {
+    const plan = data.plan;
+    props = {
+      sentence: `Approve the fix plan${data.procedure ? ` from ${procCode(data.procedure.title)}` : ''}.`,
+      who: plan.proposalSource === 'agent' ? 'Rovo drafted it' : data.names[plan.proposedBy] ? `${data.names[plan.proposedBy]} proposed it` : undefined,
+      primary: { label: 'Approve plan', testid: 'decide-plan', disabledWhy: w.why, onClick: async () => { await act('reviewPlan', { decision: 'approve', removals: [] }, 'Plan approved. Step 1 is open for the contractor.'); } },
+      details: <button type="button" className="hl-btn subtle" onClick={() => goTo('plan')}>See the steps, remove one, or return it</button>,
+    };
+  } else if (w.decision === 'confirm' && data.rca) {
+    const rca = data.rca;
+    props = {
+      sentence: `Confirm the cause: ${String(rca.causeClass).replace(/_/g, ' ')}.`,
+      who: data.names[rca.recordedBy] ? `${data.names[rca.recordedBy]} recorded it` : undefined,
+      primary: { label: 'Confirm cause', testid: 'decide-cause', disabledWhy: w.why, onClick: async () => { await act('reviewRca', { decision: 'confirm' }, 'Cause confirmed.'); } },
+      secondary: { label: 'Return', testid: 'decide-cause-return', reasons: ['Photo does not show it', 'Wrong place', 'Other'], onSubmit: async (reason, note) => { await act('reviewRca', { decision: 'return', reason: reasonText(reason, note) }, 'Returned to the contractor.'); } },
+    };
+  } else return null;
+  return <Decide issueKey={key} photo={photo} reading={reading} cite={cite} {...props} />;
 }
 
 /** The panel while it loads, in the shape of what comes: the band, the rail of eight cells, the stage photo. */
@@ -883,7 +1041,7 @@ function WalkCard({ walk }: { walk: NonNullable<SnagChain['walk']> }) {
   );
 }
 
-function TriageBox({ data, role, busy, act }: TabProps) {
+function TriageBox({ data, role, busy, act, rulesInCard }: TabProps & { rulesInCard?: boolean }) {
   const { snag, unit } = data;
   const walk = data.walk;
   // The walk's trade and urgent flag come prefilled, so accepting them is one tap; QA can change either first.
@@ -921,7 +1079,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
               </div>
             </div>
           )}
-          {snag.source === 'tenant' && <ResidentBriefCard issueKey={snag.issueKey} busy={busy} act={act} />}
+          {snag.source === 'tenant' && <ResidentBriefCard issueKey={snag.issueKey} busy={busy} act={act} rulesInCard={rulesInCard} />}
           {walk && <WalkCard walk={walk} />}
           <div className="hl-picker">
             <div className="hl-field">
@@ -1358,10 +1516,16 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
                 {cur.step?.witness && <span className="hl-flag">Witness</span>}
                 {cur.addedAfter && <span className="hl-flag" data-testid="added-after">Added after {cur.addedAfter} comebacks</span>}
                 {cur.tightened && <span className="hl-flag" data-testid="tightened">{cur.tightened.from} to {cur.tightened.to} after {cur.tightened.after} comebacks</span>}
-                {/* "held 15 min, 0 psi drop: pass": the reading with its period and verdict, the same words everywhere. */}
-                {cur.record?.reading !== undefined ? <b>{readingWords(cur.step?.limit ?? null, cur.record.reading)}</b> : cur.step?.limit ? <span>{formatLimit(cur.step.limit)}</span> : null}
+                {/* With no limit the reading stays a number in words; with one it is the bar below. */}
+                {cur.record?.reading !== undefined ? (!cur.step?.limit && <b>{readingWords(null, cur.record.reading)}</b>) : cur.step?.limit ? <span>{formatLimit(cur.step.limit)}</span> : null}
                 {cite && !gateShown && <Cite m={cite} />}
               </div>
+              {cur.record?.reading !== undefined && cur.step?.limit && (
+                <div className="hl-step-reading" title={readingWords(cur.step.limit, cur.record.reading)}>
+                  <ReadingBar value={cur.record.reading} unit={cur.step.limit.unit} limit={cur.step.limit.value} op={cur.step.limit.op} />
+                  {cur.step.limit.period && <span className="hl-step-period">{/drop/i.test(cur.step.limit.unit) ? 'held' : 'after'} {cur.step.limit.period}</span>}
+                </div>
+              )}
             </div>
             {/* Who recorded it is on the photo stamp; who checked it is the one fact the stamp does not carry. */}
             {cur.record && (checkedBy || waitsOnCheck) && (
@@ -1544,6 +1708,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
 function WitnessForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; act: TabProps['act'] }) {
   const [seen, setSeen] = useState('');
   const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
   const [measured, setMeasured] = useState('');
   const [area, setArea] = useState('');
   const q = s.step?.quantity;
@@ -1562,8 +1727,12 @@ function WitnessForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; 
       {q && measuresQty(s.step) && <MeasureFields seq={s.seq} unit={q.unit} name={q.name} measured={measured} setMeasured={setMeasured} area={area} setArea={setArea} />}
       <div className="hl-row">
         <button className="hl-btn primary" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'witnessed', ...(seen ? { crewSeen: Number(seen) } : {}), ...(measured.trim() ? { measuredQty: measured, areaTag: area } : {}) }, (d: { status: string }) => (d.status === 'claim_pending' ? { kind: 'warning', text: `Step ${s.seq} witnessed. Your crew count differs from the claim, so an engineer checks it.` } : { kind: 'success', text: `Step ${s.seq} witnessed.` }))}>Witness</button>
-        <input className="hl-input" style={{ maxWidth: 200 }} placeholder="Reason to reject" aria-label="Reason to reject" value={reason} onChange={(e) => setReason(e.target.value)} />
-        <button className="hl-btn" disabled={busy} onClick={() => act('witnessStage', { seq: s.seq, decision: 'rejected', reason }, `Step ${s.seq} rejected.`)}>Reject</button>
+        <select className="hl-select" style={{ maxWidth: 220 }} aria-label="Reason to reject" value={reason} onChange={(e) => setReason(e.target.value)} data-testid={`reject-reason-${s.seq}`}>
+          <option value="">Reason to reject</option>
+          {REJECT_REASONS.map((r) => <option key={r}>{r}</option>)}
+        </select>
+        {reason === 'Other' && <input className="hl-input" style={{ maxWidth: 200 }} placeholder="What is wrong" aria-label="Note for Other" value={note} maxLength={300} onChange={(e) => setNote(e.target.value)} />}
+        <button className="hl-btn" disabled={busy || !!rejectWhy(reason, note)} onClick={() => act('witnessStage', { seq: s.seq, decision: 'rejected', reason: reasonText(reason, note.trim()) }, `Step ${s.seq} rejected.`)}>Reject</button>
       </div>
     </div>
   );

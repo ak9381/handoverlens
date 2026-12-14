@@ -410,3 +410,14 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-jobcard[data-state='ready'] .hl-holdtag.big { background: var(--hl-info-soft); border-color: var(--hl-info-text); color: var(--hl-info-text); }
 .hl-jobcard[data-state='ready'] .hl-job-head .hl-tag { color: var(--hl-info-text); }
 .hl-jobcard[data-state='ready'] .hl-proofstrip { color: var(--hl-info-text); }
+
+/* The decision card sits first in the panel, above the band, on the band's own edges. */
+.hl-chain > .hl-decide { max-width: 760px; }
+.hl-chain .hl-decide .raw { margin: 4px 0 12px; padding: 0; background: none; border-radius: 0; color: var(--hl-text); quotes: '\201C' '\201D'; }
+.hl-chain .hl-decide .raw::before { content: open-quote; }
+.hl-chain .hl-decide .raw::after { content: close-quote; }
+.hl-chain .hl-decide .hl-agent { margin: 0; }
+/* The stage's reading: the bar against its limit, and the test's period beside it. */
+.hl-chain .hl-step-detail .hl-step-reading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 8px; }
+.hl-chain .hl-step-detail .hl-step-reading .hl-readbar { flex: 1 1 260px; }
+.hl-step-period { font-size: var(--hl-fs-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }

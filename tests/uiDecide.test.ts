@@ -6,6 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 // ui.tsx reads the shared core through the UI's @app alias, which the root config does not have.
 vi.mock('@app/core/state', () => import('../src/core/state'));
+vi.mock('@app/core/sod', () => import('../src/core/sod'));
 
 // The UI package has its own React; load it from there so the card and the renderer share one copy.
 const uiRequire = createRequire(resolve('static/building/package.json'));
@@ -129,5 +130,44 @@ describe('card CSS', () => {
     expect(mine).not.toMatch(/#fff\b|#ffffff|\bwhite\b(?!-space)/i);
     expect(mine).not.toMatch(/box-shadow:\s*(?!none|inset)/);
     expect(readFileSync('static/building/src/Decide.tsx', 'utf8')).not.toMatch(/[–—]/);
+  });
+});
+
+describe('waiting fixture (until S3 waitingFor merges)', () => {
+  type Fix = (d: Record<string, unknown>, role?: string) => { decision: string; mine: boolean; why?: string } | null;
+  const fixture = async () => ((await import(/* @vite-ignore */ '../static/building/src/ui.tsx')) as { waitingFixture: Fix }).waitingFixture;
+  const chain = (over: Record<string, unknown> = {}, viewer: Record<string, unknown> = {}) => ({
+    snag: { state: 'in_progress', issueKey: 'HL-3', raisedBy: 'qa-1' },
+    stages: [{ seq: 5, status: 'witness_pending', record: { recordedBy: 'ray:contractor' } }],
+    viewer: { actorId: 'ann:witness', demoMode: true, ownProperty: false, ...viewer },
+    gate: { missing: [] },
+    ...over,
+  });
+
+  it('a pending hold point waits on the witness, and only the witness', async () => {
+    const f = await fixture();
+    expect(f(chain(), 'witness')).toEqual({ decision: 'witness', mine: true, why: undefined });
+    expect(f(chain(), 'contractor')?.mine).toBe(false);
+  });
+
+  it('the recorder as witness: disabled with the reason (same actor, or same person on an own property)', async () => {
+    const f = await fixture();
+    expect(f(chain({}, { actorId: 'ray:contractor' }), 'witness')?.why).toBe('You recorded this step. Someone else checks it.');
+    expect(f(chain({}, { actorId: 'ray:witness', ownProperty: true }), 'witness')?.why).toMatch(/You recorded this step/);
+    // The demo sample property: the server refuses and offers its labelled override, so the card stays pressable.
+    expect(f(chain({}, { actorId: 'ray:witness' }), 'witness')?.why).toBeUndefined();
+  });
+
+  it('triage waits on QA; a proposed plan waits on the approver and blocks its proposer', async () => {
+    const f = await fixture();
+    expect(f(chain({ snag: { state: 'raised', triage: 'pending', issueKey: 'HL-61' }, stages: [] }), 'qa')).toMatchObject({ decision: 'triage', mine: true });
+    const plan = chain({ snag: { state: 'rca_confirmed', issueKey: 'HL-7' }, stages: [], plan: { status: 'proposed', proposedBy: 'ann:approver' } }, { actorId: 'ann:approver' });
+    expect(f(plan, 'approver')).toEqual({ decision: 'plan', mine: true, why: 'You proposed this plan. Someone else approves it.' });
+  });
+
+  it('a complete chain waits on the witness to sign; a closed item waits on nobody', async () => {
+    const f = await fixture();
+    expect(f(chain({ snag: { state: 'chain_complete', issueKey: 'HL-3' }, stages: [{ seq: 1, status: 'verified' }] }), 'witness')).toMatchObject({ decision: 'sign', mine: true });
+    expect(f(chain({ snag: { state: 'closed', issueKey: 'HL-3' } }), 'witness')).toBeNull();
   });
 });

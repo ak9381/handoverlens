@@ -1,4 +1,6 @@
-import type { SnagState } from '@app/core/types';
+import type { Role, SnagState } from '@app/core/types';
+import type { SnagChain } from '@app/service/service';
+import { personOf } from '@app/core/sod';
 import { statusBucket, statusWord } from '@app/core/state';
 import type { ReactNode } from 'react';
 import { Icon, type IconName } from './icons';
@@ -71,6 +73,40 @@ export const HoldTag = ({ issueKey, proven, big, refused }: { issueKey: string; 
     {issueKey}
   </span>
 );
+
+/** The decision waiting on the viewer, in the shape of S3's `waitingFor` resolver. */
+export type WaitingFor = { decision: 'triage' | 'witness' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm'; mine: boolean; why?: string } | null;
+
+const SELF_STEP = 'You recorded this step. Someone else checks it.';
+
+/**
+ * shortcut: a fixture of S3's `waitingFor`, read from the chain with the server's own role and duty checks (no new
+ * rule), used while that resolver is not merged and its call fails. Drop it once S3 is in.
+ * `why` is set only where the server refuses with no way on: the same actor (canWitness, canApprovePlan,
+ * canConfirmRca, reviewClaim), or the same person on the customer's own property, which offers no demo override.
+ */
+export function waitingFixture(data: Pick<SnagChain, 'snag' | 'stages' | 'viewer' | 'plan' | 'rca' | 'gate'>, role: Role | undefined): WaitingFor {
+  const { snag, stages, viewer, plan, rca, gate } = data;
+  if (snag.state === 'closed' || snag.state === 'signed' || snag.state === 'no_defect') return null;
+  const me = viewer?.actorId;
+  const did = (who?: string) => !!me && !!who && (me === who || (!!viewer?.demoMode && !!viewer.ownProperty && personOf(me) === personOf(who)));
+  if (snag.triage === 'pending') return { decision: 'triage', mine: role === 'qa' };
+  const at = (st: string) => stages.find((s) => s.status === st);
+  const claim = at('claim_pending');
+  if (claim) return { decision: 'claim', mine: role === 'qa' || role === 'approver', why: did(claim.record?.recordedBy) ? SELF_STEP : undefined };
+  const crew = at('headcount_pending');
+  if (crew) return { decision: 'headcount', mine: role === 'qa' || role === 'witness', why: did(crew.record?.recordedBy) ? SELF_STEP : undefined };
+  const wit = at('witness_pending');
+  if (wit) return { decision: 'witness', mine: role === 'witness', why: did(wit.record?.recordedBy) ? SELF_STEP : undefined };
+  if (snag.state === 'rca_recorded') return { decision: 'confirm', mine: role === 'qa', why: did(rca?.recordedBy) ? 'You recorded this cause. Someone else confirms it.' : undefined };
+  if (snag.state === 'rca_confirmed' && plan?.status === 'proposed') return { decision: 'plan', mine: role === 'approver', why: did(plan.proposedBy) ? 'You proposed this plan. Someone else approves it.' : undefined };
+  if (snag.state === 'chain_complete' && gate.missing.every((m) => m.code === 'SIGNER_CONFLICT')) {
+    const conflict = gate.missing.find((m) => m.code === 'SIGNER_CONFLICT');
+    return { decision: 'sign', mine: role === 'witness', why: conflict?.why };
+  }
+  if (stages.some((s) => s.status === 'open' || s.status === 'rejected')) return { decision: 'record', mine: role === 'contractor' };
+  return null;
+}
 
 export type Msg = { kind: string; text: string } | null;
 
