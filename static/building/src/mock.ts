@@ -7,7 +7,7 @@ import { PropertySetup } from '@app/service/propertySetup';
 import { PropertyBook } from '@app/service/propertyBook';
 import { RoomScanDesk, SAMPLE_LAYOUT_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_ROOM_URL } from '@app/service/roomScan';
 import type { RoomScanner, ScanPoll } from '@app/service/ports';
-import { previewNow } from './previewClock';
+import { previewAhead, previewNow, setPreviewAhead } from './previewClock';
 import { activityEntry, recordActivity } from '@app/core/activity';
 
 /**
@@ -95,6 +95,7 @@ export async function createMock() {
   const me = { accountId: as && /^[a-z][a-z0-9-]{1,30}$/.test(as) ? as : 'local-demo-user' };
   if (q.has('reset')) await clear();
   const saved = await load();
+  setPreviewAhead(saved?.ahead ?? 0);
   if (saved?.store) {
     store.restore(saved.store);
     jira.restore(saved.jira);
@@ -120,7 +121,7 @@ export async function createMock() {
   }
   const ps = new PropertySetup({ store, jira, confluence, now });
   const book = new PropertyBook({ store, jira, confluence, now });
-  const persist = () => save({ store: store.snapshot(), jira: jira.snapshot(), confluence: confluence.snapshot() });
+  const persist = () => save({ store: store.snapshot(), jira: jira.snapshot(), confluence: confluence.snapshot(), ahead: previewAhead() });
 
   // Deep links for demos and tests
   const role = q.get('role');
@@ -187,6 +188,13 @@ export async function createMock() {
     getRoomScanModel: (p) => rooms.getRoomScanModel(me, p),
     getRoomScanLayout: (p) => rooms.getRoomScanLayout(me, p),
     setRoomScanPin: (p) => rooms.setRoomScanPin(me, p),
+    // Mock only: let a step's hold or cure time run (the e2e waits out the 15 min pressure test and the 24 h ponding test).
+    previewWait: async (p) => {
+      const ms = Number(p?.ms);
+      if (!Number.isFinite(ms) || ms <= 0 || ms > 7 * 86_400_000) return { ok: false, error: { code: 'VALIDATION', message: 'ms must be a time up to 7 days' } };
+      setPreviewAhead(previewAhead() + ms);
+      return { ok: true, data: { now: previewNow() } };
+    },
     resetDemo: async () => {
       await clear();
       return { ok: true, data: {} };

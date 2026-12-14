@@ -134,6 +134,13 @@ async function recordSteps(page, issueKey, steps) {
     return { rcaPhoto, results };
   }, { issueKey, steps });
 }
+/** Mock preview only: moves the preview's clock on by ms, as if a hold or cure time had run. */
+async function previewWait(page, ms) {
+  return page.evaluate(async (ms) => {
+    const { call } = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/src\/api\.ts(\?|$)/.test(n)) ?? '/src/api.ts');
+    return call('previewWait', { ms });
+  }, ms);
+}
 /** True when the page really is in dark mode: the flag is set and the page background is dark. */
 async function isDark(page) {
   return page.evaluate(() => {
@@ -512,7 +519,8 @@ if (!ONLY || ONLY === 'loop') {
   let usedPhoto = null;
   let rejectedSeen = false;
   let reuseRefused = false;
-  for (let i = 0; i < 14; i++) {
+  const holdsSeen = [];
+  for (let i = 0; i < 16; i++) {
     const form = page.getByTestId('record-form');
     if (!(await form.count())) break;
     const head = (await page.getByTestId('step-detail').getAttribute('aria-label')) ?? '';
@@ -556,6 +564,14 @@ if (!ONLY || ONLY === 'loop') {
     await claim();
     await page.getByTestId('record-form').getByRole('button', { name: 'Record step' }).click();
     await page.waitForTimeout(700);
+    // The step after a held test (the 15 min pressure test, the 24 h ponding test) opens only when that time has run:
+    // the preview's clock moves on by the time left, and the step is recorded again.
+    const hold = /opens when step \d+'s .+ hold has run: (\d+(?:\.\d+)?) (min|h) left/.exec(await text(page, '.hl-drawer .hl-msg'));
+    if (hold) {
+      holdsSeen.push(`${seq}`);
+      await previewWait(page, Number(hold[1]) * (hold[2] === 'h' ? 3_600_000 : 60_000) + 60_000);
+      continue;
+    }
     if (!rejectedSeen && /rejected|outside|limit/i.test(await text(page, '.hl-drawer .hl-msg'))) {
       rejectedSeen = true;
       await closeDrawer(page);
@@ -568,6 +584,7 @@ if (!ONLY || ONLY === 'loop') {
   check(doorRefused, "a wrong door code is refused: \"That door code doesn't match this unit\"");
   check(reuseRefused, 'reusing the stage 1 photo is refused');
   check(rejectedSeen, 'pressure test above 1.5 psi was rejected and redone');
+  check(holdsSeen.join(',') === '6,8', `steps 6 and 8 wait for the hold before them (the 15 min pressure test, the 24 h ponding test), then record (${holdsSeen.join(',')})`);
   check((await page.getByTestId('close-snag').count()) === 0, 'contractor gets no Close button (only the witness can sign)');
   await shot(page, '26-contractor-recorded');
   await closeDrawer(page);
@@ -990,6 +1007,8 @@ if (!ONLY || ONLY === 'views') {
   check(noTime === 'Take the photo in SmartSnagFix so its time is recorded.', `a step photo without the app's capture time is refused (${noTime})`);
   for (const [seq, fill] of [[3, {}], [4, {}], [5, { '#rd': '0.5' }], [6, { '#crew': '5', '#mat': '1' }]]) {
     await page.getByTestId('record-form').waitFor();
+    // Step 6 opens once the 15 min pressure test of step 5 has run.
+    if (seq === 6) await previewWait(page, 16 * 60_000);
     if (await page.getByTestId('door-code').count()) await page.getByTestId('door-demo-use').click();
     await page.locator('#sp').setInputFiles(await photo(page, WET_AREA_STEP_KIND[seq]));
     await page.waitForTimeout(500);
