@@ -230,3 +230,22 @@ export function scoreProcedure(query: string, p: { title: string; defectTypes: s
   return score;
 }
 const STOP = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'demodev', 'below', 'snag', 'flat', 'room', 'wall', 'from']);
+
+
+/**
+ * A new version of a procedure page with one step added at the end. Every other part of the page stays as it was, so
+ * Confluence's own version compare shows one added row, and no existing step id changes (plans, bills and records
+ * that cite "MS-WP-03#6" keep meaning the same step).
+ */
+export function appendStepToPage(storageHtml: string, step: Omit<Step, 'stepId' | 'stepNo'>): { ok: true; storage: string; stepNo: number } | ParseError {
+  const root = parse(storageHtml || '');
+  const rows = root.querySelectorAll('table')[1]?.querySelectorAll('tr') ?? [];
+  if (rows.length < 2) return { ok: false, error: 'Steps table is empty' };
+  const yn = (b: boolean) => (b ? 'yes' : 'no');
+  const stepNo = rows.length;
+  const cells = [String(stepNo), esc(step.name), esc(step.trade), step.kind, yn(step.required), yn(step.beforeClosing), yn(step.witness), esc(step.evidence), esc(formatLimit(step.limit))];
+  // Allowance or quantity columns on this page get empty cells: the added step claims none.
+  while (cells.length < rows[0].querySelectorAll('th,td').length) cells.push('');
+  rows[rows.length - 1].insertAdjacentHTML('afterend', `<tr>${cells.map((c) => `<td>${c}</td>`).join('')}</tr>`);
+  return { ok: true, storage: root.toString(), stepNo };
+}

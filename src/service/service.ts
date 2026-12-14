@@ -403,6 +403,23 @@ export class HandoverService {
     return { procedure: cached, source: 'cache' };
   }
 
+  /**
+   * A plan keeps the procedure version it pinned: once a page moves on, the older version is read from the copy kept
+   * when the change was approved. No copy (the page never changed): the cached procedure.
+   */
+  private async pinnedProcedure(pageId: string, version: string): Promise<Procedure | undefined> {
+    const latest = (await this.loadProcedure(pageId)).procedure;
+    if (!latest || String(latest.version) === String(version)) return latest;
+    return (await this.store.getMeta<Procedure>(`procedure:${pageId}:v${version}`)) ?? latest;
+  }
+
+  /** Keeps a copy of the procedure as it is now, so plans that pinned this version keep it after the page changes. */
+  async pinProcedureVersion(pageId: string): Promise<Procedure | undefined> {
+    const r = await this.loadProcedure(pageId, true);
+    if (r.procedure) await this.store.putMeta(`procedure:${pageId}:v${r.procedure.version}`, r.procedure);
+    return r.procedure;
+  }
+
   async findProcedure(p: { query: string; discipline?: string }): Promise<Result<{ candidates: { pageId: string; title: string; procedureId: string; version: number; url: string; defectTypes: string[]; score: number; stepCount: number }[]; source: 'live' | 'cache' }>> {
     return this.safe(async () => {
       const query = String(p?.query ?? '').slice(0, 300);
@@ -836,7 +853,7 @@ export class HandoverService {
       this.store.listRecords(issueKey),
       this.store.getPayer(issueKey),
     ]);
-    const procedure = plan ? (await this.loadProcedure(plan.pageId)).procedure : undefined;
+    const procedure = plan ? await this.pinnedProcedure(plan.pageId, plan.pageVersion) : undefined;
     return { snag, rca, plan, records, payer, procedure };
   }
 
