@@ -3,15 +3,15 @@
 // the user should see; a failed check is a bug to write up. Run: k6 run e2e/k6/feature-edges.js (HL_ONLY=badInput).
 import { browser } from 'k6/browser';
 import { BASE, ACTION_BUDGET_MS, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, shiftSoFar, sideways } from './lib.js';
-import { CSV_GOOD, csvFile, toUnits, toDone, editTypePage, ownerReports, showWaiting, ownerSaysNotFixed } from './features.js';
+import { CSV_GOOD, csvFile, toUnits, toDone, editTypePage, ownerReports, showWaiting, ownerSaysNotFixed, toHold, openTrail, threadRows, loaded3d } from './features.js';
 
 const SLOW_BUDGET_MS = 2 * ACTION_BUDGET_MS;
-const ACTIONS = ['cpu4x-book-ask', 'cpu4x-csv-import', 'cpu4x-brief-ask', 'cpu4x-procedure-approve', 'cpu4x-tab-agent', 'cpu4x-override-open', 'cpu4x-room-nudge'];
+const ACTIONS = ['cpu4x-book-ask', 'cpu4x-csv-import', 'cpu4x-brief-ask', 'cpu4x-procedure-approve', 'cpu4x-tab-agent', 'cpu4x-override-open', 'cpu4x-room-nudge', 'cpu4x-vp-tab', 'cpu4x-vp-rollup', 'cpu4x-trail-open', 'cpu4x-trail-pick'];
 const t = thresholds([]);
 for (const a of ACTIONS) t[`action_ms{action:${a}}`] = [`max<${SLOW_BUDGET_MS}`];
 // The edge runs throw on purpose (bad files, odd widths): the vitals of those pages are not the budget here.
 delete t.browser_web_vital_lcp;
-export const options = { scenarios: { featureEdges: browserScenario({ maxDuration: '8m' }) }, thresholds: t };
+export const options = { scenarios: { featureEdges: browserScenario({ maxDuration: '10m' }) }, thresholds: t };
 
 const errs = (page) => page.evaluate(() => window.__errs);
 const STEP = { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', comebackKeys: 'HL-19,HL-23,HL-24', reading: 'All three came back where the tile meets the tub or shower: the grout at that joint cracked.' };
@@ -377,7 +377,134 @@ async function layoutShift() {
   }
 }
 
-const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift };
+/** Presses Tab until each of these test ids has had the focus; returns the ones it never reached. */
+async function tabUntil(page, ids, max = 120) {
+  const got = new Set();
+  for (let i = 0; i < max && got.size < ids.length; i++) {
+    await page.keyboard.press('Tab');
+    const id = await page.evaluate(() => document.activeElement?.closest('[data-testid]')?.getAttribute('data-testid') ?? '');
+    if (ids.includes(id)) got.add(id);
+  }
+  return ids.filter((x) => !got.has(x));
+}
+
+/**
+ * The VP tab, the gadget, the trail and the thread at their edges: double taps on Write report and Witness, 390 px
+ * and 2560 px, a reload with the thread open, Close back to the VP tab, a phone CPU 4x slower, the keyboard, a
+ * contractor on the gadget, and the gadget opened from a link.
+ */
+async function vpEdges() {
+  // Double tap on Write this week's report: one page, one link, the same title.
+  const a = await openPage(browser, '?mock&reset&role=qa&tab=vp', '[data-testid="vp-strip"]', { name: 'vp' });
+  await a.page.getByTestId('vp-write-report').dblclick();
+  await a.page.getByTestId('vp-report-link').waitFor();
+  await a.page.waitForTimeout(500);
+  ok((await count(a.page, '[data-testid="vp-report-link"]')) === 1 && /week of/.test(await text(a.page, '[data-testid="vp-report-link"]')), `double tap on Write this week's report shows one link (${await text(a.page, '[data-testid="vp-report-link"]')})`);
+  // Double tap on Witness: one decision, at most one notice.
+  await toHold(a.page);
+  await a.page.goto(BASE + '?mock&as=aaron-witness&role=witness&view=panel&issue=HL-3', { waitUntil: 'load' });
+  const witness = a.page.locator('.hl-step-detail button.hl-btn.primary', { hasText: /^Witness$/ }).first();
+  await witness.waitFor();
+  await witness.dblclick();
+  await a.page.waitForTimeout(1200);
+  const audit = (await call(a.page, 'getSnagChain', { issueKey: 'HL-3' })).data?.audit ?? [];
+  const witnessed = audit.filter((x) => x.action === 'stage_witnessed').length;
+  const notices = audit.filter((x) => x.action === 'reviewer_notified').length;
+  ok(witnessed === 1 && notices <= 1, `double tap on Witness records one decision and at most one notice (${witnessed} witnessed, ${notices} notified)`);
+  // A reload with the thread open: the panel comes back, the trail opens again on its thread.
+  await a.page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-19', { waitUntil: 'load' });
+  await a.page.getByTestId('chain').waitFor();
+  await openTrail(a.page, 'trail-open-reload-before');
+  await a.page.getByTestId('trail-view-thread').click();
+  await a.page.getByTestId('thread').waitFor();
+  await a.page.reload({ waitUntil: 'load' });
+  await a.page.getByTestId('chain').waitFor();
+  await openTrail(a.page, 'trail-open-reload');
+  await a.page.getByTestId('trail-view-thread').click();
+  ok(await a.page.getByTestId('thread').waitFor().then(() => true, () => false), 'reload with the thread open: the panel and its thread come back');
+  const e1 = await errs(a.page);
+  ok(e1.length === 0, `vp edges: no console errors (${e1.join(' | ')})`);
+  await a.context.close();
+
+  // Close from the drawer is back on the VP tab, on the same tab after a reload too.
+  const b = await openPage(browser, '?mock&role=qa&tab=vp', '[data-testid="vp-strip"]', { name: 'vp' });
+  await b.page.locator('[data-testid="vp-disc-crew_above_headcount"] [data-testid="vp-key-HL-10"]').click();
+  await b.page.locator('.hl-drawer [data-testid="thread"]').waitFor();
+  await b.page.locator('.hl-drawer-head button').click();
+  ok(await until(b.page, () => !document.querySelector('.hl-drawer') && !!document.querySelector('[data-testid="vp-strip"]') && !/[?&]snag=/.test(location.search)), `Close from the drawer: back on the VP tab, the link no longer names the item (${await b.page.evaluate(() => location.search)})`);
+  // The browser's Back from the drawer: the drawer closes, the VP tab is still there.
+  await b.page.locator('[data-testid="vp-disc-comebacks_at_step"] [data-testid="vp-key-HL-19"]').click();
+  await b.page.locator('.hl-drawer [data-testid="thread"]').waitFor();
+  await b.page.goBack();
+  ok(await until(b.page, () => !document.querySelector('.hl-drawer') && !!document.querySelector('[data-testid="vp-strip"]')), 'Back from the drawer: back on the VP tab');
+  await b.page.reload({ waitUntil: 'load' });
+  const back = await b.page.getByTestId('vp-strip').waitFor().then(() => true, () => false);
+  ok(back, `Close and reload: still on the VP tab (${back ? 'vp' : await b.page.evaluate(() => `${location.search} ${document.querySelector('[data-testid=dashboard]')?.dataset.tab} ${document.body.innerText.replace(/\s+/g, ' ').slice(0, 200)}`)})`);
+  // Keyboard: Tab reaches every discrepancy key and every Ask button.
+  const want = await b.page.evaluate(() => [...document.querySelectorAll('[data-testid^="vp-disc-"] [data-testid^="vp-key-"], [data-testid^="vp-ask-"]')].map((e) => e.getAttribute('data-testid')));
+  await b.page.locator('[data-testid="vp-project"]').focus();
+  const missed = await tabUntil(b.page, want);
+  ok(want.length >= 5 && missed.length === 0, `keyboard: Tab reaches every discrepancy key and Ask button (${want.length} stops${missed.length ? `, missed ${missed.join(', ')}` : ''})`);
+  await b.page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-19', { waitUntil: 'load' });
+  await b.page.getByTestId('chain').waitFor();
+  await openTrail(b.page, 'trail-open');
+  await b.page.locator('[data-testid="trail-view-graph"]').focus();
+  const missedKeys = await tabUntil(b.page, ['trail-key-HL-14', 'trail-key-HL-19'], 20);
+  ok(missedKeys.length === 0, `keyboard: Tab reaches each trail key (${missedKeys.join(', ') || 'both'})`);
+  await b.page.keyboard.press('Enter');
+  ok(await until(b.page, () => !!document.querySelector('[data-testid="thread"] > li.picked')), 'keyboard: Enter on a trail key shows its rows in the thread');
+  await b.context.close();
+
+  // 390 px and 2560 px: no sideways scroll on the VP tab (roll-up open), the gadget and the trail; the trail is a list at 390.
+  for (const [w, h] of [[390, 844], [2560, 1440]]) {
+    const p = await openPage(browser, '?mock&role=qa&tab=vp', '[data-testid="vp-strip"]', { width: w, height: h, name: 'vp' });
+    await p.page.locator('[data-testid^="vp-row-"]', { hasText: 'AquaSeal' }).click();
+    await p.page.locator('[data-testid^="rollup-WO-"]').waitFor();
+    let r = await sideways(p.page);
+    ok(r.scroll <= 0, `${w}px VP tab with a roll-up open: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
+    await p.page.goto(BASE + '?mock&role=qa&view=gadget', { waitUntil: 'load' });
+    await p.page.getByTestId('vp-strip').waitFor();
+    r = await sideways(p.page);
+    ok(r.scroll <= 0, `${w}px gadget: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
+    await p.page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-19', { waitUntil: 'load' });
+    await p.page.getByTestId('chain').waitFor();
+    await openTrail(p.page, 'trail-open');
+    r = await sideways(p.page);
+    const asList = await p.page.evaluate(() => getComputedStyle(document.querySelector('.hl-trail-svg')).display === 'none' && document.querySelector('[data-testid="trail-list"]').getBoundingClientRect().height > 40);
+    ok(r.scroll <= 0 && (w > 480 || asList), `${w}px trail${w <= 480 ? ' as a list' : ''}: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''}${w <= 480 ? `, list ${asList}` : ''})`);
+    await p.context.close();
+  }
+
+  // A phone CPU 4x slower: the VP tab, a roll-up, the trail and a node tap stay within 2 s.
+  const s = await openPage(browser, '?mock&role=qa&tab=site', '[data-testid="dashboard"]', { name: 'site' });
+  await s.page.throttleCPU({ rate: 4 });
+  await timed('cpu4x-vp-tab', () => s.page.getByTestId('dash-tab-vp').click(), visible(s.page, '[data-testid="vp-strip"]'));
+  await timed('cpu4x-vp-rollup', () => s.page.locator('[data-testid^="vp-row-"]', { hasText: 'AquaSeal' }).click(), visible(s.page, '[data-testid^="rollup-WO-"]'));
+  await s.page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-19', { waitUntil: 'load' });
+  await s.page.getByTestId('chain').waitFor({ timeout: 20000 });
+  await openTrail(s.page, 'cpu4x-trail-open');
+  await timed('cpu4x-trail-pick', () => s.page.getByTestId('trail-node-HL-14').click(), visible(s.page, '[data-testid="thread"] > li.picked'));
+  ok(true, 'cpu 4x: the VP tab, a roll-up, the trail and a node tap open');
+  await s.context.close();
+
+  // A contractor: the gadget says who it is for, and there is no VP tab in the contractor's view.
+  const c = await openPage(browser, '?mock&persona=contractor&company=AquaSeal%20Contractors&view=gadget', '[data-testid="vp-gadget"]', { name: 'gadget' });
+  ok(await until(c.page, () => /The VP view is for the site team\. Ask a Jira admin to add you in SmartSnagFix setup\./.test(document.querySelector('[data-testid="vp-refused"]')?.innerText ?? '')), `contractor on the gadget: the one refusal sentence (${await text(c.page, '[data-testid="vp-gadget"]')})`);
+  await c.page.goto(BASE + '?mock&persona=contractor&company=AquaSeal%20Contractors', { waitUntil: 'load' });
+  await c.page.waitForTimeout(1500);
+  ok((await count(c.page, '[data-testid="dash-tab-vp"]')) === 0, 'contractor view: no VP tab');
+  await c.context.close();
+
+  // The gadget from a link: nothing moves as it loads, and no 3D code.
+  const g = await openPage(browser, '?mock&role=qa&view=gadget', '[data-testid="vp-strip"]', { name: 'gadget' });
+  await g.page.waitForTimeout(1500);
+  const sh = await shiftSoFar(g.page);
+  ok(sh.total < 0.001, `gadget from a link: layout shift ${sh.total.toFixed(4)}${sh.big ? ` (${sh.big})` : ''}`);
+  ok((await loaded3d(g.page)).length === 0, 'gadget from a link: no 3D code loaded');
+  await g.context.close();
+}
+
+const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

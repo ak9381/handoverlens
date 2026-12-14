@@ -10,9 +10,9 @@ HL_ONLY=owner k6 run e2e/k6/journeys.js        # one journey (siteManager, billC
 HL_ONLY=photos k6 run e2e/k6/edges.js          # one edge group (doubleClicks, words, photos, backForwardReload,
                                                # widths, slowPhone, layoutShift)
 HL_ONLY=book k6 run e2e/k6/features.js         # one feature (book, csvRetry, brief, procedureStep, procedureTighten,
-                                               # hold, activity, demoBack, distilled)
+                                               # hold, activity, demoBack, distilled, loop, vp)
 HL_ONLY=badInput k6 run e2e/k6/feature-edges.js # one edge group (doubleTaps, badInput, reloadMidFlow, backButton, widths,
-                                               # slowPhone, layoutShift)
+                                               # slowPhone, layoutShift, vpEdges)
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```
@@ -52,11 +52,21 @@ suites run.
   - Bring the demo back after your own property: HL-3 says it is a demo item, then is held by 6 of 8 steps again.
   - The distilled screens: the three claim bars' widths (2 of 5 proven, 3 held, 3 seen, 2 allowed), the Bills money
     headline and Override behind a tap, no layout shift on the dashboard or Bills.
+  - Review loop: the contractor records HL-3 steps 3 to 5; the witness sees who was notified under the band, the step
+    and the notice as the thread's last rows, witnesses it and the thread gains "Witnessed step 5"; an owner's report
+    on the triage queue shows "Notified" in its thread. Needs the loop desk (Track B) in the service.
+  - VP tab: the project select (DemoDev Skyline, "1 project set up"), the strip ("3 of 8", "$4,340"), the three
+    discrepancies on the seed in rule order, a number opening its items, Ask the agent with the question written, a
+    discrepancy key opening its drawer on the decision thread, Close back to the tab, AquaSeal's roll-up (step 8: HL-19,
+    HL-23, HL-24), Write this week's report (same title on a second press), no layout shift; HL-19's trail graph (HL-14
+    and HL-19, "$650 held", one dashed comeback edge, a node tap scrolls the thread); the gadget with no 3D code.
 - `feature-edges.js`: the same features under double taps (Run, Ask Rovo, Import, Ask SmartSnagFix, Accept, Approve,
   marking a failed step), bad files and words (empty, header only, wrong columns, a photo named .csv, every row bad, a
   duplicate or blank room name, a page with its Rooms table removed, a reason too short), a reload while placing rooms,
   before Apply, mid-triage and after an agent call, the back button, 390 px and 2560 px, a phone CPU 4x slower, and
-  layout shift from a link.
+  layout shift from a link. `vpEdges`: double taps on Write report and Witness, Close and Back from the drawer, a
+  reload with the thread open, the keyboard reaching every discrepancy key, Ask button and trail key, 390 px (trail as
+  a list) and 2560 px, a phone CPU 4x slower, a contractor on the gadget, the gadget from a link.
 - `lib.js`: opening a page, the timed action helper, in-page error and layout shift capture, the budgets.
 - `run.sh`: what `npm run e2e:k6` runs.
 

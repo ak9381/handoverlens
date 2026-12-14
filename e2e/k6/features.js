@@ -16,6 +16,8 @@ const ACTIONS = [
   'hold-refused', 'hold-record',
   'tab-agent',
   'claim-open', 'override-open',
+  'loop-trail-open', 'loop-thread', 'loop-witness',
+  'vp-tab', 'vp-num-open', 'vp-key-thread', 'vp-ask', 'vp-rollup', 'trail-open', 'trail-pick', 'vp-gadget', 'vp-report',
 ];
 // Bringing the demo back reloads 27 seeded punch items behind a progress line: a batch job a person watches, held to
 // the 3 s first-screen budget rather than the 1 s tap budget.
@@ -526,7 +528,132 @@ export async function distilled() {
   }
 }
 
-const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled };
+/** The More section's Trail block on the open panel: opens More when it is folded, then the Trail. */
+export async function openTrail(page, name) {
+  await page.getByTestId('more').waitFor();
+  if ((await page.getByTestId('more').getAttribute('open')) === null) await page.locator('[data-testid="more"] > summary').click();
+  return timed(name, () => page.locator('[data-testid="more-trail"] > summary').click(), visible(page, '[data-testid="trail-block"]'));
+}
+/** The thread's rows as "item|action|words" in order, from the open Trail block. */
+export const threadRows = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="thread"] > li')].map((l) => `${l.dataset.item}|${l.dataset.action}|${l.innerText.replace(/\s+/g, ' ')}`));
+/** 3D code the dashboard gadget must never load: three.js, the tower, the room viewer. */
+export const loaded3d = (page) => page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\/three\/|three\.module|react-three|Tower3D|RoomViewer|Dollhouse/.test(n)));
+
+/**
+ * 9. The review loop: the contractor records HL-3's steps on the phone; step 5 (pressure test, a witness hold point)
+ * tells the witness. The witness sees who was notified under the band and the step and the notice as the thread's
+ * last rows, witnesses it, and the thread gains the decision. An owner's report notifies QA too.
+ */
+export async function loop() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    const rec = await toHold(page);
+    ok(rec.results.every((r) => r === 'ok'), `loop: the contractor records HL-3 steps 3 to 5 with photos (${rec.results.join(', ')})`);
+    await page.goto(BASE + '?mock&as=aaron-witness&role=witness&view=panel&issue=HL-3', { waitUntil: 'load' });
+    await page.getByTestId('chain').waitFor();
+    const told = await until(page, () => /\b(was|were) notified \d{1,2}:\d{2} (AM|PM)$/.test(document.querySelector('[data-testid="notified"]')?.innerText.trim() ?? ''));
+    ok(told, `loop: under the band, who was notified and when ("${await text(page, '[data-testid="notified"]')}")`);
+    await openTrail(page, 'loop-trail-open');
+    await timed('loop-thread', () => page.getByTestId('trail-view-thread').click(), visible(page, '[data-testid="thread"]'));
+    let rows = await threadRows(page);
+    const tail = rows.slice(-2).map((r) => r.split('|')[1]);
+    ok(tail[0] === 'stage_witness_pending' && tail[1] === 'reviewer_notified' && /Notified/.test(rows[rows.length - 1]), `loop: the thread's last rows are step 5 and the notice (${rows.slice(-2).join(' ; ')})`);
+    const before = rows.length;
+    await timed('loop-witness', () => page.locator('.hl-step-detail button.hl-btn.primary', { hasText: /^Witness$/ }).first().click(), () => until(page, (n) => document.querySelectorAll('[data-testid="thread"] > li').length > n, before));
+    rows = await threadRows(page);
+    ok(rows.some((r) => /\|stage_witnessed\|/.test(r) && /Witnessed step 5/.test(r)), `loop: the thread gains "Witnessed step 5" (${rows.slice(-2).join(' ; ')})`);
+    ok(rows.filter((r) => /\|reviewer_notified\|/.test(r)).length === 1, "loop: one notice for the one event, none for the witness's own decision");
+
+    const ref = await ownerReports(page);
+    await page.goto(BASE + `?mock&role=qa&view=panel&issue=${ref}`, { waitUntil: 'load' });
+    await page.getByTestId('chain').waitFor();
+    await openTrail(page, 'trail-open');
+    await page.getByTestId('trail-view-thread').click();
+    await page.getByTestId('thread').waitFor();
+    rows = await threadRows(page);
+    ok(rows.some((r) => /\|reviewer_notified\|Notified/.test(r)), `loop: the owner's report on the triage queue shows "Notified" in its thread (${rows.map((r) => r.split('|')[1]).join(', ')})`);
+    const errs = await errors();
+    ok(errs.length === 0, `loop: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * 10. The VP tab: the project select (one project set up), the strip, the three discrepancies the rules find on the
+ * seed, Ask the agent with the question written, a key opening its drawer on the thread, AquaSeal's roll-up, the weekly
+ * report written once a week, HL-19's trail graph, and the gadget without the 3D code.
+ */
+export async function vp() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=site', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    await timed('vp-tab', () => page.getByTestId('dash-tab-vp').click(), visible(page, '[data-testid="vp-strip"]'));
+    const opts = await page.evaluate(() => [...document.querySelectorAll('[data-testid="vp-project"] option')].map((o) => o.textContent));
+    ok(opts.length === 1 && /^DemoDev Skyline/.test(opts[0]) && /1 project set up/.test(await text(page, '.hl-vp-head')), `vp: the project select shows DemoDev Skyline and "1 project set up" (${opts.join(', ')})`);
+    const first = await text(page, '[data-testid="vp-num-provenFirstTime"]');
+    const held = await text(page, '[data-testid="vp-num-held"]');
+    ok(/3 of 8/.test(first) && /\$4,340/.test(held) && /recommended/.test(held), `vp: the strip reads "3 of 8" proven first time and $4,340 held, recommended (${first.replace(/\s+/g, ' ')} | ${held.replace(/\s+/g, ' ')})`);
+    const rules = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="vp-disc-"]')].map((l) => l.dataset.testid.slice(8)));
+    ok(rules.filter((r) => r !== 'waiting_review').join(',') === 'comebacks_at_step,held_grew,crew_above_headcount', `vp: the rules find comebacks at one step, held money grew and crew above headcount, in rule order (${rules.join(', ')})`);
+    await timed('vp-num-open', () => page.getByTestId('vp-num-provenFirstTime').click(), visible(page, '[data-testid="vp-num-items"] [data-testid="vp-key-HL-18"]'));
+    ok(/HL-1[\s\S]*HL-8[\s\S]*HL-18/.test(await text(page, '[data-testid="vp-num-items"]')), 'vp: a number opens the punch items behind it');
+
+    await timed('vp-ask', () => page.getByTestId('vp-ask-comebacks_at_step').click(), visible(page, '[data-testid="vp-disc-comebacks_at_step"] [data-testid="vp-agent-reply"]'));
+    ok(/Why did MS-WP-03 step 8 come back on HL-19, HL-23 and HL-24/.test(await text(page, '[data-testid="vp-agent-reply"]')), `vp: Ask the agent shows the preview reply with the question written (${(await text(page, '[data-testid="vp-agent-reply"]')).replace(/\s+/g, ' ').slice(0, 140)})`);
+    await timed('vp-key-thread', () => page.locator('[data-testid="vp-disc-comebacks_at_step"] [data-testid="vp-key-HL-19"]').click(), visible(page, '.hl-drawer [data-testid="thread"]'));
+    ok(/HL-19/.test(await text(page, '.hl-drawer .hl-holdtag')) && (await count(page, '.hl-drawer [data-testid="thread"] > li')) > 0, 'vp: a discrepancy key opens its punch item on the decision thread');
+    await page.locator('.hl-drawer-head button').click();
+    ok(await until(page, () => !document.querySelector('.hl-drawer') && !!document.querySelector('[data-testid="vp-strip"]')), 'vp: closing the drawer is back on the VP tab');
+
+    await timed('vp-rollup', () => page.locator('[data-testid^="vp-row-"]', { hasText: 'AquaSeal' }).click(), visible(page, '[data-testid^="rollup-WO-"]'));
+    const step8 = await text(page, '[data-testid="rollup-step-MS-WP-03-8"]');
+    ok(/HL-19[\s\S]*HL-23[\s\S]*HL-24/.test(step8), `vp: AquaSeal's roll-up lists HL-19, HL-23 and HL-24 at step 8 (${step8.replace(/\s+/g, ' ')})`);
+
+    // The weekly page: a link, and a second press keeps the same title (one page a week).
+    await timed('vp-report', () => page.getByTestId('vp-write-report').click(), visible(page, '[data-testid="vp-report-link"]'));
+    const t1 = await text(page, '[data-testid="vp-report-link"]');
+    await page.getByTestId('vp-write-report').click();
+    await page.waitForTimeout(400);
+    const t2 = await text(page, '[data-testid="vp-report-link"]');
+    ok(/^SmartSnagFix weekly report · week of /.test(t1) && t1 === t2 && (await count(page, '[data-testid="vp-report-link"]')) === 1, `vp: Write this week's report links the page; pressing again keeps the same title (${t1} / ${t2})`);
+    const shift = await shiftSoFar(page);
+    const all = await page.evaluate(() => window.__shifts.map((x) => `${x.value.toFixed(4)} ${x.node} at ${x.at} ms`).join(', '));
+    ok(shift.total < 0.001, `vp: the VP tab does not move as its parts load (layout shift ${shift.total.toFixed(4)}${all ? `: ${all}` : ''})`);
+    let errs = await errors();
+    ok(errs.length === 0, `vp: no console errors (${errs.join(' | ')})`);
+
+    // HL-19's trail: both visits, the money held, the comeback edge; tapping HL-14 shows its rows in the thread.
+    await page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-19', { waitUntil: 'load' });
+    await page.getByTestId('chain').waitFor();
+    await openTrail(page, 'trail-open');
+    const graph = await text(page, '[data-testid="trail"]');
+    ok((await count(page, '[data-testid="trail-node-HL-14"]')) === 1 && (await count(page, '[data-testid="trail-node-HL-19"]')) === 1 && /\$650 held/.test(graph) && (await count(page, '.hl-trail-svg .edge.dashed')) === 1, 'vp: HL-19\'s trail graph has HL-14 and HL-19, "$650 held" and one dashed comeback edge');
+    await timed('trail-pick', () => page.getByTestId('trail-node-HL-14').click(), () => until(page, () => {
+      const b = document.querySelector('[data-testid="thread"] > li.picked[data-item="HL-14"]')?.getBoundingClientRect();
+      return !!b && b.top >= 0 && b.bottom <= innerHeight;
+    }));
+    ok(await page.evaluate(() => !!document.querySelector('[data-testid="thread"] > li.picked[data-item="HL-14"]')), 'vp: tapping HL-14 on the graph shows its rows in the thread');
+    errs = await errors();
+    ok(errs.length === 0, `vp: no console errors on the trail (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+
+  // The gadget: the strip and the discrepancies, and none of the 3D code.
+  const g = await openPage(browser, '?mock&role=qa&view=gadget', '[data-testid="vp-gadget"]', { name: 'gadget' });
+  try {
+    await timed('vp-gadget', async () => undefined, visible(g.page, '[data-testid="vp-gadget"] [data-testid="vp-strip"]'));
+    ok((await count(g.page, '[data-testid="vp-gadget"] [data-testid^="vp-disc-"]')) >= 3 && /3 of 8/.test(await text(g.page, '[data-testid="vp-num-provenFirstTime"]')), 'vp: the gadget shows the strip and the discrepancies');
+    const three = await loaded3d(g.page);
+    ok(three.length === 0, `vp: the gadget loads no 3D code (${three.slice(0, 3).join(', ')})`);
+    const errs = await g.errors();
+    ok(errs.length === 0, `vp: no console errors on the gadget (${errs.join(' | ')})`);
+  } finally {
+    await g.context.close();
+  }
+}
+
+const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, loop, vp };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;
