@@ -96,8 +96,8 @@ describe('every action', () => {
       const forged = await call(key, { ...sample, accountId: ADMIN, caller: ADMIN, principal: { accountId: ADMIN } }, 'mallory');
       expect(stable(forged)).toBe(plain);
       // The property book is read as the asking user (their Confluence permissions apply), so no SmartSnagFix role is needed.
-      // find-contractors answers anyone with links only (a ZIP is needed, so this sample is refused for want of one).
-      if (key === 'find-contractors') expect(forged.error!.code).toBe('VALIDATION');
+      // find-contractors answers anyone with the trade name, and links only with a ZIP (this sample has none).
+      if (key === 'find-contractors') expect(forged.data).toMatchObject({ publicOnly: true, contractors: [] });
       // The fixer network is for anyone signed in; a stranger only ever sees their own jobs.
       else if (key === 'send-fixer-request') expect(forged.ok).toBe(true);
       else if (key === 'fixer-replies' || key === 'pick-fixer') expect(forged.error!.code).toBe('NOT_FOUND');
@@ -459,10 +459,8 @@ describe('find-contractors', () => {
         trade: 'roofer',
         zip: '78701',
         mapsUrl: 'https://www.google.com/maps/search/?api=1&query=roofer+near+78701',
-        licenceUrl: 'https://www.tdlr.texas.gov/verify.htm',
         note: 'Results come from Google, not SmartSnagFix. We have not checked them.',
         mapsLine: '[Search for roofers near 78701 on Google Maps](https://www.google.com/maps/search/?api=1&query=roofer+near+78701)',
-        licenceLine: '[Check the license](https://www.tdlr.texas.gov/verify.htm)',
       },
       tradeLabel: 'roofer',
       licensed: false,
@@ -472,13 +470,12 @@ describe('find-contractors', () => {
     for (const name of ['AquaSeal', 'DemoDev', 'fictional', 'WO-', 'HL-']) expect(text).not.toContain(name);
     expect(JSON.stringify(site.store.snapshot())).toBe(before);
   });
-  it('no role: a bad ZIP, a missing ZIP or an unknown trade is refused, with nothing written but the refusal on Agent activity', async () => {
+  it('no role: a bad ZIP or an unknown trade is refused, with nothing written but the refusal on Agent activity', async () => {
     await freshSite();
     await rolesOn();
     const data = () => JSON.stringify({ ...site.store.snapshot(), meta: site.store.snapshot().meta.filter(([k]) => !k.startsWith('activity:')) });
     const before = data();
     for (const zip of ['7870', '78701-1234', 'abcde', '78701&q=x']) expect((await call('find-contractors', { ...ROOF, zip }, 'mallory')).error!.code).toBe('VALIDATION');
-    expect((await call('find-contractors', { ...ROOF, zip: '' }, 'mallory')).error!.message).toMatch(/zip is required/);
     expect((await call('find-contractors', { ...ROOF, trade: 'astrologer' }, 'mallory')).error!.message).toMatch(/trade must be one of/);
     expect(data()).toBe(before);
   });
@@ -493,7 +490,7 @@ describe('find-contractors', () => {
     expect(plain.data.publicSearch).toMatchObject({ zip: '78701', mapsUrl: 'https://www.google.com/maps/search/?api=1&query=plumber+near+78701', mapsLine: expect.stringMatching(/^\[Search for plumbers near 78701 on Google Maps\]\(https:/) });
     await freshSite();
     const near = await call('find-contractors', { trade: 'plumbing', defect: 'water stain on the ceiling below a bath', zip: '78741' });
-    expect(near.data).toMatchObject({ matched: true, nearby: plain.data.nearby, publicSearch: { zip: '78741', licenceUrl: 'https://www.tdlr.texas.gov/verify.htm' } });
+    expect(near.data).toMatchObject({ matched: true, nearby: plain.data.nearby, publicSearch: { zip: '78741', licenceUrl: 'https://tsbpe.texas.gov/find-a-licenseregistration/' } });
     await freshSite();
     const a02 = await call('find-contractors', { trade: 'electrical', defect: 'breaker hanging off the wall', zip: '78701' });
     expect(a02.data.publicSearch).toMatchObject({ trade: 'electrician', licenceLine: '[Check the license](https://www.tdlr.texas.gov/verify.htm)' });
@@ -504,7 +501,9 @@ describe('find-contractors', () => {
     await freshSite();
     const far = await call('find-contractors', { trade: 'plumbing', defect: 'water stain on the ceiling below a bath', zip: '10001' });
     expect(far.data).toMatchObject({ matched: true, fictional: expect.stringContaining('fictional'), publicSearch: { trade: 'plumber', zip: '10001', mapsUrl: 'https://www.google.com/maps/search/?api=1&query=plumber+near+10001' } });
-    expect(far.data.publicSearch.licenceUrl).toMatch(/^https:\/\/www\.google\.com\/search\?q=NY%20contractor/);
+    // G2: no board on file for New York, so no license link at all.
+    expect(far.data.publicSearch.licenceUrl).toBeUndefined();
+    expect(far.data.publicSearch.licenceLine).toBeUndefined();
   });
   it('a forged accountId in the inputs is ignored: the stranger still gets links only', async () => {
     await freshSite();
@@ -1039,6 +1038,21 @@ describe('walk-answers', () => {
     // The answer is kept in the person's words.
     expect((await site.store.getMeta<{ qa: { a: string }[] }>('walk:HL-27'))!.qa[3].a).toBe('Yes I think so, same corner');
   });
+  // Live retest 15 Dec HL-52: "Wet or hazard: no \u2014 damp to the touch" and "Same as: none".
+  it('G3 (HL-52): a dash in a card field is refused; sameAs "none" is saved blank', async () => {
+    await freshSite();
+    const bad = async (x: Record<string, unknown>) => (await call('walk-answers', { ...WALK, ...x })).error;
+    expect(await bad({ wetOrHazard: 'no \u2014 damp to the touch, not dripping' })).toMatchObject({ code: 'VALIDATION', message: expect.stringMatching(/^wetOrHazard: use a comma, never a dash\./) });
+    expect((await bad({ extent: 'about 2 \u2013 3 feet' }))!.code).toBe('VALIDATION');
+    expect((await bad({ spot: 'by the tub - low on the wall' }))!.code).toBe('VALIDATION');
+    expect(await site.store.getMeta('walk:HL-27')).toBeUndefined();
+    const r = await call('walk-answers', { ...WALK, wetOrHazard: 'yes, damp to the touch, not dripping', sameAs: 'none', spot: 'built-in shelf by the tub' });
+    expect(r.ok).toBe(true);
+    expect(r.data.suggestion).toMatchObject({ urgent: true });
+    expect(r.data.suggestion.sameAs).toBeUndefined();
+    expect((await site.store.getMeta<{ sameAs?: string; wetOrHazard: string }>('walk:HL-27'))).toMatchObject({ wetOrHazard: 'yes, damp to the touch, not dripping' });
+    expect((await site.store.getMeta<{ sameAs?: string }>('walk:HL-27'))!.sameAs).toBeUndefined();
+  });
 });
 
 // Live eval 14 Dec, wording (F2, F3, F4, F6, F14): a reply written from the real find-contractors result the way job E
@@ -1062,11 +1076,30 @@ describe('job E reply wording, on a sample answer', () => {
       `[Raise it in SmartSnagFix](${r.raiseLink ?? 'https://x.test/raise'})`,
       'Do you want me to send this job to up to 3 fixers near 78701?',
       r.publicSearch.mapsLine,
-      r.publicSearch.licenceLine,
       r.publicSearch.note,
     ].join('\n');
+    // G2 (A06): Texas licenses no drywall or painting work, so there is no license line to quote.
+    expect(r.publicSearch.licenceLine).toBeUndefined();
     expect(breaks(sample)).toEqual([]);
     const a06 = 'This needs a licensed drywall-painter.\nI understand. Since you don\'t want to send a request, here are links.\n[Search for drywall-painters near your ZIP on Google Maps] (https://www.google.com/maps/search/drywall-painter)';
     expect(breaks(a06)).toEqual(['a ZIP placeholder', 'a link with a space between ] and (', 'an internal trade key', 'a filler sentence', 'a two-word sentence']);
+  });
+  // Live retest 15 Dec A10: "Report it to your builder" came back as plain text; with no ZIP the model never called the action.
+  it('G1 (A10): a warranty home needs no ZIP: the action gives ownerPortalUrl and the reply carries the link line', async () => {
+    await freshSite();
+    const portal = { projectKey: 'HLO', serviceDeskId: '14', requestTypeId: '320', ownerRequestTypeId: '321', url: 'https://demodev.example.atlassian.net/servicedesk/customer/portal/14' };
+    await site.store.putSettings({ ...(await site.store.getSettings()), portal });
+    const r = await call('find-contractors', { trade: 'architectural', defect: 'cracked floor tiles in the bathroom' });
+    expect(r.ok).toBe(true);
+    expect(r.data.ownerPortalUrl).toMatch(/^https:\/\/\S+\/create\/\d+$/);
+    const reply = [`[Report it to your builder](${r.data.ownerPortalUrl})`, 'Paying someone else can void the cover.'].join('\n');
+    expect(reply).toContain(`[Report it to your builder](${r.data.ownerPortalUrl})`);
+    expect(breaks(reply)).toEqual([]);
+    // The live A10 reply: the words with no link.
+    expect('Report it to your builder\nPaying someone else can void the cover.').not.toMatch(/\[Report it to your builder\]\(https:/);
+    // No role and no ZIP: the plain trade name, no links and no site data, rather than a refusal.
+    await rolesOn();
+    const stranger = await call('find-contractors', { trade: 'architectural', defect: 'cracked floor tiles' }, 'mallory');
+    expect(stranger.data).toEqual({ matched: false, contractors: [], publicOnly: true, tradeLabel: 'general contractor', licensed: false, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
   });
 });

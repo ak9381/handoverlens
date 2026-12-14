@@ -517,8 +517,11 @@ async function walkEdges() {
   const n = (await walkRows(a.page)).length;
   const bad = await call(a.page, 'walkAnswers', { ...WALK, wetOrHazard: 'maybe', qa: 'no questions here' });
   ok(!bad.ok && bad.error.code === 'VALIDATION' && /Nothing was saved/.test(bad.error.message) && (await walkRows(a.page)).length === n, `walk: bad answers are refused and nothing is saved (${bad.ok ? 'saved' : bad.error.message})`);
-  const saved = await call(a.page, 'walkAnswers', WALK);
-  ok(saved.ok, 'walk: good answers save');
+  // Live retest 15 Dec HL-52 (G3): "no \u2014 damp to the touch" and "Same as: none".
+  const dash = await call(a.page, 'walkAnswers', { ...WALK, wetOrHazard: 'no \u2014 damp to the touch' });
+  ok(!dash.ok && /never a dash/.test(dash.error.message) && (await walkRows(a.page)).length === n, `walk: a dash in a card field is refused (${dash.ok ? 'saved' : dash.error.message})`);
+  const saved = await call(a.page, 'walkAnswers', { ...WALK, sameAs: 'none' });
+  ok(saved.ok && saved.data.suggestion.sameAs === undefined, `walk: good answers save, and sameAs "none" is saved blank (${saved.ok ? JSON.stringify(saved.data.suggestion) : saved.error.message})`);
   // From a link, with the walk saved (same browser context, so the mock keeps it): the walk card and the prefilled
   // triage are there on first paint, no jump. The init script runs again on each load, so shifts count from zero.
   for (const w of [390, 2560]) {
@@ -572,7 +575,12 @@ async function fixerEdges() {
     ok(odd.ok && !odd.data.publicSearch, 'fixer: a trade outside the list gets no Maps link');
     const [x, y] = await Promise.all([1, 2].map(() => call(a.page, 'findContractors', { trade: 'hvac', defect: 'no air', zip: '10001' })));
     ok(x.ok && y.ok && x.data.publicSearch.mapsUrl === y.data.publicSearch.mapsUrl, 'fixer: a double call gives the same link');
-    ok(x.ok && /^\[[^\]]+\]\(https:\/\/[^\s()]+\)$/.test(x.data.publicSearch.mapsLine) && /^\[Check the license\]\(https:/.test(x.data.publicSearch.licenceLine), 'fixer: the link lines are Markdown with no space between ] and (');
+    ok(x.ok && /^\[[^\]]+\]\(https:\/\/[^\s()]+\)$/.test(x.data.publicSearch.mapsLine), 'fixer: the Maps line is Markdown with no space between ] and (');
+    // G2 (live retest 15 Dec A06, A09): a license link only for a licensed trade, from that trade's board; none outside TX, CA and FL.
+    ok(x.ok && x.data.publicSearch.licenceLine === undefined, 'fixer: no license board on file for New York, so no license line');
+    const board = async (trade) => (await call(a.page, 'findContractors', { trade, defect: 'wet wall', zip: '78701' })).data?.publicSearch?.licenceLine;
+    const lines = { paint: await board('drywall-painter'), gc: await board('general-contractor'), eng: await board('structural-engineer'), plumber: await board('plumber'), hvac: await board('hvac') };
+    ok(!lines.paint && !lines.gc && lines.eng === '[Check the license](https://pels.texas.gov/roster/pesearch.html)' && lines.plumber === '[Check the license](https://tsbpe.texas.gov/find-a-licenseregistration/)' && lines.hvac === '[Check the license](https://www.tdlr.texas.gov/verify.htm)', `fixer: Texas license lines per trade (${JSON.stringify(lines)})`);
     const e = await errs(a.page);
     ok(e.length === 0, `fixer edges: no console errors (${e.join(' | ')})`);
   } finally {

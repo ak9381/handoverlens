@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIXER_TRADES, fixerTrade, licenceUrl, publicSearch, stateOfZip, fixerName } from '../src/core/fixer';
+import { FIXER_TRADES, fixerTrade, licenceUrl, publicSearch, stateOfZip, fixerName, tradeLicenceUrl } from '../src/core/fixer';
 
 describe('find a fixer (links only)', () => {
   it('builds the official Google Maps search URL for a trade near a ZIP, with no key', () => {
@@ -71,10 +71,10 @@ describe('find a fixer (links only)', () => {
 describe('ready-made link lines and a plain trade name', () => {
   it('every trade gets Markdown links with no space between ] and (, and a URL with no space or bracket', () => {
     for (const t of FIXER_TRADES) {
-      const s = publicSearch(t, '30301')!;
-      expect(s.mapsLine).toBe(`[Search for ${s.trade}s near 30301 on Google Maps](${s.mapsUrl})`);
-      expect(s.licenceLine).toBe(`[Check the license](${s.licenceUrl})`);
-      for (const u of [s.mapsUrl, s.licenceUrl]) expect(u).not.toMatch(/[\s()[\]]/);
+      const s = publicSearch(t, '78701')!;
+      expect(s.mapsLine).toBe(`[Search for ${s.trade}s near 78701 on Google Maps](${s.mapsUrl})`);
+      if (s.licenceUrl) expect(s.licenceLine).toBe(`[Check the license](${s.licenceUrl})`);
+      for (const u of [s.mapsUrl, s.licenceUrl ?? '']) expect(u).not.toMatch(/[\s()[\]]/);
     }
   });
   it('a plain trade name, never a key, and licensed only where a state license applies', () => {
@@ -85,5 +85,37 @@ describe('ready-made link lines and a plain trade name', () => {
     expect(fixerName('roofer')).toEqual({ tradeLabel: 'roofer', licensed: false });
     expect(fixerName('astrologer')).toBeUndefined();
     for (const t of FIXER_TRADES) expect(fixerName(t)!.tradeLabel).not.toMatch(/-/);
+  });
+});
+
+// Live retest 15 Dec A06, A09, A11, A12: "Check the license" went to TDLR for painters, a general contractor and an
+// engineer. TDLR licenses none of them; Texas engineers are on the TBPELS roster.
+describe('G2: a license link only for a licensed trade, from the board for that trade', () => {
+  const line = (trade: string, zip: string) => publicSearch(trade, zip)!.licenceLine;
+  const TDLR = '[Check the license](https://www.tdlr.texas.gov/verify.htm)';
+  it('Texas (A01, A07, A09): TDLR for electrician, HVAC and mold; TSBPE for plumber; TBPELS for engineers', () => {
+    expect(line('electrician', '78701')).toBe(TDLR);
+    expect(line('hvac', '78701')).toBe(TDLR);
+    expect(line('mold-water', '78701')).toBe(TDLR);
+    expect(line('plumber', '78701')).toBe('[Check the license](https://tsbpe.texas.gov/find-a-licenseregistration/)');
+    expect(line('structural-engineer', '78701')).toBe('[Check the license](https://pels.texas.gov/roster/pesearch.html)');
+  });
+  it('Texas (A06, A11, A12): no license line for drywall and painting, a general contractor or a roofer', () => {
+    for (const t of ['drywall-painter', 'general-contractor', 'roofer']) {
+      expect(line(t, '78701')).toBeUndefined();
+      expect(publicSearch(t, '78701')!.licenceUrl).toBeUndefined();
+    }
+  });
+  it('California and Florida keep their boards for the trades they license; engineers there get none', () => {
+    for (const t of ['electrician', 'hvac', 'plumber']) expect(line(t, '90001')).toBe(`[Check the license](${licenceUrl('CA')})`);
+    for (const t of ['mold-water', 'structural-engineer', 'drywall-painter', 'roofer']) expect(line(t, '90001')).toBeUndefined();
+    for (const t of ['electrician', 'hvac', 'plumber', 'mold-water']) expect(line(t, '33101')).toBe(`[Check the license](${licenceUrl('FL')})`);
+    for (const t of ['structural-engineer', 'general-contractor']) expect(line(t, '33101')).toBeUndefined();
+  });
+  it('any other state, or an unknown trade: no license line', () => {
+    for (const t of FIXER_TRADES) expect(line(t, '10001')).toBeUndefined();
+    expect(tradeLicenceUrl('astrologer', 'TX')).toBeUndefined();
+    expect(tradeLicenceUrl('electrician', undefined)).toBeUndefined();
+    expect(tradeLicenceUrl('toString', 'TX')).toBeUndefined();
   });
 });

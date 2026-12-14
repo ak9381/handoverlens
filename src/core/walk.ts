@@ -33,9 +33,13 @@ export function checkWalk(p: Record<string, unknown>): Walk | { error: string } 
   if (!extent || extent.length > 200) return { error: 'extent: say how big, up to 200 characters.' };
   if (!/^(yes|no)\b/i.test(wet) || wet.length > 200) return { error: 'wetOrHazard: start with yes or no, up to 200 characters.' };
   if (photoRead.length < 5 || photoRead.length > 500) return { error: 'photoRead: your read of the photo, 5 to 500 characters.' };
+  // House style on the walk card (live retest 15 Dec HL-52: "no \u2014 damp to the touch"): a comma, never a dash.
+  const dashed = Object.entries({ spot, extent, wetOrHazard: wet, photoRead }).find(([, v]) => /[\u2012-\u2015]|\s-\s/.test(v));
+  if (dashed) return { error: `${dashed[0]}: use a comma, never a dash.` };
   const trade = text(p.trade).toLowerCase();
   if (trade && !DISCIPLINES.includes(trade as Discipline)) return { error: `trade: one of ${DISCIPLINES.join(', ')}, or blank.` };
-  const sameAs = text(p.sameAs).toUpperCase();
+  // "none" means blank (live retest 15 Dec HL-52: the card showed "Same as: none").
+  const sameAs = /^none$/i.test(text(p.sameAs)) ? '' : text(p.sameAs).toUpperCase();
   if (sameAs && !KEY.test(sameAs)) return { error: 'sameAs: an issue key, or blank.' };
   const qa = parseQa(p.qa);
   if (!qa) return { error: 'qa: 1 to 4 questions, each as "Q: <question>" then "A: <answer>" on the next line, 200 characters each.' };

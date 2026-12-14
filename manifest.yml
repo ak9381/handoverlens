@@ -827,7 +827,7 @@ modules:
           title: Wet or hazard
           type: string
           required: true
-          description: yes or no first (wet now, or a live hazard such as water, sparks or loose glass), then their words.
+          description: '"yes, " or "no, " then their answer unchanged. Damp or wet now, or a live hazard such as sparks or loose glass, is yes. Never a dash.'
         trade:
           title: Trade
           type: string
