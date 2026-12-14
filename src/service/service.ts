@@ -3537,13 +3537,14 @@ export class HandoverService {
       // Forge calls stop at 25 s, so the page resets in batches of count items. The first batch also puts the pages back,
       // so it builds only 2 items; the bills and the property book get a call of their own after the last items.
       const batched = p?.count !== undefined;
+      const started = Date.now();
       const from = Math.max(0, Math.floor(Number(p?.from ?? 0)));
       const count = batched ? Math.max(1, Math.floor(Number(p.count))) : keys.length;
       // add: build only seeded items that have no chain yet (new in the seed since this site loaded it); touch nothing else.
       const add = !!p?.add;
       const first = from === 0 && !add;
-      const to = Math.min(keys.length, from + (first && batched ? Math.min(count, 2) : count));
-      const finish = !add && to >= keys.length && (!batched || from >= keys.length);
+      const upTo = Math.min(keys.length, from + (first && batched ? Math.min(count, 2) : count));
+      const finish = !add && upTo >= keys.length && (!batched || from >= keys.length);
       // Procedure pages back to the current text (and the cache with them).
       // Work orders back to the demo's too, rates included (a site seeded before rates existed has none).
       if (first) await this.store.putWorkOrders(WORK_ORDERS);
@@ -3566,12 +3567,21 @@ export class HandoverService {
       const nowMs = Date.parse(this.now());
       const transitions: Promise<unknown>[] = [];
       const built: string[] = [];
-      for (let i = from; i < to; i++) {
+      // count is an upper bound: a batch also stops when the next item, at the slowest item's cost so far, would pass the
+      // time budget, so a heavier item (more audit rows, a slower site) makes batches smaller instead of timing out.
+      const budget = this.deps.itemBudgetMs ?? 8_000;
+      let slowest = 0;
+      let to = from;
+      for (; to < upTo; to++) {
+        if (batched && to > from && Date.now() - started + slowest > budget) break;
+        const t0 = Date.now();
+        const i = to;
         if (add && (await this.store.getSnag(keys[i]))) continue;
         const { wo, chain } = await this.seedChainAt(i, keys, s, nowMs);
-        const to = await this.writeSeedChain(SEED_SNAGS[i], wo, chain);
-        transitions.push(this.deps.jira.transition(keys[i], to).catch(() => false));
+        const status = await this.writeSeedChain(SEED_SNAGS[i], wo, chain);
+        transitions.push(this.deps.jira.transition(keys[i], status).catch(() => false));
         built.push(keys[i]);
+        slowest = Math.max(slowest, Date.now() - t0);
       }
       await Promise.all(transitions);
       await Promise.all(built.map((k) => this.publishGate(k)));
@@ -3598,7 +3608,7 @@ export class HandoverService {
         // The demo's property book goes back to its pages too (a site with no Confluence space has none to write).
         await new PropertyBook(this.deps).writeDemoBook(caller);
       }
-      const next = to < keys.length ? to : !add && !finish ? keys.length : undefined;
+      const next = to < keys.length ? Math.max(to, from) : !add && !finish ? keys.length : undefined;
       return ok({ reset: Math.max(0, to - from), wowIssueKey: s.wowIssueKey, total: keys.length, ...(next !== undefined ? { next } : {}) });
     });
   }

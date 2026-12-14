@@ -13,10 +13,14 @@ const SLOW: Record<string, number> = { createProject: 8, createSpace: 6, ensureG
 const CALL_S = 1; // any other Jira or Confluence call
 const STORE_S = 0.03; // one Forge storage read or write
 const MS_PER_S = 20; // the test runs 50 times faster than the site
-const BUDGET_S = 18; // well inside Forge's 25 s
+const BUDGET_S = 20; // inside Forge's 25 s with room, on a cost model that adds parallel storage calls up one after another
 
 /** A site where every Jira and Confluence call is slow (real waits, so calls made side by side overlap) and storage costs a little. */
-function slowSite() {
+/**
+ * heavyRows: each storage transaction costs real time by its rows, and every item writes twice as many (as when the
+ * seed writes its audit rows: about 20 to 30 rows, two transactions of 25, instead of about 12).
+ */
+function slowSite({ heavyRows = false } = {}) {
   const m = makeService();
   m.jiraAdmin.projects.clear(); // brand new: no HL project yet
   m.confluence.spaces = new Set();
@@ -48,6 +52,15 @@ function slowSite() {
   svc.deps.jira = slow(m.jira);
   svc.deps.confluence = slow(m.confluence);
   svc.deps.jiraAdmin = slow(m.jiraAdmin);
+  // The server's own time guard, on the test's clock: 8 s of item work a call.
+  svc.deps.itemBudgetMs = 8 * MS_PER_S;
+  if (heavyRows) {
+    const atomically = m.store.atomically.bind(m.store);
+    m.store.atomically = async (ops) => {
+      for (let n = 0; n < 2; n++) await new Promise((res) => setTimeout(res, (0.2 + 0.04 * ops.length) * MS_PER_S));
+      return atomically(ops);
+    };
+  }
   for (const k of Object.getOwnPropertyNames(Object.getPrototypeOf(m.store)) as (keyof typeof m.store)[]) {
     const f = m.store[k];
     if (typeof f === 'function' && (k as string) !== 'constructor') (m.store as unknown as Record<string, unknown>)[k] = (...a: unknown[]) => ((storeOps++), (f as (...x: unknown[]) => unknown).apply(m.store, a));
@@ -83,6 +96,21 @@ async function demoComplete(m: ReturnType<typeof makeService>) {
 }
 
 describe('Try the demo on a brand new, slow site', () => {
+  it('items twice as heavy to write: the batches shrink by measured cost and still stay inside the limit', async () => {
+    const m = slowSite({ heavyRows: true });
+    const r = await loadDemo(m.call, () => undefined);
+    expect(r.error).toBeUndefined();
+    await demoComplete(m);
+    const resets = m.calls.filter((c) => c.name === 'resetDemo');
+    const worst = m.calls.reduce((a, b) => (b.seconds > a.seconds ? b : a));
+    expect(worst.seconds, `${worst.name} ${worst.phase ?? ''}: ${worst.seconds.toFixed(1)} s`).toBeLessThan(BUDGET_S);
+    // More, smaller batches than the 7 a light site needs.
+    expect(resets.length).toBeGreaterThan(7);
+    expect(await resetInBatches(m.call)).toBeNull();
+    await demoComplete(m);
+    expect(m.calls.reduce((a, b) => (b.seconds > a.seconds ? b : a)).seconds).toBeLessThan(BUDGET_S);
+  }, 60_000);
+
   it('loads in parts, each well inside 25 s, and says what it is doing', async () => {
     const m = slowSite();
     const seen: string[] = [];
@@ -94,7 +122,8 @@ describe('Try the demo on a brand new, slow site', () => {
     expect(m.jiraAdmin.calls).toContain('createProject HL');
     expect(seen).toContain('Creating the Jira project');
     expect(seen).toContain(`Creating ${SEED_SNAGS.length} punch items: 10 of ${SEED_SNAGS.length}`);
-    expect(seen).toContain(`Building the fix chains: 12 of ${SEED_SNAGS.length}`);
+    expect(seen.filter((t) => /^Building the fix chains: \d+ of 27$/.test(t)).length).toBeGreaterThan(3);
+    expect(seen).toContain(`Building the fix chains: ${SEED_SNAGS.length} of ${SEED_SNAGS.length}`);
     // One call that did everything took well over 25 s on this site: the old way would time out.
     expect(m.calls.reduce((a, b) => a + b.seconds, 0)).toBeGreaterThan(60);
   }, 30_000);
@@ -158,7 +187,7 @@ describe('Try the demo on a brand new, slow site', () => {
     expect((await m.ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'home', rooms: ['Bath'] } })).ok).toBe(true);
     const back: string[] = [];
     expect(await bringBack(m.call, 'Maple Court', (t: string) => back.push(t))).toBeNull();
-    expect(back).toContain(`Building the fix chains: 12 of ${SEED_SNAGS.length}`);
+    expect(back).toContain(`Building the fix chains: ${SEED_SNAGS.length} of ${SEED_SNAGS.length}`);
     await demoComplete(m);
     const worst = m.calls.reduce((a, b) => (b.seconds > a.seconds ? b : a));
     expect(worst.seconds, `${worst.name} ${worst.phase ?? ''}`).toBeLessThan(BUDGET_S);

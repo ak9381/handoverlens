@@ -274,6 +274,8 @@ export type Deps = {
   demoTools?: boolean;
   now?: () => string;
   rand?: () => string;
+  /** Wall time a batched demo build may spend on items in one call (default 8 s of Forge's 25: the rest covers the pages, the Jira moves and the gate snapshots after the items). Tests scale it. */
+  itemBudgetMs?: number;
 };
 
 export type Caller = { accountId: string };

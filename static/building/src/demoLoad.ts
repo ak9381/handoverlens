@@ -27,7 +27,8 @@ const PART_TEXT: Record<string, string> = {
  */
 export async function resetInBatches(run: Run, onProgress?: (done: number, total: number) => void, addFrom?: number): Promise<string | null> {
   let from = addFrom ?? 0;
-  for (let guard = 0; guard < 12; guard++) {
+  // The server trims a batch that would run long, so allow a call per item and one for the bills and the book.
+  for (let guard = 0; guard < 40; guard++) {
     const r = await run('resetDemo', { from, count: 5, ...(addFrom !== undefined ? { add: true } : {}) });
     if (!r.ok) return r.error.message;
     const total = r.data.total ?? 27;
