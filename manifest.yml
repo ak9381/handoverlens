@@ -633,6 +633,7 @@ modules:
         - resident-brief
         - propose-triage-change
         - comeback-patterns
+        - graph-patterns
         - propose-procedure-change
         - item-thread
         - vp-brief
@@ -877,6 +878,23 @@ modules:
           type: string
           required: false
           description: A procedure id such as MS-WP-03, or blank for every procedure with comebacks.
+    - key: graph-patterns
+      name: Comebacks across buildings
+      function: act-graph-patterns
+      actionVerb: GET
+      description: Read only. Comebacks per contractor and trade across all buildings, with failed steps and Jira links,
+        from the records pushed to Teamwork Graph. Counts by fixed rules. Quote lines as given; never rank a contractor.
+      inputs:
+        trade:
+          title: Trade
+          type: string
+          required: false
+          description: A trade or procedure word such as waterproofing, plumbing or MS-WP-03. Blank for every trade.
+        contractor:
+          title: Contractor
+          type: string
+          required: false
+          description: The contractor company name, or part of it. Blank for every contractor.
     - key: propose-procedure-change
       name: Propose a procedure change
       function: act-procedure-change
@@ -1259,6 +1277,25 @@ modules:
           type: string
           required: false
           description: Confluence space key; defaults to the one on the setup page.
+  # Teamwork Graph connector: each punch item's proof record, its unit, building, work order and contractor go into the
+  # graph so Rovo Search, Chat and any agent can read them. A site admin connects it in Atlassian Administration.
+  graph:connector:
+    - key: hl-graph
+      name: SmartSnagFix
+      icons:
+        light: https://raw.githubusercontent.com/ak9381/handoverlens/12bb4e6c51b39a09e688968bf8e0b84020e1ed26/static/building/public/hl-icon.svg
+        dark: https://raw.githubusercontent.com/ak9381/handoverlens/12bb4e6c51b39a09e688968bf8e0b84020e1ed26/static/building/public/hl-icon.svg
+      documentationLink: https://github.com/ak9381/handoverlens
+      objectTypes:
+        - atlassian:document
+        - atlassian:customer-org
+      capabilities:
+        replicatesPermissions: false
+        syncFidelity: upsert
+        supportsIncrementalSync: true
+      datasource:
+        onConnectionChange:
+          function: twg-connection-change
   function:
     - key: resolver
       handler: index.handler
@@ -1316,6 +1353,10 @@ modules:
       handler: index.actFixerReplies
     - key: act-pick-fixer
       handler: index.actPickFixer
+    - key: act-graph-patterns
+      handler: index.actGraphPatterns
+    - key: twg-connection-change
+      handler: index.twgConnectionChange
     - key: act-procedure-change
       handler: index.actProposeProcedureChange
     - key: daily-nudge
@@ -1370,6 +1411,10 @@ permissions:
     # Teamwork Graph (Preview, read-only, as the user): suggest a teammate who did none of the work to check it.
     - read:graph:user:atlassian
     - read:graph:team:atlassian
+    # Teamwork Graph connector: push the proof records (graph:connector). Read and delete come with the connector module.
+    - write:object:jira
+    - read:object:jira
+    - delete:object:jira
     # Set up DemoDev only: create the procedures space.
     - write:confluence-space
   content:

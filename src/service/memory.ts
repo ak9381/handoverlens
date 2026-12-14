@@ -405,3 +405,24 @@ export class FakePeople {
   async teamsOf(id: string) { return this.teams.get(id) ?? []; }
   async names(ids: string[]) { return Object.fromEntries(ids.map((i) => [i, this.project.find((p) => p.accountId === i)?.name ?? `Person ${i}`])); }
 }
+
+/** Teamwork Graph connector writes, kept in memory: objects by id (upsert), calls made, and a switch to fail. */
+export class FakeGraph {
+  objects = new Map<string, import('../core/graphMap').GraphObject>();
+  calls: { connectionId: string; count: number }[] = [];
+  /** Fail the next n calls with a network error (the desk retries once). */
+  failNext = 0;
+  /** Ids the graph rejects. */
+  reject = new Set<string>();
+  async setObjects(connectionId: string, objects: import('../core/graphMap').GraphObject[]) {
+    if (objects.length < 1 || objects.length > 100) throw new Error(`Bulk ingestion supports maximum 100 objects. Received ${objects.length}`);
+    this.calls.push({ connectionId, count: objects.length });
+    if (this.failNext > 0) { this.failNext--; throw new Error('Network request failed'); }
+    const rejected: { id: string; why: string }[] = [];
+    for (const o of objects) {
+      if (this.reject.has(o.id)) rejected.push({ id: o.id, why: 'invalid' });
+      else this.objects.set(o.id, o);
+    }
+    return { rejected };
+  }
+}

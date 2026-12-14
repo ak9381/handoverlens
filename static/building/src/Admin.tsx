@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { call, loadDemoInParts, resetDemoInBatches } from './api';
 import { ErrorMsg, Notice, Spinner, type Msg } from './ui';
 import WhatsAppConnect from './WhatsAppConnect';
+import GraphLine from './GraphLine';
 import MaterialsPolicyCard from './MaterialsPolicyCard';
 import { RULES, rulesFor } from '@app/core/rules';
 import type { Result } from '@app/core/types';
@@ -169,6 +170,7 @@ export default function Admin() {
             );
           })}
         </ul>
+        <GraphLine />
         <p className="hl-adm-own">Your own property: in Apps, open SmartSnagFix and press Set up my own property.</p>
       </section>
 

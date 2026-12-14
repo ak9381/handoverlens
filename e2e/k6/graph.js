@@ -1,0 +1,96 @@
+// Teamwork Graph line on Setup: the journey (counts after the demo, Sync now) and edges (not connected yet, a double
+// tap, a reload, 390 px, layout shift, the agent's cross-building read). Run: k6 run e2e/k6/graph.js (HL_ONLY=phone).
+import { browser } from 'k6/browser';
+import { browserScenario, thresholds, openPage, timed, text, count, ok, until, call, shiftSoFar, sideways } from './lib.js';
+
+const t = thresholds(['graph-sync']);
+delete t.browser_web_vital_lcp;
+export const options = { scenarios: { graph: browserScenario({ maxDuration: '5m' }) }, thresholds: t };
+
+const ADMIN = '?mock&reset&view=admin';
+const LINE = '[data-testid="graph-line"]';
+const BANNED = /[–—·]/;
+const errs = (page) => page.evaluate(() => window.__errs);
+
+async function journey() {
+  const { context, page } = await openPage(browser, ADMIN, LINE, { name: 'admin' });
+  try {
+    const said = await text(page, '[data-testid="graph-counts"]');
+    const m = /^In Teamwork Graph: (\d+) items, (\d+) contractors linked$/.exec(said.trim());
+    const dash = await call(page, 'getDashboard');
+    ok(m && Number(m[1]) > 0 && Number(m[2]) > 1, `journey: the line counts the demo's items and contractors ("${said}")`);
+    ok(!BANNED.test(await text(page, LINE)), 'journey: no dashes or middle dots in the line');
+    await timed('graph-sync', () => page.getByTestId('graph-sync').click(), () => page.locator(`${LINE} [role="status"]`).waitFor());
+    ok(/^Synced \d+ items\.$/.test((await text(page, `${LINE} [role="status"]`)).trim()), `journey: Sync now says how many went in ("${await text(page, `${LINE} [role="status"]`)}")`);
+    const r = await call(page, 'graphPatterns', { trade: 'waterproofing' });
+    ok(r.ok && r.data.groups[0]?.contractor === 'AquaSeal Contractors' && r.data.groups[0].comebacks.length >= 3, 'journey: the agent read across buildings names AquaSeal with its comebacks');
+    ok(dash.ok, 'journey: the site still loads its dashboard');
+    ok(((await errs(page)) ?? []).length === 0, `journey: no page errors (${JSON.stringify(await errs(page))})`);
+  } finally {
+    await context.close();
+  }
+}
+
+async function notConnected() {
+  const { context, page } = await openPage(browser, '?mock&reset&nograph&view=admin', LINE, { name: 'admin' });
+  try {
+    ok(/not connected/.test(await text(page, LINE)) && /Atlassian Administration, Connected apps, Connections/.test(await text(page, LINE)), 'not connected: the line says where to connect');
+    ok((await count(page, '[data-testid="graph-sync"]')) === 0, 'not connected: no Sync now button');
+    const r = await call(page, 'syncGraph');
+    ok(!r.ok && r.error.code === 'INVALID_STATE', 'not connected: a sync call is refused with a reason');
+  } finally {
+    await context.close();
+  }
+}
+
+async function doubleTap() {
+  const { context, page } = await openPage(browser, ADMIN, LINE, { name: 'admin' });
+  try {
+    const before = await text(page, '[data-testid="graph-counts"]');
+    await page.getByTestId('graph-sync').dblclick();
+    await page.locator(`${LINE} [role="status"]`).waitFor();
+    await page.waitForTimeout(800);
+    ok((await count(page, `${LINE} [role="status"]`)) === 1 && (await text(page, '[data-testid="graph-counts"]')) === before, `double tap: one message, the same counts (${before})`);
+    await page.reload({ waitUntil: 'load' });
+    await page.locator('[data-testid="graph-counts"]').waitFor();
+    ok((await text(page, '[data-testid="graph-counts"]')) === before, 'reload: the counts stay');
+  } finally {
+    await context.close();
+  }
+}
+
+async function phone() {
+  const { context, page } = await openPage(browser, ADMIN, LINE, { width: 390, height: 844, name: 'admin-390' });
+  try {
+    const wide = await sideways(page);
+    ok(wide.scroll <= 1, `390 px: no sideways scroll (${JSON.stringify(wide)})`);
+    const box = await page.locator('[data-testid="graph-sync"]').boundingBox();
+    ok(box && box.height >= 32, `390 px: Sync now is a full size target (${box ? Math.round(box.height) : '?'} px)`);
+  } finally {
+    await context.close();
+  }
+}
+
+async function noShift() {
+  const { context, page } = await openPage(browser, ADMIN, LINE, { name: 'admin' });
+  try {
+    await page.waitForTimeout(1200);
+    const s = await shiftSoFar(page);
+    ok(s.total < 0.1, `layout shift on Setup stays under 0.1 (${s.total.toFixed(3)} ${s.big})`);
+    ok(await until(page, () => !!document.querySelector('[data-testid="graph-counts"]')), 'the counts are on screen');
+  } finally {
+    await context.close();
+  }
+}
+
+const GROUPS = { journey, notConnected, doubleTap, phone, noShift };
+export default async function () {
+  for (const [name, fn] of Object.entries(GROUPS)) {
+    if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;
+    try {
+      await fn();
+    } catch (e) {
+      ok(false, `${name} finished without an error (${String(e).slice(0, 300)})`);
+    }
+  }
+}

@@ -2,7 +2,8 @@
 // State is saved to IndexedDB after every call, so a reload keeps your demo where you left it.
 // ?reset starts again from the seed.
 import { WhatsAppDesk } from '@app/service/whatsapp';
-import { FakeConfluence, FakeJira, FakeJiraAdmin, FakePeople, MemoryStore } from '@app/service/memory';
+import { FakeConfluence, FakeGraph, FakeJira, FakeJiraAdmin, FakePeople, MemoryStore } from '@app/service/memory';
+import { CONNECTION_KEY } from '@app/service/graphSync';
 import { PropertySetup } from '@app/service/propertySetup';
 import { PropertyBook } from '@app/service/propertyBook';
 import { PREVIEW_JOIN_TYPE } from '@app/service/fixers';
@@ -93,7 +94,7 @@ async function clear(): Promise<void> {
   await save(undefined);
 }
 
-const READS = new Set(['propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief', 'getProcedureChanges', 'getItemTrail', 'getItemThread', 'getItemReplay', 'portalReplay', 'getVpSummary', 'searchJql', 'waitingFor']);
+const READS = new Set(['graphStatus', 'propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief', 'getProcedureChanges', 'getItemTrail', 'getItemThread', 'getItemReplay', 'portalReplay', 'getVpSummary', 'searchJql', 'waitingFor']);
 
 export async function createMock() {
   const store = new MemoryStore();
@@ -113,7 +114,9 @@ export async function createMock() {
   // Fictional people on the site, a bot among them as on Codegeist sites: only someone given a checking role is offered.
   const people = new FakePeople();
   people.project = [{ accountId: 'site-config-bot', name: 'site-config-bot' }, { accountId: 'dana-lee', name: 'Dana Lee' }, { accountId: 'omar-diaz', name: 'Omar Diaz' }];
-  const svc = new WhatsAppDesk({ store, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, demoTools: q.has('demotools') });
+  // Teamwork Graph: the preview is connected (?nograph: as a site before an admin connects it); pushes stay in memory.
+  const graph = new FakeGraph();
+  const svc = new WhatsAppDesk({ store, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, demoTools: q.has('demotools'), graph });
   jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   const looker = new SampleLooker();
@@ -129,6 +132,7 @@ export async function createMock() {
     jira.restore(saved.jira);
     confluence.restore(saved.confluence);
   } else if (!q.has('fresh')) {
+    if (!q.has('nograph')) await store.putMeta(CONNECTION_KEY, { connectionId: 'preview', at: now() });
     await svc.seedDemo(me, {});
     // Agent activity: sample rows from real calls on the seed, the way the Rovo actions make them (read only or refused,
     // so the demo items do not change).

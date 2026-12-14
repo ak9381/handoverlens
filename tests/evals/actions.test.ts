@@ -37,6 +37,7 @@ const ACTIONS: Record<string, { fn: Act; sample: () => Promise<Record<string, un
   'resident-brief': { fn: app.actResidentBrief, sample: async () => ({ issueKey: 'HL-3' }) },
   'propose-triage-change': { fn: app.actProposeTriageChange, sample: async () => ({ issueKey: 'HL-3', field: 'urgent', value: 'yes', reason: 'Water near a light' }) },
   'comeback-patterns': { fn: app.actComebackPatterns, sample: async () => ({ procedure: 'MS-WP-03' }) },
+  'graph-patterns': { fn: app.actGraphPatterns, sample: async () => ({ trade: 'waterproofing' }) },
   'propose-procedure-change': { fn: app.actProposeProcedureChange, sample: async () => ({ ...CHANGE }) },
   'item-thread': { fn: app.actItemThread, sample: async () => ({ issueKey: 'HL-19' }) },
   'vp-brief': { fn: app.actVpBrief, sample: async () => ({}) },
@@ -1138,5 +1139,48 @@ describe('job E reply wording, on a sample answer', () => {
     await rolesOn();
     const stranger = await call('find-contractors', { trade: 'architectural', defect: 'cracked floor tiles' }, 'mallory');
     expect(stranger.data).toEqual({ matched: false, contractors: [], publicOnly: true, tradeLabel: 'general contractor', licensed: false, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
+  });
+});
+
+// Cross-building questions (job R): the same records SmartSnagFix pushes to Teamwork Graph, grouped by fixed rules.
+describe('graph-patterns', () => {
+  const connect = async () => {
+    await site.store.putMeta('twg:connection', { connectionId: 'conn-eval', at: '2026-12-15T00:00:00.000Z' });
+    const { HandoverService } = await import('../../src/service/service');
+    const svc = new HandoverService({ store: site.store, jira: site.jira, confluence: site.confluence, graph: site.graph });
+    expect((await svc.syncGraph({ accountId: ADMIN })).ok).toBe(true);
+  };
+  it('"which contractor keeps failing at waterproofing": AquaSeal, its comebacks with failed steps and links, and what is in the graph', async () => {
+    await freshSite();
+    await connect();
+    const r = await call('graph-patterns', { trade: 'waterproofing' });
+    const [top] = r.data.groups;
+    expect(top).toMatchObject({ contractor: 'AquaSeal Contractors', trade: 'Plumbing', buildings: ['A'] });
+    expect(top.comebacks.map((c: any) => c.issueKey)).toEqual(expect.arrayContaining(['HL-19', 'HL-23', 'HL-24']));
+    expect(top.failedSteps[0]).toMatchObject({ step: expect.stringMatching(/^step 8 /), count: 3 });
+    expect(top.comebacks.every((c: any) => c.link.endsWith(`/browse/${c.issueKey}`))).toBe(true);
+    expect(top.graphIds.every((id: string) => site.graph.objects.has(id))).toBe(true);
+    expect(r.data.inTeamworkGraph).toMatch(/^\d+ items and \d+ contractors are in Teamwork Graph/);
+  });
+  it('across buildings: a unit moved to building B shows as a second building for the same contractor', async () => {
+    await freshSite();
+    const sn = (await site.store.getSnag('HL-24'))!;
+    const u = (await site.store.getUnit(sn.unitId))!;
+    await site.store.putUnits([{ ...u, tower: 'B' }]);
+    const r = await call('graph-patterns', { trade: 'waterproofing', contractor: 'aquaseal' });
+    expect(r.data.groups[0].buildings).toEqual(['A', 'B']);
+    expect(r.data.groups[0].line).toMatch(/^AquaSeal Contractors, Plumbing: \d+ comebacks in 2 of 2 buildings/);
+    expect(r.data.buildings).toBe(2);
+  });
+  it('not connected yet: it still answers from SmartSnagFix and says how to connect', async () => {
+    await freshSite();
+    const r = await call('graph-patterns', {});
+    expect(r.data.inTeamworkGraph).toMatch(/^Not connected to Teamwork Graph yet: a site admin connects SmartSnagFix in Atlassian Administration/);
+    expect(r.data.groups.length).toBeGreaterThan(1);
+  });
+  it('a contractor cannot read other contractors across buildings', async () => {
+    const { svc } = await freshSite();
+    await svc.setActingRole({ accountId: ADMIN }, { role: 'contractor', company: 'AquaSeal Contractors' });
+    expect((await call('graph-patterns', { trade: 'waterproofing' })).error!.code).toBe('FORBIDDEN_ROLE');
   });
 });

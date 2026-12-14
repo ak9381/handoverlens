@@ -261,6 +261,8 @@
 .hl-adm-checks .hint { color: var(--hl-subtle); text-wrap: pretty; }
 .hl-adm-checks .todo b { color: var(--hl-subtle); }
 .hl-adm-own { margin: var(--hl-s-200) 0 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
+.hl-adm-graph { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); margin: var(--hl-s-200) 0 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-adm-graph .hl-field-help { flex-basis: 100%; margin: 0; }
 .hl-admin ul.hl-steps { margin: var(--hl-s-150) 0 0; }
 .hl-adm-state { display: flex; align-items: center; gap: var(--hl-s-100); margin: var(--hl-s-100) 0 var(--hl-s-150); }
 .hl-adm-wait { margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }

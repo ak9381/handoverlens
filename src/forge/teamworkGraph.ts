@@ -1,0 +1,40 @@
+// Teamwork Graph connector writes, as the app. The same call @forge/teamwork-graph's graph.setObjects makes (5.4.2):
+// POST /graph/connector/{contextAri}/entities through Forge's product fetch, with the connection id in a header.
+// shortcut: calls @forge/api's __fetchProduct directly because npm installs are blocked here; switch to
+// @forge/teamwork-graph's graph.setObjects once the dependency can be added (same request, a supported entry point).
+import { __fetchProduct, __getRuntime } from '@forge/api';
+import type { GraphObject } from '../core/graphMap';
+import type { GraphSink } from '../service/ports';
+
+const BASE = '/graph/connector/{contextAri}';
+
+/** Outside a Jira context (a scheduled trigger), the SDK names the installation's Jira context in the path. */
+function base(): string {
+  try {
+    const rt = __getRuntime() as { contextAri?: string; appContext?: { installation?: { contexts?: unknown[] } } };
+    if (!rt || String(rt.contextAri ?? '').startsWith('ari:cloud:jira:')) return BASE;
+    const jira = rt.appContext?.installation?.contexts?.map(String).find((c) => c.startsWith('ari:cloud:jira:'));
+    return jira ? BASE.replace('{contextAri}', encodeURIComponent(jira)) : BASE;
+  } catch {
+    return BASE;
+  }
+}
+
+type Rejected = { key?: { entityId?: Record<string, string> }; errors?: { message?: string }[] };
+
+export class ForgeGraph implements GraphSink {
+  async setObjects(connectionId: string, objects: GraphObject[]): Promise<{ rejected: { id: string; why: string }[] }> {
+    const r = await __fetchProduct({ provider: 'app', remote: 'stargate', type: 'fpp' })(`${base()}/entities`, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'application/json', 'Atl-Connection-Id': connectionId },
+      body: JSON.stringify({ entities: objects }),
+    });
+    if (!r.ok) throw new Error(`Teamwork Graph refused the push (HTTP ${r.status}).`);
+    const text = await r.text();
+    const b = (text ? JSON.parse(text) : {}) as { rejected?: Rejected[] };
+    return {
+      rejected: (b.rejected ?? []).map((x) => ({ id: String(Object.values(x.key?.entityId ?? {})[0] ?? ''), why: (x.errors ?? []).map((e) => e.message).filter(Boolean).join('; ') || 'rejected' })),
+    };
+  }
+}

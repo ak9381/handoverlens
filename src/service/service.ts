@@ -49,6 +49,7 @@ import { checkTriageChange, residentBrief, TRIAGE_FIELDS, type ResidentBrief, ty
 import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
 import { LOOK_PROPERTY, LOOK_SOURCE_NOTE, lookDiscipline, lookLine, lookSettled, lookTradeWords, type PhotoLook } from '../core/look';
 import { buildReplay, chainKeys, type Replay, type ReplayItem } from '../core/replay';
+import { GraphDesk, type GraphSyncStatus } from './graphSync';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
 export type RecordStatus = 'verified' | 'witness_pending' | 'headcount_pending' | 'rejected';
@@ -252,8 +253,9 @@ export class HandoverService {
   async publishGate(issueKey: string): Promise<void> {
     // What the status property below can reuse instead of reading it again.
     const known: Parameters<RecheckDesk['publishStatus']>[1] = {};
+    let chain: Awaited<ReturnType<HandoverService['loadChain']>>;
     try {
-      const c = await this.loadChain(issueKey);
+      const c = (chain = await this.loadChain(issueKey));
       if (!c) return;
       known.snag = c.snag;
       // The bill check reads each item's part and its work order's snapshot, so they follow every write to the chain.
@@ -284,6 +286,54 @@ export class HandoverService {
     }
     // My reports on the phones (handoverlens.status): its own try, queued for the daily nudge when Jira refuses it.
     if (known.snag) await this.recheck.publishStatus(issueKey, known).catch(() => undefined);
+    // Teamwork Graph: the item's proof record follows every chain write (a demo build pushes its items in one go after).
+    if (chain && this.graphBatch) this.graphBatch.add(issueKey);
+    else if (chain) await this.graph.chainChanged(chain).catch(() => undefined);
+  }
+
+  /** Set while a demo build publishes many items: their graph records go up together, in batches, at the end. */
+  private graphBatch?: Set<string>;
+  protected get graph(): GraphDesk {
+    return new GraphDesk({ deps: this.deps, store: this.store, now: () => this.now(), loadChain: (k) => this.loadChain(k) });
+  }
+  private async graphFlush(): Promise<void> {
+    const keys = [...(this.graphBatch ?? [])];
+    this.graphBatch = undefined;
+    if (keys.length) await this.graph.syncKeys(keys).catch(() => undefined);
+  }
+
+  /** Admin line: what is in Teamwork Graph. Jira admins only (as setup). */
+  async graphStatus(caller: Caller): Promise<Result<GraphSyncStatus>> {
+    return this.safe(async () => {
+      const denied = await this.requireAdmin(caller);
+      if (denied) return denied;
+      return ok(await this.graph.status());
+    });
+  }
+
+  /** Admin: push every punch item again (after connecting, or to fix a failed push). */
+  async syncGraph(caller: Caller): Promise<Result<{ pushed: number; failed: number; status: GraphSyncStatus }>> {
+    return this.safe(async () => {
+      const denied = await this.requireAdmin(caller);
+      if (denied) return denied;
+      if (!(await this.graph.status()).connected) return fail('INVALID_STATE', 'Not connected to Teamwork Graph yet. In Atlassian Administration open Connected apps, SmartSnagFix, Connections, and connect it.');
+      const r = await this.graph.syncKeys();
+      return ok({ ...r, status: await this.graph.status() });
+    });
+  }
+
+  /** The connector's first push when a site admin connects it (no caller: Atlassian Administration calls the app). */
+  async syncGraphAsApp() {
+    return this.graph.syncKeys();
+  }
+
+  /** graph-patterns (Rovo, read only): comebacks per contractor and trade across every building. Site staff only. */
+  async graphPatterns(caller: Caller, p: { trade?: string; contractor?: string }) {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'QA, a witness or the approving engineer reads patterns across buildings.');
+      return ok(await this.graph.patterns({ trade: String(p?.trade ?? '').slice(0, 60), contractor: String(p?.contractor ?? '').slice(0, 80) }));
+    });
   }
 
   /** Wraps a body so nothing ever throws out of a resolver (a throw leaves the panel spinning). */
@@ -2100,6 +2150,7 @@ export class HandoverService {
   async nudgeOverdue(): Promise<{ nudged: number }> {
     await this.loop.retryFailed().catch(() => undefined);
     await this.recheck.retryStatus().catch(() => undefined);
+    await this.graph.retryPending().catch(() => undefined);
     const s = await this.store.getSettings();
     const today = this.now().slice(0, 10);
     const units = new Map((await this.store.listUnits()).map((u) => [u.unitId, u]));
@@ -3851,7 +3902,9 @@ export class HandoverService {
         slowest = Math.max(slowest, clock() - t0);
       }
       await Promise.all(transitions);
+      this.graphBatch = new Set();
       await Promise.all(built.map((k) => this.publishGate(k)));
+      await this.graphFlush();
       if (add) {
         // Headcounts for the new items' work days, counted over every seeded item; bills and other days stay as they are.
         const dayOf = this.billing.dayOf(s);
@@ -3891,6 +3944,10 @@ export class HandoverService {
       if (sn.failedStep && proc && keys[i]) steps[keys[i]] = { stepId: `${proc.procedureId}#${sn.failedStep.stepNo}`, note: sn.failedStep.note, sample: sn.failedStep.sample };
     });
     await this.store.putMeta('comebackSteps', steps);
+    // The comebacks' graph records carry the failed step: with a build's batch, or pushed now (a reset's last part).
+    const marked = Object.keys(steps).filter((k) => seeded.has(k));
+    if (this.graphBatch) for (const k of marked) this.graphBatch.add(k);
+    else if (marked.length) await this.graph.syncKeys(marked).catch(() => undefined);
   }
 
   /** Seeded item i as buildSeedChain makes it (sn: that item with another target, for the video story). */
@@ -4147,9 +4204,11 @@ export class HandoverService {
         else if (['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state)) transitions.push(this.deps.jira.transition(key, 'indeterminate').catch(() => false));
       }
       await Promise.all(transitions);
+      this.graphBatch = new Set();
       await Promise.all(keys.map((k) => this.publishGate(k)));
       await this.seedBilling(keys);
       await this.seedComebackSteps(keys);
+      await this.graphFlush();
       return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: keys.length, wowIssueKey, alreadySeeded: false });
     });
   }

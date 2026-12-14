@@ -313,6 +313,7 @@ describe('safety, the walk and wording, from the live photo eval', () => {
     expect(rule(8)).toContain('Write only the lines the job gives, with no filler such as "I understand." or "Since you don\'t want...".');
   });
   it('the instructions stay tight and keep the owner wording rules', () => {
+    // Job R (graph-patterns, 15 Dec) fits by trimming repeated examples; the detail lives in the action description.
     expect(prompt.length).toBeLessThanOrEqual(23300);
     expect(prompt).not.toMatch(/[\u00b7\u2013\u2014]/);
   });
@@ -342,5 +343,17 @@ describe('job Q: capture read from the automation flow', () => {
     expect(q).toContain('"DRAFT: defect; trade (plain name); hazard yes or no; same as <key> or none; why (one sentence)"');
     expect(at('SEEN:')).toBeLessThan(at('ASK:'));
     expect(at('ASK:')).toBeLessThan(at('DRAFT:'));
+  });
+});
+
+// Cross-building questions read graph-patterns; counts only, never a ranking (job R).
+describe('across buildings: graph-patterns, counts only', () => {
+  const q = job('R');
+  it('job R calls graph-patterns with the trade word and quotes the result, never ranking or blaming', () => {
+    expect(q).toMatch(/call graph-patterns with the trade word/);
+    expect(q).toMatch(/give each group's line, comebacks and unprovenDone as the result gives them/);
+    expect(q).toMatch(/never rank, blame or recommend a contractor/);
+    expect(action('graph-patterns')).toMatchObject({ actionVerb: 'GET', function: 'act-graph-patterns' });
+    expect(manifest.modules['rovo:agent'][0].actions).toContain('graph-patterns');
   });
 });
