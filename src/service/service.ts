@@ -29,7 +29,7 @@ import { photoBytes, photoSha, sha256Hex } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
-import { ACTIVITY_KEY, ACTIVITY_MAX, type ActivityEntry } from '../core/activity';
+import { ACTIVITY_MAX, listActivity, type ActivityEntry } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedPhotoKey } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
@@ -2946,14 +2946,14 @@ export class HandoverService {
   // ---------- developer dashboard ----------
   /**
    * Agent activity (a Dashboard tab): the Rovo action calls the Forge entry point recorded, newest first, each with the
-   * human step that followed when there is one (a plan approved or sent back, who pays confirmed). Reads one bounded
-   * value, then the punch items it names (at most ACTIVITY_MAX).
+   * human step that followed when there is one (a plan approved or sent back, who pays confirmed). Reads the bounded
+   * rows, then the punch items they name (at most ACTIVITY_MAX).
    */
   async agentActivity(caller: Caller): Promise<Result<{ rows: ActivityRow[]; max: number }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Agent activity is for the site team.');
-      const list = (await this.store.getMeta<ActivityEntry[]>(ACTIVITY_KEY)) ?? [];
+      const list = await listActivity(this.store);
       const keys = [...new Set(list.flatMap((e) => (e.issueKey ? [e.issueKey] : [])))];
       const items = new Map(await Promise.all(keys.map(async (k) => [k, { snag: await this.store.getSnag(k), plan: await this.store.getPlan(k), payer: await this.store.getPayer(k) }] as const)));
       const rows = list.map((e): ActivityRow => {
