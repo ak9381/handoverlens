@@ -74,7 +74,7 @@ export const HoldTag = ({ issueKey, proven, big, refused }: { issueKey: string; 
 );
 
 /** The decision waiting on the viewer, in the shape of the `waitingFor` resolver (src/service/loop.ts). */
-export type WaitingFor = { decision: 'triage' | 'witness' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm'; step?: number; mine: boolean; why?: string } | null;
+export type WaitingFor = { decision: 'triage' | 'witness' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm' | 'dispute'; step?: number; mine: boolean; why?: string } | null;
 
 // The person behind a demo actor id, as core/sod.ts personOf (kept here so ui.tsx loads with no more of the core).
 const personOf = (actor: string) => actor.replace(/:(qa|contractor|approver|witness)$/, '');

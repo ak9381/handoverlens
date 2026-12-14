@@ -11,6 +11,7 @@ import { preparePhoto } from './photo';
 import { Icon } from './icons';
 import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrations';
 import './styles/recheck.css';
+import { DamageCard } from './Damage';
 
 type Act = (name: string, p: any, success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string })) => Promise<any>;
 type Props = { data: SnagChain; role?: Role; busy: boolean; act: Act };
@@ -46,7 +47,7 @@ function lastProof(data: SnagChain): { photoKey?: string; hint?: string; caption
   return { photoKey: key, hint: st?.step?.name ?? data.snag.rawText, caption: signed };
 }
 
-type Screen = 'closed' | 'photo' | 'verdict' | 'words' | 'danger';
+type Screen = 'closed' | 'photo' | 'verdict' | 'words' | 'danger' | 'damage';
 
 /** The Re-check action on a Proven or Ready to sign item, and the "Re-check it?" card for an item reopened in Jira. */
 export function RecheckCard({ data, role, busy, act }: Props) {
@@ -94,6 +95,8 @@ export function RecheckCard({ data, role, busy, act }: Props) {
     if (out) reset();
   };
 
+  // The repair was fine but broke something next to it (R4): a linked item; this one stays as it is.
+  if (screen === 'damage') return <DamageCard data={data} role={role} busy={busy} act={act} open onCancel={reset} />;
   if (screen === 'closed') {
     const moved = snag.reopenedInJira;
     if (moved && role === 'qa') {
@@ -152,6 +155,7 @@ export function RecheckCard({ data, role, busy, act }: Props) {
         <div className="hl-recheck-big">
           <button type="button" className="hl-btn danger" onClick={() => setScreen('words')} data-testid="recheck-notfixed">Not fixed</button>
           <button type="button" className="hl-btn" disabled={sending || busy} onClick={() => send('still_fixed')} data-testid="recheck-stillfixed">Still fixed</button>
+          {role === 'qa' && <button type="button" className="hl-link" onClick={() => setScreen('damage')} data-testid="recheck-damage">Something else got damaged</button>}
           <button type="button" className="hl-link" onClick={() => setScreen('photo')}>Back to the photo</button>
         </div>
       )}

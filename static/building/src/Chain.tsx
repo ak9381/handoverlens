@@ -35,6 +35,8 @@ import Decide, { ReadingBar, REJECT_REASONS, rejectWhy, type DecideProps } from 
 import type { NearbyContractor } from '@app/core/nearby';
 import { findWorkOrder, TRADE_NAMES } from '@app/core/scope';
 import { ClipLink, FieldFixes, RecheckCard } from './Recheck';
+import { DamageCard, DamageLinks } from './Damage';
+import { DisputeDecide, DisputeLine } from './Dispute';
 
 /** The property's time zone (from the rules), so every clock time on the punch item is site time. */
 const ZoneCtx = createContext<string | undefined>(undefined);
@@ -693,6 +695,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {/* Re-check a Proven or Ready to sign item (QA or a witness), and QA's triage cases: same as, wrong place. */}
       {!contractor && <RecheckCard data={data} role={role} busy={busy} act={act} />}
       {!contractor && <FieldFixes data={data} role={role} busy={busy} act={act} />}
+      {/* Both ends of a "damaged during the repair" link (R4); raising one sits in More and on the re-check. */}
+      <DamageLinks data={data} />
       {/* The site walk: Rovo reads the raise photo and asks the follow-ups. QA only (walk-answers saves as QA). */}
       {role === 'qa' && !done && snag.photoKey && !data.walk && <div className="hl-row"><AskWalk issueKey={snag.issueKey} /></div>}
       {snag.triage === 'pending' && <TriageBox key={`${snag.room}|${snag.discipline}|${!!snag.urgent}`} data={data} role={role} busy={busy} act={act} />}
@@ -761,7 +765,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
           ) : (
             <p style={{ margin: '6px 0' }}>No draft yet.</p>
           )}
-          {data.payer?.status === 'draft' && role === 'approver' && (
+          <DisputeLine data={data} role={role} busy={busy} act={act} />
+          {data.payer?.status === 'draft' && role === 'approver' && !(data.payer.dispute && !data.payer.dispute.decision) && (
             <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewPayer', { decision: 'confirm' }, 'Who pays confirmed.')}>Confirm who pays</button>
           )}
         </div>
@@ -786,6 +791,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
             <WalkCard walk={data.walk} />
           </Fold>
         )}
+        {/* QA saw new damage this repair caused (R4): a linked item, charged as a draft to this work order. */}
+        {!contractor && <DamageCard key={snag.issueKey} data={data} role={role} busy={busy} act={act} />}
         <Fold id="more-history" title="History">
           <History data={data} />
         </Fold>
@@ -987,6 +994,14 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
       primary: { label: 'Confirm the cause', testid: 'decide-cause', disabledWhy: w.why, onClick: async () => { await act('reviewRca', { decision: 'confirm' }, 'The cause is confirmed.'); } },
       secondary: { label: 'Return', testid: 'decide-cause-return', reasons: ['Photo does not show it', 'Wrong place', 'Other'], onSubmit: async (reason, note) => { await act('reviewRca', { decision: 'return', reason: reasonText(reason, note) }, 'Returned to the contractor.'); } },
     };
+  } else if (w.decision === 'dispute' && data.payer?.dispute) {
+    const d = data.payer.dispute;
+    props = {
+      sentence: `${d.company ?? 'The contractor'} disputes who pays. Uphold the draft or change the cause.`,
+      who: data.names[d.by] ? `${data.names[d.by]} disputed it` : undefined,
+      body: <DisputeDecide data={data} act={act} why={w.why} />,
+    };
+    return <Decide issueKey={key} {...props} />;
   } else return null;
   return <Decide issueKey={key} photo={photo} reading={reading} cite={cite} {...props} />;
 }
@@ -1223,8 +1238,9 @@ function usePhoto(issueKey: string) {
 function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean }) {
   const { snag, rca } = data;
   const [method, setMethod] = useState('moisture reading');
-  const [cause, setCause] = useState<CauseClass>('workmanship');
-  const [wo, setWo] = useState('');
+  // Damaged during another repair (R4): the draft is other trade against the repairing work order; the engineer may change it.
+  const [cause, setCause] = useState<CauseClass>(snag.causedBy ? 'other_trade' : 'workmanship');
+  const [wo, setWo] = useState(snag.causedBy?.woId ?? '');
   const [note, setNote] = useState('');
   const [reason, setReason] = useState('');
   const { photo, perr, onFile } = usePhoto(snag.issueKey);

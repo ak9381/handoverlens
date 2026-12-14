@@ -56,3 +56,22 @@ Who supplies, buys, approves and recovers materials differs per company, so the 
   status word follows HL-x's, with `sameAs`). Wrong unit or room moves an item before its first step and re-routes it
   by the scope map; after a step it is refused. An item moved out of Done in plain Jira is recorded and QA sees
   "Re-check it?"; the app never moves Jira on that event. Dangerous now puts an item first in the queues with a red mark.
+
+## QA walk, damage during a repair, and who pays disputes
+
+- **QA walk.** QA opens Walk Unit 1204 from the unit (or from any of its items in the panel). The unit's rooms come from
+  its type in the property book; each room kind has its standard check points (a bath: toilet, sink and faucet, shower
+  and grout, exhaust fan, GFCI outlets, floor tile, walls, door; `src/core/qaWalk.ts`). One room per screen: each point
+  is Pass, Fail or Not checked. Fail needs a photo and raises a punch item at that unit, room and point through the
+  normal raise path (routing, frozen words, the gate). The room plan fills as rooms are checked and marks a room with a
+  fail. Finish saves who walked it, when and the counts on the unit's details; the tower's colours never change for a
+  walk (white stays unchecked or no issues).
+- **Something else got damaged.** From the re-check's verdict screen, or any item with repair work recorded, QA raises a
+  linked item (always the full procedure). Its cause draft is other trade against the repairing item's work order, so
+  once a person records and confirms the cause, the who pays rule table back-charges that contractor. The link shows
+  on both items and on both trails; the repaired item stays as signed.
+- **Who pays dispute.** The contractor of the item (or the one the draft charges) disputes the draft once, with a
+  reason, on the panel or its portal request. The draft goes back to draft and waits on the approving engineer as the
+  decision card: uphold the draft, or change the cause (the rule table works out who pays again). A reason either way,
+  a trail row, and a public comment on the contractor's portal request. An approver who recorded the cause cannot
+  decide it, and a plain Confirm who pays is refused while a dispute is open.
