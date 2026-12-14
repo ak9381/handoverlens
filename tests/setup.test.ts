@@ -108,7 +108,8 @@ describe('demo in batches (Forge stops calls at 25 s)', () => {
       from = r.data.next;
       calls++;
     }
-    expect(calls).toBe(6);
+    // The first batch also puts the pages back (2 items), then 5 a call, then the bills and the book on their own.
+    expect(calls).toBe(7);
     const states = async (m: typeof a) => (await m.store.listSnags()).map((x) => [x.issueKey, x.state]).sort();
     expect(await states(b)).toEqual(await states(a));
     const g = await b.svc.getSnagChain(admin, { issueKey: 'HL-3' });
@@ -129,7 +130,7 @@ describe('a demo build that stopped part way', () => {
     const m = await interrupted();
     const keys = (await m.store.getSettings()).seedKeys!;
     expect(await m.store.getSnag(keys[0])).toBeUndefined();
-    expect(await m.svc.validateClose(keys[0])).toEqual({ result: false, errorMessage: 'SmartSnagFix is still building this demo item. Open SmartSnagFix setup and press Reset the demo.' });
+    expect(await m.svc.validateClose(keys[0])).toEqual({ result: false, errorMessage: 'SmartSnagFix is still building this demo item. Open Apps, SmartSnagFix and press Try the demo to finish loading it.' });
     // Issues SmartSnagFix never seeded still pass.
     expect((await m.svc.validateClose('OTHER-1')).result).toBe(true);
   });

@@ -11,6 +11,8 @@ HL_ONLY=photos k6 run e2e/k6/edges.js          # one edge group (doubleClicks, w
                                                # widths, slowPhone, layoutShift)
 HL_ONLY=book k6 run e2e/k6/features.js         # one feature (book, csvRetry, brief, procedureStep, procedureTighten,
                                                # hold, activity, demoBack, distilled, loop, vp)
+                                               # hold, activity, demoBack, distilled, demoLoad, checkers,
+                                               # settingsImport)
 HL_ONLY=badInput k6 run e2e/k6/feature-edges.js # one edge group (doubleTaps, badInput, reloadMidFlow, backButton, widths,
                                                # slowPhone, layoutShift, vpEdges)
 HL_DEBUG=1 ...                                 # print each timed action as it runs
@@ -60,6 +62,12 @@ suites run.
     discrepancy key opening its drawer on the decision thread, Close back to the tab, AquaSeal's roll-up (step 8: HL-19,
     HL-23, HL-24), Write this week's report (same title on a second press), no layout shift; HL-19's trail graph (HL-14
     and HL-19, "$650 held", one dashed comeback edge, a node tap scrolls the thread); the gadget with no 3D code.
+  - Try the demo on a slow new site (`?slowsetup=600`: each setup call takes 600 ms): the progress line names each part,
+    counts the punch items (10 of 27, 20 of 27) and the fix chains, lands on the dashboard, HL-3 is held by 6 of 8
+    steps, and setup calls the demo data ready only then.
+  - Who can check it on HL-10 after its claim is accepted: only the person given the QA role, never the preview site's
+    bot account or a person with no role.
+  - Settings, Punch items, Import a CSV: the import any time, not only on the one-time ready screen.
 - `feature-edges.js`: the same features under double taps (Run, Ask Rovo, Import, Ask SmartSnagFix, Accept, Approve,
   marking a failed step), bad files and words (empty, header only, wrong columns, a photo named .csv, every row bad, a
   duplicate or blank room name, a page with its Rooms table removed, a reason too short), a reload while placing rooms,

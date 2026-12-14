@@ -771,7 +771,7 @@ export class HandoverService {
       if (!defect) return fail('VALIDATION', 'defect is required: a few words for what the photo shows.');
       const s = await this.store.getSettings();
       const raiseLink = s.projectKey && this.deps.appPageUrl ? await this.deps.appPageUrl(s.projectKey) : undefined;
-      await this.store.putMeta(`scan:${v.accountId}`, { trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, defect, room: p.room ? String(p.room).slice(0, 60) : undefined, at: this.now() });
+      await this.store.putMeta(`scan:${v.accountId}`, { trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, defect, room: p.room ? String(p.room).slice(0, 60) : undefined, at: this.now(), place: placeOf(s) });
       const found = DISCIPLINES.includes(trade as Discipline) ? await this.findProcedure({ query: defect, discipline: trade }) : undefined;
       // The demo tower follows DemoDev's own method statements first; a starter page only when none matches.
       const demoPages = !s.property ? new Set(Object.values(s.procedurePageIds ?? {})) : undefined;
@@ -853,8 +853,9 @@ export class HandoverService {
       const v = await this.viewer(caller);
       if (!v) return ok(null);
       const d = await this.store.getMeta<ScanDraft>(`scan:${v.accountId}`);
-      // A scan is offered for a day, then forgotten.
-      return ok(d && Date.parse(this.now()) - Date.parse(d.at) < 24 * HOUR ? d : null);
+      // A scan is offered for a day, then forgotten; and only where it was made (a demo scan never shows on a property).
+      const here = placeOf(await this.store.getSettings());
+      return ok(d && Date.parse(this.now()) - Date.parse(d.at) < 24 * HOUR && (d.place ?? DEMO_PLACE) === here ? d : null);
     });
   }
 
@@ -1008,6 +1009,7 @@ export class HandoverService {
         property: settings.property,
         projectKey: settings.projectKey,
         seeded: !!settings.seededAt,
+        ...((await this.demoUnfinished(settings, allSnags)) ? { demoUnfinished: true } : {}),
         wowIssueKey: settings.wowIssueKey,
         ...(settings.seededAt && settings.seedKeys?.[STORY_SEED_INDEX] ? { storyIssueKey: settings.seedKeys[STORY_SEED_INDEX] } : {}),
         workorders: wos.map((w) => forViewer(w, v, seeAll)),
@@ -1673,8 +1675,10 @@ export class HandoverService {
   }
 
   /**
-   * Who could check this independently? Teammates of the person asking (Teamwork Graph), then people in the Jira project,
-   * minus everyone who raised, diagnosed, approved or recorded work on it. A suggestion: the gate still decides.
+   * Who could check this independently? People who hold a SmartSnagFix role that may check (QA or approver), teammates
+   * of the person asking first (Teamwork Graph), minus the asker and everyone who raised, diagnosed, approved or
+   * recorded work on it. Never everyone on the site: Codegeist sites carry bot accounts of Jira's person type in every
+   * project. A suggestion: the gate still decides.
    */
   async suggestChecker(caller: Caller, p: { issueKey: string }): Promise<Result<{ people: { accountId: string; name: string; why: string }[] }>> {
     return this.safe(async () => {
@@ -1686,12 +1690,17 @@ export class HandoverService {
       const s = await this.store.getSettings();
       if (!people || !s.projectKey) return ok({ people: [] });
       const took = new Set([c.snag.raisedBy, c.rca?.recordedBy, c.rca?.confirmedBy, c.plan?.approvedBy, ...c.records.map((r) => r.recordedBy)].filter(Boolean).map((a) => personOf(a!)));
-      const [team, project] = await Promise.all([people.teammates(caller.accountId), people.projectPeople(s.projectKey)]);
-      const names = { ...Object.fromEntries(project.map((x) => [x.accountId, x.name])), ...(await people.names(team.filter((t) => !project.some((x) => x.accountId === t)))) };
-      const out: { accountId: string; name: string; why: string }[] = [];
-      for (const id of team) if (!took.has(id) && names[id]) out.push({ accountId: id, name: names[id], why: 'on your team' });
-      for (const x of project) if (!took.has(x.accountId) && !out.some((o) => o.accountId === x.accountId)) out.push({ ...x, why: 'in this project' });
-      return ok({ people: out.slice(0, 5) });
+      const can = Object.entries(s.roleMap ?? {}).filter(([id, role]) => (role === 'qa' || role === 'approver') && id !== caller.accountId && !took.has(id));
+      if (!can.length) return ok({ people: [] });
+      const team = new Set(await people.teammates(caller.accountId));
+      // Teammates first; the rest keep the order they were given their roles in.
+      const ranked = [...can.filter(([id]) => team.has(id)), ...can.filter(([id]) => !team.has(id))].slice(0, 5);
+      const names = await people.names(ranked.map(([id]) => id));
+      const out = ranked.filter(([id]) => names[id]).map(([id, role]) => {
+        const what = role === 'qa' ? 'QA' : 'approving engineer';
+        return { accountId: id, name: names[id], why: team.has(id) ? `${what}, on your team` : what };
+      });
+      return ok({ people: out });
     });
   }
 
@@ -2538,7 +2547,7 @@ export class HandoverService {
     const s = await this.store.getSettings();
     const parked = parkedDemoMessage(key, s);
     if (parked) return parked;
-    if (s.seedKeys?.includes(key)) return 'SmartSnagFix is still building this demo item. Open SmartSnagFix setup and press Reset the demo.';
+    if (isDemoKey(s, key)) return STILL_BUILDING;
     if (!s.projectKey || !key.startsWith(`${s.projectKey}-`)) return `${key || 'That'} is not a SmartSnagFix punch item. SmartSnagFix covers issues in project ${s.projectKey ?? '(not set up)'}.`;
     const issue = await this.deps.jira.readCapture(key).catch(() => undefined);
     if (!issue) return `${key} is not a SmartSnagFix punch item, and SmartSnagFix can't find it in Jira.`;
@@ -2600,10 +2609,10 @@ export class HandoverService {
       if (!c) {
         // A demo build that stopped part way leaves seeded issues with no chain yet: they must not close ungated.
         const st = await this.store.getSettings();
-        const { seedKeys, projectKey } = st;
+        const { projectKey } = st;
         const parked = parkedDemoMessage(String(issueKey), st);
         if (parked) return { result: false, errorMessage: parked };
-        if (seedKeys?.includes(String(issueKey))) return { result: false, errorMessage: 'SmartSnagFix is still building this demo item. Open SmartSnagFix setup and press Reset the demo.' };
+        if (isDemoKey(st, String(issueKey))) return { result: false, errorMessage: STILL_BUILDING };
         // Created straight in Jira in the gated project: no chain means nothing proven, so it can't close ungated.
         if (projectKey && String(issueKey).startsWith(`${projectKey}-`)) return { result: false, errorMessage: `Can't close ${issueKey}: it is not a SmartSnagFix punch item yet. Open the SmartSnagFix panel and press Bring into SmartSnagFix.` };
         return { result: true };
@@ -3302,7 +3311,9 @@ export class HandoverService {
       checks.push({ id: 'space', label: 'Confluence space', ok: space, hint: space ? `Procedures and handover records go to the ${s.spaceKey} space.` : 'Install SmartSnagFix in Confluence too and enter a space key you can write to.' });
       const procs = await this.store.listProcedureCache();
       checks.push({ id: 'procedures', label: 'Procedures', ok: procs.length >= 2, hint: `${procs.length} procedure pages cached (MS-WP-03, MS-EL-02 after seeding).` });
-      checks.push({ id: 'seed', label: 'Demo data', ok: !!s.seededAt, hint: s.seededAt ? `Loaded ${fmtDate(s.seededAt, this.rulesOf(s))}. The refused punch item is ${s.wowIssueKey}.` : 'Press Try the demo.' });
+      // Ready only when every demo item has its fix chain: issues alone are not a demo.
+      const unfinished = await this.demoUnfinished(s);
+      checks.push({ id: 'seed', label: 'Demo data', ok: !!s.seededAt && !unfinished, hint: unfinished ? `Not finished: ${UNFINISHED_HINT}` : s.seededAt ? `Loaded ${fmtDate(s.seededAt, this.rulesOf(s))}. The refused punch item is ${s.wowIssueKey}.` : 'Press Try the demo.' });
       return ok({ settings: s, checks, demoTools: !!this.deps.demoTools });
     });
   }
@@ -3366,19 +3377,25 @@ export class HandoverService {
    * One button for judges: creates what is missing (HL project, procedures space), puts our validator on every
    * transition into Done through a workflow scheme, saves settings and loads DemoDev. Admin only. This is the only
    * place the Jira configuration port is used. Each step reports what it did; a failed step says how to do it by hand.
+   * phase: run one part only and say which part comes next. The page calls the parts one after another, each well inside
+   * Forge's 25 s (a fresh site's project, space, portal and 27 issues in one call are not). Every part is safe to run again.
    */
-  async setupDemoDev(caller: Caller, p: { projectKey?: string; spaceKey?: string; withDemo?: boolean; deferChains?: boolean } = {}): Promise<Result<{ steps: SetupStep[]; wowIssueKey?: string; chainsPending?: boolean; addFrom?: number }>> {
+  async setupDemoDev(caller: Caller, p: { projectKey?: string; spaceKey?: string; withDemo?: boolean; deferChains?: boolean; phase?: SetupPhase } = {}): Promise<Result<{ steps: SetupStep[]; wowIssueKey?: string; chainsPending?: boolean; addFrom?: number; next?: SetupPhase; progress?: { done: number; total: number } }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
       const admin = this.deps.jiraAdmin;
       if (!admin) return fail('INTERNAL', 'Setup is not available here.');
       const key = String(p.projectKey || 'HL').toUpperCase();
-      const space = String(p.spaceKey || 'DD');
-      if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key) || !/^[A-Za-z0-9~]{1,255}$/.test(space)) return fail('VALIDATION', 'Project or space key looks wrong.');
       // The same workspace serves the demo and a builder's own property (withDemo: false skips the DemoDev data).
       const withDemo = p.withDemo !== false;
-      const name = withDemo ? 'DemoDev Skyline' : ((await this.store.getSettings()).property?.name ?? 'SmartSnagFix');
+      const s0 = await this.store.getSettings();
+      // A property gets a Confluence space of its own, never the demo's: chosen once, kept on the property.
+      const space = withDemo ? String(p.spaceKey || s0.parkedDemo?.spaceKey || 'DD') : String(p.spaceKey || s0.property?.spaceKey || (await this.propertySpaceKey(s0.property?.name ?? '')));
+      if (!/^[A-Z][A-Z0-9]{1,9}$/.test(key) || !/^[A-Za-z0-9~]{1,255}$/.test(space)) return fail('VALIDATION', 'Project or space key looks wrong.');
+      const name = withDemo ? 'DemoDev Skyline' : (s0.property?.name ?? 'SmartSnagFix');
+      const phases: SetupPhase[] = withDemo ? ['project', 'space', 'workflow', 'portal', 'data', 'issues', 'book', 'phone'] : ['project', 'space', 'workflow', 'portal', 'phone'];
+      if (p.phase !== undefined && !phases.includes(p.phase)) return fail('VALIDATION', `phase must be one of ${phases.join(', ')}.`);
       const steps: SetupStep[] = [];
       const step = async (label: string, fn: () => Promise<string>, manual: string) => {
         try {
@@ -3387,60 +3404,142 @@ export class HandoverService {
           steps.push({ label, ok: false, detail: `${e instanceof Error ? e.message : String(e)}. ${manual}` });
         }
       };
-      let project = await admin.project(key);
-      // Say where things live on this site: punch items are issues in this Jira project, procedures and records are pages
-      // in this Confluence space. Nothing is kept only in the browser.
-      await step('Jira project', async () => {
-        if (project) return `Punch items are issues in the Jira project ${key}, which was already here`;
-        await admin.createProject(key, `${name} punch list`.slice(0, 80), caller.accountId);
-        project = await admin.project(key);
-        if (!project) throw new Error('created, but not readable yet');
-        return `Punch items are issues in the new Jira project ${key} (${name} punch list)`;
-      }, `Create a company-managed project with key ${key}.`);
-      await step('Confluence space', async () => {
-        if (await this.deps.confluence.spaceId(space)) return `Procedures and handover records are pages in the Confluence space ${space}, which was already here`;
-        await this.deps.confluence.createSpace(space, name.slice(0, 200));
-        return `Procedures and handover records are pages in the new Confluence space ${space}`;
-      }, `Create a Confluence space with key ${space} and install SmartSnagFix in Confluence.`);
-      const s0 = await this.store.getSettings();
-      await this.store.putSettings({ ...s0, projectKey: key, spaceKey: space, demoMode: s0.demoMode ?? true });
-      await step('Validator on Done', async () => {
-        if (!project) throw new Error('no project');
-        const scheme = `${key}: SmartSnagFix gated`;
-        if ((await admin.schemeName(project.id)) === scheme) return 'already attached';
-        const type = project.issueTypes.find((t) => t.name === (s0.issueTypeName || 'Task')) ?? project.issueTypes[0];
-        const rule = type && (await admin.validatorRuleId(project.id, type.id));
-        if (!rule) throw new Error('Jira does not list the SmartSnagFix validator for this project yet');
-        const statuses = await admin.statuses(key, type.name);
-        const id = await admin.ensureGatedScheme(scheme, `SmartSnagFix punch item workflow (${key})`, statuses, rule);
-        await admin.switchScheme(project.id, id);
-        return 'attached to every transition into Done';
-      }, 'Add the validator "Fix chain complete and signed" to the Done transition of the project workflow (the panel gate works either way).');
-      await step('Contractor portal', async () => {
-        const portal = await admin.ensurePortal('DCP', withDemo ? 'DemoDev Contractor Portal' : `${name} portal`.slice(0, 80), caller.accountId);
-        if (!portal) return 'no Jira Service Management on this site: contractors need a licensed Jira seat';
-        const cur = await this.store.getSettings();
-        await this.store.putSettings({ ...cur, portal });
-        return portal.ownerRequestTypeId ? `${portal.projectKey} ready, with "Report a problem in my home" for owners` : `${portal.projectKey} ready. For owner reports, add a request type named "Report a problem in my home" in the portal settings, then run this again`;
-      }, 'Create a Jira Service Management project with key DCP, or skip it: contractors then use a licensed seat.');
-      const phone = () => step('Phone app units', async () => `${(await this.publishUnits()).chunks} list(s) published on ${key}`, 'The Android app falls back to its built-in demo list.');
-      if (!withDemo) {
-        await phone();
-        return ok({ steps });
-      }
-      const seeded = await this.seedDemo(caller, { deferChains: !!p.deferChains });
-      steps.push({ label: 'Demo data', ok: seeded.ok, detail: seeded.ok ? (seeded.data.added ? `added ${seeded.data.added} new demo ${seeded.data.added === 1 ? 'item' : 'items'}` : seeded.data.alreadySeeded ? 'already loaded' : `${seeded.data.snags} punch items loaded`) : seeded.error.message });
-      // The demo's property book (Tower A, its unit types and rooms), so Rovo answers rooms with a cited page.
-      if (seeded.ok)
-        await step('Property book', async () => {
-          const b = await new PropertyBook(this.deps).writeDemoBook(caller);
-          if (!b.ok) throw new Error(b.error.message);
-          return `${b.data.pages.length} pages in ${space}: the tower, its unit types and their rooms`;
-        }, 'Run setup again to write it.');
-      await phone();
+      let project: { id: string; issueTypes: { id: string; name: string }[] } | undefined;
+      const out: { chainsPending?: boolean; addFrom?: number; progress?: { done: number; total: number }; again?: boolean } = {};
+      const run: Record<SetupPhase, () => Promise<void>> = {
+        // Say where things live on this site: punch items are issues in this Jira project, procedures and records are
+        // pages in this Confluence space. Nothing is kept only in the browser.
+        project: () =>
+          step('Jira project', async () => {
+            project = await admin.project(key);
+            if (project) return `Punch items are issues in the Jira project ${key}, which was already here`;
+            await admin.createProject(key, `${name} punch list`.slice(0, 80), caller.accountId);
+            project = await admin.project(key);
+            if (!project) throw new Error('created, but not readable yet');
+            return `Punch items are issues in the new Jira project ${key} (${name} punch list)`;
+          }, `Create a company-managed project with key ${key}.`),
+        space: async () => {
+          // Saved before the space is made, so a retry after a stop part way uses the same key, never a second space.
+          const cur = await this.store.getSettings();
+          await this.store.putSettings({ ...cur, projectKey: key, spaceKey: space, demoMode: cur.demoMode ?? true, ...(cur.property && !withDemo ? { property: { ...cur.property, spaceKey: space } } : {}) });
+          await step('Confluence space', async () => {
+            if (await this.deps.confluence.spaceId(space)) return `Procedures and handover records are pages in the Confluence space ${space}, which was already here`;
+            await this.deps.confluence.createSpace(space, name.slice(0, 200));
+            return `Procedures and handover records are pages in the new Confluence space ${space}`;
+          }, `Create a Confluence space with key ${space} and install SmartSnagFix in Confluence.`);
+        },
+        workflow: () =>
+          step('Validator on Done', async () => {
+            project ??= await admin.project(key);
+            if (!project) throw new Error('no project');
+            const scheme = `${key}: SmartSnagFix gated`;
+            if ((await admin.schemeName(project.id)) === scheme) return 'already attached';
+            const type = project.issueTypes.find((t) => t.name === (s0.issueTypeName || 'Task')) ?? project.issueTypes[0];
+            const rule = type && (await admin.validatorRuleId(project.id, type.id));
+            if (!rule) throw new Error('Jira does not list the SmartSnagFix validator for this project yet');
+            const statuses = await admin.statuses(key, type.name);
+            const id = await admin.ensureGatedScheme(scheme, `SmartSnagFix punch item workflow (${key})`, statuses, rule);
+            await admin.switchScheme(project.id, id);
+            return 'attached to every transition into Done';
+          }, 'Add the validator "Fix chain complete and signed" to the Done transition of the project workflow (the panel gate works either way).'),
+        portal: () =>
+          step('Contractor portal', async () => {
+            const portal = await admin.ensurePortal('DCP', withDemo ? 'DemoDev Contractor Portal' : `${name} portal`.slice(0, 80), caller.accountId);
+            if (!portal) return 'no Jira Service Management on this site: contractors need a licensed Jira seat';
+            const cur = await this.store.getSettings();
+            await this.store.putSettings({ ...cur, portal });
+            return portal.ownerRequestTypeId ? `${portal.projectKey} ready, with "Report a problem in my home" for owners` : `${portal.projectKey} ready. For owner reports, add a request type named "Report a problem in my home" in the portal settings, then run this again`;
+          }, 'Create a Jira Service Management project with key DCP, or skip it: contractors then use a licensed seat.'),
+        data: async () => {
+          // In parts, a fresh demo's issues come in their own calls (phase issues), a batch each.
+          const seeded = await this.seedDemo(caller, { deferChains: !!p.deferChains || !!p.phase, ...(p.phase ? { issueBatch: 0 } : {}) });
+          if (seeded.ok && seeded.data.issuesPending) return;
+          steps.push({ label: 'Demo data', ok: seeded.ok, detail: seeded.ok ? (seeded.data.added ? `added ${seeded.data.added} new demo ${seeded.data.added === 1 ? 'item' : 'items'}` : seeded.data.alreadySeeded ? 'already loaded' : `${seeded.data.snags} punch items loaded`) : seeded.error.message });
+          if (seeded.ok && seeded.data.chainsPending) Object.assign(out, { chainsPending: true, ...(seeded.data.addFrom ? { addFrom: seeded.data.addFrom } : {}) });
+          if (seeded.ok && !p.phase) await run.book();
+        },
+        issues: async () => {
+          const made = await this.seedIssueStep(SEED_ISSUE_BATCH);
+          if (!made) return;
+          out.progress = { done: made.done, total: SEED_SNAGS.length };
+          if (made.done < SEED_SNAGS.length) return void (out.again = true);
+          steps.push({ label: 'Demo data', ok: true, detail: `${SEED_SNAGS.length} punch items loaded` });
+          out.chainsPending = true;
+        },
+        // The demo's property book (Tower A, its unit types and rooms), so Rovo answers rooms with a cited page.
+        book: async () => {
+          if (!(await this.store.getSettings()).seededAt) return;
+          await step('Property book', async () => {
+            const b = await new PropertyBook(this.deps).writeDemoBook(caller);
+            if (!b.ok) throw new Error(b.error.message);
+            return `${b.data.pages.length} pages in ${space}: the tower, its unit types and their rooms`;
+          }, 'Run setup again to write it.');
+        },
+        phone: () => step('Phone app units', async () => `${(await this.publishUnits()).chunks} list(s) published on ${key}`, 'The Android app falls back to its built-in demo list.'),
+      };
+      let next: SetupPhase | undefined;
+      if (p.phase) {
+        await run[p.phase]();
+        next = out.again ? p.phase : phases[phases.indexOf(p.phase) + 1];
+      } else for (const ph of phases.filter((x) => x !== 'issues' && x !== 'book')) await run[ph]();
       const s = await this.store.getSettings();
-      return ok({ steps, wowIssueKey: s.wowIssueKey, ...(seeded.ok && seeded.data.chainsPending ? { chainsPending: true, ...(seeded.data.addFrom ? { addFrom: seeded.data.addFrom } : {}) } : {}) });
+      return ok({ steps, wowIssueKey: s.wowIssueKey, ...(out.chainsPending ? { chainsPending: true, ...(out.addFrom ? { addFrom: out.addFrom } : {}) } : {}), ...(out.progress ? { progress: out.progress } : {}), ...(next ? { next } : {}) });
     });
+  }
+
+  /** A demo load that stopped part way: issues being made, or demo issues with no fix chain yet. */
+  private async demoUnfinished(s: Settings, snags?: Snag[]): Promise<boolean> {
+    if (s.property) return false;
+    if (s.seedDraft) return true;
+    if (!s.seededAt || !s.seedKeys?.length) return false;
+    const have = new Set((snags ?? (await this.store.listSnags())).map((x) => x.issueKey));
+    return s.seedKeys.some((k) => !have.has(k));
+  }
+
+  /**
+   * A new Confluence space key for a property: its words' first letters (Cedar Row Lofts: CRL), or the first letters of a
+   * one-word name, then a number when that key is taken on the site. Letters and digits only, as Confluence keys allow.
+   */
+  private async propertySpaceKey(name: string): Promise<string> {
+    const words = name.toUpperCase().split(/[^A-Z0-9]+/).filter((w) => /^[A-Z]/.test(w));
+    const base = (words.length > 1 ? words.map((w) => w[0]).join('') : (words[0] ?? '')).slice(0, 6) || 'SSF';
+    for (let n = 1; n <= 9; n++) {
+      const k = n === 1 ? base : `${base}${n}`;
+      if (k !== 'DD' && !(await this.deps.confluence.spaceId(k).catch(() => undefined))) return k;
+    }
+    return `${base.slice(0, 6)}${Date.parse(this.now()) % 1000}`;
+  }
+
+  /**
+   * A fresh demo's Jira issues, a batch per call. Which seed items are being created is saved before Jira is asked, so a
+   * call that stopped part way is picked up by the next one: issues Jira already made are found by their summary and
+   * adopted, never created twice. Undefined when there is nothing to create (the demo is loaded or a property is set up).
+   */
+  private async seedIssueStep(count: number): Promise<{ done: number } | undefined> {
+    const s = await this.store.getSettings();
+    if (s.seededAt || s.property || !s.projectKey) return undefined;
+    const keys = [...(s.seedDraft?.keys ?? [])];
+    const texts = SEED_SNAGS.map((sn) => seedIssueText(sn, findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!));
+    if (s.seedDraft?.creating?.length) {
+      // shortcut: Jira search can lag a few seconds behind a create; a retry within that time could make one again.
+      const found = await this.deps.jira.findIssuesBySummary(s.projectKey, s.seedDraft.creating.map((i) => texts[i].summary));
+      for (const i of s.seedDraft.creating) if (found[texts[i].summary]) keys[i] = found[texts[i].summary];
+    }
+    const missing = SEED_SNAGS.map((_, i) => i).filter((i) => !keys[i]).slice(0, count);
+    if (missing.length) {
+      await this.store.putSettings({ ...s, seedDraft: { keys, creating: missing } });
+      const made = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', missing.map((i) => texts[i]));
+      missing.forEach((i, j) => (keys[i] = made[j]));
+    }
+    const done = SEED_SNAGS.filter((_, i) => keys[i]).length;
+    const cur = await this.store.getSettings();
+    if (done < SEED_SNAGS.length) {
+      await this.store.putSettings({ ...cur, seedDraft: { keys } });
+      return { done };
+    }
+    const nowMs = Date.parse(this.now());
+    await this.store.putSettings({ ...cur, seedDraft: undefined, seededAt: this.now(), wowIssueKey: keys[SEED_SNAGS.findIndex((sn) => sn.wow)], seedKeys: keys, possessionDate: cur.possessionDate ?? new Date(nowMs - 90 * 24 * HOUR).toISOString() });
+    return { done };
   }
 
   /**
@@ -3456,13 +3555,17 @@ export class HandoverService {
       // Older installs did not store seed keys: the seed created its items in order, raised by the seed QA.
       const keys = s.seedKeys ?? (await this.store.listSnags()).filter((x) => x.raisedBy === SEED_ACTORS.qa).map((x) => x.issueKey).sort((a, b) => Number(a.split('-')[1]) - Number(b.split('-')[1]));
       if (keys.length !== SEED_SNAGS.length) return fail('INVALID_STATE', `Found ${keys.length} seeded items, expected ${SEED_SNAGS.length}. Load the demo data on a fresh project instead.`);
-      // Forge calls stop at 25 s, so the page resets in batches: pages first (batch 0), then 5 items per call.
+      // Forge calls stop at 25 s, so the page resets in batches of count items. The first batch also puts the pages back,
+      // so it builds only 2 items; the bills and the property book get a call of their own after the last items.
+      const batched = p?.count !== undefined;
+      const started = Date.now();
       const from = Math.max(0, Math.floor(Number(p?.from ?? 0)));
-      const count = p?.count === undefined ? keys.length : Math.max(1, Math.floor(Number(p.count)));
-      const to = Math.min(keys.length, from + count);
+      const count = batched ? Math.max(1, Math.floor(Number(p.count))) : keys.length;
       // add: build only seeded items that have no chain yet (new in the seed since this site loaded it); touch nothing else.
       const add = !!p?.add;
       const first = from === 0 && !add;
+      const upTo = Math.min(keys.length, from + (first && batched ? Math.min(count, 2) : count));
+      const finish = !add && upTo >= keys.length && (!batched || from >= keys.length);
       // Procedure pages back to the current text (and the cache with them).
       // Work orders back to the demo's too, rates included (a site seeded before rates existed has none).
       if (first) await this.store.putWorkOrders(WORK_ORDERS);
@@ -3475,22 +3578,31 @@ export class HandoverService {
       }
       // The pages go back to their seeded text, so procedure changes approved since are forgotten with them.
       if (first) await this.store.putMeta('procedureChanges', []);
-      for (const def of first ? PROCEDURES : []) {
+      await Promise.all((first ? PROCEDURES : []).map(async (def) => {
         const pageId = s.procedurePageIds?.[def.procedureId];
         if (pageId && !pageId.startsWith('local-')) {
           await this.deps.confluence.updatePage(pageId, def.title, renderProcedurePage(def));
           await this.loadProcedure(pageId, true);
         }
-      }
+      }));
       const nowMs = Date.parse(this.now());
       const transitions: Promise<unknown>[] = [];
       const built: string[] = [];
-      for (let i = from; i < to; i++) {
+      // count is an upper bound: a batch also stops when the next item, at the slowest item's cost so far, would pass the
+      // time budget, so a heavier item (more audit rows, a slower site) makes batches smaller instead of timing out.
+      const budget = this.deps.itemBudgetMs ?? 8_000;
+      let slowest = 0;
+      let to = from;
+      for (; to < upTo; to++) {
+        if (batched && to > from && Date.now() - started + slowest > budget) break;
+        const t0 = Date.now();
+        const i = to;
         if (add && (await this.store.getSnag(keys[i]))) continue;
         const { wo, chain } = await this.seedChainAt(i, keys, s, nowMs);
-        const to = await this.writeSeedChain(SEED_SNAGS[i], wo, chain);
-        transitions.push(this.deps.jira.transition(keys[i], to).catch(() => false));
+        const status = await this.writeSeedChain(SEED_SNAGS[i], wo, chain);
+        transitions.push(this.deps.jira.transition(keys[i], status).catch(() => false));
         built.push(keys[i]);
+        slowest = Math.max(slowest, Date.now() - t0);
       }
       await Promise.all(transitions);
       await Promise.all(built.map((k) => this.publishGate(k)));
@@ -3510,14 +3622,15 @@ export class HandoverService {
         }
         if (built.length) await this.billing.refreshAll();
         if (to >= keys.length) await this.seedComebackSteps(keys);
-      } else if (to >= keys.length) {
+      } else if (finish) {
         await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys, seededAt: this.now() });
         await this.seedBilling(keys);
         await this.seedComebackSteps(keys);
         // The demo's property book goes back to its pages too (a site with no Confluence space has none to write).
         await new PropertyBook(this.deps).writeDemoBook(caller);
       }
-      return ok({ reset: to - from, wowIssueKey: s.wowIssueKey, total: keys.length, ...(to < keys.length ? { next: to } : {}) });
+      const next = to < keys.length ? Math.max(to, from) : !add && !finish ? keys.length : undefined;
+      return ok({ reset: Math.max(0, to - from), wowIssueKey: s.wowIssueKey, total: keys.length, ...(next !== undefined ? { next } : {}) });
     });
   }
 
@@ -3657,7 +3770,7 @@ export class HandoverService {
   }
 
   /** Loads DemoDev: units, work orders, two procedure pages, 27 punch items (HL-3 is the refused one on a fresh project). Idempotent. */
-  async seedDemo(caller: Caller, p: { reset?: boolean; deferChains?: boolean } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean; chainsPending?: boolean; added?: number; addFrom?: number }>> {
+  async seedDemo(caller: Caller, p: { reset?: boolean; deferChains?: boolean; issueBatch?: number } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean; chainsPending?: boolean; issuesPending?: boolean; added?: number; addFrom?: number }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
@@ -3694,8 +3807,9 @@ export class HandoverService {
 
       // Procedures: Confluence pages when a space is set, else a local cache (still cited, marked local).
       const pageIds: Record<string, string> = { ...(s.procedurePageIds || {}) };
-      let procCount = 0;
-      for (const def of PROCEDURES) {
+      const procCount = PROCEDURES.length;
+      // Side by side: two pages one after the other are a third of a slow site's 25 s.
+      await Promise.all(PROCEDURES.map(async (def) => {
         const body = renderProcedurePage(def);
         let page: { pageId: string; url: string; version: number } | undefined;
         if (s.spaceKey) {
@@ -3723,8 +3837,7 @@ export class HandoverService {
           if (parsed.ok) await this.store.putProcedureCache(parsed.procedure);
         }
         pageIds[def.procedureId] = meta.pageId;
-        procCount++;
-      }
+      }));
 
       if (s.seededAt && !p?.reset) {
         await this.store.putSettings({ ...s, procedurePageIds: pageIds });
@@ -3755,19 +3868,16 @@ export class HandoverService {
       if (!s.projectKey) return fail('VALIDATION', 'Set the Jira project key first.');
 
       const wos = WORK_ORDERS;
-      const keys = await this.deps.jira.createIssues(
-        s.projectKey,
-        s.issueTypeName || 'Task',
-        SEED_SNAGS.map((sn) => seedIssueText(sn, findWorkOrder(wos, unitOf(sn.unitId), sn.discipline)!)),
-      );
+      await this.store.putSettings({ ...(await this.store.getSettings()), procedurePageIds: pageIds });
+      // The issues, resumable: issueBatch 0 leaves them to the page's own calls (setupDemoDev phase issues).
+      const made = p.issueBatch === 0 ? undefined : await this.seedIssueStep(SEED_SNAGS.length);
+      const after = await this.store.getSettings();
+      if (!after.seededAt) return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: made?.done ?? 0, alreadySeeded: false, issuesPending: true });
+      const keys = after.seedKeys!;
       const nowMs = Date.parse(this.now());
-      let wowIssueKey: string | undefined;
+      let wowIssueKey: string | undefined = after.wowIssueKey;
       // Under Forge's 25 s limit: the page builds the chains in batches through resetDemo.
-      if (p.deferChains) {
-        wowIssueKey = keys[SEED_SNAGS.findIndex((sn) => sn.wow)];
-        await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey, seedKeys: keys, possessionDate: s.possessionDate ?? new Date(nowMs - 90 * 24 * HOUR).toISOString() });
-        return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: keys.length, wowIssueKey, alreadySeeded: false, chainsPending: true });
-      }
+      if (p.deferChains) return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: keys.length, wowIssueKey, alreadySeeded: false, chainsPending: true });
       const transitions: Promise<unknown>[] = [];
       for (let i = 0; i < SEED_SNAGS.length; i++) {
         const sn = SEED_SNAGS[i];
@@ -3789,7 +3899,6 @@ export class HandoverService {
       }
       await Promise.all(transitions);
       await Promise.all(keys.map((k) => this.publishGate(k)));
-      await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey, seedKeys: keys, possessionDate: s.possessionDate ?? new Date(nowMs - 90 * 24 * HOUR).toISOString() });
       await this.seedBilling(keys);
       await this.seedComebackSteps(keys);
       return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: keys.length, wowIssueKey, alreadySeeded: false });
@@ -3841,6 +3950,15 @@ export type ClaimsList = {
 export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string; /** One cell per plan step, for the row's small rail. Absent with no plan. */ rail?: RailCell[] };
 
 export type SetupStep = { label: string; ok: boolean; detail: string };
+/** How to finish a demo load that stopped part way: the start button runs it again and picks up where it stopped. */
+const UNFINISHED_HINT = 'open Apps, SmartSnagFix and press Try the demo to finish loading it.';
+const STILL_BUILDING = 'SmartSnagFix is still building this demo item. Open Apps, SmartSnagFix and press Try the demo to finish loading it.';
+/** A demo issue, made or being made: it must not close ungated while its chain is missing. */
+const isDemoKey = (s: Settings, key: string) => !!s.seedKeys?.includes(key) || !!s.seedDraft?.keys.includes(key);
+/** The parts of setup, in order; the page runs them one call each (setupDemoDev phase). */
+export type SetupPhase = 'project' | 'space' | 'workflow' | 'portal' | 'data' | 'issues' | 'book' | 'phone';
+/** Demo issues per call on a fresh site: one bulk create, a few seconds even on a slow site. */
+const SEED_ISSUE_BATCH = 10;
 export type PortalView = {
   issueKey: string; unitId: string; room: string; company: string; done: number; total: number; waitingOnWitness: number[];
   next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string; crewMax?: number; material?: Step['material']; sentBack?: string; numbersOnly?: boolean; keptPhoto?: string } | null;
@@ -3852,7 +3970,10 @@ export type PortalView = {
   doorCodes?: boolean;
   demoDoorCode?: string;
 };
-export type ScanDraft = { trade?: string; defect: string; room?: string; at: string };
+/** place: the property it was made for, or the demo (placeOf). */
+export type ScanDraft = { trade?: string; defect: string; room?: string; at: string; place?: string };
+const DEMO_PLACE = 'demo';
+const placeOf = (s: Settings) => (s.property ? `property:${s.property.name}` : DEMO_PLACE);
 export type { MaterialsView, PolicyView, LineStatus, ApprovalView, ExtraView, SlipView, ReconLineView, StockItem } from './materialsDesk';
 export type ScanResult = {
   matched: boolean;
@@ -3929,7 +4050,7 @@ export function waitFor(s: Snag, hasPlan: boolean): string {
   return waitingOn(s.state, hasPlan);
 }
 export type PlanUnit = { unitId: string; tower: string; floor: number; flat: string; typeId: string; rooms: string[]; openSnags: number; fixingSnags: number; verifiedSnags: number; worst: 'none' | 'open' | 'fixing' | 'verified'; waitingOn: string; snags: PlanSnag[] };
-export type PlanView = { tower: string; property?: import('../core/property').Property; projectKey?: string; seeded: boolean; wowIssueKey?: string; /** The demo's video item (HL-10 on a fresh site): the judges' start line opens it. */ storyIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; plans: Record<string, { at: string; illustration?: boolean }>; stats: { open: number; fixing: number; verified: number } };
+export type PlanView = { tower: string; property?: import('../core/property').Property; projectKey?: string; seeded: boolean; /** The demo stopped loading part way: the start screen finishes it. */ demoUnfinished?: boolean; wowIssueKey?: string; /** The demo's video item (HL-10 on a fresh site): the judges' start line opens it. */ storyIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; plans: Record<string, { at: string; illustration?: boolean }>; stats: { open: number; fixing: number; verified: number } };
 export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources; /** A procedure change added this step after this many comebacks. */ addedAfter?: number; /** A procedure change tightened one of this step's limits, from what to what, after this many comebacks. */ tightened?: { kind: import('../core/comebacks').LimitKind; from: string; to: string; after: number } };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;

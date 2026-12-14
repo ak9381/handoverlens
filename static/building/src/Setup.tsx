@@ -6,7 +6,7 @@ import type { BookPage } from '@app/core/propertyBook';
 import { demoPlanBoxes, demoPlanUrl } from '@app/seed/demoPlan';
 import { PICK_RULES } from './rulesPick';
 import type { LayoutDraft } from '@app/service/ports';
-import { askAgent, call, isForge } from './api';
+import { askAgent, call, isForge, workspaceInParts } from './api';
 import { Icon } from './icons';
 import { planFromUrl, preparePlan } from './photo';
 import { RoomBoxEditor } from './RoomBoxes';
@@ -23,7 +23,7 @@ const PDF_MSG = 'That is a PDF. Open it, export page 1 as a PNG or JPEG, then ad
 type Step = 'start' | 'what' | 'units' | 'rooms' | 'run' | 'done';
 type RunLine = { label: string; state: 'wait' | 'busy' | 'ok' | 'fail'; detail?: string };
 
-export function Start({ onDemo, onSetup, busy, error }: { onDemo: () => void; onSetup: () => void; busy: boolean; error?: string }) {
+export function Start({ onDemo, onSetup, busy, error, progress, unfinished }: { onDemo: () => void; onSetup: () => void; busy: boolean; error?: string; progress?: string; unfinished?: boolean }) {
   return (
     <div className="hl-onboard" data-testid="start">
       <div className="hl-onboard-card">
@@ -33,14 +33,16 @@ export function Start({ onDemo, onSetup, busy, error }: { onDemo: () => void; on
         <div className="hl-onboard-actions" aria-busy={busy}>
           <div className="hl-start-choice">
             <button type="button" className="hl-btn primary big" data-testid="try-demo" disabled={busy} aria-describedby="start-demo-note" onClick={onDemo}>{busy ? 'Loading the demo…' : 'Try the demo'}</button>
-            <p className="hl-onboard-note" id="start-demo-note">The demo: a 20-floor tower with 27 punch items. About a minute to load.</p>
+            <p className="hl-onboard-note" id="start-demo-note">{unfinished ? 'The demo stopped loading part way. Press Try the demo to finish it.' : 'The demo: a 20-floor tower with 27 punch items. A few minutes to load on a new site.'}</p>
+            {/* The part running now, so a long first load never looks stuck. */}
+            <p className="hl-onboard-note" role="status" aria-live="polite" data-testid="demo-progress">{busy ? progress : ''}</p>
           </div>
           <div className="hl-start-choice">
             <button type="button" className="hl-btn big" data-testid="setup-own" disabled={busy} aria-describedby="start-own-note" onClick={onSetup}>Set up my own property</button>
             <p className="hl-onboard-note" id="start-own-note">One home, several homes or a building. No demo data.</p>
           </div>
         </div>
-        {error && <div className="hl-msg error" role="alert"><Icon name="warning" size={14} />{error}</div>}
+        {error && <div className="hl-msg error" role="alert" data-testid="demo-error"><Icon name="warning" size={14} />{error} Press Try the demo again: it carries on where it stopped.</div>}
       </div>
     </div>
   );
@@ -253,11 +255,18 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
   // The parts after the units: the Done gate, the procedures and the property book. Try again runs only these.
   const finish = async (mark: (label: string, state: RunLine['state'], detail?: string) => void) => {
     mark('Jira: closing needs proof', 'busy');
-    const ws = await call<{ steps: { label: string; ok: boolean; detail: string }[] }>('setupWorkspace', {});
+    // One part a call (project, space, gate, portal), each named on the row while it runs.
+    const ws = await workspaceInParts((text) => mark('Jira: closing needs proof', 'busy', text));
     // The gate row is Jira's: the project and the validator. A missing Confluence is said on the rows that need it.
-    const jiraBad = ws.ok ? ws.data.steps.find((x) => !x.ok && (x.label === 'Jira project' || x.label === 'Validator on Done')) : undefined;
-    const conf = ws.ok ? ws.data.steps.find((x) => x.label === 'Confluence space' && !x.ok) : undefined;
-    mark('Jira: closing needs proof', ws.ok && !jiraBad ? 'ok' : 'fail', ws.ok ? (jiraBad ? `${jiraBad.label}: ${jiraBad.detail}` : ws.data.steps.filter((x) => x.label === 'Jira project' || x.label === 'Validator on Done').map((x) => x.detail).join(' · ')) : ws.error.message);
+    const jiraBad = ws.steps.find((x) => !x.ok && (x.label === 'Jira project' || x.label === 'Validator on Done'));
+    const conf = ws.steps.find((x) => x.label === 'Confluence space' && !x.ok);
+    mark('Jira: closing needs proof', !ws.error && !jiraBad ? 'ok' : 'fail', ws.error ?? (jiraBad ? `${jiraBad.label}: ${jiraBad.detail}` : ws.steps.filter((x) => x.label === 'Jira project' || x.label === 'Validator on Done').map((x) => x.detail).join(' · ')));
+    if (ws.error) {
+      // The pages go to the property's own space, which that step makes: never write them anywhere else.
+      mark('Repair procedures', 'fail', 'Waits for the Jira step above. Press Try again.');
+      mark('Property book', 'fail', 'Waits for the Jira step above. Press Try again.');
+      return setStep('done');
+    }
     setNoConfluence(!!conf);
     if (conf) {
       mark('Repair procedures', 'fail', 'Needs Confluence, which SmartSnagFix cannot reach on this site.');

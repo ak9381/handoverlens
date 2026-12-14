@@ -13,7 +13,8 @@ type Batch = { created: { row: number; issueKey: string; contractor?: string }[]
 
 const SAMPLE = 'unit,room,trade,description\n101,Bath,plumbing,"Grout cracked, two tiles loose by the tub"\n102,Kitchen,electrical,Outlet by the sink is dead\n201,Living,HVAC,No air from the vent\n';
 
-export function PunchImport({ onDone }: { onDone?: (created: number) => void }) {
+/** open: shown as the card at once (Settings, Punch items), not as the one line the ready screen starts with. */
+export function PunchImport({ onDone, open: startOpen = false }: { onDone?: (created: number) => void; open?: boolean }) {
   const file = useRef<HTMLInputElement>(null);
   const [csv, setCsv] = useState<{ name: string; text: string } | null>(null);
   const [progress, setProgress] = useState<string | null>(null);
@@ -25,10 +26,10 @@ export function PunchImport({ onDone }: { onDone?: (created: number) => void }) 
   // Where a failed batch stopped: "Try the rest again" starts there.
   const [stoppedAt, setStoppedAt] = useState<number | undefined>(undefined);
   // Optional, so one line until asked for; the card it opens is the same.
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(startOpen);
   const head = useRef<HTMLHeadingElement>(null);
   // Opened by a tap: the line it replaced is gone, so focus moves to the card's heading.
-  useEffect(() => { if (open) head.current?.focus(); }, [open]);
+  useEffect(() => { if (open && !startOpen) head.current?.focus(); }, [open, startOpen]);
 
   async function run(start = 0, retry = false) {
     if (!csv) return;
@@ -76,7 +77,7 @@ export function PunchImport({ onDone }: { onDone?: (created: number) => void }) 
     );
   return (
     <section className="hl-book" data-testid="punch-import" aria-labelledby="punch-h">
-      <h3 id="punch-h" tabIndex={-1} ref={head}><Icon name="plus" size={16} />Punch items you already have</h3>
+      <h3 id="punch-h" tabIndex={-1} ref={head}><Icon name="plus" size={16} />{startOpen ? 'Import a CSV' : 'Punch items you already have'}</h3>
       <p className="hl-book-lead">A CSV with unit, room, trade and description. Each row goes to the contractor for its trade.</p>
       <button type="button" className="hl-btn subtle hl-import-sample" onClick={() => download('punch-items-sample.csv', SAMPLE)}><Icon name="download" size={14} /> Download a sample file</button>
       <div className="hl-raise-bare">

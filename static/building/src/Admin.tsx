@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { call, resetDemoInBatches } from './api';
+import { call, loadDemoInParts, resetDemoInBatches } from './api';
 import { ErrorMsg, Notice, Spinner, type Msg } from './ui';
 import WhatsAppConnect from './WhatsAppConnect';
 import MaterialsPolicyCard from './MaterialsPolicyCard';
@@ -23,7 +23,7 @@ const CHECKS: Record<string, { label: string; done: (st: any) => string; todo: (
   issuetype: { label: 'Work type', done: (st) => `Punch items use the ${st.issueTypeName || 'Task'} work type.`, todo: (st) => `The project has no ${st.issueTypeName || 'Task'} work type yet.` },
   space: { label: 'Confluence space', done: () => 'The space for the repair procedures is ready.', todo: () => 'Install SmartSnagFix in Confluence too.' },
   procedures: { label: 'Repair procedures', done: () => 'The procedure pages are in place.', todo: () => 'Set up the demo adds two pages.' },
-  seed: { label: 'Demo data', done: () => `${SEED_SNAGS.length} punch items loaded.`, todo: () => 'Not loaded yet.' },
+  seed: { label: 'Demo data', done: () => `${SEED_SNAGS.length} punch items loaded.`, todo: (st) => (st.seededAt || st.seedDraft ? 'Not finished: some punch items have no fix chain yet. Press Run setup again to finish.' : 'Not loaded yet.') },
 };
 
 type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools?: boolean };
@@ -57,23 +57,19 @@ export default function Admin() {
   const setup = async () => {
     setBusy(true);
     setSteps(null);
-    setMsg({ kind: 'info', text: 'Setting up DemoDev: project, procedures space, the Done validator, then the demo data. About a minute.' });
-    const r = await call<{ steps: { label: string; ok: boolean; detail: string }[]; wowIssueKey?: string; chainsPending?: boolean; addFrom?: number }>('setupDemoDev', { projectKey: form.projectKey || 'HL', spaceKey: form.spaceKey || 'DD', deferChains: true });
-    if (r.ok && r.data.chainsPending) {
-      const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: `Building the demo items: ${d} of ${t}.` }), r.data.addFrom);
-      if (e) { setBusy(false); return setMsg({ kind: 'error', text: e }); }
-    }
+    // One part a call, each named here while it runs, so a slow new site never passes Forge's 25 s.
+    const r = await loadDemoInParts((text) => setMsg({ kind: 'info', text: `${text}.` }), { projectKey: form.projectKey || 'HL', spaceKey: form.spaceKey || 'DD' });
     setBusy(false);
-    if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
-    setSteps(r.data.steps);
-    setMsg(r.data.steps.every((x) => x.ok) ? { kind: 'success', text: `Ready. Open ${r.data.wowIssueKey} and try to move it to Done.` } : { kind: 'warning', text: 'Mostly ready. One step needs doing by hand (below).' });
+    setSteps(r.steps);
+    if (r.error) { load(); return setMsg({ kind: 'error', text: `${r.error} Press Set up again: it carries on where it stopped.` }); }
+    setMsg(r.steps.every((x) => x.ok) ? { kind: 'success', text: `Ready. Open ${r.wowIssueKey} and try to move it to Done.` } : { kind: 'warning', text: 'Mostly ready. One step needs doing by hand (below).' });
     load();
   };
   const reset = async () => {
     setResetAsk(false);
     setBusy(true);
     setMsg({ kind: 'info', text: 'Putting the DemoDev items back to their starting state.' });
-    const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: `Resetting: ${d} of ${t}.` }));
+    const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: d >= t ? 'Resetting: the bills and the property book.' : `Resetting: ${d} of ${t} punch items.` }));
     setBusy(false);
     setMsg(e ? { kind: 'error', text: e } : { kind: 'success', text: `Reset done. ${s?.settings.wowIssueKey ?? 'The first demo item'} is back to steps 1 and 2 recorded.` });
     load();
@@ -136,10 +132,10 @@ export default function Admin() {
         <p className="hl-adm-lead">
           {st.seededAt
             ? 'Open Apps → SmartSnagFix to see the tower. A tip there says where to start.'
-            : `One button builds a sample tower with ${SEED_SNAGS.length} punch items on this site: a Jira project, the procedure pages and the gate on Done. About a minute.`}
+            : `One button builds a sample tower with ${SEED_SNAGS.length} punch items on this site: a Jira project, the procedure pages and the gate on Done. A few minutes on a new site, each part named as it runs.`}
         </p>
         <div className="hl-set-actions">
-          <button type="button" className={`hl-btn${st.seededAt ? '' : ' primary'}`} data-testid="setup-btn" disabled={busy} onClick={setup}>{st.seededAt ? 'Run setup again' : 'Set up the demo'}</button>
+          <button type="button" className={`hl-btn${st.seededAt ? '' : ' primary'}`} data-testid="setup-btn" disabled={busy} onClick={setup}>{st.seededAt || st.seedDraft ? 'Run setup again' : 'Set up the demo'}</button>
           <button type="button" className="hl-btn" data-testid="reset-btn" disabled={busy || !st.seededAt || resetAsk} aria-expanded={resetAsk} onClick={() => setResetAsk(true)}>Reset the demo</button>
         </div>
         {resetAsk && (
