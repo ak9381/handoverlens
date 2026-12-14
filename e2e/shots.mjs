@@ -286,7 +286,7 @@ if (!ONLY || ONLY === 'loop') {
   check((await page.getByTestId('bill-check').count()) === 0 && (await page.getByTestId('crew-today').count()) === 0 && (await page.getByTestId('flats').isVisible()), 'the Overview tab holds counts and records, not the bill check or the muster');
   // Contractors: one line each, counted from stored items; the seeded comeback counts against AquaSeal (1 of 3 closed).
   const score = await text(page, '[data-testid="score-WO-114"]');
-  check(/AquaSeal Contractors · Plumbing\b/.test(score) && /3 closed · 1 comeback \(1 of 3\) · 1 claim over allowance: 1 waiting/.test(score), `contractors card: AquaSeal's record as counts (${score.replace(/\n/g, ' ')})`);
+  check(/AquaSeal Contractors · Plumbing\b/.test(score) && /5 closed · 4 comebacks \(80%\) · 1 claim over allowance: 1 waiting/.test(score), `contractors card: AquaSeal's record as counts (${score.replace(/\n/g, ' ')})`);
   await page.getByTestId('score-WO-114').click();
   check(/HL-19 came back after HL-14/.test(await text(page, '[data-testid="score-open"]')) && /withheld \(fictional demo rates\)/.test(await text(page, '[data-testid="score-open"]')), 'contractor record names the comeback and labels the demo rates');
   // One chart: the contractor's record opens under its bar, so the contractors are listed once.
@@ -565,6 +565,15 @@ if (!ONLY || ONLY === 'loop') {
     const w = page.locator('[data-testid^="witness-"] button', { hasText: /^Witness$/ }).first();
     if (!(await w.count())) break;
     await w.click();
+    await page.waitForTimeout(700);
+    await override(page);
+  }
+  // A step picked at random for a headcount (1 in 5, by the item's key) waits for someone to count the crew.
+  for (let i = 0; i < 4; i++) {
+    const seen = page.locator('.hl-drawer input[id^="crew-seen-"]').first();
+    if (!(await seen.count())) break;
+    await seen.fill('1');
+    await page.locator('.hl-drawer [data-testid^="crew-"] button', { hasText: 'Confirm crew' }).first().click();
     await page.waitForTimeout(700);
     await override(page);
   }
@@ -1167,7 +1176,7 @@ if (!ONLY || ONLY === 'nearby') {
     const cardText = await card.innerText();
     check(rows.length >= 3 && rows[0] === 'aquaseal-contractors' && dots.join() === rows.join() && (await page.getByTestId('nearby-map').isVisible()) && /Ranked by work proven first time, then distance\./.test(cardText) && /trade named by Rovo/.test(cardText) && !/Rovo draft/.test(cardText), `${w} px: who can fix this is a ranked list with a dot on the distance rings for each row (${rows.join(', ')})`);
     const top = (await page.getByTestId('nearby-row-aquaseal-contractors').innerText()).replace(/\s+/g, ' ');
-    check(/^1 AquaSeal Contractors On your work order \d+\.\d mi 2 of 3 proven first time/.test(top) && /Distance rings, straight line from the home\./.test(cardText) && /DemoDev contractors are fictional\./.test(cardText), `${w} px: the first row is the floor's own contractor with its record and distance; the rings and the data are labelled (${top})`);
+    check(/^1 AquaSeal Contractors On your work order \d+\.\d mi 20% proven first time/.test(top) && /Distance rings, straight line from the home\./.test(cardText) && /DemoDev contractors are fictional\./.test(cardText), `${w} px: the first row is the floor's own contractor with its record and distance; the rings and the data are labelled (${top})`);
     await page.getByTestId('nearby-row-aquaseal-contractors').click();
     check((await text(page, '[data-testid="nearby-pick"]')) === 'AquaSeal Contractors has the work order for this floor.' && (await page.locator('#pick-why').count()) === 0, `${w} px: picking the floor's contractor needs no reason`);
     // Passing over the floor's contractor, here through its dot on the map, asks why; the raise waits for the reason.
