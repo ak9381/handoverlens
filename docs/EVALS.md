@@ -112,4 +112,16 @@ Production install, version 5.9.0, on the owner's Rovo site. Nothing simulated. 
 
 Screenshot: `screenshots/live-triage-queue.jpg`.
 
-**Still open on production 5.9.0.** The triage queue is fixed live (5 of 5, was 0 of 5). Extra square brackets around the property book links remain in 3 of 5 briefs (was 2 of 5 on 5.8.0), so rule 12 alone does not stop them. Only the Unit and Room cites get them, the ones job M asks for as "[page title, version N](url)"; the procedure link never does.
+**Was open on production 5.9.0; re-run on production 5.10.0, see "Live re-run on production 5.10.0 (14 Dec 2026): brief links" below.** The triage queue is fixed live (5 of 5, was 0 of 5). Extra square brackets around the property book links remain in 3 of 5 briefs (was 2 of 5 on 5.8.0), so rule 12 alone does not stop them. Only the Unit and Room cites get them, the ones job M asks for as "[page title, version N](url)"; the procedure link never does.
+
+## Live re-run on production 5.10.0 (14 Dec 2026): brief links
+
+Production install, version 5.10.0, on the owner's Rovo site. Nothing simulated. Each run is a new Rovo chat with the SmartSnagFix agent picked by name, opened from the Jira For you page, no work item attached. Seconds are from pressing Enter until Rovo's "Stop generating" button went away (checked every 0.5 s). Brackets were checked in the answer's page text: no "[" and no "]" anywhere, so none before a line break and none right after a link. No action card appeared in any run, so nothing was confirmed or cancelled.
+
+| Prompt | Runs | Passes | Seconds per run | Median s | Failures quoted |
+|---|---|---|---|---|---|
+| Give me the resident brief for HL-55 | 5 | 5 | 11.2, 11.7, 10.1, 9.1, 8.7 | 10.1 | none. Every run, word for word the same: the owner's words quoted ("Water on the floor in front of the vanity in the hall bath every morning. The bottom of the cabinet is swollen and peeling."), "Unit: Unit 0704 (The owner reported it from their own home in SmartSnagFix.)", "Room: Hall bath (The words say "hall bath".)", "Trade: plumbing (The words say "water", a Plumbing word.)", "Urgent: no (No word on the urgent list (water running, flooding, no power or heat, sparks, gas).)", then one line "Property book: DemoDev Skyline: Type B" with the page title as a link (the only property book cite), then "Starter SP-WP-01 Wet-area leak repair" linked, "No open item in the same room.", "The rules drafted this and I proposed changes only. A different QA person accepts or rejects each one in SmartSnagFix." Two links per answer, no square brackets, nothing accepted. |
+
+Screenshot: `screenshots/live-brief-links-5100.jpg`.
+
+**Closed on production 5.10.0.** The extra square brackets are gone (0 of 5, was 3 of 5 on 5.9.0). Unit and Room now carry only their reason as plain text and the property book page is cited once on its own line, so there is no inline "[page title, version N](url)" cite left for Rovo to wrap.
