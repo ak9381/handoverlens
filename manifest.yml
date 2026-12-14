@@ -815,7 +815,7 @@ modules:
           title: Same as
           type: string
           required: false
-          description: The earlier punch item's key when the person said it is the same one, otherwise blank.
+          description: The earlier punch item's key only when the person answered yes to "Is this the same as <key>?" in qa, otherwise blank.
         photoRead:
           title: Photo read
           type: string

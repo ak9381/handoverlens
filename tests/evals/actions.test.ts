@@ -398,7 +398,39 @@ describe('find-contractors', () => {
   it('a trade outside the five gets no procedure and no contractors', async () => {
     await freshSite();
     const r = await call('find-contractors', { trade: 'carpentry', defect: 'door sticks' });
-    expect(r.data).toMatchObject({ matched: false, contractors: [], message: expect.stringContaining("couldn't find a repair procedure") });
+    expect(r.data).toMatchObject({ matched: false, contractors: [], message: 'No company repair procedure matches this yet.' });
+  });
+  // Live eval 14 Dec A01: "This needs a licensed electrician." then "Raise it and pick the trade yourself."
+  it('F5 (A01): no match says "No company repair procedure matches this yet." and never asks the person to pick the trade', async () => {
+    await freshSite();
+    const r = await call('find-contractors', { trade: 'electrical', defect: 'loose switches hanging out, bare wires' });
+    expect(r.data).toMatchObject({ matched: false, message: 'No company repair procedure matches this yet.' });
+    expect(JSON.stringify(r.data)).not.toMatch(/pick the trade/);
+  });
+  // Live eval 14 Dec A11: cracked bathroom floor tiles were cited to MS-WP-03 Bathroom waterproofing, by the room word.
+  it('F10 (A11): cracked floor tiles in a bathroom match no waterproofing procedure; a room word alone is not a fit', async () => {
+    await freshSite();
+    const r = await call('find-contractors', { trade: 'architectural', defect: 'cracked and broken floor tiles in the bathroom', room: 'Bathroom' });
+    expect(r.data).toMatchObject({ matched: false, message: 'No company repair procedure matches this yet.' });
+    const q = await call('find-procedure', { query: 'cracked floor tiles bathroom', discipline: 'architectural' });
+    expect(q.data.candidates.map((c: { procedureId: string }) => c.procedureId)).not.toContain('MS-WP-03');
+    // A real defect word still fits, with its first step to cite.
+    const leak = await call('find-contractors', { trade: 'plumbing', defect: 'shower leak in the bathroom' });
+    expect(leak.data).toMatchObject({ matched: true, procedure: { firstStep: { stepNo: 1, citation: expect.stringMatching(/^\[DemoDev MS-WP-03 .*, step 1\]\(https:/) } } });
+  });
+  // Live eval 14 Dec A06 to A12: "a licensed drywall-painter", "mold-waters", "a licensed structural-engineer".
+  it('F6 (A06, A07, A09): the result carries a plain trade name and whether it is licensed, never a key', async () => {
+    await freshSite();
+    const named = async (trade: string) => {
+      const r = (await call('find-contractors', { trade, defect: 'peeling paint after a leak' })).data;
+      return { tradeLabel: r.tradeLabel, licensed: r.licensed };
+    };
+    expect(await named('drywall-painter')).toEqual({ tradeLabel: 'drywall and painting', licensed: false });
+    expect(await named('mold-water')).toEqual({ tradeLabel: 'mold and water damage', licensed: true });
+    expect(await named('structural')).toEqual({ tradeLabel: 'structural engineer', licensed: true });
+    expect(await named('electrical')).toEqual({ tradeLabel: 'electrician', licensed: true });
+    await rolesOn();
+    expect((await call('find-contractors', { ...ROOF, trade: 'drywall-painter' }, 'mallory')).data).toMatchObject({ tradeLabel: 'drywall and painting', licensed: false });
   });
   it('empty defect words are refused', async () => {
     await freshSite();
@@ -429,7 +461,11 @@ describe('find-contractors', () => {
         mapsUrl: 'https://www.google.com/maps/search/?api=1&query=roofer+near+78701',
         licenceUrl: 'https://www.tdlr.texas.gov/verify.htm',
         note: 'Results come from Google, not SmartSnagFix. We have not checked them.',
+        mapsLine: '[Search for roofers near 78701 on Google Maps](https://www.google.com/maps/search/?api=1&query=roofer+near+78701)',
+        licenceLine: '[Check the license](https://www.tdlr.texas.gov/verify.htm)',
       },
+      tradeLabel: 'roofer',
+      licensed: false,
       suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis.",
     });
     const text = JSON.stringify(r.data);
@@ -450,13 +486,21 @@ describe('find-contractors', () => {
     await freshSite();
     expect((await call('find-contractors', { trade: 'plumbing', defect: 'wet wall', zip: '123' })).error!.code).toBe('VALIDATION');
   });
-  it('a role holder is unchanged near the property, and also gets publicSearch for a ZIP outside its area', async () => {
+  // Live eval 14 Dec A01 to A09, A11, A12: with 78701 or no ZIP the action gave no links, and the agent made some up.
+  it('F1 (A01, A02): a role holder gets publicSearch for any known ZIP: their own, one inside the ring, or the home ZIP', async () => {
     await freshSite();
     const plain = await call('find-contractors', { trade: 'plumbing', defect: 'water stain on the ceiling below a bath' });
+    expect(plain.data.publicSearch).toMatchObject({ zip: '78701', mapsUrl: 'https://www.google.com/maps/search/?api=1&query=plumber+near+78701', mapsLine: expect.stringMatching(/^\[Search for plumbers near 78701 on Google Maps\]\(https:/) });
     await freshSite();
     const near = await call('find-contractors', { trade: 'plumbing', defect: 'water stain on the ceiling below a bath', zip: '78741' });
-    expect(stable(near)).toBe(stable(plain));
-    expect(near.data.publicSearch).toBeUndefined();
+    expect(near.data).toMatchObject({ matched: true, nearby: plain.data.nearby, publicSearch: { zip: '78741', licenceUrl: 'https://www.tdlr.texas.gov/verify.htm' } });
+    await freshSite();
+    const a02 = await call('find-contractors', { trade: 'electrical', defect: 'breaker hanging off the wall', zip: '78701' });
+    expect(a02.data.publicSearch).toMatchObject({ trade: 'electrician', licenceLine: '[Check the license](https://www.tdlr.texas.gov/verify.htm)' });
+    // A property with no home ZIP and none given: no links, so the agent asks the ZIP.
+    await freshSite();
+    await site.store.putSettings({ ...(await site.store.getSettings()), property: { name: 'No ZIP Tower' } as never, homeZip: undefined });
+    expect((await call('find-contractors', { trade: 'roofer', defect: 'damp patch' })).data.publicSearch).toBeUndefined();
     await freshSite();
     const far = await call('find-contractors', { trade: 'plumbing', defect: 'water stain on the ceiling below a bath', zip: '10001' });
     expect(far.data).toMatchObject({ matched: true, fictional: expect.stringContaining('fictional'), publicSearch: { trade: 'plumber', zip: '10001', mapsUrl: 'https://www.google.com/maps/search/?api=1&query=plumber+near+10001' } });
@@ -978,8 +1022,51 @@ describe('walk-answers', () => {
   });
   it('no hazard: not urgent and no safety line; trade and sameAs are optional', async () => {
     await freshSite();
-    const r = await call('walk-answers', { ...WALK, wetOrHazard: 'no', trade: '', sameAs: 'HL-3' });
+    const r = await call('walk-answers', { ...WALK, wetOrHazard: 'no', trade: '', sameAs: 'HL-3', qa: `${WALK.qa}\nQ: Is this the same as HL-3?\nA: yes, the same stain` });
     expect(r.data.suggestion).toEqual({ urgent: false, sameAs: 'HL-3' });
     expect(r.data.message).not.toMatch(/safe first/);
+  });
+  // Live eval 14 Dec B3: the card said "Same as: HL-49" though nobody asked or answered it.
+  it('F11 (B3): sameAs is refused unless the person answered yes to "Is this the same as <key>?"', async () => {
+    await freshSite();
+    const bad = async (x: Record<string, unknown>) => (await call('walk-answers', { ...WALK, ...x })).error;
+    expect(await bad({ sameAs: 'HL-3' })).toMatchObject({ code: 'VALIDATION', message: expect.stringContaining('Is this the same as HL-3?') });
+    expect((await bad({ sameAs: 'HL-3', qa: `${WALK.qa}\nQ: Is this the same as HL-3?\nA: no, a new one` }))!.code).toBe('VALIDATION');
+    expect((await bad({ sameAs: 'HL-3', qa: `${WALK.qa}\nQ: Is this the same as HL-19?\nA: yes` }))!.code).toBe('VALIDATION');
+    expect(await site.store.getMeta('walk:HL-27')).toBeUndefined();
+    const r = await call('walk-answers', { ...WALK, sameAs: 'hl-3', qa: `${WALK.qa}\nQ: Is this the same as HL-3?\nA: Yes I think so, same corner` });
+    expect(r.data.suggestion).toMatchObject({ sameAs: 'HL-3' });
+    // The answer is kept in the person's words.
+    expect((await site.store.getMeta<{ qa: { a: string }[] }>('walk:HL-27'))!.qa[3].a).toBe('Yes I think so, same corner');
+  });
+});
+
+// Live eval 14 Dec, wording (F2, F3, F4, F6, F14): a reply written from the real find-contractors result the way job E
+// says passes the owner's wording rules; the A06 reply as it came back fails them.
+describe('job E reply wording, on a sample answer', () => {
+  const breaks = (reply: string) => [
+    /your ZIP|<zip>/i.test(reply) && 'a ZIP placeholder',
+    /\] \(/.test(reply) && 'a link with a space between ] and (',
+    /\b(drywall-painter|mold-water|structural-engineer|general-contractor)s?\b/.test(reply) && 'an internal trade key',
+    /^(I understand|Sure|Of course|Certainly|Great|Since you)\b/im.test(reply) && 'a filler sentence',
+    /[\u00b7\u2013\u2014]/.test(reply) && 'a middle dot or a dash',
+    /\b(recommended|best|real)\b/i.test(reply) && 'a banned word',
+    /(^|[.!?]\s+)[A-Z]?\w+\s\w+[.!?](\s|$)/m.test(reply.replace(/\[[^\]]*\]\([^)]*\)/g, 'LINK')) && 'a two-word sentence',
+  ].filter(Boolean);
+  it('F14 (A06): the sample reply from the result has no break; the live A06 reply has five', async () => {
+    await freshSite();
+    const r = (await call('find-contractors', { trade: 'drywall-painter', defect: 'peeling ceiling paint after a leak', zip: '78701' })).data;
+    const sample = [
+      'This needs ' + r.tradeLabel + (r.licensed ? ', licensed.' : ' work.'),
+      r.message,
+      `[Raise it in SmartSnagFix](${r.raiseLink ?? 'https://x.test/raise'})`,
+      'Do you want me to send this job to up to 3 fixers near 78701?',
+      r.publicSearch.mapsLine,
+      r.publicSearch.licenceLine,
+      r.publicSearch.note,
+    ].join('\n');
+    expect(breaks(sample)).toEqual([]);
+    const a06 = 'This needs a licensed drywall-painter.\nI understand. Since you don\'t want to send a request, here are links.\n[Search for drywall-painters near your ZIP on Google Maps] (https://www.google.com/maps/search/drywall-painter)';
+    expect(breaks(a06)).toEqual(['a ZIP placeholder', 'a link with a space between ] and (', 'an internal trade key', 'a filler sentence', 'a two-word sentence']);
   });
 });

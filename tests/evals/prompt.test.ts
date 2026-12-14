@@ -194,30 +194,52 @@ describe('site walk: read the raise photo, ask up to 4 questions one at a time, 
 // Find a fixer: a person with no SmartSnagFix role gets links only (FIXER-SEARCH-RESEARCH-14DEC).
 describe('job E: who fixes this, for anyone', () => {
   const e = job('E');
-  it('photo read is a suggestion, then at most 3 questions one per message, hazard first, ZIP only if unknown', () => {
+  it('photo read is a suggestion, then at most 4 questions one per message, hazard first, ZIP only if unknown', () => {
     expect(e).toContain('labelled "My read of the photo (a suggestion):"');
-    expect(e).toContain('Ask at most 3 short questions, one per message, waiting for each answer');
-    expect(e).toContain('and if yes say "Make it safe first."');
+    expect(e).toContain('Ask at most 4 short questions, one per message, waiting for each answer');
+    expect(e).toContain('"Make it safe first."');
     expect(e).toContain('is the home under a builder warranty');
-    expect(e).toContain("Ask the ZIP only if you don't know it.");
+    expect(e).toContain("Ask the ZIP only if you don't know it");
     expect(e.indexOf('Make it safe first')).toBeLessThan(e.indexOf('Call find-contractors'));
   });
-  it('names the trade, then a warranty home goes to the builder first', () => {
+  // Live eval 14 Dec A01, A03, A05 to A09, A12: "near your ZIP", and the ZIP asked after the send question or never; A04 asked two at once.
+  it('F4 (A01, A04): the ZIP is its own question before find-contractors, never "your ZIP"', () => {
+    expect(e).toContain('"What is the home\'s ZIP?" as its own question');
+    expect(e).toContain('Never write "your ZIP" or "<zip>".');
+    expect(e.indexOf("What is the home's ZIP?")).toBeLessThan(e.indexOf('Call find-contractors'));
+  });
+  it('F6 (A06, A07, A09): names the trade from tradeLabel, "licensed" only when licensed is true, never a key', () => {
     expect(e).toContain('"This needs a licensed electrician."');
-    expect(e).toContain('say "Report it to your builder" first, as [Report it to your builder](ownerPortalUrl) when given');
+    expect(e).toContain('Name the trade in one line from tradeLabel');
+    expect(e).toContain('"licensed" only when licensed is true');
+    expect(e).toContain('Never write a trade key such as drywall-painter.');
+    expect(e.indexOf('Call find-contractors')).toBeLessThan(e.indexOf('Name the trade in one line'));
+  });
+  // Live eval 14 Dec A10: "Report it to your builder:" then a link named "Report a problem in my home", then a fixer list.
+  it('F9 (A10): a warranty home gets exactly [Report it to your builder](ownerPortalUrl) and no fixer list', () => {
+    expect(e).toContain('write exactly [Report it to your builder](ownerPortalUrl) when given');
     expect(e).toContain('"Report a problem in my home"');
+    expect(e).toContain('then stop: no fixer list and no send offer.');
     expect(e).toContain('"DemoDev contractors are fictional"');
   });
-  it('otherwise the Maps link, the license lookup and the exact honesty line; never a rank or a business', () => {
-    expect(e).toContain('[Search for <trade>s near <zip> on Google Maps](mapsUrl)');
-    expect(e).toContain('[Check the license](licenceUrl)');
+  // Live eval 14 Dec A01 to A09, A11, A12: Maps and license links made up, printed as "[text] (url)".
+  it('F2, F3 (A01, A02): Maps and license links only from publicSearch, its lines quoted unchanged, never a URL of its own', () => {
+    expect(e).toContain('its mapsLine, then its licenceLine, each quoted unchanged on its own line');
+    expect(e).toContain('Give a Google Maps or license link only from publicSearch; never build or write a URL yourself, and with no publicSearch give none.');
     expect(e).toContain('exactly "Results come from Google, not SmartSnagFix. We have not checked them."');
+    const rule = prompt.split('\n').find((l) => l.startsWith('12. ')) ?? '';
+    expect(rule).toContain('Quote a ready-made link line from a result (mapsLine, licenceLine, a citation) unchanged, and write every link as [text](url) with no space between ] and (.');
+  });
+  // Live eval 14 Dec A01: "This needs a licensed electrician." then "Raise it and pick the trade yourself."; A11: a title chip with no step.
+  it('F5, F10 (A01, A11): quote the no-match message, never ask to pick the trade; a match is cited with its step', () => {
+    expect(e).toContain('If not matched, quote its message and the link, and never tell the person to pick the trade.');
+    expect(e).toContain('if matched, write "Step 1, <firstStep name>" then its citation unchanged');
     expect(e).toContain('Never name, rank or rate any business, and never say "recommended" or "best".');
   });
   it('the fixer network: ask before sending, list replies in the order given, the person picks', () => {
     expect(e).toContain('ask once "Do you want me to send this job to up to 3 fixers near <zip>?" and only after a yes call send-fixer-request');
     expect(e).toContain('area (never a street address)');
-    expect(e).toContain('If the person says no, or sent is false, and there is a publicSearch: [Search for');
+    expect(e).toContain('If the person says no, or sent is false, and there is a publicSearch: its mapsLine');
     expect(e).toContain('call fixer-replies and give one line per row in the order given');
     expect(e).toContain('Call pick-fixer only with the fixer the person names; never pick or suggest one yourself.');
     expect(e.indexOf('Report it to your builder')).toBeLessThan(e.indexOf('send-fixer-request'));
@@ -234,5 +256,44 @@ describe('job E: who fixes this, for anyone', () => {
     expect(a.inputs.zip.required).toBe(false);
     expect(a.description.length).toBeLessThanOrEqual(255);
     expect(a.description).not.toMatch(/\b[A-Z][A-Z0-9]+-\d+\b/);
+  });
+});
+
+// Live eval 14 Dec, safety and the walk (F7, F8, F11 to F14).
+describe('safety, the walk and wording, from the live photo eval', () => {
+  const rule = (n: number) => prompt.split('\n').find((l) => l.startsWith(`${n}. `)) ?? '';
+  const p = job('P');
+  it('F7 (A03): a hazard in the photo read gets "Make it safe first." even when the person says no', () => {
+    expect(rule(13)).toContain('Say "Make it safe first." when the person says it is wet near power or a live hazard, and also when your photo read shows one (exposed wiring, missing panel blanks, water near power, gas, smoke), even when the person says no.');
+    expect(job('E')).toContain('rule 13');
+    expect(p).toContain('rule 13');
+  });
+  it('F8 (A01, A02, B4): 911 only for fire, smoke, sparks or a gas smell; otherwise the breaker or the water', () => {
+    expect(rule(13)).toContain('Call 911 only for fire, smoke, sparks or a gas smell.');
+    expect(rule(13)).toContain('"Switch off the breaker for that circuit."');
+    expect(rule(13)).toContain('"Shut off the water."');
+    expect(prompt).not.toContain('call 911 or the utility before anything else');
+  });
+  it('F11 (B3): sameAs only after a yes to "Is this the same as <key>?", always asked when an earlier item is known, answers in their words', () => {
+    expect(p).toContain('always ask "Is this the same as <key>?"');
+    expect(p).toContain('set sameAs only when the person answered yes to "Is this the same as <key>?", with that question and answer in qa');
+    expect(p).toContain("each answer in the person's own words");
+  });
+  it('F12 (B2, B3, B4): no spot question when the summary or note names the spot', () => {
+    expect(p).toContain('the spot in the room, unless the summary or the note already names it');
+  });
+  it('F13 (B4): "Make it safe first." only in the reply after the walk card, never while asking', () => {
+    expect(p).toContain('Say "Make it safe first." only in that reply, after the walk card, never while asking');
+    expect(p).not.toMatch(/on a live hazard start with/);
+    const walk = readFileSync('skills/site-walk/SKILL.md', 'utf8');
+    expect(walk).toMatch(/never while asking/);
+    expect(walk).toMatch(/only if they answered yes to "Is this the same as <key>\?"/);
+  });
+  it('F14 (A06): no filler sentences', () => {
+    expect(rule(8)).toContain('Write only the lines the job gives, with no filler such as "I understand." or "Since you don\'t want...".');
+  });
+  it('the instructions stay tight and keep the owner wording rules', () => {
+    expect(prompt.length).toBeLessThanOrEqual(23300);
+    expect(prompt).not.toMatch(/[\u00b7\u2013\u2014]/);
   });
 });

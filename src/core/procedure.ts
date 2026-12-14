@@ -224,11 +224,14 @@ export function scoreProcedure(query: string, p: { title: string; defectTypes: s
   const q = new Set(tok(query));
   if (q.size === 0) return 0;
   let score = 0;
-  for (const dt of p.defectTypes) for (const t of tok(dt)) if (q.has(t)) score += 2;
+  // A room word alone is no fit (live eval 14 Dec: cracked bathroom tiles matched bathroom waterproofing).
+  for (const dt of p.defectTypes) for (const t of tok(dt)) if (q.has(t) && !PLACES.has(t)) score += 2;
+  if (!score) return 0;
   for (const t of tok(p.title)) if (q.has(t)) score += 1;
   if (score > 0 && discipline && p.discipline.toLowerCase() === discipline.toLowerCase()) score += 1;
   return score;
 }
+const PLACES = new Set(['bathroom', 'bath', 'kitchen', 'bedroom', 'living', 'hall', 'balcony', 'laundry', 'toilet', 'floor', 'ceiling', 'shower', 'window', 'door']);
 const STOP = new Set(['the', 'and', 'for', 'with', 'this', 'that', 'demodev', 'below', 'snag', 'flat', 'room', 'wall', 'from']);
 
 
