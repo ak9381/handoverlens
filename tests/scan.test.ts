@@ -59,7 +59,7 @@ describe('find-contractors', () => {
     const { svc } = await seeded();
     const crack = await svc.findContractors(me, { trade: 'architectural', defect: 'hairline crack in plaster' });
     expect(crack.ok && crack.data).toMatchObject({ matched: false, contractors: [] });
-    expect(crack.ok && crack.data.message).toContain("I couldn't find a repair procedure");
+    expect(crack.ok && crack.data.message).toBe('No company repair procedure matches this yet.');
     const junk = await svc.findContractors(me, { trade: 'astrology', defect: 'something odd' });
     expect(junk.ok && junk.data).toMatchObject({ matched: false, contractors: [] });
   });

@@ -11,6 +11,7 @@ import { ErrorMsg, Skeleton, StatusGlyph } from './ui';
 import { ownerState } from './words';
 import { MiniRail, railKinds } from './viz';
 import { PlanThumb, pinOnImage } from './PlanImage';
+import { ReplayButton } from './Replay';
 
 const isOpen = (s: TenantSnag) => s.status.tone === 'open' || s.status.tone === 'fixing';
 // Open problems first, then anything else, then the fixed ones. The service already sorts each group newest first.
@@ -199,6 +200,7 @@ function TenantSnagCard({ s, drawing, rules, ask, onAnswered }: { s: TenantSnag;
               ))}
             </ol>
             {drawing && <PlanThumb typeId={drawing.typeId} plan={drawing} pin={pinOnImage(s, drawing.illustration, drawing.typeId)} label={s.room} tone={s.status.tone} />}
+            <ReplayButton issueKey={s.ref} />
           </>
         )}
       </div>

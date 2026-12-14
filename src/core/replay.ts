@@ -1,0 +1,151 @@
+// "Watch the repair": one punch item's chain (first visit to every comeback) as a timeline to play back over the room.
+// Every event is a stored audit row, with its evidence from the stage record it names; nothing here is made up.
+// Pure: names come in as a function. An owner reads roles, never names, step names, crew claims or money.
+import type { AuditEntry, Snag, StageRecord, Step } from './types';
+
+export type ReplayKind = 'reported' | 'triaged' | 'cause' | 'plan_approved' | 'step_recorded' | 'witnessed' | 'claim' | 'rejected' | 'signed' | 'came_back';
+/** The marker's color at that moment: red open, amber being fixed, green proven. */
+export type ReplayState = 'open' | 'fixing' | 'proven';
+export type ReplayEvent = {
+  at: string;
+  issueKey: string;
+  kind: ReplayKind;
+  stepNo?: number;
+  /** The step's name from the procedure (staff only). */
+  name?: string;
+  /** One short sentence, without the date (the UI puts the date in front in the site's time zone). */
+  label: string;
+  /** People the contractor recorded on the step (staff and the contractor only). */
+  crew?: number;
+  photoKey?: string;
+  reading?: string;
+  limit?: string;
+  state: ReplayState;
+};
+/** Where the item is: its room, and the pin as fractions of the room's box (0.5 when unknown). */
+export type ReplaySpot = { issueKey: string; room: string; x: number; y: number };
+export type Replay = { focus: string; unitId: string; room: string; timeZone?: string; spots: ReplaySpot[]; events: ReplayEvent[] };
+
+export type ReplayItem = {
+  snag: Pick<Snag, 'issueKey' | 'unitId' | 'room' | 'raisedAt' | 'raisedBy' | 'comebackOf' | 'pinX' | 'pinY' | 'pinOnPlan' | 'source'>;
+  audit: AuditEntry[];
+  records: StageRecord[];
+  steps: Pick<Step, 'stepId' | 'stepNo' | 'name' | 'limit'>[];
+};
+export type ReplayOpts = { owner: boolean; nameOf: (actor: string) => string; timeZone?: string };
+
+/** The chain's keys, first visit first: up through comebackOf to the first visit, then every comeback after it. */
+export function chainKeys(snags: Pick<Snag, 'issueKey' | 'comebackOf' | 'raisedAt'>[], focus: string): string[] {
+  const by = new Map(snags.map((s) => [s.issueKey, s]));
+  let root = by.get(focus);
+  if (!root) return [];
+  const seen = new Set([root.issueKey]);
+  while (root.comebackOf && by.has(root.comebackOf) && !seen.has(root.comebackOf)) {
+    root = by.get(root.comebackOf)!;
+    seen.add(root.issueKey);
+  }
+  const out: string[] = [];
+  const queue = [root.issueKey];
+  while (queue.length) {
+    const k = queue.shift()!;
+    if (out.includes(k)) continue;
+    out.push(k);
+    queue.push(...snags.filter((s) => s.comebackOf === k).sort((a, b) => a.raisedAt.localeCompare(b.raisedAt)).map((s) => s.issueKey));
+  }
+  return out;
+}
+
+type Detail = { seq?: number; stepId?: string; causeClass?: string; steps?: number; missing?: number; crewSeen?: number; source?: string };
+
+/** "Ray Kim (contractor)" reads as "Ray Kim" in a sentence; the role is in what they did. */
+const bare = (name: string) => name.replace(/ \([^)]*\)$/, '') || 'Someone';
+const possessive = (name: string) => (name === 'You' ? 'Your' : `${name}'s`);
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+const RECORDED = new Set(['stage_verified', 'stage_witness_pending', 'stage_headcount_pending', 'quick_fix_recorded']);
+
+/** The latest record of a step made by the time of the entry (a retried step has more than one). */
+function recordFor(records: StageRecord[], seq: number, at: string): StageRecord | undefined {
+  return records.filter((r) => r.seq === seq && r.recordedAt <= at).sort((a, b) => a.recordedAt.localeCompare(b.recordedAt)).at(-1);
+}
+
+/** One audit row as an event, or null for rows the replay leaves out (notices, drafts, who pays). */
+function eventOf(e: AuditEntry, it: ReplayItem, o: ReplayOpts): Omit<ReplayEvent, 'state'> | null {
+  const d = (e.detail ?? {}) as Detail;
+  const sn = it.snag;
+  const who = bare(o.nameOf(e.actor));
+  const base = { at: e.at, issueKey: sn.issueKey };
+  const seq = d.seq ?? (e.action.startsWith('quick_fix') ? 1 : undefined);
+  const step = seq === undefined ? undefined : it.steps.find((s) => s.stepId === d.stepId) ?? it.steps.find((s) => s.stepNo === seq);
+  const n = step?.stepNo ?? seq;
+  const named = !o.owner && step?.name ? { name: step.name } : {};
+  switch (e.action) {
+    case 'raised': {
+      if (sn.comebackOf) return { ...base, kind: 'came_back', label: `Came back as ${sn.issueKey}, so the spot is open again.` };
+      const tenant = d.source === 'tenant' || sn.source === 'tenant';
+      const label = o.owner ? (tenant ? `You reported it in the ${sn.room}.` : `QA found it in the ${sn.room} at inspection.`) : `${tenant ? 'The owner' : who} reported it in the ${sn.room}.`;
+      return { ...base, kind: 'reported', label };
+    }
+    case 'triage_accepted': return { ...base, kind: 'triaged', label: `${o.owner ? 'The site team' : who} accepted it at triage.` };
+    case 'triage_rejected': return { ...base, kind: 'rejected', label: `${o.owner ? 'The site team' : who} turned it down at triage.` };
+    case 'rca_confirmed': {
+      if (o.owner) return { ...base, kind: 'cause', label: 'The site team confirmed the cause.' };
+      const rec = it.audit.find((a) => a.action === 'rca_recorded' && a.at <= e.at);
+      const cause = String((rec?.detail as Detail | undefined)?.causeClass ?? '').replace(/_/g, ' ');
+      return { ...base, kind: 'cause', label: cause ? `${who} confirmed the cause as ${cause}.` : `${who} confirmed the cause.` };
+    }
+    case 'plan_approved': {
+      const total = it.steps.length || ((it.audit.find((a) => a.action === 'plan_proposed')?.detail as Detail | undefined)?.steps ?? 0);
+      const of = total ? ` of ${total} steps` : '';
+      return { ...base, kind: 'plan_approved', label: o.owner ? `The site team approved a fix plan${of}.` : `${who} approved a fix plan${of}.` };
+    }
+    case 'stage_witnessed': return { ...base, kind: 'witnessed', stepNo: n, ...named, label: o.owner ? `An inspector witnessed repair step ${n}.` : `${who} witnessed step ${n} on site.` };
+    case 'stage_witness_rejected': return { ...base, kind: 'rejected', stepNo: n, ...named, label: o.owner ? `An inspector asked for repair step ${n} again.` : `${who} sent step ${n} back at the witness check.` };
+    case 'stage_rejected': return { ...base, kind: 'rejected', stepNo: n, ...named, label: o.owner ? `Repair step ${n} was outside the limit and is done again.` : `${who} recorded step ${n} outside the limit.` };
+    case 'quick_fix_rejected': return { ...base, kind: 'rejected', stepNo: 1, label: o.owner ? 'The site team asked for the fix again.' : `${who} sent the quick fix back.` };
+    case 'claim_accepted': return o.owner ? null : { ...base, kind: 'claim', stepNo: n, label: `${who} accepted the crew claim on step ${n}.` };
+    case 'claim_sent_back': return o.owner ? null : { ...base, kind: 'claim', stepNo: n, label: `${who} sent the claim on step ${n} back.` };
+    case 'close_refused': {
+      const m = d.missing ?? 0;
+      return { ...base, kind: 'rejected', label: m ? `The gate refused to close it with ${m} step${m === 1 ? '' : 's'} missing.` : 'The gate refused to close it yet.' };
+    }
+    case 'signed': return { ...base, kind: 'signed', label: `${o.owner ? 'QA' : who} signed it off as proven.` };
+  }
+  if (!RECORDED.has(e.action) || n === undefined) return null;
+  const r = recordFor(it.records, seq!, e.at);
+  const crew = o.owner ? undefined : r?.crew ?? d.crewSeen;
+  const reading = r?.reading !== undefined ? `${r.reading} ${r.readingUnit ?? ''}`.trim() : undefined;
+  const limit = step?.limit ? String(step.limit.value) : undefined;
+  const ev = { ...base, kind: 'step_recorded' as const, stepNo: n, ...named, ...(crew ? { crew } : {}), ...(r?.photoKey ? { photoKey: r.photoKey } : {}) };
+  if (o.owner) return { ...ev, label: `The contractor recorded repair step ${n}${r?.photoKey ? ' with a photo' : ''}.` };
+  const head = crew && crew > 1 ? `${possessive(who)} crew of ${crew} recorded step ${n}` : `${who} recorded step ${n}`;
+  const tail = reading ? `: ${reading}${limit ? `, limit ${limit}` : ''}` : '';
+  return { ...ev, ...(reading ? { reading } : {}), ...(reading && limit ? { limit } : {}), label: `${upper(head)}${tail}.` };
+}
+
+const NEXT: Partial<Record<ReplayKind, ReplayState>> = { came_back: 'open', plan_approved: 'fixing', step_recorded: 'fixing', witnessed: 'fixing', signed: 'proven' };
+
+/** The timeline for `focus`: every item on its chain the viewer may see, in time order, each event with the marker's state. */
+export function buildReplay(focus: string, items: ReplayItem[], o: ReplayOpts): Replay {
+  const raw = items.flatMap((it) => it.audit.map((e) => ({ e, ev: eventOf(e, it, o) })));
+  raw.sort((a, b) => a.e.at.localeCompare(b.e.at) || a.e.key.localeCompare(b.e.key));
+  let state: ReplayState = 'open';
+  const events: ReplayEvent[] = [];
+  for (const { ev } of raw) {
+    if (!ev) continue;
+    // A proven item stays green until it comes back; a late note on it does not turn it amber.
+    const next = NEXT[ev.kind];
+    if (next && !(state === 'proven' && next === 'fixing')) state = next;
+    events.push({ ...ev, state });
+  }
+  const f = items.find((i) => i.snag.issueKey === focus)?.snag ?? items[0]?.snag;
+  const frac = (n: number | undefined, onPlan?: boolean) => (onPlan || typeof n !== 'number' || !Number.isFinite(n) ? 0.5 : Math.min(1, Math.max(0, n)));
+  return {
+    focus,
+    unitId: f?.unitId ?? '',
+    room: f?.room ?? '',
+    ...(o.timeZone ? { timeZone: o.timeZone } : {}),
+    spots: items.map((i) => ({ issueKey: i.snag.issueKey, room: i.snag.room, x: frac(i.snag.pinX, i.snag.pinOnPlan), y: frac(i.snag.pinY, i.snag.pinOnPlan) })),
+    events,
+  };
+}

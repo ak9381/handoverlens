@@ -572,6 +572,7 @@ async function fixerEdges() {
     ok(odd.ok && !odd.data.publicSearch, 'fixer: a trade outside the list gets no Maps link');
     const [x, y] = await Promise.all([1, 2].map(() => call(a.page, 'findContractors', { trade: 'hvac', defect: 'no air', zip: '10001' })));
     ok(x.ok && y.ok && x.data.publicSearch.mapsUrl === y.data.publicSearch.mapsUrl, 'fixer: a double call gives the same link');
+    ok(x.ok && /^\[[^\]]+\]\(https:\/\/[^\s()]+\)$/.test(x.data.publicSearch.mapsLine) && /^\[Check the license\]\(https:/.test(x.data.publicSearch.licenceLine), 'fixer: the link lines are Markdown with no space between ] and (');
     const e = await errs(a.page);
     ok(e.length === 0, `fixer edges: no console errors (${e.join(' | ')})`);
   } finally {

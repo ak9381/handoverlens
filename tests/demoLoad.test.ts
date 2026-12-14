@@ -25,6 +25,14 @@ function slowSite({ heavyRows = false } = {}) {
   m.jiraAdmin.projects.clear(); // brand new: no HL project yet
   m.confluence.spaces = new Set();
   let storeOps = 0;
+  // A simulated clock in test milliseconds: a wait starts at the current time and ends cost later; waits started side by
+  // side overlap. No real timers, so a busy machine cannot make a call look slower than the site would be.
+  let vnow = 0;
+  const wait = async (ms: number) => {
+    const start = vnow;
+    await new Promise((res) => setImmediate(res));
+    vnow = Math.max(vnow, start + ms);
+  };
   const fail = { at: '', times: 0, after: false };
   const slow = <T extends object>(o: T): T =>
     new Proxy(o, {
@@ -33,7 +41,7 @@ function slowSite({ heavyRows = false } = {}) {
         if (typeof v !== 'function' || typeof k !== 'string') return v;
         return async (...a: unknown[]) => {
           const cost = k === 'createIssues' ? 1 + 0.3 * (a[2] as unknown[]).length : (SLOW[k] ?? CALL_S);
-          await new Promise((res) => setTimeout(res, cost * MS_PER_S));
+          await wait(cost * MS_PER_S);
           if (fail.at === k && fail.times > 0 && !fail.after) {
             fail.times--;
             throw new Error(`Task timed out (${k})`);
@@ -54,10 +62,11 @@ function slowSite({ heavyRows = false } = {}) {
   svc.deps.jiraAdmin = slow(m.jiraAdmin);
   // The server's own time guard, on the test's clock: 8 s of item work a call.
   svc.deps.itemBudgetMs = 8 * MS_PER_S;
+  svc.deps.clockMs = () => vnow;
   if (heavyRows) {
     const atomically = m.store.atomically.bind(m.store);
     m.store.atomically = async (ops) => {
-      for (let n = 0; n < 2; n++) await new Promise((res) => setTimeout(res, (0.2 + 0.04 * ops.length) * MS_PER_S));
+      for (let n = 0; n < 2; n++) await wait((0.2 + 0.04 * ops.length) * MS_PER_S);
       return atomically(ops);
     };
   }
@@ -75,9 +84,9 @@ function slowSite({ heavyRows = false } = {}) {
   /** The Forge bridge as the page sees it: one resolver call, timed like the site would time it. */
   const call = async (name: string, payload: any) => {
     const ops = storeOps;
-    const t0 = Date.now();
+    const t0 = vnow;
     const r = await resolvers[name](payload);
-    calls.push({ name, phase: payload?.phase, seconds: (Date.now() - t0) / MS_PER_S + (storeOps - ops) * STORE_S });
+    calls.push({ name, phase: payload?.phase, seconds: (vnow - t0) / MS_PER_S + (storeOps - ops) * STORE_S });
     if (process.env.HL_TIMES) console.log(name, payload?.phase ?? payload?.from ?? "", calls.at(-1)!.seconds.toFixed(1), "s", storeOps - ops, "store ops");
     return r;
   };

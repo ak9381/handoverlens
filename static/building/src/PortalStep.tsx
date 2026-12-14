@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { PortalView } from '@app/service/service';
 import type { FixerPortalView } from '@app/service/fixers';
 import FixerPortal from './FixerPortal';
+import { ReplayButton } from './Replay';
 import { formatLimit } from '@app/core/procedure';
 import { call } from './api';
 import { preparePhoto } from './photo';
@@ -394,6 +395,7 @@ function ContractorStep() {
           onAccess={async (when) => { const r = await call<{ askedOwner: boolean }>('portalNeedAccess', { when, requestKey: requestParam() }); setMsg(r.ok ? { kind: 'success', text: r.data.askedOwner ? 'The owner has been asked.' : 'The site team has been told.' } : { kind: 'error', text: r.error.message }); }}
         />
       </div>
+      <ReplayButton requestKey={requestParam() ?? ''} />
     </div>
   );
 }

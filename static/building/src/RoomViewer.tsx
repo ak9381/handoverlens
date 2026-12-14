@@ -51,7 +51,7 @@ async function modelBytes(issueKey: string, scan: RoomScan): Promise<ArrayBuffer
 }
 
 /** The layout for the dollhouse: the sample's from the app's own files, an iPhone scan's from the work item (one call). */
-async function layoutOf(issueKey: string, scan: RoomScan): Promise<RoomLayout> {
+export async function layoutOf(issueKey: string, scan: RoomScan): Promise<RoomLayout> {
   let text: string;
   if (!scan.layoutAttachmentId && scan.sampleLayoutUrl) {
     const r = await fetch(scan.sampleLayoutUrl);

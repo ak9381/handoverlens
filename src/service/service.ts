@@ -21,6 +21,8 @@ import { claimLines, type ClaimLine } from '../core/claimLines';
 import { MaterialsDesk } from './materialsDesk';
 import { BillingDesk, reviewerRole } from './billing';
 import { LoopDesk } from './loop';
+import { RecheckDesk } from './recheck';
+import { isHazard } from '../core/hazard';
 import { VpDesk } from './vp';
 import { FixerDesk } from './fixers';
 import { appendStepToPage, replaceStepInPage, parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
@@ -35,9 +37,8 @@ import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHea
 import { ACTIVITY_MAX, listActivity, type ActivityEntry } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedOwnerPhotoKey, seedPhotoKey } from '../seed/illustrations';
-import { milesBetween, rankNearby, splitHandedBack, zipPoint, type NearbyContractor } from '../core/nearby';
-import { RING_MILES } from '../core/proofmap';
-import { FIXER_TRADES, publicSearch, validZip, type PublicSearch } from '../core/fixer';
+import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
+import { FIXER_TRADES, fixerName, publicSearch, validZip, type PublicSearch } from '../core/fixer';
 import { boxCenter, unitWords } from '../core/property';
 import { IMPORT_BATCH, parsePunchCsv } from '../core/punchCsv';
 import { scorecards } from '../core/scorecard';
@@ -46,6 +47,7 @@ import type { AtomicOp, Caller, Deps, Settings } from './ports';
 import { PropertyBook } from './propertyBook';
 import { checkTriageChange, residentBrief, TRIAGE_FIELDS, type ResidentBrief, type TriageChange, type TriageField } from '../core/residentBrief';
 import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
+import { buildReplay, chainKeys, type Replay, type ReplayItem } from '../core/replay';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
 export type RecordStatus = 'verified' | 'witness_pending' | 'headcount_pending' | 'rejected';
@@ -137,7 +139,7 @@ export class HandoverService {
     const plan = await this.store.getPlan(sn.issueKey);
     const total = sn.lane === 'quick' ? 1 : (plan?.stages.filter((x) => !x.removed).length ?? 0);
     const due = dueFor(externalView(sn), this.now(), unit?.handoverDate ?? s.possessionDate, rules, s.serviceTargetDays);
-    const t = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: [...recs.values()].filter((r) => r.pass).length, stepsTotal: total, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, rules);
+    const t = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: [...recs.values()].filter((r) => r.pass).length, stepsTotal: total, due, signedAt: sn.signedAt, triageNote: sn.triageNote, sameAs: sn.duplicateOf }, rules);
     return t.label === 'Proven' ? { label: t.label, detail: `${t.detail} Is it fixed? Open this request to say yes or no.` } : t;
   }
 
@@ -235,15 +237,11 @@ export class HandoverService {
         await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerConfirmedAt: this.now() } }, { kind: 'audit', value: await this.audit(sn.issueKey, actor, 'owner_confirmed') }]);
         return ok({});
       }
-      const s = await this.store.getSettings();
       const note = String(p.note ?? '').trim().slice(0, 1000);
-      const raw = `Came back after ${sn.issueKey}: ${note || sn.rawText}`.slice(0, 2000);
-      const [issueKey] = await this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', [{ summary: snagSummary(unitWords(await this.store.getUnit(sn.unitId), sn.unitId, s.property), sn.room, raw), description: `${raw}\n\nThe owner says ${sn.issueKey} is not fixed. The full procedure applies.` }]);
       // Waits for QA triage: QA marks which step of the original procedure failed before it is routed.
-      const back: Snag = { issueKey, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: raw, state: 'raised', raisedBy: actor, raisedAt: this.now(), woId: sn.woId, source: 'tenant', triage: 'pending', stage: 'warranty', lane: 'proven', comebackOf: sn.issueKey, ownerRequestKey: sn.ownerRequestKey, ownerNotified: 'Reported again' };
-      await this.deps.jira.linkIssues(sn.issueKey, issueKey).catch(() => undefined);
-      await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerRequestKey: undefined, cameBackAs: issueKey } }, { kind: 'audit', value: await this.audit(sn.issueKey, actor, 'owner_not_fixed', { comeback: issueKey }) }]);
-      await this.commit([{ kind: 'snag', value: back }, { kind: 'audit', value: await this.audit(issueKey, actor, 'raised', { source: 'tenant', comebackOf: sn.issueKey }) }]);
+      const { issueKey } = await this.recheck.openComeback(sn, { actor, raw: `Came back after ${sn.issueKey}: ${note || sn.rawText}`, why: `The owner says ${sn.issueKey} is not fixed.`, source: 'tenant' });
+      // The original's word flips to Came back on the phones once the comeback exists.
+      await this.commit([{ kind: 'snag', value: { ...sn, ownerRequestKey: undefined, cameBackAs: issueKey } }, { kind: 'audit', value: await this.audit(sn.issueKey, actor, 'owner_not_fixed', { comeback: issueKey }) }]);
       if (sn.ownerRequestKey) await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `Thanks for telling us. We reopened it as ${issueKey}; this time every repair step is checked.`).catch(() => undefined);
       return ok({ comeback: issueKey });
     }
@@ -251,14 +249,18 @@ export class HandoverService {
 
   /** Gate result, missing steps with citations, who it waits on, chain version and time. No notes, names or who pays. */
   async publishGate(issueKey: string): Promise<void> {
+    // What the status property below can reuse instead of reading it again.
+    const known: Parameters<RecheckDesk['publishStatus']>[1] = {};
     try {
       const c = await this.loadChain(issueKey);
       if (!c) return;
+      known.snag = c.snag;
       // The bill check reads each item's part and its work order's snapshot, so they follow every write to the chain.
       await this.billing.chainChanged(c).catch(() => undefined);
       const g = evaluateGate(c, { now: this.now() });
-      const chainVersion = (await this.store.listAudit(issueKey)).length;
-      const settings = await this.store.getSettings();
+      known.audit = await this.store.listAudit(issueKey);
+      const chainVersion = known.audit.length;
+      const settings = (known.settings = await this.store.getSettings());
       await this.deps.jira.setIssueProperty(issueKey, GATE_PROPERTY, {
         allowed: g.allowed,
         headline: g.explanationText.split('\n')[0],
@@ -279,6 +281,8 @@ export class HandoverService {
     } catch {
       /* the snapshot is a convenience for outside agents; a failed write never blocks the chain */
     }
+    // My reports on the phones (handoverlens.status): its own try, queued for the daily nudge when Jira refuses it.
+    if (known.snag) await this.recheck.publishStatus(issueKey, known).catch(() => undefined);
   }
 
   /** Wraps a body so nothing ever throws out of a resolver (a throw leaves the panel spinning). */
@@ -779,7 +783,7 @@ export class HandoverService {
         if (!zip) return fail('VALIDATION', 'zip is required: the 5 digit US ZIP of the home.');
         const search = publicSearch(p?.trade, zip);
         if (!search) return fail('VALIDATION', `trade must be one of: ${FIXER_TRADES.join(', ')}.`);
-        return ok({ matched: false, contractors: [], publicSearch: search, publicOnly: true, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
+        return ok({ matched: false, contractors: [], publicSearch: search, publicOnly: true, ...fixerName(p.trade), suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
       }
       const trade = String(p?.trade ?? '').toLowerCase().trim();
       const defect = String(p?.defect ?? '').slice(0, 300).trim();
@@ -796,7 +800,7 @@ export class HandoverService {
       if (!best) {
         // No procedure to cite, but who covers the home for that trade is still worth showing.
         const near = DISCIPLINES.includes(trade as Discipline) ? await this.nearbyFor(s, v, trade) : undefined;
-        return ok({ matched: false, message: "I couldn't find a repair procedure for this. Raise it and pick the trade yourself.", trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, contractors: [], ...(near ? { nearby: near.nearby, ...(near.homeZip ? { homeZip: near.homeZip } : {}), ...(near.fictional ? { fictional: near.fictional } : {}) } : {}), raiseLink, ...extra, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
+        return ok({ matched: false, message: 'No company repair procedure matches this yet.', trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, contractors: [], ...(near ? { nearby: near.nearby, ...(near.homeZip ? { homeZip: near.homeZip } : {}), ...(near.fictional ? { fictional: near.fictional } : {}) } : {}), raiseLink, ...extra, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
       }
       const proc = (await this.loadProcedure(best.pageId)).procedure;
       const first = proc?.steps[0];
@@ -818,15 +822,13 @@ export class HandoverService {
 
   /**
    * ownerPortalUrl: the owner's "Report a problem in my home" form, for a home under the builder's warranty.
-   * publicSearch: only when the ZIP the person gave is beyond the largest ring around the property (or either is unknown).
+   * publicSearch: for any known ZIP, the person's or else the property's, so the agent never has to make a link up.
+   * tradeLabel and licensed: the trade's plain name for the reply, never its key.
    */
-  private fixerExtras(s: Settings, trade: string, zip: string): Pick<ScanResult, 'publicSearch' | 'ownerPortalUrl'> {
+  private fixerExtras(s: Settings, trade: string, zip: string): Pick<ScanResult, 'publicSearch' | 'ownerPortalUrl' | 'tradeLabel' | 'licensed'> {
     const portal = s.portal?.url && s.portal.ownerRequestTypeId ? `${s.portal.url}/create/${s.portal.ownerRequestTypeId}` : undefined;
-    const home = zipPoint(s.homeZip ?? (!s.property ? DEMO_HOME_ZIP : undefined));
-    const there = zipPoint(zip);
-    const outside = !!zip && (!home || !there || milesBetween(home, there) > RING_MILES[RING_MILES.length - 1]);
-    const search = outside ? publicSearch(trade, zip) : null;
-    return { ...(search ? { publicSearch: search } : {}), ...(portal ? { ownerPortalUrl: portal } : {}) };
+    const search = publicSearch(trade, zip || (s.homeZip ?? (!s.property ? DEMO_HOME_ZIP : '')));
+    return { ...(search ? { publicSearch: search } : {}), ...(portal ? { ownerPortalUrl: portal } : {}), ...fixerName(trade) };
   }
 
   /**
@@ -1299,6 +1301,8 @@ export class HandoverService {
         unitLabel: unitWords(unit, c.snag.unitId, settings.property),
         ...(unit && planRefs(settings)[unit.typeId] ? { drawing: { typeId: unit.typeId, at: planRefs(settings)[unit.typeId].at, ...(planRefs(settings)[unit.typeId].illustration ? { illustration: true } : {}) } } : {}),
         payer: c.payer,
+        // The phone's short clip: a link to the Jira attachment (Jira's own permissions decide who can open it).
+        ...(c.snag.clip ? { clipUrl: `${await this.deps.jira.siteUrl().catch(() => '')}/secure/attachment/${encodeURIComponent(c.snag.clip.attachmentId)}/${encodeURIComponent(c.snag.clip.fileName)}` } : {}),
         audit: auditList.sort((a, b) => a.at.localeCompare(b.at)),
         viewer: v ? { role: v.role, actorId: v.actorId, demoMode: v.demoMode, persona: v.persona, company: v.company, ownProperty: !!settings.property } : null,
         names,
@@ -1610,7 +1614,7 @@ export class HandoverService {
         const reused = await this.store.findRecordByPhotoSha(photo.sha);
         if (reused) return fail('VALIDATION', `This photo was already used on ${reused.issueKey} step ${reused.seq}. Take a new one.`);
         const time = this.captureOf(photo, p.capturedAt, opts.channel);
-        const late = captureTimeProblem(time.capturedAt, c.snag.raisedAt, this.now());
+        const late = captureTimeProblem(time.capturedAt, c.snag.recheckAt ?? c.snag.raisedAt, this.now(), c.snag.recheckAt ? 'the re-check' : undefined);
         if (late) return fail('VALIDATION', late);
         const door = await this.doorProblem(c.snag.unitId, p.doorCode);
         if (door) return fail('VALIDATION', door);
@@ -1669,7 +1673,7 @@ export class HandoverService {
     if (reused) return fail('VALIDATION', `This photo was already used on ${reused.issueKey}${reused.stepId === QUICK_STEP ? '' : ` step ${reused.seq}`}. Take a new one.`);
     const now = this.now();
     const time = this.captureOf(photo, p.capturedAt, opts.channel);
-    const late = captureTimeProblem(time.capturedAt, c.snag.raisedAt, now);
+    const late = captureTimeProblem(time.capturedAt, c.snag.recheckAt ?? c.snag.raisedAt, now, c.snag.recheckAt ? 'the re-check' : undefined);
     if (late) return fail('VALIDATION', late);
     const door = await this.doorProblem(c.snag.unitId, p.doorCode);
     if (door) return fail('VALIDATION', door);
@@ -1948,7 +1952,9 @@ export class HandoverService {
       if (await this.store.getSnag(issueKey)) return fail('INVALID_STATE', 'Already a punch item.');
       const cap = await this.deps.jira.readCapture(issueKey);
       if (!cap || !cap.labels.includes('handoverlens-capture')) return fail('NOT_FOUND', 'Not a phone capture.');
-      const c = (cap.capture ?? {}) as { unitId?: string; room?: string; trade?: string; text?: string; pointX?: number; pointY?: number };
+      // A re-check of an item already claimed as done (recheckOf and verdict): the same capture trigger, its own rules.
+      if ((cap.capture as { recheckOf?: unknown } | undefined)?.recheckOf) return this.recheck.fromCapture(issueKey, accountId, cap).then((r) => (r.ok ? ok({ issueKey: r.data.issueKey, woId: '' }) : r));
+      const c = (cap.capture ?? {}) as { unitId?: string; room?: string; trade?: string; text?: string; pointX?: number; pointY?: number; urgent?: unknown; hazard?: unknown; pointFound?: unknown };
       const unit = await this.store.getUnit(String(c.unitId ?? ''));
       if (!unit || !unit.rooms.includes(String(c.room))) return fail('VALIDATION', 'Unknown unit or room.');
       // The phone no longer asks for a trade: none sent means a draft trade from the words and QA confirms it at triage.
@@ -1965,6 +1971,10 @@ export class HandoverService {
       if (role !== 'qa' || noTrade) snag.triage = 'pending';
       if (typeof c.pointX === 'number') snag.pinX = clamp01(c.pointX);
       if (typeof c.pointY === 'number') snag.pinY = clamp01(c.pointY);
+      // "Dangerous now?" on the phone: the person's answer, or the words (sparks, gas, water at an outlet).
+      if (c.hazard === true || c.urgent === true || isHazard(raw)) snag.urgent = true;
+      // The raise photo is the image attachment only; the phone's short clip stays an attachment, kept as evidence.
+      if (cap.clip) snag.clip = { attachmentId: cap.clip.id, fileName: cap.clip.fileName };
       const sha = cap.photoDataUrl ? await photoSha(cap.photoDataUrl) : undefined;
       if (sha && cap.photoDataUrl) {
         snag.photoKey = `${issueKey}/${sha.slice(0, 16)}`;
@@ -1972,7 +1982,7 @@ export class HandoverService {
       }
       await this.commit([
         { kind: 'snag', value: snag },
-        { kind: 'audit', value: await this.audit(issueKey, snag.raisedBy, 'raised', { source: 'field', unitId: unit.unitId, room: snag.room, woId: snag.woId, photo: !!sha }) },
+        { kind: 'audit', value: await this.audit(issueKey, snag.raisedBy, 'raised', { source: 'field', unitId: unit.unitId, room: snag.room, woId: snag.woId, photo: !!sha, ...(cap.clip ? { clip: true } : {}), ...(c.pointFound === true ? { pointed: true } : {}), ...(snag.urgent ? { urgent: true } : {}) }) },
       ]);
       await this.portalForQuick(snag, wo?.contractorName);
       await this.autoPlan({ accountId }, snag);
@@ -1983,9 +1993,15 @@ export class HandoverService {
   /** The phone sends the photo just after creating the issue; when it lands (an issue update), attach it to the punch item. */
   async fillCapturePhoto(issueKey: string): Promise<Result<{ photo: boolean }>> {
     return this.safe<{ photo: boolean }>(async () => {
-      const snag = await this.store.getSnag(issueKey);
-      if (!snag || snag.source !== 'field' || snag.photoKey) return ok({ photo: false });
+      let snag = await this.store.getSnag(issueKey);
+      if (!snag || snag.source !== 'field' || (snag.photoKey && snag.clip)) return ok({ photo: false });
       const cap = await this.deps.jira.readCapture(issueKey);
+      // The clip can land after the photo (two uploads): keep it once it is there.
+      if (cap?.clip && !snag.clip) {
+        snag = { ...snag, clip: { attachmentId: cap.clip.id, fileName: cap.clip.fileName } };
+        await this.store.atomically([{ kind: 'snag', value: snag }]);
+      }
+      if (snag.photoKey) return ok({ photo: false });
       const sha = cap?.photoDataUrl ? await photoSha(cap.photoDataUrl) : undefined;
       if (!sha || !cap?.photoDataUrl) return ok({ photo: false });
       const photoKey = `${issueKey}/${sha.slice(0, 16)}`;
@@ -2055,6 +2071,7 @@ export class HandoverService {
    */
   async nudgeOverdue(): Promise<{ nudged: number }> {
     await this.loop.retryFailed().catch(() => undefined);
+    await this.recheck.retryStatus().catch(() => undefined);
     const s = await this.store.getSettings();
     const today = this.now().slice(0, 10);
     const units = new Map((await this.store.listUnits()).map((u) => [u.unitId, u]));
@@ -2529,6 +2546,39 @@ export class HandoverService {
     });
   }
   getItemThread(caller: Caller, p: { issueKey: string }) { return this.loop.getItemThread(caller, p); }
+
+  // ---------- re-check, My reports status and the field cases (src/service/recheck.ts) ----------
+  protected get recheck(): RecheckDesk {
+    return new RecheckDesk({
+      deps: this.deps,
+      store: this.store,
+      now: () => this.now(),
+      viewer: (c) => this.viewer(c),
+      safe: (fn) => this.safe(fn),
+      loadChain: (k) => this.loadChain(k),
+      guard: (v, sn) => this.guard(v, sn),
+      commit: (ops) => this.commit(ops),
+      audit: (k, a, act, d) => this.audit(k, a, act, d),
+      storedPhoto: (k, key) => this.storedPhoto(k, key),
+      failedStepOf: (sn, p, a, at) => this.failedStepOf(sn, p, a, at),
+      autoPlan: (c, sn) => this.autoPlan(c, sn),
+      nameOf: (a, v) => this.nameOf(a, v),
+      words: async (unitId, room, discipline, woId, raw) => {
+        const s = await this.store.getSettings();
+        const unit = unitWords(await this.store.getUnit(unitId), unitId, s.property);
+        const wo = (await this.store.listWorkOrders()).find((w) => w.woId === woId);
+        return { summary: snagSummary(unit, room, raw), description: snagDescription(unit, room, discipline, wo, raw) };
+      },
+      tellRecheck: (p) => this.loop.tellRecheck(p),
+    });
+  }
+  recheckItem(caller: Caller, p: Parameters<RecheckDesk['recheckItem']>[1]) { return this.recheck.recheckItem(caller, p); }
+  recheckNoAccess(caller: Caller, p: { issueKey: string; note?: string }) { return this.recheck.recheckNoAccess(caller, p); }
+  markDuplicate(caller: Caller, p: { issueKey: string; of: string }) { return this.recheck.markDuplicate(caller, p); }
+  moveOptions(caller: Caller, p: { issueKey: string }) { return this.recheck.moveOptions(caller, p); }
+  moveItem(caller: Caller, p: { issueKey: string; unitId: string; room: string; reason?: string }) { return this.recheck.moveItem(caller, p); }
+  /** The issue update event (trigger only, never a resolver): an item moved out of Done or edited in plain Jira. */
+  jiraUpdated(issueKey: string, p: { category?: string; by?: string; fields?: string[] }) { return this.recheck.jiraUpdated(issueKey, p); }
   waitingFor(caller: Caller, p: { issueKey: string }) { return this.loop.waitingFor(caller, p); }
 
   // ---------- VP view, item trail and weekly page (src/service/vp.ts) ----------
@@ -2553,6 +2603,40 @@ export class HandoverService {
   }
   getVpSummary(caller: Caller, p: { project?: string } = {}) { return this.vp.getVpSummary(caller, p); }
   getItemTrail(caller: Caller, p: { issueKey: string }) { return this.vp.getItemTrail(caller, p); }
+
+  // ---------- Watch the repair: one item's chain as a timeline (src/core/replay.ts) ----------
+  /** Site staff and a contractor on their own work orders read names; an owner reads their own unit's items, by role. */
+  async getItemReplay(caller: Caller, p: { issueKey: string }): Promise<Result<Replay>> {
+    return this.safe(async () => this.replayFor(await this.viewer(caller), String(p?.issueKey ?? '').trim().toUpperCase()));
+  }
+
+  /** The crew portal's read-only replay: the punch item linked to the request, on the caller's company's work order. */
+  async portalReplay(caller: Caller, p: { requestKey: string }): Promise<Result<Replay>> {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      return this.replayFor(pc.v, pc.key);
+    });
+  }
+
+  private async replayFor(v: Viewer | undefined, key: string): Promise<Result<Replay>> {
+    const snags = await this.store.listSnags();
+    const focus = snags.find((x) => x.issueKey === key);
+    if (!focus) return fail('NOT_FOUND', `${key || 'That punch item'} is not a SmartSnagFix punch item.`);
+    const owner = v?.persona === 'tenant';
+    const blocked = async (sn: Snag) => (owner ? (sn.unitId === v!.unitId ? null : fail<never>('NOT_FOUND', `${sn.issueKey} is not in your home.`)) : this.guard(v, sn));
+    const no = await blocked(focus);
+    if (no) return no;
+    const items: ReplayItem[] = [];
+    // Each item on the chain is checked on its own: a comeback on another company's work order stays out.
+    for (const k of chainKeys(snags, key)) {
+      if (await blocked(snags.find((x) => x.issueKey === k)!)) continue;
+      const c = (await this.loadChain(k))!;
+      items.push({ snag: c.snag, audit: await this.store.listAudit(k), records: c.records, steps: c.procedure?.steps ?? [] });
+    }
+    const s = await this.store.getSettings();
+    return ok(buildReplay(key, items, { owner, nameOf: (a) => this.nameOf(a, v), timeZone: this.rulesOf(s).timeZone }));
+  }
 
   // ---------- fixer network (src/service/fixers.ts) ----------
   protected get fixers(): FixerDesk {
@@ -2690,6 +2774,8 @@ export class HandoverService {
         const parked = parkedDemoMessage(String(issueKey), st);
         if (parked) return { result: false, errorMessage: parked };
         if (isDemoKey(st, String(issueKey))) return { result: false, errorMessage: STILL_BUILDING };
+        // A phone re-check of another item is not a punch item of its own: it closes once it is recorded there.
+        if (await this.recheck.isRecheckCapture(String(issueKey))) return { result: true };
         // Created straight in Jira in the gated project: no chain means nothing proven, so it can't close ungated.
         if (projectKey && String(issueKey).startsWith(`${projectKey}-`)) return { result: false, errorMessage: `Can't close ${issueKey}: it is not a SmartSnagFix punch item yet. Open the SmartSnagFix panel and press Bring into SmartSnagFix.` };
         return { result: true };
@@ -2938,7 +3024,8 @@ export class HandoverService {
       const waiting = (await this.store.listSnags())
         // Owner reports and phone captures (a capture with no trade is held for QA to confirm the drafted one).
         .filter((sn) => (sn.source === 'tenant' || sn.source === 'field') && sn.triage === 'pending' && (!projectKey || sn.issueKey.startsWith(`${projectKey}-`)))
-        .sort((a, b) => a.raisedAt.localeCompare(b.raisedAt));
+        // Dangerous now first, then oldest first.
+        .sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent) || a.raisedAt.localeCompare(b.raisedAt));
       const items = await Promise.all(
         waiting.slice(0, 20).map(async (sn) => ({ issueKey: sn.issueKey, unitLabel: unitWords(await this.store.getUnit(sn.unitId), sn.unitId, property), room: sn.room, trade: String(sn.discipline), urgent: !!sn.urgent, waitingSince: sn.raisedAt, link: `${site}/browse/${sn.issueKey}`, source: sn.source === 'field' ? ('field' as const) : ('tenant' as const) })),
       );
@@ -3068,7 +3155,7 @@ export class HandoverService {
         const stages = stageStatuses(c);
         const done = stages.filter((x) => x.status === 'verified').length;
         const due = dueFor(externalView(sn), now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
-        const status = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: done, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, this.rulesOf(s));
+        const status = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: done, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote, sameAs: sn.duplicateOf }, this.rulesOf(s));
         // Plain-words history built from the chain itself (works for seeded snags too). No names, notes or costs.
         // In the order of the repair, not of the clock: a witnessed step is stamped when the witness signs, which can
         // be after a later step was recorded. A step's date is the day the work was recorded as done.
@@ -3245,11 +3332,13 @@ export class HandoverService {
           rail: railOf(stages),
           citation: citeStep?.step && c.procedure ? `${c.procedure.procedureId} v${c.procedure.version}, step ${citeStep.step.stepNo}` : undefined,
           source: sn.source ?? 'qa',
+          ...(sn.urgent && bucket !== 'done' ? { urgent: true } : {}),
           ...rowPhoto(sn, stages),
         });
       }
       const order = { redo: 0, todo: 1, waiting: 2, done: 3 } as const;
-      items.sort((a, b) => order[a.bucket] - order[b.bucket] || (a.bucket === 'done' ? b.dueAt.localeCompare(a.dueAt) : a.dueAt.localeCompare(b.dueAt)));
+      // A live hazard is first in the queue, whatever its bucket.
+      items.sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent) || order[a.bucket] - order[b.bucket] || (a.bucket === 'done' ? b.dueAt.localeCompare(a.dueAt) : a.dueAt.localeCompare(b.dueAt)));
       return ok({ company: v.company, companies, items });
     });
   }
@@ -3390,7 +3479,7 @@ export class HandoverService {
         const c = (await this.loadChain(sn.issueKey))!;
         const stages = stageStatuses(c);
         const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
-        const st = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, this.rulesOf(s));
+        const st = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote, sameAs: sn.duplicateOf }, this.rulesOf(s));
         const snagPage = sn.state === 'closed' ? await this.findRecordPage(spaceKey, sn, label).catch(() => undefined) : undefined;
         rows.push({
           issueKey: sn.issueKey, room: sn.room, discipline: tradeName(String(sn.discipline)), rawText: sn.rawText, source: sn.source ?? 'qa', status: st.label, raisedAt: sn.raisedAt, dueAt: due.dueAt, overdue: due.overdue,
@@ -3686,7 +3775,8 @@ export class HandoverService {
       // Forge calls stop at 25 s, so the page resets in batches of count items. The first batch also puts the pages back,
       // so it builds only 2 items; the bills and the property book get a call of their own after the last items.
       const batched = p?.count !== undefined;
-      const started = Date.now();
+      const clock = this.deps.clockMs ?? Date.now;
+      const started = clock();
       const from = Math.max(0, Math.floor(Number(p?.from ?? 0)));
       const count = batched ? Math.max(1, Math.floor(Number(p.count))) : keys.length;
       // add: build only seeded items that have no chain yet (new in the seed since this site loaded it); touch nothing else.
@@ -3722,15 +3812,15 @@ export class HandoverService {
       let slowest = 0;
       let to = from;
       for (; to < upTo; to++) {
-        if (batched && to > from && Date.now() - started + slowest > budget) break;
-        const t0 = Date.now();
+        if (batched && to > from && clock() - started + slowest > budget) break;
+        const t0 = clock();
         const i = to;
         if (add && (await this.store.getSnag(keys[i]))) continue;
         const { wo, chain } = await this.seedChainAt(i, keys, s, nowMs);
         const status = await this.writeSeedChain(SEED_SNAGS[i], wo, chain);
         transitions.push(this.deps.jira.transition(keys[i], status).catch(() => false));
         built.push(keys[i]);
-        slowest = Math.max(slowest, Date.now() - t0);
+        slowest = Math.max(slowest, clock() - t0);
       }
       await Promise.all(transitions);
       await Promise.all(built.map((k) => this.publishGate(k)));
@@ -3795,6 +3885,7 @@ export class HandoverService {
     for (const a of seedChainAudit(sn, chain)) ops.push({ kind: 'audit', value: a });
     await this.store.atomically(ops);
     const text = seedIssueText(sn, wo);
+    await this.store.putMeta(`appEdit:${key}`, this.now());
     await this.deps.jira.updateIssue(key, text.summary, text.description).catch(() => undefined);
     return chain.snag.state === 'closed' ? 'done' : ['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state) ? 'indeterminate' : 'new';
   }
@@ -3902,6 +3993,8 @@ export class HandoverService {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
+      // My reports in the demo: the seeded people stand for the person who loaded it (handoverlens.status raisedBy).
+      await this.store.putMeta('demoPlayer', caller.accountId);
       const s0 = await this.store.getSettings();
       // A builder's own property and the demo would mix; the demo needs its own site (or a fresh project).
       if (s0.property) return fail('CONFLICT', `${s0.property.name} is set up here, so the demo can't load on top of it. Start over in Settings first, or try the demo on another site.`);
@@ -4121,6 +4214,9 @@ export type ScanResult = {
   /** The caller has no SmartSnagFix role: publicSearch is all there is, and the call is not recorded. */
   publicOnly?: true;
   ownerPortalUrl?: string;
+  /** The trade's plain name ("drywall and painting") and whether a state license applies. */
+  tradeLabel?: string;
+  licensed?: boolean;
   suggestion: string;
 };
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
@@ -4156,7 +4252,7 @@ export function rowPhoto(sn: Pick<Snag, 'photoKey' | 'rawText'>, stages: { recor
   const last = [...stages].reverse().find((x) => x.record?.photoKey);
   return last ? { photo: { key: last.record!.photoKey!, hint: last.step?.name ?? sn.rawText } } : {};
 }
-export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; /** Photographed, held only by a claim check: the panel counts these as photographed too. */ stagesHeld: number; stagesTotal: number; rail: RailCell[]; citation?: string; source: 'qa' | 'tenant' | 'field'; photo?: RowPhoto };
+export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; /** Photographed, held only by a claim check: the panel counts these as photographed too. */ stagesHeld: number; stagesTotal: number; rail: RailCell[]; citation?: string; source: 'qa' | 'tenant' | 'field'; photo?: RowPhoto; /** Dangerous now: first in the queue, marked red. */ urgent?: boolean };
 export type ContractorQueue = { company: string; companies: string[]; items: QueueItem[] };
 /** A plan step as a list row draws it: the same five looks as the proof rail's cells. */
 export type RailCell = 'done' | 'wait' | 'rejected' | 'next' | 'locked';
@@ -4200,6 +4296,8 @@ export type SnagChain = {
   names: Record<string, string>; stateLabel: string; waitingOn: string; due: import('../core/rera').Due; rules: RulesSummary;
   /** Quick fix lane: the latest after photo record. */
   quickRecord?: StageRecord;
+  /** The phone's short clip next to the raise photo, as a link to its Jira attachment. */
+  clipUrl?: string;
   cover: ReturnType<typeof coverFor>;
   /** What a person (and Rovo) calls the unit: "Unit 1204". snag.unitId stays the stored id. */
   unitLabel: string;

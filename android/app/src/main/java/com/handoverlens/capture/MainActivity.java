@@ -9,7 +9,6 @@ import android.content.res.Configuration;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.graphics.ImageFormat;
 import android.graphics.Matrix;
 import android.graphics.RectF;
 import android.graphics.SurfaceTexture;
@@ -24,8 +23,7 @@ import android.hardware.camera2.CaptureRequest;
 import android.hardware.camera2.params.OutputConfiguration;
 import android.hardware.camera2.params.SessionConfiguration;
 import android.hardware.camera2.params.StreamConfigurationMap;
-import android.media.Image;
-import android.media.ImageReader;
+import android.media.MediaRecorder;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -53,20 +51,20 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import java.io.ByteArrayOutputStream;
-import java.nio.ByteBuffer;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * SmartSnagFix Capture, camera first: point and shoot, tap where the problem is, say or type what's wrong, send.
+ * SmartSnagFix Capture, camera first: point and speak in a short clip; the frame where the finger points becomes the
+ * photo with the mark on it, and the words become the note. Check, then send.
  * It lands in Jira as a punch item; SmartSnagFix drafts the trade and QA confirms it at triage.
  * Screens: camera (unit and room carried forward), pin and note, sent.
  */
 public class MainActivity extends Activity {
     private static final int SPEECH = 2, CAM_PERM = 10, MIC_PERM = 11;
-    private enum Screen { SIGN_IN, CAMERA, PIN, SENT, WAITING }
+    private enum Screen { SIGN_IN, CAMERA, PIN, SENT, WAITING, REPORTS, RECHECK }
     // The web app's tokens (DESIGN.md): paper and ink, blueprint blue only for the one action; flat, no shadows, no gradients.
     static final int GROUND = 0xFFEEEEEE, PAPER = 0xFFF6F6F6, RAISED = 0xFFFAFAFA, INK = 0xFF1E1F21, SUBTLE = 0xFF4E5054,
             RULE_BOLD = 0xFF7D7D7D, ACCENT = 0xFF1E4E8C, ON_ACCENT = 0xFFF6F6F6, REFUSED = 0xFFB3261E;
@@ -95,11 +93,27 @@ public class MainActivity extends Activity {
     private Handler camHandler;
     private CameraDevice cam;
     private CameraCaptureSession session;
-    private ImageReader reader;
+    private Surface previewSurface;
+    private Size clipSize;
     private TextureView preview;
     private Size previewSize;
     private int sensorDeg, shotRotation;
     private Button shutter;
+
+    // Point and speak: the clip, the sampled frames (with the hand MediaPipe found) and the words heard.
+    private final ExecutorService vision = Executors.newSingleThreadExecutor();
+    private final Handler ui = new Handler(android.os.Looper.getMainLooper());
+    private com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker hands;
+    private volatile boolean handsBroken;
+    private MediaRecorder recorder;
+    private boolean recording, finishing, framesDone, speechDone, askedMic, pointFound;
+    private long recStart, shutterDownAt;
+    private final java.util.List<Point.Sample> samples = new ArrayList<>();
+    private final java.util.List<byte[]> frames = new ArrayList<>();
+    private final StringBuilder heard = new StringBuilder();
+    private Point.Choice chosen;
+    private byte[] chosenJpeg;
+    private Bitmap chosenBmp;
 
     // Views of the current screen.
     private TextView statusView, placeBar, waitingEntry;
@@ -111,6 +125,17 @@ public class MainActivity extends Activity {
     private boolean waitingOff, waitingLoading, sample;
     private long waitingAt;
     private final java.util.Map<String, Bitmap> thumbs = new java.util.HashMap<>();
+
+    // "My reports", and the re-check of one of them (recheck is null for a plain capture).
+    private java.util.List<Reports.Row> reportRows;
+    private String reportsError;
+    private boolean reportsLoading;
+    private LinearLayout reportsBody;
+    private TextView reportsEntry;
+    private Reports.Row recheck;
+    private String verdict, sentRecheckOf;
+    private Boolean hazard;
+    private boolean sentHazard;
     private EditText note;
     private Button talk;
     private SpeechRecognizer rec;
@@ -138,7 +163,8 @@ public class MainActivity extends Activity {
         super.onResume();
         if (screen == Screen.CAMERA) show(Screen.CAMERA);
         // Back from the browser, where a decision may have been taken: read the list again (at most once a minute).
-        if ((screen == Screen.CAMERA || screen == Screen.WAITING) && SystemClock.uptimeMillis() - waitingAt > 60_000) refreshWaiting();
+        if ((screen == Screen.CAMERA || screen == Screen.WAITING || screen == Screen.REPORTS) && SystemClock.uptimeMillis() - waitingAt > 60_000) refreshWaiting();
+        if (screen == Screen.REPORTS) refreshReports();
     }
 
     @Override
@@ -155,6 +181,8 @@ public class MainActivity extends Activity {
         camThread.quitSafely();
         io.shutdown();
         thumbIo.shutdown();
+        vision.execute(() -> { if (hands != null) hands.close(); });
+        vision.shutdown();
     }
 
     @Override
@@ -164,17 +192,27 @@ public class MainActivity extends Activity {
     }
 
     // ---------- back ----------
-    /** Pin: back is Retake. Sent: back is Next defect. Camera and sign in: the system's back (leave the app). */
+    /**
+     * Pin: back is Retake. Sent: back is Next defect. A re-check's camera: back to My reports, and its words screen:
+     * back to the photo. Camera and sign in: the system's back (leave the app).
+     */
     private void goBack() {
         if (screen == Screen.PIN && !sending) retake();
-        else if (screen == Screen.WAITING) show(Screen.CAMERA);
+        else if (screen == Screen.RECHECK && !sending) show(Screen.PIN);
+        else if (screen == Screen.CAMERA && recheck != null) { recheck = null; show(Screen.REPORTS); }
+        else if (screen == Screen.WAITING || screen == Screen.REPORTS) show(Screen.CAMERA);
         else if (screen == Screen.SENT) nextDefect();
+    }
+
+    private boolean ownBack() {
+        return screen == Screen.PIN || screen == Screen.SENT || screen == Screen.WAITING || screen == Screen.REPORTS || screen == Screen.RECHECK
+                || screen == Screen.CAMERA && recheck != null;
     }
 
     @Override
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
-        if (screen == Screen.PIN || screen == Screen.SENT || screen == Screen.WAITING) goBack(); else super.onBackPressed();
+        if (ownBack()) goBack(); else super.onBackPressed();
     }
 
     private void handleBack(boolean on) {
@@ -190,7 +228,7 @@ public class MainActivity extends Activity {
     }
 
     private void show(Screen s) {
-        if (screen == Screen.PIN && note != null) noteText = note.getText().toString();
+        if ((screen == Screen.PIN || screen == Screen.RECHECK) && note != null) noteText = note.getText().toString();
         stopListening();
         closeCamera();
         screen = s;
@@ -199,14 +237,18 @@ public class MainActivity extends Activity {
         placeBar = null;
         waitingEntry = null;
         waitingBody = null;
+        reportsEntry = null;
+        reportsBody = null;
         note = null;
         talk = null;
-        handleBack(s == Screen.PIN || s == Screen.SENT || s == Screen.WAITING);
+        handleBack(ownBack());
         lightBars(s != Screen.CAMERA);
         if (s == Screen.CAMERA) showCamera();
         else if (s == Screen.PIN) showPin();
         else if (s == Screen.SENT) showSent();
         else if (s == Screen.WAITING) showWaiting();
+        else if (s == Screen.REPORTS) showReports();
+        else if (s == Screen.RECHECK) showRecheck();
         frame.requestApplyInsets(); // new views only get the bar sizes on a fresh pass
     }
 
@@ -256,7 +298,8 @@ public class MainActivity extends Activity {
                 catalogNote = cat.fromJira ? "" : "No SmartSnagFix project found: using the built-in demo list.";
                 refreshPlace();
                 refreshWaiting();
-                if (screen == Screen.CAMERA && preview != null && place.unit(catalog) == null) pickPlace();
+                refreshWaitingEntry();
+                if (screen == Screen.CAMERA && recheck == null && preview != null && place.unit(catalog) == null) pickPlace();
             });
         });
     }
@@ -271,10 +314,15 @@ public class MainActivity extends Activity {
 
     private void refreshPlace() {
         if (placeBar == null) return;
+        if (recheck != null) { // a re-check goes to the item's own unit and room: nothing to pick
+            placeBar.setText("Re-check " + recheck.key + ", " + recheck.place);
+            placeBar.setContentDescription("Re-check of " + recheck.key + ", " + recheck.place);
+            return;
+        }
         // The caret only once the list is there to pick from: a caret on a loading label promises a menu that isn't.
         placeBar.setText(catalog == null ? placeWords() : placeWords() + "  ▾");
         placeBar.setContentDescription(catalog == null ? placeWords() : placeWords() + ". Change unit and room.");
-        if (screen == Screen.CAMERA && statusView != null && status.isEmpty()) setStatus(catalogNote);
+        if (screen == Screen.CAMERA && statusView != null && status.isEmpty()) setStatus(idleHint());
     }
 
     private void pickPlace() {
@@ -308,14 +356,14 @@ public class MainActivity extends Activity {
         t.setMinHeight(dp(56));
         t.setPadding(dp(22), dp(8), dp(22), dp(8));
         t.setBackground(box(RAISED, RULE_BOLD));
-        t.setOnClickListener(v -> pickPlace());
-        if (overCamera) t.setOnLongClickListener(v -> { askSignOut(); return true; });
+        if (recheck == null) t.setOnClickListener(v -> pickPlace());
+        if (overCamera && recheck == null) t.setOnLongClickListener(v -> { askSignOut(); return true; });
         placeBar = t;
         refreshPlace();
         return t;
     }
 
-    // ---------- screen 1: point and shoot ----------
+    // ---------- screen 1: point and speak ----------
     private void showCamera() {
         frame.setBackgroundColor(Color.BLACK);
         FrameLayout over = new FrameLayout(this);
@@ -347,6 +395,16 @@ public class MainActivity extends Activity {
         FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         top.topMargin = dp(12);
         over.addView(placeBar(true), top);
+        if (recheck != null && recheck.proofId != null) {
+            // The last proof photo, small in a corner, so the same spot can be framed without covering the view.
+            View proof = thumbView(recheck.proofId, 96);
+            proof.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_YES);
+            proof.setContentDescription("The last proof photo of " + recheck.key);
+            FrameLayout.LayoutParams pl = new FrameLayout.LayoutParams(dp(96), dp(96), Gravity.TOP | Gravity.END);
+            pl.topMargin = dp(80);
+            pl.rightMargin = dp(12);
+            over.addView(proof, pl);
+        }
 
         statusView = new TextView(this);
         statusView.setTextColor(PAPER);
@@ -359,40 +417,61 @@ public class MainActivity extends Activity {
         sl.bottomMargin = dp(214);
         sl.leftMargin = sl.rightMargin = dp(16);
         over.addView(statusView, sl);
-        setStatus(status.isEmpty() ? catalogNote : status);
+        setStatus(status.isEmpty() ? idleHint() : status);
 
         shutter = new Button(this);
-        GradientDrawable ring = new GradientDrawable();
-        ring.setShape(GradientDrawable.OVAL);
-        ring.setStroke(dp(5), GROUND);
-        GradientDrawable dot = new GradientDrawable();
-        dot.setShape(GradientDrawable.OVAL);
-        dot.setColor(GROUND);
-        LayerDrawable face = new LayerDrawable(new android.graphics.drawable.Drawable[]{ring, dot});
-        face.setLayerInset(1, dp(10), dp(10), dp(10), dp(10));
-        shutter.setBackground(face);
+        shutter.setBackground(shutterFace(false));
         shutter.setStateListAnimator(null);
-        shutter.setContentDescription("Take photo");
-        shutter.setOnClickListener(v -> shoot());
+        shutter.setContentDescription("Record. Point at the problem and say what is wrong. Tap again to stop.");
+        // Hold to record and let go to stop, or tap to start and tap to stop (easier in gloves).
+        shutter.setOnTouchListener((v, e) -> {
+            if (!v.isEnabled()) return true;
+            if (e.getAction() == MotionEvent.ACTION_DOWN) {
+                if (recording) stopRecording(); else { shutterDownAt = SystemClock.uptimeMillis(); startRecording(); }
+            } else if (e.getAction() == MotionEvent.ACTION_UP && recording && SystemClock.uptimeMillis() - shutterDownAt > 600) stopRecording();
+            return true;
+        });
+        // TalkBack's double tap arrives as a click: start, or stop if recording.
+        shutter.setOnClickListener(v -> { if (recording) stopRecording(); else startRecording(); });
         FrameLayout.LayoutParams shl = new FrameLayout.LayoutParams(dp(92), dp(92), Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         shl.bottomMargin = dp(32);
         over.addView(shutter, shl);
 
-        // Above the shutter row: the items whose next decision is mine (hidden until the list is read, or if the site has no index yet).
-        waitingEntry = new TextView(this);
-        waitingEntry.setTextSize(18);
-        waitingEntry.setTypeface(Typeface.DEFAULT_BOLD);
-        waitingEntry.setTextColor(PAPER);
-        waitingEntry.setGravity(Gravity.CENTER);
-        waitingEntry.setMinHeight(dp(56));
-        waitingEntry.setPadding(dp(20), dp(8), dp(20), dp(8));
-        waitingEntry.setBackground(box(INK, RULE_BOLD));
-        waitingEntry.setOnClickListener(v -> { show(Screen.WAITING); refreshWaiting(); });
-        FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
-        wl.bottomMargin = dp(140);
-        over.addView(waitingEntry, wl);
-        refreshWaitingEntry();
+        // Above the shutter row: the items whose next decision is mine (hidden until the list is read, or if the site
+        // has no index yet), and beside it everything I raised. Neither on a re-check: the camera has one job there.
+        if (recheck == null) {
+            LinearLayout entries = new LinearLayout(this);
+            waitingEntry = entry(() -> { show(Screen.WAITING); refreshWaiting(); });
+            entries.addView(waitingEntry);
+            reportsEntry = entry(() -> { show(Screen.REPORTS); refreshReports(); });
+            reportsEntry.setText("My reports");
+            reportsEntry.setContentDescription("My reports. Opens the list of what you raised.");
+            LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-2, -2);
+            rl.leftMargin = dp(10);
+            entries.addView(reportsEntry, rl);
+            FrameLayout.LayoutParams wl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            wl.bottomMargin = dp(140);
+            over.addView(entries, wl);
+            refreshWaitingEntry();
+        }
         frame.addView(over, new FrameLayout.LayoutParams(-1, -1));
+    }
+
+    /** What the camera says while nothing is happening. */
+    private String idleHint() { return !catalogNote.isEmpty() ? catalogNote : "Hold the button, point at the problem and say what is wrong."; }
+
+    /** A dark entry over the camera, 56 dp tall. */
+    private TextView entry(Runnable open) {
+        TextView t = new TextView(this);
+        t.setTextSize(18);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTextColor(PAPER);
+        t.setGravity(Gravity.CENTER);
+        t.setMinHeight(dp(56));
+        t.setPadding(dp(20), dp(8), dp(20), dp(8));
+        t.setBackground(box(INK, RULE_BOLD));
+        t.setOnClickListener(v -> open.run());
+        return t;
     }
 
     @Override
@@ -400,8 +479,9 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(req, perms, res);
         if (req == CAM_PERM) askingCamera = false;
         if (req == CAM_PERM && screen == Screen.CAMERA) show(Screen.CAMERA);
-        if (req == MIC_PERM && res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) setStatus("The microphone is on: hold to talk.");
-        else if (req == MIC_PERM) setStatus("No microphone, so type it instead.");
+        boolean onCamera = screen == Screen.CAMERA;
+        if (req == MIC_PERM && res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) setStatus(onCamera ? "The microphone is on. Hold the button and speak." : "The microphone is on: hold to talk.");
+        else if (req == MIC_PERM) setStatus(onCamera ? "No microphone, so you can type the words after recording." : "No microphone, so type it instead.");
     }
 
     private void openCamera() {
@@ -418,22 +498,11 @@ public class MainActivity extends Activity {
             Integer so = ch.get(CameraCharacteristics.SENSOR_ORIENTATION);
             sensorDeg = so == null ? 90 : so;
             StreamConfigurationMap map = ch.get(CameraCharacteristics.SCALER_STREAM_CONFIGURATION_MAP);
-            Size shot = pickShot(map.getOutputSizes(ImageFormat.JPEG));
-            previewSize = pickPreview(map.getOutputSizes(SurfaceTexture.class), shot);
-            final ImageReader r = ImageReader.newInstance(shot.getWidth(), shot.getHeight(), ImageFormat.JPEG, 2);
-            r.setOnImageAvailableListener(ir -> {
-                byte[] raw;
-                try (Image img = ir.acquireLatestImage()) {
-                    if (img == null) return;
-                    ByteBuffer buf = img.getPlanes()[0].getBuffer();
-                    raw = new byte[buf.remaining()];
-                    buf.get(raw);
-                }
-                onShot(raw);
-            }, camHandler);
-            reader = r;
+            clipSize = pickClip(map.getOutputSizes(MediaRecorder.class));
+            previewSize = pickPreview(map.getOutputSizes(SurfaceTexture.class), clipSize);
+            vision.execute(this::hands); // load the model while the person frames the shot
             m.openCamera(id, new CameraDevice.StateCallback() {
-                @Override public void onOpened(CameraDevice d) { cam = d; startPreview(d, r); }
+                @Override public void onOpened(CameraDevice d) { cam = d; startPreview(d, null); }
                 @Override public void onDisconnected(CameraDevice d) { d.close(); if (cam == d) cam = null; }
                 @Override public void onError(CameraDevice d, int e) {
                     d.close();
@@ -448,15 +517,16 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** 4:3 at about 1600 px on the long side is plenty: the photo is cut to 800 px before it leaves the phone. */
-    private static Size pickShot(Size[] sizes) {
-        Size best = null, biggest = sizes[0];
+    /** The clip: 720p at most (1280 on the long side), the largest the recorder offers, 16:9 first. */
+    static Size pickClip(Size[] sizes) {
+        Size best = null;
         for (Size s : sizes) {
-            int big = Math.max(s.getWidth(), s.getHeight());
-            if ((long) s.getWidth() * s.getHeight() > (long) biggest.getWidth() * biggest.getHeight()) biggest = s;
-            if (big >= 1600 && s.getWidth() * 3 == s.getHeight() * 4 && (best == null || (long) s.getWidth() * s.getHeight() < (long) best.getWidth() * best.getHeight())) best = s;
+            if (Math.max(s.getWidth(), s.getHeight()) > 1280) continue;
+            boolean wide = s.getWidth() * 9 == s.getHeight() * 16, bestWide = best != null && best.getWidth() * 9 == best.getHeight() * 16;
+            long area = (long) s.getWidth() * s.getHeight(), bestArea = best == null ? -1 : (long) best.getWidth() * best.getHeight();
+            if (best == null || wide && !bestWide || wide == bestWide && area > bestArea) best = s;
         }
-        return best != null ? best : biggest;
+        return best != null ? best : sizes[sizes.length - 1];
     }
 
     private static Size pickPreview(Size[] sizes, Size shot) {
@@ -468,30 +538,39 @@ public class MainActivity extends Activity {
         return best != null ? best : sizes[0];
     }
 
-    private void startPreview(CameraDevice d, ImageReader r) {
+    /** The live preview, and while recording the clip's encoder too (camera2 needs a new session for that). */
+    private void startPreview(CameraDevice d, MediaRecorder r) {
         runOnUiThread(() -> {
             if (cam != d || preview == null || !preview.isAvailable()) return;
-            SurfaceTexture st = preview.getSurfaceTexture();
-            st.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
+            if (previewSurface == null) {
+                SurfaceTexture st = preview.getSurfaceTexture();
+                st.setDefaultBufferSize(previewSize.getWidth(), previewSize.getHeight());
+                previewSurface = new Surface(st);
+            }
             fitPreview();
-            Surface s = new Surface(st);
+            final Surface s = previewSurface;
+            if (session != null) { try { session.close(); } catch (Exception ignored) { } session = null; }
+            java.util.List<OutputConfiguration> outs = new ArrayList<>();
+            outs.add(new OutputConfiguration(s));
+            if (r != null) outs.add(new OutputConfiguration(r.getSurface()));
             try {
-                d.createCaptureSession(new SessionConfiguration(SessionConfiguration.SESSION_REGULAR,
-                        Arrays.asList(new OutputConfiguration(s), new OutputConfiguration(r.getSurface())), camHandler::post,
+                d.createCaptureSession(new SessionConfiguration(SessionConfiguration.SESSION_REGULAR, outs, camHandler::post,
                         new CameraCaptureSession.StateCallback() {
                             @Override public void onConfigured(CameraCaptureSession cs) {
                                 if (cam != d) { cs.close(); return; }
                                 session = cs;
                                 try {
-                                    CaptureRequest.Builder b = d.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW);
+                                    CaptureRequest.Builder b = d.createCaptureRequest(r == null ? CameraDevice.TEMPLATE_PREVIEW : CameraDevice.TEMPLATE_RECORD);
                                     b.addTarget(s);
-                                    b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
+                                    if (r != null) b.addTarget(r.getSurface());
+                                    b.set(CaptureRequest.CONTROL_AF_MODE, r == null ? CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE : CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
                                     cs.setRepeatingRequest(b.build(), null, camHandler);
-                                } catch (Exception e) { runOnUiThread(() -> setStatus("The camera stopped. Close the app and open it again.")); }
+                                    if (r != null) { r.start(); runOnUiThread(() -> recordingStarted(r)); }
+                                } catch (Exception e) { runOnUiThread(() -> { dropRecorder(); setStatus("The camera stopped. Close the app and open it again."); }); }
                             }
-                            @Override public void onConfigureFailed(CameraCaptureSession cs) { runOnUiThread(() -> setStatus("The camera couldn't start.")); }
+                            @Override public void onConfigureFailed(CameraCaptureSession cs) { runOnUiThread(() -> { dropRecorder(); setStatus("The camera couldn't start."); }); }
                         }));
-            } catch (Exception e) { setStatus("The camera couldn't start: " + e.getMessage()); }
+            } catch (Exception e) { dropRecorder(); setStatus("The camera couldn't start: " + e.getMessage()); }
         });
     }
 
@@ -522,69 +601,223 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     private int displayRotation() { return getWindowManager().getDefaultDisplay().getRotation(); }
 
-    private void shoot() {
-        CameraCaptureSession cs = session;
-        if (cs == null || cam == null || reader == null) { setStatus("The camera is starting."); return; }
-        // Still loading: shoot anyway under the place carried from last time; Send checks it against the list.
-        if (catalog == null ? place.savedLabel().isEmpty() : place.room(catalog) == null) { pickPlace(); return; }
-        shotRotation = (sensorDeg - displayRotation() * 90 + 360) % 360;
-        shutter.setEnabled(false);
-        shutter.setAlpha(0.5f);
-        try {
-            CaptureRequest.Builder b = cam.createCaptureRequest(CameraDevice.TEMPLATE_STILL_CAPTURE);
-            b.addTarget(reader.getSurface());
-            b.set(CaptureRequest.CONTROL_AF_MODE, CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE);
-            cs.capture(b.build(), null, camHandler);
-        } catch (Exception e) {
-            shutter.setEnabled(true);
-            shutter.setAlpha(1f);
-            setStatus("Couldn't take the photo: " + e.getMessage());
+    // ---------- point and speak: a short clip, the words, and the frame where the finger points ----------
+    /** Hold the button (or tap to start, tap to stop): at most 10 s of video, no sound; the words go to the note. */
+    private void startRecording() {
+        if (recording || finishing || recorder != null) return;
+        if (session == null || cam == null) { setStatus("The camera is starting."); return; }
+        // Still loading: record anyway under the place carried from last time; Send checks it against the list.
+        if (recheck == null && (catalog == null ? place.savedLabel().isEmpty() : place.room(catalog) == null)) { pickPlace(); return; }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED && !askedMic) {
+            // Asked before recording starts: the system's question would stop the camera halfway through a clip.
+            askedMic = true;
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERM);
+            return;
         }
+        shotRotation = (sensorDeg - displayRotation() * 90 + 360) % 360;
+        clipFile().delete();
+        MediaRecorder r = new MediaRecorder(this);
+        try {
+            r.setVideoSource(MediaRecorder.VideoSource.SURFACE);
+            r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
+            r.setOutputFile(clipFile());
+            r.setVideoEncoder(MediaRecorder.VideoEncoder.H264);
+            r.setVideoSize(clipSize.getWidth(), clipSize.getHeight());
+            r.setVideoFrameRate(30);
+            r.setVideoEncodingBitRate(3_000_000); // 10 s is about 3.8 MB, under the 5 MB the upload allows
+            r.setMaxDuration(Point.MAX_MS);
+            r.setOrientationHint(shotRotation);
+            r.setOnInfoListener((mr, what, extra) -> { if (what == MediaRecorder.MEDIA_RECORDER_INFO_MAX_DURATION_REACHED) runOnUiThread(this::stopRecording); });
+            r.prepare();
+        } catch (Exception e) {
+            r.release();
+            setStatus("Couldn't start recording: " + e.getMessage());
+            return;
+        }
+        recorder = r;
+        shutter.setEnabled(false);
+        startPreview(cam, r);
     }
 
-    private void onShot(byte[] raw) {
-        try {
-            byte[] small = shrink(raw, shotRotation);
-            Bitmap b = BitmapFactory.decodeByteArray(small, 0, small.length);
-            runOnUiThread(() -> {
-                jpeg = small;
-                bmp = b;
-                px = py = -1;
-                noteText = "";
-                status = "";
-                show(Screen.PIN);
-            });
-        } catch (Exception e) {
-            runOnUiThread(() -> { setStatus("Couldn't read the photo: " + e.getMessage()); show(Screen.CAMERA); });
+    private void recordingStarted(MediaRecorder r) {
+        if (recorder != r) return;
+        recording = true;
+        recStart = SystemClock.uptimeMillis();
+        heard.setLength(0);
+        synchronized (samples) { samples.clear(); frames.clear(); }
+        if (shutter != null) {
+            shutter.setEnabled(true);
+            shutter.setBackground(shutterFace(true));
+            shutter.setContentDescription("Recording. Tap to stop.");
         }
+        setStatus("Recording. Point at the problem and say what is wrong.");
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED && SpeechRecognizer.isRecognitionAvailable(this)) startListening();
+        ui.post(sampler);
+    }
+
+    /** About 5 frames a second from the preview, as seen on screen, at the photo's 800 px; the hand is found off the main thread. */
+    private final Runnable sampler = new Runnable() {
+        @Override public void run() {
+            if (!recording || preview == null) return;
+            long t = SystemClock.uptimeMillis() - recStart;
+            if (t > Point.MAX_MS + 500) { stopRecording(); return; } // the recorder's own limit did not fire
+            float s = 800f / Math.max(preview.getWidth(), preview.getHeight());
+            Bitmap raw = preview.getBitmap(Math.max(1, Math.round(preview.getWidth() * s)), Math.max(1, Math.round(preview.getHeight() * s)));
+            Matrix view = preview.getTransform(null);
+            if (raw != null) vision.execute(() -> analyze(t, asSeen(raw, view, s)));
+            ui.postDelayed(this, 200);
+        }
+    };
+
+    /**
+     * getBitmap skips the view's own transform (hwui reads the layer back without it), so the frame comes back
+     * stretched; draw it through the same matrix the screen uses, so the photo is what the person saw.
+     */
+    static Bitmap asSeen(Bitmap raw, Matrix view, float s) {
+        Bitmap out = Bitmap.createBitmap(raw.getWidth(), raw.getHeight(), Bitmap.Config.ARGB_8888);
+        android.graphics.Canvas c = new android.graphics.Canvas(out);
+        c.scale(s, s);
+        c.concat(view);
+        Matrix up = new Matrix();
+        up.setScale(1f / s, 1f / s);
+        c.drawBitmap(raw, up, new android.graphics.Paint(android.graphics.Paint.FILTER_BITMAP_FLAG));
+        raw.recycle();
+        return out;
+    }
+
+    private void analyze(long t, Bitmap b) {
+        float[] hand = null;
+        try {
+            com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker h = hands();
+            if (h != null) {
+                java.util.List<java.util.List<com.google.mediapipe.tasks.components.containers.NormalizedLandmark>> all =
+                        h.detect(new com.google.mediapipe.framework.image.BitmapImageBuilder(b).build()).landmarks();
+                if (!all.isEmpty() && all.get(0).size() >= 21) {
+                    hand = new float[42];
+                    for (int k = 0; k < 21; k++) { hand[2 * k] = all.get(0).get(k).x(); hand[2 * k + 1] = all.get(0).get(k).y(); }
+                }
+            }
+        } catch (Throwable e) { handsBroken = true; } // no finger found: the person taps, as before
+        int w = 160, hgt = Math.max(1, Math.round(160f * b.getHeight() / b.getWidth()));
+        Bitmap small = Bitmap.createScaledBitmap(b, w, hgt, true);
+        int[] px = new int[w * hgt];
+        small.getPixels(px, 0, w, 0, 0, w, hgt);
+        for (int i = 0; i < px.length; i++) px[i] = (((px[i] >> 16) & 255) * 299 + ((px[i] >> 8) & 255) * 587 + (px[i] & 255) * 114) / 1000;
+        byte[] jpg = jpeg(b);
+        synchronized (samples) { samples.add(new Point.Sample(t, hand, Point.sharpness(px, w, hgt))); frames.add(jpg); }
+    }
+
+    /** MediaPipe's hand landmarker, made once on the vision thread; null when it cannot run on this phone. */
+    private com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker hands() {
+        if (hands != null || handsBroken) return hands;
+        try {
+            hands = com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker.createFromOptions(this,
+                    com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker.HandLandmarkerOptions.builder()
+                            .setBaseOptions(com.google.mediapipe.tasks.core.BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
+                            .setRunningMode(com.google.mediapipe.tasks.vision.core.RunningMode.IMAGE).setNumHands(1).build());
+        } catch (Throwable e) { handsBroken = true; }
+        return hands;
+    }
+
+    private void stopRecording() {
+        if (!recording) return;
+        recording = false;
+        finishing = true;
+        ui.removeCallbacks(sampler);
+        boolean kept = true;
+        try { recorder.stop(); } catch (RuntimeException e) { kept = false; } // under a second: no clip, the frames still count
+        recorder.release();
+        recorder = null;
+        if (!kept) clipFile().delete();
+        if (shutter != null) { shutter.setEnabled(false); shutter.setBackground(shutterFace(false)); }
+        setStatus("Finding where you pointed.");
+        speechDone = !listening;
+        framesDone = false;
+        stopListeningSoon();
+        vision.execute(() -> {
+            java.util.List<Point.Sample> s;
+            java.util.List<byte[]> f;
+            synchronized (samples) { s = new ArrayList<>(samples); f = new ArrayList<>(frames); }
+            Point.Choice c = Point.choose(s);
+            byte[] photo = c == null ? null : f.get(c.index);
+            Bitmap b = photo == null ? null : BitmapFactory.decodeByteArray(photo, 0, photo.length);
+            runOnUiThread(() -> {
+                chosen = c;
+                chosenJpeg = photo;
+                chosenBmp = b;
+                framesDone = true;
+                finishClip();
+            });
+        });
+        ui.postDelayed(() -> { speechDone = true; finishClip(); }, 2500); // the last words, if the recognizer is slow
+    }
+
+    /** Both the frame and the words are in: the pin screen, with the mark where the finger pointed. */
+    private void finishClip() {
+        if (!finishing || !framesDone || !speechDone) return;
+        finishing = false;
+        if (chosen == null) {
+            clipFile().delete();
+            if (shutter != null) shutter.setEnabled(true);
+            if (cam != null) startPreview(cam, null); // the recording session's encoder is gone
+            setStatus("Nothing was recorded. Hold the button a little longer.");
+            return;
+        }
+        jpeg = chosenJpeg;
+        bmp = chosenBmp;
+        px = chosen.px;
+        py = chosen.py;
+        pointFound = chosen.found;
+        noteText = heard.toString().trim();
+        status = chosen.found ? "" : "The app did not see a pointing finger, so tap where the problem is.";
+        verdict = null;
+        hazard = null;
+        show(Screen.PIN);
+    }
+
+    /** Leaving the camera mid-clip: stop and drop it. */
+    private void dropRecorder() {
+        ui.removeCallbacks(sampler);
+        if (recorder != null) {
+            try { if (recording) recorder.stop(); } catch (RuntimeException ignored) { }
+            recorder.release();
+            recorder = null;
+            clipFile().delete();
+        }
+        recording = false;
+        if (shutter != null) { shutter.setEnabled(true); shutter.setBackground(shutterFace(false)); }
+    }
+
+    /** In the app's cache: never in the gallery, and deleted after the upload or on Retake. */
+    private java.io.File clipFile() { return new java.io.File(getCacheDir(), "clip.mp4"); }
+
+    /** The round button: a light ring and dot, the dot brick red while recording. */
+    private LayerDrawable shutterFace(boolean rec) {
+        GradientDrawable ring = new GradientDrawable();
+        ring.setShape(GradientDrawable.OVAL);
+        ring.setStroke(dp(5), GROUND);
+        GradientDrawable dot = new GradientDrawable();
+        dot.setShape(GradientDrawable.OVAL);
+        dot.setColor(rec ? REFUSED : GROUND);
+        LayerDrawable face = new LayerDrawable(new android.graphics.drawable.Drawable[]{ring, dot});
+        face.setLayerInset(1, dp(rec ? 22 : 10), dp(rec ? 22 : 10), dp(rec ? 22 : 10), dp(rec ? 22 : 10));
+        return face;
     }
 
     private void closeCamera() {
+        dropRecorder();
         if (session != null) { try { session.close(); } catch (Exception ignored) { } session = null; }
         if (cam != null) { cam.close(); cam = null; }
-        if (reader != null) { reader.close(); reader = null; }
+        if (previewSurface != null) { previewSurface.release(); previewSurface = null; }
         preview = null;
         shutter = null;
     }
 
     /**
-     * Downscale to 800 px, turn upright and JPEG under 160 KB, so SmartSnagFix can fingerprint and keep it. The copy
-     * is encoded fresh from pixels, so it carries no EXIF and no GPS; the full-size shot only ever lived in memory.
+     * JPEG under 160 KB, so SmartSnagFix can fingerprint and keep it. Encoded fresh from pixels, so it carries no EXIF
+     * and no GPS.
      */
-    static byte[] shrink(byte[] raw, int rotation) {
-        BitmapFactory.Options o = new BitmapFactory.Options();
-        o.inJustDecodeBounds = true;
-        BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
-        int sample = 1;
-        while (Math.max(o.outWidth, o.outHeight) / (sample * 2) >= 800) sample *= 2;
-        o = new BitmapFactory.Options();
-        o.inSampleSize = sample;
-        Bitmap b = BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
-        float scale = Math.min(1f, 800f / Math.max(b.getWidth(), b.getHeight()));
-        Matrix m = new Matrix();
-        m.postScale(scale, scale);
-        m.postRotate(rotation);
-        b = Bitmap.createBitmap(b, 0, 0, b.getWidth(), b.getHeight(), m, true);
+    static byte[] jpeg(Bitmap b) {
         int q = 80;
         ByteArrayOutputStream out;
         do {
@@ -604,40 +837,9 @@ public class MainActivity extends Activity {
         photo.setContentDescription(px < 0 ? "Photo: tap where the problem is." : "Photo with the defect marked. Tap again to move the mark.");
         photo.setOnClickListener(v -> { px = photo.px; py = photo.py; if (px >= 0) setStatus(""); });
         LinearLayout col = withPhoto(photo, placeBar(false));
-        text(col, "Tap the photo where the problem is.", 15, SUBTLE).setGravity(Gravity.CENTER);
-
-        note = new EditText(this);
-        note.setId(View.generateViewId());
-        label(col, "What's wrong", note);
-        note.setHint("For example: cracked tile by the sink");
-        note.setTextSize(18);
-        note.setTextColor(INK);
-        note.setHintTextColor(SUBTLE);
-        note.setMinHeight(dp(56));
-        note.setMaxLines(3);
-        note.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        note.setPadding(dp(14), dp(10), dp(14), dp(10));
-        note.setBackground(box(RAISED, RULE_BOLD));
-        note.setText(noteText);
-        col.addView(note, new LinearLayout.LayoutParams(-1, -2));
-
-        statusView = text(col, "", 16, REFUSED);
-        statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-        setStatus(status);
-
-        talk = button(col, "Hold to talk", false, 72);
-        talk.setTextSize(20);
-        talk.setContentDescription("Hold to talk. Say what's wrong. Double tap to start or stop.");
-        talk.setOnTouchListener((v, e) -> {
-            if (e.getAction() == MotionEvent.ACTION_DOWN) { downAt = SystemClock.uptimeMillis(); startListening(); }
-            else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
-                // A long hold ends when let go; a quick tap keeps listening until a pause (easier in gloves).
-                if (SystemClock.uptimeMillis() - downAt > 600) stopListeningSoon();
-            }
-            return true;
-        });
-        // TalkBack's double tap arrives as a click: start, or stop if already listening.
-        talk.setOnClickListener(v -> { if (listening) stopListeningSoon(); else startListening(); });
+        if (recheck != null) { verdictButtons(col, photo); return; }
+        text(col, px < 0 ? "Tap the photo where the problem is." : "The mark is where you pointed. Drag it if it is off.", 15, SUBTLE).setGravity(Gravity.CENTER);
+        noteAndTalk(col, "What's wrong", "For example: cracked tile by the sink", "Say what's wrong");
 
         LinearLayout row = new LinearLayout(this);
         LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
@@ -657,7 +859,123 @@ public class MainActivity extends Activity {
         row.addView(send, sp);
     }
 
+    /** A re-check's pin screen: mark the spot, then one of two big answers (Retake stays small, above them). */
+    private void verdictButtons(LinearLayout col, PinImageView photo) {
+        photo.setContentDescription(px < 0 ? "Photo: tap where it is still wrong." : "Photo with the spot marked. Tap again to move the mark.");
+        text(col, px < 0 ? "Tap the photo where it is still wrong." : "The mark is where you pointed. Drag it if it is off.", 15, SUBTLE).setGravity(Gravity.CENTER);
+        statusView = text(col, "", 16, REFUSED);
+        statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        setStatus(status);
+        Button again = button(col, "Retake", false, 56);
+        again.setContentDescription("Retake the photo");
+        again.setOnClickListener(v -> retake());
+        LinearLayout row = new LinearLayout(this);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+        rl.topMargin = dp(10);
+        col.addView(row, rl);
+        Button not = button(null, "Not fixed", true, 72);
+        not.setTextSize(20);
+        not.setContentDescription("Not fixed. Next, say what is still wrong.");
+        not.setOnClickListener(v -> {
+            if (px < 0) { setStatus("Tap the photo where it is still wrong."); return; }
+            verdict = "not_fixed";
+            status = "";
+            show(Screen.RECHECK);
+        });
+        row.addView(not, new LinearLayout.LayoutParams(0, dp(72), 1));
+        Button still = button(null, "Still fixed", false, 72);
+        still.setTextSize(20);
+        still.setContentDescription("Still fixed. Next, say what you checked.");
+        still.setOnClickListener(v -> { verdict = "still_fixed"; status = ""; show(Screen.RECHECK); });
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(0, dp(72), 1);
+        sl.leftMargin = dp(10);
+        row.addView(still, sl);
+    }
+
+    /** A re-check's last screen: the words, whether it is dangerous right now, Send. */
+    private void showRecheck() {
+        boolean not = "not_fixed".equals(verdict);
+        PinImageView photo = new PinImageView(this);
+        photo.pinnable = false;
+        photo.setImageBitmap(bmp);
+        photo.px = px;
+        photo.py = py;
+        photo.setContentDescription(px < 0 ? "The re-check photo" : "The re-check photo, with the spot marked");
+        LinearLayout col = withPhoto(photo, title(text(null, not ? "Not fixed" : "Still fixed", 24, INK)), placeBar(false));
+        noteAndTalk(col, not ? "What is still wrong" : "What you checked",
+                not ? "For example: the joint by the drain is still open" : "For example: the joint is dry and sealed", not ? "Say what is still wrong" : "Say what you checked");
+
+        if (not) dangerQuestion(col);
+
+        Button send = button(col, sending ? "Sending" : "Send", true, 64);
+        send.setTextSize(20);
+        send.setEnabled(!sending);
+        send.setContentDescription("Send the re-check of " + recheck.key);
+        send.setOnClickListener(v -> send(send));
+    }
+
+    /** Only for Not fixed: a still fixed item is not a hazard. */
+    private void dangerQuestion(LinearLayout col) {
+        TextView ask = text(col, "Is it dangerous right now?", 16, INK);
+        ask.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout yn = new LinearLayout(this);
+        col.addView(yn, new LinearLayout.LayoutParams(-1, -2));
+        Button yes = button(null, "Yes", false, 64), no = button(null, "No", false, 64);
+        Runnable paint = () -> {
+            for (Button b : new Button[]{yes, no}) {
+                boolean on = hazard != null && hazard == (b == yes);
+                b.setBackground(box(on ? INK : RAISED, on ? INK : RULE_BOLD));
+                b.setTextColor(on ? PAPER : INK);
+                b.setContentDescription((b == yes ? "Yes, it is dangerous right now" : "No, it is not dangerous right now") + (on ? ", selected" : ""));
+            }
+        };
+        yes.setOnClickListener(v -> { hazard = true; paint.run(); });
+        no.setOnClickListener(v -> { hazard = false; paint.run(); });
+        paint.run();
+        yn.addView(yes, new LinearLayout.LayoutParams(0, dp(64), 1));
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, dp(64), 1);
+        nl.leftMargin = dp(10);
+        yn.addView(no, nl);
+    }
+
+    /** The words box with Hold to talk under it, and the status line between them. */
+    private void noteAndTalk(LinearLayout col, String labelText, String hint, String sayWhat) {
+        note = new EditText(this);
+        note.setId(View.generateViewId());
+        label(col, labelText, note);
+        note.setHint(hint);
+        note.setTextSize(18);
+        note.setTextColor(INK);
+        note.setHintTextColor(SUBTLE);
+        note.setMinHeight(dp(56));
+        note.setMaxLines(3);
+        note.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        note.setPadding(dp(14), dp(10), dp(14), dp(10));
+        note.setBackground(box(RAISED, RULE_BOLD));
+        note.setText(noteText);
+        col.addView(note, new LinearLayout.LayoutParams(-1, -2));
+
+        statusView = text(col, "", 16, REFUSED);
+        statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        setStatus(status);
+
+        talk = button(col, "Hold to talk", false, 72);
+        talk.setTextSize(20);
+        talk.setContentDescription("Hold to talk. " + sayWhat + ". Double tap to start or stop.");
+        talk.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) { downAt = SystemClock.uptimeMillis(); startListening(); }
+            else if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) {
+                // A long hold ends when let go; a quick tap keeps listening until a pause (easier in gloves).
+                if (SystemClock.uptimeMillis() - downAt > 600) stopListeningSoon();
+            }
+            return true;
+        });
+        // TalkBack's double tap arrives as a click: start, or stop if already listening.
+        talk.setOnClickListener(v -> { if (listening) stopListeningSoon(); else startListening(); });
+    }
+
     private void retake() {
+        clipFile().delete();
         jpeg = null;
         bmp = null;
         px = py = -1;
@@ -680,9 +998,13 @@ public class MainActivity extends Activity {
                     ArrayList<String> said = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
                     listeningDone();
                     if (said != null && !said.isEmpty()) addWords(said.get(0));
+                    if (recording) startListening(); // a pause mid-clip: keep listening
+                    else if (finishing) { speechDone = true; finishClip(); }
                 }
                 @Override public void onError(int e) {
                     listeningDone();
+                    if (recording) { startListening(); return; }
+                    if (finishing) { speechDone = true; finishClip(); return; }
                     setStatus(e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "Didn't catch that. Hold to talk and try again, or type it."
                             : e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "Talking needs a signal here. Type it instead."
                             : "Couldn't listen, so type it instead.");
@@ -692,15 +1014,19 @@ public class MainActivity extends Activity {
                 @Override public void onRmsChanged(float v) { }
                 @Override public void onBufferReceived(byte[] b) { }
                 @Override public void onEndOfSpeech() { }
-                @Override public void onPartialResults(Bundle p) { }
+                @Override public void onPartialResults(Bundle p) {
+                    ArrayList<String> said = p.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    if (recording && said != null && !said.isEmpty() && !said.get(0).isEmpty()) setStatus((heard + " " + said.get(0)).trim());
+                }
                 @Override public void onEvent(int t, Bundle p) { }
             });
         }
         listening = true;
-        setStatus("");
+        if (!recording) setStatus("");
         if (talk != null) { talk.setText("Listening. Let go when done."); flat(talk, true); }
         rec.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, recording)
                 .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName()));
     }
 
@@ -719,7 +1045,11 @@ public class MainActivity extends Activity {
     }
 
     private void addWords(String words) {
-        if (note == null) return;
+        if (note == null) { // still on the camera: the words wait for the note
+            heard.append(heard.length() == 0 ? "" : " ").append(words);
+            if (recording) setStatus(heard.toString());
+            return;
+        }
         String cur = note.getText().toString().trim();
         note.setText(cur.isEmpty() ? words : cur + " " + words);
         note.setSelection(note.getText().length());
@@ -744,30 +1074,63 @@ public class MainActivity extends Activity {
 
     private void send(Button send) {
         String text = note.getText().toString().trim();
-        Units.Unit u = place.unit(catalog);
-        String room = place.room(catalog);
-        if (u == null || room == null) { pickPlace(); return; }
-        if (px < 0) { setStatus("Tap the photo where the problem is."); return; }
-        if (text.length() < 5) { setStatus("Say or type what's wrong, in a few words."); return; }
+        final String where, words;
+        final org.json.JSONObject prop;
+        final Reports.Row of = recheck;
+        try {
+            if (of == null) {
+                Units.Unit u = place.unit(catalog);
+                String room = place.room(catalog);
+                if (u == null || room == null) { pickPlace(); return; }
+                if (px < 0) { setStatus("Tap the photo where the problem is."); return; }
+                if (text.length() < 5) { setStatus("Say or type what's wrong, in a few words."); return; }
+                where = u.label + ", " + room;
+                words = text;
+                prop = JiraClient.capture(u.id, room, text, px, py).put("pointFound", pointFound);
+            } else {
+                boolean not = "not_fixed".equals(verdict);
+                if (text.length() < 5) { setStatus(not ? "Say or type what is still wrong, in a few words." : "Say or type what you checked, in a few words."); return; }
+                if (not && hazard == null) { setStatus("Answer the question: is it dangerous right now?"); return; }
+                if (catalog == null || !catalog.fromJira) { setStatus("Your site is still loading, so try again."); return; }
+                where = of.place;
+                words = "Re-check of " + of.key + (not ? ", not fixed. " : ", still fixed. ") + text;
+                org.json.JSONObject c = JiraClient.capture(of.unitId, of.room, text, px, py);
+                if (px < 0) { c.remove("pointX"); c.remove("pointY"); } // Still fixed needs no mark
+                prop = Reports.recheck(c.put("pointFound", pointFound), catalog.projectKey, of.key, verdict, not && hazard);
+            }
+        } catch (Exception e) {
+            setStatus("Not sent: " + e.getMessage());
+            return;
+        }
         if (jpeg == null) { retake(); return; }
         noteText = text;
         sending = true;
         send.setEnabled(false);
         send.setText("Sending");
         setStatus("");
-        final String project = catalog.projectKey, where = u.label + ", " + room;
+        final String project = catalog.projectKey;
         final byte[] photo = jpeg;
-        final double x = px, y = py;
+        final boolean danger = "not_fixed".equals(verdict) && hazard != null && hazard;
+        final java.io.File clip = clipFile();
         io.execute(() -> {
             try {
                 JiraClient j = new JiraClient(secrets.site(), secrets.email(), secrets.token());
-                String key = j.raise(project, u.id, u.label, room, text, x, y);
-                j.attach(key, photo);
+                boolean big = clip.length() > JiraClient.CLIP_MAX;
+                String key = j.raise(project, where, prop, words, big ? "Captured on the SmartSnagFix Capture app. The clip was over 5 MB, so it was not attached." : null);
+                j.attach(key, photo, "capture.jpg", "image/jpeg");
+                if (clip.length() > 0 && !big) {
+                    // The photo and words are in; a clip that fails to upload must not send the item twice.
+                    try { j.attach(key, java.nio.file.Files.readAllBytes(clip.toPath()), "clip.mp4", "video/mp4"); } catch (Exception ignored) { }
+                }
+                clip.delete();
                 runOnUiThread(() -> {
                     sending = false;
                     sentKey = key;
                     sentUrl = j.browseUrl(key);
                     sentPlace = where;
+                    sentRecheckOf = of == null ? null : of.key;
+                    sentHazard = of != null && danger;
+                    recheck = null;
                     show(Screen.SENT);
                 });
             } catch (Exception e) {
@@ -775,7 +1138,7 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     sending = false;
                     status = "Not sent: " + (e instanceof java.io.IOException ? "no connection." : e.getMessage()) + " Press Send to try again.";
-                    if (screen == Screen.PIN) show(Screen.PIN);
+                    if (screen == Screen.PIN || screen == Screen.RECHECK) show(screen);
                 });
             }
         });
@@ -783,6 +1146,7 @@ public class MainActivity extends Activity {
 
     // ---------- screen 3: sent ----------
     private void showSent() {
+        if (sentRecheckOf != null) { showRecheckSent(); return; }
         TextView t = title(text(null, sentTitle(sentKey), 24, INK));
         PinImageView photo = new PinImageView(this);
         photo.pinnable = false;
@@ -804,7 +1168,38 @@ public class MainActivity extends Activity {
         next.setOnClickListener(v -> nextDefect());
     }
 
-    private void nextDefect() { retake(); }
+    /** The server decides what a re-check does; the phone only says it arrived (and, when dangerous, what to do now). */
+    private void showRecheckSent() {
+        TextView t = title(text(null, recheckSentTitle(sentRecheckOf), 24, INK));
+        PinImageView photo = new PinImageView(this);
+        photo.pinnable = false;
+        photo.setImageBitmap(bmp);
+        photo.px = px;
+        photo.py = py;
+        photo.setContentDescription("The re-check photo");
+        String saved = sentTitle(sentKey).equals("Sending") ? sentPlace : "Saved as " + sentKey + " in " + sentPlace + ".";
+        LinearLayout col = withPhoto(photo, t, text(null, saved, 16, SUBTLE));
+        if (sentHazard) {
+            TextView d = text(col, "Make it safe now. Call your site lead.", 18, REFUSED);
+            d.setTypeface(Typeface.DEFAULT_BOLD);
+        }
+        Button ask = button(col, "Ask SmartSnagFix", false, 64);
+        ask.setTextSize(20);
+        ask.setContentDescription("Ask SmartSnagFix about " + sentKey + ". Opens it in the browser.");
+        final String url = sentUrl;
+        ask.setOnClickListener(v -> openInBrowser(url));
+        Button back = button(col, "My reports", true, 72);
+        back.setTextSize(20);
+        back.setContentDescription("Back to My reports");
+        back.setOnClickListener(v -> { sentRecheckOf = null; show(Screen.REPORTS); refreshReports(); });
+    }
+
+    static String recheckSentTitle(String of) { return "Sent. " + of + " will be re-checked."; }
+
+    private void nextDefect() {
+        if (sentRecheckOf != null) { sentRecheckOf = null; show(Screen.REPORTS); refreshReports(); return; }
+        retake();
+    }
 
     // ---------- waiting on me ----------
     private JiraClient client() throws Exception { return new JiraClient(secrets.site(), secrets.email(), secrets.token()); }
@@ -850,6 +1245,7 @@ public class MainActivity extends Activity {
     }
 
     private void refreshWaitingEntry() {
+        if (reportsEntry != null) reportsEntry.setVisibility(catalog != null && catalog.fromJira ? View.VISIBLE : View.GONE);
         if (waitingEntry == null) return;
         boolean on = !waitingOff && (waitingRows != null || waitingError != null);
         waitingEntry.setVisibility(on ? View.VISIBLE : View.GONE);
@@ -859,6 +1255,12 @@ public class MainActivity extends Activity {
     }
 
     private void showWaiting() {
+        waitingBody = listScreen(this::refreshWaiting);
+        fillWaiting();
+    }
+
+    /** Camera and Refresh at the top, then a scrolling column that refreshes on a pull at the top. */
+    private LinearLayout listScreen(Runnable refresh) {
         frame.setBackgroundColor(GROUND);
         LinearLayout outer = column(dp(16));
         padForBars(outer);
@@ -876,23 +1278,23 @@ public class MainActivity extends Activity {
         Button again = button(null, "Refresh", false, 56);
         again.setContentDescription("Refresh the list");
         again.setPadding(dp(20), 0, dp(20), 0);
-        again.setOnClickListener(v -> refreshWaiting());
+        again.setOnClickListener(v -> refresh.run());
         head.addView(again, new LinearLayout.LayoutParams(-2, dp(56)));
 
         ScrollView scroll = new ScrollView(this);
-        waitingBody = column(0);
-        scroll.addView(waitingBody);
+        LinearLayout body = column(0);
+        scroll.addView(body);
         // Pull down at the top to refresh (the Refresh button does the same for TalkBack and gloves).
         final float[] downY = {-1};
         scroll.setOnTouchListener((v, e) -> {
             if (e.getAction() == MotionEvent.ACTION_DOWN) downY[0] = scroll.getScrollY() == 0 ? e.getY() : -1;
-            else if (e.getAction() == MotionEvent.ACTION_UP && downY[0] >= 0 && scroll.getScrollY() == 0 && e.getY() - downY[0] > dp(96)) refreshWaiting();
+            else if (e.getAction() == MotionEvent.ACTION_UP && downY[0] >= 0 && scroll.getScrollY() == 0 && e.getY() - downY[0] > dp(96)) refresh.run();
             return false;
         });
         LinearLayout.LayoutParams sp = new LinearLayout.LayoutParams(-1, 0, 1);
         sp.topMargin = dp(8);
         outer.addView(scroll, sp);
-        fillWaiting();
+        return body;
     }
 
     private void fillWaiting() {
@@ -929,40 +1331,7 @@ public class MainActivity extends Activity {
 
     /** Photo first, then the decision word and key, the place, and how long it has waited. One tap opens it in the browser. */
     private View waitingRow(Waiting.Row r, long now) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setMinimumHeight(dp(88));
-        row.setPadding(0, dp(12), 0, dp(12));
-        // A 1 dp rule under each row; the ripple is the press feedback (no shadow, no card).
-        LayerDrawable under = new LayerDrawable(new android.graphics.drawable.Drawable[]{new android.graphics.drawable.ColorDrawable(GROUND), new android.graphics.drawable.ColorDrawable(RULE_BOLD)});
-        under.setLayerGravity(1, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
-        under.setLayerHeight(1, dp(1));
-        row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(RULE_BOLD), under, null));
-
-        View thumb;
-        Bitmap b = r.thumbId == null ? null : thumbs.get(r.thumbId);
-        if (r.thumbId == null) {
-            TextView none = new TextView(this);
-            none.setText("No photo");
-            none.setTextSize(12);
-            none.setTextColor(SUBTLE);
-            none.setGravity(Gravity.CENTER);
-            GradientDrawable dash = new GradientDrawable();
-            dash.setColor(PAPER);
-            dash.setStroke(dp(1), RULE_BOLD, dp(4), dp(3));
-            none.setBackground(dash);
-            thumb = none;
-        } else {
-            android.widget.ImageView img = new android.widget.ImageView(this);
-            img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
-            img.setBackground(box(PAPER, RULE_BOLD));
-            img.setPadding(dp(1), dp(1), dp(1), dp(1));
-            if (b != null) img.setImageBitmap(b); else loadThumb(r.thumbId, img);
-            thumb = img;
-        }
-        thumb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-        row.addView(thumb, new LinearLayout.LayoutParams(dp(64), dp(64)));
-
+        LinearLayout row = listRow(r.thumbId);
         LinearLayout mid = column(0);
         LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, -2, 1);
         ml.leftMargin = dp(14);
@@ -984,7 +1353,166 @@ public class MainActivity extends Activity {
         return row;
     }
 
-    private void loadThumb(String id, android.widget.ImageView into) {
+    /** A list row with its photo: a 1 dp rule under it, and the ripple as press feedback (no shadow, no card). */
+    private LinearLayout listRow(String thumbId) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(88));
+        row.setPadding(0, dp(12), 0, dp(12));
+        LayerDrawable under = new LayerDrawable(new android.graphics.drawable.Drawable[]{new android.graphics.drawable.ColorDrawable(GROUND), new android.graphics.drawable.ColorDrawable(RULE_BOLD)});
+        under.setLayerGravity(1, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+        under.setLayerHeight(1, dp(1));
+        row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(RULE_BOLD), under, null));
+        row.addView(thumbView(thumbId, 64), new LinearLayout.LayoutParams(dp(64), dp(64)));
+        return row;
+    }
+
+    /** A photo (or a dashed "No photo"), from the cache or loaded beside the main queue. */
+    private View thumbView(String id, int size) {
+        View thumb;
+        Bitmap b = id == null ? null : thumbs.get(id);
+        if (id == null) {
+            TextView none = new TextView(this);
+            none.setText("No photo");
+            none.setTextSize(12);
+            none.setTextColor(SUBTLE);
+            none.setGravity(Gravity.CENTER);
+            GradientDrawable dash = new GradientDrawable();
+            dash.setColor(PAPER);
+            dash.setStroke(dp(1), RULE_BOLD, dp(4), dp(3));
+            none.setBackground(dash);
+            thumb = none;
+        } else {
+            android.widget.ImageView img = new android.widget.ImageView(this);
+            img.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+            img.setBackground(box(PAPER, RULE_BOLD));
+            img.setPadding(dp(1), dp(1), dp(1), dp(1));
+            if (b != null) img.setImageBitmap(b); else loadThumb(id, img, size);
+            thumb = img;
+        }
+        thumb.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return thumb;
+    }
+
+    // ---------- my reports ----------
+    /** One JQL call as the signed-in person (or its fallback); the last list stays on screen when there is no signal. */
+    private void refreshReports() {
+        if (sample || reportsLoading || catalog == null || !catalog.fromJira || !secrets.has()) { fillReports(); return; }
+        reportsLoading = true;
+        fillReports();
+        final Units.Catalog cat = catalog;
+        io.execute(() -> {
+            java.util.List<Reports.Row> rows = null;
+            int refused = 0;
+            try { rows = client().myReports(cat); }
+            catch (JiraClient.HttpError e) { refused = e.code; }
+            catch (Exception e) { refused = -1; }
+            final java.util.List<Reports.Row> got = rows;
+            final int code = refused;
+            runOnUiThread(() -> {
+                reportsLoading = false;
+                if (sample) return;
+                if (code == 401) { showSignIn("Sign in again: your site did not accept the saved API token."); return; }
+                if (got != null) { reportRows = got; reportsError = null; }
+                else reportsError = code == -1 ? "Not updated: no connection." : "Not updated: Jira could not answer (" + code + ").";
+                fillReports();
+            });
+        });
+    }
+
+    private void showReports() {
+        reportsBody = listScreen(this::refreshReports);
+        fillReports();
+    }
+
+    private void fillReports() {
+        if (reportsBody == null) return;
+        reportsBody.removeAllViews();
+        java.util.Set<String> waiting = new java.util.HashSet<>();
+        if (waitingRows != null) for (Waiting.Row w : waitingRows) waiting.add(w.key);
+        int mine = 0;
+        if (reportRows != null) for (Reports.Row r : reportRows) if (waiting.contains(r.key)) mine++;
+
+        LinearLayout title = new LinearLayout(this);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        title.addView(title(text(null, "My reports", 24, INK)), new LinearLayout.LayoutParams(0, -2, 1));
+        if (mine > 0) {
+            TextView n = text(title, mine + " waiting on you", 16, ACCENT);
+            n.setTypeface(Typeface.DEFAULT_BOLD);
+        }
+        reportsBody.addView(title, new LinearLayout.LayoutParams(-1, -2));
+        TextView live = text(reportsBody, "", 18, INK);
+        live.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        if (catalog != null && !catalog.fromJira) { live.setText("My reports needs a SmartSnagFix project on your site."); return; }
+        if (reportsError != null) {
+            live.setText(reportsError);
+            live.setTextColor(REFUSED);
+            if (reportRows == null) { button(reportsBody, "Retry", true, 64).setOnClickListener(v -> refreshReports()); return; }
+        } else if (reportRows == null) { live.setText("Loading"); return; }
+        else if (reportRows.isEmpty()) { live.setText("You have not raised anything yet."); return; }
+        else live.setVisibility(View.GONE);
+
+        long now = System.currentTimeMillis();
+        for (java.util.Map.Entry<java.time.LocalDate, java.util.List<Reports.Row>> day : Reports.byDay(reportRows, java.time.ZoneId.systemDefault()).entrySet()) {
+            TextView h = text(reportsBody, Reports.dayTitle(day.getKey(), day.getValue().size()), 16, SUBTLE);
+            h.setTypeface(Typeface.DEFAULT_BOLD);
+            h.setAccessibilityHeading(true);
+            h.setPadding(0, dp(14), 0, dp(2));
+            for (Reports.Row r : day.getValue()) reportsBody.addView(reportRow(r, Reports.shown(r, waiting), now));
+        }
+    }
+
+    /** Photo, place, one status word and the time since the last change; Re-check only on Proven and Ready to sign. */
+    private View reportRow(Reports.Row r, String word, long now) {
+        LinearLayout row = listRow(r.thumbId);
+        LinearLayout mid = column(0);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, -2, 1);
+        ml.leftMargin = dp(14);
+        row.addView(mid, ml);
+        TextView where = text(mid, r.place, 18, INK);
+        where.setTypeface(Typeface.DEFAULT_BOLD);
+        where.setMaxLines(2);
+        where.setPadding(0, 0, 0, dp(2));
+        String age = Waiting.age(r.changed, now);
+        LinearLayout line = new LinearLayout(this);
+        mid.addView(line);
+        TextView w = text(line, word, 16, "Waiting on you".equals(word) ? ACCENT : INK);
+        w.setTypeface(Typeface.DEFAULT_BOLD);
+        w.setPadding(0, 0, 0, 0);
+        if (!age.isEmpty()) text(line, ", " + age, 16, SUBTLE).setPadding(0, 0, 0, 0);
+
+        if (r.recheckable()) {
+            Button again = button(null, "Re-check", false, 56);
+            again.setTextSize(16);
+            again.setPadding(dp(16), 0, dp(16), 0);
+            again.setContentDescription("Re-check " + r.key + ", " + r.place);
+            again.setOnClickListener(v -> startRecheck(r));
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(-2, dp(56));
+            bl.leftMargin = dp(10);
+            row.addView(again, bl);
+        }
+        row.setContentDescription(r.key + ", " + r.place + ", " + word + (age.isEmpty() ? "" : ", changed " + Waiting.spoken(age) + " ago") + ". Opens in the browser.");
+        row.setFocusable(true);
+        row.setClickable(true);
+        row.setOnClickListener(v -> openInBrowser(JiraClient.browseUrl(secrets.site(), r.key)));
+        return row;
+    }
+
+    /** The camera, set to the item's own unit and room, with its last proof photo in a corner. */
+    private void startRecheck(Reports.Row r) {
+        recheck = r;
+        verdict = null;
+        hazard = null;
+        jpeg = null;
+        bmp = null;
+        px = py = -1;
+        noteText = "";
+        status = r.proofId == null ? "Photograph the same spot." : "Frame the same spot as the small photo.";
+        show(Screen.CAMERA);
+    }
+
+
+    private void loadThumb(String id, android.widget.ImageView into, int size) {
         thumbIo.execute(() -> {
             try {
                 byte[] data = client().thumbnail(id);
@@ -992,7 +1520,7 @@ public class MainActivity extends Activity {
                 o.inJustDecodeBounds = true;
                 BitmapFactory.decodeByteArray(data, 0, data.length, o);
                 int step = 1;
-                while (Math.min(o.outWidth, o.outHeight) / (step * 2) >= dp(64)) step *= 2;
+                while (Math.min(o.outWidth, o.outHeight) / (step * 2) >= dp(size)) step *= 2;
                 o = new BitmapFactory.Options();
                 o.inSampleSize = step;
                 Bitmap b = BitmapFactory.decodeByteArray(data, 0, data.length, o);

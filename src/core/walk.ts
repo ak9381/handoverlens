@@ -39,5 +39,8 @@ export function checkWalk(p: Record<string, unknown>): Walk | { error: string } 
   if (sameAs && !KEY.test(sameAs)) return { error: 'sameAs: an issue key, or blank.' };
   const qa = parseQa(p.qa);
   if (!qa) return { error: 'qa: 1 to 4 questions, each as "Q: <question>" then "A: <answer>" on the next line, 200 characters each.' };
+  // The person's own yes, never the model's guess (live eval 14 Dec: "Same as" filled in with no question asked).
+  const same = new RegExp(`Is this the same as ${sameAs}\\?`, 'i');
+  if (sameAs && !qa.some((x) => same.test(x.q) && /^yes\b/i.test(x.a))) return { error: `sameAs: ask "Is this the same as ${sameAs}?" and set it only when the answer is yes, with that question and answer in qa.` };
   return { spot, extent, wetOrHazard: wet, urgent: /^yes\b/i.test(wet), photoRead, qa, ...(trade ? { trade: trade as Discipline } : {}), ...(sameAs ? { sameAs } : {}) };
 }

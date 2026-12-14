@@ -88,13 +88,15 @@ export const fmtDate = (iso?: string, pack: Pick<RulesPack, 'locale' | 'timeZone
 /** Tenant-facing status words. No internal states, names or notes. */
 export type TenantStatus = { label: string; tone: 'open' | 'fixing' | 'verified' | 'neutral'; detail: string };
 
-export function tenantStatus(input: { state: SnagState; triage?: string; stepsDone: number; stepsTotal: number; due: Due; signedAt?: string; triageNote?: string }, pack: RulesPack = rulesFor()): TenantStatus {
+export function tenantStatus(input: { state: SnagState; triage?: string; stepsDone: number; stepsTotal: number; due: Due; signedAt?: string; triageNote?: string; sameAs?: string }, pack: RulesPack = rulesFor()): TenantStatus {
   const { state, triage, stepsDone, stepsTotal, due } = input;
   const f = (iso?: string) => fmtDate(iso, pack);
   // Owners get plain words, never a statute's name for the deadline.
   const label = due.basis === 'handover' ? 'Due by' : 'We aim to fix it by';
   const dueWords_ = due.overdue ? `Overdue: ${label.toLowerCase()} ${f(due.dueAt)}. The builder has been flagged.` : `${label} ${f(due.dueAt)}.`;
   if (triage === 'pending') return { label: 'Reported', tone: 'open', detail: `The site team will inspect it. ${dueWords_}` };
+  // The same defect someone else reported: never "not a defect"; it is fixed on the other item.
+  if (input.sameAs) return { label: 'Already reported', tone: 'neutral', detail: `Someone reported the same problem as ${input.sameAs}, so it is fixed there.` };
   if (triage === 'rejected') return { label: 'Not a defect', tone: 'neutral', detail: input.triageNote ? `The site team checked it: ${input.triageNote}` : 'The site team checked it and found no defect.' };
   if (state === 'no_defect') return { label: 'Not a defect', tone: 'neutral', detail: 'The site team checked it and found no defect.' };
   if (state === 'signed' || state === 'closed') return { label: 'Proven', tone: 'verified', detail: `Repaired, and signed off by an independent checker${input.signedAt ? ` on ${f(input.signedAt)}` : ''}.` };

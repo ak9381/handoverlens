@@ -83,7 +83,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
         {q.items.length === 0 && <p className="hl-cq-empty">No punch items for this company yet. New ones show here as soon as the site team assigns them.</p>}
         {SECTIONS.filter((s) => count(s.key) > 0).map((s) => {
           // Crews work unit by unit: group the list by unit, overdue units first.
-          const items = q.items.filter((i) => sectionOf(i) === s.key).sort((a, b) => a.unitId.localeCompare(b.unitId) || a.dueAt.localeCompare(b.dueAt));
+          const items = q.items.filter((i) => sectionOf(i) === s.key).sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent) || a.unitId.localeCompare(b.unitId) || a.dueAt.localeCompare(b.dueAt));
           const units = [...new Set(items.map((i) => i.unitId))];
           const fold = s.key === 'waiting' || s.key === 'done';
           return (
@@ -107,6 +107,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
                         <span className="hl-qhead">
                           <b>{unitLabel(u)}, {i.room}</b>
                           <HoldTag issueKey={i.issueKey} proven={i.bucket === 'done'} />
+                          {i.urgent && <span className="hl-danger-mark" data-testid="danger-mark"><Icon name="warning" size={12} />Urgent</span>}
                           <span className={`hl-due ${i.overdue ? 'late' : i.daysLeft <= 7 && i.bucket !== 'done' ? 'soon' : ''}`}>
                             {i.bucket === 'done' ? i.next : i.overdue ? overdueWords(-i.daysLeft) : `due ${fmtDate(i.dueAt)}`}
                           </span>

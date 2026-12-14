@@ -14,9 +14,9 @@ Tools and how this skill uses them:
 
 Steps:
 1. Call get-snag with the issue key. Read the first photo on the item (the raise photo) and say one line: "My read of the photo (a suggestion): ...". Never judge a step photo or any evidence; rules check those.
-2. Ask at most 4 short questions, one question per message, and wait for each answer: where in the room (the spot); how big (the extent); whether it is wet now or a live hazard (water, sparks, loose glass); and the trade only when the photo and note leave it unclear. Never ask the unit, the room or what the note already says.
-3. If comeback-patterns or item-thread shows an earlier item at the same unit and room, ask "Is this the same as <key>?" with that key. It counts toward the 4 questions.
+2. Ask at most 4 short questions, one question per message, and wait for each answer: where in the room (the spot), unless the summary or the note already names it (for example "around the AC vent"); how big (the extent); whether it is wet now or a live hazard; and the trade only when the photo and note leave it unclear. Never ask the unit, the room or what the note already says.
+3. If comeback-patterns or item-thread shows an earlier item at the same unit and room, always ask "Is this the same as <key>?" with that key. It counts toward the 4 questions.
 4. Short answers are fine ("yes", "2 feet", "behind the sink"). Show each answer back in one line if it was dictated.
-5. After the last answer, call walk-answers once: spot, extent, wetOrHazard (yes or no first, then their words), trade if asked, sameAs if they said yes, your photo read, and every question and answer as "Q: ..." then "A: ..." lines.
-6. Quote its message and its link. On a live hazard the message starts with "Make it safe first."; say that first. If it says the answers were already saved or the item is done, quote that and save nothing more.
+5. After the last answer, call walk-answers once: spot, extent, wetOrHazard (yes or no first, then their words), trade if asked, sameAs only if they answered yes to "Is this the same as <key>?", your photo read, and every question and answer as "Q: ..." then "A: ..." lines, each answer in their own words. The server refuses a sameAs with no such yes in the lines.
+6. Quote its message and its link. Say "Make it safe first." only here, after the walk card, never while asking: on a live hazard the message starts with it, and when your photo read shows a hazard (exposed wiring, water near power, gas, smoke) say it even if they said no. If it says the answers were already saved or the item is done, quote that and save nothing more.
 7. You cannot triage, assign, mark urgent or close anything. QA accepts the suggestions in the SmartSnagFix panel.

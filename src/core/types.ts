@@ -176,6 +176,14 @@ export type Snag = {
   materialsRequest?: import('./materials').MaterialsRequest;
   /** Picked from "Who can fix this" over the floor's work order contractor, with the person's reason. */
   pick?: { contractor: string; reason: string; scopeContractor?: string; by: string; at: string };
+  /** QA or a witness re-checked it before it was signed and found it not fixed: a redo photo must be taken after this. */
+  recheckAt?: string;
+  /** Closed at triage as the same defect as this item (not "no defect"): its photo and words sit on that item's trail. */
+  duplicateOf?: string;
+  /** The phone's short clip next to the frame photo: a Jira attachment, kept as evidence only (never fingerprinted). */
+  clip?: { attachmentId: string; fileName: string };
+  /** Someone moved this done item out of Done in plain Jira: QA is asked to re-check it. Cleared by a re-check. */
+  reopenedInJira?: { by: string; at: string };
 };
 
 export type Persona = 'developer' | 'contractor' | 'tenant';

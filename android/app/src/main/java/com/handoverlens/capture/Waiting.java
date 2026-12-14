@@ -28,9 +28,14 @@ final class Waiting {
      * so nothing else can reach the query. The search aliases are the jira:entityProperty module's (manifest).
      */
     static String jql(String projectKey, Units.Catalog loaded) {
-        if (loaded == null || !loaded.fromJira || !loaded.projectKey.equals(projectKey) || projectKey == null || !PROJECT.matcher(projectKey).matches())
+        return "project = \"" + loadedKey(projectKey, loaded) + "\" AND ssfWaitingWho = currentUser() ORDER BY ssfWaitingSince ASC";
+    }
+
+    /** The key, if it is the loaded SmartSnagFix project's and has a project key's shape; else it throws. */
+    static String loadedKey(String projectKey, Units.Catalog loaded) {
+        if (loaded == null || !loaded.fromJira || projectKey == null || !loaded.projectKey.equals(projectKey) || !PROJECT.matcher(projectKey).matches())
             throw new IllegalArgumentException("not a loaded project key");
-        return "project = \"" + projectKey + "\" AND ssfWaitingWho = currentUser() ORDER BY ssfWaitingSince ASC";
+        return projectKey;
     }
 
     /** The decision word for the property's waitingOn (the web's words: Triage, Witness, Check, Sign). */

@@ -238,6 +238,31 @@ export class LoopDesk {
     return contractor ? (await this.h.store.listWorkOrders()).find((w) => w.woId === snag.woId)?.contractorName : undefined;
   }
 
+  /**
+   * A re-check found the item not fixed: the contractor is told on its portal request (JSM emails the crew) and the
+   * person who signed the original is mentioned on it. Never throws, never undoes the re-check; a failed mention is
+   * queued for the daily nudge like any review notice.
+   */
+  async tellRecheck(p: { original: Snag; actor: string; note: string; comeback?: string; seq?: number }): Promise<{ contractor: boolean; signer: boolean }> {
+    const told = { contractor: false, signer: false };
+    try {
+      const s = await this.h.store.getSettings();
+      const sn = p.original;
+      const who = await this.nameFor(p.actor, s);
+      const what = p.comeback ? `came back as ${p.comeback}` : `is back to Being fixed. Step ${p.seq} needs a new photo, taken after now`;
+      if (sn.portalRequestKey) told.contractor = await this.h.deps.jira.commentOnRequest(sn.portalRequestKey, `${who} re-checked ${sn.issueKey}: not fixed. It ${what}. "${p.note.slice(0, 300)}"`).then(() => true, () => false);
+      const signer = personOf(sn.signedBy);
+      if (!sn.signedBy || !isAccount(signer) || signer === personOf(p.actor)) return told;
+      const text = `${who} re-checked ${sn.issueKey}, which you signed: not fixed. It ${what}. "${p.note.slice(0, 300)}" Someone else signs the fix.`;
+      await this.send({ issueKey: sn.issueKey, text, mentions: [signer], detail: { role: (roleOf(sn.signedBy) as Role | undefined) ?? 'witness', accountIds: [signer], waitingOn: 'sign' } }, true);
+      // A failed mention is queued for the daily nudge: it is on its way, so the signer counts as told.
+      told.signer = true;
+    } catch {
+      /* telling people is a convenience on top of a saved re-check */
+    }
+    return told;
+  }
+
   /** The decision that waits on this item, and whether it is the caller's. null: nothing waits on a person. */
   async waitingFor(caller: Caller, p: { issueKey: string }): Promise<Result<WaitingFor | null>> {
     return this.h.safe(async () => {

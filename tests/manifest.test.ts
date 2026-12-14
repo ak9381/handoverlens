@@ -24,7 +24,7 @@ describe('manifest', () => {
   });
 
   // The phone's "Waiting on me" JQL: a module only (a minor version), no new scope, egress, web trigger or remote.
-  it('handoverlens.waiting is indexed for JQL, and nothing else that needs consent changed', () => {
+  it('handoverlens.waiting and handoverlens.status are indexed for JQL, and nothing else that needs consent changed', () => {
     const full = parse(readFileSync('manifest.yml', 'utf8'));
     expect(m['jira:entityProperty']).toEqual([{
       key: 'hl-waiting-index', entityType: 'issue', propertyKey: 'handoverlens.waiting',
@@ -32,6 +32,13 @@ describe('manifest', () => {
         { path: 'who', type: 'user', searchAlias: 'ssfWaitingWho' },
         { path: 'waitingOn', type: 'string', searchAlias: 'ssfWaitingOn' },
         { path: 'since', type: 'date', searchAlias: 'ssfWaitingSince' },
+      ],
+    }, {
+      // My reports (handoverlens.status): the raiser and the word, a second module of the same kind, still no consent.
+      key: 'hl-status-index', entityType: 'issue', propertyKey: 'handoverlens.status',
+      values: [
+        { path: 'raisedBy', type: 'user', searchAlias: 'ssfRaisedBy' },
+        { path: 'word', type: 'string', searchAlias: 'ssfStatus' },
       ],
     }]);
     expect(Object.keys(full.permissions)).toEqual(['scopes', 'content']);

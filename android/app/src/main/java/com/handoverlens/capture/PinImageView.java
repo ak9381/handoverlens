@@ -9,7 +9,7 @@ import android.view.MotionEvent;
 import android.widget.ImageView;
 
 /**
- * The photo; tap it to mark where the defect is. The mark is saved as a fraction of the photo's width and height,
+ * The photo; tap it (or drag the mark) to mark where the defect is. The mark is saved as a fraction of the photo's width and height,
  * mapped through the image matrix so it stays right however the photo is fitted into the view.
  */
 final class PinImageView extends ImageView {
@@ -39,7 +39,9 @@ final class PinImageView extends ImageView {
     public boolean onTouchEvent(MotionEvent e) {
         Drawable d = getDrawable();
         if (!pinnable || d == null) return false;
-        if (e.getAction() == MotionEvent.ACTION_UP) {
+        // Tap to mark, or drag the mark; the screen reads it once the finger lifts.
+        if (e.getAction() == MotionEvent.ACTION_DOWN) getParent().requestDisallowInterceptTouchEvent(true);
+        if (e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_MOVE) {
             float[] p = {e.getX() - getPaddingLeft(), e.getY() - getPaddingTop()};
             Matrix inv = new Matrix();
             getImageMatrix().invert(inv);
@@ -48,7 +50,7 @@ final class PinImageView extends ImageView {
             py = Math.max(0, Math.min(1, p[1] / d.getIntrinsicHeight()));
             setContentDescription("Photo with the defect marked. Tap again to move the mark.");
             invalidate();
-            performClick();
+            if (e.getAction() == MotionEvent.ACTION_UP) performClick();
         }
         return true;
     }

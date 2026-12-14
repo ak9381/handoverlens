@@ -187,7 +187,7 @@ export interface Jira {
    * A phone capture: the issue's labels, the handoverlens.capture property and its first image attachment (as a data URL).
    * Also the summary and the description as plain text, for an issue created straight in Jira.
    */
-  readCapture(issueKey: string): Promise<{ labels: string[]; capture?: unknown; photoDataUrl?: string; summary?: string; text?: string } | undefined>;
+  readCapture(issueKey: string): Promise<{ labels: string[]; capture?: unknown; photoDataUrl?: string; summary?: string; text?: string; clip?: { id: string; fileName: string } } | undefined>;
   /** A project property (the phone app reads the units list from here with the user's own token). */
   setProjectProperty(projectKey: string, propertyKey: string, value: unknown): Promise<void>;
   /** Publish a read-only JSON snapshot on the issue (handoverlens.gate). Nothing in the app reads it back. */
@@ -285,6 +285,8 @@ export type Deps = {
   rand?: () => string;
   /** Wall time a batched demo build may spend on items in one call (default 8 s of Forge's 25: the rest covers the pages, the Jira moves and the gate snapshots after the items). Tests scale it. */
   itemBudgetMs?: number;
+  /** Milliseconds clock for that budget (default Date.now). Tests give a simulated clock so machine load cannot skew it. */
+  clockMs?: () => number;
 };
 
 export type Caller = { accountId: string };

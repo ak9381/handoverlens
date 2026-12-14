@@ -821,13 +821,20 @@ export async function settingsImport() {
   }
 }
 
-/** Find a fixer: near the property the DemoDev list as before; a ZIP beyond its area adds a Google Maps search link. */
+/** Find a fixer: the DemoDev list near the property, and a Google Maps search link for any known ZIP (live eval 14 Dec, F1 F3 F5 F6 F10). */
 export async function fixer() {
   const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
   try {
     const defect = 'water stain on the ceiling below a bath';
     const near = await call(page, 'findContractors', { trade: 'plumbing', defect, zip: '78741' });
-    ok(near.ok && near.data.matched && near.data.nearby.length > 0 && /fictional/.test(near.data.fictional) && !near.data.publicSearch, `fixer: near the property, the DemoDev list and no Maps link (${near.ok ? near.data.nearby.length : near.error.message})`);
+    ok(near.ok && near.data.matched && near.data.nearby.length > 0 && /fictional/.test(near.data.fictional) && near.data.publicSearch?.zip === '78741', `fixer: near the property, the DemoDev list and the Maps link for that ZIP (${near.ok ? near.data.nearby.length : near.error.message})`);
+    const home = await call(page, 'findContractors', { trade: 'electrical', defect: 'loose switches hanging out, bare wires' });
+    ok(home.ok && home.data.publicSearch?.mapsLine === '[Search for electricians near 78701 on Google Maps](https://www.google.com/maps/search/?api=1&query=electrician+near+78701)' && home.data.publicSearch.licenceLine === '[Check the license](https://www.tdlr.texas.gov/verify.htm)', `fixer: no ZIP given, the home ZIP's ready-made link lines (${home.ok ? home.data.publicSearch?.mapsLine : home.error.message})`);
+    ok(home.ok && home.data.message === 'No company repair procedure matches this yet.' && home.data.tradeLabel === 'electrician' && home.data.licensed === true, `fixer: no match says so plainly, with the plain trade name (${home.ok ? home.data.message : ''})`);
+    const tiles = await call(page, 'findContractors', { trade: 'architectural', defect: 'cracked floor tiles in the bathroom' });
+    ok(tiles.ok && !tiles.data.matched, `fixer: cracked bathroom tiles match no waterproofing procedure (${tiles.ok ? tiles.data.procedure?.title : tiles.error.message})`);
+    const paint = await call(page, 'findContractors', { trade: 'drywall-painter', defect: 'peeling paint', zip: '78701' });
+    ok(paint.ok && paint.data.tradeLabel === 'drywall and painting' && paint.data.licensed === false && !/drywall-painter/.test(paint.data.publicSearch.mapsLine), 'fixer: drywall gets its plain name, not licensed, no key in the link');
     const far = await call(page, 'findContractors', { trade: 'roofer', defect: 'damp patch under the roof', zip: '10001' });
     const ps = far.ok ? far.data.publicSearch : undefined;
     ok(!!ps && ps.mapsUrl === 'https://www.google.com/maps/search/?api=1&query=roofer+near+10001' && ps.note === 'Results come from Google, not SmartSnagFix. We have not checked them.', `fixer: a ZIP beyond the property gets the Maps search link and the note (${ps ? ps.mapsUrl : far.ok ? 'none' : far.error.message})`);
