@@ -44,7 +44,7 @@
 /* Inside the shell (fixed to the Jira frame's height, overflow hidden) the wizard scrolls itself, so Next and Create
    stay reachable on a short laptop screen. */
 .hl-shell-body > .hl-onboard { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
-.hl-onboard-card { width: min(560px, 100%); padding: var(--hl-s-400); background: var(--hl-surface); }
+.hl-onboard-card { width: min(560px, 100%); padding: 0; background: none; border: 0; }
 .hl-onboard-card h1 { font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); letter-spacing: -0.01em; margin: var(--hl-s-300) 0 var(--hl-s-100); text-wrap: balance; }
 .hl-onboard-card h2 { font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); letter-spacing: -0.01em; margin: var(--hl-s-200) 0 var(--hl-s-300); text-wrap: balance; }
 .hl-onboard-card h2:focus { outline: none; }
@@ -313,7 +313,7 @@
 }
 @media (max-width: 480px) {
   .hl-onboard { padding: var(--hl-s-200) var(--hl-s-200) var(--hl-s-400); }
-  .hl-onboard-card { padding: var(--hl-s-300) var(--hl-s-200); }
+  .hl-onboard-card { padding: 0; }
   .hl-wiz-pair.wide-first { grid-template-columns: minmax(0, 1fr); }
   .hl-wiz-foot { align-items: flex-end; }
   .hl-wiz-go { flex-direction: column; align-items: flex-end; gap: var(--hl-s-100); }

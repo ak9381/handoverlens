@@ -14,7 +14,8 @@
 /* The demo pill sits in the band's first row, top right. The head keeps clear of it. */
 .hl-chain > .hl-demo-pill.inline { position: absolute; top: 12px; right: 12px; float: none; margin: 0; z-index: 3; }
 .hl-chain > .hl-demo-pill.inline .hl-demo-toggle { box-shadow: none; background: var(--hl-surface); }
-.hl-chain:has(> .hl-demo-pill.inline) .hl-job-head { padding-right: 200px; }
+.hl-chain:has(> .hl-demo-pill.inline) .hl-job-head, .hl-chain:has(> .hl-demo-pill.inline) .hl-gate-top { padding-right: 200px; }
+.hl-chain:has(> .hl-demo-pill.inline) .hl-gate-top > .hl-job-head { padding-right: 0; }
 
 /* ---------- Job card: the band joined to the proof rail ---------- */
 .hl-jobcard {
@@ -52,7 +53,9 @@
 
 /* Band: the gate sentence, who it waits on, the one action. Its weight is the card's fill, not a box of its own. */
 .hl-jobcard .hl-gate { margin: 0; padding: 0; border: 0; border-radius: 0; background: none; animation: none; transition: none; }
-.hl-jobcard .hl-gate h3 { margin: 12px 0 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 600; letter-spacing: -0.005em; color: var(--hl-text); text-wrap: balance; }
+.hl-gate-top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+.hl-gate-top > h3 { flex: 1 1 18em; min-width: 0; }
+.hl-jobcard .hl-gate h3 { margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 600; letter-spacing: -0.005em; color: var(--hl-text); text-wrap: balance; }
 .hl-gate-wait { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; margin-top: 8px; }
 .hl-jobcard .hl-gate-next { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-text); text-wrap: pretty; }
 .hl-jobcard .hl-gate-cite { margin: 0; display: inline-flex; align-items: center; gap: 8px; }
@@ -171,7 +174,9 @@
 }
 
 /* ---------- Stage: the selected step, on the same edges as the job card ---------- */
-.hl-chain .hl-step-detail { margin: 0 0 12px; padding: 12px 16px; border-radius: var(--hl-r-md); background: var(--hl-surface); }
+.hl-chain .hl-step-detail { margin: 0 0 12px; padding: 12px 0 0; border: 0; border-top: 1px solid var(--hl-border); border-radius: 0; background: none; }
+/* Cause and plan under More: a rule above each, no box. */
+.hl-chain .hl-card-box { margin: 0 0 12px; padding: 12px 0 0; border: 0; border-top: 1px solid var(--hl-border); border-radius: 0; background: none; }
 .hl-chain .hl-step-detail-title { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 600; text-wrap: balance; }
 .hl-chain .hl-step-detail .hl-step-meta { margin-top: 4px; gap: 4px 8px; }
 .hl-chain .hl-step-detail .hl-step-meta:empty { display: none; }
@@ -370,8 +375,8 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
   .hl-jobcard .hl-gate-actions .hl-btn.subtle { min-height: 44px; }
   /* The pill takes its own row above the card, so the head keeps the full width. */
   .hl-chain > .hl-demo-pill.inline { position: relative; top: auto; right: auto; display: flex; justify-content: flex-end; margin: 0 0 8px; }
-  .hl-chain:has(> .hl-demo-pill.inline) .hl-job-head { padding-right: 0; }
-  .hl-chain .hl-step-detail { padding: 12px; }
+  .hl-chain:has(> .hl-demo-pill.inline) .hl-job-head, .hl-chain:has(> .hl-demo-pill.inline) .hl-gate-top { padding-right: 0; }
+  .hl-chain .hl-step-detail { padding: 12px 0 0; }
   .hl-chain .hl-step-detail .hl-illus.big, .hl-chain .hl-step-detail .hl-illus.big .hl-photo { max-width: none; }
   .hl-chain .hl-step-detail .hl-stamped, .hl-stage-empty, .hl-camframe, .hl-chain .hl-claim > .hl-input { max-width: none; }
   .hl-chain .hl-step-detail-title { font-size: 22px; line-height: 28px; text-wrap: pretty; }
@@ -411,7 +416,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-jobcard[data-state='ready'] .hl-job-head .hl-tag { color: var(--hl-info-text); }
 .hl-jobcard[data-state='ready'] .hl-proofstrip { color: var(--hl-info-text); }
 
-/* The decision card sits first in the panel, above the band, on the band's own edges. */
+/* The decision sits first in the panel, above the band, on the band's own edges, with no box of its own. */
 .hl-chain > .hl-decide { max-width: 760px; }
 .hl-chain .hl-decide .raw { margin: 4px 0 12px; padding: 0; background: none; border-radius: 0; color: var(--hl-text); quotes: '\201C' '\201D'; }
 .hl-chain .hl-decide .raw::before { content: open-quote; }

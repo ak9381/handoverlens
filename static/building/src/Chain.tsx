@@ -239,8 +239,10 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
   const whyId = `gate-why-${snag.issueKey}`;
   return (
     <section className={`hl-gate ${held ? (isRefused ? 'refused' : 'held') : 'ok'}`} aria-live="polite" data-testid="gate">
-      {head}
-      <h3>{title}</h3>
+      <div className="hl-gate-top">
+        {head}
+        <h3>{title}</h3>
+      </div>
       {closed && (
         <p className="hl-gate-sealed" data-testid="closed-sentence">
           {signedLine(data.names[snag.signedBy ?? ''] ?? 'the signer', !!sealed?.signerRecordedNone, sealed ? { proven: sealed.proven, of: sealed.steps } : undefined)}

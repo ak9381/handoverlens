@@ -99,14 +99,13 @@ export default function ContractorQueue({ company }: { company?: string }) {
               )}
               {(!fold || shown[s.key]) && units.map((u) => (
                 <div key={u} className="hl-cq-group">
-                  <h3 className="hl-cq-unit">{unitLabel(u)}</h3>
                   {items.filter((i) => i.unitId === u).map((i) => {
                     const go = sectionOf(i) === 'todo' || i.bucket === 'redo' ? goLabel(i.next) : null;
                     return (
                       <button key={i.issueKey} className={`hl-qcard hl-qrow ${sectionOf(i)} ${open === i.issueKey ? 'active' : ''}`} data-testid={`qcard-${i.issueKey}`} onClick={() => setOpen(i.issueKey)}>
                         <span className="hl-qthumb"><RowThumb photo={i.photo} phoneOnly /></span>
                         <span className="hl-qhead">
-                          <b>{i.room}</b>
+                          <b>{unitLabel(u)}, {i.room}</b>
                           <HoldTag issueKey={i.issueKey} proven={i.bucket === 'done'} />
                           <span className={`hl-due ${i.overdue ? 'late' : i.daysLeft <= 7 && i.bucket !== 'done' ? 'soon' : ''}`}>
                             {i.bucket === 'done' ? i.next : i.overdue ? overdueWords(-i.daysLeft) : `due ${fmtDate(i.dueAt)}`}

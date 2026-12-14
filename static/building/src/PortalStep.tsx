@@ -54,8 +54,7 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
   };
   return (
     <div className="hl-portal" data-testid="owner-portal">
-      <div className="hl-portal-head"><HoldTag issueKey={v.issueKey} proven={v.confirmed} /> <span>{v.room}</span></div>
-      <h1 className="hl-portal-title">{v.label}</h1>
+      <h1 className="hl-portal-title"><HoldTag issueKey={v.issueKey} proven={v.confirmed} /> {v.room}: {v.label}</h1>
       {/* One plain line: where it stands, and the owner's own answer once given. No banner. */}
       <p className="hl-portal-lead" role="status" data-testid="owner-detail">{v.detail}{v.confirmed ? ' You said it is fixed.' : ''}</p>
       {v.comeback && <div className="hl-msg info">We reopened it as {v.comeback}. Every repair step is checked this time.</div>}
@@ -269,8 +268,7 @@ function ContractorStep() {
   const refusal = recorded || !step ? null : closeRefusal(v);
   return (
     <div className="hl-portal" data-testid="portal-step">
-      <div className="hl-portal-head"><HoldTag issueKey={v.issueKey} /> <span>{v.company}</span></div>
-      <h1 className="hl-portal-title">Unit {v.unitId.split('-')[2] ?? v.unitId}, {v.room}</h1>
+      <h1 className="hl-portal-title"><HoldTag issueKey={v.issueKey} /> Unit {v.unitId.split('-')[2] ?? v.unitId}, {v.room}</h1>
       {!quick && v.total > 0 && (
         <div className="hl-pprog">
           {/* The visible count; portal-progress below says the same to a screen reader, next to the step name. */}

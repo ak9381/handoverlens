@@ -274,8 +274,6 @@ table.hl-flats tr { cursor: pointer; }
 .hl-scrim { position: absolute; inset: 0; background: var(--hl-blanket); z-index: 5; display: flex; align-items: center; justify-content: center; padding: var(--hl-sp3); }
 .hl-plan { background: var(--hl-surface); border-radius: var(--hl-r-lg); border: 1px solid var(--hl-border-bold); position: relative; }
 .hl-plan .close { position: absolute; border-radius: var(--hl-r-sm); cursor: pointer; }
-.hl-plan .kicker { display: flex; align-items: center; gap: 8px; font-size: var(--hl-fs-caption); color: var(--hl-subtle); font-weight: 600; }
-.hl-plan .kicker i { display: none; }
 .hl-plan h1 { font-weight: 600; font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
 .hl-planbox { position: relative; width: 100%; margin: 0 auto; }
 .hl-room { position: absolute; }
@@ -1141,8 +1139,7 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-book-pending { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
 
 /* ---------- the decision card (Decide.tsx): the one decision waiting on you, first on the screen ---------- */
-.hl-decide { display: grid; gap: var(--hl-s-150); max-width: 760px; margin: 0 0 var(--hl-s-200); padding: var(--hl-s-150) var(--hl-s-200); background: var(--hl-surface); border: 1px solid var(--hl-border); border-radius: 0; text-align: left; }
-.hl-decide-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
+.hl-decide { display: grid; gap: var(--hl-s-150); max-width: 760px; margin: 0 0 var(--hl-s-200); padding: 0; background: none; border: 0; border-radius: 0; text-align: left; }
 .hl-decide-sentence { margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 700; letter-spacing: -0.01em; color: var(--hl-text); text-wrap: balance; }
 .hl-decide-photo { position: relative; display: block; width: 100%; max-width: 480px; margin: 0; overflow: hidden; }
 .hl-decide-photo img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--hl-sunken); outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }

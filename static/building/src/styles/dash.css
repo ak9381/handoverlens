@@ -24,7 +24,8 @@
 @media (max-width: 760px) { html:has(.hl-dash) { scroll-padding-top: 64px; } }
 
 /* ---------- rhythm: 16 between cards ---------- */
-#dash-panel > .hl-dcard { margin-top: var(--hl-s-200); }
+#dash-panel > .hl-dcard { margin-top: var(--hl-s-300); padding: var(--hl-s-200) 0 0; background: none; border: 0; border-top: 1px solid var(--hl-border); border-radius: 0; }
+#dash-panel > .hl-dcard:first-child { border-top: 0; padding-top: 0; }
 #dash-panel > .hl-dcard:first-child, #dash-panel > .hl-kpis.strip { margin-top: 0; }
 #dash-panel > .hl-raise, #dash-panel > .hl-raise-bare { margin-top: var(--hl-s-200); }
 #dash-panel .hl-dcard h2 { margin: 0 0 var(--hl-s-100); line-height: var(--hl-lh-title-s); }

@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './icons';
-import { HoldTag, WhyDisabled } from './ui';
+import { WhyDisabled } from './ui';
 
 /**
  * The decision card: the one decision that waits on the person reading, first on the screen. Shared by the issue
@@ -110,7 +110,6 @@ export default function Decide(p: DecideProps) {
 
   return (
     <section className="hl-decide" data-testid="decide" aria-labelledby={`${id}-s`} aria-busy={busy || undefined}>
-      <div className="hl-decide-head"><HoldTag issueKey={p.issueKey} /></div>
       <h3 id={`${id}-s`} className="hl-decide-sentence">{p.sentence}</h3>
       {p.photo && (
         <figure className="hl-decide-photo hl-stamped">

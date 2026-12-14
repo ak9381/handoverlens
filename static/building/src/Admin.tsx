@@ -155,7 +155,7 @@ export default function Admin() {
             ))}
           </ul>
         )}
-        <h3 className="hl-adm-sub" id="adm-checks-h">{done} of {s.checks.length} ready</h3>
+        <h3 className="hl-adm-sub" id="adm-checks-h">{done === s.checks.length ? 'What setup made' : `${done} of ${s.checks.length} ready`}</h3>
         <ul className="hl-adm-checks" aria-labelledby="adm-checks-h">
           {s.checks.map((c) => {
             const mine = CHECKS[c.id];
