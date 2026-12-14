@@ -14,6 +14,7 @@ const React = uiRequire('react') as { createElement: (...a: unknown[]) => unknow
 const { renderToStaticMarkup } = uiRequire('react-dom/server') as { renderToStaticMarkup: (el: unknown) => string };
 // A path in a variable keeps the root tsc (no JSX) from following the import into the UI's TSX.
 const DECIDE = '../static/building/src/Decide.tsx';
+const UI = '../static/building/src/ui.tsx';
 type Mod = {
   default: (p: Record<string, unknown>) => unknown;
   ReadingBar: (p: Record<string, unknown>) => unknown;
@@ -135,7 +136,7 @@ describe('card CSS', () => {
 
 describe('waiting fixture (until S3 waitingFor merges)', () => {
   type Fix = (d: Record<string, unknown>, role?: string) => { decision: string; mine: boolean; why?: string } | null;
-  const fixture = async () => ((await import(/* @vite-ignore */ '../static/building/src/ui.tsx')) as { waitingFixture: Fix }).waitingFixture;
+  const fixture = async () => ((await import(/* @vite-ignore */ UI)) as { waitingFixture: Fix }).waitingFixture;
   const chain = (over: Record<string, unknown> = {}, viewer: Record<string, unknown> = {}) => ({
     snag: { state: 'in_progress', issueKey: 'HL-3', raisedBy: 'qa-1' },
     stages: [{ seq: 5, status: 'witness_pending', record: { recordedBy: 'ray:contractor' } }],
