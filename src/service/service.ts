@@ -41,6 +41,7 @@ import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
 import { PropertyBook } from './propertyBook';
 import { checkTriageChange, residentBrief, TRIAGE_FIELDS, type ResidentBrief, type TriageChange, type TriageField } from '../core/residentBrief';
+import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
 export type RecordStatus = 'verified' | 'witness_pending' | 'headcount_pending' | 'rejected';
@@ -2906,6 +2907,46 @@ export class HandoverService {
       ]);
       await this.store.putMeta(`triageDraft:${snag.issueKey}`, draft.map((d) => (d === change ? { ...d, status, decidedBy: v.actorId, decidedAt: this.now() } : d)));
       return ok({ status });
+    });
+  }
+
+  // ---------- site walk (Rovo asks, a person answers, QA applies at triage) ----------
+  /**
+   * Saves a walk's answers and the agent's photo read as suggestions for QA triage, with trail rows. Changes no field
+   * of the item. Same role rule as raising (QA). A second confirm reports the first save and writes nothing.
+   */
+  async walkAnswers(caller: Caller, p: Record<string, unknown>): Promise<Result<{ status: 'saved' | 'already-saved'; issueKey: string; suggestion: { trade?: string; urgent: boolean; sameAs?: string }; message: string; link: string }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      if (v.persona === 'tenant' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'Only QA raises and triages punch items. Switch to QA.');
+      const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      const snag = await this.store.getSnag(key);
+      if (!snag) return fail('NOT_FOUND', `${key || 'That'} is not a SmartSnagFix punch item.`);
+      const blocked = await this.guard(v, snag);
+      if (blocked) return blocked;
+      const link = `${await this.deps.jira.siteUrl()}/browse/${key}`;
+      const reply = (w: Walk, status: 'saved' | 'already-saved') => {
+        const suggestion = { ...(w.trade ? { trade: w.trade } : {}), urgent: w.urgent, ...(w.sameAs ? { sameAs: w.sameAs } : {}) };
+        const said = status === 'saved' ? `Saved your answers on ${key} as suggestions.` : `Your answers on ${key} were already saved; nothing more was saved.`;
+        return ok({ status, issueKey: key, suggestion, message: `${w.urgent ? 'Make it safe first. ' : ''}${said} QA accepts them at triage in SmartSnagFix.`, link });
+      };
+      const saved = await this.store.getMeta<WalkSaved>(`walk:${key}`);
+      if (saved) return reply(saved, 'already-saved');
+      if (snag.triage !== 'pending') return fail('INVALID_STATE', `QA already triaged ${key}. Nothing was saved.`);
+      const w = checkWalk(p);
+      if ('error' in w) return fail('VALIDATION', `${w.error} Nothing was saved.`);
+      if (w.sameAs && (w.sameAs === key || !(await this.store.getSnag(w.sameAs)))) return fail('VALIDATION', `sameAs: ${w.sameAs} is not another SmartSnagFix punch item. Nothing was saved.`);
+      // One clock tick apart, so the thread shows the read, each question and the confirm in order.
+      const row = async (i: number, action: string, detail: unknown) => {
+        const e = await this.audit(key, v.actorId, action, detail);
+        const at = new Date(Date.parse(e.at) + i).toISOString();
+        return { ...e, at, key: `${key}#${at}#walk${i}` };
+      };
+      await this.store.putMeta(`walk:${key}`, { ...w, by: v.actorId, at: this.now() } satisfies WalkSaved);
+      const rows = [await row(0, 'walk_photo_read', { reason: w.photoRead }), ...(await Promise.all(w.qa.map((x, i) => row(i + 1, 'walk_answer', { question: x.q, reason: x.a })))), await row(w.qa.length + 1, 'walk_confirmed', { trade: w.trade, urgent: w.urgent, sameAs: w.sameAs })];
+      await this.store.atomically(rows.map((value) => ({ kind: 'audit' as const, value })));
+      return reply(w, 'saved');
     });
   }
 
