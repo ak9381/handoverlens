@@ -1,0 +1,273 @@
+// The fixer network desk (docs/superpowers/specs/2026-12-14-fixer-network-design.md). Fixers join through the help
+// center and QA or a Jira admin approves them; a person sends one job to the nearest approved fixers, the fixers reply in
+// the portal, and the person picks. The agent drafts and lists; a person confirms every send and every pick.
+import { fail, ok, type Result } from '../core/types';
+import { FIXER_TRADES, fixerTrade, fixerTradeKey, publicSearch, validZip, type PublicSearch } from '../core/fixer';
+import { FICTIONAL_FIXERS, fixerForm, fixerLicenseUrl, FIXERS_PER_JOB, JOBS_PER_DAY, nearestFixers, pickOffer, replyTo, type Fixer, type FixerJob, type FixerStatus, type OfferStatus } from '../core/fixerNetwork';
+import { DEMO_FIXERS } from '../seed/fixers';
+import { sha256Hex } from '../core/photo';
+import type { Caller, Deps, Settings, Store } from './ports';
+import type { Viewer } from './service';
+
+export type FixerHost = {
+  deps: Deps;
+  store: Store;
+  now: () => string;
+  viewer: (c: Caller) => Promise<Viewer | undefined>;
+  safe: <T>(fn: () => Promise<Result<T>>) => Promise<Result<T>>;
+};
+
+export type FixerRow = { id: string; name: string; trades: string[]; baseZip: string; radiusMiles: number; licence: string; licenceState: string; licenseUrl: string; contact: string; status: FixerStatus; fictional?: true; joinRequestKey?: string };
+export type JobOfferRow = { fixer: string; status: OfferStatus; price?: number; earliest?: string; miles?: number; licence: string; licenceState: string; licenseUrl: string; fictional?: true };
+export type SentJob = { sent: true; jobId: string; trade: string; zip: string; sentTo: { fixer: string; miles?: number }[]; alreadySent?: true; note: string };
+export type NoFixers = { sent: false; message: string; publicSearch?: PublicSearch };
+export type FixerPortalView =
+  | { kind: 'join'; requestKey: string; trades: string[]; fixer?: FixerRow }
+  | { kind: 'job'; requestKey: string; fixer: string; trade: string; zip: string; area: string; defect: string; answers: string; photoRead: string; status: OfferStatus; price?: number; earliest?: string; demoReply?: true };
+
+/** In the demo with no help center, a join request raised in the local preview uses this type (mock only). */
+export const PREVIEW_JOIN_TYPE = 'fixer-join';
+const REPLIES_NOTE = 'Prices and dates come from the fixers. SmartSnagFix has not checked them or their license.';
+const STAFF_ONLY = 'QA or a Jira admin checks fixers. Ask a Jira admin to add you in SmartSnagFix setup.';
+const clean = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
+const row = (f: Fixer): FixerRow => ({ id: f.id, name: f.name, trades: f.trades.map((t) => fixerTrade(t) ?? t), baseZip: f.baseZip, radiusMiles: f.radiusMiles, licence: f.licence, licenceState: f.licenceState, licenseUrl: fixerLicenseUrl(f), contact: f.contact, status: f.status, ...(f.fictional ? { fictional: true as const } : {}), ...(f.joinRequestKey ? { joinRequestKey: f.joinRequestKey } : {}) });
+
+export class FixerDesk {
+  constructor(private h: FixerHost) {}
+
+  /** The site's own fixers, plus the fictional DemoDev ones while the demo is loaded (never stored). */
+  private async all(s: Settings): Promise<Fixer[]> {
+    const own = (await this.h.store.listMeta<Fixer>('fixer:')).map((x) => x.value);
+    return s.property ? own : [...DEMO_FIXERS, ...own];
+  }
+
+  private async staff(caller: Caller): Promise<Viewer | Result<never>> {
+    const v = await this.h.viewer(caller);
+    if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', STAFF_ONLY);
+    if (v.role !== 'qa' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', STAFF_ONLY);
+    return v;
+  }
+
+  // ---------- QA or an admin: the fixers who joined ----------
+  listFixers(caller: Caller): Promise<Result<{ fixers: FixerRow[]; note?: string }>> {
+    return this.h.safe(async () => {
+      const v = await this.staff(caller);
+      if ('ok' in v) return v;
+      const s = await this.h.store.getSettings();
+      const order: Record<FixerStatus, number> = { pending: 0, approved: 1, declined: 2 };
+      const fixers = (await this.all(s)).sort((a, b) => order[a.status] - order[b.status] || a.name.localeCompare(b.name)).map(row);
+      return ok({ fixers, ...(fixers.some((f) => f.fictional) ? { note: FICTIONAL_FIXERS } : {}) });
+    });
+  }
+
+  /** A person approves or declines; the machine never checks a license. Nobody decides on their own application. */
+  decideFixer(caller: Caller, p: { fixerId: string; decision: string }): Promise<Result<{ fixer: FixerRow }>> {
+    return this.h.safe(async () => {
+      const v = await this.staff(caller);
+      if ('ok' in v) return v;
+      if (p?.decision !== 'approve' && p?.decision !== 'decline') return fail('VALIDATION', 'decision is approve or decline.');
+      const id = clean(p?.fixerId, 80);
+      if (DEMO_FIXERS.some((d) => d.id === id)) return fail('INVALID_STATE', 'DemoDev fixers are fictional and always approved.');
+      const f = await this.h.store.getMeta<Fixer>(`fixer:${id}`);
+      if (!f) return fail('NOT_FOUND', 'No fixer with that id.');
+      if (f.accountId === caller.accountId) return fail('SOD_VIOLATION', 'You cannot check your own application. Another person checks it.');
+      const status: FixerStatus = p.decision === 'approve' ? 'approved' : 'declined';
+      if (f.status === status) return ok({ fixer: row(f) });
+      const next: Fixer = { ...f, status, decidedBy: caller.accountId, decidedAt: this.h.now() };
+      await this.h.store.putMeta(`fixer:${id}`, next);
+      if (f.joinRequestKey) await this.h.deps.jira.commentOnRequest(f.joinRequestKey, status === 'approved' ? 'You are approved. Job requests near you will come to you as new requests here.' : 'The builder did not approve this application. Reply here if something on it was wrong.').catch(() => undefined);
+      return ok({ fixer: row(next) });
+    });
+  }
+
+  // ---------- the fixer, in the portal ----------
+  private async joinRequest(caller: Caller, key: string, s: Settings) {
+    const joinType = s.portal?.fixerJoinRequestTypeId ?? (s.demoMode ? PREVIEW_JOIN_TYPE : undefined);
+    if (!joinType) return undefined;
+    const req = await this.h.deps.jira.readPortalRequest(key);
+    return req && req.requestTypeId === joinType && req.reporterAccountId === caller.accountId ? req : undefined;
+  }
+
+  /** The job behind a fixer's request, if this caller is that fixer (or, in demo mode, replies for a fictional one). */
+  private async jobFor(caller: Caller, key: string, s: Settings) {
+    const ix = await this.h.store.getMeta<{ jobId: string; fixerId: string }>(`fixerreq:${key}`);
+    if (!ix) return undefined;
+    const job = await this.h.store.getMeta<FixerJob>(`fixerjob:${ix.jobId}`);
+    const fixer = (await this.all(s)).find((f) => f.id === ix.fixerId);
+    const offer = job?.offers.find((o) => o.fixerId === ix.fixerId);
+    if (!job || !fixer || !offer) return undefined;
+    const mine = !!fixer.accountId && fixer.accountId === caller.accountId;
+    const demo = !!fixer.fictional && s.demoMode;
+    return mine || demo ? { job, fixer, offer, demo: !mine } : undefined;
+  }
+
+  fixerPortalView(caller: Caller, p: { requestKey: string }): Promise<Result<FixerPortalView>> {
+    return this.h.safe(async () => {
+      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Sign in to the portal first.');
+      const key = clean(p?.requestKey, 40).toUpperCase();
+      const s = await this.h.store.getSettings();
+      const j = await this.jobFor(caller, key, s);
+      if (j) {
+        const { job, offer } = j;
+        return ok({ kind: 'job', requestKey: key, fixer: j.fixer.name, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, area: job.area, defect: job.defect, answers: job.answers, photoRead: job.photoRead, status: offer.status, ...(offer.price !== undefined ? { price: offer.price } : {}), ...(offer.earliest ? { earliest: offer.earliest } : {}), ...(j.demo ? { demoReply: true as const } : {}) });
+      }
+      if (await this.joinRequest(caller, key, s)) {
+        const f = await this.h.store.getMeta<Fixer>(`fixer:f-${key}`);
+        return ok({ kind: 'join', requestKey: key, trades: FIXER_TRADES, ...(f ? { fixer: row(f) } : {}) });
+      }
+      return fail('NOT_FOUND', 'Not a fixer request.');
+    });
+  }
+
+  /** The fixer's own form on their "Join as a fixer" request. Saved as waiting for the builder's check. */
+  fixerJoinSave(caller: Caller, p: Record<string, unknown> & { requestKey?: string }): Promise<Result<{ fixer: FixerRow }>> {
+    return this.h.safe(async () => {
+      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Sign in to the portal first.');
+      const key = clean(p?.requestKey, 40).toUpperCase();
+      const s = await this.h.store.getSettings();
+      if (!(await this.joinRequest(caller, key, s))) return fail('NOT_FOUND', 'Not your "Join as a fixer" request.');
+      const form = fixerForm(p ?? {});
+      if (!form.ok) return fail('VALIDATION', form.problem);
+      const id = `f-${key}`;
+      const cur = await this.h.store.getMeta<Fixer>(`fixer:${id}`);
+      if (cur?.status === 'approved') return fail('INVALID_STATE', 'You are approved already. To change your details, reply on this request and the builder will update them.');
+      const f: Fixer = { id, ...form.value, accountId: caller.accountId, joinRequestKey: key, status: 'pending' };
+      await this.h.store.putMeta(`fixer:${id}`, f);
+      return ok({ fixer: row(f) });
+    });
+  }
+
+  /** A fixer's price and earliest date, or a decline, on their own job request. */
+  fixerJobReply(caller: Caller, p: { requestKey?: string; decline?: boolean; price?: unknown; earliest?: unknown }): Promise<Result<FixerPortalView>> {
+    return this.h.safe(async () => {
+      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Sign in to the portal first.');
+      const key = clean(p?.requestKey, 40).toUpperCase();
+      const s = await this.h.store.getSettings();
+      const j = await this.jobFor(caller, key, s);
+      if (!j) return fail('NOT_FOUND', 'Not your job request.');
+      const at = this.h.now();
+      const r = replyTo(j.offer, { decline: p?.decline === true, price: p?.price, earliest: p?.earliest }, at, at.slice(0, 10));
+      if (!r.ok) return fail(j.offer.status === 'sent' ? 'VALIDATION' : 'INVALID_STATE', r.problem);
+      const offer = { ...r.offer, ...(j.demo ? { demoReply: true as const } : {}) };
+      const said = offer.status === 'declined' ? `${j.fixer.name} declined.` : `${j.fixer.name} sent $${offer.price} and ${offer.earliest} as the earliest date.`;
+      await this.h.store.putMeta(`fixerjob:${j.job.jobId}`, { ...j.job, offers: j.job.offers.map((o) => (o.fixerId === offer.fixerId ? offer : o)), trail: [...j.job.trail, { at, text: said }] });
+      return this.fixerPortalView(caller, { requestKey: key });
+    });
+  }
+
+  // ---------- the person, through Rovo ----------
+  /**
+   * Sends one job to the nearest approved fixers of the trade (Rovo confirms first). The same words on the same day give
+   * back the same job, so a double confirm sends nothing twice. No fixer in range: the links version instead.
+   */
+  sendFixerRequest(caller: Caller, p: Record<string, unknown>): Promise<Result<SentJob | NoFixers>> {
+    return this.h.safe(async () => {
+      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
+      const trade = fixerTradeKey(String(p?.trade ?? ''));
+      const zip = clean(p?.zip, 10);
+      const defect = clean(p?.defect, 300);
+      const area = clean(p?.area, 80);
+      const answers = String(p?.answers ?? '').trim().slice(0, 600);
+      const photoRead = clean(p?.photoRead, 300);
+      if (!trade) return fail('VALIDATION', `trade must be one of: ${FIXER_TRADES.join(', ')}.`);
+      if (!validZip(zip)) return fail('VALIDATION', 'zip must be a 5 digit US ZIP, like 78701.');
+      if (defect.length < 3) return fail('VALIDATION', 'defect is required: a few words for what the photo shows.');
+      // A street address stays with the person until they pick a fixer.
+      if (/\b\d{2,6}\s+[A-Za-z0-9 .]+\b(street|st|avenue|ave|road|rd|lane|ln|drive|dr|boulevard|blvd|court|ct|way)\b/i.test(`${area} ${answers} ${defect}`)) return fail('VALIDATION', 'Leave the street address out. Say the room or area instead; the fixer you pick gets in touch.');
+      const s = await this.h.store.getSettings();
+      const near = nearestFixers(await this.all(s), trade, zip);
+      const links = publicSearch(trade, zip);
+      if (!near.length) return ok({ sent: false, message: `No fixer in the SmartSnagFix network covers ${zip} for this yet.`, ...(links ? { publicSearch: links } : {}) });
+      const at = this.h.now();
+      const day = at.slice(0, 10);
+      // Storage keys take few characters: the words are hashed.
+      const sig = (await sha256Hex(new TextEncoder().encode([trade, zip, defect, area].join('|').toLowerCase()) as Uint8Array<ArrayBuffer>)).slice(0, 24);
+      const sigKey = `fixersent:${caller.accountId}:${day}:${sig}`;
+      const prior = await this.h.store.getMeta<string>(sigKey);
+      if (prior) {
+        const job = await this.h.store.getMeta<FixerJob>(`fixerjob:${prior}`);
+        if (job) return ok(this.sentView(job, true));
+      }
+      const countKey = `fixerjobs:${caller.accountId}:${day}`;
+      const count = (await this.h.store.getMeta<number>(countKey)) ?? 0;
+      if (count >= JOBS_PER_DAY) return fail('INVALID_STATE', `You sent ${JOBS_PER_DAY} job requests today. Try again tomorrow.`);
+      const seq = ((await this.h.store.getMeta<number>('fixerjobseq')) ?? 0) + 1;
+      const jobId = `FJ-${seq}`;
+      // Two confirms at once: only the first claims the job; the second answers with it.
+      if (!(await this.h.store.claimMeta(sigKey, jobId))) {
+        const job = await this.h.store.getMeta<FixerJob>(`fixerjob:${await this.h.store.getMeta<string>(sigKey)}`);
+        return job ? ok(this.sentView(job, true)) : fail('CONFLICT', 'That job is being sent. Ask again in a moment.');
+      }
+      await this.h.store.putMeta('fixerjobseq', seq);
+      await this.h.store.putMeta(countKey, count + 1);
+      const summary = `Job: ${fixerTrade(trade)} near ${zip}${area ? `, ${area}` : ''}`.slice(0, 200);
+      const description = [`What the person says: ${defect}`, area && `Where: ${area}`, answers && `Their answers:\n${answers}`, photoRead && `Photo read (a suggestion): ${photoRead}`, 'Open this request to reply with a price and your earliest date, or decline.'].filter(Boolean).join('\n\n');
+      const offers: FixerJob['offers'] = [];
+      for (const [i, { fixer, miles }] of near.entries()) {
+        let requestKey: string | undefined;
+        if (fixer.fictional) requestKey = `${jobId}-${i + 1}`;
+        else if (s.portal && fixer.accountId) {
+          requestKey = await this.h.deps.jira.raisePortalRequest({ serviceDeskId: s.portal.serviceDeskId, requestTypeId: s.portal.fixerJobRequestTypeId ?? s.portal.requestTypeId }, '', summary, description).catch(() => undefined);
+          if (requestKey) await this.h.deps.jira.addRequestParticipants(requestKey, [fixer.accountId]).catch(() => undefined);
+        }
+        if (requestKey) await this.h.store.putMeta(`fixerreq:${requestKey}`, { jobId, fixerId: fixer.id });
+        offers.push({ fixerId: fixer.id, name: fixer.name, ...(miles !== undefined ? { miles } : {}), ...(requestKey ? { requestKey } : {}), status: 'sent' });
+      }
+      const job: FixerJob = { jobId, by: caller.accountId, trade, zip, area, defect, answers, photoRead, at, offers, trail: [{ at, text: `Sent to ${offers.map((o) => o.name).join(', ')}.` }] };
+      await this.h.store.putMeta(`fixerjob:${jobId}`, job);
+      return ok(this.sentView(job, false));
+    });
+  }
+
+  private sentView(job: FixerJob, again: boolean): SentJob {
+    const fictional = job.offers.some((o) => o.fixerId.startsWith('demo-fixer-'));
+    return { sent: true, jobId: job.jobId, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, sentTo: job.offers.map((o) => ({ fixer: o.name, ...(o.miles !== undefined ? { miles: o.miles } : {}) })), ...(again ? { alreadySent: true as const } : {}), note: `Up to ${FIXERS_PER_JOB} fixers reply here with a price and a date. You pick; nothing is booked until you do.${fictional ? ` ${FICTIONAL_FIXERS}` : ''}` };
+  }
+
+  private async myJob(caller: Caller, jobId: unknown): Promise<FixerJob | Result<never>> {
+    if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
+    const id = clean(jobId, 20).toUpperCase();
+    const mine = (await this.h.store.listMeta<FixerJob>('fixerjob:')).map((x) => x.value).filter((j) => j.by === caller.accountId);
+    const job = id ? mine.find((j) => j.jobId === id) : mine.sort((a, b) => b.at.localeCompare(a.at) || Number(b.jobId.slice(3)) - Number(a.jobId.slice(3)))[0];
+    return job ?? fail('NOT_FOUND', id ? `No job ${id} of yours.` : 'You have not sent a job to fixers yet.');
+  }
+
+  /** The replies to one of the caller's jobs, in the order sent (nearest first). Never ranked. */
+  fixerReplies(caller: Caller, p: { jobId?: string }): Promise<Result<{ jobId: string; trade: string; zip: string; rows: JobOfferRow[]; picked?: string; note: string }>> {
+    return this.h.safe(async () => {
+      const job = await this.myJob(caller, p?.jobId);
+      if ('ok' in job) return job;
+      const s = await this.h.store.getSettings();
+      const fixers = await this.all(s);
+      const rows = job.offers.map((o): JobOfferRow => {
+        const f = fixers.find((x) => x.id === o.fixerId);
+        return { fixer: o.name, status: o.status, ...(o.price !== undefined ? { price: o.price } : {}), ...(o.earliest ? { earliest: o.earliest } : {}), ...(o.miles !== undefined ? { miles: o.miles } : {}), licence: f?.licence ?? '', licenceState: f?.licenceState ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', ...(f?.fictional ? { fictional: true as const } : {}) };
+      });
+      const picked = job.offers.find((o) => o.fixerId === job.pickedFixerId)?.name;
+      return ok({ jobId: job.jobId, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, rows, ...(picked ? { picked } : {}), note: `${REPLIES_NOTE}${rows.some((r) => r.fictional) ? ` ${FICTIONAL_FIXERS}` : ''}` });
+    });
+  }
+
+  /** The person's pick (Rovo confirms first). The others are told they were not chosen. */
+  pickFixer(caller: Caller, p: { jobId?: string; fixer?: string }): Promise<Result<{ jobId: string; picked: string; contact: string; licence: string; licenseUrl: string; message: string }>> {
+    return this.h.safe(async () => {
+      const job = await this.myJob(caller, p?.jobId);
+      if ('ok' in job) return job;
+      const want = clean(p?.fixer, 80).toLowerCase();
+      if (!want) return fail('VALIDATION', 'fixer is required: the name of the fixer the person picked.');
+      const offer = job.offers.find((o) => o.name.toLowerCase() === want || o.fixerId === want);
+      if (!offer) return fail('NOT_FOUND', `That fixer was not sent job ${job.jobId}.`);
+      const at = this.h.now();
+      const r = pickOffer(job, offer.fixerId, at);
+      if (!r.ok) return fail('INVALID_STATE', r.problem);
+      await this.h.store.putMeta(`fixerjob:${job.jobId}`, r.job);
+      for (const o of r.job.offers) {
+        if (!o.requestKey || o.fixerId.startsWith('demo-fixer-')) continue;
+        if (o.status === 'chosen') await this.h.deps.jira.commentOnRequest(o.requestKey, 'You were chosen for this job. The person will contact you with the address.').catch(() => undefined);
+        else if (o.status === 'not_chosen') await this.h.deps.jira.commentOnRequest(o.requestKey, 'Not chosen. The person picked another fixer for this job. Thank you for replying.').catch(() => undefined);
+      }
+      const f = (await this.all(await this.h.store.getSettings())).find((x) => x.id === offer.fixerId);
+      return ok({ jobId: job.jobId, picked: offer.name, contact: f?.contact ?? '', licence: f?.licence ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', message: `You picked ${offer.name}. The others were told they were not chosen. Contact ${offer.name} to agree the visit; check the license before work starts.` });
+    });
+  }
+}

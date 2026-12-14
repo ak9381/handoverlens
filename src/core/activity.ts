@@ -70,6 +70,12 @@ function summarize(action: string, d: Data): string {
       return d.approved?.cite ? `Read ${d.approved.cite}` : 'No approved materials policy';
     case 'create-handover-report':
       return `Wrote ${d.title ?? 'the handover record'}`;
+    case 'send-fixer-request':
+      return d.sent ? `Sent ${d.jobId ?? 'a job'} to ${plural(n(d.sentTo), 'fixer')}; they reply with a price` : 'No fixer in range; gave the Google Maps link';
+    case 'fixer-replies':
+      return `${plural(n((d.rows ?? []).filter((r: Data) => r.status === 'quoted' || r.status === 'chosen')), 'price')} on ${d.jobId ?? 'the job'}`;
+    case 'pick-fixer':
+      return `The person picked ${d.picked ?? 'a fixer'}`;
     default:
       return 'Answered';
   }

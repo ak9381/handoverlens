@@ -30,6 +30,7 @@ describe('find a fixer (links only)', () => {
     expect(fixerTrade('mold/water damage')).toBe('water damage and mold specialist');
     expect(fixerTrade('drywall/painter')).toBe('drywall and painting contractor');
     expect(fixerTrade('carpentry & more')).toBeUndefined();
+    for (const t of ['constructor', 'toString', '__proto__', 'hasOwnProperty']) expect(fixerTrade(t)).toBeUndefined();
     expect(publicSearch('carpentry', '78701')).toBeNull();
   });
 

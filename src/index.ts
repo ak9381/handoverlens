@@ -105,6 +105,12 @@ resolver.define('setLane', async (req: Req) => service().setLane(caller(req), { 
 resolver.define('suggestChecker', async (req: Req) => service().suggestChecker(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('disputeItem', async (req: Req) => service().disputeItem(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('needAccess', async (req: Req) => service().needAccess(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+// Fixer network: the fixer's own request in the portal (join form, job reply), and QA's check of who joined.
+resolver.define('fixerPortalView', async (req: Req) => service('app').fixerPortalView(caller(req), { requestKey: portalRequestKey(req) }));
+resolver.define('fixerJoinSave', async (req: Req) => service('app').fixerJoinSave(caller(req), { ...(req.payload ?? {}), requestKey: portalRequestKey(req) }));
+resolver.define('fixerJobReply', async (req: Req) => service('app').fixerJobReply(caller(req), { ...(req.payload ?? {}), requestKey: portalRequestKey(req) }));
+resolver.define('listFixers', async (req: Req) => service().listFixers(caller(req)));
+resolver.define('decideFixer', async (req: Req) => service().decideFixer(caller(req), { fixerId: String(req.payload?.fixerId ?? ''), decision: String(req.payload?.decision ?? '') }));
 resolver.define('ownerView', async (req: Req) => service('app').ownerView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('ownerConfirm', async (req: Req) => service('app').ownerConfirm(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('portalRecordStep', async (req: Req) => service('app').portalRecordStep(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
@@ -256,6 +262,10 @@ export const actProposeTriageChange = async (p: ActionPayload, ctx: ActionContex
 export const actComebackPatterns = async (p: ActionPayload, ctx: ActionContext) => out('comeback-patterns', p, ctx, await service().comebackPatterns(actionCaller(ctx), { procedure: String(p.procedure ?? '') }));
 export const actProposeProcedureChange = async (p: ActionPayload, ctx: ActionContext) =>
   out('propose-procedure-change', p, ctx, await service().proposeProcedureChange(actionCaller(ctx), { kind: p.kind, procedureId: p.procedureId, stepName: p.stepName, evidence: p.evidence, limit: p.limit, to: p.to, comebackKeys: p.comebackKeys, reading: p.reading }));
+// Fixer network: send one job to the nearest approved fixers (CREATE, confirmed), read their replies, record the pick.
+export const actSendFixerRequest = async (p: ActionPayload, ctx: ActionContext) => out('send-fixer-request', p, ctx, await service().sendFixerRequest(actionCaller(ctx), { trade: p.trade, zip: p.zip, defect: p.defect, area: p.area, answers: p.answers, photoRead: p.photoRead }));
+export const actFixerReplies = async (p: ActionPayload, ctx: ActionContext) => out('fixer-replies', p, ctx, await service().fixerReplies(actionCaller(ctx), { jobId: p.jobId ? String(p.jobId) : undefined }));
+export const actPickFixer = async (p: ActionPayload, ctx: ActionContext) => out('pick-fixer', p, ctx, await service().pickFixer(actionCaller(ctx), { jobId: p.jobId ? String(p.jobId) : undefined, fixer: String(p.fixer ?? '') }));
 export const actWalkAnswers = async (p: ActionPayload, ctx: ActionContext) =>
   out('walk-answers', p, ctx, await service().walkAnswers(actionCaller(ctx), { issueKey: actionIssueKey(p), spot: p.spot, extent: p.extent, wetOrHazard: p.wetOrHazard, trade: p.trade, sameAs: p.sameAs, photoRead: p.photoRead, qa: p.qa }));
 // Read only: the VP's numbers and what is out of line, each line with its items. The caller's role comes from the context.

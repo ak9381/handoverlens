@@ -67,6 +67,7 @@ export class ForgeJira implements Jira {
     });
     if (!r.ok) throw new Error(`Portal request failed (${r.status})`);
     const key = ((await r.json()) as { issueKey: string }).issueKey;
+    if (!punchKey) return key;
     const l = await this.call(route`/rest/api/3/issueLink`, {
       method: 'POST',
       headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
@@ -401,8 +402,18 @@ export class ForgeJiraAdmin implements JiraAdmin {
         : undefined;
       if (c?.ok) purchasing = (await c.json()) as { id: string; name: string };
     }
+    // The fixer network: fixers join with their own request type, and each job goes to them as a "Fixer job" request.
+    const ensureType = async (name: string, description: string, helpText: string) => {
+      const found = types.find((t) => t.name.toLowerCase() === name.toLowerCase());
+      if (found) return found;
+      const issueTypeId = (pick.issueTypeId ?? types.find((t) => t.issueTypeId)?.issueTypeId) ?? '';
+      const c = issueTypeId ? await this.call(route`/rest/servicedeskapi/servicedesk/${desk.id}/requesttype`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ issueTypeId, name, description, helpText }) }).catch(() => undefined) : undefined;
+      return c?.ok ? ((await c.json()) as { id: string; name: string }) : undefined;
+    };
+    const fixerJoin = await ensureType('Join as a fixer', 'Local fixers: join to get job requests from homeowners near you.', 'Raise this, then fill in your trades, ZIP and license on the request.');
+    const fixerJob = await ensureType('Fixer job', 'A job request from a homeowner, sent by SmartSnagFix.', 'Reply on the request with a price and your earliest date, or decline.');
     const base = await new ForgeJira('user').siteUrl();
-    return { projectKey: key, serviceDeskId: String(desk.id), requestTypeId: String(pick.id), ...(owner ? { ownerRequestTypeId: String(owner.id) } : {}), ...(purchasing ? { purchasingRequestTypeId: String(purchasing.id) } : {}), url: `${base}/servicedesk/customer/portal/${desk.id}` };
+    return { projectKey: key, serviceDeskId: String(desk.id), requestTypeId: String(pick.id), ...(owner ? { ownerRequestTypeId: String(owner.id) } : {}), ...(purchasing ? { purchasingRequestTypeId: String(purchasing.id) } : {}), ...(fixerJoin ? { fixerJoinRequestTypeId: String(fixerJoin.id) } : {}), ...(fixerJob ? { fixerJobRequestTypeId: String(fixerJob.id) } : {}), url: `${base}/servicedesk/customer/portal/${desk.id}` };
   }
 
   async switchScheme(projectId: string, schemeId: string) {

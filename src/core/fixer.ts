@@ -22,9 +22,13 @@ const ALIASES: Record<string, string> = {
 };
 export const FIXER_TRADES = Object.keys(TRADES);
 
-export function fixerTrade(input: string): string | undefined {
+/** The fixer trade key (roofer, hvac, ...) for a key, a discipline or plain words; undefined when unknown. */
+export function fixerTradeKey(input: string): string | undefined {
   const t = String(input ?? '').toLowerCase().trim().replace(/\s+/g, ' ');
-  const key = TRADES[t] ? t : ALIASES[t];
+  return Object.hasOwn(TRADES, t) ? t : Object.hasOwn(ALIASES, t) ? ALIASES[t] : undefined;
+}
+export function fixerTrade(input: string): string | undefined {
+  const key = fixerTradeKey(input);
   return key ? TRADES[key] : undefined;
 }
 
@@ -55,7 +59,7 @@ const LICENCE: Record<string, string> = {
   FL: 'https://www.myfloridalicense.com/wl11.asp',
 };
 export function licenceUrl(state: string | undefined): string {
-  return LICENCE[state ?? ''] ?? `https://www.google.com/search?q=${encodeURIComponent(`${state ?? 'state'} contractor license lookup`)}`;
+  return (state && Object.hasOwn(LICENCE, state) ? LICENCE[state] : undefined) ?? `https://www.google.com/search?q=${encodeURIComponent(`${state ?? 'state'} contractor license lookup`)}`;
 }
 
 export type PublicSearch = { trade: string; zip: string; mapsUrl: string; licenceUrl: string; note: string };
