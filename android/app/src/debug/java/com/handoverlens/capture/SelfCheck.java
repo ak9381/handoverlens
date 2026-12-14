@@ -45,6 +45,15 @@ public class SelfCheck extends Instrumentation {
             run++; check(!p.has("trade"), "payload has no trade");
             run++; check(p.getString("unitId").equals(u.id) && p.getString("room").equals(u.rooms[1]) && p.getDouble("pointX") == 0.25
                     && p.getDouble("pointY") == 0.5 && p.getString("text").startsWith("Damp"), "payload keeps unit, room, words and mark");
+
+            // P1: the web's tokens, no pure white anywhere in the palette; the sent title never shows a placeholder key.
+            boolean white = false;
+            for (int col : MainActivity.PALETTE) white |= col == 0xFFFFFFFF;
+            run++; check(!white && MainActivity.PALETTE.length == 9, "palette has no pure white");
+            run++; check(MainActivity.INK == 0xFF1E1F21 && MainActivity.ACCENT == 0xFF1E4E8C && MainActivity.GROUND == 0xFFEFECE5 && MainActivity.RAISED == 0xFFFCFBF8, "palette is the web's tokens");
+            run++; check(MainActivity.sentTitle("HL-61").equals("HL-61 sent"), "sent title shows the server's key");
+            for (String k : new String[]{null, "", "HL-0", "HL-", "hl-3", "HL-03"})
+                { run++; check(MainActivity.sentTitle(k).equals("Sending") && !(MainActivity.sentTitle(k) + " ").contains("-0 "), "sent title for " + k + " is Sending"); }
         } catch (Throwable t) {
             failed.add("crashed: " + t);
         }
@@ -54,7 +63,7 @@ public class SelfCheck extends Instrumentation {
 
     /**
      * Shows the sent screen with a made-up key and a plain test image, without sending anything, so it can be looked
-     * at on the phone: am instrument -w -e screen sent com.handoverlens.capture/.SelfCheck (it stays up 20 s).
+     * at on the phone: am instrument -w -e screen sent [-e key HL-42] com.handoverlens.capture/.SelfCheck (it stays up 20 s).
      */
     private void showSent() {
         Bundle out = new Bundle();
@@ -69,7 +78,7 @@ public class SelfCheck extends Instrumentation {
                     set(a, "px", 0.6);
                     set(a, "py", 0.4);
                     set(a, "noteText", "Cracked tile by the sink");
-                    set(a, "sentKey", "HL-0");
+                    set(a, "sentKey", args.getString("key")); // none: the title reads "Sending"
                     set(a, "sentUrl", "about:blank");
                     set(a, "sentPlace", "Unit 0101 · Kitchen");
                     java.lang.reflect.Method show = MainActivity.class.getDeclaredMethod("show", Class.forName("com.handoverlens.capture.MainActivity$Screen"));

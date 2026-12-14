@@ -67,8 +67,10 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final int SPEECH = 2, CAM_PERM = 10, MIC_PERM = 11;
     private enum Screen { SIGN_IN, CAMERA, PIN, SENT }
-    // Paper and ink, as the web app: flat, no shadows, no gradients.
-    private static final int PAPER = 0xFFEFECE5, INK = 0xFF172B4D, MUTED = 0xFF44546F, RED = 0xFFAE2E24;
+    // The web app's tokens (DESIGN.md): paper and ink, blueprint blue only for the one action; flat, no shadows, no gradients.
+    static final int GROUND = 0xFFEFECE5, PAPER = 0xFFF8F6F1, RAISED = 0xFFFCFBF8, INK = 0xFF1E1F21, SUBTLE = 0xFF4E5054,
+            RULE_BOLD = 0xFF8A857A, ACCENT = 0xFF1E4E8C, ON_ACCENT = 0xFFF8F6F1, REFUSED = 0xFFB3261E;
+    static final int[] PALETTE = {GROUND, PAPER, RAISED, INK, SUBTLE, RULE_BOLD, ACCENT, ON_ACCENT, REFUSED};
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     private SecretStore secrets;
@@ -111,7 +113,7 @@ public class MainActivity extends Activity {
         secrets = new SecretStore(this);
         place = new Place(this, "place");
         frame = new FrameLayout(this);
-        frame.setBackgroundColor(PAPER);
+        frame.setBackgroundColor(GROUND);
         setContentView(frame);
         camThread = new HandlerThread("camera");
         camThread.start();
@@ -202,13 +204,12 @@ public class MainActivity extends Activity {
         padForBars(scroll);
         frame.addView(scroll);
         frame.requestApplyInsets();
-        TextView t = text(root, "SmartSnagFix Capture", 28, INK);
-        t.setTypeface(Typeface.SERIF, Typeface.ITALIC);
-        text(root, "Sign in to your Atlassian site once. Your API token is encrypted on this phone and only sent to your site. Make one at id.atlassian.com, Security, API tokens.", 15, MUTED);
-        EditText site = field(root, "Site, e.g. your-site.atlassian.net", InputType.TYPE_TEXT_VARIATION_URI, secrets.site());
-        EditText email = field(root, "Atlassian email", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, secrets.email());
-        EditText token = field(root, "API token", InputType.TYPE_TEXT_VARIATION_PASSWORD, "");
-        if (error != null) text(root, error, 15, RED);
+        title(text(root, "SmartSnagFix Capture", 24, INK));
+        text(root, "Sign in to your Atlassian site once. Your API token is encrypted on this phone and only sent to your site. Make one at id.atlassian.com, Security, API tokens.", 15, SUBTLE);
+        EditText site = field(root, "Site", "your-site.atlassian.net", InputType.TYPE_TEXT_VARIATION_URI, secrets.site());
+        EditText email = field(root, "Atlassian email", "you@example.com", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, secrets.email());
+        EditText token = field(root, "API token", "Paste your API token", InputType.TYPE_TEXT_VARIATION_PASSWORD, "");
+        if (error != null) text(root, error, 15, REFUSED);
         Button go = button(root, "Sign in", true, 64);
         go.setOnClickListener(v -> {
             String s = site.getText().toString().trim(), e = email.getText().toString().trim(), tk = token.getText().toString().trim();
@@ -243,7 +244,7 @@ public class MainActivity extends Activity {
 
     // ---------- unit and room, carried forward ----------
     private String placeWords() {
-        if (catalog == null) return place.savedLabel().isEmpty() ? "Loading your property" : place.savedLabel();
+        if (catalog == null) return place.savedLabel().isEmpty() ? "Loading units" : "Loading units. " + place.savedLabel();
         Units.Unit u = place.unit(catalog);
         String r = place.room(catalog);
         return u == null || r == null ? "Pick unit and room" : u.label + " · " + r;
@@ -251,13 +252,14 @@ public class MainActivity extends Activity {
 
     private void refreshPlace() {
         if (placeBar == null) return;
-        placeBar.setText(placeWords() + "  ▾");
-        placeBar.setContentDescription(placeWords() + ". Change unit and room.");
+        // The caret only once the list is there to pick from: a caret on a loading label promises a menu that isn't.
+        placeBar.setText(catalog == null ? placeWords() : placeWords() + "  ▾");
+        placeBar.setContentDescription(catalog == null ? placeWords() : placeWords() + ". Change unit and room.");
         if (screen == Screen.CAMERA && statusView != null && status.isEmpty()) setStatus(catalogNote);
     }
 
     private void pickPlace() {
-        if (catalog == null) { setStatus("Still loading your property."); return; }
+        if (catalog == null) { setStatus("Still loading units."); return; }
         String[] labels = new String[catalog.units.size()];
         for (int i = 0; i < labels.length; i++) labels[i] = catalog.units.get(i).label;
         new AlertDialog.Builder(this).setTitle("Which unit?")
@@ -286,7 +288,7 @@ public class MainActivity extends Activity {
         t.setGravity(Gravity.CENTER);
         t.setMinHeight(dp(56));
         t.setPadding(dp(22), dp(8), dp(22), dp(8));
-        t.setBackground(box(PAPER, overCamera ? PAPER : INK, 28));
+        t.setBackground(box(RAISED, RULE_BOLD));
         t.setOnClickListener(v -> pickPlace());
         if (overCamera) t.setOnLongClickListener(v -> { askSignOut(); return true; });
         placeBar = t;
@@ -302,7 +304,7 @@ public class MainActivity extends Activity {
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             if (askingCamera) return;
             if (!askedCamera) { askedCamera = askingCamera = true; requestPermissions(new String[]{Manifest.permission.CAMERA}, CAM_PERM); return; }
-            frame.setBackgroundColor(PAPER);
+            frame.setBackgroundColor(GROUND);
             lightBars(true);
             LinearLayout col = column(dp(24));
             col.setGravity(Gravity.BOTTOM);
@@ -328,11 +330,11 @@ public class MainActivity extends Activity {
         over.addView(placeBar(true), top);
 
         statusView = new TextView(this);
-        statusView.setTextColor(Color.WHITE);
+        statusView.setTextColor(PAPER);
         statusView.setTextSize(16);
         statusView.setGravity(Gravity.CENTER);
         statusView.setPadding(dp(16), dp(10), dp(16), dp(10));
-        statusView.setBackground(box(INK, INK, 8));
+        statusView.setBackground(box(INK, INK));
         statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         FrameLayout.LayoutParams sl = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
         sl.bottomMargin = dp(140);
@@ -343,10 +345,10 @@ public class MainActivity extends Activity {
         shutter = new Button(this);
         GradientDrawable ring = new GradientDrawable();
         ring.setShape(GradientDrawable.OVAL);
-        ring.setStroke(dp(5), PAPER);
+        ring.setStroke(dp(5), GROUND);
         GradientDrawable dot = new GradientDrawable();
         dot.setShape(GradientDrawable.OVAL);
-        dot.setColor(PAPER);
+        dot.setColor(GROUND);
         LayerDrawable face = new LayerDrawable(new android.graphics.drawable.Drawable[]{ring, dot});
         face.setLayerInset(1, dp(10), dp(10), dp(10), dp(10));
         shutter.setBackground(face);
@@ -568,21 +570,24 @@ public class MainActivity extends Activity {
         photo.setContentDescription(px < 0 ? "Photo. Tap where the problem is." : "Photo. Defect marked. Tap again to move the mark.");
         photo.setOnClickListener(v -> { px = photo.px; py = photo.py; if (px >= 0) setStatus(""); });
         LinearLayout col = withPhoto(photo, placeBar(false));
-        text(col, "Tap the photo where the problem is.", 15, MUTED).setGravity(Gravity.CENTER);
+        text(col, "Tap the photo where the problem is.", 15, SUBTLE).setGravity(Gravity.CENTER);
 
         note = new EditText(this);
-        note.setHint("What's wrong? Hold to talk, or type.");
+        note.setId(View.generateViewId());
+        label(col, "What's wrong", note);
+        note.setHint("For example: cracked tile by the sink");
         note.setTextSize(18);
         note.setTextColor(INK);
+        note.setHintTextColor(SUBTLE);
         note.setMinHeight(dp(56));
         note.setMaxLines(3);
         note.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         note.setPadding(dp(14), dp(10), dp(14), dp(10));
-        note.setBackground(box(Color.WHITE, INK, 8));
+        note.setBackground(box(RAISED, RULE_BOLD));
         note.setText(noteText);
         col.addView(note, new LinearLayout.LayoutParams(-1, -2));
 
-        statusView = text(col, "", 16, RED);
+        statusView = text(col, "", 16, REFUSED);
         statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
         setStatus(status);
 
@@ -744,21 +749,19 @@ public class MainActivity extends Activity {
 
     // ---------- screen 3: sent ----------
     private void showSent() {
-        TextView t = text(null, sentKey + " sent", 32, INK);
-        t.setTypeface(Typeface.SERIF, Typeface.ITALIC);
-        t.setAccessibilityHeading(true);
+        TextView t = title(text(null, sentTitle(sentKey), 24, INK));
         PinImageView photo = new PinImageView(this);
         photo.pinnable = false;
         photo.setImageBitmap(bmp);
         photo.px = px;
         photo.py = py;
         photo.setContentDescription("The photo, with the defect marked");
-        LinearLayout col = withPhoto(photo, t, text(null, sentPlace, 16, MUTED));
+        LinearLayout col = withPhoto(photo, t, text(null, sentPlace, 16, SUBTLE));
         TextView n = text(col, noteText, 18, INK);
         n.setMaxLines(3);
         Button ask = button(col, "Ask SmartSnagFix", false, 64);
         ask.setTextSize(20);
-        ask.setContentDescription("Ask SmartSnagFix about " + sentKey + ". Opens it in Jira.");
+        ask.setContentDescription("Ask SmartSnagFix about " + sentKey + ". Opens it in the browser.");
         final String url = sentUrl;
         ask.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
         Button next = button(col, "Next defect", true, 72);
@@ -825,7 +828,7 @@ public class MainActivity extends Activity {
      * left, the head and the rest on the right. Returns the column the rest goes into.
      */
     private LinearLayout withPhoto(PinImageView photo, View... head) {
-        frame.setBackgroundColor(PAPER);
+        frame.setBackgroundColor(GROUND);
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         LinearLayout outer = column(dp(16));
         if (wide) outer.setOrientation(LinearLayout.HORIZONTAL);
@@ -848,9 +851,16 @@ public class MainActivity extends Activity {
         return side;
     }
 
-    private EditText field(ViewGroup parent, String hint, int type, String value) {
+    private EditText field(ViewGroup parent, String name, String hint, int type, String value) {
         EditText e = new EditText(this);
+        e.setId(View.generateViewId());
+        label(parent, name, e).setPadding(0, dp(14), 0, dp(4));
         e.setHint(hint);
+        e.setHintTextColor(SUBTLE);
+        e.setTextColor(INK);
+        e.setTextSize(18);
+        e.setPadding(dp(14), dp(10), dp(14), dp(10));
+        e.setBackground(box(RAISED, RULE_BOLD));
         e.setInputType(InputType.TYPE_CLASS_TEXT | type);
         e.setText(value);
         e.setMinHeight(dp(56));
@@ -858,18 +868,39 @@ public class MainActivity extends Activity {
         return e;
     }
 
-    private GradientDrawable box(int fill, int stroke, int radius) {
+    /** Square with 2 dp corners and a 1 dp rule, as the web's controls (no pill, no soft radius). */
+    private GradientDrawable box(int fill, int stroke) {
         GradientDrawable d = new GradientDrawable();
-        d.setCornerRadius(dp(radius));
+        d.setCornerRadius(dp(2));
         d.setColor(fill);
-        d.setStroke(dp(2), stroke);
+        d.setStroke(dp(1), stroke);
         return d;
     }
 
-    /** Filled ink (the main action) or an ink outline on paper; never Material gray, never an elevation shadow. */
+    /** Titles: sans bold 24 sp, a heading for TalkBack (no serif italic). */
+    private TextView title(TextView t) {
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setAccessibilityHeading(true);
+        return t;
+    }
+
+    /** A visible label above an input, tied to it so TalkBack reads it (a hint alone disappears once typed in). */
+    private TextView label(ViewGroup parent, String s, View input) {
+        TextView l = text(parent, s, 16, INK);
+        l.setTypeface(Typeface.DEFAULT_BOLD);
+        l.setLabelFor(input.getId());
+        return l;
+    }
+
+    /** The key the server returned; while there is none yet, "Sending" (never a placeholder key). */
+    static String sentTitle(String key) {
+        return key == null || !key.matches("[A-Z][A-Z0-9_]*-[1-9][0-9]*") ? "Sending" : key + " sent";
+    }
+
+    /** Filled blueprint blue (the one action) or ink on raised paper; never Material gray, never an elevation shadow. */
     private void flat(Button b, boolean filled) {
-        b.setBackground(box(filled ? INK : PAPER, INK, 10));
-        b.setTextColor(filled ? Color.WHITE : INK);
+        b.setBackground(box(filled ? ACCENT : RAISED, filled ? ACCENT : RULE_BOLD));
+        b.setTextColor(filled ? ON_ACCENT : INK);
         b.setStateListAnimator(null);
         b.setElevation(0);
     }
