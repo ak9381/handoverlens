@@ -90,14 +90,16 @@ describe('review loop', () => {
     expect(n.detail).toMatchObject({ accountIds: ['akash'], demo: true });
   });
 
-  it('demo mode with nobody to mention (an owner report): the comment still lands and says no one else', async () => {
+  it('demo mode, an owner report: the signed-in person who played the owner is told, marked Demo', async () => {
     const ctx = makeService();
     await ctx.svc.seedDemo(admin, {});
     await ctx.svc.setPersonaView(admin, { persona: 'tenant', unitId: 'A-13-1302' });
     const own = await ctx.svc.tenantRaiseSnag(admin, { room: 'Bath', description: 'Water stain under the sink cabinet' });
     const c = ctx.jira.issueComments.find((x) => own.ok && x.issueKey === own.data.ref)!;
-    expect(c.mentions).toEqual([]);
-    expect(c.text).toContain('No one else with the QA role to notify.');
+    expect(c.mentions).toEqual(['akash']);
+    expect(c.text.startsWith('Demo: ')).toBe(true);
+    const n = (await ctx.store.listAudit(c.issueKey)).find((a) => a.action === 'reviewer_notified')!;
+    expect(n.detail).toMatchObject({ role: 'qa', accountIds: ['akash'], waitingOn: 'triage', demo: true });
   });
 
   it('the comment call fails: the step is saved and ok, the audit says so, the daily nudge retries it once', async () => {

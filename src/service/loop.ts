@@ -58,8 +58,9 @@ export class LoopDesk {
       const acted = (await this.h.store.listAudit(entry.issueKey)).map((a) => personOf(a.actor));
       let { mention, more } = pickReviewers(w.role, s.roleMap ?? {}, exclude, acted);
       // Owner decision 14 Dec: in demo mode one person plays every role, so they are told anyway, marked Demo.
-      const demo = !mention.length && s.demoMode && isAccount(actor);
-      if (demo) mention = [actor];
+      const signedIn = !mention.length && s.demoMode ? await this.demoPlayer(actor) : undefined;
+      const demo = !!signedIn;
+      if (signedIn) mention = [signedIn];
       const what = await this.what(entry, w.waitingOn, c, seq);
       const text = notifyText({
         actorName: await this.nameFor(entry.actor, s),
@@ -78,6 +79,18 @@ export class LoopDesk {
     } catch {
       /* notifying is a convenience on top of a saved event: it never fails the event */
     }
+  }
+
+  /**
+   * Demo mode: the signed-in account behind the event. An owner's actor is tenant:<unit>, so it is the account viewing
+   * the demo as that unit's owner.
+   */
+  private async demoPlayer(actor: string): Promise<string | undefined> {
+    if (isAccount(actor)) return actor;
+    const unit = /^tenant:(.+)$/.exec(actor)?.[1];
+    if (!unit) return undefined;
+    const views = await this.h.store.listMeta<{ persona?: string; unitId?: string }>('view:');
+    return views.find((x) => x.value?.persona === 'tenant' && x.value.unitId === unit)?.key.slice('view:'.length);
   }
 
   /** The daily nudge: each failed comment is tried once more, then left in the audit as failed. */
