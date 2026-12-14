@@ -14,7 +14,7 @@ import { photoSha } from '../core/photo';
 import { findWorkOrder } from '../core/scope';
 import { STATUS_PROP, statusProp, statusWordOf, type StatusWord } from '../core/status';
 import type { ComebackStep } from '../core/comebacks';
-import type { Caller, Deps, Store } from './ports';
+import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
 type Chain = { snag: Snag; rca?: Rca; plan?: FixPlan; records: StageRecord[]; procedure?: Procedure };
@@ -399,21 +399,34 @@ export class RecheckDesk {
   // ---------- handoverlens.status (My reports) ----------
   /**
    * Writes the item's status property as the app, and the property of any duplicate that follows it. A failed write
-   * never blocks the chain: it is queued, and the daily nudge writes it again.
+   * never blocks the chain: it is queued, and the daily nudge writes it again. Cheap on every chain write: the item's
+   * own audit names its duplicates, and the whole item list is read only for a done item (to find its comeback).
+   * known: what publishGate already read.
    */
-  async publishStatus(issueKey: string): Promise<void> {
-    const sn = await this.h.store.getSnag(issueKey);
+  async publishStatus(issueKey: string, known: { snag?: Snag; audit?: AuditEntry[]; settings?: Settings } = {}): Promise<void> {
+    const sn = known.snag ?? (await this.h.store.getSnag(issueKey));
     if (!sn) return;
-    const all = await this.h.store.listSnags();
-    await this.writeStatus(sn, all);
-    for (const d of all.filter((x) => x.duplicateOf === issueKey)) await this.writeStatus(d, all);
+    const audit = known.audit ?? (await this.h.store.listAudit(issueKey));
+    const settings = known.settings ?? (await this.h.store.getSettings());
+    let all: Snag[] | undefined;
+    const backOf = async (x: Snag) => {
+      if (!DONE_STATES.includes(x.state)) return undefined;
+      all ??= await this.h.store.listSnags();
+      return all.filter((y) => y.comebackOf === x.issueKey).sort((a, b) => a.raisedAt.localeCompare(b.raisedAt)).at(-1)?.issueKey;
+    };
+    const of = sn.duplicateOf ? await this.h.store.getSnag(sn.duplicateOf) : undefined;
+    const same = of ? { key: of.issueKey, word: statusWordOf(of, await backOf(of)) } : undefined;
+    const cameBackAs = await backOf(sn);
+    await this.writeStatus(sn, { cameBackAs, ...(same ? { same } : {}) }, settings);
+    const followers = [...new Set(audit.filter((a) => a.action === 'duplicate_merged').map((a) => String((a.detail as { from?: unknown } | undefined)?.from ?? '')))].filter(Boolean);
+    for (const key of followers) {
+      const d = await this.h.store.getSnag(key);
+      if (d?.duplicateOf === sn.issueKey) await this.writeStatus(d, { same: { key: sn.issueKey, word: statusWordOf(sn, cameBackAs) } }, settings);
+    }
   }
 
-  private async writeStatus(sn: Snag, all: Snag[]): Promise<void> {
-    const back = (s: Snag) => all.filter((x) => x.comebackOf === s.issueKey).sort((a, b) => a.raisedAt.localeCompare(b.raisedAt)).at(-1)?.issueKey;
-    const of = sn.duplicateOf ? all.find((x) => x.issueKey === sn.duplicateOf) : undefined;
-    const same = of ? { key: of.issueKey, word: statusWordOf(of, back(of)) as StatusWord } : undefined;
-    const prop = statusProp(sn, { raisedBy: await this.raiser(sn.raisedBy), cameBackAs: back(sn), ...(same ? { same } : {}), now: this.h.now() });
+  private async writeStatus(sn: Snag, p: { cameBackAs?: string; same?: { key: string; word: StatusWord } }, settings: Settings): Promise<void> {
+    const prop = statusProp(sn, { raisedBy: await this.raiser(sn.raisedBy, settings), ...p, now: this.h.now() });
     try {
       await this.h.deps.jira.setIssueProperty(sn.issueKey, STATUS_PROP, prop);
       await this.h.store.deleteMeta(STATUS_RETRY + sn.issueKey);
@@ -423,13 +436,10 @@ export class RecheckDesk {
   }
 
   /** The raiser's Atlassian account. The demo's seeded people stand for the person who loaded the demo. */
-  private async raiser(actor: string): Promise<string | undefined> {
+  private async raiser(actor: string, s: Settings): Promise<string | undefined> {
     const person = personOf(actor);
     if (isAccount(person)) return person;
-    if (person.startsWith('demo:')) {
-      const s = await this.h.store.getSettings();
-      if (s.demoMode && !s.property) return (await this.h.store.getMeta<string>('demoPlayer')) ?? undefined;
-    }
+    if (person.startsWith('demo:') && s.demoMode && !s.property) return (await this.h.store.getMeta<string>('demoPlayer')) ?? undefined;
     return undefined;
   }
 

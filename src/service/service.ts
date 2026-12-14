@@ -249,14 +249,18 @@ export class HandoverService {
 
   /** Gate result, missing steps with citations, who it waits on, chain version and time. No notes, names or who pays. */
   async publishGate(issueKey: string): Promise<void> {
+    // What the status property below can reuse instead of reading it again.
+    const known: Parameters<RecheckDesk['publishStatus']>[1] = {};
     try {
       const c = await this.loadChain(issueKey);
       if (!c) return;
+      known.snag = c.snag;
       // The bill check reads each item's part and its work order's snapshot, so they follow every write to the chain.
       await this.billing.chainChanged(c).catch(() => undefined);
       const g = evaluateGate(c, { now: this.now() });
-      const chainVersion = (await this.store.listAudit(issueKey)).length;
-      const settings = await this.store.getSettings();
+      known.audit = await this.store.listAudit(issueKey);
+      const chainVersion = known.audit.length;
+      const settings = (known.settings = await this.store.getSettings());
       await this.deps.jira.setIssueProperty(issueKey, GATE_PROPERTY, {
         allowed: g.allowed,
         headline: g.explanationText.split('\n')[0],
@@ -278,7 +282,7 @@ export class HandoverService {
       /* the snapshot is a convenience for outside agents; a failed write never blocks the chain */
     }
     // My reports on the phones (handoverlens.status): its own try, queued for the daily nudge when Jira refuses it.
-    await this.recheck.publishStatus(issueKey).catch(() => undefined);
+    if (known.snag) await this.recheck.publishStatus(issueKey, known).catch(() => undefined);
   }
 
   /** Wraps a body so nothing ever throws out of a resolver (a throw leaves the panel spinning). */
