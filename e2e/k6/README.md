@@ -5,10 +5,14 @@ End-to-end tests with [Grafana k6](https://k6.io) and its browser module, agains
 outside Jira, so these tests measure the UI as a person feels it, not the Forge round trip.
 
 ```bash
-npm run e2e:k6                                 # both scripts; starts the dev server on :5173 if it is not up
+npm run e2e:k6                                 # all four scripts; starts the dev server on :5173 if it is not up
 HL_ONLY=owner k6 run e2e/k6/journeys.js        # one journey (siteManager, billCheck, contractor, owner)
 HL_ONLY=photos k6 run e2e/k6/edges.js          # one edge group (doubleClicks, words, photos, backForwardReload,
                                                # widths, slowPhone, layoutShift)
+HL_ONLY=book k6 run e2e/k6/features.js         # one feature (book, csvRetry, brief, procedureStep, procedureTighten,
+                                               # hold, activity, demoBack, distilled)
+HL_ONLY=badInput k6 run e2e/k6/feature-edges.js # one edge group (doubleTaps, badInput, reloadMidFlow, backButton, widths,
+                                               # slowPhone, layoutShift)
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```
@@ -29,6 +33,30 @@ suites run.
   only and over-limit words; emoji and non-Latin words; a file that is not a photo on every photo button; a 6000 x 4000
   photo; back and forward; reload in the middle of a step; 390 px and 2560 px screens (sideways scroll and layout
   shift); a phone CPU 4x slower; layout shift on the Bills tab opened from a link.
+- `features.js`: every feature built after this suite was first written (13 Dec). A feature counts as done once it is
+  checked here.
+  - Property book: sample drawings, place the rooms (mouse drag, arrow key nudge), Run writes the book (4 pages), the
+    book card, Ask Rovo (local preview) answers with the Type A page and version cited; a person edits the Type A page
+    in Confluence, Check page changes lists the edits, one accepted and one rejected, Apply.
+  - CSV punch import: 3 good rows added, the bad row listed with its reason, the same file again raises nothing new;
+    "Try the rest again" after the service refused the first try (the preview acting as the approver, not QA).
+  - Resident brief: the owner's report in the triage queue, the brief's rows and citation, Rovo's proposed change,
+    accept refused for the person who asked, accepted by another QA (the labelled demo override, as in e2e/shots.mjs).
+  - Procedure learns: the add-step draft, the proposer refused, a different approver (`?as=`) approves; a new item's
+    plan without the new step is refused and Done waits for it; HL-3 keeps its 8 steps. QA corrects HL-25's failed
+    step. Tighten a limit: QA marks step 5 on a comeback, 5 lb to 3 lb approved by a different approver, a new item
+    holds 4 lb, HL-7 keeps its version.
+  - Hold and cure times: HL-3 step 6 before step 5's 15 min pressure test is refused with the time left; after the
+    preview clock runs on (`previewWait`) it records.
+  - Agent activity: the sample rows, a refusal, citation and checkpoint chips; a new agent call lands on top.
+  - Bring the demo back after your own property: HL-3 says it is a demo item, then is held by 6 of 8 steps again.
+  - The distilled screens: the three claim bars' widths (2 of 5 proven, 3 held, 3 seen, 2 allowed), the Bills money
+    headline and Override behind a tap, no layout shift on the dashboard or Bills.
+- `feature-edges.js`: the same features under double taps (Run, Ask Rovo, Import, Ask SmartSnagFix, Accept, Approve,
+  marking a failed step), bad files and words (empty, header only, wrong columns, a photo named .csv, every row bad, a
+  duplicate or blank room name, a page with its Rooms table removed, a reason too short), a reload while placing rooms,
+  before Apply, mid-triage and after an agent call, the back button, 390 px and 2560 px, a phone CPU 4x slower, and
+  layout shift from a link.
 - `lib.js`: opening a page, the timed action helper, in-page error and layout shift capture, the budgets.
 - `run.sh`: what `npm run e2e:k6` runs.
 
@@ -37,11 +65,44 @@ suites run.
 - `action_ms{action:...}`: from the click to the result on screen, per key action. Budget **1 s** each. The service runs
   in the page, so anything slower is the UI itself (render, photo re-encode, IndexedDB save). A real Forge invoke adds
   about 300 to 800 ms, so 1 s here keeps the real site under the 2 s point where a person on site taps again.
+- Bringing the demo back (`demo-back`) reloads 27 seeded punch items behind a progress line: a batch job held to the
+  3 s first-screen budget, not the 1 s tap budget.
 - `cpu4x-*`: the same actions with the CPU 4x slower (a mid-range phone). Budget **2 s**.
 - `ready_ms`: from navigation to the persona's first screen being usable. Budget **3 s** (the dev server serves
   unbundled modules, slower than the built app).
 - Web vitals from k6: LCP p75 under 2.5 s and CLS p75 under 0.1 (Google's "good"); INP is reported.
 - `checks`: every check must pass. A failed check in `edges.js` names a bug.
+
+## Found by k6
+
+Bugs the k6 scripts found, left for the app's builders to fix (these checks fail until then). Each was seen on every
+run on the local preview (Chrome, k6 v2.4).
+
+1. **The CSV import offers "Try the rest again" for a file that can never import.**
+   Steps: set up a property, open Import a CSV, pick an empty file (or a header with no rows, the wrong columns, or a
+   photo named .csv), press Import.
+   Expected: the reason in words and a way to pick another file; nothing to retry.
+   Actual: the reason shows, and the Import button is replaced by "Try the rest again", which sends the same bad file
+   and fails the same way. (`PunchImport.tsx` treats every refused call as a failed batch.) Check:
+   `feature-edges.js` badInput, "no Try the rest again for a file that can never import".
+2. **The resident brief jumps on a phone.** Steps: an owner reports "Water drips from the ceiling light by the
+   shower" in the Hall bath; QA opens that punch item's panel at 390 px wide.
+   Expected: layout shift under 0.1. Actual: 0.26, all of it on the item's facts (`.hl-facts`) about 180 ms in, most
+   likely as the brief loads above them. At 2560 px it is 0.03. Check: `feature-edges.js` widths, "390px resident brief".
+3. **The Site tab moves while it loads.** Steps: open the dashboard (`?mock&reset`, Site tab).
+   Expected: no layout shift (0), as on Bills. Actual: 0.021, on Crew today (`crew-today`) between 450 and 750 ms,
+   when the cards above it fill. Under Google's 0.1, but not the 0 the distilled screens hold to. Check:
+   `features.js` distilled, "the dashboard does not move while it loads".
+4. **Back in the setup wizard leaves the app.** Steps: Set up my own property, a building, the units step, Use sample
+   drawings, Next to Place the rooms, then the browser's Back.
+   Expected: the step before, or at least still in SmartSnagFix. Actual: the browser leaves the app (to about:blank in a
+   fresh tab) and the wizard's answers are gone: the wizard's steps push no history entry, while an open punch item
+   does (back from it stays in the app). Check: `feature-edges.js` backButton.
+5. **Local preview only: an agent call on Agent activity is gone after a reload.** Steps: on `?mock`, make an agent
+   call that only reads (explain-block on HL-3, or Ask Rovo about a room in the property book), see its row on Agent
+   activity, reload. Expected: the row stays. Actual: it is gone; the mock saves its state only after calls that
+   write (`READS` in `mock.ts`), and the row is written during a read. Jira is not affected (the row is stored in the
+   same call). Check: `feature-edges.js` reloadMidFlow, "an agent call ... is still in Agent activity after a reload".
 
 ## Not included
 

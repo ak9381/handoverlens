@@ -1,0 +1,390 @@
+// Edge cases on the features built after 13 Dec (see features.js): double taps, bad or empty input, a reload in the
+// middle, the back button, 390 px and 2560 px screens, a phone CPU 4x slower, and layout shift. Each check states what
+// the user should see; a failed check is a bug to write up. Run: k6 run e2e/k6/feature-edges.js (HL_ONLY=badInput).
+import { browser } from 'k6/browser';
+import { BASE, ACTION_BUDGET_MS, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, shiftSoFar, sideways } from './lib.js';
+import { CSV_GOOD, csvFile, toUnits, toDone, editTypePage, ownerReports, showWaiting, ownerSaysNotFixed } from './features.js';
+
+const SLOW_BUDGET_MS = 2 * ACTION_BUDGET_MS;
+const ACTIONS = ['cpu4x-book-ask', 'cpu4x-csv-import', 'cpu4x-brief-ask', 'cpu4x-procedure-approve', 'cpu4x-tab-agent', 'cpu4x-override-open', 'cpu4x-room-nudge'];
+const t = thresholds([]);
+for (const a of ACTIONS) t[`action_ms{action:${a}}`] = [`max<${SLOW_BUDGET_MS}`];
+// The edge runs throw on purpose (bad files, odd widths): the vitals of those pages are not the budget here.
+delete t.browser_web_vital_lcp;
+export const options = { scenarios: { featureEdges: browserScenario({ maxDuration: '8m' }) }, thresholds: t };
+
+const errs = (page) => page.evaluate(() => window.__errs);
+const STEP = { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', comebackKeys: 'HL-19,HL-23,HL-24', reading: 'All three came back where the tile meets the tub or shower: the grout at that joint cracked.' };
+const CARD = '[data-testid="procedure-change-MS-WP-03"]';
+
+async function doubleTaps() {
+  // Run, Ask Rovo and Import on the setup screens: each double tap does the work once.
+  const { context, page } = await openPage(browser, '?mock&fresh&reset', '[data-testid="start"]', { name: 'setup' });
+  await toUnits(page);
+  await page.getByTestId('sample-drawings').click();
+  await page.getByTestId('next-rooms').click();
+  await page.getByTestId('room-boxes').waitFor();
+  await page.getByTestId('create').dblclick();
+  await page.getByTestId('setup-done').waitFor({ timeout: 20000 });
+  await page.waitForTimeout(800);
+  const sum = await call(page, 'propertySummary');
+  const plan = await call(page, 'getPlanView');
+  ok(sum.ok && (sum.data.book ?? []).length === 4 && plan.ok && plan.data.units.filter((u) => u.typeId !== 'common').length === 6 && (await count(page, '.hl-runlist li.fail')) === 0, `double tap on Run makes one property: 6 units, 4 book pages, no failed line (${plan.ok ? plan.data.units.filter((u) => u.typeId !== 'common').length : '?'} units, ${sum.ok ? (sum.data.book ?? []).length : '?'} pages)`);
+  await page.getByTestId('book-ask').dblclick();
+  await page.getByTestId('book-answer').waitFor();
+  await page.waitForTimeout(600);
+  ok((await count(page, '[data-testid="book-answer"]')) === 1 && (await count(page, '[data-testid="book-answer"] a.hl-cite-tag')) === 1, 'double tap on Ask Rovo shows one answer with one citation');
+  await page.getByTestId('punch-import-open').click();
+  await page.setInputFiles('[data-testid="punch-csv"]', csvFile(CSV_GOOD));
+  await page.getByTestId('punch-import-go').dblclick();
+  await page.getByTestId('punch-result').waitFor({ timeout: 20000 });
+  await page.waitForTimeout(800);
+  const said = (await text(page, '[data-testid="punch-result"]')).trim();
+  const dash = await call(page, 'getDashboard');
+  const open = dash.ok ? dash.data.stats.open + dash.data.stats.fixing : -1;
+  ok(said === '3 punch items added.' && open === 3, `double tap on Import adds the 3 rows once ("${said}", ${open} punch items on the site)`);
+  await context.close();
+
+  // Ask SmartSnagFix about an owner's request: a double tap saves one proposal.
+  const b = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const ref = await ownerReports(b.page);
+  await b.page.goto(BASE + `?mock&view=panel&issue=${ref}&role=qa`, { waitUntil: 'load' });
+  await b.page.getByTestId('ask-resident').waitFor();
+  await b.page.getByTestId('ask-resident').dblclick();
+  await b.page.getByTestId('draft-urgent').waitFor();
+  await b.page.waitForTimeout(800);
+  ok((await count(b.page, '[data-testid="draft-urgent"]')) === 1, `double tap on Ask SmartSnagFix saves one proposed change (${await count(b.page, '[data-testid="draft-urgent"]')} shown)`);
+  // Accept, as the proposer: a double tap is refused once, in one line.
+  await b.page.getByTestId('draft-accept-urgent').dblclick();
+  await b.page.waitForTimeout(800);
+  ok((await count(b.page, '.hl-drawer .hl-msg.error, [data-testid="resident-brief"] ~ .hl-msg.error')) <= 1 && /^Urgent\s*No/.test(await text(b.page, '[data-testid="brief-urgent"]')), 'double tap on Accept by the proposer: refused once, nothing changes');
+  await b.context.close();
+
+  // Approve a procedure change: a double tap by a different approver makes one new version.
+  const p = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  await asRole(p.page, undefined, 'qa', 'proposeProcedureChange', STEP);
+  await p.page.goto(BASE + '?mock&as=sam-approver&role=approver&tab=site', { waitUntil: 'load' });
+  await p.page.locator(CARD).waitFor();
+  await p.page.locator(CARD).getByTestId('approve-procedure-change').dblclick();
+  await p.page.locator(`${CARD} [data-testid="procedure-version"]`).waitFor();
+  await p.page.waitForTimeout(800);
+  const ch = await call(p.page, 'getProcedureChanges');
+  const approved = ch.ok ? JSON.stringify(ch.data).match(/"status":"approved"/g)?.length ?? 0 : -1;
+  ok(approved === 1 && (await count(p.page, `${CARD} .hl-msg.error`)) === 0, `double tap on Approve approves the change once, with no error (${approved} approved)`);
+  await p.context.close();
+
+  // Mark the failed step on a comeback: a double tap saves one mark.
+  const c = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  const cb = await ownerSaysNotFixed(c.page, 'A-05-0504', 'HL-8', 'The outlet is dead again');
+  await c.page.goto(BASE + `?mock&view=panel&issue=${cb}&role=qa`, { waitUntil: 'load' });
+  await c.page.getByTestId('failed-step').waitFor();
+  await c.page.getByTestId('failed-step-pick').selectOption('MS-EL-02#4');
+  await c.page.getByTestId('failed-step-why').fill('Insulation test read low; the box was wet');
+  await c.page.getByTestId('triage-accept').dblclick();
+  await c.page.getByTestId('comeback-mark').waitFor();
+  await c.page.waitForTimeout(800);
+  const pat = await asRole(c.page, undefined, 'qa', 'comebackPatterns', { procedure: 'MS-EL-02' });
+  const g = pat.ok ? pat.data.procedures[0].groups.find((x) => x.stepNo === 4) : undefined;
+  const mine = g ? g.comebacks.filter((x) => x.issueKey === cb).length : -1;
+  ok(mine === 1 && (await count(c.page, '.hl-drawer .hl-msg.error')) === 0, `double tap on Accept with the failed step marks it once, no error (${mine} marks for ${cb})`);
+  await c.context.close();
+}
+
+/** A CSV the person picked, imported on the done screen; returns what the card said. */
+async function importSays(page, file) {
+  await page.setInputFiles('[data-testid="punch-csv"]', file);
+  await page.getByTestId('punch-import-go').click();
+  await page.waitForTimeout(700);
+  return {
+    result: (await text(page, '[data-testid="punch-result"]')).trim(),
+    error: (await text(page, '[data-testid="punch-import"] .hl-msg.error')).trim(),
+    bad: await page.evaluate(() => [...document.querySelectorAll('[data-testid="punch-bad"] li')].map((l) => l.innerText)),
+    retry: (await count(page, '[data-testid="punch-import-retry"]')) > 0,
+  };
+}
+
+async function badInput() {
+  const { context, page } = await openPage(browser, '?mock&fresh&reset', '[data-testid="start"]', { name: 'setup' });
+  // Rooms: a name another room has is refused; an empty name adds nothing.
+  await toUnits(page);
+  await page.getByTestId('sample-drawings').click();
+  await page.getByTestId('next-rooms').click();
+  await page.getByTestId('room-boxes').waitFor();
+  const name = page.getByLabel('Name of Balcony');
+  await name.fill('Kitchen');
+  await name.press('Enter');
+  ok(/Use a name no other room has/.test(await text(page, '[data-testid="room-boxes"]')), 'rooms: a name another room has is refused in words');
+  await name.fill('Balcony');
+  await name.press('Enter');
+  const boxes = await count(page, '[data-testid^="room-box-"]');
+  await page.getByLabel('Add a room').fill('   ');
+  await page.getByLabel('Add a room').press('Enter');
+  ok((await count(page, '[data-testid^="room-box-"], [data-testid^="room-place-"]')) === boxes, 'rooms: a room name of only spaces adds nothing');
+  await page.getByTestId('create').click();
+  await page.getByTestId('setup-done').waitFor({ timeout: 20000 });
+  await page.getByTestId('punch-import-open').click();
+
+  // CSV files a person could pick by mistake: each is refused in words, and none offers to "try the rest again".
+  const cases = [
+    ['an empty file', csvFile('', 'empty.csv'), /CSV/],
+    ['a header and no rows', csvFile('unit,room,trade,description\n', 'header.csv'), /header but no punch items/],
+    ['the wrong columns', csvFile('flat,issue\n101,Leak\n', 'wrong.csv'), /The header needs these columns/],
+    ['a photo renamed .csv', { name: 'photo.csv', mimeType: 'text/csv', buffer: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' }, /header|CSV/],
+  ];
+  for (const [what, file, want] of cases) {
+    const r = await importSays(page, file);
+    ok(want.test(r.error) && !r.result, `csv, ${what}: refused in words ("${r.error}")`);
+    ok(!r.retry, `csv, ${what}: no "Try the rest again" for a file that can never import (offered: ${r.retry})`);
+  }
+  // Every row bad: nothing is added and each row says why.
+  const long = 'Leak '.repeat(401);
+  const r = await importSays(page, csvFile(`unit,room,trade,description\n999,Bath,plumbing,Leak under the sink\n101,Garage,plumbing,Leak under the sink\n101,Bath,roofing,Leak under the sink\n101,Bath,plumbing,ab\n101,Bath,plumbing,${long}\n`, 'allbad.csv'));
+  ok(/^No punch items added\./.test(r.result) && r.bad.length === 5, `csv, every row bad: nothing added, five rows listed (${r.result} | ${r.bad.join(' | ')})`);
+  ok(r.bad.some((b) => /Row 2: .*999/.test(b)) && r.bad.some((b) => /Row 3: .*Garage/.test(b)) && r.bad.some((b) => /Row 5: Describe the problem/.test(b)) && r.bad.some((b) => /Row 6: Describe the problem/.test(b)), 'csv, every row bad: unknown unit, unknown room, too short and too long each say why');
+  const e = await errs(page);
+  ok(e.length === 0, `bad input: no page errors (${e.join(' | ')})`);
+
+  // A person deletes the Rooms table on the Type A page: Check page changes says what is wrong, Apply waits.
+  const edited = await page.evaluate(() => new Promise((resolve) => {
+    const req = indexedDB.open('handoverlens-mock', 1);
+    req.onsuccess = () => {
+      const db = req.result;
+      const get = db.transaction('kv').objectStore('kv').get('state-v3');
+      get.onsuccess = () => {
+        const v = get.result;
+        const p = v.confluence.pages.find(([, x]) => x.title === 'Maple Court: Type A')[1];
+        p.body = p.body.replace(/<h2>Rooms<\/h2><table>[\s\S]*<\/table>$/, '<p>Rooms moved to the drawing.</p>');
+        p.version += 1;
+        const tx = db.transaction('kv', 'readwrite');
+        tx.objectStore('kv').put(v, 'state-v3');
+        tx.oncomplete = () => resolve('ok');
+      };
+    };
+  }));
+  await page.goto(BASE + '?mock', { waitUntil: 'load' });
+  await page.getByTestId('open-settings').click();
+  await page.getByTestId('tab-layouts').click();
+  await page.getByTestId('book-check').click();
+  await page.getByTestId('book-diff').waitFor().catch(() => null);
+  const diff = await text(page, '[data-testid="book-diff"]');
+  ok(edited === 'ok' && /The page has no Rooms table\./.test(diff) && /Fix the page first\./.test(diff) && (await page.getByTestId('book-apply').isDisabled()), `book: a page with its Rooms table removed says so and Apply waits (${diff.replace(/\s+/g, ' ').slice(0, 160)})`);
+  await context.close();
+
+  // Correcting a comeback's step needs a reason of 5 or more characters.
+  const c = await openPage(browser, '?mock&reset&view=panel&issue=HL-25&role=qa', '[data-testid="comeback-correct"]', { width: 760, height: 900, name: 'panel' });
+  await c.page.getByTestId('comeback-correct').click();
+  await c.page.getByTestId('comeback-correct-pick').selectOption('MS-WP-03#8');
+  await c.page.getByTestId('comeback-correct-why').fill('    ');
+  const spaces = await c.page.getByTestId('comeback-correct-save').isDisabled();
+  await c.page.getByTestId('comeback-correct-why').fill('wet');
+  ok(spaces && (await c.page.getByTestId('comeback-correct-save').isDisabled()), 'comeback: Save stays off with only spaces or a 3 letter reason');
+  await c.context.close();
+}
+
+async function reloadMidFlow() {
+  // Reload on the Place the rooms step: no half-made property, no error.
+  const { context, page } = await openPage(browser, '?mock&fresh&reset', '[data-testid="start"]', { name: 'setup' });
+  await toUnits(page);
+  await page.getByTestId('sample-drawings').click();
+  await page.getByTestId('next-rooms').click();
+  await page.getByTestId('room-boxes').waitFor();
+  await page.goto(BASE + '?mock&fresh', { waitUntil: 'load' });
+  await page.waitForTimeout(1500);
+  const sum = await call(page, 'propertySummary');
+  ok(sum.ok && !(sum.data.book ?? []).length && (await count(page, '[data-testid="start"], [data-testid="setup-units"], [data-testid="room-boxes"]')) > 0, `reload while placing rooms: nothing was created and setup is still there (${(await page.evaluate(() => document.body.innerText)).replace(/\s+/g, ' ').slice(0, 100)})`);
+  const e = await errs(page);
+  ok(e.length === 0, `reload while placing rooms: no page errors (${e.join(' | ')})`);
+  // Through to the book, then a reload between Check page changes and Apply: nothing was applied, the edits show again.
+  await page.goto(BASE + '?mock&fresh&reset', { waitUntil: 'load' });
+  await page.getByTestId('start').waitFor();
+  await toDone(page);
+  await editTypePage(page, 'Maple Court: Type A', 'Study', 'Balcony');
+  await page.goto(BASE + '?mock', { waitUntil: 'load' });
+  await page.getByTestId('open-settings').click();
+  await page.getByTestId('tab-layouts').click();
+  await page.getByTestId('book-check').click();
+  await page.getByTestId('book-diff').waitFor();
+  await page.locator('[data-testid="book-change"]', { hasText: 'Added Study' }).getByRole('button', { name: 'Accept' }).click();
+  await page.reload({ waitUntil: 'load' });
+  await page.getByTestId('open-settings').click();
+  await page.getByTestId('tab-layouts').click();
+  await page.getByTestId('book-check').click();
+  await page.getByTestId('book-diff').waitFor();
+  ok((await count(page, '[data-testid="book-change"]')) === 2 && (await page.getByTestId('book-apply').isDisabled()), 'reload before Apply: both page edits are still waiting, nothing was applied');
+  await context.close();
+
+  // Reload mid-triage, after Rovo proposed a change: the proposal waits, the field is unchanged.
+  const b = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const ref = await ownerReports(b.page);
+  await b.page.goto(BASE + `?mock&view=panel&issue=${ref}&role=qa`, { waitUntil: 'load' });
+  await b.page.getByTestId('ask-resident').click();
+  await b.page.getByTestId('draft-urgent').waitFor();
+  await b.page.reload({ waitUntil: 'load' });
+  const back = await b.page.getByTestId('draft-urgent').waitFor().then(() => true, () => false);
+  ok(back && /^Urgent\s*No/.test(await text(b.page, '[data-testid="brief-urgent"]')) && (await count(b.page, '[data-testid="draft-accept-urgent"]')) === 1, 'reload mid-triage: the proposed change still waits for a person, Urgent still No');
+  await b.context.close();
+
+  // Agent activity: a row the agent made is still listed after a reload.
+  const a = await openPage(browser, '?mock&reset&tab=agent', '[data-testid="activity-row"]', { name: 'agent' });
+  const n0 = await count(a.page, '[data-testid="activity-row"]');
+  await call(a.page, 'explainBlock', { issueKey: 'HL-3' });
+  await a.page.goto(BASE + '?mock&tab=agent', { waitUntil: 'load' });
+  await a.page.getByTestId('activity-row').first().waitFor();
+  const n1 = await count(a.page, '[data-testid="activity-row"]');
+  ok(n1 === n0 + 1, `reload: an agent call (explain-block on HL-3) is still in Agent activity after a reload (${n0} rows before the call, ${n1} after the reload)`);
+  await a.context.close();
+}
+
+async function backButton() {
+  // Back from the Place the rooms step stays in the app.
+  const { context, page } = await openPage(browser, '?mock&fresh&reset', '[data-testid="start"]', { name: 'setup' });
+  await toUnits(page);
+  await page.getByTestId('sample-drawings').click();
+  await page.getByTestId('next-rooms').click();
+  await page.getByTestId('room-boxes').waitFor();
+  await page.goBack({ waitUntil: 'load' }).catch(() => null);
+  await page.waitForTimeout(800);
+  ok(/mock/.test(page.url()), `back in the setup wizard stays in the app (now at "${page.url()}")`);
+  await context.close();
+  // Back from the resident brief in an open punch item stays in the app.
+  const b = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const ref = await ownerReports(b.page);
+  await b.page.goto(BASE + '?mock&tab=site', { waitUntil: 'load' });
+  await showWaiting(b.page);
+  await b.page.getByTestId(`approval-${ref}`).first().click();
+  await b.page.getByTestId('resident-brief').waitFor();
+  await b.page.goBack({ waitUntil: 'load' }).catch(() => null);
+  await b.page.waitForTimeout(800);
+  ok(/mock/.test(b.page.url()) && (await count(b.page, '[data-testid="dashboard"]')) === 1, `back from the resident brief stays on the dashboard (now at "${b.page.url()}")`);
+  // Back after switching to the Agent activity tab stays in the app.
+  await b.page.getByTestId('dash-tab-agent').click();
+  await b.page.getByTestId('agent-activity').waitFor();
+  await b.page.goBack({ waitUntil: 'load' }).catch(() => null);
+  await b.page.waitForTimeout(800);
+  ok(/mock/.test(b.page.url()), `back from the Agent activity tab stays in the app (now at "${b.page.url()}")`);
+  await b.context.close();
+}
+
+async function widths() {
+  for (const [w, h] of [[390, 844], [2560, 1440]]) {
+    // The setup done screen with the book card and the CSV import open.
+    const s = await openPage(browser, '?mock&fresh&reset', '[data-testid="start"]', { width: w, height: h, name: 'setup' });
+    await toUnits(s.page);
+    await s.page.getByTestId('sample-drawings').click();
+    await s.page.getByTestId('next-rooms').click();
+    await s.page.getByTestId('room-boxes').waitFor();
+    let r = await sideways(s.page);
+    ok(r.scroll <= 0, `${w}px place the rooms: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
+    await s.page.getByTestId('create').click();
+    await s.page.getByTestId('setup-done').waitFor({ timeout: 20000 });
+    await s.page.getByTestId('punch-import-open').click();
+    await s.page.getByTestId('book-ask').click();
+    await s.page.getByTestId('book-answer').waitFor();
+    r = await sideways(s.page);
+    ok(r.scroll <= 0, `${w}px setup done, book answer and import: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
+    await s.context.close();
+
+    // Procedure changes card, Agent activity, the resident brief, the claim card: no sideways scroll, no jump on load.
+    const p = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { width: w, height: h, name: 'site' });
+    await asRole(p.page, undefined, 'qa', 'proposeProcedureChange', STEP);
+    const ref = await ownerReports(p.page);
+    const pages = [
+      ['procedure changes', '?mock&role=approver&tab=site', CARD],
+      ['agent activity', '?mock&tab=agent', '[data-testid="activity-row"]'],
+      ['resident brief', `?mock&view=panel&issue=${ref}&role=qa`, '[data-testid="resident-brief"]'],
+      ['claim card', '?mock&view=panel&issue=HL-10&role=qa', '[data-testid="claim-6"]'],
+    ];
+    for (const [name, q, sel] of pages) {
+      await p.page.goto(BASE + q, { waitUntil: 'load' });
+      await p.page.locator(sel).first().waitFor();
+      await p.page.waitForTimeout(1000);
+      r = await sideways(p.page);
+      const cls = await shiftSoFar(p.page);
+      ok(r.scroll <= 0, `${w}px ${name}: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
+      ok(cls.total < 0.1, `${w}px ${name}: the page does not jump while it loads (layout shift ${cls.total.toFixed(3)}${cls.big ? `: ${cls.big}` : ''})`);
+    }
+    await p.context.close();
+  }
+}
+
+/** Throttles the page's CPU 4x and checks the throttle took. */
+async function slow(page, where) {
+  const spin = () => page.evaluate(() => {
+    const t0 = performance.now();
+    let x = 0;
+    for (let i = 0; i < 3e7; i++) x += i % 7;
+    return performance.now() - t0 + (x < 0 ? 1 : 0);
+  });
+  const fast = await spin();
+  await page.throttleCPU({ rate: 4 });
+  const s = await spin();
+  ok(s > 2 * fast, `cpu 4x ${where}: the throttle is in effect (${Math.round(fast)} ms, then ${Math.round(s)} ms)`);
+}
+
+async function slowPhone() {
+  const { context, page } = await openPage(browser, '?mock&fresh&reset', '[data-testid="start"]', { name: 'setup' });
+  await toUnits(page);
+  await page.getByTestId('sample-drawings').click();
+  await page.getByTestId('next-rooms').click();
+  await page.getByTestId('room-boxes').waitFor();
+  await slow(page, 'setup');
+  const top = await page.evaluate(() => parseFloat(document.querySelector('[data-testid="room-box-Balcony"]').style.top));
+  await page.getByTestId('room-box-Balcony').focus();
+  await timed('cpu4x-room-nudge', () => page.keyboard.press('ArrowDown'), () => page.waitForFunction((t) => parseFloat(document.querySelector('[data-testid="room-box-Balcony"]').style.top) > t, { timeout: 5000 }, top));
+  await page.getByTestId('create').click();
+  await page.getByTestId('setup-done').waitFor({ timeout: 30000 });
+  await timed('cpu4x-book-ask', () => page.getByTestId('book-ask').click(), visible(page, '[data-testid="book-answer"]'));
+  await page.getByTestId('punch-import-open').click();
+  await page.setInputFiles('[data-testid="punch-csv"]', csvFile(CSV_GOOD));
+  await timed('cpu4x-csv-import', () => page.getByTestId('punch-import-go').click(), visible(page, '[data-testid="punch-result"]', 20000));
+  ok(true, 'cpu 4x: the property book answers and the CSV imports');
+  await context.close();
+
+  const b = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  const ref = await ownerReports(b.page);
+  await asRole(b.page, undefined, 'qa', 'proposeProcedureChange', STEP);
+  await b.page.goto(BASE + `?mock&view=panel&issue=${ref}&role=qa`, { waitUntil: 'load' });
+  await b.page.getByTestId('ask-resident').waitFor();
+  await slow(b.page, 'triage');
+  await timed('cpu4x-brief-ask', () => b.page.getByTestId('ask-resident').click(), visible(b.page, '[data-testid="draft-urgent"]'));
+  await b.page.goto(BASE + '?mock&as=sam-approver&role=approver&tab=site', { waitUntil: 'load' });
+  await b.page.locator(CARD).waitFor();
+  await timed('cpu4x-procedure-approve', () => b.page.locator(CARD).getByTestId('approve-procedure-change').click(), visible(b.page, `${CARD} [data-testid="procedure-version"]`));
+  await timed('cpu4x-tab-agent', () => b.page.getByTestId('dash-tab-agent').click(), visible(b.page, '[data-testid="activity-row"]'));
+  await b.page.goto(BASE + '?mock&role=approver&tab=bills', { waitUntil: 'load' });
+  await b.page.getByTestId('bill-WO-113').waitFor();
+  if ((await b.page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await b.page.getByTestId('bill-WO-113').click();
+  await b.page.getByTestId('ra-RA-1').click();
+  await b.page.getByTestId('ra-ov-open-1').waitFor();
+  await timed('cpu4x-override-open', () => b.page.getByTestId('ra-ov-open-1').click(), visible(b.page, '[data-testid="ra-ov-1"]'));
+  ok(true, 'cpu 4x: triage, approval, the agent tab and an override open');
+  await b.context.close();
+}
+
+async function layoutShift() {
+  // The new screens opened straight from a link: none jumps as its parts load (CLS under 0.1).
+  const links = [
+    ['Agent activity', '?mock&reset&tab=agent', '[data-testid="activity-row"]'],
+    ['Site tab', '?mock&reset&tab=site', '[data-testid="approvals"]'],
+    ['claim card (panel)', '?mock&reset&view=panel&issue=HL-10&role=qa', '[data-testid="claim-6"]'],
+  ];
+  for (const [name, q, sel] of links) {
+    const { context, page } = await openPage(browser, q, sel, { name });
+    await page.waitForTimeout(2000);
+    const s = await shiftSoFar(page);
+    ok(s.total < 0.1, `${name} from a link: layout shift ${s.total.toFixed(3)} under 0.1${s.big ? ` (${s.big})` : ''}`);
+    await context.close();
+  }
+}
+
+const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift };
+export default async function () {
+  for (const [name, fn] of Object.entries(GROUPS)) {
+    if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;
+    try {
+      await fn();
+    } catch (e) {
+      ok(false, `${name} finished without an error (${String(e).slice(0, 300)})`);
+    }
+  }
+}

@@ -1,0 +1,539 @@
+// The features built after the first k6 suite (13 Dec), each as a journey clicked as a person would, with the time from
+// each click to its visible result. Run: k6 run e2e/k6/features.js (HL_ONLY=book runs one; see e2e/k6/README.md).
+import { browser } from 'k6/browser';
+import encoding from 'k6/encoding';
+import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, shiftSoFar, seedPhoto, pickPhoto } from './lib.js';
+
+const OPENED = seedPhoto(open, 'opened-e');
+export const CSV_GOOD = 'unit,room,trade,description\n101,Bath,plumbing,"Grout cracked, two tiles loose by the tub"\n102,Kitchen,electrical,Outlet by the sink is dead\n201,Living,HVAC,No air from the vent\n999,Bath,plumbing,Leak under the sink\n';
+export const csvFile = (body, name = 'punch.csv') => ({ name, mimeType: 'text/csv', buffer: encoding.b64encode(body) });
+
+const ACTIONS = [
+  'wizard-sample-drawings', 'wizard-place-rooms', 'room-drag', 'room-nudge', 'book-run', 'book-ask', 'book-check', 'book-apply',
+  'csv-import', 'csv-retry',
+  'triage-open', 'brief-ask', 'brief-accept-refused', 'brief-accept-override',
+  'procedure-approve-refused', 'procedure-approve', 'tighten-approve', 'comeback-mark', 'comeback-correct',
+  'hold-refused', 'hold-record',
+  'tab-agent',
+  'claim-open', 'override-open',
+];
+// Bringing the demo back reloads 27 seeded punch items behind a progress line: a batch job a person watches, held to
+// the 3 s first-screen budget rather than the 1 s tap budget.
+const BATCH = ['demo-back'];
+const t = thresholds(ACTIONS);
+for (const a of BATCH) t[`action_ms{action:${a}}`] = ['max<3000'];
+export const options = { scenarios: { features: browserScenario({ maxDuration: '6m' }) }, thresholds: t };
+
+/** A box's place on the plan, in percent of the image, read from its style. */
+export const boxAt = (page, room) =>
+  page.evaluate((r) => {
+    const el = document.querySelector(`[data-testid="room-box-${r}"]`);
+    return el ? Object.fromEntries(['left', 'top', 'width', 'height'].map((k) => [k, parseFloat(el.style[k])])) : null;
+  }, room);
+const inside = (b) => !!b && b.left >= 0 && b.top >= 0 && b.left + b.width <= 100.01 && b.top + b.height <= 100.01;
+
+/** Setup wizard, own building, up to the units step with the sample drawings in. */
+export async function toUnits(page, name = 'Maple Court') {
+  await page.getByTestId('setup-own').click();
+  await page.getByTestId('kind-building').click();
+  await page.getByTestId('prop-name').fill(name);
+  await page.getByTestId('next').click();
+  await page.getByTestId('floors').fill('3');
+  await page.getByTestId('per-floor').fill('2');
+}
+/** Setup to the done screen with the sample drawings: the book is written. */
+export async function toDone(page) {
+  await toUnits(page);
+  await page.getByTestId('sample-drawings').click();
+  await page.getByTestId('next-rooms').click();
+  await page.getByTestId('room-boxes').waitFor();
+  await page.getByTestId('create').click();
+  await page.getByTestId('setup-done').waitFor({ timeout: 20000 });
+}
+
+/**
+ * A person edits a unit type page's Rooms table in Confluence (the mock's Confluence lives in IndexedDB between
+ * loads): adds one room, takes one off. The page reloads after, so the app reads the edited page.
+ */
+export async function editTypePage(page, title, add, remove) {
+  return page.evaluate(([title, add, remove]) => new Promise((resolve) => {
+    const req = indexedDB.open('handoverlens-mock', 1);
+    req.onsuccess = () => {
+      const db = req.result;
+      const get = db.transaction('kv').objectStore('kv').get('state-v3');
+      get.onsuccess = () => {
+        const v = get.result;
+        const entry = v.confluence.pages.find(([, p]) => p.title === title);
+        if (!entry) return resolve(`no page "${title}"`);
+        const p = entry[1];
+        p.body = p.body.replace(new RegExp(`<tr><td>${remove}</td><td>[^<]*</td></tr>`), '').replace(/<\/tbody><\/table>$/, `<tr><td>${add}</td><td>No</td></tr></tbody></table>`);
+        p.version += 1;
+        const tx = db.transaction('kv', 'readwrite');
+        tx.objectStore('kv').put(v, 'state-v3');
+        tx.oncomplete = () => resolve('ok');
+      };
+    };
+    req.onerror = () => resolve('no database');
+  }), [title, add, remove]);
+}
+
+/** 1 and 2. The property book wizard, the book card, Ask Rovo, the CSV import, then Check page changes in Settings. */
+export async function book() {
+  const { context, page, errors } = await openPage(browser, '?mock&fresh&reset', '[data-testid="start"]', { name: 'setup' });
+  try {
+    await toUnits(page);
+    await timed('wizard-sample-drawings', () => page.getByTestId('sample-drawings').click(), () => until(page, () => /Type A[\s\S]*Type B/.test(document.querySelector('[data-testid="unit-types"]')?.innerText ?? '')));
+    ok(/Type A[\s\S]*Type B/.test(await text(page, '[data-testid="unit-types"]')), 'book: sample drawings give Type A and Type B');
+    await timed('wizard-place-rooms', () => page.getByTestId('next-rooms').click(), visible(page, '[data-testid^="room-box-"]'));
+    ok((await count(page, '[data-testid^="room-box-"]')) === 6, `book: 6 room boxes on the Type A drawing (${await count(page, '[data-testid^="room-box-"]')})`);
+
+    // Drag a box with the mouse; the move is drawn on the next frame.
+    const b0 = await boxAt(page, 'Balcony');
+    const bb = await page.getByTestId('room-box-Balcony').boundingBox();
+    await timed('room-drag', async () => {
+      await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2);
+      await page.mouse.down();
+      await page.mouse.move(bb.x + bb.width / 2 + 30, bb.y + bb.height / 2 + 20, { steps: 5 });
+      await page.mouse.up();
+    }, () => page.waitForFunction((l) => parseFloat(document.querySelector('[data-testid="room-box-Balcony"]').style.left) > l, { timeout: 3000 }, b0.left));
+    const b1 = await boxAt(page, 'Balcony');
+    ok(b1.left > b0.left && b1.top > b0.top && inside(b1), `book: a box drags and stays on the drawing (${JSON.stringify(b0)} to ${JSON.stringify(b1)})`);
+    // Keyboard: an arrow nudges the box 1%.
+    await page.getByTestId('room-box-Balcony').focus();
+    await timed('room-nudge', () => page.keyboard.press('ArrowDown'), () => page.waitForFunction((t) => Math.abs(parseFloat(document.querySelector('[data-testid="room-box-Balcony"]').style.top) - t - 1) < 0.01, { timeout: 3000 }, b1.top));
+    ok(true, 'book: an arrow key nudges the focused box 1%');
+
+    await timed('book-run', () => page.getByTestId('create').click(), visible(page, '[data-testid="setup-done"]', 20000));
+    const bookLine = await page.evaluate(() => [...document.querySelectorAll('.hl-runlist li')].map((l) => `${l.className}: ${l.innerText}`).find((x) => /Property book/.test(x)) ?? '');
+    ok(/\bok\b/.test(bookLine) && /4 pages in Confluence/.test(bookLine) && (await count(page, '.hl-runlist li.fail')) === 0, `book: Run writes the property book, 4 pages, no line failed (${bookLine.replace(/\s+/g, ' ')})`);
+    ok((await text(page, '[data-testid="book-page"]')) === 'Open the property book (4 pages)', 'book: the card is one link to the book (4 pages)');
+    await timed('book-ask', () => page.getByTestId('book-ask').click(), visible(page, '[data-testid="book-answer"]'));
+    const answer = await text(page, '[data-testid="book-answer"]');
+    const cite = await page.evaluate(() => [...document.querySelectorAll('[data-testid="book-answer"] a.hl-cite-tag')].map((a) => `${a.textContent}|${a.getAttribute('href')}`));
+    ok(/Unit 101 is Type A/.test(answer) && /local preview/i.test(answer), `book: Ask Rovo answers with the unit type, labelled local preview (${answer.slice(0, 120)})`);
+    ok(cite.length === 1 && /^Maple Court: Type A, version 1\|https:\/\//.test(cite[0]), `book: the answer cites the Type A page and its version (${cite.join(', ')})`);
+
+    // 2. Punch items from a CSV: three good rows, one unknown unit listed with its reason.
+    await page.getByTestId('punch-import-open').click();
+    await page.setInputFiles('[data-testid="punch-csv"]', csvFile(CSV_GOOD));
+    await timed('csv-import', () => page.getByTestId('punch-import-go').click(), visible(page, '[data-testid="punch-result"]', 20000));
+    ok((await text(page, '[data-testid="punch-result"]')).trim() === '3 punch items added.', `csv: 3 punch items added (${await text(page, '[data-testid="punch-result"]')})`);
+    const bad = await page.evaluate(() => [...document.querySelectorAll('[data-testid="punch-bad"] li')].map((l) => l.innerText));
+    ok(bad.length === 1 && /Row 5: Unit 999 is not in this property\./.test(bad[0]), `csv: the bad row is listed with its reason (${bad.join(' | ')})`);
+    ok(await page.getByTestId('punch-import-go').isDisabled(), 'csv: Import is off once the items are in');
+    // The same file again, the way the screen's own call sends it: nothing new is raised.
+    const again = await call(page, 'importPunchItems', { csv: CSV_GOOD, from: 0 });
+    ok(again.ok && again.data.created.length === 0 && (again.data.already ?? []).length === 3, `csv: the same file twice raises nothing new (${again.ok ? `${again.data.created.length} new, ${(again.data.already ?? []).length} already` : again.error.message})`);
+
+    // Check page changes: a person added Study and took Balcony off the Type A page in Confluence.
+    const edited = await editTypePage(page, 'Maple Court: Type A', 'Study', 'Balcony');
+    ok(edited === 'ok', `book: the Type A page is edited in the preview's Confluence (${edited})`);
+    await page.goto(BASE + '?mock', { waitUntil: 'load' });
+    await page.getByTestId('open-settings').waitFor();
+    await page.getByTestId('open-settings').click();
+    await page.getByTestId('tab-layouts').click();
+    await page.getByTestId('book-check').waitFor();
+    await timed('book-check', () => page.getByTestId('book-check').click(), visible(page, '[data-testid="book-diff"]'));
+    const changes = await page.evaluate(() => [...document.querySelectorAll('[data-testid="book-change"] > span')].map((s) => s.textContent));
+    ok(changes.join(',') === 'Added Study,Removed Balcony' || changes.join(',') === 'Removed Balcony,Added Study', `book: Check page changes lists both edits (${changes.join(', ')})`);
+    ok(await page.getByTestId('book-apply').isDisabled(), 'book: Apply waits until each change is accepted or rejected');
+    await page.locator('[data-testid="book-change"]', { hasText: 'Added Study' }).getByRole('button', { name: 'Accept' }).click();
+    await page.locator('[data-testid="book-change"]', { hasText: 'Removed Balcony' }).getByRole('button', { name: 'Reject' }).click();
+    await timed('book-apply', () => page.getByTestId('book-apply').click(), () => until(page, () => /applied\. Rooms now:/.test(document.querySelector('[data-testid="property-book"]')?.innerText ?? '')));
+    const rooms = ((await text(page, '[data-testid="property-book"]')).match(/Rooms now: ([^.]*)\./) || [])[1] || '';
+    ok(/Study/.test(rooms) && /Balcony/.test(rooms), `book: accepted Study is added, rejected Balcony stays (${rooms})`);
+    ok((await count(page, '[data-testid="book-diff"]')) === 0, 'book: the applied page leaves the list');
+    const errs = await errors();
+    ok(errs.length === 0, `book: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** 2. The CSV import's "Try the rest again": the service refuses the first try (the person is not QA), then the retry adds the rows. */
+export async function csvRetry() {
+  const { context, page, errors } = await openPage(browser, '?mock&fresh&reset', '[data-testid="start"]', { name: 'setup' });
+  try {
+    await toDone(page);
+    await page.getByTestId('punch-import-open').click();
+    await page.setInputFiles('[data-testid="punch-csv"]', csvFile(CSV_GOOD));
+    // The failure is the service's own refusal: only QA raises punch items, and the preview acts as the approver now.
+    const swap = await call(page, 'setActingRole', { role: 'approver' });
+    ok(swap.ok, `csv retry: the preview can act as the approver (${swap.ok ? 'ok' : swap.error.message})`);
+    await page.getByTestId('punch-import-go').click();
+    const stopped = await page.getByTestId('punch-import-retry').waitFor({ timeout: 5000 }).then(() => true, () => false);
+    ok(stopped && /Only QA raises punch items/.test(await text(page, '[data-testid="punch-import"] .hl-msg.error')), `csv retry: a failed batch says why and offers Try the rest again ("${await text(page, '[data-testid="punch-import"] .hl-msg.error')}")`);
+    await call(page, 'setActingRole', { role: 'qa' });
+    if (stopped) await timed('csv-retry', () => page.getByTestId('punch-import-retry').click(), visible(page, '[data-testid="punch-result"]', 20000));
+    ok((await text(page, '[data-testid="punch-result"]')).trim() === '3 punch items added.', `csv retry: the rest go in after the retry (${await text(page, '[data-testid="punch-result"]')})`);
+    ok((await count(page, '[data-testid="punch-import"] .hl-msg.error')) === 0, 'csv retry: the error line clears once the retry works');
+    const errs = await errors();
+    ok(errs.length === 0, `csv retry: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+export const BRIEF_WORDS = 'Water drips from the ceiling light by the shower, baseboard outside damp';
+/** The owner of A-12-1204 reports a problem in the Hall bath (the service call the owner's Send makes); returns its key. */
+export async function ownerReports(page, words = BRIEF_WORDS) {
+  await call(page, 'setPersonaView', { persona: 'tenant', unitId: 'A-12-1204' });
+  const r = await call(page, 'tenantRaiseSnag', { room: 'Hall bath', description: words });
+  await call(page, 'setPersonaView', { persona: 'developer' });
+  return r.ok ? r.data.ref : `none (${r.error.message})`;
+}
+/** Site tab: open every folded group of "waiting on your team", so each item's own row is there to click. */
+export async function showWaiting(page) {
+  await page.getByTestId('approvals').waitFor();
+  for (let i = 0; i < 6; i++) {
+    const g = page.locator('[data-testid="approval-group"][aria-expanded="false"]');
+    if (!(await g.count())) break;
+    await g.first().click();
+  }
+}
+
+/** 3. QA triages an owner's report: the resident brief, Rovo's proposed change, accept refused for the proposer, then accepted. */
+export async function brief() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    const ref = await ownerReports(page);
+    ok(/^HL-\d+$/.test(ref), `brief: the owner's report is logged (${ref})`);
+    await page.goto(BASE + '?mock&tab=site', { waitUntil: 'load' });
+    await showWaiting(page);
+    const row = await text(page, `[data-testid="approval-${ref}"]`);
+    ok(/triage|owner|report/i.test(row) && /Hall bath/.test(row), `brief: the triage queue lists the report with its room (${row.replace(/\s+/g, ' ')})`);
+    await timed('triage-open', () => page.getByTestId(`approval-${ref}`).first().click(), visible(page, '[data-testid="resident-brief"]'));
+    ok((await text(page, '[data-testid="brief-words"]')).includes(BRIEF_WORDS), "brief: the owner's words are quoted unchanged");
+    ok(/The owner picked Hall bath/.test(await text(page, '[data-testid="brief-room"]')) && /"water"/.test(await text(page, '[data-testid="brief-trade"]')), 'brief: each row says where it came from');
+    ok(/MS-WP-03 · step 1/.test(await text(page, '[data-testid="brief-procedure"]')), 'brief: the procedure row cites page and step');
+    ok(/^Urgent\s*No/.test(await text(page, '[data-testid="brief-urgent"]')), 'brief: the rules did not mark it urgent');
+    await timed('brief-ask', () => page.getByTestId('ask-resident').click(), visible(page, '[data-testid="draft-urgent"]'));
+    ok(/Urgent: Yes/.test(await text(page, '[data-testid="draft-urgent"]')) && /^Urgent\s*No/.test(await text(page, '[data-testid="brief-urgent"]')), 'brief: the proposed change waits; nothing changes until a person accepts');
+    await timed('brief-accept-refused', () => page.getByTestId('draft-accept-urgent').click(), () => until(page, () => /a different QA has to accept it/.test(document.querySelector('.hl-drawer')?.innerText ?? '')));
+    ok(/a different QA has to accept it/.test(await text(page, '.hl-drawer')), 'brief: the person who asked Rovo cannot accept its proposal');
+    // Mock mode is one person: the labelled demo override plays the second QA, as e2e/shots.mjs does.
+    await timed('brief-accept-override', () => page.getByTestId('demo-override').click(), () => until(page, () => /^Urgent\s*Yes/.test(document.querySelector('[data-testid="brief-urgent"]')?.innerText ?? '')));
+    ok(/^Urgent\s*Yes[\s\S]*QA accepted a proposed change/.test(await text(page, '[data-testid="brief-urgent"]')) && /accepted/.test(await text(page, '[data-testid="draft-urgent"]')), `brief: another QA accepts; the row says why it changed (${(await text(page, '[data-testid="brief-urgent"]')).replace(/\s+/g, ' ')})`);
+    await page.locator('.hl-drawer').getByRole('button', { name: 'Accept', exact: true }).click();
+    ok(await until(page, () => !document.querySelector('[data-testid="triage"]'), null, 5000), 'brief: QA accepts the report and the triage box goes');
+    const errs = await errors();
+    ok(errs.length === 0, `brief: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Mock mode: the owner of a unit answers "Is it fixed? No" on a closed item; returns the comeback's key. */
+export async function ownerSaysNotFixed(page, unitId, ref, note) {
+  await call(page, 'setPersonaView', { persona: 'tenant', unitId });
+  const r = await call(page, 'tenantConfirmFixed', { ref, fixed: false, note });
+  await call(page, 'setPersonaView', { persona: 'developer' });
+  return r.ok ? r.data.comeback : JSON.stringify(r);
+}
+/**
+ * Mock mode: the contractor records steps through the service as the app does (a distinct photo each, the preview's
+ * capture time, the unit's door code). Returns a spare photo for a root cause and each step's result.
+ */
+export function recordSteps(page, issueKey, steps) {
+  return page.evaluate(async ([issueKey, steps]) => {
+    const find = (re, dflt) => performance.getEntriesByType('resource').map((e) => e.name).find((n) => re.test(n)) ?? dflt;
+    const { call } = await import(find(/\/src\/api\.ts(\?|$)/, '/src/api.ts'));
+    const { previewNow } = await import(find(/\/src\/previewClock\.ts(\?|$)/, '/src/previewClock.ts'));
+    await call('setActingRole', { role: 'contractor', issueKey });
+    const upload = async (n) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 16;
+      const g = c.getContext('2d');
+      g.fillStyle = `rgb(${(n * 37) % 255},${(n * 91) % 255},${Date.now() % 255})`;
+      g.fillRect(0, 0, 3 + (n % 12), 4);
+      const up = await call('uploadPhoto', { issueKey, dataUrl: c.toDataURL('image/png') });
+      return up.ok ? up.data.photoKey : '';
+    };
+    const rcaPhoto = await upload(99);
+    const door = (await call('getSnagChain', { issueKey })).data?.demoDoorCode;
+    const results = [];
+    for (const s of steps) {
+      const r = await call('recordStage', { issueKey, ...s, photoKey: await upload(s.seq), capturedAt: previewNow(), ...(door ? { doorCode: door } : {}) });
+      results.push(r.ok ? 'ok' : `${s.seq}: ${r.error.message}`);
+    }
+    return { rcaPhoto, results };
+  }, [issueKey, steps]);
+}
+const stepRows = (page) => count(page, '[data-testid^="step-row-"]');
+
+/**
+ * 4a. Procedure learns a step: Rovo's draft, the proposer refused, a different approver approves; a new item cannot
+ * leave out the new step, an older item keeps its version. Then QA corrects a comeback's failed step.
+ */
+export async function procedureStep() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    const words = { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', comebackKeys: 'HL-19,HL-23,HL-24', reading: 'All three came back where the tile meets the tub or shower: the grout at that joint cracked.' };
+    const draft = await asRole(page, undefined, 'qa', 'proposeProcedureChange', words);
+    ok(draft.ok && draft.data.status === 'draft' && draft.data.stepNo === 9, `procedure: Rovo's new step is saved as a draft only (${draft.ok ? draft.data.status : draft.error.message})`);
+    await page.goto(BASE + '?mock&role=approver&tab=site', { waitUntil: 'load' });
+    const card = '[data-testid="procedure-change-MS-WP-03"]';
+    ok(await page.locator(card).waitFor().then(() => true, () => false), 'procedure: the approver sees the Procedure changes card on the Site tab');
+    ok(/Seal the shower wall joint/.test(await text(page, `${card} [data-testid="proposed-step"]`)) && /HL-19[\s\S]*HL-23[\s\S]*HL-24/.test(await text(page, `${card} .hl-pc-cites`)), 'procedure: the card shows the proposed step and the comebacks it cites');
+    await timed('procedure-approve-refused', () => page.locator(card).getByTestId('approve-procedure-change').click(), () => until(page, (s) => /proposed this change/.test(document.querySelector(s)?.innerText ?? ''), card));
+    ok(/proposed this change/.test(await text(page, card)), 'procedure: the proposer cannot approve their own change');
+    // A different person, the approver, approves (?as= plays a second account in the preview).
+    await page.goto(BASE + '?mock&as=sam-approver&role=approver&tab=site', { waitUntil: 'load' });
+    await page.locator(card).waitFor();
+    await timed('procedure-approve', () => page.locator(card).getByTestId('approve-procedure-change').click(), visible(page, `${card} [data-testid="procedure-version"]`));
+    ok(/^Version \d+$/.test(await text(page, `${card} [data-testid="procedure-version"]`)) && (await count(page, `${card} [data-testid="demo-override"]`)) === 0, `procedure: a different approver approves with no override; the card links the new version (${await text(page, `${card} [data-testid="procedure-version"]`)})`);
+
+    // A new item's plan must carry the new step; an older item keeps the 8 steps of the version it pinned.
+    await page.goto(BASE + '?mock&role=qa', { waitUntil: 'load' });
+    await page.getByTestId('dashboard').waitFor();
+    const made = await asRole(page, undefined, 'qa', 'createSnag', { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint, wall wet outside the bath' });
+    const key = made.ok ? made.data.issueKey : 'HL-0';
+    const pageId = (await asRole(page, key, 'qa', 'getSnagChain')).data?.plan?.pageId;
+    const skip = await asRole(page, key, 'qa', 'saveProposal', { pageId, stepIds: '1,2,3,4,5,6,7,8', causeClass: 'workmanship', causeNote: 'Grout at the joint.' });
+    ok(!skip.ok && /MS-WP-03#9/.test(skip.error.message), `procedure: a new item's plan without the new step is refused (${skip.ok ? 'saved' : skip.error.message})`);
+    // The cause confirmed and the plan approved, each by its own role, so the plan's steps show.
+    const ev = await recordSteps(page, key, []);
+    const rca = await asRole(page, key, 'contractor', 'recordRca', { method: 'opened the joint', causeClass: 'workmanship', note: 'Grout cracked at the shower wall joint', photoKey: ev.rcaPhoto });
+    const conf = await asRole(page, key, 'qa', 'reviewRca', { decision: 'confirm' });
+    const appr = await asRole(page, key, 'approver', 'reviewPlan', { decision: 'approve' });
+    ok(rca.ok && conf.ok && appr.ok, `procedure: the new item's cause is confirmed and its plan approved (${[rca, conf, appr].map((r) => r.ok || r.error.message).join(' / ')})`);
+    const close = await asRole(page, key, 'qa', 'requestClose');
+    const missing = (await asRole(page, key, 'qa', 'getSnagChain')).data?.gate?.missing ?? [];
+    ok(close.ok && !close.data.allowed && missing.some((m) => m.stepId === 'MS-WP-03#9'), 'procedure: Done is refused on the new item until the new step has its proof');
+    await page.setViewportSize({ width: 760, height: 900 });
+    await page.goto(BASE + `?mock&view=panel&issue=${key}&role=qa`, { waitUntil: 'load' });
+    await page.getByTestId('steps').waitFor().catch(() => null);
+    ok((await stepRows(page)) === 9 && (await count(page, '[data-testid="added-after-9"]')) === 1, `procedure: the new item has 9 steps, step 9 marked added after the comebacks (${await stepRows(page)})`);
+    await page.goto(BASE + '?mock&view=panel&issue=HL-3&role=qa', { waitUntil: 'load' });
+    await page.getByTestId('steps').waitFor().catch(() => null);
+    await page.waitForTimeout(500);
+    ok((await stepRows(page)) === 8, `procedure: HL-3 keeps the 8 steps of its version (${await stepRows(page)})`);
+
+    // QA corrects the decoy comeback HL-25 from step 3 to step 8, with a reason; the old mark stays in its history.
+    await page.goto(BASE + '?mock&view=panel&issue=HL-25&role=qa', { waitUntil: 'load' });
+    await page.getByTestId('comeback-correct').waitFor();
+    ok(/step 3 failed/.test(await text(page, '[data-testid="comeback-mark"]')), 'comeback: HL-25 is marked step 3');
+    await page.getByTestId('comeback-correct').click();
+    ok(await page.getByTestId('comeback-correct-save').isDisabled(), 'comeback: Save waits for a step and a reason');
+    await page.getByTestId('comeback-correct-pick').selectOption('MS-WP-03#8');
+    await page.getByTestId('comeback-correct-why').fill('Opened again: the grout at the joint had cracked; the AC pan above was dry');
+    await timed('comeback-correct', () => page.getByTestId('comeback-correct-save').click(), visible(page, '[data-testid="comeback-was"]'));
+    ok(/step 8 failed/.test(await text(page, '[data-testid="comeback-mark"]')) && /Step 3/.test(await text(page, '[data-testid="comeback-was"]')), 'comeback: the mark says step 8; the history keeps step 3');
+    const errs = await errors();
+    ok(errs.length === 0, `procedure: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** 4b. Tighten a limit: QA marks the failed step on a comeback, Rovo drafts 5 lb to 3 lb, a different approver approves; old and new items. */
+export async function procedureTighten() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    // HL-8's owner says "not fixed"; QA marks step 5 (the patch) on the comeback in the panel.
+    const cb = await ownerSaysNotFixed(page, 'A-05-0504', 'HL-8', 'The patch around the outlet cracked again');
+    ok(/^HL-\d+$/.test(cb), `tighten: the owner's "not fixed" on HL-8 opens a comeback (${cb})`);
+    await page.setViewportSize({ width: 760, height: 900 });
+    await page.goto(BASE + `?mock&view=panel&issue=${cb}&role=qa`, { waitUntil: 'load' });
+    await page.getByTestId('failed-step').waitFor();
+    ok((await page.getByTestId('triage-accept').isDisabled()), 'comeback: Accept waits until QA picks the failed step and says why');
+    await page.getByTestId('failed-step-pick').selectOption('MS-EL-02#5');
+    await page.getByTestId('failed-step-why').fill('Patch laid thick in one coat; it cracked as it dried');
+    await timed('comeback-mark', () => page.getByTestId('triage-accept').click(), visible(page, '[data-testid="comeback-mark"]'));
+    ok(/step 5 failed/.test(await text(page, '[data-testid="comeback-mark"]')), 'comeback: the mark names step 5');
+    const cb2 = await ownerSaysNotFixed(page, 'A-20-2004', 'HL-18', 'The patch around the outlet cracked again');
+    const tri = await asRole(page, cb2, 'qa', 'triageSnag', { decision: 'accept', discipline: 'electrical', failedStep: '5', failedReason: 'Patch laid thick in one coat; it cracked as it dried' });
+    ok(tri.ok, `tighten: a second comeback marked at step 5 (${cb2})`);
+    const pat = await asRole(page, undefined, 'qa', 'comebackPatterns', { procedure: 'MS-EL-02' });
+    const group = pat.ok ? pat.data.procedures[0].groups.find((g) => g.common) : undefined;
+    ok(group && group.stepNo === 5, `tighten: three comebacks make a common group at step 5 (${group ? group.comebacks.map((c) => c.issueKey).join(',') : 'none'})`);
+    const words = { kind: 'tighten-limit', procedureId: 'MS-EL-02', limit: 'material', comebackKeys: (group ? group.comebacks : []).map((c) => c.issueKey).join(','), reading: 'All three patches went on thick in one coat and cracked as they dried.' };
+    const loose = await asRole(page, undefined, 'qa', 'proposeProcedureChange', { ...words, to: '6' });
+    ok(!loose.ok && /loosen/.test(loose.error.message), 'tighten: a looser allowance is refused');
+    const draft = await asRole(page, undefined, 'qa', 'proposeProcedureChange', { ...words, to: '3' });
+    ok(draft.ok && draft.data.kind === 'tighten-limit', `tighten: Rovo's stricter allowance is a draft (${draft.ok ? draft.data.status : draft.error.message})`);
+
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(BASE + '?mock&as=sam-approver&role=approver&tab=site', { waitUntil: 'load' });
+    const card = '[data-testid="procedure-change-MS-EL-02"]';
+    await page.locator(card).waitFor();
+    ok((await text(page, `${card} [data-testid="limit-from"]`)) === 'Patching plaster 5 lb' && (await text(page, `${card} [data-testid="limit-to"]`)) === 'Patching plaster 3 lb', 'tighten: the card shows 5 lb going to 3 lb');
+    await timed('tighten-approve', () => page.locator(card).getByTestId('approve-procedure-change').click(), visible(page, `${card} [data-testid="procedure-version"]`));
+    ok(true, 'tighten: a different approver approves the stricter limit');
+
+    // A new item pins the new version (3 lb: 4 lb waits on the engineer); HL-7 keeps the old one (5 lb: 4 lb is fine).
+    await page.goto(BASE + '?mock&role=qa', { waitUntil: 'load' });
+    await page.getByTestId('dashboard').waitFor();
+    const made = await asRole(page, undefined, 'qa', 'createSnag', { unitId: 'A-12-1201', room: 'Master bedroom', discipline: 'electrical', rawText: 'Dead outlet in the master bedroom after it was moved to the new wall' });
+    const key = made.ok ? made.data.issueKey : 'HL-0';
+    const ev = await recordSteps(page, key, []);
+    const rca = await asRole(page, key, 'contractor', 'recordRca', { method: 'opened the box', causeClass: 'workmanship', note: 'Loose neutral at the moved outlet', photoKey: ev.rcaPhoto });
+    const conf = await asRole(page, key, 'qa', 'reviewRca', { decision: 'confirm' });
+    const appr = await asRole(page, key, 'approver', 'reviewPlan', { decision: 'approve' });
+    ok(rca.ok && conf.ok && appr.ok, `tighten: the new item's plan is approved on the new version (${[rca, conf, appr].map((r) => r.ok || r.error.message).join(' / ')})`);
+    const steps = [1, 2, 3, 4, 5].map((seq) => ({ seq, reading: seq === 4 ? 5 : undefined, crew: 1, materialQty: seq === 5 ? 4 : 1 }));
+    const fresh = await recordSteps(page, key, steps);
+    const old = await recordSteps(page, 'HL-7', steps);
+    ok(fresh.results.every((r) => r === 'ok') && old.results.every((r) => r === 'ok'), `tighten: steps 1 to 5 recorded on both items (${[...fresh.results, ...old.results].join(',')})`);
+    const nc = (await asRole(page, key, 'qa', 'getSnagChain')).data;
+    const oc = (await asRole(page, 'HL-7', 'qa', 'getSnagChain')).data;
+    ok(nc && nc.gate.missing.some((m) => m.code === 'CLAIM_NOT_REVIEWED' && m.stepId === 'MS-EL-02#5'), 'tighten: the new item holds 4 lb against the new 3 lb');
+    ok(oc && !oc.gate.missing.some((m) => m.code === 'CLAIM_NOT_REVIEWED'), 'tighten: HL-7 keeps its version, 4 lb within 5 lb');
+    const errs = await errors();
+    ok(errs.length === 0, `tighten: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** The contractor's record form on HL-3 opened in the queue, door code in. */
+export async function stepForm(page) {
+  await page.getByTestId('qcard-HL-3').click();
+  await page.getByTestId('record-form').waitFor();
+  if (await page.getByTestId('door-demo-use').count()) await page.getByTestId('door-demo-use').click();
+}
+export const HOLD_RE = /opens when step \d+'s .+ hold has run: (\d+(?:\.\d+)?) (min|h) left/;
+/** HL-3 steps 3 to 5 recorded through the service, so step 6 waits on step 5's 15 min pressure test. */
+export const toHold = (page) => recordSteps(page, 'HL-3', [{ seq: 3, crew: 1, materialQty: 0.5 }, { seq: 4, crew: 1, materialQty: 0.5 }, { seq: 5, reading: 0.5, crew: 1, materialQty: 0.5 }]);
+
+/** 5. Hold and cure times: step 6 recorded before step 5's pressure test has run is refused with the time left. */
+export async function hold() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&persona=contractor&company=AquaSeal%20Contractors', '[data-testid="contractor-queue"]', { name: 'contractor' });
+  try {
+    const pre = await toHold(page);
+    ok(pre.results.every((r) => r === 'ok'), `hold: HL-3 steps 3 to 5 recorded (${pre.results.join(', ')})`);
+    // Reload without ?reset, which would wipe the steps just recorded.
+    await page.goto(BASE + '?mock&persona=contractor&company=AquaSeal%20Contractors', { waitUntil: 'load' });
+    await page.getByTestId('contractor-queue').waitFor();
+    await stepForm(page);
+    await pickPhoto(page, '#sp', OPENED);
+    await page.getByTestId('photo-stamp').waitFor();
+    if (await page.locator('#crew').count()) await page.locator('#crew').fill('1');
+    if (await page.locator('#mat').count()) await page.locator('#mat').fill('0.5');
+    const rec = () => page.getByTestId('record-form').getByRole('button', { name: /^Record step/ }).click();
+    await timed('hold-refused', rec, () => until(page, (re) => new RegExp(re).test(document.querySelector('.hl-drawer')?.innerText ?? ''), HOLD_RE.source));
+    const said = ((await text(page, '.hl-drawer')).match(HOLD_RE) || [''])[0];
+    const left = Number((said.match(HOLD_RE) || [])[1]);
+    ok(said && left > 0 && left <= 15, `hold: recording step 6 too early is refused with the time left ("${said || `msg: ${await text(page, '.hl-drawer .hl-msg')} / button: ${await text(page, '#record-why')} / ${(await text(page, '.hl-drawer')).replace(/\s+/g, ' ').slice(400, 1400)}`}")`);
+    if (!said) return;
+    // The preview's clock runs on past the hold; the same step now records.
+    await previewWait(page, (left + 1) * 60000);
+    if (!(await page.getByTestId('photo-stamp').count())) {
+      await pickPhoto(page, '#sp', OPENED);
+      await page.getByTestId('photo-stamp').waitFor();
+    }
+    await timed('hold-record', rec, () => until(page, () => /Step 6 recorded/.test(document.body.innerText)));
+    ok(/Step 6 recorded/.test(await page.evaluate(() => document.body.innerText)), 'hold: once the hold has run, step 6 records');
+    const errs = await errors();
+    ok(errs.length === 0, `hold: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+const rowsNow = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="activity-row"]')].map((r) => `${r.getAttribute('data-kind')}|${r.querySelector('code')?.textContent}|${r.querySelector('.item')?.innerText.replace(/\s+/g, ' ').trim()}`));
+/** 6. Agent activity: the calls the agent made, newest first, with citation and checkpoint chips; a new call lands on top. */
+export async function activity() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    await timed('tab-agent', () => page.getByTestId('dash-tab-agent').click(), visible(page, '[data-testid="activity-row"]'));
+    const before = await rowsNow(page);
+    ok(before.length >= 5 && before.some((r) => r.startsWith('refused|')), `activity: the sample calls are listed, a refusal among them (${before.length})`);
+    ok((await count(page, '[data-testid="agent-activity"] a.hl-cite-tag[href^="https://"]')) > 0, 'activity: rows carry a citation chip that links the page');
+    ok(/^Confirmed by/.test(await text(page, '[data-testid="activity-checkpoint"]')), `activity: a draft row shows the human checkpoint chip (${await text(page, '[data-testid="activity-checkpoint"]')})`);
+    // The agent explains why HL-3 cannot close (the same action Rovo calls), then reads the property book.
+    await call(page, 'explainBlock', { issueKey: 'HL-3' });
+    await page.getByTestId('dash-tab-site').click();
+    await page.getByTestId('dash-tab-agent').click();
+    await page.getByTestId('activity-row').first().waitFor();
+    const after = await rowsNow(page);
+    ok(after.length === before.length + 1 && /^ok\|explain-block\|HL-3/.test(after[0]) && after[1] === before[0], `activity: the new call is the first row, the rest move down (now ${after.slice(0, 3).join(' ; ')}, before ${before.slice(0, 3).join(' ; ')})`);
+    const errs = await errors();
+    ok(errs.length === 0, `activity: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** 7. Own property after the demo, then Bring the demo back: demo items refuse Done with their step count again. */
+export async function demoBack() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    await page.getByTestId('own-from-demo').click();
+    await page.getByTestId('kind-home').click();
+    await page.getByTestId('prop-name').fill('Judge Home');
+    await page.getByTestId('next').click();
+    await page.getByTestId('create').click();
+    await page.getByTestId('setup-done').waitFor({ timeout: 20000 });
+    await page.goto(BASE + '?mock&view=panel&issue=HL-3', { waitUntil: 'load' });
+    ok(await until(page, () => /HL-3 is a demo item/.test(document.body.innerText) && /Bring the demo back/.test(document.body.innerText)), 'demo back: with the own property, HL-3 says it is a demo item and how to bring the demo back');
+    await page.goto(BASE + '?mock', { waitUntil: 'load' });
+    await page.locator('.hl-homebar').waitFor();
+    // A single home opens on its rooms over a scrim: Escape closes them, then Settings in the home bar.
+    if (await page.locator('.hl-scrim').count()) await page.keyboard.press('Escape');
+    await page.locator('.hl-homebar').getByRole('button', { name: 'Settings' }).click();
+    await page.getByTestId('demo-back-open').click();
+    await timed('demo-back', () => page.getByTestId('demo-back-go').click(), visible(page, '[data-testid="dashboard"]', 20000));
+    await page.goto(BASE + '?mock&view=panel&issue=HL-3', { waitUntil: 'load' });
+    ok(await until(page, () => /Can't close HL-3: 6 of 8 steps left/.test(document.body.innerText)), `demo back: HL-3 is a punch item again, held by its steps ("${((await page.evaluate(() => document.body.innerText)).match(/Can't close[^\n]*/) || [''])[0]}")`);
+    const errs = await errors();
+    ok(errs.length === 0, `demo back: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** Width of each bar part as a percent of its track: [[class, %], ...] per bar row. */
+const barParts = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(`${s} .hl-hb`)].map((row) => {
+  const track = row.querySelector('.track').getBoundingClientRect().width;
+  return [row.querySelector('.k').textContent, [...row.querySelectorAll('.track i')].map((i) => [i.className, Math.round((i.getBoundingClientRect().width / track) * 100)])];
+}), sel);
+
+/** 8. The distilled screens: the three claim bars, the Bills money headline with Override on a tap, and no layout shift. */
+export async function distilled() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  try {
+    await page.waitForTimeout(1500);
+    const dash = await shiftSoFar(page);
+    ok(dash.total < 0.001, `distilled: the dashboard does not move while it loads (layout shift ${dash.total.toFixed(4)}${dash.big ? `: ${dash.big}` : ''})`);
+    await showWaiting(page);
+    await timed('claim-open', () => page.locator('[data-testid="approval-HL-10"]', { hasText: /claim/i }).first().click(), visible(page, '[data-testid="claim-6"]'));
+    const bars = await barParts(page, '[data-testid="claim-6"]');
+    // HL-10 step 6: claimed 5 (2 proven, 3 held), seen on site 3, allowed 2, all on one scale of 5.
+    const want = JSON.stringify([['Claimed', [['ok', 40], ['held', 60]]], ['Seen on site', [['seen', 60]]], ['Allowed', [['allow', 40]]]]);
+    ok(JSON.stringify(bars) === want, `distilled: three claim bars on one scale, 2 of 5 proven, 3 held, 3 seen, 2 allowed (${JSON.stringify(bars)})`);
+    await context.close();
+
+    const b = await openPage(browser, '?mock&reset&role=approver&tab=bills', '[data-testid="bill-check"]', { name: 'bills' });
+    const bp = b.page;
+    if ((await bp.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await bp.getByTestId('bill-WO-113').click();
+    await bp.getByTestId('ra-sheet').waitFor();
+    await bp.waitForTimeout(1500);
+    const bills = await shiftSoFar(bp);
+    ok(bills.total < 0.001, `distilled: the Bills tab does not move while it loads (layout shift ${bills.total.toFixed(4)}${bills.big ? `: ${bills.big}` : ''})`);
+    const bigs = await bp.evaluate(() => [...document.querySelectorAll('[data-testid="ra-sheet"] .hl-bignum')].map((n) => n.innerText.replace(/\s+/g, ' ')));
+    ok((await count(bp, '[data-testid="ra-totals"]')) === 1 && bigs.length === 3 && /Billed/.test(bigs[0]) && /Certifiable/.test(bigs[1]) && /Withheld/.test(bigs[2]), `distilled: Bills has one money headline, Billed, Certifiable, Withheld (${bigs.join(' | ')})`);
+    ok((await count(bp, '[data-testid^="ra-ov-"]:not([data-testid^="ra-ov-open"])')) === 0 && (await count(bp, '[data-testid="ra-ov-open-1"]')) === 1, 'distilled: the override boxes are folded behind Override');
+    await timed('override-open', () => bp.getByTestId('ra-ov-open-1').click(), visible(bp, '[data-testid="ra-ov-1"]'));
+    ok(true, 'distilled: a tap on Override opens the line\'s box');
+    const after = await shiftSoFar(bp);
+    ok(after.total < 0.001, `distilled: opening Override moves nothing without a tap behind it (layout shift ${after.total.toFixed(4)})`);
+    const errs = await b.errors();
+    ok(errs.length === 0, `distilled: no console errors (${errs.join(' | ')})`);
+    await b.context.close();
+  } finally {
+    await context.close().catch(() => null);
+  }
+}
+
+const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled };
+export default async function () {
+  for (const [name, fn] of Object.entries(GROUPS)) {
+    if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;
+    try {
+      await fn();
+    } catch (e) {
+      ok(false, `${name} finished without an error (${String(e).slice(0, 300)})`);
+    }
+  }
+}

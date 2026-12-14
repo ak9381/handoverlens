@@ -96,3 +96,37 @@ export const pickPhoto = (page, sel, file) => page.setInputFiles(sel, file);
 export function seedPhoto(openFn, kind) {
   return { name: `${kind}.jpg`, mimeType: 'image/jpeg', buffer: encoding.b64encode(openFn(`../../static/building/public/seed/${kind}.jpg`, 'b')) };
 }
+
+/** waitForFunction as a yes or no, so a check can say what it saw instead of throwing. */
+export const until = (page, fn, arg, timeout = 10000) => page.waitForFunction(fn, { timeout }, arg).then(() => true, () => false);
+// The app's own api.ts, found by the URL it loaded: after a hot reload that URL carries ?t=, and a bare '/src/api.ts'
+// would be a second copy whose mock, seeing ?reset, wipes the store.
+/** Calls the service the way the UI does (mock mode), as whoever the page is acting as. */
+export const call = (page, name, payload = {}) =>
+  page.evaluate(async ([n, p]) => (await import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/src\/api\.ts(\?|$)/.test(u)) ?? '/src/api.ts')).call(n, p), [name, payload]);
+/** Calls the service as one demo role, taking the labelled demo override when the same person played an earlier role (as e2e/shots.mjs does). */
+export const asRole = (page, issueKey, role, name, payload = {}) =>
+  page.evaluate(async ([k, r, n, p]) => {
+    const api = await import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/src\/api\.ts(\?|$)/.test(u)) ?? '/src/api.ts');
+    await api.call('setActingRole', { role: r, issueKey: k });
+    let out = await api.call(n, { issueKey: k, ...p });
+    if (!out.ok && out.error.code === 'SOD_VIOLATION') out = await api.call(n, { issueKey: k, ...p, demoOverride: true });
+    return out;
+  }, [issueKey, role, name, payload]);
+/** Mock preview only: moves the preview's clock on by ms, as if a hold or cure time had run. */
+export const previewWait = (page, ms) => call(page, 'previewWait', { ms });
+/** Layout shift so far on this page, with its larger entries named, from the observer openPage installs. */
+export async function shiftSoFar(page) {
+  const s = await page.evaluate(() => window.__shifts);
+  return { total: s.reduce((a, x) => a + x.value, 0), big: s.filter((x) => x.value > 0.005).map((x) => `${x.value.toFixed(3)} ${x.node} at ${x.at} ms`).join(', ') };
+}
+/** How far the page scrolls sideways, and the first elements past the right edge. */
+export const sideways = (page) =>
+  page.evaluate(() => {
+    const vw = document.documentElement.clientWidth;
+    const wide = [...document.querySelectorAll('body *')].filter((e) => {
+      const b = e.getBoundingClientRect();
+      return b.width > 0 && b.right > vw + 1 && getComputedStyle(e).position !== 'fixed' && !e.closest('[style*="overflow"], .hl-tablewrap, table, canvas');
+    }).slice(0, 3).map((e) => `${e.getAttribute('data-testid') || e.className || e.tagName} right ${Math.round(e.getBoundingClientRect().right)}`);
+    return { scroll: document.scrollingElement.scrollWidth - vw, wide };
+  });
