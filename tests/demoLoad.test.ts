@@ -12,7 +12,7 @@ const admin = { accountId: 'akash' };
 const SLOW: Record<string, number> = { createProject: 8, createSpace: 6, ensureGatedScheme: 6, switchScheme: 2, ensurePortal: 10, createPage: 1.5 };
 const CALL_S = 1; // any other Jira or Confluence call
 const STORE_S = 0.03; // one Forge storage read or write
-const MS_PER_S = 20; // the test runs 50 times faster than the site
+const MS_PER_S = 40; // the test runs 25 times faster than the site; slow enough that the service's own CPU time barely counts
 const BUDGET_S = 20; // inside Forge's 25 s with room, on a cost model that adds parallel storage calls up one after another
 
 /** A site where every Jira and Confluence call is slow (real waits, so calls made side by side overlap) and storage costs a little. */
@@ -126,7 +126,7 @@ describe('Try the demo on a brand new, slow site', () => {
     expect(seen).toContain(`Building the fix chains: ${SEED_SNAGS.length} of ${SEED_SNAGS.length}`);
     // One call that did everything took well over 25 s on this site: the old way would time out.
     expect(m.calls.reduce((a, b) => a + b.seconds, 0)).toBeGreaterThan(60);
-  }, 30_000);
+  }, 60_000);
 
   it('stopped while Jira was creating issues: the next press finishes it, with no issue made twice', async () => {
     const m = slowSite();
@@ -141,7 +141,7 @@ describe('Try the demo on a brand new, slow site', () => {
     const again = await loadDemo(m.call, () => undefined);
     expect(again.error).toBeUndefined();
     await demoComplete(m);
-  }, 30_000);
+  }, 60_000);
 
   it('stopped while building the chains: setup says not ready, Done waits, and the next press finishes it', async () => {
     const m = slowSite();
@@ -165,7 +165,7 @@ describe('Try the demo on a brand new, slow site', () => {
     await demoComplete(m);
     const done = await m.svc.getPlanView(admin);
     expect(done.ok && done.data.demoUnfinished).toBeFalsy();
-  }, 30_000);
+  }, 60_000);
 
   it('a second press on a loaded demo changes nothing a person did', async () => {
     const m = slowSite();
@@ -176,7 +176,7 @@ describe('Try the demo on a brand new, slow site', () => {
     expect(r.error).toBeUndefined();
     expect(JSON.stringify(await m.store.listSnags())).toBe(before);
     expect(m.jira.issues.size).toBe(SEED_SNAGS.length);
-  }, 30_000);
+  }, 60_000);
 
   it('Reset and Bring the demo back show their steps and stay inside the limit', async () => {
     const m = slowSite();
@@ -191,5 +191,5 @@ describe('Try the demo on a brand new, slow site', () => {
     await demoComplete(m);
     const worst = m.calls.reduce((a, b) => (b.seconds > a.seconds ? b : a));
     expect(worst.seconds, `${worst.name} ${worst.phase ?? ''}`).toBeLessThan(BUDGET_S);
-  }, 30_000);
+  }, 60_000);
 });
