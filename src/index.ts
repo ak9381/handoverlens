@@ -68,6 +68,7 @@ resolver.define('saveSetup', async (req: Req) => service().saveSetup(caller(req)
 resolver.define('setPersonaView', async (req: Req) => service().setPersonaView(caller(req), req.payload));
 resolver.define('bringIntoHoldpoint', async (req: Req) => service().bringIntoHoldpoint(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('triageSnag', async (req: Req) => service().triageSnag(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('correctComebackStep', async (req: Req) => service().correctComebackStep(caller(req), { failedStep: req.payload?.failedStep, reason: req.payload?.reason, issueKey: issueKeyOf(req) }));
 resolver.define('residentBrief', async (req: Req) => service().residentBrief(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('reviewTriageChange', async (req: Req) => service().reviewTriageChange(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('tenantView', async (req: Req) => service().tenantView(caller(req)));

@@ -1510,6 +1510,36 @@ if (!ONLY || ONLY === 'comeback') {
 }
 
 // ---------------------------------------------------------------------------------------------
+// 2d2. QA corrects a failed-step mark after triage: the decoy HL-25 (marked step 3) moves to step 8 with a reason; the
+// old mark stays in its history, the groups follow, and nothing about the item changes
+// ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'correct') {
+  const page = await open('?mock&reset&role=qa', { wait: 3000 });
+  const groupsNow = async () => {
+    const pat = await asRole(page, undefined, 'qa', 'comebackPatterns', { procedure: 'MS-WP-03' });
+    return pat.ok ? pat.data.procedures[0].groups.map((g) => `${g.stepNo}:${g.comebacks.map((c) => c.issueKey).join(',')}`).join(' ') : '';
+  };
+  check((await groupsNow()) === '8:HL-19,HL-23,HL-24 3:HL-25', 'before: three at step 8, the decoy HL-25 alone at step 3');
+  const itemBefore = JSON.stringify((await asRole(page, 'HL-25', 'qa', 'getSnagChain')).data?.snag);
+  await page.setViewportSize({ width: 760, height: 900 });
+  await page.goto(BASE + '?mock&view=panel&issue=HL-25&role=qa');
+  check(await waitFor(page, '[data-testid="comeback-correct"]'), 'QA sees the marked step on the comeback, with Correct the step');
+  check(/step 3 failed/.test(await page.getByTestId('comeback-mark').innerText()), 'the mark says step 3');
+  await page.getByTestId('comeback-correct').click();
+  check((await page.getByTestId('comeback-correct-save').isDisabled()), 'Save waits for a step and a reason');
+  await page.getByTestId('comeback-correct-pick').selectOption('MS-WP-03#8');
+  await page.getByTestId('comeback-correct-why').fill('Opened again: the grout at the joint had cracked; the AC pan above was dry');
+  await shot(page, '63b-comeback-correct', { el: page.getByTestId('comeback-mark-box') });
+  await page.getByTestId('comeback-correct-save').click();
+  check(await waitFor(page, '[data-testid="comeback-was"]'), 'saved: the old mark stays, struck through, with who changed it and why');
+  check(/step 8 failed/.test(await page.getByTestId('comeback-mark').innerText()) && /Step 3/.test(await page.getByTestId('comeback-was').innerText()) && /AC pan above was dry/.test(await page.getByTestId('comeback-was').innerText()), 'the mark now says step 8; the history keeps step 3 and the reason');
+  await shot(page, '63c-comeback-corrected', { el: page.getByTestId('comeback-mark-box') });
+  check((await groupsNow()) === '8:HL-19,HL-23,HL-24,HL-25', 'the grouping rules read the new mark: four at step 8, no decoy left');
+  check(JSON.stringify((await asRole(page, 'HL-25', 'qa', 'getSnagChain')).data?.snag) === itemBefore, 'the punch item itself is unchanged, so the contractor is not told again');
+  await page.context().close();
+}
+
+// ---------------------------------------------------------------------------------------------
 // 2e. Tighten a limit: three comebacks at one step, Rovo's stricter number, a second person approves, the gate enforces
 // it on a new item while an older item keeps its limit
 // ---------------------------------------------------------------------------------------------

@@ -23,3 +23,8 @@
   .hl-pc-shot button, .hl-pc-shot .hl-illus { width: 88px; }
   .hl-pc-shot .hl-illus { height: 66px; }
 }
+
+/* A comeback's failed step: the current mark, earlier marks struck through, QA's correction form. */
+.hl-cb-mark .hl-pc-line .hl-btn { margin-left: auto; }
+.hl-cb-was { list-style: none; margin: 2px 0 var(--hl-s-100) 24px; padding: 0; font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-cb-was li { margin: 2px 0; }

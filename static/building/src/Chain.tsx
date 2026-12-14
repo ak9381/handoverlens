@@ -626,12 +626,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       )}
 
       {/* Keyed on the fields a proposal can change, so an accepted change resets the pickers below. */}
-      {data.comeback?.marked && (
-        <p className="hl-pc-line" data-testid="comeback-mark" title={data.comeback.marked.note}>
-          <Icon name="repeat" size={16} />
-          <span>Came back after {data.comeback.of}: <b>step {data.comeback.marked.stepNo} failed</b></span>
-        </p>
-      )}
+      {data.comeback?.marked && <ComebackMark data={data} role={role} busy={busy} act={act} />}
       {snag.triage === 'pending' && <TriageBox key={`${snag.room}|${snag.discipline}|${!!snag.urgent}`} data={data} role={role} busy={busy} act={act} />}
       {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
       {snag.lane === 'quick' && !done && <QuickFix data={data} role={role} busy={busy} act={act} />}
@@ -765,6 +760,56 @@ function HandoverLink({ issueKey }: { issueKey: string }) {
       </button>
       {m && <span style={{ fontSize: 12, color: 'var(--hl-open-text)' }}>{m}</span>}
     </>
+  );
+}
+
+/**
+ * The failed step QA marked on a comeback, its earlier marks (corrected, kept), and for QA after triage a way to
+ * correct it with a reason. Correcting changes what the grouping rules read; the contractor is not told again.
+ */
+function ComebackMark({ data, role, busy, act }: TabProps) {
+  const back = data.comeback!;
+  const marked = back.marked!;
+  const [open, setOpen] = useState(false);
+  const [step, setStep] = useState('');
+  const [why, setWhy] = useState('');
+  const canCorrect = role === 'qa' && data.snag.triage !== 'pending' && back.steps.length > 0;
+  const save = async () => {
+    const r = await act('correctComebackStep', { failedStep: step, reason: why }, (d: { stepNo: number }) => ({ kind: 'success', text: `Marked step ${d.stepNo} instead. The old mark stays in the history; the contractor is not told again.` }));
+    if (r) { setOpen(false); setStep(''); setWhy(''); }
+  };
+  return (
+    <div className="hl-cb-mark" data-testid="comeback-mark-box">
+      <p className="hl-pc-line" data-testid="comeback-mark" title={marked.note}>
+        <Icon name="repeat" size={16} />
+        <span>Came back after {back.of}: <b>step {marked.stepNo} failed</b></span>
+        {canCorrect && !open && <button type="button" className="hl-btn subtle" data-testid="comeback-correct" disabled={busy} onClick={() => setOpen(true)}>Correct the step</button>}
+      </p>
+      {back.was?.length ? (
+        <ul className="hl-cb-was" data-testid="comeback-was" aria-label="Earlier marks">
+          {back.was.map((w, i) => <li key={i}><s>Step {w.stepNo}</s> <span>changed by {w.changedBy || 'QA'}: {w.reason}</span></li>)}
+        </ul>
+      ) : null}
+      {open && (
+        <div className="hl-picker" data-testid="comeback-correct-form">
+          <div className="hl-field">
+            <label htmlFor="cb-step">Step that failed ({back.procedureId})</label>
+            <select id="cb-step" className="hl-select" value={step} onChange={(e) => setStep(e.target.value)} data-testid="comeback-correct-pick">
+              <option value="">Pick a step</option>
+              {back.steps.filter((x) => x.stepId !== marked.stepId).map((x) => <option key={x.stepId} value={x.stepId}>{x.stepNo}. {x.name}</option>)}
+            </select>
+          </div>
+          <div className="hl-field">
+            <label htmlFor="cb-why">Why the change</label>
+            <input id="cb-why" className="hl-input" maxLength={200} value={why} onChange={(e) => setWhy(e.target.value)} placeholder="What you found" data-testid="comeback-correct-why" />
+          </div>
+          <div className="hl-row">
+            <button type="button" className="hl-btn primary" data-testid="comeback-correct-save" disabled={busy || !step || why.trim().length < 5} onClick={save}>Save the new step</button>
+            <button type="button" className="hl-btn subtle" disabled={busy} onClick={() => setOpen(false)}>Cancel</button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }
 

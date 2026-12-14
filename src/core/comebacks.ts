@@ -8,7 +8,16 @@ export const COMMON_AT = 3;
 export const WINDOW_DAYS = 90;
 
 /** The step of the original item's procedure that QA marked as failed on a comeback. sample: AI sample photo (demo only). */
-export type ComebackStep = { stepId: string; note: string; sample?: string; /** QA who marked it at triage, and when (absent on seeded ones). */ by?: string; at?: string };
+export type ComebackStep = {
+  stepId: string;
+  note: string;
+  sample?: string;
+  /** QA who marked it at triage, and when (absent on seeded ones). */
+  by?: string;
+  at?: string;
+  /** Earlier marks a QA person corrected, oldest first, each with who changed it, when and why. Grouping reads only the current one. */
+  was?: (Omit<ComebackStep, 'was'> & { changedBy: string; changedAt: string; reason: string })[];
+};
 
 /**
  * A procedure change drafted from a group of comebacks. Approval writes the next Confluence version of the page.

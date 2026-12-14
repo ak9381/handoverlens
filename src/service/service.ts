@@ -506,7 +506,7 @@ export class HandoverService {
   }
 
   /** A comeback on its chain: what it came back after, the steps QA picks from, and the step QA marked. */
-  private async comebackView(sn: Snag): Promise<ComebackView> {
+  private async comebackView(sn: Snag, viewer?: Viewer | null): Promise<ComebackView> {
     const choices = (await this.comebackChoices(sn))!;
     const mark = (await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps'))?.[sn.issueKey];
     const pick = (s: Step) => ({ stepId: s.stepId, stepNo: s.stepNo, name: s.name });
@@ -517,7 +517,42 @@ export class HandoverService {
       ...(choices.version !== undefined ? { version: choices.version } : {}),
       steps: choices.steps.map(pick),
       ...(mark ? { marked: { ...(step ? pick(step) : { stepId: mark.stepId, stepNo: Number(mark.stepId.split('#')[1]), name: '' }), note: mark.note } } : {}),
+      ...(mark?.was?.length ? { was: mark.was.map((w) => ({ stepNo: Number(w.stepId.split('#')[1]), note: w.note, changedBy: this.nameOf(w.changedBy, viewer ?? undefined), changedAt: w.changedAt, reason: w.reason })) } : {}),
     };
+  }
+
+  /**
+   * QA corrects the failed step marked on a comeback after triage, with a reason. The old mark stays in the mark's
+   * history and in the audit; the grouping rules read the new one. Nothing else moves: the punch item, its contractor
+   * and its Jira issue stay as they are, so nobody is told again.
+   */
+  async correctComebackStep(caller: Caller, p: { issueKey: string; failedStep?: unknown; reason?: unknown }): Promise<Result<{ stepId: string; stepNo: number; was: string }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      const snag = await this.store.getSnag(String(p?.issueKey ?? '').trim().toUpperCase());
+      if (!snag) return fail('NOT_FOUND', 'Unknown punch item');
+      const blocked = await this.guard(v, snag);
+      if (blocked) return blocked;
+      if (v.persona === 'tenant' || v.persona === 'contractor' || v.role !== 'qa') return fail('FORBIDDEN_ROLE', 'QA corrects the failed step on a comeback. Switch to QA.');
+      if (!snag.comebackOf) return fail('VALIDATION', `${snag.issueKey} is not a comeback.`);
+      if (snag.triage === 'pending') return fail('INVALID_STATE', 'Mark the failed step when you triage it.');
+      const marks = (await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps')) ?? {};
+      const cur = marks[snag.issueKey];
+      if (!cur) return fail('INVALID_STATE', `${snag.issueKey} has no failed step marked to correct.`);
+      const next = await this.failedStepOf(snag, { failedStep: p?.failedStep, failedReason: p?.reason }, v.actorId, this.now());
+      if (!next) return fail('INVALID_STATE', `${snag.issueKey} has no procedure steps to pick from.`);
+      if ('ok' in next) return !next.ok && next.error.message.startsWith('Give a short reason') ? fail('VALIDATION', 'Give a short reason for the change (5 to 200 characters).') : next;
+      if (next.stepId === cur.stepId) return fail('VALIDATION', `Step ${cur.stepId.split('#')[1]} is already the marked step. Pick a different one.`);
+      const { was, ...old } = cur;
+      const mark: ComebackStep = { ...next, was: [...(was ?? []), { ...old, changedBy: v.actorId, changedAt: next.at!, reason: next.note }] };
+      // Re-read just before writing: another QA's correction in between is never overwritten silently.
+      const fresh = (await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps')) ?? {};
+      if (fresh[snag.issueKey]?.stepId !== cur.stepId || (fresh[snag.issueKey]?.was?.length ?? 0) !== (was?.length ?? 0)) return fail('CONFLICT', 'Someone changed this mark just now. Check it again.');
+      await this.store.putMeta('comebackSteps', { ...fresh, [snag.issueKey]: mark });
+      await this.store.addAudit(await this.audit(snag.issueKey, v.actorId, 'comeback_step_corrected', { from: cur.stepId, fromNote: cur.note, to: next.stepId, reason: next.note, comebackOf: snag.comebackOf }));
+      return ok({ stepId: next.stepId, stepNo: Number(next.stepId.split('#')[1]), was: cur.stepId });
+    });
   }
 
   /** QA's mark on a comeback at triage, checked against the original item's pinned steps. Not a comeback, or no steps: none. */
@@ -689,6 +724,10 @@ export class HandoverService {
         await save({ ...change, status: 'rejected', ...decided });
         return ok({ status: 'rejected' as const });
       }
+      // The draft cites a group the rules made; a failed step QA corrected since takes that comeback out of it.
+      const marks = (await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps')) ?? {};
+      const moved = change.comebacks.filter((k) => marks[k]?.stepId !== change.failedStepId);
+      if (moved.length) return fail('CONFLICT', `QA corrected the failed step on ${moved.join(', ')} since this draft, so it no longer cites one group. Reject this one and ask again. Nothing changed.`);
       const page = await this.deps.confluence.getPage(change.pageId);
       if (!page) return fail('NOT_FOUND', 'The procedure page is gone. Nothing changed.');
       if (page.version !== change.fromVersion) return fail('CONFLICT', `${change.procedureId} changed since the draft (now version ${page.version}). Reject this one and ask again. Nothing changed.`);
@@ -1228,7 +1267,7 @@ export class HandoverService {
         waitingOn: c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stages),
         due: dueFor(c.snag, this.now(), unit?.handoverDate ?? settings.possessionDate, rules, settings.serviceTargetDays),
         rules: rulesSummary(rules),
-        ...(c.snag.comebackOf && v?.persona !== 'tenant' ? { comeback: await this.comebackView(c.snag) } : {}),
+        ...(c.snag.comebackOf && v?.persona !== 'tenant' ? { comeback: await this.comebackView(c.snag, v) } : {}),
         ...(await this.doorView(c.snag.unitId, !!v?.demoMode)),
       });
     });
@@ -3868,7 +3907,7 @@ export type SnagChain = {
   /** A comeback (site staff only): the item it came back after, the steps of the version that item pinned, QA's mark. */
   comeback?: ComebackView;
 };
-export type ComebackView = { of: string; procedureId: string; version?: number; steps: { stepId: string; stepNo: number; name: string }[]; marked?: { stepId: string; stepNo: number; name: string; note: string } };
+export type ComebackView = { of: string; procedureId: string; version?: number; steps: { stepId: string; stepNo: number; name: string }[]; marked?: { stepId: string; stepNo: number; name: string; note: string }; /** Marks a QA person corrected, oldest first. */ was?: { stepNo: number; note: string; changedBy: string; changedAt: string; reason: string }[] };
 
 /** "contractor: record step 3" reads "Waiting on AquaSeal Contractors: record step 3." Roles in plain words. */
 export function nextStepWords(wait: string, contractor?: string): string {
