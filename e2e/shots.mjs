@@ -623,7 +623,8 @@ if (!ONLY || ONLY === 'loop') {
   check((await page.getByTestId('close-snag').isDisabled()) && /witness|left/i.test(await page.getByTestId('gate').innerText()), 'close is disabled while hold points wait for the witness; the gate says why');
   await shot(page, '27-gate-refusal-witness');
   // Demo personas by name: the step was recorded as the contractor, so it reads "Ray Kim", never "You".
-  const who27 = await text(page, '.hl-drawer [data-testid="photo-stamp"]');
+  // The calm pass: the step's photo shows once, on the decision card when one waits on the witness.
+  const who27 = await text(page, (await page.locator('.hl-drawer [data-testid="photo-stamp"]').count()) ? '.hl-drawer [data-testid="photo-stamp"]' : '.hl-drawer [data-testid="decide"] .hl-stamp');
   check(/Ray Kim \(contractor\)/.test(who27) && !/\bYou\b/.test(who27), `the photo stamp names who recorded the step by the demo persona, not "You" (${who27.replace(/\s+/g, ' ')})`);
   const proof1 = await page.getByTestId('proof-1').first().textContent();
   check(/photo in app, time from the phone, \d/.test(proof1) && /door checked/.test(proof1), `each step shows its proof marks: photo in app, the time and where it came from, door checked (${proof1})`);
