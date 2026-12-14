@@ -35,8 +35,12 @@ final class JiraClient {
 
     /** unitLabel is the name people know (Unit 0101) for the summary; unit is the stored id SmartSnagFix routes by. */
     String raise(String project, String unit, String unitLabel, String room, String text, double px, double py) throws Exception {
-        JSONObject capture = capture(unit, room, text, px, py);
-        String summary = "[" + unitLabel + ", " + room + "] " + (text.length() > 80 ? text.substring(0, 80) + "…" : text);
+        return raise(project, unitLabel + ", " + room, capture(unit, room, text, px, py), text);
+    }
+
+    /** Any capture: the place for the summary, the property (a plain capture or a re-check) and the words. */
+    String raise(String project, String where, JSONObject capture, String text) throws Exception {
+        String summary = "[" + where + "] " + (text.length() > 80 ? text.substring(0, 80) + "…" : text);
         JSONObject doc = new JSONObject().put("type", "doc").put("version", 1).put("content", new JSONArray().put(
                 new JSONObject().put("type", "paragraph").put("content", new JSONArray().put(new JSONObject().put("type", "text").put("text", text + "\n\nCaptured on the SmartSnagFix Capture app.")))));
         JSONObject fields = new JSONObject().put("project", new JSONObject().put("key", project)).put("issuetype", new JSONObject().put("name", "Task"))
@@ -127,7 +131,7 @@ final class JiraClient {
             for (int i = 0; issues != null && i < issues.length(); i++) {
                 JSONObject is = issues.getJSONObject(i);
                 String key = is.optString("key");
-                if (!Waiting.ISSUE.matcher(key).matches()) continue; // the key goes into a URL: only a real key
+                if (!Waiting.ISSUE.matcher(key).matches()) continue; // the key goes into a URL: only an item key
                 JSONObject f = is.optJSONObject("fields");
                 JSONObject props = is.optJSONObject("properties");
                 JSONObject w = props == null ? null : props.optJSONObject(Waiting.PROP);
@@ -142,22 +146,80 @@ final class JiraClient {
     }
 
     /** The raise photo: the earliest image attachment. */
-    private static String firstPhoto(JSONArray atts) {
+    private static String firstPhoto(JSONArray atts) { return photo(atts, true); }
+
+    /** The earliest or the latest image attachment (the latest is the last proof photo). */
+    private static String photo(JSONArray atts, boolean earliest) {
         String id = null, at = null;
         for (int i = 0; atts != null && i < atts.length(); i++) {
             JSONObject a = atts.optJSONObject(i);
             if (a == null || !a.optString("mimeType").startsWith("image/") || !a.optString("id").matches("[0-9]+")) continue;
             String created = a.optString("created");
-            if (at == null || created.compareTo(at) < 0) { id = a.optString("id"); at = created; }
+            if (at == null || (earliest ? created.compareTo(at) < 0 : created.compareTo(at) >= 0)) { id = a.optString("id"); at = created; }
         }
         return id;
+    }
+
+    /**
+     * My reports: the indexed status property's JQL first; a 400 (the site has no such alias yet) or an empty answer
+     * falls back to the person's own phone captures.
+     */
+    java.util.List<Reports.Row> myReports(Units.Catalog loaded) throws java.io.IOException {
+        java.util.List<Reports.Row> rows;
+        try {
+            rows = reports(Reports.jql(loaded.projectKey, loaded), loaded);
+        } catch (HttpError e) {
+            if (e.code != 400) throw e;
+            rows = null;
+        }
+        return rows == null || rows.isEmpty() ? reports(Reports.fallbackJql(loaded.projectKey, loaded), loaded) : rows;
+    }
+
+    private java.util.List<Reports.Row> reports(String jql, Units.Catalog loaded) throws java.io.IOException {
+        HttpURLConnection c = open("/rest/api/3/search/jql?jql=" + java.net.URLEncoder.encode(jql, "UTF-8")
+                + "&fields=summary,attachment,status,created,updated&properties=" + Reports.PROP + "," + Reports.CAPTURE + "&maxResults=" + Reports.MAX, "GET");
+        String res = read(c);
+        if (c.getResponseCode() >= 300) throw new HttpError(c.getResponseCode());
+        java.util.List<Reports.Row> out = new java.util.ArrayList<>();
+        try {
+            JSONArray issues = new JSONObject(res).optJSONArray("issues");
+            for (int i = 0; issues != null && i < issues.length(); i++) {
+                JSONObject is = issues.getJSONObject(i);
+                String key = is.optString("key");
+                if (!Waiting.ISSUE.matcher(key).matches()) continue; // the key goes into a URL: only an item key
+                JSONObject f = is.optJSONObject("fields");
+                if (f == null) f = new JSONObject();
+                JSONObject props = is.optJSONObject("properties");
+                JSONObject st = props == null ? null : props.optJSONObject(Reports.PROP);
+                JSONObject cap = props == null ? null : props.optJSONObject(Reports.CAPTURE);
+                JSONObject status = f.optJSONObject("status");
+                JSONObject cat = status == null ? null : status.optJSONObject("statusCategory");
+                String word = st == null ? null : Reports.word(st.optString("word"));
+                if (word == null) word = Reports.wordFromCategory(cat == null ? null : cat.optString("key"));
+                String unit = st != null && !st.optString("unitId").isEmpty() ? st.optString("unitId") : cap == null ? null : cap.optString("unitId", null);
+                String room = st != null && !st.optString("room").isEmpty() ? st.optString("room") : cap == null ? null : cap.optString("room", null);
+                long changed = st == null ? 0 : Waiting.parseSince(st.optString("updatedAt"));
+                if (changed == 0) changed = time(f.optString("updated"));
+                JSONArray atts = f.optJSONArray("attachment");
+                out.add(new Reports.Row(key, word, Reports.place(unit, room, f.optString("summary"), loaded), unit, room, time(f.optString("created")), changed, photo(atts, true), photo(atts, false)));
+            }
+        } catch (org.json.JSONException e) {
+            throw new java.io.IOException("Unreadable answer from Jira", e);
+        }
+        return out;
+    }
+
+    /** Jira's own times look like 2026-12-14T10:00:00.000+0530; 0 when unreadable. */
+    static long time(String s) {
+        try { return java.time.OffsetDateTime.parse(s, java.time.format.DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSSZ")).toInstant().toEpochMilli(); }
+        catch (Exception e) { return Waiting.parseSince(s); }
     }
 
     /** A small picture of an attachment, as the signed-in person. */
     byte[] thumbnail(String attachmentId) throws java.io.IOException {
         if (attachmentId == null || !attachmentId.matches("[0-9]+")) throw new java.io.IOException("not an attachment id");
         HttpURLConnection c = open("/rest/api/3/attachment/thumbnail/" + attachmentId, "GET");
-        c.setRequestProperty("Accept", "image/*");
+        c.setRequestProperty("Accept", "*/*"); // Jira answers image/* with 406
         if (c.getResponseCode() >= 300) throw new HttpError(c.getResponseCode());
         try (InputStream in = c.getInputStream()) {
             ByteArrayOutputStream b = new ByteArrayOutputStream();

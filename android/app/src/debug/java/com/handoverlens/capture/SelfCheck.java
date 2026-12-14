@@ -24,6 +24,7 @@ public class SelfCheck extends Instrumentation {
         if ("sent".equals(args.getString("screen"))) { showSent(); return; }
         String screen = args.getString("screen");
         if (screen != null && screen.startsWith("waiting")) { showWaiting(screen); return; }
+        if (screen != null && (screen.startsWith("reports") || screen.startsWith("recheck"))) { showReports(screen); return; }
         Bundle out = new Bundle();
         int run = 0;
         try {
@@ -89,6 +90,50 @@ public class SelfCheck extends Instrumentation {
             boolean refusedLink;
             try { MainActivity.browserIntent(pm, "intent://x#Intent;end"); refusedLink = false; } catch (IllegalArgumentException e) { refusedLink = true; }
             run++; check(refusedLink, "a non-web link is refused");
+
+            // My reports: the JQL only from the loaded, validated key; the fallback for sites without the status index.
+            run++; check("project = \"HL\" AND ssfRaisedBy = currentUser() ORDER BY updated DESC".equals(Reports.jql("HL", hl)), "reports JQL for HL");
+            run++; check("project = \"HL\" AND labels = handoverlens-capture AND reporter = currentUser() ORDER BY updated DESC".equals(Reports.fallbackJql("HL", hl)), "reports fallback JQL for HL");
+            run++; check(reportsRefused(evil, new Units.Catalog(evil, "x", new ArrayList<>(), true)) && reportsRefused("HL", new Units.Catalog("HL", "demo", new ArrayList<>(), false))
+                    && reportsRefused("XY", hl) && reportsRefused(null, hl), "no reports JQL from a key that is not the loaded project's");
+            run++; check("Open".equals(Reports.word("open")) && "Being fixed".equals(Reports.word("fixing")) && "Ready to sign".equals(Reports.word("ready"))
+                    && "Proven".equals(Reports.word("proven")) && "Came back".equals(Reports.word("came_back")) && "No defect".equals(Reports.word("no_defect"))
+                    && Reports.word("bogus") == null && Reports.word(null) == null, "status words from the property");
+            run++; check("Open".equals(Reports.wordFromCategory("new")) && "Being fixed".equals(Reports.wordFromCategory("indeterminate"))
+                    && "Proven".equals(Reports.wordFromCategory("done")) && "Open".equals(Reports.wordFromCategory(null)), "status words from the Jira category");
+            Reports.Row proven = new Reports.Row("HL-57", "Proven", "Unit 0101, Kitchen", "A-01-0101", "Kitchen", now - 3 * 86400_000L, now - 3600_000L, "1", "2");
+            Reports.Row open1 = new Reports.Row("HL-60", "Open", "Unit 0101, Bath", "A-01-0101", "Bath", now - 60_000L, now - 60_000L, null, null);
+            Reports.Row ready = new Reports.Row("HL-58", "Ready to sign", "Unit 0102, Kitchen", "A-01-0102", "Kitchen", now - 3 * 86400_000L + 60_000L, now - 7200_000L, null, null);
+            Reports.Row noUnit = new Reports.Row("HL-9", "Proven", "Hall", null, null, now, now, null, null);
+            run++; check("Waiting on you".equals(Reports.shown(proven, java.util.Collections.singleton("HL-57"))) && "Proven".equals(Reports.shown(proven, java.util.Collections.singleton("HL-1")))
+                    && "Proven".equals(Reports.shown(proven, null)), "Waiting on you wins over the status word");
+            run++; check(proven.recheckable() && ready.recheckable() && !open1.recheckable() && !noUnit.recheckable(), "Re-check only on Proven and Ready to sign with a known place");
+            java.time.ZoneId utc = java.time.ZoneOffset.UTC;
+            List<Reports.Row> mixed = new ArrayList<>();
+            mixed.add(proven); mixed.add(open1); mixed.add(ready);
+            java.util.Map<java.time.LocalDate, List<Reports.Row>> days = Reports.byDay(mixed, utc);
+            List<java.time.LocalDate> keys = new ArrayList<>(days.keySet());
+            run++; check(keys.size() == 2 && keys.get(0).isAfter(keys.get(1)) && days.get(keys.get(0)).size() == 1 && days.get(keys.get(0)).get(0) == open1
+                    && days.get(keys.get(1)).get(0) == proven && days.get(keys.get(1)).get(1) == ready, "grouped by raised day, newest day first, order kept");
+            run++; check("Tue Dec 8, 7 items".equals(Reports.dayTitle(java.time.LocalDate.of(2026, 12, 8), 7)) && "Tue Dec 8, 1 item".equals(Reports.dayTitle(java.time.LocalDate.of(2026, 12, 8), 1)), "day title");
+            Units.Catalog demo = Units.demo();
+            run++; check("Unit 0101, Kitchen".equals(Reports.place("A-01-0101", "Kitchen", "[A-01-0101 · Kitchen] x", demo))
+                    && "A-01-0101, Balcony".equals(Reports.place("Z-9", "Balcony", "[A-01-0101 · Balcony] x", demo))
+                    && "Unit 0101, Kitchen".equals(Reports.place(null, null, "[Unit 0101, Kitchen] x", null)), "place from the unit list, else the summary without a middle dot");
+            run++; check(JiraClient.time("2026-12-14T10:00:00.000+0530") == java.time.Instant.parse("2026-12-14T04:30:00Z").toEpochMilli() && JiraClient.time("x") == 0, "Jira times parse");
+
+            // Re-check payload: the capture plus recheckOf, verdict and hazard; only an item key of this project.
+            JSONObject rc = Reports.recheck(JiraClient.capture("A-01-0101", "Kitchen", "Joint still open", 0.3, 0.6), "HL", "HL-57", "not_fixed", true);
+            run++; check("HL-57".equals(rc.getString("recheckOf")) && "not_fixed".equals(rc.getString("verdict")) && rc.getBoolean("hazard")
+                    && "A-01-0101".equals(rc.getString("unitId")) && "Kitchen".equals(rc.getString("room")) && rc.getDouble("pointX") == 0.3 && !rc.has("trade"), "re-check payload fields");
+            JSONObject ok = Reports.recheck(JiraClient.capture("A-01-0101", "Kitchen", "Dry and sealed", 0.3, 0.6), "HL", "HL-57", "still_fixed", false);
+            run++; check("still_fixed".equals(ok.getString("verdict")) && !ok.getBoolean("hazard"), "still fixed payload");
+            boolean allRefused = true;
+            for (String[] bad : new String[][]{{"XY-5", "not_fixed"}, {"HL-0", "not_fixed"}, {"HL-5\" OR", "not_fixed"}, {null, "not_fixed"}, {"HL-5", "done"}, {"HL-5", null}, {"HLX-5", "not_fixed"}}) {
+                try { Reports.recheck(new JSONObject(), "HL", bad[0], bad[1], false); allRefused = false; } catch (IllegalArgumentException e) { }
+            }
+            run++; check(allRefused, "re-check refused for another project's key, a bad key or no verdict");
+            run++; check("Sent. HL-57 will be re-checked.".equals(MainActivity.recheckSentTitle("HL-57")), "re-check sent words");
         } catch (Throwable t) {
             failed.add("crashed: " + t);
         }
@@ -133,6 +178,80 @@ public class SelfCheck extends Instrumentation {
         java.lang.reflect.Field f = MainActivity.class.getDeclaredField(field);
         f.setAccessible(true);
         f.set(o, v);
+    }
+
+    private static boolean reportsRefused(String key, Units.Catalog cat) {
+        try { Reports.jql(key, cat); return false; } catch (IllegalArgumentException e) { }
+        try { Reports.fallbackJql(key, cat); return false; } catch (IllegalArgumentException e) { return true; }
+    }
+
+    /**
+     * Shows My reports and the re-check screens with sample rows (no network, nothing sent):
+     * -e screen reports | reports-offline | recheck-camera | recheck-pin | recheck-words | recheck-sent.
+     */
+    private void showReports(String which) {
+        Bundle out = new Bundle();
+        try {
+            android.content.Intent i = new android.content.Intent(getTargetContext(), MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            MainActivity a = (MainActivity) startActivitySync(i);
+            long now = System.currentTimeMillis(), day = 86400_000L;
+            List<Reports.Row> rows = new ArrayList<>();
+            rows.add(new Reports.Row("HL-64", "Open", "Unit 0101, Kitchen", "A-01-0101", "Kitchen", now - 2 * 3600_000L, now - 2 * 3600_000L, "s1", "s1"));
+            rows.add(new Reports.Row("HL-61", "Being fixed", "Unit 0101, Bath", "A-01-0101", "Bath", now - 2 * 3600_000L - 60_000L, now - 3 * 3600_000L, "s2", "s2"));
+            rows.add(new Reports.Row("HL-29", "Ready to sign", "Unit 1204, Master bath", "A-12-1204", "Master bath", now - 6 * day, now - day, "s3", "s1"));
+            rows.add(new Reports.Row("HL-14", "Proven", "Unit 1204, Kitchen", "A-12-1204", "Kitchen", now - 6 * day, now - 6 * day, "s2", "s3"));
+            rows.add(new Reports.Row("HL-10", "Came back", "Unit 1401, Hall bath", "A-14-1401", "Hall bath", now - 9 * day, now - 2 * day, null, null));
+            List<Waiting.Row> waiting = new ArrayList<>();
+            waiting.add(new Waiting.Row("HL-61", "Check", "Unit 0101, Bath", now - 3600_000L, "s2"));
+            java.util.Map<String, android.graphics.Bitmap> tiles = new java.util.HashMap<>();
+            int[] tones = {0xFFB4B4B4, 0xFF7D7D7D, 0xFFCCCCCC};
+            for (int k = 0; k < 3; k++) {
+                android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888);
+                b.eraseColor(tones[k]);
+                tiles.put("s" + (k + 1), b);
+            }
+            android.graphics.Bitmap photo = android.graphics.Bitmap.createBitmap(600, 800, android.graphics.Bitmap.Config.ARGB_8888);
+            photo.eraseColor(0xFFB8B2A6);
+            runOnMainSync(() -> {
+                try {
+                    set(a, "sample", true);
+                    set(a, "reportRows", rows);
+                    set(a, "waitingRows", waiting);
+                    set(a, "reportsError", which.equals("reports-offline") ? "Not updated: no connection." : null);
+                    java.lang.reflect.Field f = MainActivity.class.getDeclaredField("thumbs");
+                    f.setAccessible(true);
+                    ((java.util.Map<String, android.graphics.Bitmap>) f.get(a)).putAll(tiles);
+                    String screen = "REPORTS";
+                    if (which.startsWith("recheck")) {
+                        set(a, "recheck", rows.get(3));
+                        set(a, "bmp", photo);
+                        set(a, "px", which.equals("recheck-camera") ? -1.0 : 0.55);
+                        set(a, "py", which.equals("recheck-camera") ? -1.0 : 0.45);
+                        set(a, "verdict", "not_fixed");
+                        set(a, "noteText", which.equals("recheck-pin") ? "" : "Half the joint by the sink is still open");
+                        set(a, "hazard", which.equals("recheck-words") ? Boolean.FALSE : null);
+                        set(a, "status", which.equals("recheck-camera") ? "Frame the same spot as the small photo." : "");
+                        screen = which.equals("recheck-camera") ? "CAMERA" : which.equals("recheck-pin") ? "PIN" : which.equals("recheck-words") ? "RECHECK" : "SENT";
+                        if (which.equals("recheck-sent")) {
+                            set(a, "recheck", null);
+                            set(a, "sentKey", args.getString("key")); // none: no key is shown
+                            set(a, "sentUrl", "about:blank");
+                            set(a, "sentPlace", "Unit 1204, Kitchen");
+                            set(a, "sentRecheckOf", "HL-14");
+                            set(a, "sentHazard", args.getString("hazard") != null);
+                        }
+                    }
+                    java.lang.reflect.Method show = MainActivity.class.getDeclaredMethod("show", Class.forName("com.handoverlens.capture.MainActivity$Screen"));
+                    show.setAccessible(true);
+                    show.invoke(a, Enum.valueOf((Class) Class.forName("com.handoverlens.capture.MainActivity$Screen"), screen));
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+            Thread.sleep(20000);
+            out.putString(Instrumentation.REPORT_KEY_STREAMRESULT, "shown\n");
+        } catch (Throwable t) {
+            out.putString(Instrumentation.REPORT_KEY_STREAMRESULT, "FAIL " + t + "\n");
+        }
+        finish(0, out);
     }
 
     private static boolean refused(String key, Units.Catalog cat) {
