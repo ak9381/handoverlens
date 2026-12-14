@@ -90,3 +90,28 @@
   .hl-nearby-head h3 { white-space: nowrap; }
   .hl-nearby-head .meta { white-space: normal; text-wrap: pretty; }
 }
+
+/* The fixer network (Fixers.tsx, FixerPortal.tsx): ruled rows in ink, no cards. The license number and the state's
+   lookup sit together because a person checks one against the other. */
+.hl-fixer-h { margin: var(--hl-s-300) 0 var(--hl-s-100); font-size: var(--hl-fs-body); font-weight: 600; color: var(--hl-text); }
+.hl-fixer-note, .hl-fixer-none { margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
+.hl-fixers { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hl-border); }
+.hl-fixer { display: grid; gap: var(--hl-s-100); padding: var(--hl-s-150) 0; border-bottom: 1px solid var(--hl-border); min-width: 0; }
+.hl-fixer-main, .hl-fixer-lic { display: flex; flex-wrap: wrap; gap: 2px var(--hl-s-150); align-items: baseline; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); min-width: 0; }
+.hl-fixer-main b { font-size: var(--hl-fs-body); color: var(--hl-text); }
+.hl-fixer-lic span[data-testid='fixer-licence'] { color: var(--hl-text); font-variant-numeric: tabular-nums; }
+.hl-fixer-contact { overflow-wrap: anywhere; }
+.hl-fixer-act { display: flex; flex-wrap: wrap; gap: var(--hl-s-100); align-items: center; }
+.hl-fixer-status { margin-right: auto; font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-fixer.pending .hl-fixer-status { color: var(--hl-text); font-weight: 600; }
+@media (min-width: 900px) { .hl-fixer { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; align-items: center; } }
+
+.hl-fixer-trades-pick { display: flex; flex-wrap: wrap; gap: var(--hl-s-100) var(--hl-s-200); margin: 0 0 10px; padding: 0; border: 0; }
+.hl-fixer-trades-pick legend { margin-bottom: 4px; padding: 0; font-size: var(--hl-fs-caption); font-weight: 600; color: var(--hl-subtle); }
+.hl-fixer-trade { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; font-size: var(--hl-fs-body); }
+.hl-fixer-two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: var(--hl-s-150); }
+.hl-fixer-job { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--hl-s-100) var(--hl-s-200); margin: var(--hl-s-200) 0; font-size: var(--hl-fs-body); }
+.hl-fixer-job dt { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-fixer-job dd { margin: 0; overflow-wrap: anywhere; }
+.hl-fixer-answers { white-space: pre-line; }
+@media (max-width: 420px) { .hl-fixer-job { grid-template-columns: minmax(0, 1fr); } .hl-fixer-job dd { margin-bottom: var(--hl-s-100); } }

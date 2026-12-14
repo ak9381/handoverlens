@@ -16,6 +16,7 @@ import WhatsAppConnect from './WhatsAppConnect';
 import { Icon } from './icons';
 import { PropertyBookCard } from './PropertyBook';
 import { PunchImport } from './PunchImport';
+import Fixers from './Fixers';
 import { Notice, Skeleton, type Msg } from './ui';
 
 /** One crew member per line, "Name, +1 555 555 0100". The server checks and normalises each phone. */
@@ -23,7 +24,7 @@ const parseCrew = (text: string) => text.split('\n').map((l) => l.trim()).filter
 
 // The one trade name per discipline, shared with the server (HVAC, never Mechanical).
 const TRADE = TRADE_NAMES;
-type Tab = 'contractors' | 'layouts' | 'owners' | 'rules' | 'procedures' | 'items';
+type Tab = 'contractors' | 'layouts' | 'owners' | 'rules' | 'procedures' | 'items' | 'fixers';
 const TABS: { id: Tab; label: string }[] = [
   { id: 'contractors', label: 'Contractors' },
   { id: 'layouts', label: 'Layouts' },
@@ -32,6 +33,8 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'procedures', label: 'Procedures' },
   // QA's way in to a punch list they already have, any time (the ready screen offers it once).
   { id: 'items', label: 'Punch items' },
+  // Local fixers who joined through the help center, checked by QA or a Jira admin before they get jobs.
+  { id: 'fixers', label: 'Fixers' },
 ];
 
 export default function Settings({ onClose, units, start = 'contractors' }: { onClose: () => void; units: { unitId: string; flat: string; tower: string; floor: number }[]; start?: Tab }) {
@@ -84,6 +87,7 @@ export default function Settings({ onClose, units, start = 'contractors' }: { on
             {sum && tab === 'rules' && <Rules current={sum.rulesPack} serviceTarget={sum.serviceTargetDays} warranty={sum.warranty} onSaved={load} />}
             {sum && tab === 'procedures' && <Procedures list={sum.procedures} onSaved={load} />}
             {sum && tab === 'items' && <div className="hl-set-sec first" data-testid="items"><PunchImport open /></div>}
+            {sum && tab === 'fixers' && <Fixers />}
             {sum?.property && sum.demoParked && <DemoBack name={sum.property.name} />}
             {sum?.property && <StartOver name={sum.property.name} />}
           </div>
