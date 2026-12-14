@@ -64,6 +64,8 @@ const SETTLES: Record<string, WaitingOn[] | 'all'> = {
   claim_accepted: ['claim'], claim_sent_back: ['claim'],
   crew_confirmed: ['headcount'], quick_fix_rejected: ['check'],
   stage_rejected: 'all', signed: 'all', closed: 'all',
+  // A re-check sends the work back: nothing waits on a sign or a witness any more. A duplicate settles its triage.
+  recheck_not_fixed: 'all', closed_duplicate: ['triage'],
 };
 /** True when this decision settles the stored wait (so the property is deleted). */
 export function clearsWait(action: string, step: number | undefined, p: WaitingProp): boolean {

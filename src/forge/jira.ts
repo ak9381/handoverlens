@@ -81,14 +81,17 @@ export class ForgeJira implements Jira {
   async readCapture(issueKey: string) {
     const r = await this.call(route`/rest/api/3/issue/${issueKey}?fields=labels,attachment,summary,description&properties=handoverlens.capture`, { headers: { Accept: 'application/json' } });
     if (!r.ok) return undefined;
-    const b = (await r.json()) as { fields?: { labels?: string[]; attachment?: { id: string; mimeType: string; size: number }[]; summary?: string; description?: unknown }; properties?: Record<string, unknown> };
+    const b = (await r.json()) as { fields?: { labels?: string[]; attachment?: { id: string; mimeType: string; size: number; filename?: string }[]; summary?: string; description?: unknown }; properties?: Record<string, unknown> };
+    // The raise photo is the image attachment only. The phone's short clip (video only, under 5 MB) is never read:
+    // it stays a Jira attachment, linked from the panel as evidence.
     const img = (b.fields?.attachment || []).find((a) => /^image\/(jpeg|png|webp)$/.test(a.mimeType) && a.size <= 170_000);
+    const vid = (b.fields?.attachment || []).find((a) => a.mimeType === 'video/mp4' && a.size <= 5 * 1024 * 1024);
     let photoDataUrl: string | undefined;
     if (img) {
       const a = await this.call(route`/rest/api/3/attachment/content/${img.id}`, { headers: { Accept: '*/*' } });
       if (a.ok) photoDataUrl = `data:${img.mimeType};base64,${Buffer.from(await a.arrayBuffer()).toString('base64')}`;
     }
-    return { labels: b.fields?.labels || [], capture: b.properties?.['handoverlens.capture'], photoDataUrl, summary: b.fields?.summary ?? '', text: adfText(b.fields?.description).trim() };
+    return { labels: b.fields?.labels || [], capture: b.properties?.['handoverlens.capture'], photoDataUrl, summary: b.fields?.summary ?? '', text: adfText(b.fields?.description).trim(), ...(vid ? { clip: { id: String(vid.id), fileName: vid.filename || 'clip.mp4' } } : {}) };
   }
 
   async readPortalRequest(requestKey: string) {

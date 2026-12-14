@@ -56,7 +56,8 @@ function provenAndComebacks(closed: ItemFacts[], live: ItemFacts[]) {
   const fixed = new Set(closed.map((f) => f.snag.issueKey));
   const comebacks = live.filter((f) => f.snag.comebackOf && fixed.has(f.snag.comebackOf));
   const back = new Set(comebacks.map((f) => f.snag.comebackOf));
-  const first = closed.filter((f) => !back.has(f.snag.issueKey)).map((f) => f.snag.issueKey);
+  // A re-check that sent the work back before it was signed takes it off "proven first time" too.
+  const first = closed.filter((f) => !back.has(f.snag.issueKey) && !f.snag.recheckAt).map((f) => f.snag.issueKey);
   return {
     provenFirstTime: cited(first, closed.length ? `${first.length} of ${closed.length}` : 'none closed'),
     comebacks: cited(comebacks.map((f) => f.snag.issueKey), comebackText(comebacks.length, closed.length)),
