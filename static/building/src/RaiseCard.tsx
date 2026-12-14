@@ -8,6 +8,7 @@ import { DISCIPLINES } from '@app/core/types';
 import { call } from './api';
 import { preparePhoto } from './photo';
 import WhoCanFix from './WhoCanFix';
+import AskWalk from './AskWalk';
 
 // The one trade name per discipline, shared with the server (HVAC, never Mechanical).
 const TRADE_LABEL = TRADE_NAMES;
@@ -24,6 +25,7 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
   const [photo, setPhoto] = useState<{ dataUrl: string } | null>(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  const [raised, setRaised] = useState('');
   const file = useRef<HTMLInputElement>(null);
   // Who can fix this: the ranked contractors for the trade Rovo read from the photo. The person's pick is `pick`.
   type Near = { nearby: NonNullable<ScanResult['nearby']>; homeZip?: string; fictional?: string; scopeContractor?: string };
@@ -75,6 +77,7 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
   const submit = async () => {
     setBusy(true);
     setMsg(null);
+    setRaised('');
     const r = await call<{ issueKey: string; contractor?: string }>('createSnag', { unitId, room, discipline: trade, rawText: text, ...(photo ? { dataUrl: photo.dataUrl } : {}), ...(pick ? { picked: pick, ...(needsWhy ? { pickReason: why } : {}) } : {}) });
     setBusy(false);
     if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
@@ -82,6 +85,7 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
     setDraft(null);
     setOpen(false);
     setMsg({ kind: 'success', text: pick && needsWhy ? `Raised ${r.data.issueKey}. ${r.data.contractor ? `It goes to ${r.data.contractor}, as you picked.` : `It waits for a work order with ${pick}, as you picked.`}` : `Raised ${r.data.issueKey}. It's routed to the contractor on that floor's work order.` });
+    setRaised(r.data.issueKey);
     onRaised(r.data.issueKey, unitId);
   };
 
@@ -90,6 +94,7 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
     <div className="hl-raise-bare">
       <button className="hl-btn primary" data-testid="raise-open" onClick={() => setOpen(true)}>Raise a punch item</button>
       {msg && <span className={`hl-msg ${msg.kind}`} role="status">{msg.text}</span>}
+      {raised && <AskWalk issueKey={raised} />}
     </div>
   );
   return (
