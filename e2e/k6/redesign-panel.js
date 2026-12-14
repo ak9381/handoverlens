@@ -1,6 +1,6 @@
 // The decision card first in the issue panel (workflow redesign, track J1): journeys at 390 and 1440 px and the edges
 // a person on a phone hits. Each check says what the person should see. Run: k6 run e2e/k6/redesign-panel.js
-// (HL_ONLY=selfApprove runs one group). Until S3's waitingFor resolver merges, the panel reads its fixture.
+// (HL_ONLY=selfApprove runs one group). The card follows the server's waitingFor.
 import { browser } from 'k6/browser';
 import { BASE, browserScenario, thresholds, openPage, timed, text, count, ok, until, call, asRole, previewWait, shiftSoFar, sideways } from './lib.js';
 import { toHold, recordSteps } from './features.js';
@@ -77,19 +77,27 @@ async function witnessApproves() {
   }
 }
 
-/** Journey: QA triages a capture waiting for triage (HL-27, the walk's item) from the card. */
+/** Journey: QA triages a phone capture from the card: the drafted trade on Accept, the raw words frozen. */
 async function qaTriages() {
-  // shortcut: HL-27 stands in for the phone capture HL-61 until S4's mock capture route lands; the card is the same.
   for (const w of WIDTHS) {
-    const { context, page, errors } = await openPage(browser, '?mock&reset&view=panel&issue=HL-27&role=qa', CARD, { width: w, name: 'panel' });
+    const { context, page, errors } = await openPage(browser, '?mock&reset&tab=site', '[data-testid="dashboard"]', { width: w, name: 'site' });
     try {
-      ok(/^Triage HL-27: check the trade and room\.$/.test(await text(page, `${CARD} h3`)), `${w}px triage: the card asks for the triage (${await text(page, `${CARD} h3`)})`);
+      // A phone capture with no trade, as the Capture app sends it: the server drafts the trade and holds it for QA.
+      const cap = await call(page, 'phoneCapture', { unitId: 'A-12-1204', room: 'Master bath', text: 'Grout cracked by the shower, two tiles loose' });
+      const key = cap.ok ? cap.data.issueKey : '';
+      ok(!!key && cap.data.triage === 'pending', `${w}px triage: the phone capture waits for QA (${cap.ok ? `${key} ${cap.data.triage}` : cap.error.message})`);
+      if (!key) continue;
+      await page.goto(BASE + `?mock&view=panel&issue=${key}&role=qa`, { waitUntil: 'load' });
+      await page.locator(CARD).waitFor();
+      ok(new RegExp(`^Triage ${key}: check the trade and room\\.$`).test(await text(page, `${CARD} h3`)), `${w}px triage: the card asks for the triage (${await text(page, `${CARD} h3`)})`);
+      ok(/^Raised on the phone/.test(await text(page, `${CARD} .hl-decide-who`)), `${w}px triage: the card says it came from the phone (${await text(page, `${CARD} .hl-decide-who`)})`);
       const accept = await text(page, '[data-testid="decide-triage-accept"]');
       ok(/^Accept as \w+/.test(accept), `${w}px triage: Accept carries the drafted trade ("${accept}")`);
       await page.locator(`${CARD} details > summary`).click();
-      ok((await count(page, `${CARD} details blockquote.raw`)) === 1, `${w}px triage: the raw words sit quoted in the card's details`);
+      ok(/Grout cracked by the shower, two tiles loose/.test(await text(page, `${CARD} details blockquote.raw`)), `${w}px triage: the raw words sit quoted, unchanged, in the card's details`);
       await timed('card-triage', () => page.getByTestId('decide-triage-accept').click(), () => until(page, () => !document.querySelector('[data-testid="triage"]')));
-      const r = await call(page, 'getSnagChain', { issueKey: 'HL-27' });
+      const r = await call(page, 'getSnagChain', { issueKey: key });
+      ok(r.ok && r.data.snag.rawText === 'Grout cracked by the shower, two tiles loose', `${w}px triage: the raw text is kept frozen after the accept`);
       ok(r.ok && r.data.snag.triage === 'accepted' && (await count(page, '[data-testid="decide-triage-accept"]')) === 0, `${w}px triage: accepted from the card, and the card moves on (${r.ok ? r.data.snag.triage : r.error.message})`);
       const e = await errors();
       ok(e.length === 0, `${w}px triage: no console errors (${e.join(' | ')})`);

@@ -74,14 +74,14 @@ export const HoldTag = ({ issueKey, proven, big, refused }: { issueKey: string; 
   </span>
 );
 
-/** The decision waiting on the viewer, in the shape of S3's `waitingFor` resolver. */
-export type WaitingFor = { decision: 'triage' | 'witness' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm'; mine: boolean; why?: string } | null;
+/** The decision waiting on the viewer, in the shape of the `waitingFor` resolver (src/service/loop.ts). */
+export type WaitingFor = { decision: 'triage' | 'witness' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm'; step?: number; mine: boolean; why?: string } | null;
 
 const SELF_STEP = 'You recorded this step. Someone else checks it.';
 
 /**
- * shortcut: a fixture of S3's `waitingFor`, read from the chain with the server's own role and duty checks (no new
- * rule), used while that resolver is not merged and its call fails. Drop it once S3 is in.
+ * The `waitingFor` answer read from the chain with the server's own role and duty checks (no new rule), for when the
+ * resolver call fails (an app version without it). The panel uses the resolver's answer whenever it has one.
  * `why` is set only where the server refuses with no way on: the same actor (canWitness, canApprovePlan,
  * canConfirmRca, reviewClaim), or the same person on the customer's own property, which offers no demo override.
  */

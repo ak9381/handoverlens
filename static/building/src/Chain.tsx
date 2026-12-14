@@ -322,6 +322,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const [busy, setBusy] = useState(false);
   // The last message answers the card: it stays at the top, where the card was, after the card moves on.
   const [msgAtTop, setMsgAtTop] = useState(false);
+  // The server's waitingFor (who decides next, and why this person may not); undefined when the call failed.
+  const [waiting, setWaiting] = useState<WaitingFor | undefined>();
   const [agent, setAgent] = useState<AgentReply>(null);
   // A refused close: counts the attempts, 0 when the band is back to held. It stays until a click or 8 seconds.
   const [refusal, setRefusal] = useState(0);
@@ -335,8 +337,10 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
 
   const load = useCallback(async () => {
     // The thread is read with the chain, so the notified line arrives with the band and never pushes it down.
-    const [r, t] = await Promise.all([call<SnagChain>('getSnagChain', { issueKey }), call<{ notified?: { names: string[]; at: string } }>('getItemThread', { issueKey })]);
+    // The decision waiting on the viewer comes with the chain, so the card paints with the band and nothing moves.
+    const [r, t, w] = await Promise.all([call<SnagChain>('getSnagChain', { issueKey }), call<{ notified?: { names: string[]; at: string } }>('getItemThread', { issueKey }), call<WaitingFor>('waitingFor', { issueKey })]);
     setNotified(t.ok && t.data.notified?.names.length ? t.data.notified : null);
+    setWaiting(w.ok ? w.data ?? null : undefined);
     setNotIn(!r.ok && !!(r.error.details as { notInHoldpoint?: boolean } | undefined)?.notInHoldpoint);
     setParked(!r.ok && !!(r.error.details as { parked?: boolean } | undefined)?.parked);
     if (r.ok) {
@@ -590,9 +594,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     return r;
   };
   // The one decision that waits on this person goes first, above the band. The contractor's record form already is.
-  // shortcut: the fixture reads the chain the server sent; when S3's waitingFor resolver merges, read it with the chain
-  // in load() (one more call in the Promise.all) and use its answer here.
-  const waits: WaitingFor = waitingFixture(data, role);
+  // The server decides; the chain-read fixture stands in only when the call failed (an older app version).
+  const waits: WaitingFor = waiting !== undefined ? waiting : waitingFixture(data, role);
   const card = waits?.mine && !recording && waits.decision !== 'record' ? <DecisionCard key={`${waits.decision}|${sigOf(stages)}`} data={data} role={role} w={waits} act={cardAct} goTo={goTo} sign={() => { const r = sign(); setMsgAtTop(true); return r; }} /> : null;
   // The job card's colour: red for the moment a close is refused, green once proven, calm blue when every step is in
   // and only the signature is left (still held: the tag keeps its lock), amber until then. No defect has no colour.
@@ -823,7 +826,7 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
   const tz = zoneOf(data.rules);
   const key = snag.issueKey;
   const st = w.decision === 'witness' ? 'witness_pending' : w.decision === 'claim' ? 'claim_pending' : w.decision === 'headcount' ? 'headcount_pending' : '';
-  const cur = st ? stages.find((s) => s.status === st) : undefined;
+  const cur = st ? (w.step !== undefined ? stages.find((s) => s.seq === w.step && s.status === st) : undefined) ?? stages.find((s) => s.status === st) : undefined;
   const lastShot = w.decision === 'sign' ? [...stages].reverse().find((s) => s.record?.photoKey) : undefined;
   const shotOf = w.decision === 'triage' ? undefined : cur ?? lastShot;
   const photoKey = w.decision === 'triage' ? snag.photoKey : shotOf?.record?.photoKey;
