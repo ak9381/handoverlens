@@ -1,0 +1,215 @@
+// The dashboard tower: every unit in one of four colors (white no issues, green all fixed, yellow some left, red many
+// open), a one-line hover, a tap on a floor slices it open, a click opens the unit. Reduced motion, no WebGL or a slow
+// device get the same colors and line on a flat floor-by-unit grid. The rule is src/core/unitTone.ts.
+import { Suspense, lazy, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import type { Role } from '@app/core/types';
+import { TONE_LABEL, type UnitTone } from '@app/core/unitTone';
+import { TOWER } from '@app/core/layout';
+import type { PlanUnit, PlanView } from '@app/service/service';
+import { call } from './api';
+import { countedUnits } from './counts';
+import { Skeleton } from './ui';
+import { lineOf, toneOf, TONES, worstTone } from './tone';
+import { webglAvailable } from './webgl';
+
+const Tower3D = lazy(() => import('./Tower3D'));
+
+/** While the tower loads: the frame of the grid view, in neutral blocks. */
+export function CanvasWait() {
+  return (
+    <div className="hl-canvas-wait" role="status" aria-label="Loading">
+      {Array.from({ length: 24 }, (_, i) => <Skeleton key={i} height={44} />)}
+    </div>
+  );
+}
+
+/** The four colors with how many units are in each. Each count is said in words for screen readers. */
+export function ToneLegend({ units, children }: { units: PlanUnit[]; children?: ReactNode }) {
+  const n = (t: UnitTone) => units.filter((u) => toneOf(u).tone === t).length;
+  return (
+    <div className="hl-legend hl-tone-legend" role="group" aria-label="Unit colors" data-testid="tone-legend">
+      {TONES.map((t) => (
+        <span key={t} data-testid={`tone-count-${t}`} data-n={n(t)}>
+          <i className={`hl-swatch tone-${t}`} aria-hidden="true" />
+          {TONE_LABEL[t]}
+          <b>{n(t)}</b>
+        </span>
+      ))}
+      {children}
+    </div>
+  );
+}
+
+/** One button per floor; the current one slices the tower there, a second tap closes it again. */
+export function FloorRail({ units, floor, onFloor }: { units: PlanUnit[]; floor: number | null; onFloor: (f: number | null) => void }) {
+  const box = useRef<HTMLDivElement>(null);
+  // The rail scrolls on a short screen: keep the picked floor in sight without moving the page.
+  useEffect(() => {
+    const el = box.current;
+    const cur = el?.querySelector<HTMLElement>('[aria-current="true"]');
+    if (!el || !cur) return;
+    if (cur.offsetTop < el.scrollTop) el.scrollTop = cur.offsetTop - 4;
+    else if (cur.offsetTop + cur.offsetHeight > el.scrollTop + el.clientHeight) el.scrollTop = cur.offsetTop + cur.offsetHeight - el.clientHeight + 4;
+  }, [floor]);
+  return (
+    <div className="hl-pill" aria-label="Floors" role="group" ref={box}>
+      <span className="cap">Roof</span>
+      {Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i).map((f) => {
+        const t = worstTone(units.filter((u) => u.floor === f));
+        return (
+          <button key={f} type="button" aria-current={floor === f} aria-label={`Floor ${f}: ${TONE_LABEL[t]}`} title={`Floor ${f}: ${TONE_LABEL[t]}`} data-testid={`floor-${f}`} onClick={() => onFloor(floor === f ? null : f)}>
+            <i className={`mark hl-dot tone-${t}`} />
+            {f}
+          </button>
+        );
+      })}
+      <span className="cap">G</span>
+    </div>
+  );
+}
+
+const tapOpen = { current: null as string | null };
+/** Touch has no hover: the first tap shows the line, a second tap on the same unit opens it. */
+function tapThenOpen(e: { nativeEvent: Event }, id: string, onHover: (id: string) => void, onOpen: (id: string) => void) {
+  if ((e.nativeEvent as PointerEvent).pointerType === 'touch' && tapOpen.current !== id) {
+    tapOpen.current = id;
+    return onHover(id);
+  }
+  onOpen(id);
+}
+
+/** Floors as rows, units as colored cells with the unit number. Hover or focus a cell for its line. */
+export function UnitGrid({ units, floor, homes, role, onHover, onOpen }: { units: PlanUnit[]; floor: number | null; homes: boolean; role?: Role | null; onHover?: (id: string | null) => void; onOpen: (id: string) => void }) {
+  const [at, setAt] = useState<string | null>(null);
+  const show = (id: string | null) => {
+    setAt(id);
+    onHover?.(id);
+  };
+  const floors = [...new Set(units.map((u) => u.floor))].sort((a, b) => b - a).filter((f) => floor === null || f === floor);
+  const shown = units.find((u) => u.unitId === at);
+  const cell = (u: PlanUnit) => {
+    const words = lineOf(u, role);
+    return (
+      <button key={u.unitId} type="button" className={`hl-grid-cell tone-${toneOf(u).tone}`} data-testid={`cell-${u.unitId}`} data-tone={toneOf(u).tone} aria-label={words} title={words}
+        onClick={(e) => tapThenOpen(e, u.unitId, show, onOpen)} onMouseEnter={() => show(u.unitId)} onMouseLeave={() => show(null)} onFocus={() => show(u.unitId)} onBlur={() => show(null)}>
+        <b>{u.flat}</b>
+      </button>
+    );
+  };
+  const lineEl = (
+    <p className="hl-board-line" data-testid="tower-line" aria-live="polite">
+      {shown ? <><i className={`hl-dot tone-${toneOf(shown).tone}`} />{lineOf(shown, role)}</> : <span className="hl-sr">Hover or focus a unit for its counts.</span>}
+    </p>
+  );
+  if (homes) return <div className="hl-grid" data-testid="flat-grid">{lineEl}<div className="hl-grid-cards">{units.map(cell)}</div></div>;
+  const cols = Math.max(1, ...floors.map((f) => units.filter((u) => u.floor === f).length));
+  return (
+    <div className="hl-grid" data-testid="flat-grid">
+      {lineEl}
+      <div className="hl-grid-inner" style={{ gridTemplateColumns: `48px repeat(${cols}, minmax(52px, 96px))` }}>
+        {floors.map((f) => (
+          <div key={f} style={{ display: 'contents' }}>
+            <span className="hl-grid-floor">{f === 0 ? 'Common' : f}</span>
+            {units.filter((u) => u.floor === f).map(cell)}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The 3D tower's keyboard path: one tab stop, arrow keys move unit by unit and floor by floor, Enter opens. The focused
+ * unit is lit on the tower with its line beside it, as a hover is. The buttons themselves are for screen readers.
+ */
+function UnitKeys({ units, role, onHover, onOpen }: { units: PlanUnit[]; role?: Role | null; onHover: (id: string | null) => void; onOpen: (id: string) => void }) {
+  const rows = useMemo(() => {
+    const floors = [...new Set(units.map((u) => u.floor))].sort((a, b) => b - a);
+    return floors.map((f) => units.filter((u) => u.floor === f).sort((a, b) => a.flat.localeCompare(b.flat)));
+  }, [units]);
+  const [at, setAt] = useState<string | null>(null);
+  const cur = at ?? rows[0]?.[0]?.unitId ?? null;
+  const box = useRef<HTMLDivElement>(null);
+  const move = (e: KeyboardEvent, r: number, c: number) => {
+    const to = e.key === 'ArrowRight' ? [r, c + 1] : e.key === 'ArrowLeft' ? [r, c - 1] : e.key === 'ArrowUp' ? [r - 1, c] : e.key === 'ArrowDown' ? [r + 1, c] : e.key === 'Home' ? [r, 0] : e.key === 'End' ? [r, rows[r].length - 1] : null;
+    if (!to) return;
+    e.preventDefault();
+    const row = rows[Math.max(0, Math.min(rows.length - 1, to[0]))];
+    const u = row[Math.max(0, Math.min(row.length - 1, to[1]))];
+    setAt(u.unitId);
+    box.current?.querySelector<HTMLElement>(`[data-key="${u.unitId}"]`)?.focus();
+  };
+  return (
+    <div className="hl-unitkeys" role="group" aria-label="Units. Arrow keys move between units and floors, Enter opens one." ref={box}>
+      {rows.map((row, r) => row.map((u, c) => (
+        <button key={u.unitId} type="button" data-key={u.unitId} data-testid={`key-${u.unitId}`} data-tone={toneOf(u).tone} tabIndex={u.unitId === cur ? 0 : -1} aria-label={lineOf(u, role)}
+          onFocus={() => { setAt(u.unitId); onHover(u.unitId); }} onBlur={() => onHover(null)} onKeyDown={(e) => move(e, r, c)} onClick={() => onOpen(u.unitId)}>
+          {u.flat}
+        </button>
+      )))}
+    </div>
+  );
+}
+
+export type BoardProps = {
+  units: PlanUnit[];
+  role?: Role | null;
+  /** The flat grid instead of the 3D tower: reduced motion, no WebGL, a slow device, or a builder's own property. */
+  flat: boolean;
+  homes?: boolean;
+  floor: number | null;
+  onFloor: (f: number | null) => void;
+  hover: string | null;
+  onHover: (id: string | null) => void;
+  onOpenUnit: (id: string) => void;
+  onSlow: () => void;
+  dragState: { current: { moved: boolean } };
+  rotation: { current: { target: number; idleSince: number } };
+};
+
+export default function TowerBoard({ units, role, flat, homes = false, floor, onFloor, hover, onHover, onOpenUnit, onSlow, dragState, rotation }: BoardProps) {
+  // The 3D tower draws the typical floors; a lobby or other common area is on the grid and in the lists.
+  const drawn = useMemo(() => units.filter((u) => u.typeId !== 'common' && u.floor >= 1), [units]);
+  return (
+    <div className={`hl-board${flat ? ' flat' : ''}`} data-testid="tower-board">
+      {flat ? (
+        <UnitGrid units={units} floor={null} homes={homes} role={role} onHover={onHover} onOpen={onOpenUnit} />
+      ) : (
+        <>
+          <Suspense fallback={<CanvasWait />}>
+            <Tower3D units={drawn} role={role} selectedFloor={floor} selectedUnit={null} hoverUnit={hover} onHover={onHover} onPickUnit={(id) => onOpenUnit(id)} onOpenPlan={onOpenUnit} onSlow={onSlow} dragState={dragState} rotation={rotation} />
+          </Suspense>
+          <UnitKeys units={drawn} role={role} onHover={onHover} onOpen={onOpenUnit} />
+          <FloorRail units={drawn} floor={floor} onFloor={onFloor} />
+        </>
+      )}
+      <ToneLegend units={flat ? units : drawn} />
+    </div>
+  );
+}
+
+const reduced = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** The tower on its own, for context under a contractor's queue: it loads its own units and keeps its own floor. */
+export function ContextTower({ role, onOpenUnit }: { role: Role; onOpenUnit: (unit: PlanUnit) => void }) {
+  const [view, setView] = useState<PlanView | null>(null);
+  const [floor, setFloor] = useState<number | null>(null);
+  const [hover, setHover] = useState<string | null>(null);
+  const [slow, setSlow] = useState(false);
+  const dragState = useRef({ moved: false });
+  const rotation = useRef({ target: -0.55, idleSince: performance.now() });
+  useEffect(() => {
+    call<PlanView>('getPlanView', {}).then((r) => r.ok && setView(r.data));
+  }, []);
+  const units = useMemo(() => {
+    const all = countedUnits(view?.units ?? []);
+    const first = view?.property?.buildings?.[0]?.id ?? all[0]?.tower;
+    return all.filter((u) => u.tower === first);
+  }, [view]);
+  if (!view) return <div className="hl-board"><CanvasWait /></div>;
+  const byId = new Map(units.map((u) => [u.unitId, u]));
+  return (
+    <TowerBoard units={units} role={role} flat={slow || reduced() || !webglAvailable() || !!view.property} homes={view.property?.kind === 'home' || view.property?.kind === 'homes'} floor={floor} onFloor={setFloor} hover={hover} onHover={setHover}
+      onOpenUnit={(id) => { const u = byId.get(id); if (u) onOpenUnit(u); }} onSlow={() => setSlow(true)} dragState={dragState} rotation={rotation} />
+  );
+}

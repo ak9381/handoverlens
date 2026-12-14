@@ -10,12 +10,12 @@ import Settings from './Settings';
 import { SetupWizard, Start } from './Setup';
 import { BUCKET_LABEL, type Bucket } from './colors';
 import { ErrorMsg, Skeleton, StatusGlyph } from './ui';
+import TowerBoard, { CanvasWait, FloorRail, ToneLegend, UnitGrid } from './TowerBoard';
 import { Icon } from './icons';
 import { webglAvailable } from './webgl';
 import { actAs, useDemoRole } from './DemoPill';
 import DoorCodes from './DoorCodes';
 import StartHere from './StartHere';
-import { unitCount } from './words';
 import { countedUnits, unitStats } from './counts';
 import { useSnagUrl } from './snagUrl';
 
@@ -29,6 +29,18 @@ const DEV_ROLES: Role[] = ['qa', 'approver', 'witness'];
 type Filter = 'all' | 'open' | 'fixing' | 'verified';
 /** The canvas hint is shown until the first drag, once per browser. */
 const HINT_KEY = 'hl-hint-seen';
+/** The dashboard opens on the tower; List shows the lists. Remembered per person in this browser. */
+export type DashView = 'tower' | 'list';
+const VIEW_KEY = 'hl-dash-view';
+function savedView(person: string): DashView | null {
+  try {
+    const v = localStorage.getItem(`${VIEW_KEY}:${person}`);
+    return v === 'tower' || v === 'list' ? v : null;
+  } catch {
+    return null;
+  }
+}
+const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hintSeenBefore = () => {
   try {
     return localStorage.getItem(HINT_KEY) === '1';
@@ -53,6 +65,10 @@ export default function Building() {
   useSnagUrl(snag, setSnag);
   const [filter, setFilter] = useState<Filter>('all');
   const [role, setRole] = useState<Role | null>(null);
+  const [person, setPerson] = useState('');
+  // A link to a dashboard tab (?tab=bills) is a link to the lists.
+  const [dashView, setDashView] = useState<DashView>(() => (new URLSearchParams(location.search).has('tab') ? 'list' : 'tower'));
+  const [dashFloor, setDashFloor] = useState<number | null>(null);
   const [demo, setDemo] = useState(false);
   const [grid, setGrid] = useState(() => !webglAvailable() || new URLSearchParams(location.search).has('grid'));
   const [slowNote, setSlowNote] = useState(false);
@@ -71,7 +87,6 @@ export default function Building() {
   // Whether the hint was already used up when the page loaded (then it is not drawn at all), and whether it is now.
   const [hintAtLoad] = useState(hintSeenBefore);
   const [hintDone, setHintDone] = useState(hintAtLoad);
-  const floorsRef = useRef<HTMLDivElement>(null);
   const dragState = useRef({ moved: false });
   const rotation = useRef({ target: -0.55, idleSince: performance.now() });
 
@@ -83,6 +98,12 @@ export default function Building() {
     } else setErr(v.error.message);
     if (w.ok) {
       setRole(w.data.role);
+      const who = String(w.data.accountId ?? '');
+      setPerson(who);
+      if (!new URLSearchParams(location.search).has('tab')) {
+        const saved = savedView(who);
+        if (saved) setDashView(saved);
+      }
       // A builder's own property never shows demo aids, even with demo mode on.
       setDemo(!!w.data.demoMode && !w.data.ownProperty);
     }
@@ -115,17 +136,8 @@ export default function Building() {
   const allUnits = useMemo(() => countedUnits(view?.units ?? []), [view]);
   const stats = unitStats(allUnits);
   const units = allUnits.filter((u) => u.tower === bId);
-  const floorList = [...new Set(units.map((u) => u.floor))].sort((a, b) => b - a);
   const byId = useMemo(() => new Map(units.map((u) => [u.unitId, u])), [units]);
   const unit = unitId ? byId.get(unitId) : undefined;
-  const floorUnits = (f: number) => units.filter((u) => u.floor === f);
-  const floorBucket = (f: number): Bucket => {
-    const list = floorUnits(f);
-    if (list.some((u) => u.worst === 'open')) return 'open';
-    if (list.some((u) => u.worst === 'fixing')) return 'fixing';
-    if (list.some((u) => u.worst === 'verified')) return 'verified';
-    return 'none';
-  };
   // The list leads with the units that still have work (open or being fixed); a search or a floor shows every unit.
   const q = find.trim().toLowerCase();
   const working = (u: PlanUnit) => u.openSnags + u.fixingSnags > 0;
@@ -148,6 +160,19 @@ export default function Building() {
     // Reduced motion: the floor list instead of a turning tower, the same taps after it.
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) setGrid(true);
     setMode('tower');
+  };
+  /** Opens a unit from the dashboard tower. Today that is the unit's plan; a whole-unit 3D view plugs in here. */
+  function openUnit(id: string) {
+    setUnitId(id);
+    setPlanOpen(true);
+  }
+  const pickView = (v: DashView) => {
+    setDashView(v);
+    try {
+      localStorage.setItem(`${VIEW_KEY}:${person}`, v);
+    } catch {
+      // Storage off: the choice holds until the page reloads.
+    }
   };
   function openPlan(id: string) {
     const u = byId.get(id);
@@ -184,15 +209,6 @@ export default function Building() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [view, openFirst]);
-
-  // The floor scrubber scrolls on a short screen: keep the picked floor in sight without moving the page.
-  useEffect(() => {
-    const box = floorsRef.current;
-    const cur = box?.querySelector<HTMLElement>('[aria-current="true"]');
-    if (!box || !cur) return;
-    if (cur.offsetTop < box.scrollTop) box.scrollTop = cur.offsetTop - 4;
-    else if (cur.offsetTop + cur.offsetHeight > box.scrollTop + box.clientHeight) box.scrollTop = cur.offsetTop + cur.offsetHeight - box.clientHeight + 4;
-  }, [floor, mode, view]);
 
   const endHint = () => {
     if (hintDone) return;
@@ -245,7 +261,9 @@ export default function Building() {
   // Unit, to fix, status: the unit's type is on its plan, not needed to pick it here.
   const cols = 3;
   const noItems = !allUnits.some((u) => u.snags.length);
-  const onVp = mode === 'overview' && dashTab === 'vp';
+  const onTowerDash = mode === 'overview' && dashView === 'tower';
+  // The VP reads numbers, and the dashboard tower is the units: neither has the unit list beside it.
+  const onVp = (mode === 'overview' && dashTab === 'vp' && dashView === 'list') || onTowerDash;
 
   return (
     <div className={`hl-app ${view.property?.kind === 'home' ? 'home' : ''} ${mode === 'overview' ? 'overview' : ''}`} data-testid="building">
@@ -345,14 +363,16 @@ export default function Building() {
             {!planOpen && unit && <button className="hl-btn primary" onClick={() => setPlanOpen(true)}>Open rooms</button>}
           </div>
         )}
-        {mode === 'overview' && <Dashboard refreshKey={dashKey} role={role} onRaised={load} onTab={setDashTab} onRaiseFromTower={raiseFromTower} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
+        {mode === 'overview' && <Dashboard view={dashView} onView={pickView} title={projectName} tower={
+          <TowerBoard units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} floor={dashFloor} onFloor={setDashFloor} hover={hover} onHover={setHover} onOpenUnit={openUnit} onSlow={() => setGrid(true)} dragState={dragState} rotation={rotation} />
+        } refreshKey={dashKey} role={role} onRaised={load} onTab={setDashTab} onRaiseFromTower={raiseFromTower} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>
         {!grid && isDemo ? (
           <Suspense fallback={<CanvasWait />}>
-            <Tower3D units={units} selectedFloor={floor} selectedUnit={unitId} hoverUnit={hover} onHover={setHover} onPickUnit={pickUnit} onOpenPlan={openPlan} onSlow={() => (raising ? setGrid(true) : setSlowNote(true))} dragState={dragState} rotation={rotation} />
+            <Tower3D units={units} role={role} selectedFloor={floor} selectedUnit={unitId} hoverUnit={hover} onHover={setHover} onPickUnit={pickUnit} onOpenPlan={openPlan} onSlow={() => (raising ? setGrid(true) : setSlowNote(true))} dragState={dragState} rotation={rotation} />
           </Suspense>
         ) : (
-          <FlatGrid units={units} floors={floorList} floor={floor} homes={isHomes} onPick={(id) => openPlan(id)} />
+          <UnitGrid units={units} floor={floor} homes={isHomes} role={role} onHover={setHover} onOpen={(id) => openPlan(id)} />
         )}
 
         <div className="hl-topbar">
@@ -365,26 +385,11 @@ export default function Building() {
           {floor && unit && !planOpen && <button className="hl-btn primary" onClick={() => setPlanOpen(true)}>Open plan {unit.flat}</button>}
         </div>
 
-        {isDemo && !grid && <div className="hl-pill" aria-label="Floors" role="group" ref={floorsRef}>
-          <span className="cap">Roof</span>
-          {Array.from({ length: TOWER.floors }, (_, i) => TOWER.floors - i).map((f) => {
-            const b = floorBucket(f);
-            return (
-              <button key={f} type="button" aria-current={floor === f} aria-label={`Floor ${f}: ${BUCKET_LABEL[b]}`} onClick={() => { setFloor(floor === f ? null : f); setUnitId(null); }} title={`Floor ${f}: ${BUCKET_LABEL[b]}`}>
-                <i className={`mark hl-dot ${b}`} />
-                {f}
-              </button>
-            );
-          })}
-          <span className="cap">G</span>
-        </div>}
+        {isDemo && !grid && <FloorRail units={units} floor={floor} onFloor={(f) => { setFloor(f); setUnitId(null); }} />}
 
-        <div className="hl-legend" role="group" aria-label="Status colours">
-          {(['open', 'fixing', 'verified', 'none'] as Bucket[]).map((b) => (
-            <span key={b}><i className={`hl-dot ${b}`} />{BUCKET_LABEL[b]}</span>
-          ))}
+        <ToneLegend units={units}>
           {isDemo && <><i className="rule" aria-hidden="true" /><button type="button" className="hl-toggle" onClick={() => setGrid(!grid)}>{grid ? '3D view' : 'Grid view'}</button></>}
-        </div>
+        </ToneLegend>
         {slowNote && !grid && (
           <div className="hl-msg warning hl-slow">
             3D is running slowly on this device. <button className="hl-btn subtle" onClick={() => setGrid(true)}>Switch to grid</button>
@@ -430,15 +435,6 @@ export default function Building() {
   );
 }
 
-/** While the tower loads: the frame of the grid view, in neutral blocks. */
-function CanvasWait() {
-  return (
-    <div className="hl-canvas-wait" role="status" aria-label="Loading">
-      {Array.from({ length: 24 }, (_, i) => <Skeleton key={i} height={44} />)}
-    </div>
-  );
-}
-
 /** The first load, in the shape of the page: sidebar rows and the canvas frame. */
 function ShellSkeleton() {
   return (
@@ -454,33 +450,6 @@ function ShellSkeleton() {
         </div>
       </aside>
       <main className="hl-main tower"><CanvasWait /></main>
-    </div>
-  );
-}
-
-function FlatGrid({ units, floors, floor, homes, onPick }: { units: PlanUnit[]; floors: number[]; floor: number | null; homes: boolean; onPick: (id: string) => void }) {
-  const shown = floors.filter((f) => floor === null || f === floor);
-  const cell = (u: PlanUnit) => {
-    // The word follows the glyph: the worst state's count, so a half ring never sits beside "open".
-    const waiting = unitCount(u.openSnags, u.fixingSnags);
-    return (
-      <button key={u.unitId} type="button" className={`hl-grid-cell ${u.worst === 'none' ? '' : u.worst}`} data-testid={`cell-${u.unitId}`} onClick={() => onPick(u.unitId)} title={waiting ? `${waiting.text}${u.waitingOn ? `, waiting on ${u.waitingOn}` : ''}` : u.waitingOn}>
-        <b>{u.flat}</b>
-        {waiting ? <span><StatusGlyph shape={waiting.shape} />{waiting.shape === 'open' ? `${u.openSnags} open` : `${u.fixingSnags} being fixed`}</span> : u.verifiedSnags ? <span><StatusGlyph shape="verified" />Proven</span> : null}
-      </button>
-    );
-  };
-  if (homes) return <div className="hl-grid" data-testid="flat-grid"><div className="hl-grid-cards">{units.map(cell)}</div></div>;
-  return (
-    <div className="hl-grid" data-testid="flat-grid">
-      <div className="hl-grid-inner" style={{ gridTemplateColumns: `56px repeat(${Math.max(1, ...shown.map((f) => units.filter((u) => u.floor === f).length))}, minmax(72px, 130px))` }}>
-        {shown.map((f) => (
-          <div key={f} style={{ display: 'contents' }}>
-            <span className="hl-grid-floor">{f === 0 ? 'Common' : f}</span>
-            {units.filter((u) => u.floor === f).map(cell)}
-          </div>
-        ))}
-      </div>
     </div>
   );
 }

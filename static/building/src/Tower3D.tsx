@@ -4,8 +4,10 @@ import { Edges, Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { FLAT_SLOTS, FLAT_TYPES, PLATE, TOWER, unitIdFor } from '@app/core/layout';
 import type { PlanUnit } from '@app/service/service';
-import { bucketColor, BUCKET_LABEL, useScene, type Bucket } from './colors';
-import { plural, unitCount } from './words';
+import type { Role } from '@app/core/types';
+import { bucketColor, toneColor, useScene, type Bucket } from './colors';
+import { lineOf, toneOf } from './tone';
+import { unitCount } from './words';
 
 export type TowerProps = {
   units: PlanUnit[];
@@ -18,6 +20,8 @@ export type TowerProps = {
   onSlow: () => void;
   dragState: { current: { moved: boolean } };
   rotation: { current: { target: number; idleSince: number } };
+  /** Whose "waiting on you" the hover line counts. */
+  role?: Role | null;
 };
 
 const floorBase = (f: number) => TOWER.podiumHeight + (f - 1) * TOWER.floorHeight;
@@ -131,26 +135,27 @@ function Context() {
   );
 }
 
-type FlatMeshProps = { unit?: PlanUnit; unitId: string; floor: number; slot: (typeof FLAT_SLOTS)[number]; mode: 'tower' | 'sliced' | 'lifted' | 'below'; hovered: boolean; selected: boolean } & Pick<TowerProps, 'onHover' | 'onPickUnit' | 'onOpenPlan' | 'dragState'>;
+type FlatMeshProps = { unit?: PlanUnit; unitId: string; floor: number; slot: (typeof FLAT_SLOTS)[number]; mode: 'tower' | 'sliced' | 'lifted' | 'below'; hovered: boolean; selected: boolean; tapped: { current: string | null } } & Pick<TowerProps, 'onHover' | 'onPickUnit' | 'onOpenPlan' | 'dragState'>;
 
-function FlatMesh({ unit, unitId, floor, slot, mode, hovered, selected, onHover, onPickUnit, onOpenPlan, dragState }: FlatMeshProps) {
+const isTouch = (e: { nativeEvent: Event }) => (e.nativeEvent as PointerEvent).pointerType === 'touch';
+
+function FlatMesh({ unit, unitId, floor, slot, mode, hovered, selected, tapped, onHover, onPickUnit, onOpenPlan, dragState }: FlatMeshProps) {
   const S = useScene();
   const f = flatWorld(slot);
-  const bucket: Bucket = (unit?.worst ?? 'none') as Bucket;
+  const tone = toneOf(unit).tone;
   const mat = useRef<THREE.MeshStandardMaterial>(null);
   const mesh = useRef<THREE.Mesh>(null);
   const h = TOWER.floorHeight - 0.42;
-  const color = useMemo(() => new THREE.Color(bucketColor(bucket, S)), [bucket, S]);
+  const color = useMemo(() => new THREE.Color(toneColor(tone, S)), [tone, S]);
   useFrame((_, dt) => {
     if (!mat.current || !mesh.current) return;
     const k = 1 - Math.pow(0.002, dt);
-    const targetOpacity = mode === 'lifted' ? 0.06 : mode === 'sliced' ? 0.0 : bucket === 'none' ? 0.62 : 0.88;
+    // The tower's own glass: every unit, white included, at the opacity the colored units always had.
+    const targetOpacity = mode === 'lifted' ? 0.06 : mode === 'sliced' ? 0.0 : 0.88;
     mat.current.opacity += (targetOpacity - mat.current.opacity) * k;
     mesh.current.visible = mat.current.opacity > 0.02;
     const targetScale = mode === 'sliced' ? 0.05 : 1;
     mesh.current.scale.y += (targetScale - mesh.current.scale.y) * k;
-    const em = hovered || selected ? 0.35 : 0;
-    mat.current.emissiveIntensity += (em - mat.current.emissiveIntensity) * k;
   });
   const interactive = mode === 'tower' || mode === 'below';
   return (
@@ -164,10 +169,17 @@ function FlatMesh({ unit, unitId, floor, slot, mode, hovered, selected, onHover,
         e.stopPropagation();
         onHover(unitId);
       }}
-      onPointerOut={() => interactive && onHover(null)}
+      // A finger leaving the glass is no hover end: the line stays until the next tap.
+      onPointerOut={(e) => interactive && !isTouch(e) && onHover(null)}
       onClick={(e) => {
         if (!interactive || dragState.current.moved) return;
         e.stopPropagation();
+        // Touch has no hover: the first tap shows the unit's line, a second tap on the same unit opens it.
+        if (isTouch(e) && tapped.current !== unitId) {
+          tapped.current = unitId;
+          onHover(unitId);
+          return;
+        }
         onPickUnit(unitId, floor);
       }}
       onDoubleClick={(e) => {
@@ -177,8 +189,9 @@ function FlatMesh({ unit, unitId, floor, slot, mode, hovered, selected, onHover,
       }}
     >
       <boxGeometry args={[f.w - 0.12, h, f.d - 0.12]} />
-      <meshStandardMaterial ref={mat} color={color} transparent opacity={0.85} roughness={0.18} metalness={0.15} emissive={S.hover} emissiveIntensity={0} depthWrite={bucket !== 'none'} />
-      <Edges color={S.mullion} threshold={20} />
+      <meshStandardMaterial ref={mat} color={color} transparent opacity={0.88} roughness={0.18} metalness={0.15} />
+      {/* A thin edge keeps a white unit apart from the gray ground; hover and focus turn it to ink. */}
+      <Edges color={hovered || selected ? S.select : S.unitEdge} threshold={20} />
     </mesh>
   );
 }
@@ -254,7 +267,7 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number
           const rank = { none: 0, verified: 1, fixing: 2, open: 3 } as const;
           if (!cur || rank[s.bucket] > rank[cur]) snagRooms.set(s.room, s.bucket);
         }
-        const bucket = (unit?.worst ?? 'none') as Bucket;
+        const tone = toneOf(unit).tone;
         return (
           <group key={slot.suffix}>
             {t.rooms.map((r) => {
@@ -296,7 +309,7 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number
                   <group key={s.issueKey} position={[px, y, pz]}>
                     <mesh position-y={1.6}>
                       <sphereGeometry args={[0.38, 16, 12]} />
-                      <meshStandardMaterial color={bucketColor(s.bucket, S)} emissive={bucketColor(s.bucket, S)} emissiveIntensity={0.25} />
+                      <meshStandardMaterial color={bucketColor(s.bucket, S)} />
                     </mesh>
                     <mesh position-y={0.8}>
                       <cylinderGeometry args={[0.05, 0.05, 1.6, 6]} />
@@ -307,9 +320,9 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number
               })}
             <Html position={[fw.x + fw.w / 2, y + 6.5, fw.z + fw.d / 2]} center zIndexRange={[20, 10]}>
               <div className={`hl-mini${selectedUnit === unitId ? ' selected' : ''}`} data-flat={unitId} onClick={() => onOpenPlan(unitId)} style={selectedUnit === unitId ? { outline: '2px solid var(--hl-text)' } : undefined}>
-                <span className={`hl-dot ${bucket}`} />
+                <span className={`hl-dot tone-${tone}`} />
                 <b>{unit?.flat ?? unitId.slice(-4)}</b>
-                <span>{unit && unit.openSnags + unit.fixingSnags > 0 ? `${unitCount(unit.openSnags, unit.fixingSnags)?.text} · ${unit.waitingOn}` : BUCKET_LABEL[bucket]}</span>
+                <span>{unit && unit.openSnags + unit.fixingSnags > 0 ? unitCount(unit.openSnags, unit.fixingSnags)?.text : toneOf(unit).proven ? 'All fixed' : 'No issues'}</span>
               </div>
             </Html>
           </group>
@@ -403,9 +416,10 @@ function Slab({ floor, selectedFloor }: { floor: number; selectedFloor: number |
   );
 }
 
-function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation }: Omit<TowerProps, 'onSlow'>) {
+function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickUnit, onOpenPlan, dragState, rotation, role }: Omit<TowerProps, 'onSlow'>) {
   const S = useScene();
   const group = useRef<THREE.Group>(null);
+  const tapped = useRef<string | null>(null);
   const byId = useMemo(() => new Map(units.map((u) => [u.unitId, u])), [units]);
   useFrame((_, dt) => {
     if (!group.current) return;
@@ -414,7 +428,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
     group.current.rotation.y += (r.target - group.current.rotation.y) * (1 - Math.pow(0.004, dt));
   });
   const hovered = hoverUnit
-    ? byId.get(hoverUnit) ?? ({ unitId: hoverUnit, floor: Number(hoverUnit.split('-')[1]), openSnags: 0, fixingSnags: 0, verifiedSnags: 0, worst: 'none', waitingOn: '' } as unknown as PlanUnit)
+    ? byId.get(hoverUnit) ?? ({ unitId: hoverUnit, floor: Number(hoverUnit.split('-')[1]), flat: hoverUnit.split('-')[2] ?? hoverUnit, snags: [] } as unknown as PlanUnit)
     : undefined;
   const hoverPos = useMemo(() => {
     if (!hovered) return null;
@@ -446,7 +460,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
             {FLAT_SLOTS.map((slot) => {
               const unitId = unitIdFor(floor, slot.suffix);
               return (
-                <FlatMesh key={unitId} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
+                <FlatMesh key={unitId} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} tapped={tapped} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
               );
             })}
             {selectedFloor === floor && <SlicedFloor floor={floor} units={byId} selectedUnit={selectedUnit} onOpenPlan={onOpenPlan} />}
@@ -462,13 +476,9 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
       </FloorGroup>
       {hovered && hoverPos && (
         <Html position={hoverPos} zIndexRange={[30, 20]} style={{ transform: 'translate(14px, -50%)' }}>
-          <div className="hl-card" data-testid="hover-card">
-            <div className="no">Unit {hovered.flat}</div>
-            <div className="row">
-              <span>{hovered.openSnags && !hovered.fixingSnags ? plural(hovered.openSnags, 'open punch item') : hovered.fixingSnags ? unitCount(hovered.openSnags, hovered.fixingSnags)?.text : 'Nothing waiting'}</span>
-              <span className={`hl-tag ${hovered.worst}`}>{BUCKET_LABEL[hovered.worst as Bucket]}</span>
-            </div>
-            <div className="wait">{hovered.waitingOn ? `Waiting on ${hovered.waitingOn}` : hovered.verifiedSnags ? `${hovered.verifiedSnags} proven` : 'No punch items raised'}</div>
+          <div className="hl-card line" data-testid="hover-card">
+            <i className={`hl-dot tone-${toneOf(hovered).tone}`} />
+            {lineOf(hovered, role)}
           </div>
         </Html>
       )}
@@ -479,6 +489,8 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
 export default function Tower3D(props: TowerProps) {
   const S = useScene();
   const wrap = useRef<HTMLDivElement>(null);
+  // The color each unit block is drawn in, for the e2e checks: WebGL pixels can't be read by unit.
+  const drawn = useMemo(() => JSON.stringify(Object.fromEntries(props.units.map((u) => [u.unitId, toneColor(toneOf(u).tone, S)]))), [props.units, S]);
   useEffect(() => {
     const el = wrap.current;
     if (!el) return;
@@ -515,7 +527,7 @@ export default function Tower3D(props: TowerProps) {
     };
   }, [props.dragState, props.rotation]);
   return (
-    <div ref={wrap} className="hl-canvas" data-testid="tower-canvas">
+    <div ref={wrap} className="hl-canvas" data-testid="tower-canvas" data-colors={drawn}>
       <Canvas shadows dpr={[1, 1.75]} camera={{ fov: 34, near: 1, far: 900, position: [98, 54, 98] }} gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }} onPointerMissed={() => props.onHover(null)}>
         <fog attach="fog" args={[S.sky, 160, 420]} />
         <hemisphereLight args={[S.hemiSky, S.hemiGround, S.hemi]} />

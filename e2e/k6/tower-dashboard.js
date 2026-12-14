@@ -1,0 +1,286 @@
+// The dashboard is the 3D tower. Each unit is one of four colors by the rule in src/core/unitTone.ts (white no issues,
+// green all fixed, yellow some left, red many open); hover or focus shows one line, a click opens the unit, the ticket
+// lists sit behind a List switch that is remembered, and a witness sees their own decisions first.
+// Journeys: opens on the tower, colors match the rule for the seeded units, the hover line, click opens the unit, List,
+// witness, contractor and owner. Edges: reduced motion grid, 390 px, keyboard focus on units, no layout shift, and the
+// open budget (1.5 s at 1440, 3 s with a 4x slower CPU).
+// Run: k6 run e2e/k6/tower-dashboard.js (HL_ONLY=<name> runs one). HL_URL points at the preview.
+import { browser } from 'k6/browser';
+import { Trend } from 'k6/metrics';
+import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, shiftSoFar, sideways } from './lib.js';
+
+const towerOpenMs = new Trend('tower_open_ms', true);
+const ACTIONS = ['tower-open-unit', 'tower-key-open', 'list-toggle', 'grid-open-unit'];
+const t = thresholds(ACTIONS);
+t['tower_open_ms{at:1440}'] = ['max<1500'];
+t['tower_open_ms{at:cpu4x}'] = ['max<3000'];
+export const options = { scenarios: { tower: browserScenario({ maxDuration: '8m' }) }, thresholds: t };
+
+const HOME = '?mock&reset';
+const READY = '[data-testid="dashboard"][data-view="tower"]';
+const CANVAS = '[data-testid="tower-canvas"] canvas';
+const errs = (page) => page.evaluate(() => window.__errs);
+// The scene palette's four unit colors (static/building/src/colors.ts, light).
+const COLOR = { many: '#B3261E', some: '#C98A0B', fixed: '#2F6B45', clear: '#FAFAFA' };
+// The seeded demo, by the rule: one red (an open hazard), three green, 18 yellow, the rest white.
+const SEEDED = { many: ['A-02-0201'], fixed: ['A-03-0302', 'A-05-0504', 'A-20-2004'], some: ['A-12-1204', 'A-15-1503', 'A-13-1302', 'A-07-0701'], clear: ['A-01-0101', 'A-12-1203'] };
+const SEEDED_COUNTS = { many: 1, some: 18, fixed: 3, clear: 58 };
+
+/** The rule, written again here from its words (not imported), as the oracle for every seeded unit. */
+const DONE = ['signed', 'closed', 'no_defect'];
+const OPEN = ['raised', 'rca_recorded', 'rca_confirmed'];
+const HAZARD = /\b(spark(s|ed|ing)?|burn(ing|t|ed)?( smell)?|scorch(ed|ing)?|smell(s)? of (gas|burning|smoke)|gas (leak|smell)|smoke(?! (alarm|detector))|smoking)\b/i;
+function rule(snags) {
+  const items = snags.filter((s) => s.triage !== 'rejected');
+  const open = items.filter((s) => !DONE.includes(s.state) && (OPEN.includes(s.state) || s.comeback));
+  const proven = items.filter((s) => DONE.includes(s.state)).length;
+  if (!items.length) return 'clear';
+  if (proven === items.length) return 'fixed';
+  const urgent = open.some((s) => s.urgent || (/\b(water|wet|leak(s|ing)?|drip(s|ping)?|flood(ed|ing)?)\b/i.test(s.rawText) && /\b(outlet|socket|switch|light( fitting| fixture)?|lamp|breaker|fuse|wiring|wires?|electric(al)?|power)\b/i.test(s.rawText)) || HAZARD.test(s.rawText));
+  return open.length >= 3 || urgent ? 'many' : 'some';
+}
+
+async function towerUp(page) {
+  await page.locator(READY).waitFor({ state: 'visible', timeout: 15000 });
+  return until(page, () => !!document.querySelector('[data-testid="tower-canvas"] canvas'), null, 15000);
+}
+
+/** 1. QA opens the dashboard on the tower: no ticket list on screen, a List switch, the legend with four counts. */
+async function opensOnTower() {
+  const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
+  try {
+    ok(await towerUp(page), 'the dashboard opens on the 3D tower');
+    ok((await count(page, '[data-testid="approvals"], [data-testid="dash-panel"], table.hl-flats')) === 0, 'no ticket list or unit table on the tower dashboard');
+    ok((await text(page, '[data-testid="view-list"]')).trim() === 'List', 'a small List switch sits above the tower');
+    const legend = (await text(page, '[data-testid="tone-legend"]')).replace(/\s+/g, ' ');
+    ok(/Many open \d+ Some open \d+ All fixed \d+ No issues \d+/.test(legend), `the legend names the four colors with counts ("${legend}")`);
+    const e = await errs(page);
+    ok(e.length === 0, `tower dashboard: no page errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** 2. Every seeded unit is drawn in the color the rule gives, the legend counts agree, and known units are as seeded. */
+async function colorsMatchRule() {
+  const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
+  try {
+    await towerUp(page);
+    const drawn = JSON.parse((await page.locator('[data-testid="tower-canvas"]').getAttribute('data-colors')) || '{}');
+    const plan = await call(page, 'getPlanView', {});
+    const units = plan.data.units.filter((u) => u.typeId !== 'common' && u.floor >= 1);
+    const wrong = units.filter((u) => drawn[u.unitId] !== COLOR[rule(u.snags)]).map((u) => `${u.unitId} drawn ${drawn[u.unitId]}, rule ${rule(u.snags)}`);
+    ok(units.length === 80 && wrong.length === 0, `all ${units.length} units are drawn in the rule's color (${wrong.slice(0, 4).join('; ') || 'none wrong'})`);
+    for (const [tone, ids] of Object.entries(SEEDED)) {
+      const off = ids.filter((id) => drawn[id] !== COLOR[tone]);
+      ok(off.length === 0, `seeded ${tone} units are ${COLOR[tone]} (${ids.join(', ')}; off: ${off.join(', ') || 'none'})`);
+    }
+    for (const [tone, n] of Object.entries(SEEDED_COUNTS)) {
+      const shown = Number(await page.locator(`[data-testid="tone-count-${tone}"]`).getAttribute('data-n'));
+      ok(shown === n, `legend: ${n} ${tone} units in the seeded demo (shows ${shown})`);
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+/** 3. Hover a unit: one line "Unit 1503: 1 open, 1 waiting on you". 4. Click opens the unit. */
+async function hoverAndOpen() {
+  const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
+  try {
+    await towerUp(page);
+    await page.waitForTimeout(800);
+    // The mouse over the middle of the canvas is over the tower: a unit there shows its line.
+    const box = await page.locator('[data-testid="tower-canvas"]').boundingBox();
+    let line = '';
+    for (const dy of [0, 40, -40, 80, -80]) {
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2 + dy);
+      if (await until(page, () => !!document.querySelector('[data-testid="hover-card"]'), null, 1500)) {
+        line = (await text(page, '[data-testid="hover-card"]')).trim();
+        break;
+      }
+    }
+    ok(/^Unit \d{4}: (\d+ (open|being fixed|proven|waiting on you)(, )?)+$|^Unit \d{4}: no punch items$/.test(line), `mouse hover shows one line for the unit ("${line}")`);
+    await timed('tower-open-unit', () => page.mouse.click(box.x + box.width / 2, box.y + box.height / 2), visible(page, '[data-testid="flat-plan"]'));
+    ok(true, 'a click on a unit opens the unit');
+    await page.keyboard.press('Escape');
+    await page.waitForTimeout(300);
+    // A known unit through its key: the exact line.
+    await page.evaluate(() => document.querySelector('[data-testid="key-A-15-1503"]').focus());
+    await until(page, () => !!document.querySelector('[data-testid="hover-card"]'), null, 3000);
+    const exact = (await text(page, '[data-testid="hover-card"]')).trim();
+    ok(exact === 'Unit 1503: 1 open, 1 waiting on you', `unit 1503's line reads "Unit 1503: 1 open, 1 waiting on you" ("${exact}")`);
+    const e = await errs(page);
+    ok(e.length === 0, `hover and open: no page errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** 5. List shows the lists (search, tabs) and is remembered after a reload; Tower again is remembered too. */
+async function listToggle() {
+  const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
+  try {
+    await timed('list-toggle', () => page.locator('[data-testid="view-list"]').click(), visible(page, '[data-testid="approvals"]'));
+    ok((await page.locator('[data-testid="view-list"]').getAttribute('aria-pressed')) === 'true', 'List is pressed while the lists show');
+    ok(await page.locator('[data-testid="find-unit"]').isVisible(), 'the list view keeps the unit search');
+    await page.goto(BASE + '?mock', { waitUntil: 'load' });
+    ok(await page.locator('[data-testid="approvals"]').waitFor({ timeout: 10000 }).then(() => true, () => false), 'after a reload the dashboard opens on the list again');
+    await page.locator('[data-testid="view-list"]').click();
+    await page.goto(BASE + '?mock', { waitUntil: 'load' });
+    ok(await page.locator(READY).waitFor({ timeout: 10000 }).then(() => true, () => false), 'switched back, a reload opens on the tower');
+    await page.goto(BASE + '?mock&tab=bills', { waitUntil: 'load' });
+    ok(await page.locator('[data-testid="dash-tab-bills"][aria-selected="true"]').waitFor({ timeout: 10000 }).then(() => true, () => false), 'a link to a tab opens the lists on that tab');
+  } finally {
+    await context.close();
+  }
+}
+
+/** 6. A witness sees "Waiting on you" first, the tower under it; the contractor's queue comes before its tower; owners never see it. */
+async function rolesFirst() {
+  const w = await openPage(browser, '?mock&reset&as=aaron-witness&role=witness', READY, { name: 'witness' });
+  try {
+    await w.page.locator('[data-testid="approvals-mine"]').waitFor({ timeout: 10000 });
+    const order = await w.page.evaluate(() => {
+      const a = document.querySelector('[data-testid="approvals-mine"]');
+      const b = document.querySelector('[data-testid="tower-board"]');
+      return !!a && !!b && !!(a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING) && a.getBoundingClientRect().top < b.getBoundingClientRect().top;
+    });
+    ok(order, 'witness: "Waiting on you" comes first, the tower under it');
+  } finally {
+    await w.context.close();
+  }
+  const c = await openPage(browser, '?mock&reset&persona=contractor&company=AquaSeal%20Contractors', '[data-testid="contractor-queue"]', { name: 'contractor' });
+  try {
+    await c.page.locator('[data-testid="contractor-tower"]').waitFor({ state: 'attached', timeout: 10000 });
+    const after = await c.page.evaluate(() => {
+      const q = document.querySelector('[data-testid="queue-todo"]');
+      const t = document.querySelector('[data-testid="contractor-tower"]');
+      return !!q && !!t && !!(q.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING);
+    });
+    ok(after, 'contractor: the To do list comes first, the tower under it');
+  } finally {
+    await c.context.close();
+  }
+  const o = await openPage(browser, '?mock&reset&persona=tenant&unit=A-12-1204', '[data-testid="tenant-home"]', { name: 'owner' });
+  try {
+    await o.page.waitForTimeout(1500);
+    ok((await count(o.page, '[data-testid="tower-board"], [data-testid="tower-canvas"], [data-testid="flat-grid"]')) === 0, 'an owner never sees the tower, only their own unit');
+  } finally {
+    await o.context.close();
+  }
+}
+
+/** Edge: reduced motion gets a flat floor-by-unit grid in the same four colors with the same line. */
+async function reducedMotionGrid() {
+  const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  const page = await context.newPage();
+  try {
+    await page.goto(BASE + HOME, { waitUntil: 'load' });
+    await page.locator('[data-testid="flat-grid"]').waitFor({ timeout: 15000 });
+    ok((await count(page, '[data-testid="tower-canvas"]')) === 0, 'reduced motion: no 3D canvas, the grid instead');
+    const cells = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="cell-"]')].map((c) => ({ id: c.dataset.testid.slice(5), tone: c.dataset.tone, bg: getComputedStyle(c).backgroundColor, text: c.textContent.trim() })));
+    const hex = (rgb) => '#' + rgb.match(/\d+/g).slice(0, 3).map((n) => Number(n).toString(16).padStart(2, '0')).join('').toUpperCase();
+    const wrong = cells.filter((c) => hex(c.bg) !== COLOR[c.tone]);
+    ok(cells.length >= 80 && wrong.length === 0, `grid: each of ${cells.length} cells is filled with its color (${wrong.slice(0, 3).map((c) => `${c.id} ${c.bg}`).join(', ') || 'all match'})`);
+    ok(cells.every((c) => /^\d{4}$|^[A-Za-z]/.test(c.text)), 'grid cells carry the unit number only, no status words');
+    for (const [tone, ids] of Object.entries(SEEDED)) ok(ids.every((id) => (cells.find((c) => c.id === id) || {}).tone === tone), `grid: seeded ${tone} units match (${ids.join(', ')})`);
+    await page.locator('[data-testid="cell-A-15-1503"]').hover();
+    const line = (await text(page, '[data-testid="tower-line"]')).trim();
+    ok(line === 'Unit 1503: 1 open, 1 waiting on you', `grid: hover shows the same line ("${line}")`);
+    await timed('grid-open-unit', () => page.locator('[data-testid="cell-A-15-1503"]').click(), visible(page, '[data-testid="flat-plan"]'));
+  } finally {
+    await context.close();
+  }
+}
+
+/** Edge: 390 px: the tower, the legend in view, the List switch, no sideways scroll. */
+async function narrow() {
+  const { context, page } = await openPage(browser, HOME, READY, { width: 390, height: 844, name: 'site' });
+  try {
+    ok(await towerUp(page), '390px: the dashboard opens on the tower');
+    const side = await sideways(page);
+    ok(side.scroll <= 0, `390px: no sideways scroll (${side.scroll}px; ${side.wide.join(', ')})`);
+    const fits = await page.evaluate(() => {
+      const l = document.querySelector('[data-testid="tone-legend"]').getBoundingClientRect();
+      return l.left >= 0 && l.right <= document.documentElement.clientWidth;
+    });
+    ok(fits, '390px: the whole legend is on screen');
+    ok(await page.locator('[data-testid="view-list"]').isVisible(), '390px: the List switch is on screen');
+  } finally {
+    await context.close();
+  }
+}
+
+/** Edge: keyboard: Tab reaches the units, arrows move along a floor and between floors, the line follows, Enter opens. */
+async function keyboard() {
+  const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
+  try {
+    await towerUp(page);
+    let reached = false;
+    for (let i = 0; i < 30 && !reached; i++) {
+      await page.keyboard.press('Tab');
+      reached = await page.evaluate(() => !!document.activeElement && document.activeElement.hasAttribute('data-key'));
+    }
+    ok(reached, 'Tab reaches the units on the tower');
+    const first = await page.evaluate(() => document.activeElement.dataset.key);
+    await page.keyboard.press('ArrowRight');
+    const second = await page.evaluate(() => document.activeElement.dataset.key);
+    await page.keyboard.press('ArrowDown');
+    const below = await page.evaluate(() => document.activeElement.dataset.key);
+    ok(first === 'A-20-2001' && second === 'A-20-2002' && below === 'A-19-1902', `arrows move along the floor and down a floor (${first}, ${second}, ${below})`);
+    await until(page, () => /^Unit 1902:/.test((document.querySelector('[data-testid="hover-card"]') || {}).textContent || ''), null, 3000);
+    const line = (await text(page, '[data-testid="hover-card"]')).trim();
+    ok(line.startsWith('Unit 1902:'), `the focused unit shows its line ("${line}")`);
+    const label = await page.evaluate(() => document.activeElement.getAttribute('aria-label'));
+    ok(label === line, `a screen reader hears the same line ("${label}")`);
+    await timed('tower-key-open', () => page.keyboard.press('Enter'), visible(page, '[data-testid="flat-plan"]'));
+  } finally {
+    await context.close();
+  }
+}
+
+/** Edge: no layout shift while the tower and the legend come up, on the dashboard and on the witness's. */
+async function noShift() {
+  for (const [q, name] of [[HOME, 'qa'], ['?mock&reset&as=aaron-witness&role=witness', 'witness']]) {
+    const { context, page } = await openPage(browser, q, READY, { name: 'site' });
+    try {
+      await towerUp(page);
+      await page.waitForTimeout(2500);
+      const s = await shiftSoFar(page);
+      ok(s.total === 0, `${name}: layout shift is 0 (${s.total.toFixed(4)}; ${s.big})`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+/** Edge: the open budget, navigation to the drawn tower: 1.5 s at 1440, 3 s with a 4x slower CPU (warm cache). */
+async function openBudget() {
+  const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
+  try {
+    await towerUp(page);
+    for (const [at, rate] of [['1440', 1], ['cpu4x', 4]]) {
+      if (rate > 1) await page.throttleCPU({ rate });
+      const t0 = Date.now();
+      await page.goto(BASE + '?mock', { waitUntil: 'commit' });
+      const up = await towerUp(page);
+      const ms = Date.now() - t0;
+      towerOpenMs.add(ms, { at });
+      ok(up && ms < (rate > 1 ? 3000 : 1500), `${at}: the tower is drawn in ${ms} ms (budget ${rate > 1 ? 3000 : 1500} ms)`);
+    }
+  } finally {
+    await context.close();
+  }
+}
+
+export default async function () {
+  for (const [name, fn] of Object.entries({ opensOnTower, colorsMatchRule, hoverAndOpen, listToggle, rolesFirst, reducedMotionGrid, narrow, keyboard, noShift, openBudget })) {
+    if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;
+    try {
+      await fn();
+    } catch (e) {
+      ok(false, `${name} finished without an error (${String(e).slice(0, 300)})`);
+    }
+  }
+}

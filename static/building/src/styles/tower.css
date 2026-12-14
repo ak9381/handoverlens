@@ -1,0 +1,64 @@
+/* SmartSnagFix: the dashboard tower. Four unit colors (src/core/unitTone.ts): white no issues, green all fixed, yellow
+   some left, red many open. Green, yellow and red are the state tokens; white is a neutral off-white with a thin edge
+   so it reads on the gray ground. Loaded after styles.css; use its --hl-* tokens. */
+:root { --hl-tone-clear: #FAFAFA; --hl-tone-clear-edge: #8C8C8C; --hl-tone-ink: #1E1F21; }
+html[data-color-mode='dark'] { --hl-tone-clear: #E6E6E6; --hl-tone-clear-edge: #5A5A5A; }
+@media (prefers-color-scheme: dark) { html:not([data-color-mode='light']) { --hl-tone-clear: #E6E6E6; --hl-tone-clear-edge: #5A5A5A; } }
+
+.tone-clear { --tone: var(--hl-tone-clear); --tone-ink: var(--hl-tone-ink); }
+.tone-fixed { --tone: var(--hl-verified); --tone-ink: var(--hl-on-ink); }
+.tone-some { --tone: var(--hl-fixing); --tone-ink: var(--hl-on-fixing); }
+.tone-many { --tone: var(--hl-open); --tone-ink: var(--hl-on-ink); }
+.hl-dot[class*='tone-'], .hl-swatch[class*='tone-'] { background: var(--tone); }
+.hl-dot.tone-clear, .hl-swatch.tone-clear { box-shadow: inset 0 0 0 1px var(--hl-tone-clear-edge); }
+.hl-swatch[class*='tone-'] { width: 12px; height: 12px; border-radius: 2px; }
+
+/* ---------- the dashboard as the tower ---------- */
+.hl-dash.tower { display: flex; flex-direction: column; gap: var(--hl-s-150); padding: var(--hl-s-200); overflow: hidden; }
+.hl-dash.tower.witness { overflow: auto; }
+.hl-dash-bar { display: flex; align-items: center; justify-content: space-between; gap: var(--hl-s-150); flex: none; min-height: 36px; }
+.hl-dash.tower .hl-dash-title { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
+@media (min-width: 761px) {
+  /* Beside the sidebar the project name is on screen already: the bar keeps only the List switch. */
+  .hl-app.overview .hl-dash-bar { justify-content: flex-end; }
+  /* The list view's head (rules line, List) sits at the end of the tab row, over its sticky background. */
+  .hl-app.overview .hl-dash-head { z-index: 5; }
+}
+.hl-dash.tower .hl-waitcard { flex: none; margin: 0; }
+.hl-viewtoggle { display: inline-flex; align-items: center; gap: var(--hl-s-050); min-height: 36px; padding: 0 var(--hl-s-150); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-raised); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-small); font-weight: 600; cursor: pointer; pointer-events: auto; transition: background-color var(--hl-dur-1) var(--hl-ease); }
+.hl-viewtoggle:hover { background: var(--hl-hover); }
+.hl-viewtoggle[aria-pressed='true'] { background: var(--hl-text); border-color: var(--hl-text); color: var(--hl-on-ink); }
+
+.hl-board { --hl-frame: 0px; --hl-float-edge: var(--hl-border-bold); position: relative; flex: 1 1 auto; min-height: 360px; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); overflow: hidden; background: var(--hl-bg); }
+.hl-dash.tower.witness .hl-board { flex: none; height: 72vh; }
+.hl-board .hl-canvas { inset: 0; }
+.hl-board .hl-pill { right: var(--hl-s-150); }
+.hl-board .hl-grid { inset: var(--hl-s-150) var(--hl-s-150) 64px; }
+.hl-board .hl-canvas-wait { inset: var(--hl-s-600) 64px 64px var(--hl-s-200); }
+.hl-unitkeys { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- the four colors: legend, hover line, grid ---------- */
+.hl-tone-legend b { margin-left: 2px; color: var(--hl-text); font-weight: 700; font-variant-numeric: tabular-nums; }
+.hl-card.line { display: flex; align-items: center; gap: var(--hl-s-100); min-width: 0; padding: var(--hl-s-100) var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; color: var(--hl-text); }
+.hl-grid { flex-direction: column; align-items: center; justify-content: flex-start; gap: var(--hl-s-100); }
+.hl-board-line { position: sticky; top: 0; z-index: 1; display: flex; align-items: center; gap: var(--hl-s-100); min-height: 32px; margin: 0; padding: 0 var(--hl-s-150); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-overlay); font-size: var(--hl-fs-small); font-weight: 600; color: var(--hl-text); white-space: nowrap; }
+.hl-board-line:not(:has(.hl-dot)) { visibility: hidden; }
+.hl-grid-cell[class*='tone-'] { align-items: center; min-height: 40px; padding: 0 var(--hl-s-050); background: var(--tone); border: 1px solid transparent; color: var(--tone-ink); text-align: center; }
+.hl-grid-cell.tone-clear { border-color: var(--hl-tone-clear-edge); }
+.hl-grid-cell[class*='tone-'] b { width: 100%; font-size: var(--hl-fs-small); }
+.hl-grid-cell[class*='tone-']:hover { border-color: var(--hl-text); box-shadow: inset 0 0 0 1px var(--hl-text); }
+
+@media (max-width: 760px) {
+  .hl-dash.tower { padding: var(--hl-s-150) var(--hl-s-150) var(--hl-s-300); overflow: visible; }
+  .hl-board, .hl-dash.tower.witness .hl-board { flex: none; height: 72vh; min-height: 440px; }
+  .hl-board .hl-grid { inset: var(--hl-s-100) var(--hl-s-100) 64px; }
+  .hl-tone-legend { gap: var(--hl-s-100); }
+}
+@media (max-width: 480px) {
+  /* Four colors in two rows: the whole key stays on a phone screen. */
+  .hl-tone-legend { display: grid; grid-template-columns: repeat(2, auto); gap: var(--hl-s-050) var(--hl-s-200); padding: var(--hl-s-050) var(--hl-s-150); }
+}
+
+/* Under a contractor's queue: the building for where the work is, after the decisions. */
+.hl-cq-tower { margin-top: var(--hl-s-300); }
+.hl-cq-tower .hl-board { height: 60vh; min-height: 380px; }
