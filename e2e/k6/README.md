@@ -13,6 +13,7 @@ HL_ONLY=book k6 run e2e/k6/features.js         # one feature (book, csvRetry, br
                                                # hold, activity, demoBack, distilled, demoLoad, checkers,
                                                # settingsImport, loop, vp, walk, walkAccepted, fixer,
                                                # fixerNetwork)
+HL_ONLY=bill k6 run e2e/k6/phone.js           # phone app steps on the panel and the bill (panel, bill, edges)
 HL_ONLY=badInput k6 run e2e/k6/feature-edges.js # one edge group (doubleTaps, badInput, reloadMidFlow, backButton, widths,
                                                # slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges,
                                                # fixerNetworkEdges)

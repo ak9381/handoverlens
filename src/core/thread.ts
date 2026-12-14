@@ -8,10 +8,12 @@ import { ROLE_WORDS } from './notify';
 /** The app's own rows (a reviewer notified) are written with this actor. */
 export const APP_ACTOR = 'smartsnagfix';
 
-type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string };
+type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string };
 
 const stepNo = (stepId?: string) => (stepId ? stepId.split('#')[1] : undefined);
 const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]}, step ${stepNo(stepId)}` : undefined);
+/** Steps and photos sent from the SmartSnagFix phone app say so on the trail. */
+const onPhone = (d: Detail) => (d.channel === 'phone' ? ' on the phone' : '');
 const sentence = (action: string) => action.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string {
@@ -38,9 +40,9 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'plan_proposed_by_agent': return 'Rovo drafted the plan';
     case 'plan_approved': return 'Approved the plan';
     case 'plan_returned': return 'Returned the plan';
-    case 'stage_verified': case 'stage_witness_pending': case 'stage_headcount_pending': case 'stage_claim_pending': return `Recorded ${step}`;
-    case 'stage_rejected': return `Recorded ${step}, outside the procedure`;
-    case 'quick_fix_recorded': return 'Recorded the quick fix';
+    case 'stage_verified': case 'stage_witness_pending': case 'stage_headcount_pending': case 'stage_claim_pending': return `Recorded ${step}${onPhone(d)}`;
+    case 'stage_rejected': return `Recorded ${step}${onPhone(d)}, outside the procedure`;
+    case 'quick_fix_recorded': return `Recorded the quick fix${onPhone(d)}`;
     case 'quick_fix_rejected': return 'Rejected the quick fix';
     case 'reviewer_notified': {
       const who = ROLE_WORDS[d.role ?? 'qa'];
@@ -69,7 +71,7 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'contractor_assigned': return d.woId ? `Assigned to ${d.woId}` : 'Assigned to a contractor';
     case 'access_requested': return d.when ? `Asked for access: ${d.when}` : 'Asked for access';
     case 'lane_set': return d.lane === 'quick' ? 'Moved to a quick fix' : 'Moved to the full procedure';
-    case 'photo_added': return 'Added a photo';
+    case 'photo_added': return `Added a photo${onPhone(d)}`;
     case 'owner_confirmed': return 'Owner said it is fixed';
     case 'handover_report_created': return 'Wrote the handover record';
     case 'demo_override': return `Demo: one person played both roles${d.what ? ` (${d.what})` : ''}`;

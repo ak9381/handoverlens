@@ -12,6 +12,8 @@ import { ForgeGraph } from './forge/teamworkGraph';
 import { CONNECTION_KEY } from './service/graphSync';
 import type { Caller } from './service/ports';
 import { whatsappDesk } from './forge/whatsapp';
+import { PhoneDesk } from './service/phone';
+import { routeComment } from './service/commentRoute';
 import { RoomScanDesk } from './service/roomScan';
 import { ForgeRoomScanner } from './forge/roomScanner';
 import { ForgePhotoLooker } from './forge/photoLooker';
@@ -331,9 +333,9 @@ const lookDesk = () => (process.env.PHOTO_LOOK === 'off' ? undefined : new Photo
 export const captureCreated = async (event: IssueEvent) => {
   const key = String(event?.issue?.key ?? '');
   if (!key) return;
-  // A comment (avi:jira:commented:issue): "SmartSnagFix answer: ..." runs the photo read's next round. Nothing else.
+  // A comment (avi:jira:commented:issue): the photo read's answer or a phone block, routed by its words.
   if (event.comment?.id !== undefined) {
-    await lookDesk()?.onComment(key, String(event.comment.id));
+    await commentEvent(key, String(event.comment.id), event.atlassianId ? String(event.atlassianId) : undefined);
     return;
   }
   const svc = service('app');
@@ -375,6 +377,20 @@ export const twgConnectionChange = async (req: ConnectionChange) => {
     return { success: false, message: 'Connection change failed.' };
   }
 };
+
+// ---------- comments: the photo read's answers, and the phone app for crews and residents ----------
+// The author is read from the comment as the app (src/service/phone.ts); the event only says which comment to read.
+async function commentEvent(key: string, id: string, atlassianId?: string) {
+  const jira = new ForgeJira('app');
+  const look = lookDesk();
+  const phone = new PhoneDesk({ store: new KvsStore(), jira, confluence: new ForgeConfluence('app'), appPageUrl });
+  const route = await routeComment({ jira, look: look ? (k, c) => look.onComment(k, c) : undefined, phone: async (ev) => {
+    const r = await phone.phoneComment(ev);
+    // Only the outcome reaches the log: never the words, a photo or an account.
+    if (r.done !== 'ignored') console.log(`phone ${key}: ${r.done}`);
+  } }, { issueKey: key, commentId: id, atlassianId });
+  return route;
+}
 
 // ---------- WhatsApp webtrigger (signed by the holdpoint-whatsapp Worker) ----------
 export { whatsappHook } from './forge/whatsapp';

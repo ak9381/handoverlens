@@ -23,6 +23,7 @@ import RunningBill, { HeldClaim } from './RunningBill';
 import { BoqCards, FoldLine, heldWords } from './BoqCards';
 import { Icon, type IconName } from './icons';
 import { IconCount, ProgressBar, ReasonChip, ReasonChips } from './viz';
+import RowThumb from './Rows';
 
 const num = (n?: number) => (n === undefined ? '' : String(Number(n.toFixed(2))));
 const qty = (claimed?: number, allowed?: number, accepted?: number) => (claimed === undefined ? '' : `${num(claimed)} / ${allowed === undefined ? '-' : num(allowed)} / ${num(accepted)}`);
@@ -199,6 +200,17 @@ function Claim({ icon, claimed, allowed, accepted, unit, what }: { icon: 'crew' 
   );
 }
 
+/** A step sent from the SmartSnagFix phone app: said in words, with its photo when no held claim shows it already. */
+function PhoneMark({ row }: { row: BillRow }) {
+  const held = row.status !== 'within';
+  return (
+    <span className="hl-bill-phone" data-testid={`bill-phone-${row.issueKey}-${row.seq}`}>
+      {!held && <RowThumb photo={row.photoKey ? { key: row.photoKey, hint: row.stepName ?? `Step ${row.seq}` } : undefined} size={40} />}
+      <Icon name="camera" size={13} /> <small>Recorded on the phone by the crew</small>
+    </span>
+  );
+}
+
 function Table({ s, onDecided }: { s: BillStatement; onDecided: () => void }) {
   const [all, setAll] = useState(false);
   const rows = all ? s.rows : s.rows.filter(exception);
@@ -212,6 +224,7 @@ function Table({ s, onDecided }: { s: BillStatement; onDecided: () => void }) {
             <li key={`${r.issueKey}-${r.seq}`} className={r.status === 'within' || r.status === 'accepted' ? '' : 'over'} data-testid={`bill-step-${r.issueKey}-${r.seq}`}>
               <span className="hl-sr">{r.issueKey} step {r.seq}, {unitWords(undefined, r.unitId)}, {r.room}, {r.cite ?? ''}, crew claimed / allowed / accepted: {qty(r.crewClaimed, r.crewAllowed, r.crewAccepted)}{r.materialClaimed !== undefined ? `, ${(r.materialName ?? 'material').toLowerCase()} claimed / allowed / accepted: ${qty(r.materialClaimed, r.materialAllowed, r.materialAccepted)} ${r.materialUnit ?? ''}` : ''}</span>
               <span className="who" aria-hidden="true" title={`${unitWords(undefined, r.unitId)}, ${r.room}, ${r.cite ?? `step ${r.seq}`}${r.stepName ? `, ${r.stepName}` : ''}`}><b>{r.issueKey}</b> <small>step {r.seq}</small></span>
+              {r.channel === 'phone' && <PhoneMark row={r} />}
               <span className="c-crew" aria-hidden="true"><Claim icon="crew" what="Crew" claimed={r.crewClaimed} allowed={r.crewAllowed} accepted={r.crewAccepted} /></span>
               <span className="c-mat" aria-hidden="true"><Claim icon="tag" what={r.materialName ?? 'Material'} claimed={r.materialClaimed} allowed={r.materialAllowed} accepted={r.materialAccepted} unit={r.materialUnit} /></span>
               <Money x={r} currency={s.currency} />

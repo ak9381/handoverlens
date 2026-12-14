@@ -1538,8 +1538,9 @@ function ProofMarks({ stage }: { stage: StageRow }) {
       ) : r.channel === 'whatsapp' && r.capturedAt ? (
         <span title="Sent on WhatsApp at this time. WhatsApp removes the photo's own time, so this is a weaker mark than a photo taken in the app">WhatsApp {shortTime(r.capturedAt, tz)}</span>
       ) : (
-        <span title="When the photo was taken in SmartSnagFix, by the phone's clock">{r.capturedAt ? `photo in app, time from the phone, ${shortTime(r.capturedAt, tz)}` : 'capture time unknown'}</span>
+        <span title="When the photo was taken in SmartSnagFix, by the phone's clock">{r.capturedAt ? `${r.channel === 'phone' ? 'recorded on the phone' : 'photo in app'}, time from the phone, ${shortTime(r.capturedAt, tz)}` : 'capture time unknown'}</span>
       )}
+      {r.hours !== undefined && <span title="Hours the crew said on the phone. For the record only: labor on the bill is the crew and the daily headcount">{r.hours} h said</span>}
       {r.doorCheck === 'ok' && <span title="Door code checked: the code on this unit's door was entered with the step">door checked</span>}
       {stage.crew && <span title="Crew by source: what the contractor claimed, what the daily headcount counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}
       {r.measuredQty !== undefined && stage.step?.quantity && <span title="Measured by the site engineer or the witness">measured {r.measuredQty} {stage.step.quantity.unit}{r.areaTag ? `, ${r.areaTag}` : ''}</span>}

@@ -31,6 +31,8 @@ export type BillRow = {
   recordedAt: string;
   /** The step's photo, so a held line can be checked from the bill (hint: stepName). */
   photoKey?: string;
+  /** How the step came in: phone (the SmartSnagFix phone app) or whatsapp. Absent: the panel or the portal. */
+  channel?: 'phone' | 'whatsapp';
   crewClaimed?: number;
   crewAllowed?: number;
   /** Within the allowance, or all of it when an engineer accepted the extra. */
@@ -121,6 +123,7 @@ export function billRows(input: GateInput, reviewer: (actor: string) => string, 
       ...(input.procedure && step ? { cite: `${input.procedure.procedureId} v${input.procedure.version}, step ${step.stepNo}` } : {}),
       recordedAt: r.recordedAt,
       ...(r.photoKey ? { photoKey: r.photoKey } : {}),
+      ...(r.channel ? { channel: r.channel } : {}),
       status,
     };
     if (r.crew !== undefined) {

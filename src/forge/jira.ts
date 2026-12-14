@@ -99,11 +99,12 @@ export class ForgeJira implements Jira {
     return { labels: b.fields?.labels || [], capture: b.properties?.['handoverlens.capture'], photoDataUrl, summary: b.fields?.summary ?? '', text: adfText(b.fields?.description).trim(), ...(vid ? { clip: { id: String(vid.id), fileName: vid.filename || 'clip.mp4' } } : {}), ...(cropDataUrl ? { cropDataUrl } : {}) };
   }
 
+  /** API v2 gives the body as plain text (the phone's SSF1 line as the customer wrote it); ADF is flattened if it comes back. */
   async readComment(issueKey: string, commentId: string) {
-    const r = await this.call(route`/rest/api/3/issue/${issueKey}/comment/${commentId}`, { headers: { Accept: 'application/json' } });
+    const r = await this.call(route`/rest/api/2/issue/${issueKey}/comment/${commentId}`, { headers: { Accept: 'application/json' } });
     if (!r.ok) return undefined;
     const b = (await r.json()) as { body?: unknown; author?: { accountId?: string } };
-    return { text: adfText(b.body).trim(), ...(b.author?.accountId ? { author: b.author.accountId } : {}) };
+    return { text: (typeof b.body === 'string' ? b.body : adfText(b.body)).trim(), ...(b.author?.accountId ? { author: b.author.accountId } : {}) };
   }
 
   async readPortalRequest(requestKey: string) {
@@ -281,6 +282,16 @@ export class ForgeJira implements Jira {
     return (b.fields?.attachment ?? []).map((a) => ({
       id: String(a.id), fileName: String(a.filename ?? ''), size: Number(a.size ?? 0), mimeType: String(a.mimeType ?? ''), ...(a.author?.accountId ? { author: a.author.accountId } : {}),
     }));
+  }
+
+  /** Always as the app: the person whose write changed the chain may have no edit permission in the service project. */
+  async setDescription(issueKey: string, text: string) {
+    const r = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?notifyUsers=false`, {
+      method: 'PUT',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { description: adf(text) } }),
+    });
+    if (!r.ok) throw new Error(`Description update failed (${r.status})`);
   }
 
   async siteUrl() {

@@ -188,7 +188,7 @@ export interface Jira {
    * Also the summary and the description as plain text, for an issue created straight in Jira.
    */
   readCapture(issueKey: string): Promise<{ labels: string[]; capture?: unknown; photoDataUrl?: string; summary?: string; text?: string; clip?: { id: string; fileName: string }; /** The phone's crop around the pin (crop.jpg), never the raise photo. */ cropDataUrl?: string } | undefined>;
-  /** One comment's plain text and author (the photo read's answers), read as the app. */
+  /** One comment's plain text and author, read as the app: the photo read's answers and the phone's SSF1 blocks. */
   readComment(issueKey: string, commentId: string): Promise<{ text: string; author?: string } | undefined>;
   /** A project property (the phone app reads the units list from here with the user's own token). */
   setProjectProperty(projectKey: string, propertyKey: string, value: unknown): Promise<void>;
@@ -212,6 +212,8 @@ export interface Jira {
   getIssueProperty(issueKey: string, propertyKey: string): Promise<unknown>;
   /** The work item's attachments and who added each (to check an iPhone scan's files belong to this item). */
   listAttachments(issueKey: string): Promise<JiraAttachment[]>;
+  /** Rewrites a work item's description only (the crew's repair request, with the phone's job card). As the app. */
+  setDescription(issueKey: string, text: string): Promise<void>;
 }
 
 export type JiraAttachment = { id: string; fileName: string; size: number; mimeType: string; author?: string };

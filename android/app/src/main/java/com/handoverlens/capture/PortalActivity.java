@@ -1,0 +1,944 @@
+package com.handoverlens.capture;
+
+import android.Manifest;
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Bundle;
+import android.provider.MediaStore;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.MotionEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.widget.Button;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import org.json.JSONObject;
+
+/**
+ * The phone for people with no Jira seat (docs/contractor-phone-contract.md). Sign-in decides the mode:
+ * crew: My jobs, the job's steps, one step per screen (photo, reading, "Say materials and labor"), sent.
+ * home: My home (Is it fixed?, My requests), Report a problem (photo, mark, room, words, dangerous?), sent.
+ * Everything goes out as a comment on the person's own portal request, through the outbox, so nothing is lost offline.
+ */
+public class PortalActivity extends Activity {
+    static final String EXTRA_MODE = "mode", EXTRA_SAMPLE = "sample";
+    private static final int CAMERA = 31, CAM_PERM = 32, MIC_PERM = 33;
+    enum Screen { JOBS, JOB, STEP, CLAIM, SENT, HOME, PIN, WORDS, ASK, DONE }
+    private static final int GROUND = MainActivity.GROUND, PAPER = MainActivity.PAPER, RAISED = MainActivity.RAISED, INK = MainActivity.INK,
+            SUBTLE = MainActivity.SUBTLE, RULE = MainActivity.RULE_BOLD, REFUSED = MainActivity.REFUSED;
+    static final String[] ROOMS = {"Kitchen", "Bath", "Master bath", "Bedroom", "Living room", "Hall", "Laundry", "Balcony", "Garage", "Other"};
+
+    private final ExecutorService io = Executors.newSingleThreadExecutor();
+    private SecretStore secrets;
+    private Outbox outbox;
+    private FrameLayout frame;
+    private Screen screen;
+    private boolean crewMode, sample, loading;
+    private String error, myId;
+    private TextView statusView;
+
+    // crew
+    private List<PortalClient.Req> jobs = new ArrayList<>();
+    private final Map<String, PhoneBlock.Card> cards = new HashMap<>();
+    private PortalClient.Req job;
+    private int seq;
+    private Integer crew;
+    private Double hours, material, qty, reading;
+    private String heard = "", door = "", materialFrom, sentText;
+
+    // home
+    private List<PortalClient.Req> requests = new ArrayList<>();
+    private final Map<String, String> words = new HashMap<>();
+    private final java.util.Set<String> ready = new java.util.HashSet<>();
+    private PortalClient.Req asking;
+    private String room, said = "", doneText, doneWarn;
+    private Boolean danger;
+    private double px = -1, py = -1;
+    private String[] reportType;
+
+    // the photo being sent (both modes), and when the camera returned it
+    private byte[] jpeg;
+    private Bitmap bmp;
+    private String takenAt;
+    private Screen afterCamera;
+
+    private SpeechRecognizer rec;
+    private boolean listening;
+    private Button talk;
+    private Runnable onHeard;
+
+    @Override
+    protected void onCreate(Bundle b) {
+        super.onCreate(b);
+        secrets = new SecretStore(this);
+        outbox = new Outbox(getFilesDir());
+        crewMode = "crew".equals(getIntent().getStringExtra(EXTRA_MODE));
+        sample = getIntent().getBooleanExtra(EXTRA_SAMPLE, false);
+        frame = new FrameLayout(this);
+        frame.setBackgroundColor(GROUND);
+        setContentView(frame);
+        show(crewMode ? Screen.JOBS : Screen.HOME);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        if (screen == Screen.JOBS || screen == Screen.HOME) refresh();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        stopListening();
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        if (rec != null) rec.destroy();
+        io.shutdown();
+    }
+
+    @Override
+    @SuppressWarnings("deprecation")
+    public void onBackPressed() {
+        if (screen == Screen.JOBS || screen == Screen.HOME) { super.onBackPressed(); return; }
+        if (screen == Screen.JOB || screen == Screen.SENT) show(Screen.JOBS);
+        else if (screen == Screen.STEP) show(Screen.JOB);
+        else if (screen == Screen.CLAIM) show(Screen.STEP);
+        else if (screen == Screen.WORDS && asking == null) show(Screen.PIN);
+        else show(crewMode ? Screen.JOBS : Screen.HOME);
+    }
+
+    private PortalClient client() throws Exception { return new PortalClient(secrets.site(), secrets.email(), secrets.token()); }
+
+    // ---------- loading ----------
+    /** Sends what waits, then reads the person's requests: job cards for a crew, status words for a resident. */
+    private void refresh() {
+        if (sample || loading || !secrets.has()) return;
+        loading = true;
+        io.execute(() -> {
+            String err = null;
+            List<PortalClient.Req> got = new ArrayList<>();
+            Map<String, PhoneBlock.Card> gotCards = new HashMap<>();
+            Map<String, String> gotWords = new HashMap<>();
+            java.util.Set<String> gotReady = new java.util.HashSet<>();
+            try {
+                PortalClient p = client();
+                outbox.sendAll(p);
+                if (myId == null) myId = p.myAccountId();
+                for (PortalClient.Req r : p.myRequests(false)) {
+                    PhoneBlock.Card c = PhoneBlock.readCard(r.description);
+                    if (crewMode && c != null && c.open()) { got.add(r); gotCards.put(r.key, c); }
+                    if (!crewMode && c == null && !r.summary.matches("(?i).*\\b(repair steps|after photo)\\b.*")) {
+                        got.add(r);
+                        List<String[]> cs = p.comments(r.key, myId);
+                        String w = null;
+                        for (String[] x : cs) { String st = PhoneBlock.statusOf(x[0]); if (st != null && !"true".equals(x[1])) w = st; }
+                        gotWords.put(r.key, w != null ? w : Reports.wordFromCategory(r.statusCategory));
+                        if (PhoneBlock.readyForOwner(cs)) gotReady.add(r.key);
+                    }
+                }
+                if (!crewMode && reportType == null) reportType = p.reportType();
+            } catch (JiraClient.HttpError e) {
+                err = e.code == 401 ? "Sign in again: the site did not accept your API token." : "The portal said no (" + e.code + "). Try again later.";
+            } catch (Exception e) {
+                err = "No signal, so this list is from before.";
+            }
+            final String fe = err;
+            runOnUiThread(() -> {
+                loading = false;
+                error = fe;
+                if (fe == null) {
+                    if (crewMode) { jobs = got; cards.clear(); cards.putAll(gotCards); }
+                    else { requests = got; words.clear(); words.putAll(gotWords); ready.clear(); ready.addAll(gotReady); }
+                }
+                if (screen == Screen.JOBS || screen == Screen.HOME) show(screen);
+            });
+        });
+    }
+
+    // ---------- screens ----------
+    private void show(Screen s) {
+        stopListening();
+        screen = s;
+        frame.removeAllViews();
+        statusView = null;
+        talk = null;
+        if (s == Screen.JOBS) showJobs();
+        else if (s == Screen.JOB) showJob();
+        else if (s == Screen.STEP) showStep();
+        else if (s == Screen.CLAIM) showClaim();
+        else if (s == Screen.SENT) showSent();
+        else if (s == Screen.HOME) showHome();
+        else if (s == Screen.PIN) showPin();
+        else if (s == Screen.WORDS) showWords();
+        else if (s == Screen.ASK) showAsk();
+        else if (s == Screen.DONE) showDone();
+        frame.requestApplyInsets();
+    }
+
+    /** A scrolling page with a title (long press: sign out, behind a confirm) and a bottom area for the one action. */
+    private LinearLayout page(String titleText, LinearLayout bottom) {
+        LinearLayout outer = column(0);
+        padForBars(outer);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout col = column(dp(16));
+        scroll.addView(col);
+        outer.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        TextView t = text(col, titleText, 24, INK);
+        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setAccessibilityHeading(true);
+        if (screen == Screen.JOBS || screen == Screen.HOME) t.setOnLongClickListener(v -> { askSignOut(); return true; });
+        if (bottom != null) {
+            bottom.setPadding(dp(16), dp(8), dp(16), dp(16));
+            outer.addView(bottom, new LinearLayout.LayoutParams(-1, -2));
+        }
+        frame.addView(outer, new FrameLayout.LayoutParams(-1, -1));
+        return col;
+    }
+
+    private void askSignOut() {
+        new AlertDialog.Builder(this).setMessage("Sign out of " + secrets.site() + "? You'll need your API token to sign in again. Steps still on this phone stay here.")
+                .setPositiveButton("Sign out", (d, i) -> { secrets.clear(); getSharedPreferences("handoverlens-mode", MODE_PRIVATE).edit().clear().apply(); startActivity(new Intent(this, MainActivity.class)); finish(); })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    /** What waits in the outbox, said once at the top of a list. */
+    private void outboxLine(LinearLayout col) {
+        List<JSONObject> waiting = outbox.list();
+        if (waiting.isEmpty()) return;
+        String err = waiting.get(0).optString("error", "");
+        text(col, waiting.size() + (waiting.size() == 1 ? " item is" : " items are") + " kept on this phone until there is signal." + (err.isEmpty() ? "" : " " + err), 16, REFUSED);
+    }
+
+    // ----- crew: My jobs -----
+    private void showJobs() {
+        LinearLayout col = page("My jobs", null);
+        outboxLine(col);
+        if (error != null) text(col, error, 16, REFUSED);
+        if (jobs.isEmpty()) text(col, loading ? "Loading your jobs." : "No jobs for you right now. New jobs show here when the site team sends them.", 18, SUBTLE);
+        java.time.LocalDate today = java.time.LocalDate.now();
+        for (PortalClient.Req r : jobs) {
+            PhoneBlock.Card c = cards.get(r.key);
+            if (c == null) continue;
+            String due = PhoneBlock.dueWords(c.job.get("due"), today);
+            LinearLayout row = row(r.key, c.place(), PhoneBlock.nextWords(c), due);
+            row.setContentDescription(c.place() + ". " + PhoneBlock.nextWords(c) + ". " + due + ". Opens the job.");
+            row.setOnClickListener(v -> { job = r; show(Screen.JOB); });
+            col.addView(row);
+        }
+    }
+
+    /** A list row: the last photo sent on the request (or a plain tile), the place in bold, then two short lines. */
+    private LinearLayout row(String key, String place, String line1, String line2) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setMinimumHeight(dp(80));
+        row.setPadding(0, dp(10), 0, dp(10));
+        row.setBackground(rule());
+        ImageView img = new ImageView(this);
+        img.setScaleType(ImageView.ScaleType.CENTER_CROP);
+        img.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        Bitmap b = sampleThumbs.get(key);
+        if (b == null) {
+            java.io.File f = outbox.lastPhoto(key);
+            if (f.exists()) b = decodeSmall(f);
+        }
+        if (b != null) img.setImageBitmap(b); else img.setBackground(box(PAPER, RULE));
+        row.addView(img, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        LinearLayout words = column(0);
+        words.setPadding(dp(14), 0, 0, 0);
+        TextView p = text(words, place, 18, INK);
+        p.setTypeface(Typeface.DEFAULT_BOLD);
+        text(words, line1, 16, INK);
+        if (line2 != null && !line2.isEmpty()) text(words, line2, 15, line2.contains("overdue") ? REFUSED : SUBTLE);
+        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        row.setFocusable(true);
+        return row;
+    }
+    /** Sample tiles from the debug harness (no network); empty in use. */
+    final Map<String, Bitmap> sampleThumbs = new HashMap<>();
+
+    private static Bitmap decodeSmall(java.io.File f) {
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inSampleSize = 8;
+        return BitmapFactory.decodeFile(f.getPath(), o);
+    }
+
+    // ----- crew: the job, its procedure as steps -----
+    private void showJob() {
+        PhoneBlock.Card c = cards.get(job.key);
+        LinearLayout bottom = column(0);
+        LinearLayout col = page(c.place(), bottom);
+        text(col, c.item() + ". " + PhoneBlock.dueWords(c.job.get("due"), java.time.LocalDate.now()), 16, SUBTLE);
+        for (Map<String, String> s : c.steps) {
+            int n = PhoneBlock.intOf(s.get("step"));
+            boolean now = n == c.next();
+            LinearLayout r = new LinearLayout(this);
+            r.setOrientation(LinearLayout.HORIZONTAL);
+            r.setGravity(Gravity.CENTER_VERTICAL);
+            r.setMinimumHeight(dp(56));
+            r.setPadding(dp(12), dp(8), dp(12), dp(8));
+            r.setBackground(now ? box(RAISED, INK) : rule());
+            TextView num = text(r, String.valueOf(n), 18, INK);
+            num.setTypeface(Typeface.DEFAULT_BOLD);
+            num.setMinWidth(dp(36));
+            TextView name = text(null, s.getOrDefault("name", ""), 16, now ? INK : SUBTLE);
+            r.addView(name, new LinearLayout.LayoutParams(0, -2, 1));
+            TextView w = text(r, PhoneBlock.stateWord(s.get("state")), 15, now ? INK : SUBTLE);
+            w.setPadding(dp(10), 0, 0, 0);
+            r.setContentDescription("Step " + n + ", " + s.getOrDefault("name", "") + ". " + PhoneBlock.stateWord(s.get("state")));
+            r.setFocusable(true);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(6);
+            col.addView(r, lp);
+        }
+        if (c.next() > 0) {
+            Button go = button(bottom, "Record step " + c.next(), true);
+            go.setOnClickListener(v -> startStep(c.next()));
+        } else text(bottom, PhoneBlock.nextWords(c), 16, SUBTLE);
+    }
+
+    private void startStep(int n) {
+        seq = n;
+        jpeg = null; bmp = null; takenAt = null;
+        crew = null; hours = null; material = null; qty = null; reading = null; materialFrom = null; heard = "";
+        show(Screen.STEP);
+    }
+
+    private Map<String, String> step() { PhoneBlock.Card c = cards.get(job.key); return c == null ? null : c.step(seq); }
+
+    // ----- crew: one step, what the photo must show -----
+    private void showStep() {
+        Map<String, String> s = step();
+        PhoneBlock.Card c = cards.get(job.key);
+        LinearLayout bottom = column(0);
+        LinearLayout col = page("Step " + seq + " of " + c.total(), bottom);
+        TextView name = text(col, s == null ? "" : s.getOrDefault("name", ""), 20, INK);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        boolean numbers = s != null && "numbers".equals(s.get("state"));
+        text(col, numbers ? "The engineer sent back the numbers only. The first photo stays." : "The photo must show: " + mustShow(s == null ? "" : s.getOrDefault("photo", "")), 18, INK);
+        if (s != null && "yes".equals(s.get("witness"))) text(col, "A witness must be there for this step.", 16, SUBTLE);
+        if (s != null && "redo".equals(s.get("state"))) text(col, "This step was sent back. Take it again.", 16, REFUSED);
+        statusView = text(col, "", 16, REFUSED);
+        Button take = button(bottom, numbers ? "Next" : "Take photo", true);
+        take.setContentDescription(numbers ? "Next, enter the numbers again" : "Take photo of step " + seq);
+        take.setOnClickListener(v -> { if (numbers) show(Screen.CLAIM); else camera(Screen.CLAIM); });
+    }
+
+    /** "Photo of both coats with the upturn visible" reads as "both coats with the upturn visible" after "must show". */
+    static String mustShow(String evidence) { return evidence.replaceFirst("(?i)^(a )?(clear )?photo (of|showing) ", ""); }
+
+    // ----- crew: the photo, the reading, materials and labor, send -----
+    private void showClaim() {
+        Map<String, String> s = step();
+        if (s == null) { show(Screen.JOB); return; }
+        Spoken.Step sp = PhoneBlock.spokenStep(s);
+        LinearLayout bottom = column(0);
+        LinearLayout col = page("Step " + seq + ", " + s.getOrDefault("name", ""), bottom);
+        if (bmp != null) {
+            ImageView img = new ImageView(this);
+            img.setImageBitmap(bmp);
+            img.setAdjustViewBounds(true);
+            img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            img.setContentDescription("The photo of step " + seq);
+            col.addView(img, new LinearLayout.LayoutParams(-1, dp(140)));
+            Button again = button(col, "Retake photo", false);
+            again.setOnClickListener(v -> camera(Screen.CLAIM));
+        }
+        String[] lim = PhoneBlock.reading(s.get("reading"));
+        if ("test".equals(s.get("kind")) && lim != null) {
+            if (reading == null) reading = 0.0;
+            stepper(col, "Reading in " + lim[0], () -> reading, v -> reading = v, 0.1, "Limit: " + lim[1] + " " + lim[2] + " " + lim[0] + ".");
+        }
+        boolean asks = sp.crewMax != null || sp.matName != null || sp.qtyName != null;
+        if (asks) {
+            talk = button(col, "Say materials and labor", false);
+            talk.setContentDescription("Hold to talk. Say the crew, the hours and the materials used. Double tap to start or stop.");
+            holdToTalk(talk, said1 -> {
+                heard = said1;
+                Spoken.Result r = Spoken.parse(said1, sp);
+                if (r.crew != null) crew = r.crew;
+                if (r.hours != null) hours = r.hours;
+                if (r.materialQty != null) { material = r.materialQty; materialFrom = r.materialFrom; }
+                if (r.qty != null) qty = r.qty;
+                show(Screen.CLAIM);
+                if (!r.others.isEmpty()) setStatus("Not on this step's list, so not counted: " + others(r.others) + ".");
+            });
+            if (!heard.isEmpty()) text(col, "Heard: " + heard, 16, SUBTLE);
+            if (sp.crewMax != null) stepper(col, "Crew", () -> crew == null ? null : (double) crew, v -> crew = (int) Math.max(1, Math.round(v)), 1, crew == null ? "Allowance " + sp.crewMax + "." : PhoneBlock.lineWords("Crew", crew, "", (double) sp.crewMax));
+            stepper(col, "Hours", () -> hours, v -> hours = v <= 0 ? null : v, 0.5, hours == null ? "Hours on this step, for the record." : PhoneBlock.lineWords("Hours", hours, "h", null));
+            if (sp.matName != null) {
+                double inc = sp.matMax != null && sp.matMax <= 5 ? 0.25 : 1;
+                String w = material == null ? "Allowance " + Spoken.fmt(sp.matMax == null ? 0 : sp.matMax) + " " + sp.matUnit + "." : PhoneBlock.lineWords(sp.matName, material, sp.matUnit, sp.matMax) + (materialFrom == null ? "" : " Said as " + materialFrom + ".");
+                stepper(col, sp.matName + " in " + sp.matUnit, () -> material, v -> { material = v < 0 ? 0 : v; materialFrom = null; }, inc, w);
+            }
+            if (sp.qtyName != null) stepper(col, sp.qtyName + " in " + sp.qtyUnit, () -> qty, v -> qty = v < 0 ? 0 : v, 1, qty == null ? "The " + sp.qtyName.toLowerCase(java.util.Locale.US) + " this step covers." : PhoneBlock.lineWords(sp.qtyName, qty, sp.qtyUnit, null));
+        }
+        PhoneBlock.Card c = cards.get(job.key);
+        EditText doorField = null;
+        if (c != null && c.door()) {
+            doorField = field(col, "Door code from this unit's door", door);
+            doorField.setInputType(InputType.TYPE_CLASS_NUMBER);
+        }
+        statusView = text(col, "", 16, REFUSED);
+        final EditText df = doorField;
+        Button send = button(bottom, "Send", true);
+        send.setContentDescription("Send step " + seq);
+        send.setOnClickListener(v -> sendStep(s, sp, df == null ? null : df.getText().toString().trim()));
+    }
+
+    private static String others(List<String[]> o) {
+        StringBuilder b = new StringBuilder();
+        for (String[] x : o) b.append(b.length() == 0 ? "" : ", ").append(x[0]).append(' ').append(x[1]);
+        return b.toString();
+    }
+
+    interface Get { Double get(); }
+    interface Setter { void set(double v); }
+
+    /** A number with Less and More (64 dp each) and its line in words under it. */
+    private void stepper(LinearLayout col, String label, Get get, Setter set, double inc, String line) {
+        TextView l = text(col, label, 16, INK);
+        l.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        Button less = button(null, "Less", false);
+        Button more = button(null, "More", false);
+        TextView v = text(null, get.get() == null ? "Not set" : Spoken.fmt(get.get()), 22, INK);
+        v.setGravity(Gravity.CENTER);
+        v.setTypeface(Typeface.DEFAULT_BOLD);
+        v.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        less.setContentDescription("Less " + label);
+        more.setContentDescription("More " + label);
+        less.setOnClickListener(x -> { Double c = get.get(); set.set(Spoken.round2((c == null ? 0 : c) - inc)); show(screen); });
+        more.setOnClickListener(x -> { Double c = get.get(); set.set(Spoken.round2((c == null ? 0 : c) + inc)); show(screen); });
+        r.addView(less, new LinearLayout.LayoutParams(0, dp(64), 1));
+        r.addView(v, new LinearLayout.LayoutParams(0, -2, 1));
+        r.addView(more, new LinearLayout.LayoutParams(0, dp(64), 1));
+        col.addView(r, new LinearLayout.LayoutParams(-1, -2));
+        TextView w = text(col, line, 15, line.contains("Over the allowance") ? REFUSED : SUBTLE);
+        w.setContentDescription(label + ". " + line);
+    }
+
+    private void sendStep(Map<String, String> s, Spoken.Step sp, String doorCode) {
+        boolean numbers = "numbers".equals(s.get("state"));
+        if (!numbers && jpeg == null) { setStatus("Take the photo of this step first."); return; }
+        if (sp.crewMax != null && crew == null) { setStatus("Say or set the crew on this step."); return; }
+        if (sp.matName != null && material == null) { setStatus("Say or set the " + sp.matName.toLowerCase(java.util.Locale.US) + " used, 0 if none."); return; }
+        if (sp.qtyName != null && "work".equals(s.get("kind")) && qty == null) { setStatus("Say or set the " + sp.qtyName.toLowerCase(java.util.Locale.US) + "."); return; }
+        if (doorCode != null && doorCode.isEmpty()) { setStatus("Enter the door code from this unit's door."); return; }
+        door = doorCode == null ? "" : doorCode;
+        String id = PhoneBlock.newId();
+        String body = PhoneBlock.step(id, seq, !numbers, numbers ? null : takenAt, crew, hours, material, sp.matUnit, qty, "test".equals(s.get("kind")) ? reading : null, doorCode, heard);
+        final PhoneBlock.Card c = cards.get(job.key);
+        final PortalClient.Req j = job;
+        final byte[] photo = numbers ? null : jpeg;
+        setStatus("Sending");
+        io.execute(() -> {
+            boolean queued = true;
+            try {
+                outbox.add(Outbox.item(id, "step", j.key, j.serviceDeskId, body, "Step " + seq + ", " + (c == null ? j.key : c.place())), photo);
+                if (!sample) outbox.sendAll(client());
+                queued = outbox.list().stream().anyMatch(x -> id.equals(x.optString("id")));
+            } catch (Exception ignored) { }
+            final boolean q = queued;
+            runOnUiThread(() -> { sentText = PhoneBlock.sentWords(seq, s, q); show(Screen.SENT); });
+        });
+    }
+
+    // ----- crew: sent -----
+    private void showSent() {
+        LinearLayout bottom = column(0);
+        LinearLayout col = page(sentText == null ? "Sent" : sentText, bottom);
+        if (bmp != null) {
+            ImageView img = new ImageView(this);
+            img.setImageBitmap(bmp);
+            img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            img.setContentDescription("The photo of step " + seq);
+            col.addView(img, new LinearLayout.LayoutParams(-1, dp(260)));
+        }
+        text(col, "The site team answers on the job in the portal. A refusal says why.", 16, SUBTLE);
+        PhoneBlock.Card c = job == null ? null : cards.get(job.key);
+        int next = c == null ? 0 : nextAfter(c, seq);
+        if (next > 0) {
+            Button go = button(bottom, "Next step", true);
+            go.setContentDescription("Next step, step " + next);
+            go.setOnClickListener(v -> startStep(next));
+            Button back = button(bottom, "My jobs", false);
+            back.setOnClickListener(v -> { show(Screen.JOBS); refresh(); });
+        } else {
+            Button back = button(bottom, "My jobs", true);
+            back.setOnClickListener(v -> { show(Screen.JOBS); refresh(); });
+        }
+    }
+
+    /** The step after this one that is not done yet (the server still decides whether it may be recorded now). */
+    static int nextAfter(PhoneBlock.Card c, int seq) {
+        for (Map<String, String> s : c.steps) {
+            int n = PhoneBlock.intOf(s.get("step"));
+            String st = s.get("state");
+            if (n > seq && !"done".equals(st) && !"waiting".equals(st)) return n;
+        }
+        return 0;
+    }
+
+    // ----- home: My home -----
+    private void showHome() {
+        LinearLayout bottom = column(0);
+        LinearLayout col = page("My home", bottom);
+        outboxLine(col);
+        if (error != null) text(col, error, 16, REFUSED);
+        for (PortalClient.Req r : requests) {
+            if (!ready.contains(r.key)) continue;
+            LinearLayout card = column(dp(12));
+            card.setBackground(box(RAISED, INK));
+            TextView q = text(card, "Is it fixed? " + roomOf(r), 18, INK);
+            q.setTypeface(Typeface.DEFAULT_BOLD);
+            text(card, "The repair was checked and signed off. Tell us if it is fixed.", 16, INK);
+            card.setContentDescription("Is it fixed? " + roomOf(r) + ". Opens the question.");
+            card.setFocusable(true);
+            card.setOnClickListener(v -> { asking = r; show(Screen.ASK); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+            lp.topMargin = dp(8);
+            col.addView(card, lp);
+        }
+        TextView h = text(col, "My requests", 18, INK);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setAccessibilityHeading(true);
+        if (requests.isEmpty()) text(col, loading ? "Loading your requests." : "Nothing reported yet. Report a problem and it shows here.", 16, SUBTLE);
+        for (PortalClient.Req r : requests) {
+            String w = words.getOrDefault(r.key, "Reported");
+            String changed = r.changed > 0 ? "Changed " + Waiting.spoken(Waiting.age(r.changed, System.currentTimeMillis())) + " ago" : "";
+            LinearLayout row = row(r.key, roomOf(r), w, changed);
+            row.setContentDescription(roomOf(r) + ". " + w + ". " + changed + ". Opens it in the browser.");
+            row.setOnClickListener(v -> { try { open(client().webUrl(r)); } catch (Exception ignored) { } });
+            col.addView(row);
+        }
+        Button report = button(bottom, "Report a problem", true);
+        report.setContentDescription("Report a problem in your home. Opens the camera.");
+        report.setOnClickListener(v -> { room = null; said = ""; danger = null; px = py = -1; asking = null; camera(Screen.PIN); });
+    }
+
+    /** The room from the report's summary ("Kitchen: water under the sink"), else the summary itself. */
+    static String roomOf(PortalClient.Req r) {
+        int at = r.summary.indexOf(':');
+        return at > 0 && at < 30 ? r.summary.substring(0, at) : r.summary.length() > 40 ? r.summary.substring(0, 40) : r.summary;
+    }
+
+    private void open(String url) {
+        try { startActivity(MainActivity.browserIntent(getPackageManager(), url)); } catch (Exception e) { setStatus("No browser on this phone opens it."); }
+    }
+
+    // ----- home: mark the spot -----
+    private void showPin() {
+        LinearLayout bottom = column(0);
+        LinearLayout col = page("Where is the problem?", bottom);
+        PinImageView photo = new PinImageView(this);
+        photo.setImageBitmap(bmp);
+        photo.px = px;
+        photo.py = py;
+        photo.setContentDescription(px < 0 ? "Photo: tap where the problem is." : "Photo with the problem marked. Tap again to move the mark.");
+        photo.setOnClickListener(v -> { px = photo.px; py = photo.py; });
+        col.addView(photo, new LinearLayout.LayoutParams(-1, dp(380)));
+        text(col, "Tap the photo where the problem is.", 16, SUBTLE);
+        statusView = text(col, "", 16, REFUSED);
+        LinearLayout row = new LinearLayout(this);
+        Button again = button(null, "Retake", false);
+        again.setOnClickListener(v -> camera(Screen.PIN));
+        Button next = button(null, "Next", true);
+        next.setOnClickListener(v -> { px = photo.px; py = photo.py; if (px < 0) { setStatus("Tap the photo where the problem is."); return; } show(Screen.WORDS); });
+        row.addView(again, new LinearLayout.LayoutParams(0, dp(64), 1));
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, dp(64), 2);
+        nl.leftMargin = dp(10);
+        row.addView(next, nl);
+        bottom.addView(row);
+    }
+
+    // ----- home: room, words, dangerous? (a report), or what is still wrong (an answer of No) -----
+    private void showWords() {
+        boolean report = asking == null;
+        LinearLayout bottom = column(0);
+        LinearLayout col = page(report ? "What is wrong?" : "What is still wrong?", bottom);
+        if (report) {
+            TextView rl = text(col, "Which room?", 16, INK);
+            rl.setTypeface(Typeface.DEFAULT_BOLD);
+            LinearLayout line = null;
+            for (int i = 0; i < ROOMS.length; i++) {
+                if (i % 2 == 0) { line = new LinearLayout(this); col.addView(line, new LinearLayout.LayoutParams(-1, -2)); }
+                String r = ROOMS[i];
+                Button b = button(null, r, false);
+                boolean on = r.equals(room);
+                b.setBackground(box(on ? INK : RAISED, on ? INK : RULE));
+                b.setTextColor(on ? PAPER : INK);
+                b.setContentDescription(r + (on ? ", selected" : ""));
+                b.setOnClickListener(v -> { room = r; show(Screen.WORDS); });
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(64), 1);
+                lp.topMargin = dp(8);
+                if (i % 2 == 1) lp.leftMargin = dp(10);
+                line.addView(b, lp);
+            }
+        }
+        EditText note = field(col, report ? "What's wrong" : "What is still wrong", said);
+        note.setHint(report ? "For example: water under the kitchen sink" : "For example: it still drips when the tap runs");
+        note.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        note.setMaxLines(3);
+        talk = button(col, "Hold to talk", false);
+        talk.setContentDescription("Hold to talk. Say what is wrong. Double tap to start or stop.");
+        holdToTalk(talk, w -> { said = (note.getText().toString().trim() + " " + w).trim(); show(Screen.WORDS); });
+        note.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { said = s.toString(); }
+            public void afterTextChanged(android.text.Editable e) { }
+        });
+        if (report) dangerQuestion(col);
+        statusView = text(col, "", 16, REFUSED);
+        Button send = button(bottom, "Send", true);
+        send.setContentDescription(report ? "Send the report" : "Send: it is not fixed");
+        send.setOnClickListener(v -> { if (report) sendReport(); else sendAnswer(false); });
+    }
+
+    private void dangerQuestion(LinearLayout col) {
+        TextView ask = text(col, "Is it dangerous right now?", 16, INK);
+        ask.setTypeface(Typeface.DEFAULT_BOLD);
+        LinearLayout yn = new LinearLayout(this);
+        col.addView(yn, new LinearLayout.LayoutParams(-1, -2));
+        for (boolean yes : new boolean[]{true, false}) {
+            Button b = button(null, yes ? "Yes" : "No", false);
+            boolean on = danger != null && danger == yes;
+            b.setBackground(box(on ? INK : RAISED, on ? INK : RULE));
+            b.setTextColor(on ? PAPER : INK);
+            b.setContentDescription((yes ? "Yes, it is dangerous right now" : "No, it is not dangerous right now") + (on ? ", selected" : ""));
+            b.setOnClickListener(v -> { danger = yes; show(Screen.WORDS); });
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(64), 1);
+            if (!yes) lp.leftMargin = dp(10);
+            yn.addView(b, lp);
+        }
+    }
+
+    /** The report's request text: the room first (the server reads the room from the words), then the words. */
+    static String[] reportText(String room, String said, boolean danger) {
+        String w = said.trim();
+        String summary = room + ": " + (w.length() > 60 ? w.substring(0, 60) : w);
+        String description = w + "\n\nRoom: " + room + ". " + (danger ? "Dangerous right now: yes, it is not safe." : "Dangerous right now: no.") + "\nSent from the SmartSnagFix phone app.";
+        return new String[]{summary, description};
+    }
+
+    private void sendReport() {
+        if (room == null) { setStatus("Pick the room."); return; }
+        if (said.trim().length() < 5) { setStatus("Say or type what is wrong, in a few words."); return; }
+        if (danger == null) { setStatus("Answer the question: is it dangerous right now?"); return; }
+        if (reportType == null && !sample) { setStatus("This site has no way to report a problem yet. Ask the site office."); return; }
+        String id = PhoneBlock.newId();
+        String[] t = reportText(room, said, danger);
+        byte[] photo = Shot.fit(Shot.marked(bmp, px, py, getResources().getDisplayMetrics().density), 0);
+        final boolean warn = danger;
+        setStatus("Sending");
+        io.execute(() -> {
+            boolean queued = true;
+            try {
+                JSONObject it = Outbox.item(id, "report", null, reportType == null ? "0" : reportType[0], null, room + ", report")
+                        .put("requestTypeId", reportType == null ? "0" : reportType[1]).put("summary", t[0]).put("description", t[1]).put("taken", takenAt);
+                outbox.add(it, photo);
+                if (!sample) outbox.sendAll(client());
+                queued = outbox.list().stream().anyMatch(x -> id.equals(x.optString("id")));
+            } catch (Exception ignored) { }
+            final boolean q = queued;
+            runOnUiThread(() -> {
+                doneText = q ? "Kept on this phone. It sends when there is signal." : "Sent. The site team will look at it.";
+                doneWarn = warn ? "Make it safe first. Turn off the water or power if you can, and call the site office." : null;
+                show(Screen.DONE);
+            });
+        });
+    }
+
+    // ----- home: Is it fixed? -----
+    private void showAsk() {
+        LinearLayout bottom = column(0);
+        LinearLayout col = page("Is it fixed?", bottom);
+        java.io.File f = outbox.lastPhoto(asking.key);
+        Bitmap b = sampleThumbs.containsKey(asking.key) ? sampleThumbs.get(asking.key) : f.exists() ? BitmapFactory.decodeFile(f.getPath()) : null;
+        if (b != null) {
+            ImageView img = new ImageView(this);
+            img.setImageBitmap(b);
+            img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            img.setContentDescription("Your photo of the problem");
+            col.addView(img, new LinearLayout.LayoutParams(-1, dp(260)));
+        }
+        text(col, roomOf(asking) + ". The repair was checked and signed off by someone who did not do it.", 18, INK);
+        statusView = text(col, "", 16, REFUSED);
+        LinearLayout row = new LinearLayout(this);
+        Button yes = button(null, "Yes", true);
+        yes.setContentDescription("Yes, it is fixed");
+        yes.setOnClickListener(v -> sendAnswer(true));
+        Button no = button(null, "No", false);
+        no.setContentDescription("No, it is not fixed. Next, take a photo of what is still wrong.");
+        no.setOnClickListener(v -> { said = ""; camera(Screen.WORDS); });
+        row.addView(yes, new LinearLayout.LayoutParams(0, dp(64), 1));
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, dp(64), 1);
+        nl.leftMargin = dp(10);
+        row.addView(no, nl);
+        bottom.addView(row);
+    }
+
+    private void sendAnswer(boolean fixed) {
+        if (!fixed && said.trim().length() < 5) { setStatus("Say or type what is still wrong, in a few words."); return; }
+        if (!fixed && jpeg == null) { setStatus("Take a photo of what is still wrong."); return; }
+        String id = PhoneBlock.newId();
+        String body = PhoneBlock.answer(id, fixed, !fixed, fixed ? null : said);
+        final PortalClient.Req r = asking;
+        final byte[] photo = fixed ? null : jpeg;
+        setStatus("Sending");
+        io.execute(() -> {
+            boolean queued = true;
+            try {
+                outbox.add(Outbox.item(id, "answer", r.key, r.serviceDeskId, body, roomOf(r) + ", is it fixed"), photo);
+                if (!sample) outbox.sendAll(client());
+                queued = outbox.list().stream().anyMatch(x -> id.equals(x.optString("id")));
+            } catch (Exception ignored) { }
+            final boolean q = queued;
+            runOnUiThread(() -> {
+                doneText = q ? "Kept on this phone. It sends when there is signal." : fixed ? "Thanks. We noted that it is fixed." : "Thanks. The site team will look at it again.";
+                doneWarn = null;
+                ready.remove(r.key);
+                show(Screen.DONE);
+            });
+        });
+    }
+
+    private void showDone() {
+        LinearLayout bottom = column(0);
+        LinearLayout col = page(doneText == null ? "Sent" : doneText, bottom);
+        if (doneWarn != null) {
+            TextView w = text(col, doneWarn, 20, REFUSED);
+            w.setTypeface(Typeface.DEFAULT_BOLD);
+        }
+        if (bmp != null) {
+            ImageView img = new ImageView(this);
+            img.setImageBitmap(px >= 0 && asking == null ? Shot.marked(bmp, px, py, 1) : bmp);
+            img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            img.setContentDescription("The photo you sent");
+            col.addView(img, new LinearLayout.LayoutParams(-1, dp(260)));
+        }
+        Button back = button(bottom, "My home", true);
+        back.setOnClickListener(v -> { asking = null; show(Screen.HOME); refresh(); });
+    }
+
+    // ---------- camera ----------
+    /** The phone's own camera app writes one file the app hands it; then the photo is made ready and the next screen opens. */
+    private void camera(Screen next) {
+        afterCamera = next;
+        if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) { requestPermissions(new String[]{Manifest.permission.CAMERA}, CAM_PERM); return; }
+        Intent i = new Intent(MediaStore.ACTION_IMAGE_CAPTURE).putExtra(MediaStore.EXTRA_OUTPUT, Shot.uri())
+                .addFlags(Intent.FLAG_GRANT_WRITE_URI_PERMISSION | Intent.FLAG_GRANT_READ_URI_PERMISSION);
+        try { Shot.file(this).delete(); startActivityForResult(i, CAMERA); } catch (Exception e) { setStatus("No camera app on this phone opens."); }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != CAMERA || res != RESULT_OK) return;
+        final String at = java.time.Instant.now().toString();
+        io.execute(() -> {
+            byte[] ready1 = null;
+            try { ready1 = Shot.prepare(java.nio.file.Files.readAllBytes(Shot.file(this).toPath())); } catch (Exception ignored) { }
+            Shot.file(this).delete();
+            final byte[] r = ready1;
+            runOnUiThread(() -> {
+                if (r == null) { setStatus("The photo did not come back from the camera. Take it again."); return; }
+                jpeg = r;
+                bmp = BitmapFactory.decodeByteArray(r, 0, r.length);
+                takenAt = at;
+                if (afterCamera == Screen.PIN) { px = py = -1; }
+                show(afterCamera);
+            });
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int req, String[] perms, int[] res) {
+        super.onRequestPermissionsResult(req, perms, res);
+        boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
+        if (req == CAM_PERM && ok) camera(afterCamera);
+        else if (req == CAM_PERM) setStatus("Turn on Camera for this app in Settings to take the photo.");
+        else if (req == MIC_PERM && !ok) setStatus("No microphone, so set the numbers with Less and More.");
+    }
+
+    // ---------- hold to talk ----------
+    interface Heard { void heard(String words); }
+
+    private void holdToTalk(Button b, Heard h) {
+        final long[] down = {0};
+        b.setOnTouchListener((v, e) -> {
+            if (e.getAction() == MotionEvent.ACTION_DOWN) { down[0] = android.os.SystemClock.uptimeMillis(); startListening(h); }
+            else if ((e.getAction() == MotionEvent.ACTION_UP || e.getAction() == MotionEvent.ACTION_CANCEL) && android.os.SystemClock.uptimeMillis() - down[0] > 600 && listening && rec != null) rec.stopListening();
+            return true;
+        });
+        b.setOnClickListener(v -> { if (listening && rec != null) rec.stopListening(); else startListening(h); });
+    }
+
+    private void startListening(Heard h) {
+        if (listening) return;
+        if (!SpeechRecognizer.isRecognitionAvailable(this)) { setStatus("Speech is not available on this phone. Set the numbers with Less and More."); return; }
+        if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) { requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, MIC_PERM); return; }
+        if (rec == null) rec = SpeechRecognizer.createSpeechRecognizer(this);
+        rec.setRecognitionListener(new RecognitionListener() {
+            @Override public void onResults(Bundle r) {
+                ArrayList<String> s = r.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                listeningDone();
+                if (s != null && !s.isEmpty()) h.heard(s.get(0));
+            }
+            @Override public void onError(int e) {
+                listeningDone();
+                setStatus(e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "Didn't catch that. Hold to talk and try again." : "Couldn't listen here. Set it by hand.");
+            }
+            @Override public void onReadyForSpeech(Bundle p) { }
+            @Override public void onBeginningOfSpeech() { }
+            @Override public void onRmsChanged(float v) { }
+            @Override public void onBufferReceived(byte[] b) { }
+            @Override public void onEndOfSpeech() { }
+            @Override public void onPartialResults(Bundle p) { }
+            @Override public void onEvent(int t, Bundle p) { }
+        });
+        listening = true;
+        if (talk != null) { talk.setText("Listening. Let go when done."); flat(talk, true); }
+        rec.startListening(new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE, "en-US")
+                .putExtra(RecognizerIntent.EXTRA_CALLING_PACKAGE, getPackageName()));
+    }
+
+    private void stopListening() {
+        if (listening && rec != null) rec.cancel();
+        listeningDone();
+    }
+
+    private void listeningDone() {
+        listening = false;
+        if (talk != null) { talk.setText(crewMode ? "Say materials and labor" : "Hold to talk"); flat(talk, false); }
+    }
+
+    // ---------- small view helpers (the same tokens as the capture app; neutral grays, no pure white) ----------
+    private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
+
+    private void setStatus(String s) {
+        if (statusView == null) return;
+        statusView.setText(s);
+        statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+    }
+
+    private void padForBars(View v) {
+        v.setOnApplyWindowInsetsListener((x, in) -> {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets i = in.getInsets(WindowInsets.Type.systemBars() | WindowInsets.Type.ime() | WindowInsets.Type.displayCutout());
+                x.setPadding(i.left, i.top, i.right, i.bottom);
+            } else x.setPadding(in.getSystemWindowInsetLeft(), in.getSystemWindowInsetTop(), in.getSystemWindowInsetRight(), in.getSystemWindowInsetBottom());
+            return in;
+        });
+        if (Build.VERSION.SDK_INT >= 30 && getWindow().getInsetsController() != null) {
+            int both = android.view.WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS | android.view.WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+            getWindow().getInsetsController().setSystemBarsAppearance(both, both);
+        }
+    }
+
+    private LinearLayout column(int pad) {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(pad, pad, pad, pad);
+        return c;
+    }
+
+    private TextView text(ViewGroup parent, String s, int sp, int color) {
+        TextView t = new TextView(this);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        t.setPadding(0, dp(6), 0, dp(6));
+        if (parent != null) parent.addView(t);
+        return t;
+    }
+
+    private EditText field(LinearLayout parent, String label, String value) {
+        EditText e = new EditText(this);
+        e.setId(View.generateViewId());
+        TextView l = text(parent, label, 16, INK);
+        l.setTypeface(Typeface.DEFAULT_BOLD);
+        l.setLabelFor(e.getId());
+        e.setTextSize(18);
+        e.setTextColor(INK);
+        e.setHintTextColor(SUBTLE);
+        e.setMinHeight(dp(56));
+        e.setPadding(dp(14), dp(10), dp(14), dp(10));
+        e.setBackground(box(RAISED, RULE));
+        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        e.setText(value == null ? "" : value);
+        parent.addView(e, new LinearLayout.LayoutParams(-1, -2));
+        return e;
+    }
+
+    private GradientDrawable box(int fill, int stroke) {
+        GradientDrawable d = new GradientDrawable();
+        d.setCornerRadius(dp(2));
+        d.setColor(fill);
+        d.setStroke(dp(1), stroke);
+        return d;
+    }
+
+    /** A row's rule under it only. */
+    private android.graphics.drawable.Drawable rule() {
+        GradientDrawable line = new GradientDrawable();
+        line.setColor(RULE);
+        android.graphics.drawable.LayerDrawable l = new android.graphics.drawable.LayerDrawable(new android.graphics.drawable.Drawable[]{line, new android.graphics.drawable.ColorDrawable(GROUND)});
+        l.setLayerInset(1, 0, 0, 0, dp(1));
+        return l;
+    }
+
+    /** Ink fill for the one action, raised paper for the rest; flat, no shadow. */
+    private void flat(Button b, boolean filled) {
+        b.setBackground(box(filled ? INK : RAISED, filled ? INK : RULE));
+        b.setTextColor(filled ? PAPER : INK);
+        b.setStateListAnimator(null);
+        b.setElevation(0);
+    }
+
+    /** 64 dp tall; added full width when a parent is given. */
+    private Button button(ViewGroup parent, String s, boolean primary) {
+        Button b = new Button(this);
+        b.setText(s);
+        b.setAllCaps(false);
+        b.setTextSize(18);
+        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setMinHeight(dp(64));
+        flat(b, primary);
+        if (parent != null) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(64));
+            lp.topMargin = dp(10);
+            parent.addView(b, lp);
+        }
+        return b;
+    }
+}

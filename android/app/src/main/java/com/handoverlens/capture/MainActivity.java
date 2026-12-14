@@ -63,7 +63,7 @@ import java.util.concurrent.Executors;
  * Screens: camera (unit and room carried forward), pin and note, sent.
  */
 public class MainActivity extends Activity {
-    private static final int SPEECH = 2, CAM_PERM = 10, MIC_PERM = 11;
+    private static final int SPEECH = 2, CAM_PERM = 10, MIC_PERM = 11, LOOK_ANSWER = 12;
     // START and the P_ screens are public mode (no sign-in): ZIP, photo and words, the read, the warranty question,
     // "report it to your builder", and the fixers near the ZIP. One decision per screen.
     private enum Screen { SIGN_IN, CAMERA, PIN, SENT, WAITING, REPORTS, RECHECK, START, P_ZIP, P_WORDS, P_READ, P_WARRANTY, P_BUILDER, P_FIXERS }
@@ -154,6 +154,13 @@ public class MainActivity extends Activity {
     private final java.util.List<String[]> answers = new ArrayList<>();
     private Public.Fixers fixerList;
     private String fixersError;
+    // The photo read (docs/photo-look-contract.md): the last capture's look, polled in the background, as a card on
+    // the camera and a line in My reports. Never holds the camera.
+    final java.util.Map<String, org.json.JSONObject> looks = new java.util.HashMap<>();
+    String lookKey;
+    private long lookStarted;
+    private int lookGen, answeredRound;
+    private TextView lookCard;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -168,6 +175,9 @@ public class MainActivity extends Activity {
         camHandler = new Handler(camThread.getLooper());
         // The camera screen itself opens in onResume.
         zip = Public.savedZip(this);
+        // A crew member or a resident (no Jira seat) signed in before: their own screens, not the QA capture.
+        String mode = getSharedPreferences(MODE_PREFS, MODE_PRIVATE).getString("mode", "qa");
+        if (secrets.has() && !"qa".equals(mode)) { openPortal(mode); return; }
         if (secrets.has()) { loadCatalog(); screen = Screen.CAMERA; } else show(Screen.START);
     }
 
@@ -270,6 +280,7 @@ public class MainActivity extends Activity {
         reportsBody = null;
         note = null;
         talk = null;
+        lookCard = null;
         handleBack(ownBack());
         lightBars(s != Screen.CAMERA);
         if (s == Screen.CAMERA) showCamera();
@@ -307,6 +318,12 @@ public class MainActivity extends Activity {
         EditText email = field(root, "Atlassian email", "you@example.com", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, secrets.email());
         EditText token = field(root, "API token", "Paste your API token", InputType.TYPE_TEXT_VARIATION_PASSWORD, "");
         if (error != null) text(root, error, 15, REFUSED);
+        if (error != null && error.startsWith(PORTAL_ONLY)) {
+            // The honest fallback: a portal-only account has no API token, but the portal works in the browser.
+            final String site0 = site.getText().toString().trim();
+            Button portal = button(root, "Open the portal in the browser", false, 64);
+            portal.setOnClickListener(v -> { if (!site0.isEmpty()) openInBrowser(new PortalClient(site0, "", "").portalsUrl()); });
+        }
         Button go = button(root, "Sign in", true, 64);
         go.setOnClickListener(v -> {
             String s = site.getText().toString().trim(), e = email.getText().toString().trim(), tk = token.getText().toString().trim();
@@ -314,14 +331,51 @@ public class MainActivity extends Activity {
             go.setEnabled(false);
             io.execute(() -> {
                 try {
-                    new JiraClient(s, e, tk).whoami();
+                    String mode = detectMode(s, e, tk);
                     secrets.save(s, e, tk);
-                    runOnUiThread(() -> { loadCatalog(); show(Screen.CAMERA); });
+                    getSharedPreferences(MODE_PREFS, MODE_PRIVATE).edit().putString("mode", mode).apply();
+                    runOnUiThread(() -> { if ("qa".equals(mode)) { loadCatalog(); show(Screen.CAMERA); } else openPortal(mode); });
                 } catch (Exception ex) {
                     runOnUiThread(() -> showSignIn(ex instanceof java.net.UnknownHostException ? "Can't reach " + s + ". Check the site name and your connection." : ex.getMessage()));
                 }
             });
         });
+    }
+
+    static final String MODE_PREFS = "handoverlens-mode";
+    static final String PORTAL_ONLY = "This account can't sign in with a token.";
+
+    /**
+     * Sign-in decides the mode (docs/contractor-phone-contract.md, section 2): staff who can read the SmartSnagFix
+     * project's units get the QA capture; anyone else is a portal customer, a crew when a request of theirs carries a job
+     * card, else a resident. Throws the words to show when neither the site nor the portal takes the token.
+     */
+    static String detectMode(String site, String email, String token) throws Exception {
+        boolean staff;
+        try { new JiraClient(site, email, token).whoami(); staff = true; } catch (java.net.UnknownHostException e) { throw e; } catch (Exception e) { staff = false; }
+        if (staff) {
+            Units.Catalog cat = null;
+            try { cat = new JiraClient(site, email, token).loadUnits(); } catch (Exception ignored) { }
+            if (cat != null && cat.fromJira) return "qa";
+        }
+        java.util.List<PortalClient.Req> mine;
+        try { mine = new PortalClient(site, email, token).myRequests(false); }
+        catch (JiraClient.HttpError e) {
+            if (staff) return "qa"; // a Jira user on a site without a portal: the capture app as before
+            throw new Exception(PORTAL_ONLY + " Crews and homeowners need an Atlassian account: ask the site team to convert your portal account, then make an API token. Until then, use the portal in the browser.");
+        }
+        return modeOf(mine);
+    }
+
+    /** A crew when any of their requests carries a SmartSnagFix job card; otherwise a resident. */
+    static String modeOf(java.util.List<PortalClient.Req> mine) {
+        for (PortalClient.Req r : mine) if (PhoneBlock.readCard(r.description) != null) return "crew";
+        return "home";
+    }
+
+    private void openPortal(String mode) {
+        startActivity(new Intent(this, PortalActivity.class).putExtra(PortalActivity.EXTRA_MODE, mode));
+        finish();
     }
 
     /** Units and rooms come from the SmartSnagFix project in Jira; the demo list is only a fallback. */
@@ -490,6 +544,12 @@ public class MainActivity extends Activity {
             wl.bottomMargin = dp(140);
             over.addView(entries, wl);
             refreshWaitingEntry();
+            if (lookKey != null) {
+                FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
+                ll.topMargin = dp(80);
+                ll.leftMargin = ll.rightMargin = dp(16);
+                over.addView(lookCard(), ll);
+            }
         }
         frame.addView(over, new FrameLayout.LayoutParams(-1, -1));
     }
@@ -1108,6 +1168,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == LOOK_ANSWER && res == RESULT_OK && data != null) {
+            ArrayList<String> said = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+            if (said != null && !said.isEmpty()) sendLookAnswer(said.get(0));
+            return;
+        }
         if (req == SPEECH && res == RESULT_OK && data != null) {
             ArrayList<String> said = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (said != null && !said.isEmpty()) addWords(said.get(0));
@@ -1154,11 +1219,14 @@ public class MainActivity extends Activity {
         final byte[] photo = jpeg;
         final boolean danger = "not_fixed".equals(verdict) && hazard != null && hazard;
         final java.io.File clip = clipFile();
+        final byte[] crop = Look.crop(bmp, px, py);
         io.execute(() -> {
             try {
                 JiraClient j = new JiraClient(secrets.site(), secrets.email(), secrets.token());
                 boolean big = clip.length() > JiraClient.CLIP_MAX;
                 String key = j.raise(project, where, prop, words, big ? "Captured on the SmartSnagFix Capture app. The clip was over 5 MB, so it was not attached." : null);
+                // The crop goes first: the photo read starts as soon as it lands (a failed crop only means the server cuts its own).
+                if (crop != null) { try { j.attach(key, crop, "crop.jpg", "image/jpeg"); } catch (Exception ignored) { } }
                 j.attach(key, photo, "capture.jpg", "image/jpeg");
                 if (clip.length() > 0 && !big) {
                     // The photo and words are in; a clip that fails to upload must not send the item twice.
@@ -1172,6 +1240,12 @@ public class MainActivity extends Activity {
                     sentPlace = where;
                     sentRecheckOf = of == null ? null : of.key;
                     sentHazard = of != null && danger;
+                    if (of == null) {
+                        // Straight back to the camera, same unit and room; the read arrives as a card there.
+                        startLook(key);
+                        retake();
+                        return;
+                    }
                     recheck = null;
                     show(Screen.SENT);
                 });
@@ -1241,6 +1315,114 @@ public class MainActivity extends Activity {
     private void nextDefect() {
         if (sentRecheckOf != null) { sentRecheckOf = null; show(Screen.REPORTS); refreshReports(); return; }
         retake();
+    }
+
+    // ---------- the photo read ----------
+    /** A new capture's read: polled in the background from now, shown on the camera. */
+    void startLook(String key) {
+        lookKey = key;
+        looks.remove(key);
+        answeredRound = 0;
+        lookStarted = SystemClock.uptimeMillis();
+        pollLook(++lookGen);
+    }
+
+    /** One poll, then the next on the contract's schedule; stops on ready or error, or when a newer capture took over. */
+    private void pollLook(int gen) {
+        final String key = lookKey;
+        if (key == null || sample) return;
+        io.execute(() -> {
+            org.json.JSONObject got = null;
+            try { got = client().look(key); } catch (Exception ignored) { }
+            final org.json.JSONObject g = got;
+            runOnUiThread(() -> {
+                if (gen != lookGen) return;
+                if (g != null) looks.put(key, g);
+                if (screen == Screen.REPORTS) fillReports();
+                paintLook();
+                long now = System.currentTimeMillis();
+                long wait = Look.nextDelay(SystemClock.uptimeMillis() - lookStarted);
+                if (!(g != null && Look.done(g, now)) && wait > 0) ui.postDelayed(() -> pollLook(gen), wait);
+            });
+        });
+    }
+
+    private TextView lookCard() {
+        lookCard = new TextView(this);
+        lookCard.setTextSize(17);
+        lookCard.setTextColor(PAPER);
+        lookCard.setPadding(dp(16), dp(12), dp(16), dp(12));
+        lookCard.setBackground(box(INK, RULE_BOLD));
+        lookCard.setMinHeight(dp(64));
+        lookCard.setMaxLines(7);
+        lookCard.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        lookCard.setOnClickListener(v -> {
+            org.json.JSONObject l = looks.get(lookKey);
+            if (Look.canAnswer(l, System.currentTimeMillis(), answeredRound)) answerLookByVoice(l.optString("question"));
+            else if (lookKey != null) openInBrowser(JiraClient.browseUrl(secrets.site(), lookKey));
+        });
+        paintLook();
+        return lookCard;
+    }
+
+    /** The card's words: the label, then the read as it stands, then what a tap does. */
+    private void paintLook() {
+        if (lookCard == null || lookKey == null) return;
+        org.json.JSONObject l = looks.get(lookKey);
+        long now = System.currentTimeMillis();
+        boolean ask = Look.canAnswer(l, now, answeredRound);
+        String body = Look.LABEL + "\n" + Look.card(lookKey, l, now) + (ask ? "\nTap to answer by voice." : "");
+        // "Make it safe first." in bold, so a danger reads before the rest.
+        android.text.SpannableString shown = new android.text.SpannableString(body);
+        int safe = body.indexOf("Make it safe first.");
+        if (safe >= 0) shown.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), safe, safe + "Make it safe first.".length(), 0);
+        lookCard.setText(shown);
+        lookCard.setContentDescription(body.replace("\n", ". ") + (ask ? "" : " Opens " + lookKey + " in the browser."));
+    }
+
+    /** The phone's own speech screen asks the question; the words go back as the answer comment. */
+    private void answerLookByVoice(String question) {
+        Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+                .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+                .putExtra(RecognizerIntent.EXTRA_PROMPT, question);
+        try { startActivityForResult(i, LOOK_ANSWER); } catch (Exception e) { setStatus("Speech isn't available on this phone, so answer in Jira."); }
+    }
+
+    /** Posts once per question, then polls for the next round. */
+    private void sendLookAnswer(String words) {
+        final String key = lookKey;
+        final org.json.JSONObject l = looks.get(key);
+        if (key == null || !Look.canAnswer(l, System.currentTimeMillis(), answeredRound)) return;
+        final int round = l.optInt("round", 1);
+        answeredRound = round;
+        io.execute(() -> {
+            boolean sent;
+            try { client().answerLook(key, words); sent = true; } catch (Exception e) { sent = false; }
+            final boolean ok = sent;
+            runOnUiThread(() -> {
+                if (!ok) { answeredRound = round - 1; setStatus("Your answer did not send. Tap the card to try again."); paintLook(); return; }
+                try {
+                    // Until the server's next round shows up, the card says the answer is being read.
+                    looks.put(key, new org.json.JSONObject(l.toString()).put("status", "pending").put("round", round + 1).put("at", java.time.Instant.now().toString()));
+                } catch (org.json.JSONException ignored) { }
+                lookStarted = SystemClock.uptimeMillis();
+                paintLook();
+                pollLook(++lookGen);
+            });
+        });
+    }
+
+    /** My reports: the read of the newest items, fetched once each in the background. */
+    private void fetchLooks(java.util.List<Reports.Row> rows) {
+        if (sample) return;
+        final java.util.List<String> keys = new java.util.ArrayList<>();
+        for (Reports.Row r : rows) if (!looks.containsKey(r.key) && keys.size() < 8) keys.add(r.key);
+        if (keys.isEmpty()) return;
+        io.execute(() -> {
+            java.util.Map<String, org.json.JSONObject> got = new java.util.HashMap<>();
+            try { JiraClient j = client(); for (String k : keys) { org.json.JSONObject l = j.look(k); if (l != null) got.put(k, l); } } catch (Exception ignored) { }
+            runOnUiThread(() -> { looks.putAll(got); if (screen == Screen.REPORTS && !got.isEmpty()) fillReports(); });
+        });
     }
 
     // ---------- waiting on me ----------
@@ -1455,7 +1637,7 @@ public class MainActivity extends Activity {
                 reportsLoading = false;
                 if (sample) return;
                 if (code == 401) { showSignIn("Sign in again: your site did not accept the saved API token."); return; }
-                if (got != null) { reportRows = got; reportsError = null; }
+                if (got != null) { reportRows = got; reportsError = null; fetchLooks(got); }
                 else reportsError = code == -1 ? "Not updated: no connection." : "Not updated: Jira could not answer (" + code + ").";
                 fillReports();
             });
@@ -1522,6 +1704,12 @@ public class MainActivity extends Activity {
         w.setTypeface(Typeface.DEFAULT_BOLD);
         w.setPadding(0, 0, 0, 0);
         if (!age.isEmpty()) text(line, ", " + age, 16, SUBTLE).setPadding(0, 0, 0, 0);
+        org.json.JSONObject look = looks.get(r.key);
+        if (look != null) {
+            TextView lk = text(mid, Look.card(r.key, look, now), 15, look.optBoolean("hazard") ? REFUSED : SUBTLE);
+            lk.setMaxLines(4);
+            lk.setContentDescription(Look.LABEL + ". " + Look.card(r.key, look, now));
+        }
 
         if (r.recheckable()) {
             Button again = button(null, "Re-check", false, 56);
