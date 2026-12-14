@@ -48,3 +48,26 @@ export function notifyText(p: { actorName: string; company?: string; issueKey: s
     'Approve or reject in the SmartSnagFix panel on this item.',
   ].filter(Boolean).join(' ');
 }
+
+/**
+ * The phone's "Waiting on me" index (manifest jira:entityProperty hl-waiting-index). Account IDs, the role word and an
+ * ISO time only: no names, no text. Jira's own browse permission decides who sees the item in the JQL.
+ */
+export type WaitingProp = { waitingOn: WaitingOn; who: string[]; since: string; step?: number };
+export const WAITING_PROP = 'handoverlens.waiting';
+
+/** Decisions and the waits each one settles. A step decision settles only the wait on that step. */
+const SETTLES: Record<string, WaitingOn[] | 'all'> = {
+  triage_accepted: ['triage'], triage_rejected: ['triage'],
+  stage_witnessed: ['witness'], stage_witness_rejected: ['witness'],
+  claim_accepted: ['claim'], claim_sent_back: ['claim'],
+  crew_confirmed: ['headcount'], quick_fix_rejected: ['check'],
+  stage_rejected: 'all', signed: 'all', closed: 'all',
+};
+/** True when this decision settles the stored wait (so the property is deleted). */
+export function clearsWait(action: string, step: number | undefined, p: WaitingProp): boolean {
+  const s = SETTLES[action];
+  if (!s) return false;
+  if (s === 'all') return true;
+  return s.includes(p.waitingOn) && (p.step === undefined || step === undefined || p.step === step);
+}

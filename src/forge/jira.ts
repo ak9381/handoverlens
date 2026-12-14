@@ -1,5 +1,6 @@
 import api, { route } from '@forge/api';
 import type { Jira, JiraAdmin } from '../service/ports';
+import { WAITING_PROP, type WaitingProp } from '../core/notify';
 
 const adf = (text: string) => ({
   type: 'doc',
@@ -166,6 +167,15 @@ export class ForgeJira implements Jira {
   async setIssueProperty(issueKey: string, propertyKey: string, value: unknown) {
     const r = await this.call(route`/rest/api/3/issue/${issueKey}/properties/${propertyKey}`, { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
     if (!r.ok) throw new Error(`Jira property write failed (${r.status})`);
+  }
+
+  async setWaitingProperty(issueKey: string, value: WaitingProp | null) {
+    const path = route`/rest/api/3/issue/${issueKey}/properties/${WAITING_PROP}`;
+    const r = value
+      ? await jiraCall('app')(path, { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(value) })
+      : await jiraCall('app')(path, { method: 'DELETE' });
+    // A delete of a property that is not there is already done.
+    if (!r.ok && !(value === null && r.status === 404)) throw new Error(`Waiting property failed (${r.status})`);
   }
 
   async updateIssue(issueKey: string, summary: string, description: string) {

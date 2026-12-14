@@ -3,7 +3,7 @@
 // throws, never undoes the event, and never tells the person who did the work (demo mode: the signed-in person, marked).
 import { fail, ok, type AuditEntry, type FixPlan, type Procedure, type Rca, type Result, type Role, type Snag, type StageRecord } from '../core/types';
 import type { ThreadRow, WaitingOn } from '../core/vpTypes';
-import { notifyText, pickReviewers, waitingOn } from '../core/notify';
+import { clearsWait, notifyText, pickReviewers, waitingOn, type WaitingProp } from '../core/notify';
 import { APP_ACTOR, itemThread } from '../core/thread';
 import { personOf, roleOf } from '../core/sod';
 import { unitWords } from '../core/property';
@@ -29,6 +29,9 @@ type Pending = { issueKey: string; text: string; mentions: string[]; detail: Not
 /** Comments that failed, one meta key each, for the daily nudge to try once more. */
 const RETRY = 'notifyRetry:';
 /** The failure's audit key, kept to the characters a storage key allows. */
+/** The waiting property as last decided, per item, and the items whose write has not reached Jira yet. */
+const WAIT_COPY = 'waiting:';
+const WAIT_RETRY = 'waitRetry:';
 const retryKey = (auditKey: string) => RETRY + auditKey.replace(/[^a-zA-Z0-9:._#-]/g, '-');
 
 /** An Atlassian account (not an owner, a WhatsApp number, a seeded person or the agent). */
@@ -45,7 +48,7 @@ export class LoopDesk {
   async afterEvent(entry: AuditEntry, snagAfter: Snag): Promise<void> {
     try {
       const w = waitingOn(entry, snagAfter.state);
-      if (!w || (w.waitingOn === 'triage' && snagAfter.triage !== 'pending')) return;
+      if (!w || (w.waitingOn === 'triage' && snagAfter.triage !== 'pending')) return await this.settle(entry);
       const c = await this.h.loadChain(entry.issueKey);
       if (!c) return;
       const s = await this.h.store.getSettings();
@@ -57,6 +60,8 @@ export class LoopDesk {
       for (const a of workers) if (a) exclude.add(personOf(a));
       const acted = (await this.h.store.listAudit(entry.issueKey)).map((a) => personOf(a.actor));
       let { mention, more } = pickReviewers(w.role, s.roleMap ?? {}, exclude, acted);
+      // The index takes the reviewers before the demo's self-mention: one person in every role lists nothing.
+      await this.writeWait(entry.issueKey, { waitingOn: w.waitingOn, who: mention.filter(isAccount), since: entry.at, ...(seq !== undefined ? { step: seq } : {}) });
       // Owner decision 14 Dec: in demo mode one person plays every role, so they are told anyway, marked Demo.
       const signedIn = !mention.length && s.demoMode ? await this.demoPlayer(actor) : undefined;
       const demo = !!signedIn;
@@ -93,14 +98,48 @@ export class LoopDesk {
     return views.find((x) => x.value?.persona === 'tenant' && x.value.unitId === unit)?.key.slice('view:'.length);
   }
 
-  /** The daily nudge: each failed comment is tried once more, then left in the audit as failed. */
+  /**
+   * The daily nudge: each failed comment is tried once more, then left in the audit as failed. A waiting property that
+   * did not reach Jira is written again from the stored copy (the latest intent) until it lands.
+   */
   async retryFailed(): Promise<void> {
     // Each entry is deleted by its own key, so a failure queued while this runs stays for the next nudge.
     for (const { key, value } of await this.h.store.listMeta<Pending>(RETRY)) {
       await this.h.store.deleteMeta(key);
       await this.send(value, false).catch(() => undefined);
     }
+    for (const { key } of await this.h.store.listMeta(WAIT_RETRY)) {
+      const issueKey = key.slice(WAIT_RETRY.length);
+      await this.writeWait(issueKey, (await this.h.store.getMeta<WaitingProp>(WAIT_COPY + issueKey)) ?? null, true).catch(() => undefined);
+    }
   }
+
+  /** A decision that settles the stored wait deletes the property. Never throws. */
+  private async settle(entry: AuditEntry): Promise<void> {
+    const cur = await this.h.store.getMeta<WaitingProp>(WAIT_COPY + entry.issueKey);
+    if (cur && clearsWait(entry.action, (entry.detail as { seq?: number } | undefined)?.seq, cur)) await this.writeWait(entry.issueKey, null);
+  }
+
+  /**
+   * Writes (or with null deletes) handoverlens.waiting as the app. The stored copy changes first; a failed or slow Jira
+   * is audited and queued for the daily nudge, and never blocks or undoes the decision.
+   */
+  private async writeWait(issueKey: string, p: WaitingProp | null, retried = false): Promise<void> {
+    if (!retried) await (p ? this.h.store.putMeta(WAIT_COPY + issueKey, p) : this.h.store.deleteMeta(WAIT_COPY + issueKey));
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    try {
+      const slow = new Promise<never>((_, no) => { timer = setTimeout(() => no(new Error('slow')), LoopDesk.propMs); });
+      await Promise.race([this.h.deps.jira.setWaitingProperty(issueKey, p), slow]);
+      if (retried) await this.h.store.deleteMeta(WAIT_RETRY + issueKey);
+    } catch {
+      await this.h.store.addAudit(await this.h.audit(issueKey, APP_ACTOR, 'waiting_prop_failed', { cleared: !p, ...(retried ? { retried: true } : {}) }));
+      await this.h.store.putMeta(WAIT_RETRY + issueKey, true);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+  /** How long a property write may take before the decision goes on without it (resolvers have 25 s in all). */
+  static propMs = 4000;
 
   private async send(p: Pending, queueOnFail: boolean): Promise<void> {
     try {

@@ -4,6 +4,7 @@ import type { Muster } from '../core/muster';
 import type { RaBill } from '../core/runningBill';
 import type { BillPart } from '../core/billPart';
 import { base64ToBytes, bytesToBase64 } from '../core/roomScan';
+import { WAITING_PROP, type WaitingProp } from '../core/notify';
 import type { AtomicOp, Confluence, ConfluencePage, Jira, JiraAdmin, Settings, Store } from './ports';
 
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
@@ -135,8 +136,25 @@ export class FakeJira implements Jira {
   attachments = new Map<string, { issueKey: string; fileName: string; mimeType: string; base64: string; author?: string }>();
   /** Who the app's own uploads are from (Jira records the calling user). */
   uploader = 'local-demo-user';
-  snapshot() { return { counter: this.counter, issues: [...this.issues], attachments: [...this.attachments] }; }
-  restore(d: ReturnType<FakeJira['snapshot']>) { this.counter = d.counter; this.issues = new Map(d.issues); this.attachments = new Map(d.attachments ?? []); }
+  snapshot() { return { counter: this.counter, issues: [...this.issues], attachments: [...this.attachments], properties: [...this.properties] }; }
+  restore(d: ReturnType<FakeJira['snapshot']>) { this.counter = d.counter; this.issues = new Map(d.issues); this.attachments = new Map(d.attachments ?? []); this.properties = new Map(d.properties ?? []); }
+  async setWaitingProperty(key: string, value: WaitingProp | null) {
+    if (value) this.properties.set(`${key}/${WAITING_PROP}`, clone(value));
+    else this.properties.delete(`${key}/${WAITING_PROP}`);
+  }
+  /**
+   * The phone's one JQL, as Jira answers it for the signed-in account: items whose waiting property lists them, oldest
+   * first. shortcut: only `ssfWaitingWho = currentUser()` (with an optional project clause) is understood; a real JQL
+   * parser is Jira's job.
+   */
+  async searchJql(jql: string, accountId: string): Promise<{ key: string; summary: string; properties: Record<string, WaitingProp> }[]> {
+    if (!/\bssfWaitingWho\s*=\s*currentUser\(\)/.test(jql)) throw new Error('400: the mock answers only the waiting JQL');
+    const project = /project\s*=\s*"?([A-Z][A-Z0-9]+)"?/.exec(jql)?.[1];
+    return [...this.properties]
+      .filter(([k, v]) => k.endsWith(`/${WAITING_PROP}`) && (v as WaitingProp).who.includes(accountId) && (!project || k.startsWith(`${project}-`)))
+      .map(([k, v]) => ({ key: k.split('/')[0], summary: this.issues.get(k.split('/')[0])?.summary ?? '', properties: { [WAITING_PROP]: clone(v as WaitingProp) } }))
+      .sort((a, b) => a.properties[WAITING_PROP].since.localeCompare(b.properties[WAITING_PROP].since));
+  }
   async addAttachment(issueKey: string, fileName: string, bytes: Uint8Array, mimeType: string) {
     if (!this.issues.has(issueKey)) throw new Error(`No issue ${issueKey}`);
     const id = String(10_000 + this.attachments.size + 1);
