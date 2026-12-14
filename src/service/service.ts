@@ -204,7 +204,8 @@ export class HandoverService {
       const note = String(p.note ?? '').trim().slice(0, 1000);
       const raw = `Came back after ${sn.issueKey}: ${note || sn.rawText}`.slice(0, 2000);
       const [issueKey] = await this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', [{ summary: snagSummary(unitWords(await this.store.getUnit(sn.unitId), sn.unitId, s.property), sn.room, raw), description: `${raw}\n\nThe owner says ${sn.issueKey} is not fixed. The full procedure applies.` }]);
-      const back: Snag = { issueKey, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: raw, state: 'raised', raisedBy: actor, raisedAt: this.now(), woId: sn.woId, source: 'tenant', stage: 'warranty', lane: 'proven', comebackOf: sn.issueKey, ownerRequestKey: sn.ownerRequestKey, ownerNotified: 'Reported again' };
+      // Waits for QA triage: QA marks which step of the original procedure failed before it is routed.
+      const back: Snag = { issueKey, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: raw, state: 'raised', raisedBy: actor, raisedAt: this.now(), woId: sn.woId, source: 'tenant', triage: 'pending', stage: 'warranty', lane: 'proven', comebackOf: sn.issueKey, ownerRequestKey: sn.ownerRequestKey, ownerNotified: 'Reported again' };
       await this.deps.jira.linkIssues(sn.issueKey, issueKey).catch(() => undefined);
       await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerRequestKey: undefined } }, { kind: 'audit', value: await this.audit(sn.issueKey, actor, 'owner_not_fixed', { comeback: issueKey }) }]);
       await this.commit([{ kind: 'snag', value: back }, { kind: 'audit', value: await this.audit(issueKey, actor, 'raised', { source: 'tenant', comebackOf: sn.issueKey }) }]);
@@ -473,6 +474,43 @@ export class HandoverService {
   }
 
   // ---------- procedure change from comebacks (rules group, Rovo words, a different approver signs) ----------
+  /** What QA picks from on a comeback: every step of the procedure version the original item's plan pinned (no plan: none). */
+  private async comebackChoices(sn: Snag): Promise<{ procedureId: string; version?: number; steps: Step[] } | undefined> {
+    if (!sn.comebackOf) return undefined;
+    const plan = await this.store.getPlan(sn.comebackOf);
+    const proc = plan ? await this.pinnedProcedure(plan.pageId, plan.pageVersion) : undefined;
+    return proc ? { procedureId: proc.procedureId, version: proc.version, steps: proc.steps } : { procedureId: '', steps: [] };
+  }
+
+  /** A comeback on its chain: what it came back after, the steps QA picks from, and the step QA marked. */
+  private async comebackView(sn: Snag): Promise<ComebackView> {
+    const choices = (await this.comebackChoices(sn))!;
+    const mark = (await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps'))?.[sn.issueKey];
+    const pick = (s: Step) => ({ stepId: s.stepId, stepNo: s.stepNo, name: s.name });
+    const step = mark && choices.steps.find((s) => s.stepId === mark.stepId);
+    return {
+      of: sn.comebackOf!,
+      procedureId: choices.procedureId,
+      ...(choices.version !== undefined ? { version: choices.version } : {}),
+      steps: choices.steps.map(pick),
+      ...(mark ? { marked: { ...(step ? pick(step) : { stepId: mark.stepId, stepNo: Number(mark.stepId.split('#')[1]), name: '' }), note: mark.note } } : {}),
+    };
+  }
+
+  /** QA's mark on a comeback at triage, checked against the original item's pinned steps. Not a comeback, or no steps: none. */
+  private async failedStepOf(sn: Snag, p: { failedStep?: unknown; failedReason?: unknown }, actor: string, at: string): Promise<ComebackStep | Result<never> | undefined> {
+    const choices = await this.comebackChoices(sn);
+    if (!choices?.steps.length) return undefined;
+    const raw = String(p?.failedStep ?? '').trim().toUpperCase().slice(0, 40);
+    const of = `${choices.procedureId} as ${sn.comebackOf} followed it`;
+    if (!raw) return fail('VALIDATION', `Pick which step failed: a step of ${of}.`);
+    const step = choices.steps.find((s) => s.stepId.toUpperCase() === raw || String(s.stepNo) === raw);
+    if (!step) return fail('VALIDATION', `${raw} is not a step of ${of} (steps 1 to ${choices.steps.length}).`);
+    const note = String(p?.failedReason ?? '').replace(/\s+/g, ' ').trim();
+    if (note.length < 5 || note.length > 200) return fail('VALIDATION', 'Give a short reason why that step failed (5 to 200 characters).');
+    return { stepId: step.stepId, note, by: actor, at };
+  }
+
   /** Every comeback QA marked with a failed step, with what Rovo may read: owner words, QA's note, unit type, room. */
   private async comebackFacts() {
     const [snags, steps, s] = await Promise.all([this.store.listSnags(), this.store.getMeta<Record<string, ComebackStep>>('comebackSteps'), this.store.getSettings()]);
@@ -1103,6 +1141,7 @@ export class HandoverService {
         waitingOn: c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stages),
         due: dueFor(c.snag, this.now(), unit?.handoverDate ?? settings.possessionDate, rules, settings.serviceTargetDays),
         rules: rulesSummary(rules),
+        ...(c.snag.comebackOf && v?.persona !== 'tenant' ? { comeback: await this.comebackView(c.snag) } : {}),
         ...(await this.doorView(c.snag.unitId, !!v?.demoMode)),
       });
     });
@@ -2521,7 +2560,11 @@ export class HandoverService {
   }
 
   // ---------- QA triage of tenant reports ----------
-  async triageSnag(caller: Caller, p: { issueKey: string; decision: 'accept' | 'reject'; discipline?: string; room?: string; reason?: string }): Promise<Result<{ state: SnagState; woId: string }>> {
+  /**
+   * failedStep and failedReason: on a comeback, the step of the original item's procedure that failed (a step id or its
+   * number in the version that item pinned) and QA's short reason. Required to accept one; what the grouping rules read.
+   */
+  async triageSnag(caller: Caller, p: { issueKey: string; decision: 'accept' | 'reject'; discipline?: string; room?: string; reason?: string; failedStep?: unknown; failedReason?: unknown }): Promise<Result<{ state: SnagState; woId: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -2554,13 +2597,17 @@ export class HandoverService {
       if (!DISCIPLINES.includes(discipline as Discipline)) return fail('VALIDATION', 'Pick a discipline.');
       const room = p.room && unit.rooms.includes(p.room) ? p.room : snag.room;
       if (!room) return fail('VALIDATION', 'The owner did not say which room. Pick one.');
+      const failed = await this.failedStepOf(snag, p, v.actorId, now);
+      if (failed && 'ok' in failed) return failed;
       // Nobody covers this trade yet: accept anyway; it waits for a contractor.
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
       const next: Snag = { ...snag, triage: 'accepted', discipline, room, woId: wo?.woId ?? '', lane: snag.lane === 'proven' ? 'proven' : laneFor(discipline, snag.rawText) };
       await this.commit([
         { kind: 'snag', value: next },
         { kind: 'audit', value: await this.audit(snag.issueKey, v.actorId, 'triage_accepted', { discipline, woId: next.woId }) },
+        ...(failed ? [{ kind: 'audit' as const, value: await this.audit(snag.issueKey, v.actorId, 'comeback_step_marked', { stepId: failed.stepId, reason: failed.note, comebackOf: snag.comebackOf }) }] : []),
       ]);
+      if (failed) await this.store.putMeta('comebackSteps', { ...((await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps')) ?? {}), [snag.issueKey]: failed });
       await this.portalForQuick(next, wo?.contractorName);
       await this.autoPlan(caller, next);
       return ok({ state: next.state, woId: next.woId });
@@ -3663,7 +3710,7 @@ export function waitingWords(w: string): string {
   return `Waiting on ${who} to ${what}`;
 }
 export function waitFor(s: Snag, hasPlan: boolean): string {
-  if (s.triage === 'pending') return 'QA: triage the owner report';
+  if (s.triage === 'pending') return s.comebackOf ? 'QA: mark the step that failed' : 'QA: triage the owner report';
   if (!s.woId && !DONE_STATES.includes(s.state)) return 'QA: pick a contractor';
   if (s.lane === 'quick') return s.state === 'chain_complete' ? 'QA: check the after photo' : DONE_STATES.includes(s.state) || s.state === 'signed' ? 'nobody' : 'contractor: after photo';
   return waitingOn(s.state, hasPlan);
@@ -3685,7 +3732,10 @@ export type SnagChain = {
   /** Steps need the unit's door code. demoDoorCode: demo mode only, the code printed on the door. */
   doorCodes?: boolean;
   demoDoorCode?: string;
+  /** A comeback (site staff only): the item it came back after, the steps of the version that item pinned, QA's mark. */
+  comeback?: ComebackView;
 };
+export type ComebackView = { of: string; procedureId: string; version?: number; steps: { stepId: string; stepNo: number; name: string }[]; marked?: { stepId: string; stepNo: number; name: string; note: string } };
 
 /** "contractor: record step 3" reads "Waiting on AquaSeal Contractors: record step 3." Roles in plain words. */
 export function nextStepWords(wait: string, contractor?: string): string {

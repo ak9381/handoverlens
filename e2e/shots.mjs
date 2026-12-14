@@ -95,6 +95,16 @@ async function asRole(page, issueKey, role, name, payload = {}) {
     return r;
   }, { issueKey, role, name, payload });
 }
+/** Mock mode: the owner of a unit answers "Is it fixed? No" on a closed item; returns the comeback's key. */
+async function ownerSaysNotFixed(page, unitId, ref, note) {
+  return page.evaluate(async ({ unitId, ref, note }) => {
+    const { call } = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/src\/api\.ts(\?|$)/.test(n)) ?? '/src/api.ts');
+    await call('setPersonaView', { persona: 'tenant', unitId });
+    const r = await call('tenantConfirmFixed', { ref, fixed: false, note });
+    await call('setPersonaView', { persona: 'developer' });
+    return r.ok ? r.data.comeback : JSON.stringify(r);
+  }, { unitId, ref, note });
+}
 /** True when the page really is in dark mode: the flag is set and the page background is dark. */
 async function isDark(page) {
   return page.evaluate(() => {
@@ -1442,6 +1452,30 @@ if (!ONLY || ONLY === 'procedure') {
   await page.getByTestId('steps').waitFor().catch(() => {});
   await page.waitForTimeout(800);
   check((await page.locator('[data-testid^="step-row-"]').count()) === 8, 'HL-3 keeps the 8 steps of the version its plan pinned');
+  await page.context().close();
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2d. A comeback on the real path: the owner says "not fixed", QA marks the failed step at triage
+// ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'comeback') {
+  const page = await open('?mock&reset&role=qa', { wait: 3000 });
+  const key = await ownerSaysNotFixed(page, 'A-05-0504', 'HL-8', 'The outlet is dead again');
+  check(/^HL-\d+$/.test(key), `the owner's "not fixed" on HL-8 opens a comeback (${key})`);
+  await page.setViewportSize({ width: 760, height: 900 });
+  await page.goto(BASE + `?mock&view=panel&issue=${key}&role=qa`);
+  const box = page.getByTestId('failed-step');
+  check(await waitFor(page, '[data-testid="failed-step"]'), 'QA triages the comeback: a step picker from the procedure HL-8 followed');
+  check((await box.locator('option').count()) === 8 && (await page.getByTestId('triage-accept').isDisabled()), 'Accept waits until QA picks the step that failed and says why');
+  await page.getByTestId('failed-step-pick').selectOption('MS-EL-02#4');
+  await page.getByTestId('failed-step-why').fill('Insulation test read low; the box was wet');
+  await shot(page, '63-comeback-mark-step');
+  await page.getByTestId('triage-accept').click();
+  check(await waitFor(page, '[data-testid="comeback-mark"]'), 'accepted: the comeback shows the step QA marked');
+  check(/step 4 failed/.test(await page.getByTestId('comeback-mark').innerText()), 'the mark names step 4');
+  const pat = await asRole(page, undefined, 'qa', 'comebackPatterns', { procedure: 'MS-EL-02' });
+  const g = pat.ok ? pat.data.procedures[0].groups.find((x) => x.stepNo === 4) : undefined;
+  check(!!g && g.comebacks.some((c) => c.issueKey === key && /dead again/.test(c.ownerWords)), 'the grouping rules read the mark, with the owner words as they were said');
   await page.context().close();
 }
 

@@ -33,4 +33,12 @@ Approved by the owner on 14 Dec ("build 'procedure learns' with a hard stop"). H
 - Old plans read their pinned copy, so their gate does not change; their panel shows "procedure changed".
 - The step list marks the new step "added after 3 comebacks". Reset DemoDev rewrites the page and clears the changes.
 
-Not built: tightening a limit (the server refuses anything but an added step), a UI for QA to mark the failed step.
+## Added 14 Dec: QA marks the failed step on a real property
+- An owner's "Is it fixed? No" (portal or owner view) opens the comeback with `triage: pending`, so it waits in QA's triage like any owner report and the contractor does not see it yet. Jira and the panel say "QA: mark the step that failed".
+- `getSnagChain` gives site staff `comeback: { of, procedureId, version, steps, marked? }`: every step of the procedure version the original item's plan pinned (from the kept copy when the page moved on).
+- `triageSnag` accept takes `failedStep` (step id or number) and `failedReason` (5 to 200 characters). Server checks: caller is QA (existing), the step is in that pinned version (a step added later, or another procedure's, is refused), the reason. Nothing is saved on a refusal. The original had no plan (a quick fix): no step to mark, accepted without one.
+- Stored in `meta:comebackSteps[key] = { stepId, note, by, at }`, audited as `comeback_step_marked` with the step and reason. The owner's words (`rawText`) are never touched. The grouping rules read it from then on.
+- UI: the existing triage box gets "Came back after HL-x", a step select and a short "Why", following the trade and room pickers; Accept waits for both. After triage the panel shows "Came back after HL-x: step n failed" (the note on hover).
+- The only path that creates a comeback is the owner's answer; nothing in SmartSnagFix lets QA reopen a closed item, so the rule keys off `comebackOf` plus pending triage and covers any later path that sets them.
+
+Not built: a UI to mark or change the step on a comeback after triage (the mark is frozen with the audit).

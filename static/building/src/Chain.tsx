@@ -626,6 +626,12 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       )}
 
       {/* Keyed on the fields a proposal can change, so an accepted change resets the pickers below. */}
+      {data.comeback?.marked && (
+        <p className="hl-pc-line" data-testid="comeback-mark" title={data.comeback.marked.note}>
+          <Icon name="repeat" size={16} />
+          <span>Came back after {data.comeback.of}: <b>step {data.comeback.marked.stepNo} failed</b></span>
+        </p>
+      )}
       {snag.triage === 'pending' && <TriageBox key={`${snag.room}|${snag.discipline}|${!!snag.urgent}`} data={data} role={role} busy={busy} act={act} />}
       {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
       {snag.lane === 'quick' && !done && <QuickFix data={data} role={role} busy={busy} act={act} />}
@@ -789,10 +795,16 @@ function TriageBox({ data, role, busy, act }: TabProps) {
   const [discipline, setDiscipline] = useState(String(snag.discipline));
   const [room, setRoom] = useState(snag.room);
   const [reason, setReason] = useState('');
+  // A comeback: QA marks which step of the original item's procedure failed, with a short reason, before routing it.
+  const back = data.comeback;
+  const [failedStep, setFailedStep] = useState('');
+  const [failedReason, setFailedReason] = useState('');
+  const needStep = !!back?.steps.length;
+  const stepReady = !needStep || (!!failedStep && failedReason.trim().length >= 5);
   return (
     <section className="hl-card-box hl-triage" data-testid="triage">
       <div className="hl-spread">
-        <b>{snag.source === 'tenant' ? 'Owner report' : 'Raised in Jira'} · check it</b>
+        <b>{back ? <><Icon name="repeat" size={14} /> Came back after {back.of}</> : snag.source === 'tenant' ? 'Owner report' : 'Raised in Jira'} · check it</b>
       </div>
       {snag.photoKey && <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={snag.photoKey} /></div>}
       {role === 'qa' ? (
@@ -813,8 +825,23 @@ function TriageBox({ data, role, busy, act }: TabProps) {
               </select>
             </div>
           </div>
+          {needStep && (
+            <div className="hl-picker" data-testid="failed-step">
+              <div className="hl-field">
+                <label htmlFor="tri-s">Step that failed ({back!.procedureId})</label>
+                <select id="tri-s" className="hl-select" value={failedStep} onChange={(e) => setFailedStep(e.target.value)} data-testid="failed-step-pick">
+                  <option value="">Pick a step</option>
+                  {back!.steps.map((s) => <option key={s.stepId} value={s.stepId}>{s.stepNo}. {s.name}</option>)}
+                </select>
+              </div>
+              <div className="hl-field">
+                <label htmlFor="tri-w">Why</label>
+                <input id="tri-w" className="hl-input" maxLength={200} value={failedReason} onChange={(e) => setFailedReason(e.target.value)} placeholder="What you found" data-testid="failed-step-why" />
+              </div>
+            </div>
+          )}
           <div className="hl-row">
-            <button className="hl-btn primary" disabled={busy || !room} onClick={() => act('triageSnag', { decision: 'accept', discipline, room }, 'Accepted as a punch item and sent to the contractor.')}>Accept</button>
+            <button className="hl-btn primary" data-testid="triage-accept" disabled={busy || !room || !stepReady} onClick={() => act('triageSnag', { decision: 'accept', discipline, room, ...(needStep ? { failedStep, failedReason } : {}) }, 'Accepted as a punch item and sent to the contractor.')}>Accept</button>
             <input className="hl-input" style={{ flex: 1, minWidth: 160 }} placeholder={snag.source === 'tenant' ? 'Reason (the owner sees it)' : 'Reason'} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rejecting" list="hl-reject-reasons" />
             <datalist id="hl-reject-reasons">
               <option value="Homeowner maintenance, not a defect in the work." />
