@@ -5,13 +5,8 @@ import type { People } from '../service/ports';
 
 const idOf = (ari: string) => String(ari ?? '').split('/').pop() ?? '';
 
-/**
- * Service and integration accounts often have accountType "atlassian" too (e.g. "config-fy26-bot", "OneAtlassian Bitbucket").
- * shortcut: name-based; a person literally named "...bot" would be hidden from suggestions (they can still be picked by hand).
- */
-export const looksLikeBot = (name: string) => /(^|[\s_-])bot\d*($|[\s_-])|bitbucket|automation|integration|service account|\[app\]/i.test(name);
-const isPerson = (u: { accountType?: string; active?: boolean; displayName?: string }) =>
-  u.accountType === 'atlassian' && u.active !== false && !!u.displayName && !looksLikeBot(u.displayName);
+/** Jira's account type tells people from apps and integrations ('app') and portal customers ('customer'), never the name. */
+const isPerson = (u: { accountType?: string; active?: boolean; displayName?: string }) => u.accountType === 'atlassian' && u.active !== false && !!u.displayName;
 
 async function graph(query: string, variables: Record<string, unknown>): Promise<any> {
   const r = await api.asUser().requestTeamworkGraph(query, variables);
