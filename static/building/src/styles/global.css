@@ -81,7 +81,8 @@ table.hl-flats tr.note:hover td { background: none; }
 table.hl-flats td.hl-empty { height: auto; padding-top: var(--hl-s-150); padding-bottom: var(--hl-s-150); color: var(--hl-subtle); }
 
 /* ---------- footer: one line ---------- */
-.hl-side-foot { justify-content: flex-start; align-items: center; gap: var(--hl-s-050); min-height: 40px; padding: var(--hl-s-050) var(--hl-s-200); line-height: var(--hl-lh-caption); white-space: nowrap; }
+/* Pinned to the bottom of the side so it never moves when the units table is absent (VP view) or the head grows. */
+.hl-side-foot { margin-top: auto; justify-content: flex-start; align-items: center; gap: var(--hl-s-050); min-height: 40px; padding: var(--hl-s-050) var(--hl-s-200); line-height: var(--hl-lh-caption); white-space: nowrap; }
 .hl-side-foot .hl-btn.subtle { min-height: 24px; padding: 0; font-size: inherit; line-height: inherit; font-weight: 500; }
 .hl-side-foot .hl-btn.subtle:hover:not(:disabled) { background: none; text-decoration: underline; text-underline-offset: 2px; }
 
