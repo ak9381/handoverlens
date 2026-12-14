@@ -8,7 +8,7 @@ import { ROLE_WORDS } from './notify';
 /** The app's own rows (a reviewer notified) are written with this actor. */
 export const APP_ACTOR = 'smartsnagfix';
 
-type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string };
+type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string };
 
 const stepNo = (stepId?: string) => (stepId ? stepId.split('#')[1] : undefined);
 const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]} · step ${stepNo(stepId)}` : undefined);
@@ -50,6 +50,9 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'closed': return 'Closed';
     case 'payer_drafted': return 'Rovo drafted who pays';
     case 'payer_confirmed': return 'Confirmed who pays';
+    case 'walk_photo_read': return "Rovo's read of the photo (a suggestion)";
+    case 'walk_answer': return `Rovo asked: ${d.question ?? ''}`;
+    case 'walk_confirmed': return 'Confirmed the walk answers, as passed by the Rovo agent';
     case 'demo_override': return `Demo: one person played both roles${d.what ? ` (${d.what})` : ''}`;
     default: return sentence(e.action);
   }

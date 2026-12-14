@@ -10,11 +10,10 @@ HL_ONLY=owner k6 run e2e/k6/journeys.js        # one journey (siteManager, billC
 HL_ONLY=photos k6 run e2e/k6/edges.js          # one edge group (doubleClicks, words, photos, backForwardReload,
                                                # widths, slowPhone, layoutShift)
 HL_ONLY=book k6 run e2e/k6/features.js         # one feature (book, csvRetry, brief, procedureStep, procedureTighten,
-                                               # hold, activity, demoBack, distilled, loop, vp)
                                                # hold, activity, demoBack, distilled, demoLoad, checkers,
-                                               # settingsImport)
+                                               # settingsImport, loop, vp, walk)
 HL_ONLY=badInput k6 run e2e/k6/feature-edges.js # one edge group (doubleTaps, badInput, reloadMidFlow, backButton, widths,
-                                               # slowPhone, layoutShift, vpEdges)
+                                               # slowPhone, layoutShift, vpEdges, walkEdges)
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```
@@ -62,6 +61,10 @@ suites run.
     discrepancy key opening its drawer on the decision thread, Close back to the tab, AquaSeal's roll-up (step 8: HL-19,
     HL-23, HL-24), Write this week's report (same title on a second press), no layout shift; HL-19's trail graph (HL-14
     and HL-19, "$650 held", one dashed comeback edge, a node tap scrolls the thread); the gadget with no 3D code; with Rovo off (`?rovo=off`) the gadget's Ask opens the VP tab.
+  - Site walk: on HL-27, Ask SmartSnagFix opens Rovo with "Walk HL-27 with me" (local preview note), Rovo's
+    walk-answers saves once (a second confirm writes nothing), triage shows the photo read and each answer labelled as a
+    Rovo suggestion with the trade and urgent flag prefilled, one tap Accept applies them, and the thread shows the read,
+    the answers, the confirm and then triage.
   - Try the demo on a slow new site (`?slowsetup=600`: each setup call takes 600 ms): the progress line names each part,
     counts the punch items (10 of 27, 20 of 27) and the fix chains, lands on the dashboard, HL-3 is held by 6 of 8
     steps, and setup calls the demo data ready only then.
@@ -74,7 +77,9 @@ suites run.
   before Apply, mid-triage and after an agent call, the back button, 390 px and 2560 px, a phone CPU 4x slower, and
   layout shift from a link. `vpEdges`: double taps on Write report and Witness, Close and Back from the drawer, a
   reload with the thread open, the keyboard reaching every discrepancy key, Ask button and trail key, 390 px (trail as
-  a list) and 2560 px, a phone CPU 4x slower, a contractor on the gadget, the gadget from a link.
+  a list) and 2560 px, a phone CPU 4x slower, a contractor on the gadget, the gadget from a link. `walkEdges`: a double
+  tap on Ask, bad walk answers refused with nothing saved, and the walk card at 390 px and 2560 px from a link (no
+  sideways scroll, no layout shift).
 - `lib.js`: opening a page, the timed action helper, in-page error and layout shift capture, the budgets.
 - `run.sh`: what `npm run e2e:k6` runs.
 

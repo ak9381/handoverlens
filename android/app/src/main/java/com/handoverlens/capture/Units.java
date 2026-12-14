@@ -8,8 +8,9 @@ import java.util.List;
  * properties); the built-in DemoDev Skyline list is only a fallback when no SmartSnagFix project is found.
  */
 final class Units {
+    // The web app's names (TRADE_NAMES in src/core/scope.ts); the stored keys stay the same.
     static final String[] TRADES = {"plumbing", "electrical", "architectural", "structural", "mechanical"};
-    static final String[] TRADE_LABELS = {"Plumbing", "Electrical", "Finishes", "Structure", "Mechanical"};
+    static final String[] TRADE_LABELS = {"Plumbing", "Electrical", "Finishes", "Structure", "HVAC"};
     private static final String[] BIG = {"Balcony", "Kitchen", "Living", "Bedroom 2", "Master bedroom", "Master bath", "Common bath"};
     private static final String[] SMALL = {"Balcony", "Kitchen", "Living", "Bath", "Bedroom 1", "Bedroom 2"};
 

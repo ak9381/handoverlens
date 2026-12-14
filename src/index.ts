@@ -253,9 +253,11 @@ export const actProposeTriageChange = async (p: ActionPayload, ctx: ActionContex
 export const actComebackPatterns = async (p: ActionPayload, ctx: ActionContext) => out('comeback-patterns', p, ctx, await service().comebackPatterns(actionCaller(ctx), { procedure: String(p.procedure ?? '') }));
 export const actProposeProcedureChange = async (p: ActionPayload, ctx: ActionContext) =>
   out('propose-procedure-change', p, ctx, await service().proposeProcedureChange(actionCaller(ctx), { kind: p.kind, procedureId: p.procedureId, stepName: p.stepName, evidence: p.evidence, limit: p.limit, to: p.to, comebackKeys: p.comebackKeys, reading: p.reading }));
-// Read only: one item's decisions from its audit log; who may read it comes from the caller's role and company.
+export const actWalkAnswers = async (p: ActionPayload, ctx: ActionContext) =>
+  out('walk-answers', p, ctx, await service().walkAnswers(actionCaller(ctx), { issueKey: actionIssueKey(p), spot: p.spot, extent: p.extent, wetOrHazard: p.wetOrHazard, trade: p.trade, sameAs: p.sameAs, photoRead: p.photoRead, qa: p.qa }));
 // Read only: the VP's numbers and what is out of line, each line with its items. The caller's role comes from the context.
 export const actVpBrief = async (p: ActionPayload, ctx: ActionContext) => out('vp-brief', p, ctx, await service().vpBrief(actionCaller(ctx), { contractor: p.contractor ? String(p.contractor) : undefined }));
+// Read only: one item's decisions from its audit log; who may read it comes from the caller's role and company.
 export const actItemThread = async (p: ActionPayload, ctx: ActionContext) => out('item-thread', p, ctx, await service().getItemThread(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out('explain-block', p, ctx, await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 // Optional key: only the model's explicit input picks one item. Blank lists every item waiting on an engineer.

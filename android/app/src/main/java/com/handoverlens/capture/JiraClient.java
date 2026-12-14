@@ -25,9 +25,10 @@ final class JiraClient {
         auth = "Basic " + Base64.encodeToString((email.trim() + ":" + token.trim()).getBytes(StandardCharsets.UTF_8), Base64.NO_WRAP);
     }
 
-    String raise(String project, String unit, String room, String trade, String text, double px, double py) throws Exception {
+    /** unitLabel is the name people know (Unit 0101) for the summary; unit is the stored id SmartSnagFix routes by. */
+    String raise(String project, String unit, String unitLabel, String room, String trade, String text, double px, double py) throws Exception {
         JSONObject capture = new JSONObject().put("unitId", unit).put("room", room).put("trade", trade).put("text", text).put("pointX", px).put("pointY", py);
-        String summary = "[" + unit + " · " + room + "] " + (text.length() > 80 ? text.substring(0, 80) + "…" : text);
+        String summary = "[" + unitLabel + " · " + room + "] " + (text.length() > 80 ? text.substring(0, 80) + "…" : text);
         JSONObject doc = new JSONObject().put("type", "doc").put("version", 1).put("content", new JSONArray().put(
                 new JSONObject().put("type", "paragraph").put("content", new JSONArray().put(new JSONObject().put("type", "text").put("text", text + "\n\nCaptured on the SmartSnagFix Capture app.")))));
         JSONObject fields = new JSONObject().put("project", new JSONObject().put("key", project)).put("issuetype", new JSONObject().put("name", "Task"))
@@ -95,6 +96,9 @@ final class JiraClient {
         if (c.getResponseCode() >= 300) return null;
         return new JSONObject(res).optJSONObject("value");
     }
+
+    /** The item in Jira, where the Rovo chat (and the SmartSnagFix agent) is one tap away. */
+    String browseUrl(String issueKey) { return base + "/browse/" + issueKey; }
 
     /** Signed-in check: who am I on this site. */
     String whoami() throws Exception {

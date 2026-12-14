@@ -1,7 +1,7 @@
 // The agent's own instructions (resource/agent/prompts/agent.txt, the Rovo skills and the action descriptions), checked
 // for the rules the live Rovo runs on production showed it needs. Rovo's model is not run here; see docs/EVALS.md.
 import { describe, expect, it } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 
 const prompt = readFileSync('resource/agent/prompts/agent.txt', 'utf8');
@@ -135,5 +135,52 @@ describe('VP: quote the thread and the brief, never rank or decide', () => {
     expect(o).toMatch(/Name who decided what only from the thread\./);
     expect(o).toMatch(/Never rank, recommend, keep or stop a contractor/);
     expect(o.endsWith('End with: A person decides about each contractor.')).toBe(true);
+  });
+});
+
+// Live run 14 Dec: our agent said "I cannot see the photo itself" on HL-57 because line 1 said it never sees photos.
+describe('site walk: read the raise photo, ask up to 4 questions one at a time, then save the answers once', () => {
+  const p = job('P');
+  const walk = readFileSync('skills/site-walk/SKILL.md', 'utf8');
+  const first = prompt.split('\n')[0];
+  it('line 1 lets the agent read the raise photo as a labelled suggestion; step photos stay with the rules', () => {
+    expect(first).toMatch(/You may read the first photo on a punch item \(the raise photo\), only as a labelled suggestion\./);
+    expect(first).toMatch(/You never judge step photos or evidence: rules check those \(the in-app time stamp, the capture time, a reuse fingerprint, the door code\), and you only read their results\./);
+    expect(first).not.toMatch(/You never see the step photos/);
+  });
+  it('job P reads the photo, asks at most 4 questions one per message, never what the item says, then calls walk-answers once', () => {
+    expect(p).toMatch(/"My read of the photo \(a suggestion\): \.\.\."/);
+    expect(p).toMatch(/at most 4 short questions, one per message/);
+    expect(p).toMatch(/Never ask what the item already says \(unit, room, the note\)\./);
+    expect(p).toMatch(/"Is this the same as <key>\?"/);
+    expect(p).toMatch(/call walk-answers once/);
+    expect(p.indexOf('My read of the photo')).toBeLessThan(p.indexOf('at most 4'));
+    expect(p.indexOf('at most 4')).toBeLessThan(p.indexOf('call walk-answers once'));
+    expect(p).toMatch(/Make it safe first\./);
+    expect(p).toMatch(/Never triage, assign or judge evidence yourself/);
+  });
+  it('the site-walk skill: name equals its folder, lowercase and hyphens, no scripts, and the same order', () => {
+    expect(walk).toMatch(/^---\nname: site-walk\n/);
+    expect(walk).toMatch(/allowed-tools: get-snag item-thread comeback-patterns read-property-book walk-answers/);
+    const steps = walk.split('\n').filter((l) => /^\d\. /.test(l));
+    const at = (re: RegExp) => steps.findIndex((l) => re.test(l));
+    expect(at(/My read of the photo \(a suggestion\)/)).toBeGreaterThanOrEqual(0);
+    expect(at(/at most 4/)).toBeGreaterThan(at(/My read of the photo/));
+    expect(at(/call walk-answers once/)).toBeGreaterThan(at(/at most 4/));
+    expect(walk).toMatch(/one question per message/i);
+    expect(readdirSync('skills/site-walk')).toEqual(['SKILL.md']);
+  });
+  it('manifest: the skill is listed with its tools, and the agent has the walk-answers action (CREATE, no accountId input)', () => {
+    const s = manifest.modules['rovo:skill'].find((k: { key: string }) => k.key === 'site-walk');
+    expect(s.source.dir).toBe('skills/site-walk');
+    expect(s.dependencies.tools).toEqual(expect.arrayContaining(['get-snag', 'walk-answers']));
+    const agent = manifest.modules['rovo:agent'][0];
+    expect(agent.skills).toContain('site-walk');
+    expect(agent.actions).toContain('walk-answers');
+    const a = action('walk-answers');
+    expect(a.actionVerb).toBe('CREATE');
+    expect(Object.keys(a.inputs).sort()).toEqual(['extent', 'issueKey', 'photoRead', 'qa', 'sameAs', 'spot', 'trade', 'wetOrHazard']);
+    expect(a.inputs.trade.required).toBe(false);
+    expect(a.inputs.sameAs.required).toBe(false);
   });
 });

@@ -39,7 +39,10 @@ const ACTIONS: Record<string, { fn: Act; sample: () => Promise<Record<string, un
   'propose-procedure-change': { fn: app.actProposeProcedureChange, sample: async () => ({ ...CHANGE }) },
   'item-thread': { fn: app.actItemThread, sample: async () => ({ issueKey: 'HL-19' }) },
   'vp-brief': { fn: app.actVpBrief, sample: async () => ({}) },
+  'walk-answers': { fn: app.actWalkAnswers, sample: async () => ({ ...WALK }) },
 };
+/** What Rovo sends after walking the demo's owner report HL-27 (waiting for QA triage) with the person. */
+const WALK = { issueKey: 'HL-27', spot: 'behind the toilet, low on the wall', extent: 'about 2 feet wide', wetOrHazard: 'yes, water on the floor', trade: 'plumbing', photoRead: 'A dark stain low on the wall behind the toilet, with peeling paint.', qa: 'Q: Where in the room is it?\nA: behind the toilet, low on the wall\nQ: How big is it?\nA: about 2 feet wide\nQ: Is it wet now, or a live hazard?\nA: yes, water on the floor' };
 /** What Rovo sends for the seeded shower wall joint comebacks (fictional): its wording and reading, the group's keys. */
 const CHANGE = { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', comebackKeys: 'HL-19,HL-23,HL-24', reading: 'All three came back where the tile meets the tub or shower: the grout at that joint cracked.' };
 
@@ -750,5 +753,88 @@ describe('vp-brief', () => {
     await site.store.putSettings({ ...(await site.store.getSettings()), demoMode: false, roleMap: { [ADMIN]: 'qa', volt: 'contractor' }, companyMap: { volt: 'VoltLine Electric' } });
     const r = await call('vp-brief', { role: 'qa' }, 'volt');
     expect(!r.ok && r.error!.code).toBe('FORBIDDEN_ROLE');
+  });
+});
+
+describe('walk-answers', () => {
+  it('saves the answers as suggestions apart from the frozen words, and the hazard says "Make it safe first."', async () => {
+    await freshSite();
+    const raw = (await site.store.getSnag('HL-27'))!.rawText;
+    const r = await call('walk-answers', { ...WALK });
+    expect(r.ok).toBe(true);
+    expect(r.data).toMatchObject({ status: 'saved', issueKey: 'HL-27', suggestion: { trade: 'plumbing', urgent: true }, link: expect.stringMatching(/\/browse\/HL-27$/) });
+    expect(r.data.message).toMatch(/^Make it safe first\. /);
+    const sn = (await site.store.getSnag('HL-27'))!;
+    // Nothing on the item changes: QA accepts the suggestions at triage.
+    expect(sn).toMatchObject({ rawText: raw, triage: 'pending', discipline: 'plumbing' });
+    expect(sn.urgent).toBeFalsy();
+  });
+  it('the decision thread shows the photo read, each question and answer, and the confirm, in that order', async () => {
+    await freshSite();
+    await call('walk-answers', { ...WALK });
+    const rows = (await call('item-thread', { issueKey: 'HL-27' })).data.rows as { action: string; words: string; reason?: string }[];
+    const walk = rows.filter((x) => x.action.startsWith('walk_'));
+    expect(walk.map((x) => x.action)).toEqual(['walk_photo_read', 'walk_answer', 'walk_answer', 'walk_answer', 'walk_confirmed']);
+    expect(walk[0]).toMatchObject({ words: "Rovo's read of the photo (a suggestion)", reason: WALK.photoRead });
+    expect(walk[1]).toMatchObject({ words: 'Rovo asked: Where in the room is it?', reason: 'behind the toilet, low on the wall' });
+    expect(walk[4].words).toBe('Confirmed the walk answers, as passed by the Rovo agent');
+  });
+  it('a double confirm saves once: the second call reports it and writes nothing', async () => {
+    await freshSite();
+    await call('walk-answers', { ...WALK });
+    const n = (await site.store.listAudit('HL-27')).length;
+    const again = await call('walk-answers', { ...WALK });
+    expect(again.data.status).toBe('already-saved');
+    expect((await site.store.listAudit('HL-27')).length).toBe(n);
+  });
+  it('triage already done: reports it and changes nothing', async () => {
+    await freshSite();
+    await site.store.putSnag({ ...(await site.store.getSnag('HL-27'))!, triage: 'accepted' });
+    const n = (await site.store.listAudit('HL-27')).length;
+    const r = await call('walk-answers', { ...WALK });
+    expect(!r.ok && r.error).toMatchObject({ code: 'INVALID_STATE', message: expect.stringMatching(/already triaged/) });
+    expect((await site.store.listAudit('HL-27')).length).toBe(n);
+    expect(await site.store.getMeta('walk:HL-27')).toBeUndefined();
+  });
+  it('a key that is not a SmartSnagFix punch item is refused', async () => {
+    await freshSite();
+    expect((await call('walk-answers', { ...WALK, issueKey: 'HL-9999' })).error!.code).toBe('NOT_FOUND');
+  });
+  it('a contractor may not raise or triage, so may not save a walk', async () => {
+    const { svc } = await freshSite();
+    await svc.setActingRole({ accountId: ADMIN }, { role: 'contractor', company: 'AquaSeal Contractors' });
+    const r = await call('walk-answers', { ...WALK });
+    expect(r.ok).toBe(false);
+    expect(await site.store.getMeta('walk:HL-27')).toBeUndefined();
+  });
+  it('every input is checked: bad trade, bad wet answer, a sameAs that is not an item, more than 4 questions, a missing photo read', async () => {
+    await freshSite();
+    const bad = async (x: Record<string, unknown>) => (await call('walk-answers', { ...WALK, ...x })).error?.code;
+    expect(await bad({ trade: 'carpentry' })).toBe('VALIDATION');
+    expect(await bad({ wetOrHazard: 'maybe' })).toBe('VALIDATION');
+    expect(await bad({ sameAs: 'HL-9999' })).toBe('VALIDATION');
+    expect(await bad({ sameAs: 'HL-27' })).toBe('VALIDATION');
+    expect(await bad({ qa: Array.from({ length: 5 }, (_, i) => `Q: q${i}?\nA: a${i}`).join('\n') })).toBe('VALIDATION');
+    expect(await bad({ qa: 'just some words' })).toBe('VALIDATION');
+    expect(await bad({ photoRead: '' })).toBe('VALIDATION');
+    expect(await bad({ spot: 'x'.repeat(201) })).toBe('VALIDATION');
+    expect(await site.store.getMeta('walk:HL-27')).toBeUndefined();
+  });
+  it('QA sees the walk on the item and accepts it in one call with the suggested trade and urgent flag; a contractor never sees it', async () => {
+    const { svc } = await freshSite();
+    await call('walk-answers', { ...WALK, trade: 'architectural' });
+    const chain = await call('get-snag', { issueKey: 'HL-27' });
+    expect(chain.data.walk).toMatchObject({ trade: 'architectural', urgent: true, photoRead: WALK.photoRead, qa: [{ q: 'Where in the room is it?', a: 'behind the toilet, low on the wall' }, {}, {}] });
+    const t = await svc.triageSnag({ accountId: ADMIN }, { issueKey: 'HL-27', decision: 'accept', discipline: chain.data.walk.trade, room: 'Hall bath', urgent: chain.data.walk.urgent });
+    expect(t.ok).toBe(true);
+    expect(await site.store.getSnag('HL-27')).toMatchObject({ triage: 'accepted', discipline: 'architectural', urgent: true });
+    await svc.setActingRole({ accountId: ADMIN }, { role: 'contractor', company: 'AquaSeal Contractors' });
+    expect(JSON.stringify(await call('get-snag', { issueKey: 'HL-27' }))).not.toContain(WALK.photoRead);
+  });
+  it('no hazard: not urgent and no safety line; trade and sameAs are optional', async () => {
+    await freshSite();
+    const r = await call('walk-answers', { ...WALK, wetOrHazard: 'no', trade: '', sameAs: 'HL-3' });
+    expect(r.data.suggestion).toEqual({ urgent: false, sameAs: 'HL-3' });
+    expect(r.data.message).not.toMatch(/safe first/);
   });
 });

@@ -18,6 +18,7 @@ const ACTIONS = [
   'claim-open', 'override-open',
   'loop-trail-open', 'loop-thread', 'loop-witness',
   'vp-tab', 'vp-num-open', 'vp-key-thread', 'vp-ask', 'vp-rollup', 'trail-open', 'trail-pick', 'vp-gadget', 'vp-report',
+  'walk-ask', 'walk-accept',
   'demo-progress-first', 'settings-import',
 ];
 // Bringing the demo back reloads 27 seeded punch items behind a progress line: a batch job a person watches, held to
@@ -720,6 +721,45 @@ export async function vp() {
   }
 }
 
+/** What Rovo passes to walk-answers after walking the seeded owner report HL-27 with the person (fictional). */
+export const WALK = { issueKey: 'HL-27', spot: 'behind the toilet, low on the wall', extent: 'about 2 feet wide', wetOrHazard: 'yes, water on the floor', trade: 'architectural', photoRead: 'A dark stain low on the wall behind the toilet, with peeling paint.', qa: 'Q: Where in the room is it?\nA: behind the toilet, low on the wall\nQ: Is it wet now, or a live hazard?\nA: yes, water on the floor' };
+export const walkRows = async (page) => {
+  const r = await call(page, 'getItemThread', { issueKey: 'HL-27' });
+  return r.ok ? r.data.rows : [];
+};
+
+/** Site walk: Ask SmartSnagFix opens Rovo with "Walk HL-27 with me", Rovo's answers land as suggestions, QA accepts in one tap. */
+export async function walk() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&view=panel&issue=HL-27&role=qa', '[data-testid="ask-walk"]', { width: 760, height: 900, name: 'panel' });
+  try {
+    await timed('walk-ask', () => page.getByTestId('ask-walk').click(), visible(page, '[data-testid="ask-walk-note"]'));
+    ok(/"Walk HL-27 with me"/.test(await text(page, '[data-testid="ask-walk-note"]')), `walk: Ask opens SmartSnagFix in Rovo with the prompt (local preview says so: ${await text(page, '[data-testid="ask-walk-note"]')})`);
+    // Rovo's walk-answers call after the questions (the mock runs the same action), then a second confirm.
+    const first = await call(page, 'walkAnswers', WALK);
+    const n = (await walkRows(page)).length;
+    const again = await call(page, 'walkAnswers', WALK);
+    ok(first.ok && first.data.status === 'saved' && /^Make it safe first\./.test(first.data.message), `walk: the answers are saved and the hazard says make it safe first (${first.ok ? first.data.message : first.error.message})`);
+    ok(again.ok && again.data.status === 'already-saved' && (await walkRows(page)).length === n, `walk: a double confirm saves once (${again.ok ? again.data.status : again.error.message}, ${n} rows)`);
+    await page.goto(BASE + '?mock&view=panel&issue=HL-27&role=qa', { waitUntil: 'load' });
+    await page.getByTestId('walk-card').waitFor();
+    const card = await text(page, '[data-testid="walk-card"]');
+    ok(/Rovo suggestion/.test(card) && card.includes(WALK.photoRead) && /Is it wet now, or a live hazard\?\s*yes, water on the floor/.test(card), 'walk: triage shows the photo read and each question and answer, labelled as a Rovo suggestion');
+    ok(/Suggests Finishes · urgent/.test(await text(page, '[data-testid="walk-suggests"]')), `walk: the suggested trade and urgent flag are named (${await text(page, '[data-testid="walk-suggests"]')})`);
+    const pre = await page.evaluate(() => ({ trade: document.getElementById('tri-d')?.value, urgent: document.querySelector('[data-testid="triage-urgent"] input')?.checked }));
+    ok(pre.trade === 'architectural' && pre.urgent === true, `walk: trade and urgent come prefilled (${JSON.stringify(pre)})`);
+    ok((await count(page, '[data-testid="ask-walk"]')) === 0, 'walk: once the walk is saved the Ask button goes');
+    await timed('walk-accept', () => page.getByTestId('triage-accept').click(), () => until(page, () => !document.querySelector('[data-testid="triage"]')));
+    const c = await call(page, 'getSnagChain', { issueKey: 'HL-27' });
+    ok(c.ok && c.data.snag.triage === 'accepted' && c.data.snag.discipline === 'architectural' && c.data.snag.urgent === true, `walk: one tap accepts the suggested trade and urgent flag (${c.ok ? `${c.data.snag.triage} ${c.data.snag.discipline} ${c.data.snag.urgent}` : c.error.message})`);
+    const rows = (await walkRows(page)).map((x) => x.action);
+    ok(['walk_photo_read', 'walk_answer', 'walk_confirmed', 'triage_accepted'].every((a) => rows.includes(a)) && rows.indexOf('walk_confirmed') < rows.indexOf('triage_accepted'), `walk: the thread shows the photo read, the answers, the confirm, then triage (${rows.join(', ')})`);
+    const errs = await errors();
+    ok(errs.length === 0, `walk: no console errors (${errs.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** 12. The CSV import any time: Settings, Punch items, Import a CSV (not only on the one-time ready screen). */
 export async function settingsImport() {
   const { context, page, errors } = await openPage(browser, '?mock&fresh&reset', '[data-testid="start"]', { name: 'setup' });
@@ -742,7 +782,7 @@ export async function settingsImport() {
   }
 }
 
-const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp };
+const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp, walk };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

@@ -562,6 +562,7 @@ modules:
       prompt: resource:agent-res;prompts/agent.txt
       conversationStarters:
         - Who fixes this? (attach a photo of the problem)
+        - Walk this punch item with me
         - Set up the local rules for California
         - Read my floor plan and propose the rooms
         - Why can't this punch item close?
@@ -572,6 +573,7 @@ modules:
       skills:
         - snag-closure-playbook
         - procedure-change-from-comebacks
+        - site-walk
       actions:
         - get-snag
         - find-procedure
@@ -596,6 +598,7 @@ modules:
         - propose-procedure-change
         - item-thread
         - vp-brief
+        - walk-answers
   # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
@@ -656,6 +659,16 @@ modules:
           - comeback-patterns
           - propose-procedure-change
           - get-procedure
+    - key: site-walk
+      source:
+        dir: skills/site-walk
+      dependencies:
+        tools:
+          - get-snag
+          - item-thread
+          - comeback-patterns
+          - read-property-book
+          - walk-answers
   action:
     - key: vp-brief
       name: VP brief for the project
@@ -681,6 +694,54 @@ modules:
           type: string
           required: true
           description: The Jira issue key of the punch item, a work item key like ABC-123.
+    - key: walk-answers
+      name: Save site walk answers
+      function: act-walk-answers
+      actionVerb: CREATE
+      description: Call once, after the site walk questions are answered. Saves the answers and your photo read as
+        suggestions for QA triage of a punch item. Changes no field; QA accepts them in SmartSnagFix.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the punch item, a work item key like ABC-123.
+        spot:
+          title: Spot
+          type: string
+          required: true
+          description: Where in the room, in the person's words, for example behind the sink. 200 characters max.
+        extent:
+          title: Extent
+          type: string
+          required: true
+          description: How big, in the person's words, for example about 2 feet. 200 characters max.
+        wetOrHazard:
+          title: Wet or hazard
+          type: string
+          required: true
+          description: yes or no first (wet now, or a live hazard such as water, sparks or loose glass), then their words.
+        trade:
+          title: Trade
+          type: string
+          required: false
+          description: One of plumbing, electrical, architectural, structural, mechanical, or blank if not asked.
+        sameAs:
+          title: Same as
+          type: string
+          required: false
+          description: The earlier punch item's key when the person said it is the same one, otherwise blank.
+        photoRead:
+          title: Photo read
+          type: string
+          required: true
+          description: Your one line read of the raise photo, a suggestion only. 500 characters max.
+        qa:
+          title: Questions and answers
+          type: string
+          required: true
+          description: 'Each question you asked as "Q: <question>" then its answer as "A: <answer>" on the next line, at
+            most 4 pairs.'
     - key: comeback-patterns
       name: Comeback patterns for a procedure
       function: act-comeback-patterns
@@ -1115,6 +1176,8 @@ modules:
       handler: index.actItemThread
     - key: act-vp-brief
       handler: index.actVpBrief
+    - key: act-walk-answers
+      handler: index.actWalkAnswers
     - key: act-procedure-change
       handler: index.actProposeProcedureChange
     - key: daily-nudge
