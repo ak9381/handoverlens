@@ -27,7 +27,7 @@ import { TrailBlock, takeThreadRequest } from './Trail';
 import MaterialsCard from './MaterialsCard';
 import WhoCanFix from './WhoCanFix';
 import AskWalk from './AskWalk';
-import ResidentBriefCard, { BriefRules, preloadBrief } from './ResidentBrief';
+import ResidentBriefCard, { preloadBrief } from './ResidentBrief';
 import Decide, { ReadingBar, REJECT_REASONS, rejectWhy, type DecideProps } from './Decide';
 import type { NearbyContractor } from '@app/core/nearby';
 import { findWorkOrder, TRADE_NAMES } from '@app/core/scope';
@@ -232,9 +232,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
   // A closed item says who signed and, for a full repair, what was proven; "who recorded no step" only when true.
   const sealed = closed && full ? proofFacts(data.stages, snag.signedBy) : null;
   const title = closed ?? gate.explanationText.split('\n')[0];
-  const { go: goAll, next, cite } = gateFor(data, role);
-  // The decision card above already holds this action as its one primary: the band keeps the words, not a second button.
-  const go = carded ? undefined : goAll;
+  const { go, next, cite } = gateFor(data, role);
   const signs = role === 'witness' && !closed;
   const held = !gate.allowed && !closed;
   const isRefused = refused && held;
@@ -268,7 +266,8 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
       {!closed && full && gate.allowed && (role === 'witness' || role === 'qa') && <ProofStrip data={data} />}
       {!closed && (go || signs || role !== 'contractor') && (
         <div className="hl-row hl-gate-actions">
-          {go && <button className="hl-btn primary" data-testid="gate-go" onClick={() => onGo(go.to)}>{go.label}</button>}
+          {/* With the decision card above, the card's button is the one primary; the band's stays as a plain way to the step. */}
+          {go && <button className={`hl-btn${carded ? '' : ' primary'}`} data-testid="gate-go" onClick={() => onGo(go.to)}>{go.label}</button>}
           {signs && (
             // While held the button stays reachable (aria-disabled, not disabled): pressing it is the refused close.
             <button
@@ -670,7 +669,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {data.comeback?.marked && <ComebackMark data={data} role={role} busy={busy} act={act} />}
       {/* The site walk: Rovo reads the raise photo and asks the follow-ups. QA only (walk-answers saves as QA). */}
       {role === 'qa' && !done && snag.photoKey && !data.walk && <div className="hl-row"><AskWalk issueKey={snag.issueKey} /></div>}
-      {snag.triage === 'pending' && <TriageBox key={`${snag.room}|${snag.discipline}|${!!snag.urgent}`} data={data} role={role} busy={busy} act={act} rulesInCard={!!card} />}
+      {snag.triage === 'pending' && <TriageBox key={`${snag.room}|${snag.discipline}|${!!snag.urgent}`} data={data} role={role} busy={busy} act={act} />}
       {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
       {snag.lane === 'quick' && !done && <QuickFix data={data} role={role} busy={busy} act={act} />}
       {!contractor && !proofFirst && detailRow}
@@ -854,7 +853,6 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
         <>
           <span className="hl-reported-label">Reported</span>
           <blockquote className="raw">{snag.rawText}</blockquote>
-          {snag.source === 'tenant' && <BriefRules issueKey={key} />}
         </>
       ),
     };
@@ -899,7 +897,7 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
     props = {
       sentence: `Approve the fix plan${data.procedure ? ` from ${procCode(data.procedure.title)}` : ''}.`,
       who: plan.proposalSource === 'agent' ? 'Rovo drafted it' : data.names[plan.proposedBy] ? `${data.names[plan.proposedBy]} proposed it` : undefined,
-      primary: { label: 'Approve plan', testid: 'decide-plan', disabledWhy: w.why, onClick: async () => { await act('reviewPlan', { decision: 'approve', removals: [] }, 'Plan approved. Step 1 is open for the contractor.'); } },
+      primary: { label: 'Approve the plan', testid: 'decide-plan', disabledWhy: w.why, onClick: async () => { await act('reviewPlan', { decision: 'approve', removals: [] }, 'Plan approved. Step 1 is open for the contractor.'); } },
       details: <button type="button" className="hl-btn subtle" onClick={() => goTo('plan')}>See the steps, remove one, or return it</button>,
     };
   } else if (w.decision === 'confirm' && data.rca) {
@@ -907,7 +905,7 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
     props = {
       sentence: `Confirm the cause: ${String(rca.causeClass).replace(/_/g, ' ')}.`,
       who: data.names[rca.recordedBy] ? `${data.names[rca.recordedBy]} recorded it` : undefined,
-      primary: { label: 'Confirm cause', testid: 'decide-cause', disabledWhy: w.why, onClick: async () => { await act('reviewRca', { decision: 'confirm' }, 'Cause confirmed.'); } },
+      primary: { label: 'Confirm the cause', testid: 'decide-cause', disabledWhy: w.why, onClick: async () => { await act('reviewRca', { decision: 'confirm' }, 'Cause confirmed.'); } },
       secondary: { label: 'Return', testid: 'decide-cause-return', reasons: ['Photo does not show it', 'Wrong place', 'Other'], onSubmit: async (reason, note) => { await act('reviewRca', { decision: 'return', reason: reasonText(reason, note) }, 'Returned to the contractor.'); } },
     };
   } else return null;
@@ -1041,7 +1039,7 @@ function WalkCard({ walk }: { walk: NonNullable<SnagChain['walk']> }) {
   );
 }
 
-function TriageBox({ data, role, busy, act, rulesInCard }: TabProps & { rulesInCard?: boolean }) {
+function TriageBox({ data, role, busy, act }: TabProps) {
   const { snag, unit } = data;
   const walk = data.walk;
   // The walk's trade and urgent flag come prefilled, so accepting them is one tap; QA can change either first.
@@ -1079,7 +1077,7 @@ function TriageBox({ data, role, busy, act, rulesInCard }: TabProps & { rulesInC
               </div>
             </div>
           )}
-          {snag.source === 'tenant' && <ResidentBriefCard issueKey={snag.issueKey} busy={busy} act={act} rulesInCard={rulesInCard} />}
+          {snag.source === 'tenant' && <ResidentBriefCard issueKey={snag.issueKey} busy={busy} act={act} />}
           {walk && <WalkCard walk={walk} />}
           <div className="hl-picker">
             <div className="hl-field">
