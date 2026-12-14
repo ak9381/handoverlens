@@ -46,11 +46,14 @@ export async function resetInBatches(run: Run, onProgress?: (done: number, total
 export async function setupInParts(run: Run, resolver: string, onProgress: (text: string) => void, payload: Record<string, unknown> = {}): Promise<{ error?: string; steps: Step[]; chainsPending: boolean; addFrom?: number; wowIssueKey?: string }> {
   const steps: Step[] = [];
   let part: string | undefined = 'project';
+  let prev: string | undefined;
   let chainsPending = false;
   let addFrom: number | undefined;
   let wowIssueKey: string | undefined;
   for (let guard = 0; part && guard < 30; guard++) {
-    onProgress(PART_TEXT[part] ?? 'Setting up');
+    // A part that runs again (the issues, a batch a call) keeps its count on screen instead of its name.
+    if (part !== prev) onProgress(PART_TEXT[part] ?? 'Setting up');
+    prev = part;
     const r: Res<SetupPart> = await run(resolver, { ...payload, phase: part, deferChains: true });
     if (!r.ok) return { error: r.error.message, steps, chainsPending };
     steps.push(...(r.data.steps ?? []));
