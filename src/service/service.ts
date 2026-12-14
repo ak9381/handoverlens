@@ -3715,7 +3715,8 @@ export class HandoverService {
       // Forge calls stop at 25 s, so the page resets in batches of count items. The first batch also puts the pages back,
       // so it builds only 2 items; the bills and the property book get a call of their own after the last items.
       const batched = p?.count !== undefined;
-      const started = Date.now();
+      const clock = this.deps.clockMs ?? Date.now;
+      const started = clock();
       const from = Math.max(0, Math.floor(Number(p?.from ?? 0)));
       const count = batched ? Math.max(1, Math.floor(Number(p.count))) : keys.length;
       // add: build only seeded items that have no chain yet (new in the seed since this site loaded it); touch nothing else.
@@ -3751,15 +3752,15 @@ export class HandoverService {
       let slowest = 0;
       let to = from;
       for (; to < upTo; to++) {
-        if (batched && to > from && Date.now() - started + slowest > budget) break;
-        const t0 = Date.now();
+        if (batched && to > from && clock() - started + slowest > budget) break;
+        const t0 = clock();
         const i = to;
         if (add && (await this.store.getSnag(keys[i]))) continue;
         const { wo, chain } = await this.seedChainAt(i, keys, s, nowMs);
         const status = await this.writeSeedChain(SEED_SNAGS[i], wo, chain);
         transitions.push(this.deps.jira.transition(keys[i], status).catch(() => false));
         built.push(keys[i]);
-        slowest = Math.max(slowest, Date.now() - t0);
+        slowest = Math.max(slowest, clock() - t0);
       }
       await Promise.all(transitions);
       await Promise.all(built.map((k) => this.publishGate(k)));
