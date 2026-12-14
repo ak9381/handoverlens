@@ -207,9 +207,9 @@ export default function Building() {
         onDemo={async () => {
           setStartBusy(true);
           setStartErr(undefined);
-          const r = await call<{ steps?: { ok: boolean; label: string; detail: string }[]; chainsPending?: boolean }>('setupDemoDev', { deferChains: true });
+          const r = await call<{ steps?: { ok: boolean; label: string; detail: string }[]; chainsPending?: boolean; addFrom?: number }>('setupDemoDev', { deferChains: true });
           if (r.ok && r.data.chainsPending) {
-            const e = await resetDemoInBatches();
+            const e = await resetDemoInBatches(undefined, r.data.addFrom);
             if (e) { setStartBusy(false); return setStartErr(e); }
           }
           setStartBusy(false);

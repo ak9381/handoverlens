@@ -58,9 +58,9 @@ export default function Admin() {
     setBusy(true);
     setSteps(null);
     setMsg({ kind: 'info', text: 'Setting up DemoDev: project, procedures space, the Done validator, then the demo data. About a minute.' });
-    const r = await call<{ steps: { label: string; ok: boolean; detail: string }[]; wowIssueKey?: string; chainsPending?: boolean }>('setupDemoDev', { projectKey: form.projectKey || 'HL', spaceKey: form.spaceKey || 'DD', deferChains: true });
+    const r = await call<{ steps: { label: string; ok: boolean; detail: string }[]; wowIssueKey?: string; chainsPending?: boolean; addFrom?: number }>('setupDemoDev', { projectKey: form.projectKey || 'HL', spaceKey: form.spaceKey || 'DD', deferChains: true });
     if (r.ok && r.data.chainsPending) {
-      const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: `Building the demo items: ${d} of ${t}.` }));
+      const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: `Building the demo items: ${d} of ${t}.` }), r.data.addFrom);
       if (e) { setBusy(false); return setMsg({ kind: 'error', text: e }); }
     }
     setBusy(false);
@@ -72,7 +72,7 @@ export default function Admin() {
   const reset = async () => {
     setResetAsk(false);
     setBusy(true);
-    setMsg({ kind: 'info', text: 'Putting the 20 DemoDev items back to their starting state.' });
+    setMsg({ kind: 'info', text: 'Putting the DemoDev items back to their starting state.' });
     const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: `Resetting: ${d} of ${t}.` }));
     setBusy(false);
     setMsg(e ? { kind: 'error', text: e } : { kind: 'success', text: `Reset done. HL-3 is back to steps 1 and 2 recorded.` });

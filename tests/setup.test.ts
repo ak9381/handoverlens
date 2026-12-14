@@ -1,5 +1,6 @@
 // "Set up DemoDev" and "Reset DemoDev": admin only, idempotent, and the only users of the Jira configuration port.
 import { describe, expect, it } from 'vitest';
+import { PropertySetup } from '../src/service/propertySetup';
 import { makeService, photo } from './helpers';
 
 const admin = { accountId: 'akash' };
@@ -156,5 +157,84 @@ describe('reset brings back the demo work orders', () => {
     expect((await m.store.listWorkOrders()).some((w) => w.labourRate)).toBe(false);
     await m.svc.resetDemo(admin, { from: 0, count: 5 });
     expect((await m.store.listWorkOrders()).find((w) => w.woId === 'WO-113')?.labourRate).toBeGreaterThan(0);
+  });
+});
+
+describe('a site loaded with the older 20-item seed', () => {
+  /** The demo as an older seed left it: 20 Jira issues and chains, no trace of the 6 items added since. */
+  async function oldSite() {
+    const m = makeService();
+    await m.svc.seedDemo(admin);
+    const s = await m.store.getSettings();
+    for (const k of s.seedKeys!.slice(20)) {
+      await m.store.clearChain(k);
+      m.jira.issues.delete(k);
+    }
+    const steps = (await m.store.getMeta<Record<string, unknown>>('comebackSteps'))!;
+    for (const k of s.seedKeys!.slice(20)) delete steps[k];
+    await m.store.putMeta('comebackSteps', steps);
+    await m.store.putSettings({ ...s, seedKeys: s.seedKeys!.slice(0, 20) });
+    const old = s.seedKeys!.slice(0, 20);
+    return { ...m, old, oldChains: JSON.stringify(await Promise.all(old.map((k) => m.store.getSnag(k)))) };
+  }
+  async function addInBatches(m: Awaited<ReturnType<typeof oldSite>>, from: number) {
+    let next: number | undefined = from;
+    while (next !== undefined) {
+      const r = await m.svc.resetDemo(admin, { from: next, count: 5, add: true });
+      if (!r.ok) throw new Error(JSON.stringify(r));
+      next = r.data.next;
+    }
+  }
+
+  it('Run setup again adds exactly the 6 new items, in batches, and leaves the 20 alone', async () => {
+    const m = await oldSite();
+    const r = await m.svc.setupDemoDev(admin, { deferChains: true });
+    expect(r.ok && r.data.steps.find((x) => x.label === 'Demo data')?.detail).toBe('added 6 new demo items');
+    expect(r.ok && r.data).toMatchObject({ chainsPending: true, addFrom: 20 });
+    await addInBatches(m, 20);
+    const keys = (await m.store.getSettings()).seedKeys!;
+    expect(keys.length).toBe(26);
+    expect(keys.slice(0, 20)).toEqual(m.old);
+    expect(m.jira.issues.size).toBe(26);
+    expect((await m.store.getSnag(keys[20]))?.state).toBe('closed');
+    expect((await m.store.getSnag(keys[22]))?.comebackOf).toBe(keys[20]);
+    expect(m.jira.issues.get(keys[20])?.status).toBe('Done');
+    expect(Object.keys((await m.store.getMeta<Record<string, unknown>>('comebackSteps'))!).sort()).toEqual([keys[18], ...keys.slice(22)].sort());
+    expect(JSON.stringify(await Promise.all(m.old.map((k) => m.store.getSnag(k))))).toBe(m.oldChains);
+  });
+
+  it('running it twice adds nothing, and one call without batches does the same', async () => {
+    const m = await oldSite();
+    const direct = await m.svc.seedDemo(admin, {});
+    expect(direct.ok && direct.data).toMatchObject({ alreadySeeded: false, added: 6 });
+    expect(m.jira.issues.size).toBe(26);
+    const again = await m.svc.setupDemoDev(admin, { deferChains: true });
+    expect(again.ok && again.data.steps.find((x) => x.label === 'Demo data')?.detail).toBe('already loaded');
+    // A stray add batch never rewrites an item that is already built.
+    const keys = (await m.store.getSettings()).seedKeys!;
+    const before = JSON.stringify(await Promise.all(keys.map((k) => m.store.getSnag(k))));
+    await addInBatches(m, 0);
+    expect(JSON.stringify(await Promise.all(keys.map((k) => m.store.getSnag(k))))).toBe(before);
+    expect(m.jira.issues.size).toBe(26);
+  });
+
+  it('Reset the demo works with 26 afterwards', async () => {
+    const m = await oldSite();
+    expect((await m.svc.resetDemo(admin)).ok).toBe(false);
+    await m.svc.setupDemoDev(admin, { deferChains: true });
+    await addInBatches(m, 20);
+    const r = await m.svc.resetDemo(admin);
+    expect(r.ok && r.data.total).toBe(26);
+  });
+
+  it('a property the user set up is never touched', async () => {
+    const m = await oldSite();
+    const ps = new PropertySetup({ store: m.store, jira: m.jira, confluence: m.confluence });
+    expect((await ps.createProperty(admin, { spec: { name: 'Maple Court', kind: 'home', rooms: ['Bath'] } })).ok).toBe(true);
+    const before = JSON.stringify(await m.store.getSettings());
+    const r = await m.svc.seedDemo(admin, { deferChains: true });
+    expect(!r.ok && r.error.code).toBe('CONFLICT');
+    expect(m.jira.issues.size).toBe(20);
+    expect(JSON.stringify(await m.store.getSettings())).toBe(before);
   });
 });

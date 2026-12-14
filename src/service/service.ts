@@ -3133,7 +3133,7 @@ export class HandoverService {
    * transition into Done through a workflow scheme, saves settings and loads DemoDev. Admin only. This is the only
    * place the Jira configuration port is used. Each step reports what it did; a failed step says how to do it by hand.
    */
-  async setupDemoDev(caller: Caller, p: { projectKey?: string; spaceKey?: string; withDemo?: boolean; deferChains?: boolean } = {}): Promise<Result<{ steps: SetupStep[]; wowIssueKey?: string; chainsPending?: boolean }>> {
+  async setupDemoDev(caller: Caller, p: { projectKey?: string; spaceKey?: string; withDemo?: boolean; deferChains?: boolean } = {}): Promise<Result<{ steps: SetupStep[]; wowIssueKey?: string; chainsPending?: boolean; addFrom?: number }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
@@ -3195,10 +3195,10 @@ export class HandoverService {
         return ok({ steps });
       }
       const seeded = await this.seedDemo(caller, { deferChains: !!p.deferChains });
-      steps.push({ label: 'Demo data', ok: seeded.ok, detail: seeded.ok ? (seeded.data.alreadySeeded ? 'already loaded' : `${seeded.data.snags} punch items loaded`) : seeded.error.message });
+      steps.push({ label: 'Demo data', ok: seeded.ok, detail: seeded.ok ? (seeded.data.added ? `added ${seeded.data.added} new demo items` : seeded.data.alreadySeeded ? 'already loaded' : `${seeded.data.snags} punch items loaded`) : seeded.error.message });
       await phone();
       const s = await this.store.getSettings();
-      return ok({ steps, wowIssueKey: s.wowIssueKey, ...(seeded.ok && seeded.data.chainsPending ? { chainsPending: true } : {}) });
+      return ok({ steps, wowIssueKey: s.wowIssueKey, ...(seeded.ok && seeded.data.chainsPending ? { chainsPending: true, ...(seeded.data.addFrom ? { addFrom: seeded.data.addFrom } : {}) } : {}) });
     });
   }
 
@@ -3206,7 +3206,7 @@ export class HandoverService {
    * Puts the seeded punch items back to their starting state (stages, causes, plans, who pays, audit) and rewrites
    * the procedure pages, so a judge or a recording can start over. Items people added stay. Admin only.
    */
-  async resetDemo(caller: Caller, p: { from?: number; count?: number } = {}): Promise<Result<{ reset: number; wowIssueKey?: string; next?: number; total: number }>> {
+  async resetDemo(caller: Caller, p: { from?: number; count?: number; add?: boolean } = {}): Promise<Result<{ reset: number; wowIssueKey?: string; next?: number; total: number }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
@@ -3219,19 +3219,22 @@ export class HandoverService {
       const from = Math.max(0, Math.floor(Number(p?.from ?? 0)));
       const count = p?.count === undefined ? keys.length : Math.max(1, Math.floor(Number(p.count)));
       const to = Math.min(keys.length, from + count);
+      // add: build only seeded items that have no chain yet (new in the seed since this site loaded it); touch nothing else.
+      const add = !!p?.add;
+      const first = from === 0 && !add;
       // Procedure pages back to the current text (and the cache with them).
       // Work orders back to the demo's too, rates included (a site seeded before rates existed has none).
-      if (from === 0) await this.store.putWorkOrders(WORK_ORDERS);
+      if (first) await this.store.putWorkOrders(WORK_ORDERS);
       // The BOQ rides on the work orders; its two-part RA-2 goes back with them, in the first batch.
-      if (from === 0) await this.seedBoqBill();
+      if (first) await this.seedBoqBill();
       // The sample site store goes back to its opening stock; a demo from before the Materials policy gets its page.
-      if (from === 0) {
+      if (first) {
         const policy = await this.materials.demoPolicy(s, true);
         if (policy.materialsPolicy) await this.store.putSettings({ ...(await this.store.getSettings()), ...policy });
       }
       // The pages go back to their seeded text, so procedure changes approved since are forgotten with them.
-      if (from === 0) await this.store.putMeta('procedureChanges', []);
-      for (const def of from === 0 ? PROCEDURES : []) {
+      if (first) await this.store.putMeta('procedureChanges', []);
+      for (const def of first ? PROCEDURES : []) {
         const pageId = s.procedurePageIds?.[def.procedureId];
         if (pageId && !pageId.startsWith('local-')) {
           await this.deps.confluence.updatePage(pageId, def.title, renderProcedurePage(def));
@@ -3240,14 +3243,28 @@ export class HandoverService {
       }
       const nowMs = Date.parse(this.now());
       const transitions: Promise<unknown>[] = [];
+      const built: string[] = [];
       for (let i = from; i < to; i++) {
+        if (add && (await this.store.getSnag(keys[i]))) continue;
         const { wo, chain } = await this.seedChainAt(i, keys, s, nowMs);
         const to = await this.writeSeedChain(SEED_SNAGS[i], wo, chain);
         transitions.push(this.deps.jira.transition(keys[i], to).catch(() => false));
+        built.push(keys[i]);
       }
       await Promise.all(transitions);
-      await Promise.all(keys.slice(from, to).map((k) => this.publishGate(k)));
-      if (to >= keys.length) {
+      await Promise.all(built.map((k) => this.publishGate(k)));
+      if (add) {
+        // Headcounts for the new items' work days, counted over every seeded item; bills and other days stay as they are.
+        const dayOf = this.billing.dayOf(s);
+        const days = new Map<string, Set<string>>();
+        for (const k of built) {
+          const sn = await this.store.getSnag(k);
+          for (const r of sn ? await this.store.listRecords(k) : []) if (r.crew !== undefined) days.set(sn!.woId, (days.get(sn!.woId) ?? new Set()).add(dayOf(r.recordedAt)));
+        }
+        for (const [woId, d] of days) await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa, { woId, days: d });
+        if (built.length) await this.billing.refreshAll();
+        if (to >= keys.length) await this.seedComebackSteps(keys);
+      } else if (to >= keys.length) {
         await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys, seededAt: this.now() });
         await this.seedBilling(keys);
         await this.seedComebackSteps(keys);
@@ -3384,7 +3401,7 @@ export class HandoverService {
   }
 
   /** Loads DemoDev: units, work orders, two procedure pages, 26 punch items (HL-3 is the refused one on a fresh project). Idempotent. */
-  async seedDemo(caller: Caller, p: { reset?: boolean; deferChains?: boolean } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean; chainsPending?: boolean }>> {
+  async seedDemo(caller: Caller, p: { reset?: boolean; deferChains?: boolean } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean; chainsPending?: boolean; added?: number; addFrom?: number }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
@@ -3448,8 +3465,24 @@ export class HandoverService {
 
       if (s.seededAt && !p?.reset) {
         await this.store.putSettings({ ...s, procedurePageIds: pageIds });
+        let keys = s.seedKeys ?? [];
+        // Loaded with an older, shorter seed. The seed only ever grows at its end, so seed item i is seedKeys[i]: create
+        // the items past the end and build only those (the items already here keep their state).
+        if (keys.length && keys.length < SEED_SNAGS.length && s.projectKey) {
+          const addFrom = keys.length;
+          const added = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', SEED_SNAGS.slice(addFrom).map((sn) => {
+            const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
+            return { summary: snagSummary(unitWords(undefined, sn.unitId), sn.room, sn.rawText), description: snagDescription(unitWords(undefined, sn.unitId), sn.room, sn.discipline, wo, sn.rawText) };
+          }));
+          keys = [...keys, ...added];
+          await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys });
+          const base = { units: units.length, workorders: WORK_ORDERS.length, procedures: procCount, wowIssueKey: s.wowIssueKey, alreadySeeded: false, added: added.length };
+          if (p.deferChains) return ok({ ...base, snags: keys.length, chainsPending: true, addFrom });
+          const built = await this.resetDemo(caller, { from: addFrom, add: true });
+          if (!built.ok) return built;
+          return ok({ ...base, snags: keys.length });
+        }
         // A batched build that stopped part way: finish the chains (in batches when the page asks for them).
-        const keys = s.seedKeys ?? [];
         const unbuilt = (await Promise.all(keys.map((k) => this.store.getSnag(k)))).some((x) => !x);
         if (unbuilt && p.deferChains) return ok({ units: units.length, workorders: WORK_ORDERS.length, procedures: procCount, snags: keys.length, wowIssueKey: s.wowIssueKey, alreadySeeded: false, chainsPending: true });
         if (unbuilt) {

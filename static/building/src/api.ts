@@ -75,12 +75,13 @@ export async function openIssue(issueKey: string, siteUrl?: string) {
  * Builds or resets the demo's punch items in batches of 5, so no single call hits Forge's 25-second limit.
  * Calls onProgress with (done, total) after each batch. Returns an error message, or null when finished.
  */
-export async function resetDemoInBatches(onProgress?: (done: number, total: number) => void): Promise<string | null> {
-  let from = 0;
+/** addFrom: setup added seed items past this index; build only those, so the items already here keep their state. */
+export async function resetDemoInBatches(onProgress?: (done: number, total: number) => void, addFrom?: number): Promise<string | null> {
+  let from = addFrom ?? 0;
   for (let guard = 0; guard < 10; guard++) {
-    const r = await call<{ reset: number; next?: number; total?: number }>('resetDemo', { from, count: 5 });
+    const r = await call<{ reset: number; next?: number; total?: number }>('resetDemo', { from, count: 5, ...(addFrom !== undefined ? { add: true } : {}) });
     if (!r.ok) return r.error.message;
-    const total = r.data.total ?? 20;
+    const total = r.data.total ?? 26;
     onProgress?.(Math.min(total, (r.data.next ?? total)), total);
     if (r.data.next === undefined) return null;
     from = r.data.next;
@@ -92,9 +93,9 @@ export async function resetDemoInBatches(onProgress?: (done: number, total: numb
 export async function bringDemoBack(propertyName: string): Promise<string | null> {
   const c = await call('clearProperty', { confirmName: propertyName });
   if (!c.ok) return c.error.message;
-  const r = await call<{ chainsPending?: boolean; steps?: { ok: boolean; label: string; detail: string }[] }>('setupDemoDev', { deferChains: true });
+  const r = await call<{ chainsPending?: boolean; addFrom?: number; steps?: { ok: boolean; label: string; detail: string }[] }>('setupDemoDev', { deferChains: true });
   if (!r.ok) return r.error.message;
   const bad = r.data.steps?.find((x) => !x.ok && x.label === 'Demo data');
   if (bad) return bad.detail;
-  return r.data.chainsPending ? resetDemoInBatches() : null;
+  return r.data.chainsPending ? resetDemoInBatches(undefined, r.data.addFrom) : null;
 }
