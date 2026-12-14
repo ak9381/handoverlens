@@ -14,5 +14,5 @@ export type VpNumbers = { open: Cited; overdue: Cited; provenThisWeek: Cited; pr
 export type VpSummary = { asOf: string; week: { from: string; to: string }; currency: string; numbers: VpNumbers; contractors: Rollup[]; discrepancies: Discrepancy[]; note: string };
 export type ThreadRow = { key: string; at: string; actor: string; role?: Role | 'owner' | 'app'; action: string; words: string; evidence: { photoKey?: string; reading?: string; crew?: string; cite?: string; ownerWords?: string }; reason?: string; seq?: number; demo?: boolean };
 export type WaitingOn = 'witness' | 'headcount' | 'claim' | 'sign' | 'triage' | 'check';
-export type NotifyPlan = { role: Role; waitingOn: WaitingOn; mention: string[]; more: number; text: string };
+export type NotifyPlan = { role: Role; waitingOn: WaitingOn; mention: string[]; more: number; text: string; /** Demo mode: the signed-in person is mentioned anyway, marked "Demo" (owner decision 14 Dec). */ demo?: boolean };
 export type ProjectOption = { key: string; name: string };
