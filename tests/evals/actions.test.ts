@@ -9,6 +9,7 @@ import { PropertySetup } from '../../src/service/propertySetup';
 import { PropertyBook } from '../../src/service/propertyBook';
 import { FLAT_TYPES } from '../../src/core/layout';
 import type { CauseClass } from '../../src/core/types';
+import { LOOK_PROPERTY } from '../../src/core/look';
 
 type Act = (p: Record<string, unknown>, ctx: ReturnType<typeof ctxOf>) => Promise<{ ok: boolean; data?: any; error?: { code: string; message: string } }>;
 const pageOf = async (proc: 'MS-WP-03' | 'MS-EL-02') => (await site.store.getSettings()).procedurePageIds![proc];
@@ -43,7 +44,11 @@ const ACTIONS: Record<string, { fn: Act; sample: () => Promise<Record<string, un
   'send-fixer-request': { fn: app.actSendFixerRequest, sample: async () => ({ ...JOB }) },
   'fixer-replies': { fn: app.actFixerReplies, sample: async () => ({}) },
   'pick-fixer': { fn: app.actPickFixer, sample: async () => ({ fixer: 'Shinglecrest Roofing' }) },
+  // The trigger stored a photo read on HL-3 (as on a real site after the phone sent it); Rovo only reads it back.
+  'photo-read': { fn: app.actPhotoRead, sample: async () => (await site.jira.setIssueProperty('HL-3', LOOK_PROPERTY, LOOK), { issueKey: 'HL-3' }) },
 };
+/** A stored photo read after one answer (fictional). */
+const LOOK = { round: 2, seen: 'A dark stain low on the wall beside the shower, with grout cracked at the corner.', trade: 'mold-water', hazard: false, question: 'Is the baseboard soft when pressed?', answers: [{ q: 'Is it wet to the touch now?', a: 'Damp, no drips' }], status: 'ready', model: '@cf/google/gemma-4-26b-a4b-it', at: '2026-12-15T10:00:00.000Z', tries: 1, from: 'crop' };
 /** What Rovo sends after job E's questions for a damp ceiling under the roof near the demo home (fictional fixers). */
 const JOB = { trade: 'roofer', zip: '78701', defect: 'damp patch on the bedroom ceiling', area: 'Upstairs bedroom ceiling', answers: 'Q: Is it wet now?\nA: Damp, no drips\nQ: How big?\nA: About 1 foot', photoRead: 'A brown damp stain on a ceiling near the wall.' };
 /** What Rovo sends after walking the demo's owner report HL-27 (waiting for QA triage) with the person. */
@@ -104,6 +109,38 @@ describe('every action', () => {
       else if (key !== 'read-property-book') expect(forged.ok ? '' : forged.error!.code).toBe('FORBIDDEN_ROLE');
     });
   }
+});
+
+describe('photo-read', () => {
+  it('returns the stored reading, its one line, the trade in words and the triage discipline, and says Rovo did not see the image', async () => {
+    await freshSite();
+    const r = await call('photo-read', await ACTIONS['photo-read'].sample());
+    expect(r.ok).toBe(true);
+    expect(r.data).toMatchObject({ issueKey: 'HL-3', status: 'ready', line: 'HL-3: A dark stain low on the wall beside the shower, with grout cracked at the corner. Mold and water damage. Is the baseboard soft when pressed?' });
+    expect(r.data.look).toMatchObject({ trade: 'mold-water', tradeLabel: 'mold and water damage', discipline: 'plumbing', settled: false, answers: LOOK.answers });
+    expect(r.data.note).toMatch(/Gemma 4.*Rovo did not see the image\. A suggestion/);
+    expect(JSON.stringify(r.data)).not.toMatch(/[\u2013\u2014\u00b7]/);
+  });
+  it('no reading yet: says so plainly, with no guess', async () => {
+    await freshSite();
+    const r = await call('photo-read', { issueKey: 'HL-3' });
+    expect(r.data).toMatchObject({ status: 'none', line: 'HL-3 has no photo read. Only phone captures with a photo are read.' });
+    expect(r.data.look).toBeUndefined();
+  });
+  it('an unknown key is refused; a key the model got wrong falls back to the issue in view', async () => {
+    await freshSite();
+    expect((await call('photo-read', { issueKey: 'HL-999' })).error!.code).toBe('NOT_FOUND');
+    await site.jira.setIssueProperty('HL-3', LOOK_PROPERTY, LOOK);
+    expect((await call('photo-read', { issueKey: 'the stain one', context: { jira: { issueKey: 'HL-3' } } })).data.status).toBe('ready');
+  });
+  it('a stranger with an accountId of a QA person in the inputs still gets nothing (the caller comes from the context)', async () => {
+    await freshSite();
+    await rolesOn();
+    await site.jira.setIssueProperty('HL-3', LOOK_PROPERTY, LOOK);
+    const r = await call('photo-read', { issueKey: 'HL-3', accountId: ADMIN, principal: { accountId: ADMIN } }, 'mallory');
+    expect(r.ok ? '' : r.error!.code).toBe('FORBIDDEN_ROLE');
+    expect(JSON.stringify(r)).not.toContain('dark stain');
+  });
 });
 
 describe('get-snag', () => {

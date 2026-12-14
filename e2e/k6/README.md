@@ -5,7 +5,7 @@ End-to-end tests with [Grafana k6](https://k6.io) and its browser module, agains
 outside Jira, so these tests measure the UI as a person feels it, not the Forge round trip.
 
 ```bash
-npm run e2e:k6                                 # all four scripts; starts the dev server on :5173 if it is not up
+npm run e2e:k6                                 # all five scripts; starts the dev server on :5173 if it is not up
 HL_ONLY=owner k6 run e2e/k6/journeys.js        # one journey (siteManager, billCheck, contractor, owner)
 HL_ONLY=photos k6 run e2e/k6/edges.js          # one edge group (doubleClicks, words, photos, backForwardReload,
                                                # widths, slowPhone, layoutShift)
@@ -16,6 +16,7 @@ HL_ONLY=book k6 run e2e/k6/features.js         # one feature (book, csvRetry, br
 HL_ONLY=badInput k6 run e2e/k6/feature-edges.js # one edge group (doubleTaps, badInput, reloadMidFlow, backButton, widths,
                                                # slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges,
                                                # fixerNetworkEdges)
+HL_ONLY=look k6 run e2e/k6/photo-look.js       # the photo read (look, lookEdges)
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```

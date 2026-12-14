@@ -47,6 +47,7 @@ import type { AtomicOp, Caller, Deps, Settings } from './ports';
 import { PropertyBook } from './propertyBook';
 import { checkTriageChange, residentBrief, TRIAGE_FIELDS, type ResidentBrief, type TriageChange, type TriageField } from '../core/residentBrief';
 import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
+import { LOOK_PROPERTY, LOOK_SOURCE_NOTE, lookDiscipline, lookLine, lookSettled, lookTradeWords, type PhotoLook } from '../core/look';
 import { buildReplay, chainKeys, type Replay, type ReplayItem } from '../core/replay';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
@@ -1316,7 +1317,33 @@ export class HandoverService {
         ...(await this.doorView(c.snag.unitId, !!v?.demoMode)),
         // The site walk's answers, as suggestions for QA triage (the site team only).
         ...(v?.persona === 'developer' ? await this.store.getMeta<WalkSaved>(`walk:${key}`).then((walk) => (walk ? { walk } : {})) : {}),
+        // The photo read (Gemma on Workers AI, stored on the item): a suggestion for the site team, never a decision.
+        ...(v?.persona === 'developer' && c.snag.source === 'field' ? await this.readLook(key).then((look) => (look ? { look } : {})) : {}),
       });
+    });
+  }
+
+  /** handoverlens.look as the reader sees it in Jira; none when it is not there or Jira refuses. */
+  private async readLook(issueKey: string): Promise<PhotoLook | undefined> {
+    const l = (await this.deps.jira.getIssueProperty(issueKey, LOOK_PROPERTY).catch(() => undefined)) as PhotoLook | undefined;
+    return l && typeof l === 'object' && typeof l.status === 'string' ? l : undefined;
+  }
+
+  /**
+   * Rovo's photo-read action: the stored reading of a phone capture, for the agent to explain. Read only. Who may read it
+   * comes from the caller's role (the same check as the panel), never from an input. Rovo never sees the image itself.
+   */
+  async photoRead(caller: Caller, p: { issueKey: string }): Promise<Result<{ issueKey: string; status: 'none' | PhotoLook['status']; line: string; note: string; look?: PhotoLook & { tradeLabel: string; discipline?: string; settled: boolean } }>> {
+    return this.safe(async () => {
+      const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      const snag = await this.store.getSnag(key);
+      if (!snag) return fail('NOT_FOUND', `${key || 'This issue'} is not a SmartSnagFix punch item.`);
+      const v = await this.viewer(caller);
+      const blocked = await this.guard(v, snag);
+      if (blocked) return blocked;
+      const l = await this.readLook(key);
+      if (!l) return ok({ issueKey: key, status: 'none' as const, line: `${key} has no photo read. Only phone captures with a photo are read.`, note: LOOK_SOURCE_NOTE });
+      return ok({ issueKey: key, status: l.status, line: lookLine(key, l), note: LOOK_SOURCE_NOTE, look: { ...l, tradeLabel: lookTradeWords(l.trade), ...(lookDiscipline(l.trade) ? { discipline: lookDiscipline(l.trade) } : {}), settled: lookSettled(l) } });
     });
   }
 
@@ -4304,6 +4331,8 @@ export type SnagChain = {
   unitLabel: string;
   /** The site walk's answers and Rovo's photo read, suggestions for QA triage (site team only). */
   walk?: WalkSaved;
+  /** The phone capture's photo read (handoverlens.look), a suggestion for QA triage (site team only). */
+  look?: PhotoLook;
   /** The unit type has a plan image: the punch item's pin can be shown on it. */
   drawing?: { typeId: string; at: string; illustration?: boolean };
   /** Steps need the unit's door code. demoDoorCode: demo mode only, the code printed on the door. */

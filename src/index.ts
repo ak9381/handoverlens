@@ -12,6 +12,8 @@ import type { Caller } from './service/ports';
 import { whatsappDesk } from './forge/whatsapp';
 import { RoomScanDesk } from './service/roomScan';
 import { ForgeRoomScanner } from './forge/roomScanner';
+import { ForgePhotoLooker } from './forge/photoLooker';
+import { PhotoLookDesk } from './service/photoLook';
 import type { Result } from './core/types';
 import { activityEntry, recordActivity } from './core/activity';
 
@@ -280,6 +282,8 @@ export const actWalkAnswers = async (p: ActionPayload, ctx: ActionContext) =>
 // Read only: the VP's numbers and what is out of line, each line with its items. The caller's role comes from the context.
 export const actVpBrief = async (p: ActionPayload, ctx: ActionContext) => out('vp-brief', p, ctx, await service().vpBrief(actionCaller(ctx), { contractor: p.contractor ? String(p.contractor) : undefined }));
 // Read only: one item's decisions from its audit log; who may read it comes from the caller's role and company.
+// Read only: the phone capture's stored photo read (Gemma on Workers AI), for Rovo to explain. Rovo never sees the image.
+export const actPhotoRead = async (p: ActionPayload, ctx: ActionContext) => out('photo-read', p, ctx, await service().photoRead(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actItemThread = async (p: ActionPayload, ctx: ActionContext) => out('item-thread', p, ctx, await service().getItemThread(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out('explain-block', p, ctx, await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 // Optional key: only the model's explicit input picks one item. Blank lists every item waiting on an engineer.
@@ -302,10 +306,17 @@ export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionConte
   out('create-handover-report', p, ctx, await service().createHandoverReport(actionCaller(ctx), { issueKey: actionIssueKey(p), spaceKey: p.spaceKey ? String(p.spaceKey) : undefined }));
 
 // ---------- Android capture app: issues labelled handoverlens-capture become punch items ----------
-type IssueEvent = { issue?: { key?: string; fields?: { labels?: string[]; status?: { statusCategory?: { key?: string } } } }; atlassianId?: string; changelog?: { items?: { field?: string; fieldId?: string }[] } };
+type IssueEvent = { issue?: { key?: string; fields?: { labels?: string[]; status?: { statusCategory?: { key?: string } } } }; atlassianId?: string; changelog?: { items?: { field?: string; fieldId?: string }[] }; comment?: { id?: string | number } };
+// The photo read (Gemma on Workers AI through the chain-auditor remote). The owner can turn it off: PHOTO_LOOK=off.
+const lookDesk = () => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker() }));
 export const captureCreated = async (event: IssueEvent) => {
   const key = String(event?.issue?.key ?? '');
   if (!key) return;
+  // A comment (avi:jira:commented:issue): "SmartSnagFix answer: ..." runs the photo read's next round. Nothing else.
+  if (event.comment?.id !== undefined) {
+    await lookDesk()?.onComment(key, String(event.comment.id));
+    return;
+  }
   const svc = service('app');
   // Portal issues: maybe a homeowner's "Report a problem in my home" request. Event payloads don't always carry labels.
   const s = await new KvsStore().getSettings();
@@ -324,6 +335,8 @@ export const captureCreated = async (event: IssueEvent) => {
     const seen = await svc.jiraUpdated(key, { category: event.issue?.fields?.status?.statusCategory?.key, by: String(event.atlassianId ?? ''), fields });
     if (seen !== 'none') console.log(`jira update ${key}: ${seen}`);
   }
+  // Last, so the item is saved first: the read starts once crop.jpg (or the frame) is attached. It never throws.
+  await lookDesk()?.onCapture(key);
 };
 
 // ---------- WhatsApp webtrigger (signed by the holdpoint-whatsapp Worker) ----------

@@ -187,7 +187,9 @@ export interface Jira {
    * A phone capture: the issue's labels, the handoverlens.capture property and its first image attachment (as a data URL).
    * Also the summary and the description as plain text, for an issue created straight in Jira.
    */
-  readCapture(issueKey: string): Promise<{ labels: string[]; capture?: unknown; photoDataUrl?: string; summary?: string; text?: string; clip?: { id: string; fileName: string } } | undefined>;
+  readCapture(issueKey: string): Promise<{ labels: string[]; capture?: unknown; photoDataUrl?: string; summary?: string; text?: string; clip?: { id: string; fileName: string }; /** The phone's crop around the pin (crop.jpg), never the raise photo. */ cropDataUrl?: string } | undefined>;
+  /** One comment's plain text and author (the photo read's answers), read as the app. */
+  readComment(issueKey: string, commentId: string): Promise<{ text: string; author?: string } | undefined>;
   /** A project property (the phone app reads the units list from here with the user's own token). */
   setProjectProperty(projectKey: string, propertyKey: string, value: unknown): Promise<void>;
   /** Publish a read-only JSON snapshot on the issue (handoverlens.gate). Nothing in the app reads it back. */
@@ -216,6 +218,12 @@ export type JiraAttachment = { id: string; fileName: string; size: number; mimeT
 
 /** One poll of a room scan on the outside service (remote-agent/, Forge Invocation Token checked there). */
 export type ScanPoll = { state: 'running' } | { state: 'done'; glb: Uint8Array; sample?: boolean } | { state: 'failed'; message: string };
+/** Photo read on the outside service (remote-agent/ /look, Forge Invocation Token checked there). */
+export type LookCall = { crop?: string; frame?: string; pin?: { x: number; y: number }; words: string; room: string; seen?: string; history?: { q: string; a: string }[] };
+export interface PhotoLooker {
+  look(input: LookCall): Promise<import('../core/look').LookReply | { error: string; status?: number }>;
+}
+
 export interface RoomScanner {
   start(frames: string[]): Promise<{ scanId: string } | { error: string; unavailable?: boolean }>;
   poll(scanId: string): Promise<ScanPoll>;

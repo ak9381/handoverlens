@@ -1,6 +1,7 @@
 import api, { route } from '@forge/api';
 import type { Jira, JiraAdmin } from '../service/ports';
 import { WAITING_PROP, type WaitingProp } from '../core/notify';
+import { CROP_FILE } from '../core/look';
 
 const adf = (text: string) => ({
   type: 'doc',
@@ -84,14 +85,25 @@ export class ForgeJira implements Jira {
     const b = (await r.json()) as { fields?: { labels?: string[]; attachment?: { id: string; mimeType: string; size: number; filename?: string }[]; summary?: string; description?: unknown }; properties?: Record<string, unknown> };
     // The raise photo is the image attachment only. The phone's short clip (video only, under 5 MB) is never read:
     // it stays a Jira attachment, linked from the panel as evidence.
-    const img = (b.fields?.attachment || []).find((a) => /^image\/(jpeg|png|webp)$/.test(a.mimeType) && a.size <= 170_000);
+    const small = (a: { mimeType: string; size: number }) => /^image\/(jpeg|png|webp)$/.test(a.mimeType) && a.size <= 170_000;
+    // The phone's crop around the pin (crop.jpg) is for the photo read only, never the raise photo.
+    const img = (b.fields?.attachment || []).find((a) => small(a) && a.filename !== CROP_FILE);
+    const crop = (b.fields?.attachment || []).find((a) => small(a) && a.filename === CROP_FILE && a.mimeType === 'image/jpeg');
     const vid = (b.fields?.attachment || []).find((a) => a.mimeType === 'video/mp4' && a.size <= 5 * 1024 * 1024);
-    let photoDataUrl: string | undefined;
-    if (img) {
-      const a = await this.call(route`/rest/api/3/attachment/content/${img.id}`, { headers: { Accept: '*/*' } });
-      if (a.ok) photoDataUrl = `data:${img.mimeType};base64,${Buffer.from(await a.arrayBuffer()).toString('base64')}`;
-    }
-    return { labels: b.fields?.labels || [], capture: b.properties?.['handoverlens.capture'], photoDataUrl, summary: b.fields?.summary ?? '', text: adfText(b.fields?.description).trim(), ...(vid ? { clip: { id: String(vid.id), fileName: vid.filename || 'clip.mp4' } } : {}) };
+    const dataUrl = async (f?: { id: string; mimeType: string }) => {
+      if (!f) return undefined;
+      const a = await this.call(route`/rest/api/3/attachment/content/${f.id}`, { headers: { Accept: '*/*' } });
+      return a.ok ? `data:${f.mimeType};base64,${Buffer.from(await a.arrayBuffer()).toString('base64')}` : undefined;
+    };
+    const [photoDataUrl, cropDataUrl] = await Promise.all([dataUrl(img), dataUrl(crop)]);
+    return { labels: b.fields?.labels || [], capture: b.properties?.['handoverlens.capture'], photoDataUrl, summary: b.fields?.summary ?? '', text: adfText(b.fields?.description).trim(), ...(vid ? { clip: { id: String(vid.id), fileName: vid.filename || 'clip.mp4' } } : {}), ...(cropDataUrl ? { cropDataUrl } : {}) };
+  }
+
+  async readComment(issueKey: string, commentId: string) {
+    const r = await this.call(route`/rest/api/3/issue/${issueKey}/comment/${commentId}`, { headers: { Accept: 'application/json' } });
+    if (!r.ok) return undefined;
+    const b = (await r.json()) as { body?: unknown; author?: { accountId?: string } };
+    return { text: adfText(b.body).trim(), ...(b.author?.accountId ? { author: b.author.accountId } : {}) };
   }
 
   async readPortalRequest(requestKey: string) {

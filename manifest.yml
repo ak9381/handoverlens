@@ -640,12 +640,13 @@ modules:
         - fixer-replies
         - pick-fixer
         - walk-answers
+        - photo-read
   # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
     - key: hl-chain-auditor
       name: SmartSnagFix Auditor
-      description: Assign a punch item to me and I list what its fix chain is missing, cited to your procedure, by fixed rules. I can't close, sign or skip anything.
+      description: Assign a punch item to me and I list what its fix chain is missing, cited to your procedure, by fixed rules. Ask me to read the photo and I give its stored photo read. I can't close, sign or skip anything.
       productContexts:
         - jira
       protocols:
@@ -676,6 +677,8 @@ modules:
       events:
         - avi:jira:created:issue
         - avi:jira:updated:issue
+        # The photo read's answers: the phone posts "SmartSnagFix answer: ..." (read:jira-work, already granted).
+        - avi:jira:commented:issue
   # WhatsApp for contractors: the holdpoint-whatsapp Worker posts here. Forge does not authenticate webtriggers, so the
   # function checks an HMAC signature (shared secret made in Settings) and a 5-minute clock window on every call.
   webtrigger:
@@ -710,6 +713,7 @@ modules:
           - comeback-patterns
           - read-property-book
           - walk-answers
+          - photo-read
   action:
     - key: vp-brief
       name: VP brief for the project
@@ -723,6 +727,18 @@ modules:
           type: string
           required: false
           description: The contractor company name, or part of it. Leave blank for the whole project.
+    - key: photo-read
+      name: Photo read
+      function: act-photo-read
+      actionVerb: GET
+      description: Read only. The stored photo read of a phone capture (what was seen, the trade, a hazard, the open
+        question and the answers), made by Google's open Gemma 4 model. Rovo does not see the image. A suggestion only.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the punch item, a work item key like ABC-123.
     - key: item-thread
       name: Decision thread of a punch item
       function: act-item-thread
@@ -1288,6 +1304,8 @@ modules:
       handler: index.actComebackPatterns
     - key: act-item-thread
       handler: index.actItemThread
+    - key: act-photo-read
+      handler: index.actPhotoRead
     - key: act-vp-brief
       handler: index.actVpBrief
     - key: act-walk-answers
