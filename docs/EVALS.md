@@ -43,15 +43,15 @@ One finding while writing these: "Create the handover report" let a caller with 
 | propose-layouts | 5 | 5 |
 | read-property-book | 12 | 12 |
 | create-handover-report | 4 | 4 |
-| resident-brief | 9 | 9 |
+| resident-brief | 13 | 13 |
 | propose-triage-change | 2 | 2 |
 | comeback-patterns | 5 | 5 |
 | propose-procedure-change | 9 | 9 |
 | Jira's Done check | 3 | 3 |
 | Auditor reply (rules only) | 6 | 6 |
-| Agent instructions (prompt, skill, action text) | 9 | 9 |
+| Agent instructions (prompt, skill, action text) | 13 | 13 |
 | Every manifest action has evals | 1 | 1 |
-| **Total** | **153** | **153** |
+| **Total** | **161** | **161** |
 
 Each action's count includes its 2 checks across all actions (caller from context, 3 runs agree) and, for the citing actions, the citation check.
 
@@ -99,5 +99,5 @@ Production install, version 5.8.0, on the owner's Rovo site, right after Run set
 
 Screenshots: `screenshots/live-property-book.jpg`, `screenshots/live-leaks-explained.jpg`, `screenshots/live-handmade-bring-in.jpg`, `screenshots/live-resident-brief.jpg`.
 
-**Still open.** "Which resident requests are waiting for QA triage?" fails 5 of 5 on production 5.8.0: the agent has no way to list the queue, so it guesses keys from the example in the resident-brief input.
+**Still open on production 5.8.0, fixed in the code since (not yet re-run live).** "Which resident requests are waiting for QA triage?" failed 5 of 5: the agent had no way to list the queue, so it guessed keys from the example in the resident-brief input. Now resident-brief with no issue key lists the owner reports waiting for QA triage that the asking user may see (key, unit, room, trade, urgent flag, waiting since, link), or says "No owner reports are waiting for QA triage."; contractors, owners and people with no role get nothing (evals: resident-brief, 4 new cases). No action input uses a real demo key as its example any more (a work item key like ABC-123). Job M calls the list first, offers a brief per item and never guesses keys; rule 12 forbids extra square brackets around a link, seen in brief runs 1 and 4 (prompt evals, 4 new cases).
 
