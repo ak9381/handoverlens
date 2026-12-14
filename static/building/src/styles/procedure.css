@@ -1,0 +1,23 @@
+/* Procedure changes card: comeback photos in a row, the drafted step, two buttons. Paper, ink, square corners. */
+.hl-pc-item + .hl-pc-item { margin-top: var(--hl-s-200); padding-top: var(--hl-s-200); border-top: 1px solid var(--hl-border); }
+.hl-pc-shots { display: flex; flex-wrap: wrap; gap: var(--hl-s-100); margin: 0; padding: 0; list-style: none; }
+.hl-pc-shot button { display: grid; gap: 2px; width: 104px; padding: 0; border: 0; background: none; color: var(--hl-text); text-align: left; cursor: pointer; font: inherit; }
+.hl-pc-shot .hl-illus { display: block; width: 104px; height: 78px; border: 1px solid var(--hl-photo-edge); overflow: hidden; }
+.hl-pc-shot img { display: block; width: 100%; height: 100%; object-fit: cover; }
+.hl-pc-shot b { font-family: var(--hl-mono); font-size: var(--hl-fs-small); }
+.hl-pc-shot small { font-size: var(--hl-fs-caption); color: var(--hl-subtle); }
+.hl-pc-shot.out .hl-illus { filter: grayscale(1); opacity: 0.45; }
+.hl-pc-shot.out b, .hl-pc-shot.out small { color: var(--hl-subtlest); }
+.hl-pc-shot button:focus-visible { outline: 2px solid var(--hl-accent); outline-offset: 2px; }
+.hl-pc-nophoto { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; background: var(--hl-sunken); color: var(--hl-subtle); }
+.hl-pc-line { display: flex; align-items: center; gap: var(--hl-s-050); margin: var(--hl-s-100) 0 0; }
+.hl-pc-step { display: flex; align-items: baseline; gap: var(--hl-s-100); margin: var(--hl-s-100) 0 0; padding: var(--hl-s-100); border: 1px dashed var(--hl-border-bold); background: var(--hl-raised); }
+.hl-pc-step.approved { border-style: solid; border-color: var(--hl-verified); }
+.hl-pc-no { display: inline-flex; align-items: center; gap: 4px; flex: none; font-family: var(--hl-mono); font-weight: 600; }
+.hl-pc-cites { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050); margin: var(--hl-s-050) 0 0; font-family: var(--hl-mono); }
+.hl-pc-wait, .hl-pc-note { margin: var(--hl-s-100) 0 0; font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-tile-new { position: absolute; left: 3px; bottom: 3px; display: inline-flex; padding: 1px; background: var(--hl-raised); color: var(--hl-accent); border: 1px solid var(--hl-border-bold); line-height: 0; }
+@media (max-width: 480px) {
+  .hl-pc-shot button, .hl-pc-shot .hl-illus { width: 88px; }
+  .hl-pc-shot .hl-illus { height: 66px; }
+}

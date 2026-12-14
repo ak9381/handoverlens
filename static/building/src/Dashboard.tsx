@@ -14,6 +14,7 @@ import BillCheck from './BillCheck';
 import { ContractorRecord, cardsOf, useScorecards } from './Scorecards';
 import CrewToday from './CrewToday';
 import AgentActivity from './AgentActivity';
+import ProcedureChanges from './ProcedureChanges';
 import { Icon, type IconName } from './icons';
 import { MiniRail } from './viz';
 
@@ -370,6 +371,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
             </ul>
             <Overdue rows={d.overdue} onOpen={(k, u) => onOpenSnag(k, u)} />
           </section>
+
+          <ProcedureChanges refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
 
           {/* The work first; the daily headcount is one line under it that opens to the counters. */}
           <CrewToday refreshKey={refreshKey} initial={crew} timeZone={zoneOf(d.rules)} onSaved={() => undefined} />

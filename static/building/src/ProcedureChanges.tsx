@@ -1,0 +1,107 @@
+// Procedure changes: the comebacks the rules grouped (photos; the ones left out greyed), the step Rovo drafted with the
+// comebacks it cites, and Approve or Reject for the approving engineer. The server checks who may decide and writes the
+// Confluence version; this card only shows where things stand.
+import { useCallback, useEffect, useState } from 'react';
+import type { HandoverService } from '@app/service/service';
+import { call } from './api';
+import { Icon } from './icons';
+import { Notice } from './ui';
+import { Why } from './viz';
+
+type View = Extract<Awaited<ReturnType<HandoverService['getProcedureChanges']>>, { ok: true }>['data'];
+type Group = View['procedures'][number]['groups'][number];
+type Comeback = Group['comebacks'][number];
+
+function Shot({ c, out, onOpen }: { c: Comeback; out?: boolean; onOpen: (key: string, unitId: string) => void }) {
+  return (
+    <li className={`hl-pc-shot${out ? ' out' : ''}`}>
+      <button type="button" onClick={() => onOpen(c.issueKey, c.unitId)} title={`${c.issueKey} · ${c.unit} · ${c.ownerWords}`}>
+        <span className="hl-illus ai">
+          {c.photo ? <img src={c.photo} alt={`AI-generated sample photo: ${c.ownerWords}`} /> : <span className="hl-pc-nophoto"><Icon name="camera" size={16} /></span>}
+          {c.photo && <span className="hl-illus-tag" aria-hidden="true">AI sample</span>}
+        </span>
+        <b>{c.issueKey}</b>
+        <small>{out ? 'left out' : c.unit}</small>
+      </button>
+    </li>
+  );
+}
+
+export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty }: { refreshKey?: number; onOpenSnag: (key: string, unitId: string) => void; ownProperty?: boolean }) {
+  const [view, setView] = useState<View | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: 'success' | 'error' | 'warning'; text: string; override?: boolean } | null>(null);
+  const load = useCallback(async () => {
+    const r = await call<View>('getProcedureChanges');
+    setView(r.ok ? r.data : null);
+  }, []);
+  useEffect(() => void load(), [load, refreshKey]);
+  if (!view) return null;
+
+  // One change per procedure: the waiting draft, else the latest decided one.
+  const latest = new Map<string, View['changes'][number]>();
+  for (const c of view.changes) if (c.status !== 'rejected' && (!latest.get(c.pageId) || latest.get(c.pageId)!.status !== 'draft')) latest.set(c.pageId, c);
+  const rows = view.procedures.filter((p) => latest.has(p.pageId) || p.groups.some((g) => g.common));
+  if (!rows.length) return null;
+
+  const decide = async (id: string, decision: 'approve' | 'reject', demoOverride = false) => {
+    setBusy(true);
+    const r = await call<{ status: string; version?: number }>('decideProcedureChange', { id, decision, demoOverride });
+    setBusy(false);
+    // The demo: the real duty refusal first, then a labelled, logged way to continue. Never on a real property.
+    if (r.ok) setMsg({ kind: 'success', text: r.data.status === 'approved' ? `Approved. The page is now version ${r.data.version}.` : 'Rejected. Nothing changed.' });
+    else setMsg({ kind: 'error', text: r.error.message, override: !!(r.error.details as { demoOverride?: boolean } | undefined)?.demoOverride && !ownProperty });
+    await load();
+  };
+
+  return (
+    <section className="hl-dcard hl-pc" data-testid="procedure-changes" aria-labelledby="pc-h">
+      <h2 id="pc-h">Procedure changes</h2>
+      {rows.map((p) => {
+        const change = latest.get(p.pageId);
+        const group = p.groups.find((g) => (change ? g.stepId === change.failedStepId : g.common));
+        const outliers = p.groups.filter((g) => g !== group).flatMap((g) => g.comebacks);
+        return (
+          <article key={p.pageId} className="hl-pc-item" data-testid={`procedure-change-${p.procedureId}`}>
+            <ul className="hl-pc-shots" aria-label="Comebacks">
+              {group?.comebacks.map((c) => <Shot key={c.issueKey} c={c} onOpen={onOpenSnag} />)}
+              {outliers.map((c) => <Shot key={c.issueKey} c={c} out onOpen={onOpenSnag} />)}
+            </ul>
+            {group && (
+              <p className="hl-pc-line">
+                <Icon name="repeat" size={16} />
+                <span><b>{group.comebacks.length} came back</b> at step {group.stepNo} of {p.procedureId}</span>
+              </p>
+            )}
+            {change ? (
+              <>
+                <p className={`hl-pc-step ${change.status}`} data-testid="proposed-step">
+                  <span className="hl-pc-no">{change.status === 'approved' ? <Icon name="check" size={14} /> : <Icon name="plus" size={14} />} Step {change.stepNo}</span>
+                  <span>{change.step.name}</span>
+                </p>
+                <p className="hl-pc-cites">
+                  {change.comebacks.map((k) => <span key={k} className="hl-flag">{k}</span>)}
+                  {change.status === 'approved' && <a className="hl-link" href={change.url} target="_blank" rel="noreferrer" data-testid="procedure-version">Version {change.toVersion}</a>}
+                </p>
+                <Why label="Rovo's reading">{change.reading} Rules grouped the comebacks; Rovo wrote these words.</Why>
+                {change.status === 'draft' && view.canDecide && (
+                  <div className="hl-set-actions">
+                    <button type="button" className="hl-btn primary" data-testid="approve-procedure-change" disabled={busy} onClick={() => decide(change.id, 'approve')}>Approve</button>
+                    <button type="button" className="hl-btn" data-testid="reject-procedure-change" disabled={busy} onClick={() => decide(change.id, 'reject')}>Reject</button>
+                  </div>
+                )}
+                {change.status === 'draft' && !view.canDecide && <p className="hl-pc-wait">Waiting for the approving engineer.</p>}
+                <Notice msg={msg}>
+                  {msg?.override && <div className="hl-msg-override"><button type="button" className="hl-btn" data-testid="demo-override" onClick={() => decide(change.id, 'approve', true)}>Demo only: continue as the approver</button></div>}
+                </Notice>
+              </>
+            ) : (
+              <p className="hl-pc-wait">Ask Rovo why they keep coming back.</p>
+            )}
+          </article>
+        );
+      })}
+      {view.fictional && <p className="hl-pc-note">Fictional demo data.</p>}
+    </section>
+  );
+}

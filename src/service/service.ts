@@ -490,6 +490,7 @@ export class HandoverService {
         raisedAt: sn.raisedAt,
         pageId: plan?.pageId ?? s.procedurePageIds?.[st.stepId.split('#')[0]],
         comebackOf: sn.comebackOf,
+        unitId: sn.unitId,
         unit: unitWords(unit, sn.unitId, s.property),
         unitType: (unit && (s.property?.layouts.find((l) => l.id === unit.typeId)?.label ?? FLAT_TYPES[unit.typeId]?.label)) || '',
         room: sn.room,
@@ -577,10 +578,11 @@ export class HandoverService {
         status: 'draft',
         proposedBy: v.actorId,
         proposedAt: this.now(),
+        stepNo: proc.steps.length + 1,
       };
       await this.store.putMeta('procedureChanges', [...all, change]);
       for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, v.actorId, 'procedure_change_proposed', { procedureId: change.procedureId, source }));
-      return ok({ status: 'draft' as const, id: change.id, procedureId: change.procedureId, stepNo: proc.steps.length + 1, comebacks: change.comebacks, note: 'Saved as a draft. A different person with the approver role approves it in SmartSnagFix.' });
+      return ok({ status: 'draft' as const, id: change.id, procedureId: change.procedureId, stepNo: change.stepNo, comebacks: change.comebacks, note: 'Saved as a draft. A different person with the approver role approves it in SmartSnagFix.' });
     });
   }
 
@@ -3635,7 +3637,7 @@ export function waitFor(s: Snag, hasPlan: boolean): string {
 }
 export type PlanUnit = { unitId: string; tower: string; floor: number; flat: string; typeId: string; rooms: string[]; openSnags: number; fixingSnags: number; verifiedSnags: number; worst: 'none' | 'open' | 'fixing' | 'verified'; waitingOn: string; snags: PlanSnag[] };
 export type PlanView = { tower: string; property?: import('../core/property').Property; projectKey?: string; seeded: boolean; wowIssueKey?: string; /** The demo's video item (HL-10 on a fresh site): the judges' start line opens it. */ storyIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; plans: Record<string, { at: string; illustration?: boolean }>; stats: { open: number; fixing: number; verified: number } };
-export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources };
+export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources; /** A procedure change added this step after this many comebacks. */ addedAfter?: number };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;
   stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; ownProperty?: boolean } | null;

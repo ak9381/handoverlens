@@ -10,6 +10,7 @@ import './styles/phone.css';
 import './styles/home.css';
 import './styles/nearby.css';
 import './styles/admin.css';
+import './styles/procedure.css';
 import { moduleContext, type ModuleKind } from './api';
 import PersonaApp from './PersonaApp';
 import Chain from './Chain';

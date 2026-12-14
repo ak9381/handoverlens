@@ -1372,6 +1372,70 @@ if (!ONLY || ONLY === 'negative') {
   await page.context().close();
 }
 
+// ---------------------------------------------------------------------------------------------
+// 2c. Procedure change from comebacks: Rovo's draft, a second person approves, the next item gets the step
+// ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'procedure') {
+  let page = await open('?mock&reset&role=qa', { wait: 3000 });
+  // What Rovo sends after comeback-patterns (the fictional shower wall joint group): its words, the group's keys.
+  const words = { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', comebackKeys: 'HL-19,HL-23,HL-24', reading: 'All three came back where the tile meets the tub or shower: the grout at that joint cracked.' };
+  const decoy = await asRole(page, undefined, 'qa', 'proposeProcedureChange', { ...words, comebackKeys: 'HL-19,HL-23,HL-24,HL-25' });
+  check(!decoy.ok && /HL-25/.test(decoy.error.message), 'a procedure change citing the decoy comeback is refused');
+  const none = await asRole(page, undefined, 'qa', 'proposeProcedureChange', { ...words, procedureId: 'MS-EL-02', comebackKeys: 'HL-26' });
+  check(!none.ok && /No common cause found/.test(none.error.message), 'MS-EL-02: "No common cause found", nothing saved');
+  const draft = await asRole(page, undefined, 'qa', 'proposeProcedureChange', words);
+  check(draft.ok && draft.data.status === 'draft' && draft.data.stepNo === 9, 'Rovo saves the new step as a draft only');
+  await page.goto(BASE + '?mock&role=approver&tab=site');
+  const card = page.getByTestId('procedure-change-MS-WP-03');
+  check(await waitFor(page, '[data-testid="procedure-change-MS-WP-03"]'), 'the approver sees the Procedure changes card on the Site tab');
+  const shots = await card.locator('.hl-pc-shot').count();
+  const out = await card.locator('.hl-pc-shot.out').count();
+  check(shots === 4 && out === 1, `3 comebacks in the pattern with photos, the decoy greyed (${shots} shown, ${out} left out)`);
+  check(/Seal the shower wall joint/.test(await card.getByTestId('proposed-step').innerText()) && /HL-19[\s\S]*HL-23[\s\S]*HL-24/.test(await card.locator('.hl-pc-cites').innerText()), 'the proposed step shows with the comebacks it cites');
+  await shot(page, '60-procedure-change', { el: page.getByTestId('procedure-changes') });
+  await card.getByTestId('approve-procedure-change').click();
+  await page.waitForTimeout(800);
+  // Mock mode is one person: Rovo's draft was saved as QA, so the real refusal shows before the labelled override.
+  check(/proposed this change/.test(await card.innerText()), 'the proposer cannot approve: the server refuses first');
+  await override(page);
+  check(await waitFor(page, '[data-testid="procedure-version"]'), 'approved: the card links the new Confluence version');
+  await shot(page, '61-procedure-change-approved', { el: page.getByTestId('procedure-changes') });
+  const made = await asRole(page, undefined, 'qa', 'createSnag', { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint, wall wet outside the bath' });
+  const key = made.ok ? made.data.issueKey : 'HL-0';
+  const skip = await asRole(page, key, 'qa', 'saveProposal', { pageId: (await asRole(page, key, 'qa', 'getSnagChain')).data?.plan?.pageId, stepIds: '1,2,3,4,5,6,7,8', causeClass: 'workmanship', causeNote: 'Grout at the joint.' });
+  check(!skip.ok && /MS-WP-03#9/.test(skip.error.message), `a new item's plan without the new step is refused (${key})`);
+  // The cause and the plan approved (each by its own role), so the steps unlock.
+  const evidence = await page.evaluate(async (issueKey) => {
+    const { call } = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/src\/api\.ts(\?|$)/.test(n)) ?? '/src/api.ts');
+    await call('setActingRole', { role: 'contractor', issueKey });
+    const c = document.createElement('canvas');
+    c.width = c.height = 12;
+    c.getContext('2d').fillRect(0, 0, 7, 5);
+    const up = await call('uploadPhoto', { issueKey, dataUrl: c.toDataURL('image/png') });
+    return up.ok ? up.data.photoKey : '';
+  }, key);
+  const rca = await asRole(page, key, 'contractor', 'recordRca', { method: 'opened the joint', causeClass: 'workmanship', note: 'Grout cracked at the shower wall joint', photoKey: evidence });
+  const conf = await asRole(page, key, 'qa', 'reviewRca', { decision: 'confirm' });
+  const appr = await asRole(page, key, 'approver', 'reviewPlan', { decision: 'approve' });
+  check(rca.ok && conf.ok && appr.ok, `the new item's cause is confirmed and its 9-step plan approved (${[rca, conf, appr].map((r) => r.ok || r.error.message).join(' / ')})`);
+  const close = await asRole(page, key, 'qa', 'requestClose');
+  const missing = (await asRole(page, key, 'qa', 'getSnagChain')).data?.gate?.missing ?? [];
+  check(close.ok && !close.data.allowed && missing.some((m) => m.stepId === 'MS-WP-03#9' && /Seal the shower wall joint/.test(m.name)), 'Done is refused on the new item until the new step has its proof');
+  // Same browser context: the mock keeps its state in this context's storage.
+  await page.setViewportSize({ width: 760, height: 900 });
+  await page.goto(BASE + `?mock&view=panel&issue=${key}&role=qa`);
+  await page.getByTestId('steps').waitFor().catch(() => {});
+  check((await page.locator('[data-testid^="step-row-"]').count()) === 9 && (await page.getByTestId('added-after-9').count()) === 1, 'the new item has 9 steps; step 9 is marked added after 3 comebacks');
+  await page.getByTestId('step-row-9').locator('button').click();
+  check(/Added after 3 comebacks/.test(await page.getByTestId('added-after').innerText()), 'the step detail says "Added after 3 comebacks"');
+  await shot(page, '62-step-added-after-comebacks');
+  await page.goto(BASE + '?mock&view=panel&issue=HL-3&role=qa');
+  await page.getByTestId('steps').waitFor().catch(() => {});
+  await page.waitForTimeout(800);
+  check((await page.locator('[data-testid^="step-row-"]').count()) === 8, 'HL-3 keeps the 8 steps of the version its plan pinned');
+  await page.context().close();
+}
+
 await browser.close();
 check(errors.length === 0, `no page or console errors${errors.length ? ': ' + errors.slice(0, 6).join(' | ') : ''}`);
 console.log(`\n${passed} passed, ${failed} failed`);
