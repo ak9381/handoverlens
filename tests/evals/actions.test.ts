@@ -453,6 +453,41 @@ describe('read-property-book', () => {
     await freshSite();
     expect((await call('read-property-book', { unit: '101' })).data).toMatchObject({ found: false, citations: [] });
   });
+  it('a list of units in one call: each answered, each unit type page cited', async () => {
+    await withBook();
+    const r = await call('read-property-book', { unit: '101, 102, 201, 202, 301, 302 and 999' });
+    expect(r.data.found).toBe(true);
+    expect(r.data.answer).toMatch(/^Unit 101 is Type A\..*Unit 102 is Type B\..*Unit 302 is Type B\..*Unit 999 is not in the property book\.$/);
+    expect(r.data.citations.map((c: { title: string }) => c.title)).toEqual(['Maple Court: Type A', 'Maple Court: Type B']);
+  });
+  it('which units of Type B have a master bath: the type has it, and its units are named', async () => {
+    await withBook();
+    const r = await call('read-property-book', { unit: 'Type B', room: 'master bath' });
+    expect(r.data).toMatchObject({ found: true, answer: 'Type B has Master bath. Units of Type B: 102, 202, 302.', citations: [{ title: 'Maple Court: Type B' }] });
+    expect((await call('read-property-book', { room: 'Master bath' })).data.answer).toBe('Master bath is in Type B (units 102, 202, 302).');
+  });
+  it('a flat number in two buildings: both come back with their building names, and the agent asks which', async () => {
+    await freshSite();
+    const deps = { store: site.store, jira: site.jira, confluence: site.confluence };
+    const made = await new PropertySetup(deps).createProperty({ accountId: ADMIN }, { spec: { name: 'Cedar Park', kind: 'building', buildings: 2, floors: 2, unitsPerFloor: 2, rooms: [], typeOrder: [0, 1], layouts: [{ label: 'Type A', rooms: ['Living', 'Bath'] }, { label: 'Type B', rooms: ['Living', 'Kitchen'] }] } });
+    if (!made.ok) throw new Error(made.error.message);
+    expect((await new PropertyBook(deps).writeBook({ accountId: ADMIN })).ok).toBe(true);
+    const r = await call('read-property-book', { unit: '101' });
+    expect(r.data.answer).toBe('Unit 101 is in 2 buildings: Building A (Type A) and Building B (Type A). Which building do you mean?');
+    expect(r.data.choices).toEqual([{ unitId: 'A-01-101', building: 'Building A', unitType: 'Type A' }, { unitId: 'B-01-101', building: 'Building B', unitType: 'Type A' }]);
+    expect((await call('read-property-book', { unit: 'B-01-101' })).data.answer).toBe('Unit 101 in Building B is Type A. Rooms: Living, Bath.');
+  });
+  it('up to 20 units or rooms in one call, longer than one name', async () => {
+    await withBook();
+    const r = await call('read-property-book', { unit: 'A-01-101, A-01-102, A-02-201, A-02-202, A-03-301, A-03-302', room: 'Balcony, Kitchen, Living, Master bath' });
+    expect(r.ok).toBe(true);
+    expect(r.data.answer.match(/Unit \d+ is Type/g)).toHaveLength(6);
+  });
+  it('a list too long, or with markup, is refused', async () => {
+    await withBook();
+    expect((await call('read-property-book', { unit: Array.from({ length: 21 }, (_, i) => String(101 + i)).join(', ') })).error!.code).toBe('VALIDATION');
+    expect((await call('read-property-book', { unit: '101, <b>102</b>' })).error!.code).toBe('VALIDATION');
+  });
 });
 
 describe('create-handover-report', () => {

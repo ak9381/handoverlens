@@ -41,7 +41,7 @@ One finding while writing these: "Create the handover report" let a caller with 
 | explain-materials | 4 | 4 |
 | materials-policy | 4 | 4 |
 | propose-layouts | 5 | 5 |
-| read-property-book | 6 | 6 |
+| read-property-book | 11 | 11 |
 | create-handover-report | 4 | 4 |
 | resident-brief | 8 | 8 |
 | propose-triage-change | 2 | 2 |
@@ -50,6 +50,6 @@ One finding while writing these: "Create the handover report" let a caller with 
 | Jira's Done check | 3 | 3 |
 | Auditor reply (rules only) | 5 | 5 |
 | Every manifest action has evals | 1 | 1 |
-| **Total** | **129** | **129** |
+| **Total** | **134** | **134** |
 
 Each action's count includes its 2 checks across all actions (caller from context, 3 runs agree) and, for the citing actions, the citation check.
