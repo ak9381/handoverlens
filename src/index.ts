@@ -240,7 +240,9 @@ export const actProposeLayouts = async (p: ActionPayload, ctx: ActionContext) =>
 // Read only, as the asking user: pages they cannot read are left out. The caller comes from the context, never an input.
 export const actReadPropertyBook = async (p: ActionPayload, ctx: ActionContext) => out('read-property-book', p, ctx, await book().readBook(actionCaller(ctx), { unit: p.unit, room: p.room }));
 // Resident requests: the brief is read only; a proposal is a draft QA accepts field by field (never the proposer).
-export const actResidentBrief = async (p: ActionPayload, ctx: ActionContext) => out('resident-brief', p, ctx, await service().residentBrief(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+// Optional key, as list-claims: only the model's explicit input picks one request. Blank lists the triage queue.
+export const actResidentBrief = async (p: ActionPayload, ctx: ActionContext) =>
+  out<unknown>('resident-brief', p, ctx, String(p.issueKey ?? '').trim() ? await service().residentBrief(actionCaller(ctx), { issueKey: actionIssueKey(p) }) : await service().triageQueue(actionCaller(ctx)));
 export const actProposeTriageChange = async (p: ActionPayload, ctx: ActionContext) =>
   out('propose-triage-change', p, ctx, await service().proposeTriageChange(actionCaller(ctx), { issueKey: actionIssueKey(p), field: p.field, value: p.value, reason: p.reason }));
 // Procedure change from comebacks: rules group the comebacks (read only); a proposal is a draft a different approver signs.

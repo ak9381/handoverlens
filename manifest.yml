@@ -704,7 +704,7 @@ modules:
           title: Comeback keys
           type: string
           required: true
-          description: Comma separated issue keys of every comeback in the common group, for example HL-19,HL-23,HL-24.
+          description: Comma separated issue keys of every comeback in the common group, for example ABC-1,ABC-2,ABC-3.
         reading:
           title: Your reading
           type: string
@@ -765,14 +765,16 @@ modules:
       name: Brief me on a resident request
       function: act-resident-brief
       actionVerb: GET
-      description: Read only. A homeowner's request waiting for QA, as the asking user. The owner's words, the rules'
-        unit, room, trade and urgent flag with reasons and cited pages, the procedure step, duplicates and doubts.
+      description: Read only, as the asking user. No issue key lists the owner reports waiting for QA triage. With a
+        key, its brief with the owner's words, the rules' unit, room, trade and urgent flag with reasons and
+        cited pages, the procedure step, duplicates, doubts.
       inputs:
         issueKey:
           title: Issue key
           type: string
-          required: true
-          description: The Jira issue key of the resident request, for example HL-21.
+          required: false
+          description: The resident request's issue key, a work item key like ABC-123. Leave it blank to list the
+            owner reports waiting for QA triage; never guess a key.
     - key: propose-triage-change
       name: Propose a change to a resident request
       function: act-triage-change
@@ -834,7 +836,7 @@ modules:
           title: Issue key
           type: string
           required: true
-          description: The Jira issue key of the punch item, for example HL-10.
+          description: The Jira issue key of the punch item, a work item key like ABC-123.
     - key: explain-materials
       name: Explain materials on a punch item
       function: act-explain-materials
@@ -847,7 +849,7 @@ modules:
           title: Issue key
           type: string
           required: true
-          description: The Jira issue key of the punch item, for example HL-10.
+          description: The Jira issue key of the punch item, a work item key like ABC-123.
     - key: materials-policy
       name: Read the Materials policy
       function: act-materials-policy
@@ -872,7 +874,7 @@ modules:
           title: Issue key
           type: string
           required: true
-          description: The Jira issue key of the punch item, for example HL-3.
+          description: The Jira issue key of the punch item, a work item key like ABC-123.
     - key: find-procedure
       name: Find procedure
       function: act-find-procedure

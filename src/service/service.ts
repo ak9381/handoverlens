@@ -76,6 +76,8 @@ const importHeldWords = (h: ImportHold | undefined, now: string) =>
 /** Jira issue property with a read-only gate snapshot for outside agents (the assignable agent). Never read by the gate. */
 export const GATE_PROPERTY = 'handoverlens.gate';
 
+export type TriageQueue = { items: { issueKey: string; unitLabel: string; room: string; trade: string; urgent: boolean; waitingSince: string; link: string }[]; total: number; message?: 'No owner reports are waiting for QA triage.' };
+
 export class HandoverService {
   constructor(protected deps: Deps) {}
 
@@ -2810,6 +2812,24 @@ export class HandoverService {
           draft: await this.triageDraft(snag.issueKey),
         }),
       );
+    });
+  }
+
+  /** The owner reports waiting for QA triage, oldest first. QA and the site team only, as residentRequest. */
+  async triageQueue(caller: Caller): Promise<Result<TriageQueue>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      if (v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Resident requests are for QA and the site team only.');
+      const { projectKey, property } = await this.store.getSettings();
+      const site = await this.deps.jira.siteUrl();
+      const waiting = (await this.store.listSnags())
+        .filter((sn) => sn.source === 'tenant' && sn.triage === 'pending' && (!projectKey || sn.issueKey.startsWith(`${projectKey}-`)))
+        .sort((a, b) => a.raisedAt.localeCompare(b.raisedAt));
+      const items = await Promise.all(
+        waiting.slice(0, 20).map(async (sn) => ({ issueKey: sn.issueKey, unitLabel: unitWords(await this.store.getUnit(sn.unitId), sn.unitId, property), room: sn.room, trade: String(sn.discipline), urgent: !!sn.urgent, waitingSince: sn.raisedAt, link: `${site}/browse/${sn.issueKey}` })),
+      );
+      return ok({ items, total: waiting.length, ...(waiting.length ? {} : { message: 'No owner reports are waiting for QA triage.' as const }) });
     });
   }
 

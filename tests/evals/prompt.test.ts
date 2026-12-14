@@ -79,3 +79,36 @@ describe('claims name the unit and room; links carry the page title', () => {
     for (const [, text] of links) expect(text).not.toMatch(/^(<?url>?|https?:)/i);
   });
 });
+
+// Live run: "Which resident requests are waiting for QA triage?" failed 5 of 5: no way to list the queue, and the agent
+// probed HL-21 and HL-22, the example key in the resident-brief input. The brief also showed "[[title](url)]" in 2 of 5.
+describe('resident requests: list the triage queue first, never guess a key', () => {
+  const m = job('M');
+  const brief = action('resident-brief');
+  it('resident-brief takes an optional issue key; blank lists the owner reports waiting for QA triage (GET)', () => {
+    expect(brief.actionVerb).toBe('GET');
+    expect(brief.inputs.issueKey.required).toBe(false);
+    expect(brief.description).toMatch(/No issue key lists the owner reports waiting for QA triage/);
+  });
+  it('no action input uses a real demo key as its example; every description fits forge lint (255 characters)', () => {
+    for (const a of manifest.modules.action) {
+      expect(a.description.length).toBeLessThanOrEqual(255);
+      for (const i of Object.values(a.inputs ?? {}) as { description: string }[]) {
+        expect(i.description).not.toMatch(/\bHL-\d+/);
+        expect(i.description.length).toBeLessThanOrEqual(255);
+      }
+    }
+    expect(brief.inputs.issueKey.description).toMatch(/a work item key like ABC-123/);
+  });
+  it('job M: for which requests are waiting, call resident-brief with no issue key first, then offer a brief per item, never guess keys', () => {
+    expect(m).toMatch(/When asked which resident requests or owner reports are waiting \(for QA triage\), call resident-brief with no issue key first/);
+    expect(m).toMatch(/then offer a brief for each one by its issue key/);
+    expect(m).toMatch(/Never guess or try issue keys/);
+    expect(m).toMatch(/If it says "No owner reports are waiting for QA triage\.", quote that sentence/);
+    expect(m.indexOf('no issue key first')).toBeLessThan(m.indexOf('call resident-brief with the issue key'));
+  });
+  it('rule 12: a link is never wrapped in extra square brackets', () => {
+    const rule = prompt.split('\n').find((l) => l.startsWith('12. ')) ?? '';
+    expect(rule).toMatch(/Never wrap a link in extra square brackets: write \[<page title>\]\(<url>\), never \[\[<page title>\]\(<url>\)\]\./);
+  });
+});

@@ -528,6 +528,32 @@ describe('resident-brief', () => {
     expect(r.data).toMatchObject({ issueKey: 'HL-27', unitLabel: 'Unit 0704', triage: 'pending', photo: true, words: (await site.store.getSnag('HL-27'))!.rawText, procedure: { found: true, procedureId: 'MS-WP-03', step: 1 } });
     expect(r.data.suggestion.room).toMatchObject({ value: 'Hall bath' });
   });
+  it('no issue key: the queue waiting for QA triage, HL-27 with its unit, room, trade, urgent flag, waiting since and link', async () => {
+    await freshSite();
+    const r = await call('resident-brief', {});
+    expect(r.data.items).toEqual([{ issueKey: 'HL-27', unitLabel: 'Unit 0704', room: 'Hall bath', trade: 'plumbing', urgent: false, waitingSince: (await site.store.getSnag('HL-27'))!.raisedAt, link: expect.stringMatching(/^https:\/\/.*\/browse\/HL-27$/) }]);
+    expect(r.data.total).toBe(1);
+  });
+  it('no owner report waiting: says "No owner reports are waiting for QA triage."', async () => {
+    await freshSite();
+    await site.store.putSnag({ ...(await site.store.getSnag('HL-27'))!, triage: 'accepted' });
+    const r = await call('resident-brief', {});
+    expect(r.data).toMatchObject({ items: [], total: 0, message: 'No owner reports are waiting for QA triage.' });
+  });
+  it('a contractor asking for the queue gets nothing', async () => {
+    const { svc } = await freshSite();
+    await svc.setActingRole({ accountId: ADMIN }, { role: 'contractor', company: 'AquaSeal Contractors' });
+    const r = await call('resident-brief', {});
+    expect(r.ok).toBe(false);
+    expect(JSON.stringify(r)).not.toContain('HL-27');
+  });
+  it('a forged accountId in the inputs is ignored: a stranger gets no queue', async () => {
+    await freshSite();
+    await rolesOn();
+    const r = await call('resident-brief', { accountId: ADMIN, caller: ADMIN, principal: { accountId: ADMIN } }, 'mallory');
+    expect(r.error!.code).toBe('FORBIDDEN_ROLE');
+    expect(JSON.stringify(r)).not.toContain('HL-27');
+  });
 });
 
 describe('create-handover-report', () => {
