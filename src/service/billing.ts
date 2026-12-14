@@ -724,7 +724,8 @@ export class BillingDesk {
     try {
       const title = certPageTitle(bill.sheet);
       const body = certPage(bill.sheet, this.h.nameOf(bill.certifiedBy, v).replace(/^You \((\w+)\)$/, 'the $1'), this.dayOf(await this.store.getSettings())(bill.certifiedAt ?? this.h.now()), bill.sample ? 'Fictional sample bill (DemoDev demo data).' : undefined);
-      const existing = await this.h.deps.confluence.findPageByTitle(s.spaceKey, title);
+      // A page written before 14 Dec 2026 has the " · " title: update it in place under the new title.
+      const existing = (await this.h.deps.confluence.findPageByTitle(s.spaceKey, title)) ?? (await this.h.deps.confluence.findPageByTitle(s.spaceKey, certPageTitle(bill.sheet, ' · ')));
       let url: string;
       if (existing) {
         await this.h.deps.confluence.updatePage(existing.pageId, title, body);

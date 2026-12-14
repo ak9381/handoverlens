@@ -37,14 +37,14 @@ const dayDate = (day: string) => fmtDate(`${day}T12:00:00Z`);
 const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 /**
- * "12 rows with nothing withheld · Show": the rows that need nothing, folded into one line. Not "certified": nobody has
+ * "12 rows with nothing withheld  Show": the rows that need nothing, folded into one line. Not "certified": nobody has
  * signed them yet.
  */
 function Folded({ n, open, onToggle, testid, what = 'row', rest = 'with nothing withheld' }: { n: number; open: boolean; onToggle: () => void; testid: string; what?: string; rest?: string }) {
   if (!n) return null;
   return (
     <div className="hl-bill-folded" data-testid={testid}>
-      {plural(n, what)} {rest} · <button className="hl-link" onClick={onToggle} aria-expanded={open}>{open ? 'Hide' : 'Show'}</button>
+      {plural(n, what)} {rest} <button className="hl-link" onClick={onToggle} aria-expanded={open}>{open ? 'Hide' : 'Show'}</button>
     </div>
   );
 }
@@ -69,16 +69,16 @@ function MusterPhoto({ photoKey, day }: { photoKey: string; day: string }) {
 }
 
 /**
- * The step claims in full, once they are opened: "Claimed $1,200 · Certifiable $240 · Withheld $960". The pay
+ * The step claims in full, once they are opened: "Claimed $1,200; Certifiable $240; Withheld $960". The pay
  * application above holds the screen's one set of big numbers; these feed it, so they stay a line.
  */
 function Totals({ a, currency, testid }: { a: BillAmounts; currency: string; testid: string }) {
-  const none = a.noRate ? ` · ${a.noRate} ${a.noRate === 1 ? 'row' : 'rows'} with no rate, not in the totals` : '';
+  const none = a.noRate ? `; ${a.noRate} ${a.noRate === 1 ? 'row' : 'rows'} with no rate, not in the totals` : '';
   // The same sentence as the server's, in the screen's word for an amount nobody has signed yet.
   if (!amountsLine(a, currency)) return <p className="hl-bill-line" data-testid={testid}>No rates entered for this work order{none}</p>;
   return (
     <p className="hl-bill-line" data-testid={testid}>
-      Claimed <b>{money(a.claimed, currency)}</b> · Certifiable <b className="ok">{money(a.certified, currency)}</b> · Withheld <b className={a.withheld ? 'hold' : undefined}>{money(a.withheld, currency)}</b>{none}
+      Claimed <b>{money(a.claimed, currency)}</b>; Certifiable <b className="ok">{money(a.certified, currency)}</b>; Withheld <b className={a.withheld ? 'hold' : undefined}>{money(a.withheld, currency)}</b>{none}
     </p>
   );
 }
@@ -94,7 +94,7 @@ function Money({ x, currency, words }: { x: { claimedAmount?: number; certifiedA
   const held = x.withheldAmount ?? 0;
   return (
     <span className="hl-bill-money">
-      <span className="hl-sr">Claimed {money(x.claimedAmount, currency)} · Certifiable {money(x.certifiedAmount ?? 0, currency)}{held > 0 ? ` · Withheld ${money(held, currency)}` : ''}</span>
+      <span className="hl-sr">Claimed {money(x.claimedAmount, currency)}; Certifiable {money(x.certifiedAmount ?? 0, currency)}{held > 0 ? `; Withheld ${money(held, currency)}` : ''}</span>
       <b className="ok" aria-hidden="true" title={words ? undefined : 'Certifiable'}>{money(x.certifiedAmount ?? 0, currency)}{words && <small> certifiable</small>}</b>
       {held > 0 && <b className="hold" aria-hidden="true">{money(held, currency)}<small> withheld</small></b>}
     </span>
@@ -121,10 +121,10 @@ function Day({ d, max, currency }: { d: LabourDay; max: number; currency: string
   if (!dayException(d)) {
     return (
       <li className="hl-day full" data-testid={`bill-day-${d.day}`}>
-        <span className="hl-sr">{dayDate(d.day)} · {steps} · {labourDayLine(d)} · certified {d.certified}</span>
+        <span className="hl-sr">{dayDate(d.day)}, {steps}, {labourDayLine(d)}, certified {d.certified}</span>
         <div className="hl-day-head" aria-hidden="true">
           <span><b>{shortDay(d.day)}</b> <small>{steps}</small></span>
-          <small className="hl-day-counts">{d.claimed} claimed · {d.seen ?? 0} seen on site{d.allowed !== undefined ? ` · ${d.allowed} allowed` : ''}</small>
+          <small className="hl-day-counts">{d.claimed} claimed, {d.seen ?? 0} seen on site{d.allowed !== undefined ? `, ${d.allowed} allowed` : ''}</small>
           <Money x={d} currency={currency} words />
         </div>
         {d.musterPhoto && <div className="hl-day-foot"><MusterPhoto photoKey={d.musterPhoto} day={d.day} /></div>}
@@ -133,7 +133,7 @@ function Day({ d, max, currency }: { d: LabourDay; max: number; currency: string
   }
   return (
     <li className={`hl-day${dayException(d) ? ' over' : ''}`} data-testid={`bill-day-${d.day}`}>
-      <span className="hl-sr">{dayDate(d.day)} · {steps} · {labourDayLine(d)} · certified {d.certified}</span>
+      <span className="hl-sr">{dayDate(d.day)}, {steps}, {labourDayLine(d)}, certified {d.certified}</span>
       <div className="hl-day-head">
         <span aria-hidden="true"><b>{shortDay(d.day)}</b> <small>{steps}</small></span>
         <Money x={d} currency={currency} words />
@@ -210,8 +210,8 @@ function Table({ s, onDecided }: { s: BillStatement; onDecided: () => void }) {
         <ul className="hl-bill-steps" data-testid={`bill-table-${s.woId}`}>
           {rows.map((r) => (
             <li key={`${r.issueKey}-${r.seq}`} className={r.status === 'within' || r.status === 'accepted' ? '' : 'over'} data-testid={`bill-step-${r.issueKey}-${r.seq}`}>
-              <span className="hl-sr">{r.issueKey} step {r.seq} · {unitWords(undefined, r.unitId)}, {r.room} · {r.cite ?? ''} · crew claimed / allowed / accepted: {qty(r.crewClaimed, r.crewAllowed, r.crewAccepted)}{r.materialClaimed !== undefined ? ` · ${(r.materialName ?? 'material').toLowerCase()} claimed / allowed / accepted: ${qty(r.materialClaimed, r.materialAllowed, r.materialAccepted)} ${r.materialUnit ?? ''}` : ''}</span>
-              <span className="who" aria-hidden="true" title={`${unitWords(undefined, r.unitId)}, ${r.room} · ${r.cite ?? `step ${r.seq}`}${r.stepName ? ` · ${r.stepName}` : ''}`}><b>{r.issueKey}</b> <small>step {r.seq}</small></span>
+              <span className="hl-sr">{r.issueKey} step {r.seq}, {unitWords(undefined, r.unitId)}, {r.room}, {r.cite ?? ''}, crew claimed / allowed / accepted: {qty(r.crewClaimed, r.crewAllowed, r.crewAccepted)}{r.materialClaimed !== undefined ? `, ${(r.materialName ?? 'material').toLowerCase()} claimed / allowed / accepted: ${qty(r.materialClaimed, r.materialAllowed, r.materialAccepted)} ${r.materialUnit ?? ''}` : ''}</span>
+              <span className="who" aria-hidden="true" title={`${unitWords(undefined, r.unitId)}, ${r.room}, ${r.cite ?? `step ${r.seq}`}${r.stepName ? `, ${r.stepName}` : ''}`}><b>{r.issueKey}</b> <small>step {r.seq}</small></span>
               <span className="c-crew" aria-hidden="true"><Claim icon="crew" what="Crew" claimed={r.crewClaimed} allowed={r.crewAllowed} accepted={r.crewAccepted} /></span>
               <span className="c-mat" aria-hidden="true"><Claim icon="tag" what={r.materialName ?? 'Material'} claimed={r.materialClaimed} allowed={r.materialAllowed} accepted={r.materialAccepted} unit={r.materialUnit} /></span>
               <Money x={r} currency={s.currency} />
@@ -249,7 +249,7 @@ function Recovery({ r, woId, currency }: { r: RecoveryTotals; woId: string; curr
   return (
     <section className="hl-recovery" data-testid={`bill-recovery-${woId}`} aria-label={`Materials to recover on ${woId}`}>
       <h4 className="hl-bill-sub">
-        <Icon name="tag" size={15} /> Materials to recover <small data-testid={`bill-recovery-count-${woId}`}>{r.open} to decide · {toRecover} to recover</small>
+        <Icon name="tag" size={15} /> Materials to recover <small data-testid={`bill-recovery-count-${woId}`}>{r.open} to decide, {toRecover} to recover</small>
       </h4>
       <p className="hl-recovery-lead" data-testid={`bill-recovery-total-${woId}`}>
         {r.toRecover > 0 && <><b>{money(r.toRecover, currency)}</b> to recover at your rates. </>}
@@ -276,7 +276,7 @@ function Recovery({ r, woId, currency }: { r: RecoveryTotals; woId: string; curr
               </div>
               <p className="hl-recovery-words">{l.words}</p>
               <div className="hl-recovery-foot">
-                <span className="facts">{facts.join(' · ')}</span>
+                <span className="facts">{facts.join(', ')}</span>
                 <details className="hl-bill-how">
                   <summary>Policy and procedure</summary>
                   <p className="hl-recovery-cites">
@@ -341,9 +341,9 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
         {list.filter((s) => allWos || !woClear(s) || s.woId === open).map((s) => (
           <li key={s.woId}>
             <button onClick={() => setOpen(open === s.woId ? null : s.woId)} data-testid={`bill-${s.woId}`} aria-expanded={open === s.woId}>
-              <span className="what">{s.contractor} · {s.woId}</span>
+              <span className="what">{s.contractor}, {s.woId}</span>
               <span className="where">
-                <span className="hl-sr">{billSummary(s)}{s.labour?.noMuster ? ` · ${s.labour.noMuster} person-days with no daily headcount` : ''}</span>
+                <span className="hl-sr">{billSummary(s)}{s.labour?.noMuster ? `, ${s.labour.noMuster} person-days with no daily headcount` : ''}</span>
                 <span className="hl-score-icons-row" aria-hidden="true">
                   {s.counts.waiting > 0 && <IconCount icon="clock" n={s.counts.waiting} what="waiting" tone="wait" />}
                   {s.counts.sent_back > 0 && <IconCount icon="repeat" n={s.counts.sent_back} what="sent back" tone="hold" />}

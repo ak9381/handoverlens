@@ -22,7 +22,7 @@
 .hl-vp-keylist { display: inline-flex; flex-wrap: wrap; gap: var(--hl-s-025) var(--hl-s-100); align-items: baseline; }
 .hl-vp-keylist .key, .hl-thread .key { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-variant-numeric: tabular-nums; min-height: 32px; display: inline-flex; align-items: center; }
 .hl-vp-keylist .src { font-size: var(--hl-fs-small); color: var(--hl-subtle); }
-.hl-vp-keylist .src + .src::before { content: '· '; }
+.hl-vp-keylist .src + .src::before { content: ', '; }
 
 .hl-vp h3 { font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s, 20px); margin: 0 0 var(--hl-s-100); display: flex; align-items: center; gap: var(--hl-s-100); text-wrap: balance; }
 .hl-vp h3 .n { font-size: var(--hl-fs-caption); font-weight: 600; padding: 0 var(--hl-s-100); border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); font-variant-numeric: tabular-nums; }

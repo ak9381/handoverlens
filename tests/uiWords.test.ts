@@ -7,7 +7,7 @@ describe('one vocabulary on every screen', () => {
     expect(unitCount(0, 0)).toBeNull();
     expect(unitCount(1, 0)).toEqual({ shape: 'open', text: '1 open' });
     expect(unitCount(0, 1)).toEqual({ shape: 'fixing', text: '1 being fixed' });
-    expect(unitCount(2, 1)).toEqual({ shape: 'open', text: '2 open · 1 being fixed' });
+    expect(unitCount(2, 1)).toEqual({ shape: 'open', text: '2 open, 1 being fixed' });
     expect(plural(1, 'open punch item')).toBe('1 open punch item');
     expect(plural(3, 'open punch item')).toBe('3 open punch items');
   });

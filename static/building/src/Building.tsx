@@ -313,7 +313,7 @@ export default function Building() {
         </div>
         {isDemo && (
           <div className="hl-side-foot">
-            <span>Fictional DemoDev data ·</span>
+            <span>Fictional DemoDev data.</span>
             <button className="hl-btn subtle" data-testid="own-from-demo" onClick={() => setOnboard('wizard')}>Set up my own property</button>
           </div>
         )}
@@ -347,7 +347,7 @@ export default function Building() {
             {floor && (<><Icon name="chevron" size={12} className="sep" /><button type="button" aria-current={level === 'floor' ? 'page' : undefined} onClick={() => { setUnitId(null); setPlanOpen(false); }}>Floor {floor}</button></>)}
             {unit && (<><Icon name="chevron" size={12} className="sep" /><button type="button" aria-current="page" onClick={() => setPlanOpen(true)}>{unit.flat}</button></>)}
           </nav>
-          {!grid && isDemo && !hintAtLoad && <span className={`hl-hint${hintDone ? ' gone' : ''}`} aria-hidden={hintDone || undefined}>{floor ? 'Tap a unit card to open its plan' : 'Drag or scroll to turn the tower · tap a unit to slice its floor'}</span>}
+          {!grid && isDemo && !hintAtLoad && <span className={`hl-hint${hintDone ? ' gone' : ''}`} aria-hidden={hintDone || undefined}>{floor ? 'Tap a unit card to open its plan' : 'Drag or scroll to turn the tower, tap a unit to slice its floor'}</span>}
           {floor && unit && !planOpen && <button className="hl-btn primary" onClick={() => setPlanOpen(true)}>Open plan {unit.flat}</button>}
         </div>
 
@@ -450,7 +450,7 @@ function FlatGrid({ units, floors, floor, homes, onPick }: { units: PlanUnit[]; 
     // The word follows the glyph: the worst state's count, so a half ring never sits beside "open".
     const waiting = unitCount(u.openSnags, u.fixingSnags);
     return (
-      <button key={u.unitId} type="button" className={`hl-grid-cell ${u.worst === 'none' ? '' : u.worst}`} data-testid={`cell-${u.unitId}`} onClick={() => onPick(u.unitId)} title={waiting ? `${waiting.text}${u.waitingOn ? ` · waiting on ${u.waitingOn}` : ''}` : u.waitingOn}>
+      <button key={u.unitId} type="button" className={`hl-grid-cell ${u.worst === 'none' ? '' : u.worst}`} data-testid={`cell-${u.unitId}`} onClick={() => onPick(u.unitId)} title={waiting ? `${waiting.text}${u.waitingOn ? `, waiting on ${u.waitingOn}` : ''}` : u.waitingOn}>
         <b>{u.flat}</b>
         {waiting ? <span><StatusGlyph shape={waiting.shape} />{waiting.shape === 'open' ? `${u.openSnags} open` : `${u.fixingSnags} being fixed`}</span> : u.verifiedSnags ? <span><StatusGlyph shape="verified" />Proven</span> : null}
       </button>

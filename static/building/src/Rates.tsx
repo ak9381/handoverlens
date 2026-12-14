@@ -16,7 +16,7 @@ const key = (m: { name: string; unit: string }) => `${m.name.toLowerCase()}|${m.
  * How a work order is named on screen. A builder's own property has no work order numbers: its ids are made from
  * the company and trade ("C-lone-star-finishes-plumbing"), so the trade alone says which one it is.
  */
-export const woLabel = (w: { woId: string; trade: string }) => (w.woId.startsWith('C-') ? w.trade : `${w.woId} · ${w.trade}`);
+export const woLabel = (w: { woId: string; trade: string }) => (w.woId.startsWith('C-') ? w.trade : `${w.woId}, ${w.trade}`);
 
 /** Materials the procedures name plus any already priced, each once. */
 function materialsOf(w: Wo) {
@@ -31,7 +31,7 @@ function summary(w: Wo, currency: string): string {
     const r = w.materialRates.find((x) => key(x) === key(m));
     return r ? `${m.name} ${money(r.rate, currency)}/${m.unit}` : `${m.name}: no rate`;
   });
-  return [labour, ...mats, ...(w.retentionPct ? [`Retainage ${w.retentionPct}%`] : [])].join(' · ');
+  return [labour, ...mats, ...(w.retentionPct ? [`Retainage ${w.retentionPct}%`] : [])].join(', ');
 }
 
 /** A rate is a plain number, or blank for no rate. The server checks again. */

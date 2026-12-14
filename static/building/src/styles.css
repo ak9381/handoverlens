@@ -691,7 +691,7 @@ details.hl-card-box summary { cursor: pointer; }
 .hl-step-inline .hl-card-box { margin-bottom: 0; }
 .hl-step-inline .hl-step-card { display: grid; gap: 8px; }
 .hl-proof { display: flex; flex-wrap: wrap; gap: 0 4px; font-size: var(--hl-fs-caption); color: var(--hl-subtle); margin-top: 2px; }
-.hl-proof span + span::before { content: '· '; }
+.hl-proof span + span::before { content: ', '; }
 .hl-photo.mini { width: 40px; height: 30px; flex: none; }
 .hl-illus.mini { flex: none; }
 .hl-illus.mini .hl-illus-tag { display: none; }
@@ -1070,7 +1070,7 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-tile.locked .hl-tile-ph small { color: var(--hl-subtlest); }
 /* The proof stamp across the bottom of a step photo. */
 .hl-stamped { position: relative; margin: 8px 0; display: inline-block; max-width: 100%; }
-.hl-stamped .hl-stamp { position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; color: var(--hl-on-stamp); background: var(--hl-stamp); border-radius: 0; font-variant-numeric: tabular-nums; }
+.hl-stamped .hl-stamp { white-space: pre-line; position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; color: var(--hl-on-stamp); background: var(--hl-stamp); border-radius: 0; font-variant-numeric: tabular-nums; }
 /* The hold tag: a punch item's key on a site hang tag (pointed end, eyelet, square right corners).
    Quiet in lists: no fill, a 1 px rule, ink key, only the lock or the check carries color.
    Big in heads: filled amber while held, green once proven. Refused: red, while the band is refused. */

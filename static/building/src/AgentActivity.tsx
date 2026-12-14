@@ -16,11 +16,11 @@ const CHECK: Record<NonNullable<ActivityRow['checkpoint']>['state'], { tone: str
   rejected: { tone: 'open', icon: 'x' },
   waiting: { tone: 'fixing', icon: 'clock' },
 };
-/** The citation chip's face, as on the panel: "MS-WP-03 · step 3". The full page title is in the tooltip. */
+/** The citation chip's face, as on the panel: "MS-WP-03, step 3". The full page title is in the tooltip. */
 const chip = (label: string) => {
   const code = /\b[A-Z]{2,}-[A-Z]{2,}-\d+\b/.exec(label)?.[0];
   const step = /, step (\d+)$/.exec(label)?.[1];
-  return code ? (step ? `${code} · step ${step}` : code) : label;
+  return code ? (step ? `${code}, step ${step}` : code) : label;
 };
 const when = (at: string) => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
@@ -58,7 +58,7 @@ export default function AgentActivity({ refreshKey, onOpenSnag }: { refreshKey: 
                 )}
               </span>
               {r.checkpoint && c ? <span className={`hl-tag ${c.tone} check`} data-testid="activity-checkpoint"><Icon name={c.icon} size={12} />{r.checkpoint.text}</span> : <span className="check" />}
-              <span className="who">{r.byName} · {when(r.at)}</span>
+              <span className="who">{r.byName}, {when(r.at)}</span>
             </li>
           );
         })}

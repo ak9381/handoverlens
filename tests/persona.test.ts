@@ -190,7 +190,7 @@ describe('personas are views; roles stay the permissions', () => {
     expect(page?.body).toContain('Prop. Code §27.004');
     expect(page?.body).not.toMatch(/six years/i);
     // A person reads "Unit 1204" in the title and heading, and every date and time is in Texas time, not raw UTC.
-    expect(rep.ok && rep.data.title).toMatch(/^Unit 1204 handover record · \d{4}-\d{2}-\d{2}$/);
+    expect(rep.ok && rep.data.title).toMatch(/^Unit 1204 handover record, \d{4}-\d{2}-\d{2}$/);
     expect(page?.body).toContain('<h1>Handover record, Unit 1204</h1>');
     expect(page?.body).not.toMatch(/\d{4}-\d{2}-\d{2}T\d{2}:/);
     expect(page?.body).toMatch(/[A-Z][a-z]{2} \d{1,2}, \d{4}, \d{1,2}:\d{2}\s?[AP]M/);

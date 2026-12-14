@@ -124,9 +124,9 @@ export default function Decide(p: DecideProps) {
       {(p.cite || p.who) && (
         <div className="hl-decide-meta">
           {p.cite && (p.cite.href ? (
-            <a className="hl-cite-tag" href={p.cite.href} target="_blank" rel="noreferrer"><Icon name="doc" size={12} />{p.cite.code} · step {p.cite.step}</a>
+            <a className="hl-cite-tag" href={p.cite.href} target="_blank" rel="noreferrer"><Icon name="doc" size={12} />{p.cite.code}, step {p.cite.step}</a>
           ) : (
-            <span className="hl-cite-tag"><Icon name="doc" size={12} />{p.cite.code} · step {p.cite.step}</span>
+            <span className="hl-cite-tag"><Icon name="doc" size={12} />{p.cite.code}, step {p.cite.step}</span>
           ))}
           {p.who && <span className="hl-decide-who">{p.who}</span>}
         </div>

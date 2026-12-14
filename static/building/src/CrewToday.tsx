@@ -1,5 +1,5 @@
 // Site > Daily headcount: the site engineer (QA) counts each contractor's crew once a day. Folded to one line ("Daily
-// headcount, Dec 13: not counted yet · Count") under the work, since it is a chore, not the day's job. Count opens one compact row per
+// headcount, Dec 13: not counted yet  Count") under the work, since it is a chore, not the day's job. Count opens one compact row per
 // contractor with work today: minus and plus, pre-filled (today's count, else the last one, else the crew claimed
 // today), an optional crew photo, names on tap, and one Save for the whole list. The server checks the role, stamps
 // the time and the day. Only QA gets rows back.
@@ -112,10 +112,10 @@ function Row({ r, timeZone, report, notify }: { r: MusterToday['rows'][number]; 
   const photoWord = shot ? 'Retake photo' : m?.photo ? 'Replace crew photo' : 'Add a photo of the crew';
   return (
     <li className="hl-muster-row" data-testid={id}>
-      <div className="hl-muster-who" title={`${r.woId} · ${r.trade}`}>
+      <div className="hl-muster-who" title={`${r.woId}, ${r.trade}`}>
         <b>{r.contractor}</b>
-        <small>{r.woId} · {r.trade}</small>
-        {m && <small className="hl-muster-saved" id={`${id}-saved`} data-testid={`${id}-saved`}>Saved {clockTime(m.recordedAt, timeZone)} by {m.by.replace(/ \(\w+\)$/, '')}{m.photo ? ' · photo' : ''}{m.edits ? ` · edited ${m.edits === 1 ? 'once' : `${m.edits} times`}` : ''}</small>}
+        <small>{r.woId}, {r.trade}</small>
+        {m && <small className="hl-muster-saved" id={`${id}-saved`} data-testid={`${id}-saved`}>Saved {clockTime(m.recordedAt, timeZone)} by {m.by.replace(/ \(\w+\)$/, '')}{m.photo ? ', photo' : ''}{m.edits ? `, edited ${m.edits === 1 ? 'once' : `${m.edits} times`}` : ''}</small>}
       </div>
       <label htmlFor={`${id}-n`} className="hl-sr">Crew seen on site for {r.contractor}</label>
       <Stepper id={`${id}-n`} value={n} onChange={(v) => { dirty.current = true; setTouched(true); setN(v); }} label={`crew for ${r.contractor}`} describedBy={m && !changed ? `${id}-saved` : undefined} testId={`${id}-count`} />
@@ -124,7 +124,7 @@ function Row({ r, timeZone, report, notify }: { r: MusterToday['rows'][number]; 
         {shot ? <img src={shot} alt={`Crew photo for ${r.contractor}, not saved yet`} data-testid={`${id}-shot`} /> : saved ? <img src={saved} alt={`Crew photo for ${r.contractor}, saved`} /> : <Icon name="camera" size={20} />}
       </button>
       <button type="button" className="hl-btn subtle hl-muster-names" aria-expanded={showNames} aria-controls={`${id}-names`} data-testid={`${id}-more`} onClick={() => setShowNames(!showNames)}>
-        Names{ticked.length ? ` · ${ticked.length}` : ''}
+        Names{ticked.length ? ` (${ticked.length})` : ''}
       </button>
       <div id={`${id}-names`} className="hl-muster-namebox" hidden={!showNames}>
         <div className="hl-chips hl-roster" role="group" aria-label={`Who is on site for ${r.contractor}`} data-testid={`${id}-roster`}>
@@ -185,7 +185,7 @@ export default function CrewToday({ refreshKey, onSaved, timeZone, initial }: { 
     <section className={`hl-dcard wide hl-crew${open ? ' open' : ''}`} data-testid="crew-today">
       <h2>
         <Icon name="crew" size={16} /> Daily headcount, {fmtDate(`${d.day}T12:00:00Z`)}: <small className="hl-crew-state">{state}</small>
-        {d.rows.length > 0 && <> · <button type="button" className="hl-link" aria-expanded={open} aria-controls="crew-rows" data-testid="crew-today-open" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Count'}</button></>}
+        {d.rows.length > 0 && <> <button type="button" className="hl-link" aria-expanded={open} aria-controls="crew-rows" data-testid="crew-today-open" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Count'}</button></>}
       </h2>
       <div id="crew-rows" hidden={!open}>
       <ul className="hl-muster">

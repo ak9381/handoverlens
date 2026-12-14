@@ -2089,7 +2089,7 @@ export class HandoverService {
       const key = await this.deps.jira.raisePortalRequest(
         s.portal,
         snag.issueKey,
-        `${snag.issueKey} ${snag.lane === 'quick' ? 'after photo' : 'repair steps'} · Unit ${snag.unitId.split('-').pop()} ${snag.room}${contractor ? ` (${contractor})` : ''}`,
+        `${snag.issueKey} ${snag.lane === 'quick' ? 'after photo' : 'repair steps'}, Unit ${snag.unitId.split('-').pop()} ${snag.room}${contractor ? ` (${contractor})` : ''}`,
         snag.lane === 'quick'
           ? `Fix it, then take an after photo here. Someone from the builder's team checks it.`
           : `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approving engineer approved the plan; a witness checks the hold points.`,
@@ -2766,7 +2766,7 @@ export class HandoverService {
       const unitLabel = unitWords(await this.store.getUnit(c.snag.unitId), c.snag.unitId, settings.property);
       const body = buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel });
       let title = reportTitle(c.snag, unitLabel);
-      const existing = await this.deps.confluence.findPageByTitle(spaceKey, title);
+      const existing = await this.findRecordPage(spaceKey, c.snag, unitLabel);
       if (existing) return ok({ pageId: existing.pageId, url: existing.url, title });
       let res = await this.deps.confluence.createPage(spaceKey, title, body, 'punchwalk-handover');
       if ('conflict' in res) {
@@ -2777,6 +2777,11 @@ export class HandoverService {
       await this.store.addAudit(await this.audit(c.snag.issueKey, v.actorId, 'handover_report_created', { url: res.url }));
       return ok(res);
     });
+  }
+
+  /** The punch item's handover record: today's title first, then the " · " title used before 14 Dec 2026. */
+  private async findRecordPage(spaceKey: string, snag: Snag, unit: string) {
+    return (await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(snag, unit))) ?? (await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(snag, unit, ' · ')));
   }
 
   // ---------- personas (views on top of roles) ----------
@@ -3337,7 +3342,7 @@ export class HandoverService {
       approvals.sort((a, b) => a.since.localeCompare(b.since));
       overdue.sort((a, b) => b.daysLate - a.daysLate);
       const flatList = [...flats.values()].sort((a, b) => b.open + b.fixing - (a.open + a.fixing) || a.unitId.localeCompare(b.unitId));
-      // A person-facing name for each unit ("Unit 201", "Building B · Unit 304"), so no stored id with a made-up tower
+      // A person-facing name for each unit ("Unit 201", "Building B, Unit 304"), so no stored id with a made-up tower
       // letter reaches the screen. The demo tower keeps "Unit 1901".
       const unitById = new Map(units.map((u) => [u.unitId, u]));
       for (const f of flatList) {
@@ -3383,7 +3388,7 @@ export class HandoverService {
         const stages = stageStatuses(c);
         const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
         const st = tenantStatus({ state: sn.state, triage: sn.triage, stepsDone: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length, due, signedAt: sn.signedAt, triageNote: sn.triageNote }, this.rulesOf(s));
-        const snagPage = sn.state === 'closed' ? await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(sn, label)).catch(() => undefined) : undefined;
+        const snagPage = sn.state === 'closed' ? await this.findRecordPage(spaceKey, sn, label).catch(() => undefined) : undefined;
         rows.push({
           issueKey: sn.issueKey, room: sn.room, discipline: tradeName(String(sn.discipline)), rawText: sn.rawText, source: sn.source ?? 'qa', status: st.label, raisedAt: sn.raisedAt, dueAt: due.dueAt, overdue: due.overdue,
           procedureId: c.plan?.procedureId, stepsVerified: stages.filter((x) => x.status === 'verified').length, stepsTotal: stages.length,
@@ -3393,7 +3398,7 @@ export class HandoverService {
       const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
       const body = buildFlatReport({ unitId: unit.unitId, label, generatedAt: now, possessionDate: s.possessionDate, liabilityEnds: s.possessionDate ? liabilityEnds(s.possessionDate, this.rulesOf(s)) : undefined, rows, ack, rules: this.rulesOf(s) });
       // The site's date: a record made on a Texas evening is dated that evening, not tomorrow in UTC.
-      const base = `${label} handover record · ${siteDay(now, this.rulesOf(s).timeZone)}`;
+      const base = `${label} handover record, ${siteDay(now, this.rulesOf(s).timeZone)}`;
       let res: { pageId: string; url: string; title: string } | { conflict: true } = { conflict: true };
       for (let n = 1; n <= 20 && 'conflict' in res; n++) res = await this.deps.confluence.createPage(spaceKey, n === 1 ? base : `${base} (${n})`, body, 'punchwalk-handover');
       if ('conflict' in res) return fail('CONFLICT', 'Too many handover records for this unit today.');
@@ -4273,10 +4278,10 @@ export function plainProcedureName(title: string, procedureId: string): string {
   return rest ? rest.charAt(0).toUpperCase() + rest.slice(1) : title;
 }
 
-/** The Jira title: "[Unit 1204 · Master bath] Water seeping...". unit: what a person reads (unitWords), never the stored id. */
+/** The Jira title: "[Unit 1204, Master bath] Water seeping...". unit: what a person reads (unitWords), never the stored id. */
 export function snagSummary(unit: string, room: string, raw: string): string {
   const t = raw.replace(/\s+/g, ' ').trim();
-  return `[${unit} · ${room}] ${t.length > 90 ? t.slice(0, 87) + '...' : t}`;
+  return `[${unit}, ${room}] ${t.length > 90 ? t.slice(0, 87) + '...' : t}`;
 }
 
 export function snagDescription(unit: string, room: string, discipline: string, wo: WorkOrder | undefined, raw: string): string {

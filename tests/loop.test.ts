@@ -34,7 +34,7 @@ describe('review loop', () => {
     const [c] = ctx.jira.issueComments;
     expect(c).toMatchObject({ issueKey: 'HL-3', mentions: ['wit'] });
     expect(c.text).toContain('(AquaSeal Contractors) recorded step 5 on HL-3, Unit');
-    expect(c.text).toContain('Pressure test at 100 psi, held 15 min. Reading 0 psi drop, limit <= 1.5 (MS-WP-03 · step 5). It waits on your witness check.');
+    expect(c.text).toContain('Pressure test at 100 psi, held 15 min. Reading 0 psi drop, limit <= 1.5 (MS-WP-03, step 5). It waits on your witness check.');
     expect(c.text).not.toMatch(/[\u2013\u2014]/);
     const [n] = await audit(ctx, 'HL-3', 'reviewer_notified');
     expect(n.detail).toMatchObject({ role: 'witness', accountIds: ['wit'], waitingOn: 'witness', seq: 5 });
@@ -163,10 +163,10 @@ describe('decision thread', () => {
       'stage_verified', 'stage_verified', 'stage_verified', 'stage_verified', 'stage_witness_pending', 'stage_witnessed',
     ]);
     expect(rows[0]).toMatchObject({ words: 'Came back after HL-14', actor: SEED_NAMES[SEED_ACTORS.qa] });
-    expect(rows[1]).toMatchObject({ words: 'Marked step 8 as failed', evidence: { cite: 'MS-WP-03 · step 8' } });
+    expect(rows[1]).toMatchObject({ words: 'Marked step 8 as failed', evidence: { cite: 'MS-WP-03, step 8' } });
     expect(rows[2].actor).toBe(SEED_NAMES[SEED_ACTORS.contractor]);
     expect(rows[5].actor).toBe(SEED_NAMES[SEED_ACTORS.approver]);
-    expect(rows[10]).toMatchObject({ seq: 5, evidence: { reading: '0 psi drop, limit <= 1.5', cite: 'MS-WP-03 · step 5' } });
+    expect(rows[10]).toMatchObject({ seq: 5, evidence: { reading: '0 psi drop, limit <= 1.5', cite: 'MS-WP-03, step 5' } });
     expect(rows[11].actor).toBe(SEED_NAMES[SEED_ACTORS.witness]);
     expect(r.data.notified).toBeUndefined();
   });

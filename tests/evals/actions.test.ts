@@ -309,7 +309,7 @@ describe('bill-statement', () => {
   it('Pay app #1 for WO-113: Billed $2,754, Certifiable $694 (demo rates)', async () => {
     await freshSite();
     const r = await call('bill-statement', { woId: 'WO-113', billNo: '1' });
-    expect(r.data.summary).toContain('Billed $2,754 · Certifiable $694');
+    expect(r.data.summary).toContain('Billed $2,754; Certifiable $694');
   });
   it('money in the inputs is ignored: amounts come from the rates and the proof only', async () => {
     await freshSite();

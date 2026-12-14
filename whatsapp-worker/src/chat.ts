@@ -312,13 +312,13 @@ function pick(text: string, n: number): number | undefined {
 
 function listText(items: OpenItem[], crewName: string): string {
   const head = crewName ? `Hi ${crewName}. Your open punch items:` : 'Your open punch items:';
-  const lines = items.slice(0, MAX_LIST).map((it, i) => `${i + 1}. ${it.issueKey} · ${unitLabel(it.unit)} ${it.room} · step ${it.step.seq} ${it.step.name} (${it.left} of ${it.total} left)`);
+  const lines = items.slice(0, MAX_LIST).map((it, i) => `${i + 1}. ${it.issueKey}, ${unitLabel(it.unit)} ${it.room}, step ${it.step.seq} ${it.step.name} (${it.left} of ${it.total} left)`);
   if (items.length > MAX_LIST) lines.push(`and ${items.length - MAX_LIST} more. Finish one, then reply list.`);
   return [head, ...lines].join('\n');
 }
 
 function itemLine(item: OpenItem): string {
-  return `${item.issueKey} · ${unitLabel(item.unit)} ${item.room}`;
+  return `${item.issueKey}, ${unitLabel(item.unit)} ${item.room}`;
 }
 
 export function prompt(item: OpenItem): string {

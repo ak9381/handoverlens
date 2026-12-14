@@ -134,11 +134,11 @@ export function labourDays(rows: BillRow[], musters: Muster[]): LabourDay[] {
     });
 }
 
-/** "claimed 5 · seen on site 3 · 3 named · procedure allows 2" for one day. */
+/** "claimed 5, seen on site 3, 3 named, procedure allows 2" for one day. */
 export function labourDayLine(d: LabourDay): string {
-  const allows = d.allowed !== undefined ? ` · procedure allows ${d.allowed}` : '';
-  if (d.noMuster) return `claimed ${d.claimed} · no headcount${allows}`;
-  return `claimed ${d.claimed} · seen on site ${d.seen}${d.named ? ` · ${d.named} named` : ''}${allows}`;
+  const allows = d.allowed !== undefined ? `, procedure allows ${d.allowed}` : '';
+  if (d.noMuster) return `claimed ${d.claimed}, no headcount${allows}`;
+  return `claimed ${d.claimed}, seen on site ${d.seen}${d.named ? `, ${d.named} named` : ''}${allows}`;
 }
 
 /** Why some of a day's claimed person-days are not certified, or '' when all are. */

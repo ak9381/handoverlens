@@ -595,11 +595,11 @@ export function cumulative(sheet: CertSheet, earlier: CertSheet[], items: BoqRef
   return { previousBills: earlier.map((s) => s.billNo), lines, previousAmount, thisAmount, toDateAmount: round2(previousAmount + thisAmount), retentionPct, retention, net: round2(thisAmount - retention) };
 }
 
-/** "Previous certified $0 · This bill $420 · To date $420", and the retainage when the customer set one. */
+/** "Previous certified $0; This bill $420; To date $420", and the retainage when the customer set one. */
 export function cumulativeLine(c: Cumulative, currency: string): string {
   const m = (n: number) => money(n, currency);
-  const ret = c.retentionPct ? ` · Retainage ${trimNum(c.retentionPct)}% ${m(c.retention)} · Net this bill ${m(c.net)}` : '';
-  return `Previous certified ${m(c.previousAmount)} · This bill ${m(c.thisAmount)} · To date ${m(c.toDateAmount)}${ret}`;
+  const ret = c.retentionPct ? `; Retainage ${trimNum(c.retentionPct)}% ${m(c.retention)}; Net this bill ${m(c.net)}` : '';
+  return `Previous certified ${m(c.previousAmount)}; This bill ${m(c.thisAmount)}; To date ${m(c.toDateAmount)}${ret}`;
 }
 
 /** Earlier bills that count as previous: certified, with a lower bill number. */
@@ -623,12 +623,12 @@ export function buildSheet(meta: { woId: string; contractor: string; billNo: str
 }
 
 /**
- * "Billed $2,754 · Certifiable $694 · Pay app #1 withheld $2,060" (certified, once an override changed it). The
+ * "Billed $2,754; Certifiable $694; Pay app #1 withheld $2,060" (certified, once an override changed it). The
  * withheld total names its pay application, so it never reads as the step claims' withheld total on the same tab.
  */
 export function sheetTotalsLine(s: CertSheet): string {
   const c = s.overrides ? `Certified ${money(s.totals.certified, s.currency)}` : `Certifiable ${money(s.totals.certifiable, s.currency)}`;
-  return `Billed ${money(s.totals.billed, s.currency)} · ${c} · ${withheldLabel(billLabel(s.billNo))} ${money(s.totals.hold, s.currency)}`;
+  return `Billed ${money(s.totals.billed, s.currency)}; ${c}; ${withheldLabel(billLabel(s.billNo))} ${money(s.totals.hold, s.currency)}`;
 }
 
 /**
@@ -661,7 +661,8 @@ export function sheetSummary(s: CertSheet, status: string): string {
 
 const esc = (t: unknown) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 
-export const certPageTitle = (s: Pick<CertSheet, 'billNo' | 'contractor' | 'woId'>) => `${billLabel(s.billNo)} certification · ${s.contractor} ${s.woId}`;
+/** "Pay app #1 certification, AquaSeal Contractors WO-113". Pages written before 14 Dec 2026 used " · " (pass it as `sep`). */
+export const certPageTitle = (s: Pick<CertSheet, 'billNo' | 'contractor' | 'woId'>, sep = ', ') => `${billLabel(s.billNo)} certification${sep}${s.contractor} ${s.woId}`;
 
 /** The Confluence page (storage format) for a certified sheet. at: the site day (or time) it was certified. */
 export function certPage(s: CertSheet, by: string, at: string, note?: string): string {

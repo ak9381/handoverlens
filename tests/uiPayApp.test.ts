@@ -17,7 +17,7 @@ describe('US words on the Bills tab', () => {
   });
 
   it('a server sentence on the Bills tab says retainage and labor', () => {
-    expect(billWords('Previous certified $0 · Retention 5% $21 · Labour day on RA-1')).toBe('Previous certified $0 · Retainage 5% $21 · Labor day on Pay app #1');
+    expect(billWords('Previous certified $0; Retention 5% $21; Labour day on RA-1')).toBe('Previous certified $0; Retainage 5% $21; Labor day on Pay app #1');
     expect(billWords('labour held, retention kept')).toBe('labor held, retainage kept');
   });
 });

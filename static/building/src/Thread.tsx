@@ -7,7 +7,7 @@ import { groupThread } from './vpMath';
 
 const ROLE: Record<string, string> = { qa: 'QA', approver: 'approver', witness: 'witness', contractor: 'contractor', owner: 'owner', app: 'SmartSnagFix' };
 // "Paula Nash (QA)" from the service already names the role: do not say it twice.
-const who = (r: ThreadRow) => (r.role && r.role !== 'app' && !/\(.*\)$/.test(r.actor) ? `${r.actor} · ${ROLE[r.role] ?? r.role}` : r.actor);
+const who = (r: ThreadRow) => (r.role && r.role !== 'app' && !/\(.*\)$/.test(r.actor) ? `${r.actor} (${ROLE[r.role] ?? r.role})` : r.actor);
 
 /** What the person looked at, one short line per kind, in the code face where it was copied from a document. */
 function Evidence({ r }: { r: ThreadRow }) {

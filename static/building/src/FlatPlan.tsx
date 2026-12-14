@@ -1,7 +1,7 @@
 // One unit: its rooms (the demo's to-scale plan, or a room grid for any property) and its punch items.
-// Raising is a walk: pick a room, photo first, a few words, trade, "Raise · next". The room stays picked.
+// Raising is a walk: pick a room, photo first, a few words, trade, "Raise and next". The room stays picked.
 // When the unit's type has a plan image, the walk is on the drawing: tap the spot, then pick the room.
-// On a phone a tap opens the camera straight away: tap, photo, room, an optional spoken note, Raise · next.
+// On a phone a tap opens the camera straight away: tap, photo, room, an optional spoken note, Raise and next.
 import { useEffect, useRef, useState } from 'react';
 import { FLAT_TYPES, parseUnitId, FLAT_SLOTS, TOWER, type FlatType } from '@app/core/layout';
 import { DISCIPLINES, type Discipline } from '@app/core/types';
@@ -156,7 +156,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
   const lane = disc ? laneFor(disc, text) : undefined;
   const home = view.property?.kind === 'home';
   const title = unit.typeId === 'common' || home || view.property?.kind === 'homes' ? unit.flat : `Unit ${unit.flat}`;
-  const where = [demoType ? `${t.label} · ${t.bhk}` : '', home ? '' : building, home ? '' : unit.floor === 0 ? 'Common areas' : `Floor ${unit.floor}`].filter(Boolean).join(' · ');
+  const where = [demoType ? `${t.label}, ${t.bhk}` : '', home ? '' : building, home ? '' : unit.floor === 0 ? 'Common areas' : `Floor ${unit.floor}`].filter(Boolean).join(', ');
   const drafting = !!draft;
 
   // Focus moves into the plan when it opens and goes back to where it came from (or the unit's row) when it closes.
@@ -221,7 +221,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
     }
     // No contractor yet is a job for the user, so it reads as a warning, not a success.
     setToastWarn(!r.data.contractor);
-    setToast(r.data.contractor ? `${r.data.issueKey} → ${r.data.contractor} · ${r.data.lane === 'quick' ? 'quick fix' : r.data.planFrom ? `plan ready from ${(r.data as { planName?: string }).planName ?? r.data.planFrom}` : 'full procedure'}${r.data.due ? ` · ${r.data.due}` : ''}` : `${r.data.issueKey} raised. No ${TRADE[disc].toLowerCase()} contractor yet: add one in Settings.`);
+    setToast(r.data.contractor ? `${r.data.issueKey} went to ${r.data.contractor}, ${r.data.lane === 'quick' ? 'quick fix' : r.data.planFrom ? `plan ready from ${(r.data as { planName?: string }).planName ?? r.data.planFrom}` : 'full procedure'}${r.data.due ? `, ${r.data.due}` : ''}` : `${r.data.issueKey} raised. No ${TRADE[disc].toLowerCase()} contractor yet: add one in Settings.`);
     // Stay in the room for the next photo; the next pin goes beside this one, not on top of it.
     const step = draft.onPlan ? 0.06 : 0.25;
     setDraft({ ...draft, x: draft.x + step > 0.9 ? step : draft.x + step, y: draft.x + step > 0.9 ? Math.min(0.85, draft.y + (draft.onPlan ? 0.04 : 0.2)) : draft.y });
@@ -250,7 +250,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
     setHint(null);
     setToast(null);
     setDraft(at);
-    // Phone: the camera opens in the same tap, so the walk is tap, photo, room, Raise · next.
+    // Phone: the camera opens in the same tap, so the walk is tap, photo, room, Raise and next.
     if (touch() && !photo) file.current?.click();
   };
   const onWords = (v: string) => {
@@ -274,7 +274,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
       <header className="hl-plan-head">
         <h1>{title}</h1>
         {where && <p className="meta">{where}</p>}
-        <p className="hl-plan-counts">{unit.openSnags} open · {unit.fixingSnags} being fixed · {unit.verifiedSnags} proven</p>
+        <p className="hl-plan-counts">{unit.openSnags} open, {unit.fixingSnags} being fixed, {unit.verifiedSnags} proven</p>
         <button type="button" className="close" onClick={onClose} aria-label="Close"><Icon name="x" size={16} /></button>
       </header>
       <div className="hl-plan-body">
@@ -417,7 +417,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
               {lane && <p className="hl-plan-note">{lane === 'quick' ? 'Quick fix: an after photo, checked by someone else.' : 'Full procedure: every step of your procedure, with photos.'}</p>}
               {err && <div className="hl-msg error" role="alert">{err}</div>}
               <div className="hl-plan-raise-foot">
-                <button type="button" className="hl-btn primary" data-testid="raise-next" disabled={busy || !!missing} aria-describedby={missing ? 'hl-raise-why' : undefined} onClick={raise}>Raise · next</button>
+                <button type="button" className="hl-btn primary" data-testid="raise-next" disabled={busy || !!missing} aria-describedby={missing ? 'hl-raise-why' : undefined} onClick={raise}>Raise and next</button>
                 <button type="button" className="hl-btn" data-testid="raise-done" disabled={busy} onClick={done}>{draft.onPlan ? 'Done here' : 'Done in this room'}</button>
                 {missing && <span className="hl-helper" id="hl-raise-why">{missing}</span>}
               </div>
@@ -443,7 +443,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
                         <span className={`hl-tag ${s.bucket}`}><StatusGlyph shape={statusShape(s.state)} />{statusWord(s.state)}</span>
                       </span>
                       <span className="words"><b>{s.room}:</b> {s.rawText}</span>
-                      <span className="who">{s.woId ? contractor(s.woId) : 'Needs a contractor'} · {s.bucket === 'verified' ? 'proven' : `waiting on ${s.waitingOn}`}</span>
+                      <span className="who">{s.woId ? contractor(s.woId) : 'Needs a contractor'}, {s.bucket === 'verified' ? 'proven' : `waiting on ${s.waitingOn}`}</span>
                     </button>
                   </li>
                 ))}

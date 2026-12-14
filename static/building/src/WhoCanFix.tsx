@@ -38,7 +38,7 @@ const fmtMiles = (m: number) => `${m.toFixed(1)} mi`;
 /** The server's flag; an older server only says so at the start of the proof line. */
 const isBack = (it: NearbyContractor) => it.handedBack ?? /^handed this punch item back/i.test(it.proofLine ?? '');
 /** The proof line without the hand-back words: the row's group already says them. */
-const proofOf = (it: NearbyContractor) => (it.proofLine ?? '').replace(/^Handed this punch item back · /i, '');
+const proofOf = (it: NearbyContractor) => (it.proofLine ?? '').replace(/^Handed this punch item back, /i, '');
 
 // The drawing: a 220 square, home in the middle, the 25 mile ring at 88.
 const SIZE = 220;
@@ -98,7 +98,7 @@ export default function WhoCanFix({ trade, homeZip, items, value, onPick, readFr
       <header className="hl-nearby-head">
         <h3>Who can fix this</h3>
         {/* Rovo only names the trade; SmartSnagFix ranks. So the credit sits on the trade, not on the ranking. */}
-        <span className="meta">{trade}{readFrom === 'rovo' ? ' (trade named by Rovo)' : ''}{homeZip ? ` · ZIP ${homeZip}` : ''}</span>
+        <span className="meta">{trade}{readFrom === 'rovo' ? ' (trade named by Rovo)' : ''}{homeZip ? `, ZIP ${homeZip}` : ''}</span>
         <p>
           Ranked by work proven first time, then distance.
         </p>

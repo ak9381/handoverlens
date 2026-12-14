@@ -134,7 +134,7 @@ export default function TenantHome() {
         <div className="hl-home-sect">
           <h2 className="hl-tenant-h">Your problems</h2>
           {/* Up to three cards are counted at a glance; the count earns its place from four. */}
-          {v.snags.length >= 4 && <span className="hl-home-count">{[open ? `${open} open` : '', fixed ? `${fixed} proven` : ''].filter(Boolean).join(' · ')}</span>}
+          {v.snags.length >= 4 && <span className="hl-home-count">{[open ? `${open} open` : '', fixed ? `${fixed} proven` : ''].filter(Boolean).join(', ')}</span>}
         </div>
         {v.snags.length === 0 && (
           <div className="hl-home-empty">
@@ -187,7 +187,7 @@ function TenantSnagCard({ s, drawing, rules, ask, onAnswered }: { s: TenantSnag;
       <div id={histId} hidden={!openHist}>
         {openHist && (
           <>
-            <p className="hl-ps-meta">{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'} · {fmtDate(s.reportedAt, rules)}{s.cover ? ` · ${coverWords(s.cover)}` : ''}</p>
+            <p className="hl-ps-meta">{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'}, {fmtDate(s.reportedAt, rules)}{s.cover ? `, ${coverWords(s.cover)}` : ''}</p>
             <ol className="hl-timeline">
               {historyDays(s.history, rules).map((d, i) => (
                 <li key={i}>

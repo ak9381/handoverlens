@@ -152,7 +152,7 @@ describe('bill CSV', () => {
 
 describe('every withheld total names its scope', () => {
   it('step claims and a pay application never read as two bare "Withheld" totals', () => {
-    expect(amountsLine({ priced: 3, noRate: 0, claimed: 6188, certified: 5228, withheld: 960 }, 'USD')).toBe('Step claims: claimed $6,188 · certified $5,228 · withheld $960');
+    expect(amountsLine({ priced: 3, noRate: 0, claimed: 6188, certified: 5228, withheld: 960 }, 'USD')).toBe('Step claims: claimed $6,188; certified $5,228; withheld $960');
     expect(withheldLabel('Step claims')).toBe('Step claims withheld');
     expect(withheldLabel('Pay app #2')).toBe('Pay app #2 withheld');
   });

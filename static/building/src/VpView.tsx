@@ -67,7 +67,7 @@ export function VpStrip({ s, onKey }: { s: Summary; onKey: (k: string) => void }
       <div className="hl-kpis strip hl-vp-strip" data-testid="vp-strip">
         {NUMS.map(({ key, label }) => {
           const c: Cited = s.numbers[key];
-          const sub = key === 'held' && s.numbers.held.recommended ? `${label} · recommended` : label;
+          const sub = key === 'held' && s.numbers.held.recommended ? `${label} (recommended)` : label;
           const tone = key === 'overdue' && c.n > 0 ? 'late' : '';
           const body = (
             <>
@@ -144,8 +144,8 @@ export function Discrepancies({ list, onKey, onNoRovo }: { list: Discrepancy[]; 
   );
 }
 
-/** "4 · step 8 x3": the count, and the one step most of them came back at when more than one did. */
-const comebackWords = (r: RollupData) => (r.byStep[0] && r.byStep[0].keys.length > 1 ? `${r.comebacks.text} · step ${r.byStep[0].stepNo} x${r.byStep[0].keys.length}` : r.comebacks.text);
+/** "4, step 8 x3": the count, and the one step most of them came back at when more than one did. */
+const comebackWords = (r: RollupData) => (r.byStep[0] && r.byStep[0].keys.length > 1 ? `${r.comebacks.text}, step ${r.byStep[0].stepNo} x${r.byStep[0].keys.length}` : r.comebacks.text);
 
 /** One row per contractor and trade, in work order order. With onKey and `rollups`, a row opens its roll-up. */
 export function ContractorRows({ list, onKey, rollups }: { list: RollupData[]; onKey: (k: string) => void; rollups?: boolean }) {
@@ -161,7 +161,7 @@ export function ContractorRows({ list, onKey, rollups }: { list: RollupData[]; o
           const isOpen = open === wo;
           const cells = (
             <>
-              <span className="who">{r.contractor} · {r.trade}</span>
+              <span className="who">{r.contractor}, {r.trade}</span>
               <span className="n"><span className="hl-sr">items </span>{r.items.text}</span>
               <span className="n"><span className="hl-sr">proven first time </span>{r.provenFirstTime.text}</span>
               <span className="n"><span className="hl-sr">comebacks </span>{comebackWords(r)}</span>
@@ -256,7 +256,7 @@ export default function VpView({ refreshKey, role, onOpenSnag }: { refreshKey: n
         {typeof report === 'string' && report.startsWith('error:') && <span className="hl-err-inline" role="alert">{report.slice(6)}</span>}
       </div>
       <details className="hl-score-how hl-vp-how">
-        <summary>How this is counted{s.ratesNote ? ` · ${s.ratesNote}` : ''}</summary>
+        <summary>How this is counted{s.ratesNote ? `, ${s.ratesNote}` : ''}</summary>
         <p className="hl-score-note">{s.note}</p>
       </details>
     </div>

@@ -71,7 +71,7 @@ final class Waiting {
         return 0;
     }
 
-    /** The place from a capture's summary "[Unit 0101 · Kitchen] words"; else the summary itself. */
+    /** The place from a capture's summary "[Unit 0101, Kitchen] words"; else the summary itself. */
     static String place(String summary) {
         if (summary == null) return "";
         int end = summary.indexOf(']');

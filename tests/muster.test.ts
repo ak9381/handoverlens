@@ -214,6 +214,6 @@ describe('named roster', () => {
     await m.svc.recalcBills(me, { woId: 'WO-113' });
     const after = (await wo113(m)).labour!.days.find((d) => d.day === day.day)!;
     expect(after.named).toBe(3);
-    expect(labourDayLine(after)).toBe('claimed 5 · seen on site 3 · 3 named · procedure allows 2');
+    expect(labourDayLine(after)).toBe('claimed 5, seen on site 3, 3 named, procedure allows 2');
   });
 });

@@ -11,7 +11,7 @@ export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n ==
 export function unitCount(open: number, fixing: number): { shape: 'open' | 'fixing'; text: string } | null {
   if (!open && !fixing) return null;
   const parts = [open ? `${open} open` : '', fixing ? `${fixing} being fixed` : ''].filter(Boolean);
-  return { shape: open ? 'open' : 'fixing', text: parts.join(' · ') };
+  return { shape: open ? 'open' : 'fixing', text: parts.join(', ') };
 }
 
 /** The owner's chip. The service's plain sentence stays under it; the chip says the same state word staff see. */

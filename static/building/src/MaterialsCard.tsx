@@ -145,7 +145,7 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
       <details className="hl-mat-fold" open={open} onToggle={(e) => { const o = (e.currentTarget as HTMLDetailsElement).open; if (o !== open) setOpenBy(o); }}>
       <summary className="hl-mat-head" data-testid="materials-toggle">
         <h3 id={`${id}-title`} className="hl-mat-title">Materials for this repair</h3>
-        <span className="hl-mat-sum" data-testid="materials-summary">{count}{where ? ` · ${where}` : ''}{waiting ? ' · Needs you' : ''}</span>
+        <span className="hl-mat-sum" data-testid="materials-summary">{count}{where ? `, ${where}` : ''}{waiting ? ', Needs you' : ''}</span>
         <Icon name="chevron" size={16} />
       </summary>
 
@@ -174,11 +174,11 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
               <span className="hl-mat-name">{l.name}</span>
               <span className="hl-mat-refs">
                 <a className="hl-mat-cite" href={l.url} target="_blank" rel="noreferrer" title={`Opens ${l.procedureId} in Confluence`}>
-                  {l.procedureId} · step{l.steps.length > 1 ? 's' : ''} {l.steps.join(', ')}
+                  {l.procedureId}, step{l.steps.length > 1 ? 's' : ''} {l.steps.join(', ')}
                 </a>
                 {(l.boqCode || sp) && (
                   <span className="hl-mat-by" title={sp ? (sp.from === 'policy' ? sp.cite : 'Not on the Materials policy: from the work order') : undefined}>
-                    {[l.boqCode && `SOV ${l.boqCode}`, sp && `${sp.by === 'builder' ? 'Builder' : sp.by === 'owner' ? 'Owner' : 'Contractor'}${sp.source ? `, ${sp.source}` : ''}`].filter(Boolean).join(' · ')}
+                    {[l.boqCode && `SOV ${l.boqCode}`, sp && `${sp.by === 'builder' ? 'Builder' : sp.by === 'owner' ? 'Owner' : 'Contractor'}${sp.source ? `, ${sp.source}` : ''}`].filter(Boolean).join(', ')}
                   </span>
                 )}
               </span>
@@ -209,7 +209,7 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
               {sp && sp.issued > 0 && (
                 <span className="hl-mat-bar" data-testid="material-bar">
                   <ProgressBar fill={Math.min(out, sp.allowed)} outline={out} scale={Math.max(out, sp.allowed)} held={out > sp.allowed} label={`${l.name}: ${out} ${l.unit} out, ${sp.allowed} allowed`} />
-                  <span className={out > sp.allowed ? 'over' : ''}>{out} out · {sp.allowed} allowed{sp.used ? ` · ${sp.used} used` : ''}</span>
+                  <span className={out > sp.allowed ? 'over' : ''}>{out} out, {sp.allowed} allowed{sp.used ? `, ${sp.used} used` : ''}</span>
                 </span>
               )}
             </li>
@@ -223,7 +223,7 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
       {request && (
         <p className="hl-mat-sent" data-testid="materials-sent">
           Sent to purchasing as {request.url ? <a href={request.url} target="_blank" rel="noreferrer">{request.issueKey}</a> : request.issueKey}
-          {approval?.amount !== undefined && <span className="hl-mat-amount"> · {money(approval.amount)}</span>}
+          {approval?.amount !== undefined && <span className="hl-mat-amount">, {money(approval.amount)}</span>}
         </p>
       )}
 
@@ -239,7 +239,7 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
 
       {view.extras.map((e) => (
         <div key={e.id} className="hl-mat-extra" data-testid="materials-extra">
-          <span><b>Extra</b> {e.items.map((i) => `${i.name} ${i.qty} ${i.unit}`).join(', ')} · {e.reasonLabel} · {e.approval.status === 'approved' ? 'approved' : `waiting for ${e.approval.status === 'waiting_second' ? e.approval.second : e.approval.needs}`}</span>
+          <span><b>Extra</b> {e.items.map((i) => `${i.name} ${i.qty} ${i.unit}`).join(', ')}, {e.reasonLabel}, {e.approval.status === 'approved' ? 'approved' : `waiting for ${e.approval.status === 'waiting_second' ? e.approval.second : e.approval.needs}`}</span>
           {e.approval.canApprove && <button type="button" className="hl-btn" data-testid="approve-extra" disabled={busy} onClick={() => act('reviewMaterialRequest', { decision: 'approve', extraId: e.id })}>Approve</button>}
         </div>
       ))}
@@ -282,7 +282,7 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
               <button type="button" className="hl-btn" data-testid="accept-materials" disabled={busy || !reason} onClick={() => decide(l, 'accept')}>Accept</button>
             </div>
           )}
-          <Why>{[l.policyCite ?? 'Not on the Materials policy: no wastage added', l.procedureCite, l.needs ? `${l.needs} decides` : ''].filter(Boolean).join(' · ')}</Why>
+          <Why>{[l.policyCite ?? 'Not on the Materials policy: no wastage added', l.procedureCite, l.needs ? `${l.needs} decides` : ''].filter(Boolean).join('. ')}</Why>
         </div>
       ))}
 

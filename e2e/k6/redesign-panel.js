@@ -52,7 +52,7 @@ async function witnessApproves() {
       const sentence = await text(page, `${CARD} h3`);
       ok(/^Witness step \d+: /.test(sentence), `${w}px witness: the card's one sentence names the step ("${sentence}")`);
       ok((await top(page, CARD)) >= 0 && (await top(page, CARD)) < (await top(page, '[data-testid="gate"]')), `${w}px witness: the card is above the band`);
-      ok((await count(page, `${CARD} img`)) === 1 && /HL-3 · step \d+/.test(await text(page, `${CARD} .hl-stamp`)), `${w}px witness: the card shows the step photo with its stamp`);
+      ok((await count(page, `${CARD} img`)) === 1 && /HL-3, step \d+/.test(await text(page, `${CARD} .hl-stamp`)), `${w}px witness: the card shows the step photo with its stamp`);
       ok((await count(page, `${CARD} [data-testid="decide-sign"]`)) === 0 && !/Sign and close/.test(await text(page, CARD)), `${w}px witness: the witness card never offers "Sign and close"`);
       ok((await count(page, `[data-testid="gate-go"].primary`)) === 0, `${w}px witness: the card holds the one primary button; the band's is plain`);
       // Approve every hold point the card brings up until step 5 is witnessed.

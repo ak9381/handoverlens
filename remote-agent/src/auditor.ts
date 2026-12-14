@@ -23,13 +23,13 @@ export type SnapshotClaim = {
 const cite = (c: { page: string; step: number; url: string } | null) => (c ? ` ([${c.page}, step ${c.step}](${c.url}))` : '');
 
 /**
- * "Step 6: claimed 5 crew, allowance 2 · accepted by QA" or "· waiting on QA". An engineer decides, never this agent.
+ * "Step 6: claimed 5 crew, allowance 2, accepted by QA" or ", waiting on QA". An engineer decides, never this agent.
  * No engineer's note: the snapshot carries none, and older snapshots that did are never printed.
  */
 export function claimLine(c: SnapshotClaim): string {
   const by = c.by ?? 'an engineer';
   const what = c.status === 'waiting' ? 'waiting on QA' : `${c.status === 'accepted' ? 'accepted' : 'sent back'} by ${by}`;
-  return `Step ${c.step}: ${c.claimed} · ${what}${cite(c.citation)}`;
+  return `Step ${c.step}: ${c.claimed}, ${what}${cite(c.citation)}`;
 }
 
 export type Invocation = { issueKey?: string; invocationType?: string; text: string };

@@ -212,7 +212,7 @@ export async function brief() {
     await timed('triage-open', () => page.getByTestId(`approval-${ref}`).first().click(), visible(page, '[data-testid="resident-brief"]'));
     ok((await text(page, '[data-testid="brief-words"]')).includes(BRIEF_WORDS), "brief: the owner's words are quoted unchanged");
     ok(/The owner picked Hall bath/.test(await text(page, '[data-testid="brief-room"]')) && /"water"/.test(await text(page, '[data-testid="brief-trade"]')), 'brief: each row says where it came from');
-    ok(/MS-WP-03 · step 1/.test(await text(page, '[data-testid="brief-procedure"]')), 'brief: the procedure row cites page and step');
+    ok(/MS-WP-03, step 1/.test(await text(page, '[data-testid="brief-procedure"]')), 'brief: the procedure row cites page and step');
     ok(/^Urgent\s*No/.test(await text(page, '[data-testid="brief-urgent"]')), 'brief: the rules did not mark it urgent');
     await timed('brief-ask', () => page.getByTestId('ask-resident').click(), visible(page, '[data-testid="draft-urgent"]'));
     ok(/Urgent: Yes/.test(await text(page, '[data-testid="draft-urgent"]')) && /^Urgent\s*No/.test(await text(page, '[data-testid="brief-urgent"]')), 'brief: the proposed change waits; nothing changes until a person accepts');
@@ -672,7 +672,7 @@ export async function vp() {
     await page.getByTestId('vp-write-report').click();
     await page.waitForTimeout(400);
     const t2 = await text(page, '[data-testid="vp-report-link"]');
-    ok(/^SmartSnagFix weekly report · week of /.test(t1) && t1 === t2 && (await count(page, '[data-testid="vp-report-link"]')) === 1, `vp: Write this week's report links the page; pressing again keeps the same title (${t1} / ${t2})`);
+    ok(/^SmartSnagFix weekly report, week of /.test(t1) && t1 === t2 && (await count(page, '[data-testid="vp-report-link"]')) === 1, `vp: Write this week's report links the page; pressing again keeps the same title (${t1} / ${t2})`);
     const shift = await shiftSoFar(page);
     const all = await page.evaluate(() => window.__shifts.map((x) => `${x.value.toFixed(4)} ${x.node} at ${x.at} ms`).join(', '));
     ok(shift.total < 0.001, `vp: the VP tab does not move as its parts load (layout shift ${shift.total.toFixed(4)}${all ? `: ${all}` : ''})`);
@@ -745,7 +745,7 @@ export async function walk() {
     await page.getByTestId('walk-card').waitFor();
     const card = await text(page, '[data-testid="walk-card"]');
     ok(/Rovo suggestion/.test(card) && card.includes(WALK.photoRead) && /Is it wet now, or a live hazard\?\s*yes, water on the floor/.test(card), 'walk: triage shows the photo read and each question and answer, labelled as a Rovo suggestion');
-    ok(/Suggests Finishes · urgent/.test(await text(page, '[data-testid="walk-suggests"]')), `walk: the suggested trade and urgent flag are named (${await text(page, '[data-testid="walk-suggests"]')})`);
+    ok(/Suggests Finishes, urgent/.test(await text(page, '[data-testid="walk-suggests"]')), `walk: the suggested trade and urgent flag are named (${await text(page, '[data-testid="walk-suggests"]')})`);
     const pre = await page.evaluate(() => ({ trade: document.getElementById('tri-d')?.value, urgent: document.querySelector('[data-testid="triage-urgent"] input')?.checked }));
     ok(pre.trade === 'architectural' && pre.urgent === true, `walk: trade and urgent come prefilled (${JSON.stringify(pre)})`);
     ok((await count(page, '[data-testid="ask-walk"]')) === 0, 'walk: once the walk is saved the Ask button goes');

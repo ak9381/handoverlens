@@ -8,13 +8,13 @@ export default function Rollup({ r, id, onKey }: { r: Data; id?: string; onKey: 
   const max = Math.max(0, ...r.byStep.map((s) => s.keys.length));
   return (
     <div className="hl-rollup" id={id} data-testid={`rollup-${r.woIds[0]}`}>
-      <p className="hl-rollup-head">{r.contractor} · {r.trade} · <span className="mono">{r.woIds.join(', ')}</span></p>
+      <p className="hl-rollup-head">{r.contractor}, {r.trade}, <span className="mono">{r.woIds.join(', ')}</span></p>
       <div className="hl-kpis strip hl-vp-strip small">
         <div className="hl-kpi"><b>{r.items.text}</b><span>items</span></div>
         <div className="hl-kpi"><b>{r.closed.text}</b><span>closed</span></div>
         <div className="hl-kpi"><b>{r.provenFirstTime.text}</b><span>proven first time</span></div>
         <div className="hl-kpi"><b>{r.comebacks.text}</b><span>comebacks</span></div>
-        <div className="hl-kpi"><b>{r.held.text}</b><span>held on pay apps{r.held.recommended ? ' · recommended' : ''}</span></div>
+        <div className="hl-kpi"><b>{r.held.text}</b><span>held on pay apps{r.held.recommended ? ' (recommended)' : ''}</span></div>
       </div>
       <h4>Comebacks by failed step</h4>
       {r.byStep.length ? (
@@ -37,7 +37,7 @@ export default function Rollup({ r, id, onKey }: { r: Data; id?: string; onKey: 
           {r.causes.length
             ? r.causes.map((c, i) => (
                 <span key={c.cause}>
-                  {i > 0 && ' · '}
+                  {i > 0 && ', '}
                   {causeWord(c.cause)} {c.keys.length}
                   {c.keys.length <= 2 && <> <Keys keys={c.keys} onKey={onKey} /></>}
                 </span>
@@ -58,7 +58,7 @@ export default function Rollup({ r, id, onKey }: { r: Data; id?: string; onKey: 
         <dd>
           <b className="mono">{r.held.text}</b>
           {r.held.recommended ? ' recommended' : ''}
-          {r.held.sources.length > 0 && <span className="src"> · {r.held.sources.join(', ')}</span>}
+          {r.held.sources.length > 0 && <span className="src">, {r.held.sources.join(', ')}</span>}
         </dd>
       </dl>
     </div>

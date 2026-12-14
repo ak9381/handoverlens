@@ -104,7 +104,7 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
           <div>
             {draft ? (
               <span data-testid="scan-draft">
-                <b>From your Rovo photo scan:</b> {draft.trade ? TRADE_LABEL[draft.trade] : 'trade not sure'} · “{draft.defect}”
+                <b>From your Rovo photo scan:</b> {draft.trade ? TRADE_LABEL[draft.trade] : 'trade not sure'}, “{draft.defect}”
               </span>
             ) : (
               <span />

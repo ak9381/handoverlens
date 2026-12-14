@@ -72,7 +72,7 @@ async function recordStep() {
     ok(refused === "Can't close HL-3 yet. 5 steps have no proof.", `portal: the refused close counts what has no proof (${refused})`);
     await page.locator('[data-testid="portal-refused"] summary').click();
     const why = await text(page, '[data-testid="portal-refused"]');
-    ok(/MS-WP-03 · step 4/.test(why) && /Ask SmartSnagFix why/.test(why), `portal: open, it names the first missing step and why (${why.replace(/\s+/g, ' ').slice(0, 120)})`);
+    ok(/MS-WP-03, step 4/.test(why) && /Ask SmartSnagFix why/.test(why), `portal: open, it names the first missing step and why (${why.replace(/\s+/g, ' ').slice(0, 120)})`);
     const caps = await page.evaluate(() => [...document.querySelectorAll('[data-testid="portal-rail"] > span')].map((s) => (s.classList.contains('done') ? 'd' : /inset/.test(getComputedStyle(s.querySelector('i')).boxShadow) ? 'r' : '-')).join(''));
     ok(/^d+r+$/.test(caps) && caps.replace(/d/g, '').length === 5, `portal: every unproven cell on the rail gets its red cap, proven ones stay green (${caps})`);
     const sh = await shiftSoFar(page);

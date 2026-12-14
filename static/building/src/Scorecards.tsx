@@ -32,7 +32,7 @@ export function ContractorRecord({ id, cards, d, onOpenSnag }: { id: string; car
     <div className="hl-score-more" id={id} data-testid="score-open">
       {cards.map((c) => (
         <div key={c.discipline}>
-          <b>{c.trade}</b> · {c.line} · {c.detail}{c.withheld !== undefined && d.ratesNote ? ` (${d.ratesNote.toLowerCase()})` : ''}
+          <b>{c.trade}</b>, {c.line}, {c.detail}{c.withheld !== undefined && d.ratesNote ? ` (${d.ratesNote.toLowerCase()})` : ''}
           {c.comebacks.map((x) => (
             <div key={x.issueKey}>
               <button className="hl-link" onClick={() => onOpenSnag(x.issueKey, x.unitId)}>{x.issueKey}</button> came back after{' '}

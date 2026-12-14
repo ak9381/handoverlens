@@ -29,18 +29,18 @@ const fit = (s: string, w: number, px = 6.6) => {
 function facts(it: TrailItem, currency: string, tz?: string): string[][] {
   const opened = [...(it.opened.kind === 'comeback' ? ['Comeback of', it.opened.of ?? 'an earlier item'] : [OPENED[it.opened.kind]]), short(it.opened.at, tz), ...(it.opened.by ? [it.opened.by] : [])];
   const proc = it.procedure ? [`${it.procedure.procedureId} v${it.procedure.version}`, `${it.procedure.proven} of ${it.procedure.total} proven`] : ['no fix plan yet'];
-  const item = [`${unitWord(it.unitId)} · ${it.room}`, ...proc];
+  const item = [`${unitWord(it.unitId)}, ${it.room}`, ...proc];
   if (it.missingOriginal) opened.splice(2, 0, 'first visit not found');
   const cause = it.cause.cause === 'not_recorded' ? 'cause: not recorded' : `cause: ${causeWord(it.cause.cause)}${it.cause.status ? `, ${it.cause.status}` : ''}`;
   const happened = [
     ...(it.failedStep ? [`failed: ${it.failedStep.procedureId} v${it.failedStep.version} step ${it.failedStep.stepNo}`] : []),
     cause,
-    `${it.contractor || 'no contractor'}${it.woId ? ` · ${it.woId}` : ''}`,
+    `${it.contractor || 'no contractor'}${it.woId ? `, ${it.woId}` : ''}`,
     ...(it.crew.length ? [`crew: ${it.crew.join(', ')}`] : []),
     ...(it.checkers.length ? [`checker: ${it.checkers.join(', ')}`] : []),
   ];
   const money_ = [
-    ...it.lines.flatMap((l) => [`${l.label} line ${l.lineNo}`, `${money(l.hold, currency)} held${l.certified ? '' : ' · recommended'}`]),
+    ...it.lines.flatMap((l) => [`${l.label} line ${l.lineNo}`, `${money(l.hold, currency)} held${l.certified ? '' : ' (recommended)'}`]),
     ...(it.lines.length ? [] : ['no pay app line']),
     ...(it.payer ? [`who pays: ${it.payer.status}`, PAYER_WORDS[it.payer.kind] ?? it.payer.kind] : ['who pays: not drafted']),
   ];
@@ -117,10 +117,10 @@ export default function Trail({ data, picked, timeZone, onPick, onOpenSnag }: { 
           return (
             <li key={it.issueKey} className={picked === it.issueKey ? 'picked' : undefined}>
               <span className="head"><b>{it.issueKey}</b> {WORD[statusShape(it.state as SnagState)]}</span>
-              <span className="st">{lines.get(it.issueKey)![1].join(' · ')}</span>
-              <span>{opened.join(' · ').replace('Comeback of · ', 'Comeback of ')}</span>
-              <span>{happened.join(' · ')}</span>
-              <span>{m.join(' · ')}</span>
+              <span className="st">{lines.get(it.issueKey)![1].join(', ')}</span>
+              <span>{opened.join(', ').replace('Comeback of, ', 'Comeback of ')}</span>
+              <span>{happened.join(', ')}</span>
+              <span>{m.join(', ')}</span>
             </li>
           );
         })}

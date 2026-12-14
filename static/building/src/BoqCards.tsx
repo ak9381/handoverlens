@@ -18,7 +18,7 @@ import { billWords, payApp } from './words';
 export function FoldLine({ what, amount, open, onToggle, controls, testid }: { what: string; amount: string; open: boolean; onToggle: () => void; controls: string; testid: string }) {
   return (
     <p className="hl-bill-fold" data-testid={testid}>
-      <b>{what}:</b> {amount} · <button className="hl-link" onClick={onToggle} aria-expanded={open} aria-controls={controls} data-testid={`${testid}-show`}>{open ? 'Hide' : 'Show'}</button>
+      <b>{what}:</b> {amount} <button className="hl-link" onClick={onToggle} aria-expanded={open} aria-controls={controls} data-testid={`${testid}-show`}>{open ? 'Hide' : 'Show'}</button>
     </p>
   );
 }
@@ -42,7 +42,7 @@ function CardBox({ c, currency }: { c: Card; currency: string }) {
         <b>{c.code} <span>{c.description}</span></b>
         <span className={`hl-tag ${c.exception ? 'open' : 'verified'}`}>{c.exception ? 'Withheld' : 'Clear'}</span>
       </div>
-      <span className="hl-sr" data-testid={`boq-line-${c.code}`}>{c.line.replace(`${c.code} ${c.description} · `, '')}</span>
+      <span className="hl-sr" data-testid={`boq-line-${c.code}`}>{c.line.replace(`${c.code} ${c.description}, `, '')}</span>
       <div className="hl-boqbar" aria-hidden="true" title={`Inspected ${trim(c.done)} ${c.unit}${c.boq ? `, billed ${trim(billed)}` : ''}, contract ${trim(c.contractQty)}${c.rate !== undefined ? `, ${money(c.rate, currency)} per ${c.unit}` : ', no rate'}`}>
         <Icon name="ruler" size={15} />
         <ProgressBar fill={c.done} outline={billed} scale={scale} held={billed > c.done} label="" />
@@ -146,7 +146,7 @@ export function BoqEditor({ woId, trade, setMsg }: { woId: string; trade?: strin
   const ro = !d.canEdit;
   return (
     <div className="hl-boq-editor" data-testid="boq-editor">
-      <h4 className="hl-boq-for">{d.contractor} · {trade ? woLabel({ woId: d.woId, trade }) : d.woId} {d.ratesNote && <span className="hl-tag none">{d.ratesNote}</span>}</h4>
+      <h4 className="hl-boq-for">{d.contractor}, {trade ? woLabel({ woId: d.woId, trade }) : d.woId} {d.ratesNote && <span className="hl-tag none">{d.ratesNote}</span>}</h4>
       <div className="hl-onboard-note">
         Your own list of priced work items. <Why>Each item names the procedure that proves it; steps with a quantity on that procedure count toward it once they are verified. Your norm is the quantity one person does in a day; labor above what the quantity needs, times your tolerance, is held. Blank rate means no rate.</Why>
       </div>
@@ -210,7 +210,7 @@ export function BoqSettings({ setMsg }: { setMsg: (m: { kind: string; text: stri
     <section data-testid="boq-settings">
       <h3>Schedule of values (SOV)</h3>
       <select className="hl-input" value={pick} onChange={(e) => setPick(e.target.value)} aria-label="Work order">
-        {wos.map((w) => <option key={w.woId} value={w.woId}>{w.contractor} · {woLabel(w)}</option>)}
+        {wos.map((w) => <option key={w.woId} value={w.woId}>{w.contractor}, {woLabel(w)}</option>)}
       </select>
       {pick && <BoqEditor key={pick} woId={pick} trade={wos.find((w) => w.woId === pick)?.trade} setMsg={setMsg} />}
     </section>

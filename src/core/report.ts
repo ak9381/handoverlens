@@ -24,9 +24,12 @@ const when = (iso: string | undefined, rules: RulesPack) =>
 /** "Dec 9, 2026": the proven headline's date, the same words the panel uses. */
 const day = (iso: string, rules: RulesPack) => new Date(iso).toLocaleDateString(rules.locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: rules.timeZone });
 
-/** "Unit 1204 · HL-3": unit is what a person reads (unitWords); the stored id is only the fallback. */
-export function reportTitle(snag: Snag, unit?: string): string {
-  return `${unit ?? snag.unitId} · ${snag.issueKey}`;
+/**
+ * "Unit 1204, HL-3": unit is what a person reads (unitWords); the stored id is only the fallback. Pages written
+ * before 14 Dec 2026 used " · " between the two; callers pass that as `sep` to find those pages.
+ */
+export function reportTitle(snag: Snag, unit?: string, sep = ', '): string {
+  return `${unit ?? snag.unitId}${sep}${snag.issueKey}`;
 }
 
 export function buildHandoverReport(input: {
@@ -74,7 +77,7 @@ export function buildHandoverReport(input: {
   const recon = snag.materialsRequest?.recon;
   const procLink = procedure?.url ? `<a href="${esc(procedure.url)}">${esc(procedure.title)}</a>` : esc(procedure?.title ?? plan?.procedureId ?? '');
   return [
-    `<h1>Handover record ${esc(unit)} · ${esc(snag.issueKey)}</h1>`,
+    `<h1>Handover record ${esc(unit)}, ${esc(snag.issueKey)}</h1>`,
     certificate,
     `<h2>Summary</h2>`,
     table([

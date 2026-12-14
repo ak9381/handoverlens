@@ -12,7 +12,7 @@ describe('unit words', () => {
   it('a stored id reads as "Unit 1204"; several buildings add the building; a common area keeps its name', () => {
     expect(unitWords(undefined, 'A-12-1204')).toBe('Unit 1204');
     expect(unitWords({ flat: '1204', tower: 'A', typeId: 'B' }, 'A-12-1204')).toBe('Unit 1204');
-    expect(unitWords({ flat: '304', tower: 'B', typeId: 't1' }, 'B-03-304', { kind: 'building', buildings: [{ id: 'A', name: 'Tower A' }, { id: 'B', name: 'Tower B' }] } as never)).toBe('Tower B · Unit 304');
+    expect(unitWords({ flat: '304', tower: 'B', typeId: 't1' }, 'B-03-304', { kind: 'building', buildings: [{ id: 'A', name: 'Tower A' }, { id: 'B', name: 'Tower B' }] } as never)).toBe('Tower B, Unit 304');
     expect(unitWords({ flat: 'Common areas', tower: 'A', typeId: 'common' }, 'A-00-common')).toBe('Common areas');
     expect(unitWords(undefined, 'A-00-common')).toBe('A-00-common');
   });
@@ -20,7 +20,7 @@ describe('unit words', () => {
     const m = makeService();
     await m.svc.seedDemo(admin, {});
     const titles = [...m.jira.issues.values()].map((i) => i.summary);
-    expect(titles.some((t) => t.startsWith('[Unit 1204 · Master bath]'))).toBe(true);
+    expect(titles.some((t) => t.startsWith('[Unit 1204, Master bath]'))).toBe(true);
     expect(titles.filter((t) => /[A-Z]-\d{2}-\d{3,4}/.test(t))).toEqual([]);
     const chain = await m.svc.getSnagChain(admin, { issueKey: 'HL-3' });
     expect(chain.ok && chain.data.unitLabel).toBe('Unit 1204');

@@ -319,11 +319,11 @@ function splitCsv(line: string): string[] {
 export function unitLabel(u: Pick<Unit, 'flat' | 'tower'>, p?: Pick<Property, 'kind' | 'buildings'>): string {
   if (!p || p.kind === 'home' || p.kind === 'homes') return u.flat;
   const b = p.buildings.length > 1 ? p.buildings.find((x) => x.id === u.tower)?.name : undefined;
-  return b ? `${b} · Unit ${u.flat}` : `Unit ${u.flat}`;
+  return b ? `${b}, Unit ${u.flat}` : `Unit ${u.flat}`;
 }
 
 /**
- * What a person reads for a unit: "Unit 1204", "Building B · Unit 304" when a property has several buildings, a common
+ * What a person reads for a unit: "Unit 1204", "Building B, Unit 304" when a property has several buildings, a common
  * area's or a home's own name. The stored id (A-12-1204) stays the key and is never the label. With no unit record, the
  * demo's id form still reads "Unit 1204".
  */

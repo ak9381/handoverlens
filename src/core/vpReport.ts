@@ -5,10 +5,13 @@ import type { Cited, Discrepancy, VpNumbers, VpSummary } from './vpTypes';
 const esc = (t: unknown) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const items = (c: Cited) => esc(c.sources.join(', ') || 'none');
 
-/** "SmartSnagFix weekly report · week of Dec 14, 2026" from the week's first site day (YYYY-MM-DD). */
-export function vpReportTitle(weekFrom: string): string {
+/**
+ * "SmartSnagFix weekly report, week of Dec 14, 2026" from the week's first site day (YYYY-MM-DD). Pages written before
+ * 14 Dec 2026 used " · "; callers pass that as `sep` to find them.
+ */
+export function vpReportTitle(weekFrom: string, sep = ', '): string {
   const day = new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${weekFrom}T12:00:00Z`));
-  return `SmartSnagFix weekly report · week of ${day}`;
+  return `SmartSnagFix weekly report${sep}week of ${day}`;
 }
 
 /** The strip's labels, in the strip's order. */
@@ -41,10 +44,10 @@ export function vpReportPage(s: VpSummary, meta: { projectName: string; writtenB
     return `<tr><td>${esc(label)}</td><td>${esc(k === 'held' ? heldText(s.numbers.held) : c.text)}</td><td>${items(c)}</td></tr>`;
   }).join('');
   const rows = s.contractors
-    .map((r) => `<tr><td>${esc(`${r.contractor} · ${r.trade}`)}</td><td>${esc(r.woIds.join(', '))}</td><td>${esc(r.items.text)}</td><td>${esc(r.closed.text)}</td><td>${esc(r.provenFirstTime.text)}</td><td>${esc(r.comebacks.text)}</td><td>${esc(r.byStep.map((g) => `${g.procedureId} step ${g.stepNo}: ${g.keys.join(', ')}`).join('; ') || 'none')}</td><td>${esc(heldText(r.held))}</td></tr>`)
+    .map((r) => `<tr><td>${esc(`${r.contractor}, ${r.trade}`)}</td><td>${esc(r.woIds.join(', '))}</td><td>${esc(r.items.text)}</td><td>${esc(r.closed.text)}</td><td>${esc(r.provenFirstTime.text)}</td><td>${esc(r.comebacks.text)}</td><td>${esc(r.byStep.map((g) => `${g.procedureId} step ${g.stepNo}: ${g.keys.join(', ')}`).join('; ') || 'none')}</td><td>${esc(heldText(r.held))}</td></tr>`)
     .join('');
   return [
-    `<p><strong>${esc(meta.projectName)}</strong> · week of ${esc(s.week.from)} to ${esc(s.week.to)} · written by ${esc(meta.writtenBy)} on ${esc(s.asOf.slice(0, 10))}</p>`,
+    `<p><strong>${esc(meta.projectName)}</strong>, week of ${esc(s.week.from)} to ${esc(s.week.to)}, written by ${esc(meta.writtenBy)} on ${esc(s.asOf.slice(0, 10))}</p>`,
     '<h2>Numbers</h2>',
     `<table><tbody><tr><th>Number</th><th>Value</th><th>Items</th></tr>${numbers}</tbody></table>`,
     '<h2>Out of line, found by rules</h2>',

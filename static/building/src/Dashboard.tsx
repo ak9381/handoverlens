@@ -242,14 +242,14 @@ function Overdue({ rows, onOpen }: { rows: Data['overdue']; onOpen: (issueKey: s
   return (
     <div className="hl-overdue" data-testid="overdue">
       <p className="hl-overdue-line">
-        <Icon name="clock" size={14} /><b>{rows.length} overdue</b> · <button className="hl-link" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button>
+        <Icon name="clock" size={14} /><b>{rows.length} overdue</b> <button className="hl-link" aria-expanded={open} aria-controls={id} onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button>
       </p>
       <ul id={id} className="hl-dlist hl-wait late" hidden={!open}>
         {rows.map((o) => (
           <li key={o.issueKey}>
             <button onClick={() => onOpen(o.issueKey, o.unitId)}>
               <span className="hl-due late">{overdueWords(o.daysLate)}</span>
-              <span className="what">Unit {unitNo(o.unitId)}, {o.room} · {TRADE_LABEL[o.discipline] ?? o.discipline}</span>
+              <span className="what">Unit {unitNo(o.unitId)}, {o.room}, {TRADE_LABEL[o.discipline] ?? o.discipline}</span>
               <span className="tag"><HoldTag issueKey={o.issueKey} /></span>
               <span className="where">{o.contractor}</span>
               <span className="when">waiting on {o.waitingOn}</span>
@@ -282,7 +282,7 @@ function Breakdown({ byTrade, byContractor, refreshKey, onOpenSnag }: { byTrade:
         <button type="button" aria-expanded={open === key} aria-controls={open === key ? id : undefined} onClick={() => setOpen(open === key ? null : key)} data-testid={`score-${cards[0].woIds[0]}`}>
           <Icon name="chevron" size={14} className="chev" />
           {bar}
-          <span className="hl-sr">{cards.map((c) => `${c.contractor} · ${c.trade}: ${c.line}`).join('. ')}</span>
+          <span className="hl-sr">{cards.map((c) => `${c.contractor}, ${c.trade}: ${c.line}`).join('. ')}</span>
         </button>
         {open === key && <ContractorRecord id={id} cards={cards} d={scores} onOpenSnag={onOpenSnag} />}
       </div>

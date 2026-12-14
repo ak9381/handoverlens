@@ -16,7 +16,7 @@ type Comeback = Group['comebacks'][number];
 function Shot({ c, out, onOpen }: { c: Comeback; out?: boolean; onOpen: (key: string, unitId: string) => void }) {
   return (
     <li className={`hl-pc-shot${out ? ' out' : ''}`}>
-      <button type="button" onClick={() => onOpen(c.issueKey, c.unitId)} title={`${c.issueKey} · ${c.unit} · ${c.ownerWords}`}>
+      <button type="button" onClick={() => onOpen(c.issueKey, c.unitId)} title={`${c.issueKey}, ${c.unit}, ${c.ownerWords}`}>
         <span className="hl-illus ai">
           {c.photo ? <img src={c.photo} alt={`AI-generated sample photo: ${c.ownerWords}`} /> : <span className="hl-pc-nophoto"><Icon name="camera" size={16} /></span>}
           {c.photo && <span className="hl-illus-tag" aria-hidden="true">AI sample</span>}

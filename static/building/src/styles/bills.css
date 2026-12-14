@@ -37,7 +37,7 @@
 .hl-dlist.hl-bill-wos .where { font-size: var(--hl-fs-small); }
 .hl-bill-wos .hl-icount b { font-weight: 600; }
 
-/* Stays inline text: tests read it as one line ("3 work orders certified in full · Show"). */
+/* Stays inline text: tests read it as one line ("3 work orders certified in full  Show"). */
 .hl-bill-folded { margin: var(--hl-s-100) 0 0; line-height: 24px; }
 .hl-bill-folded .hl-link { min-height: 24px; }
 

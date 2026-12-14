@@ -219,7 +219,7 @@ export class VpDesk {
       if (name && !rolls.length) return fail('NOT_FOUND', `No contractor "${p.contractor}" on this project.`);
       const numbers = name ? [] : NUMBER_LABELS.map(([k, label]) => ({ text: `${label}: ${k === 'held' ? heldText(sum.numbers.held) : sum.numbers[k].text}`, sources: sum.numbers[k].sources }));
       const contractors = rolls.map((r) => ({
-        text: `${r.contractor} · ${r.trade}: ${r.items.text} items, ${r.closed.text} closed, ${r.provenFirstTime.text} proven first time, comebacks ${r.comebacks.text}${r.byStep.length ? ` (${r.byStep.map((g) => `${g.procedureId} step ${g.stepNo}: ${g.keys.join(', ')}`).join('; ')})` : ''}, held on pay apps ${heldText(r.held)}`,
+        text: `${r.contractor}, ${r.trade}: ${r.items.text} items, ${r.closed.text} closed, ${r.provenFirstTime.text} proven first time, comebacks ${r.comebacks.text}${r.byStep.length ? ` (${r.byStep.map((g) => `${g.procedureId} step ${g.stepNo}: ${g.keys.join(', ')}`).join('; ')})` : ''}, held on pay apps ${heldText(r.held)}`,
         sources: [...r.items.sources, ...r.held.sources],
       }));
       // A named contractor keeps the rows about its own items, work orders or name.
@@ -244,7 +244,8 @@ export class VpDesk {
       const body = vpReportPage(sum, { projectName: sum.projectName, writtenBy: this.h.nameOf(v.actorId, v), ...(sum.ratesNote ? { ratesNote: sum.ratesNote } : {}) });
       const confluence = this.h.deps.confluence;
       try {
-        const existing = await confluence.findPageByTitle(s.spaceKey, title);
+        // This week's page may carry the title used before 14 Dec 2026 (" · "): update it in place under the new title.
+        const existing = (await confluence.findPageByTitle(s.spaceKey, title)) ?? (await confluence.findPageByTitle(s.spaceKey, vpReportTitle(sum.week.from, ' · ')));
         if (existing) {
           await confluence.updatePage(existing.pageId, title, body);
           return ok({ pageId: existing.pageId, url: existing.url, title, updated: true });

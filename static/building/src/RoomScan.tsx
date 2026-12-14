@@ -219,7 +219,7 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
         <div className="hl-details-body">
           {scan ? (
             <>
-              <div>{scan.fileName} · {fmtSize(scan.bytes)}{scan.frames ? ` · ${scan.frames} frames` : ''}{scan.model ? ` · ${scan.model}` : ''}{scan.app ? ` · ${scan.app}` : ''}</div>
+              <div>{scan.fileName}, {fmtSize(scan.bytes)}{scan.frames ? `, ${scan.frames} frames` : ''}{scan.model ? `, ${scan.model}` : ''}{scan.app ? `, ${scan.app}` : ''}</div>
               <div>{DETAIL[scan.source]} The pin shows where; it never changes what can close.</div>
               {view.note && <div data-testid="room3d-note">{view.note}</div>}
               {canEdit && !busy && <div style={{ marginTop: 8 }}>{buttons(false)}</div>}

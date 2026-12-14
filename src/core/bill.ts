@@ -185,10 +185,10 @@ export function money(n: number, currency = 'USD'): string {
 /** The scope of the bill check's totals: crew and material claimed on punch item steps, at the work order's rates. */
 export const STEP_CLAIMS = 'Step claims';
 
-/** "Step claims: claimed $X · certified $Y · withheld $Z", or undefined when nothing on the work order is priced. */
+/** "Step claims: claimed $X; certified $Y; withheld $Z", or undefined when nothing on the work order is priced. */
 export function amountsLine(a: BillAmounts, currency: string): string | undefined {
   if (!a.priced) return undefined;
-  return `${STEP_CLAIMS}: claimed ${money(a.claimed, currency)} · certified ${money(a.certified, currency)} · withheld ${money(a.withheld, currency)}`;
+  return `${STEP_CLAIMS}: claimed ${money(a.claimed, currency)}; certified ${money(a.certified, currency)}; withheld ${money(a.withheld, currency)}`;
 }
 
 /** One labour day priced at the work order's rate per person-day, or "no rate". */
@@ -243,10 +243,10 @@ export function billStatement(wo: WorkOrder, rows: BillRow[], range: { from?: st
   return { woId: wo.woId, contractor: wo.contractorName, trade: wo.trade, ...range, rows: sorted, totals: { ...totals, material: [...mats.values()] }, counts, currency, amounts, ...labour, ...(recovery.length ? { recovery: recoveryTotals(recovery) } : {}) };
 }
 
-/** "1 claim over allowance waiting · 0 sent back" */
+/** "1 claim over allowance waiting, 0 sent back" */
 export function billSummary(s: BillStatement): string {
   const w = s.counts.waiting;
-  return `${w} ${w === 1 ? 'claim' : 'claims'} over allowance waiting · ${s.counts.sent_back} sent back`;
+  return `${w} ${w === 1 ? 'claim' : 'claims'} over allowance waiting, ${s.counts.sent_back} sent back`;
 }
 
 const STATUS_TEXT: Record<BillStatus, string> = { within: 'within allowance', waiting: 'over, waiting on an engineer', accepted: 'over, accepted', sent_back: 'over, sent back' };

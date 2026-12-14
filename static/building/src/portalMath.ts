@@ -1,9 +1,9 @@
 // The portal's words and numbers (PortalStep, TenantHome): pure, no React, so tests/uiPortal.test.ts reads them in node.
 
-/** "DemoDev MS-WP-03 Bathroom waterproofing repair, step 6" as the chip the panel shows: "MS-WP-03 · step 6". */
+/** "DemoDev MS-WP-03 Bathroom waterproofing repair, step 6" as the chip the panel shows: "MS-WP-03, step 6". */
 export const citeShort = (c: string) => {
   const m = /([A-Z]{2}-[A-Z]{2}-\d+).*, step (\w+)$/.exec(c);
-  return m ? `${m[1]} · step ${m[2]}` : c;
+  return m ? `${m[1]}, step ${m[2]}` : c;
 };
 
 /** Who hears about a recorded step, in one line. The server's name wins when it sends one; else the role does. */

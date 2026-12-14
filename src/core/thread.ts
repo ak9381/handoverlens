@@ -11,7 +11,7 @@ export const APP_ACTOR = 'smartsnagfix';
 type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string };
 
 const stepNo = (stepId?: string) => (stepId ? stepId.split('#')[1] : undefined);
-const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]} · step ${stepNo(stepId)}` : undefined);
+const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]}, step ${stepNo(stepId)}` : undefined);
 const sentence = (action: string) => action.replace(/_/g, ' ').replace(/^./, (c) => c.toUpperCase());
 
 function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string {
@@ -23,7 +23,7 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'owner_not_fixed': return 'Owner said it is not fixed';
     case 'triage_accepted': return 'Accepted at triage';
     case 'triage_rejected': return 'Rejected at triage';
-    case 'rca_recorded': return `Recorded cause: ${String(d.causeClass ?? '').replace(/_/g, ' ')}${d.method ? ` · ${d.method}` : ''}`;
+    case 'rca_recorded': return `Recorded cause: ${String(d.causeClass ?? '').replace(/_/g, ' ')}${d.method ? `, ${d.method}` : ''}`;
     case 'rca_confirmed': return 'Confirmed the cause';
     case 'rca_returned': return 'Returned the cause';
     case 'plan_proposed': return 'Proposed the plan';

@@ -40,7 +40,7 @@ export function DoorField({ door, demoCode, idPrefix = '' }: { door: ReturnType<
   if (door.kept) {
     return (
       <div className="hl-helper" data-testid={`${idPrefix}door-kept`}>
-        Door code entered for this visit · <button type="button" className="hl-btn subtle" onClick={door.forget}>Change</button>
+        Door code entered for this visit. <button type="button" className="hl-btn subtle" onClick={door.forget}>Change</button>
       </div>
     );
   }

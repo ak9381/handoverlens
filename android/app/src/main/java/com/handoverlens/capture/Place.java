@@ -9,7 +9,7 @@ final class Place {
 
     Place(Context c, String file) { prefs = c.getSharedPreferences(file, Context.MODE_PRIVATE); }
 
-    void set(Units.Unit unit, String room) { prefs.edit().putString("unit", unit.id).putString("room", room).putString("label", unit.label + " · " + room).apply(); }
+    void set(Units.Unit unit, String room) { prefs.edit().putString("unit", unit.id).putString("room", room).putString("label", unit.label + ", " + room).apply(); }
 
     /** What the top bar says while the property is still loading (empty when nothing was ever picked). */
     String savedLabel() { return prefs.getString("label", ""); }

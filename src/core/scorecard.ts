@@ -23,9 +23,9 @@ export type Scorecard = {
   withheld?: number;
   currency: string;
   medianDaysToClose?: number;
-  /** "3 closed · 1 comeback (1 of 3) · 1 claim over allowance: 1 waiting" */
+  /** "3 closed, 1 comeback (1 of 3), 1 claim over allowance: 1 waiting" */
   line: string;
-  /** "10 assigned · median 4 days to close · $960 withheld" */
+  /** "10 assigned, median 4 days to close, $960 withheld" */
   detail: string;
 };
 
@@ -88,19 +88,19 @@ export function scorecards(wos: WorkOrder[], snags: Snag[], statements: BillStat
   });
 }
 
-/** "3 closed · 1 comeback (1 of 3) · 1 claim over allowance: 1 waiting" */
+/** "3 closed, 1 comeback (1 of 3), 1 claim over allowance: 1 waiting" */
 export function scoreLine(s: Omit<Scorecard, 'line' | 'detail'>): string {
   const cb = s.comebacks.length ? `${plural(s.comebacks.length, 'comeback')}${s.comebackRate ? ` (${s.comebackRate})` : ''}` : '0 comebacks';
   const parts = [s.claimsAccepted && `${s.claimsAccepted} accepted`, s.claimsSentBack && `${s.claimsSentBack} sent back`, s.claimsWaiting && `${s.claimsWaiting} waiting`].filter(Boolean);
   const claims = s.claimsOver ? `${plural(s.claimsOver, 'claim')} over allowance: ${parts.join(', ')}` : 'no claims over allowance';
-  return `${s.closed} closed · ${cb} · ${claims}`;
+  return `${s.closed} closed, ${cb}, ${claims}`;
 }
 
-/** "10 assigned · median 4 days to close · $960 withheld" */
+/** "10 assigned, median 4 days to close, $960 withheld" */
 export function scoreDetail(s: Omit<Scorecard, 'line' | 'detail'>): string {
   return [
     `${s.assigned} assigned`,
     s.medianDaysToClose !== undefined ? (s.medianDaysToClose < 1 ? 'median under a day to close' : `median ${s.medianDaysToClose} ${s.medianDaysToClose === 1 ? 'day' : 'days'} to close`) : '',
     s.withheld !== undefined ? `${money(s.withheld, s.currency)} withheld` : '',
-  ].filter(Boolean).join(' · ');
+  ].filter(Boolean).join(', ');
 }

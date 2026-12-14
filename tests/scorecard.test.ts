@@ -22,7 +22,7 @@ describe('scorecard (core)', () => {
     list.push(snag('W1', { comebackOf: list[0].issueKey }));
     const [sc] = scorecards([wo('W1', 'Acme')], list, [], 'USD');
     expect(sc).toMatchObject({ contractor: 'Acme', assigned: 7, closed: 5, comebacks: [{ issueKey: list[6].issueKey, of: list[0].issueKey, unitId: 'A-01-101' }], comebackRate: '20%', medianDaysToClose: 3 });
-    expect(sc.line).toBe('5 closed · 1 comeback (20%) · no claims over allowance');
+    expect(sc.line).toBe('5 closed, 1 comeback (20%), no claims over allowance');
   });
 
   it('under five closed: counts, not percentages', () => {

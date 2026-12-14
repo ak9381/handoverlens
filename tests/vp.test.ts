@@ -58,7 +58,7 @@ describe('held pay app lines', () => {
     await m.svc.setActingRole(me, { role: 'approver' });
     const r = data(await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' }));
     expect(r.sheet.totals).toMatchObject({ billed: 2754, certifiable: 694, hold: 2060 });
-    expect(sheetTotalsLine(r.sheet)).toBe('Billed $2,754 · Certifiable $694 · Pay app #1 withheld $2,060');
+    expect(sheetTotalsLine(r.sheet)).toBe('Billed $2,754; Certifiable $694; Pay app #1 withheld $2,060');
   });
 });
 
@@ -209,7 +209,7 @@ describe('weekly page', () => {
     const m = await seeded();
     const first = data(await m.vp.writeVpReport(me));
     expect(first.updated).toBe(false);
-    expect(first.title).toMatch(/^SmartSnagFix weekly report · week of /);
+    expect(first.title).toMatch(/^SmartSnagFix weekly report, week of /);
     const page = m.confluence.pages.get(first.pageId)!;
     expect(page).toMatchObject({ space: 'DD', label: 'smartsnagfix-vp-report' });
     const again = data(await m.vp.writeVpReport(me));
@@ -277,7 +277,7 @@ describe('vp-brief', () => {
     const m = await seeded();
     const b = data(await m.vp.vpBrief(me, { contractor: 'aquaseal' }));
     expect(b.lines.filter((l) => !l.text.startsWith('Out of line: '))).toHaveLength(1);
-    expect(b.lines.at(-1)!.text).toMatch(/^AquaSeal Contractors · Plumbing: 15 items, 5 closed, 1 of 5 proven first time, comebacks 4 \(80%\)/);
+    expect(b.lines.at(-1)!.text).toMatch(/^AquaSeal Contractors, Plumbing: 15 items, 5 closed, 1 of 5 proven first time, comebacks 4 \(80%\)/);
     const none = await m.vp.vpBrief(me, { contractor: 'Nobody' });
     expect(!none.ok && none.error.code).toBe('NOT_FOUND');
   });

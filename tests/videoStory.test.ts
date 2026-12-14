@@ -134,8 +134,8 @@ describe('video story: HL-10 from raise to bill', () => {
     expect(await m.jira.transition(HL10, 'done')).toBe(false);
     const b = await billsOf(m);
     const six = b.days!.find((d) => String(d[1]).startsWith('claimed 5'));
-    expect(six).toEqual([expect.any(String), 'claimed 5 · seen on site 3 · procedure allows 2', 2]);
-    expect(b.ra2).toMatchObject({ status: 'imported', totals: 'Billed $2,700 · Certifiable $420 · Pay app #2 withheld $2,280' });
+    expect(six).toEqual([expect.any(String), 'claimed 5, seen on site 3, procedure allows 2', 2]);
+    expect(b.ra2).toMatchObject({ status: 'imported', totals: 'Billed $2,700; Certifiable $420; Pay app #2 withheld $2,280' });
   });
 
   it('4. Back to the normal demo: exactly what Reset gives HL-10 (chain, Jira, musters, bills), from any step', async () => {
@@ -254,9 +254,9 @@ describe('video story: the live flow still works from each step', () => {
     const before = await billsOf(m);
     // Live numbers before the claim is decided (DEMO-PLAN-V2, "Live numbers per stage").
     const sixDay = (b: typeof before) => b.days!.find((d) => String(d[1]).startsWith('claimed 5'));
-    expect(sixDay(before)?.slice(1)).toEqual(['claimed 5 · seen on site 3 · procedure allows 2', 2]);
-    expect(before.ra2.totals).toBe('Billed $2,700 · Certifiable $420 · Pay app #2 withheld $2,280');
-    expect(before.ra1.totals).toBe('Billed $2,754 · Certifiable $694 · Pay app #1 withheld $2,060');
+    expect(sixDay(before)?.slice(1)).toEqual(['claimed 5, seen on site 3, procedure allows 2', 2]);
+    expect(before.ra2.totals).toBe('Billed $2,700; Certifiable $420; Pay app #2 withheld $2,280');
+    expect(before.ra1.totals).toBe('Billed $2,754; Certifiable $694; Pay app #1 withheld $2,060');
 
     await as(m, lee, 'qa');
     expect((await m.svc.reviewClaim(lee, { issueKey: HL10, seq: 6, decision: 'accept', reason: 'Extra hand to carry tiles' })).ok).toBe(true);
@@ -269,9 +269,9 @@ describe('video story: the live flow still works from each step', () => {
     // After the claim is accepted and HL-10 signed: that day certifies 3 (all seen on site), RA-1's labour line follows
     // the day, and RA-2 does not move (its labour is capped by the norm: 40 sq ft justifies 0.8 person-days).
     const after = await billsOf(m);
-    expect(sixDay(after)?.slice(1)).toEqual(['claimed 5 · seen on site 3 · procedure allows 2', 3]);
-    expect(after.ra2.totals).toBe('Billed $2,700 · Certifiable $420 · Pay app #2 withheld $2,280');
-    expect(after.ra1.totals).toBe('Billed $2,754 · Certifiable $1,014 · Pay app #1 withheld $1,740');
+    expect(sixDay(after)?.slice(1)).toEqual(['claimed 5, seen on site 3, procedure allows 2', 3]);
+    expect(after.ra2.totals).toBe('Billed $2,700; Certifiable $420; Pay app #2 withheld $2,280');
+    expect(after.ra1.totals).toBe('Billed $2,754; Certifiable $1,014; Pay app #1 withheld $1,740');
 
     await as(m, priya, 'approver');
     // The costing engineer certifies in order: RA-1 first (a later bill is refused until then), then RA-2.
@@ -280,6 +280,6 @@ describe('video story: the live flow still works from each step', () => {
     const cert = await m.svc.certifyRunningBill(priya, { woId: 'WO-113', billNo: 'RA-2' });
     expect(cert.ok).toBe(true);
     // RA-1 already certified that day's labour, so RA-2 pays only the inspected membrane (no double billing).
-    expect((await billsOf(m)).ra2).toMatchObject({ status: 'certified', totals: 'Billed $2,700 · Certifiable $260 · Pay app #2 withheld $2,440' });
+    expect((await billsOf(m)).ra2).toMatchObject({ status: 'certified', totals: 'Billed $2,700; Certifiable $260; Pay app #2 withheld $2,440' });
   });
 });

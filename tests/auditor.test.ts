@@ -51,18 +51,18 @@ describe('Chain Auditor', () => {
   it('adds one line per claim, waiting or decided, and older snapshots without claims still work', () => {
     const cite = { page: 'DemoDev MS-WP-03', step: 6, url: 'https://x/wiki/p/1#6' };
     expect(claimLine({ step: 6, claimed: 'claimed 5 crew, allowance 2', status: 'waiting', by: null, citation: cite })).toBe(
-      'Step 6: claimed 5 crew, allowance 2 · waiting on QA ([DemoDev MS-WP-03, step 6](https://x/wiki/p/1#6))',
+      'Step 6: claimed 5 crew, allowance 2, waiting on QA ([DemoDev MS-WP-03, step 6](https://x/wiki/p/1#6))',
     );
     expect(claimLine({ step: 6, claimed: 'claimed 5 crew, allowance 2', status: 'accepted', by: 'QA', citation: null })).toBe(
-      'Step 6: claimed 5 crew, allowance 2 · accepted by QA',
+      'Step 6: claimed 5 crew, allowance 2, accepted by QA',
     );
     expect(claimLine({ step: 2, claimed: 'claimed 3 gal membrane, allowance 1.5 gal', status: 'sent_back', by: 'the approver', citation: null })).toBe(
-      'Step 2: claimed 3 gal membrane, allowance 1.5 gal · sent back by the approver',
+      'Step 2: claimed 3 gal membrane, allowance 1.5 gal, sent back by the approver',
     );
     // A closed-able item still reports the accepted variance.
     const done: GateSnapshot = { ...snap, allowed: true, headline: 'HL-10 can close: all 8 steps are proven.', missing: [], claims: [{ step: 6, claimed: 'claimed 5 crew, allowance 2', status: 'accepted', by: 'QA', citation: cite }] };
     const a = plainAnswer('HL-10', done);
-    expect(a).toContain('- Step 6: claimed 5 crew, allowance 2 · accepted by QA ([DemoDev MS-WP-03, step 6](https://x/wiki/p/1#6))');
+    expect(a).toContain('- Step 6: claimed 5 crew, allowance 2, accepted by QA ([DemoDev MS-WP-03, step 6](https://x/wiki/p/1#6))');
     expect(plainAnswer('HL-3', snap)).not.toMatch(/claimed/);
   });
 

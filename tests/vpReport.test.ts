@@ -36,8 +36,8 @@ const summary: VpSummary = {
 };
 
 describe('weekly VP page', () => {
-  it('title: SmartSnagFix weekly report · week of Dec 14, 2026', () => {
-    expect(vpReportTitle('2026-12-14')).toBe('SmartSnagFix weekly report · week of Dec 14, 2026');
+  it('title: SmartSnagFix weekly report, week of Dec 14, 2026', () => {
+    expect(vpReportTitle('2026-12-14')).toBe('SmartSnagFix weekly report, week of Dec 14, 2026');
   });
 
   it('lists the numbers with their items and the contractor table; escapes text; no images; no dashes; ends with the rates note', () => {

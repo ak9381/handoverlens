@@ -121,7 +121,7 @@ export class LoopDesk {
         actorName: await this.nameFor(entry.actor, s),
         company: await this.companyOf(entry.actor, c.snag, s),
         issueKey: entry.issueKey,
-        place: `${unitWords(await this.h.store.getUnit(c.snag.unitId), c.snag.unitId, s.property)} · ${c.snag.room || 'room not given'}`,
+        place: `${unitWords(await this.h.store.getUnit(c.snag.unitId), c.snag.unitId, s.property)}, ${c.snag.room || 'room not given'}`,
         ...what,
         waitingOn: w.waitingOn,
         role: w.role,
@@ -218,7 +218,7 @@ export class LoopDesk {
     const limit = limitText(c.procedure, rec.stepId);
     const reading = rec.reading !== undefined ? `Reading ${rec.reading} ${rec.readingUnit ?? ''}`.trim() + (limit ? `, limit ${limit}` : '') : '';
     const claim = waiting === 'claim' ? rec.claimReason ?? '' : '';
-    return { what, evidence: `${[step.name, reading, claim].filter(Boolean).join('. ')} (${c.procedure!.procedureId} · step ${step.stepNo})` };
+    return { what, evidence: `${[step.name, reading, claim].filter(Boolean).join('. ')} (${c.procedure!.procedureId}, step ${step.stepNo})` };
   }
 
   private async nameFor(actor: string, s: Settings): Promise<string> {

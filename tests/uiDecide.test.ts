@@ -95,9 +95,9 @@ describe('decision card', () => {
   });
 
   it('a sample photo is labelled and carries its stamp and alt', async () => {
-    const out = await html({ ...base, photo: { src: 'data:image/png;base64,AA', stamp: 'HL-3 · step 5 · 8:14 AM', sample: true, alt: 'AI-generated sample photo: pressure gauge' } });
+    const out = await html({ ...base, photo: { src: 'data:image/png;base64,AA', stamp: 'HL-3, step 5, 8:14 AM', sample: true, alt: 'AI-generated sample photo: pressure gauge' } });
     expect(out).toContain('Sample');
-    expect(out).toContain('HL-3 · step 5 · 8:14 AM');
+    expect(out).toContain('HL-3, step 5, 8:14 AM');
     expect(out).toContain('alt="AI-generated sample photo: pressure gauge"');
   });
 

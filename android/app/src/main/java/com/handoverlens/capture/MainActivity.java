@@ -266,7 +266,7 @@ public class MainActivity extends Activity {
         if (catalog == null) return place.savedLabel().isEmpty() ? "Loading units" : "Loading units. " + place.savedLabel();
         Units.Unit u = place.unit(catalog);
         String r = place.room(catalog);
-        return u == null || r == null ? "Pick unit and room" : u.label + " · " + r;
+        return u == null || r == null ? "Pick unit and room" : u.label + ", " + r;
     }
 
     private void refreshPlace() {
@@ -755,7 +755,7 @@ public class MainActivity extends Activity {
         send.setEnabled(false);
         send.setText("Sending");
         setStatus("");
-        final String project = catalog.projectKey, where = u.label + " · " + room;
+        final String project = catalog.projectKey, where = u.label + ", " + room;
         final byte[] photo = jpeg;
         final double x = px, y = py;
         io.execute(() -> {

@@ -401,9 +401,9 @@ export type BoqCard = {
   holdAmount: number;
   /** Something on the bill is held for this item. */
   exception: boolean;
-  /** "WP-02 Waterproofing membrane · done 40 of 120 sq ft · labour billed 6 · seen 4 · justified 0.8 at your norm 60 sq ft/day" */
+  /** "WP-02 Waterproofing membrane, done 40 of 120 sq ft, labour billed 6, seen 4, justified 0.8 at your norm 60 sq ft/day" */
   line: string;
-  /** "Certify $420 · hold $2,280", or why there is no amount. */
+  /** "Certify $420; hold $2,280", or why there is no amount. */
   amounts: string;
 };
 
@@ -421,8 +421,8 @@ export function boqCards(p: BoqProof, lines: ReconLine[] = [], currency = 'USD')
     const certifiableAmount = sum(priced, (l) => l.certifiedAmount);
     const holdAmount = sum(priced, (l) => l.holdAmount);
     const exception = mine.some((l) => l.difference > 0 || l.holdAmount > 0 || !!l.noRate);
-    const labourText = lab.length ? ` · labor billed ${trim(sum(lab, (l) => l.quantity))} · seen ${trim(seen)}` : seen || i.norm ? ` · labor seen ${trim(seen)}` : '';
-    const normPart = i.norm && justified !== undefined ? ` · justified ${trim(Math.round(justified * 10) / 10)} at your norm ${normShort(i.norm)}` : '';
+    const labourText = lab.length ? `, labor billed ${trim(sum(lab, (l) => l.quantity))}, seen ${trim(seen)}` : seen || i.norm ? `, labor seen ${trim(seen)}` : '';
+    const normPart = i.norm && justified !== undefined ? `, justified ${trim(Math.round(justified * 10) / 10)} at your norm ${normShort(i.norm)}` : '';
     const noRate = mine.some((l) => l.noRate);
     return {
       code: i.code,
@@ -437,8 +437,8 @@ export function boqCards(p: BoqProof, lines: ReconLine[] = [], currency = 'USD')
       certifiableAmount,
       holdAmount,
       exception,
-      line: `${i.code} ${i.description} · done ${trim(done)} of ${trim(i.contractQty)} ${i.unit}${labourText}${normPart}`,
-      amounts: !mine.length ? 'Not on a bill yet' : `Certify ${money(certifiableAmount, currency)} · hold ${money(holdAmount, currency)}${noRate ? ' · no rate on some lines, left out' : ''}`,
+      line: `${i.code} ${i.description}, done ${trim(done)} of ${trim(i.contractQty)} ${i.unit}${labourText}${normPart}`,
+      amounts: !mine.length ? 'Not on a bill yet' : `Certify ${money(certifiableAmount, currency)}; hold ${money(holdAmount, currency)}${noRate ? ' (no rate on some lines, left out)' : ''}`,
     };
   });
   return [...cards.filter((c) => c.exception), ...cards.filter((c) => !c.exception)];

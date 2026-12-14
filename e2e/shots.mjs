@@ -290,8 +290,8 @@ if (!ONLY || ONLY === 'loop') {
   check(siteOrder.join(',') === 'approvals,overdue,crew-today', `Site reads in order: waiting, overdue, crew (${siteOrder.join(',')})`);
   check((await page.getByTestId('bill-check').count()) === 0 && (await page.getByTestId('kpis').count()) === 0 && !/\$\d/.test(await page.locator('#dash-panel').innerText()), 'the Site tab shows no bill check, no counts and no money');
   // Daily headcount: one line until Count, then one compact row per contractor (stepper, photo, names), one Save.
-  check(/^Daily headcount, .*: not counted yet · Count$/.test((await text(page, '[data-testid="crew-today"] h2')).trim()) && !(await page.getByTestId('muster-WO-113').isVisible()), `the daily headcount is one line until Count (${(await text(page, '[data-testid="crew-today"] h2')).trim()})`);
-  check(!(await page.getByTestId('overdue').locator('ul').isVisible()) && /^2 overdue · Show$/.test((await text(page, '.hl-overdue-line')).trim()), `overdue is one red line inside the waiting card (${(await text(page, '.hl-overdue-line')).trim()})`);
+  check(/^Daily headcount, .*: not counted yet, Count$/.test((await text(page, '[data-testid="crew-today"] h2')).trim()) && !(await page.getByTestId('muster-WO-113').isVisible()), `the daily headcount is one line until Count (${(await text(page, '[data-testid="crew-today"] h2')).trim()})`);
+  check(!(await page.getByTestId('overdue').locator('ul').isVisible()) && /^2 overdue, Show$/.test((await text(page, '.hl-overdue-line')).trim()), `overdue is one red line inside the waiting card (${(await text(page, '.hl-overdue-line')).trim()})`);
   await page.getByTestId('crew-today-open').click();
   const crewRow = page.getByTestId('muster-WO-113');
   check((await crewRow.isVisible()) && /AquaSeal Contractors/.test(await crewRow.innerText()) && !/claimed/i.test(await crewRow.innerText()), 'QA sees the daily headcount with a row for AquaSeal WO-113, without the claim');
@@ -304,8 +304,8 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByTestId('muster-WO-114-shot').waitFor();
   await page.getByTestId('muster-save').click();
   const saved = await waitFor(page, '[data-testid="muster-WO-113-saved"]');
-  check(saved && /^Saved \d{1,2}:\d{2} [AP]M by Paula Nash · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === '3', `the muster saves with the server time, who counted and the crew photo (${await text(page, '[data-testid="muster-WO-113-saved"]')})`);
-  check(await waitFor(page, '[data-testid="muster-WO-114-saved"]') && /· photo$/.test(await text(page, '[data-testid="muster-WO-114-saved"]')), 'one Save stored both changed rows (WO-113 and WO-114, each with its photo)');
+  check(saved && /^Saved \d{1,2}:\d{2} [AP]M by Paula Nash, photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === '3', `the muster saves with the server time, who counted and the crew photo (${await text(page, '[data-testid="muster-WO-113-saved"]')})`);
+  check(await waitFor(page, '[data-testid="muster-WO-114-saved"]') && /, photo$/.test(await text(page, '[data-testid="muster-WO-114-saved"]')), 'one Save stored both changed rows (WO-113 and WO-114, each with its photo)');
   await page.getByTestId('crew-today').scrollIntoViewIfNeeded();
   await shot(page, '44-crew-today');
   // Raise a punch item in a few taps (the room scan's last step): unit, room, one-tap trade, words.
@@ -332,7 +332,7 @@ if (!ONLY || ONLY === 'loop') {
   check((await page.getByTestId('bill-check').count()) === 0 && (await page.getByTestId('crew-today').count()) === 0 && (await page.getByTestId('flats').isVisible()), 'the Overview tab holds counts and records, not the bill check or the muster');
   // Contractors: one line each, counted from stored items; the seeded comeback counts against AquaSeal (1 of 3 closed).
   const score = await text(page, '[data-testid="score-WO-114"]');
-  check(/AquaSeal Contractors · Plumbing\b/.test(score) && /5 closed · 4 comebacks \(80%\) · 1 claim over allowance: 1 waiting/.test(score), `contractors card: AquaSeal's record as counts (${score.replace(/\n/g, ' ')})`);
+  check(/AquaSeal Contractors, Plumbing\b/.test(score) && /5 closed, 4 comebacks \(80%\), 1 claim over allowance: 1 waiting/.test(score), `contractors card: AquaSeal's record as counts (${score.replace(/\n/g, ' ')})`);
   await page.getByTestId('score-WO-114').click();
   check(/HL-19 came back after HL-14/.test(await text(page, '[data-testid="score-open"]')) && /withheld \(fictional demo rates\)/.test(await text(page, '[data-testid="score-open"]')), 'contractor record names the comeback and labels the demo rates');
   // One chart: the contractor's record opens under its bar, so the contractors are listed once.
@@ -352,39 +352,39 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByTestId('ra-sheet').waitFor();
   check((await page.getByTestId('bill-totals').count()) === 0 && (await page.getByTestId('bill-check').getByTestId('bill-recalc').count()) === 0 && (await text(page, '[data-testid="rates-note"]')) === 'Fictional bill and rates', `one money headline: no all work orders totals line; one honesty tag on the pay app (${await text(page, '[data-testid="rates-note"]')})`);
   const billLine = await text(page, '[data-testid="bill-WO-113"]');
-  check(/AquaSeal Contractors · WO-113/.test(billLine) && /1 claim over allowance waiting · 0 sent back/.test(billLine), `bill check lists AquaSeal WO-113 with the waiting claim (${billLine.replace(/\n/g, ' ')})`);
+  check(/AquaSeal Contractors, WO-113/.test(billLine) && /1 claim over allowance waiting, 0 sent back/.test(billLine), `bill check lists AquaSeal WO-113 with the waiting claim (${billLine.replace(/\n/g, ' ')})`);
   // Work orders with nothing withheld or waiting fold into one line.
   const woFold = await text(page, '[data-testid="bill-wos-folded"]');
-  check(/^\d+ work orders? with nothing to check · Show$/.test(woFold) && (await page.locator('[data-testid^="bill-WO-"]').count()) === 1, `work orders with nothing to check fold into one line (${woFold})`);
+  check(/^\d+ work orders? with nothing to check, Show$/.test(woFold) && (await page.locator('[data-testid^="bill-WO-"]').count()) === 1, `work orders with nothing to check fold into one line (${woFold})`);
   await page.getByTestId('bill-wos-folded').getByRole('button', { name: 'Show' }).click();
   check((await page.locator('[data-testid^="bill-WO-"]').count()) > 1, 'Show lists the folded work orders');
   // The work order that needs most attention opens by itself: the tab never opens on a bare list.
   check((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) === 'true', 'the first work order (AquaSeal WO-113) is open when the Bills tab opens');
   // The step claims fold into one line under the pay application; Show opens them.
-  check(/^Step claims: \$960 withheld · Show$/.test((await text(page, '[data-testid="bill-wo-totals"]')).trim()) && (await page.getByTestId('bill-days-WO-113').count()) === 0, `WO-113's step claims are one line until Show (${await text(page, '[data-testid="bill-wo-totals"]')})`);
+  check(/^Step claims: \$960 withheld, Show$/.test((await text(page, '[data-testid="bill-wo-totals"]')).trim()) && (await page.getByTestId('bill-days-WO-113').count()) === 0, `WO-113's step claims are one line until Show (${await text(page, '[data-testid="bill-wo-totals"]')})`);
   check((await page.locator('[data-testid="bill-open"] .hl-bignums:not(.small)').count()) === 1, 'one set of Claimed, Certifiable and Withheld tiles on the open work order (the pay application)');
   await page.getByTestId('bill-wo-totals-show').click();
   // Labour by day: the HL-10 step 6 day tells the story, claimed 5, seen on site 3, the procedure allows 2.
   const dayRow = page.getByTestId('bill-days-WO-113').locator('[data-testid^="bill-day-"]', { hasText: 'HL-10 step 6' });
   const dayText = (await dayRow.innerText().catch(() => '')).replace(/\s+/g, ' ');
-  check(/claimed 5 · seen on site 3 · procedure allows 2 · certified 2/.test(dayText) && /2 not seen on site/.test(dayText) && /1 over allowance not accepted/.test(dayText) && /Withheld \$960/.test(dayText) && (await dayRow.locator('.hl-hb').count()) === 3 && (await dayRow.locator('.hl-hb .track i.held').count()) === 1, `labour by day: three bars (claimed, seen, allowed), claimed 5, seen on site 3, allows 2, certified 2 ($960 held hatched) (${dayText})`);
+  check(/claimed 5, seen on site 3, procedure allows 2, certified 2/.test(dayText) && /2 not seen on site/.test(dayText) && /1 over allowance not accepted/.test(dayText) && /Withheld \$960/.test(dayText) && (await dayRow.locator('.hl-hb').count()) === 3 && (await dayRow.locator('.hl-hb .track i.held').count()) === 1, `labour by day: three bars (claimed, seen, allowed), claimed 5, seen on site 3, allows 2, certified 2 ($960 held hatched) (${dayText})`);
   const billRow = page.getByTestId('bill-table-WO-113').getByTestId('bill-step-HL-10-6');
   check((await billRow.count()) === 1 && /5 \/ 2 \/ 2/.test(await billRow.innerText()) && /waiting on an engineer/.test(await billRow.innerText()), 'step table shows HL-10 step 6: 5 crew claimed, 2 allowed, 2 accepted, waiting');
   check(/\$960 withheld/.test(await text(page, '[data-testid="bill-wo-totals"]')), 'work order totals hold $960 (3 person-days at $320)');
-  check(/^Claimed \$[\d,]+ · Certifiable \$[\d,]+ · Withheld \$960/.test(await text(page, '[data-testid="bill-wo-amounts"]')) && (await page.getByTestId('bill-record').count()) === 0, 'the step claims open to their full line; the contractor record stays on the Overview');
+  check(/^Claimed \$[\d,]+, Certifiable \$[\d,]+, Withheld \$960/.test(await text(page, '[data-testid="bill-wo-amounts"]')) && (await page.getByTestId('bill-record').count()) === 0, 'the step claims open to their full line; the contractor record stays on the Overview');
   // Exceptions first: rows certified in full fold into one line per table.
   const rowsIn = async () => (await page.getByTestId('bill-table-WO-113').locator('[data-testid^="bill-step-"]').count()) + (await page.getByTestId('bill-days-WO-113').locator('[data-testid^="bill-day-"]').count());
   const exceptions = await rowsIn();
   const stepFold = await text(page, '[data-testid="bill-rows-folded-WO-113"]');
   const dayFold = await text(page, '[data-testid="bill-days-folded-WO-113"]');
-  check(exceptions === 2 && /^\d+ rows? with nothing withheld · Show$/.test(stepFold) && /^\d+ days? with nothing withheld · Show$/.test(dayFold) && !/no rate for thinset/.test(await text(page, '[data-testid="bill-table-WO-113"]')), `exceptions only (${exceptions}); rows with nothing withheld fold: "${stepFold}", "${dayFold}"`);
+  check(exceptions === 2 && /^\d+ rows? with nothing withheld, Show$/.test(stepFold) && /^\d+ days? with nothing withheld, Show$/.test(dayFold) && !/no rate for thinset/.test(await text(page, '[data-testid="bill-table-WO-113"]')), `exceptions only (${exceptions}); rows with nothing withheld fold: "${stepFold}", "${dayFold}"`);
   const folded = Number(stepFold.split(' ')[0]) + Number(dayFold.split(' ')[0]);
   await page.getByTestId('bill-rows-folded-WO-113').getByRole('button', { name: 'Show' }).click();
   await page.getByTestId('bill-days-folded-WO-113').getByRole('button', { name: 'Show' }).click();
   const allRows = await rowsIn();
   check(allRows === exceptions + folded && /no rate for thinset \(bag\)/.test(await text(page, '[data-testid="bill-table-WO-113"]')), `Show opens the ${folded} folded rows (${allRows} in all), with the full "no rate for thinset (bag)"`);
   // BOQ + labour: the costing engineer's view of the membrane item (fictional demo bill RA-2), one line until Show.
-  check(/^Schedule of values: WP-02 \$[\d,]+ withheld · Show$/.test((await text(page, '[data-testid="boq-fold"]')).trim()) && (await page.getByTestId('boq-card-WP-02').count()) === 0, `the schedule of values is one line until Show (${(await text(page, '[data-testid="boq-fold"]')).trim()})`);
+  check(/^Schedule of values: WP-02 \$[\d,]+ withheld, Show$/.test((await text(page, '[data-testid="boq-fold"]')).trim()) && (await page.getByTestId('boq-card-WP-02').count()) === 0, `the schedule of values is one line until Show (${(await text(page, '[data-testid="boq-fold"]')).trim()})`);
   await page.getByTestId('boq-fold-show').click();
   const boq = await waitFor(page, '[data-testid="boq-card-WP-02"]');
   const boqText = boq ? await text(page, '[data-testid="boq-card-WP-02"]') : '';
@@ -445,7 +445,7 @@ if (!ONLY || ONLY === 'loop') {
   check(await waitFor(page, '[data-testid="resident-brief"]'), 'QA sees the resident brief in the triage box');
   check((await text(page, '[data-testid="brief-words"]')).includes('Water drips from the ceiling light by the shower'), "the brief quotes the owner's words unchanged");
   check(/The owner picked Hall bath/.test(await text(page, '[data-testid="brief-room"]')) && /"water"/.test(await text(page, '[data-testid="brief-trade"]')), 'each field says where it came from');
-  check(/MS-WP-03 · step 1/.test(await text(page, '[data-testid="brief-procedure"]')), 'the brief cites the procedure page and step');
+  check(/MS-WP-03, step 1/.test(await text(page, '[data-testid="brief-procedure"]')), 'the brief cites the procedure page and step');
   check(/^Urgent\s*No/.test(await text(page, '[data-testid="brief-urgent"]')), 'the rules did not mark it urgent');
   await page.getByTestId('ask-resident').click();
   check(await waitFor(page, '[data-testid="draft-urgent"]'), 'Ask SmartSnagFix about this request: the proposed change waits as a Rovo draft (mock runs the same action)');
@@ -617,7 +617,7 @@ if (!ONLY || ONLY === 'loop') {
   const who27 = await text(page, '.hl-drawer [data-testid="photo-stamp"]');
   check(/Ray Kim \(contractor\)/.test(who27) && !/\bYou\b/.test(who27), `the photo stamp names who recorded the step by the demo persona, not "You" (${who27.replace(/\s+/g, ' ')})`);
   const proof1 = await page.getByTestId('proof-1').first().textContent();
-  check(/photo in app · time from the phone · \d/.test(proof1) && /door checked/.test(proof1), `each step shows its proof marks: photo in app, the time and where it came from, door checked (${proof1})`);
+  check(/photo in app, time from the phone, \d/.test(proof1) && /door checked/.test(proof1), `each step shows its proof marks: photo in app, the time and where it came from, door checked (${proof1})`);
   for (let i = 0; i < 4; i++) {
     const w = page.locator('[data-testid^="witness-"] button', { hasText: /^Witness$/ }).first();
     if (!(await w.count())) break;
@@ -782,13 +782,13 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   check((await page.getByTestId('ra-RA-1').getAttribute('aria-pressed')) === 'true', 'the work order opens on its open pay application, Pay app #1');
   await page.getByTestId('ra-RA-1').click();
   await page.waitForFunction(() => /2,754/.test(document.querySelector('[data-testid="ra-totals"]')?.textContent ?? ''));
-  check(/Billed \$2,754 · Certifiable \$694 · (Pay app #1 )?[Ww]ithheld \$2,060/.test(await text(page, '[data-testid="ra-totals"]')) && (await page.getByTestId('ra-sample').isVisible()), `the demo RA-1 (fictional sample) reads Billed, Certifiable, Withheld (${await text(page, '[data-testid="ra-totals"]')})`);
+  check(/Billed \$2,754; Certifiable \$694; (Pay app #1 )?[Ww]ithheld \$2,060/.test(await text(page, '[data-testid="ra-totals"]')) && (await page.getByTestId('ra-sample').isVisible()), `the demo RA-1 (fictional sample) reads Billed, Certifiable, Withheld (${await text(page, '[data-testid="ra-totals"]')})`);
   const l1 = (await text(page, '[data-testid="ra-line-1"]')).replace(/\s+/g, ' ');
   check(/2 not seen on site/.test(l1) && /1 over allowance not accepted/.test(l1) && /\$960/.test(l1), `RA-1 line 1 (5 person-days billed) holds $960: 2 not seen on site, 1 over allowance (${l1})`);
   check(/step not verified/.test(await text(page, '[data-testid="ra-line-4"]')), 'RA-1 line 4 (a punch item still open) is held: step not verified');
   const firstRows = await page.getByTestId('ra-lines').locator('[data-testid^="ra-line-"]').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-testid')));
   const lineFold = (await text(page, '[data-testid="ra-lines-folded"]')).trim();
-  check(firstRows.join(',') === 'ra-line-1,ra-line-3,ra-line-4' && /^1 line certifiable in full · Show$/.test(lineFold) && (await page.getByTestId('ra-ov-1').count()) === 0 && (await page.getByTestId('ra-ov-open-1').isVisible()), `held lines first, the line certifiable in full folds ("${lineFold}"), overrides behind a tap (${firstRows.join(',')})`);
+  check(firstRows.join(',') === 'ra-line-1,ra-line-3,ra-line-4' && /^1 line certifiable in full, Show$/.test(lineFold) && (await page.getByTestId('ra-ov-1').count()) === 0 && (await page.getByTestId('ra-ov-open-1').isVisible()), `held lines first, the line certifiable in full folds ("${lineFold}"), overrides behind a tap (${firstRows.join(',')})`);
   await page.getByTestId('ra-lines-folded').getByRole('button', { name: 'Show' }).click();
   const allLines = await page.getByTestId('ra-lines').locator('[data-testid^="ra-line-"]').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-testid')));
   check(allLines.join(',') === 'ra-line-1,ra-line-2,ra-line-3,ra-line-4', `Show: every line in the bill's own order, 1 to 4 (${allLines.join(',')})`);
@@ -825,7 +825,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('ra-page').waitFor();
   const status = await text(page, '[data-testid="ra-status"]');
   check(/Certified by Megan Shaw \(approver\) on .*Read only\./.test(status) && (await page.getByTestId('ra-certify').count()) === 0 && (await page.getByTestId('ra-ov-1').count()) === 0, `certified: who and when, read only, a Confluence page link (${status})`);
-  check(/Certified \$1,014 · (Pay app #1 )?[Ww]ithheld \$1,740/.test(await text(page, '[data-testid="ra-totals"]')) && /override: Third man signed in late/.test(await text(page, '[data-testid="ra-line-1"]')), 'the override and its reason show on the certified sheet');
+  check(/Certified \$1,014; (Pay app #1 )?[Ww]ithheld \$1,740/.test(await text(page, '[data-testid="ra-totals"]')) && /override: Third man signed in late/.test(await text(page, '[data-testid="ra-line-1"]')), 'the override and its reason show on the certified sheet');
   const [dl] = await Promise.all([page.waitForEvent('download'), page.getByTestId('ra-csv').click()]);
   check(dl.suggestedFilename() === 'RA-1-certification-WO-113.csv', 'the certification sheet downloads as CSV');
   const fit = await page.getByTestId('ra-lines').evaluate((t) => ({ table: t.getBoundingClientRect().right, card: t.closest('[data-testid="bill-check"]').getBoundingClientRect().right }));
@@ -836,11 +836,11 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('ra-RA-2').click();
   await page.waitForFunction(() => /Previous certified \$1,014/.test(document.querySelector('[data-testid="ra-cumulative-line"]')?.textContent ?? ''));
   const cum = await text(page, '[data-testid="ra-cumulative-line"]');
-  check((await page.getByTestId('ra-cumulative-table').count()) === 0 && /^To date: \$1,274 · Show$/.test((await text(page, '[data-testid="ra-cumulative"] .hl-bill-fold')).trim()), `the running account is one line, "To date", until Show (${(await text(page, '[data-testid="ra-cumulative"] .hl-bill-fold')).trim()})`);
+  check((await page.getByTestId('ra-cumulative-table').count()) === 0 && /^To date: \$1,274; Show$/.test((await text(page, '[data-testid="ra-cumulative"] .hl-bill-fold')).trim()), `the running account is one line, "To date", until Show (${(await text(page, '[data-testid="ra-cumulative"] .hl-bill-fold')).trim()})`);
   await page.getByTestId('ra-cumulative-show').click();
   const wp = (await text(page, '[data-testid="ra-cum-WP-02"]')).replace(/\s+/g, ' ');
   // RA-1 certified 3 person-days on the membrane day, so RA-2's labour for it is held as already certified on RA-1.
-  check(/^Previous certified \$1,014 · This bill \$260 · To date \$1,274$/.test(cum) && /120 sq ft/.test(wp) && /Previous 0 sq ft \$0 · This bill 40 sq ft \$260 · To date 40 sq ft \$260 · Balance 80 sq ft/.test(wp) && (await page.getByTestId('ra-cum-WP-02').locator('.hl-seg i').count()) === 2, `RA-2 chains on RA-1: previous, this bill, to date, and WP-02 balance 80 of 120 sq ft (${cum}; ${wp})`);
+  check(/^Previous certified \$1,014; This bill \$260; To date \$1,274$/.test(cum) && /120 sq ft/.test(wp) && /Previous 0 sq ft \$0; This bill 40 sq ft \$260; To date 40 sq ft \$260; Balance 80 sq ft/.test(wp) && (await page.getByTestId('ra-cum-WP-02').locator('.hl-seg i').count()) === 2, `RA-2 chains on RA-1: previous, this bill, to date, and WP-02 balance 80 of 120 sq ft (${cum}; ${wp})`);
   // The BOQ card beside it reloads after the certification: one bill, one answer ($260, not the $420 from before RA-1).
   if ((await page.getByTestId('boq-fold-show').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('boq-fold-show').click();
   await page.waitForFunction(() => /\$260/.test(document.querySelector('[data-testid="boq-amounts-WP-02"]')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {});
@@ -859,7 +859,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.waitForFunction(() => /already counted/.test(document.querySelector('[data-testid="ra-line-1"]')?.textContent ?? ''));
   const dup = (await text(page, '[data-testid="ra-line-1"]')).replace(/\s+/g, ' ');
   check(/40 sq ft already counted on Pay app #2/.test(dup) && /\$260/.test(dup), `the same membrane billed again is held: already counted on Pay app #2 (${dup})`);
-  check(/Previous certified \$1,274 · This bill \$0/.test(await text(page, '[data-testid="ra-cumulative-line"]')), 'RA-4 starts from RA-1 and RA-2 certified to date');
+  check(/Previous certified \$1,274; This bill \$0/.test(await text(page, '[data-testid="ra-cumulative-line"]')), 'RA-4 starts from RA-1 and RA-2 certified to date');
   await page.context().close();
   // The same sheet on a phone: the account table scrolls inside its card, nothing spills.
   page = await open('?mock&reset&role=approver', { w: 390, h: 844, wait: 3000 });
@@ -869,7 +869,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   // The work order opens on Pay app #1 (the open one): wait for Pay app #2's own account, not the one it replaces.
   await page.waitForFunction(() => /This bill \$420/.test(document.querySelector('[data-testid="ra-cumulative-line"]')?.textContent ?? '')).catch(() => {});
   const phoneOver = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
-  check(phoneOver <= 1 && /Previous certified \$0 · This bill \$420 · To date \$420/.test(await text(page, '[data-testid="ra-cumulative-line"]')), `phone: RA-2's running account fits (${phoneOver}px over)`);
+  check(phoneOver <= 1 && /Previous certified \$0; This bill \$420; To date \$420/.test(await text(page, '[data-testid="ra-cumulative-line"]')), `phone: RA-2's running account fits (${phoneOver}px over)`);
   await page.getByTestId('ra-cumulative').scrollIntoViewIfNeeded();
   await shot(page, '47c-mobile-running-bill-cumulative');
   await page.context().close();
@@ -973,7 +973,7 @@ if (!ONLY || ONLY === 'views') {
   check((await card.locator('[data-testid="illustration"]').count()) === 0 && (await card.locator('img').count()) === 0, 'the claim card holds numbers only: no illustration or photo inside it');
   // The proof marks sit behind "How this photo is proven"; textContent reads them folded.
   const crew6 = (await page.locator('[data-testid="step-detail"] [data-testid="crew-line-6"]').textContent()) ?? '';
-  check(crew6 === 'claimed 5 · headcount 3 · confirmed by QA 3' && !/crew seen|seen 5/.test(await page.locator('[data-testid="step-detail"] [data-testid="proof-6"]').textContent()) && /^Seen on site 3 crew/.test((await text(page, '[data-testid="muster-count-6"]')).replace(/\s+/g, ' ')) && (await text(page, '[data-testid="witness-count-6"]')) === 'confirmed by QA', `HL-10 step 6 keeps the crew numbers apart, by source (${crew6})`);
+  check(crew6 === 'claimed 5, headcount 3, confirmed by QA 3' && !/crew seen|seen 5/.test(await page.locator('[data-testid="step-detail"] [data-testid="proof-6"]').textContent()) && /^Seen on site 3 crew/.test((await text(page, '[data-testid="muster-count-6"]')).replace(/\s+/g, ' ')) && (await text(page, '[data-testid="witness-count-6"]')) === 'confirmed by QA', `HL-10 step 6 keeps the crew numbers apart, by source (${crew6})`);
   check((await page.locator('[data-testid="step-detail"] details.hl-proof-more').getAttribute('open')) === null, 'the proof marks are one tap away: "How this photo is proven" starts closed');
   await shot(page, '11-claim-check');
   await card.scrollIntoViewIfNeeded();
@@ -1026,7 +1026,7 @@ if (!ONLY || ONLY === 'views') {
   await page.waitForTimeout(700);
   await override(page);
   const crewHl3 = (await page.locator('[data-testid="step-detail"] [data-testid="crew-line-6"]').textContent()) ?? '';
-  check((await page.getByTestId('claim-6').isVisible()) && /^claimed 5 · (no headcount|headcount \d+) · confirmed by QA 5$/.test(crewHl3), `after the headcount the claim goes to the engineer; the step reads claimed and confirmed apart (${crewHl3})`);
+  check((await page.getByTestId('claim-6').isVisible()) && /^claimed 5, (no headcount|headcount \d+), confirmed by QA 5$/.test(crewHl3), `after the headcount the claim goes to the engineer; the step reads claimed and confirmed apart (${crewHl3})`);
   await page.context().close();
 
   page = await open('?mock&reset&grid', { wait: 2500 });
@@ -1061,7 +1061,7 @@ if (!ONLY || ONLY === 'views') {
   const heldRatios = await bandContrast(page);
   check(readable(heldRatios), `held band: every line is readable, 4.5 to 1 or better (${JSON.stringify(heldRatios)})`);
   await shot(page, '09-issue-panel');
-  check(/photo in app · [\s\S]*door checked/.test(await page.getByTestId('proof-1').first().textContent()), 'a recorded step shows when its photo was taken in the app, and the door check');
+  check(/photo in app, [\s\S]*door checked/.test(await page.getByTestId('proof-1').first().textContent()), 'a recorded step shows when its photo was taken in the app, and the door check');
   check((await page.locator('[role="tab"]').count()) === 0 && (await page.getByTestId('steps').isVisible()) && (await page.getByTestId('more').getAttribute('open')) === null, 'one view: gate box, the steps list, cause, plan and history under More (no tabs)');
   const strip = page.getByTestId('steps');
   const tiles = await strip.locator('.hl-tile').evaluateAll((ts) => ts.map((t) => [t.className.split(' ').find((c) => ['done', 'wait', 'rejected', 'next', 'locked'].includes(c)), !!t.querySelector('.hl-tile-pic img')]));
@@ -1069,7 +1069,7 @@ if (!ONLY || ONLY === 'views') {
   await strip.locator('.hl-tile').first().locator('button').click();
   await page.getByTestId('step-detail').locator('details.hl-proof-more > summary').click();
   const det = await text(page, '[data-testid="step-detail"]');
-  check(/^Step 1 · Photograph stain/.test(det) && (await page.getByTestId('step-detail').locator('[data-testid="illustration"]').count()) === 1 && /How this photo is proven/.test(det) && /photo in app/.test(det), 'tapping a tile opens its detail: the step, its picture (labelled illustration) and, one tap on, the proof line');
+  check(/^Step 1, Photograph stain/.test(det) && (await page.getByTestId('step-detail').locator('[data-testid="illustration"]').count()) === 1 && /How this photo is proven/.test(det) && /photo in app/.test(det), 'tapping a tile opens its detail: the step, its picture (labelled illustration) and, one tap on, the proof line');
   const stamp1 = (await text(page, '[data-testid="step-detail"] [data-testid="photo-stamp"]')).replace(/\s+/g, ' ');
   check(/Ray Kim \(contractor\)/.test(stamp1) && !/Recorded by/.test(det) && (await page.locator('.hl-stage-empty').count()) === 0, `a recorded step names who recorded it once, on the photo stamp (${stamp1})`);
   await more(page);
@@ -1121,7 +1121,7 @@ if (!ONLY || ONLY === 'views') {
   await page.waitForTimeout(400);
   await shot(page, '48-mobile-muster');
   await page.getByTestId('muster-save').click();
-  check(await waitFor(page, '[data-testid="muster-WO-113-saved"]') && /^Saved \d{1,2}:\d{2} [AP]M by Paula Nash · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === String(Number(prefill) + 1), `phone: one tap and Save; "${await text(page, '[data-testid="muster-WO-113-saved"]')}"`);
+  check(await waitFor(page, '[data-testid="muster-WO-113-saved"]') && /^Saved \d{1,2}:\d{2} [AP]M by Paula Nash, photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')) && (await page.getByTestId('muster-WO-113-count').inputValue()) === String(Number(prefill) + 1), `phone: one tap and Save; "${await text(page, '[data-testid="muster-WO-113-saved"]')}"`);
   check((await page.locator('#dash-panel').innerText()).split(/\s+/).filter(Boolean).length < 400 && !/[\u2013\u2014]/.test(await page.locator('#dash-panel').innerText()), 'phone: the Site tab stays short, with no long dashes');
   await shot(page, '49-mobile-muster-saved');
   // Named roster: names typed once become the roster; the next save is one tap per name and the count follows.
@@ -1342,8 +1342,8 @@ if (!ONLY || ONLY === 'materials') {
   };
   const before = await openBill();
   const line = (await text(page, '[data-testid="recovery-HL-10-Membrane"]')).replace(/\s+/g, ' ');
-  check((await text(page, '[data-testid="bill-recovery-count-WO-113"]')) === '1 to decide · 0 to recover' && (await text(page, '[data-testid="bill-recovery-total-WO-113"]')).trim() === 'Not part of claimed, certifiable or withheld.' && (await text(page, '[data-testid="recovery-status-HL-10-Membrane"]')).trim() === 'To decide', 'bill check: materials to recover is a block of its own, 1 to decide, with no money counted until someone decides');
-  check(/^Membrane 1\.35 gal over the allowance HL-10 /.test(line) && /3 of 1\.65 gal allowed/.test(line) && /issued 3 gal, allowed 1\.65 \(1\.5 \+ 10% wastage\), used 1\.2, none returned: 1\.35 gal over the allowance/.test(line) && /Recover from pay application · 7 days notice/.test(line), `bill check: the line says what went out, what was allowed and what never came back (${line.slice(0, 150)})`);
+  check((await text(page, '[data-testid="bill-recovery-count-WO-113"]')) === '1 to decide, 0 to recover' && (await text(page, '[data-testid="bill-recovery-total-WO-113"]')).trim() === 'Not part of claimed, certifiable or withheld.' && (await text(page, '[data-testid="recovery-status-HL-10-Membrane"]')).trim() === 'To decide', 'bill check: materials to recover is a block of its own, 1 to decide, with no money counted until someone decides');
+  check(/^Membrane 1\.35 gal over the allowance HL-10 /.test(line) && /3 of 1\.65 gal allowed/.test(line) && /issued 3 gal, allowed 1\.65 \(1\.5 \+ 10% wastage\), used 1\.2, none returned: 1\.35 gal over the allowance/.test(line) && /Recover from pay application, 7 days notice/.test(line), `bill check: the line says what went out, what was allowed and what never came back (${line.slice(0, 150)})`);
   const foldLine = await page.locator('.hl-bill-folded').first().evaluate((e) => ({ h: Math.round(e.getBoundingClientRect().height), border: getComputedStyle(e).borderTopWidth, bg: getComputedStyle(e).backgroundColor }));
   check(foldLine.h <= 40 && foldLine.border === '0px' && /rgba\(0, 0, 0, 0\)|transparent/.test(foldLine.bg), `bill check: a folded line stays a line of text, not a card (${JSON.stringify(foldLine)})`);
   await page.getByTestId('bill-recovery-WO-113').scrollIntoViewIfNeeded();
@@ -1352,7 +1352,7 @@ if (!ONLY || ONLY === 'materials') {
   const decided = await asRole(page, 'HL-10', 'approver', 'decideRecovery', { ...MEMBRANE, action: 'recover', reason: 'damage_by_trade' });
   const after = await openBill();
   const total = (await text(page, '[data-testid="bill-recovery-total-WO-113"]')).trim();
-  check(decided.ok && (await text(page, '[data-testid="bill-recovery-count-WO-113"]')) === '0 to decide · 1 to recover' && (await text(page, '[data-testid="recovery-status-HL-10-Membrane"]')).trim() === 'Recover' && /^\$[\d,.]+ to recover at your rates\. Not part of claimed, certifiable or withheld\.$/.test(total), `bill check: once decided the line reads Recover and the block totals it (${total})`);
+  check(decided.ok && (await text(page, '[data-testid="bill-recovery-count-WO-113"]')) === '0 to decide, 1 to recover' && (await text(page, '[data-testid="recovery-status-HL-10-Membrane"]')).trim() === 'Recover' && /^\$[\d,.]+ to recover at your rates\. Not part of claimed, certifiable or withheld\.$/.test(total), `bill check: once decided the line reads Recover and the block totals it (${total})`);
   check(after.all === before.all && after.wo === before.wo && /^Step claims: /.test(after.wo), `bill check: the money to recover is never added into claimed, certified or withheld (${after.wo.split('\n')[0]})`);
   await page.context().close();
 }

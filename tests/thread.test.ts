@@ -33,11 +33,11 @@ describe('itemThread', () => {
     expect(rows[0]).toMatchObject({ words: 'Came back after HL-14', role: 'owner', actor: 'Owner', evidence: { ownerWords: RAW } });
   });
   it('a corrected step shows both marks with the reason', () => {
-    expect(rows[1]).toMatchObject({ words: 'Marked step 8 as failed', evidence: { cite: 'MS-WP-03 · step 8' }, reason: 'Grout cracked again' });
-    expect(rows[2]).toMatchObject({ words: 'Changed failed step from 8 to 3', evidence: { cite: 'MS-WP-03 · step 3' }, reason: 'Wrong source opened' });
+    expect(rows[1]).toMatchObject({ words: 'Marked step 8 as failed', evidence: { cite: 'MS-WP-03, step 8' }, reason: 'Grout cracked again' });
+    expect(rows[2]).toMatchObject({ words: 'Changed failed step from 8 to 3', evidence: { cite: 'MS-WP-03, step 3' }, reason: 'Wrong source opened' });
   });
   it('a step row carries the photo, the reading against its limit and the crew from its record', () => {
-    expect(rows[3]).toMatchObject({ words: 'Recorded step 5', seq: 5, actor: 'Ray Kim', evidence: { photoKey: 'HL-19/p5', reading: '0 psi drop, limit <= 1.5', crew: '2 crew', cite: 'MS-WP-03 · step 5' } });
+    expect(rows[3]).toMatchObject({ words: 'Recorded step 5', seq: 5, actor: 'Ray Kim', evidence: { photoKey: 'HL-19/p5', reading: '0 psi drop, limit <= 1.5', crew: '2 crew', cite: 'MS-WP-03, step 5' } });
   });
   it('the notification, the witness, a demo override and an unknown action', () => {
     expect(rows[4]).toMatchObject({ words: 'Notified Aaron Price (witness)', role: 'app', actor: 'SmartSnagFix' });
@@ -46,7 +46,7 @@ describe('itemThread', () => {
     expect(rows[7].words).toBe('Something new here');
   });
   it('a step with no stored record has no evidence invented', () => {
-    expect(rows[8].evidence).toEqual({ cite: 'MS-WP-03 · step 6' });
+    expect(rows[8].evidence).toEqual({ cite: 'MS-WP-03, step 6' });
   });
   it('no dash characters in any row', () => {
     expect(JSON.stringify(rows)).not.toMatch(/[\u2013\u2014]/);

@@ -16,7 +16,7 @@ describe('after Record', () => {
 describe('refused close', () => {
   const v = { issueKey: 'HL-3', done: 2, total: 8, planApproved: true, next: { seq: 3, citation: 'DemoDev MS-WP-03 Bathroom waterproofing repair, step 3', evidence: 'Photo of the source: joint, drain or pipe' } };
   it('counts the steps with no proof and cites the first one', () => {
-    expect(closeRefusal(v)).toEqual({ missing: 6, sentence: "Can't close HL-3 yet. 6 steps have no proof.", cite: 'MS-WP-03 · step 3', needs: 'needs a photo of the source: joint, drain or pipe' });
+    expect(closeRefusal(v)).toEqual({ missing: 6, sentence: "Can't close HL-3 yet. 6 steps have no proof.", cite: 'MS-WP-03, step 3', needs: 'needs a photo of the source: joint, drain or pipe' });
   });
   it('one step left reads singular; none left, no plan, or a quick fix say nothing', () => {
     expect(closeRefusal({ ...v, done: 7 })?.sentence).toBe("Can't close HL-3 yet. 1 step has no proof.");
@@ -45,7 +45,7 @@ describe('folded extras and the reading stepper', () => {
     expect(nudgeReading('abc', 1)).toBe('1');
   });
   it('the chip keeps the code and step', () => {
-    expect(citeShort('DemoDev MS-EL-02 Point relocation, step 4')).toBe('MS-EL-02 · step 4');
+    expect(citeShort('DemoDev MS-EL-02 Point relocation, step 4')).toBe('MS-EL-02, step 4');
     expect(citeShort('Free text')).toBe('Free text');
   });
 });

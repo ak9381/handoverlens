@@ -35,7 +35,7 @@ export async function siteManager() {
     await pickPhoto(page, '[data-testid="muster-WO-113-file"]', DAMP);
     await page.getByTestId('muster-WO-113-shot').waitFor();
     await timed('muster-save', () => page.getByTestId('muster-save').click(), visible(page, '[data-testid="muster-WO-113-saved"]'));
-    ok(/^Saved .* by .* · photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')), 'site: muster saved with who and the photo');
+    ok(/^Saved .* by .*, photo$/.test(await text(page, '[data-testid="muster-WO-113-saved"]')), 'site: muster saved with who and the photo');
 
     await timed('raise-open', () => page.getByTestId('raise-open').click(), visible(page, '#ru'));
     await page.selectOption('#ru', 'A-19-1901');
@@ -63,7 +63,7 @@ export async function billCheck() {
   try {
     await timed('tab-bills', () => page.getByTestId('dash-tab-bills').click(), visible(page, '[data-testid="ra-totals"]'));
     const totals = await text(page, '[data-testid="ra-totals"]');
-    ok(/Billed \$2,754 · Certifiable \$694 · (Pay app #1 )?[Ww]ithheld \$2,060/.test(totals), `bills: the pay app is the one money headline (${totals})`);
+    ok(/Billed \$2,754; Certifiable \$694; (Pay app #1 )?[Ww]ithheld \$2,060/.test(totals), `bills: the pay app is the one money headline (${totals})`);
     await page.getByTestId('bill-wo-totals').waitFor();
     ok(/\$960 withheld/.test(await text(page, '[data-testid="bill-wo-totals"]')), 'bills: WO-113 step claims withhold $960');
     const before = await count(page, '[data-testid^="bill-WO-"]');

@@ -42,7 +42,7 @@ const TRADE = TRADE_NAMES;
 
 function Cite({ m }: { m?: Missing['citation'] }) {
   if (!m) return null;
-  const text = `${(m.pageTitle.replace('DemoDev ', '').match(/^[A-Z]{2}-[A-Z]{2}-\d+/) ?? [m.pageTitle])[0]} · step ${m.stepNo}`;
+  const text = `${(m.pageTitle.replace('DemoDev ', '').match(/^[A-Z]{2}-[A-Z]{2}-\d+/) ?? [m.pageTitle])[0]}, step ${m.stepNo}`;
   return m.url ? (
     <a className="hl-cite-tag" href={m.url} target="_blank" rel="noreferrer">
       <Icon name="doc" size={12} />
@@ -51,7 +51,7 @@ function Cite({ m }: { m?: Missing['citation'] }) {
   ) : (
     <span className="hl-cite-tag" title="The procedure page is not linked: Confluence is not connected on this site, so SmartSnagFix uses its own copy.">
       <Icon name="doc" size={12} />
-      {text} · not linked
+      {text}, not linked
     </span>
   );
 }
@@ -517,7 +517,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const sign = () => act('signAndClose', {}, (d: { jiraMoved?: boolean; reportUrl?: string }) => ({ kind: 'success', text: `Signed and closed.${d.jiraMoved ? ' Jira moved to Done.' : ''}${d.reportUrl ? ' Handover record written to Confluence.' : ''}` }));
   const laneWhy = snag.lane !== 'quick' ? laneReason(String(snag.discipline), snag.rawText) : null;
 
-  const noticeDone = [snag.noticeAt && `Notice received ${fmtDate(snag.noticeAt, data.rules)}`, snag.offerAt && `offer ${fmtDate(snag.offerAt, data.rules)}`, snag.acceptedAt && `accepted ${fmtDate(snag.acceptedAt, data.rules)}`].filter(Boolean).join(' · ');
+  const noticeDone = [snag.noticeAt && `Notice received ${fmtDate(snag.noticeAt, data.rules)}`, snag.offerAt && `offer ${fmtDate(snag.offerAt, data.rules)}`, snag.acceptedAt && `accepted ${fmtDate(snag.acceptedAt, data.rules)}`].filter(Boolean).join(', ');
   const details = [
     <div key="lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Full procedure'}{laneWhy ? ` because: “${laneWhy}”` : ''}</div>,
     data.due.stage === 'warranty' && data.cover.inside !== null && !done && (
@@ -528,7 +528,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     !done && (
       <div key="due" className={data.due.overdue ? 'hl-overdue' : ''} data-testid="due">
         {data.due.next
-          ? `${data.due.next.label.replace(/ \(.*\)/, '')} by ${fmtDate(data.due.next.at, data.rules)} · ${data.due.next.source}`
+          ? `${data.due.next.label.replace(/ \(.*\)/, '')} by ${fmtDate(data.due.next.at, data.rules)}, ${data.due.next.source}`
           : `${dueWords(data.due, data.rules)} ${fmtDate(data.due.dueAt, data.rules)}`}
       </div>
     ),
@@ -564,8 +564,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const beforeKey = snag.photoKey ?? firstShot?.record?.photoKey;
   const beforeAfter = (beforeKey || afterKey) && (
     <div className={`hl-beforeafter${done ? ' big' : ''}${done && afterDrawn ? ' drawn' : ''}`} data-testid="before-after">
-      {beforeKey && <figure><PhotoThumb photoKey={beforeKey} hint={firstShot ? firstShot.step?.name : snag.rawText} /><figcaption>{firstShot ? `Before · step ${firstShot.seq}` : 'Before'}</figcaption></figure>}
-      {afterKey && <figure><PhotoThumb photoKey={afterKey} hint={hintFor(afterKey)} /><figcaption>{!done ? 'Latest' : heroShot && heroShot !== lastShot ? `After · step ${heroShot.seq}` : 'After'}</figcaption></figure>}
+      {beforeKey && <figure><PhotoThumb photoKey={beforeKey} hint={firstShot ? firstShot.step?.name : snag.rawText} /><figcaption>{firstShot ? `Before, step ${firstShot.seq}` : 'Before'}</figcaption></figure>}
+      {afterKey && <figure><PhotoThumb photoKey={afterKey} hint={hintFor(afterKey)} /><figcaption>{!done ? 'Latest' : heroShot && heroShot !== lastShot ? `After, step ${heroShot.seq}` : 'After'}</figcaption></figure>}
     </div>
   );
   // Demo mode, one person in several roles: say so, quietly and under the band, so the card never seems to break its own rule.
@@ -728,7 +728,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
           </div>
           {data.payer ? (
             <p style={{ margin: '6px 0' }}>
-              {data.payer.payer} · {data.payer.payerKind.replace(/_/g, ' ')}. {data.payer.explanation} <span style={{ color: 'var(--hl-subtle)' }}>Indicative, not legal advice.</span>
+              {data.payer.payer}, {data.payer.payerKind.replace(/_/g, ' ')}. {data.payer.explanation} <span style={{ color: 'var(--hl-subtle)' }}>Indicative, not legal advice.</span>
             </p>
           ) : (
             <p style={{ margin: '6px 0' }}>No draft yet.</p>
@@ -766,7 +766,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
             {data.audit.map((a) => (
               <div key={a.key}>
                 <time>{dayTime(a.at, zoneOf(data.rules))}</time>
-                <span>{(data.names[a.actor] ?? a.actor).replace(/ \((\w+)\)$/, (_m, r) => ` as ${r === 'qa' ? 'QA' : r[0].toUpperCase() + r.slice(1)}`)} · {a.action === 'demo_override' ? 'demo: played a second role (a real site refuses the same person)' : a.action.replace(/_/g, ' ').replace(/\bstage\b/g, 'step')}</span>
+                <span>{(data.names[a.actor] ?? a.actor).replace(/ \((\w+)\)$/, (_m, r) => ` as ${r === 'qa' ? 'QA' : r[0].toUpperCase() + r.slice(1)}`)}, {a.action === 'demo_override' ? 'demo: played a second role (a real site refuses the same person)' : a.action.replace(/_/g, ' ').replace(/\bstage\b/g, 'step')}</span>
               </div>
             ))}
           </div>
@@ -834,8 +834,8 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
   // A role that may not take this decision never sees its button (a contractor never sees Approve).
   if (role === 'contractor' || viewer?.role === 'tenant') return null;
   const stamp = shotOf?.record
-    ? `${key} · step ${shotOf.seq}${shotOf.record.capturedAt ? ` · ${shortTime(shotOf.record.capturedAt, tz)}` : ''}${shotOf.recordedByName ? ` · ${shotOf.recordedByName}` : ''}`
-    : `${key} · ${snag.room || 'room not given'} · ${shortTime(snag.raisedAt, tz)}`;
+    ? `${key}, step ${shotOf.seq}${shotOf.record.capturedAt ? `\n${shortTime(shotOf.record.capturedAt, tz)}` : ''}${shotOf.recordedByName ? `${shotOf.record.capturedAt ? ', ' : '\n'}${shotOf.recordedByName}` : ''}`
+    : `${key}, ${snag.room || 'room not given'}\n${shortTime(snag.raisedAt, tz)}`;
   const photo = p ? { ...p, stamp } : undefined;
   const cite = cur?.step && data.procedure ? { code: procCode(data.procedure.title), step: cur.step.stepNo, href: data.procedure.url } : undefined;
   const limit = cur?.step?.limit;
@@ -1046,7 +1046,7 @@ function WalkCard({ walk }: { walk: NonNullable<SnagChain['walk']> }) {
         {walk.qa.map((x, i) => <li key={i}><span>{x.q}</span> <b>{x.a}</b></li>)}
       </ul>
       <p className="sub" data-testid="walk-suggests">
-        Suggests {walk.trade ? TRADE[walk.trade] : 'no trade'}{walk.urgent ? ' · urgent' : ''}{walk.sameAs ? ` · same as ${walk.sameAs}?` : ''}
+        Suggests {walk.trade ? TRADE[walk.trade] : 'no trade'}{walk.urgent ? ', urgent' : ''}{walk.sameAs ? `, same as ${walk.sameAs}?` : ''}
       </p>
     </div>
   );
@@ -1069,7 +1069,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
   return (
     <section className="hl-card-box hl-triage" data-testid="triage">
       <div className="hl-spread">
-        <b>{back ? <><Icon name="repeat" size={14} /> Came back after {back.of}</> : snag.source === 'tenant' ? 'Owner report' : 'Raised in Jira'} · check it</b>
+        <b>{back ? <><Icon name="repeat" size={14} /> Came back after {back.of}</> : snag.source === 'tenant' ? 'Owner report' : 'Raised in Jira'}: check it</b>
       </div>
       {snag.photoKey && <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={snag.photoKey} /></div>}
       {role === 'qa' ? (
@@ -1170,7 +1170,7 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
           <div className="hl-spread"><b>Root cause: {rca.causeClass.replace('_', ' ')}</b><span className={`hl-loz ${rca.status === 'confirmed' ? 'success' : 'default'}`}>{rca.status}</span></div>
           <p style={{ margin: '6px 0' }}>{rca.note}</p>
           <div style={{ fontSize: 12, color: 'var(--hl-subtle)' }}>
-            Method: {rca.method} · recorded by {data.names[rca.recordedBy]} {rca.confirmedBy ? `· confirmed by ${data.names[rca.confirmedBy]}` : ''}
+            Method: {rca.method}, recorded by {data.names[rca.recordedBy]}{rca.confirmedBy ? `, confirmed by ${data.names[rca.confirmedBy]}` : ''}
           </div>
           {rca.status === 'recorded' && (
             <div className="hl-row" style={{ marginTop: 10 }}>
@@ -1264,10 +1264,10 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
           </span>
         </div>
         <div style={{ fontSize: 12, color: 'var(--hl-subtle)', marginTop: 4 }}>
-          Page version {plan.pageVersion} · proposed by {data.names[plan.proposedBy]}
+          Page version {plan.pageVersion}, proposed by {data.names[plan.proposedBy]}
           {plan.proposalSource === 'agent' ? ' via SmartSnagFix agent' : ''}
-          {plan.approvedBy ? ` · approved by ${data.names[plan.approvedBy]}` : ''}
-          {plan.proposedCause ? ` · proposed cause ${plan.proposedCause.replace('_', ' ')}` : ''}
+          {plan.approvedBy ? `, approved by ${data.names[plan.approvedBy]}` : ''}
+          {plan.proposedCause ? `, proposed cause ${plan.proposedCause.replace('_', ' ')}` : ''}
         </div>
         {plan.agentNote && <p style={{ margin: '6px 0 0' }}>{plan.agentNote}</p>}
       </div>
@@ -1322,8 +1322,8 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
   );
 }
 
-/** "Claimed 5 crew, allowance 2" -> "Claimed 5 crew · allowance 2" */
-const claimLine = (reason?: string) => (reason ?? '').replace(/, allowance/g, ' · allowance');
+/** "Claimed 5 crew, allowance 2", as the server words it. */
+const claimLine = (reason?: string) => reason ?? '';
 
 const num = (n: number) => String(Number(n.toFixed(2)));
 const CLAIM_REASONS = ['Extra area opened', 'Access delay', 'Not justified'];
@@ -1397,7 +1397,7 @@ type StageRow = SnagChain['stages'][number];
 type StepProps = TabProps & { nextStage?: StageRow };
 
 
-/** The proof on one recorded step, compact: "photo in app · time from the phone · 2:14 PM · door checked · claimed 5 · headcount 3 · confirmed by QA 3". */
+/** The proof on one recorded step, compact: "photo in app, time from the phone, 2:14 PM, door checked, claimed 5, headcount 3, confirmed by QA 3". */
 function ProofMarks({ stage }: { stage: StageRow }) {
   const tz = useContext(ZoneCtx);
   const r = stage.record;
@@ -1406,11 +1406,11 @@ function ProofMarks({ stage }: { stage: StageRow }) {
     <small className="hl-proof" data-testid={`proof-${stage.seq}`}>
       <Icon name={r.channel === 'whatsapp' ? 'chat' : 'camera'} size={13} />
       {r.capturedSource === 'exif' && r.capturedAt ? (
-        <span title="Read on the server from the photo's own data (EXIF). It can be edited, so it raises the bar rather than proves the time">{r.channel === 'whatsapp' ? 'WhatsApp' : 'photo in app'} · time from the photo · {shortTime(r.capturedAt, tz)}</span>
+        <span title="Read on the server from the photo's own data (EXIF). It can be edited, so it raises the bar rather than proves the time">{r.channel === 'whatsapp' ? 'WhatsApp' : 'photo in app'}, time from the photo, {shortTime(r.capturedAt, tz)}</span>
       ) : r.channel === 'whatsapp' && r.capturedAt ? (
         <span title="Sent on WhatsApp at this time. WhatsApp removes the photo's own time, so this is a weaker mark than a photo taken in the app">WhatsApp {shortTime(r.capturedAt, tz)}</span>
       ) : (
-        <span title="When the photo was taken in SmartSnagFix, by the phone's clock">{r.capturedAt ? `photo in app · time from the phone · ${shortTime(r.capturedAt, tz)}` : 'capture time unknown'}</span>
+        <span title="When the photo was taken in SmartSnagFix, by the phone's clock">{r.capturedAt ? `photo in app, time from the phone, ${shortTime(r.capturedAt, tz)}` : 'capture time unknown'}</span>
       )}
       {r.doorCheck === 'ok' && <span title="Door code checked: the code on this unit's door was entered with the step">door checked</span>}
       {stage.crew && <span title="Crew by source: what the contractor claimed, what the daily headcount counted, and what someone who did not record the step confirmed" data-testid={`crew-line-${stage.seq}`}>{crewLine(stage.crew)}</span>}
@@ -1522,7 +1522,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
         <section className={`hl-step-detail ${tileKind(cur, nextStage?.seq === cur.seq && !done)}${picked ? ' picked' : ''}`} id="step-detail" data-testid="step-detail" aria-label={`Step ${cur.seq}`}>
           <div className="hl-step-detail-head">
             <div>
-              <div className="hl-step-detail-title">Step {cur.seq} · {cur.step?.name ?? cur.stepId}</div>
+              <div className="hl-step-detail-title">Step {cur.seq}: {cur.step?.name ?? cur.stepId}</div>
               <div className="hl-step-meta">
                 {cur.step?.witness && <span className="hl-flag">Witness</span>}
                 {cur.addedAfter && <span className="hl-flag" data-testid="added-after">Added after {cur.addedAfter} comebacks</span>}
@@ -1556,7 +1556,7 @@ function StepList({ data, role, busy, act, nextStage, done, state, neutral, band
               <PhotoThumb photoKey={cur.record.photoKey} hint={cur.step?.name} big />
               {/* The proof stamp: only facts already stored with the record. */}
               <figcaption className="hl-stamp" data-testid="photo-stamp">
-                {data.snag.issueKey} · step {cur.seq}{cur.record.capturedAt ? ` · ${shortTime(cur.record.capturedAt, zoneOf(data.rules))}` : ''}{cur.recordedByName ? ` · ${cur.recordedByName}` : ''}
+                {data.snag.issueKey}, step {cur.seq}{cur.record.capturedAt ? `\n${shortTime(cur.record.capturedAt, zoneOf(data.rules))}` : ''}{cur.recordedByName ? `${cur.record.capturedAt ? ', ' : '\n'}${cur.recordedByName}` : ''}
               </figcaption>
             </figure>
           )}
@@ -1607,8 +1607,8 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
         <Icon name="camera" size={14} />
         <span>
           {nextStage.step?.evidence}
-          {nextStage.step?.limit ? ` · limit ${formatLimit(nextStage.step.limit)}` : ''}
-          {nextStage.step?.witness ? ' · hold point: the witness checks it' : ''}
+          {nextStage.step?.limit ? `, limit ${formatLimit(nextStage.step.limit)}` : ''}
+          {nextStage.step?.witness ? ', hold point: the witness checks it' : ''}
         </span>
       </div>
       {hold && (
@@ -1726,7 +1726,7 @@ function WitnessForm({ stage: s, busy, act }: { stage: StageRow; busy: boolean; 
   return (
     <div className="hl-card-box" data-testid={`witness-${s.seq}`}>
       <p className="hl-witness-line">
-        Recorded by {s.recordedByName}{s.record?.reading !== undefined ? ` · reading ${readingWords(s.step?.limit ?? null, s.record.reading)}` : ''}
+        Recorded by {s.recordedByName}{s.record?.reading !== undefined ? `, reading ${readingWords(s.step?.limit ?? null, s.record.reading)}` : ''}
       </p>
       {/* The witness counts the crew without seeing the contractor's number; a different count goes to an engineer. */}
       {s.step?.crewMax !== undefined && s.record?.crew !== undefined && (
@@ -1904,11 +1904,11 @@ function AssignBox({ data, role, busy, act }: TabProps) {
         <select className="hl-select" aria-label="Work order" value={wo} onChange={(e) => setWo(e.target.value)}>
           <option value="">Pick a contractor</option>
           {/* The record is said once, under the list, for the one picked. */}
-          {list.map((w) => <option key={w.woId} value={w.woId}>{w.contractorName} · {w.trade}</option>)}
+          {list.map((w) => <option key={w.woId} value={w.woId}>{w.contractorName}, {w.trade}</option>)}
         </select>
         <button className={`hl-btn${listOnly ? ' primary' : ''}`} disabled={busy || !wo} onClick={() => act('assignContractor', { woId: wo }, 'Contractor assigned.')}>Assign</button>
       </div>
-      {picked && <p className="hl-assign-record" data-testid="assign-record">{picked.contractor}: {picked.line} · {picked.detail}{picked.withheld !== undefined && scores?.ratesNote ? ` (${scores.ratesNote.toLowerCase()})` : ''}</p>}
+      {picked && <p className="hl-assign-record" data-testid="assign-record">{picked.contractor}: {picked.line}, {picked.detail}{picked.withheld !== undefined && scores?.ratesNote ? ` (${scores.ratesNote.toLowerCase()})` : ''}</p>}
     </>
   ) : (
     <p className="hl-field-help" data-testid="assign-none">No work order covers {TRADE[trade] ?? trade} yet. Add a {TRADE[trade] ?? trade} contractor in Settings.</p>

@@ -235,7 +235,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
     const spec = { name: name.trim(), kind, rooms: types[0].rooms, layoutLabel: types[0].label, count, prefix: 'Home ', floors, unitsPerFloor: perFloor, ...(several ? { layouts, typeOrder: Array.from({ length: shown }, (_, i) => orderFor(i)) } : {}) };
     const made = await call<{ units: number; rooms: number; common: number; layouts: Layout[] }>('createProperty', csv ? { name: name.trim(), csv, handoverDate: handover || undefined } : { spec, handoverDate: handover || undefined, usedDraft: usedDraft || undefined });
     if (!made.ok) return mark('Units and rooms', 'fail', made.error.message);
-    mark('Units and rooms', 'ok', `${made.data.units} ${made.data.units === 1 ? 'unit' : 'units'} · ${made.data.rooms} rooms${made.data.common ? ` + ${made.data.common} common areas` : ''}`);
+    mark('Units and rooms', 'ok', `${made.data.units} ${made.data.units === 1 ? 'unit' : 'units'}, ${made.data.rooms} rooms${made.data.common ? ` + ${made.data.common} common areas` : ''}`);
     await call('saveSetup', { rulesPack: pack });
     if (drawn && !csv) {
       mark('Drawings', 'busy');
@@ -260,7 +260,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
     // The gate row is Jira's: the project and the validator. A missing Confluence is said on the rows that need it.
     const jiraBad = ws.steps.find((x) => !x.ok && (x.label === 'Jira project' || x.label === 'Validator on Done'));
     const conf = ws.steps.find((x) => x.label === 'Confluence space' && !x.ok);
-    mark('Jira: closing needs proof', !ws.error && !jiraBad ? 'ok' : 'fail', ws.error ?? (jiraBad ? `${jiraBad.label}: ${jiraBad.detail}` : ws.steps.filter((x) => x.label === 'Jira project' || x.label === 'Validator on Done').map((x) => x.detail).join(' · ')));
+    mark('Jira: closing needs proof', !ws.error && !jiraBad ? 'ok' : 'fail', ws.error ?? (jiraBad ? `${jiraBad.label}: ${jiraBad.detail}` : ws.steps.filter((x) => x.label === 'Jira project' || x.label === 'Validator on Done').map((x) => x.detail).join(', ')));
     if (ws.error) {
       // The pages go to the property's own space, which that step makes: never write them anywhere else.
       mark('Repair procedures', 'fail', 'Waits for the Jira step above. Press Try again.');
@@ -509,8 +509,8 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
             <button type="button" className="hl-btn" onClick={() => setStep('what')}>Back</button>
             <span className="hl-wiz-go">
               <span className="hl-wiz-sum" data-testid="preview">
-                {csv ? 'From your unit list' : `${unitsCount} ${unitsCount === 1 ? 'unit' : 'units'} · ${roomCount} rooms${kind === 'building' ? ` + ${commonCount} common areas` : ''}`}
-                {tooMany && ' · too many: upload a unit list instead'}
+                {csv ? 'From your unit list' : `${unitsCount} ${unitsCount === 1 ? 'unit' : 'units'}, ${roomCount} rooms${kind === 'building' ? ` + ${commonCount} common areas` : ''}`}
+                {tooMany && ', too many: upload a unit list instead'}
               </span>
               {drawn && !csv ? (
                 <button type="button" className="hl-btn primary" data-testid="next-rooms" disabled={!typesOk || tooMany || unitsCount < 1} aria-describedby={whyNoCreate ? 'create-why' : undefined} onClick={() => setStep('rooms')}>Next</button>
@@ -546,7 +546,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
           <div className="hl-wiz-foot">
             <button type="button" className="hl-btn" onClick={() => setStep('units')}>Back</button>
             <span className="hl-wiz-go">
-              <span className="hl-wiz-sum">{types.filter((t) => t.drawing).map((t) => `${t.label}: ${(t.boxes ?? []).length} of ${t.rooms.length} placed`).join(' · ')}</span>
+              <span className="hl-wiz-sum">{types.filter((t) => t.drawing).map((t) => `${t.label}: ${(t.boxes ?? []).length} of ${t.rooms.length} placed`).join(', ')}</span>
               <button type="button" className="hl-btn primary" data-testid="create" onClick={run}>Create</button>
             </span>
           </div>

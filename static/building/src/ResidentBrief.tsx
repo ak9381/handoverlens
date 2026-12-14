@@ -82,7 +82,7 @@ export default function ResidentBriefCard({ issueKey, busy, act }: { issueKey: s
               <dt>{label}</dt>
               <dd>
                 <b>{value}</b> <span className="hl-brief-why">{f.reason}</span>
-                {f.cite && <a className="hl-cite-tag" href={f.cite.url} target="_blank" rel="noreferrer"><Icon name="doc" size={12} />{f.cite.title} · v{f.cite.version}</a>}
+                {f.cite && <a className="hl-cite-tag" href={f.cite.url} target="_blank" rel="noreferrer"><Icon name="doc" size={12} />{f.cite.title}, v{f.cite.version}</a>}
               </dd>
             </div>
           ))}
@@ -91,7 +91,7 @@ export default function ResidentBriefCard({ issueKey, busy, act }: { issueKey: s
             <dd>
               {b.procedure.found ? (
                 <>
-                  <a className="hl-cite-tag" href={b.procedure.url} target="_blank" rel="noreferrer"><Icon name="doc" size={12} />{b.procedure.procedureId} · step {b.procedure.step}</a>{' '}
+                  <a className="hl-cite-tag" href={b.procedure.url} target="_blank" rel="noreferrer"><Icon name="doc" size={12} />{b.procedure.procedureId}, step {b.procedure.step}</a>{' '}
                   <span className="hl-brief-why">{b.procedure.stepName}</span>
                 </>
               ) : (

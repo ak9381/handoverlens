@@ -38,7 +38,7 @@ public class SelfCheck extends Instrumentation {
             Place b = new Place(c, "place-selfcheck"); // the next defect, or the next launch
             run++; check(b.unit(cat) == u, "unit carried forward");
             run++; check(u.rooms[1].equals(b.room(cat)), "room carried forward");
-            run++; check(b.savedLabel().equals(u.label + " · " + u.rooms[1]), "label shown before the property loads");
+            run++; check(b.savedLabel().equals(u.label + ", " + u.rooms[1]), "label shown before the property loads");
             Units.Catalog other = new Units.Catalog("X", "Other", new ArrayList<>(), true);
             run++; check(b.unit(other) == null && b.room(other) == null, "a unit not in this property is dropped");
             a.clear();
@@ -75,7 +75,7 @@ public class SelfCheck extends Instrumentation {
                     && Waiting.word("claim").equals("Check") && Waiting.word("headcount").equals("Check") && Waiting.word(null).equals("Check"), "decision words");
             run++; check(Waiting.spoken("1 d").equals("1 day") && Waiting.spoken("2 h").equals("2 hours") && Waiting.spoken("5 min").equals("5 minutes"), "age in words for TalkBack");
             run++; check(Waiting.count(3).equals("3") && Waiting.count(30).equals("30+"), "count caps at 30+");
-            run++; check(Waiting.place("[Unit 0101 · Kitchen] Cracked tile").equals("Unit 0101 · Kitchen"), "place from a capture summary");
+            run++; check(Waiting.place("[Unit 0101, Kitchen] Cracked tile").equals("Unit 0101, Kitchen"), "place from a capture summary");
             run++; check(Waiting.ISSUE.matcher("HL-61").matches() && !Waiting.ISSUE.matcher("HL-61/../x").matches() && !Waiting.ISSUE.matcher("HL-0").matches(), "only real keys go into a URL");
 
             // P3: an item opens in Chrome by package (not the Jira app); without Chrome, the chooser. Web links only.
@@ -115,7 +115,7 @@ public class SelfCheck extends Instrumentation {
                     set(a, "noteText", "Cracked tile by the sink");
                     set(a, "sentKey", args.getString("key")); // none: the title reads "Sending"
                     set(a, "sentUrl", "about:blank");
-                    set(a, "sentPlace", "Unit 0101 · Kitchen");
+                    set(a, "sentPlace", "Unit 0101, Kitchen");
                     java.lang.reflect.Method show = MainActivity.class.getDeclaredMethod("show", Class.forName("com.handoverlens.capture.MainActivity$Screen"));
                     show.setAccessible(true);
                     show.invoke(a, Enum.valueOf((Class) Class.forName("com.handoverlens.capture.MainActivity$Screen"), "SENT"));
@@ -151,10 +151,10 @@ public class SelfCheck extends Instrumentation {
             long now = System.currentTimeMillis();
             List<Waiting.Row> rows = new ArrayList<>();
             if (which.equals("waiting")) {
-                rows.add(new Waiting.Row("HL-61", "Triage", "Unit 0101 · Kitchen", now - 2 * 3600_000L, "s1"));
-                rows.add(new Waiting.Row("HL-29", "Witness", "Unit 1204 · Bath", now - 86400_000L, "s2"));
-                rows.add(new Waiting.Row("HL-10", "Check", "Unit 1401 · Hall bath", now - 10 * 86400_000L, "s3"));
-                rows.add(new Waiting.Row("HL-3", "Sign", "Unit 0302 · Master bath", now - 3 * 86400_000L, null));
+                rows.add(new Waiting.Row("HL-61", "Triage", "Unit 0101, Kitchen", now - 2 * 3600_000L, "s1"));
+                rows.add(new Waiting.Row("HL-29", "Witness", "Unit 1204, Bath", now - 86400_000L, "s2"));
+                rows.add(new Waiting.Row("HL-10", "Check", "Unit 1401, Hall bath", now - 10 * 86400_000L, "s3"));
+                rows.add(new Waiting.Row("HL-3", "Sign", "Unit 0302, Master bath", now - 3 * 86400_000L, null));
             }
             java.util.Map<String, android.graphics.Bitmap> tiles = new java.util.HashMap<>();
             int[] tones = {0xFFB4B4B4, 0xFF7D7D7D, 0xFFCCCCCC};

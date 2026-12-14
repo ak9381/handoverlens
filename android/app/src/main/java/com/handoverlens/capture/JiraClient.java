@@ -36,7 +36,7 @@ final class JiraClient {
     /** unitLabel is the name people know (Unit 0101) for the summary; unit is the stored id SmartSnagFix routes by. */
     String raise(String project, String unit, String unitLabel, String room, String text, double px, double py) throws Exception {
         JSONObject capture = capture(unit, room, text, px, py);
-        String summary = "[" + unitLabel + " · " + room + "] " + (text.length() > 80 ? text.substring(0, 80) + "…" : text);
+        String summary = "[" + unitLabel + ", " + room + "] " + (text.length() > 80 ? text.substring(0, 80) + "…" : text);
         JSONObject doc = new JSONObject().put("type", "doc").put("version", 1).put("content", new JSONArray().put(
                 new JSONObject().put("type", "paragraph").put("content", new JSONArray().put(new JSONObject().put("type", "text").put("text", text + "\n\nCaptured on the SmartSnagFix Capture app.")))));
         JSONObject fields = new JSONObject().put("project", new JSONObject().put("key", project)).put("issuetype", new JSONObject().put("name", "Task"))
