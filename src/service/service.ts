@@ -29,7 +29,8 @@ import { appendStepToPage, replaceStepInPage, parseProcedurePage, readingPasses,
 import { COMMON_AT, groupComebacks, limitsOf, tightenStep, WINDOW_DAYS, type ComebackStep, type ProcedureChange } from '../core/comebacks';
 import { findWorkOrder, tradeName } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
-import { allUnits, fakeSha, FLAT_TYPES, roomsFor } from '../core/layout';
+import { allUnits, fakeSha, FLAT_TYPES, roomsFor, typeFor } from '../core/layout';
+import { demoPlanRoomPoint } from '../seed/demoPlan';
 import { photoBytes, photoSha, sha256Hex } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
@@ -47,7 +48,7 @@ import type { AtomicOp, Caller, Deps, Settings } from './ports';
 import { PropertyBook } from './propertyBook';
 import { checkTriageChange, residentBrief, TRIAGE_FIELDS, type ResidentBrief, type TriageChange, type TriageField } from '../core/residentBrief';
 import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
-import { buildReplay, chainKeys, type Replay, type ReplayItem } from '../core/replay';
+import { buildReplay, chainKeys, replayState, type Replay, type ReplayItem } from '../core/replay';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
 export type RecordStatus = 'verified' | 'witness_pending' | 'headcount_pending' | 'rejected';
@@ -2621,12 +2622,45 @@ export class HandoverService {
     });
   }
 
+  /**
+   * Every punch item in a unit the viewer may read, as markers for the unit model (the tower opens a unit with no
+   * item picked). An owner reads their own home only; anyone else reads the items their role may read.
+   */
+  async getUnitItems(caller: Caller, p: { unitId: string }): Promise<Result<{ unitId: string; items: NonNullable<Replay['items']> }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      const unitId = String(p?.unitId ?? '').trim();
+      if (v?.persona === 'tenant' && unitId !== v.unitId) return fail('NOT_FOUND', 'That unit is not your home.');
+      return ok({ unitId, items: await this.unitItems(v, await this.store.listSnags(), unitId) });
+    });
+  }
+
+  /** null when the viewer may read the item; an owner reads their own unit's items, by role. */
+  private replayBlocker(v: Viewer | undefined) {
+    const owner = v?.persona === 'tenant';
+    return async (sn: Snag) => (owner ? (sn.unitId === v!.unitId ? null : fail<never>('NOT_FOUND', `${sn.issueKey} is not in your home.`)) : this.guard(v, sn));
+  }
+
+  /** The unit's items the viewer may read. A pin dropped on the drawing is put back into its room's box; any other pin is already a fraction of the room. */
+  private async unitItems(v: Viewer | undefined, snags: Snag[], unitId: string): Promise<NonNullable<Replay['items']>> {
+    const blocked = this.replayBlocker(v);
+    const typeId = typeFor(unitId)?.typeId;
+    const pinOf = (sn: Snag) => {
+      const p = sn.pinOnPlan && typeof sn.pinX === 'number' && typeof sn.pinY === 'number' && typeId ? demoPlanRoomPoint(sn.room, sn.pinX, sn.pinY, typeId) : undefined;
+      const f = (n: number | undefined) => (typeof n === 'number' && Number.isFinite(n) && !sn.pinOnPlan ? Math.min(1, Math.max(0, n)) : 0.5);
+      return p ?? { x: f(sn.pinX), y: f(sn.pinY) };
+    };
+    const out: NonNullable<Replay['items']> = [];
+    for (const sn of snags) if (sn.unitId === unitId && !(await blocked(sn))) out.push({ issueKey: sn.issueKey, room: sn.room, ...pinOf(sn), state: replayState(statusBucket(sn.state)) });
+    return out;
+  }
+
   private async replayFor(v: Viewer | undefined, key: string): Promise<Result<Replay>> {
     const snags = await this.store.listSnags();
     const focus = snags.find((x) => x.issueKey === key);
     if (!focus) return fail('NOT_FOUND', `${key || 'That punch item'} is not a SmartSnagFix punch item.`);
     const owner = v?.persona === 'tenant';
-    const blocked = async (sn: Snag) => (owner ? (sn.unitId === v!.unitId ? null : fail<never>('NOT_FOUND', `${sn.issueKey} is not in your home.`)) : this.guard(v, sn));
+    const blocked = this.replayBlocker(v);
     const no = await blocked(focus);
     if (no) return no;
     const items: ReplayItem[] = [];
@@ -2637,7 +2671,11 @@ export class HandoverService {
       items.push({ snag: c.snag, audit: await this.store.listAudit(k), records: c.records, steps: c.procedure?.steps ?? [] });
     }
     const s = await this.store.getSettings();
-    return ok(buildReplay(key, items, { owner, nameOf: (a) => this.nameOf(a, v), timeZone: this.rulesOf(s).timeZone }));
+    const r = buildReplay(key, items, { owner, nameOf: (a) => this.nameOf(a, v), timeZone: this.rulesOf(s).timeZone });
+    // Every item in the unit for the unit model's markers; the chain's spots take the same pins.
+    const unit = await this.unitItems(v, snags, focus.unitId);
+    const at = new Map(unit.map((u) => [u.issueKey, u]));
+    return ok({ ...r, spots: r.spots.map((sp) => { const u = at.get(sp.issueKey); return u ? { ...sp, x: u.x, y: u.y } : sp; }), items: unit });
   }
 
   // ---------- fixer network (src/service/fixers.ts) ----------

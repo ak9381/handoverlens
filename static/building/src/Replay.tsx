@@ -1,8 +1,10 @@
-// "Watch the repair": one punch item played back over its room. The timeline comes from the server (getItemReplay,
-// or portalReplay in the crew portal); this file holds the controls and the caption only. The room itself is
-// Replay3D, its own lazy chunk, so no screen loads three.js until someone opens a replay.
-import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+// "Watch the repair": one punch item played back over its unit. The timeline comes from the server (getItemReplay,
+// or portalReplay in the crew portal); this file holds the controls and the caption only. The model is UnitModel3D
+// (the unit's plan, with the item's photos on it) or, for a unit with no plan, Replay3D (the item's room). Each is
+// its own lazy chunk, so no screen loads three.js until someone opens a replay.
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { Replay as ReplayData, ReplayEvent, ReplayState } from '@app/core/replay';
+import { parseUnitId, typeFor } from '@app/core/layout';
 import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrations';
 import { call } from './api';
 import { dayTime } from './clock';
@@ -12,6 +14,7 @@ import { webglAvailable } from './webgl';
 import './styles/replay.css';
 
 const Replay3D = lazy(() => import('./Replay3D'));
+const UnitModel3D = lazy(() => import('./UnitModel3D'));
 
 /** One step of the playback, about the time it takes to read the caption once. */
 export const REPLAY_STEP_MS = 1200;
@@ -21,7 +24,8 @@ const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(pre
 // Under this width the room is too small to read: the replay is a list instead.
 const tooNarrow = () => typeof matchMedia === 'function' && matchMedia('(max-width: 319px)').matches;
 
-type Source = { issueKey: string; requestKey?: undefined } | { requestKey: string; issueKey?: undefined };
+/** One item's replay (by its key, or the crew portal's request), or a whole unit with no item picked yet. */
+type Source = { issueKey: string; requestKey?: undefined; unitId?: undefined } | { requestKey: string; issueKey?: undefined; unitId?: undefined } | { unitId: string; issueKey?: string; requestKey?: undefined };
 
 /**
  * The button that opens the replay in place, full width of the screen it sits on. Closing it removes the room
@@ -49,12 +53,12 @@ function photoOf(ev: ReplayEvent | undefined): { key: string; src?: string; samp
   return { key: ev.photoKey, src: sample ?? illustrationUrl(ev.name), sample: !!sample };
 }
 
-/** The step photo beside the room: a stored photo read once per key, or the demo's labelled sample. */
-function Photo({ ev }: { ev: ReplayEvent | undefined }) {
+type Shown = { src: string; sample: boolean; alt: string };
+
+/** The photo of an event: a stored photo read once per key, or the demo's labelled sample. */
+function usePhoto(ev: ReplayEvent | undefined): Shown | undefined {
   const p = photoOf(ev);
   const [stored, setStored] = useState<Record<string, string | null>>({});
-  const [big, setBig] = useState(false);
-  const dlg = useRef<HTMLDialogElement>(null);
   useEffect(() => {
     if (!p || p.src || p.key in stored) return;
     let live = true;
@@ -63,25 +67,39 @@ function Photo({ ev }: { ev: ReplayEvent | undefined }) {
       live = false;
     };
   }, [p?.key]);
-  useEffect(() => {
-    if (big) dlg.current?.showModal?.();
-  }, [big]);
   const src = p?.src ?? (p ? stored[p.key] : undefined);
-  if (!p || !src) return null;
-  const alt = `Photo of step ${ev?.stepNo ?? ''}${ev?.name ? `: ${ev.name}` : ''}`.trim();
+  if (!p || !src) return undefined;
+  const alt = `Photo of ${ev?.stepNo ? `step ${ev.stepNo}` : ev?.issueKey ?? ''}${ev?.name ? `: ${ev.name}` : ''}`.trim();
+  return { src, sample: p.sample, alt };
+}
+
+/** The photo full size, over the page. */
+function PhotoDialog({ photo, onClose }: { photo: Shown; onClose: () => void }) {
+  const dlg = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dlg.current?.showModal?.();
+  }, []);
+  return (
+    <dialog ref={dlg} className="hl-replay-dialog" onClose={onClose} data-testid="replay-photo-big">
+      <img src={photo.src} alt={photo.alt} />
+      {photo.sample && <p>An AI sample photo stands in for the site photo in this demo.</p>}
+      <button type="button" className="hl-btn" onClick={() => dlg.current?.close()} autoFocus>Close the photo</button>
+    </dialog>
+  );
+}
+
+/** The step photo beside the room (the room replay, when the unit has no plan). */
+function Photo({ ev }: { ev: ReplayEvent | undefined }) {
+  const p = usePhoto(ev);
+  const [big, setBig] = useState(false);
+  if (!p) return null;
   return (
     <>
-      <button type="button" className="hl-replay-photo" onClick={() => setBig(true)} data-testid="replay-photo" aria-label={`Open the ${alt.toLowerCase()}`}>
-        <img src={src} alt="" />
+      <button type="button" className="hl-replay-photo" onClick={() => setBig(true)} data-testid="replay-photo" aria-label={`Open the ${p.alt.toLowerCase()}`}>
+        <img src={p.src} alt="" />
         {p.sample && <span className="hl-replay-sample">AI sample photo</span>}
       </button>
-      {big && (
-        <dialog ref={dlg} className="hl-replay-dialog" onClose={() => setBig(false)} data-testid="replay-photo-big">
-          <img src={src} alt={alt} />
-          {p.sample && <p>An AI sample photo stands in for the site photo in this demo.</p>}
-          <button type="button" className="hl-btn" onClick={() => dlg.current?.close()} autoFocus>Close the photo</button>
-        </dialog>
-      )}
+      {big && <PhotoDialog photo={p} onClose={() => setBig(false)} />}
     </>
   );
 }
@@ -94,21 +112,36 @@ export default function Replay({ onClose, ...src }: Source & { onClose: () => vo
   const [room, setRoom] = useState<{ sample: boolean } | null>(null);
   const [three] = useState(() => webglAvailable() && !tooNarrow());
   const [reduced] = useState(reducedMotion);
+  // The item being replayed: the one it opened on, or the marker tapped on the unit model.
+  const [pick, setPick] = useState(src.issueKey);
+  useEffect(() => setPick(src.issueKey), [src.issueKey]);
   const root = useRef<HTMLElement>(null);
 
   useEffect(() => {
     let live = true;
-    const r = src.requestKey !== undefined ? call<ReplayData>('portalReplay', { requestKey: src.requestKey }) : call<ReplayData>('getItemReplay', { issueKey: src.issueKey });
+    const r =
+      src.requestKey !== undefined
+        ? call<ReplayData>('portalReplay', { requestKey: src.requestKey })
+        : pick
+          ? call<ReplayData>('getItemReplay', { issueKey: pick })
+          : call<{ unitId: string; items: ReplayData['items'] }>('getUnitItems', { unitId: src.unitId }).then((x) => (x.ok ? { ok: true as const, data: { focus: '', unitId: x.data.unitId, room: '', spots: [], events: [], items: x.data.items } } : x));
     r.then((x) => {
       if (!live) return;
-      if (x.ok) setD(x.data);
-      else setErr(x.error.message);
+      if (x.ok) {
+        setD(x.data);
+        setI(0);
+        setPlaying(false);
+      } else setErr(x.error.message);
     });
-    root.current?.focus({ preventScroll: true });
     return () => {
       live = false;
     };
-  }, [src.issueKey, src.requestKey]);
+  }, [pick, src.requestKey, src.unitId]);
+  useEffect(() => {
+    root.current?.focus({ preventScroll: true });
+    // The model's code loads while the timeline is read, not after it.
+    if (three) void import('./UnitModel3D');
+  }, []);
 
   const n = d?.events.length ?? 0;
   // Play: one event every REPLAY_STEP_MS until the last, then stop there.
@@ -143,14 +176,34 @@ export default function Replay({ onClose, ...src }: Source & { onClose: () => vo
   };
 
   const ev = d?.events[i];
+  // The unit's own plan as a model when it has one; else the item's room (its scan, or the labelled sample room).
+  const plan = d?.items && three ? typeFor(d.unitId) : undefined;
+  // Each item on the chain as it stood at this moment (not raised yet: no marker), and the last photo up to now.
+  const states = useMemo(() => {
+    const out: Record<string, ReplayState | null> = {};
+    for (const s of d?.spots ?? []) out[s.issueKey] = null;
+    d?.events.slice(0, i + 1).forEach((e) => (out[e.issueKey] = e.state));
+    return out;
+  }, [d, i]);
+  const photoEv = d?.events.slice(0, i + 1).reverse().find((e) => e.photoKey);
+  const modelPhoto = usePhoto(plan ? photoEv : undefined);
+  const [big, setBig] = useState(false);
   const spot = d && ev ? d.spots.find((s) => s.issueKey === ev.issueKey) ?? d.spots[0] : undefined;
   const caption = ev ? `${dayTime(ev.at, d?.timeZone)}. ${ev.label}` : '';
+  // A tapped item on this chain jumps the replay to where that item starts (a comeback to "Came back as").
+  // Any other item is replayed in its place, except in the crew portal, which replays its own item only.
+  const onPick = (k: string) => {
+    const at = d?.events.findIndex((e) => e.issueKey === k) ?? -1;
+    if (at >= 0) go(at);
+    else if (src.requestKey === undefined) setPick(k);
+  };
+  const flat = parseUnitId(d?.unitId ?? src.unitId ?? '')?.flat;
   const playWord = reduced ? 'Next event' : playing ? 'Pause' : i >= n - 1 && n > 1 ? 'Play again' : 'Play';
 
   return (
-    <section ref={root} tabIndex={-1} className="hl-replay" aria-labelledby="hl-replay-h" onKeyDown={onKey} data-testid="replay" data-state={ev?.state ?? 'open'} data-index={i} data-mode={three ? '3d' : 'list'}>
+    <section ref={root} tabIndex={-1} className="hl-replay" aria-labelledby="hl-replay-h" onKeyDown={onKey} data-testid="replay" data-state={ev?.state ?? 'open'} data-index={i} data-mode={plan ? 'unit' : three ? '3d' : 'list'}>
       <div className="hl-replay-head">
-        <h3 id="hl-replay-h">Watch the repair{d ? ` of ${d.focus}` : ''}</h3>
+        <h3 id="hl-replay-h">{d && !d.focus ? `Unit ${flat ?? d.unitId}` : `Watch the repair${d ? ` of ${d.focus}` : ''}`}</h3>
         <button type="button" className="hl-btn subtle" onClick={onClose} data-testid="replay-close">Close</button>
       </div>
       {err ? (
@@ -160,6 +213,18 @@ export default function Replay({ onClose, ...src }: Source & { onClose: () => vo
           <div className="hl-replay-stage">
             {!d ? (
               <Skeleton className="hl-replay-wait" height="100%" />
+            ) : plan ? (
+              <Suspense fallback={<Skeleton className="hl-replay-wait" height="100%" />}>
+                <UnitModel3D type={plan} items={d.items!} states={states} current={ev?.issueKey ?? d.focus} crew={ev?.kind === 'step_recorded' ? ev.crew ?? 1 : 0} photo={modelPhoto} playing={playing} reduced={reduced} onPhoto={() => setBig(true)} onPick={onPick} started={i > 0 || playing} />
+              </Suspense>
+            ) : !d.focus ? (
+              <ul className="hl-replay-pick" data-testid="replay-pick">
+                {(d.items ?? []).map((it) => (
+                  <li key={it.issueKey}>
+                    <button type="button" className="hl-link" onClick={() => setPick(it.issueKey)}><StatusGlyph shape={SHAPE[it.state]} />{it.issueKey}, {it.room}</button>
+                  </li>
+                ))}
+              </ul>
             ) : three ? (
               <Suspense fallback={<Skeleton className="hl-replay-wait" height="100%" />}>
                 <Replay3D focus={d.focus} spot={spot!} issueKey={ev?.issueKey ?? d.focus} state={ev?.state ?? 'open'} crew={ev?.kind === 'step_recorded' ? ev.crew ?? 1 : 0} onRoom={setRoom} />
@@ -175,7 +240,13 @@ export default function Replay({ onClose, ...src }: Source & { onClose: () => vo
                 ))}
               </ol>
             )}
-            {three && <Photo ev={ev} />}
+            {three && !plan && <Photo ev={ev} />}
+            {plan && modelPhoto && (
+              <button type="button" className="hl-btn hl-replay-photo-key" onClick={() => setBig(true)} data-testid="replay-photo" aria-label={`Open the ${modelPhoto.alt.toLowerCase()}`}>
+                Open the photo
+              </button>
+            )}
+            {big && modelPhoto && <PhotoDialog photo={modelPhoto} onClose={() => setBig(false)} />}
             {/* Inside the stage, over the room's floor line: it appears with the room without moving anything below. */}
             {room?.sample && three && <p className="hl-replay-note" data-testid="replay-sample">Sample room layout, drawn for the demo. It is not a scan of this home.</p>}
           </div>
@@ -185,7 +256,7 @@ export default function Replay({ onClose, ...src }: Source & { onClose: () => vo
                 <StatusGlyph shape={SHAPE[ev.state]} />{ev.issueKey} {WORD[ev.state]}
               </span>
             )}
-            <span className="text">{d ? caption || 'Nothing is recorded on this punch item yet.' : ''}</span>
+            <span className="text">{d ? caption || (d.focus ? 'Nothing is recorded on this punch item yet.' : d.items?.length ? (plan ? 'Tap a marker to watch its repair.' : 'Pick a punch item to watch its repair.') : 'No punch items in this unit yet.') : ''}</span>
           </p>
           <div className="hl-replay-controls">
             <button type="button" className="hl-btn" onClick={toggle} disabled={n < 2} aria-pressed={reduced ? undefined : playing} data-testid="replay-play">{playWord}</button>

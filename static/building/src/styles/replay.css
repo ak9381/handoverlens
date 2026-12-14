@@ -60,3 +60,28 @@
 @media (prefers-reduced-motion: reduce) {
   .hl-replay * { transition: none !important; }
 }
+
+/* The unit model: the canvas fills the stage; "Whole unit" sits in its bottom left corner once the camera is on an item. */
+.hl-unit3d { position: relative; overflow: hidden; touch-action: none; }
+.hl-unit3d canvas { display: block; }
+.hl-replay-whole { position: absolute; bottom: var(--hl-s-100); left: var(--hl-s-100); z-index: 2; min-height: 36px; }
+/* The photo on the model opens with a tap; for the keyboard the same action is a button that shows when focused. */
+.hl-replay-photo-key { position: absolute; top: var(--hl-s-100); right: var(--hl-s-100); z-index: 2; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; white-space: nowrap; }
+.hl-replay-photo-key:focus-visible { clip-path: none; width: auto; height: auto; overflow: visible; }
+/* Room names and marker keys ride on the model: placed each frame, hidden until the first frame places them. */
+.hl-u3d-tag { position: absolute; left: 0; top: 0; z-index: 1; visibility: hidden; will-change: transform; }
+/* A marker: a small solid disc in the state color inside a thin ink ring, the key beside it in ink. The disc sits on its stem. */
+.hl-u3d-pin { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; background: none; color: var(--hl-text); cursor: pointer; font: inherit; }
+.hl-u3d-pin i { width: 14px; height: 14px; box-sizing: border-box; border-radius: 50%; border: 1.5px solid var(--hl-text); background: var(--hl-open); }
+.hl-u3d-pin.fixing i { background: var(--hl-fixing); }
+.hl-u3d-pin.proven i { background: var(--hl-verified); }
+.hl-u3d-pin[aria-pressed='true'] i { border-width: 2.5px; }
+.hl-u3d-pin span { position: absolute; left: calc(100% - 6px); top: 50%; transform: translateY(-50%); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-u3d-pin.flip span { left: auto; right: calc(100% - 6px); }
+.hl-u3d-pin.quiet span { visibility: hidden; }
+.hl-u3d-pin:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 0; }
+@media (max-width: 640px) {
+  .hl-replay-whole { min-height: 44px; }
+  .hl-u3d-pin { width: 44px; height: 44px; }
+  .hl-u3d-pin span { left: calc(100% - 12px); }
+}

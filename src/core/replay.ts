@@ -3,7 +3,7 @@
 // Pure: names come in as a function. An owner reads roles, never names, step names, crew claims or money.
 import type { AuditEntry, Snag, StageRecord, Step } from './types';
 
-export type ReplayKind = 'reported' | 'triaged' | 'cause' | 'plan_approved' | 'step_recorded' | 'witnessed' | 'claim' | 'rejected' | 'signed' | 'came_back';
+export type ReplayKind = 'reported' | 'triaged' | 'cause' | 'plan_approved' | 'step_recorded' | 'witnessed' | 'claim' | 'rejected' | 'signed' | 'came_back' | 'rechecked';
 /** The marker's color at that moment: red open, amber being fixed, green proven. */
 export type ReplayState = 'open' | 'fixing' | 'proven';
 export type ReplayEvent = {
@@ -24,15 +24,21 @@ export type ReplayEvent = {
 };
 /** Where the item is: its room, and the pin as fractions of the room's box (0.5 when unknown). */
 export type ReplaySpot = { issueKey: string; room: string; x: number; y: number };
-export type Replay = { focus: string; unitId: string; room: string; timeZone?: string; spots: ReplaySpot[]; events: ReplayEvent[] };
+/** A punch item in the same unit as a marker on the unit model: its room, pin (fractions of the room's box) and state now. */
+export type ReplayUnitItem = ReplaySpot & { state: ReplayState };
+/** items: every punch item in the focus item's unit the viewer may read (absent from an older server). */
+export type Replay = { focus: string; unitId: string; room: string; timeZone?: string; spots: ReplaySpot[]; events: ReplayEvent[]; items?: ReplayUnitItem[] };
 
 export type ReplayItem = {
-  snag: Pick<Snag, 'issueKey' | 'unitId' | 'room' | 'raisedAt' | 'raisedBy' | 'comebackOf' | 'pinX' | 'pinY' | 'pinOnPlan' | 'source'>;
+  snag: Pick<Snag, 'issueKey' | 'unitId' | 'room' | 'raisedAt' | 'raisedBy' | 'comebackOf' | 'pinX' | 'pinY' | 'pinOnPlan' | 'source' | 'photoKey'>;
   audit: AuditEntry[];
   records: StageRecord[];
   steps: Pick<Step, 'stepId' | 'stepNo' | 'name' | 'limit'>[];
 };
 export type ReplayOpts = { owner: boolean; nameOf: (actor: string) => string; timeZone?: string };
+
+/** The marker state of a punch item's workflow bucket. */
+export const replayState = (bucket: 'open' | 'fixing' | 'verified'): ReplayState => (bucket === 'verified' ? 'proven' : bucket);
 
 /** The chain's keys, first visit first: up through comebackOf to the first visit, then every comeback after it. */
 export function chainKeys(snags: Pick<Snag, 'issueKey' | 'comebackOf' | 'raisedAt'>[], focus: string): string[] {
@@ -55,7 +61,7 @@ export function chainKeys(snags: Pick<Snag, 'issueKey' | 'comebackOf' | 'raisedA
   return out;
 }
 
-type Detail = { seq?: number; stepId?: string; causeClass?: string; steps?: number; missing?: number; crewSeen?: number; source?: string };
+type Detail = { seq?: number; stepId?: string; causeClass?: string; steps?: number; missing?: number; crewSeen?: number; source?: string; photoKey?: string };
 
 /** "Ray Kim (contractor)" reads as "Ray Kim" in a sentence; the role is in what they did. */
 const bare = (name: string) => name.replace(/ \([^)]*\)$/, '') || 'Someone';
@@ -81,10 +87,17 @@ function eventOf(e: AuditEntry, it: ReplayItem, o: ReplayOpts): Omit<ReplayEvent
   const named = !o.owner && step?.name ? { name: step.name } : {};
   switch (e.action) {
     case 'raised': {
-      if (sn.comebackOf) return { ...base, kind: 'came_back', label: `Came back as ${sn.issueKey}, so the spot is open again.` };
+      // The raise photo rides on the first event, so the model shows what was found before any repair.
+      const photo = sn.photoKey ? { photoKey: sn.photoKey } : {};
+      if (sn.comebackOf) return { ...base, ...photo, kind: 'came_back', label: `Came back as ${sn.issueKey}, so the spot is open again.` };
       const tenant = d.source === 'tenant' || sn.source === 'tenant';
       const label = o.owner ? (tenant ? `You reported it in the ${sn.room}.` : `QA found it in the ${sn.room} at inspection.`) : `${tenant ? 'The owner' : who} reported it in the ${sn.room}.`;
-      return { ...base, kind: 'reported', label };
+      return { ...base, ...photo, kind: 'reported', label };
+    }
+    case 'recheck_passed':
+    case 'recheck_not_fixed': {
+      const verdict = e.action === 'recheck_passed' ? 'found it fixed' : 'found it not fixed';
+      return { ...base, kind: 'rechecked', ...(d.photoKey ? { photoKey: d.photoKey } : {}), label: `${o.owner ? 'QA' : who} checked it again and ${verdict}.` };
     }
     case 'triage_accepted': return { ...base, kind: 'triaged', label: `${o.owner ? 'The site team' : who} accepted it at triage.` };
     case 'triage_rejected': return { ...base, kind: 'rejected', label: `${o.owner ? 'The site team' : who} turned it down at triage.` };

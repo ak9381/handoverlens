@@ -37,6 +37,15 @@ export function demoPlanPoint(room: string, fx: number, fy: number, typeId: stri
   return { x: (M + (r.x + r.w * fx) * S) / W, y: (M + (r.y + r.h * fy) * S) / H };
 }
 
+/** The other way: a point on a type's drawing (fractions of the image) as fractions of that room's box, kept inside it. */
+export function demoPlanRoomPoint(room: string, x: number, y: number, typeId: string = DEMO_PLAN_TYPE): { x: number; y: number } | undefined {
+  const r = typeOf(typeId).rooms.find((q) => q.room === room);
+  if (!r) return undefined;
+  const { W, H } = sizeOf(typeId);
+  const in01 = (v: number) => Math.min(1, Math.max(0, v));
+  return { x: in01(((x * W - M) / S - r.x) / r.w), y: in01(((y * H - M) / S - r.y) / r.h) };
+}
+
 /** The drawn rooms of a type as room boxes on its drawing (fractions of the image), in the type's room order. */
 export function demoPlanBoxes(typeId: 'A' | 'B'): RoomBox[] {
   const { W, H } = sizeOf(typeId);
