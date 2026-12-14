@@ -10,7 +10,8 @@ HL_ONLY=owner k6 run e2e/k6/journeys.js        # one journey (siteManager, billC
 HL_ONLY=photos k6 run e2e/k6/edges.js          # one edge group (doubleClicks, words, photos, backForwardReload,
                                                # widths, slowPhone, layoutShift)
 HL_ONLY=book k6 run e2e/k6/features.js         # one feature (book, csvRetry, brief, procedureStep, procedureTighten,
-                                               # hold, activity, demoBack, distilled)
+                                               # hold, activity, demoBack, distilled, demoLoad, checkers,
+                                               # settingsImport)
 HL_ONLY=badInput k6 run e2e/k6/feature-edges.js # one edge group (doubleTaps, badInput, reloadMidFlow, backButton, widths,
                                                # slowPhone, layoutShift)
 HL_DEBUG=1 ...                                 # print each timed action as it runs
@@ -52,6 +53,12 @@ suites run.
   - Bring the demo back after your own property: HL-3 says it is a demo item, then is held by 6 of 8 steps again.
   - The distilled screens: the three claim bars' widths (2 of 5 proven, 3 held, 3 seen, 2 allowed), the Bills money
     headline and Override behind a tap, no layout shift on the dashboard or Bills.
+  - Try the demo on a slow new site (`?slowsetup=600`: each setup call takes 600 ms): the progress line names each part,
+    counts the punch items (10 of 27, 20 of 27) and the fix chains, lands on the dashboard, HL-3 is held by 6 of 8
+    steps, and setup calls the demo data ready only then.
+  - Who can check it on HL-10 after its claim is accepted: only the person given the QA role, never the preview site's
+    bot account or a person with no role.
+  - Settings, Punch items, Import a CSV: the import any time, not only on the one-time ready screen.
 - `feature-edges.js`: the same features under double taps (Run, Ask Rovo, Import, Ask SmartSnagFix, Accept, Approve,
   marking a failed step), bad files and words (empty, header only, wrong columns, a photo named .csv, every row bad, a
   duplicate or blank room name, a page with its Rooms table removed, a reason too short), a reload while placing rooms,
