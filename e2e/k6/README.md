@@ -11,9 +11,11 @@ HL_ONLY=photos k6 run e2e/k6/edges.js          # one edge group (doubleClicks, w
                                                # widths, slowPhone, layoutShift)
 HL_ONLY=book k6 run e2e/k6/features.js         # one feature (book, csvRetry, brief, procedureStep, procedureTighten,
                                                # hold, activity, demoBack, distilled, demoLoad, checkers,
-                                               # settingsImport, loop, vp, walk, walkAccepted, fixer)
+                                               # settingsImport, loop, vp, walk, walkAccepted, fixer,
+                                               # fixerNetwork)
 HL_ONLY=badInput k6 run e2e/k6/feature-edges.js # one edge group (doubleTaps, badInput, reloadMidFlow, backButton, widths,
-                                               # slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges)
+                                               # slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges,
+                                               # fixerNetworkEdges)
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```
@@ -78,6 +80,12 @@ suites run.
     property gets the DemoDev list and no Maps link; a ZIP beyond it adds the Google Maps search link and the note;
     a Texas ZIP gets the TDLR license lookup. A caller with no role is checked in tests/evals (the preview gives
     everyone a demo role). `fixerEdges`: bad ZIPs refused in words, a trade outside the list, a double call.
+  - Fixer network: a fixer fills "Join as a fixer" in the portal (390 px), a different person approves them in
+    Settings, Fixers (the license number beside the Texas lookup, DemoDev fixers labelled fictional), a resident's job
+    (the Rovo action, simulated) goes to the 3 nearest roofers with the new one, the fixer sees the area and never who
+    sent it, sends $450 and a date, the resident's replies list it with no ranking words, the pick, "You were chosen".
+    `fixerNetworkEdges`: a bad ZIP and a bad price refused in words with nothing saved, double taps on Send, Approve
+    and Send my price, a reload of the join form, a decline, 390 px and 2560 px, layout shift on a job from a link.
 - `feature-edges.js`: the same features under double taps (Run, Ask Rovo, Import, Ask SmartSnagFix, Accept, Approve,
   marking a failed step), bad files and words (empty, header only, wrong columns, a photo named .csv, every row bad, a
   duplicate or blank room name, a page with its Rooms table removed, a reason too short), a reload while placing rooms,

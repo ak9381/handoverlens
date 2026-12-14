@@ -77,8 +77,7 @@
 /* The camera frame is where the photo will appear: dashed and empty with the one button, then filled by the photo. */
 .hl-pframe { position: relative; display: grid; place-items: center; aspect-ratio: 4 / 3; max-height: 420px; width: 100%; margin-top: 4px; padding: 16px; border: 1px dashed var(--hl-border-bold); border-radius: var(--hl-r-md); background: var(--hl-neutral-soft); overflow: hidden; }
 .hl-portal .hl-pframe-btn { width: auto; min-width: 200px; min-height: 56px; padding: 0 24px; gap: 8px; }
-/* Empty, the frame is only the button plus 12 px around it; the photo gives it its 4:3 shape. */
-.hl-pframe:not(.has) { aspect-ratio: auto; padding: 12px; }
+/* Empty, the frame already holds the 4:3 the photo will fill, so nothing below it moves when the photo lands. */
 .hl-pframe.has { padding: 0; border: 0; }
 .hl-pframe.has::after { content: ''; position: absolute; inset: 0; border-radius: inherit; box-shadow: inset 0 0 0 1px var(--hl-photo-edge); pointer-events: none; }
 .hl-pframe .hl-portal-thumb { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; border-radius: 0; object-fit: cover; }
@@ -89,6 +88,41 @@
 
 .hl-portal-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px 16px; align-items: start; }
 .hl-portal-fields:empty { display: none; }
+
+/* Step n of m sits on the rail it counts. */
+.hl-pprog { display: grid; gap: 6px; }
+.hl-pstepof { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+
+/* The reading: a stepper wide enough for "0.35", then the bar against the limit once there is a number. */
+.hl-preading { display: grid; gap: 6px; }
+.hl-preading .hl-stepper { grid-template-columns: 56px 96px 56px; }
+.hl-preading .hl-stepper .hl-input { font-variant-numeric: tabular-nums; }
+.hl-preading .hl-readbar { margin: 0; }
+
+/* Door code, crew and material under one ruled line: the step's extras, out of the photo's way. */
+.hl-pmore { border-top: 1px solid var(--hl-border); border-bottom: 1px solid var(--hl-border); }
+.hl-pmore > summary, .hl-pclose > summary { display: flex; align-items: center; gap: 8px; min-height: 48px; cursor: pointer; list-style: none; font-weight: 600; text-wrap: pretty; }
+.hl-pmore > summary::-webkit-details-marker, .hl-pclose > summary::-webkit-details-marker { display: none; }
+.hl-pmore > summary { color: var(--hl-text); }
+/* The drawn chevron: right when folded, down when open. */
+.hl-pmore > summary::after, .hl-pclose > summary::after { content: ''; flex: none; width: 8px; height: 8px; margin: 0 4px 0 auto; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform var(--hl-dur-1) var(--hl-ease); }
+.hl-pmore[open] > summary::after, .hl-pclose[open] > summary::after { transform: rotate(45deg); }
+.hl-pmore > summary:focus-visible, .hl-pclose > summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-pmore[open] > .hl-portal-fields { padding: 4px 0 16px; }
+
+/* After Record: what happened, who hears, and the way on. The step's place on the page, not a box over it. */
+.hl-precorded { display: grid; gap: 8px; padding: 4px 0 0; }
+.hl-precorded h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 20px; line-height: 28px; font-weight: 600; font-variant-numeric: tabular-nums; text-wrap: balance; }
+.hl-precorded h2 .hl-ic { flex: none; color: var(--hl-verified); }
+.hl-precorded p { margin: 0; color: var(--hl-subtle); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
+.hl-precorded .hl-btn.big { margin-top: 8px; }
+
+/* Why it cannot close yet: one red line; open, it caps the rail's unproven steps in red, one after another. */
+.hl-pclose > summary { color: var(--hl-open-text); }
+.hl-pclose > p { margin: 0 0 8px; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
+.hl-pclose > p .hl-cite-tag { margin-right: 4px; vertical-align: 1px; }
+.hl-portal:has(.hl-pclose[open]) .hl-prail > span:not(.done) i { box-shadow: inset 0 3px 0 var(--hl-open); animation: hl-cap-in var(--hl-dur-2) var(--hl-ease) both; animation-delay: calc(var(--i, 0) * 40ms); }
+@keyframes hl-cap-in { from { box-shadow: inset 0 0 0 var(--hl-open); } to { box-shadow: inset 0 3px 0 var(--hl-open); } }
 
 /* Materials the store issued to this crew: one large button per slip. */
 .hl-receipts { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-surface); }
@@ -168,6 +202,8 @@
 @media (prefers-reduced-motion: reduce) {
   .hl-qcard, .hl-demo-toggle, .hl-demo-toggle .hl-ic, .hl-demo-group button { transition: none; }
   .hl-demo-menu { animation: none; }
+  .hl-pmore > summary::after, .hl-pclose > summary::after { transition: none; }
+  .hl-portal:has(.hl-pclose[open]) .hl-prail > span:not(.done) i { animation: none; }
 }
 
 /* The demo role switch lives in the app bar, in the flow, so it never covers content on any page. */

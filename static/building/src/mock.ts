@@ -5,6 +5,7 @@ import { WhatsAppDesk } from '@app/service/whatsapp';
 import { FakeConfluence, FakeJira, FakeJiraAdmin, FakePeople, MemoryStore } from '@app/service/memory';
 import { PropertySetup } from '@app/service/propertySetup';
 import { PropertyBook } from '@app/service/propertyBook';
+import { PREVIEW_JOIN_TYPE } from '@app/service/fixers';
 import { RoomScanDesk, SAMPLE_LAYOUT_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_ROOM_URL } from '@app/service/roomScan';
 import type { RoomScanner, ScanPoll } from '@app/service/ports';
 import { previewAhead, previewNow, setPreviewAhead } from './previewClock';
@@ -135,6 +136,8 @@ export async function createMock() {
   if (persona) await svc.setPersonaView(me, { persona: persona as any, company: q.get('company') ?? undefined, unitId: q.get('unit') ?? undefined });
   // Portal preview: ?view=portal&request=DCP-1&snag=HL-3 links a fake portal request to a punch item.
   if (q.get('view') === 'portal' && q.get('request') && q.get('snag')) await jira.linkIssues(q.get('request')!.toUpperCase(), q.get('snag')!);
+  // ?view=portal&request=DCP-901&fixerjoin: a "Join as a fixer" request this preview user raised in the help center.
+  if (q.get('view') === 'portal' && q.get('request') && q.has('fixerjoin')) jira.ownerRequests.set(q.get('request')!.toUpperCase(), { requestTypeId: PREVIEW_JOIN_TYPE, reporterAccountId: me.accountId, summary: 'Join as a fixer', description: '' });
   if (role) await svc.setActingRole(me, { role: role as any, issueKey: q.get('snag') ?? q.get('issue') ?? undefined, company: q.get('company') ?? undefined });
   // ?scan=plumbing (mock only): as if Rovo had just read a photo and called find-contractors, so the raise card shows
   // the scan draft and "Who can fix this". &scanzip=78999 sets the property ZIP first, to see the list without miles.
@@ -167,6 +170,15 @@ export async function createMock() {
     walkAnswers: (p) => logged('walk-answers', p?.issueKey, svc.walkAnswers(me, p ?? {})),
     // agent simulation (mock only): the find-contractors action Rovo calls after reading a photo of a defect
     findContractors: (p) => logged('find-contractors', undefined, svc.findContractors(me, p ?? {})),
+    // Fixer network: the Rovo actions (simulated), the fixer's portal screens and QA's Fixers tab.
+    sendFixerRequest: (p) => logged('send-fixer-request', undefined, svc.sendFixerRequest(me, p ?? {})),
+    fixerReplies: (p) => logged('fixer-replies', undefined, svc.fixerReplies(me, p ?? {})),
+    pickFixer: (p) => logged('pick-fixer', undefined, svc.pickFixer(me, p ?? {})),
+    fixerPortalView: (p) => svc.fixerPortalView(me, p ?? {}),
+    fixerJoinSave: (p) => svc.fixerJoinSave(me, p ?? {}),
+    fixerJobReply: (p) => svc.fixerJobReply(me, p ?? {}),
+    listFixers: () => svc.listFixers(me),
+    decideFixer: (p) => svc.decideFixer(me, p ?? {}),
     propertySummary: () => ps.summary(me),
     createProperty: (p) => ps.createProperty(me, p),
     setupWorkspace: (p) => svc.setupDemoDev(me, { ...(p ?? {}), withDemo: false }),
