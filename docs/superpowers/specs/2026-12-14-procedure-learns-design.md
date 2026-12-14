@@ -60,4 +60,9 @@ Approved by the owner on 14 Dec ("build 'procedure learns' with a hard stop"). H
 - Reset DemoDev keeps QA's marks on comebacks raised on the site and writes the seeded marks again.
 - Pay app #1 on WO-113 is unchanged: $694 certifiable, $2,060 withheld, $960 withheld on its labor line (the seed's comebacks are all on their original work order).
 
+## Added 14 Dec: the Procedure changes card shows both kinds
+- An added step: a plus mark, "Step 9" and its wording (as before). A tightened limit: a sliders mark, "Step 5" and the limit struck through, then the new one ("~~Patching plaster 5 lb~~ > Patching plaster 3 lb"), the step's wording on hover. Approved: a check mark and the Confluence version link, for both.
+- Citations on both: the failed step as a link to the page ("MS-EL-02, step 5"), and every comeback the change cites. "Rovo's reading" says what the rules decided and what Rovo chose.
+- e2e (`e2e/shots.mjs`, sections `comeback` and `tighten`): QA marks step 4 in the triage box; then three comebacks at MS-EL-02 step 5, a refused looser allowance, the stricter one drafted, the card's 5 lb to 3 lb, the proposer refused, the approver's version; a new item claiming 4 lb waits on the engineer while HL-7 (older version) at 4 lb does not, and only the new item marks step 5 as tightened.
+
 Not built, on purpose: a test pressure is in the step's wording, so the gate cannot read it; the witness on that hold point checks it. Only tightened times are timed (older pages' times stay evidence wording), and a timed last step has no next step to time. A UI to mark or change the step on a comeback after triage (the mark is frozen with the audit).
