@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { FIXER_TRADES, fixerTrade, licenceUrl, publicSearch, stateOfZip } from '../src/core/fixer';
+import { FIXER_TRADES, fixerTrade, licenceUrl, publicSearch, stateOfZip, fixerName } from '../src/core/fixer';
 
 describe('find a fixer (links only)', () => {
   it('builds the official Google Maps search URL for a trade near a ZIP, with no key', () => {
@@ -9,6 +9,8 @@ describe('find a fixer (links only)', () => {
       mapsUrl: 'https://www.google.com/maps/search/?api=1&query=electrician+near+78701',
       licenceUrl: 'https://www.tdlr.texas.gov/verify.htm',
       note: 'Results come from Google, not SmartSnagFix. We have not checked them.',
+      mapsLine: '[Search for electricians near 78701 on Google Maps](https://www.google.com/maps/search/?api=1&query=electrician+near+78701)',
+      licenceLine: '[Check the license](https://www.tdlr.texas.gov/verify.htm)',
     });
     expect(publicSearch('hvac', '10001')!.mapsUrl).toBe('https://www.google.com/maps/search/?api=1&query=HVAC+contractor+near+10001');
   });
@@ -61,5 +63,27 @@ describe('find a fixer (links only)', () => {
     expect(licenceUrl('TX')).toBe('https://www.tdlr.texas.gov/verify.htm');
     expect(licenceUrl('OH')).toBe('https://www.google.com/search?q=OH%20contractor%20license%20lookup');
     expect(licenceUrl(undefined)).toMatch(/^https:\/\/www\.google\.com\/search\?q=state%20contractor/);
+  });
+});
+
+// Live eval 14 Dec (F3, A01 to A12): the agent wrote "[text] (url)" with a space, so Rovo showed raw text. The action
+// writes the Markdown lines itself; (F6, A06 to A12) it named trades by key ("a licensed drywall-painter").
+describe('ready-made link lines and a plain trade name', () => {
+  it('every trade gets Markdown links with no space between ] and (, and a URL with no space or bracket', () => {
+    for (const t of FIXER_TRADES) {
+      const s = publicSearch(t, '30301')!;
+      expect(s.mapsLine).toBe(`[Search for ${s.trade}s near 30301 on Google Maps](${s.mapsUrl})`);
+      expect(s.licenceLine).toBe(`[Check the license](${s.licenceUrl})`);
+      for (const u of [s.mapsUrl, s.licenceUrl]) expect(u).not.toMatch(/[\s()[\]]/);
+    }
+  });
+  it('a plain trade name, never a key, and licensed only where a state license applies', () => {
+    expect(fixerName('drywall-painter')).toEqual({ tradeLabel: 'drywall and painting', licensed: false });
+    expect(fixerName('mold-water')).toEqual({ tradeLabel: 'mold and water damage', licensed: true });
+    expect(fixerName('structural')).toEqual({ tradeLabel: 'structural engineer', licensed: true });
+    expect(fixerName('electrical')).toEqual({ tradeLabel: 'electrician', licensed: true });
+    expect(fixerName('roofer')).toEqual({ tradeLabel: 'roofer', licensed: false });
+    expect(fixerName('astrologer')).toBeUndefined();
+    for (const t of FIXER_TRADES) expect(fixerName(t)!.tradeLabel).not.toMatch(/-/);
   });
 });

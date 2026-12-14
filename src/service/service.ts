@@ -35,9 +35,8 @@ import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHea
 import { ACTIVITY_MAX, listActivity, type ActivityEntry } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedOwnerPhotoKey, seedPhotoKey } from '../seed/illustrations';
-import { milesBetween, rankNearby, splitHandedBack, zipPoint, type NearbyContractor } from '../core/nearby';
-import { RING_MILES } from '../core/proofmap';
-import { FIXER_TRADES, publicSearch, validZip, type PublicSearch } from '../core/fixer';
+import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
+import { FIXER_TRADES, fixerName, publicSearch, validZip, type PublicSearch } from '../core/fixer';
 import { boxCenter, unitWords } from '../core/property';
 import { IMPORT_BATCH, parsePunchCsv } from '../core/punchCsv';
 import { scorecards } from '../core/scorecard';
@@ -779,7 +778,7 @@ export class HandoverService {
         if (!zip) return fail('VALIDATION', 'zip is required: the 5 digit US ZIP of the home.');
         const search = publicSearch(p?.trade, zip);
         if (!search) return fail('VALIDATION', `trade must be one of: ${FIXER_TRADES.join(', ')}.`);
-        return ok({ matched: false, contractors: [], publicSearch: search, publicOnly: true, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
+        return ok({ matched: false, contractors: [], publicSearch: search, publicOnly: true, ...fixerName(p.trade), suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
       }
       const trade = String(p?.trade ?? '').toLowerCase().trim();
       const defect = String(p?.defect ?? '').slice(0, 300).trim();
@@ -796,7 +795,7 @@ export class HandoverService {
       if (!best) {
         // No procedure to cite, but who covers the home for that trade is still worth showing.
         const near = DISCIPLINES.includes(trade as Discipline) ? await this.nearbyFor(s, v, trade) : undefined;
-        return ok({ matched: false, message: "I couldn't find a repair procedure for this. Raise it and pick the trade yourself.", trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, contractors: [], ...(near ? { nearby: near.nearby, ...(near.homeZip ? { homeZip: near.homeZip } : {}), ...(near.fictional ? { fictional: near.fictional } : {}) } : {}), raiseLink, ...extra, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
+        return ok({ matched: false, message: 'No company repair procedure matches this yet.', trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, contractors: [], ...(near ? { nearby: near.nearby, ...(near.homeZip ? { homeZip: near.homeZip } : {}), ...(near.fictional ? { fictional: near.fictional } : {}) } : {}), raiseLink, ...extra, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
       }
       const proc = (await this.loadProcedure(best.pageId)).procedure;
       const first = proc?.steps[0];
@@ -818,15 +817,13 @@ export class HandoverService {
 
   /**
    * ownerPortalUrl: the owner's "Report a problem in my home" form, for a home under the builder's warranty.
-   * publicSearch: only when the ZIP the person gave is beyond the largest ring around the property (or either is unknown).
+   * publicSearch: for any known ZIP, the person's or else the property's, so the agent never has to make a link up.
+   * tradeLabel and licensed: the trade's plain name for the reply, never its key.
    */
-  private fixerExtras(s: Settings, trade: string, zip: string): Pick<ScanResult, 'publicSearch' | 'ownerPortalUrl'> {
+  private fixerExtras(s: Settings, trade: string, zip: string): Pick<ScanResult, 'publicSearch' | 'ownerPortalUrl' | 'tradeLabel' | 'licensed'> {
     const portal = s.portal?.url && s.portal.ownerRequestTypeId ? `${s.portal.url}/create/${s.portal.ownerRequestTypeId}` : undefined;
-    const home = zipPoint(s.homeZip ?? (!s.property ? DEMO_HOME_ZIP : undefined));
-    const there = zipPoint(zip);
-    const outside = !!zip && (!home || !there || milesBetween(home, there) > RING_MILES[RING_MILES.length - 1]);
-    const search = outside ? publicSearch(trade, zip) : null;
-    return { ...(search ? { publicSearch: search } : {}), ...(portal ? { ownerPortalUrl: portal } : {}) };
+    const search = publicSearch(trade, zip || (s.homeZip ?? (!s.property ? DEMO_HOME_ZIP : '')));
+    return { ...(search ? { publicSearch: search } : {}), ...(portal ? { ownerPortalUrl: portal } : {}), ...fixerName(trade) };
   }
 
   /**
@@ -4116,6 +4113,9 @@ export type ScanResult = {
   /** The caller has no SmartSnagFix role: publicSearch is all there is, and the call is not recorded. */
   publicOnly?: true;
   ownerPortalUrl?: string;
+  /** The trade's plain name ("drywall and painting") and whether a state license applies. */
+  tradeLabel?: string;
+  licensed?: boolean;
   suggestion: string;
 };
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
