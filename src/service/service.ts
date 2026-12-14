@@ -3190,6 +3190,7 @@ export class HandoverService {
           rail: railOf(stages),
           citation: citeStep?.step && c.procedure ? `${c.procedure.procedureId} v${c.procedure.version}, step ${citeStep.step.stepNo}` : undefined,
           source: sn.source ?? 'qa',
+          ...rowPhoto(sn, stages),
         });
       }
       const order = { redo: 0, todo: 1, waiting: 2, done: 3 } as const;
@@ -3259,7 +3260,7 @@ export class HandoverService {
         f.total++;
         flats.set(sn.unitId, f);
         // What is waiting on the developer's people (QA, approver, witness)
-        const base: Omit<Approval, 'role' | 'what'> = { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, since: sn.raisedAt, ...(DONE_STATES.includes(sn.state) ? { proven: true } : {}) };
+        const base: Omit<Approval, 'role' | 'what'> = { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, since: sn.raisedAt, source: sn.source ?? 'qa', ...rowPhoto(sn), ...(DONE_STATES.includes(sn.state) ? { proven: true } : {}) };
         if (sn.triage === 'pending') {
           stats.tenantReports++;
           approvals.push({ ...base, role: 'qa', what: 'Triage the owner report' });
@@ -3275,7 +3276,7 @@ export class HandoverService {
         }
         const c = (await this.loadChain(sn.issueKey))!;
         const rail = railOf(stageStatuses(c));
-        if (rail.length) Object.assign(base, { rail });
+        if (rail.length) Object.assign(base, { rail }, rowPhoto(sn, stageStatuses(c)));
         if (sn.state === 'raised' && !c.plan) approvals.push({ ...base, role: 'qa', what: 'Ask SmartSnagFix for a fix plan' });
         if (sn.state === 'rca_recorded') approvals.push({ ...base, role: 'qa', what: 'Confirm the root cause', since: c.rca?.recordedAt ?? base.since });
         if (sn.state === 'rca_confirmed' && c.plan?.status === 'proposed') approvals.push({ ...base, role: 'approver', what: 'Approve the fix plan', since: c.rca?.confirmedAt ?? base.since });
@@ -4086,7 +4087,14 @@ export function rulesSummary(r: RulesPack): RulesSummary {
   const { id, label, dueDays, dueLabel, coverYears, coverLabel, handoverWord, clocks, footer, locale, timeZone } = r;
   return { id, label, dueDays, dueLabel, coverYears, coverLabel, handoverWord, clocks, footer, locale, timeZone };
 }
-export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; /** Photographed, held only by a claim check: the panel counts these as photographed too. */ stagesHeld: number; stagesTotal: number; rail: RailCell[]; citation?: string; source: 'qa' | 'tenant' | 'field' };
+/** A list row's photo: the raise photo, else the latest recorded step photo. The hint picks a seeded sample. */
+export type RowPhoto = { key: string; hint: string };
+export function rowPhoto(sn: Pick<Snag, 'photoKey' | 'rawText'>, stages: { record?: { photoKey?: string }; step?: { name: string } }[] = []): { photo?: RowPhoto } {
+  if (sn.photoKey) return { photo: { key: sn.photoKey, hint: sn.rawText } };
+  const last = [...stages].reverse().find((x) => x.record?.photoKey);
+  return last ? { photo: { key: last.record!.photoKey!, hint: last.step?.name ?? sn.rawText } } : {};
+}
+export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; /** Photographed, held only by a claim check: the panel counts these as photographed too. */ stagesHeld: number; stagesTotal: number; rail: RailCell[]; citation?: string; source: 'qa' | 'tenant' | 'field'; photo?: RowPhoto };
 export type ContractorQueue = { company: string; companies: string[]; items: QueueItem[] };
 /** A plan step as a list row draws it: the same five looks as the proof rail's cells. */
 export type RailCell = 'done' | 'wait' | 'rejected' | 'next' | 'locked';
@@ -4096,7 +4104,7 @@ export function railOf(stages: { status: string }[]): RailCell[] {
   const next = stages.findIndex((s) => s.status === 'open' || s.status === 'rejected');
   return stages.map((s, i) => (s.status === 'verified' ? 'done' : s.status === 'rejected' ? 'rejected' : s.status === 'open' ? (i === next ? 'next' : 'locked') : s.status === 'locked' ? 'locked' : 'wait'));
 }
-export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean; /** One cell per plan step. Absent with no plan. */ rail?: RailCell[] };
+export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean; /** One cell per plan step. Absent with no plan. */ rail?: RailCell[]; source?: 'qa' | 'tenant' | 'field'; photo?: RowPhoto };
 type Tally = { open: number; fixing: number; verified: number; overdue: number; total: number };
 export type Dashboard = {
   projectName: string; tower: string; flatsTotal: number; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary;
