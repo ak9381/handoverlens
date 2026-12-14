@@ -213,6 +213,13 @@ export async function createMock() {
         return { ok: false, error: { code: 'VALIDATION', message: (e as Error).message } };
       }
     },
+    // Mock only: what the Capture app does on a real site. It creates a labelled Jira issue with the capture property
+    // and photo, and the issue-created trigger brings it in. No trade sent, as the phone sends none now.
+    phoneCapture: async (p) => {
+      const [key] = await jira.createIssues('HL', 'Task', [{ summary: String(p?.text ?? '').slice(0, 80) || 'Phone capture', description: String(p?.text ?? '') }]);
+      jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { unitId: p?.unitId, room: p?.room, trade: p?.trade ?? '', text: p?.text, pointX: p?.pointX, pointY: p?.pointY }, ...(p?.dataUrl ? { photoDataUrl: p.dataUrl } : {}) });
+      return svc.ingestCapture(key, me.accountId);
+    },
   };
   return {
     call: async (name: string, payload: any) => {

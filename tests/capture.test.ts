@@ -53,6 +53,8 @@ describe('phone capture ingest', () => {
     expect(q.ok && q.data.items.find((i) => i.issueKey === ctx.key)).toMatchObject({ source: 'field', trade: 'plumbing', room: 'Master bath' });
     const chain = await ctx.svc.getSnagChain(me, { issueKey: ctx.key });
     expect(chain.ok && chain.data.waitingOn).toBe('QA: triage the phone capture');
+    const dash = await ctx.svc.getDashboard(me);
+    expect(dash.ok && dash.data.approvals.find((a) => a.issueKey === ctx.key)?.what).toBe('Triage the phone capture');
     // An owner report keeps its words, and a comeback keeps its own line.
     await ctx.svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-13-1302' });
     const own = await ctx.svc.tenantRaiseSnag(me, { room: 'Bath', description: 'Water stain under the sink cabinet' });

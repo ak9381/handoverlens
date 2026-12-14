@@ -3264,7 +3264,7 @@ export class HandoverService {
         const base: Omit<Approval, 'role' | 'what'> = { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, since: sn.raisedAt, ...(DONE_STATES.includes(sn.state) ? { proven: true } : {}) };
         if (sn.triage === 'pending') {
           stats.tenantReports++;
-          approvals.push({ ...base, role: 'qa', what: 'Triage the owner report' });
+          approvals.push({ ...base, role: 'qa', what: sn.source === 'field' ? 'Triage the phone capture' : 'Triage the owner report' });
           continue;
         }
         if (bucket === 'verified') {
