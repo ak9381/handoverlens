@@ -1,0 +1,62 @@
+/* Watch the repair: the room, one caption, one slider. Flat and neutral: the only color is the item's state. */
+.hl-replay-open { display: inline-flex; align-items: center; gap: var(--hl-s-075); margin: var(--hl-s-150) 0; }
+.hl-replay { display: grid; gap: var(--hl-s-150); width: 100%; margin: var(--hl-s-150) 0; padding: var(--hl-s-200); background: var(--hl-surface); border: 1px solid var(--hl-border); outline: none; box-sizing: border-box; min-width: 0; }
+.hl-replay:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-replay-head { display: flex; align-items: center; justify-content: space-between; gap: var(--hl-s-100); }
+.hl-replay-head h3 { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); }
+
+/* The stage keeps its height from the first frame: skeleton, room and list all fill the same box (no layout shift). */
+.hl-replay-stage { position: relative; height: 380px; min-width: 0; }
+.hl-replay[data-mode='list'] .hl-replay-stage { height: auto; max-height: 380px; overflow: auto; }
+.hl-replay-stage .hl-replay-wait { display: block; height: 100%; }
+.hl-replay-room { height: 100%; background: var(--hl-bg); }
+/* The room's own size line carries a separator the replay does not use; the caption says where. */
+.hl-replay-room .hl-room3d-size { display: none; }
+.hl-replay-empty { margin: 0; padding: var(--hl-s-200); height: 100%; box-sizing: border-box; color: var(--hl-subtle); background: var(--hl-bg); border: 1px solid var(--hl-border); }
+
+.hl-replay-photo { position: absolute; top: var(--hl-s-100); right: var(--hl-s-100); z-index: 2; display: grid; gap: var(--hl-s-025); width: 136px; padding: 0; border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--hl-raised); cursor: zoom-in; font: inherit; color: inherit; }
+.hl-replay-photo img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; }
+.hl-replay-photo:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+.hl-replay-sample { padding: 0 var(--hl-s-050) var(--hl-s-025); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); color: var(--hl-subtle); text-align: left; }
+.hl-replay-dialog { max-width: min(92vw, 720px); padding: var(--hl-s-200); border: 1px solid var(--hl-border-bold); background: var(--hl-raised); color: var(--hl-text); }
+.hl-replay-dialog::backdrop { background: var(--hl-blanket); }
+.hl-replay-dialog img { display: block; max-width: 100%; max-height: 70vh; margin: 0 auto var(--hl-s-150); }
+.hl-replay-dialog p { margin: 0 0 var(--hl-s-150); font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+
+.hl-replay-note { position: absolute; left: 10px; right: 10px; bottom: 8px; z-index: 1; margin: 0; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; color: var(--hl-subtle); pointer-events: none; }
+/* Two lines are reserved for the caption, so a long sentence never pushes the slider down while it plays. */
+.hl-replay-caption { display: flex; flex-wrap: wrap; gap: var(--hl-s-025) var(--hl-s-150); align-items: baseline; align-content: flex-start; margin: 0; min-height: calc(var(--hl-lh-body) * 2); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
+.hl-replay-caption .text { flex: 1 1 18rem; min-width: 0; }
+.hl-replay-state { display: inline-flex; align-items: center; gap: var(--hl-s-050); font-family: var(--hl-mono); font-size: var(--hl-fs-caption); font-weight: 700; font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 20ch; }
+.hl-replay-state.open { color: var(--hl-open-text); }
+.hl-replay-state.fixing { color: var(--hl-fixing-text); }
+.hl-replay-state.proven { color: var(--hl-verified-text); }
+
+.hl-replay-controls { display: flex; align-items: center; gap: var(--hl-s-200); }
+.hl-replay-controls .hl-btn { flex: none; min-width: 7.5rem; }
+.hl-replay-track { position: relative; flex: 1; min-width: 0; padding-bottom: var(--hl-s-150); }
+.hl-replay-track input[type='range'] { display: block; width: 100%; margin: 0; accent-color: var(--hl-text); min-height: 24px; }
+.hl-replay-track input[type='range']:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+/* One tick per event, in its state color once played; ahead of the playhead they stay gray. */
+.hl-replay-ticks { position: absolute; left: 8px; right: 8px; bottom: 0; height: 8px; pointer-events: none; }
+.hl-replay-ticks span { position: absolute; top: 0; width: 2px; height: 8px; margin-left: -1px; background: var(--hl-border-bold); }
+.hl-replay-ticks span.done.open { background: var(--hl-open); }
+.hl-replay-ticks span.done.fixing { background: var(--hl-fixing-edge); }
+.hl-replay-ticks span.done.proven { background: var(--hl-verified); }
+
+.hl-replay-list li { grid-template-columns: 7rem 5.5rem minmax(0, 1fr); }
+.hl-replay-list .who { display: inline-flex; align-items: center; gap: var(--hl-s-050); font-family: var(--hl-mono); }
+.hl-replay-list .hl-link { text-align: left; }
+
+@media (max-width: 640px) {
+  .hl-replay { padding: var(--hl-s-150); }
+  .hl-replay-stage { height: 280px; }
+  .hl-replay-caption { min-height: calc(var(--hl-lh-body) * 4); }
+  .hl-replay-photo { width: 96px; }
+  .hl-replay-controls { gap: var(--hl-s-150); }
+  .hl-replay-controls .hl-btn { min-width: 6.5rem; min-height: 44px; }
+  .hl-replay-list li { grid-template-columns: 1fr; grid-template-areas: 'when' 'who' 'what'; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .hl-replay * { transition: none !important; }
+}
