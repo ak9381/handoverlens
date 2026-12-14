@@ -12,6 +12,33 @@ async function seeded(demoMode = true) {
   return { ...ctx, key };
 }
 
+describe('two trigger runs for one capture (live 15 Dec: HL-62 got its triage notice twice, 0.8 s apart)', () => {
+  const told = (ctx: Awaited<ReturnType<typeof seeded>>) => ctx.jira.issueComments.filter((c) => c.issueKey === ctx.key && /It waits on/.test(c.text)).length;
+
+  it('issue created and issue updated at once: one punch item, one raised row, one notice', async () => {
+    const ctx = await seeded(true);
+    ctx.jira.captures.set(ctx.key, { labels: ['handoverlens-capture'], capture: { ...cap, trade: '' }, photoDataUrl: jpeg('phone') });
+    const runs = await Promise.all([ctx.svc.ingestCapture(ctx.key, 'qa-phone'), ctx.svc.ingestCapture(ctx.key, 'qa-phone')]);
+    expect(runs.filter((r) => r.ok)).toHaveLength(1);
+    expect(runs.find((r) => !r.ok)).toMatchObject({ error: { code: 'INVALID_STATE' } });
+    expect((await ctx.store.listAudit(ctx.key)).filter((a) => a.action === 'raised')).toHaveLength(1);
+    expect(told(ctx)).toBe(1);
+  });
+
+  it('the notice claims its event: two runs telling the same raise at once post one comment', async () => {
+    const ctx = await seeded(true);
+    ctx.jira.captures.set(ctx.key, { labels: ['handoverlens-capture'], capture: { ...cap, trade: '' } });
+    expect((await ctx.svc.ingestCapture(ctx.key, 'qa-phone')).ok).toBe(true);
+    const snag = (await ctx.store.getSnag(ctx.key))!;
+    const raised = (await ctx.store.listAudit(ctx.key)).find((a) => a.action === 'raised')!;
+    const loop = (ctx.svc as unknown as { loop: { afterEvent: (e: typeof raised, s: typeof snag) => Promise<void> } }).loop;
+    // Each run wrote its own raised row (another key, a moment later): still the same event.
+    await Promise.all([loop.afterEvent({ ...raised, key: `${raised.key}-b`, at: new Date(Date.parse(raised.at) + 800).toISOString() }, snag), loop.afterEvent(raised, snag)]);
+    expect(told(ctx)).toBe(1);
+    expect((await ctx.store.listAudit(ctx.key)).filter((a) => a.action === 'reviewer_notified')).toHaveLength(1);
+  });
+});
+
 describe('phone capture ingest', () => {
   it('turns a labelled capture into a routed punch item with the photo fingerprinted from the attachment', async () => {
     const { svc, jira, store, key } = await seeded(true);

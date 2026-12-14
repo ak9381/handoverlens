@@ -133,6 +133,9 @@ export class LoopDesk {
         demo,
       });
       const detail: NotifyDetail = { role: w.role, accountIds: mention, waitingOn: w.waitingOn, ...(seq !== undefined ? { seq } : {}), ...(demo ? { demo } : {}) };
+      // One notice per event, even when two trigger runs carry it at once (live 15 Dec: HL-62 told twice, 0.8 s apart).
+      // A redone step is a new record, so it is a new event and notifies again.
+      if (!(await this.h.store.claimMeta(`notice:${entry.issueKey}:${w.waitingOn}:${seq ?? '-'}:${c.records.length}`, { at: entry.at, audit: entry.key }))) return;
       await this.send({ issueKey: entry.issueKey, text, mentions: mention, detail }, true);
     } catch {
       /* notifying is a convenience on top of a saved event: it never fails the event */
