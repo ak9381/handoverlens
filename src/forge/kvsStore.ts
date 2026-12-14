@@ -70,6 +70,19 @@ export class KvsStore implements Store {
   async putMeta(key: string, value: unknown) {
     await kvs.set(`meta:${key}`, value as any);
   }
+  async claimMeta(key: string, value: unknown) {
+    try {
+      await kvs.set(`meta:${key}`, value as any, { keyPolicy: 'FAIL_IF_EXISTS' });
+      return true;
+    } catch (e) {
+      // The refusal's error code is not documented, so a key that now exists means someone holds it.
+      if ((await kvs.get(`meta:${key}`)) != null) return false;
+      throw e;
+    }
+  }
+  async deleteMeta(key: string) {
+    await kvs.delete(`meta:${key}`);
+  }
   async getSecret(key: string) {
     return (await kvs.getSecret<string>(`secret:${key}`)) ?? undefined;
   }

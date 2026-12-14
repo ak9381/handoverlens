@@ -50,6 +50,27 @@ export const DEFAULT_TENANT_UNIT = 'A-12-1204';
 const TENANT_ACTOR = (unitId: string) => `tenant:${unitId}`;
 
 const HOUR = 3600_000;
+
+type RaiseInput = { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; onPlan?: boolean; dataUrl?: string; urgent?: boolean; picked?: string; pickReason?: string };
+type Raised = { issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string; planFrom?: string; planName?: string };
+/** One CSV row's claim in storage: when it was taken, the Jira issue once made, and whether the try that made it failed. */
+type ImportHold = { at: string; issueKey?: string; stopped?: boolean };
+export type ImportBatch = {
+  created: { row: number; issueKey: string; contractor?: string }[];
+  /** Rows an earlier run of the same file raised. */
+  already?: { row: number; issueKey: string }[];
+  /** Rows another call is raising now, or one that stopped before saving which issue it made. */
+  held?: { row: number; reason: string }[];
+  bad: { row: number; reason: string }[];
+  next?: number;
+  total: number;
+};
+// A raise call ends within the 25-second resolver limit, so a hold this old has no call behind it.
+const importStale = (h: ImportHold, now: string) => Date.parse(now) - Date.parse(h.at) >= 2 * 60_000;
+const importHeldWords = (h: ImportHold | undefined, now: string) =>
+  h?.issueKey ? `Being added as ${h.issueKey} right now. Try again in a minute.`
+  : !h || !importStale(h, now) ? 'Being added by another import right now. Try again in a minute.'
+  : 'An earlier import stopped while adding this row. Check Jira for it before adding it by hand.';
 /** Jira issue property with a read-only gate snapshot for outside agents (the assignable agent). Never read by the gate. */
 export const GATE_PROPERTY = 'handoverlens.gate';
 
@@ -913,7 +934,15 @@ export class HandoverService {
   }
 
   // ---------- F1 raise ----------
-  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; onPlan?: boolean; dataUrl?: string; urgent?: boolean; picked?: string; pickReason?: string }): Promise<Result<{ issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string; planFrom?: string; planName?: string }>> {
+  async createSnag(caller: Caller, p: RaiseInput): Promise<Result<Raised>> {
+    return this.raise(caller, p);
+  }
+
+  /**
+   * The raise path. `imp` is the CSV import's hold on one row: `issueKey` when an earlier try already made the Jira
+   * issue (it is reused, never made again), `onIssue` to note a new issue's key before anything else can fail.
+   */
+  private async raise(caller: Caller, p: RaiseInput, imp?: { issueKey?: string; onIssue?: (issueKey: string) => Promise<void> }): Promise<Result<Raised>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -946,9 +975,10 @@ export class HandoverService {
         // Their own work order for this trade if they have one; otherwise it waits in "Needs a contractor" with the pick.
         wo = findWorkOrder(theirs, unit, p.discipline) ?? theirs[0];
       }
-      const [issueKey] = await this.deps.jira.createIssues(settings.projectKey, settings.issueTypeName || 'Task', [
+      const issueKey = imp?.issueKey ?? (await this.deps.jira.createIssues(settings.projectKey, settings.issueTypeName || 'Task', [
         { summary: snagSummary(unitWords(unit, unit.unitId, settings.property), p.room, raw), description: snagDescription(unitWords(unit, unit.unitId, settings.property), p.room, p.discipline, wo, raw) },
-      ]);
+      ]))[0];
+      if (!imp?.issueKey) await imp?.onIssue?.(issueKey);
       const now = this.now();
       const handover = unit.handoverDate ?? settings.possessionDate;
       const stage = handover && now >= handover ? 'warranty' : 'before_handover';
@@ -977,11 +1007,12 @@ export class HandoverService {
   }
 
   /**
-   * Punch items a builder already has, from a CSV. Each good row goes through createSnag (same role rule, routing,
+   * Punch items a builder already has, from a CSV. Each good row goes through the raise path (same role rule, routing,
    * frozen raw text, close gate), IMPORT_BATCH rows per call from `from`. Bad rows come back on every call.
-   * shortcut: a retry after a failed batch can raise a row twice; the UI disables Import after any created row, upgrade with a per-row import id if builders re-run files.
+   * Idempotent: the file's hash names the import and each row (its line) is claimed in storage before it is raised, so
+   * running the same file again, a retry after a failed batch, or two calls at once never raise a row twice.
    */
-  async importPunchItems(caller: Caller, p: { csv: string; from?: number }): Promise<Result<{ created: { row: number; issueKey: string; contractor?: string }[]; bad: { row: number; reason: string }[]; next?: number; total: number }>> {
+  async importPunchItems(caller: Caller, p: { csv: string; from?: number }): Promise<Result<ImportBatch>> {
     return this.safe(async () => {
       const csv = typeof p?.csv === 'string' ? p.csv : '';
       // 200 rows of up to 2000 characters, with room for the other cells.
@@ -993,17 +1024,46 @@ export class HandoverService {
       const settings = await this.store.getSettings();
       const plans = planRefs(settings);
       const units = new Map(all.map((u) => [u.unitId, u]));
-      const created: { row: number; issueKey: string; contractor?: string }[] = [];
+      const fileId = (await sha256Hex(new TextEncoder().encode(csv))).slice(0, 32);
+      const created: ImportBatch['created'] = [];
+      const already: NonNullable<ImportBatch['already']> = [];
+      const held: NonNullable<ImportBatch['held']> = [];
       for (const r of parsed.rows.slice(from, from + IMPORT_BATCH)) {
+        const key = `import:${fileId}:${r.row}`;
+        let hold: ImportHold | undefined = { at: this.now() };
+        if (!(await this.store.claimMeta(key, hold))) {
+          hold = await this.store.getMeta<ImportHold>(key);
+          if (hold?.issueKey && (await this.store.getSnag(hold.issueKey))) {
+            already.push({ row: r.row, issueKey: hold.issueKey });
+            continue;
+          }
+          // Only an issue a failed (or long silent) try left unsaved is finished here, by the one call that claims it.
+          if (!hold?.issueKey || !(hold.stopped || importStale(hold, this.now())) || !(await this.store.claimMeta(`${key}:finish`, { at: this.now() }))) {
+            held.push({ row: r.row, reason: importHeldWords(hold, this.now()) });
+            continue;
+          }
+        }
         const typeId = units.get(r.unitId)!.typeId;
         const box = plans[typeId] ? settings.property?.layouts.find((l) => l.id === typeId)?.boxes?.find((b) => b.room === r.room) : undefined;
         const pin = box ? { ...boxCenter(box), onPlan: true } : { x: 0.5, y: 0.5, onPlan: false };
-        const res = await this.createSnag(caller, { unitId: r.unitId, room: r.room, discipline: r.discipline, rawText: r.rawText, pinX: pin.x, pinY: pin.y, onPlan: pin.onPlan });
-        if (!res.ok) return res;
+        const mine: ImportHold = hold ?? { at: this.now() };
+        const res = await this.raise(caller, { unitId: r.unitId, room: r.room, discipline: r.discipline, rawText: r.rawText, pinX: pin.x, pinY: pin.y, onPlan: pin.onPlan }, {
+          ...(mine.issueKey ? { issueKey: mine.issueKey } : {}),
+          onIssue: async (issueKey) => { mine.issueKey = issueKey; await this.store.putMeta(key, mine); },
+        });
+        if (!res.ok) {
+          // A Jira issue already made stays this row's, for the next try to finish; with none, the row is free again.
+          if (mine.issueKey) {
+            await this.store.putMeta(key, { ...mine, stopped: true });
+            await this.store.deleteMeta(`${key}:finish`);
+          } else await this.store.deleteMeta(key);
+          return res;
+        }
+        await this.store.putMeta(key, { at: mine.at, issueKey: res.data.issueKey });
         created.push({ row: r.row, issueKey: res.data.issueKey, ...(res.data.contractor ? { contractor: res.data.contractor } : {}) });
       }
       const next = from + IMPORT_BATCH < parsed.rows.length ? from + IMPORT_BATCH : undefined;
-      return ok({ created, bad: parsed.bad, ...(next !== undefined ? { next } : {}), total: parsed.rows.length });
+      return ok({ created, ...(already.length ? { already } : {}), ...(held.length ? { held } : {}), bad: parsed.bad, ...(next !== undefined ? { next } : {}), total: parsed.rows.length });
     });
   }
 

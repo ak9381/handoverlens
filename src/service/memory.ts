@@ -58,6 +58,8 @@ export class MemoryStore implements Store {
   async removeSnag(k: string) { await this.clearChain(k); this.snags.delete(k); }
   async getMeta<T = unknown>(k: string) { return clone(this.meta.get(k)) as T | undefined; }
   async putMeta(k: string, v: unknown) { this.meta.set(k, clone(v)); }
+  async claimMeta(k: string, v: unknown) { if (this.meta.has(k)) return false; this.meta.set(k, clone(v)); return true; }
+  async deleteMeta(k: string) { this.meta.delete(k); }
   async getSecret(k: string) { return this.meta.get(`secret:${k}`) as string | undefined; }
   async putSecret(k: string, v: string) { this.meta.set(`secret:${k}`, v); }
   async getMuster(k: string) { return clone(this.musters.get(k)); }
