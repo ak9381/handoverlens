@@ -662,9 +662,9 @@ modules:
       name: Propose a procedure change
       function: act-procedure-change
       actionVerb: CREATE
-      description: Save a draft that adds one step at the end of a procedure, or makes one limit of the failed step
-        stricter, citing every comeback in the rules' group and no other. Changes nothing; a different approver
-        approves it before Confluence is updated.
+      description: Only after comeback-patterns was explained and the person said yes to a draft. Saves a draft that
+        adds one step or makes one limit of the failed step stricter, citing the rules' group. A different approver
+        approves it.
       inputs:
         kind:
           title: Kind of change
