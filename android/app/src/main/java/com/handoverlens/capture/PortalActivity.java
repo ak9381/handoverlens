@@ -669,7 +669,7 @@ public class PortalActivity extends Activity {
             } catch (Exception ignored) { }
             final boolean q = queued;
             runOnUiThread(() -> {
-                doneText = q ? "Kept on this phone. It sends when there is signal." : "Sent. The site team will look at it.";
+                doneText = q ? "Kept on this phone. It sends when there is signal." : "Your report is sent. The site team will look at it.";
                 doneWarn = warn ? "Make it safe first. Turn off the water or power if you can, and call the site office." : null;
                 show(Screen.DONE);
             });

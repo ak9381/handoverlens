@@ -769,7 +769,7 @@ public class SelfCheck extends Instrumentation {
                         case "home-pin": screen = "PIN"; setOn(a, "bmp", photo); setOn(a, "px", 0.55); setOn(a, "py", 0.4); break;
                         case "home-words": screen = "WORDS"; setOn(a, "bmp", photo); setOn(a, "room", "Kitchen"); setOn(a, "said", "Water under the kitchen sink, the cabinet floor is wet"); setOn(a, "danger", Boolean.FALSE); break;
                         case "home-ask": screen = "ASK"; setOn(a, "asking", reqs.get(0)); break;
-                        case "home-done": screen = "DONE"; setOn(a, "bmp", photo); setOn(a, "px", 0.55); setOn(a, "py", 0.4); setOn(a, "doneText", "Sent. The site team will look at it."); setOn(a, "doneWarn", "Make it safe first. Turn off the water or power if you can, and call the site office."); break;
+                        case "home-done": screen = "DONE"; setOn(a, "bmp", photo); setOn(a, "px", 0.55); setOn(a, "py", 0.4); setOn(a, "doneText", "Your report is sent. The site team will look at it."); setOn(a, "doneWarn", "Make it safe first. Turn off the water or power if you can, and call the site office."); break;
                         default: break;
                     }
                     java.lang.reflect.Method show = PortalActivity.class.getDeclaredMethod("show", PortalActivity.Screen.class);
