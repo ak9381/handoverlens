@@ -223,7 +223,7 @@ export function gateHeadline(issueKey: string, allowed: boolean, missing: Missin
   const left = counts.total - counts.verified;
   // Every step has its photo and only claims hold it: say so, not "1 of 8 steps left" under eight photos.
   const claims = missing.filter((m) => m.code === 'CLAIM_NOT_REVIEWED').length;
-  if (counts.total > 0 && claims > 0 && missing.every((m) => m.code === 'CLAIM_NOT_REVIEWED')) {
+  if (counts.total > 0 && claimsOnly(missing)) {
     return `Can't close ${issueKey}: ${claims} ${claims === 1 ? 'claim' : 'claims'} to check.`;
   }
   if (counts.total > 0 && left > 0) return `Can't close ${issueKey}: ${left} of ${counts.total} steps left.`;
@@ -262,8 +262,12 @@ function explain(issueKey: string, allowed: boolean, missing: Missing[], counts:
       lines.push(shared ? `- ${what}${cite}` : `- ${what}: ${m.why}.${cite}`);
     }
   }
-  return [head, ...lines, 'Open the punch item to record the missing steps.'].join('\n');
+  // Only claims wait: no step is missing, so say who checks the claim instead of asking for steps.
+  const last = claimsOnly(missing) ? 'An engineer (QA or an approver) who did not record the step accepts it with a reason or sends it back.' : 'Open the punch item to record the missing steps.';
+  return [head, ...lines, last].join('\n');
 }
+
+const claimsOnly = (missing: Missing[]) => missing.length > 0 && missing.every((m) => m.code === 'CLAIM_NOT_REVIEWED');
 
 /** "DemoDev MS-WP-03 Bathroom waterproofing repair" cites as "MS-WP-03"; a title with no code stays whole. */
 function procCode(pageTitle: string): string {

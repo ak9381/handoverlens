@@ -242,6 +242,19 @@ describe('explain-block', () => {
       expect(line?.toLowerCase().startsWith(`- step ${m.seq}, ${m.name.toLowerCase()} [ms-el-02, step ${m.seq}](https://`)).toBe(true);
     }
   });
+  // Live run (judge 14c): "Why can't HL-37 close?" said "record the missing steps" with none missing, and gave the step 6 line twice.
+  it('HL-10 (only a claim waits): one claim line, no missing step, and QA checks it next', async () => {
+    await freshSite();
+    const r = await call('explain-block', { issueKey: 'HL-10' });
+    expect(r.data.missing.map((m: { code: string; seq: number }) => [m.code, m.seq])).toEqual([['CLAIM_NOT_REVIEWED', 6]]);
+    const lines = (r.data.explanationText as string).split('\n');
+    expect(lines[0]).toBe("Can't close HL-10: 1 claim to check.");
+    expect(lines.filter((l) => l.includes('[MS-WP-03, step 6]('))).toHaveLength(1);
+    expect(lines.filter((l) => l.includes('claimed 5 crew, allowance 2'))).toHaveLength(1);
+    expect(r.data.explanationText).not.toMatch(/missing|record the missing|record steps|not recorded/i);
+    expect(lines.at(-1)).toBe('An engineer (QA or an approver) who did not record the step accepts it with a reason or sends it back.');
+    expect(r.data.nextStep).toBe('Waiting on QA: check the claim on step 6.');
+  });
   it('the agent prompt keeps each step named outside its link and quotes the explanation line by line', () => {
     const prompt = readFileSync('resource/agent/prompts/agent.txt', 'utf8');
     expect(prompt).toContain('Write every step as "Step <n>, <step name>" in plain text, then its citation');

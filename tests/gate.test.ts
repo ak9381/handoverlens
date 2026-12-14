@@ -64,6 +64,19 @@ describe('evaluateGate', () => {
     // A step still missing as well: the step count leads, as before.
     const gap = evaluateGate({ snag, rca, plan, records: full().filter((r) => r.seq !== 8).map((r) => (r.seq === 6 ? { ...r, ...claim } : r)), procedure: proc });
     expect(gap.explanationText.split('\n')[0]).toBe("Can't close HL-3: 2 of 8 steps left.");
+    expect(gap.explanationText.split('\n').at(-1)).toBe('Open the punch item to record the missing steps.');
+  });
+  // Live run (judge 14c, HL-37): a claim-only item told the user to "record the missing steps" when none were missing.
+  it('only a claim waiting: the text names the claim once and never says a step is missing or asks to record one', () => {
+    const claim = { crew: 5, claimFlag: 'over' as const, claimReason: 'Claimed 5 crew, allowance 2', headcountBy: 'u:qa', witnessCrew: 3 };
+    const g = evaluateGate({ snag, rca, plan, records: full().map((r) => (r.seq === 6 ? { ...r, ...claim } : r)), procedure: proc });
+    const lines = g.explanationText.split('\n');
+    expect(lines).toEqual([
+      "Can't close HL-3: 1 claim to check.",
+      expect.stringMatching(/^- Step 6, .*: claimed 5 crew, allowance 2; the engineer has to accept or send it back\. \[MS-WP-03, step 6\]\(https:\/\/[^)]+\)$/),
+      'An engineer (QA or an approver) who did not record the step accepts it with a reason or sends it back.',
+    ]);
+    expect(g.explanationText).not.toMatch(/missing|record the missing|record steps|not recorded/i);
   });
   it('one wording for a missing step, whether or not it is a before-closing step (the flag stays on the entry)', () => {
     const g = evaluateGate({ snag, rca, plan, records: [rec(1), rec(2)], procedure: proc });

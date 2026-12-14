@@ -944,8 +944,8 @@ modules:
       name: Explain close block
       function: act-explain-block
       actionVerb: GET
-      description: Run the close gate for a punch item and return the missing steps with
-        citations and a ready-made explanation.
+      description: Run the close gate for a punch item and return what still holds Done
+        (missing steps or claims to check) with citations and a ready-made explanation.
       inputs:
         issueKey:
           title: Issue key

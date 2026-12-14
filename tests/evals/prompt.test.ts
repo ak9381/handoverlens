@@ -58,6 +58,16 @@ describe('a hand-made item: the agent passes on how to bring it in', () => {
   });
 });
 
+// Live run (judge 14c): "Why can't HL-37 close?" repeated the step 6 claim line and asked to "record the missing steps".
+describe('a claim-only block: each claim line once, no missing steps', () => {
+  it('job B says a claim line is already in explanationText, never writes it again, and never says a step is missing when none is', () => {
+    expect(job('B')).toContain('A CLAIM_NOT_REVIEWED item is already a line of explanationText (for example "Step 6, ...: claimed 5 crew, allowance 2" with its citation): quote it once and never write it again in your own words.');
+    expect(job('B')).toContain('When every missing item is a claim, no step is missing: never say a step is missing and never ask anyone to record steps.');
+    // The old instruction made the model restate the variance after quoting the line.
+    expect(job('B')).not.toMatch(/state the variance plainly/);
+  });
+});
+
 // Live run: "Which claims are waiting for a check?" left out the unit and room in 2 of 5 runs; "Why can't HL-42
 // close?" showed bare page URLs instead of page titles in 1 of 5.
 describe('claims name the unit and room; links carry the page title', () => {
