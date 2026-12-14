@@ -127,3 +127,13 @@ describe('resident requests: list the triage queue first, never guess a key', ()
     expect(m).not.toMatch(/its page cited as \[page title, version N\]\(url\)/);
   });
 });
+
+describe('VP: quote the thread and the brief, never rank or decide', () => {
+  const o = job('O');
+  it('job O reads item-thread for why and who decided, quotes it unchanged, and leaves the decision to a person', () => {
+    expect(o).toMatch(/call item-thread with its key/);
+    expect(o).toMatch(/Name who decided what only from the thread\./);
+    expect(o).toMatch(/Never rank, recommend, keep or stop a contractor/);
+    expect(o.endsWith('End with: A person decides about each contractor.')).toBe(true);
+  });
+});

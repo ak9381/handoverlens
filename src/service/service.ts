@@ -20,6 +20,7 @@ import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
 import { MaterialsDesk } from './materialsDesk';
 import { BillingDesk, reviewerRole } from './billing';
+import { LoopDesk } from './loop';
 import { appendStepToPage, replaceStepInPage, parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
 import { COMMON_AT, groupComebacks, limitsOf, tightenStep, WINDOW_DAYS, type ComebackStep, type ProcedureChange } from '../core/comebacks';
 import { findWorkOrder, tradeName } from '../core/scope';
@@ -107,6 +108,10 @@ export class HandoverService {
       await this.publishGate(key);
       await this.tellOwner(key).catch(() => undefined);
     }
+    // The review loop: an event that waits on a decision tells its reviewer (never throws, never undoes the commit).
+    const entry = ops.find((o) => o.kind === 'audit')?.value as AuditEntry | undefined;
+    const snag = ops.find((o) => o.kind === 'snag')?.value as Snag | undefined;
+    if (entry && snag) await this.loop.afterEvent(entry, snag);
   }
 
   /** Owner reports: when the owner-facing status changes, post it on their portal request (JSM emails them). */
@@ -2004,6 +2009,7 @@ export class HandoverService {
    * owner's request gets a softer note. Once a day at most per item.
    */
   async nudgeOverdue(): Promise<{ nudged: number }> {
+    await this.loop.retryFailed().catch(() => undefined);
     const s = await this.store.getSettings();
     const today = this.now().slice(0, 10);
     const units = new Map((await this.store.listUnits()).map((u) => [u.unitId, u]));
@@ -2461,6 +2467,21 @@ export class HandoverService {
     });
   }
   billStatement(caller: Caller, p: Parameters<BillingDesk['billStatement']>[1]) { return this.billing.billStatement(caller, p); }
+
+  // ---------- review loop and decision thread (src/service/loop.ts) ----------
+  protected get loop(): LoopDesk {
+    return new LoopDesk({
+      deps: this.deps,
+      store: this.store,
+      viewer: (c) => this.viewer(c),
+      safe: (fn) => this.safe(fn),
+      loadChain: (k) => this.loadChain(k),
+      guard: (v, sn) => this.guard(v, sn),
+      nameOf: (a, v) => this.nameOf(a, v),
+      audit: (k, a, act, d) => this.audit(k, a, act, d),
+    });
+  }
+  getItemThread(caller: Caller, p: { issueKey: string }) { return this.loop.getItemThread(caller, p); }
   contractorScorecard(caller: Caller, p: Parameters<BillingDesk['contractorScorecard']>[1] = {}) { return this.billing.contractorScorecard(caller, p); }
   getRates(caller: Caller) { return this.billing.getRates(caller); }
   saveRates(caller: Caller, p: Parameters<BillingDesk['saveRates']>[1]) { return this.billing.saveRates(caller, p); }
@@ -3530,7 +3551,7 @@ export class HandoverService {
     if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
     for (const r of chain.records) ops.push({ kind: 'record', value: r });
     if (chain.payer) ops.push({ kind: 'payer', value: chain.payer });
-    ops.push({ kind: 'audit', value: seedRaisedAudit(sn, chain.snag) });
+    for (const a of seedChainAudit(sn, chain)) ops.push({ kind: 'audit', value: a });
     await this.store.atomically(ops);
     const text = seedIssueText(sn, wo);
     await this.deps.jira.updateIssue(key, text.summary, text.description).catch(() => undefined);
@@ -3761,7 +3782,7 @@ export class HandoverService {
         if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
         for (const r of chain.records) ops.push({ kind: 'record', value: r });
         if (chain.payer) ops.push({ kind: 'payer', value: chain.payer });
-        ops.push({ kind: 'audit', value: seedRaisedAudit(sn, chain.snag) });
+        for (const a of seedChainAudit(sn, chain)) ops.push({ kind: 'audit', value: a });
         await this.store.atomically(ops);
         if (chain.snag.state === 'closed') transitions.push(this.deps.jira.transition(key, 'done').catch(() => false));
         else if (['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state)) transitions.push(this.deps.jira.transition(key, 'indeterminate').catch(() => false));
@@ -4021,8 +4042,51 @@ function seedIssueText(sn: SeedSnag, wo: WorkOrder): { summary: string; descript
 
 /** The "raised" audit row of a seeded item: by the seed's QA, or by the owner for a seeded owner report. */
 function seedRaisedAudit(sn: SeedSnag, snag: Snag): AuditEntry {
-  const detail = sn.ownerReport ? { seeded: true, source: 'tenant', unitId: snag.unitId, room: snag.room } : { seeded: true };
+  const detail = { ...(sn.ownerReport ? { seeded: true, source: 'tenant', unitId: snag.unitId, room: snag.room } : { seeded: true }), ...(snag.comebackOf ? { comebackOf: snag.comebackOf } : {}) };
   return { key: `${snag.issueKey}#${snag.raisedAt}#seed`, issueKey: snag.issueKey, at: snag.raisedAt, actor: snag.raisedBy, action: 'raised', detail };
+}
+
+/**
+ * The audit entries a seeded chain's stored records imply, with the same actors and times, so a fresh demo reads as a
+ * full decision thread. Nothing here is made up beyond what the records say happened.
+ */
+export function seedChainAudit(sn: SeedSnag, chain: Pick<ReturnType<typeof buildSeedChain>, 'snag' | 'rca' | 'plan' | 'records' | 'payer'>): AuditEntry[] {
+  const { snag, rca, plan, records, payer } = chain;
+  const key = snag.issueKey;
+  const out: AuditEntry[] = [seedRaisedAudit(sn, snag)];
+  const add = (at: string | undefined, actor: string | undefined, action: string, detail?: unknown) => {
+    // Zero-padded order: entries at the same time keep the chain's order when sorted by key.
+    if (at && actor) out.push({ key: `${key}#${at}#seed-${String(out.length).padStart(2, '0')}`, issueKey: key, at, actor, action, detail: { seeded: true, ...(detail as object) } });
+  };
+  const plus = (iso: string, min: number) => new Date(Date.parse(iso) + min * 60_000).toISOString();
+  const orig = sn.comebackOf !== undefined ? SEED_SNAGS[sn.comebackOf] : undefined;
+  const proc = orig && PROCEDURES.find((d) => d.discipline === orig.discipline);
+  if (snag.comebackOf && sn.failedStep && proc) add(plus(snag.raisedAt, 4), SEED_ACTORS.qa, 'comeback_step_marked', { stepId: `${proc.procedureId}#${sn.failedStep.stepNo}`, reason: sn.failedStep.note, comebackOf: snag.comebackOf });
+  if (rca) add(rca.recordedAt, rca.recordedBy, 'rca_recorded', { causeClass: rca.causeClass, method: rca.method });
+  if (rca?.status === 'confirmed') add(rca.confirmedAt, rca.confirmedBy, 'rca_confirmed');
+  if (plan) {
+    const before = rca?.confirmedAt ?? rca?.recordedAt ?? snag.raisedAt;
+    // The plan has no time of its own: half an hour before its approval, never before the cause it follows.
+    const at = plan.approvedAt ? new Date(Math.min(Date.parse(plan.approvedAt), Math.max(Date.parse(before), Date.parse(plan.approvedAt) - 30 * 60_000))).toISOString() : plus(before, 5);
+    add(at, plan.proposedBy, 'plan_proposed', { procedureId: plan.procedureId, steps: plan.stages.length });
+    if (plan.status === 'approved') add(plan.approvedAt, plan.approvedBy, 'plan_approved', { removals: 0 });
+  }
+  for (const r of records) {
+    const status = r.witnessBy ? 'witness_pending' : r.headcountBy ? 'headcount_pending' : 'verified';
+    add(r.recordedAt, r.recordedBy, `stage_${status}`, { seq: r.seq, stepId: r.stepId, reading: r.reading, ...(r.crew !== undefined ? { crew: r.crew } : {}), ...(r.claimFlag ? { claimFlag: r.claimFlag, claimReason: r.claimReason } : {}) });
+    if (r.witnessBy) add(r.witnessAt, r.witnessBy, 'stage_witnessed', { seq: r.seq });
+    if (r.headcountBy) add(r.headcountAt, r.headcountBy, 'crew_confirmed', { seq: r.seq, crewSeen: r.witnessCrew });
+    if (r.measuredBy) add(r.measuredAt, r.measuredBy, 'quantity_measured', { seq: r.seq, measuredQty: r.measuredQty });
+  }
+  if (snag.signedAt) {
+    add(snag.signedAt, snag.signedBy, 'signed');
+    add(snag.signedAt, snag.signedBy, 'closed', { jiraMoved: true });
+  }
+  if (payer) {
+    add(payer.draftedAt, 'agent', 'payer_drafted', { basis: payer.basis });
+    if (payer.status === 'confirmed') add(payer.confirmedAt, payer.confirmedBy, 'payer_confirmed');
+  }
+  return out.sort((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key));
 }
 
 /** Seeded claims sit at the allowance (most of the material) unless the seed asks for a variance. */

@@ -1,0 +1,58 @@
+// Who reviews which phone event: a fixed rule table, never the person who did the work.
+import { describe, expect, it } from 'vitest';
+import { notifyText, pickReviewers, waitingOn } from '../src/core/notify';
+import type { AuditEntry, Role } from '../src/core/types';
+
+const e = (action: string, detail?: unknown): AuditEntry => ({ key: `HL-1#t#${action}`, issueKey: 'HL-1', at: '2026-12-14T15:00:00.000Z', actor: 'ray', action, ...(detail === undefined ? {} : { detail }) });
+const DASH = /[\u2013\u2014]/;
+
+describe('waitingOn', () => {
+  it('maps each phone event that needs a decision to its reviewer role', () => {
+    expect(waitingOn(e('stage_witness_pending', { seq: 5 }), 'in_progress')).toEqual({ role: 'witness', waitingOn: 'witness' });
+    expect(waitingOn(e('stage_headcount_pending', { seq: 2 }), 'in_progress')).toEqual({ role: 'qa', waitingOn: 'headcount' });
+    expect(waitingOn(e('stage_verified', { seq: 6 }), 'in_progress', 'over')).toEqual({ role: 'approver', waitingOn: 'claim' });
+    expect(waitingOn(e('stage_headcount_pending', { seq: 6, claimFlag: 'over' }), 'in_progress')).toEqual({ role: 'approver', waitingOn: 'claim' });
+    expect(waitingOn(e('stage_verified', { seq: 8 }), 'chain_complete')).toEqual({ role: 'qa', waitingOn: 'sign' });
+    expect(waitingOn(e('stage_witnessed', { seq: 5 }), 'chain_complete')).toEqual({ role: 'qa', waitingOn: 'sign' });
+    expect(waitingOn(e('raised', { source: 'tenant' }), 'raised')).toEqual({ role: 'qa', waitingOn: 'triage' });
+    expect(waitingOn(e('raised', { source: 'field' }), 'raised')).toEqual({ role: 'qa', waitingOn: 'triage' });
+    expect(waitingOn(e('raised', { comebackOf: 'HL-14' }), 'raised')).toEqual({ role: 'qa', waitingOn: 'triage' });
+    expect(waitingOn(e('quick_fix_recorded'), 'chain_complete')).toEqual({ role: 'qa', waitingOn: 'check' });
+  });
+
+  it('events that need no decision notify nobody', () => {
+    expect(waitingOn(e('running_bill_imported'), 'in_progress')).toBeUndefined();
+    expect(waitingOn(e('plan_approved'), 'plan_approved')).toBeUndefined();
+    expect(waitingOn(e('photo_added'), 'raised')).toBeUndefined();
+    expect(waitingOn(e('stage_verified', { seq: 3 }), 'in_progress')).toBeUndefined();
+    expect(waitingOn(e('stage_rejected', { seq: 3 }), 'in_progress')).toBeUndefined();
+    expect(waitingOn(e('raised', { unitId: 'A-1' }), 'raised')).toBeUndefined();
+  });
+});
+
+describe('pickReviewers', () => {
+  const map: Record<string, Role> = { q1: 'qa', q2: 'qa', ray: 'contractor', w1: 'witness', q3: 'qa', q4: 'qa', q5: 'qa', q6: 'qa', q7: 'qa' };
+  it('never the actor; all with the role up to 5 in roleMap order, more counts the rest', () => {
+    expect(pickReviewers('qa', map, new Set(['q1']), [])).toEqual({ mention: ['q2', 'q3', 'q4', 'q5', 'q6'], more: 1 });
+  });
+  it('someone with the role who already acted on the item is mentioned alone', () => {
+    expect(pickReviewers('qa', map, new Set(['ray']), ['ray', 'q4', 'w1'])).toEqual({ mention: ['q4'], more: 0 });
+  });
+  it('everyone excluded: nobody', () => {
+    expect(pickReviewers('witness', map, new Set(['w1']), ['w1'])).toEqual({ mention: [], more: 0 });
+  });
+});
+
+describe('notifyText', () => {
+  const base = { actorName: 'Ray Kim', company: 'AquaSeal', issueKey: 'HL-50', place: 'Unit 1302 · Bath', what: 'recorded step 5', evidence: 'Pressure test at 100 psi, held 15 min. Reading 0 psi drop, limit <= 1.5 (MS-WP-03 · step 5)', waitingOn: 'witness' as const, role: 'witness' as const, more: 0 };
+  it('one sentence of what happened, what waits and where to decide', () => {
+    expect(notifyText({ ...base, mentioned: 1 })).toBe('Ray Kim (AquaSeal) recorded step 5 on HL-50, Unit 1302 · Bath: Pressure test at 100 psi, held 15 min. Reading 0 psi drop, limit <= 1.5 (MS-WP-03 · step 5). It waits on your witness check. Approve or reject in the SmartSnagFix panel on this item.');
+  });
+  it('no one to mention says so; more says how many; demo says it is a demo', () => {
+    expect(notifyText({ ...base, mentioned: 0 })).toContain('It waits on a witness check. No one else with the witness role to notify.');
+    expect(notifyText({ ...base, role: 'qa', waitingOn: 'triage', mentioned: 5, more: 2 })).toContain('And 2 more QA.');
+    const demo = notifyText({ ...base, mentioned: 1, demo: true });
+    expect(demo.startsWith('Demo: ')).toBe(true);
+    for (const t of [demo, notifyText({ ...base, mentioned: 0 })]) expect(t).not.toMatch(DASH);
+  });
+});

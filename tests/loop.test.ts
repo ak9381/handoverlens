@@ -1,0 +1,162 @@
+// The review loop: a phone event that waits on a decision tells the reviewer with a Jira comment that mentions them.
+// Notifying is after the commit and never undoes or fails the event. The item's thread reads from the audit log.
+import { describe, expect, it } from 'vitest';
+import { cameBack, jpeg, makeService } from './helpers';
+import { SEED_ACTORS, SEED_NAMES } from '../src/seed/demodev';
+import type { Role } from '../src/core/types';
+
+const admin = { accountId: 'akash' };
+const ray = { accountId: 'ray' };
+const ROLES: Record<string, Role> = { akash: 'qa', qa2: 'qa', wit: 'witness', meg: 'approver', ray: 'contractor' };
+
+/** A real project: people with their own roles, Ray of AquaSeal on the portal for HL-3. */
+async function team() {
+  const ctx = makeService();
+  await ctx.svc.seedDemo(admin, {});
+  ctx.jira.links.set('DCP-1', 'HL-3');
+  await ctx.store.putSettings({ ...(await ctx.store.getSettings()), demoMode: false, roleMap: ROLES, companyMap: { ray: 'AquaSeal Contractors' }, portalCompanyMap: { ray: 'AquaSeal Contractors' } });
+  return ctx;
+}
+const step = (ctx: Awaited<ReturnType<typeof team>>, seq: number, extra: Record<string, unknown> = {}) =>
+  ctx.svc.portalRecordStep(ray, { requestKey: 'DCP-1', seq, dataUrl: jpeg(`loop-${seq}-${Math.random()}`), ...extra });
+const audit = async (ctx: Awaited<ReturnType<typeof team>>, key: string, action: string) => (await ctx.store.listAudit(key)).filter((a) => a.action === action);
+
+describe('review loop', () => {
+  it('a portal step with a witness hold point: one comment on the item mentioning the witness, and a notified row', async () => {
+    const ctx = await team();
+    expect((await step(ctx, 3)).ok).toBe(true);
+    expect((await step(ctx, 4)).ok).toBe(true);
+    // Steps with nothing to check notify nobody.
+    expect(ctx.jira.issueComments).toEqual([]);
+    const r = await step(ctx, 5, { reading: 0 });
+    expect(r.ok && r.data.status).toBe('witness_pending');
+    expect(ctx.jira.issueComments).toHaveLength(1);
+    const [c] = ctx.jira.issueComments;
+    expect(c).toMatchObject({ issueKey: 'HL-3', mentions: ['wit'] });
+    expect(c.text).toContain('(AquaSeal Contractors) recorded step 5 on HL-3, Unit');
+    expect(c.text).toContain('Pressure test at 100 psi, held 15 min. Reading 0 psi drop, limit <= 1.5 (MS-WP-03 · step 5). It waits on your witness check.');
+    expect(c.text).not.toMatch(/[\u2013\u2014]/);
+    const [n] = await audit(ctx, 'HL-3', 'reviewer_notified');
+    expect(n.detail).toMatchObject({ role: 'witness', accountIds: ['wit'], waitingOn: 'witness', seq: 5 });
+  });
+
+  it('a crew claim over the allowance mentions the approver, not QA', async () => {
+    const ctx = await team();
+    for (const seq of [3, 4]) await step(ctx, seq);
+    await step(ctx, 5, { reading: 0 });
+    expect((await ctx.svc.witnessStage({ accountId: 'wit' }, { issueKey: 'HL-3', seq: 5, decision: 'witnessed' })).ok).toBe(true);
+    const r = await step(ctx, 6, { crew: 5, materialQty: 1 });
+    expect(r.ok).toBe(true);
+    const last = ctx.jira.issueComments.at(-1)!;
+    expect(last.mentions).toEqual(['meg']);
+    expect(last.text).toContain('It waits on your check of the claim.');
+  });
+
+  it('a QA raising an item on a walk notifies nobody', async () => {
+    const ctx = await team();
+    const r = await ctx.svc.createSnag(admin, { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Grout cracked at the tub edge' });
+    expect(r.ok).toBe(true);
+    expect(ctx.jira.issueComments).toEqual([]);
+  });
+
+  it('an owner report and a comeback both wait on QA triage: the comment on the new item mentions QA', async () => {
+    const ctx = makeService();
+    await ctx.svc.seedDemo(admin, {});
+    // Demo mode with a role map: the owner is not a person in it, so QA is mentioned.
+    await ctx.store.putSettings({ ...(await ctx.store.getSettings()), roleMap: { qa2: 'qa' } });
+    const back = await cameBack(ctx, 'A-03-0302', 'HL-1', 'Leaking again at the joint');
+    const c = ctx.jira.issueComments.find((x) => x.issueKey === back)!;
+    expect(c.mentions).toEqual(['qa2']);
+    expect(c.text).toContain('It waits on your triage.');
+    expect(c.text).toContain('came back after HL-1 on HL-');
+    await ctx.svc.setPersonaView(admin, { persona: 'tenant', unitId: 'A-13-1302' });
+    const own = await ctx.svc.tenantRaiseSnag(admin, { room: 'Bath', description: 'Water stain under the sink cabinet' });
+    expect(own.ok).toBe(true);
+    const o = ctx.jira.issueComments.find((x) => own.ok && x.issueKey === own.data.ref)!;
+    expect(o.mentions).toEqual(['qa2']);
+  });
+
+  it('demo mode, one account in every role: the signed-in person is mentioned anyway, marked Demo', async () => {
+    const ctx = makeService();
+    await ctx.svc.seedDemo(admin, {});
+    await ctx.svc.setActingRole(admin, { role: 'contractor', issueKey: 'HL-3' });
+    for (const seq of [3, 4]) await ctx.svc.recordStage(admin, { issueKey: 'HL-3', seq, photoKey: (await ctx.svc.uploadPhoto(admin, { issueKey: 'HL-3', dataUrl: jpeg(`d${seq}`) }) as { data: { photoKey: string } }).data.photoKey });
+    const p5 = (await ctx.svc.uploadPhoto(admin, { issueKey: 'HL-3', dataUrl: jpeg('d5') }) as { data: { photoKey: string } }).data.photoKey;
+    expect((await ctx.svc.recordStage(admin, { issueKey: 'HL-3', seq: 5, photoKey: p5, reading: 0 })).ok).toBe(true);
+    const [c] = ctx.jira.issueComments;
+    expect(c.mentions).toEqual(['akash']);
+    expect(c.text.startsWith('Demo: ')).toBe(true);
+    const [n] = await ctx.store.listAudit('HL-3').then((l) => l.filter((a) => a.action === 'reviewer_notified'));
+    expect(n.detail).toMatchObject({ accountIds: ['akash'], demo: true });
+  });
+
+  it('demo mode with nobody to mention (an owner report): the comment still lands and says no one else', async () => {
+    const ctx = makeService();
+    await ctx.svc.seedDemo(admin, {});
+    await ctx.svc.setPersonaView(admin, { persona: 'tenant', unitId: 'A-13-1302' });
+    const own = await ctx.svc.tenantRaiseSnag(admin, { room: 'Bath', description: 'Water stain under the sink cabinet' });
+    const c = ctx.jira.issueComments.find((x) => own.ok && x.issueKey === own.data.ref)!;
+    expect(c.mentions).toEqual([]);
+    expect(c.text).toContain('No one else with the QA role to notify.');
+  });
+
+  it('the comment call fails: the step is saved and ok, the audit says so, the daily nudge retries it once', async () => {
+    const ctx = await team();
+    for (const seq of [3, 4]) await step(ctx, seq);
+    const post = ctx.jira.commentOnIssue.bind(ctx.jira);
+    ctx.jira.commentOnIssue = async () => { throw new Error('Jira is down'); };
+    const r = await step(ctx, 5, { reading: 0 });
+    expect(r.ok && r.data.status).toBe('witness_pending');
+    expect((await ctx.store.listRecords('HL-3')).some((x) => x.seq === 5)).toBe(true);
+    expect(await audit(ctx, 'HL-3', 'reviewer_notify_failed')).toHaveLength(1);
+    expect(await audit(ctx, 'HL-3', 'reviewer_notified')).toHaveLength(0);
+    ctx.jira.commentOnIssue = post;
+    await ctx.svc.nudgeOverdue();
+    expect(ctx.jira.issueComments).toHaveLength(1);
+    expect(await audit(ctx, 'HL-3', 'reviewer_notified')).toHaveLength(1);
+    await ctx.svc.nudgeOverdue();
+    expect(ctx.jira.issueComments).toHaveLength(1);
+  });
+});
+
+describe('decision thread', () => {
+  it('HL-19 after seeding: the comeback, its failed step, cause, plan, steps 1 to 5 and the witness, names from the seed', async () => {
+    const { svc } = makeService();
+    await svc.seedDemo(admin, {});
+    const r = await svc.getItemThread(admin, { issueKey: 'HL-19' });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    const rows = r.data.rows;
+    expect(rows.map((x) => x.action)).toEqual([
+      'raised', 'comeback_step_marked', 'rca_recorded', 'rca_confirmed', 'plan_proposed', 'plan_approved',
+      'stage_verified', 'stage_verified', 'stage_verified', 'stage_verified', 'stage_witness_pending', 'stage_witnessed',
+    ]);
+    expect(rows[0]).toMatchObject({ words: 'Came back after HL-14', actor: SEED_NAMES[SEED_ACTORS.qa] });
+    expect(rows[1]).toMatchObject({ words: 'Marked step 8 as failed', evidence: { cite: 'MS-WP-03 · step 8' } });
+    expect(rows[2].actor).toBe(SEED_NAMES[SEED_ACTORS.contractor]);
+    expect(rows[5].actor).toBe(SEED_NAMES[SEED_ACTORS.approver]);
+    expect(rows[10]).toMatchObject({ seq: 5, evidence: { reading: '0 psi drop, limit <= 1.5', cite: 'MS-WP-03 · step 5' } });
+    expect(rows[11].actor).toBe(SEED_NAMES[SEED_ACTORS.witness]);
+    expect(r.data.notified).toBeUndefined();
+  });
+
+  it('a notified reviewer shows on the thread with when', async () => {
+    const ctx = await team();
+    for (const seq of [3, 4]) await step(ctx, seq);
+    await step(ctx, 5, { reading: 0 });
+    const r = await ctx.svc.getItemThread(admin, { issueKey: 'HL-3' });
+    expect(r.ok && r.data.notified?.names).toHaveLength(1);
+    expect(r.ok && r.data.rows.at(-1)?.words).toMatch(/^Notified .+ \(witness\)$/);
+  });
+
+  it('a contractor reading another company\'s item gets NOT_FOUND; an owner is refused', async () => {
+    const { svc } = makeService();
+    await svc.seedDemo(admin, {});
+    await svc.setActingRole(admin, { role: 'contractor', company: 'VoltLine Electric' });
+    const r = await svc.getItemThread(admin, { issueKey: 'HL-19' });
+    expect(!r.ok && r.error.code).toBe('NOT_FOUND');
+    await svc.setActingRole(admin, { role: 'contractor', company: 'AquaSeal Contractors' });
+    expect((await svc.getItemThread(admin, { issueKey: 'HL-19' })).ok).toBe(true);
+    await svc.setPersonaView(admin, { persona: 'tenant', unitId: 'A-13-1302' });
+    expect((await svc.getItemThread(admin, { issueKey: 'HL-19' })).ok).toBe(false);
+  });
+});
