@@ -1,7 +1,7 @@
 // Demo sites only: a card at the top of the sidebar that tells a first-time visitor (a judge) where to click, in one
 // sentence and two buttons, in the README's order: first the item Jira refuses (wow, HL-3), then the claim (story, HL-10). It names them by the keys
 // this site gave them. It goes away for good (in this browser) once the last of them has been opened, from here or
-// from anywhere else, or it is dismissed.
+// from anywhere else, or it is dismissed, and it is shown on one visit only (the calm pass: a tip, not a fixture).
 import { useEffect, useState } from 'react';
 import { Icon } from './icons';
 
@@ -27,6 +27,16 @@ export default function StartHere({ story, wow, opened, onOpen }: { story?: stri
       // Storage off in this browser: it simply shows again next time.
     }
   };
+  // Shown once: drawn on this load, it is remembered as seen, so the next visit opens without it.
+  useEffect(() => {
+    if (hidden) return;
+    try {
+      localStorage.setItem(KEY, '1');
+    } catch {
+      // Storage off in this browser: it simply shows again next time.
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Opened from the table, the tower or a link: once the last item is open, the tip has done its job.
   useEffect(() => {
     if (last && opened === last && !hidden) hide();

@@ -1117,8 +1117,10 @@ if (!ONLY || ONLY === 'views') {
 
   // The muster on a phone: Site opens on what waits on the team; the headcount rows below have big minus and plus, a crew photo, one Save.
   page = await open('?mock&reset', { w: 390, h: 844, wait: 2500 });
-  const firstCard = await page.locator('#dash-panel > *').first().getAttribute('data-testid');
-  check(firstCard === 'approvals' && (await page.getByTestId('crew-today').count()) === 1, `phone: the Site tab opens on Waiting on your team (first: ${firstCard})`);
+  // Raise sits on top (one button, the calm pass G8); the first card under it is what waits on the team.
+  const firstCard = await page.locator('#dash-panel > [data-testid]').first().getAttribute('data-testid');
+  const raiseFirst = await page.evaluate(() => document.querySelector('#dash-panel > *')?.querySelector('[data-testid="raise-tower"]') !== null);
+  check(firstCard === 'approvals' && raiseFirst && (await page.getByTestId('crew-today').count()) === 1, `phone: the Site tab opens on Raise, then Waiting on your team (first card: ${firstCard})`);
   await page.getByTestId('crew-today').scrollIntoViewIfNeeded();
   await page.getByTestId('crew-today-open').click();
   const mcard = page.getByTestId('muster-WO-113');

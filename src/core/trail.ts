@@ -7,6 +7,7 @@ import type { ComebackStep } from './comebacks';
 import { comebackRate } from './scorecard';
 import { money } from './bill';
 import { siteDay } from './muster';
+import { statusBucket } from './state';
 import type { CauseBucket, Cited, HeldLine, Opened, Rollup, StepGroup, Trail, TrailItem, VpNumbers } from './vpTypes';
 
 export type ItemFacts = {
@@ -30,7 +31,6 @@ export const VP_NOTE =
 
 const isLive = (s: Snag) => s.triage !== 'pending' && s.triage !== 'rejected';
 const isClosed = (s: Snag) => s.state === 'closed' || s.state === 'signed';
-const isOpen = (s: Snag) => !isClosed(s) && s.state !== 'no_defect';
 const cited = (sources: string[], text = String(sources.length)): Cited => ({ n: sources.length, text, sources });
 const uniq = (xs: (string | undefined)[]) => [...new Set(xs.filter((x): x is string => !!x))];
 export const lineRef = (l: HeldLine) => `${l.woId} ${l.label} line ${l.lineNo}`;
@@ -206,7 +206,9 @@ export function vpNumbers(input: VpInput): VpNumbers {
   // The site week holds site days: a close just before midnight on site counts on that day.
   const inWeek = (iso?: string) => !!iso && siteDay(iso, input.timeZone) >= input.weekFrom && siteDay(iso, input.timeZone) <= input.weekTo;
   return {
-    open: cited(keys((f) => isOpen(f.snag))),
+    // "Open" is defined once (STATUS_WORD in state.ts): reported, nothing started, not turned down. An owner report
+    // still waiting on triage is open too, so this equals the Overview's Open tile and the tower's Open count.
+    open: cited(input.facts.filter((f) => f.snag.triage !== 'rejected' && statusBucket(f.snag.state) === 'open').map((f) => f.snag.issueKey)),
     overdue: cited(keys((f) => input.overdue.has(f.snag.issueKey))),
     provenThisWeek: cited(keys((f) => isClosed(f.snag) && inWeek(f.snag.signedAt))),
     provenFirstTime: pc.provenFirstTime,

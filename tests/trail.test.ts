@@ -132,7 +132,8 @@ describe('VP numbers', () => {
       facts(snag('P', { triage: 'pending' })),
     ];
     const n = vpNumbers(input(f, { overdue: new Set(['D', 'P']), lines: [line('C', 1, 650)] }));
-    expect(n.open).toEqual({ n: 2, text: '2', sources: ['C', 'D'] });
+    // Open is the status word: nothing started, an owner report waiting on triage included (the Overview's Open tile).
+    expect(n.open).toEqual({ n: 3, text: '3', sources: ['C', 'D', 'P'] });
     expect(n.overdue).toEqual({ n: 1, text: '1', sources: ['D'] });
     expect(n.provenThisWeek).toEqual({ n: 1, text: '1', sources: ['A'] });
     expect(n.provenFirstTime).toEqual({ n: 1, text: '1 of 2', sources: ['A'] });

@@ -14,7 +14,8 @@ import AskWalk from './AskWalk';
 const TRADE_LABEL = TRADE_NAMES;
 const TEXT_MAX = 2000;
 
-export default function RaiseCard({ units, onRaised }: { units: string[]; onRaised: (issueKey: string, unitId: string) => void }) {
+/** onTower: Raise starts from the building (tower, unit, spot, photo); this card's unit list stays as "Search units". */
+export default function RaiseCard({ units, onRaised, onTower }: { units: string[]; onRaised: (issueKey: string, unitId: string) => void; onTower?: () => void }) {
   const [draft, setDraft] = useState<ScanDraft | null>(null);
   const [open, setOpen] = useState(false);
   const [unitId, setUnitId] = useState('');
@@ -92,7 +93,8 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
   // No Rovo photo scan waiting: just the button, no card.
   if (!draft && !open) return (
     <div className="hl-raise-bare">
-      <button className="hl-btn primary" data-testid="raise-open" onClick={() => setOpen(true)}>Raise a punch item</button>
+      {onTower && <button className="hl-btn primary" data-testid="raise-tower" onClick={onTower}>Raise a punch item</button>}
+      <button className={onTower ? 'hl-link' : 'hl-btn primary'} data-testid="raise-open" onClick={() => setOpen(true)}>{onTower ? 'Search units' : 'Raise a punch item'}</button>
       {msg && <span className={`hl-msg ${msg.kind}`} role="status">{msg.text}</span>}
       {raised && <AskWalk issueKey={raised} />}
     </div>

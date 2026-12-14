@@ -4,7 +4,7 @@ import { TOWER } from '@app/core/layout';
 import type { PlanUnit, PlanView } from '@app/service/service';
 import { call, loadDemoInParts } from './api';
 import Chain from './Chain';
-import Dashboard from './Dashboard';
+import Dashboard, { type DashTab } from './Dashboard';
 import FlatPlan from './FlatPlan';
 import Settings from './Settings';
 import { SetupWizard, Start } from './Setup';
@@ -64,6 +64,10 @@ export default function Building() {
   const [doorsOpen, setDoorsOpen] = useState(false);
   const [building, setBuilding] = useState<string>('');
   const [openFirst, setOpenFirst] = useState(false);
+  // Raise from the Site tab: the tower opens and the first tap on a unit opens its plan (tower, unit, spot, photo, send).
+  const [raising, setRaising] = useState(false);
+  const [dashTab, setDashTab] = useState<DashTab | null>(null);
+  const [find, setFind] = useState('');
   // Whether the hint was already used up when the page loaded (then it is not drawn at all), and whether it is now.
   const [hintAtLoad] = useState(hintSeenBefore);
   const [hintDone, setHintDone] = useState(hintAtLoad);
@@ -122,21 +126,35 @@ export default function Building() {
     if (list.some((u) => u.worst === 'verified')) return 'verified';
     return 'none';
   };
+  // The list leads with the units that still have work (open or being fixed); a search or a floor shows every unit.
+  const q = find.trim().toLowerCase();
+  const working = (u: PlanUnit) => u.openSnags + u.fixingSnags > 0;
   const rows = units
     .filter((u) => (floor ? u.floor === floor : true))
-    .filter((u) => (filter === 'all' ? (floor || !units.some((x) => x.snags.length) ? true : u.snags.length > 0) : u.snags.some((s) => s.bucket === filter)))
+    .filter((u) => (q ? u.flat.toLowerCase().includes(q) || u.unitId.toLowerCase().includes(q) : true))
+    .filter((u) => (filter === 'all' ? (floor || q || !units.some(working) ? true : working(u)) : u.snags.some((s) => s.bucket === filter)))
     .sort((a, b) => b.floor - a.floor || a.flat.localeCompare(b.flat));
 
   const pickUnit = (id: string, f: number) => {
     setFloor(f);
     setUnitId(id);
+    if (raising) openPlan(id);
   };
-  const openPlan = (id: string) => {
+  const raiseFromTower = () => {
+    setRaising(true);
+    setFloor(null);
+    setUnitId(null);
+    setPlanOpen(false);
+    // Reduced motion: the floor list instead of a turning tower, the same taps after it.
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) setGrid(true);
+    setMode('tower');
+  };
+  function openPlan(id: string) {
     const u = byId.get(id);
     if (u) setFloor(u.floor);
     setUnitId(id);
     setPlanOpen(true);
-  };
+  }
   const changeRole = async (r: Role) => {
     if (await actAs(r)) setRole(r);
   };
@@ -227,6 +245,7 @@ export default function Building() {
   // Unit, to fix, status: the unit's type is on its plan, not needed to pick it here.
   const cols = 3;
   const noItems = !allUnits.some((u) => u.snags.length);
+  const onVp = mode === 'overview' && dashTab === 'vp';
 
   return (
     <div className={`hl-app ${view.property?.kind === 'home' ? 'home' : ''} ${mode === 'overview' ? 'overview' : ''}`} data-testid="building">
@@ -236,7 +255,7 @@ export default function Building() {
           <div className="hl-project">{projectName}</div>
           <div className="hl-side-nav">
             <div className="hl-modes" role="tablist" aria-label="Developer view">
-              <button role="tab" aria-selected={mode === 'overview'} data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); }}>Dashboard</button>
+              <button role="tab" aria-selected={mode === 'overview'} data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); setRaising(false); }}>Dashboard</button>
               <button role="tab" aria-selected={mode === 'tower'} data-testid="mode-tower" onClick={() => setMode('tower')}>{isDemo ? 'Tower' : isHomes ? 'Homes' : 'Building'}</button>
             </div>
             <span className="hl-side-tools">
@@ -245,7 +264,8 @@ export default function Building() {
             </span>
           </div>
         </div>
-        {demo && isDemo && view.seeded && (
+        {/* The VP reads numbers, not units: no demo tip and no unit list beside the VP tab. */}
+        {demo && isDemo && view.seeded && !onVp && (
           <StartHere
             story={view.storyIssueKey}
             wow={view.wowIssueKey}
@@ -267,8 +287,8 @@ export default function Building() {
             ))}
           </div>
         )}
-        {/* One tower: no tower picker (a select that cannot change is noise). Homes have no floors either. */}
-        {(buildings.length > 1 || !isHomes) && (
+        {/* One tower: no tower picker (a select that cannot change is noise). */}
+        {!onVp && (
         <div className="hl-side-section" role="group" aria-labelledby="hl-find-label">
           <span className="hl-label" id="hl-find-label">Find a unit</span>
           <div className="hl-picker">
@@ -277,18 +297,12 @@ export default function Building() {
                 {buildings.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
             )}
-            {!isHomes && (
-              <select className="hl-select" aria-label="Floor" value={floor ?? ''} onChange={(e) => { const f = e.target.value ? Number(e.target.value) : null; setFloor(f); setUnitId(null); }}>
-                <option value="">All floors</option>
-                {floorList.map((f) => (
-                  <option key={f} value={f}>{f === 0 ? 'Common areas' : `Floor ${f}`}</option>
-                ))}
-              </select>
-            )}
+            {/* A unit number or its first digits (the floor): the floors are on the tower beside it. */}
+            <input type="search" className="hl-select hl-find" aria-labelledby="hl-find-label" data-testid="find-unit" value={find} onChange={(e) => setFind(e.target.value)} />
           </div>
         </div>
         )}
-        <div className="hl-table-wrap">
+        {!onVp && <div className="hl-table-wrap">
           <table className="hl-flats" aria-label="Units">
             <thead>
               <tr><th scope="col">Unit</th><th scope="col">To fix</th><th scope="col">Status</th></tr>
@@ -310,7 +324,7 @@ export default function Building() {
               )}
             </tbody>
           </table>
-        </div>
+        </div>}
         {isDemo && (
           <div className="hl-side-foot">
             <span>Fictional DemoDev data.</span>
@@ -331,11 +345,11 @@ export default function Building() {
             {!planOpen && unit && <button className="hl-btn primary" onClick={() => setPlanOpen(true)}>Open rooms</button>}
           </div>
         )}
-        {mode === 'overview' && <Dashboard refreshKey={dashKey} role={role} onRaised={load} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
+        {mode === 'overview' && <Dashboard refreshKey={dashKey} role={role} onRaised={load} onTab={setDashTab} onRaiseFromTower={raiseFromTower} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>
         {!grid && isDemo ? (
           <Suspense fallback={<CanvasWait />}>
-            <Tower3D units={units} selectedFloor={floor} selectedUnit={unitId} hoverUnit={hover} onHover={setHover} onPickUnit={pickUnit} onOpenPlan={openPlan} onSlow={() => setSlowNote(true)} dragState={dragState} rotation={rotation} />
+            <Tower3D units={units} selectedFloor={floor} selectedUnit={unitId} hoverUnit={hover} onHover={setHover} onPickUnit={pickUnit} onOpenPlan={openPlan} onSlow={() => (raising ? setGrid(true) : setSlowNote(true))} dragState={dragState} rotation={rotation} />
           </Suspense>
         ) : (
           <FlatGrid units={units} floors={floorList} floor={floor} homes={isHomes} onPick={(id) => openPlan(id)} />

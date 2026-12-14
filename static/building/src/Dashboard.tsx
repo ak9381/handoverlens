@@ -169,7 +169,8 @@ function Waiting({ approvals, onOpen }: { approvals: Approval[]; onOpen: (a: App
         </ul>
       )}
       {groups.map((g) => (
-        <div key={g.word} className="hl-wait-grp" data-testid={`wait-group-${slug(g.word)}`}>
+        // With the strip on screen it is the one index: the group headings stay as jump targets, drawn as a rule only.
+        <div key={g.word} className={`hl-wait-grp${decide.length > 1 ? ' quiet' : ''}`} data-testid={`wait-group-${slug(g.word)}`}>
           <h3 id={gid(g.word)} tabIndex={-1}>{g.word} <span>{g.items.length}</span></h3>
           <ul className="hl-dlist hl-wait">
             {waitRows(g.items).map((r) => (
@@ -324,7 +325,7 @@ function Loading() {
 }
 
 /** `onRaised`: a punch item was raised here, so the host's own unit list (the sidebar) reloads too. */
-export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey, role }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; onRaised?: () => void; refreshKey: number; role?: Role | null }) {
+export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFromTower, onTab, refreshKey, role }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; onRaised?: () => void; onRaiseFromTower?: () => void; onTab?: (tab: DashTab) => void; refreshKey: number; role?: Role | null }) {
   const [d, setD] = useState<Data | null>(null);
   const [crew, setCrew] = useState<MusterToday | null>(null);
   const [changes, setChanges] = useState<ProcedureView | null>(null);
@@ -352,6 +353,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
     } catch {
       /* storage blocked: the tab still switches */
     }
+    onTab?.(tab);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tab]);
   // A new tab starts at its top. The desktop dashboard scrolls inside itself; on a phone the page scrolls.
   const shownTab = useRef(tab);
@@ -403,6 +406,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
   // Derived from the team's queue: one entry per step whose claim waits on an engineer.
   const openApproval = (a: Approval) => onOpenSnag(a.issueKey, a.unitId, a.role);
   const claimsToCheck = d.approvals.filter((a) => a.what.startsWith('Check the claim')).length;
+  // A witness lands on their own decisions; the team's list is one tap away. QA runs the team list, so it stays open for QA.
+  const mine = role === 'witness' ? d.approvals.filter((a) => a.role === 'witness') : null;
   const byTrade = d.byDiscipline.map((r) => ({ ...r, key: TRADE_LABEL[r.key] ?? r.key }));
   const readyUnits = d.flats.filter(ready);
   // The property closed: owners are past the punch list signature (the owner view asks "Is it fixed?" instead).
@@ -427,7 +432,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
           {tabs.map((t) => (
             <button key={t.id} role="tab" id={`dash-tab-${t.id}`} aria-selected={tab === t.id} tabIndex={tab === t.id ? 0 : -1} aria-controls="dash-panel" data-testid={`dash-tab-${t.id}`} onClick={() => setTab(t.id)}>
               {t.label}
-              {t.id === 'site' && d.approvals.length + d.overdue.length > 0 && <span className="hl-dash-count">{d.approvals.length + d.overdue.length}</span>}
+              {/* The same number as "Waiting on your team": late items wait on contractors and have their own line. */}
+              {t.id === 'site' && (mine ?? d.approvals).length > 0 && <span className="hl-dash-count">{(mine ?? d.approvals).length}</span>}
               {t.id === 'bills' && claimsToCheck > 0 && <span className="hl-dash-count claim">{claimsToCheck}</span>}
             </button>
           ))}
@@ -435,18 +441,34 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
 
         <div id="dash-panel" role="tabpanel" aria-labelledby={`dash-tab-${tab}`}>
         {tab === 'site' && (<>
+          {/* Raise first, where a thumb finds it on a phone: it starts from the building; Search units is the list fallback. */}
+          {/* Only QA raises punch items: a witness's Site tab has their checks, not a Raise button. */}
+          {role !== 'witness' && <RaiseCard units={d.flats.map((f) => f.unitId)} onTower={onRaiseFromTower} onRaised={(key, unitId) => { load(); onRaised?.(); onOpenSnag(key, unitId, 'qa'); }} />}
+          {mine && (
+            <section className="hl-dcard hl-waitcard" data-testid="approvals-mine">
+              <h2>Waiting on you <span>{mine.length}</span></h2>
+              {mine.length === 0 ? <p className="hl-empty hl-wait-empty"><span>Nothing is waiting on you.</span></p> : <Waiting approvals={mine} onOpen={openApproval} />}
+            </section>
+          )}
+          {mine ? (
+            <details className="hl-dcard hl-waitcard hl-wait-team" data-testid="approvals">
+              <summary><Icon name="chevron" size={14} className="chev" /><h2>Waiting on your team <span>{d.approvals.length}</span></h2></summary>
+              <Waiting approvals={d.approvals} onOpen={openApproval} />
+              <Overdue rows={d.overdue} onOpen={(k, u) => onOpenSnag(k, u)} />
+            </details>
+          ) : (
           <section className="hl-dcard hl-waitcard" data-testid="approvals">
             <h2>Waiting on your team <span>{d.approvals.length}</span></h2>
             {d.approvals.length === 0 && <p className="hl-empty hl-wait-empty"><span>Nothing is waiting on your team.</span></p>}
             <Waiting approvals={d.approvals} onOpen={openApproval} />
             <Overdue rows={d.overdue} onOpen={(k, u) => onOpenSnag(k, u)} />
           </section>
+          )}
 
           <ProcedureChanges refreshKey={refreshKey} initial={changes} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
 
           {/* The work first; the daily headcount is one line under it that opens to the counters. */}
           <CrewToday refreshKey={refreshKey} initial={crew} timeZone={zoneOf(d.rules)} onSaved={() => undefined} />
-          <RaiseCard units={d.flats.map((f) => f.unitId)} onRaised={(key, unitId) => { load(); onRaised?.(); onOpenSnag(key, unitId, 'qa'); }} />
         </>)}
 
         {tab === 'bills' && <BillCheck refreshKey={refreshKey} rules={d.rules} />}

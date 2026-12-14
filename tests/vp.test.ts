@@ -63,10 +63,10 @@ describe('held pay app lines', () => {
 });
 
 describe('VP summary', () => {
-  it('open 18, proven first time "3 of 8" from HL-1, HL-8, HL-18, comebacks HL-19 HL-23 HL-24 HL-25 HL-26, held $4,340 recommended', async () => {
+  it('open 13 (the Overview\'s Open tile), proven first time "3 of 8" from HL-1, HL-8, HL-18, comebacks HL-19 HL-23 HL-24 HL-25 HL-26, held $4,340 recommended', async () => {
     const m = await seeded();
     const s = data(await m.vp.getVpSummary(me, {}));
-    expect(s.numbers.open.n).toBe(18);
+    expect(s.numbers.open.n).toBe(13);
     expect(s.numbers.provenFirstTime).toEqual({ n: 3, text: '3 of 8', sources: ['HL-1', 'HL-8', 'HL-18'] });
     expect(s.numbers.comebacks.sources).toEqual(['HL-19', 'HL-23', 'HL-24', 'HL-25', 'HL-26']);
     expect(s.numbers.held).toMatchObject({ n: 4340, text: '$4,340', recommended: true });
@@ -196,11 +196,11 @@ describe('trail', () => {
     expect(trail.items[1].teams).toEqual({ crew: ['AquaSeal crew'], checker: ['Site QA'], same: false });
   });
 
-  it('an item waiting on triage is on its own trail only (QA reads its thread before triage), and on no other', async () => {
+  it('an item waiting on triage is on its own trail only (QA reads its thread before triage), and counts as open', async () => {
     const m = await seeded();
     const r = data(await m.vp.getItemTrail(me, { issueKey: 'HL-27' }));
     expect(r.trail.items.map((i) => i.issueKey)).toEqual(['HL-27']);
-    expect(data(await m.vp.getVpSummary(me, {})).numbers.open.sources).not.toContain('HL-27');
+    expect(data(await m.vp.getVpSummary(me, {})).numbers.open.sources).toContain('HL-27');
   });
 });
 

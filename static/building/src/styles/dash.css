@@ -27,7 +27,8 @@
 #dash-panel > .hl-dcard { margin-top: var(--hl-s-300); padding: var(--hl-s-200) 0 0; background: none; border: 0; border-top: 1px solid var(--hl-border); border-radius: 0; }
 #dash-panel > .hl-dcard:first-child { border-top: 0; padding-top: 0; }
 #dash-panel > .hl-dcard:first-child, #dash-panel > .hl-kpis.strip { margin-top: 0; }
-#dash-panel > .hl-raise, #dash-panel > .hl-raise-bare { margin-top: var(--hl-s-200); }
+#dash-panel > .hl-raise, #dash-panel > .hl-raise-bare { margin-top: 0; }
+#dash-panel > .hl-raise-bare:first-child + .hl-dcard { margin-top: var(--hl-s-200); }
 #dash-panel .hl-dcard h2 { margin: 0 0 var(--hl-s-100); line-height: var(--hl-lh-title-s); }
 #dash-panel .hl-dcard h2 > span { font-variant-numeric: tabular-nums; font-weight: 600; color: var(--hl-subtle); }
 #dash-panel .hl-dcard h2 > span.late { color: var(--hl-open-text); }
@@ -176,7 +177,7 @@
   #dash-panel:has(> .hl-crew) { display: flex; flex-direction: column; gap: var(--hl-s-200); }
   #dash-panel:has(> .hl-crew) > * { margin-top: 0; }
   #dash-panel:has(> .hl-crew) > .hl-crew { order: 2; }
-  #dash-panel:has(> .hl-crew) > .hl-raise, #dash-panel:has(> .hl-crew) > .hl-raise-bare { order: 3; align-self: flex-start; }
+  #dash-panel:has(> .hl-crew) > .hl-raise-bare { align-self: flex-start; }
 }
 
 /* Units list: counts in ink, the ring, half ring and tick tell the state (an aggregate, like the bars). */
@@ -325,3 +326,16 @@
     .hl-dlist.hl-wait .hl-wait-row.sub { grid-template-areas: 'what tag tag rail when'; }
   }
 }
+
+/* Calm pass: with the strip as the jump index, the group heading is a rule and a focus target, not a second count. */
+.hl-wait-grp.quiet > h3 { height: 0; margin: 0; overflow: hidden; clip-path: inset(50%); }
+.hl-wait-grp.quiet + .hl-wait-grp.quiet { margin-top: var(--hl-s-150); }
+/* The jump lands on the quiet heading: the group shows the focus ring instead. */
+.hl-wait-grp.quiet:has(> h3:focus-visible) { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+/* A witness's team list: one line that opens to the team's rows. */
+.hl-wait-team > summary { cursor: pointer; list-style: none; display: flex; align-items: center; gap: var(--hl-s-075); }
+.hl-wait-team > summary .chev { transition: transform var(--hl-dur-1) var(--hl-ease); }
+.hl-wait-team[open] > summary .chev { transform: rotate(90deg); }
+#dash-panel .hl-wait-team > summary h2 { margin: 0; }
+.hl-wait-team > summary::-webkit-details-marker { display: none; }
+.hl-wait-team > summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
