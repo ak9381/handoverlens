@@ -7,6 +7,7 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
 import android.os.Bundle;
 import android.provider.MediaStore;
@@ -46,6 +47,9 @@ public class MainActivity extends Activity {
     private PinImageView photoView;
     private EditText note;
     private TextView status;
+    private Button askAgent;
+    // Paper and ink, as the web app: flat buttons, no shadows.
+    private static final int PAPER = 0xFFEFECE5, INK = 0xFF172B4D;
     private Uri photoUri;
     private byte[] jpeg;
 
@@ -54,6 +58,7 @@ public class MainActivity extends Activity {
         super.onCreate(b);
         secrets = new SecretStore(this);
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(PAPER);
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int p = dp(18);
@@ -128,9 +133,12 @@ public class MainActivity extends Activity {
             Button tb = new Button(this);
             tb.setText(Units.TRADE_LABELS[i]);
             tb.setAllCaps(false);
+            flat(tb, false);
             tb.setOnClickListener(v -> pickTrade(t));
             tradeButtons.add(tb);
-            (i < 3 ? row1 : row2).addView(tb, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+            tlp.setMargins(dp(3), dp(3), dp(3), dp(3));
+            (i < 3 ? row1 : row2).addView(tb, tlp);
         }
         Button take = button("Take photo", false);
         take.setOnClickListener(v -> takePhoto());
@@ -139,14 +147,17 @@ public class MainActivity extends Activity {
         text("Tap the photo to mark where the problem is.", 13, 0xFF44546F);
         label("What's wrong");
         note = new EditText(this);
-        note.setHint("Damp patch at the skirting by the shower");
+        note.setHint("Damp patch at the baseboard by the shower");
         note.setMinLines(2);
         root.addView(note);
         Button speak = button("Say it", false);
         speak.setOnClickListener(v -> listen());
         Button send = button("Send to SmartSnagFix", true);
         send.setOnClickListener(v -> send(send));
-        status = text("", 15, 0xFF172B4D);
+        status = text("", 15, INK);
+        // After a send: hand the item to the SmartSnagFix agent in Rovo, which reads the photo and asks the follow-ups.
+        askAgent = button("", false);
+        askAgent.setVisibility(View.GONE);
         Button out = button("Sign out", false);
         out.setOnClickListener(v -> { secrets.clear(); showSignIn(null); });
     }
@@ -155,8 +166,7 @@ public class MainActivity extends Activity {
         trade = t;
         for (int i = 0; i < tradeButtons.size(); i++) {
             boolean on = Units.TRADES[i].equals(t);
-            tradeButtons.get(i).setBackgroundColor(on ? 0xFF172B4D : 0xFFF1F2F4);
-            tradeButtons.get(i).setTextColor(on ? Color.WHITE : 0xFF172B4D);
+            flat(tradeButtons.get(i), on);
         }
     }
 
@@ -251,17 +261,23 @@ public class MainActivity extends Activity {
         if (jpeg == null) { say("Take a photo first."); return; }
         if (photoView.px < 0) { say("Tap the photo to mark where the problem is."); return; }
         send.setEnabled(false);
+        askAgent.setVisibility(View.GONE);
         say("Sending…");
         if (catalog == null || unit.getSelectedItem() == null) { say("Still loading the units."); return; }
-        String u = ((Units.Unit) unit.getSelectedItem()).id, r = (String) room.getSelectedItem();
+        Units.Unit picked = (Units.Unit) unit.getSelectedItem();
+        String u = picked.id, label = picked.label, r = (String) room.getSelectedItem();
         String project = catalog.projectKey;
         io.execute(() -> {
             try {
                 JiraClient j = new JiraClient(secrets.site(), secrets.email(), secrets.token());
-                String key = j.raise(project, u, r, trade, text, photoView.px, photoView.py);
+                String key = j.raise(project, u, label, r, trade, text, photoView.px, photoView.py);
                 j.attach(key, jpeg);
                 runOnUiThread(() -> {
                     say("Sent " + key + ". SmartSnagFix routes it to the contractor who covers that unit and trade.");
+                    String url = j.browseUrl(key);
+                    askAgent.setText("Ask SmartSnagFix about " + key);
+                    askAgent.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
+                    askAgent.setVisibility(View.VISIBLE);
                     note.setText("");
                     jpeg = null;
                     photoView.setImageDrawable(null);
@@ -277,7 +293,7 @@ public class MainActivity extends Activity {
     // ---------- small view helpers ----------
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }
     private void say(String s) { if (status != null) status.setText(s); }
-    private void title(String s) { TextView t = text(s, 26, 0xFF172B4D); t.setTypeface(Typeface.SERIF, Typeface.ITALIC); }
+    private void title(String s) { TextView t = text(s, 26, INK); t.setTypeface(Typeface.SERIF, Typeface.ITALIC); }
     private void label(String s) { TextView t = text(s, 13, 0xFF626F86); t.setPadding(0, dp(14), 0, dp(2)); }
     private TextView text(String s, int sp, int color) {
         TextView t = new TextView(this);
@@ -296,13 +312,25 @@ public class MainActivity extends Activity {
         root.addView(e);
         return e;
     }
+    /** Filled ink (primary or picked) or an ink outline on paper; never Material gray, never an elevation shadow. */
+    private void flat(Button b, boolean filled) {
+        GradientDrawable d = new GradientDrawable();
+        d.setCornerRadius(dp(6));
+        d.setColor(filled ? INK : PAPER);
+        d.setStroke(dp(1), INK);
+        b.setBackground(d);
+        b.setTextColor(filled ? Color.WHITE : INK);
+        b.setStateListAnimator(null);
+        b.setElevation(0);
+    }
+
     private Button button(String s, boolean primary) {
         Button b = new Button(this);
         b.setText(s);
         b.setAllCaps(false);
         b.setGravity(Gravity.CENTER);
         b.setMinHeight(dp(52));
-        if (primary) { b.setBackgroundColor(0xFF172B4D); b.setTextColor(Color.WHITE); }
+        flat(b, primary);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(10);
         root.addView(b, lp);
