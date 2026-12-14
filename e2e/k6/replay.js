@@ -191,6 +191,35 @@ async function comeback() {
   }
 }
 
+/** Journey (live 15 Dec): after Reset in batches, as the Admin page runs it, HL-14 replays every step and HL-19 comes back after the sign-off. */
+async function afterReset() {
+  const { context, page, errors } = await openPage(browser, PANEL('HL-19'), '[data-testid="chain"]', { name: 'panel' });
+  try {
+    let from = 0;
+    for (let guard = 0; guard < 40; guard++) {
+      const r = await call(page, 'resetDemo', { from, count: 5 });
+      ok(r.ok, `reset: batch from ${from} ran (${r.ok ? '' : r.error.message})`);
+      if (!r.ok || r.data.next === undefined) break;
+      from = r.data.next;
+    }
+    await call(page, 'setActingRole', { role: 'qa' });
+    const d = await replayOf(page, 'HL-19');
+    const steps = d ? d.events.filter((e) => e.issueKey === 'HL-14' && e.kind === 'step_recorded').length : 0;
+    ok(steps === 8, `reset: HL-14 replays all 8 recorded steps (${steps})`);
+    ok(d && ['cause', 'plan_approved', 'witnessed', 'signed'].every((k) => d.events.some((e) => e.issueKey === 'HL-14' && e.kind === k)), 'reset: cause, plan, witness and sign-off are on the timeline');
+    const back = d ? d.events.findIndex((e) => e.kind === 'came_back') : -1;
+    ok(back > 0 && d.events[back - 1].state === 'proven', `reset: proven, then came back as HL-19 (event ${back})`);
+    await page.reload();
+    await page.locator('[data-testid="chain"]').waitFor();
+    await openReplay(page);
+    ok(!(await page.getByTestId('replay-play').isDisabled()), 'reset: Play is on (more than one event)');
+    const e = await errors();
+    ok(e.length === 0, `reset: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** Journey: the VP view's key opens the item's trail; the replay opens from there. */
 async function fromVpTrail() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=vp', '[data-testid="vp-strip"]', { name: 'vp' });
@@ -396,7 +425,7 @@ async function timing() {
   }
 }
 
-const GROUPS = { fromPanel, unitModel, playToEnd, comeback, fromVpTrail, crewPortal, ownerRoles, reducedMotion, keyboard, noWebgl, phone, noShift, timing };
+const GROUPS = { fromPanel, unitModel, playToEnd, comeback, afterReset, fromVpTrail, crewPortal, ownerRoles, reducedMotion, keyboard, noWebgl, phone, noShift, timing };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

@@ -1,7 +1,8 @@
 // "Watch the repair": the timeline from the chain and its audit rows (src/core/replay.ts), and who may read it.
 // Values checked 14 Dec on the seeded demo: HL-14 (closed) came back as HL-19 (5 of 8 steps recorded).
 import { describe, expect, it } from 'vitest';
-import { buildReplay, chainKeys, type Replay, type ReplayItem } from '../src/core/replay';
+import { buildReplay, chainKeys, impliedAudit, type Replay, type ReplayItem } from '../src/core/replay';
+import { loadDemo, resetInBatches } from '../static/building/src/demoLoad';
 import { demoPlanPoint, demoPlanRoomPoint } from '../src/seed/demoPlan';
 import { makeService } from './helpers';
 
@@ -169,5 +170,57 @@ describe('the unit model data', () => {
     await m.svc.setPersonaView(me, { persona: 'developer' });
     await m.svc.setActingRole(me, { role: 'contractor', company: 'Finecraft Interiors' });
     expect(data(await m.svc.getUnitItems(me, { unitId: 'A-13-1302' })).items).toEqual([]);
+  });
+});
+
+describe('every seed path gives a full replay (live 15 Dec: HL-37 and HL-41 played only "reported")', () => {
+  it('a demo loaded in parts on a fresh site and reset in batches replays every recorded step, witness and sign-off', async () => {
+    const m = makeService();
+    m.jiraAdmin.projects.clear();
+    m.confluence.spaces = new Set();
+    const run = (name: string, p: any) => (name === 'resetDemo' ? m.svc.resetDemo(me, p) : m.svc.setupDemoDev(me, p)) as never;
+    expect((await loadDemo(run, () => undefined)).error).toBeUndefined();
+    expect(await resetInBatches(run)).toBeNull();
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const keys = (await m.store.getSettings()).seedKeys!;
+    for (const k of keys) {
+      const records = await m.store.listRecords(k);
+      const r = data(await m.svc.getItemReplay(me, { issueKey: k })) as Replay;
+      const mine = r.events.filter((e) => e.issueKey === k);
+      expect(mine.filter((e) => e.kind === 'step_recorded').length, k).toBe(records.length);
+      expect(mine.filter((e) => e.kind === 'witnessed').length, k).toBe(records.filter((x) => x.witnessDecision === 'witnessed').length);
+      const sn = (await m.store.getSnag(k))!;
+      if (sn.signedAt) expect(mine.some((e) => e.kind === 'signed'), k).toBe(true);
+      // Nothing comes from the fallback on a freshly seeded item: the log has every row.
+      const c = { snag: sn, audit: await m.store.listAudit(k), records, rca: await m.store.getRca(k), plan: await m.store.getPlan(k) };
+      expect(impliedAudit(c), k).toEqual([]);
+      expect(c.audit.filter((a) => /^stage_(verified|witness_pending|headcount_pending)$/.test(a.action)).every((a) => (a.detail as { recordKey?: string }).recordKey), k).toBe(true);
+    }
+  });
+
+  it('an item seeded before the log had its rows (raised only) still plays from its records: proven, then came back', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const full = data(await m.svc.getItemReplay(me, { issueKey: 'HL-19' })) as Replay;
+    // As production stored it on 14 Dec: only the raised rows.
+    m.store.audits = m.store.audits.filter((a) => !['HL-14', 'HL-19'].includes(a.issueKey) || a.action === 'raised');
+    const r = data(await m.svc.getItemReplay(me, { issueKey: 'HL-19' })) as Replay;
+    const kinds = (x: Replay, k: string) => x.events.filter((e) => e.issueKey === k).map((e) => e.kind);
+    expect(kinds(r, 'HL-14')).toEqual(kinds(full, 'HL-14'));
+    expect(r.events.filter((e) => e.issueKey === 'HL-14' && e.kind === 'step_recorded')).toHaveLength(8);
+    const signed = r.events.findIndex((e) => e.kind === 'signed');
+    const back = r.events.findIndex((e) => e.kind === 'came_back');
+    expect(r.events[signed].state).toBe('proven');
+    expect(r.events[back]).toMatchObject({ issueKey: 'HL-19', state: 'open' });
+    expect(back).toBeGreaterThan(signed);
+    expect(r.events.at(-1)!.state).toBe('fixing');
+    const s2 = r.events.find((e) => e.issueKey === 'HL-14' && e.stepNo === 2)!;
+    expect(s2).toMatchObject({ crew: 2, label: "Ray Kim's crew of 2 recorded step 2." });
+  });
+
+  it('the fallback adds no second event when a live row and its record differ by a moment', () => {
+    const rec = { key: 'r', issueKey: 'X-1', seq: 1, attempt: 1, stepId: 'P#1', pinRoom: 'Bath', recordedBy: 'c', recordedAt: '2026-01-01T03:00:00Z', pass: true };
+    const audit = [{ key: 'a', issueKey: 'X-1', at: '2026-01-01T03:00:01Z', actor: 'c', action: 'stage_verified', detail: { seq: 1 } }, { key: 'b', issueKey: 'X-1', at: '2026-01-01T01:00:00Z', actor: 'q', action: 'raised' }];
+    expect(impliedAudit({ snag: { issueKey: 'X-1', unitId: 'U', room: 'Bath', raisedAt: '2026-01-01T01:00:00Z', raisedBy: 'q' }, audit, records: [rec] })).toEqual([]);
   });
 });

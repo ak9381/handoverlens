@@ -1,7 +1,8 @@
 // "Watch the repair": one punch item's chain (first visit to every comeback) as a timeline to play back over the room.
-// Every event is a stored audit row, with its evidence from the stage record it names; nothing here is made up.
+// Every event is a stored audit row, with its evidence from the stage record it names. An item stored before its chain
+// had audit rows (a demo seeded before 14 Dec) plays from the chain's own records: their times, people and photos.
 // Pure: names come in as a function. An owner reads roles, never names, step names, crew claims or money.
-import type { AuditEntry, Snag, StageRecord, Step } from './types';
+import type { AuditEntry, FixPlan, Rca, Snag, StageRecord, Step } from './types';
 
 export type ReplayKind = 'reported' | 'triaged' | 'cause' | 'plan_approved' | 'step_recorded' | 'witnessed' | 'claim' | 'rejected' | 'signed' | 'came_back' | 'rechecked';
 /** The marker's color at that moment: red open, amber being fixed, green proven. */
@@ -30,9 +31,11 @@ export type ReplayUnitItem = ReplaySpot & { state: ReplayState };
 export type Replay = { focus: string; unitId: string; room: string; timeZone?: string; spots: ReplaySpot[]; events: ReplayEvent[]; items?: ReplayUnitItem[] };
 
 export type ReplayItem = {
-  snag: Pick<Snag, 'issueKey' | 'unitId' | 'room' | 'raisedAt' | 'raisedBy' | 'comebackOf' | 'pinX' | 'pinY' | 'pinOnPlan' | 'source' | 'photoKey'>;
+  snag: Pick<Snag, 'issueKey' | 'unitId' | 'room' | 'raisedAt' | 'raisedBy' | 'comebackOf' | 'pinX' | 'pinY' | 'pinOnPlan' | 'source' | 'photoKey' | 'signedAt' | 'signedBy' | 'triage'>;
   audit: AuditEntry[];
   records: StageRecord[];
+  rca?: Pick<Rca, 'status' | 'causeClass' | 'recordedAt' | 'recordedBy' | 'confirmedAt' | 'confirmedBy'>;
+  plan?: Pick<FixPlan, 'status' | 'approvedAt' | 'approvedBy'>;
   steps: Pick<Step, 'stepId' | 'stepNo' | 'name' | 'limit'>[];
 };
 export type ReplayOpts = { owner: boolean; nameOf: (actor: string) => string; timeZone?: string };
@@ -136,11 +139,46 @@ function eventOf(e: AuditEntry, it: ReplayItem, o: ReplayOpts): Omit<ReplayEvent
   return { ...ev, ...(reading ? { reading } : {}), ...(reading && limit ? { limit } : {}), label: `${upper(head)}${tail}.` };
 }
 
+/**
+ * The audit rows the chain's own records imply and the stored log lacks (an item stored before the log had them): the
+ * raise, the cause, the plan, each recorded step, its witness and claim check, and the sign-off.
+ */
+export function impliedAudit(it: Pick<ReplayItem, 'snag' | 'audit' | 'records' | 'rca' | 'plan'>): AuditEntry[] {
+  const { snag, audit, records, rca, plan } = it;
+  const out: AuditEntry[] = [];
+  // Counted, not matched by time: a live row's time can differ from its record's by the moments between them.
+  const logged = (match: (action: string) => boolean, seq?: number) => audit.filter((a) => match(a.action) && (seq === undefined || ((a.detail as Detail | undefined)?.seq ?? (a.action.startsWith('quick_fix') ? 1 : undefined)) === seq)).length;
+  const has = (action: string) => logged((x) => x === action) > 0;
+  const add = (at: string | undefined, actor: string | undefined, action: string, detail?: object) => {
+    if (at && actor) out.push({ key: `${snag.issueKey}#${at}#implied-${String(out.length).padStart(2, '0')}`, issueKey: snag.issueKey, at, actor, action, detail: { implied: true, ...detail } });
+  };
+  if (!has('raised')) add(snag.raisedAt, snag.raisedBy, 'raised', snag.comebackOf ? { comebackOf: snag.comebackOf } : {});
+  if (rca && !has('rca_recorded')) add(rca.recordedAt, rca.recordedBy, 'rca_recorded', { causeClass: rca.causeClass });
+  if (rca?.status === 'confirmed' && !has('rca_confirmed')) add(rca.confirmedAt, rca.confirmedBy, 'rca_confirmed');
+  if (plan?.status === 'approved' && !has('plan_approved')) add(plan.approvedAt, plan.approvedBy, 'plan_approved');
+  const bySeq = new Map<number, StageRecord[]>();
+  for (const r of [...records].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))) bySeq.set(r.seq, [...(bySeq.get(r.seq) ?? []), r]);
+  for (const [seq, rs] of bySeq) {
+    const d = (r: StageRecord) => ({ seq, stepId: r.stepId });
+    const steps = logged((x) => RECORDED.has(x), seq);
+    rs.slice(steps).forEach((r) => add(r.recordedAt, r.recordedBy, 'stage_verified', d(r)));
+    const seen = rs.filter((r) => r.witnessDecision === 'witnessed');
+    seen.slice(logged((x) => x === 'stage_witnessed', seq)).forEach((r) => add(r.witnessAt, r.witnessBy, 'stage_witnessed', d(r)));
+    const checked = rs.filter((r) => r.claimDecision);
+    checked.slice(logged((x) => x === 'claim_accepted' || x === 'claim_sent_back', seq)).forEach((r) => add(r.claimReviewedAt, r.claimReviewedBy, r.claimDecision === 'accepted' ? 'claim_accepted' : 'claim_sent_back', d(r)));
+  }
+  if (snag.signedAt && !has('signed')) add(snag.signedAt, snag.signedBy, 'signed');
+  return out;
+}
+
 const NEXT: Partial<Record<ReplayKind, ReplayState>> = { came_back: 'open', plan_approved: 'fixing', step_recorded: 'fixing', witnessed: 'fixing', signed: 'proven' };
 
 /** The timeline for `focus`: every item on its chain the viewer may see, in time order, each event with the marker's state. */
 export function buildReplay(focus: string, items: ReplayItem[], o: ReplayOpts): Replay {
-  const raw = items.flatMap((it) => it.audit.map((e) => ({ e, ev: eventOf(e, it, o) })));
+  const raw = items.flatMap((it) => {
+    const full = { ...it, audit: [...it.audit, ...impliedAudit(it)] };
+    return full.audit.map((e) => ({ e, ev: eventOf(e, full, o) }));
+  });
   raw.sort((a, b) => a.e.at.localeCompare(b.e.at) || a.e.key.localeCompare(b.e.key));
   let state: ReplayState = 'open';
   const events: ReplayEvent[] = [];

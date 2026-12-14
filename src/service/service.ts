@@ -2094,10 +2094,18 @@ export class HandoverService {
         snag.photoKey = `${issueKey}/${sha.slice(0, 16)}`;
         await this.store.putPhoto(snag.photoKey, cap.photoDataUrl);
       }
-      await this.commit([
-        { kind: 'snag', value: snag },
-        { kind: 'audit', value: await this.audit(issueKey, snag.raisedBy, 'raised', { source: 'field', unitId: unit.unitId, room: snag.room, woId: snag.woId, photo: !!sha, ...(cap.clip ? { clip: true } : {}), ...(c.pointFound === true ? { pointed: true } : {}), ...(snag.urgent ? { urgent: true } : {}) }) },
-      ]);
+      // Two trigger runs (issue created, then updated by the photo upload) can both get here: one makes the punch item.
+      // The other waits for it, so its photo check after this finds the item (the photo may have landed after the read).
+      if (!(await this.store.claimMeta(`capture:${issueKey}`, { at: now }))) {
+        for (let i = 0; i < 10 && !(await this.store.getSnag(issueKey)); i++) await new Promise((r) => setTimeout(r, 500));
+        return fail('INVALID_STATE', 'Already a punch item.');
+      }
+      const raised = await this.audit(issueKey, snag.raisedBy, 'raised', { source: 'field', unitId: unit.unitId, room: snag.room, woId: snag.woId, photo: !!sha, ...(cap.clip ? { clip: true } : {}), ...(c.pointFound === true ? { pointed: true } : {}), ...(snag.urgent ? { urgent: true } : {}) });
+      await this.commit([{ kind: 'snag', value: snag }, { kind: 'audit', value: raised }]).catch(async (e) => {
+        // Nothing saved: free the capture so the next trigger run can make it.
+        if (!(await this.store.getSnag(issueKey))) await this.store.deleteMeta(`capture:${issueKey}`);
+        throw e;
+      });
       await this.portalForQuick(snag, wo?.contractorName);
       await this.autoPlan({ accountId }, snag);
       return ok({ issueKey, woId: snag.woId, ...(snag.triage ? { triage: 'pending' as const } : {}) });
@@ -2835,7 +2843,7 @@ export class HandoverService {
     for (const k of chainKeys(snags, key)) {
       if (await blocked(snags.find((x) => x.issueKey === k)!)) continue;
       const c = (await this.loadChain(k))!;
-      items.push({ snag: c.snag, audit: await this.store.listAudit(k), records: c.records, steps: c.procedure?.steps ?? [] });
+      items.push({ snag: c.snag, audit: await this.store.listAudit(k), records: c.records, rca: c.rca, plan: c.plan, steps: c.procedure?.steps ?? [] });
     }
     const s = await this.store.getSettings();
     const r = buildReplay(key, items, { owner, nameOf: (a) => this.nameOf(a, v), timeZone: this.rulesOf(s).timeZone });
@@ -4091,6 +4099,8 @@ export class HandoverService {
   private async writeSeedChain(sn: SeedSnag, wo: WorkOrder, chain: ReturnType<typeof buildSeedChain>): Promise<'new' | 'indeterminate' | 'done'> {
     const key = chain.snag.issueKey;
     await this.store.clearChain(key);
+    // The review loop's one-notice claims go with the chain, so the same step recorded again after a reset notifies.
+    for (const m of await this.store.listMeta(`notice:${key}:`)) await this.store.deleteMeta(m.key);
     const ops: AtomicOp[] = [{ kind: 'snag', value: chain.snag }];
     if (chain.rca) ops.push({ kind: 'rca', value: chain.rca });
     if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
@@ -4646,6 +4656,8 @@ export function seedChainAudit(sn: SeedSnag, chain: Pick<ReturnType<typeof build
   const plus = (iso: string, min: number) => new Date(Date.parse(iso) + min * 60_000).toISOString();
   const orig = sn.comebackOf !== undefined ? SEED_SNAGS[sn.comebackOf] : undefined;
   const proc = orig && PROCEDURES.find((d) => d.discipline === orig.discipline);
+  // An owner's written notice was accepted at triage by the seed's QA a few minutes after it came in.
+  if (snag.triage === 'accepted') add(plus(snag.raisedAt, 6), SEED_ACTORS.qa, 'triage_accepted', { discipline: snag.discipline, woId: snag.woId });
   if (snag.comebackOf && sn.failedStep && proc) add(plus(snag.raisedAt, 4), SEED_ACTORS.qa, 'comeback_step_marked', { stepId: `${proc.procedureId}#${sn.failedStep.stepNo}`, reason: sn.failedStep.note, comebackOf: snag.comebackOf });
   if (rca) add(rca.recordedAt, rca.recordedBy, 'rca_recorded', { causeClass: rca.causeClass, method: rca.method });
   if (rca?.status === 'confirmed') add(rca.confirmedAt, rca.confirmedBy, 'rca_confirmed');
@@ -4658,10 +4670,11 @@ export function seedChainAudit(sn: SeedSnag, chain: Pick<ReturnType<typeof build
   }
   for (const r of records) {
     const status = r.witnessBy ? 'witness_pending' : r.headcountBy ? 'headcount_pending' : 'verified';
-    add(r.recordedAt, r.recordedBy, `stage_${status}`, { seq: r.seq, stepId: r.stepId, reading: r.reading, ...(r.crew !== undefined ? { crew: r.crew } : {}), ...(r.claimFlag ? { claimFlag: r.claimFlag, claimReason: r.claimReason } : {}) });
+    add(r.recordedAt, r.recordedBy, `stage_${status}`, { seq: r.seq, stepId: r.stepId, recordKey: r.key, reading: r.reading, ...(r.crew !== undefined ? { crew: r.crew } : {}), ...(r.claimFlag ? { claimFlag: r.claimFlag, claimReason: r.claimReason } : {}) });
     if (r.witnessBy) add(r.witnessAt, r.witnessBy, 'stage_witnessed', { seq: r.seq });
     if (r.headcountBy) add(r.headcountAt, r.headcountBy, 'crew_confirmed', { seq: r.seq, crewSeen: r.witnessCrew });
     if (r.measuredBy) add(r.measuredAt, r.measuredBy, 'quantity_measured', { seq: r.seq, measuredQty: r.measuredQty });
+    if (r.claimDecision) add(r.claimReviewedAt, r.claimReviewedBy, r.claimDecision === 'accepted' ? 'claim_accepted' : 'claim_sent_back', { seq: r.seq, recordKey: r.key });
   }
   if (snag.signedAt) {
     add(snag.signedAt, snag.signedBy, 'signed');
