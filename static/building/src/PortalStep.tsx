@@ -10,6 +10,8 @@ import ContractorActions from './ContractorActions';
 import { Icon } from './icons';
 import { DoorField, useDoorCode } from './DoorField';
 import { clockTime, dayTime, zoneOf } from './clock';
+import { ReadingBar } from './Decide';
+import { citeShort, closeRefusal, moreSummary, nudgeReading, readingStep, recordedLine } from './portalMath';
 
 type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string };
 const requestParam = () => new URLSearchParams(location.search).get('request') ?? undefined;
@@ -70,12 +72,6 @@ function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) =
   );
 }
 
-/** "DemoDev MS-WP-03 Bathroom waterproofing repair, step 6" as the chip the panel shows: "MS-WP-03 · step 6". */
-const citeShort = (c: string) => {
-  const m = /([A-Z]{2}-[A-Z]{2}-\d+).*, step (\w+)$/.exec(c);
-  return m ? `${m[1]} · step ${m[2]}` : c;
-};
-
 type Cell = 'done' | 'wait' | 'next' | 'rejected' | 'locked';
 const CELL_ICON = { done: 'check', wait: 'clock', next: 'camera', rejected: 'camera', locked: 'lock' } as const;
 
@@ -98,9 +94,9 @@ function PortalRail({ v }: { v: PortalView }) {
     return v.planApproved && v.next ? 'wait' : 'locked';
   });
   return (
-    <div className="hl-prail" style={{ ['--cols' as string]: v.total }} role="progressbar" aria-label="Steps done" aria-valuemin={0} aria-valuemax={v.total} aria-valuenow={v.done} aria-valuetext={`${v.done} of ${v.total} steps proven`}>
+    <div className="hl-prail" data-testid="portal-rail" style={{ ['--cols' as string]: v.total }} role="progressbar" aria-label="Steps done" aria-valuemin={0} aria-valuemax={v.total} aria-valuenow={v.done} aria-valuetext={`${v.done} of ${v.total} steps proven`}>
       {cells.map((k, n) => (
-        <span key={n} className={k} aria-hidden="true">
+        <span key={n} className={k} style={{ ['--i' as string]: n }} aria-hidden="true">
           <i><Icon name={CELL_ICON[k]} size={16} /></i>
           <b>{n + 1}</b>
         </span>
@@ -123,6 +119,30 @@ function PortalSkeleton() {
   );
 }
 
+/** A reading the step asks for: a stepper the thumb can hit, the number typed if needed, and the bar against its limit. */
+function ReadingField({ value, onChange, limit }: { value: string; onChange: (v: string) => void; limit: NonNullable<PortalView['next']>['limit'] }) {
+  const by = readingStep(limit);
+  const n = Number(value);
+  const typed = value !== '' && Number.isFinite(n);
+  return (
+    <div className="hl-field hl-preading">
+      <label htmlFor="p-reading">Reading{limit ? ` (${limit.unit})` : ''}</label>
+      <div className="hl-stepper">
+        <button type="button" className="hl-btn" aria-label="Lower: reading" disabled={!typed || n <= 0} onClick={() => onChange(nudgeReading(value, -by))}>−</button>
+        <input id="p-reading" className="hl-input" data-testid="portal-reading" inputMode="decimal" value={value} placeholder="0" aria-describedby="p-reading-h" onChange={(e) => onChange(e.target.value.replace(/[^\d.]/g, ''))} />
+        <button type="button" className="hl-btn" aria-label="Higher: reading" onClick={() => onChange(nudgeReading(value, by))}>+</button>
+      </div>
+      {limit && typed ? (
+        <div id="p-reading-h"><ReadingBar value={n} unit={limit.unit} limit={limit.value} op={limit.op} /></div>
+      ) : (
+        <span id="p-reading-h" className="hl-helper">{limit ? `Limit ${formatLimit(limit)}` : 'Type what the gauge shows.'}</span>
+      )}
+    </div>
+  );
+}
+
+type Recorded = { seq: number; at: string; line: string };
+
 function ContractorStep() {
   const [v, setV] = useState<PortalView | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -133,13 +153,18 @@ function ContractorStep() {
   const [crew, setCrew] = useState('');
   const [mat, setMat] = useState('');
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false); // a double tap lands before React re-renders; the ref stops the second upload
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  // After Record: the step and time, who was told, and the way on to the next step.
+  const [recorded, setRecorded] = useState<Recorded | null>(null);
+  const [more, setMore] = useState(false);
   // A failed upload keeps the photo and the numbers, so Retry sends the same thing again.
   const [failed, setFailed] = useState<string | null>(null);
   // Receipts: the slip being confirmed, and a refusal shown under its own button.
   const [slipBusy, setSlipBusy] = useState<string | null>(null);
   const [slipErr, setSlipErr] = useState<{ slipId: string; text: string; demo?: boolean } | null>(null);
   const file = useRef<HTMLInputElement>(null);
+  const takeBtn = useRef<HTMLButtonElement>(null);
   const door = useDoorCode(`portal-${requestParam() ?? ''}`);
   const load = async () => {
     const r = await call<PortalView>('portalView', { requestKey: new URLSearchParams(location.search).get('request') ?? undefined });
@@ -170,32 +195,31 @@ function ContractorStep() {
   // A claim sent back keeps its photo and reading: only the numbers are entered again.
   const numbersOnly = !!step?.numbersOnly;
   const save = async () => {
-    if (!step || (!photo && !numbersOnly)) return;
+    if (!step || (!photo && !numbersOnly) || busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     setMsg(null);
     setFailed(null);
     const claim = { ...(crew !== '' ? { crew: Number(crew) } : {}), ...(mat !== '' ? { materialQty: Number(mat) } : {}) };
     const evidence = numbersOnly ? { dataUrl: '' } : { dataUrl: photo, reading: reading === '' ? undefined : Number(reading), capturedAt, ...(v?.doorCodes ? { doorCode: door.code } : {}) };
-    const r = await call<{ status: string; claim?: string }>('portalRecordStep', { seq: step.seq, ...evidence, ...claim, requestKey: new URLSearchParams(location.search).get('request') ?? undefined });
+    // notified: the person the loop told, when the server names one (optional, so a server without it still reads).
+    const r = await call<{ status: string; claim?: string; notified?: string }>('portalRecordStep', { seq: step.seq, ...evidence, ...claim, requestKey: new URLSearchParams(location.search).get('request') ?? undefined });
+    busyRef.current = false;
     setBusy(false);
     if (!r.ok) return setFailed(r.error.message);
     if (v?.doorCodes && !numbersOnly) door.keep(door.code);
-    // A rejection (reading out of limit) comes first: a claim on a rejected step is not what holds it.
-    setMsg(
-      r.data.status === 'rejected'
-        ? { kind: 'error', text: `Step ${step.seq} saved but outside the limit. Fix it and record it again.` }
-        : r.data.status === 'headcount_pending'
-        ? { kind: 'warning', text: `Step ${step.seq} saved. Someone on site confirms the crew next.` }
-        : r.data.claim
-        ? { kind: 'warning', text: `Step ${step.seq} saved. Waiting on the engineer to check your claim.` }
-        : r.data.status === 'witness_pending'
-          ? { kind: 'success', text: `Step ${step.seq} saved. It's a hold point: waiting on the witness.` }
-          : { kind: 'success', text: `Step ${step.seq} saved.` },
-    );
+    // A rejection (reading out of limit) stays on the step: the contractor fixes it and records it again.
+    if (r.data.status === 'rejected') setMsg({ kind: 'error', text: `Step ${step.seq} saved but outside the limit. Fix it and record it again.` });
+    else setRecorded({ seq: step.seq, at: new Date().toISOString(), line: recordedLine(r.data.status, r.data.claim, r.data.notified) });
     setPhoto(null);
     setReading('');
     setMat('');
+    setMore(false);
     load();
+  };
+  const next = () => {
+    setRecorded(null);
+    requestAnimationFrame(() => takeBtn.current?.focus());
   };
   const received = async (sl: NonNullable<PortalView['materialsToConfirm']>[number], demoOverride = false) => {
     setSlipBusy(sl.slipId);
@@ -209,26 +233,41 @@ function ContractorStep() {
   };
   const slips = v.materialsToConfirm ?? [];
   const quick = v.total === 1;
+  const zone = zoneOf(v.rules);
   const over = !!step && ((step.crewMax !== undefined && crew !== '' && Number(crew) > step.crewMax) || (!!step.material && mat !== '' && Number(Number(mat).toFixed(2)) > step.material.max));
+  const needDoor = !!v.doorCodes && !numbersOnly && door.code.trim().length < 6;
   const why = !step
     ? undefined
     : !photo && !numbersOnly
       ? 'Take a photo first'
-      : v.doorCodes && !numbersOnly && door.code.trim().length < 6
+      : needDoor
         ? 'Enter the door code'
-      : step.kind === 'test' && reading === '' && !numbersOnly
+      : step.kind === 'test' && !numbersOnly && (reading === '' || !Number.isFinite(Number(reading)))
         ? 'Add the reading'
         : step.crewMax !== undefined && crew === ''
           ? 'Add the crew'
           : step.material && mat === ''
             ? `Add the ${step.material.name.toLowerCase()} used`
             : undefined;
-  const stamp = photo && capturedAt ? clockTime(capturedAt, zoneOf(v.rules)) : null;
+  // Door code, crew and material fold under one line. The fold opens itself when one of them is still needed
+  // (the site's door code, a material amount) or over its allowance, so Record never waits on a hidden field.
+  const hasMore = !!step && ((!!v.doorCodes && !numbersOnly) || step.crewMax !== undefined || !!step.material);
+  // Not the crew: it starts at the allowance, and an emptied crew field is one the user already has open.
+  const mustOpen = !!step && (needDoor || (!!step.material && mat === '') || over);
+  const stamp = photo && capturedAt ? clockTime(capturedAt, zone) : null;
+  const refusal = recorded || !step ? null : closeRefusal(v);
   return (
     <div className="hl-portal" data-testid="portal-step">
       <div className="hl-portal-head"><HoldTag issueKey={v.issueKey} /> <span>{v.company}</span></div>
       <h1 className="hl-portal-title">Unit {v.unitId.split('-')[2] ?? v.unitId}, {v.room}</h1>
-      {!quick && v.total > 0 && <PortalRail v={v} />}
+      {!quick && v.total > 0 && (
+        <div className="hl-pprog">
+          {/* The visible count; portal-progress below says the same to a screen reader, next to the step name. */}
+          {/* It stays while the recorded line shows (naming that step), so the rail never jumps up and back. */}
+          {(recorded || step) && <p className="hl-pstepof" aria-hidden="true" data-testid="portal-stepof">Step {recorded?.seq ?? step?.seq} of {v.total}</p>}
+          <PortalRail v={v} />
+        </div>
+      )}
       {msg && <div className={`hl-msg ${msg.kind}`} role="status">{msg.text}</div>}
       {slips.length > 0 && (
         <section className="hl-receipts" aria-labelledby="p-receipts" data-testid="portal-receipts">
@@ -240,7 +279,7 @@ function ContractorStep() {
                 <Icon name="tag" size={20} />
                 <span>
                   <b>{slipBusy === sl.slipId ? 'Confirming...' : `Received ${sl.qty} ${sl.unit} ${sl.name}`}</b>
-                  <small>Issued {dayTime(sl.at, zoneOf(v.rules))}</small>
+                  <small>Issued {dayTime(sl.at, zone)}</small>
                 </span>
               </button>
               {slipErr?.slipId === sl.slipId && <ErrorMsg message={slipErr.text} />}
@@ -249,13 +288,23 @@ function ContractorStep() {
           ))}
         </section>
       )}
-      {!v.planApproved ? (
+      {recorded ? (
+        <section className="hl-precorded" aria-labelledby="p-recorded" data-testid="portal-recorded">
+          <h2 id="p-recorded" role="status"><Icon name="check" size={20} /> Step {recorded.seq} recorded {clockTime(recorded.at, zone)}</h2>
+          <p data-testid="portal-recorded-who">{recorded.line}</p>
+          {step ? (
+            <button type="button" className="hl-btn primary big" data-testid="portal-next" onClick={next}>Next: step {step.seq}</button>
+          ) : (
+            <p className="hl-helper">{v.waitingOnWitness.length ? 'Nothing else to record until the witness checks the hold point.' : 'All steps are recorded.'}</p>
+          )}
+        </section>
+      ) : !v.planApproved ? (
         <p className="hl-portal-lead">The repair plan isn't approved yet. You'll get the steps here once it is.</p>
       ) : !step ? (
         <p className="hl-portal-lead">Nothing to record right now. {v.waitingOnWitness.length ? 'The witness checks the hold points next.' : 'All steps are recorded.'}</p>
       ) : (
         <section className="hl-portal-card" aria-labelledby="p-step">
-          {/* The rail above shows which step this is; the words stay for a screen reader. A quick fix has no rail. */}
+          {/* The visible count sits on the rail above; the words stay here for a screen reader. A quick fix has no rail. */}
           <div className={quick ? 'hl-portal-progress' : 'hl-sr'} data-testid="portal-progress">{quick ? 'Quick fix: one after photo' : `Step ${step.seq} of ${v.total}`}</div>
           <h2 id="p-step">{step.retry ? 'Again: ' : ''}{step.name}</h2>
           {step.citation && <small className="hl-cite-tag" title={step.citation}><Icon name="doc" size={12} /><span>{citeShort(step.citation)}</span></small>}
@@ -272,39 +321,47 @@ function ContractorStep() {
               {/* The frame is where the photo will appear: empty it holds the one button, then the photo fills it. */}
               <div className={`hl-pframe${photo ? ' has' : ''}`}>
                 {photo && <img src={photo} alt="Your photo for this step" className="hl-portal-thumb" data-testid="portal-thumb" />}
-                <button className={`hl-btn big hl-pframe-btn ${photo ? '' : 'primary'}`} data-testid="portal-photo" onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
+                <button ref={takeBtn} className={`hl-btn big hl-pframe-btn ${photo ? '' : 'primary'}`} data-testid="portal-photo" onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
                 {stamp && <span className="hl-pframe-stamp">Taken {stamp}</span>}
               </div>
               {perr && <ErrorMsg message={perr} />}
-              {/* The photo is the step's one job: the door code comes after it, not in front of it. */}
-              {v.doorCodes && <DoorField door={door} demoCode={v.demoDoorCode} idPrefix="p-" />}
             </>
           )}
-          <div className="hl-portal-fields">
-            {step.kind === 'test' && !numbersOnly && (
-              <div className="hl-field">
-                <label htmlFor="p-reading">Reading{step.limit ? ` (limit ${formatLimit(step.limit)})` : ''}</label>
-                <input id="p-reading" className="hl-input" inputMode="decimal" value={reading} onChange={(e) => setReading(e.target.value)} />
+          {step.kind === 'test' && !numbersOnly && <ReadingField value={reading} onChange={setReading} limit={step.limit} />}
+          {hasMore && (
+            <details className="hl-pmore" data-testid="portal-more" open={more || mustOpen} onToggle={(e) => setMore(e.currentTarget.open)}>
+              <summary>{moreSummary({ door: !!v.doorCodes && !numbersOnly, crew, crewMax: step.crewMax, material: step.material?.name })}</summary>
+              <div className="hl-portal-fields">
+                {/* The photo is the step's one job: the door code comes after it, not in front of it. */}
+                {v.doorCodes && !numbersOnly && <DoorField door={door} demoCode={v.demoDoorCode} idPrefix="p-" />}
+                {step.crewMax !== undefined && (
+                  <div className="hl-field">
+                    <label htmlFor="p-crew">Crew on this step</label>
+                    <Stepper id="p-crew" label="crew" value={crew} onChange={setCrew} min={1} describedBy="p-crew-h" testId="portal-crew" />
+                    <span id="p-crew-h" className="hl-helper">Procedure allows {step.crewMax}</span>
+                  </div>
+                )}
+                {step.material && (
+                  <div className="hl-field">
+                    <label htmlFor="p-mat">{step.material.name} used ({step.material.unit})</label>
+                    <input id="p-mat" className="hl-input" data-testid="portal-mat" inputMode="decimal" value={mat} onChange={(e) => setMat(e.target.value)} aria-describedby="p-mat-h" />
+                    <span id="p-mat-h" className="hl-helper">Procedure allows {step.material.max} {step.material.unit}</span>
+                  </div>
+                )}
               </div>
-            )}
-            {step.crewMax !== undefined && (
-              <div className="hl-field">
-                <label htmlFor="p-crew">Crew on this step</label>
-                <Stepper id="p-crew" label="crew" value={crew} onChange={setCrew} min={1} describedBy="p-crew-h" testId="portal-crew" />
-                <span id="p-crew-h" className="hl-helper">Procedure allows {step.crewMax}</span>
-              </div>
-            )}
-            {step.material && (
-              <div className="hl-field">
-                <label htmlFor="p-mat">{step.material.name} used ({step.material.unit})</label>
-                <input id="p-mat" className="hl-input" data-testid="portal-mat" inputMode="decimal" value={mat} onChange={(e) => setMat(e.target.value)} aria-describedby="p-mat-h" />
-                <span id="p-mat-h" className="hl-helper">Procedure allows {step.material.max} {step.material.unit}</span>
-              </div>
-            )}
-          </div>
+            </details>
+          )}
           {over && <div className="hl-msg warning" data-testid="portal-over">Over the allowance: the engineer will check this step.</div>}
           {failed && <div className="hl-msg error" role="alert" data-testid="portal-failed">Upload failed: {failed}</div>}
         </section>
+      )}
+      {refusal && (
+        // The gate's refusal before anyone tries: how many steps have no proof, and the first one's citation.
+        <details className="hl-pclose" data-testid="portal-refused">
+          <summary>{refusal.sentence}</summary>
+          <p><span className="hl-cite-tag"><Icon name="doc" size={12} />{refusal.cite}</span> {refusal.needs}.</p>
+          <p className="hl-helper" data-testid="portal-refused-why">Ask SmartSnagFix why: the company's procedure needs proof of every step, and a different person checks it before the item closes. A photo of each step is that proof.</p>
+        </details>
       )}
       {v.claims?.map((c) => (
         <div key={c.seq} className="hl-notice" data-testid={`portal-claim-${c.seq}`}>Step {c.seq} · {c.reason.replace(/, allowance/g, ' · allowance')}. Waiting on the engineer to check your claim.</div>
@@ -312,7 +369,7 @@ function ContractorStep() {
       {v.waitingOnWitness.length > 0 && <div className="hl-helper">{quick ? 'QA or a witness checks it next.' : `Waiting on the witness for step ${v.waitingOnWitness.join(', ')}.`}</div>}
       {/* Save stays in reach at the bottom, with the reason it is disabled right above it; the two ways out sit under it. */}
       <div className="hl-psave">
-        {step && v.planApproved && (
+        {step && v.planApproved && !recorded && (
           <>
             <span id="p-why" className="hl-psave-why"><WhyDisabled why={busy ? undefined : why} /></span>
             <button className={`hl-btn big ${photo || numbersOnly ? 'primary' : ''}`} data-testid="portal-save" disabled={busy || !!why} aria-describedby="p-why" onClick={save}>{busy ? 'Saving...' : failed ? 'Try again' : `Record step ${step.seq}`}</button>
