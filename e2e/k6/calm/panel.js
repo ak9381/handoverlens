@@ -12,7 +12,8 @@ const HL10_BEFORE = { 390: [24, 27], 1440: [24, 27] };
 const HL10_BUDGET = { 390: [20, 22], 1440: [20, 22] }; // after: 20 and 22
 // HL-10's More, opened: cause, an 8-row plan table with its tags, 18 history rows, trail, materials, room in 3D.
 const MORE_BEFORE = { 390: [28, 116], 1440: [28, 116] };
-const MORE_BUDGET = { 390: [26, 24], 1440: [26, 24] }; // after: 26 and 24
+// +1 control in More for QA: Something else got damaged? (damage-open, R4) on an item with repair work recorded.
+const MORE_BUDGET = { 390: [27, 24], 1440: [27, 24] }; // after: 27 and 24
 // HL-17 as the approver: the card, then the band repeating Review the fix plan and Ask, then More open with the plan.
 const PLAN_BEFORE = { 390: [21, 73], 1440: [21, 73] };
 const PLAN_BUDGET = { 390: [12, 18], 1440: [12, 18] }; // after: 12 and 18

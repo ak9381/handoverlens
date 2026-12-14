@@ -22,6 +22,8 @@ import { MaterialsDesk } from './materialsDesk';
 import { BillingDesk, reviewerRole } from './billing';
 import { LoopDesk } from './loop';
 import { RecheckDesk } from './recheck';
+import { WalkDesk } from './qaWalk';
+import { DisputeDesk } from './dispute';
 import { isHazard } from '../core/hazard';
 import { VpDesk } from './vp';
 import { FixerDesk } from './fixers';
@@ -1128,7 +1130,7 @@ export class HandoverService {
    * The raise path. `imp` is the CSV import's hold on one row: `issueKey` when an earlier try already made the Jira
    * issue (it is reused, never made again), `onIssue` to note a new issue's key before anything else can fail.
    */
-  private async raise(caller: Caller, p: RaiseInput, imp?: { issueKey?: string; onIssue?: (issueKey: string) => Promise<void> }): Promise<Result<Raised>> {
+  private async raise(caller: Caller, p: RaiseInput, imp?: { issueKey?: string; onIssue?: (issueKey: string) => Promise<void>; extra?: Pick<Snag, 'causedBy' | 'lane'> }): Promise<Result<Raised>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -1168,7 +1170,7 @@ export class HandoverService {
       const now = this.now();
       const handover = unit.handoverDate ?? settings.possessionDate;
       const stage = handover && now >= handover ? 'warranty' : 'before_handover';
-      const snag: Snag = { issueKey, unitId: unit.unitId, room: p.room, discipline: p.discipline, rawText: raw, state: 'raised', raisedBy: v.actorId, raisedAt: now, woId: wo?.woId ?? '', lane: laneFor(p.discipline, raw), stage, ...(p.urgent === true || URGENT_SIGNS.test(raw) ? { urgent: true } : {}), ...(pick ? { pick } : {}) };
+      const snag: Snag = { issueKey, unitId: unit.unitId, room: p.room, discipline: p.discipline, rawText: raw, state: 'raised', raisedBy: v.actorId, raisedAt: now, woId: wo?.woId ?? '', lane: laneFor(p.discipline, raw), stage, ...(p.urgent === true || URGENT_SIGNS.test(raw) ? { urgent: true } : {}), ...(pick ? { pick } : {}), ...(imp?.extra ?? {}) };
       if (p.dataUrl && photoHash) {
         snag.photoKey = `${issueKey}/${photoHash.slice(0, 16)}`;
         await this.store.putPhoto(snag.photoKey, p.dataUrl);
@@ -1414,6 +1416,8 @@ export class HandoverService {
       if (!p.note?.trim() || p.note.length > 1000) return fail('VALIDATION', 'Add a short note (up to 1000 characters).');
       const evidence = await this.storedPhoto(c.snag.issueKey, p.photoKey);
       if (!evidence) return fail('VALIDATION', 'Add one evidence photo.');
+      // Damaged during another repair (R4): the repairing work order is the draft's other trade unless the engineer picks one.
+      if (p.causeClass === 'other_trade' && !p.causedByWo && c.snag.causedBy) p = { ...p, causedByWo: c.snag.causedBy.woId };
       if (p.causeClass === 'other_trade' && !p.causedByWo) return fail('VALIDATION', 'Other trade needs the work order that caused it.');
       const now = this.now();
       const rca: Rca = {
@@ -1535,7 +1539,7 @@ export class HandoverService {
       const proc = (await this.loadProcedure(best.pageId)).procedure!;
       const r = await this.saveProposal(
         caller,
-        { issueKey: c.snag.issueKey, pageId: best.pageId, stepIds: proc.steps.filter((s) => s.required).map((s) => s.stepId).join(','), causeClass: 'workmanship', causeNote: `Matches ${proc.procedureId} defect types; cause to be confirmed by the contractor's investigation.` },
+        { issueKey: c.snag.issueKey, pageId: best.pageId, stepIds: proc.steps.filter((s) => s.required).map((s) => s.stepId).join(','), ...(c.snag.causedBy ? { causeClass: 'other_trade', causeNote: `Damaged during the repair of ${c.snag.causedBy.issueKey}; cause to be confirmed by the contractor's investigation.` } : { causeClass: 'workmanship', causeNote: `Matches ${proc.procedureId} defect types; cause to be confirmed by the contractor's investigation.` }) },
         'user',
       );
       if (!r.ok) return r as Result<never>;
@@ -2264,6 +2268,7 @@ export class HandoverService {
         // A comeback: the crew sees which item it came back from and the step QA marked failed, not just "no plan yet".
         ...(c.snag.comebackOf ? { cameBackFrom: { of: c.snag.comebackOf, ...(await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps').then((m) => (m?.[c.snag.issueKey] ? { stepNo: Number(m[c.snag.issueKey].stepId.split('#')[1]) } : {}))) } } : {}),
         rules: rulesSummary(this.rulesOf(settings)),
+        ...(c.payer ? { payer: { payer: c.payer.payer, explanation: c.payer.explanation, status: c.payer.status, ...(c.payer.dispute ? { dispute: { reason: c.payer.dispute.reason, decision: c.payer.dispute.decision, decisionReason: c.payer.dispute.decisionReason, to: c.payer.dispute.to } } : {}) } } : {}),
         ...(await this.doorView(c.snag.unitId, pc.v.demoMode)),
       });
     });
@@ -2660,6 +2665,53 @@ export class HandoverService {
   jiraUpdated(issueKey: string, p: { category?: string; by?: string; fields?: string[] }) { return this.recheck.jiraUpdated(issueKey, p); }
   waitingFor(caller: Caller, p: { issueKey: string }) { return this.loop.waitingFor(caller, p); }
 
+  // ---------- QA walk (M1) and something else got damaged (R4) (src/service/qaWalk.ts) ----------
+  protected get walkDesk(): WalkDesk {
+    return new WalkDesk({
+      deps: this.deps,
+      store: this.store,
+      now: () => this.now(),
+      viewer: (c) => this.viewer(c),
+      safe: (fn) => this.safe(fn),
+      loadChain: (k) => this.loadChain(k),
+      guard: (v, sn) => this.guard(v, sn),
+      commit: (ops) => this.commit(ops),
+      audit: (k, a, act, d) => this.audit(k, a, act, d),
+      nameOf: (a, v) => this.nameOf(a, v),
+      raise: (c, p, extra) => this.raise(c, p, extra ? { extra } : undefined),
+    });
+  }
+  getQaWalk(caller: Caller, p: { unitId: string }) { return this.walkDesk.getQaWalk(caller, p); }
+  markWalkPoint(caller: Caller, p: Parameters<WalkDesk['markWalkPoint']>[1]) { return this.walkDesk.markWalkPoint(caller, p); }
+  walkFail(caller: Caller, p: Parameters<WalkDesk['walkFail']>[1]) { return this.walkDesk.walkFail(caller, p); }
+  finishQaWalk(caller: Caller, p: { unitId: string }) { return this.walkDesk.finishQaWalk(caller, p); }
+  raiseDamage(caller: Caller, p: Parameters<WalkDesk['raiseDamage']>[1]) { return this.walkDesk.raiseDamage(caller, p); }
+
+  // ---------- who pays disputes (C1) (src/service/dispute.ts) ----------
+  protected get disputes(): DisputeDesk {
+    return new DisputeDesk({
+      deps: this.deps,
+      store: this.store,
+      now: () => this.now(),
+      viewer: (c) => this.viewer(c),
+      safe: (fn) => this.safe(fn),
+      loadChain: (k) => this.loadChain(k),
+      commit: (ops) => this.commit(ops),
+      audit: (k, a, act, d) => this.audit(k, a, act, d),
+      nameOf: (a, v) => this.nameOf(a, v),
+    });
+  }
+  disputePayer(caller: Caller, p: { issueKey: string; reason: string }) { return this.disputes.disputePayer(caller, p); }
+  decideDispute(caller: Caller, p: Parameters<DisputeDesk['decideDispute']>[1]) { return this.disputes.decideDispute(caller, p); }
+  /** The contractor portal's Dispute on who pays: the person is checked as for every portal action. */
+  async portalDisputePayer(caller: Caller, p: { requestKey: string; reason: string }) {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      return this.disputes.disputeFor(pc.v, { issueKey: pc.key, reason: p.reason });
+    });
+  }
+
   // ---------- VP view, item trail and weekly page (src/service/vp.ts) ----------
   protected get vp(): VpDesk {
     return new VpDesk({
@@ -2907,6 +2959,7 @@ export class HandoverService {
       const payer = await this.store.getPayer(String(p?.issueKey));
       if (!payer) return fail('INVALID_STATE', 'No who-pays draft yet.');
       if (payer.status === 'confirmed') return ok({ payer });
+      if (payer.dispute && !payer.dispute.decision) return fail('INVALID_STATE', 'The contractor disputes this draft. Uphold it or change the cause, with a reason.');
       const next: PayerDraft = { ...payer, status: 'confirmed', confirmedBy: v.actorId, confirmedAt: this.now() };
       await this.commit([
         { kind: 'payer', value: next },
@@ -4271,6 +4324,8 @@ export type PortalView = {
   issueKey: string; unitId: string; room: string; company: string; done: number; total: number; waitingOnWitness: number[];
   next: { seq: number; name: string; kind: string; evidence?: string; limit: import('../core/types').Step['limit']; retry: boolean; citation?: string; crewMax?: number; material?: Step['material']; sentBack?: string; numbersOnly?: boolean; keptPhoto?: string } | null;
   planApproved: boolean; rules: RulesSummary;
+  /** Who pays as drafted from the confirmed cause, and the crew's dispute of it (C1). */
+  payer?: { payer: string; explanation: string; status: PayerDraft['status']; dispute?: Pick<NonNullable<PayerDraft['dispute']>, 'reason' | 'decision' | 'decisionReason' | 'to'> };
   /** The contractor's own claims over the allowance, waiting on the engineer (contractor portal only). */
   claims?: { seq: number; reason: string }[];
   /** Issue slips the store recorded for this crew that nobody on the crew has confirmed yet (portalConfirmReceipt). */

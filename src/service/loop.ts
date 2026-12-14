@@ -1,7 +1,7 @@
 // The review loop and the decision thread. HandoverService delegates here, the way it does to BillingDesk.
 // After a phone event's commit, the reviewer it waits on gets a Jira comment that mentions them. Notifying never
 // throws, never undoes the event, and never tells the person who did the work (demo mode: the signed-in person, marked).
-import { fail, ok, type AuditEntry, type FixPlan, type Procedure, type Rca, type Result, type Role, type Snag, type StageRecord } from '../core/types';
+import { fail, ok, type AuditEntry, type PayerDraft, type FixPlan, type Procedure, type Rca, type Result, type Role, type Snag, type StageRecord } from '../core/types';
 import type { ThreadRow, WaitingOn } from '../core/vpTypes';
 import { clearsWait, notifyText, pickReviewers, waitingOn, type WaitingProp } from '../core/notify';
 import { APP_ACTOR, itemThread } from '../core/thread';
@@ -9,10 +9,11 @@ import { canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, sameActor,
 import { latestRecords, stageStatuses } from '../core/gate';
 import { DONE_STATES } from '../core/state';
 import { unitWords } from '../core/property';
+import { disputeRefusal } from './dispute';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
-type Chain = { snag: Snag; rca?: Rca; plan?: FixPlan; records: StageRecord[]; procedure?: Procedure };
+type Chain = { snag: Snag; rca?: Rca; plan?: FixPlan; records: StageRecord[]; procedure?: Procedure; payer?: PayerDraft };
 
 /** What the loop needs from HandoverService. Built inside the service so its private helpers stay private. */
 export type LoopHost = {
@@ -44,7 +45,7 @@ const limitText = (p: Procedure | undefined, stepId: string) => {
 };
 
 /** The one decision a person may take on an item next (the panel's decision card reads it). */
-export type Decision = 'triage' | 'witness' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm';
+export type Decision = 'triage' | 'witness' | 'claim' | 'headcount' | 'sign' | 'plan' | 'record' | 'confirm' | 'dispute';
 /** mine: the caller's role takes it. why: the server would refuse this caller (they did the work), in its own words. */
 export type WaitingFor = { decision: Decision; step?: number; mine: boolean; why?: string };
 type Next = { decision: Decision; roles: Role[]; step?: number; refuse?: (actor: string) => string | undefined };
@@ -52,6 +53,8 @@ type Next = { decision: Decision; roles: Role[]; step?: number; refuse?: (actor:
 /** The next decision, in the waiting line's order (service waitFor and waitingOnDetailed). No new rule: the roles and refusals are the resolvers'. */
 function nextDecision(c: Chain): Next | Next[] | undefined {
   const { snag, rca, plan } = c;
+  // A contractor's dispute of who pays waits on the approver, also after the item is closed (C1).
+  if (c.payer?.dispute && !c.payer.dispute.decision) return { decision: 'dispute', roles: ['approver'], refuse: (a) => disputeRefusal(a, rca) };
   if (snag.triage === 'pending') return { decision: 'triage', roles: ['qa'] };
   if (DONE_STATES.includes(snag.state) || snag.state === 'signed' || !snag.woId) return undefined;
   if (snag.state === 'chain_complete') {

@@ -10,6 +10,7 @@ import { call } from './api';
 import { preparePhoto } from './photo';
 import { ErrorMsg, HoldTag, Skeleton, Spinner, Stepper, WhyDisabled } from './ui';
 import ContractorActions from './ContractorActions';
+import { PortalPayer } from './Dispute';
 import { Icon } from './icons';
 import { DoorField, useDoorCode } from './DoorField';
 import { clockTime, dayTime, zoneOf } from './clock';
@@ -380,6 +381,14 @@ function ContractorStep() {
       {v.claims?.map((c) => (
         <div key={c.seq} className="hl-notice" data-testid={`portal-claim-${c.seq}`}>Step {c.seq}: {c.reason}. Waiting on the engineer to check your claim.</div>
       ))}
+      {v.payer && (
+        <PortalPayer payer={v.payer} onDispute={async (reason) => {
+          const r = await call('portalDisputePayer', { reason, requestKey: requestParam() });
+          setMsg(r.ok ? { kind: 'success', text: 'Your dispute is sent. The approving engineer decides with a reason.' } : { kind: 'error', text: r.error.message });
+          if (r.ok) await load();
+          return r.ok;
+        }} />
+      )}
       {v.waitingOnWitness.length > 0 && <div className="hl-helper">{quick ? 'QA or a witness checks it next.' : `Waiting on the witness for step ${v.waitingOnWitness.join(', ')}.`}</div>}
       {/* Save stays in reach at the bottom, with the reason it is disabled right above it; the two ways out sit under it. */}
       <div className="hl-psave">

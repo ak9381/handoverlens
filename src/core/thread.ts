@@ -58,6 +58,10 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'closed': return 'Closed';
     case 'payer_drafted': return 'Rovo drafted who pays';
     case 'payer_confirmed': return 'Confirmed who pays';
+    case 'payer_disputed': return 'Disputed who pays';
+    case 'dispute_decided': return d.to ? `Decided the dispute: changed the cause from ${d.from?.replace(/_/g, ' ')} to ${d.to.replace(/_/g, ' ')}` : 'Decided the dispute: the draft stands';
+    case 'damage_raised': return `Something else got damaged during the repair: ${d.of}`;
+    case 'damage_linked': return `Damaged during the repair of ${d.of}`;
     case 'walk_photo_read': return "Rovo's read of the photo (a suggestion)";
     case 'walk_answer': return `Rovo asked: ${d.question ?? ''}`;
     case 'walk_confirmed': return 'Confirmed the walk answers, as passed by the Rovo agent';

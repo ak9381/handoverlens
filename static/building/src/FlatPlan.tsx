@@ -18,6 +18,8 @@ import { call } from './api';
 import { BUCKET_LABEL, type Bucket } from './colors';
 import { preparePhoto } from './photo';
 import { pinOnImage, usePlanLoad } from './PlanImage';
+import QaWalk from './QaWalk';
+import type { WalkView } from '@app/service/qaWalk';
 
 type Draft = { room: string; x: number; y: number; onPlan?: boolean; pick?: boolean };
 type Props = { unit: PlanUnit; view: PlanView; role?: string; selectedSnag: string | null; onPickSnag: (k: string) => void; onClose: () => void; onCreated: (key: string) => void; onActAsQa?: () => Promise<void> };
@@ -158,6 +160,14 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
   const title = unit.typeId === 'common' || home || view.property?.kind === 'homes' ? unit.flat : `Unit ${unit.flat}`;
   const where = [demoType ? `${t.label}, ${t.bhk}` : '', home ? '' : building, home ? '' : unit.floor === 0 ? 'Common areas' : `Floor ${unit.floor}`].filter(Boolean).join(', ');
   const drafting = !!draft;
+  // The QA walk (M1): its last finish on the unit's details, and the walk itself in place of the plan while it runs.
+  const [walking, setWalking] = useState(false);
+  const [walked, setWalked] = useState<WalkView['last']>();
+  useEffect(() => {
+    let live = true;
+    if (!walking) call<WalkView>('getQaWalk', { unitId: unit.unitId }).then((r) => { if (live && r.ok) setWalked(r.data.last); });
+    return () => { live = false; };
+  }, [unit.unitId, walking]);
 
   // Focus moves into the plan when it opens and goes back to where it came from (or the unit's row) when it closes.
   useEffect(() => {
@@ -275,8 +285,12 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
         <h1>{title}</h1>
         {where && <p className="meta">{where}</p>}
         <p className="hl-plan-counts">{unit.openSnags} open, {unit.fixingSnags} being fixed, {unit.verifiedSnags} proven</p>
+        {walked && <p className="hl-plan-walked" data-testid="unit-walked">QA walked it {new Date(walked.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, {walked.byName}: {walked.pass} passed, {walked.fail} failed.</p>}
         <button type="button" className="close" onClick={onClose} aria-label="Close"><Icon name="x" size={16} /></button>
       </header>
+      {walking ? (
+        <div className="hl-plan-body hl-plan-walking"><QaWalk unitId={unit.unitId} onClose={() => setWalking(false)} onRaised={onCreated} /></div>
+      ) : (
       <div className="hl-plan-body">
         <div className="hl-plan-stage">
           {plan.failed && <div className="hl-msg warning" role="status">The plan image did not load. These are the rooms from your room list.</div>}
@@ -423,7 +437,13 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
               </div>
             </section>
           ) : (
-            <button ref={raiseBtn} type="button" className="hl-btn hl-plan-new primary" data-testid="plan-raise" onClick={() => startAt({ room: '', x: 0.5, y: 0.5, pick: true })}>Raise a punch item</button>
+            <>
+              <button ref={raiseBtn} type="button" className="hl-btn hl-plan-new primary" data-testid="plan-raise" onClick={() => startAt({ room: '', x: 0.5, y: 0.5, pick: true })}>Raise a punch item</button>
+              {/* The QA walk: a checklist room by room. Demo mode offers to play QA, as the raise does. */}
+              {(role === 'qa' || onActAsQa) && (
+                <button type="button" className="hl-btn hl-plan-new" data-testid="walk-open" onClick={() => (role === 'qa' ? setWalking(true) : void onActAsQa!().then(() => setWalking(true)))}>Walk {title}</button>
+              )}
+            </>
           )}
           <section className="hl-plan-list" aria-labelledby="hl-plan-list-h">
             <h2 id="hl-plan-list-h">Punch items <span className="n">{unit.snags.length}</span></h2>
@@ -452,8 +472,9 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
           </section>
         </div>
       </div>
+      )}
       <footer className="foot">
-        <span>{onImage ? 'Tap the plan to raise a punch item.' : 'Tap a room to raise a punch item.'}</span>
+        <span>{walking ? 'Check each point, then finish the walk on the plan.' : onImage ? 'Tap the plan to raise a punch item.' : 'Tap a room to raise a punch item.'}</span>
         {!view.property && <span>Fictional DemoDev data</span>}
       </footer>
     </div>

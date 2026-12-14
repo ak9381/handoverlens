@@ -184,6 +184,10 @@ export type Snag = {
   clip?: { attachmentId: string; fileName: string };
   /** Someone moved this done item out of Done in plain Jira: QA is asked to re-check it. Cleared by a re-check. */
   reopenedInJira?: { by: string; at: string };
+  /** Damaged during the repair of another item (R4): that item and its work order, the cause draft's other trade. */
+  causedBy?: { issueKey: string; woId: string };
+  /** The other way: items raised as damaged during this item's repair, written when each is raised. */
+  damaged?: string[];
 };
 
 export type Persona = 'developer' | 'contractor' | 'tenant';
@@ -348,7 +352,11 @@ export type PayerDraft = {
   draftedAt: string;
   confirmedBy?: string;
   confirmedAt?: string;
+  /** The contractor charged disputes the draft (C1); the approver upholds or changes the cause, with a reason. */
+  dispute?: PayerDispute;
 };
+/** decision unset: the dispute waits on the approver. from and to: the cause before and after a change. */
+export type PayerDispute = { by: string; at: string; reason: string; company?: string; decision?: 'upheld' | 'changed'; decidedBy?: string; decidedAt?: string; decisionReason?: string; from?: CauseClass; to?: CauseClass };
 
 export type AuditEntry = {
   key: string;

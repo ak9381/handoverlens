@@ -15,7 +15,7 @@ if ! curl -fs -o /dev/null "$HL_URL"; then
   for _ in $(seq 60); do curl -fs -o /dev/null "$HL_URL" && break; sleep 0.5; done
 fi
 status=0
-for s in journeys edges features feature-edges photo-look graph; do
+for s in journeys edges features feature-edges photo-look graph qa-walk damage-dispute; do
   echo "== k6 $s"
   k6 run -q "e2e/k6/$s.js" || status=1
 done
