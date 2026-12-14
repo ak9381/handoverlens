@@ -27,3 +27,32 @@ After Rovo reads a photo of a problem, SmartSnagFix lists the contractors for th
 ## Materials for this repair
 
 Who supplies, buys, approves and recovers materials differs per company, so the rules live on the company's own **Materials policy** page in Confluence (supply, approved vendors, approval limits by role, wastage, issue and return, recovery), started from a page SmartSnagFix writes for the company to fill in (Rovo can read and explain it) and approved by a person; every decision cites the policy version. Once a fix plan is approved, SmartSnagFix lists the materials the procedure allows per step, cited. Builder-supplied lines go to purchasing as a Jira Service Management request (or a Jira work item); the costing engineer approves within the policy's limits (never the person who asked); the store issues to the crew, who confirm receipt on the phone; at sign-off, what was issued beyond the allowance and not returned becomes a recovery line on the contractor's bill check, which the costing engineer recovers or accepts with a reason. Quantities come from procedures; money only from the company's own rates; no tax is calculated. Purchase orders stay in the company's own purchasing system.
+
+## Re-check and My reports
+
+- **Re-check.** QA or a witness re-checks an item marked Proven or Ready to sign with a new photo of the same spot (the
+  last proof photo sits small beside it), one decision per screen: Not fixed or Still fixed, what is still wrong and
+  which step, then whether it is dangerous right now. The item's state on the server picks the branch: a signed item
+  opens a linked comeback raised by the re-checker (who therefore can never sign it), and Ready to sign or Being fixed
+  sends the picked step and the steps after it back, so the gate refuses Done until each has a photo taken after the
+  re-check. The contractor is told on its portal request and the original signer is mentioned. A re-check before sign
+  takes the item off "proven first time". Couldn't get in is a fact on the trail and asks the owner for a time.
+- **The phone door.** The Capture apps re-check through their usual capture issue (label `handoverlens-capture`) with
+  these fields added to the `handoverlens.capture` property: `recheckOf` (the item key), `verdict` (`not_fixed` or
+  `still_fixed`), `hazard` (true or false, always false for still fixed), `pointFound` (true when the phone placed the
+  pin at a fingertip), and optionally `failedStep` (the plan step number). A `clip.mp4` attachment (video only, under
+  5 MB) may sit next to the frame photo: the frame photo is the raise or re-check photo and the only one the photo
+  checks read; the clip is kept as evidence ("Watch the clip" in the panel). The person is the issue event's user,
+  checked against the role map (QA or witness); nothing the phone sends decides who they are. It rides the existing
+  `hl-capture-created` trigger: no scope, web trigger or egress.
+- **My reports.** Every punch item carries `handoverlens.status`, written as the app next to the gate snapshot (a failed
+  write is queued and the daily nudge writes it again): `{ word, raisedBy, unitId, room, comebackOf?, cameBackAs?,
+  sameAs?, reopenedInJira?, updatedAt }`. `word` is a key the phones map to their own words: `open`, `fixing`, `ready`,
+  `proven`, `came_back`, `no_defect`. Account ids, codes and a time only. The module `hl-status-index` indexes
+  `raisedBy` as `ssfRaisedBy` (user) and `word` as `ssfStatus` (string). The phones' JQL:
+  `project = "<KEY>" AND ssfRaisedBy = currentUser() ORDER BY updated DESC`
+  (with Waiting on me: `project = "<KEY>" AND (ssfRaisedBy = currentUser() OR ssfWaitingWho = currentUser()) ORDER BY updated DESC`).
+- **Triage field cases.** Same as HL-x closes a report as a duplicate (its photo and words go onto HL-x's trail; its
+  status word follows HL-x's, with `sameAs`). Wrong unit or room moves an item before its first step and re-routes it
+  by the scope map; after a step it is refused. An item moved out of Done in plain Jira is recorded and QA sees
+  "Re-check it?"; the app never moves Jira on that event. Dangerous now puts an item first in the queues with a red mark.

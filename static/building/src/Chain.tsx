@@ -31,6 +31,7 @@ import ResidentBriefCard, { preloadBrief } from './ResidentBrief';
 import Decide, { ReadingBar, REJECT_REASONS, rejectWhy, type DecideProps } from './Decide';
 import type { NearbyContractor } from '@app/core/nearby';
 import { findWorkOrder, TRADE_NAMES } from '@app/core/scope';
+import { ClipLink, FieldFixes, RecheckCard } from './Recheck';
 
 /** The property's time zone (from the rules), so every clock time on the punch item is site time. */
 const ZoneCtx = createContext<string | undefined>(undefined);
@@ -248,6 +249,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
           {signedLine(data.names[snag.signedBy ?? ''] ?? 'the signer', !!sealed?.signerRecordedNone, sealed ? { proven: sealed.proven, of: sealed.steps } : undefined)}
         </p>
       )}
+      {closed && data.cameBackAs && <p className="hl-cameback" data-testid="came-back"><Icon name="repeat" size={14} />Came back as {data.cameBackAs}</p>}
       {isRefused && (
         <ul className="hl-gate-rules" data-testid="gate-rules" aria-label="What the close needs">
           {gateRules(data).map((r, i) => (
@@ -586,6 +588,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
         </div>
       </section>
       {!(done && proofFirst) && beforeAfter}
+      <ClipLink url={data.clipUrl} />
     </>
   );
 
@@ -672,6 +675,9 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
 
       {/* Keyed on the fields a proposal can change, so an accepted change resets the pickers below. */}
       {data.comeback?.marked && <ComebackMark data={data} role={role} busy={busy} act={act} />}
+      {/* Re-check a Proven or Ready to sign item (QA or a witness), and QA's triage cases: same as, wrong place. */}
+      {!contractor && <RecheckCard data={data} role={role} busy={busy} act={act} />}
+      {!contractor && <FieldFixes data={data} role={role} busy={busy} act={act} />}
       {/* The site walk: Rovo reads the raise photo and asks the follow-ups. QA only (walk-answers saves as QA). */}
       {role === 'qa' && !done && snag.photoKey && !data.walk && <div className="hl-row"><AskWalk issueKey={snag.issueKey} /></div>}
       {snag.triage === 'pending' && <TriageBox key={`${snag.room}|${snag.discipline}|${!!snag.urgent}`} data={data} role={role} busy={busy} act={act} />}

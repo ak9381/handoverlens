@@ -4,6 +4,7 @@ import type { ThreadRow } from '@app/core/vpTypes';
 import { dayTime } from './clock';
 import { Icon } from './icons';
 import { groupThread } from './vpMath';
+import { Snap } from './Recheck';
 
 const ROLE: Record<string, string> = { qa: 'QA', approver: 'approver', witness: 'witness', contractor: 'contractor', owner: 'owner', app: 'SmartSnagFix' };
 // "Paula Nash (QA)" from the service already names the role: do not say it twice.
@@ -13,6 +14,19 @@ const who = (r: ThreadRow) => (r.role && r.role !== 'app' && !/\(.*\)$/.test(r.a
 function Evidence({ r }: { r: ThreadRow }) {
   const e = r.evidence;
   if (!e.photoKey && !e.reading && !e.crew && !e.cite && !e.ownerWords && !r.reason) return null;
+  const day = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' }) : '');
+  // A re-check: the proof it was compared with and the new photo, side by side, labelled by date.
+  if (e.beforeKey && e.photoKey) {
+    return (
+      <span className="ev">
+        <span className="hl-recheck-pair" data-testid="thread-recheck-pair">
+          <Snap photoKey={e.beforeKey} caption={`Proof, ${day(e.beforeAt)}`} />
+          <Snap photoKey={e.photoKey} caption={`Re-checked ${day(r.at)}`} />
+        </span>
+        {r.reason && <span className="why">Why: {r.reason}</span>}
+      </span>
+    );
+  }
   return (
     <span className="ev">
       {e.ownerWords && <q className="owner">{e.ownerWords}</q>}
