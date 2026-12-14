@@ -6,7 +6,7 @@ import type {
 import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
 import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, orderTenantHistory, TENANT_HISTORY_STAGE, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
-import { siteDay } from '../core/muster';
+import { musterKey, siteDay } from '../core/muster';
 import { atLocal, lastSiteTime, localHour, localParts, SITE_CLOSE_HOUR, SITE_OPEN_HOUR } from '../core/siteTime';
 import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPage } from '../core/rulesPage';
 import { buildFlatReport, type FlatReportRow } from '../core/report';
@@ -3321,7 +3321,12 @@ export class HandoverService {
           const sn = await this.store.getSnag(k);
           for (const r of sn ? await this.store.listRecords(k) : []) if (r.crew !== undefined) days.set(sn!.woId, (days.get(sn!.woId) ?? new Set()).add(dayOf(r.recordedAt)));
         }
-        for (const [woId, d] of days) await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa, { woId, days: d });
+        // Only days with no count yet: a headcount someone entered (or one already there) is never overwritten.
+        for (const [woId, d] of days) {
+          const free = new Set<string>();
+          for (const day of d) if (!(await this.store.getMuster(musterKey(woId, day)))) free.add(day);
+          if (free.size) await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa, { woId, days: free });
+        }
         if (built.length) await this.billing.refreshAll();
         if (to >= keys.length) await this.seedComebackSteps(keys);
       } else if (to >= keys.length) {

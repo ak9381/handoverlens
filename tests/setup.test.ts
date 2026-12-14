@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { PropertySetup } from '../src/service/propertySetup';
 import { makeService, photo } from './helpers';
+import { musterKey } from '../src/core/muster';
 
 const admin = { accountId: 'akash' };
 const stranger = { accountId: 'mallory' };
@@ -236,5 +237,28 @@ describe('a site loaded with the older 20-item seed', () => {
     expect(!r.ok && r.error.code).toBe('CONFLICT');
     expect(m.jira.issues.size).toBe(20);
     expect(JSON.stringify(await m.store.getSettings())).toBe(before);
+  });
+
+  it('adding the missing items never overwrites a headcount a person entered; it fills only days with no count', async () => {
+    // Which days the 6 new items worked, and the count the seed gives each, from a site that adds them untouched.
+    const ref = await oldSite();
+    await ref.svc.seedDemo(admin, {});
+    const keys = (await ref.store.getSettings()).seedKeys!;
+    const dayKeys = new Set<string>();
+    const dayOf = (ref.svc as unknown as { billing: { dayOf(s: unknown): (iso: string) => string } }).billing.dayOf(await ref.store.getSettings());
+    for (const k of keys.slice(20)) {
+      const sn = (await ref.store.getSnag(k))!;
+      for (const r of await ref.store.listRecords(k)) if (r.crew !== undefined) dayKeys.add(musterKey(sn.woId, dayOf(r.recordedAt)));
+    }
+    const days = [...dayKeys];
+    expect(days.length).toBeGreaterThan(1);
+
+    const m = await oldSite();
+    for (const d of days) await m.store.deleteMuster(d);
+    const hand = { ...(await ref.store.getMuster(days[0]))!, headcount: 99, recordedBy: 'site-manager', recordedAt: '2026-12-01T08:00:00.000Z' };
+    await m.store.putMuster(hand);
+    await m.svc.seedDemo(admin, {});
+    expect(await m.store.getMuster(days[0])).toEqual(hand);
+    for (const d of days.slice(1)) expect((await m.store.getMuster(d))?.headcount).toBe((await ref.store.getMuster(d))!.headcount);
   });
 });
