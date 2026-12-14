@@ -471,7 +471,8 @@ export async function demoBack() {
     await page.goto(BASE + '?mock', { waitUntil: 'load' });
     await page.locator('.hl-homebar').waitFor();
     // A single home opens on its rooms over a scrim: Escape closes them, then Settings in the home bar.
-    if (await page.locator('.hl-scrim').count()) await page.keyboard.press('Escape');
+    // The rooms open a moment after the home bar shows: wait for them, then close them (a bare count raced on a busy machine).
+    if (await page.locator('.hl-scrim').waitFor({ timeout: 3000 }).then(() => true, () => false)) await page.keyboard.press('Escape');
     await page.locator('.hl-homebar').getByRole('button', { name: 'Settings' }).click();
     await page.getByTestId('demo-back-open').click();
     await timed('demo-back', () => page.getByTestId('demo-back-go').click(), visible(page, '[data-testid="dashboard"]', 20000));
