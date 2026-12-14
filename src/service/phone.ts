@@ -145,7 +145,7 @@ export class PhoneDesk extends WhatsAppDesk {
     // "No" with a photo: the comeback item carries it, as a photo added by the owner.
     if (r.data.comeback && photo) await this.ownerPhoto(r.data.comeback, photo).catch(() => undefined);
     // confirmFixed already answers a "No" on the request; a "Yes" gets a short thank you.
-    return { ok: true, text: b.fixed ? 'Thanks. We noted that it is fixed.' : undefined };
+    return { ok: true, text: b.fixed ? 'Thank you, it is noted that it is fixed.' : undefined };
   }
 
   /** A resident's report photo that came after the report was made into a punch item. */

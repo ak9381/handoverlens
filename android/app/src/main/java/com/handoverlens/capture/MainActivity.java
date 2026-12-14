@@ -1310,7 +1310,7 @@ public class MainActivity extends Activity {
         back.setOnClickListener(v -> { sentRecheckOf = null; show(Screen.REPORTS); refreshReports(); });
     }
 
-    static String recheckSentTitle(String of) { return "Sent. " + of + " will be re-checked."; }
+    static String recheckSentTitle(String of) { return "Your re-check is sent. " + of + " will be checked again."; }
 
     private void nextDefect() {
         if (sentRecheckOf != null) { sentRecheckOf = null; show(Screen.REPORTS); refreshReports(); return; }

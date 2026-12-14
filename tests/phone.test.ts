@@ -244,7 +244,7 @@ describe('residents on the phone', () => {
     const w = await ownerWorld();
     await w.store.putSnag({ ...(await w.store.getSnag(w.item))!, state: 'closed', triage: 'accepted' });
     const yes = await send(w, 'owner-1', 'DCP-20', { kind: 'answer', fixed: true });
-    expect(yes.out.reply).toMatch(/^Thanks\. We noted that it is fixed\./);
+    expect(yes.out.reply).toMatch(/^Thank you, it is noted that it is fixed\./);
     expect((await w.store.getSnag(w.item))?.ownerConfirmedAt).toBeTruthy();
     const twice = await send(w, 'owner-1', 'DCP-20', { kind: 'answer', fixed: true });
     expect(twice.out.reply).toMatch(/already said it is fixed/);

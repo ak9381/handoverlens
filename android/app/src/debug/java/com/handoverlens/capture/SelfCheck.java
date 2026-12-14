@@ -136,7 +136,7 @@ public class SelfCheck extends Instrumentation {
                 try { Reports.recheck(new JSONObject(), "HL", bad[0], bad[1], false); allRefused = false; } catch (IllegalArgumentException e) { }
             }
             run++; check(allRefused, "re-check refused for another project's key, a bad key or no verdict");
-            run++; check("Sent. HL-57 will be re-checked.".equals(MainActivity.recheckSentTitle("HL-57")), "re-check sent words");
+            run++; check("Your re-check is sent. HL-57 will be checked again.".equals(MainActivity.recheckSentTitle("HL-57")), "re-check sent words");
 
             // Point and speak: made-up hands, 5 frames a second.
             List<Point.Sample> steady = new ArrayList<>();
