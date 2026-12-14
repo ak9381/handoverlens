@@ -1,6 +1,7 @@
 // Agent activity: one row per Rovo action call, kept bounded, listed newest first with the human step that followed.
 import { describe, expect, it } from 'vitest';
-import { ACTIVITY_MAX, activityEntry, pushActivity, type ActivityEntry } from '../src/core/activity';
+import { ACTIVITY_MAX, activityEntry, listActivity, recordActivity, type ActivityEntry } from '../src/core/activity';
+import { MemoryStore } from '../src/service/memory';
 import { ADMIN, ctxOf, freshSite, site } from './evals/harness';
 import * as app from '../src/index';
 
@@ -26,19 +27,9 @@ describe('one activity row', () => {
     expect(e.citations).toEqual([{ label: 'MS-WP-03', url: 'https://x/p' }, { label: 'MS-WP-03, step 1', url: 'https://x/p' }]);
   });
 
-  it('clips long text so 200 rows always fit in one storage value', () => {
-    const long = { ok: false as const, error: { code: 'VALIDATION' as const, message: 'x'.repeat(5000) } };
-    let list: ActivityEntry[] = [];
-    for (let i = 0; i < 250; i++) list = pushActivity(list, activityEntry('save-proposal', 'HL-4', 'a'.repeat(200), long, AT));
-    expect(list).toHaveLength(ACTIVITY_MAX);
-    expect(JSON.stringify(list).length).toBeLessThan(200 * 1024);
-  });
-
-  it('keeps the newest first and drops the oldest past 200', () => {
-    let list: ActivityEntry[] = [];
-    for (let i = 0; i < 205; i++) list = pushActivity(list, activityEntry('get-snag', `HL-${i}`, 'akash', { ok: true, data: {} }, AT));
-    expect(list[0].issueKey).toBe('HL-204');
-    expect(list.at(-1)!.issueKey).toBe('HL-5');
+  it('clips long text so a row stays small', () => {
+    const e = activityEntry('save-proposal', 'HL-4', 'a'.repeat(200), { ok: false, error: { code: 'VALIDATION', message: 'x'.repeat(5000) } }, AT);
+    expect(JSON.stringify(e).length).toBeLessThan(1024);
   });
 });
 
@@ -46,7 +37,7 @@ describe('every Rovo action call is recorded', () => {
   it('records the action, the item, the caller from the context (not the inputs) and the citations', async () => {
     await freshSite();
     await app.actExplainBlock({ issueKey: 'HL-3', accountId: 'mallory' }, ctxOf(ADMIN));
-    const [row] = (await site.store.getMeta<ActivityEntry[]>('agentActivity'))!;
+    const [row] = await listActivity(site.store);
     expect(row).toMatchObject({ action: 'explain-block', issueKey: 'HL-3', by: ADMIN, kind: 'ok' });
     expect(row.citations.length).toBeGreaterThan(0);
   });
@@ -54,15 +45,44 @@ describe('every Rovo action call is recorded', () => {
   it('records a refusal', async () => {
     await freshSite();
     await app.actSaveProposal({ issueKey: 'HL-4', pageId: 'nope', stepIds: '1', causeClass: 'act of god', causeNote: 'x' }, ctxOf(ADMIN));
-    const [row] = (await site.store.getMeta<ActivityEntry[]>('agentActivity'))!;
+    const [row] = await listActivity(site.store);
     expect(row).toMatchObject({ action: 'save-proposal', issueKey: 'HL-4', kind: 'refused' });
   });
 
   it('a storage failure never changes what the action returns', async () => {
     await freshSite();
     const put = site.store.putMeta.bind(site.store);
-    site.store.putMeta = async (k, v) => (k === 'agentActivity' ? Promise.reject(new Error('quota')) : put(k, v));
+    site.store.putMeta = async (k, v) => (k.startsWith('activity:') ? Promise.reject(new Error('quota')) : put(k, v));
     expect((await app.actExplainBlock({ issueKey: 'HL-3' }, ctxOf(ADMIN))).ok).toBe(true);
+  });
+});
+
+describe('rows never drop', () => {
+  const row = (i: number, at = AT) => activityEntry('get-snag', `HL-${i}`, 'akash', { ok: true, data: {} }, at);
+
+  it('40 calls at the same instant keep all 40 rows', async () => {
+    const store = new MemoryStore();
+    await Promise.all(Array.from({ length: 40 }, (_, i) => recordActivity(store, row(i))));
+    const list = await listActivity(store);
+    expect(list).toHaveLength(40);
+    expect(new Set(list.map((e) => e.issueKey)).size).toBe(40);
+  });
+
+  it('newest first by time, and only the last 200 are kept in storage', async () => {
+    const store = new MemoryStore();
+    for (let i = 0; i < 230; i++) await recordActivity(store, row(i, new Date(Date.parse(AT) + i * 1000).toISOString()));
+    const list = await listActivity(store);
+    expect(list).toHaveLength(ACTIVITY_MAX);
+    expect(list[0].issueKey).toBe('HL-229');
+    expect(list.at(-1)!.issueKey).toBe('HL-30');
+    expect([...store.meta.keys()].filter((k) => k.startsWith('activity:'))).toHaveLength(ACTIVITY_MAX);
+  });
+
+  it('rows a site kept in the older single value still show, merged by time', async () => {
+    const store = new MemoryStore();
+    await store.putMeta('agentActivity', [row(1, '2026-12-14T09:00:00.000Z')]);
+    await recordActivity(store, row(2, '2026-12-14T10:00:00.000Z'));
+    expect((await listActivity(store)).map((e) => e.issueKey)).toEqual(['HL-2', 'HL-1']);
   });
 });
 

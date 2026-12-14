@@ -63,7 +63,7 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 806 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
+npm test           # 883 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
 npm run e2e        # with dev:ui running: the demo journey, light and dark (275 checks)
 npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view (29 checks)
@@ -71,7 +71,7 @@ node e2e/book.mjs       # your own building from sample drawings: place rooms, p
 node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify, assign with records, no demo aids on a real property, a site without Confluence (57 checks)
 ```
 
-`npm run evals` runs fixed inputs through all 19 Rovo actions (refusals, citations, caller from context); what they check and the results: [docs/EVALS.md](docs/EVALS.md).
+`npm run evals` runs fixed inputs through all 21 Rovo actions (refusals, citations, caller from context); what they check and the results: [docs/EVALS.md](docs/EVALS.md).
 
 Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/dist` as it is. More: [DEPLOY.md](DEPLOY.md).
 
@@ -88,6 +88,8 @@ Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/di
 ## Credit
 
 The idea comes from [Punchwalk](https://github.com/lucianobogo/punchwalk) by Luciano Bogomolni, released under the MIT license. SmartSnagFix is a fresh TypeScript rebuild for Atlassian Forge and shares no code with it.
+
+ZIP code locations for "Who can fix this" come from the [US Census Bureau ZCTA Gazetteer](https://www.census.gov/geographies/reference-files/time-series/geo/gazetteer-files.html) (2026), a public domain work of the US government.
 
 ## License
 

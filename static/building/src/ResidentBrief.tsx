@@ -3,7 +3,8 @@
 import { useEffect, useState } from 'react';
 import type { ResidentBrief, TriageChange } from '@app/core/residentBrief';
 import { TRADE_NAMES } from '@app/core/scope';
-import { askAgent, call } from './api';
+import { askAgent, call, isForge } from './api';
+import { draftSource } from './words';
 import { Icon } from './icons';
 
 type Act = (name: string, p: any, success?: string) => Promise<any>;
@@ -12,8 +13,8 @@ const FIELD: Record<TriageChange['field'], string> = { room: 'Room', trade: 'Tra
 const shown = (field: TriageChange['field'], v: string) => (field === 'trade' ? TRADE_NAMES[v] ?? v : field === 'urgent' ? (v === 'yes' ? 'Yes' : 'No') : v || 'Not given');
 
 /**
- * shortcut: mock mode has no Rovo, so one rule stands in for its reading (water near a light or outlet is urgent);
- * the call is the same propose-triage-change action Rovo makes in Jira.
+ * The local preview has no Rovo, so one rule stands in for its reading (water near a light or outlet is urgent) and the
+ * draft is labelled as that stand-in. The call is the same propose-triage-change action Rovo makes in Jira.
  */
 function standIn(b: ResidentBrief): { field: 'urgent'; value: 'yes'; reason: string } | null {
   if (b.suggestion.urgent.value) return null;
@@ -51,6 +52,7 @@ export default function ResidentBriefCard({ issueKey, busy, act }: { issueKey: s
   if (err) return <p className="hl-why">{err}</p>;
   if (!b) return null;
   const s = b.suggestion;
+  const source = draftSource(isForge);
   const rows: [string, string, { reason: string; cite?: { title: string; url: string; version: number } }][] = [
     ['Unit', b.unitLabel, s.unit],
     ['Room', s.room.value || 'Not given', s.room],
@@ -103,9 +105,9 @@ export default function ResidentBriefCard({ issueKey, busy, act }: { issueKey: s
       {b.draft.length > 0 && (
         <div className="hl-agent rovo" data-testid="triage-draft">
           <div className="who">
-            <span className="hl-agent-label rovo">Rovo draft</span>
+            <span className="hl-agent-label rovo">{source.label}</span>
             <b>Proposed changes</b>
-            <span className="hl-agent-from">Nothing changes until QA accepts. The person who asked can't accept.</span>
+            <span className="hl-agent-from">{source.note}</span>
           </div>
           {b.draft.map((d) => (
             <div key={`${d.field}${d.at}`} className="hl-brief-change" data-testid={`draft-${d.field}`}>

@@ -15,7 +15,7 @@ export type ActivityEntry = {
   citations: ActivityCitation[];
 };
 
-/** Rows kept per site (one storage value, newest first). */
+/** Rows kept per site (one storage value each, newest first). */
 export const ACTIVITY_MAX = 200;
 const MAX_CITES = 3;
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
@@ -26,11 +26,6 @@ export function activityEntry(action: string, issueKey: string | undefined, by: 
   const base = { at, action: clip(action, 40), ...(issueKey ? { issueKey: clip(issueKey, 20) } : {}), by: clip(by, 128) };
   if (!r.ok) return { ...base, kind: REFUSALS.includes(r.error.code) ? 'refused' : 'error', summary: clip(String(r.error.message ?? ''), 200), citations: [] };
   return { ...base, kind: 'ok', summary: clip(summarize(action, r.data as Data), 200), citations: citationsIn(r.data) };
-}
-
-/** Newest first, at most ACTIVITY_MAX. */
-export function pushActivity(list: ActivityEntry[], e: ActivityEntry): ActivityEntry[] {
-  return [e, ...list].slice(0, ACTIVITY_MAX);
 }
 
 // Results are each action's own JSON; only the fields read here are typed.
@@ -108,13 +103,39 @@ function citationsIn(data: unknown): ActivityCitation[] {
   return found;
 }
 
-/** The one storage value that holds a site's rows. */
+/** Where a site kept its rows before each row had its own key; still read, never written. */
 export const ACTIVITY_KEY = 'agentActivity';
+/** Each row is its own value under this prefix, so concurrent calls never overwrite each other. */
+export const ACTIVITY_PREFIX = 'activity:';
 
-/**
- * Adds a row: one read and one write of a bounded value.
- * shortcut: two calls in the same instant can lose one row (no atomic append in KVS); use a transaction if rows must never drop.
- */
-export async function recordActivity(store: { getMeta<T>(k: string): Promise<T | undefined>; putMeta(k: string, v: unknown): Promise<void> }, e: ActivityEntry): Promise<void> {
-  await store.putMeta(ACTIVITY_KEY, pushActivity((await store.getMeta<ActivityEntry[]>(ACTIVITY_KEY)) ?? [], e));
+type ActivityStore = {
+  getMeta<T>(k: string): Promise<T | undefined>;
+  putMeta(k: string, v: unknown): Promise<void>;
+  listMeta<T>(prefix: string): Promise<{ key: string; value: T }[]>;
+  deleteMeta(k: string): Promise<void>;
+};
+
+const BIG = 9_999_999_999_999;
+let seq = 0;
+/** Newest sorts first: the time counted down, then a counter for calls in the same millisecond, then a random tail. */
+export function activityKey(at: string): string {
+  const ms = Date.parse(at);
+  const t = BIG - (Number.isFinite(ms) ? ms : 0);
+  seq = (seq + 1) % 1_000_000;
+  return `${ACTIVITY_PREFIX}${String(t).padStart(13, '0')}:${String(999_999 - seq).padStart(6, '0')}:${Math.random().toString(36).slice(2, 10)}`;
+}
+
+/** Adds a row under its own key, then trims storage to the newest ACTIVITY_MAX. */
+export async function recordActivity(store: ActivityStore, e: ActivityEntry): Promise<void> {
+  await store.putMeta(activityKey(e.at), e);
+  const old = (await store.listMeta<ActivityEntry>(ACTIVITY_PREFIX)).slice(ACTIVITY_MAX);
+  await Promise.all(old.map((r) => store.deleteMeta(r.key)));
+}
+
+/** A site's rows, newest first, at most ACTIVITY_MAX (rows from the older single value included). */
+export async function listActivity(store: ActivityStore): Promise<ActivityEntry[]> {
+  const rows = (await store.listMeta<ActivityEntry>(ACTIVITY_PREFIX)).map((r) => r.value);
+  const legacy = (await store.getMeta<ActivityEntry[]>(ACTIVITY_KEY)) ?? [];
+  if (!legacy.length) return rows.slice(0, ACTIVITY_MAX);
+  return [...rows, ...legacy].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, ACTIVITY_MAX);
 }

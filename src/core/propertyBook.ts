@@ -16,7 +16,9 @@ export type BookFacts = IndexFacts | BuildingFacts | UnitTypeFacts;
 export type BookPage = { pageId: string; title: string; url: string; kind: BookFacts['kind']; key: string };
 export type BookChange = { kind: 'add' | 'remove'; room: string };
 export type BookPageChanges = { pageId: string; title: string; url: string; version: number; typeId: string; changes: BookChange[]; problems: string[] };
-export type BookAnswer = { found: boolean; answer: string; citations: { title: string; url: string; version: number }[]; pendingEdits: { title: string; changes: BookChange[] }[]; hidden: number };
+/** choices: a flat number found in more than one building, each with its building, for the agent to ask which. */
+export type BookChoice = { unitId: string; building: string; unitType: string };
+export type BookAnswer = { found: boolean; answer: string; citations: { title: string; url: string; version: number }[]; pendingEdits: { title: string; changes: BookChange[] }[]; hidden: number; choices?: BookChoice[] };
 
 export type BookEntry = { key: string; kind: BookFacts['kind']; title: string; facts: BookFacts };
 
@@ -80,44 +82,119 @@ export type BookRead = { page: BookPage; version: number; facts: BookFacts; pend
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
+type BookUnit = Pick<Unit, 'unitId' | 'flat' | 'typeId' | 'tower'>;
+type TypeRead = BookRead & { facts: UnitTypeFacts };
+/** Units named in one answer before "and N more". */
+const MAX_LISTED = 40;
+const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** "101, 102 and 204" as three items; a whole value that is itself a name (a room called "Living and dining") stays one. */
+function items(v: string | undefined, known: (x: string) => boolean): string[] {
+  if (!v?.trim()) return [];
+  if (known(v)) return [v.trim()];
+  return v.split(/\s*(?:,|;|&|\band\b)\s*/i).map((x) => x.trim()).filter(Boolean);
+}
+
 /**
  * The agent's answer from the pages the user could read, cited to each page and version. Never names a room or unit
- * that is not on a readable page. shortcut: answers one unit and one room per call, enough for the demo questions;
- * add floors or counts when someone asks for them. A flat number shared by two buildings takes the first match.
+ * that is not on a readable page. `unit` may list units ("101, 102") or name a unit type ("Type B", for "which units
+ * of Type B have a balcony"); `room` may list rooms. A flat number in more than one building is not guessed: both
+ * come back with their building names and the agent asks which.
  */
-export function bookAnswer(read: BookRead[], q: { unit?: string; room?: string }, units: Pick<Unit, 'unitId' | 'flat' | 'typeId' | 'tower'>[], hidden: number): BookAnswer {
-  const cite = (r: BookRead) => ({ title: r.page.title, url: r.page.url, version: r.version });
+export function bookAnswer(read: BookRead[], q: { unit?: string; room?: string }, units: BookUnit[], hidden: number): BookAnswer {
   const pendingEdits = read.filter((r) => r.pending.length).map((r) => ({ title: r.page.title, changes: r.pending }));
-  const answer = (found: boolean, text: string, cited: BookRead[]): BookAnswer => ({ found, answer: text, citations: cited.map(cite), pendingEdits, hidden });
-  const types = read.filter((r): r is BookRead & { facts: UnitTypeFacts } => r.facts.kind === 'unitType');
-  const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
-  if (q.unit) {
-    const want = q.unit;
-    const u = units.find((x) => same(x.unitId, want)) ?? units.find((x) => same(x.flat, want));
-    const t = u && types.find((r) => r.facts.typeId === u.typeId);
-    if (!u || !t) return answer(false, `Unit ${want} is not in the property book.`, []);
-    const label = t.facts.label;
-    const room = q.room ? t.facts.rooms.find((r) => same(r, q.room!)) : undefined;
-    if (q.room && !room) return answer(false, `${label} has no room called ${q.room} in the property book.`, [t]);
-    return answer(true, `Unit ${u.flat} is ${label}. ${room ? `${label} has ${room}. ` : ''}Rooms: ${t.facts.rooms.join(', ')}.`, [t]);
+  const answer = (found: boolean, text: string, cited: BookRead[], choices?: BookChoice[]): BookAnswer => ({
+    found,
+    answer: text,
+    // Each page once, in book order (index, buildings, unit types).
+    citations: read.filter((r) => cited.includes(r)).map((r) => ({ title: r.page.title, url: r.page.url, version: r.version })),
+    pendingEdits,
+    hidden,
+    ...(choices ? { choices } : {}),
+  });
+  const types = read.filter((r): r is TypeRead => r.facts.kind === 'unitType');
+  const buildingReads = read.filter((r): r is BookRead & { facts: BuildingFacts } => r.facts.kind === 'building');
+  const multi = new Set(units.map((u) => u.tower)).size > 1;
+  const buildingOf = (u: BookUnit) => buildingReads.find((r) => r.facts.buildingId === u.tower);
+  const buildingName = (u: BookUnit) => buildingOf(u)?.facts.name ?? `Building ${u.tower}`;
+  const typeOfUnit = (u: BookUnit) => types.find((r) => r.facts.typeId === u.typeId);
+  const typeByLabel = (x: string) => types.find((r) => same(r.facts.label, x));
+  // Units of a type, by building when there are several, cut with a count past MAX_LISTED.
+  const unitList = (list: BookUnit[]) => {
+    const shown = list.slice(0, MAX_LISTED);
+    const more = list.length > MAX_LISTED ? ` and ${list.length - MAX_LISTED} more` : '';
+    if (!multi) return `${shown.map((u) => u.flat).join(', ')}${more}`;
+    const towers = [...new Set(shown.map((u) => u.tower))];
+    return `${towers.map((t) => `${buildingName(shown.find((u) => u.tower === t)!)}: ${shown.filter((u) => u.tower === t).map((u) => u.flat).join(', ')}`).join('; ')}${more}`;
+  };
+  const unitsOfType = (t: TypeRead) => units.filter((u) => u.typeId === t.facts.typeId);
+  const knownRoom = (x: string) => types.some((t) => t.facts.rooms.some((r) => same(r, x)));
+  const rooms = items(q.room, knownRoom);
+  // What each room is for one unit type: "Type A has Bath." or "Type A has no room called Garage."
+  const roomLines = (t: TypeRead, solo: boolean) =>
+    rooms.map((want) => {
+      const room = t.facts.rooms.find((r) => same(r, want));
+      return { ok: !!room, text: room ? `${t.facts.label} has ${room}.` : `${t.facts.label} has no room called ${want}${solo ? ' in the property book' : ''}.` };
+    });
+
+  if (q.unit?.trim()) {
+    const knownUnit = (x: string) => units.some((u) => same(u.unitId, x) || same(u.flat, x)) || !!typeByLabel(x);
+    const wanted = items(q.unit, knownUnit);
+    const solo = wanted.length === 1 && rooms.length <= 1;
+    const parts: { found: boolean; text: string; cited: BookRead[]; choices?: BookChoice[] }[] = wanted.map((want) => {
+      const byType = typeByLabel(want);
+      if (byType) {
+        const lines = roomLines(byType, solo);
+        const list = unitsOfType(byType);
+        const listed = list.length ? ` Units of ${byType.facts.label}: ${unitList(list)}.` : ` No unit is ${byType.facts.label}.`;
+        if (lines.length && !lines.some((l) => l.ok)) return { found: false, text: lines.map((l) => l.text).join(' '), cited: [byType] };
+        const head = lines.length ? lines.map((l) => l.text).join(' ') : `${byType.facts.label} rooms: ${byType.facts.rooms.join(', ')}.`;
+        return { found: true, text: `${head}${listed}`, cited: [byType] };
+      }
+      const byId = units.find((u) => same(u.unitId, want));
+      const matches = byId ? [byId] : units.filter((u) => same(u.flat, want));
+      const known = matches.filter((u) => typeOfUnit(u));
+      if (!known.length) return { found: false, text: `Unit ${want} is not in the property book.`, cited: [] };
+      if (known.length > 1) {
+        const choices = known.map((u) => ({ unitId: u.unitId, building: buildingName(u), unitType: typeOfUnit(u)!.facts.label }));
+        const where = choices.map((c) => `${c.building} (${c.unitType})`);
+        const joined = where.length === 2 ? where.join(' and ') : `${where.slice(0, -1).join(', ')} and ${where.at(-1)}`;
+        return {
+          found: true,
+          text: `Unit ${want} is in ${known.length} buildings: ${joined}. Which building do you mean?`,
+          cited: [...known.flatMap((u) => buildingOf(u) ?? []), ...known.map((u) => typeOfUnit(u)!)],
+          choices,
+        };
+      }
+      const u = known[0];
+      const t = typeOfUnit(u)!;
+      const lines = roomLines(t, solo);
+      if (lines.length && !lines.some((l) => l.ok)) return { found: false, text: lines.map((l) => l.text).join(' '), cited: [t] };
+      const name = multi && byId ? `Unit ${u.flat} in ${buildingName(u)}` : `Unit ${u.flat}`;
+      return { found: true, text: `${name} is ${t.facts.label}. ${lines.map((l) => `${l.text} `).join('')}Rooms: ${t.facts.rooms.join(', ')}.`, cited: [t] };
+    });
+    const choices = parts.flatMap((p) => p.choices ?? []);
+    return answer(parts.some((p) => p.found), parts.map((p) => p.text).join(' '), parts.flatMap((p) => p.cited), choices.length ? choices : undefined);
   }
-  if (q.room) {
-    const want = q.room;
-    const has = types.filter((r) => r.facts.rooms.some((x) => same(x, want)));
-    if (!has.length) return answer(false, `No unit type has a room called ${want} in the property book.`, []);
-    const name = has[0].facts.rooms.find((x) => same(x, want))!;
-    return answer(true, `${name} is in ${has.map((r) => r.facts.label).join(' and ')}.`, has);
+  if (rooms.length) {
+    const parts = rooms.map((want) => {
+      const has = types.filter((r) => r.facts.rooms.some((x) => same(x, want)));
+      if (!has.length) return { found: false, text: `No unit type has a room called ${want} in the property book.`, cited: [] as BookRead[] };
+      const name = has[0].facts.rooms.find((x) => same(x, want))!;
+      const where = has.map((t) => {
+        const list = unitsOfType(t);
+        return list.length ? `${t.facts.label} (${list.length === 1 ? 'unit' : 'units'} ${unitList(list)})` : t.facts.label;
+      });
+      return { found: true, text: `${name} is in ${where.join(' and ')}.`, cited: has as BookRead[] };
+    });
+    return answer(parts.some((p) => p.found), parts.map((p) => p.text).join(' '), parts.flatMap((p) => p.cited));
   }
   const index = read.find((r) => r.facts.kind === 'index');
   if (!index || index.facts.kind !== 'index') return answer(false, 'You cannot read the property book.', []);
   const f = index.facts;
-  const buildings = read.filter((r) => r.facts.kind === 'building');
-  const lines = buildings.map((r) => {
-    const b = r.facts as BuildingFacts;
-    return `${f.buildings === 1 ? 'Building' : b.name}: ${plural(b.floors, 'floor')}, ${plural(b.unitsPerFloor, 'unit')} per floor.`;
-  });
+  const lines = buildingReads.map((r) => `${f.buildings === 1 ? 'Building' : r.facts.name}: ${plural(r.facts.floors, 'floor')}, ${plural(r.facts.unitsPerFloor, 'unit')} per floor.`);
   const head = `${f.property} has ${plural(f.buildings, 'building')}, ${plural(f.units, 'unit')} and ${plural(f.unitTypes.length, 'unit type')}: ${f.unitTypes.join(', ')}.`;
-  return answer(true, [head, ...lines].join(' '), [index, ...buildings]);
+  return answer(true, [head, ...lines].join(' '), [index, ...buildingReads]);
 }
 
 /** What a person changed in a Rooms table against the accepted rooms. Case and spaces don't count as a change. */

@@ -1,5 +1,5 @@
 // Custom Entity Store (+ plain kvs for settings, personas and photos). Schema in manifest.yml, frozen per doc 02.
-import { kvs } from '@forge/kvs';
+import { kvs, WhereConditions } from '@forge/kvs';
 import type { AuditEntry, FixPlan, PayerDraft, Procedure, Rca, Role, Snag, SnagState, StageRecord, Unit, WorkOrder } from '../core/types';
 import type { AtomicOp, Settings, Store } from '../service/ports';
 import type { Muster } from '../core/muster';
@@ -69,6 +69,33 @@ export class KvsStore implements Store {
   }
   async putMeta(key: string, value: unknown) {
     await kvs.set(`meta:${key}`, value as any);
+  }
+  async claimMeta(key: string, value: unknown) {
+    try {
+      await kvs.set(`meta:${key}`, value as any, { keyPolicy: 'FAIL_IF_EXISTS' });
+      return true;
+    } catch (e) {
+      // The refusal's error code is not documented, so a key that now exists means someone holds it.
+      if ((await kvs.get(`meta:${key}`)) != null) return false;
+      throw e;
+    }
+  }
+  async deleteMeta(key: string) {
+    await kvs.delete(`meta:${key}`);
+  }
+  // The query's order is not documented, so the keys are sorted here.
+  async listMeta<T = unknown>(prefix: string) {
+    const out: { key: string; value: T }[] = [];
+    let cursor: string | undefined;
+    for (let page = 0; page < 50; page++) {
+      let q = kvs.query().where('key', WhereConditions.beginsWith(`meta:${prefix}`)).limit(100);
+      if (cursor) q = q.cursor(cursor);
+      const res = await q.getMany<T>();
+      for (const r of res.results) out.push({ key: r.key.slice('meta:'.length), value: r.value });
+      cursor = res.nextCursor;
+      if (!cursor) break;
+    }
+    return out.sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
   }
   async getSecret(key: string) {
     return (await kvs.getSecret<string>(`secret:${key}`)) ?? undefined;

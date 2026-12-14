@@ -747,20 +747,20 @@ modules:
       name: Read the property book
       function: act-read-property-book
       actionVerb: GET
-      description: Read only. The building's units, unit types and rooms from the property book pages in Confluence,
-        as the asking user, with the page and version to cite, and any edits on the page nobody accepted yet.
-        Changes nothing.
+      description: Read only. Units, unit types and rooms from the property book pages in Confluence, as the asking
+        user, with page and version to cite and edits nobody accepted yet. A flat number in two buildings returns
+        choices.
       inputs:
         unit:
           title: Unit
           type: string
           required: false
-          description: A unit number as people say it, for example 304.
+          description: A unit number as people say it (304), a list (101, 102 and 204), or a unit type (Type B).
         room:
           title: Room
           type: string
           required: false
-          description: A room name, for example Bath.
+          description: A room name (Bath) or a list (Bath, Balcony).
     - key: resident-brief
       name: Brief me on a resident request
       function: act-resident-brief

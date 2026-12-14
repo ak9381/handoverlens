@@ -6,6 +6,7 @@ import { FLAT_TYPES } from '../src/core/layout';
 import { demoPlanBoxes } from '../src/seed/demoPlan';
 import { PropertySetup } from '../src/service/propertySetup';
 import { makeService } from './helpers';
+import { sha256Hex } from '../src/core/photo';
 
 const qa = { accountId: 'akash' };
 const png = `data:image/png;base64,${btoa(String.fromCharCode(0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a) + 'x'.repeat(40))}`;
@@ -99,5 +100,75 @@ describe('importPunchItems', () => {
     const { svc, store } = await mapleCourt();
     const r = await svc.importPunchItems(qa, { csv: THREE_ROWS });
     expect((await store.getSnag(r.ok ? r.data.created[1].issueKey : ''))).toMatchObject({ room: 'Kitchen', pinX: 0.5, pinY: 0.5 });
+  });
+
+  it('running the same file again raises nothing twice: every row comes back as already added', async () => {
+    const { svc, jira } = await mapleCourt();
+    const first = await svc.importPunchItems(qa, { csv: THREE_ROWS });
+    const again = await svc.importPunchItems(qa, { csv: THREE_ROWS });
+    expect(jira.issues.size).toBe(3);
+    expect(again.ok && again.data.created).toEqual([]);
+    expect(again.ok && again.data.already).toEqual(first.ok ? first.data.created.map((c) => ({ row: c.row, issueKey: c.issueKey })) : []);
+  });
+
+  it('a batch that fails part way can be tried again: the rows it raised are not raised twice', async () => {
+    const { svc, jira } = await mapleCourt();
+    const create = jira.createIssues.bind(jira);
+    let calls = 0;
+    jira.createIssues = async (...a) => { if (++calls === 3) throw new Error('Jira timed out'); return create(...a); };
+    const failed = await svc.importPunchItems(qa, { csv: rows(7), from: 0 });
+    expect(!failed.ok && failed.error.code).toBe('INTERNAL');
+    expect(jira.issues.size).toBe(2);
+    const retry = await svc.importPunchItems(qa, { csv: rows(7), from: 0 });
+    expect(retry.ok && retry.data.already?.map((c) => c.row)).toEqual([2, 3]);
+    expect(retry.ok && retry.data.created.map((c) => c.row)).toEqual([4, 5, 6]);
+    const rest = await svc.importPunchItems(qa, { csv: rows(7), from: 5 });
+    expect(rest.ok && rest.data.created.map((c) => c.row)).toEqual([7, 8]);
+    expect(jira.issues.size).toBe(7);
+  });
+
+  it('a row that reached Jira but failed to save is finished on retry with the same issue, not a new one', async () => {
+    const { svc, store, jira } = await mapleCourt();
+    const atomically = store.atomically.bind(store);
+    let fails = 1;
+    store.atomically = async (ops) => { if (fails-- > 0) throw new Error('storage busy'); return atomically(ops); };
+    expect((await svc.importPunchItems(qa, { csv: THREE_ROWS })).ok).toBe(false);
+    expect(jira.issues.size).toBe(1);
+    const retry = await svc.importPunchItems(qa, { csv: THREE_ROWS });
+    expect(retry.ok && retry.data.created.map((c) => [c.row, c.issueKey])).toEqual([[2, 'HL-1'], [3, 'HL-2'], [4, 'HL-3']]);
+    expect(jira.issues.size).toBe(3);
+    expect(await store.getSnag('HL-1')).toMatchObject({ unitId: 'A-03-301', room: 'Bath' });
+  });
+
+  it('two calls for the same batch at once raise each row once', async () => {
+    const { svc, jira } = await mapleCourt();
+    const [a, b] = await Promise.all([svc.importPunchItems(qa, { csv: THREE_ROWS }), svc.importPunchItems(qa, { csv: THREE_ROWS })]);
+    expect(jira.issues.size).toBe(3);
+    const made = [a, b].flatMap((r) => (r.ok ? r.data.created.map((c) => c.row) : []));
+    expect(made.sort()).toEqual([2, 3, 4]);
+  });
+
+  it('a row refused for its role is not held: after switching to QA the same file raises it', async () => {
+    const { svc, jira } = await mapleCourt();
+    await svc.setActingRole(qa, { role: 'contractor' });
+    expect((await svc.importPunchItems(qa, { csv: THREE_ROWS })).ok).toBe(false);
+    await svc.setActingRole(qa, { role: 'qa' });
+    const r = await svc.importPunchItems(qa, { csv: THREE_ROWS });
+    expect(r.ok && r.data.created.length).toBe(3);
+    expect(jira.issues.size).toBe(3);
+  });
+
+  it('a row whose earlier try stopped without saving an issue is never guessed at: it is held with what to check', async () => {
+    const { svc, store, jira } = await mapleCourt();
+    const fileId = (await sha256Hex(new TextEncoder().encode(THREE_ROWS))).slice(0, 32);
+    await store.putMeta(`import:${fileId}:3`, { at: '2026-12-01T00:00:00.000Z' });
+    await store.putMeta(`import:${fileId}:4`, { at: '2099-01-01T00:00:00.000Z' });
+    const r = await svc.importPunchItems(qa, { csv: THREE_ROWS });
+    expect(r.ok && r.data.created.map((c) => c.row)).toEqual([2]);
+    expect(r.ok && r.data.held).toEqual([
+      { row: 3, reason: 'An earlier import stopped while adding this row. Check Jira for it before adding it by hand.' },
+      { row: 4, reason: 'Being added by another import right now. Try again in a minute.' },
+    ]);
+    expect(jira.issues.size).toBe(1);
   });
 });

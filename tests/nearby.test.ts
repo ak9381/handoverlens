@@ -23,9 +23,20 @@ describe('nearby contractors', () => {
     expect(milesBetween(zipPoint('78701')!, zipPoint('78701')!)).toBe(0);
   });
 
+  it('knows every US ZIP code area from the Census ZCTA file, to 3 decimals', () => {
+    expect(zipPoint('10001')).toEqual({ lat: 40.751, lng: -73.997 });
+    expect(zipPoint('99501')).toEqual({ lat: 61.22, lng: -149.858 });
+    expect(zipPoint('00601')).toEqual({ lat: 18.181, lng: -66.75 });
+    expect(zipPoint('96799')).toEqual({ lat: -14.325, lng: -170.752 });
+    expect(zipPoint('99929')).toEqual({ lat: 56.221, lng: -131.924 });
+    expect(zipPoint('78701')).toEqual({ lat: 30.271, lng: -97.743 });
+    expect(zipPoint(' 78741-1234 ')).toEqual({ lat: 30.23, lng: -97.714 });
+    expect(Math.round(milesBetween(zipPoint('10001')!, zipPoint('99501')!))).toBeGreaterThan(3300);
+  });
+
   it('gives no distance for a ZIP it does not know, never a guess', () => {
-    expect(zipPoint('10001')).toBeUndefined();
-    const r = rankNearby({ homeZip: '10001', trade: 'plumbing', directory: dir, workOrderNames: ['AquaSeal Contractors'], cards: [] });
+    for (const z of ['00000', '78999', '99999', '7870', 'abcde', '']) expect(zipPoint(z)).toBeUndefined();
+    const r = rankNearby({ homeZip: '00000', trade: 'plumbing', directory: dir, workOrderNames: ['AquaSeal Contractors'], cards: [] });
     expect(r.map((x) => x.name)).toEqual(['AquaSeal Contractors']);
     expect(r[0].miles).toBeUndefined();
   });

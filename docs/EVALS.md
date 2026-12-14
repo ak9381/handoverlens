@@ -1,6 +1,6 @@
 # Action evals
 
-Fixed inputs for each of the 19 Rovo actions in `manifest.yml`, run through the real action handlers in `src/index.ts`. Only the Forge adapters are swapped for the in-memory ones (`MemoryStore`, `FakeJira`, `FakeConfluence`), and every run starts from the DemoDev seed. The service code is the code that runs on Forge.
+Fixed inputs for each of the 21 Rovo actions in `manifest.yml`, run through the real action handlers in `src/index.ts`. Only the Forge adapters are swapped for the in-memory ones (`MemoryStore`, `FakeJira`, `FakeConfluence`), and every run starts from the DemoDev seed. The service code is the code that runs on Forge.
 
 ```bash
 npm run evals
@@ -11,7 +11,7 @@ Files: `tests/evals/actions.test.ts` (the cases), `tests/evals/harness.ts` (the 
 ## What is evaluated
 
 - **The caller comes from the context.** For every action, a call from someone with no SmartSnagFix role that names the admin's accountId in its inputs gives exactly the same result as the same call without it, and is refused (the property book is read as the asking user, so it needs no role, and the result still does not change).
-- **Same input, same result.** Every action runs 3 times on 3 fresh sites; the results must match exactly, apart from clock times and the site's random door code secret. All 19 handlers are rule code with no model inside, so this is the only nondeterminism there is.
+- **Same input, same result.** Every action runs 3 times on 3 fresh sites; the results must match exactly, apart from clock times and the site's random door code secret. All 21 handlers are rule code with no model inside, so this is the only nondeterminism there is.
 - **Refusals for bad input.** A step id from another procedure, a missing required step, steps out of order, a cause outside the fixed list ("act of god"), a 401 character note, a blank country, a unit type with no rooms, empty defect words, an unknown issue key or page id, a look-alike procedure page in another space, a report on an open item.
 - **Citations present.** Every action that answers from a procedure, a policy or a Confluence page carries a page link; each missing step and each claim is cited to its step number.
 - **No money decided by the model.** Who pays comes from the fixed table for each of the five causes; a payer, amount or status in the inputs is ignored. Pay app #1 for WO-113 reads Billed $2,754 and Certifiable $694 (demo rates) whatever amounts the inputs carry.
@@ -41,7 +41,7 @@ One finding while writing these: "Create the handover report" let a caller with 
 | explain-materials | 4 | 4 |
 | materials-policy | 4 | 4 |
 | propose-layouts | 5 | 5 |
-| read-property-book | 6 | 6 |
+| read-property-book | 11 | 11 |
 | create-handover-report | 4 | 4 |
 | resident-brief | 8 | 8 |
 | propose-triage-change | 2 | 2 |
@@ -50,7 +50,7 @@ One finding while writing these: "Create the handover report" let a caller with 
 | Jira's Done check | 3 | 3 |
 | Auditor reply (rules only) | 5 | 5 |
 | Every manifest action has evals | 1 | 1 |
-| **Total** | **133** | **133** |
+| **Total** | **138** | **138** |
 
 Each action's count includes its 2 checks across all actions (caller from context, 3 runs agree) and, for the citing actions, the citation check.
 

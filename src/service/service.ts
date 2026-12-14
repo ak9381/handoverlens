@@ -6,7 +6,7 @@ import type {
 import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
 import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, orderTenantHistory, TENANT_HISTORY_STAGE, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
-import { siteDay } from '../core/muster';
+import { musterKey, siteDay } from '../core/muster';
 import { atLocal, lastSiteTime, localHour, localParts, SITE_CLOSE_HOUR, SITE_OPEN_HOUR } from '../core/siteTime';
 import { blankDraft, draftFromPack, packFromDraft, parseRulesPage, renderRulesPage } from '../core/rulesPage';
 import { buildFlatReport, type FlatReportRow } from '../core/report';
@@ -29,7 +29,7 @@ import { photoBytes, photoSha, sha256Hex } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
-import { ACTIVITY_KEY, ACTIVITY_MAX, type ActivityEntry } from '../core/activity';
+import { ACTIVITY_MAX, listActivity, type ActivityEntry } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedPhotoKey } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
@@ -50,6 +50,27 @@ export const DEFAULT_TENANT_UNIT = 'A-12-1204';
 const TENANT_ACTOR = (unitId: string) => `tenant:${unitId}`;
 
 const HOUR = 3600_000;
+
+type RaiseInput = { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; onPlan?: boolean; dataUrl?: string; urgent?: boolean; picked?: string; pickReason?: string };
+type Raised = { issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string; planFrom?: string; planName?: string };
+/** One CSV row's claim in storage: when it was taken, the Jira issue once made, and whether the try that made it failed. */
+type ImportHold = { at: string; issueKey?: string; stopped?: boolean };
+export type ImportBatch = {
+  created: { row: number; issueKey: string; contractor?: string }[];
+  /** Rows an earlier run of the same file raised. */
+  already?: { row: number; issueKey: string }[];
+  /** Rows another call is raising now, or one that stopped before saving which issue it made. */
+  held?: { row: number; reason: string }[];
+  bad: { row: number; reason: string }[];
+  next?: number;
+  total: number;
+};
+// A raise call ends within the 25-second resolver limit, so a hold this old has no call behind it.
+const importStale = (h: ImportHold, now: string) => Date.parse(now) - Date.parse(h.at) >= 2 * 60_000;
+const importHeldWords = (h: ImportHold | undefined, now: string) =>
+  h?.issueKey ? `Being added as ${h.issueKey} right now. Try again in a minute.`
+  : !h || !importStale(h, now) ? 'Being added by another import right now. Try again in a minute.'
+  : 'An earlier import stopped while adding this row. Check Jira for it before adding it by hand.';
 /** Jira issue property with a read-only gate snapshot for outside agents (the assignable agent). Never read by the gate. */
 export const GATE_PROPERTY = 'handoverlens.gate';
 
@@ -965,7 +986,15 @@ export class HandoverService {
   }
 
   // ---------- F1 raise ----------
-  async createSnag(caller: Caller, p: { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; onPlan?: boolean; dataUrl?: string; urgent?: boolean; picked?: string; pickReason?: string }): Promise<Result<{ issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string; planFrom?: string; planName?: string }>> {
+  async createSnag(caller: Caller, p: RaiseInput): Promise<Result<Raised>> {
+    return this.raise(caller, p);
+  }
+
+  /**
+   * The raise path. `imp` is the CSV import's hold on one row: `issueKey` when an earlier try already made the Jira
+   * issue (it is reused, never made again), `onIssue` to note a new issue's key before anything else can fail.
+   */
+  private async raise(caller: Caller, p: RaiseInput, imp?: { issueKey?: string; onIssue?: (issueKey: string) => Promise<void> }): Promise<Result<Raised>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -998,9 +1027,10 @@ export class HandoverService {
         // Their own work order for this trade if they have one; otherwise it waits in "Needs a contractor" with the pick.
         wo = findWorkOrder(theirs, unit, p.discipline) ?? theirs[0];
       }
-      const [issueKey] = await this.deps.jira.createIssues(settings.projectKey, settings.issueTypeName || 'Task', [
+      const issueKey = imp?.issueKey ?? (await this.deps.jira.createIssues(settings.projectKey, settings.issueTypeName || 'Task', [
         { summary: snagSummary(unitWords(unit, unit.unitId, settings.property), p.room, raw), description: snagDescription(unitWords(unit, unit.unitId, settings.property), p.room, p.discipline, wo, raw) },
-      ]);
+      ]))[0];
+      if (!imp?.issueKey) await imp?.onIssue?.(issueKey);
       const now = this.now();
       const handover = unit.handoverDate ?? settings.possessionDate;
       const stage = handover && now >= handover ? 'warranty' : 'before_handover';
@@ -1029,11 +1059,12 @@ export class HandoverService {
   }
 
   /**
-   * Punch items a builder already has, from a CSV. Each good row goes through createSnag (same role rule, routing,
+   * Punch items a builder already has, from a CSV. Each good row goes through the raise path (same role rule, routing,
    * frozen raw text, close gate), IMPORT_BATCH rows per call from `from`. Bad rows come back on every call.
-   * shortcut: a retry after a failed batch can raise a row twice; the UI disables Import after any created row, upgrade with a per-row import id if builders re-run files.
+   * Idempotent: the file's hash names the import and each row (its line) is claimed in storage before it is raised, so
+   * running the same file again, a retry after a failed batch, or two calls at once never raise a row twice.
    */
-  async importPunchItems(caller: Caller, p: { csv: string; from?: number }): Promise<Result<{ created: { row: number; issueKey: string; contractor?: string }[]; bad: { row: number; reason: string }[]; next?: number; total: number }>> {
+  async importPunchItems(caller: Caller, p: { csv: string; from?: number }): Promise<Result<ImportBatch>> {
     return this.safe(async () => {
       const csv = typeof p?.csv === 'string' ? p.csv : '';
       // 200 rows of up to 2000 characters, with room for the other cells.
@@ -1045,17 +1076,46 @@ export class HandoverService {
       const settings = await this.store.getSettings();
       const plans = planRefs(settings);
       const units = new Map(all.map((u) => [u.unitId, u]));
-      const created: { row: number; issueKey: string; contractor?: string }[] = [];
+      const fileId = (await sha256Hex(new TextEncoder().encode(csv))).slice(0, 32);
+      const created: ImportBatch['created'] = [];
+      const already: NonNullable<ImportBatch['already']> = [];
+      const held: NonNullable<ImportBatch['held']> = [];
       for (const r of parsed.rows.slice(from, from + IMPORT_BATCH)) {
+        const key = `import:${fileId}:${r.row}`;
+        let hold: ImportHold | undefined = { at: this.now() };
+        if (!(await this.store.claimMeta(key, hold))) {
+          hold = await this.store.getMeta<ImportHold>(key);
+          if (hold?.issueKey && (await this.store.getSnag(hold.issueKey))) {
+            already.push({ row: r.row, issueKey: hold.issueKey });
+            continue;
+          }
+          // Only an issue a failed (or long silent) try left unsaved is finished here, by the one call that claims it.
+          if (!hold?.issueKey || !(hold.stopped || importStale(hold, this.now())) || !(await this.store.claimMeta(`${key}:finish`, { at: this.now() }))) {
+            held.push({ row: r.row, reason: importHeldWords(hold, this.now()) });
+            continue;
+          }
+        }
         const typeId = units.get(r.unitId)!.typeId;
         const box = plans[typeId] ? settings.property?.layouts.find((l) => l.id === typeId)?.boxes?.find((b) => b.room === r.room) : undefined;
         const pin = box ? { ...boxCenter(box), onPlan: true } : { x: 0.5, y: 0.5, onPlan: false };
-        const res = await this.createSnag(caller, { unitId: r.unitId, room: r.room, discipline: r.discipline, rawText: r.rawText, pinX: pin.x, pinY: pin.y, onPlan: pin.onPlan });
-        if (!res.ok) return res;
+        const mine: ImportHold = hold ?? { at: this.now() };
+        const res = await this.raise(caller, { unitId: r.unitId, room: r.room, discipline: r.discipline, rawText: r.rawText, pinX: pin.x, pinY: pin.y, onPlan: pin.onPlan }, {
+          ...(mine.issueKey ? { issueKey: mine.issueKey } : {}),
+          onIssue: async (issueKey) => { mine.issueKey = issueKey; await this.store.putMeta(key, mine); },
+        });
+        if (!res.ok) {
+          // A Jira issue already made stays this row's, for the next try to finish; with none, the row is free again.
+          if (mine.issueKey) {
+            await this.store.putMeta(key, { ...mine, stopped: true });
+            await this.store.deleteMeta(`${key}:finish`);
+          } else await this.store.deleteMeta(key);
+          return res;
+        }
+        await this.store.putMeta(key, { at: mine.at, issueKey: res.data.issueKey });
         created.push({ row: r.row, issueKey: res.data.issueKey, ...(res.data.contractor ? { contractor: res.data.contractor } : {}) });
       }
       const next = from + IMPORT_BATCH < parsed.rows.length ? from + IMPORT_BATCH : undefined;
-      return ok({ created, bad: parsed.bad, ...(next !== undefined ? { next } : {}), total: parsed.rows.length });
+      return ok({ created, ...(already.length ? { already } : {}), ...(held.length ? { held } : {}), bad: parsed.bad, ...(next !== undefined ? { next } : {}), total: parsed.rows.length });
     });
   }
 
@@ -2960,14 +3020,14 @@ export class HandoverService {
   // ---------- developer dashboard ----------
   /**
    * Agent activity (a Dashboard tab): the Rovo action calls the Forge entry point recorded, newest first, each with the
-   * human step that followed when there is one (a plan approved or sent back, who pays confirmed). Reads one bounded
-   * value, then the punch items it names (at most ACTIVITY_MAX).
+   * human step that followed when there is one (a plan approved or sent back, who pays confirmed). Reads the bounded
+   * rows, then the punch items they name (at most ACTIVITY_MAX).
    */
   async agentActivity(caller: Caller): Promise<Result<{ rows: ActivityRow[]; max: number }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Agent activity is for the site team.');
-      const list = (await this.store.getMeta<ActivityEntry[]>(ACTIVITY_KEY)) ?? [];
+      const list = await listActivity(this.store);
       const keys = [...new Set(list.flatMap((e) => (e.issueKey ? [e.issueKey] : [])))];
       const items = new Map(await Promise.all(keys.map(async (k) => [k, { snag: await this.store.getSnag(k), plan: await this.store.getPlan(k), payer: await this.store.getPayer(k) }] as const)));
       const rows = list.map((e): ActivityRow => {
@@ -3335,7 +3395,12 @@ export class HandoverService {
           const sn = await this.store.getSnag(k);
           for (const r of sn ? await this.store.listRecords(k) : []) if (r.crew !== undefined) days.set(sn!.woId, (days.get(sn!.woId) ?? new Set()).add(dayOf(r.recordedAt)));
         }
-        for (const [woId, d] of days) await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa, { woId, days: d });
+        // Only days with no count yet: a headcount someone entered (or one already there) is never overwritten.
+        for (const [woId, d] of days) {
+          const free = new Set<string>();
+          for (const day of d) if (!(await this.store.getMuster(musterKey(woId, day)))) free.add(day);
+          if (free.size) await this.billing.seedMusters(keys, seededSeen(keys), SEED_ACTORS.qa, { woId, days: free });
+        }
         if (built.length) await this.billing.refreshAll();
         if (to >= keys.length) await this.seedComebackSteps(keys);
       } else if (to >= keys.length) {
@@ -3476,6 +3541,14 @@ export class HandoverService {
     await this.billing.refreshAll();
   }
 
+  /** Jira issues for the seed items from `from` to the end of the seed, in seed order. */
+  private async createSeedIssues(s: Settings, from: number): Promise<string[]> {
+    return this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', SEED_SNAGS.slice(from).map((sn) => {
+      const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
+      return { summary: snagSummary(unitWords(undefined, sn.unitId), sn.room, sn.rawText), description: snagDescription(unitWords(undefined, sn.unitId), sn.room, sn.discipline, wo, sn.rawText) };
+    }));
+  }
+
   /** Loads DemoDev: units, work orders, two procedure pages, 26 punch items (HL-3 is the refused one on a fresh project). Idempotent. */
   async seedDemo(caller: Caller, p: { reset?: boolean; deferChains?: boolean } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean; chainsPending?: boolean; added?: number; addFrom?: number }>> {
     return this.safe(async () => {
@@ -3490,14 +3563,21 @@ export class HandoverService {
       const s: Settings = { ...s0, doorCodes: true, ...(await this.materials.demoPolicy(s0)) };
       await this.store.putSettings(s);
       // The demo was here before a property replaced it: bring back the same Jira issues instead of creating new ones.
-      if (s.parkedDemo && !s.seededAt && s.parkedDemo.seedKeys.length === SEED_SNAGS.length) {
+      // Put away with an older, shorter seed, it also gets the items the seed has gained since (new issues at its end).
+      if (s.parkedDemo?.seedKeys.length && !s.seededAt) {
+        const parked = s.parkedDemo.seedKeys.slice(0, SEED_SNAGS.length);
+        if (parked.length < SEED_SNAGS.length && !s.projectKey) return fail('VALIDATION', 'Set the Jira project key first.');
+        const added = parked.length < SEED_SNAGS.length ? await this.createSeedIssues(s, parked.length) : [];
+        const seedKeys = [...parked, ...added];
+        const wowIssueKey = s.parkedDemo.wowIssueKey ?? seedKeys[SEED_SNAGS.findIndex((sn) => sn.wow)];
         await this.store.putUnits(allUnits());
         await this.store.putWorkOrders(WORK_ORDERS);
-        await this.store.putSettings({ ...s, seedKeys: s.parkedDemo.seedKeys, wowIssueKey: s.parkedDemo.wowIssueKey, seededAt: this.now(), parkedDemo: undefined });
-        if (p.deferChains) return ok({ units: allUnits().length, workorders: WORK_ORDERS.length, procedures: PROCEDURES.length, snags: SEED_SNAGS.length, wowIssueKey: s.parkedDemo.wowIssueKey, alreadySeeded: false, chainsPending: true });
+        await this.store.putSettings({ ...s, seedKeys, wowIssueKey, seededAt: this.now(), parkedDemo: undefined });
+        const base = { units: allUnits().length, workorders: WORK_ORDERS.length, procedures: PROCEDURES.length, alreadySeeded: false, ...(added.length ? { added: added.length } : {}) };
+        if (p.deferChains) return ok({ ...base, snags: SEED_SNAGS.length, wowIssueKey, chainsPending: true });
         const back = await this.resetDemo(caller);
         if (!back.ok) return back;
-        return ok({ units: allUnits().length, workorders: WORK_ORDERS.length, procedures: PROCEDURES.length, snags: back.data.reset, wowIssueKey: back.data.wowIssueKey, alreadySeeded: false });
+        return ok({ ...base, snags: back.data.reset, wowIssueKey: back.data.wowIssueKey });
       }
       const units: Unit[] = allUnits();
       await this.store.putUnits(units);
@@ -3546,10 +3626,7 @@ export class HandoverService {
         // the items past the end and build only those (the items already here keep their state).
         if (keys.length && keys.length < SEED_SNAGS.length && s.projectKey) {
           const addFrom = keys.length;
-          const added = await this.deps.jira.createIssues(s.projectKey, s.issueTypeName || 'Task', SEED_SNAGS.slice(addFrom).map((sn) => {
-            const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
-            return { summary: snagSummary(unitWords(undefined, sn.unitId), sn.room, sn.rawText), description: snagDescription(unitWords(undefined, sn.unitId), sn.room, sn.discipline, wo, sn.rawText) };
-          }));
+          const added = await this.createSeedIssues(s, addFrom);
           keys = [...keys, ...added];
           await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys });
           const base = { units: units.length, workorders: WORK_ORDERS.length, procedures: procCount, wowIssueKey: s.wowIssueKey, alreadySeeded: false, added: added.length };

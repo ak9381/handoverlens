@@ -68,7 +68,7 @@ describe('the agent\'s answer from the book', () => {
     expect(bookAnswer(reads.filter((r) => r.page.key !== 'typea'), { unit: '304' }, units, 1)).toMatchObject({ found: false, answer: 'Unit 304 is not in the property book.', hidden: 1 });
   });
   it('a room with no unit: which unit types have it', () => {
-    expect(bookAnswer(reads, { room: 'living' }, units, 0)).toMatchObject({ found: true, answer: 'Living is in Type A and Type B.' });
+    expect(bookAnswer(reads, { room: 'living' }, units, 0)).toMatchObject({ found: true, answer: 'Living is in Type A (unit 304) and Type B.' });
     expect(bookAnswer(reads, { room: 'Master bath' }, units, 0).citations.map((c) => c.title)).toEqual(['Maple Court: Type B']);
     expect(bookAnswer(reads, { room: 'Garage' }, units, 0)).toMatchObject({ found: false, answer: 'No unit type has a room called Garage in the property book.' });
   });
@@ -84,6 +84,61 @@ describe('the agent\'s answer from the book', () => {
     expect(a.answer).toBe('Maple Court has 1 building, 6 units and 2 unit types: Type A, Type B. Building: 3 floors, 2 units per floor.');
     expect(a.citations.map((c) => c.title)).toEqual(['Maple Court property book', 'Maple Court: Building']);
     expect(bookAnswer([], {}, units, 4)).toMatchObject({ found: false, hidden: 4 });
+  });
+});
+
+describe('several units and rooms in one call, and a flat number in two buildings', () => {
+  const book = (spec: Parameters<typeof buildProperty>[0]) => {
+    const b = buildProperty(spec);
+    if (!b.ok) throw new Error(b.error);
+    const reads: BookRead[] = bookEntries(b.property, b.units, {}, 'T').map((e, i) => ({ page: { pageId: String(i), title: e.title, url: `https://x/wiki/pages/${i}`, kind: e.kind, key: e.key }, version: 1, facts: e.facts, pending: [] }));
+    return { reads, units: b.units };
+  };
+  const layouts = [{ label: 'Type A', rooms: ['Living', 'Bath'] }, { label: 'Type B', rooms: ['Living', 'Kitchen', 'Balcony'] }];
+  const one = book({ name: 'Maple Court', kind: 'building', floors: 3, unitsPerFloor: 2, rooms: [], typeOrder: [0, 1], layouts });
+  const two = book({ name: 'Cedar Park', kind: 'building', buildings: 2, floors: 2, unitsPerFloor: 2, rooms: [], typeOrder: [0, 1], layouts });
+
+  it('a list of units: each unit answered, each type page cited once', () => {
+    const a = bookAnswer(one.reads, { unit: '101, 102 and 999' }, one.units, 0);
+    expect(a.found).toBe(true);
+    expect(a.answer).toBe('Unit 101 is Type A. Rooms: Living, Bath. Unit 102 is Type B. Rooms: Living, Kitchen, Balcony. Unit 999 is not in the property book.');
+    expect(a.citations.map((c) => c.title)).toEqual(['Maple Court: Type A', 'Maple Court: Type B']);
+  });
+
+  it('which units of Type B have a balcony: the type has it, and its units are listed', () => {
+    const a = bookAnswer(one.reads, { unit: 'Type B', room: 'balcony' }, one.units, 0);
+    expect(a).toMatchObject({ found: true, answer: 'Type B has Balcony. Units of Type B: 102, 202, 302.' });
+    expect(a.citations.map((c) => c.title)).toEqual(['Maple Court: Type B']);
+    expect(bookAnswer(one.reads, { unit: 'type a', room: 'Balcony' }, one.units, 0)).toMatchObject({ found: false, answer: 'Type A has no room called Balcony in the property book.' });
+  });
+
+  it('which units have a balcony: the types that have it, with their units', () => {
+    expect(bookAnswer(one.reads, { room: 'Balcony' }, one.units, 0).answer).toBe('Balcony is in Type B (units 102, 202, 302).');
+  });
+
+  it('several rooms for several units: each room answered for each unit', () => {
+    const a = bookAnswer(one.reads, { unit: '101, 102', room: 'Bath, Balcony' }, one.units, 0);
+    expect(a.found).toBe(true);
+    expect(a.answer).toBe('Unit 101 is Type A. Type A has Bath. Type A has no room called Balcony. Rooms: Living, Bath. Unit 102 is Type B. Type B has no room called Bath. Type B has Balcony. Rooms: Living, Kitchen, Balcony.');
+  });
+
+  it('a flat number in two buildings: both are returned with their building names, and the agent asks which', () => {
+    const a = bookAnswer(two.reads, { unit: '101' }, two.units, 0);
+    expect(a.found).toBe(true);
+    expect(a.answer).toBe('Unit 101 is in 2 buildings: Building A (Type A) and Building B (Type A). Which building do you mean?');
+    expect(a.choices).toEqual([{ unitId: 'A-01-101', building: 'Building A', unitType: 'Type A' }, { unitId: 'B-01-101', building: 'Building B', unitType: 'Type A' }]);
+    expect(a.citations.map((c) => c.title)).toEqual(['Cedar Park: Building A', 'Cedar Park: Building B', 'Cedar Park: Type A']);
+    expect(bookAnswer(two.reads, { unit: 'B-01-101' }, two.units, 0)).toMatchObject({ found: true, answer: 'Unit 101 in Building B is Type A. Rooms: Living, Bath.' });
+    expect(bookAnswer(two.reads, { unit: 'B-01-101' }, two.units, 0).choices).toBeUndefined();
+  });
+
+  it('a unit type list across buildings names the building of each unit', () => {
+    expect(bookAnswer(two.reads, { unit: 'Type B' }, two.units, 0).answer).toBe('Type B rooms: Living, Kitchen, Balcony. Units of Type B: Building A: 102, 202; Building B: 102, 202.');
+  });
+
+  it('a long list is cut with a count, never silently', () => {
+    const big = book({ name: 'Tall', kind: 'building', floors: 60, unitsPerFloor: 2, rooms: [], typeOrder: [0, 1], layouts });
+    expect(bookAnswer(big.reads, { room: 'Balcony' }, big.units, 0).answer).toMatch(/^Balcony is in Type B \(units 102, 202, .*, 4002 and 20 more\)\.$/);
   });
 });
 

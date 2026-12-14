@@ -124,6 +124,11 @@ export interface Store {
   /** Small JSON values: persona views, tenant acknowledgements, flat report links. */
   getMeta<T = unknown>(key: string): Promise<T | undefined>;
   putMeta(key: string, value: unknown): Promise<void>;
+  /** Writes the value only when the key is free (KVS keyPolicy FAIL_IF_EXISTS); true when this call took it. */
+  claimMeta(key: string, value: unknown): Promise<boolean>;
+  deleteMeta(key: string): Promise<void>;
+  /** Every meta value whose key starts with the prefix, sorted by key. For small sets (agent activity keeps 200). */
+  listMeta<T = unknown>(prefix: string): Promise<{ key: string; value: T }[]>;
   /** Shared secrets (the WhatsApp signing key): Forge's encrypted secret storage. Never returned to a screen. */
   getSecret(key: string): Promise<string | undefined>;
   putSecret(key: string, value: string): Promise<void>;

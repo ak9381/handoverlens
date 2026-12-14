@@ -207,12 +207,17 @@ export class PropertyBook {
   }
 }
 
-/** An optional action input: absent or blank is no question; else plain words, 40 characters or fewer (the room-name rule). */
+/**
+ * An optional action input: absent or blank is no question; else up to 20 names, each plain words of 40 characters or
+ * fewer (the room-name rule), separated by commas, semicolons or "and".
+ */
 function plainInput(v: unknown, name: string): { value: string } | { error: string } | undefined {
   if (v === undefined || v === null || (typeof v === 'string' && !v.trim())) return undefined;
   if (typeof v !== 'string') return { error: `${name} must be text.` };
-  const r = parseLayoutTypes([{ name: v, rooms: ['x'] }]);
-  return r.ok ? { value: r.types[0].name } : { error: `${name} must be plain words, 40 characters or fewer.` };
+  const parts = v.split(/\s*(?:,|;|&|\band\b)\s*/i).filter((x) => x.trim());
+  const bad = { error: `${name} must be up to 20 names, each plain words of 40 characters or fewer.` };
+  if (v.length > 1000 || parts.length > 20 || !parts.every((x) => parseLayoutTypes([{ name: x, rooms: ['x'] }]).ok)) return bad;
+  return { value: v.replace(/[\u0000-\u001f]/g, ' ').trim() };
 }
 
 type Decision = BookChange & { accept: boolean };

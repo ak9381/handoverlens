@@ -3,33 +3,41 @@
 import type { Scorecard } from './scorecard';
 import { SMALL_N } from './scorecard';
 import { bearingDeg } from './proofmap';
+import { ZIP_ALPHABET, ZIP_PACKED } from './zipPoints';
 
 export type Point = { lat: number; lng: number };
 
 /**
- * Approximate centres of the ZIP codes the demo uses (Austin, Texas), from the public US Census ZIP (ZCTA) centres,
- * rounded to 3 decimals. shortcut: a small table, not every US ZIP; an unknown ZIP gives no distance, never a guess.
+ * Every US ZIP Code Tabulation Area's internal point, from the US Census Bureau ZCTA Gazetteer (public domain), rounded
+ * to 3 decimals and packed in zipPoints.ts (scripts/zip-points.mjs). Unpacked once, on first use. An unknown ZIP (a
+ * PO box only ZIP, a new one, a typo) gives no distance, never a guess.
  */
-export const ZIP_POINTS: Record<string, Point> = {
-  '78701': { lat: 30.271, lng: -97.743 },
-  '78702': { lat: 30.263, lng: -97.716 },
-  '78703': { lat: 30.293, lng: -97.766 },
-  '78704': { lat: 30.243, lng: -97.766 },
-  '78705': { lat: 30.293, lng: -97.739 },
-  '78721': { lat: 30.271, lng: -97.683 },
-  '78723': { lat: 30.305, lng: -97.686 },
-  '78741': { lat: 30.232, lng: -97.721 },
-  '78744': { lat: 30.181, lng: -97.739 },
-  '78745': { lat: 30.206, lng: -97.796 },
-  '78748': { lat: 30.163, lng: -97.823 },
-  '78751': { lat: 30.310, lng: -97.723 },
-  '78753': { lat: 30.365, lng: -97.674 },
-  '78757': { lat: 30.352, lng: -97.734 },
-  '78758': { lat: 30.388, lng: -97.707 },
-  '78613': { lat: 30.505, lng: -97.820 },
-  '78660': { lat: 30.439, lng: -97.620 },
-  '78664': { lat: 30.515, lng: -97.668 },
-};
+let zipTable: Map<number, Point> | undefined;
+function zipPoints(): Map<number, Point> {
+  if (zipTable) return zipTable;
+  const base = ZIP_ALPHABET.length / 2;
+  const digit = new Map([...ZIP_ALPHABET].map((c, i) => [c, i]));
+  const table = new Map<number, Point>();
+  const v = [0, 0, 0];
+  let i = 0;
+  // Each row is three numbers (code, latitude and longitude in thousandths), each the zigzagged difference from the row before.
+  while (i < ZIP_PACKED.length) {
+    for (let k = 0; k < 3; k++) {
+      let z = 0;
+      let scale = 1;
+      for (;;) {
+        const d = digit.get(ZIP_PACKED[i++])!;
+        if (d < base) { z += d * scale; break; }
+        z += (d - base) * scale;
+        scale *= base;
+      }
+      v[k] += z % 2 ? -(z + 1) / 2 : z / 2;
+    }
+    table.set(v[0], { lat: v[1] / 1000, lng: v[2] / 1000 });
+  }
+  zipTable = table;
+  return table;
+}
 
 export const MAX_RADIUS_MILES = 100;
 
@@ -46,7 +54,7 @@ export type DirectoryEntry = {
 
 export type NearbyContractor = {
   name: string;
-  /** Rounded to 0.1 mile; absent when either ZIP is not in the table. */
+  /** Rounded to 0.1 mile; absent when either ZIP is not a Census ZIP code area. */
   miles?: number;
   /** Compass bearing from the home to the contractor's base, 0 is north; present whenever miles is. For the drawn map. */
   bearing?: number;
@@ -62,7 +70,10 @@ export type NearbyContractor = {
   handedBack?: true;
 };
 
-export const zipPoint = (zip: string | undefined): Point | undefined => (zip ? ZIP_POINTS[zip.trim().slice(0, 5)] : undefined);
+export function zipPoint(zip: string | undefined): Point | undefined {
+  const z = String(zip ?? '').trim().slice(0, 5);
+  return /^\d{5}$/.test(z) ? zipPoints().get(Number(z)) : undefined;
+}
 
 /** Great-circle distance in miles (haversine). */
 export function milesBetween(a: Point, b: Point): number {

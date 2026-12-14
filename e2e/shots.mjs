@@ -442,6 +442,7 @@ if (!ONLY || ONLY === 'loop') {
   check(/^Urgent\s*No/.test(await text(page, '[data-testid="brief-urgent"]')), 'the rules did not mark it urgent');
   await page.getByTestId('ask-resident').click();
   check(await waitFor(page, '[data-testid="draft-urgent"]'), 'Ask SmartSnagFix about this request: the proposed change waits as a Rovo draft (mock runs the same action)');
+  check(/^Local preview stand-in, not Rovo/.test(await text(page, '[data-testid="triage-draft"] .hl-agent-label')), 'the local preview labels the proposal as its stand-in, not Rovo');
   check(/^Urgent\s*No/.test(await text(page, '[data-testid="brief-urgent"]')), 'nothing changes until a person accepts');
   await shot(page, '22b-resident-brief', { el: page.getByTestId('resident-brief') });
   await page.getByTestId('draft-accept-urgent').click();
