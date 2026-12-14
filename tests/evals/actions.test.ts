@@ -205,6 +205,23 @@ describe('save-proposal', () => {
 });
 
 describe('explain-block', () => {
+  // Live run: for HL-54, made in the Jira create dialog, the agent said it is not a punch item but not how to bring it in.
+  it('a hand-made Jira item: not a punch item yet, and how to bring it in with the panel button, as Jira refuses Done', async () => {
+    await freshSite();
+    const [key] = await site.jira.createIssues('HL', 'Task', [{ summary: 'Hand-made test item, unit 1204 kitchen, cracked tile', description: '' }]);
+    const r = await call('explain-block', { issueKey: key });
+    const button = /data-testid="bring-in-go">([^<]+)</.exec(readFileSync('static/building/src/Chain.tsx', 'utf8'))![1];
+    expect(button).toBe('Bring into SmartSnagFix');
+    expect(r.error).toMatchObject({ code: 'NOT_FOUND', message: `${key} is not a SmartSnagFix punch item yet, so Jira refuses Done. To bring it in, open the SmartSnagFix panel on the work item and press ${button}. QA does this; SmartSnagFix then reads the unit and room from its words and QA checks the trade and room.` });
+    expect((await site.jira.transition(key, 'done'))).toBe(false);
+    // Explaining changes nothing: still not a punch item.
+    expect(await site.store.getSnag(key)).toBeUndefined();
+  });
+  it('an issue in another project, or one Jira does not have, says so instead', async () => {
+    await freshSite();
+    expect((await call('explain-block', { issueKey: 'OPS-7' })).error!.message).toBe('OPS-7 is not a SmartSnagFix punch item. SmartSnagFix covers issues in project HL.');
+    expect((await call('explain-block', { issueKey: 'HL-999' })).error!.message).toBe("HL-999 is not a SmartSnagFix punch item, and SmartSnagFix can't find it in Jira.");
+  });
   it('HL-3: not allowed, and every missing step is cited with its page link and step number', async () => {
     await freshSite();
     const r = await call('explain-block', { issueKey: 'HL-3' });

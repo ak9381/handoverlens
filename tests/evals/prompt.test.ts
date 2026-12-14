@@ -50,3 +50,10 @@ describe('comebacks: explain first, draft only when the person says yes', () => 
     expect(p.description.length).toBeLessThanOrEqual(255);
   });
 });
+
+// Live run: "Why can't HL-54 close?" on a hand-made item named no way to bring it in.
+describe('a hand-made item: the agent passes on how to bring it in', () => {
+  it('job B quotes explain-block\'s not-a-punch-item message unchanged, with the panel button, and never brings it in itself', () => {
+    expect(job('B')).toMatch(/If it says the issue is not a SmartSnagFix punch item, quote its message unchanged: it says how to bring the issue in \(the Bring into SmartSnagFix button on the SmartSnagFix panel of the work item\); never bring it in yourself\./);
+  });
+});

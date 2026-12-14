@@ -48,6 +48,8 @@ export type Viewer = { accountId: string; role: Role | 'tenant'; actorId: string
 export const DEFAULT_COMPANY = 'AquaSeal Contractors';
 export const DEFAULT_TENANT_UNIT = 'A-12-1204';
 const TENANT_ACTOR = (unitId: string) => `tenant:${unitId}`;
+/** The panel's button that brings an issue made straight in Jira into SmartSnagFix (static/building/src/Chain.tsx). */
+export const BRING_IN_BUTTON = 'Bring into SmartSnagFix';
 
 const HOUR = 3600_000;
 
@@ -2453,8 +2455,9 @@ export class HandoverService {
 
   async explainBlock(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult & { nextStep: string }>> {
     return this.safe(async () => {
-      const c = await this.loadChain(String(p?.issueKey ?? '').toUpperCase());
-      if (!c) return fail('NOT_FOUND', `${p?.issueKey} is not a SmartSnagFix punch item.`);
+      const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      const c = await this.loadChain(key);
+      if (!c) return fail('NOT_FOUND', await this.notAnItemWords(key), { notInHoldpoint: true });
       const blocked = await this.guard(await this.viewer(caller), c.snag);
       if (blocked) return blocked;
       // Who acts next, in the panel's own words, so Rovo names the contractor that records a step and never guesses a role.
@@ -2462,6 +2465,21 @@ export class HandoverService {
       const contractor = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId)?.contractorName;
       return ok({ ...evaluateGate(c, { now: this.now() }), nextStep: nextStepWords(wait, contractor) });
     });
+  }
+
+  /**
+   * Why an issue with no fix chain can't be explained, in the words Jira's own refusal uses, and how to bring it in:
+   * the button on the SmartSnagFix panel of the work item (Chain.tsx, BringIn).
+   */
+  private async notAnItemWords(key: string): Promise<string> {
+    const s = await this.store.getSettings();
+    const parked = parkedDemoMessage(key, s);
+    if (parked) return parked;
+    if (s.seedKeys?.includes(key)) return 'SmartSnagFix is still building this demo item. Open SmartSnagFix setup and press Reset the demo.';
+    if (!s.projectKey || !key.startsWith(`${s.projectKey}-`)) return `${key || 'That'} is not a SmartSnagFix punch item. SmartSnagFix covers issues in project ${s.projectKey ?? '(not set up)'}.`;
+    const issue = await this.deps.jira.readCapture(key).catch(() => undefined);
+    if (!issue) return `${key} is not a SmartSnagFix punch item, and SmartSnagFix can't find it in Jira.`;
+    return `${key} is not a SmartSnagFix punch item yet, so Jira refuses Done. To bring it in, open the SmartSnagFix panel on the work item and press ${BRING_IN_BUTTON}. QA does this; SmartSnagFix then reads the unit and room from its words and QA checks the trade and room.`;
   }
 
   async signAndClose(caller: Caller, p: { issueKey: string; spaceKey?: string; demoOverride?: boolean }): Promise<Result<{ state: SnagState; reportUrl?: string; gate?: GateResult; jiraMoved: boolean }>> {

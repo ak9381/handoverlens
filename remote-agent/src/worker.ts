@@ -4,7 +4,7 @@
 // Room in 3D (/scan): SmartSnagFix's resolver sends a phone video's still frames (invokeRemote, same token check); this
 // passes them to Meta's VGGT on fal under a daily cap and hands the point cloud (GLB) back. It keeps only job ids.
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { addSpend, plainAnswer, readInvocation, task, underCap, type GateSnapshot, type Spend } from './auditor';
+import { addSpend, noSnapshotAnswer, plainAnswer, readInvocation, task, underCap, type GateSnapshot, type Spend } from './auditor';
 import {
   addScan, checkFrames, FAL_SUBMIT_URL, falInput, MAX_GLB_BYTES, NOT_SET_UP, readPointCloud, readStatus, readSubmit, SCAN_ID, SCAN_TTL_S, TOO_LARGE, underScanCap,
   type ScanCount, type ScanJob,
@@ -65,7 +65,7 @@ export default {
     } else {
       const snap = await readSnapshot(req, fit, inv.issueKey);
       if (!snap) {
-        t = task(id, contextId, 'TASK_STATE_COMPLETED', `I can't see a SmartSnagFix snapshot for ${inv.issueKey}. Open its SmartSnagFix panel once, or ask a Jira admin to open SmartSnagFix setup.`, now);
+        t = task(id, contextId, 'TASK_STATE_COMPLETED', noSnapshotAnswer(inv.issueKey), now);
       } else {
         // Rule-built text only: no model words the Auditor's reply.
         t = task(id, contextId, 'TASK_STATE_COMPLETED', plainAnswer(inv.issueKey, snap), now);

@@ -64,6 +64,19 @@ export function plainAnswer(issueKey: string, s: GateSnapshot): string {
   return lines.join('\n');
 }
 
+/**
+ * No gate snapshot on the issue: either it was made straight in Jira (not a punch item yet; Jira refuses Done until it
+ * is brought in with the panel's button) or its panel was never opened. Says how to do each, by fixed words.
+ */
+export function noSnapshotAnswer(issueKey: string): string {
+  return [
+    `I can't see a SmartSnagFix snapshot for ${issueKey}.`,
+    `If it was made straight in Jira, it is not a SmartSnagFix punch item yet and Jira refuses Done: open the SmartSnagFix panel on the work item and press Bring into SmartSnagFix (QA does this).`,
+    'If it is a punch item, open its SmartSnagFix panel once, or ask a Jira admin to open SmartSnagFix setup.',
+    "I can't close, sign or skip anything.",
+  ].join('\n');
+}
+
 /** Hard daily spend cap for the paid room scan model (Room in 3D). */
 export type Spend = { day: string; usd: number; calls: number };
 export function underCap(spend: Spend | undefined, today: string, capUsd: number, capCalls: number): boolean {

@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { addSpend, claimLine, plainAnswer, readInvocation, underCap, type GateSnapshot } from '../remote-agent/src/auditor';
+import { addSpend, claimLine, noSnapshotAnswer, plainAnswer, readInvocation, underCap, type GateSnapshot } from '../remote-agent/src/auditor';
 
 const snap: GateSnapshot = {
   allowed: false,
@@ -31,6 +31,15 @@ describe('Chain Auditor', () => {
     expect(a).toContain('2026-12-08 02:00 UTC');
     expect(a).toMatch(/final word on HL-3/);
     expect(a).toMatch(/can't close, sign or skip/);
+  });
+
+  it('no snapshot (a hand-made Jira item): says how to bring it in with the panel button, as Jira refuses Done', () => {
+    const button = /data-testid="bring-in-go">([^<]+)</.exec(readFileSync('static/building/src/Chain.tsx', 'utf8'))![1];
+    const a = noSnapshotAnswer('HL-54');
+    expect(a).toContain("I can't see a SmartSnagFix snapshot for HL-54.");
+    expect(a).toContain(`it is not a SmartSnagFix punch item yet and Jira refuses Done: open the SmartSnagFix panel on the work item and press ${button} (QA does this).`);
+    expect(a).toContain("I can't close, sign or skip anything.");
+    expect(readFileSync(join('remote-agent', 'src', 'worker.ts'), 'utf8')).toContain('noSnapshotAnswer(inv.issueKey)');
   });
 
   it('has no outside AI path: the reply is the rule-built text only', () => {
