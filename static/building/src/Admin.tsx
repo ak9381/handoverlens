@@ -132,10 +132,10 @@ export default function Admin() {
         <p className="hl-adm-lead">
           {st.seededAt
             ? 'Open Apps → SmartSnagFix to see the tower. A tip there says where to start.'
-            : `One button builds a sample tower with ${SEED_SNAGS.length} punch items on this site: a Jira project, the procedure pages and the gate on Done. About a minute.`}
+            : `One button builds a sample tower with ${SEED_SNAGS.length} punch items on this site: a Jira project, the procedure pages and the gate on Done. A few minutes on a new site, each part named as it runs.`}
         </p>
         <div className="hl-set-actions">
-          <button type="button" className={`hl-btn${st.seededAt ? '' : ' primary'}`} data-testid="setup-btn" disabled={busy} onClick={setup}>{st.seededAt ? 'Run setup again' : 'Set up the demo'}</button>
+          <button type="button" className={`hl-btn${st.seededAt ? '' : ' primary'}`} data-testid="setup-btn" disabled={busy} onClick={setup}>{st.seededAt || st.seedDraft ? 'Run setup again' : 'Set up the demo'}</button>
           <button type="button" className="hl-btn" data-testid="reset-btn" disabled={busy || !st.seededAt || resetAsk} aria-expanded={resetAsk} onClick={() => setResetAsk(true)}>Reset the demo</button>
         </div>
         {resetAsk && (
