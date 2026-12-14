@@ -1139,3 +1139,46 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-book-answer p { margin: 0; text-wrap: pretty; }
 .hl-book-cites { display: flex; flex-wrap: wrap; gap: var(--hl-s-075); }
 .hl-book-pending { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+
+/* ---------- the decision card (Decide.tsx): the one decision waiting on you, first on the screen ---------- */
+.hl-decide { display: grid; gap: var(--hl-s-150); max-width: 760px; margin: 0 0 var(--hl-s-200); padding: var(--hl-s-150) var(--hl-s-200); background: var(--hl-surface); border: 1px solid var(--hl-border); border-radius: 0; text-align: left; }
+.hl-decide-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
+.hl-decide-sentence { margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 700; letter-spacing: -0.01em; color: var(--hl-text); text-wrap: balance; }
+.hl-decide-photo { position: relative; display: block; width: 100%; max-width: 480px; margin: 0; overflow: hidden; }
+.hl-decide-photo img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--hl-sunken); outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }
+.hl-decide-sample { position: absolute; left: 0; top: 0; padding: 2px 8px; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; color: var(--hl-on-stamp); background: var(--hl-stamp); }
+.hl-decide-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-150); font-size: var(--hl-fs-small); color: var(--hl-subtle); }
+.hl-decide-who { text-wrap: pretty; }
+.hl-decide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
+.hl-decide-why { flex-basis: 100%; }
+.hl-decide-why .hl-why { margin-top: 0; }
+.hl-decide .hl-btn[aria-disabled='true'], .hl-decide .hl-btn[aria-disabled='true']:hover { cursor: not-allowed; background: var(--hl-neutral-soft); border-color: transparent; color: var(--hl-disabled); transform: none; }
+.hl-decide-reject { display: grid; gap: var(--hl-s-100); }
+.hl-decide-reject fieldset { display: flex; flex-wrap: wrap; gap: var(--hl-s-100); margin: 0; padding: 0; border: 0; min-width: 0; }
+.hl-decide-reject legend { margin-bottom: var(--hl-s-100); padding: 0; font-weight: 700; }
+.hl-decide-reason { display: inline-flex; align-items: center; gap: var(--hl-s-075); min-height: 32px; padding: 0 var(--hl-s-100); border-bottom: 1px solid var(--hl-border); cursor: pointer; font-size: var(--hl-fs-body); }
+.hl-decide-reason input { width: 16px; height: 16px; margin: 0; accent-color: var(--hl-accent); }
+.hl-decide-reason:has(input:checked) { border-bottom-color: var(--hl-text); font-weight: 600; }
+.hl-decide-notelabel { font-size: var(--hl-fs-caption); font-weight: 600; color: var(--hl-subtle); }
+.hl-decide-more > summary { cursor: pointer; color: var(--hl-link); font-weight: 600; padding: var(--hl-s-050) 0; }
+.hl-decide-more[open] > div { margin-top: var(--hl-s-100); color: var(--hl-subtle); text-wrap: pretty; }
+@media (max-width: 760px) {
+  .hl-decide { padding: var(--hl-s-150); }
+  .hl-decide .hl-btn { min-height: 48px; font-size: var(--hl-fs-title-s); }
+  .hl-decide-actions > .hl-btn:not(.subtle) { flex: 1 1 140px; }
+  .hl-decide-reason { min-height: 44px; flex: 1 1 100%; }
+  .hl-decide-more > summary { padding: var(--hl-s-150) 0; }
+}
+
+/* The reading bar: value, track with the limit tick, limit. Ink inside the limit; red and hatched past it. */
+.hl-readbar { display: grid; grid-template-columns: auto minmax(80px, 1fr) auto; align-items: center; gap: var(--hl-s-100) var(--hl-s-150); font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; color: var(--hl-text); max-width: 480px; }
+.hl-readbar-val { font-weight: 700; white-space: nowrap; }
+.hl-readbar-limit { color: var(--hl-subtle); white-space: nowrap; }
+.hl-readbar-track { position: relative; height: 10px; background: var(--hl-sunken); border: 1px solid var(--hl-border-bold); }
+.hl-readbar-fill { position: absolute; left: 0; top: 0; bottom: 0; background: var(--hl-text); transition: width var(--hl-dur-2) var(--hl-ease); }
+.hl-readbar-tick { position: absolute; top: -4px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--hl-text); }
+.hl-readbar.out .hl-readbar-fill { background: repeating-linear-gradient(135deg, var(--hl-open) 0 4px, var(--hl-open-soft) 4px 7px); }
+.hl-readbar-word { grid-column: 1 / -1; font-weight: 700; color: var(--hl-open-text); }
+
+/* Photo thumb in list rows: square, 1 px photo edge, no corner. */
+.hl-thumb { display: inline-flex; align-items: center; justify-content: center; flex: none; object-fit: cover; border-radius: 0; outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; background: var(--hl-sunken); color: var(--hl-subtlest); }
