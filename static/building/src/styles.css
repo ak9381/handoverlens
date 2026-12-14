@@ -1,4 +1,4 @@
-/* SmartSnagFix Custom UI, the foundation. The job card: off-white card stock ruled in dark ink, one blueprint blue
+/* SmartSnagFix Custom UI, the foundation. The job card: neutral gray stock ruled in dark ink, one blueprint blue
    for anything you can act on, and three muted earth tones that only ever mean a state (ochre held, brick refused or
    open, field green proven). Paper and ink are our own, not Jira's: html[data-color-mode] (set by Jira through Forge
    theming, or by ?theme= in mock mode) only picks light or dark. Spacing still reads the --ds-space-* tokens.
@@ -18,30 +18,30 @@
   src: url('./fonts/atkinson-hyperlegible-mono-latin-wght.woff2') format('woff2');
 }
 :root {
-  /* paper and ink: ground, paper, raised, sunken, then three inks */
-  --hl-bg: #EFECE5;
-  --hl-surface: #F8F6F1;
-  --hl-raised: #FCFBF8;
+  /* neutral gray and ink: ground, surface, raised, sunken, then three inks */
+  --hl-bg: #EEEEEE;
+  --hl-surface: #F6F6F6;
+  --hl-raised: #FAFAFA;
   --hl-overlay: var(--hl-raised);
-  --hl-sunken: #E8E4DB;
+  --hl-sunken: #E6E6E6;
   --hl-text: #1E1F21;
   --hl-subtle: #4E5054;
   --hl-subtlest: #5E5F62;
   --hl-disabled: rgba(30, 31, 33, 0.4);
-  --hl-on-ink: #F8F6F1;
+  --hl-on-ink: #F6F6F6;
   /* the one accent, blueprint blue: buttons, links, focus, selection, nothing else */
   --hl-accent: #1E4E8C;
-  --hl-on-primary: #F8F6F1;
+  --hl-on-primary: #F6F6F6;
   --hl-accent-hover: #173E70;
   --hl-selected: rgba(30, 78, 140, 0.08);
-  --hl-border: #D6D1C6;
-  --hl-border-bold: #8A857A;
+  --hl-border: #D4D4D4;
+  --hl-border-bold: #7D7D7D;
   --hl-neutral-soft: rgba(30, 31, 33, 0.06);
   --hl-hover: rgba(30, 31, 33, 0.06);
   --hl-blanket: rgba(30, 31, 33, 0.45);
   --hl-photo-edge: rgba(30, 31, 33, 0.14);
   --hl-stamp: rgba(30, 31, 33, 0.8);
-  --hl-on-stamp: #F8F6F1;
+  --hl-on-stamp: #F6F6F6;
   /* state: held (ochre), refused or open (brick), proven (field green). Solid for dots, bars and the 3D scene; edge
      for lines that must reach 3 to 1; text for words on paper or on the soft fill. */
   --hl-fixing-soft: #F6EBCB;

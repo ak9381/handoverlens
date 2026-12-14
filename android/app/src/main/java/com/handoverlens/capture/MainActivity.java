@@ -68,8 +68,8 @@ public class MainActivity extends Activity {
     private static final int SPEECH = 2, CAM_PERM = 10, MIC_PERM = 11;
     private enum Screen { SIGN_IN, CAMERA, PIN, SENT, WAITING }
     // The web app's tokens (DESIGN.md): paper and ink, blueprint blue only for the one action; flat, no shadows, no gradients.
-    static final int GROUND = 0xFFEFECE5, PAPER = 0xFFF8F6F1, RAISED = 0xFFFCFBF8, INK = 0xFF1E1F21, SUBTLE = 0xFF4E5054,
-            RULE_BOLD = 0xFF8A857A, ACCENT = 0xFF1E4E8C, ON_ACCENT = 0xFFF8F6F1, REFUSED = 0xFFB3261E;
+    static final int GROUND = 0xFFEEEEEE, PAPER = 0xFFF6F6F6, RAISED = 0xFFFAFAFA, INK = 0xFF1E1F21, SUBTLE = 0xFF4E5054,
+            RULE_BOLD = 0xFF7D7D7D, ACCENT = 0xFF1E4E8C, ON_ACCENT = 0xFFF6F6F6, REFUSED = 0xFFB3261E;
     static final int[] PALETTE = {GROUND, PAPER, RAISED, INK, SUBTLE, RULE_BOLD, ACCENT, ON_ACCENT, REFUSED};
 
     private final ExecutorService io = Executors.newSingleThreadExecutor();

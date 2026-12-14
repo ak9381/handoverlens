@@ -1,18 +1,18 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <!-- The web's tokens, also for the system's dialogs (unit and room picker): ink #1E1F21, blueprint blue #1E4E8C
-         for the action, raised paper #FCFBF8, 2 dp corners, no elevation shadow, no capitals. -->
+         for the action, raised gray #FAFAFA, 2 dp corners, no elevation shadow, no capitals. -->
     <style name="Capture" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:colorPrimary">#1E1F21</item>
         <item name="android:colorAccent">#1E4E8C</item>
-        <item name="android:windowBackground">#EFECE5</item>
+        <item name="android:windowBackground">#EEEEEE</item>
         <item name="android:textColorPrimary">#1E1F21</item>
         <item name="android:textColorSecondary">#4E5054</item>
         <item name="android:alertDialogTheme">@style/Capture.Dialog</item>
     </style>
     <style name="Capture.Dialog" parent="@android:style/Theme.Material.Light.Dialog.Alert">
         <item name="android:colorAccent">#1E4E8C</item>
-        <item name="android:colorBackground">#FCFBF8</item>
+        <item name="android:colorBackground">#FAFAFA</item>
         <item name="android:windowBackground">@drawable/dialog_bg</item>
         <item name="android:windowElevation">0dp</item>
         <item name="android:textColorPrimary">#1E1F21</item>

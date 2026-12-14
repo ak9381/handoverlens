@@ -52,7 +52,7 @@ public class SelfCheck extends Instrumentation {
             boolean white = false;
             for (int col : MainActivity.PALETTE) white |= col == 0xFFFFFFFF;
             run++; check(!white && MainActivity.PALETTE.length == 9, "palette has no pure white");
-            run++; check(MainActivity.INK == 0xFF1E1F21 && MainActivity.ACCENT == 0xFF1E4E8C && MainActivity.GROUND == 0xFFEFECE5 && MainActivity.RAISED == 0xFFFCFBF8, "palette is the web's tokens");
+            run++; check(MainActivity.INK == 0xFF1E1F21 && MainActivity.ACCENT == 0xFF1E4E8C && MainActivity.GROUND == 0xFFEEEEEE && MainActivity.RAISED == 0xFFFAFAFA, "palette is the web's tokens");
             run++; check(MainActivity.sentTitle("HL-61").equals("HL-61 sent"), "sent title shows the server's key");
             for (String k : new String[]{null, "", "HL-0", "HL-", "hl-3", "HL-03"})
                 { run++; check(MainActivity.sentTitle(k).equals("Sending") && !(MainActivity.sentTitle(k) + " ").contains("-0 "), "sent title for " + k + " is Sending"); }
@@ -157,7 +157,7 @@ public class SelfCheck extends Instrumentation {
                 rows.add(new Waiting.Row("HL-3", "Sign", "Unit 0302 · Master bath", now - 3 * 86400_000L, null));
             }
             java.util.Map<String, android.graphics.Bitmap> tiles = new java.util.HashMap<>();
-            int[] tones = {0xFFB8B2A6, 0xFF8A857A, 0xFFCFC9BC};
+            int[] tones = {0xFFB4B4B4, 0xFF7D7D7D, 0xFFCCCCCC};
             for (int k = 0; k < 3; k++) {
                 android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888);
                 b.eraseColor(tones[k]);
