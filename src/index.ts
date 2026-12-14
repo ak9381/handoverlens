@@ -128,6 +128,8 @@ resolver.define('getStock', async (req: Req) => service().getStock(caller(req)))
 resolver.define('receiveStock', async (req: Req) => service().receiveStock(caller(req), req.payload ?? {}));
 resolver.define('getMaterialsPolicy', async (req: Req) => service().getMaterialsPolicy(caller(req)));
 resolver.define('draftMaterialsPolicy', async (req: Req) => service().draftMaterialsPolicy(caller(req)));
+resolver.define('getProcedureChanges', async (req: Req) => service().getProcedureChanges(caller(req)));
+resolver.define('decideProcedureChange', async (req: Req) => service().decideProcedureChange(caller(req), { id: req.payload?.id, decision: req.payload?.decision, demoOverride: req.payload?.demoOverride === true }));
 resolver.define('approveMaterialsPolicy', async (req: Req) => service().approveMaterialsPolicy(caller(req), { demoOverride: req.payload?.demoOverride === true }));
 resolver.define('portalConfirmReceipt', async (req: Req) => service('app').portalConfirmReceipt(caller(req), { requestKey: portalRequestKey(req), slipId: String(req.payload?.slipId ?? ''), demoOverride: req.payload?.demoOverride === true }));
 resolver.define('seedDemo', async (req: Req) => service().seedDemo(caller(req), req.payload));
@@ -240,6 +242,10 @@ export const actReadPropertyBook = async (p: ActionPayload, ctx: ActionContext) 
 export const actResidentBrief = async (p: ActionPayload, ctx: ActionContext) => out('resident-brief', p, ctx, await service().residentBrief(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actProposeTriageChange = async (p: ActionPayload, ctx: ActionContext) =>
   out('propose-triage-change', p, ctx, await service().proposeTriageChange(actionCaller(ctx), { issueKey: actionIssueKey(p), field: p.field, value: p.value, reason: p.reason }));
+// Procedure change from comebacks: rules group the comebacks (read only); a proposal is a draft a different approver signs.
+export const actComebackPatterns = async (p: ActionPayload, ctx: ActionContext) => out('comeback-patterns', p, ctx, await service().comebackPatterns(actionCaller(ctx), { procedure: String(p.procedure ?? '') }));
+export const actProposeProcedureChange = async (p: ActionPayload, ctx: ActionContext) =>
+  out('propose-procedure-change', p, ctx, await service().proposeProcedureChange(actionCaller(ctx), { procedureId: p.procedureId, stepName: p.stepName, evidence: p.evidence, comebackKeys: p.comebackKeys, reading: p.reading }));
 export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out('explain-block', p, ctx, await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 // Optional key: only the model's explicit input picks one item. Blank lists every item waiting on an engineer.
 export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>

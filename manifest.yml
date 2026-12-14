@@ -562,6 +562,7 @@ modules:
         - Create the handover record for this punch item
       skills:
         - snag-closure-playbook
+        - procedure-change-from-comebacks
       actions:
         - get-snag
         - find-procedure
@@ -582,6 +583,8 @@ modules:
         - read-property-book
         - resident-brief
         - propose-triage-change
+        - comeback-patterns
+        - propose-procedure-change
   # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
@@ -634,7 +637,60 @@ modules:
           - explain-block
           - get-procedure
           - get-snag
+    - key: procedure-change-from-comebacks
+      source:
+        dir: skills/procedure-change-from-comebacks
+      dependencies:
+        tools:
+          - comeback-patterns
+          - propose-procedure-change
+          - get-procedure
   action:
+    - key: comeback-patterns
+      name: Comeback patterns for a procedure
+      function: act-comeback-patterns
+      actionVerb: GET
+      description: Comebacks (repairs an owner said were not fixed) grouped by procedure and failed step, with owner
+        words, notes, unit type and links, and the rules' verdict (3 or more at one step in 90 days is a common cause).
+      inputs:
+        procedure:
+          title: Procedure
+          type: string
+          required: false
+          description: A procedure id such as MS-WP-03, or blank for every procedure with comebacks.
+    - key: propose-procedure-change
+      name: Propose a procedure change
+      function: act-procedure-change
+      actionVerb: CREATE
+      description: Save a draft that adds one step at the end of a procedure, citing every comeback in the rules' group
+        and no other. Changes nothing; a different approver approves it before Confluence is updated.
+      inputs:
+        procedureId:
+          title: Procedure id
+          type: string
+          required: true
+          description: The procedure id from comeback-patterns, for example MS-WP-03.
+        stepName:
+          title: New step
+          type: string
+          required: true
+          description: The new step's wording, 10 to 140 characters, for example "Seal the shower wall joint with
+            backer rod and sealant, then flood test".
+        evidence:
+          title: Evidence
+          type: string
+          required: false
+          description: The photos or readings that prove the step, 200 characters max.
+        comebackKeys:
+          title: Comeback keys
+          type: string
+          required: true
+          description: Comma separated issue keys of every comeback in the common group, for example HL-19,HL-23,HL-24.
+        reading:
+          title: Your reading
+          type: string
+          required: true
+          description: One or two sentences on what the comeback notes share, 400 characters max.
     - key: draft-local-rules
       name: Draft local rules
       function: act-draft-local-rules
@@ -997,6 +1053,10 @@ modules:
       handler: index.actResidentBrief
     - key: act-triage-change
       handler: index.actProposeTriageChange
+    - key: act-comeback-patterns
+      handler: index.actComebackPatterns
+    - key: act-procedure-change
+      handler: index.actProposeProcedureChange
     - key: daily-nudge
       handler: index.dailyNudge
     - key: capture-created

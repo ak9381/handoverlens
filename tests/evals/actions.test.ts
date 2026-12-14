@@ -35,7 +35,11 @@ const ACTIONS: Record<string, { fn: Act; sample: () => Promise<Record<string, un
   // The DemoDev seed has no owner report waiting for triage: these samples pin the refusal paths; tests/evals.resident.test.ts holds the six brief cases.
   'resident-brief': { fn: app.actResidentBrief, sample: async () => ({ issueKey: 'HL-3' }) },
   'propose-triage-change': { fn: app.actProposeTriageChange, sample: async () => ({ issueKey: 'HL-3', field: 'urgent', value: 'yes', reason: 'Water near a light' }) },
+  'comeback-patterns': { fn: app.actComebackPatterns, sample: async () => ({ procedure: 'MS-WP-03' }) },
+  'propose-procedure-change': { fn: app.actProposeProcedureChange, sample: async () => ({ ...CHANGE }) },
 };
+/** What Rovo sends for the seeded shower wall joint comebacks (fictional): its wording and reading, the group's keys. */
+const CHANGE = { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', comebackKeys: 'HL-19,HL-23,HL-24', reading: 'All three came back where the tile meets the tub or shower: the grout at that joint cracked.' };
 
 async function requiredSteps(proc: 'MS-WP-03' | 'MS-EL-02') {
   const r = await call('get-procedure', { pageId: await pageOf(proc) });
@@ -460,6 +464,58 @@ describe('create-handover-report', () => {
   it('an open item is refused', async () => {
     await freshSite();
     expect((await call('create-handover-report', { issueKey: 'HL-3' })).error!.code).toBe('INVALID_STATE');
+  });
+});
+
+describe('comeback-patterns', () => {
+  it('MS-WP-03: the rules group 3 comebacks at step 8 and leave the decoy at step 3 out, each cited', async () => {
+    await freshSite();
+    const r = await call('comeback-patterns', { procedure: 'MS-WP-03' });
+    const [wp] = r.data.procedures;
+    expect(wp.verdict).toBe('Common cause found');
+    expect(wp.groups.map((g: any) => [g.stepNo, g.common, g.comebacks.map((c: any) => c.issueKey)])).toEqual([[8, true, ['HL-19', 'HL-23', 'HL-24']], [3, false, ['HL-25']]]);
+    expect(wp.groups[0].citation).toMatch(/^\[DemoDev MS-WP-03 Bathroom waterproofing repair, step 8\]\(https:/);
+    expect(wp.groups[0].comebacks.every((c: any) => c.link.endsWith(`/browse/${c.issueKey}`) && c.ownerWords && c.unitType === 'Type A')).toBe(true);
+  });
+  it('MS-EL-02 (the decoy only): "No common cause found"', async () => {
+    await freshSite();
+    const r = await call('comeback-patterns', { procedure: 'MS-EL-02' });
+    expect(r.data.procedures[0]).toMatchObject({ procedureId: 'MS-EL-02', verdict: 'No common cause found' });
+  });
+});
+
+describe('propose-procedure-change', () => {
+  it('saves a draft only: the Confluence page does not change, proposer from the context', async () => {
+    await freshSite();
+    const pageId = await pageOf('MS-WP-03');
+    const v = (await site.confluence.getPage(pageId))!.version;
+    const r = await call('propose-procedure-change', CHANGE);
+    expect(r.data).toMatchObject({ status: 'draft', stepNo: 9, comebacks: ['HL-19', 'HL-23', 'HL-24'] });
+    expect((await site.confluence.getPage(pageId))!.version).toBe(v);
+    expect((await site.store.getMeta<any[]>('procedureChanges'))![0]).toMatchObject({ status: 'draft', proposedBy: `${ADMIN}:qa` });
+  });
+  it('citing a decoy is refused and nothing is saved', async () => {
+    await freshSite();
+    const r = await call('propose-procedure-change', { ...CHANGE, comebackKeys: 'HL-19,HL-23,HL-24,HL-25' });
+    expect(r.ok).toBe(false);
+    expect(r.error!.message).toContain('HL-25');
+    expect(await site.store.getMeta('procedureChanges')).toBeUndefined();
+  });
+  it('a procedure with no common cause is refused: "No common cause found", nothing saved', async () => {
+    await freshSite();
+    const r = await call('propose-procedure-change', { ...CHANGE, procedureId: 'MS-EL-02', comebackKeys: 'HL-26' });
+    expect(r.error!.message).toContain('No common cause found');
+    expect(await site.store.getMeta('procedureChanges')).toBeUndefined();
+  });
+  it('a forged accountId in the inputs does not let the proposer approve: the server refuses self-approval', async () => {
+    await freshSite();
+    await call('propose-procedure-change', { ...CHANGE, accountId: 'someone-else', proposedBy: 'someone-else' });
+    const [draft] = (await site.store.getMeta<any[]>('procedureChanges'))!;
+    expect(draft.proposedBy).toBe(`${ADMIN}:qa`);
+    const svc = new (await import('../../src/service/service')).HandoverService({ store: site.store, jira: site.jira, confluence: site.confluence });
+    await svc.setActingRole({ accountId: ADMIN }, { role: 'approver' });
+    const self = await svc.decideProcedureChange({ accountId: ADMIN }, { id: draft.id, decision: 'approve' });
+    expect(!self.ok && self.error.code).toBe('SOD_VIOLATION');
   });
 });
 

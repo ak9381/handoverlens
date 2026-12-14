@@ -564,7 +564,7 @@ export class HandoverService {
       if (!proc) return fail('NOT_FOUND', 'The procedure page could not be read. Nothing was saved.');
       const failed = proc.steps.find((x) => x.stepId === group.stepId);
       const change: ProcedureChange = {
-        id: `pc-${this.rand()}`,
+        id: `pc-${proc.procedureId}-v${proc.version}-${all.length + 1}`,
         pageId: proc.pageId,
         procedureId: proc.procedureId,
         title: proc.title,
