@@ -10,6 +10,7 @@ import { PropertyBook } from './service/propertyBook';
 import { ForgePeople } from './forge/people';
 import type { Caller } from './service/ports';
 import { whatsappDesk } from './forge/whatsapp';
+import { PhoneDesk } from './service/phone';
 import { RoomScanDesk } from './service/roomScan';
 import { ForgeRoomScanner } from './forge/roomScanner';
 import type { Result } from './core/types';
@@ -324,6 +325,19 @@ export const captureCreated = async (event: IssueEvent) => {
     const seen = await svc.jiraUpdated(key, { category: event.issue?.fields?.status?.statusCategory?.key, by: String(event.atlassianId ?? ''), fields });
     if (seen !== 'none') console.log(`jira update ${key}: ${seen}`);
   }
+};
+
+// ---------- the phone app for crews and residents: a comment on their own portal request ----------
+// The author is read from the comment as the app (src/service/phone.ts); the event only says which comment to read.
+type CommentEvent = { issue?: { key?: string }; comment?: { id?: string | number }; atlassianId?: string };
+export const phoneComment = async (event: CommentEvent) => {
+  const key = String(event?.issue?.key ?? '');
+  const id = String(event?.comment?.id ?? '');
+  if (!key || !id) return;
+  const desk = new PhoneDesk({ store: new KvsStore(), jira: new ForgeJira('app'), confluence: new ForgeConfluence('app'), appPageUrl });
+  const r = await desk.phoneComment({ issueKey: key, commentId: id, atlassianId: event.atlassianId ? String(event.atlassianId) : undefined });
+  // Only the outcome reaches the log: never the words, a photo or an account.
+  if (r.done !== 'ignored') console.log(`phone ${key}: ${r.done}`);
 };
 
 // ---------- WhatsApp webtrigger (signed by the holdpoint-whatsapp Worker) ----------

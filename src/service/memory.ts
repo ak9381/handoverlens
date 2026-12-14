@@ -238,6 +238,24 @@ export class FakeJira implements Jira {
   async commentOnRequest(key: string, body: string) {
     this.comments.push({ key, body });
   }
+  /** Request descriptions the app rewrote (the phone's job card), by key. */
+  descriptions = new Map<string, string>();
+  async setDescription(key: string, text: string) {
+    this.descriptions.set(key, text);
+  }
+  /** Comments a customer posted on a request (the phone's SSF1 blocks), by comment id. */
+  requestComments = new Map<string, { issueKey: string; author: string; body: string }>();
+  async readComment(issueKey: string, commentId: string) {
+    const c = this.requestComments.get(commentId);
+    return c && c.issueKey === issueKey ? { author: c.author, body: c.body } : undefined;
+  }
+  /** Tests and mock mode: what the phone does on a request (an attachment, then its comment). Returns the comment id. */
+  phonePost(author: string, issueKey: string, body: string, photo?: { fileName: string; bytes: Uint8Array; mimeType?: string }): string {
+    if (photo) this.attachments.set(String(10_000 + this.attachments.size + 1), { issueKey, fileName: photo.fileName, mimeType: photo.mimeType ?? 'image/jpeg', base64: bytesToBase64(photo.bytes), author });
+    const id = String(20_000 + this.requestComments.size + 1);
+    this.requestComments.set(id, { issueKey, author, body });
+    return id;
+  }
   /** Comments on work items, with the accounts they mention (the review loop). */
   issueComments: { issueKey: string; text: string; mentions: string[] }[] = [];
   async commentOnIssue(issueKey: string, text: string, mentions: string[]) {

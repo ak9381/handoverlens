@@ -48,6 +48,7 @@ import { PropertyBook } from './propertyBook';
 import { checkTriageChange, residentBrief, TRIAGE_FIELDS, type ResidentBrief, type TriageChange, type TriageField } from '../core/residentBrief';
 import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
 import { buildReplay, chainKeys, type Replay, type ReplayItem } from '../core/replay';
+import { chainCard } from '../core/phoneBlock';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
 export type RecordStatus = 'verified' | 'witness_pending' | 'headcount_pending' | 'rejected';
@@ -56,6 +57,11 @@ export type Viewer = { accountId: string; role: Role | 'tenant'; actorId: string
 export const DEFAULT_COMPANY = 'AquaSeal Contractors';
 export const DEFAULT_TENANT_UNIT = 'A-12-1204';
 const TENANT_ACTOR = (unitId: string) => `tenant:${unitId}`;
+/** The words at the top of a crew's repair request; the phone's job card follows them. */
+const portalIntro = (snag: Pick<Snag, 'issueKey' | 'lane'>) =>
+  snag.lane === 'quick'
+    ? `Fix it, then take an after photo here. Someone from the builder's team checks it.`
+    : `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approving engineer approved the plan; a witness checks the hold points.`;
 /** The panel's button that brings an issue made straight in Jira into SmartSnagFix (static/building/src/Chain.tsx). */
 export const BRING_IN_BUTTON = 'Bring into SmartSnagFix';
 
@@ -114,11 +120,30 @@ export class HandoverService {
     if (key) {
       await this.publishGate(key);
       await this.tellOwner(key).catch(() => undefined);
+      await this.refreshJobCard(key).catch(() => undefined);
     }
     // The review loop: an event that waits on a decision tells its reviewer (never throws, never undoes the commit).
     const entry = ops.find((o) => o.kind === 'audit')?.value as AuditEntry | undefined;
     const snag = ops.find((o) => o.kind === 'snag')?.value as Snag | undefined;
     if (entry && snag) await this.loop.afterEvent(entry, snag);
+  }
+
+  /**
+   * The phone's job card in the crew's repair request description (src/core/phoneBlock.ts): rewritten only when it
+   * changes, so a chain write that leaves the steps alone costs one storage read.
+   */
+  protected async refreshJobCard(issueKey: string, requestKey?: string): Promise<void> {
+    const c = await this.loadChain(issueKey);
+    const req = requestKey ?? c?.snag.portalRequestKey;
+    if (!c || !req) return;
+    const s = await this.store.getSettings();
+    const unit = await this.store.getUnit(c.snag.unitId);
+    const due = dueFor(externalView(c.snag), this.now(), unit?.handoverDate ?? s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
+    const card = chainCard(c, { unit: unitWords(unit, c.snag.unitId, s.property), due: due.dueAt?.slice(0, 10), door: !!s.doorCodes, done: DONE_STATES.includes(c.snag.state) || c.snag.state === 'signed' });
+    const metaKey = `jobCard:${req}`;
+    if ((await this.store.getMeta<string>(metaKey)) === card) return;
+    await this.deps.jira.setDescription(req, `${portalIntro(c.snag)}\n\n${card}`);
+    await this.store.putMeta(metaKey, card);
   }
 
   /** Owner reports: when the owner-facing status changes, post it on their portal request (JSM emails them). */
@@ -229,7 +254,7 @@ export class HandoverService {
     });
   }
 
-  private async confirmFixed(sn: Snag, p: { fixed: boolean; note?: string }): Promise<Result<{ comeback?: string }>> {
+  protected async confirmFixed(sn: Snag, p: { fixed: boolean; note?: string }): Promise<Result<{ comeback?: string }>> {
     {
       if (!DONE_STATES.includes(sn.state) || sn.state === 'no_defect') return fail('INVALID_STATE', 'It is not marked fixed yet.');
       const actor = TENANT_ACTOR(sn.unitId);
@@ -1560,7 +1585,7 @@ export class HandoverService {
   }
 
   /** The capture time the server keeps: the photo's own EXIF time when it has one, else the time the app or WhatsApp sent. */
-  private captureOf(photo: { exifAt?: string }, sent: unknown, channel?: 'whatsapp'): { capturedAt: unknown; capturedSource: 'exif' | 'app' | 'whatsapp' } {
+  private captureOf(photo: { exifAt?: string }, sent: unknown, channel?: 'whatsapp' | 'phone'): { capturedAt: unknown; capturedSource: 'exif' | 'app' | 'whatsapp' } {
     return photo.exifAt ? { capturedAt: photo.exifAt, capturedSource: 'exif' } : { capturedAt: sent, capturedSource: channel === 'whatsapp' ? 'whatsapp' : 'app' };
   }
 
@@ -1580,8 +1605,8 @@ export class HandoverService {
     });
   }
 
-  /** opts.channel comes only from trusted server code (the WhatsApp webtrigger), never from a resolver payload. */
-  protected async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; qty?: number | string; capturedAt?: string; doorCode?: string }, opts: { channel?: 'whatsapp' } = {}): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
+  /** opts.channel comes only from trusted server code (the WhatsApp webtrigger, the phone comment trigger), never from a resolver payload. */
+  protected async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; qty?: number | string; capturedAt?: string; doorCode?: string; hours?: number }, opts: { channel?: 'whatsapp' | 'phone' } = {}): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
     {
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
@@ -1630,6 +1655,9 @@ export class HandoverService {
       // The quantity the step covers (a Quantity column on a work step): it counts toward the work order's BOQ item.
       const qty = checkQty(step, p.qty);
       if (!qty.ok) return fail('VALIDATION', qty.message);
+      // Hours said on the phone: kept with the record, never priced (labor on the bill is crew and headcount).
+      const hours = p.hours === undefined ? undefined : Number(p.hours);
+      if (hours !== undefined && (!Number.isFinite(hours) || hours <= 0 || hours > 24)) return fail('VALIDATION', 'Hours on a step must be more than 0 and at most 24.');
       const boqCode = qty.fields.qty !== undefined ? boqCodeFor((await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId)?.boq, c.procedure?.procedureId, qty.fields.qtyUnit) : undefined;
       const pass = pinRoom === c.snag.room && (!step?.limit || readingPasses(step.limit, reading));
       const attempt = c.records.filter((r) => r.seq === seq).length + 1;
@@ -1649,6 +1677,7 @@ export class HandoverService {
         ...qty.fields,
         ...(boqCode ? { boqCode } : {}),
         ...(headcountSample !== undefined ? { headcountSample } : {}),
+        ...(hours !== undefined ? { hours: Math.round(hours * 100) / 100 } : {}),
       };
       const ops: AtomicOp[] = [];
       // a previous rejected attempt is superseded by this one
@@ -1659,14 +1688,14 @@ export class HandoverService {
       const state = afterStageChange(g.allowed);
       ops.push({ kind: 'snag', value: { ...c.snag, state } });
       const status: RecordStatus = !pass ? 'rejected' : step?.witness ? 'witness_pending' : headcountPending(step, rec) ? 'headcount_pending' : 'verified';
-      ops.push({ kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, `stage_${status}`, { seq, stepId: st.stepId, reading, ...claim.fields, ...qty.fields }) });
+      ops.push({ kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, `stage_${status}`, { seq, stepId: st.stepId, reading, ...claim.fields, ...qty.fields, ...(evidence.channel === 'phone' ? { channel: 'phone' } : {}) }) });
       await this.commit(ops);
       return ok({ status, ...(status === 'rejected' ? { missing: g.missing.filter((m) => m.seq === seq) } : {}), ...(claim.fields.claimReason ? { claim: claim.fields.claimReason } : {}) });
     }
   }
 
   /** Quick fix lane: the contractor's after photo. A different person verifies it (signAndClose) or rejects it. */
-  private async recordQuickFix(v: Viewer, c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, p: { photoKey: string; note?: string; capturedAt?: string; doorCode?: string }, opts: { channel?: 'whatsapp' } = {}): Promise<Result<{ status: RecordStatus }>> {
+  private async recordQuickFix(v: Viewer, c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, p: { photoKey: string; note?: string; capturedAt?: string; doorCode?: string }, opts: { channel?: 'whatsapp' | 'phone' } = {}): Promise<Result<{ status: RecordStatus }>> {
     if (!['raised', 'in_progress'].includes(c.snag.state)) return fail('INVALID_STATE', `${c.snag.issueKey} is ${STATE_LABEL[c.snag.state]}.`);
     const photo = await this.storedPhoto(c.snag.issueKey, p.photoKey);
     if (!photo) return fail('VALIDATION', 'Take an after photo first.');
@@ -1681,7 +1710,7 @@ export class HandoverService {
     const attempt = c.records.filter((r) => r.seq === 1).length + 1;
     const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: now, pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(time.capturedAt)).toISOString(), capturedSource: time.capturedSource, receivedAt: now, ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}) };
     const ops: AtomicOp[] = c.records.filter((r) => r.seq === 1 && !r.superseded).map((old) => ({ kind: 'record' as const, value: { ...old, superseded: true } }));
-    ops.push({ kind: 'record', value: rec }, { kind: 'snag', value: { ...c.snag, state: 'chain_complete' } }, { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'quick_fix_recorded') });
+    ops.push({ kind: 'record', value: rec }, { kind: 'snag', value: { ...c.snag, state: 'chain_complete' } }, { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'quick_fix_recorded', opts.channel === 'phone' ? { channel: 'phone' } : undefined) });
     await this.commit(ops);
     return ok({ status: 'verified' });
   }
@@ -2109,10 +2138,10 @@ export class HandoverService {
         s.portal,
         snag.issueKey,
         `${snag.issueKey} ${snag.lane === 'quick' ? 'after photo' : 'repair steps'}, Unit ${snag.unitId.split('-').pop()} ${snag.room}${contractor ? ` (${contractor})` : ''}`,
-        snag.lane === 'quick'
-          ? `Fix it, then take an after photo here. Someone from the builder's team checks it.`
-          : `Record each repair step for ${snag.issueKey} here: a photo, and the reading where a step is a test. The approving engineer approved the plan; a witness checks the hold points.`,
+        portalIntro(snag),
       );
+      // The phone reads its job from the card under the intro.
+      await this.refreshJobCard(snag.issueKey, key).catch(() => undefined);
       // The contractor's crew see their own repair request in the portal.
       const crew = Object.entries(s.portalCompanyMap ?? {}).filter(([, co]) => co === contractor).map(([id]) => id);
       await this.deps.jira.addRequestParticipants(key, crew).catch(() => undefined);
@@ -2211,21 +2240,28 @@ export class HandoverService {
     return this.safe(async () => {
       const pc = await this.portalContractor(caller, p?.requestKey);
       if ('ok' in pc) return pc;
-      const dataUrl = String(p?.dataUrl ?? '');
-      const claim = { issueKey: pc.key, seq: Number(p.seq), crew: p.crew, materialQty: p.materialQty, qty: p.qty };
-      // A claim sent back takes the numbers only: the step keeps its first photo and a new one is refused.
-      const c = await this.loadChain(pc.key);
-      const st = c ? stageStatuses(c).find((x) => x.seq === claim.seq) : undefined;
-      const numbersOnly = !!c && st?.status === 'rejected' && !!numbersOnlyRedo(st.record, st.step, c.snag.room);
-      if (numbersOnly && dataUrl) return fail('VALIDATION', numbersOnlyMessage(st?.step));
-      if (numbersOnly) return this.portalRecordResult(await this.recordStageFor(pc.v, claim));
-      if (dataUrl.length > 230_000) return fail('VALIDATION', 'Photo is too large after compression.');
-      const sha = await photoSha(dataUrl);
-      if (!sha) return fail('VALIDATION', 'Take a photo of this step.');
-      const photoKey = `${pc.key}/${sha.slice(0, 16)}`;
-      await this.store.putPhoto(photoKey, dataUrl);
-      return this.portalRecordResult(await this.recordStageFor(pc.v, { ...claim, photoKey, reading: p.reading, capturedAt: p.capturedAt, doorCode: p.doorCode }));
+      return this.portalRecordResult(await this.portalRecordFor(pc, p));
     });
+  }
+  /**
+   * The portal's record path after the person is checked: the portal screen and the phone (a request comment, see
+   * src/service/phone.ts) both come through here, so both get the same photo, claim and gate rules.
+   */
+  protected async portalRecordFor(pc: { v: Viewer; key: string }, p: { seq: number; dataUrl?: string; reading?: number; crew?: number; materialQty?: number; qty?: number; capturedAt?: string; doorCode?: string; hours?: number; note?: string }, opts: { channel?: 'phone' } = {}): Promise<Awaited<ReturnType<HandoverService['recordStageFor']>>> {
+    const dataUrl = String(p?.dataUrl ?? '');
+    const claim = { issueKey: pc.key, seq: Number(p.seq), crew: p.crew, materialQty: p.materialQty, qty: p.qty, ...(p.hours !== undefined ? { hours: p.hours } : {}) };
+    // A claim sent back takes the numbers only: the step keeps its first photo and a new one is refused.
+    const c = await this.loadChain(pc.key);
+    const st = c ? stageStatuses(c).find((x) => x.seq === claim.seq) : undefined;
+    const numbersOnly = !!c && st?.status === 'rejected' && !!numbersOnlyRedo(st.record, st.step, c.snag.room);
+    if (numbersOnly && dataUrl) return fail('VALIDATION', numbersOnlyMessage(st?.step));
+    if (numbersOnly) return this.recordStageFor(pc.v, claim, opts);
+    if (dataUrl.length > 230_000) return fail('VALIDATION', 'Photo is too large after compression.');
+    const sha = await photoSha(dataUrl);
+    if (!sha) return fail('VALIDATION', 'Take a photo of this step.');
+    const photoKey = `${pc.key}/${sha.slice(0, 16)}`;
+    await this.store.putPhoto(photoKey, dataUrl);
+    return this.recordStageFor(pc.v, { ...claim, photoKey, reading: p.reading, capturedAt: p.capturedAt, doorCode: p.doorCode, ...(p.note ? { note: p.note } : {}) }, opts);
   }
   private portalRecordResult(r: Awaited<ReturnType<HandoverService['recordStageFor']>>): Result<{ status: RecordStatus; claim?: string }> {
     return r.ok ? ok({ status: r.data.status, ...(r.data.claim ? { claim: r.data.claim } : {}) }) : r;

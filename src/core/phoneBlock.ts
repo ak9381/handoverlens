@@ -1,0 +1,166 @@
+// The phone's words on a JSM request, both ways (docs/contractor-phone-contract.md):
+// - the phone writes one SSF1 line in a request comment (a step, a resident's photo, or "Is it fixed?");
+// - SmartSnagFix keeps a job card in the crew's request description: one SSF1 line for the job, one per step.
+// One line each, "; " between fields, so Jira's wiki text keeps it intact. The author always comes from Jira, never
+// from a block. Pure, no Forge imports.
+import type { Step } from './types';
+import { latestRecords, stageStatuses, type GateInput } from './gate';
+import { numbersOnlyRedo } from './claim';
+
+export const SSF = 'SSF1';
+const ID = /^[a-z0-9]{8,32}$/;
+const MAX_SAID = 500;
+
+export type StepBlock = { kind: 'step'; id: string; step: number; photo?: string; taken?: string; crew?: number; hours?: number; materialQty?: number; materialUnit?: string; qty?: number; reading?: number; door?: string; said?: string };
+export type PhotoBlock = { kind: 'photo'; id: string; photo: string; taken?: string };
+export type AnswerBlock = { kind: 'answer'; id: string; fixed: boolean; photo?: string; said?: string };
+export type PhoneBlock = StepBlock | PhotoBlock | AnswerBlock;
+
+/** A value on one SSF1 line: no field separator, no line break, at most 200 characters. */
+export const field = (s: unknown) => String(s ?? '').replace(/[;\r\n]+/g, ',').replace(/\s+/g, ' ').trim().slice(0, 200);
+const num = (n: number) => String(Math.round(n * 1000) / 1000);
+/** Jira's wiki text may escape characters with a backslash; the line is read without them. */
+const unescape = (s: string) => s.replace(/\\([^\\])/g, '$1');
+
+/** The photo's file name for a block id: one id, one file. */
+export const photoName = (id: string) => `ssf-${id}.jpg`;
+
+/** The comment the phone posts: a plain sentence for people reading the portal, the SSF1 line, and the words said. */
+export function formatBlock(b: PhoneBlock): string {
+  const f: string[] = [`${SSF} ${b.kind}`, `id ${b.id}`];
+  if (b.kind === 'step') {
+    f.push(`step ${b.step}`);
+    if (b.photo) f.push(`photo ${b.photo}`);
+    if (b.taken) f.push(`taken ${b.taken}`);
+    if (b.crew !== undefined) f.push(`crew ${b.crew}`);
+    if (b.hours !== undefined) f.push(`hours ${num(b.hours)}`);
+    if (b.materialQty !== undefined) f.push(`material ${num(b.materialQty)}${b.materialUnit ? ` ${field(b.materialUnit)}` : ''}`);
+    if (b.qty !== undefined) f.push(`qty ${num(b.qty)}`);
+    if (b.reading !== undefined) f.push(`reading ${num(b.reading)}`);
+    if (b.door) f.push(`door ${field(b.door)}`);
+  } else if (b.kind === 'photo') {
+    f.push(`photo ${b.photo}`);
+    if (b.taken) f.push(`taken ${b.taken}`);
+  } else {
+    f.push(`fixed ${b.fixed ? 'yes' : 'no'}`);
+    if (b.photo) f.push(`photo ${b.photo}`);
+  }
+  const lead = b.kind === 'step' ? `Step ${b.step} recorded on the SmartSnagFix phone app.` : b.kind === 'photo' ? 'Photo from the SmartSnagFix phone app.' : b.fixed ? 'The owner says it is fixed.' : 'The owner says it is not fixed.';
+  const said = 'said' in b && b.said ? `\nSaid: ${String(b.said).replace(/\s+/g, ' ').trim().slice(0, MAX_SAID)}` : '';
+  return `${lead}\n${f.join('; ')}${said}`;
+}
+
+const blank = (v: string | undefined) => v === undefined || v === '';
+const number = (v: string | undefined) => (blank(v) || !/^-?\d+(\.\d+)?$/.test(v!) ? undefined : Number(v));
+
+/**
+ * Reads the first SSF1 line of a comment. undefined: no block (an ordinary comment). A string: the block is there but
+ * broken, in words for the reply. The checks here are shape only; ranges and the step's rules are the record path's.
+ */
+export function parseBlock(text: string): PhoneBlock | string | undefined {
+  const lines = String(text ?? '').split(/\r?\n/).map((l) => unescape(l).trim());
+  const line = lines.find((l) => l.startsWith(`${SSF} `));
+  if (!line) return undefined;
+  const parts = line.split(/;\s*/);
+  const kind = parts[0].slice(SSF.length + 1).trim();
+  const kv = new Map<string, string>();
+  for (const p of parts.slice(1)) {
+    const at = p.indexOf(' ');
+    if (at > 0) kv.set(p.slice(0, at).toLowerCase(), p.slice(at + 1).trim());
+  }
+  const saidLine = lines.find((l) => l.startsWith('Said:'));
+  const said = saidLine ? saidLine.slice(5).trim().slice(0, MAX_SAID) : undefined;
+  const id = kv.get('id') ?? '';
+  if (!ID.test(id)) return 'The message from the phone has no valid id.';
+  const photo = kv.get('photo');
+  if (photo !== undefined && photo !== photoName(id)) return 'The photo name does not match the message.';
+  const taken = kv.get('taken');
+  if (taken !== undefined && Number.isNaN(Date.parse(taken))) return 'The photo time is not readable.';
+  if (kind === 'photo') return photo ? { kind, id, photo, ...(taken ? { taken } : {}) } : 'The message has no photo.';
+  if (kind === 'answer') {
+    const fixed = kv.get('fixed');
+    if (fixed !== 'yes' && fixed !== 'no') return 'Say yes or no.';
+    return { kind, id, fixed: fixed === 'yes', ...(photo ? { photo } : {}), ...(said ? { said } : {}) };
+  }
+  if (kind !== 'step') return 'The phone sent a message this version does not read.';
+  const step = number(kv.get('step'));
+  if (step === undefined || !Number.isInteger(step) || step < 1 || step > 200) return 'The step number is missing.';
+  const b: StepBlock = { kind, id, step, ...(photo ? { photo } : {}), ...(taken ? { taken } : {}) };
+  for (const k of ['crew', 'hours', 'qty', 'reading'] as const) {
+    const raw = kv.get(k);
+    if (raw === undefined) continue;
+    const n = number(raw);
+    if (n === undefined) return `The ${k === 'qty' ? 'quantity' : k} is not a number.`;
+    b[k] = n;
+  }
+  const mat = kv.get('material');
+  if (mat !== undefined) {
+    const m = /^(-?\d+(?:\.\d+)?)(?:\s+(.+))?$/.exec(mat);
+    if (!m) return 'The material amount is not a number.';
+    b.materialQty = Number(m[1]);
+    if (m[2]) b.materialUnit = m[2];
+  }
+  const door = kv.get('door');
+  if (door) b.door = door;
+  if (said) b.said = said;
+  return b;
+}
+
+// ---------- the job card (SmartSnagFix writes, the phone reads) ----------
+
+export type CardState = 'done' | 'waiting' | 'next' | 'redo' | 'numbers' | 'locked';
+export type CardStep = { seq: number; state: CardState; step: Pick<Step, 'name' | 'kind' | 'evidence' | 'witness' | 'crewMax' | 'material' | 'quantity' | 'limit'> };
+export type CardJob = { item: string; unit: string; room: string; next: number; total: number; due?: string; door: boolean; lane: 'quick' | 'proven'; open: boolean };
+
+export const CARD_HEAD = 'Phone job card, kept by SmartSnagFix. Do not edit these lines:';
+
+const STATE_OF: Record<string, CardState> = { verified: 'done', witness_pending: 'waiting', headcount_pending: 'waiting', claim_pending: 'waiting', open: 'next', rejected: 'redo', locked: 'locked' };
+export const cardState = (status: string, numbersOnly: boolean): CardState => (numbersOnly ? 'numbers' : STATE_OF[status] ?? 'locked');
+
+/** The card's lines. A limit is written as words (max, min) so the wiki text never escapes it. */
+export function jobCard(job: CardJob, steps: CardStep[]): string {
+  const head = [`${SSF} job`, `item ${field(job.item)}`, `unit ${field(job.unit)}`, `room ${field(job.room)}`, `next ${job.next}`, `total ${job.total}`, ...(job.due ? [`due ${job.due}`] : []), `door ${job.door ? 'yes' : 'no'}`, `lane ${job.lane}`, `open ${job.open ? 'yes' : 'no'}`];
+  const rows = steps.map(({ seq, state, step: s }) => {
+    const f = [`${SSF} card`, `step ${seq}`, `state ${state}`, `kind ${s.kind}`, `name ${field(s.name)}`, `photo ${field(s.evidence)}`];
+    if (s.crewMax !== undefined) f.push(`crew ${s.crewMax}`);
+    if (s.material) f.push(`material ${field(s.material.name)}, ${num(s.material.max)}, ${field(s.material.unit)}`);
+    if (s.quantity) f.push(`qty ${field(s.quantity.name)}, ${field(s.quantity.unit)}`);
+    if (s.limit) f.push(`reading ${field(s.limit.unit)}, ${s.limit.op === '<=' ? 'max' : 'min'}, ${num(s.limit.value)}`);
+    if (s.witness) f.push('witness yes');
+    return f.join('; ');
+  });
+  return [CARD_HEAD, head.join('; '), ...rows].join('\n');
+}
+
+/** The card back from a description (the phone does the same in Java). Undefined: no card. */
+export function readCard(text: string): { job: Record<string, string>; steps: Record<string, string>[] } | undefined {
+  const lines = String(text ?? '').split(/\r?\n/).map((l) => unescape(l).trim());
+  const kvs = (l: string) => {
+    const m: Record<string, string> = {};
+    for (const p of l.split(/;\s*/).slice(1)) {
+      const at = p.indexOf(' ');
+      if (at > 0) m[p.slice(0, at)] = p.slice(at + 1).trim();
+    }
+    return m;
+  };
+  const job = lines.find((l) => l.startsWith(`${SSF} job;`));
+  if (!job) return undefined;
+  return { job: kvs(job), steps: lines.filter((l) => l.startsWith(`${SSF} card;`)).map(kvs) };
+}
+
+/** The card for one chain: the steps the plan has now, each with the state the contractor sees. */
+export function chainCard(c: GateInput, o: { unit: string; due?: string; door: boolean; done: boolean }): string {
+  if (c.snag.lane === 'quick') {
+    const rec = latestRecords(c.records).get(1);
+    const done = !!rec && rec.pass && rec.witnessDecision !== 'rejected';
+    const state: CardState = done ? 'waiting' : rec?.witnessDecision === 'rejected' ? 'redo' : 'next';
+    return jobCard({ item: c.snag.issueKey, unit: o.unit, room: c.snag.room, next: done || o.done ? 0 : 1, total: 1, due: o.due, door: o.door, lane: 'quick', open: !o.done }, [
+      { seq: 1, state, step: { name: 'After photo', kind: 'work', evidence: 'A clear photo of the fixed area', witness: false, limit: null } },
+    ]);
+  }
+  const approved = c.plan?.status === 'approved';
+  const st = approved ? stageStatuses(c) : [];
+  const next = o.done ? undefined : st.find((x) => x.status === 'open' || x.status === 'rejected');
+  const steps: CardStep[] = st.filter((x) => x.step).map((x) => ({ seq: x.seq, state: cardState(x.status, !!numbersOnlyRedo(x.record, x.step, c.snag.room)), step: x.step! }));
+  return jobCard({ item: c.snag.issueKey, unit: o.unit, room: c.snag.room, next: next?.seq ?? 0, total: st.length, due: o.due, door: o.door, lane: 'proven', open: !o.done }, steps);
+}

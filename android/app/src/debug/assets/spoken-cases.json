@@ -1,0 +1,648 @@
+[
+ {
+  "said": "two guys three hours one and a half gallons",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "crew": 2,
+   "hours": 3,
+   "materialQty": 1.5
+  }
+ },
+ {
+  "said": "Two of us, 3 hours, 1.5 gallons of membrane, 40 square feet",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "crew": 2,
+   "hours": 3,
+   "materialQty": 1.5,
+   "qty": 40
+  }
+ },
+ {
+  "said": "crew of three, two gallons",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "crew": 3,
+   "materialQty": 2
+  }
+ },
+ {
+  "said": "me and two helpers for an hour and a half",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "crew": 3,
+   "hours": 1.5
+  }
+ },
+ {
+  "said": "just me, half an hour",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "crew": 1,
+   "hours": 0.5
+  }
+ },
+ {
+  "said": "used two liters of membrane",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "materialQty": 0.53
+  }
+ },
+ {
+  "said": "a gallon and a half",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "materialQty": 1.5
+  }
+ },
+ {
+  "said": "a gallon then another half gallon",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "materialQty": 1.5
+  }
+ },
+ {
+  "said": "three quarters of a gallon",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "materialQty": 0.75
+  }
+ },
+ {
+  "said": "two point five gallons",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "materialQty": 2.5
+  }
+ },
+ {
+  "said": "1.5gal 2 men 4hrs",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "crew": 2,
+   "hours": 4,
+   "materialQty": 1.5
+  }
+ },
+ {
+  "said": "twenty five square feet",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "qty": 25
+  }
+ },
+ {
+  "said": "forty five minutes",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "hours": 0.75
+  }
+ },
+ {
+  "said": "half a day, two people",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "crew": 2,
+   "hours": 4
+  }
+ },
+ {
+  "said": "all day with a crew of 2",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "crew": 2,
+   "hours": 8
+  }
+ },
+ {
+  "said": "one bag of thinset two men",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Thinset",
+    "max": 1,
+    "unit": "bag"
+   }
+  },
+  "expect": {
+   "crew": 2,
+   "materialQty": 1
+  }
+ },
+ {
+  "said": "half a bag",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Thinset",
+    "max": 1,
+    "unit": "bag"
+   }
+  },
+  "expect": {
+   "materialQty": 0.5
+  }
+ },
+ {
+  "said": "a couple of bags",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Thinset",
+    "max": 1,
+    "unit": "bag"
+   }
+  },
+  "expect": {
+   "materialQty": 2
+  }
+ },
+ {
+  "said": "twelve feet of conduit",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Conduit",
+    "max": 10,
+    "unit": "ft"
+   }
+  },
+  "expect": {
+   "materialQty": 12
+  }
+ },
+ {
+  "said": "three meters of conduit",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Conduit",
+    "max": 10,
+    "unit": "ft"
+   }
+  },
+  "expect": {
+   "materialQty": 9.84
+  }
+ },
+ {
+  "said": "six inches",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Conduit",
+    "max": 10,
+    "unit": "ft"
+   }
+  },
+  "expect": {
+   "materialQty": 0.5
+  }
+ },
+ {
+  "said": "four pounds of plaster, just me",
+  "step": {
+   "crewMax": 1,
+   "material": {
+    "name": "Patching plaster",
+    "max": 5,
+    "unit": "lb"
+   }
+  },
+  "expect": {
+   "crew": 1,
+   "materialQty": 4
+  }
+ },
+ {
+  "said": "two kilos",
+  "step": {
+   "crewMax": 1,
+   "material": {
+    "name": "Patching plaster",
+    "max": 5,
+    "unit": "lb"
+   }
+  },
+  "expect": {
+   "materialQty": 4.41
+  }
+ },
+ {
+  "said": "a roll of tape",
+  "step": {
+   "crewMax": 3,
+   "material": {
+    "name": "Tape",
+    "max": 2,
+    "unit": "roll"
+   }
+  },
+  "expect": {
+   "materialQty": 1
+  }
+ },
+ {
+  "said": "two rolls and a half roll",
+  "step": {
+   "crewMax": 3,
+   "material": {
+    "name": "Tape",
+    "max": 2,
+    "unit": "roll"
+   }
+  },
+  "expect": {
+   "materialQty": 2.5
+  }
+ },
+ {
+  "said": "half a bucket of grout",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Grout",
+    "max": 1,
+    "unit": "bucket"
+   }
+  },
+  "expect": {
+   "materialQty": 0.5
+  }
+ },
+ {
+  "said": "a bucket",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Grout",
+    "max": 1,
+    "unit": "bucket"
+   }
+  },
+  "expect": {
+   "materialQty": 1
+  }
+ },
+ {
+  "said": "two liters",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Thinset",
+    "max": 1,
+    "unit": "bag"
+   }
+  },
+  "expect": {}
+ },
+ {
+  "said": "2 man crew 6 hours",
+  "step": {},
+  "expect": {
+   "crew": 2,
+   "hours": 6
+  }
+ },
+ {
+  "said": "step five done",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {}
+ },
+ {
+  "said": "two coats",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {}
+ },
+ {
+  "said": "zero gallons",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "materialQty": 0
+  }
+ },
+ {
+  "said": "1/2 gallon",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "materialQty": 0.5
+  }
+ },
+ {
+  "said": "five guys",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "crew": 5
+  }
+ },
+ {
+  "said": "ninety minutes",
+  "step": {},
+  "expect": {
+   "hours": 1.5
+  }
+ },
+ {
+  "said": "one hundred square feet",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "qty": 100
+  }
+ },
+ {
+  "said": "1,200 square feet",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {
+   "qty": 1200
+  }
+ },
+ {
+  "said": "three hours and a half",
+  "step": {},
+  "expect": {
+   "hours": 3.5
+  }
+ },
+ {
+  "said": "by myself two hours",
+  "step": {},
+  "expect": {
+   "crew": 1,
+   "hours": 2
+  }
+ },
+ {
+  "said": "a dozen feet",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Conduit",
+    "max": 10,
+    "unit": "ft"
+   }
+  },
+  "expect": {
+   "materialQty": 12
+  }
+ },
+ {
+  "said": "",
+  "step": {
+   "crewMax": 2,
+   "material": {
+    "name": "Membrane",
+    "max": 1.5,
+    "unit": "gal"
+   },
+   "quantity": {
+    "name": "Membrane area",
+    "unit": "sq ft"
+   }
+  },
+  "expect": {}
+ }
+]

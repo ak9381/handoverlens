@@ -676,6 +676,12 @@ modules:
       events:
         - avi:jira:created:issue
         - avi:jira:updated:issue
+    # The phone app for crews and residents (JSM customers): a step or an answer arrives as a comment on their own
+    # portal request. read:jira-work covers the event; no new scope.
+    - key: hl-phone-comment
+      function: phone-comment
+      events:
+        - avi:jira:commented:issue
   # WhatsApp for contractors: the holdpoint-whatsapp Worker posts here. Forge does not authenticate webtriggers, so the
   # function checks an HMAC signature (shared secret made in Settings) and a 5-minute clock window on every call.
   webtrigger:
@@ -1304,6 +1310,8 @@ modules:
       handler: index.dailyNudge
     - key: capture-created
       handler: index.captureCreated
+    - key: phone-comment
+      handler: index.phoneComment
     - key: act-handover-report
       handler: index.actCreateHandoverReport
     - key: whatsapp-hook

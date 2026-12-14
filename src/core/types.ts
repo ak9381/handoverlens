@@ -271,8 +271,10 @@ export type StageRecord = {
   headcountAt?: string;
   /** The server's 1-in-5 sample for that confirmation, decided when the crew was claimed (src/core/proof.ts). */
   headcountSample?: boolean;
-  /** How the step came in. whatsapp: capturedAt is the WhatsApp message time (WhatsApp strips photo metadata). */
-  channel?: 'whatsapp';
+  /** How the step came in. whatsapp: capturedAt is the WhatsApp message time (WhatsApp strips photo metadata). phone: sent from the SmartSnagFix phone app on the crew's portal request. */
+  channel?: 'whatsapp' | 'phone';
+  /** The hours the crew said they worked on the step (the phone's "Say materials and labor"). For the record only: labor on the bill comes from the crew and the daily headcount. */
+  hours?: number;
   /** The quantity the contractor says this step covers (a work step with a Quantity column), in the step's unit. */
   qty?: number;
   qtyUnit?: string;

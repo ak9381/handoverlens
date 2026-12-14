@@ -271,6 +271,24 @@ export class ForgeJira implements Jira {
     }));
   }
 
+  /** Always as the app: the person whose write changed the chain may have no edit permission in the service project. */
+  async setDescription(issueKey: string, text: string) {
+    const r = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}?notifyUsers=false`, {
+      method: 'PUT',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ fields: { description: adf(text) } }),
+    });
+    if (!r.ok) throw new Error(`Description update failed (${r.status})`);
+  }
+
+  /** API v2 gives the body as plain text (the phone's SSF1 line as the customer wrote it). As the app: a trigger has no user. */
+  async readComment(issueKey: string, commentId: string) {
+    const r = await api.asApp().requestJira(route`/rest/api/2/issue/${issueKey}/comment/${commentId}`, { headers: { Accept: 'application/json' } });
+    if (!r.ok) return undefined;
+    const b = (await r.json()) as { body?: unknown; author?: { accountId?: string } };
+    return b.author?.accountId ? { author: b.author.accountId, body: typeof b.body === 'string' ? b.body : adfText(b.body) } : undefined;
+  }
+
   async siteUrl() {
     const res = await api.asApp().requestJira(route`/rest/api/3/serverInfo`, { headers: { Accept: 'application/json' } });
     const body = (await res.json()) as { baseUrl?: string };
