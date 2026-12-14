@@ -31,7 +31,7 @@ import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { ACTIVITY_MAX, listActivity, type ActivityEntry } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
-import { seedPhotoKey } from '../seed/illustrations';
+import { seedOwnerPhotoKey, seedPhotoKey } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
 import { boxCenter, unitWords } from '../core/property';
 import { IMPORT_BATCH, parsePunchCsv } from '../core/punchCsv';
@@ -3452,9 +3452,10 @@ export class HandoverService {
     if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
     for (const r of chain.records) ops.push({ kind: 'record', value: r });
     if (chain.payer) ops.push({ kind: 'payer', value: chain.payer });
-    ops.push({ kind: 'audit', value: { key: `${key}#${chain.snag.raisedAt}#seed`, issueKey: key, at: chain.snag.raisedAt, actor: SEED_ACTORS.qa, action: 'raised', detail: { seeded: true } } });
+    ops.push({ kind: 'audit', value: seedRaisedAudit(sn, chain.snag) });
     await this.store.atomically(ops);
-    await this.deps.jira.updateIssue(key, snagSummary(unitWords(undefined, sn.unitId), sn.room, sn.rawText), snagDescription(unitWords(undefined, sn.unitId), sn.room, sn.discipline, wo, sn.rawText)).catch(() => undefined);
+    const text = seedIssueText(sn, wo);
+    await this.deps.jira.updateIssue(key, text.summary, text.description).catch(() => undefined);
     return chain.snag.state === 'closed' ? 'done' : ['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state) ? 'indeterminate' : 'new';
   }
 
@@ -3553,13 +3554,10 @@ export class HandoverService {
 
   /** Jira issues for the seed items from `from` to the end of the seed, in seed order. */
   private async createSeedIssues(s: Settings, from: number): Promise<string[]> {
-    return this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', SEED_SNAGS.slice(from).map((sn) => {
-      const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
-      return { summary: snagSummary(unitWords(undefined, sn.unitId), sn.room, sn.rawText), description: snagDescription(unitWords(undefined, sn.unitId), sn.room, sn.discipline, wo, sn.rawText) };
-    }));
+    return this.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', SEED_SNAGS.slice(from).map((sn) => seedIssueText(sn, findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!)));
   }
 
-  /** Loads DemoDev: units, work orders, two procedure pages, 26 punch items (HL-3 is the refused one on a fresh project). Idempotent. */
+  /** Loads DemoDev: units, work orders, two procedure pages, 27 punch items (HL-3 is the refused one on a fresh project). Idempotent. */
   async seedDemo(caller: Caller, p: { reset?: boolean; deferChains?: boolean } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean; chainsPending?: boolean; added?: number; addFrom?: number }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
@@ -3661,10 +3659,7 @@ export class HandoverService {
       const keys = await this.deps.jira.createIssues(
         s.projectKey,
         s.issueTypeName || 'Task',
-        SEED_SNAGS.map((sn) => {
-          const wo = findWorkOrder(wos, unitOf(sn.unitId), sn.discipline)!;
-          return { summary: snagSummary(unitWords(undefined, sn.unitId), sn.room, sn.rawText), description: snagDescription(unitWords(undefined, sn.unitId), sn.room, sn.discipline, wo, sn.rawText) };
-        }),
+        SEED_SNAGS.map((sn) => seedIssueText(sn, findWorkOrder(wos, unitOf(sn.unitId), sn.discipline)!)),
       );
       const nowMs = Date.parse(this.now());
       let wowIssueKey: string | undefined;
@@ -3688,7 +3683,7 @@ export class HandoverService {
         if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
         for (const r of chain.records) ops.push({ kind: 'record', value: r });
         if (chain.payer) ops.push({ kind: 'payer', value: chain.payer });
-        ops.push({ kind: 'audit', value: { key: `${key}#${chain.snag.raisedAt}#seed`, issueKey: key, at: chain.snag.raisedAt, actor: SEED_ACTORS.qa, action: 'raised', detail: { seeded: true } } });
+        ops.push({ kind: 'audit', value: seedRaisedAudit(sn, chain.snag) });
         await this.store.atomically(ops);
         if (chain.snag.state === 'closed') transitions.push(this.deps.jira.transition(key, 'done').catch(() => false));
         else if (['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state)) transitions.push(this.deps.jira.transition(key, 'indeterminate').catch(() => false));
@@ -3931,6 +3926,24 @@ export function snagDescription(unit: string, room: string, discipline: string, 
   return `${raw}\n\nWhere: ${unit}, ${room}\nTrade: ${tradeName(discipline)}\nWork order: ${wo ? `${wo.woId} (${wo.contractorName}, ${tradeName(wo.discipline)})` : 'none'}\n\nRaised with SmartSnagFix. This issue closes only when its fix chain is complete and signed (see the SmartSnagFix panel).`;
 }
 
+/**
+ * A seeded item's Jira summary and description. A seeded owner report reads like one from the owner app, labelled as a
+ * fictional demo report.
+ */
+function seedIssueText(sn: SeedSnag, wo: WorkOrder): { summary: string; description: string } {
+  const unit = unitWords(undefined, sn.unitId);
+  const summary = snagSummary(unit, sn.room, sn.rawText);
+  const description = snagDescription(unit, sn.room, sn.discipline, wo, sn.rawText);
+  if (!sn.ownerReport) return { summary, description };
+  return { summary: `[Owner report] ${summary}`, description: `Reported by the homeowner through SmartSnagFix. Needs QA triage.\nFictional demo report: the owner, their words and the AI sample photo are made up for DemoDev.\n\n${description}` };
+}
+
+/** The "raised" audit row of a seeded item: by the seed's QA, or by the owner for a seeded owner report. */
+function seedRaisedAudit(sn: SeedSnag, snag: Snag): AuditEntry {
+  const detail = sn.ownerReport ? { seeded: true, source: 'tenant', unitId: snag.unitId, room: snag.room } : { seeded: true };
+  return { key: `${snag.issueKey}#${snag.raisedAt}#seed`, issueKey: snag.issueKey, at: snag.raisedAt, actor: snag.raisedBy, action: 'raised', detail };
+}
+
 /** Seeded claims sit at the allowance (most of the material) unless the seed asks for a variance. */
 function seedClaim(step: Step, variance?: { crew?: number; materialQty?: number }): Partial<StageRecord> {
   const r = checkClaim(step, {
@@ -3968,6 +3981,8 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
   const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(comebackOf ? { comebackOf } : {}), ...(sn.urgent ? { urgent: true } : {}), ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
   // An owner's written notice comes with their own photo, from the item's own sample set.
   if (sn.notice && sn.photoSet) snag.photoKey = seedPhotoKey(key, 'raised', sn.photoSet);
+  // An owner's report from their own home, as the owner app makes it: waiting for QA triage, with the owner's photo.
+  if (sn.ownerReport) Object.assign(snag, { raisedBy: TENANT_ACTOR(sn.unitId), source: 'tenant', triage: 'pending', stage: 'warranty', lane: laneFor(sn.discipline, sn.rawText), photoKey: seedOwnerPhotoKey(key, sn.ownerReport.photo) });
   const order: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed'];
   const target = sn.target === 'closed' ? 'closed' : (sn.target as SnagState);
   const reach = (s: SnagState) => order.indexOf(target) >= order.indexOf(s);

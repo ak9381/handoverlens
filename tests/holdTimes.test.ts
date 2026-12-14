@@ -112,6 +112,12 @@ describe('on the service', () => {
     expect(!early8.ok && early8.error.message).toMatch(/^Step 8 opens when step 7's 24 h hold has run: \d+\.\d h left\.$/);
     wait(24 * 3_600_000);
     expect((await rec(8)).ok).toBe(true);
+    // A crew claim the rules sampled (1 in 5, by item and step) waits for someone on site to count it.
+    const chain = await svc.getSnagChain(me, { issueKey: key });
+    for (const st of chain.ok ? chain.data.stages.filter((x) => x.status === 'headcount_pending') : []) {
+      await as('qa');
+      expect((await svc.confirmCrew(me, { issueKey: key, seq: st.seq, crewSeen: 1, demoOverride: true })).ok).toBe(true);
+    }
     expect((await store.getSnag(key))?.state).toBe('chain_complete');
 
     // The last step's own 24 h: the witness can't sign and Jira refuses Done, both with the time left.

@@ -81,7 +81,7 @@ export async function resetDemoInBatches(onProgress?: (done: number, total: numb
   for (let guard = 0; guard < 10; guard++) {
     const r = await call<{ reset: number; next?: number; total?: number }>('resetDemo', { from, count: 5, ...(addFrom !== undefined ? { add: true } : {}) });
     if (!r.ok) return r.error.message;
-    const total = r.data.total ?? 26;
+    const total = r.data.total ?? 27;
     onProgress?.(Math.min(total, (r.data.next ?? total)), total);
     if (r.data.next === undefined) return null;
     from = r.data.next;

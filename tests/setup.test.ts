@@ -66,7 +66,7 @@ describe('Reset DemoDev', () => {
     for (const seq of [3, 4]) expect((await svc.recordStage(admin, { issueKey: 'HL-3', seq, photoKey: await photo(svc, admin, 'HL-3', `r${seq}`) })).ok).toBe(true);
     expect((await store.listRecords('HL-3')).length).toBe(4);
     const r = await svc.resetDemo(admin);
-    expect(r.ok && r.data).toMatchObject({ reset: 26, wowIssueKey: 'HL-3' });
+    expect(r.ok && r.data).toMatchObject({ reset: 27, wowIssueKey: 'HL-3' });
     expect((await store.listRecords('HL-3')).length).toBe(2);
     const chain = await svc.getSnagChain(admin, { issueKey: 'HL-3' });
     expect(chain.ok && chain.data.gate.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 of 8 steps left.");
@@ -162,7 +162,7 @@ describe('reset brings back the demo work orders', () => {
 });
 
 describe('a site loaded with the older 20-item seed', () => {
-  /** The demo as an older seed left it: 20 Jira issues and chains, no trace of the 6 items added since. */
+  /** The demo as an older seed left it: 20 Jira issues and chains, no trace of the 7 items added since. */
   async function oldSite() {
     const m = makeService();
     await m.svc.seedDemo(admin);
@@ -187,28 +187,28 @@ describe('a site loaded with the older 20-item seed', () => {
     }
   }
 
-  it('Run setup again adds exactly the 6 new items, in batches, and leaves the 20 alone', async () => {
+  it('Run setup again adds exactly the 7 new items, in batches, and leaves the 20 alone', async () => {
     const m = await oldSite();
     const r = await m.svc.setupDemoDev(admin, { deferChains: true });
-    expect(r.ok && r.data.steps.find((x) => x.label === 'Demo data')?.detail).toBe('added 6 new demo items');
+    expect(r.ok && r.data.steps.find((x) => x.label === 'Demo data')?.detail).toBe('added 7 new demo items');
     expect(r.ok && r.data).toMatchObject({ chainsPending: true, addFrom: 20 });
     await addInBatches(m, 20);
     const keys = (await m.store.getSettings()).seedKeys!;
-    expect(keys.length).toBe(26);
+    expect(keys.length).toBe(27);
     expect(keys.slice(0, 20)).toEqual(m.old);
-    expect(m.jira.issues.size).toBe(26);
+    expect(m.jira.issues.size).toBe(27);
     expect((await m.store.getSnag(keys[20]))?.state).toBe('closed');
     expect((await m.store.getSnag(keys[22]))?.comebackOf).toBe(keys[20]);
     expect(m.jira.issues.get(keys[20])?.status).toBe('Done');
-    expect(Object.keys((await m.store.getMeta<Record<string, unknown>>('comebackSteps'))!).sort()).toEqual([keys[18], ...keys.slice(22)].sort());
+    expect(Object.keys((await m.store.getMeta<Record<string, unknown>>('comebackSteps'))!).sort()).toEqual([keys[18], ...keys.slice(22, 26)].sort());
     expect(JSON.stringify(await Promise.all(m.old.map((k) => m.store.getSnag(k))))).toBe(m.oldChains);
   });
 
   it('running it twice adds nothing, and one call without batches does the same', async () => {
     const m = await oldSite();
     const direct = await m.svc.seedDemo(admin, {});
-    expect(direct.ok && direct.data).toMatchObject({ alreadySeeded: false, added: 6 });
-    expect(m.jira.issues.size).toBe(26);
+    expect(direct.ok && direct.data).toMatchObject({ alreadySeeded: false, added: 7 });
+    expect(m.jira.issues.size).toBe(27);
     const again = await m.svc.setupDemoDev(admin, { deferChains: true });
     expect(again.ok && again.data.steps.find((x) => x.label === 'Demo data')?.detail).toBe('already loaded');
     // A stray add batch never rewrites an item that is already built.
@@ -216,16 +216,16 @@ describe('a site loaded with the older 20-item seed', () => {
     const before = JSON.stringify(await Promise.all(keys.map((k) => m.store.getSnag(k))));
     await addInBatches(m, 0);
     expect(JSON.stringify(await Promise.all(keys.map((k) => m.store.getSnag(k))))).toBe(before);
-    expect(m.jira.issues.size).toBe(26);
+    expect(m.jira.issues.size).toBe(27);
   });
 
-  it('Reset the demo works with 26 afterwards', async () => {
+  it('Reset the demo works with 27 afterwards', async () => {
     const m = await oldSite();
     expect((await m.svc.resetDemo(admin)).ok).toBe(false);
     await m.svc.setupDemoDev(admin, { deferChains: true });
     await addInBatches(m, 20);
     const r = await m.svc.resetDemo(admin);
-    expect(r.ok && r.data.total).toBe(26);
+    expect(r.ok && r.data.total).toBe(27);
   });
 
   it('a property the user set up is never touched', async () => {
@@ -240,7 +240,7 @@ describe('a site loaded with the older 20-item seed', () => {
   });
 
   it('adding the missing items never overwrites a headcount a person entered; it fills only days with no count', async () => {
-    // Which days the 6 new items worked, and the count the seed gives each, from a site that adds them untouched.
+    // Which days the 7 new items worked, and the count the seed gives each, from a site that adds them untouched.
     const ref = await oldSite();
     await ref.svc.seedDemo(admin, {});
     const keys = (await ref.store.getSettings()).seedKeys!;
@@ -279,7 +279,7 @@ describe('a demo put away while it had the older 20-item seed', () => {
     return { ...m, ps, old: s.seedKeys!.slice(0, 20) };
   }
 
-  it('Bring the demo back restores it on the same 20 issues and adds the 6 missing ones, in batches', async () => {
+  it('Bring the demo back restores it on the same 20 issues and adds the 7 missing ones, in batches', async () => {
     const m = await parkedOld();
     expect((await m.ps.clearProperty(admin, { confirmName: 'Maple Court' })).ok).toBe(true);
     const r = await m.svc.setupDemoDev(admin, { deferChains: true });
@@ -292,10 +292,10 @@ describe('a demo put away while it had the older 20-item seed', () => {
       next = b.data.next;
     }
     const s = await m.store.getSettings();
-    expect(s.seedKeys).toHaveLength(26);
+    expect(s.seedKeys).toHaveLength(27);
     expect(s.seedKeys!.slice(0, 20)).toEqual(m.old);
     expect(s.parkedDemo).toBeUndefined();
-    expect(m.jira.issues.size).toBe(26);
+    expect(m.jira.issues.size).toBe(27);
     for (const k of s.seedKeys!) expect(await m.store.getSnag(k)).toBeTruthy();
     expect((await m.store.getSnag(s.seedKeys![22]))?.comebackOf).toBe(s.seedKeys![20]);
     expect((await m.svc.resetDemo(admin)).ok).toBe(true);
@@ -305,10 +305,10 @@ describe('a demo put away while it had the older 20-item seed', () => {
     const m = await parkedOld();
     await m.ps.clearProperty(admin, { confirmName: 'Maple Court' });
     const back = await m.svc.seedDemo(admin, {});
-    expect(back.ok && back.data).toMatchObject({ snags: 26, added: 6 });
+    expect(back.ok && back.data).toMatchObject({ snags: 27, added: 7 });
     const s = await m.store.getSettings();
     expect(s.seedKeys!.slice(0, 20)).toEqual(m.old);
-    expect(m.jira.issues.size).toBe(26);
+    expect(m.jira.issues.size).toBe(27);
     expect((await m.store.getSnag(s.seedKeys![2]))?.unitId).toBe('A-12-1204');
   });
 });

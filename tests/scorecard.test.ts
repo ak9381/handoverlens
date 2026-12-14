@@ -68,7 +68,8 @@ describe('contractor scorecard (service)', () => {
     expect(r.ok).toBe(true);
     if (!r.ok) return;
     const aqua = r.data.cards.find((c) => c.contractor === 'AquaSeal Contractors' && c.discipline === 'plumbing')!;
-    const plumbing = SEED_SNAGS.filter((s) => s.discipline === 'plumbing');
+    // The owner report waiting for QA triage is not assigned to anyone yet.
+    const plumbing = SEED_SNAGS.filter((s) => s.discipline === 'plumbing' && !s.ownerReport);
     expect(aqua.woIds.sort()).toEqual(['WO-113', 'WO-114']);
     expect(aqua.assigned).toBe(plumbing.length);
     expect(aqua.closed).toBe(plumbing.filter((s) => s.target === 'closed').length);

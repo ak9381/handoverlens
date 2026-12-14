@@ -32,7 +32,7 @@ const ACTIONS: Record<string, { fn: Act; sample: () => Promise<Record<string, un
   'propose-layouts': { fn: app.actProposeLayouts, sample: async () => ({ types: 'Type A: Living, Kitchen, Bath' }) },
   'read-property-book': { fn: app.actReadPropertyBook, sample: async () => ({ unit: '1204' }) },
   'create-handover-report': { fn: app.actCreateHandoverReport, sample: async () => ({ issueKey: 'HL-1' }) },
-  // The DemoDev seed has no owner report waiting for triage: these samples pin the refusal paths; tests/evals.resident.test.ts holds the six brief cases.
+  // HL-3 is a formal notice QA already accepted; HL-27 (the demo's owner report waiting for triage) is below, and tests/evals.resident.test.ts holds the six brief cases.
   'resident-brief': { fn: app.actResidentBrief, sample: async () => ({ issueKey: 'HL-3' }) },
   'propose-triage-change': { fn: app.actProposeTriageChange, sample: async () => ({ issueKey: 'HL-3', field: 'urgent', value: 'yes', reason: 'Water near a light' }) },
   'comeback-patterns': { fn: app.actComebackPatterns, sample: async () => ({ procedure: 'MS-WP-03' }) },
@@ -496,6 +496,15 @@ describe('read-property-book', () => {
     await withBook();
     expect((await call('read-property-book', { unit: Array.from({ length: 21 }, (_, i) => String(101 + i)).join(', ') })).error!.code).toBe('VALIDATION');
     expect((await call('read-property-book', { unit: '101, <b>102</b>' })).error!.code).toBe('VALIDATION');
+  });
+});
+
+describe('resident-brief', () => {
+  it("the demo's owner report HL-27 waiting for QA triage: the owner words exactly, the unit and room from the owner, MS-WP-03 step 1", async () => {
+    await freshSite();
+    const r = await call('resident-brief', { issueKey: 'HL-27' });
+    expect(r.data).toMatchObject({ issueKey: 'HL-27', unitLabel: 'Unit 0704', triage: 'pending', photo: true, words: (await site.store.getSnag('HL-27'))!.rawText, procedure: { found: true, procedureId: 'MS-WP-03', step: 1 } });
+    expect(r.data.suggestion.room).toMatchObject({ value: 'Hall bath' });
   });
 });
 

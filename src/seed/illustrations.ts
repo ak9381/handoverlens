@@ -408,6 +408,20 @@ export const isSeedPhoto = (photoKey?: string) => !!photoKey && photoKey.startsW
  */
 export const seedPhotoKey = (issueKey: string, slot: number | string, set?: PhotoSet) => `seed/${issueKey}/${slot}${set ? `/${set}` : ''}`;
 
+/** A seeded owner report's photo: seed/<issue>/raised/<photo>, the photo one of the owner sample files. */
+export const seedOwnerPhotoKey = (issueKey: string, photo: string) => `seed/${issueKey}/raised/${photo}`;
+const OWNER_FILE = /^resident-[a-z-]+$/;
+
+/**
+ * The AI sample photo for a seeded key: an owner report's own photo (seed/resident-*.jpg), else the item's photo set
+ * for that hint. undefined: the key shows a drawing.
+ */
+export function seedSampleUrl(photoKey: string | undefined, hint?: string): string | undefined {
+  const last = photoKey?.split('/')[3];
+  if (isSeedPhoto(photoKey) && last && OWNER_FILE.test(last)) return `./seed/${last}.jpg`;
+  return samplePhotoUrl(hint, seedPhotoSet(photoKey));
+}
+
 /** The photo set a seeded key names, or undefined (no set, or not a seeded key). */
 export function seedPhotoSet(photoKey?: string): PhotoSet | undefined {
   if (!photoKey || !isSeedPhoto(photoKey)) return undefined;

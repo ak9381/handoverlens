@@ -188,7 +188,15 @@ export type SeedSnag = {
   photoSet?: PhotoSet;
   /** A comeback: the step of the original item's procedure that QA marked as failed, QA's note, and its AI sample photo. */
   failedStep?: { stepNo: number; note: string; sample: string };
+  /**
+   * An owner's report from their own home in SmartSnagFix (the owner app flow), waiting for QA triage, with the owner's
+   * AI sample photo (static/building/public/seed/<photo>.jpg). Fictional, and labelled so on the Jira issue.
+   */
+  ownerReport?: { photo: OwnerPhoto };
 };
+/** The owner's AI sample photos that ship with the UI, for seeded owner reports. */
+export const OWNER_PHOTOS = ['resident-vanity', 'resident-baseboard'] as const;
+export type OwnerPhoto = (typeof OWNER_PHOTOS)[number];
 
 // Third entry is the wow snag, so on a fresh project it becomes HL-3.
 export const SEED_SNAGS: SeedSnag[] = [
@@ -225,6 +233,9 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint, paint peeling at the baseboard outside the shower', target: 'raised', daysAgo: 4, pinX: 0.55, pinY: 0.45, comebackOf: 15, failedStep: { stepNo: 8, note: 'Grout at the shower wall joint opened up; the membrane below it was dry', sample: 'comeback-joint-3' } },
   { unitId: 'A-04-0402', room: 'Bath', discipline: 'plumbing', rawText: 'The ceiling stain in the bath came back, now around the AC vent', target: 'raised', daysAgo: 5, pinX: 0.5, pinY: 0.2, comebackOf: 21, failedStep: { stepNo: 3, note: 'The wrong source was opened: the stain comes from the AC drain pan above, not the plumbing', sample: 'comeback-decoy-1' } },
   { unitId: 'A-09-0903', room: 'Kitchen', discipline: 'electrical', rawText: 'Backsplash tile cracked next to the moved cooktop outlet', target: 'raised', daysAgo: 3, pinX: 0.7, pinY: 0.35, comebackOf: 8, failedStep: { stepNo: 5, note: 'The patch behind the backsplash was not cured before the tile went back', sample: 'comeback-decoy-2' } },
+  // After the first 26 (fictional): the owner of unit 0704 reported water at the hall bath vanity from their own home,
+  // with a photo. It waits for QA triage, so the resident brief has a request to read.
+  { unitId: 'A-07-0704', room: 'Hall bath', discipline: 'plumbing', rawText: 'Water on the floor in front of the vanity in the hall bath every morning. The bottom of the cabinet is swollen and peeling.', target: 'raised', daysAgo: 1, pinX: 0.62, pinY: 0.78, ownerReport: { photo: 'resident-vanity' } },
 ];
 
 /** The video's punch item (HL-10 on a fresh site): the one with a crew claim the daily headcount does not back. */
