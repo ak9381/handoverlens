@@ -7,7 +7,9 @@ import { PropertySetup } from '@app/service/propertySetup';
 import { PropertyBook } from '@app/service/propertyBook';
 import { PREVIEW_JOIN_TYPE } from '@app/service/fixers';
 import { RoomScanDesk, SAMPLE_LAYOUT_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_ROOM_URL } from '@app/service/roomScan';
-import type { RoomScanner, ScanPoll } from '@app/service/ports';
+import type { LookCall, PhotoLooker, RoomScanner, ScanPoll } from '@app/service/ports';
+import { PhotoLookDesk } from '@app/service/photoLook';
+import { ANSWER_PREFIX } from '@app/core/look';
 import { previewAhead, previewNow, setPreviewAhead } from './previewClock';
 import { activityEntry, recordActivity } from '@app/core/activity';
 
@@ -29,6 +31,23 @@ class SampleScanner implements RoomScanner {
     if (Date.now() < ready) return { state: 'running' };
     const r = await fetch(SAMPLE_ROOM_URL);
     return r.ok ? { state: 'done', glb: new Uint8Array(await r.arrayBuffer()), sample: true } : { state: 'failed', message: 'The sample room is missing.' };
+  }
+}
+
+/**
+ * Mock mode has no Worker and no model either for the photo read: a fixed sample answer, labelled as a sample (the
+ * panel says no model ran). It answers after delayMs, or fails when fail is set, so the panel's states can be seen.
+ */
+class SampleLooker implements PhotoLooker {
+  delayMs = 0;
+  fail = false;
+  async look(i: LookCall) {
+    if (this.delayMs) await new Promise((r) => setTimeout(r, this.delayMs));
+    if (this.fail) return { error: 'The photo could not be read just now.', status: 502 };
+    const wet = /\b(yes|wet|damp|drip)/i.test(i.history?.at(-1)?.a ?? '');
+    return i.history?.length
+      ? { seen: `${i.seen} The engineer says it is ${wet ? 'wet now' : 'dry'}.`, trade: 'mold-water', hazard: wet, question: null, confidence: 0.8, model: 'sample (preview, no model)' }
+      : { seen: 'A brown stain on the ceiling where it meets the wall, with paint lifting.', trade: 'mold-water', hazard: false, question: 'Is it wet to the touch now?', confidence: 0.7, model: 'sample (preview, no model)' };
   }
 }
 
@@ -97,6 +116,8 @@ export async function createMock() {
   const svc = new WhatsAppDesk({ store, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, demoTools: q.has('demotools') });
   jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
+  const looker = new SampleLooker();
+  const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
   const as = q.get('as');
   const me = { accountId: as && /^[a-z][a-z0-9-]{1,30}$/.test(as) ? as : 'local-demo-user' };
@@ -168,6 +189,8 @@ export async function createMock() {
     explainBlock: (p) => logged('explain-block', p?.issueKey, svc.explainBlock(me, p)),
     // agent simulation (mock only): the walk-answers action Rovo calls after the site walk's questions
     walkAnswers: (p) => logged('walk-answers', p?.issueKey, svc.walkAnswers(me, p ?? {})),
+    // agent simulation (mock only): the photo-read action Rovo calls to explain a phone capture's photo read
+    photoRead: (p) => logged('photo-read', p?.issueKey, svc.photoRead(me, p ?? {})),
     // agent simulation (mock only): the find-contractors action Rovo calls after reading a photo of a defect
     findContractors: (p) => logged('find-contractors', undefined, svc.findContractors(me, p ?? {})),
     // Fixer network: the Rovo actions (simulated), the fixer's portal screens and QA's Fixers tab.
@@ -235,8 +258,21 @@ export async function createMock() {
       const [key] = await jira.createIssues('HL', 'Task', [{ summary: String(p?.text ?? '').slice(0, 80) || 'Phone capture', description: String(p?.text ?? '') }]);
       const extra = Object.fromEntries(['recheckOf', 'verdict', 'failedStep', 'urgent', 'hazard', 'pointFound'].filter((k) => p?.[k] !== undefined).map((k) => [k, p[k]]));
       const clip = p?.clip ? (await jira.addAttachment(key, 'clip.mp4', new TextEncoder().encode('mock clip'), 'video/mp4')) : undefined;
-      jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { unitId: p?.unitId, room: p?.room, trade: p?.trade ?? '', text: p?.text, pointX: p?.pointX, pointY: p?.pointY, ...extra }, ...(p?.dataUrl ? { photoDataUrl: p.dataUrl } : {}), ...(clip ? { clip: { id: clip.id, fileName: 'clip.mp4' } } : {}) });
-      return svc.ingestCapture(key, String(p?.as ?? me.accountId));
+      jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { unitId: p?.unitId, room: p?.room, trade: p?.trade ?? '', text: p?.text, pointX: p?.pointX, pointY: p?.pointY, ...extra }, ...(p?.dataUrl ? { photoDataUrl: p.dataUrl } : {}), ...(p?.cropDataUrl ? { cropDataUrl: p.cropDataUrl } : {}), ...(clip ? { clip: { id: clip.id, fileName: 'clip.mp4' } } : {}) });
+      const made = await svc.ingestCapture(key, String(p?.as ?? me.accountId));
+      // The photo read, as the capture trigger runs it once the picture lands (p.lookDelayMs, p.lookFail: its states).
+      looker.delayMs = Math.min(10_000, Math.max(0, Number(p?.lookDelayMs) || 0));
+      looker.fail = !!p?.lookFail;
+      const read = looks.onCapture(key);
+      if (!looker.delayMs) await read;
+      return made;
+    },
+    // Mock only: the phone posts "SmartSnagFix answer: ..." as a comment, and the comment trigger runs the next round.
+    lookAnswer: async (p) => {
+      const key = String(p?.issueKey ?? '');
+      const id = String(90_000 + jira.peopleComments.size + 1);
+      jira.peopleComments.set(id, { issueKey: key, text: `${ANSWER_PREFIX} ${String(p?.answer ?? '')}`, author: me.accountId });
+      return { ok: true, data: { look: (await looks.onComment(key, id)) ?? null } };
     },
     // Mock only: someone moves an item in plain Jira (outside the app), and the issue update event runs.
     jiraMove: async (p) => {

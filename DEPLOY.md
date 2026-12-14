@@ -42,6 +42,18 @@ Before `forge lint` works you can check the manifest offline with `node scripts/
 5. Open HL-3 and try to move it to Done. The validator refuses with the exact steps missing.
 6. Recording the demo video only: `forge variables set HL_DEMO_TOOLS on -e <env>` and redeploy. The setup page then shows **Demo tools** (the video story buttons that put HL-10 into each filmed state). Leave it unset on a judge's site.
 
+## Photo read (the Worker)
+
+The phone capture's photo is read by Google's open Gemma 4 on Cloudflare Workers AI, in the Worker in `remote-agent/` (route `/look`), with Mistral Small 3.1 as the fallback. Nothing to set up on the Jira site.
+
+- Deploy the Worker: `cd remote-agent && npx wrangler deploy`. `wrangler.toml` has the `[ai]` and `[images]` bindings (the account's own; no key) and the daily caps `DAILY_LOOKS_CAP` (per site, 200) and `DAILY_LOOKS_TOTAL_CAP` (all sites, 2000). Past a cap the item is saved with the photo read in error.
+- Turn it off on a site: `forge variables set PHOTO_LOOK off -e <env>` and redeploy.
+- The phone side: [docs/photo-look-contract.md](docs/photo-look-contract.md).
+
+### What leaves Atlassian
+
+A cropped photo around the spot the engineer pointed at, a small copy of the frame, the spoken words and the room name go to the Worker and Workers AI; later rounds send the answers as text only. The Worker keeps nothing about the photo (only a count of reads per site per day). Cloudflare states zero data retention for Gemma 4. The answer is saved on the Jira item as `handoverlens.look`. The same row is on the privacy page.
+
 ## Personas on a site in use
 
 - Staff pick their role in the admin page (or the role chips in demo mode). The contractor view needs each contractor's company: fill in "Contractor companies" on the admin page (one line per person: Atlassian accountId = company name exactly as on the work order). It is saved as `companyMap`.

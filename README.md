@@ -57,7 +57,17 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 - `read:app-user-token`, `read:app-system-token`: so the SmartSnagFix Auditor reads as the person who asked.
 - A daily scheduled trigger (`hl-daily-nudge`): overdue items get a comment on their contractor's portal request.
 - A web trigger (`hl-whatsapp`) for WhatsApp updates from contractors. Off unless a Jira admin sets it up; every call must carry a signature made with the shared secret from Settings.
-- Outside hosts, as listed on the [privacy page](https://smartsnagfix.told-you-so.workers.dev): the SmartSnagFix Worker on Cloudflare (the Auditor; it keeps reply text for 24 hours). The Auditor's reply is built by fixed rules; no AI model words it. Room in 3D sends video frames to fal only with `ROOM_SCAN_VIDEO=on` and a fal key; it is off by default. WhatsApp (Meta, through a second Worker) is off unless set up. Because of the Worker, this version is not eligible for Runs on Atlassian.
+- Outside hosts, as listed on the [privacy page](https://smartsnagfix.told-you-so.workers.dev): the SmartSnagFix Worker on Cloudflare (the Auditor; it keeps reply text for 24 hours). The Auditor's reply is built by fixed rules; no AI model words it. The photo read goes through the same Worker (see below). Room in 3D sends video frames to fal only with `ROOM_SCAN_VIDEO=on` and a fal key; it is off by default. WhatsApp (Meta, through a second Worker) is off unless set up. Because of the Worker, this version is not eligible for Runs on Atlassian.
+
+### What leaves Atlassian
+
+| Service | What is sent | Why | Kept | When |
+|---|---|---|---|---|
+| Cloudflare Workers AI (Google's open Gemma 4 model; Mistral Small 3.1 if Gemma is busy), through our Worker "SmartSnagFix Auditor" | A cropped photo around the spot you pointed at, a small copy of the full frame, your spoken words, the room name. Later rounds: your answers as text, no photo | Says what it sees, which trade, any hazard, and asks one question | Nothing about the photo is kept by the Worker; Cloudflare states zero data retention for this model; the answer is saved on the Jira item (`handoverlens.look`) | On every phone capture with a photo (turn it off with the Forge variable `PHOTO_LOOK=off`) |
+| The same Worker (the Auditor) | The issue key; it reads `handoverlens.gate` or `handoverlens.look` with the asking user's token | Answers "what is missing" or "read the photo" | Reply text for 24 hours | When someone assigns or mentions the Auditor |
+| fal.ai (Meta's VGGT), through the same Worker | 8 to 32 still frames from a room video | Builds a rough 3D room | A job ID for 24 hours | Off unless `ROOM_SCAN_VIDEO=on` and a fal key |
+
+The photo read needs nothing from a site admin: the Worker uses the app owner's own Workers AI and Images bindings, with no key. It uses no new Forge scope: the capture trigger calls the existing remote with `invokeRemote`, and the answer comes back on the comment trigger (`avi:jira:commented:issue`, read with `read:jira-work`). The phone contract is in [docs/photo-look-contract.md](docs/photo-look-contract.md).
 
 ## Run it locally (no Atlassian site needed)
 
@@ -81,6 +91,7 @@ Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/di
 - All demo data is fictional: DemoDev, DemoDev Skyline and its contractors are made up. Procedures name public codes only (ANSI A118.10, ASTM D5957, NFPA 70, the International Plumbing Code); no code text is copied, and limits are illustrative.
 - Rule numbers come from statute mirrors (texas.public.law, california.public.law); the official legislature pages did not load for us. Information only, not legal advice.
 - Rovo's read of a photo is a suggestion, never a diagnosis; a person confirms the trade.
+- Photo reading uses Google's open Gemma 4 vision model (Apache 2.0) on Cloudflare Workers AI, called from our Forge remote; Mistral Small 3.1 (Apache 2.0) answers if Gemma is busy. No Claude or OpenAI model runs in the product. Rovo agents use the reading with Jira history; Rovo itself does not see the image. On 12 public photos of real defects (Wikimedia Commons) it named the defect and the right trade on 10; one spoken answer moved the other 2 to the right trade.
 - Setup can't create the owner request type through the API (it needs rights the app doesn't ask for); setup says how to add "Report a problem in my home" by hand in one minute.
 - Crew and material allowances in the demo procedures are illustrative, not industry figures.
 - Scale: the bill check reads one precomputed snapshot per work order, kept current on every write, with a Recalculate fallback. A load test on fictional data (500 punch items, 300 schedule of values lines, a 150-line pay application, 90 days of headcounts) keeps each bill request under 20 store reads (8 for the bill check in the last run of `tests/scale.test.ts`); a full recalculation, the fallback that reads everything, takes 3,025.

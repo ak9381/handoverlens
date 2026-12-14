@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import type { GateResult, Role, Missing, CauseClass } from '@app/core/types';
 import { CAUSE_CLASSES, DISCIPLINES, ROLES } from '@app/core/types';
+import { lookDiscipline, lookTradeWords } from '@app/core/look';
 import { dueWords, fmtDate } from '@app/core/rera';
 import { holdBefore, laneReason } from '@app/core/gate';
 import { statusBucket } from '@app/core/state';
@@ -599,6 +600,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
         </div>
       </section>
       {!(done && proofFirst) && beforeAfter}
+      {/* The photo read sits under the photo; while triage waits, the triage box shows it instead. */}
+      {data.look && snag.triage !== 'pending' && <LookCard look={data.look} />}
       <ClipLink url={data.clipUrl} />
     </>
   );
@@ -695,7 +698,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {!contractor && <FieldFixes data={data} role={role} busy={busy} act={act} />}
       {/* The site walk: Rovo reads the raise photo and asks the follow-ups. QA only (walk-answers saves as QA). */}
       {role === 'qa' && !done && snag.photoKey && !data.walk && <div className="hl-row"><AskWalk issueKey={snag.issueKey} /></div>}
-      {snag.triage === 'pending' && <TriageBox key={`${snag.room}|${snag.discipline}|${!!snag.urgent}`} data={data} role={role} busy={busy} act={act} />}
+      {snag.triage === 'pending' && <TriageBox key={`${snag.room}|${snag.discipline}|${!!snag.urgent}|${data.look?.status ?? ''}${data.look?.round ?? ''}`} data={data} role={role} busy={busy} act={act} />}
       {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
       {snag.lane === 'quick' && !done && <QuickFix data={data} role={role} busy={busy} act={act} />}
       {!contractor && !proofFirst && detailRow}
@@ -903,7 +906,9 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
   let props: Omit<DecideProps, 'issueKey'>;
 
   if (w.decision === 'triage') {
-    const trade = String(data.walk?.trade ?? snag.discipline);
+    const lookTrade = data.look?.status === 'ready' ? lookDiscipline(data.look.trade) : undefined;
+    const trade = String(data.walk?.trade ?? lookTrade ?? snag.discipline);
+    const urgentPick = data.walk ? { urgent: !!data.walk.urgent } : lookTrade ? { urgent: !!data.look?.hazard } : {};
     const needStep = !!data.comeback?.steps.length;
     props = {
       sentence: `Triage ${key}: check the trade and room.`,
@@ -913,7 +918,7 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
         label: `Accept as ${TRADE[trade] ?? trade}`,
         testid: 'decide-triage-accept',
         disabledWhy: w.why ?? (!snag.room ? 'Pick the room in the triage box first.' : needStep ? 'Mark the step that failed in the triage box first.' : undefined),
-        onClick: async () => { await act('triageSnag', { decision: 'accept', discipline: trade, room: snag.room, ...(data.walk ? { urgent: !!data.walk.urgent } : {}) }, 'Accepted as a punch item and sent to the contractor.'); },
+        onClick: async () => { await act('triageSnag', { decision: 'accept', discipline: trade, room: snag.room, ...urgentPick }, 'Accepted as a punch item and sent to the contractor.'); },
       },
       secondary: {
         label: 'Not a defect',
@@ -1118,12 +1123,40 @@ function WalkCard({ walk }: { walk: NonNullable<SnagChain['walk']> }) {
   );
 }
 
+/** The phone capture's photo read (Gemma 4 on Workers AI): labelled a suggestion; QA confirms the trade at triage. */
+function LookCard({ look }: { look: NonNullable<SnagChain['look']> }) {
+  const trade = lookTradeWords(look.trade);
+  const waiting = look.status === 'pending' && !look.seen;
+  const failed = look.status === 'error' && !look.seen;
+  return (
+    <div className="hl-agent hl-look" data-testid="look-card" data-status={look.status} aria-live="polite">
+      <div className="who">
+        <span className="hl-agent-label">Photo read (a suggestion)</span>
+        {look.hazard && !waiting && <span className="hl-loz danger">Hazard now</span>}
+      </div>
+      {waiting ? <p data-testid="look-pending">Reading the photo</p> : failed ? <p data-testid="look-error">The photo could not be read. Triage it from the words.</p> : (
+        <>
+          <p data-testid="look-seen">{look.seen}</p>
+          {trade && <p className="sub" data-testid="look-trade">Suggests {trade}{look.hazard ? ', urgent' : ''}</p>}
+          {look.answers.length > 0 && <ul className="hl-walk-qa">{look.answers.map((x, i) => <li key={i}><span>{x.q}</span> <b>{x.a}</b></li>)}</ul>}
+          {look.question && look.status === 'ready' && <p className="sub" data-testid="look-question">Asked on the phone: {look.question}</p>}
+          {look.status === 'pending' && <p className="sub">Reading the answer</p>}
+        </>
+      )}
+      <p className="sub hl-look-src">{look.model.startsWith('sample') ? 'Sample photo read in the preview: no model ran.' : "Read by Google's Gemma 4 at the spot the engineer pointed at. Rovo does not see the photo."}</p>
+    </div>
+  );
+}
+
 function TriageBox({ data, role, busy, act }: TabProps) {
   const { snag, unit } = data;
   const walk = data.walk;
-  // The walk's trade and urgent flag come prefilled, so accepting them is one tap; QA can change either first.
-  const [discipline, setDiscipline] = useState(String(walk?.trade ?? snag.discipline));
-  const [urgent, setUrgent] = useState(!!walk?.urgent);
+  const look = data.look;
+  const lookTrade = look?.status === 'ready' ? lookDiscipline(look.trade) : undefined;
+  // The walk's (else the photo read's) trade and urgent flag come prefilled, so accepting is one tap; QA can change either first.
+  const [discipline, setDiscipline] = useState(String(walk?.trade ?? lookTrade ?? snag.discipline));
+  const [urgent, setUrgent] = useState(walk ? !!walk.urgent : !!(lookTrade && look?.hazard));
+  const suggested = !!walk || !!lookTrade;
   const [room, setRoom] = useState(snag.room);
   const [reason, setReason] = useState('');
   // A comeback: QA marks which step of the original item's procedure failed, with a short reason, before routing it.
@@ -1158,6 +1191,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
           )}
           {snag.source === 'tenant' && <ResidentBriefCard issueKey={snag.issueKey} busy={busy} act={act} />}
           {walk && <WalkCard walk={walk} />}
+          {look && <LookCard look={look} />}
           <div className="hl-picker">
             <div className="hl-field">
               <label htmlFor="tri-d">Trade</label>
@@ -1173,14 +1207,14 @@ function TriageBox({ data, role, busy, act }: TabProps) {
               </select>
             </div>
           </div>
-          {walk && (
+          {suggested && (
             <label className="hl-urgent" data-testid="triage-urgent">
-              <input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Urgent{walk.urgent ? ' (the walk said wet or a live hazard)' : ''}
+              <input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Urgent{walk?.urgent ? ' (the walk said wet or a live hazard)' : !walk && look?.hazard ? ' (the photo read saw a hazard)' : ''}
             </label>
           )}
           {/* Accept on its own; "Not a defect" sits with the reason it needs, so the reason never reads as Accept's. */}
           <div className="hl-tri-actions">
-            <button className="hl-btn primary" data-testid="triage-accept" disabled={busy || !room || !stepReady} onClick={() => act('triageSnag', { decision: 'accept', discipline, room, ...(walk ? { urgent } : {}), ...(needStep ? { failedStep, failedReason } : {}) }, 'Accepted as a punch item and sent to the contractor.')}>Accept</button>
+            <button className="hl-btn primary" data-testid="triage-accept" disabled={busy || !room || !stepReady} onClick={() => act('triageSnag', { decision: 'accept', discipline, room, ...(suggested ? { urgent } : {}), ...(needStep ? { failedStep, failedReason } : {}) }, 'Accepted as a punch item and sent to the contractor.')}>Accept</button>
             <span className="hl-tri-reject">
               <input className="hl-input" placeholder={snag.source === 'tenant' ? 'Reason (the owner sees it)' : 'Reason'} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rejecting" list="hl-reject-reasons" />
               <datalist id="hl-reject-reasons">
