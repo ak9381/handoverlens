@@ -20,7 +20,7 @@ function Evidence({ r }: { r: ThreadRow }) {
     return (
       <span className="ev">
         <span className="hl-recheck-pair" data-testid="thread-recheck-pair">
-          <Snap photoKey={e.beforeKey} caption={`Proof, ${day(e.beforeAt)}`} />
+          <Snap photoKey={e.beforeKey} hint={e.beforeHint} caption={`Proof, ${day(e.beforeAt)}`} />
           <Snap photoKey={e.photoKey} caption={`Re-checked ${day(r.at)}`} />
         </span>
         {r.reason && <span className="why">Why: {r.reason}</span>}

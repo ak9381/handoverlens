@@ -21,5 +21,5 @@
 .hl-cameback { display: flex; align-items: center; gap: var(--hl-s-075); margin: var(--hl-s-100) 0 0; font-weight: 600; }
 /* The trail: a re-check row shows the proof it was compared with and the new photo, side by side, labelled by date. */
 .hl-thread .hl-recheck-pair { grid-template-columns: repeat(2, minmax(0, 160px)); margin-top: var(--hl-s-050); }
-/* Dangerous now: a red mark on a queue row. */
+/* Urgent (dangerous now, or the words name a live hazard): a red mark on a queue row. */
 .hl-danger-mark { display: inline-flex; align-items: center; gap: var(--hl-s-050); color: var(--hl-open-text); font-weight: 700; font-size: var(--hl-fs-small); }

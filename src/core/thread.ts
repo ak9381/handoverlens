@@ -8,7 +8,7 @@ import { ROLE_WORDS } from './notify';
 /** The app's own rows (a reviewer notified) are written with this actor. */
 export const APP_ACTOR = 'smartsnagfix';
 
-type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; of?: string; words?: string };
+type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string };
 
 const stepNo = (stepId?: string) => (stepId ? stepId.split('#')[1] : undefined);
 const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]}, step ${stepNo(stepId)}` : undefined);
@@ -95,6 +95,7 @@ export function itemThread(audit: AuditEntry[], records: StageRecord[], nameOf: 
       if (d.photoKey) evidence.photoKey = d.photoKey;
       if (d.beforeKey) evidence.beforeKey = d.beforeKey;
       if (d.beforeAt) evidence.beforeAt = d.beforeAt;
+      if (d.beforeHint) evidence.beforeHint = d.beforeHint;
       if (e.action === 'duplicate_merged' && d.words) evidence.ownerWords = d.words;
     }
     if (r?.reading !== undefined) {

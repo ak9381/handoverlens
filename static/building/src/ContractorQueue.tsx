@@ -107,7 +107,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
                         <span className="hl-qhead">
                           <b>{unitLabel(u)}, {i.room}</b>
                           <HoldTag issueKey={i.issueKey} proven={i.bucket === 'done'} />
-                          {i.urgent && <span className="hl-danger-mark" data-testid="danger-mark"><Icon name="warning" size={12} />Dangerous now</span>}
+                          {i.urgent && <span className="hl-danger-mark" data-testid="danger-mark"><Icon name="warning" size={12} />Urgent</span>}
                           <span className={`hl-due ${i.overdue ? 'late' : i.daysLeft <= 7 && i.bucket !== 'done' ? 'soon' : ''}`}>
                             {i.bucket === 'done' ? i.next : i.overdue ? overdueWords(-i.daysLeft) : `due ${fmtDate(i.dueAt)}`}
                           </span>

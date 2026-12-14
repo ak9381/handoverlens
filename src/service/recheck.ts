@@ -144,7 +144,7 @@ export class RecheckDesk {
     if (sn.photoKey?.endsWith(`/${p.photo.sha.slice(0, 16)}`) || audit.some((a) => (a.detail as { sha?: string } | undefined)?.sha === p.photo.sha)) return fail('VALIDATION', 'This photo was already sent for this item. Take a new one.');
     const before = this.lastProof(c);
     const urgent = p.urgent === true;
-    const evidence = { photoKey: p.photo.photoKey, sha: p.photo.sha, ...(before ? { beforeKey: before.photoKey, beforeAt: before.at } : {}), ...(note ? { reason: note.slice(0, 1000) } : {}), ...(urgent ? { urgent } : {}), ...(opts.captureKey ? { capture: opts.captureKey } : {}) };
+    const evidence = { photoKey: p.photo.photoKey, sha: p.photo.sha, ...(before ? { beforeKey: before.photoKey, beforeAt: before.at, beforeHint: before.hint.slice(0, 200) } : {}), ...(note ? { reason: note.slice(0, 1000) } : {}), ...(urgent ? { urgent } : {}), ...(opts.captureKey ? { capture: opts.captureKey } : {}) };
     const done = DONE_STATES.includes(sn.state) || sn.state === 'signed';
     const cleared: Partial<Snag> = sn.reopenedInJira ? { reopenedInJira: undefined } : {};
 
@@ -208,11 +208,12 @@ export class RecheckDesk {
   }
 
   /** The last proof photo of the work being re-checked, for the trail's side-by-side (the signed state, or the last step). */
-  private lastProof(c: Chain): { photoKey: string; at: string } | undefined {
+  private lastProof(c: Chain): { photoKey: string; at: string; hint: string } | undefined {
     const recs = [...latestRecords(c.records).values()].filter((r) => r.photoKey).sort((a, b) => b.seq - a.seq);
     const r = recs[0];
-    if (r?.photoKey) return { photoKey: r.photoKey, at: c.snag.signedAt ?? r.recordedAt };
-    return c.snag.photoKey ? { photoKey: c.snag.photoKey, at: c.snag.raisedAt } : undefined;
+    // hint: the step's name, which picks the demo's labelled sample drawing for a seeded photo.
+    if (r?.photoKey) return { photoKey: r.photoKey, at: c.snag.signedAt ?? r.recordedAt, hint: c.procedure?.steps.find((x) => x.stepId === r.stepId)?.name ?? c.snag.rawText };
+    return c.snag.photoKey ? { photoKey: c.snag.photoKey, at: c.snag.raisedAt, hint: c.snag.rawText } : undefined;
   }
 
   // ---------- re-check, from the phone (the existing capture trigger) ----------
