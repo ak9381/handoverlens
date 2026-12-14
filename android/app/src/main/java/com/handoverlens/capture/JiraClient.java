@@ -242,6 +242,26 @@ final class JiraClient {
     /** The same link from the site name alone (no token needed to build a link). */
     static String browseUrl(String site, String issueKey) { return new JiraClient(site, "", "").browseUrl(issueKey); }
 
+    /** The photo read on an item (handoverlens.look), or null while there is none yet (404). */
+    JSONObject look(String issueKey) throws java.io.IOException {
+        if (!Waiting.ISSUE.matcher(issueKey).matches()) throw new java.io.IOException("not an item key");
+        HttpURLConnection c = open("/rest/api/3/issue/" + issueKey + "/properties/" + Look.PROP, "GET");
+        String res = read(c);
+        if (c.getResponseCode() == 404) return null;
+        if (c.getResponseCode() >= 300) throw new HttpError(c.getResponseCode());
+        try { return new JSONObject(res).optJSONObject("value"); } catch (org.json.JSONException e) { throw new java.io.IOException("Unreadable answer from Jira", e); }
+    }
+
+    /** The engineer's spoken answer to the photo read's question, as the comment the next round starts from. */
+    void answerLook(String issueKey, String words) throws Exception {
+        if (!Waiting.ISSUE.matcher(issueKey).matches()) throw new IllegalArgumentException("not an item key");
+        HttpURLConnection c = open("/rest/api/3/issue/" + issueKey + "/comment", "POST");
+        c.setRequestProperty("Content-Type", "application/json");
+        write(c, Look.answerBody(words).toString().getBytes(StandardCharsets.UTF_8));
+        read(c);
+        if (c.getResponseCode() >= 300) throw new HttpError(c.getResponseCode());
+    }
+
     /** Signed-in check: who am I on this site. */
     String whoami() throws Exception {
         HttpURLConnection c = open("/rest/api/3/myself", "GET");

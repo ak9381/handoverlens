@@ -25,6 +25,7 @@ public class SelfCheck extends Instrumentation {
         String screen = args.getString("screen");
         if (screen != null && screen.startsWith("waiting")) { showWaiting(screen); return; }
         if (screen != null && (screen.startsWith("reports") || screen.startsWith("recheck"))) { showReports(screen); return; }
+        if (screen != null && screen.startsWith("look")) { showLook(screen); return; }
         if (screen != null && (screen.startsWith("crew") || screen.startsWith("resident"))) { showPortal(screen.replaceFirst("^resident", "home")); return; }
         Bundle out = new Bundle();
         int run = 0;
@@ -207,6 +208,7 @@ public class SelfCheck extends Instrumentation {
             run++; check(!backend, "no usage-logging backend is registered");
 
             run += crewAndHomeChecks(c);
+            run += lookChecks();
         } catch (Throwable t) {
             failed.add("crashed: " + t);
         }
@@ -497,6 +499,92 @@ public class SelfCheck extends Instrumentation {
         try { box.add(Outbox.item("../x", "step", "DCP-1", "14", step, "x"), null); badId = false; } catch (IllegalArgumentException e) { badId = true; }
         run++; check(badId, "an id that is not letters and digits is refused");
         return run;
+    }
+
+    /** The photo read: crop, metadata, polling, card words, the round limit (docs/photo-look-contract.md). */
+    private int lookChecks() throws Exception {
+        int run = 0;
+        android.graphics.Bitmap frame = android.graphics.Bitmap.createBitmap(1080, 1920, android.graphics.Bitmap.Config.ARGB_8888);
+        java.util.Random rnd = new java.util.Random(3);
+        int[] row = new int[1080];
+        for (int y = 0; y < 1920; y++) { for (int x = 0; x < 1080; x++) row[x] = 0xFF000000 | rnd.nextInt(0xFFFFFF); frame.setPixels(row, 0, 1080, 0, y, 1080, 1); }
+        byte[] crop = Look.crop(frame, 0.95, 0.05);
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        if (crop != null) android.graphics.BitmapFactory.decodeByteArray(crop, 0, crop.length, o);
+        run++; check(crop != null && crop.length <= Look.CROP_MAX_BYTES && o.outWidth == o.outHeight && o.outWidth <= Look.CROP_MAX_SIDE && o.outWidth > 0, "crop.jpg is square, at most 768 px and 170 KB (" + (crop == null ? 0 : crop.length) + " bytes, " + o.outWidth + " px)");
+        run++; check(crop != null && crop[0] == (byte) 0xFF && crop[1] == (byte) 0xD8, "crop.jpg is a JPEG");
+        android.media.ExifInterface ex = crop == null ? null : new android.media.ExifInterface(new java.io.ByteArrayInputStream(crop));
+        run++; check(ex != null && ex.getAttribute(android.media.ExifInterface.TAG_DATETIME) == null && !ex.getLatLong(new float[2]) && ex.getAttribute(android.media.ExifInterface.TAG_MAKE) == null, "crop.jpg carries no EXIF time, place or camera");
+        run++; check(Look.crop(frame, -1, -1) == null && Look.crop(null, 0.5, 0.5) == null, "no point, no crop (the server cuts its own)");
+        run++; check(Look.nextDelay(0) == 1500 && Look.nextDelay(19_999) == 1500 && Look.nextDelay(20_000) == 5000 && Look.nextDelay(119_999) == 5000 && Look.nextDelay(120_000) == -1, "polls every 1.5 s for 20 s, then 5 s to 2 minutes, then stops");
+        long now = java.time.Instant.parse("2026-12-15T10:02:00Z").toEpochMilli();
+        JSONObject ready = new JSONObject().put("round", 1).put("seen", "A brown stain on the ceiling where it meets the wall, with paint lifting.").put("trade", "mold-water").put("hazard", false)
+                .put("question", "Is it wet to the touch now?").put("answers", new org.json.JSONArray()).put("status", "ready").put("at", "2026-12-15T10:00:04.120Z");
+        run++; check("HL-61: A brown stain on the ceiling where it meets the wall, with paint lifting. Mold and water damage. Is it wet to the touch now?".equals(Look.card("HL-61", ready, now)), "ready card: " + Look.card("HL-61", ready, now));
+        JSONObject hazard = new JSONObject(ready.toString()).put("hazard", true).put("trade", "electrician").put("seen", "Bare wires hang from an open box").put("question", JSONObject.NULL);
+        run++; check("Make it safe first.\nHL-61: Bare wires hang from an open box. Electrician.".equals(Look.card("HL-61", hazard, now)), "hazard card: " + Look.card("HL-61", hazard, now));
+        run++; check("HL-61: Reading the photo".equals(Look.card("HL-61", null, now)) && "HL-61: Reading the photo".equals(Look.card("HL-61", new JSONObject().put("status", "pending").put("seen", "").put("at", "2026-12-15T10:01:50Z"), now)), "no property or pending: Reading the photo");
+        run++; check("HL-61: The photo could not be read. It is saved; QA will check it.".equals(Look.card("HL-61", new JSONObject().put("status", "error").put("seen", ""), now)), "error before any reading");
+        JSONObject r2 = new JSONObject(ready.toString()).put("round", 2).put("status", "pending").put("at", "2026-12-15T10:01:50Z");
+        boolean reading = Look.card("HL-61", r2, now).endsWith("\nReading your answer");
+        boolean failed2 = Look.card("HL-61", new JSONObject(r2.toString()).put("status", "error"), now).endsWith("\nYour answer could not be read just now.");
+        run++; check(reading && failed2, "a later round keeps the last reading and says its state");
+        run++; check("pending".equals(Look.status(new JSONObject().put("status", "thinking").put("at", "2026-12-15T10:01:50Z"), now)) && "error".equals(Look.status(new JSONObject().put("status", "pending").put("at", "2026-12-15T10:00:00Z"), now)), "unknown status is pending; pending over 90 s old is an error");
+        run++; check(Look.canAnswer(ready, now, 0) && !Look.canAnswer(ready, now, 1) && !Look.canAnswer(new JSONObject(ready.toString()).put("round", 3), now, 0)
+                && !Look.canAnswer(hazard, now, 0) && !Look.canAnswer(r2, now, 0), "answer only a ready question, once, below round 3");
+        String text = Look.answerBody("  yes,   it is damp ").getJSONObject("body").getJSONArray("content").getJSONObject(0).getJSONArray("content").getJSONObject(0).getString("text");
+        run++; check("SmartSnagFix answer: yes, it is damp".equals(text) && "doc".equals(Look.answerBody("x").getJSONObject("body").getString("type")), "answer comment is ADF with the exact prefix");
+        StringBuilder longer = new StringBuilder();
+        for (int i = 0; i < 70; i++) longer.append("wet again ");
+        String cut = Look.answerBody(longer.toString()).getJSONObject("body").getJSONArray("content").getJSONObject(0).getJSONArray("content").getJSONObject(0).getString("text");
+        run++; check(cut.length() == Look.PREFIX.length() + 1 + Look.ANSWER_MAX, "the answer is cut at 600 characters");
+        run++; check("Drywall and painting".equals(Look.tradeWords("drywall-painter")) && "HVAC".equals(Look.tradeWords("hvac")) && "".equals(Look.tradeWords("wizard")), "trades in words");
+        return run;
+    }
+
+    /** The camera with a photo read card, and My reports with its line (sample reads, nothing sent): -e screen look-ready | look-hazard | look-reading | look-error | look-answer | look-reports. */
+    private void showLook(String which) {
+        Bundle out = new Bundle();
+        try {
+            android.content.Intent i = new android.content.Intent(getTargetContext(), MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            MainActivity a = (MainActivity) startActivitySync(i);
+            String now = java.time.Instant.now().toString();
+            JSONObject ready = new JSONObject().put("round", 1).put("seen", "A brown stain on the ceiling where it meets the wall, with paint lifting.").put("trade", "mold-water").put("hazard", false)
+                    .put("question", "Is it wet to the touch now?").put("status", "ready").put("at", now);
+            JSONObject look = which.equals("look-hazard") ? new JSONObject(ready.toString()).put("hazard", true).put("trade", "electrician").put("seen", "Water is dripping onto an open outlet box.").put("question", "Is the power to this room off?")
+                    : which.equals("look-reading") ? new JSONObject().put("status", "pending").put("seen", "").put("at", now)
+                    : which.equals("look-error") ? new JSONObject().put("status", "error").put("seen", "").put("at", now).put("error", "The photo could not be read just now.")
+                    : which.equals("look-answer") ? new JSONObject(ready.toString()).put("round", 2).put("status", "pending")
+                    : ready;
+            long t = System.currentTimeMillis(), day = 86400_000L;
+            List<Reports.Row> rows = new ArrayList<>();
+            rows.add(new Reports.Row("HL-61", "Open", "Unit 0101, Kitchen", "A-01-0101", "Kitchen", t - 600_000L, t - 600_000L, "s1", "s1"));
+            rows.add(new Reports.Row("HL-29", "Being fixed", "Unit 1204, Master bath", "A-12-1204", "Master bath", t - 2 * day, t - day, "s2", "s2"));
+            java.util.Map<String, android.graphics.Bitmap> tiles = new java.util.HashMap<>();
+            int[] tones = {0xFFB4B4B4, 0xFF7D7D7D};
+            for (int k = 0; k < 2; k++) { android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888); b.eraseColor(tones[k]); tiles.put("s" + (k + 1), b); }
+            runOnMainSync(() -> {
+                try {
+                    set(a, "sample", true);
+                    a.looks.put("HL-61", look);
+                    a.lookKey = "HL-61";
+                    set(a, "reportRows", rows);
+                    set(a, "waitingRows", new ArrayList<Waiting.Row>());
+                    java.lang.reflect.Field f = MainActivity.class.getDeclaredField("thumbs");
+                    f.setAccessible(true);
+                    ((java.util.Map<String, android.graphics.Bitmap>) f.get(a)).putAll(tiles);
+                    java.lang.reflect.Method show = MainActivity.class.getDeclaredMethod("show", Class.forName("com.handoverlens.capture.MainActivity$Screen"));
+                    show.setAccessible(true);
+                    show.invoke(a, Enum.valueOf((Class) Class.forName("com.handoverlens.capture.MainActivity$Screen"), which.equals("look-reports") ? "REPORTS" : "CAMERA"));
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+            Thread.sleep(20000);
+            out.putString(Instrumentation.REPORT_KEY_STREAMRESULT, "shown\n");
+        } catch (Throwable t) {
+            out.putString(Instrumentation.REPORT_KEY_STREAMRESULT, "FAIL " + t + "\n");
+        }
+        finish(0, out);
     }
 
     private static void setOn(Object o, String field, Object v) throws Exception {
