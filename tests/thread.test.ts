@@ -49,7 +49,7 @@ describe('itemThread', () => {
     expect(rows[8].evidence).toEqual({ cite: 'MS-WP-03 · step 6' });
   });
   it('no dash characters in any row', () => {
-    expect(JSON.stringify(rows)).not.toMatch(/[–—]/);
+    expect(JSON.stringify(rows)).not.toMatch(/[\u2013\u2014]/);
   });
   it('nobody notified says so', () => {
     const [r] = itemThread([e('28T15:02', 'smartsnagfix', 'reviewer_notified', { role: 'qa', accountIds: [], waitingOn: 'triage' })], [], nameOf, limitOf);

@@ -35,7 +35,7 @@ describe('review loop', () => {
     expect(c).toMatchObject({ issueKey: 'HL-3', mentions: ['wit'] });
     expect(c.text).toContain('(AquaSeal Contractors) recorded step 5 on HL-3, Unit');
     expect(c.text).toContain('Pressure test at 100 psi, held 15 min. Reading 0 psi drop, limit <= 1.5 (MS-WP-03 · step 5). It waits on your witness check.');
-    expect(c.text).not.toMatch(/[–—]/);
+    expect(c.text).not.toMatch(/[\u2013\u2014]/);
     const [n] = await audit(ctx, 'HL-3', 'reviewer_notified');
     expect(n.detail).toMatchObject({ role: 'witness', accountIds: ['wit'], waitingOn: 'witness', seq: 5 });
   });

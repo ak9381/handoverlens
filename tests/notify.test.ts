@@ -4,7 +4,7 @@ import { notifyText, pickReviewers, waitingOn } from '../src/core/notify';
 import type { AuditEntry, Role } from '../src/core/types';
 
 const e = (action: string, detail?: unknown): AuditEntry => ({ key: `HL-1#t#${action}`, issueKey: 'HL-1', at: '2026-12-14T15:00:00.000Z', actor: 'ray', action, ...(detail === undefined ? {} : { detail }) });
-const DASH = /[–—]/;
+const DASH = /[\u2013\u2014]/;
 
 describe('waitingOn', () => {
   it('maps each phone event that needs a decision to its reviewer role', () => {
