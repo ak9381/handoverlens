@@ -477,7 +477,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
               <div className="hl-field hl-wiz-drawings">
                 <p className="hl-wiz-line" role="group" aria-label="Drawings">
                   <span className="hl-field-label">Drawings</span>
-                  <span className="hl-wiz-drawn" role="status">{drawn ? `${sampleUsed ? 'Sample drawings (labelled Illustration)' : 'Drawings'} for ${types.filter((t) => t.drawing).map((t) => t.label).join(', ')}. Next, place the rooms.` : 'None yet.'}</span>
+                  <span className="hl-wiz-drawn" role="status">{drawn ? `${sampleUsed ? 'Sample drawings (labelled Illustration)' : 'Drawings'} for ${types.filter((t) => t.drawing).map((t) => t.label).join(', ')}. Next, place the rooms.` : 'No drawings yet.'}</span>
                   {!sampleUsed && <button type="button" className="hl-link" data-testid="sample-drawings" onClick={useSample}>Use sample drawings</button>}
                   <button type="button" className="hl-link" data-testid="upload-drawings" aria-expanded={uploading} onClick={() => setUploading(!uploading)}>Upload yours</button>
                 </p>

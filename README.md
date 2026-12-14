@@ -63,13 +63,13 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 927 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
+npm test           # 1,154 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
 npm run e2e        # with dev:ui running: the demo journey, light and dark (322 checks)
 npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view (29 checks)
 node e2e/book.mjs       # your own building from sample drawings: place rooms, property book, Rovo answer, CSV import, gate, the demo put away and brought back (42 checks)
 node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify, assign with records, no demo aids on your own property, a site without Confluence (60 checks)
-npm run e2e:k6          # k6 browser journeys and edge cases on the local preview (35 + 51 checks)
+npm run e2e:k6          # k6 browser journeys and edge cases on the local preview (331 checks: journeys 17, edges 43, features 157, feature edges 114)
 ```
 
 `npm run evals` runs fixed inputs through all 21 Rovo actions (refusals, citations, caller from context); what they check and the results: [docs/EVALS.md](docs/EVALS.md).

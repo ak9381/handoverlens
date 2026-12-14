@@ -256,7 +256,7 @@ if (!ONLY || ONLY === 'start') {
   const page = await open('?mock&reset', { wait: 3000 });
   const line = page.getByTestId('start-here');
   check(await line.waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false), 'a demo site shows the start line');
-  check(/^Try to close HL-3\. Jira refuses\.$/.test((await line.locator('span').first().innerText()).trim()) && (await text(page, '[data-testid="start-open"]')) === 'Open HL-3' && (await text(page, '[data-testid="start-open-then"]')) === 'Then HL-10', 'one sentence, then the refused item first (HL-3) and the claim (HL-10), in the README order');
+  check(/^Try to close HL-3 and watch Jira refuse it\.$/.test((await line.locator('span').first().innerText()).trim()) && (await text(page, '[data-testid="start-open"]')) === 'Open HL-3' && (await text(page, '[data-testid="start-open-then"]')) === 'Then HL-10', 'one sentence, then the refused item first (HL-3) and the claim (HL-10), in the README order');
   await shot(page, 'p00-start-here');
   await page.getByTestId('start-open').click();
   await page.waitForTimeout(1500);
@@ -290,8 +290,8 @@ if (!ONLY || ONLY === 'loop') {
   check(siteOrder.join(',') === 'approvals,overdue,crew-today', `Site reads in order: waiting, overdue, crew (${siteOrder.join(',')})`);
   check((await page.getByTestId('bill-check').count()) === 0 && (await page.getByTestId('kpis').count()) === 0 && !/\$\d/.test(await page.locator('#dash-panel').innerText()), 'the Site tab shows no bill check, no counts and no money');
   // Daily headcount: one line until Count, then one compact row per contractor (stepper, photo, names), one Save.
-  check(/^Daily headcount, .*: not counted yet, Count$/.test((await text(page, '[data-testid="crew-today"] h2')).trim()) && !(await page.getByTestId('muster-WO-113').isVisible()), `the daily headcount is one line until Count (${(await text(page, '[data-testid="crew-today"] h2')).trim()})`);
-  check(!(await page.getByTestId('overdue').locator('ul').isVisible()) && /^2 overdue, Show$/.test((await text(page, '.hl-overdue-line')).trim()), `overdue is one red line inside the waiting card (${(await text(page, '.hl-overdue-line')).trim()})`);
+  check(/^Daily headcount, .*: not counted yet Count$/.test((await text(page, '[data-testid="crew-today"] h2')).trim()) && !(await page.getByTestId('muster-WO-113').isVisible()), `the daily headcount is one line until Count (${(await text(page, '[data-testid="crew-today"] h2')).trim()})`);
+  check(!(await page.getByTestId('overdue').locator('ul').isVisible()) && /^2 overdue Show$/.test((await text(page, '.hl-overdue-line')).trim()), `overdue is one red line inside the waiting card (${(await text(page, '.hl-overdue-line')).trim()})`);
   await page.getByTestId('crew-today-open').click();
   const crewRow = page.getByTestId('muster-WO-113');
   check((await crewRow.isVisible()) && /AquaSeal Contractors/.test(await crewRow.innerText()) && !/claimed/i.test(await crewRow.innerText()), 'QA sees the daily headcount with a row for AquaSeal WO-113, without the claim');
@@ -355,13 +355,13 @@ if (!ONLY || ONLY === 'loop') {
   check(/AquaSeal Contractors, WO-113/.test(billLine) && /1 claim over allowance waiting, 0 sent back/.test(billLine), `bill check lists AquaSeal WO-113 with the waiting claim (${billLine.replace(/\n/g, ' ')})`);
   // Work orders with nothing withheld or waiting fold into one line.
   const woFold = await text(page, '[data-testid="bill-wos-folded"]');
-  check(/^\d+ work orders? with nothing to check, Show$/.test(woFold) && (await page.locator('[data-testid^="bill-WO-"]').count()) === 1, `work orders with nothing to check fold into one line (${woFold})`);
+  check(/^\d+ work orders? with nothing to check Show$/.test(woFold) && (await page.locator('[data-testid^="bill-WO-"]').count()) === 1, `work orders with nothing to check fold into one line (${woFold})`);
   await page.getByTestId('bill-wos-folded').getByRole('button', { name: 'Show' }).click();
   check((await page.locator('[data-testid^="bill-WO-"]').count()) > 1, 'Show lists the folded work orders');
   // The work order that needs most attention opens by itself: the tab never opens on a bare list.
   check((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) === 'true', 'the first work order (AquaSeal WO-113) is open when the Bills tab opens');
   // The step claims fold into one line under the pay application; Show opens them.
-  check(/^Step claims: \$960 withheld, Show$/.test((await text(page, '[data-testid="bill-wo-totals"]')).trim()) && (await page.getByTestId('bill-days-WO-113').count()) === 0, `WO-113's step claims are one line until Show (${await text(page, '[data-testid="bill-wo-totals"]')})`);
+  check(/^Step claims: \$960 withheld Show$/.test((await text(page, '[data-testid="bill-wo-totals"]')).trim()) && (await page.getByTestId('bill-days-WO-113').count()) === 0, `WO-113's step claims are one line until Show (${await text(page, '[data-testid="bill-wo-totals"]')})`);
   check((await page.locator('[data-testid="bill-open"] .hl-bignums:not(.small)').count()) === 1, 'one set of Claimed, Certifiable and Withheld tiles on the open work order (the pay application)');
   await page.getByTestId('bill-wo-totals-show').click();
   // Labour by day: the HL-10 step 6 day tells the story, claimed 5, seen on site 3, the procedure allows 2.
@@ -371,20 +371,20 @@ if (!ONLY || ONLY === 'loop') {
   const billRow = page.getByTestId('bill-table-WO-113').getByTestId('bill-step-HL-10-6');
   check((await billRow.count()) === 1 && /5 \/ 2 \/ 2/.test(await billRow.innerText()) && /waiting on an engineer/.test(await billRow.innerText()), 'step table shows HL-10 step 6: 5 crew claimed, 2 allowed, 2 accepted, waiting');
   check(/\$960 withheld/.test(await text(page, '[data-testid="bill-wo-totals"]')), 'work order totals hold $960 (3 person-days at $320)');
-  check(/^Claimed \$[\d,]+, Certifiable \$[\d,]+, Withheld \$960/.test(await text(page, '[data-testid="bill-wo-amounts"]')) && (await page.getByTestId('bill-record').count()) === 0, 'the step claims open to their full line; the contractor record stays on the Overview');
+  check(/^Claimed \$[\d,]+; Certifiable \$[\d,]+; Withheld \$960/.test(await text(page, '[data-testid="bill-wo-amounts"]')) && (await page.getByTestId('bill-record').count()) === 0, 'the step claims open to their full line; the contractor record stays on the Overview');
   // Exceptions first: rows certified in full fold into one line per table.
   const rowsIn = async () => (await page.getByTestId('bill-table-WO-113').locator('[data-testid^="bill-step-"]').count()) + (await page.getByTestId('bill-days-WO-113').locator('[data-testid^="bill-day-"]').count());
   const exceptions = await rowsIn();
   const stepFold = await text(page, '[data-testid="bill-rows-folded-WO-113"]');
   const dayFold = await text(page, '[data-testid="bill-days-folded-WO-113"]');
-  check(exceptions === 2 && /^\d+ rows? with nothing withheld, Show$/.test(stepFold) && /^\d+ days? with nothing withheld, Show$/.test(dayFold) && !/no rate for thinset/.test(await text(page, '[data-testid="bill-table-WO-113"]')), `exceptions only (${exceptions}); rows with nothing withheld fold: "${stepFold}", "${dayFold}"`);
+  check(exceptions === 2 && /^\d+ rows? with nothing withheld Show$/.test(stepFold) && /^\d+ days? with nothing withheld Show$/.test(dayFold) && !/no rate for thinset/.test(await text(page, '[data-testid="bill-table-WO-113"]')), `exceptions only (${exceptions}); rows with nothing withheld fold: "${stepFold}", "${dayFold}"`);
   const folded = Number(stepFold.split(' ')[0]) + Number(dayFold.split(' ')[0]);
   await page.getByTestId('bill-rows-folded-WO-113').getByRole('button', { name: 'Show' }).click();
   await page.getByTestId('bill-days-folded-WO-113').getByRole('button', { name: 'Show' }).click();
   const allRows = await rowsIn();
   check(allRows === exceptions + folded && /no rate for thinset \(bag\)/.test(await text(page, '[data-testid="bill-table-WO-113"]')), `Show opens the ${folded} folded rows (${allRows} in all), with the full "no rate for thinset (bag)"`);
   // BOQ + labour: the costing engineer's view of the membrane item (fictional demo bill RA-2), one line until Show.
-  check(/^Schedule of values: WP-02 \$[\d,]+ withheld, Show$/.test((await text(page, '[data-testid="boq-fold"]')).trim()) && (await page.getByTestId('boq-card-WP-02').count()) === 0, `the schedule of values is one line until Show (${(await text(page, '[data-testid="boq-fold"]')).trim()})`);
+  check(/^Schedule of values: WP-02 \$[\d,]+ withheld Show$/.test((await text(page, '[data-testid="boq-fold"]')).trim()) && (await page.getByTestId('boq-card-WP-02').count()) === 0, `the schedule of values is one line until Show (${(await text(page, '[data-testid="boq-fold"]')).trim()})`);
   await page.getByTestId('boq-fold-show').click();
   const boq = await waitFor(page, '[data-testid="boq-card-WP-02"]');
   const boqText = boq ? await text(page, '[data-testid="boq-card-WP-02"]') : '';
@@ -788,7 +788,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   check(/step not verified/.test(await text(page, '[data-testid="ra-line-4"]')), 'RA-1 line 4 (a punch item still open) is held: step not verified');
   const firstRows = await page.getByTestId('ra-lines').locator('[data-testid^="ra-line-"]').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-testid')));
   const lineFold = (await text(page, '[data-testid="ra-lines-folded"]')).trim();
-  check(firstRows.join(',') === 'ra-line-1,ra-line-3,ra-line-4' && /^1 line certifiable in full, Show$/.test(lineFold) && (await page.getByTestId('ra-ov-1').count()) === 0 && (await page.getByTestId('ra-ov-open-1').isVisible()), `held lines first, the line certifiable in full folds ("${lineFold}"), overrides behind a tap (${firstRows.join(',')})`);
+  check(firstRows.join(',') === 'ra-line-1,ra-line-3,ra-line-4' && /^1 line certifiable in full Show$/.test(lineFold) && (await page.getByTestId('ra-ov-1').count()) === 0 && (await page.getByTestId('ra-ov-open-1').isVisible()), `held lines first, the line certifiable in full folds ("${lineFold}"), overrides behind a tap (${firstRows.join(',')})`);
   await page.getByTestId('ra-lines-folded').getByRole('button', { name: 'Show' }).click();
   const allLines = await page.getByTestId('ra-lines').locator('[data-testid^="ra-line-"]').evaluateAll((rs) => rs.map((r) => r.getAttribute('data-testid')));
   check(allLines.join(',') === 'ra-line-1,ra-line-2,ra-line-3,ra-line-4', `Show: every line in the bill's own order, 1 to 4 (${allLines.join(',')})`);
@@ -836,7 +836,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('ra-RA-2').click();
   await page.waitForFunction(() => /Previous certified \$1,014/.test(document.querySelector('[data-testid="ra-cumulative-line"]')?.textContent ?? ''));
   const cum = await text(page, '[data-testid="ra-cumulative-line"]');
-  check((await page.getByTestId('ra-cumulative-table').count()) === 0 && /^To date: \$1,274; Show$/.test((await text(page, '[data-testid="ra-cumulative"] .hl-bill-fold')).trim()), `the running account is one line, "To date", until Show (${(await text(page, '[data-testid="ra-cumulative"] .hl-bill-fold')).trim()})`);
+  check((await page.getByTestId('ra-cumulative-table').count()) === 0 && /^To date: \$1,274 Show$/.test((await text(page, '[data-testid="ra-cumulative"] .hl-bill-fold')).trim()), `the running account is one line, "To date", until Show (${(await text(page, '[data-testid="ra-cumulative"] .hl-bill-fold')).trim()})`);
   await page.getByTestId('ra-cumulative-show').click();
   const wp = (await text(page, '[data-testid="ra-cum-WP-02"]')).replace(/\s+/g, ' ');
   // RA-1 certified 3 person-days on the membrane day, so RA-2's labour for it is held as already certified on RA-1.
@@ -1069,7 +1069,7 @@ if (!ONLY || ONLY === 'views') {
   await strip.locator('.hl-tile').first().locator('button').click();
   await page.getByTestId('step-detail').locator('details.hl-proof-more > summary').click();
   const det = await text(page, '[data-testid="step-detail"]');
-  check(/^Step 1, Photograph stain/.test(det) && (await page.getByTestId('step-detail').locator('[data-testid="illustration"]').count()) === 1 && /How this photo is proven/.test(det) && /photo in app/.test(det), 'tapping a tile opens its detail: the step, its picture (labelled illustration) and, one tap on, the proof line');
+  check(/^Step 1: Photograph stain/.test(det) && (await page.getByTestId('step-detail').locator('[data-testid="illustration"]').count()) === 1 && /How this photo is proven/.test(det) && /photo in app/.test(det), 'tapping a tile opens its detail: the step, its picture (labelled illustration) and, one tap on, the proof line');
   const stamp1 = (await text(page, '[data-testid="step-detail"] [data-testid="photo-stamp"]')).replace(/\s+/g, ' ');
   check(/Ray Kim \(contractor\)/.test(stamp1) && !/Recorded by/.test(det) && (await page.locator('.hl-stage-empty').count()) === 0, `a recorded step names who recorded it once, on the photo stamp (${stamp1})`);
   await more(page);
@@ -1165,7 +1165,7 @@ if (!ONLY || ONLY === 'views') {
   check(/^Warranty: systems covered to [A-Z][a-z]{2} \d{1,2}, \d{4} ?All dates$/.test(coverLine) && !(await page.getByTestId('tenant-warranty').isVisible()) && !/Your home|\b1 open\b/.test(home) && /\b2 of 8 done\b/.test(home) && !/You reported this/.test(home), `owner: warranty is one line naming the open problem's cover; no "Your home", no "1 open"; "2 of 8 done" by the rail; report date behind What happened (${coverLine})`);
   await page.getByTestId('tenant-cover').locator('summary').click();
   const cover = (await text(page, '[data-testid="tenant-cover"]')).replace(/\s+/g, ' ');
-  check(/^Warranty/.test(cover) && /Systems Plumbing, Electrical, HVAC 2 years, to [A-Z][a-z]{2} \d{1,2}, \d{4}/.test(cover) && /Counted from closing on [A-Z][a-z]{2} \d{1,2}, \d{4}\. Limit to sue ends [A-Z][a-z]{2} \d{1,2}, \d{4}\./.test(cover) && /From the Texas, USA rules pack\. Information only\./.test(cover) && !/six years/i.test(cover), `owner: the warranty by class and the limit to sue come from the rules pack, in its words (${cover.slice(0, 110)})`);
+  check(/^Warranty/.test(cover) && /Systems Plumbing, Electrical, HVAC 2 years, to [A-Z][a-z]{2} \d{1,2}, \d{4}/.test(cover) && /Counted from closing on [A-Z][a-z]{2} \d{1,2}, \d{4}\. Limit to sue ends [A-Z][a-z]{2} \d{1,2}, \d{4}\./.test(cover) && /From the Texas, USA rules pack, for information only\./.test(cover) && !/six years/i.test(cover), `owner: the warranty by class and the limit to sue come from the rules pack, in its words (${cover.slice(0, 110)})`);
   await shot(page, '32-tenant-desktop');
   await page.context().close();
   for (const [name, q] of [

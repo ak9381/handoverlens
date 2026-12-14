@@ -429,7 +429,7 @@ function Rules({ current, serviceTarget, warranty, onSaved }: { current?: string
           <div className="hl-field" key={k}><label htmlFor={`w-${k}`}>Your warranty: {k} (years)</label><input id={`w-${k}`} type="number" min={0} max={30} className="hl-input" value={w[k]} onChange={(e) => setW({ ...w, [k]: Number(e.target.value) })} /></div>
         ))}
       </div>
-      <p className="hl-field-help">Information only, not legal advice. Elsewhere? Ask SmartSnagFix in Rovo.</p>
+      <p className="hl-field-help">Information only, not legal advice. For another place, ask SmartSnagFix in Rovo.</p>
       <div className="hl-set-actions">
         <button type="button" className="hl-btn primary" disabled={daysBad} onClick={save}>Save rules</button>
       </div>
