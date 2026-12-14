@@ -7,7 +7,7 @@ export type PropertyKind = 'home' | 'homes' | 'building';
 export type RoomBox = { room: string; x: number; y: number; w: number; h: number };
 export type Layout = { id: string; label: string; rooms: string[]; boxes?: RoomBox[] };
 export type PropertyBuilding = { id: string; name: string; floors: number; unitsPerFloor: number };
-export type Property = { name: string; kind: PropertyKind; buildings: PropertyBuilding[]; layouts: Layout[]; demo?: boolean };
+export type Property = { name: string; kind: PropertyKind; buildings: PropertyBuilding[]; layouts: Layout[]; demo?: boolean; /** Its own Confluence space (setupWorkspace makes it), never the demo's. */ spaceKey?: string };
 
 export const MAX_UNITS = 2000;
 

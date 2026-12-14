@@ -101,11 +101,11 @@ export class PropertyBook {
     const [indexEntry, ...rest] = entries;
     // The index goes first (the children need its id) and is rewritten last, once it can link to them.
     const index = await place(indexEntry, renderBookPage(indexEntry.facts, []));
-    const children: BookPage[] = [];
-    for (const e of rest) children.push(await place(e, renderBookPage(e.facts, []), index.pageId));
+    // Side by side: the pages do not depend on each other, and one at a time a book can pass Forge's 25 s on a slow site.
+    const children = await Promise.all(rest.map((e) => place(e, renderBookPage(e.facts, []), index.pageId)));
     await this.wiki.updatePage(index.pageId, index.title, renderBookPage(indexEntry.facts, children));
     const pages = [index, ...children];
-    for (const [i, p] of pages.entries()) await this.wiki.setPageProperty(p.pageId, BOOK_PROPERTY_KEY, entries[i].facts);
+    await Promise.all(pages.map((p, i) => this.wiki.setPageProperty(p.pageId, BOOK_PROPERTY_KEY, entries[i].facts)));
     await this.store.putSettings({ ...(await this.store.getSettings()), book: { pages, writtenAt: this.now(), ...(property.demo ? { demo: true } : {}) } });
     return ok({ pages, created, updated });
   }

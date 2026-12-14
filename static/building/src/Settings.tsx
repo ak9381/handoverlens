@@ -456,9 +456,9 @@ export function DemoBack({ name }: { name: string }) {
   const [msg, setMsg] = useState<Msg>(null);
   const go = async () => {
     setBusy(true);
-    const e = await bringDemoBack(name);
+    const e = await bringDemoBack(name, (text) => setMsg({ kind: 'info', text: `${text}.` }));
     setBusy(false);
-    if (e) return setMsg({ kind: 'error', text: e });
+    if (e) return setMsg({ kind: 'error', text: `${e} Open SmartSnagFix again and press Try the demo: it carries on where it stopped.` });
     location.reload();
   };
   return (

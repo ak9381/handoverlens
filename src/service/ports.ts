@@ -37,7 +37,12 @@ export type Settings = {
   /** The builder's own property (generated or from a unit list). Absent: the DemoDev tower, if seeded. */
   property?: import('../core/property').Property;
   /** The demo's Jira issue keys, kept while a property replaces it, so loading the demo again reuses HL-3 and friends. */
-  parkedDemo?: { seedKeys: string[]; wowIssueKey?: string };
+  parkedDemo?: { seedKeys: string[]; wowIssueKey?: string; spaceKey?: string };
+  /**
+   * A fresh demo's issues while they are being made, a batch per call: keys[i] is seed item i's issue once made, and
+   * creating lists the items Jira is being asked for right now (a retry finds those by summary instead of making them twice).
+   */
+  seedDraft?: { keys: string[]; creating?: number[] };
   /** Outside demo mode: which contractor company each contractor account works for. */
   companyMap?: Record<string, string>;
   /** Unit types and rooms Rovo read from a drawing. A draft only: setup applies it when a person presses "Use these". */
@@ -160,6 +165,8 @@ export type ConfluencePage = { pageId: string; title: string; version: number; u
 export interface Jira {
   /** labels: extra labels on top of the app's own (a materials request carries materials-request). */
   createIssues(projectKey: string, issueTypeName: string, items: { summary: string; description: string; labels?: string[] }[]): Promise<string[]>;
+  /** Issues in the project with exactly these summaries, summary to key (demo setup finds a batch a stopped call made). */
+  findIssuesBySummary(projectKey: string, summaries: string[]): Promise<Record<string, string>>;
   transition(issueKey: string, toCategory: 'new' | 'indeterminate' | 'done'): Promise<boolean>;
   /** The HL punch item a portal request is linked to (issue links), read with the app's rights after the caller is checked. */
   linkedPunchItem(requestKey: string, projectKey: string): Promise<string | undefined>;
