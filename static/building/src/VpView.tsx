@@ -1,0 +1,263 @@
+// The VP tab: one project at a time (a select of the projects set up here), its numbers in one ruled strip, what the
+// rules found out of line with the punch items behind it and a question ready for Rovo, then each contractor's row
+// opening its roll-up. Every number is counted by the service (getVpSummary); nothing here counts.
+import { useCallback, useEffect, useId, useState } from 'react';
+import type { Cited, Discrepancy, ProjectOption, Rollup as RollupData, VpSummary } from '@app/core/vpTypes';
+import type { Role } from '@app/core/types';
+import { askAgent, call } from './api';
+import { dayDate } from './clock';
+import { Icon } from './icons';
+import { Skeleton } from './ui';
+import Rollup from './Rollup';
+import { requestThread } from './Trail';
+import { citedLabel, isIssueKey, projectsLine } from './vpMath';
+
+export type Summary = VpSummary & { projectName: string; projects: ProjectOption[]; ratesNote?: string };
+export const REFUSED = 'The VP view is for the site team. Ask a Jira admin to add you in SmartSnagFix setup.';
+export const EMPTY = 'No punch items yet. Numbers appear when QA raises the first one.';
+
+/** The summary for one project; `refused` when the reader is not site staff (owners, contractors, witnesses). */
+export function useVpSummary(project: string | undefined, refreshKey?: unknown) {
+  const [s, setS] = useState<Summary | null>(null);
+  const [err, setErr] = useState<{ code: string; message: string } | null>(null);
+  const load = useCallback(async () => {
+    const r = await call<Summary>('getVpSummary', project ? { project } : {});
+    if (r.ok) {
+      setS(r.data);
+      setErr(null);
+    } else setErr(r.error);
+  }, [project]);
+  useEffect(() => {
+    load();
+  }, [load, refreshKey]);
+  return { s, err, load };
+}
+
+/** Punch item keys as buttons that open the item; pay app sources stay words. */
+export function Keys({ keys, onKey }: { keys: string[]; onKey: (k: string) => void }) {
+  return (
+    <span className="hl-vp-keylist">
+      {keys.map((k) =>
+        isIssueKey(k) ? (
+          <button key={k} type="button" className="hl-link key" onClick={() => onKey(k)} data-testid={`vp-key-${k}`}>{k}</button>
+        ) : (
+          <span key={k} className="src">{k}</span>
+        ),
+      )}
+    </span>
+  );
+}
+
+type NumKey = 'open' | 'overdue' | 'provenFirstTime' | 'comebacks' | 'held';
+const NUMS: { key: NumKey; label: string }[] = [
+  { key: 'open', label: 'open' },
+  { key: 'overdue', label: 'overdue' },
+  { key: 'provenFirstTime', label: 'proven first time' },
+  { key: 'comebacks', label: 'comebacks' },
+  { key: 'held', label: 'held on pay apps' },
+];
+
+/** The one ruled strip. A cell with items behind it opens them under the strip. Overdue is red only when not zero. */
+export function VpStrip({ s, onKey }: { s: Summary; onKey: (k: string) => void }) {
+  const [open, setOpen] = useState<NumKey | null>(null);
+  const id = useId();
+  const shown = open ? NUMS.find((n) => n.key === open)! : null;
+  return (
+    <>
+      <div className="hl-kpis strip hl-vp-strip" data-testid="vp-strip">
+        {NUMS.map(({ key, label }) => {
+          const c: Cited = s.numbers[key];
+          const sub = key === 'held' && s.numbers.held.recommended ? `${label} · recommended` : label;
+          const tone = key === 'overdue' && c.n > 0 ? 'late' : '';
+          const body = (
+            <>
+              <b className={key === 'held' ? 'mono' : undefined}>{c.text}</b>
+              <span>{sub}</span>
+            </>
+          );
+          return c.sources.length ? (
+            <button key={key} type="button" className={`hl-kpi ${tone}`} aria-expanded={open === key} aria-controls={id} onClick={() => setOpen(open === key ? null : key)} data-testid={`vp-num-${key}`}>
+              {body}
+            </button>
+          ) : (
+            <div key={key} className={`hl-kpi ${tone}`} data-testid={`vp-num-${key}`}>{body}</div>
+          );
+        })}
+      </div>
+      <p id={id} className="hl-vp-open" hidden={!shown} data-testid="vp-num-items">
+        {shown && (
+          <>
+            <span>{citedLabel({ ...s.numbers[shown.key], sources: [] }, shown.label)}:</span> <Keys keys={s.numbers[shown.key].sources} onKey={onKey} />
+          </>
+        )}
+      </p>
+    </>
+  );
+}
+
+const RULE: Record<Discrepancy['rule'], string> = {
+  comebacks_at_step: 'Comebacks at one step',
+  held_grew: 'Held money grew',
+  first_time_dropped: 'Proven first time dropped',
+  crew_above_headcount: 'Crew above headcount',
+  waiting_review: 'Waiting on a reviewer',
+};
+
+type Reply = { kind: 'mock' | 'unavailable'; ask: string };
+
+/** What the rules found, in rule order. "Ask the agent" opens Rovo with the question written; the preview says so. */
+export function Discrepancies({ list, onKey }: { list: Discrepancy[]; onKey: (k: string) => void }) {
+  const [reply, setReply] = useState<Partial<Record<Discrepancy['rule'], Reply>>>({});
+  const ask = async (d: Discrepancy) => {
+    const r = await askAgent(d.ask);
+    setReply((m) => ({ ...m, [d.rule]: r === 'opened' ? undefined : { kind: r, ask: d.ask } }));
+  };
+  return (
+    <section className="hl-vp-disc" aria-labelledby="vp-disc-h" data-testid="vp-discrepancies">
+      <h3 id="vp-disc-h">Out of line, found by rules <span className="n">{list.length}</span></h3>
+      {!list.length && <p className="hl-empty">Nothing out of line by the rules this week.</p>}
+      <ul>
+        {list.map((d) => {
+          const r = reply[d.rule];
+          return (
+            <li key={d.rule} data-testid={`vp-disc-${d.rule}`}>
+              <Icon name="warning" size={16} className="warn" />
+              <b className="rule">{RULE[d.rule]}</b>
+              <span className="text">{d.text}</span>
+              <Keys keys={d.sources} onKey={onKey} />
+              <button type="button" className="hl-btn ask" onClick={() => ask(d)} data-testid={`vp-ask-${d.rule}`}>
+                <Icon name="chat" size={14} />Ask the agent about this
+              </button>
+              {r && (
+                <div className="hl-agent rules hl-vp-reply" role="status" data-testid="vp-agent-reply">
+                  <div className="who"><span className="hl-agent-label">{r.kind === 'mock' ? 'Local preview, no Rovo' : 'Rovo is not on'}</span></div>
+                  <p>{r.kind === 'mock' ? 'In Jira this opens the SmartSnagFix agent in Rovo with the question written:' : 'Rovo is not on for this site. Ask the SmartSnagFix agent:'}</p>
+                  <q>{r.ask}</q>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
+  );
+}
+
+/** "4 · step 8 x3": the count, and the one step most of them came back at when more than one did. */
+const comebackWords = (r: RollupData) => (r.byStep[0] && r.byStep[0].keys.length > 1 ? `${r.comebacks.text} · step ${r.byStep[0].stepNo} x${r.byStep[0].keys.length}` : r.comebacks.text);
+
+/** One row per contractor and trade, in work order order. With onKey and `rollups`, a row opens its roll-up. */
+export function ContractorRows({ list, onKey, rollups }: { list: RollupData[]; onKey: (k: string) => void; rollups?: boolean }) {
+  const [open, setOpen] = useState<string | null>(null);
+  if (!list.length) return null;
+  return (
+    <section className="hl-vp-by" aria-labelledby="vp-by-h">
+      <h3 id="vp-by-h">By contractor</h3>
+      <div className="hl-vp-rows" role="list">
+        <div className="hl-vp-row head" aria-hidden="true"><span className="who">Contractor</span><span>items</span><span>proven first</span><span>comebacks</span><span>held</span><span /></div>
+        {list.map((r) => {
+          const wo = r.woIds[0];
+          const isOpen = open === wo;
+          const cells = (
+            <>
+              <span className="who">{r.contractor} · {r.trade}</span>
+              <span className="n"><span className="hl-sr">items </span>{r.items.text}</span>
+              <span className="n"><span className="hl-sr">proven first time </span>{r.provenFirstTime.text}</span>
+              <span className="n"><span className="hl-sr">comebacks </span>{comebackWords(r)}</span>
+              <span className="n"><span className="hl-sr">held </span>{r.held.n || r.held.sources.length ? r.held.text : 'no pay app'}</span>
+            </>
+          );
+          return (
+            <div role="listitem" key={wo}>
+              {rollups ? (
+                <button type="button" className="hl-vp-row" aria-expanded={isOpen} aria-controls={isOpen ? `rollup-${wo}` : undefined} onClick={() => setOpen(isOpen ? null : wo)} data-testid={`vp-row-${wo}`}>
+                  {cells}
+                  <span className="go"><Icon name="chevron" size={14} className="chev" /><span className="hl-sr">{isOpen ? 'Hide' : 'Show'} the roll-up</span></span>
+                </button>
+              ) : (
+                <div className="hl-vp-row" data-testid={`vp-row-${wo}`}>{cells}<span /></div>
+              )}
+              {rollups && isOpen && <Rollup r={r} id={`rollup-${wo}`} onKey={onKey} />}
+            </div>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function Loading() {
+  return (
+    <div className="hl-vp" aria-busy="true" role="status" aria-label="Loading">
+      <Skeleton height={32} width={320} />
+      <Skeleton height={76} />
+      <Skeleton height={20} lines={4} />
+    </div>
+  );
+}
+
+export default function VpView({ refreshKey, role, onOpenSnag }: { refreshKey: number; role?: Role | null; onOpenSnag: (issueKey: string, unitId: string) => void }) {
+  const [project, setProject] = useState<string | undefined>();
+  const { s, err, load } = useVpSummary(project, refreshKey);
+  const [report, setReport] = useState<{ url: string; title: string } | string | null>(null);
+  const selectId = useId();
+  // A key opens its drawer on the item's decision thread.
+  const onKey = (k: string) => {
+    requestThread(k);
+    onOpenSnag(k, '');
+  };
+  if (err && !s) {
+    return (
+      <div className="hl-vp" data-testid="vp-view">
+        {err.code === 'FORBIDDEN_ROLE' ? <p className="hl-empty">{REFUSED}</p> : (
+          <p className="hl-dash-error" role="alert">
+            <span className="hl-err-inline"><Icon name="warning" size={14} /> {err.message}</span>
+            <button type="button" className="hl-btn" onClick={load}>Try again</button>
+          </p>
+        )}
+      </div>
+    );
+  }
+  if (!s) return <Loading />;
+  const write = async () => {
+    setReport('working');
+    const r = await call<{ url: string; title: string }>('writeVpReport', {});
+    setReport(r.ok ? r.data : `error:${r.error.message}`);
+  };
+  const empty = s.numbers.open.n === 0 && !s.contractors.some((c) => c.items.n > 0);
+  const canWrite = role === 'qa' || role === 'approver';
+  return (
+    <div className="hl-vp" data-testid="vp-view">
+      <div className="hl-vp-head">
+        <label htmlFor={selectId}>Project</label>
+        <select id={selectId} className="hl-select" value={project ?? s.projects[0]?.key ?? ''} onChange={(e) => setProject(e.target.value)} data-testid="vp-project">
+          {s.projects.map((p) => <option key={p.key} value={p.key}>{p.name} ({p.key})</option>)}
+        </select>
+        <span className="sub">{projectsLine(s.projects.length)}</span>
+        <span className="sub asof">as of {dayDate(s.asOf)}</span>
+      </div>
+      {empty ? (
+        <p className="hl-empty" data-testid="vp-empty">{EMPTY}</p>
+      ) : (
+        <>
+          <VpStrip s={s} onKey={onKey} />
+          <Discrepancies list={s.discrepancies} onKey={onKey} />
+          <ContractorRows list={s.contractors} onKey={onKey} rollups />
+        </>
+      )}
+      <div className="hl-vp-report">
+        {canWrite && (
+          <button type="button" className="hl-btn" disabled={report === 'working'} onClick={write} data-testid="vp-write-report">
+            <Icon name="doc" size={14} />Write this week's report
+          </button>
+        )}
+        {report && typeof report === 'object' && <a className="hl-link" href={report.url} target="_blank" rel="noreferrer" data-testid="vp-report-link">{report.title}</a>}
+        {typeof report === 'string' && report.startsWith('error:') && <span className="hl-err-inline" role="alert">{report.slice(6)}</span>}
+      </div>
+      <details className="hl-score-how hl-vp-how">
+        <summary>How this is counted{s.ratesNote ? ` · ${s.ratesNote}` : ''}</summary>
+        <p className="hl-score-note">{s.note}</p>
+      </details>
+    </div>
+  );
+}

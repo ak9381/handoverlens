@@ -14,18 +14,19 @@ import BillCheck from './BillCheck';
 import { ContractorRecord, cardsOf, useScorecards } from './Scorecards';
 import CrewToday from './CrewToday';
 import AgentActivity from './AgentActivity';
+import VpView from './VpView';
 import ProcedureChanges, { type View as ProcedureView } from './ProcedureChanges';
 import { Icon, type IconName } from './icons';
 import { MiniRail } from './viz';
 
-export type DashTab = 'site' | 'bills' | 'overview' | 'agent';
-const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'bills', label: 'Bills' }, { id: 'overview', label: 'Overview' }, { id: 'agent', label: 'Agent activity' }];
+export type DashTab = 'site' | 'bills' | 'overview' | 'vp' | 'agent';
+const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'bills', label: 'Bills' }, { id: 'overview', label: 'Overview' }, { id: 'vp', label: 'VP' }, { id: 'agent', label: 'Agent activity' }];
 const TAB_KEY = 'hl-dash-tab';
 /** The tab a role opens on: the approver certifies bills; QA and witnesses work the site. */
 export const tabFor = (role?: Role | null): DashTab => (role === 'approver' ? 'bills' : 'site');
 /** Fired by the demo pill when the role is switched there: the dashboard opens that role's tab. */
 export const TAB_EVENT = 'hl-demo-tab';
-const isTab = (x: unknown): x is DashTab => x === 'site' || x === 'bills' || x === 'overview' || x === 'agent';
+const isTab = (x: unknown): x is DashTab => x === 'site' || x === 'bills' || x === 'overview' || x === 'vp' || x === 'agent';
 function firstTab(role?: Role | null): DashTab {
   const q = new URLSearchParams(location.search).get('tab');
   if (isTab(q)) return q;
@@ -351,7 +352,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
           <div className="hl-dash-sub">rules: {d.rules.label}</div>
         </header>
         <div className="hl-dash-tabs" role="tablist" aria-label="Dashboard">
-          {TABS.map((t) => (
+          {TABS.filter((t) => t.id !== 'vp' || role !== 'witness').map((t) => (
             <button key={t.id} role="tab" id={`dash-tab-${t.id}`} aria-selected={tab === t.id} aria-controls="dash-panel" data-testid={`dash-tab-${t.id}`} onClick={() => setTab(t.id)}>
               {t.label}
               {t.id === 'site' && d.approvals.length + d.overdue.length > 0 && <span className="hl-dash-count">{d.approvals.length + d.overdue.length}</span>}
@@ -383,6 +384,8 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, refreshKey
         </>)}
 
         {tab === 'bills' && <BillCheck refreshKey={refreshKey} rules={d.rules} />}
+
+        {tab === 'vp' && role !== 'witness' && <VpView refreshKey={refreshKey} role={role} onOpenSnag={(k, u) => onOpenSnag(k, u)} />}
 
         {tab === 'agent' && <AgentActivity refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />}
 
