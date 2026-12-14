@@ -313,7 +313,7 @@ export default function MaterialsCard({ issueKey, onWaiting }: { issueKey: strin
       {retry && (
         <div className="hl-mat-act">
           <button type="button" className="hl-btn" data-testid="materials-demo-override" disabled={busy} onClick={() => act(retry.name, { ...retry.payload, demoOverride: true })}>Demo only: continue as this role</button>
-          <span className="hl-mat-note">Logged as a demo override. On a real site this needs a different person.</span>
+          <span className="hl-mat-note">Logged as a demo override. Outside demo mode this needs a different person.</span>
         </div>
       )}
       </details>

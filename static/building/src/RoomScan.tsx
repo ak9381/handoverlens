@@ -35,7 +35,7 @@ async function sendParts(issueKey: string, data: string, onPart: (done: number, 
 }
 
 const DETAIL: Record<RoomScan['source'], string> = {
-  sample: 'A generated room that ships with the demo, not a real scan.',
+  sample: 'A generated room that ships with the demo, not a scan of your room.',
   iphone: 'From the SmartSnagFix Scan iPhone app: LiDAR mesh and Apple RoomPlan layout, saved on this work item.',
   video: 'Saved as an attachment on this work item.',
   file: 'Saved as an attachment on this work item.',
@@ -73,7 +73,7 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
       }
       if (r.data.state === 'done') break;
     }
-    if (live.current && Date.now() >= until) setErr('Still building. Open this punch item again in a minute.');
+    if (live.current && Date.now() >= until) setErr('The room is still building, so open this punch item again in a minute.');
     setBusy(null);
     await load();
   }, [issueKey, load]);
@@ -88,7 +88,7 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
 
   if (!view) return null;
   const { scan, canEdit } = view;
-  // Nothing to show and nothing this person may add: keep the panel quiet.
+  // Nothing to show and nothing this person may add: show nothing.
   if (!scan && !canEdit && !view.scanning) return null;
 
   const onVideo = async (file?: File) => {

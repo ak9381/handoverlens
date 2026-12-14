@@ -29,10 +29,10 @@
 .hl-qmeta { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
 .hl-qmeta .hl-progress.cells { grid-auto-columns: 12px; height: 6px; }
 /* The row's one action: an ink bar across the card. Redo keeps the ink; the red is on the card and its rail cell. */
-.hl-qcard .hl-qgo { display: flex; align-items: center; justify-content: center; gap: 4px; justify-self: start; min-height: 32px; padding: 0 8px 0 12px; border-radius: var(--hl-r-sm); background: var(--hl-text); color: var(--hl-on-ink); font-size: var(--hl-fs-body); font-weight: 600; }
+.hl-qcard .hl-qgo { display: flex; align-items: center; justify-content: center; gap: 4px; justify-self: start; min-height: 32px; padding: 0 12px; border-radius: var(--hl-r-sm); background: var(--hl-text); color: var(--hl-on-ink); font-size: var(--hl-fs-body); font-weight: 600; }
 .hl-qcard.redo .hl-qgo { background: var(--hl-text); }
 .hl-qcard:hover .hl-qgo { background: color-mix(in srgb, var(--hl-text) 86%, var(--hl-surface)); }
-/* Waiting on someone else: quieter, and nothing to tap for. */
+/* Waiting on someone else: muted, and nothing to tap for. */
 .hl-qcard.waiting { background: var(--hl-neutral-soft); border-color: transparent; }
 .hl-qcard.waiting:hover, .hl-qcard.waiting.active { border-color: var(--hl-border-bold); }
 .hl-qcard.done { background: none; }

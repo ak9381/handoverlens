@@ -62,7 +62,7 @@ export function Stepper({ id, value, onChange, min = 0, label, describedBy, test
 export const WhyDisabled = ({ why }: { why?: string }) => (why ? <span className="hl-why">{why}</span> : null);
 
 /**
- * SmartSnagFix's one signature mark: a punch item's key on a site-style hang tag. Quiet in lists, filled (big) in
+ * SmartSnagFix's one signature mark: a punch item's key on a site-style hang tag. Plain in lists, filled (big) in
  * heads: amber with a lock while the gate holds it, green with a check once proven. `refused` turns it red with a
  * cross for the moment the band is refused. The key is the tag's only text, so it reads the same in Jira and in lists.
  */

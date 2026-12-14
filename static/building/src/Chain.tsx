@@ -568,7 +568,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {afterKey && <figure><PhotoThumb photoKey={afterKey} hint={hintFor(afterKey)} /><figcaption>{!done ? 'Latest' : heroShot && heroShot !== lastShot ? `After, step ${heroShot.seq}` : 'After'}</figcaption></figure>}
     </div>
   );
-  // Demo mode, one person in several roles: say so, quietly and under the band, so the card never seems to break its own rule.
+  // Demo mode, one person in several roles: say so, in small type under the band, so the card never seems to break its own rule.
   const sameSigner = done && strip && stages.length > 0 && !!viewer?.demoMode && !proofFacts(stages, snag.signedBy).signerRecordedNone;
   const context = (
     <>
@@ -642,7 +642,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
               <button className="hl-btn" data-testid="demo-override" disabled={busy} onClick={() => (msgAtTop ? cardAct : act)(msg.override!.name, { ...msg.override!.payload, demoOverride: true }, msg.override!.success)}>
                 Demo only: continue as the {role ? ROLE_LABEL[role].toLowerCase() : 'next role'}
               </button>
-              <div className="hl-msg-note">Logged as a demo override. On a real site this needs a different person.</div>
+              <div className="hl-msg-note">Logged as a demo override. Outside demo mode this needs a different person.</div>
             </div>
           )}
         </div>
@@ -653,7 +653,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const between = (
     <>
       {notified && !done && <p className="hl-notified" data-testid="notified"><Icon name="witness" size={14} />{notified.names.join(' and ')} {notified.names.length > 1 ? 'were' : 'was'} notified {clockTime(notified.at, zoneOf(data.rules))}</p>}
-      {sameSigner && <p className="hl-demo-caveat" data-testid="demo-caveat">Demo: one Jira user played both people. A real site refuses that.</p>}
+      {sameSigner && <p className="hl-demo-caveat" data-testid="demo-caveat">Demo: one Jira user played both people. Outside demo mode Jira refuses that.</p>}
       {snag.state === 'closed' && <div className="hl-row hl-handover"><HandoverLink issueKey={issueKey} /></div>}
       {!cardMsg && msgBlock}
       {agent && (
@@ -715,7 +715,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       )}
       {materials && matTop && materials}
       {contractor && !done && snag.woId && snag.state !== 'chain_complete' && (
-        <ContractorActions busy={busy} onDispute={(reason) => act('disputeItem', { reason }, 'Sent back to the site team to re-route.')} onAccess={(when) => act('needAccess', { when }, 'Access requested.')} />
+        <ContractorActions busy={busy} onDispute={(reason) => act('disputeItem', { reason }, 'Sent back to the site team to re-route.')} onAccess={(when) => act('needAccess', { when }, 'Your access request is sent.')} />
       )}
       {(contractor || proofFirst) && context}
       {(contractor || proofFirst) && detailRow}
@@ -766,7 +766,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
             {data.audit.map((a) => (
               <div key={a.key}>
                 <time>{dayTime(a.at, zoneOf(data.rules))}</time>
-                <span>{(data.names[a.actor] ?? a.actor).replace(/ \((\w+)\)$/, (_m, r) => ` as ${r === 'qa' ? 'QA' : r[0].toUpperCase() + r.slice(1)}`)}, {a.action === 'demo_override' ? 'demo: played a second role (a real site refuses the same person)' : a.action.replace(/_/g, ' ').replace(/\bstage\b/g, 'step')}</span>
+                <span>{(data.names[a.actor] ?? a.actor).replace(/ \((\w+)\)$/, (_m, r) => ` as ${r === 'qa' ? 'QA' : r[0].toUpperCase() + r.slice(1)}`)}, {a.action === 'demo_override' ? 'demo: played a second role (outside demo mode the same person is refused)' : a.action.replace(/_/g, ' ').replace(/\bstage\b/g, 'step')}</span>
               </div>
             ))}
           </div>
@@ -910,7 +910,7 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
     props = {
       sentence: `Approve the fix plan${data.procedure ? ` from ${procCode(data.procedure.title)}` : ''}.`,
       who: plan.proposalSource === 'agent' ? 'Rovo drafted it' : data.names[plan.proposedBy] ? `${data.names[plan.proposedBy]} proposed it` : undefined,
-      primary: { label: 'Approve the plan', testid: 'decide-plan', disabledWhy: w.why, onClick: async () => { await act('reviewPlan', { decision: 'approve', removals: [] }, 'Plan approved. Step 1 is open for the contractor.'); } },
+      primary: { label: 'Approve the plan', testid: 'decide-plan', disabledWhy: w.why, onClick: async () => { await act('reviewPlan', { decision: 'approve', removals: [] }, 'The plan is approved, and step 1 is open for the contractor.'); } },
       details: <button type="button" className="hl-btn subtle" onClick={() => goTo('plan')}>See the steps, remove one, or return it</button>,
     };
   } else if (w.decision === 'confirm' && data.rca) {
@@ -918,7 +918,7 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
     props = {
       sentence: `Confirm the cause: ${String(rca.causeClass).replace(/_/g, ' ')}.`,
       who: data.names[rca.recordedBy] ? `${data.names[rca.recordedBy]} recorded it` : undefined,
-      primary: { label: 'Confirm the cause', testid: 'decide-cause', disabledWhy: w.why, onClick: async () => { await act('reviewRca', { decision: 'confirm' }, 'Cause confirmed.'); } },
+      primary: { label: 'Confirm the cause', testid: 'decide-cause', disabledWhy: w.why, onClick: async () => { await act('reviewRca', { decision: 'confirm' }, 'The cause is confirmed.'); } },
       secondary: { label: 'Return', testid: 'decide-cause-return', reasons: ['Photo does not show it', 'Wrong place', 'Other'], onSubmit: async (reason, note) => { await act('reviewRca', { decision: 'return', reason: reasonText(reason, note) }, 'Returned to the contractor.'); } },
     };
   } else return null;
@@ -1176,7 +1176,7 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
             <div className="hl-row" style={{ marginTop: 10 }}>
               {role === 'qa' && (
                 <>
-                  <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewRca', { decision: 'confirm' }, 'Cause confirmed.')}>Confirm cause</button>
+                  <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewRca', { decision: 'confirm' }, 'The cause is confirmed.')}>Confirm cause</button>
                   <input className="hl-input" style={{ maxWidth: 220 }} placeholder="Reason to return" value={reason} onChange={(e) => setReason(e.target.value)} />
                   <button className="hl-btn" disabled={busy} onClick={() => act('reviewRca', { decision: 'return', reason }, 'Returned to the contractor.')}>Return</button>
                 </>
@@ -1226,7 +1226,7 @@ function CauseTab({ data, role, busy, act, conf }: TabProps & { conf: boolean })
             {photo && <img className="hl-photo" src={photo.preview} alt="Evidence" />}
             {perr && <ErrorMsg message={perr} />}
           </div>
-          <button className="hl-btn primary" disabled={busy} onClick={() => act('recordRca', { method, causeClass: cause, causedByWo: wo || undefined, note, photoKey: photo?.photoKey, photoSha: photo?.sha }, 'Cause recorded. QA confirms it next.')}>Record cause</button>
+          <button className="hl-btn primary" disabled={busy} onClick={() => act('recordRca', { method, causeClass: cause, causedByWo: wo || undefined, note, photoKey: photo?.photoKey, photoSha: photo?.sha }, 'The cause is recorded, and QA confirms it next.')}>Record cause</button>
         </div>
       ) : (
         !rca && <div className="hl-empty">{role === 'contractor' ? 'The cause can be recorded while the punch item is raised.' : "The contractor's engineer records the root cause here."}</div>
@@ -1303,10 +1303,10 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
         <div className="hl-row" style={{ marginTop: 12 }}>
           {role === 'approver' && !proposedByMe && (
             <>
-              <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewPlan', { decision: 'approve', removals: Object.entries(removals).map(([seq, reason]) => ({ seq: Number(seq), reason })) }, 'Plan approved. Step 1 is open for the contractor.')}>
+              <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewPlan', { decision: 'approve', removals: Object.entries(removals).map(([seq, reason]) => ({ seq: Number(seq), reason })) }, 'The plan is approved, and step 1 is open for the contractor.')}>
                 {Object.keys(removals).length ? `Approve without ${Object.keys(removals).length} step(s)` : 'Approve plan'}
               </button>
-              <button className="hl-btn" disabled={busy} onClick={() => act('reviewPlan', { decision: 'return' }, 'Plan returned.')}>Return</button>
+              <button className="hl-btn" disabled={busy} onClick={() => act('reviewPlan', { decision: 'return' }, 'The plan went back to the person who proposed it.')}>Return</button>
             </>
           )}
           {proposedByMe && (
@@ -1906,7 +1906,7 @@ function AssignBox({ data, role, busy, act }: TabProps) {
           {/* The record is said once, under the list, for the one picked. */}
           {list.map((w) => <option key={w.woId} value={w.woId}>{w.contractorName}, {w.trade}</option>)}
         </select>
-        <button className={`hl-btn${listOnly ? ' primary' : ''}`} disabled={busy || !wo} onClick={() => act('assignContractor', { woId: wo }, 'Contractor assigned.')}>Assign</button>
+        <button className={`hl-btn${listOnly ? ' primary' : ''}`} disabled={busy || !wo} onClick={() => act('assignContractor', { woId: wo }, 'The contractor is assigned.')}>Assign</button>
       </div>
       {picked && <p className="hl-assign-record" data-testid="assign-record">{picked.contractor}: {picked.line}, {picked.detail}{picked.withheld !== undefined && scores?.ratesNote ? ` (${scores.ratesNote.toLowerCase()})` : ''}</p>}
     </>
@@ -1943,7 +1943,7 @@ function AssignBox({ data, role, busy, act }: TabProps) {
                   </div>
                 )}
                 <div className="hl-row">
-                  <button className="hl-btn primary" data-testid="nearby-assign" disabled={busy || !pickWo || (needsWhy && why.trim().length < 3)} onClick={() => pickWo && act('assignContractor', { woId: pickWo.woId, ...(needsWhy ? { reason: why.trim() } : {}) }, 'Contractor assigned.')}>
+                  <button className="hl-btn primary" data-testid="nearby-assign" disabled={busy || !pickWo || (needsWhy && why.trim().length < 3)} onClick={() => pickWo && act('assignContractor', { woId: pickWo.woId, ...(needsWhy ? { reason: why.trim() } : {}) }, 'The contractor is assigned.')}>
                     {pick && pickWo ? `Assign ${pick}` : 'Assign'}
                   </button>
                   <WhyDisabled why={whyNot} />
@@ -1967,7 +1967,7 @@ function AssignBox({ data, role, busy, act }: TabProps) {
 
 /**
  * An owner's report is not a statutory notice. QA records the formal notice, the offer and the acceptance.
- * One quiet link until it's needed; the dates already recorded sit under Details.
+ * One plain link until it's needed; the dates already recorded sit under Details.
  */
 function NoticeBox({ data, busy, act }: TabProps) {
   const { snag } = data;
@@ -2010,7 +2010,7 @@ function LaneSwitch({ to, busy, act }: { to: 'quick' | 'proven'; busy: boolean; 
   return (
     <span className="hl-row" style={{ display: 'inline-flex', marginLeft: 6 }}>
       <input className="hl-input" style={{ width: 180 }} autoFocus placeholder="Why?" value={why} onChange={(e) => setWhy(e.target.value)} />
-      <button className="hl-btn" disabled={busy || why.trim().length < 3} onClick={async () => { await act('setLane', { lane: to, reason: why }, 'Lane changed.'); setOpen(false); }}>Save</button>
+      <button className="hl-btn" disabled={busy || why.trim().length < 3} onClick={async () => { await act('setLane', { lane: to, reason: why }, 'The lane is changed.'); setOpen(false); }}>Save</button>
     </span>
   );
 }

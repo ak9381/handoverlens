@@ -11,7 +11,7 @@ This gets the app onto your own Atlassian development site. It does not touch pr
 
 ## One-time registration
 
-The `app.id` in `manifest.yml` is a placeholder. Register the app under your account to get a real id:
+The `app.id` in `manifest.yml` is a placeholder. Register the app under your account to get your own id:
 
 ```bash
 forge register --name "SmartSnagFix"     # rewrites app.id in manifest.yml; commit that change
@@ -42,11 +42,11 @@ Before `forge lint` works you can check the manifest offline with `node scripts/
 5. Open HL-3 and try to move it to Done. The validator refuses with the exact steps missing.
 6. Recording the demo video only: `forge variables set HL_DEMO_TOOLS on -e <env>` and redeploy. The setup page then shows **Demo tools** (the video story buttons that put HL-10 into each filmed state). Leave it unset on a judge's site.
 
-## Personas on a real site
+## Personas on a site in use
 
 - Staff pick their role in the admin page (or the role chips in demo mode). The contractor view needs each contractor's company: fill in "Contractor companies" on the admin page (one line per person: Atlassian accountId = company name exactly as on the work order). It is saved as `companyMap`.
 - "Possession date" on the admin page (`possessionDate`) sets the RERA cover window (five years) and is used for due dates (30 days per snag).
-- The flat owner view only works in demo mode. Owners are not Jira users; a real owner portal is planned after the hackathon.
+- The flat owner view only works in demo mode. Owners are not Jira users; an owner portal is planned after the hackathon.
 
 ## When something goes wrong
 

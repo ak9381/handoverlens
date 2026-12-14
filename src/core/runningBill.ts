@@ -190,9 +190,9 @@ export function linesFromCsv(rows: string[][], mapping: RaMapping): { lines: RaL
     const day = parseDay(cell(r, 'date'));
     const partRaw = cell(r, 'part');
     const part = parsePart(partRaw);
-    if (part === undefined) problems.push(`Row ${row}: the part "${partRaw}" is not SOV or labor. Left blank.`);
+    if (part === undefined) problems.push(`Row ${row}: the part "${partRaw}" is not SOV or labor, so it is left blank.`);
     const code = cell(r, 'boqCode').toUpperCase();
-    if (code && !BOQ_CODE.test(code)) problems.push(`Row ${row}: the SOV code "${code}" looks wrong. Left blank.`);
+    if (code && !BOQ_CODE.test(code)) problems.push(`Row ${row}: the SOV code "${code}" looks wrong, so it is left blank.`);
     lines.push({
       no: lines.length + 1,
       description: description.slice(0, 200),

@@ -307,7 +307,7 @@ function Layouts({ layouts, plans, onSaved }: { layouts?: Layout[]; plans: Recor
     setBusy(l.id);
     const r = await call('savePlanImage', { typeId: l.id, dataUrl: await preparePlan(f) }).finally(() => setBusy(''));
     if (!r.ok) return setMsg({ id: l.id, kind: 'error', text: r.error.message });
-    setMsg({ id: l.id, kind: 'success', text: `Plan added. ${l.label} units now walk on it: tap the plan, then pick the room.` });
+    setMsg({ id: l.id, kind: 'success', text: `The plan is added: ${l.label} units now walk on it, so tap the plan, then pick the room.` });
     onSaved();
   };
   return (

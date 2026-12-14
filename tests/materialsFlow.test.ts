@@ -135,7 +135,7 @@ describe('the Materials policy page (service)', () => {
     expect(d.problems.join(' ')).toContain('"Finance head" is not a SmartSnagFix role');
     const r = await svc.approveMaterialsPolicy(meera);
     expect(code(r)).toBe('VALIDATION');
-    expect(message(r)).toContain('Fix these on the page first');
+    expect(message(r)).toContain('fix these on the page first');
     expect((await store.getSettings()).materialsPolicy?.version).toBe(1);
   });
 
@@ -378,7 +378,7 @@ describe('extra requests and reason codes', () => {
     expect(code(await svc.requestExtraMaterials(ravi, { issueKey: ITEM, items: [{ ...MEMBRANE, qty: 1 }], reason: 'damage_by_trade' }))).toBe('FORBIDDEN_ROLE');
     const extra = must(await extraOf('damage_by_trade')).extra;
     expect(jira.issues.get(extra.issueKey)!.summary).toBe(`Extra materials for ${ITEM}: Membrane 1.5 gal`);
-    expect(jira.issues.get(extra.issueKey)!.description).toContain('Reason: Damage by trade. Membrane torn by the tiler');
+    expect(jira.issues.get(extra.issueKey)!.description).toContain('Extra request, for this reason: Damage by trade. Membrane torn by the tiler');
     must(await issue(ctx, 1.5));
     expect(message(await issue(ctx, 0.5))).toContain('More needs an extra request');
     const v = await view(ctx, meera);

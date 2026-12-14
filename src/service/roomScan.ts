@@ -35,7 +35,7 @@ export const SAMPLE_ROOM_PIN: [number, number, number] = [-1.05, 0.95, -0.76];
 export const SAMPLE_LAYOUT_URL = 'seed/sample-room.layout.json';
 const MIME = { glb: 'model/gltf-binary', ply: 'application/octet-stream' } as const;
 
-/** `note`: one quiet line for Details when an iPhone scan was sent but not used. */
+/** `note`: one plain line for Details when an iPhone scan was sent but not used. */
 /** `videoScan`: "Scan the room" (phone video → 3D) is set up on this site. */
 export type RoomScanView = { scan: RoomScan | null; scanning: boolean; canEdit: boolean; videoScan: boolean; note?: string };
 
@@ -65,7 +65,7 @@ export class RoomScanDesk extends HandoverService {
 
   /**
    * The iPhone route. The SmartSnagFix Scan app attaches the files and sets the issue property; this adopts it when it is
-   * newer than the stored room and every check passes. Anything else keeps the old room and returns a quiet note.
+   * newer than the stored room and every check passes. Anything else keeps the old room and returns a plain note.
    * Each property is looked at once (by its attachment ids and capture time), so a refused one is not checked again
    * and a room added later in the panel is not replaced by an old phone scan.
    */
@@ -162,7 +162,7 @@ export class RoomScanDesk extends HandoverService {
       const up = await this.store.getMeta<Upload>(upKey(key, who));
       // Part 0 starts a new upload in this person's slot; later parts must belong to it.
       if (index === 0) await this.store.putMeta(upKey(key, who), { uploadId, by: who });
-      else if (up?.uploadId !== uploadId) return fail('VALIDATION', 'The upload restarted. Try again.');
+      else if (up?.uploadId !== uploadId) return fail('VALIDATION', 'The upload restarted, so try again.');
       await this.store.putPhoto(partKey(key, who, index), p.data);
       return ok({ received: index + 1 });
     });
@@ -171,13 +171,13 @@ export class RoomScanDesk extends HandoverService {
   /** The parts, joined, and the slot cleared. */
   private async takeUpload(issueKey: string, who: string, uploadId: unknown, parts: unknown): Promise<string | Result<never>> {
     const up = await this.store.getMeta<Upload>(upKey(issueKey, who));
-    if (!up || up.uploadId !== String(uploadId ?? '')) return fail('VALIDATION', 'Nothing was uploaded. Try again.');
+    if (!up || up.uploadId !== String(uploadId ?? '')) return fail('VALIDATION', 'Nothing was uploaded, so try again.');
     const n = Number(parts);
     if (!Number.isInteger(n) || n < 1 || n > MAX_PARTS) return fail('VALIDATION', 'The file is too large.');
     const got = await Promise.all(Array.from({ length: n }, (_, i) => this.store.getPhoto(partKey(issueKey, who, i))));
     await Promise.all(Array.from({ length: MAX_PARTS }, (_, i) => this.store.deletePhoto(partKey(issueKey, who, i))));
     await this.store.putMeta(upKey(issueKey, who), { uploadId: '', by: who });
-    if (!got.every((x) => typeof x === 'string')) return fail('VALIDATION', 'Part of the upload is missing. Try again.');
+    if (!got.every((x) => typeof x === 'string')) return fail('VALIDATION', 'Part of the upload is missing, so try again.');
     return got.join('');
   }
 
@@ -225,7 +225,7 @@ export class RoomScanDesk extends HandoverService {
         if (Date.parse(this.now()) - Date.parse(job.at) > JOB_MAX_MS) return end('The scan took too long. Try again with a shorter video.');
         return ok({ state: 'running' as const });
       }
-      if (modelFormat(r.glb) !== 'glb' || modelProblem(r.glb)) return end('The scan came back in a form SmartSnagFix cannot show. Try again.');
+      if (modelFormat(r.glb) !== 'glb' || modelProblem(r.glb)) return end('The scan came back in a form SmartSnagFix cannot show, so try again.');
       if (r.glb.length > MAX_SCAN_BYTES) return end('Scan too large, try a shorter video.');
       const at = this.now();
       const fileName = scanFileName('glb', at);
@@ -248,7 +248,7 @@ export class RoomScanDesk extends HandoverService {
       const key = a.sn.issueKey;
       const b64 = await this.takeUpload(key, a.v.accountId, p.uploadId, p.parts);
       if (typeof b64 !== 'string') return b64;
-      if (!isBase64(b64)) return fail('VALIDATION', 'The file could not be read. Try again.');
+      if (!isBase64(b64)) return fail('VALIDATION', 'The file could not be read, so try again.');
       if (base64Bytes(b64) > MAX_FILE_BYTES) return fail('VALIDATION', 'The file is too large. Export at a lower quality.');
       const bytes = base64ToBytes(b64);
       const format = modelFormat(bytes);
@@ -272,12 +272,12 @@ export class RoomScanDesk extends HandoverService {
       const scan = await this.store.getMeta<RoomScan>(scanKey(a.sn.issueKey));
       if (!scan?.attachmentId) return fail('NOT_FOUND', 'No 3D file on this punch item.');
       const part = p.part ?? 0;
-      if (!Number.isInteger(part) || part < 0) return fail('VALIDATION', 'Bad part.');
+      if (!Number.isInteger(part) || part < 0) return fail('VALIDATION', 'That part of the upload is not valid.');
       const bytes = await this.deps.jira.readAttachment(scan.attachmentId);
       if (!bytes) return fail('NOT_FOUND', 'The 3D file is no longer on the work item.');
       const b64 = bytesToBase64(bytes);
       const parts = Math.max(1, Math.ceil(b64.length / READ_PART_CHARS));
-      if (part >= parts) return fail('VALIDATION', 'Bad part.');
+      if (part >= parts) return fail('VALIDATION', 'That part of the upload is not valid.');
       return ok({ data: b64.slice(part * READ_PART_CHARS, (part + 1) * READ_PART_CHARS), part, parts, format: scan.format });
     });
   }

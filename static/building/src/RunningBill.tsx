@@ -423,7 +423,7 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
                 {sheet.status === 'certified' ? <><Icon name="lock" size={14} /> Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt, rules)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : <>Not certified <small title={`Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt, rules)}`}>, imported by {sheet.importedBy}, {fmtDate(sheet.importedAt, rules)}</small></>}
                 <span aria-hidden="true"> </span><button className="hl-link" data-testid="ra-csv" onClick={() => download(`${s.billNo}-certification-${s.woId}.csv`, sheetCsv(s))}>Download CSV</button>
               </span>
-              {sheet.canCertify && <small className="hl-ra-note" title="SmartSnagFix recommends; you certify. A line certified above the recommendation needs a reason.">You certify. Overrides need a reason.</small>}
+              {sheet.canCertify && <small className="hl-ra-note" title="SmartSnagFix recommends; you certify. A line certified above the recommendation needs a reason.">You certify, and an override needs a reason.</small>}
             </span>
           </div>
         </div>

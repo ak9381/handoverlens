@@ -400,7 +400,7 @@ export class MaterialsDesk {
       askedBy: `${v.role === 'qa' ? 'QA' : 'The approving engineer'} (the reporter of this work item)`,
       ...(wo ? { workOrder: `${wo.woId} (${wo.contractorName})` } : {}),
       more: [
-        ...(extra ? [`Extra request. Reason: ${reasonLabel(extra.reason)}${extra.note ? `. ${extra.note}` : ''}`] : []),
+        ...(extra ? [`Extra request, for this reason: ${reasonLabel(extra.reason)}${extra.note ? `. ${extra.note}` : ''}`] : []),
         'refuse' in need ? need.refuse : `Approval: ${need.title}${need.second ? `, then ${need.second.title}` : ''}. ${need.why}`,
         x.pinned ? `Policy: ${policyCite(x.pinned)} ${x.pinned.url}`.trim() : `${NO_POLICY}.`,
         ...(taxNote(x.policy) ? [taxNote(x.policy)!] : []),
@@ -817,7 +817,7 @@ export class MaterialsDesk {
       if (!allowed || page.spaceId !== allowed) return fail('VALIDATION', 'That page is not in the procedures space set in SmartSnagFix setup.');
       const parsed = parsePolicyPage(page.body);
       if (!parsed.ok) return fail('VALIDATION', `The page could not be read: ${parsed.error}.`);
-      if (parsed.problems.length) return fail('VALIDATION', `Not approved. Fix these on the page first: ${parsed.problems.join('; ')}.`);
+      if (parsed.problems.length) return fail('VALIDATION', `Not approved yet: fix these on the page first: ${parsed.problems.join('; ')}.`);
       const pinned: PinnedPolicy = { pageId: page.pageId, url: page.url, title: page.title, version: page.version, policy: parsed.policy, by: v.actorId, at: this.h.now() };
       await this.store.putSettings({ ...s, materialsPolicy: pinned, materialsPolicyDraft: undefined });
       return ok({ cite: policyCite(pinned)!, version: pinned.version });

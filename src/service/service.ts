@@ -359,7 +359,7 @@ export class HandoverService {
       await this.store.addAudit(await this.audit(issueKey, v.actorId, 'demo_override', { what }));
       return null;
     }
-    return fail('SOD_VIOLATION', `You did an earlier step on ${issueKey} yourself, so on a real site you can't ${what}. A different person has to.`, { demoOverride: true, what });
+    return fail('SOD_VIOLATION', `You did an earlier step on ${issueKey} yourself, so outside demo mode you can't ${what}. A different person has to.`, { demoOverride: true, what });
   }
 
   /** Setup, seed and reset change who may do what, so only Jira admins may call them (checked on the server). */
@@ -661,7 +661,7 @@ export class HandoverService {
       if (evidence.length > 200) return fail('VALIDATION', 'evidence must be 200 characters or fewer. Nothing was saved.');
       if (!reading || reading.length > 400) return fail('VALIDATION', 'reading is required, 400 characters max. Nothing was saved.');
       const pat = (await this.patterns(String(p?.procedureId ?? '').trim())).procedures[0];
-      if (!pat) return fail('NOT_FOUND', 'Unknown procedure. Nothing was saved.');
+      if (!pat) return fail('NOT_FOUND', 'That procedure is not known, so nothing was saved.');
       const group = pat.groups.find((g) => g.common);
       if (!group) return fail('VALIDATION', `No common cause found for ${pat.procedureId}: no failed step has ${COMMON_AT} comebacks in ${WINDOW_DAYS} days. Nothing was saved.`);
       if (pat.pageId.startsWith('local-')) return fail('INVALID_STATE', `${pat.procedureId} is not a Confluence page here, so it cannot get a new version. Nothing was saved.`);
@@ -739,19 +739,19 @@ export class HandoverService {
       // The draft cites a group the rules made; a failed step QA corrected since takes that comeback out of it.
       const marks = (await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps')) ?? {};
       const moved = change.comebacks.filter((k) => marks[k]?.stepId !== change.failedStepId);
-      if (moved.length) return fail('CONFLICT', `QA corrected the failed step on ${moved.join(', ')} since this draft, so it no longer cites one group. Reject this one and ask again. Nothing changed.`);
+      if (moved.length) return fail('CONFLICT', `QA corrected the failed step on ${moved.join(', ')} since this draft, so it no longer cites one group. Reject this one and ask again; nothing changed.`);
       const page = await this.deps.confluence.getPage(change.pageId);
-      if (!page) return fail('NOT_FOUND', 'The procedure page is gone. Nothing changed.');
-      if (page.version !== change.fromVersion) return fail('CONFLICT', `${change.procedureId} changed since the draft (now version ${page.version}). Reject this one and ask again. Nothing changed.`);
+      if (!page) return fail('NOT_FOUND', 'The procedure page is gone, so nothing changed.');
+      if (page.version !== change.fromVersion) return fail('CONFLICT', `${change.procedureId} changed since the draft (now version ${page.version}). Reject this one and ask again; nothing changed.`);
       const tighten = change.kind === 'tighten-limit';
       const next = tighten ? { ...replaceStepInPage(page.body, change.stepNo!, change.step), stepNo: change.stepNo! } : appendStepToPage(page.body, change.step);
-      if (!next.ok) return fail('VALIDATION', `The page could not take the ${tighten ? 'new limit' : 'step'}: ${next.error}. Nothing changed.`);
+      if (!next.ok) return fail('VALIDATION', `The page could not take the ${tighten ? 'new limit' : 'step'}: ${next.error}, so nothing changed.`);
       // Plans that pinned this version keep it (pinnedProcedure reads this copy).
       await this.pinProcedureVersion(change.pageId);
       try {
         await this.deps.confluence.updatePage(change.pageId, page.title, next.storage);
       } catch (e) {
-        return fail('FORBIDDEN_ROLE', `Confluence refused the update (${e instanceof Error ? e.message : String(e)}). Someone who can edit the procedures space must approve. Nothing changed.`);
+        return fail('FORBIDDEN_ROLE', `Confluence refused the update (${e instanceof Error ? e.message : String(e)}). Someone who can edit the procedures space must approve; nothing changed.`);
       }
       const live = await this.loadProcedure(change.pageId, true);
       const version = live.procedure?.version ?? page.version + 1;
@@ -846,7 +846,7 @@ export class HandoverService {
     const homeZip = s.homeZip ?? (demo ? DEMO_HOME_ZIP : undefined);
     const nearby = rankNearby({ homeZip, trade, directory: s.contractorDirectory ?? (demo ? DEMO_DIRECTORY : []), workOrderNames: [...byCompany.keys()], cards: scorecards(wos, await this.store.listSnags(), [], s.currency ?? 'USD'), handedBack })
       .map((n) => (v.role === 'contractor' ? { ...n, closed: 0, provenFirstTime: 0, proofLine: '', proofShare: undefined } : n));
-    return { nearby, ...(homeZip ? { homeZip } : {}), contractors: [...byCompany.values()], ...(demo ? { fictional: 'DemoDev contractors are fictional. On a real site these come from your own work orders and directory.' } : {}) };
+    return { nearby, ...(homeZip ? { homeZip } : {}), contractors: [...byCompany.values()], ...(demo ? { fictional: 'DemoDev contractors are fictional. On a site in use these come from your own work orders and directory.' } : {}) };
   }
 
   /** The raise card's list for the trade the person has picked. Read only: it never touches the scan draft. */
@@ -1842,7 +1842,7 @@ export class HandoverService {
       if (p.lane !== 'quick' && p.lane !== 'proven') return fail('VALIDATION', 'Pick quick fix or full procedure.');
       if (sn.state !== 'raised' || (await this.store.listRecords(sn.issueKey)).length) return fail('INVALID_STATE', 'Work has started; the lane is fixed now.');
       const reason = String(p.reason ?? '').trim();
-      if (reason.length < 3) return fail('VALIDATION', 'Say why.');
+      if (reason.length < 3) return fail('VALIDATION', 'Say why in a few words.');
       await this.commit([{ kind: 'snag', value: { ...sn, lane: p.lane } }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'lane_set', { lane: p.lane, reason: reason.slice(0, 200) }) }]);
       if (p.lane === 'quick') await this.portalForQuick({ ...sn, lane: 'quick' }, (await this.store.listWorkOrders()).find((w) => w.woId === sn.woId)?.contractorName);
       return ok({ lane: p.lane });
@@ -1860,7 +1860,7 @@ export class HandoverService {
       const wo = (await this.store.listWorkOrders()).find((w) => w.woId === p.woId);
       if (!wo) return fail('VALIDATION', 'Pick a contractor.');
       // Plumbing, electrical and HVAC work needs that trade's license (Texas licenses all three): a work order for another
-      // trade never takes it, and assigning one would quietly turn an outlet fault into finishes work.
+      // trade never takes it, and assigning one would silently turn an outlet fault into finishes work.
       if (LICENSED_TRADES.includes(String(sn.discipline)) && wo.discipline !== sn.discipline) {
         const who = LICENSED_WHO[String(sn.discipline)];
         return fail('VALIDATION', `${tradeName(String(sn.discipline))} work needs a licensed ${who}. ${wo.contractorName}'s work order is for ${tradeName(String(wo.discipline))}. Add a licensed ${who} in Settings.`);
@@ -1889,7 +1889,7 @@ export class HandoverService {
       // US only on screen: the kept India pack is never drafted from; India gets the blank page like any other place.
       const known = /california|^ca$|us-ca/i.test(country) ? RULES['US-CA'] : /texas|^tx$|us-tx/i.test(country) ? RULES['US-TX'] : undefined;
       const draft = known ? draftFromPack(known) : blankDraft(country);
-      const note = known ? `Drafted by SmartSnagFix from its cited library for ${known.label}. Check each source before approving.` : `No cited library for ${country} yet: fill every "not found" value from a real source, then approve.`;
+      const note = known ? `Drafted by SmartSnagFix from its cited library for ${known.label}. Check each source before approving.` : `No cited library for ${country} yet: fill every "not found" value from a cited source, then approve.`;
       const title = `${s.property?.name ?? 'DemoDev'} local rules: ${draft.label}`;
       const body = renderRulesPage(draft, 'Draft', note);
       const existing = await this.deps.confluence.findPageByTitle(s.spaceKey, title);
@@ -1926,7 +1926,7 @@ export class HandoverService {
       if (!allowed || page.spaceId !== allowed) return fail('VALIDATION', 'That page is not in the procedures space set in SmartSnagFix setup.');
       const parsed = parseRulesPage(page.body);
       if (!parsed.ok) return fail('VALIDATION', `The page could not be read: ${parsed.error}.`);
-      if (parsed.problems.length) return fail('VALIDATION', `Not approved. Fix these on the page first: ${parsed.problems.join('; ')}.`);
+      if (parsed.problems.length) return fail('VALIDATION', `Not approved yet: fix these on the page first: ${parsed.problems.join('; ')}.`);
       const pack = packFromDraft(parsed.draft);
       await this.store.putSettings({ ...s, rulesPack: 'custom', customRules: pack, rulesDraft: undefined, rulesApproval: { pageId: d.pageId, version: page.version, label: pack.label, by: v.actorId, at: this.now() } });
       return ok({ label: pack.label, dueDays: pack.dueDays });
@@ -1952,7 +1952,7 @@ export class HandoverService {
       if (!unit || !unit.rooms.includes(String(c.room))) return fail('VALIDATION', 'Unknown unit or room.');
       // The phone no longer asks for a trade: none sent means a draft trade from the words and QA confirms it at triage.
       const noTrade = !String(c.trade ?? '').trim();
-      if (!noTrade && !DISCIPLINES.includes(c.trade as Discipline)) return fail('VALIDATION', 'Unknown trade.');
+      if (!noTrade && !DISCIPLINES.includes(c.trade as Discipline)) return fail('VALIDATION', 'That trade is not known.');
       const raw = String(c.text ?? '').trim();
       if (raw.length < 5 || raw.length > 2000) return fail('VALIDATION', 'Describe the problem in 5 to 2000 characters.');
       const trade: string = noTrade ? guessDiscipline(raw) : String(c.trade);
@@ -2698,7 +2698,7 @@ export class HandoverService {
       if (g.allowed) return { result: false, errorMessage: `${issueKey}: the chain is complete but no witness has signed. Sign it in the SmartSnagFix panel.` };
       return { result: false, errorMessage: shortGateMessage(issueKey, g) };
     } catch {
-      return { result: false, errorMessage: 'SmartSnagFix could not check the fix chain. Try again.' };
+      return { result: false, errorMessage: 'SmartSnagFix could not check the fix chain, so try again.' };
     }
   }
 

@@ -117,7 +117,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
                           {i.stagesTotal > 0 && <MiniRail kinds={i.rail} label={`${i.stagesDone} of ${i.stagesTotal} steps proven${i.stagesHeld ? `, ${i.stagesHeld} photographed and waiting on a claim check` : ''}`} />}
                           {!i.stagesTotal && <span>{statusWord(i.state)}</span>}
                         </span>
-                        {go && <span className="hl-qgo">{go} <Icon name="chevron" size={16} /></span>}
+                        {go && <span className="hl-qgo">{go}</span>}
                       </button>
                     );
                   })}

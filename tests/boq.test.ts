@@ -166,7 +166,7 @@ describe('running bill CSV: the part and BOQ code columns', () => {
     expect(map).toMatchObject({ part: 0, boqCode: 1, description: 2, quantity: 3, unit: 4, rate: 5, amount: 6 });
     const { lines, problems } = linesFromCsv(rows, map);
     expect(lines.map((l) => [l.part, l.boqCode])).toEqual([['boq', 'WP-02'], ['labour', 'WP-02'], [undefined, undefined]]);
-    expect(problems).toEqual(['Row 4: the part "extra" is not SOV or labor. Left blank.']);
+    expect(problems).toEqual(['Row 4: the part "extra" is not SOV or labor, so it is left blank.']);
     // The US words read the same: a SOV part and a SOV code column.
     const us = parseCsv(['Part,SOV code,Description,Qty,Unit,Rate,Amount', 'SOV,WP-02,Membrane,120,sq ft,$6.50,$780.00', 'Labor,WP-02,Membrane crew,6,person-day,$320.00,"$1,920.00"'].join('\n'));
     expect(linesFromCsv(us, guessMapping(us[0])).lines.map((l) => [l.part, l.boqCode])).toEqual([['boq', 'WP-02'], ['labour', 'WP-02']]);

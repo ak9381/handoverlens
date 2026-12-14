@@ -29,7 +29,7 @@ export default function Rollup({ r, id, onKey }: { r: Data; id?: string; onKey: 
           ))}
         </ul>
       ) : (
-        <p className="hl-rollup-none">No comebacks.</p>
+        <p className="hl-rollup-none">No comebacks so far.</p>
       )}
       <dl className="hl-rollup-facts">
         <dt>Cause</dt>

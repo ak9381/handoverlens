@@ -1,7 +1,8 @@
 // First open and setting up your own property. One goal per screen, one main button.
 import { useEffect, useRef, useState } from 'react';
 import { commonRoomsFor, LAYOUTS, type Layout, type PropertyKind, type RoomBox } from '@app/core/property';
-import { FLAT_TYPES } from '@app/core/layout';
+import { FLAT_TYPES, TOWER } from '@app/core/layout';
+import { SEED_SNAGS } from '@app/seed/demodev';
 import type { BookPage } from '@app/core/propertyBook';
 import { demoPlanBoxes, demoPlanUrl } from '@app/seed/demoPlan';
 import { PICK_RULES } from './rulesPick';
@@ -33,7 +34,7 @@ export function Start({ onDemo, onSetup, busy, error, progress, unfinished }: { 
         <div className="hl-onboard-actions" aria-busy={busy}>
           <div className="hl-start-choice">
             <button type="button" className="hl-btn primary big" data-testid="try-demo" disabled={busy} aria-describedby="start-demo-note" onClick={onDemo}>{busy ? 'Loading the demo…' : 'Try the demo'}</button>
-            <p className="hl-onboard-note" id="start-demo-note">{unfinished ? 'The demo stopped loading part way. Press Try the demo to finish it.' : 'The demo: a 20-floor tower with 27 punch items. A few minutes to load on a new site.'}</p>
+            <p className="hl-onboard-note" id="start-demo-note">{unfinished ? 'The demo stopped loading part way. Press Try the demo to finish it.' : `The demo: a ${TOWER.floors}-floor tower with ${SEED_SNAGS.length} punch items. It takes a few minutes to load on a new site.`}</p>
             {/* The part running now, so a long first load never looks stuck. */}
             <p className="hl-onboard-note" role="status" aria-live="polite" data-testid="demo-progress">{busy ? progress : ''}</p>
           </div>
@@ -200,7 +201,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
       setUploading(false);
       setSampleUsed(true);
     } catch {
-      setDrawMsg({ kind: 'error', text: 'The sample drawings did not load. Try again.' });
+      setDrawMsg({ kind: 'error', text: 'The sample drawings did not load, so try again.' });
     }
   };
   const addDrawing = async (i: number, f?: File) => {

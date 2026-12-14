@@ -322,7 +322,7 @@
 }
 
 /* ---------- distilled wizard: one job per line, the rest one tap away ---------- */
-/* The other ways in (a drawing, a unit list): one quiet line of links under the title. */
+/* The other ways in (a drawing, a unit list): one plain line of links under the title. */
 .hl-wiz-ways { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-050) var(--hl-s-200); margin: calc(var(--hl-s-200) * -1) 0 var(--hl-s-300); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 /* A folded part reads as one line: its label, a short state, and the link that opens it. */
 .hl-wiz-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--hl-s-050) var(--hl-s-150); margin: 0; font-variant-numeric: tabular-nums; }

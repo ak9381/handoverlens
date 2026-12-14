@@ -43,7 +43,7 @@
 .hl-tcard.snag .hl-ps-due.late { color: var(--hl-open-text); }
 /* Proven: one plain line, no fill and no icon (the Proven chip carries the check). */
 .hl-tcard.snag .detail.hl-ps-signed { margin-top: var(--hl-s-100); color: var(--hl-text); font-variant-numeric: tabular-nums; }
-/* After closing: the owner's "Is it fixed?" on a fixed item, a quiet box under the sign-off line. */
+/* After closing: the owner's "Is it fixed?" on a fixed item, a plain box under the sign-off line. */
 .hl-tfixed { margin-top: var(--hl-s-150); padding: var(--hl-s-150); border: 1px solid var(--hl-border); border-radius: var(--hl-r-sm); }
 .hl-tfixed .hl-home-actions { margin-top: var(--hl-s-100); }
 .hl-tfixed textarea { width: 100%; margin-top: var(--hl-s-050); }
@@ -84,7 +84,7 @@
 .hl-tcard .hl-photo.big { display: block; width: auto; max-width: 100%; height: auto; max-height: 200px; margin-top: var(--hl-s-150); border-radius: var(--hl-r-md); }
 .hl-home-actions { display: flex; align-items: center; flex-wrap: wrap; gap: var(--hl-s-100) var(--hl-s-150); margin-top: var(--hl-s-200); }
 .hl-home-why { text-wrap: pretty; }
-/* The quiet count under the report box: empty until the words are near the limit. */
+/* The small count under the report box: empty until the words are near the limit. */
 .hl-home-limit { display: block; margin-top: var(--hl-s-050); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; }
 .hl-home-limit:empty { margin: 0; }
 .hl-tcard.signoff .hl-label { margin-top: var(--hl-s-150); }

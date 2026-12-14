@@ -53,7 +53,7 @@ export function DemoPill({ label, roles, role, onRole, children, corner = 'top' 
     <div className={`hl-demo-pill ${corner}`} ref={box} data-testid="demo-pill">
       {open && (
         <div className="hl-demo-menu" role="dialog" aria-label="Demo mode" onClick={(e) => (e.target as HTMLElement).closest('button') && setOpen(false)}>
-          <p className="hl-demo-note">Demo: one person plays every role. On a real site these are different people, and the same person is refused.</p>
+          <p className="hl-demo-note">Demo: one person plays every role. Outside demo mode these are different people, and the same person is refused.</p>
           {children}
           {roles && roles.length > 1 && (
             <div className="hl-demo-group" role="group" aria-label="Demo role">

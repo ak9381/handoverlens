@@ -1072,7 +1072,7 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-stamped { position: relative; margin: 8px 0; display: inline-block; max-width: 100%; }
 .hl-stamped .hl-stamp { white-space: pre-line; position: absolute; left: 0; right: 0; bottom: 0; padding: 4px 8px; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; color: var(--hl-on-stamp); background: var(--hl-stamp); border-radius: 0; font-variant-numeric: tabular-nums; }
 /* The hold tag: a punch item's key on a site hang tag (pointed end, eyelet, square right corners).
-   Quiet in lists: no fill, a 1 px rule, ink key, only the lock or the check carries color.
+   Plain in lists: no fill, a 1 px rule, ink key, only the lock or the check carries color.
    Big in heads: filled amber while held, green once proven. Refused: red, while the band is refused. */
 .hl-holdtag { --tag-h: 20px; position: relative; isolation: isolate; display: inline-flex; align-items: center; gap: 4px; height: var(--tag-h); margin-left: calc(var(--tag-h) / 2 + 1px); padding: 0 6px 0 3px; border: 1px solid var(--hl-border-bold); border-left-width: 0; border-radius: 0 var(--hl-r-xs) var(--hl-r-xs) 0; background: transparent; color: var(--hl-text); font-size: var(--hl-fs-caption); font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; vertical-align: middle; }
 .hl-holdtag::before { content: ''; position: absolute; z-index: -1; left: 0; top: 50%; width: calc(var(--tag-h) * 0.7071); height: calc(var(--tag-h) * 0.7071); transform: translate(-50%, -50%) rotate(45deg); border: 0 solid; border-color: inherit; border-left-width: 1px; border-bottom-width: 1px; border-radius: 0 0 0 2px; background: inherit; }

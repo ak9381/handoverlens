@@ -234,7 +234,7 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
       </div>
       <label className="hl-label" htmlFor="t-desc">What do you see?</label>
       <textarea id="t-desc" className="hl-input" rows={3} value={text} maxLength={REPORT_MAX} aria-describedby="t-desc-count" onChange={(e) => setText(e.target.value)} placeholder="For example: water seeps out under the shower screen" />
-      {/* Quiet until the words are near the server's limit (tenantRaiseSnag keeps 1000). */}
+      {/* Empty until the words are near the server's limit (tenantRaiseSnag keeps 1000). */}
       <small id="t-desc-count" className="hl-home-limit" aria-live="polite">{text.length > REPORT_MAX - 100 ? `${text.length} of ${REPORT_MAX} characters` : ''}</small>
       <span className="hl-label" id="t-photo-l">Photo (helps the site team)</span>
       {/* A real button instead of the browser's "Choose File / No file chosen". The preview below shows the photo, so the
@@ -390,7 +390,7 @@ function Cover({ v, kind }: { v: TenantView; kind?: string }) {
         <p>{v.possessionDate ? `Counted from ${v.rules.handoverWord} on ${f(v.possessionDate)}.` : ''}{v.liabilityEnds ? ` Limit to sue ends ${f(v.liabilityEnds)}.` : ''}</p>
         <p>The limit to sue is {v.rules.coverLabel}. Repair dates on this page come from the same rules pack.</p>
         <p>{v.rules.footer}</p>
-        <small>From the {v.rules.label} rules pack. Information only.</small>
+        <small>From the {v.rules.label} rules pack, for information only.</small>
       </details>
     </section>
   );

@@ -281,7 +281,7 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-chain .hl-savebar .hl-btn.big { width: auto; min-width: 200px; min-height: 32px; font-size: var(--hl-fs-body); }
 
 /* ---------- Between the card and the stage ---------- */
-/* The demo's one caveat about a proven item: a quiet line under the band, never inside it. */
+/* The demo's one caveat about a proven item: a plain line under the band, never inside it. */
 .hl-demo-caveat { margin: -4px 0 12px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); text-wrap: pretty; }
 .hl-assign-why { margin: calc(var(--hl-s-100) * -1) 0 var(--hl-s-150); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); text-wrap: pretty; }
 .hl-handover { margin: 0 0 12px; }

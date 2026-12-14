@@ -499,7 +499,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByRole('button', { name: 'Confirm cause' }).click();
   await page.waitForTimeout(700);
   await override(page);
-  check(/Cause confirmed/.test(await page.locator('.hl-drawer').innerText()), 'QA confirmed the cause');
+  check(/cause is confirmed/.test(await page.locator('.hl-drawer').innerText()), 'QA confirmed the cause');
   await closeDrawer(page);
   await page.waitForTimeout(500);
   await showWaiting(page);
@@ -509,7 +509,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByRole('button', { name: 'Approve plan' }).click();
   await page.waitForTimeout(700);
   await override(page);
-  check(/Plan approved/.test(await page.locator('.hl-drawer').innerText()), 'approver approved the plan');
+  check(/plan is approved/.test(await page.locator('.hl-drawer').innerText()), 'approver approved the plan');
   await closeDrawer(page);
 
   // Contractor records every stage: a failed reading, a redo, a reused photo
@@ -1283,7 +1283,7 @@ if (!ONLY || ONLY === 'nearby') {
   await page.getByTestId('nearby-assign').click();
   const assigned = await page.getByTestId('assign').waitFor({ state: 'detached' }).then(() => true, () => false);
   const assignedMsg = (await page.locator('.hl-msg').allInnerTexts()).join(' | ');
-  check(assigned && /Contractor assigned\./.test(assignedMsg), `assign card: Assign sends the item to the picked contractor and the card goes away (${assignedMsg})`);
+  check(assigned && /contractor is assigned\./.test(assignedMsg), `assign card: Assign sends the item to the picked contractor and the card goes away (${assignedMsg})`);
   await page.context().close();
 }
 

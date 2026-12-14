@@ -164,12 +164,12 @@ export default function RaiseCard({ units, onRaised }: { units: string[]; onRais
           <div className="hl-field">
             <label htmlFor="rt">What's wrong</label>
             <textarea id="rt" className="hl-input" rows={2} value={text} maxLength={TEXT_MAX} aria-describedby="rt-count" onChange={(e) => setText(e.target.value)} placeholder="Damp patch on the wall below the window" />
-            {/* Quiet until the words are near the server's limit (createSnag keeps 2000). */}
+            {/* Empty until the words are near the server's limit (createSnag keeps 2000). */}
             <small id="rt-count" className="hl-helper" aria-live="polite">{text.length > TEXT_MAX - 200 ? `${text.length} of ${TEXT_MAX} characters` : ''}</small>
           </div>
           <input ref={file} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; takePhoto(f); }} data-testid="raise-file" />
           <div className="hl-row">
-            <button type="button" className="hl-btn" data-testid="raise-photo" onClick={() => file.current?.click()}>{photo ? 'Photo added. Tap to change.' : 'Add photo'}</button>
+            <button type="button" className="hl-btn" data-testid="raise-photo" onClick={() => file.current?.click()}>{photo ? 'Photo added, tap to change' : 'Add photo'}</button>
             {photo && <img src={photo.dataUrl} alt="Your photo" style={{ height: 44 }} />}
             <span style={{ flex: 1 }} />
             <button className="hl-btn" onClick={() => setOpen(false)}>Cancel</button>

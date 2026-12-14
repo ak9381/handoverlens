@@ -1,6 +1,6 @@
 # Action evals
 
-Fixed inputs for each of the 21 Rovo actions in `manifest.yml`, run through the real action handlers in `src/index.ts`. Only the Forge adapters are swapped for the in-memory ones (`MemoryStore`, `FakeJira`, `FakeConfluence`), and every run starts from the DemoDev seed. The service code is the code that runs on Forge.
+Fixed inputs for each of the 21 Rovo actions in `manifest.yml`, run through the action handlers themselves in `src/index.ts`. Only the Forge adapters are swapped for the in-memory ones (`MemoryStore`, `FakeJira`, `FakeConfluence`), and every run starts from the DemoDev seed. The service code is the code that runs on Forge.
 
 ```bash
 npm run evals

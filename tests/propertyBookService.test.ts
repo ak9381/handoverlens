@@ -203,7 +203,7 @@ describe('check page changes, a person accepts or rejects each', () => {
     const c = await book.checkBook(admin);
     await editRooms(confluence, typeA.pageId, [...roomsOf('A'), 'Study', 'Laundry']);
     const a = await book.applyBookChanges(admin, { pageId: typeA.pageId, version: c.ok ? c.data.pages[0].version : 0, decisions: [{ kind: 'add', room: 'Study', accept: true }] });
-    expect(a).toMatchObject({ ok: false, error: { code: 'CONFLICT', message: 'The page changed. Check again.' } });
+    expect(a).toMatchObject({ ok: false, error: { code: 'CONFLICT', message: 'The page changed, so check it again.' } });
     expect((await store.getSettings()).property!.layouts[0].rooms).not.toContain('Study');
   });
 
@@ -213,7 +213,7 @@ describe('check page changes, a person accepts or rejects each', () => {
     const c = await book.checkBook(admin);
     const version = c.ok ? c.data.pages[0].version : 0;
     const wrong = await book.applyBookChanges(admin, { pageId: typeA.pageId, version, decisions: [{ kind: 'add', room: 'Garage', accept: true }] });
-    expect(wrong).toMatchObject({ ok: false, error: { code: 'CONFLICT', message: 'The page changed. Check again.' } });
+    expect(wrong).toMatchObject({ ok: false, error: { code: 'CONFLICT', message: 'The page changed, so check it again.' } });
     const none = await book.applyBookChanges(admin, { pageId: typeA.pageId, version, decisions: [] });
     expect(none.ok).toBe(false);
     const notOurs = await book.applyBookChanges(admin, { pageId: '1', version, decisions: [{ kind: 'add', room: 'Study', accept: true }] });

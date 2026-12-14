@@ -71,7 +71,7 @@ function JoinForm({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'join' 
   );
 }
 
-const STATUS_WORDS: Record<string, string> = { quoted: 'You sent your price.', declined: 'You declined this job.', chosen: 'You were chosen. The person will contact you with the address.', not_chosen: 'Not chosen. The person picked another fixer.' };
+const STATUS_WORDS: Record<string, string> = { quoted: 'You sent your price.', declined: 'You declined this job.', chosen: 'You were chosen. The person will contact you with the address.', not_chosen: 'You were not chosen: The person picked another fixer.' };
 
 function JobReply({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'job' }>; onChange: (v: FixerPortalView) => void }) {
   const [price, setPrice] = useState('');

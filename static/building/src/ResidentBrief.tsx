@@ -50,11 +50,11 @@ export default function ResidentBriefCard({ issueKey, busy, act }: { issueKey: s
     if (res === 'unavailable') return setNote('Rovo is not available on this site. Decide with the rules above.');
     const p = b && standIn(b);
     const saved = p ? await call('proposeTriageChange', { issueKey, ...p }) : null;
-    setNote(saved?.ok ? 'Proposal saved.' : 'Local preview: no change to propose.');
+    setNote(saved?.ok ? 'The proposal is saved.' : 'Local preview: no change to propose.');
     await load();
   };
   const decide = async (field: string, decision: 'accept' | 'reject') => {
-    await act('reviewTriageChange', { field, decision }, decision === 'accept' ? `${FIELD[field as TriageChange['field']]} changed. Accept the request when it is right.` : 'Proposal rejected. Nothing changed.');
+    await act('reviewTriageChange', { field, decision }, decision === 'accept' ? `${FIELD[field as TriageChange['field']]} changed. Accept the request when it is right.` : 'The proposal is rejected, so nothing changed.');
     await load();
   };
 

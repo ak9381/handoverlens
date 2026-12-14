@@ -87,7 +87,7 @@ describe('QA corrects a failed-step mark after triage', () => {
     if (!d.ok) throw new Error(JSON.stringify(d));
     expect((await svc.correctComebackStep(me, { issueKey: 'HL-23', failedStep: '7', reason: 'The ponding test was cut short' })).ok).toBe(true);
     const r = await svc.decideProcedureChange(other, { id: d.data.id, decision: 'approve' });
-    expect(!r.ok && r.error).toMatchObject({ code: 'CONFLICT', message: 'QA corrected the failed step on HL-23 since this draft, so it no longer cites one group. Reject this one and ask again. Nothing changed.' });
+    expect(!r.ok && r.error).toMatchObject({ code: 'CONFLICT', message: 'QA corrected the failed step on HL-23 since this draft, so it no longer cites one group. Reject this one and ask again; nothing changed.' });
     expect((await svc.decideProcedureChange(other, { id: d.data.id, decision: 'reject' })).ok).toBe(true);
   });
 });

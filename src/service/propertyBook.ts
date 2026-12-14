@@ -165,12 +165,12 @@ export class PropertyBook {
       if (!s.property || !known || !layout) return fail('NOT_FOUND', 'That page is not a unit type page of the property book.');
       const now = await this.pageChanges(s, known);
       if (!now) return fail('NOT_FOUND', 'The page is gone. Write the property book again.');
-      if (now.version !== p.version) return fail('CONFLICT', 'The page changed. Check again.');
+      if (now.version !== p.version) return fail('CONFLICT', 'The page changed, so check it again.');
       if (now.problems.length) return fail('VALIDATION', now.problems.join(' '));
       const sig = (c: BookChange) => `${c.kind}/${c.room}`;
       const want = now.changes.map(sig).sort();
       const got = decisions.map(sig).sort();
-      if (!want.length || want.join('|') !== got.join('|')) return fail('CONFLICT', 'The page changed. Check again.');
+      if (!want.length || want.join('|') !== got.join('|')) return fail('CONFLICT', 'The page changed, so check it again.');
       const accepted = decisions.filter((d) => d.accept);
       const removed = new Set(accepted.filter((d) => d.kind === 'remove').map((d) => d.room));
       const units = (await this.store.listUnits()).filter((u) => u.typeId === layout.id);

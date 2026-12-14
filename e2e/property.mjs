@@ -281,7 +281,7 @@ const planPng = await page.evaluate(() => {
 });
 await page.getByTestId('plan-file-typea').setInputFiles({ name: 'plan.png', mimeType: 'image/png', buffer: Buffer.from(planPng, 'base64') });
 await page.getByTestId('layout-typea').locator('img').waitFor();
-check(/Plan added/.test(await page.getByTestId('settings').innerText()), 'a PNG plan is downscaled in the browser and saved for Type A');
+check(/plan is added/.test(await page.getByTestId('settings').innerText()), 'a PNG plan is downscaled in the browser and saved for Type A');
 await page.screenshot({ path: `${OUT}/p11-layouts.png` });
 await page.getByTestId('settings').getByRole('button', { name: 'Close' }).click();
 // Walk on the plan: tap a spot, pick the room, raise. The pin stays where it was dropped.

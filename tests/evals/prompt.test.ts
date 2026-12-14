@@ -212,7 +212,7 @@ describe('job E: who fixes this, for anyone', () => {
     expect(e).toContain('[Search for <trade>s near <zip> on Google Maps](mapsUrl)');
     expect(e).toContain('[Check the license](licenceUrl)');
     expect(e).toContain('exactly "Results come from Google, not SmartSnagFix. We have not checked them."');
-    expect(e).toContain('Never name, rank or rate a real business, and never say "recommended" or "best".');
+    expect(e).toContain('Never name, rank or rate any business, and never say "recommended" or "best".');
   });
   it('the fixer network: ask before sending, list replies in the order given, the person picks', () => {
     expect(e).toContain('ask once "Do you want me to send this job to up to 3 fixers near <zip>?" and only after a yes call send-fixer-request');

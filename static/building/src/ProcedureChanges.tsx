@@ -51,7 +51,7 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, 
     const r = await call<{ status: string; version?: number }>('decideProcedureChange', { id, decision, demoOverride });
     setBusy(false);
     // The demo: the real duty refusal first, then a labelled, logged way to continue. Never on a real property.
-    if (r.ok) setMsg({ kind: 'success', text: r.data.status === 'approved' ? `Approved. The page is now version ${r.data.version}.` : 'Rejected. Nothing changed.' });
+    if (r.ok) setMsg({ kind: 'success', text: r.data.status === 'approved' ? `Approved: the page is now version ${r.data.version}.` : 'Rejected, so nothing changed.' });
     else setMsg({ kind: 'error', text: r.error.message, override: !!(r.error.details as { demoOverride?: boolean } | undefined)?.demoOverride && !ownProperty });
     await load();
   };

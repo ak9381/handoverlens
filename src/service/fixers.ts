@@ -265,7 +265,7 @@ export class FixerDesk {
       for (const o of r.job.offers) {
         if (!o.requestKey || o.fixerId.startsWith('demo-fixer-')) continue;
         if (o.status === 'chosen') await this.h.deps.jira.commentOnRequest(o.requestKey, 'You were chosen for this job. The person will contact you with the address.').catch(() => undefined);
-        else if (o.status === 'not_chosen') await this.h.deps.jira.commentOnRequest(o.requestKey, 'Not chosen. The person picked another fixer for this job. Thank you for replying.').catch(() => undefined);
+        else if (o.status === 'not_chosen') await this.h.deps.jira.commentOnRequest(o.requestKey, 'You were not chosen: the person picked another fixer for this job. Thank you for replying.').catch(() => undefined);
       }
       const f = (await this.all(await this.h.store.getSettings())).find((x) => x.id === offer.fixerId);
       return ok({ jobId: job.jobId, picked: offer.name, contact: f?.contact ?? '', licence: f?.licence ?? '', licenseUrl: f ? fixerLicenseUrl(f) : '', message: `You picked ${offer.name}. The others were told they were not chosen. Contact ${offer.name} to agree the visit; check the license before work starts.` });

@@ -251,7 +251,7 @@ export class VpDesk {
           return ok({ pageId: existing.pageId, url: existing.url, title, updated: true });
         }
         const made = await confluence.createPage(s.spaceKey, title, body, VP_REPORT_LABEL);
-        if ('conflict' in made) return fail('CONFLICT', 'A page with this title already exists. Try again.');
+        if ('conflict' in made) return fail('CONFLICT', 'A page with this title already exists, so try again.');
         return ok({ pageId: made.pageId, url: made.url, title, updated: false });
       } catch (e) {
         return fail('CONFLUENCE_UNAVAILABLE', `The weekly page was not written: ${e instanceof Error ? e.message : 'try again'}`);

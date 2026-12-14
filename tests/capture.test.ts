@@ -40,7 +40,7 @@ describe('phone capture ingest', () => {
     const [other] = await jira.createIssues('HL', 'Task', [{ summary: 'capture', description: 'from the phone' }]);
     jira.captures.set(other, { labels: ['handoverlens-capture'], capture: { ...cap, trade: 'roofing' } });
     const r = await svc.ingestCapture(other, 'qa-phone');
-    expect(!r.ok && r.error.message).toBe('Unknown trade.');
+    expect(!r.ok && r.error.message).toBe('That trade is not known.');
   });
 
   it('a phone capture waiting for triage is in the triage queue as a field capture, with its own waiting line', async () => {

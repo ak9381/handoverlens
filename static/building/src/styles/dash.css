@@ -306,7 +306,7 @@
 .hl-qcard.hl-qrow > .hl-qthumb { grid-column: 1; grid-row: 1 / span 4; display: inline-flex; }
 .hl-qcard.hl-qrow .hl-qgo { min-height: 36px; border: 1px solid var(--hl-border-bold); background: var(--hl-raised); color: var(--hl-text); transition: background-color var(--hl-dur-1) var(--hl-ease), border-color var(--hl-dur-1) var(--hl-ease); }
 .hl-qcard.hl-qrow:hover .hl-qgo, .hl-qcard.hl-qrow.redo .hl-qgo { background: var(--hl-raised); border-color: var(--hl-text); }
-@media (max-width: 760px) { .hl-qcard.hl-qrow .hl-qgo { justify-self: start; min-height: 44px; margin-top: 0; padding: 0 12px 0 16px; font-size: var(--hl-fs-body); } }
+@media (max-width: 760px) { .hl-qcard.hl-qrow .hl-qgo { justify-self: start; min-height: 44px; margin-top: 0; padding: 0 16px; font-size: var(--hl-fs-body); } }
 
 /* Desktop: the list rows carry no photo (plan cut 4, 16 Dec); the phone keeps them. Same slots, minus the photo. */
 @media (min-width: 761px) {

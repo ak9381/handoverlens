@@ -168,7 +168,7 @@ public class SelfCheck extends Instrumentation {
                     set(a, "sample", true);
                     set(a, "waitingRows", rows);
                     set(a, "myName", "Sample name");
-                    set(a, "waitingError", which.equals("waiting-offline") ? "No signal. Try again." : null);
+                    set(a, "waitingError", which.equals("waiting-offline") ? "No signal, so try again." : null);
                     java.lang.reflect.Field f = MainActivity.class.getDeclaredField("thumbs");
                     f.setAccessible(true);
                     ((java.util.Map<String, android.graphics.Bitmap>) f.get(a)).putAll(tiles);

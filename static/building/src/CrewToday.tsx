@@ -85,7 +85,7 @@ function Row({ r, timeZone, report, notify }: { r: MusterToday['rows'][number]; 
       setShot((await preparePhoto(f)).dataUrl);
       setTouched(true);
     } catch {
-      setErr('That photo could not be read. Try another.');
+      setErr('That photo could not be read, so try another.');
     }
   };
   const save = async () => {

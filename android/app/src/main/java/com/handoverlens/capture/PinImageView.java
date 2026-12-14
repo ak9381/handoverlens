@@ -46,7 +46,7 @@ final class PinImageView extends ImageView {
             inv.mapPoints(p);
             px = Math.max(0, Math.min(1, p[0] / d.getIntrinsicWidth()));
             py = Math.max(0, Math.min(1, p[1] / d.getIntrinsicHeight()));
-            setContentDescription("Photo. Defect marked. Tap again to move the mark.");
+            setContentDescription("Photo with the defect marked. Tap again to move the mark.");
             invalidate();
             performClick();
         }

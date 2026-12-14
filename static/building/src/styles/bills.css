@@ -271,7 +271,7 @@
 .hl-ra-tabs .hl-ra-import { display: contents; }
 .hl-ra-tabs .hl-ra-import > .hl-card-box, .hl-ra-tabs .hl-ra-import > .hl-msg { flex-basis: 100%; margin: 0; }
 .hl-ra-tabs .hl-ra-import > label.hl-link { display: inline-flex; align-items: center; min-height: 32px; cursor: pointer; }
-/* Override is a quiet text button at the end of a line; its input opens in the same place. */
+/* Override is a plain text button at the end of a line; its input opens in the same place. */
 .hl-ra-ov-open { margin-left: auto; min-height: 32px; font-size: var(--hl-fs-small); }
 .hl-ra-account { margin: 0 0 var(--hl-s-100); }
 .hl-ra-account > div { margin-top: var(--hl-s-100); }

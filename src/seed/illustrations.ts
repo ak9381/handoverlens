@@ -218,10 +218,8 @@ const PICTURES = {
   tiles: svg(
     tileWall(FLOOR_Y, 48, '#cfe3ec', '#ffffff') +
       floor('#d8cdb9', '#f6f1e8') +
-      `<path d="M14 12l20 20M62 60l20 20M158 12l20 20" stroke="#fff" stroke-width="6" stroke-linecap="round" opacity=".8"/>` +
       `<circle cx="262" cy="56" r="30" fill="${C.green}" ${O}/>` +
-      `<path d="M247 57l11 11 20-22" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>` +
-      `<path d="M206 28l4 12 12 4-12 4-4 12-4-12-12-4 12-4z" fill="#fff" ${O}/>`,
+      `<path d="M247 57l11 11 20-22" fill="none" stroke="#fff" stroke-width="8" stroke-linecap="round" stroke-linejoin="round"/>`,
   ),
   // Electrical: duplex receptacle on the marked position.
   outlet: svg(

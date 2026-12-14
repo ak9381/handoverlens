@@ -62,7 +62,7 @@ export default function Admin() {
     setBusy(false);
     setSteps(r.steps);
     if (r.error) { load(); return setMsg({ kind: 'error', text: `${r.error} Press Set up again: it carries on where it stopped.` }); }
-    setMsg(r.steps.every((x) => x.ok) ? { kind: 'success', text: `Ready. Open ${r.wowIssueKey} and try to move it to Done.` } : { kind: 'warning', text: 'Mostly ready. One step needs doing by hand (below).' });
+    setMsg(r.steps.every((x) => x.ok) ? { kind: 'success', text: `Ready: open ${r.wowIssueKey} and try to move it to Done.` } : { kind: 'warning', text: 'Almost ready: one step needs doing by hand (below).' });
     load();
   };
   const reset = async () => {
@@ -71,7 +71,7 @@ export default function Admin() {
     setMsg({ kind: 'info', text: 'Putting the DemoDev items back to their starting state.' });
     const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: d >= t ? 'Resetting: the bills and the property book.' : `Resetting: ${d} of ${t} punch items.` }));
     setBusy(false);
-    setMsg(e ? { kind: 'error', text: e } : { kind: 'success', text: `Reset done. ${s?.settings.wowIssueKey ?? 'The first demo item'} is back to steps 1 and 2 recorded.` });
+    setMsg(e ? { kind: 'error', text: e } : { kind: 'success', text: `The demo is reset: ${s?.settings.wowIssueKey ?? 'the first demo item'} is back to steps 1 and 2 recorded.` });
     load();
   };
   const [storyMsg, setStoryMsg] = useState<{ kind: string; text: string } | null>(null);
@@ -131,7 +131,7 @@ export default function Admin() {
         <h2 id="adm-demo-h">{st.seededAt ? 'The demo is set up' : 'Start with the demo'}</h2>
         <p className="hl-adm-lead">
           {st.seededAt
-            ? 'Open Apps → SmartSnagFix to see the tower. A tip there says where to start.'
+            ? 'Open Apps, then SmartSnagFix, to see the tower. A tip there says where to start.'
             : `One button builds a sample tower with ${SEED_SNAGS.length} punch items on this site: a Jira project, the procedure pages and the gate on Done. A few minutes on a new site, each part named as it runs.`}
         </p>
         <div className="hl-set-actions">
@@ -169,7 +169,7 @@ export default function Admin() {
             );
           })}
         </ul>
-        <p className="hl-adm-own">Your own property: Apps → SmartSnagFix → Set up my own property.</p>
+        <p className="hl-adm-own">Your own property: in Apps, open SmartSnagFix and press Set up my own property.</p>
       </section>
 
       <section className="hl-adm-sec" data-testid="local-rules" aria-labelledby="adm-rules-h">
@@ -218,7 +218,7 @@ export default function Admin() {
         </div>
         <label className="hl-set-check">
           <input type="checkbox" checked={form.demoMode} onChange={(e) => setForm({ ...form, demoMode: e.target.checked })} />
-          Demo mode (one person plays every role; the real refusal still shows first)
+          Demo mode (one person plays every role; the duty refusal still shows first)
         </label>
         <div className="hl-set-actions">
           <button type="button" className="hl-btn primary" disabled={busy || keyBad || badLine >= 0} onClick={saveAdvanced}>Save</button>

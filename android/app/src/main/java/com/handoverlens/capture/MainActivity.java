@@ -263,7 +263,7 @@ public class MainActivity extends Activity {
 
     // ---------- unit and room, carried forward ----------
     private String placeWords() {
-        if (catalog == null) return place.savedLabel().isEmpty() ? "Loading units" : "Loading units. " + place.savedLabel();
+        if (catalog == null) return place.savedLabel().isEmpty() ? "Loading units" : "Loading units for " + place.savedLabel();
         Units.Unit u = place.unit(catalog);
         String r = place.room(catalog);
         return u == null || r == null ? "Pick unit and room" : u.label + ", " + r;
@@ -400,7 +400,7 @@ public class MainActivity extends Activity {
         super.onRequestPermissionsResult(req, perms, res);
         if (req == CAM_PERM) askingCamera = false;
         if (req == CAM_PERM && screen == Screen.CAMERA) show(Screen.CAMERA);
-        if (req == MIC_PERM && res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) setStatus("Microphone on. Hold to talk.");
+        if (req == MIC_PERM && res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED) setStatus("The microphone is on: hold to talk.");
         else if (req == MIC_PERM) setStatus("No microphone, so type it instead.");
     }
 
@@ -601,7 +601,7 @@ public class MainActivity extends Activity {
         photo.setImageBitmap(bmp);
         photo.px = px;
         photo.py = py;
-        photo.setContentDescription(px < 0 ? "Photo. Tap where the problem is." : "Photo. Defect marked. Tap again to move the mark.");
+        photo.setContentDescription(px < 0 ? "Photo: tap where the problem is." : "Photo with the defect marked. Tap again to move the mark.");
         photo.setOnClickListener(v -> { px = photo.px; py = photo.py; if (px >= 0) setStatus(""); });
         LinearLayout col = withPhoto(photo, placeBar(false));
         text(col, "Tap the photo where the problem is.", 15, SUBTLE).setGravity(Gravity.CENTER);
@@ -685,7 +685,7 @@ public class MainActivity extends Activity {
                     listeningDone();
                     setStatus(e == SpeechRecognizer.ERROR_NO_MATCH || e == SpeechRecognizer.ERROR_SPEECH_TIMEOUT ? "Didn't catch that. Hold to talk and try again, or type it."
                             : e == SpeechRecognizer.ERROR_NETWORK || e == SpeechRecognizer.ERROR_NETWORK_TIMEOUT ? "Talking needs a signal here. Type it instead."
-                            : "Couldn't listen. Type it instead.");
+                            : "Couldn't listen, so type it instead.");
                 }
                 @Override public void onReadyForSpeech(Bundle p) { }
                 @Override public void onBeginningOfSpeech() { }
@@ -842,7 +842,7 @@ public class MainActivity extends Activity {
                 if (got != null) { waitingRows = got; waitingError = null; }
                 // 400: the site has no SmartSnagFix waiting index yet (the JQL alias is unknown), so hide the entry.
                 else if (code == 400) { waitingOff = true; waitingError = "Not set up on this site yet."; }
-                else waitingError = noSignal ? "No signal. Try again." : "Jira could not answer (" + code + "). Try again.";
+                else waitingError = noSignal ? "No signal, so try again." : "Jira could not answer (" + code + "), so try again.";
                 refreshWaitingEntry();
                 if (screen == Screen.WAITING) fillWaiting();
             });
