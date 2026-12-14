@@ -266,6 +266,11 @@ export interface People {
   teamsOf(accountId: string): Promise<{ id: string; name?: string }[]>;
 }
 
+/** Teamwork Graph connector writes (src/forge/teamworkGraph.ts). Throws on a network or server error. */
+export interface GraphSink {
+  setObjects(connectionId: string, objects: import('../core/graphMap').GraphObject[]): Promise<{ rejected: { id: string; why: string }[] }>;
+}
+
 export type Deps = {
   store: Store;
   jira: Jira;
@@ -277,6 +282,8 @@ export type Deps = {
   webhookUrl?: () => Promise<string | undefined>;
   confluence: Confluence;
   people?: People;
+  /** Teamwork Graph pushes. Absent: nothing is pushed (tests, the preview without it). */
+  graph?: GraphSink;
   /** Room in 3D from a video. Absent: "Scan the room" says it is not set up. */
   scanner?: RoomScanner;
   /** Setup shows the video story buttons only when the site sets HL_DEMO_TOOLS=on (recording the demo, not for judges). */

@@ -8,6 +8,8 @@ import { ForgeConfluence } from './forge/confluence';
 import { PropertySetup } from './service/propertySetup';
 import { PropertyBook } from './service/propertyBook';
 import { ForgePeople } from './forge/people';
+import { ForgeGraph } from './forge/teamworkGraph';
+import { CONNECTION_KEY } from './service/graphSync';
 import type { Caller } from './service/ports';
 import { whatsappDesk } from './forge/whatsapp';
 import { RoomScanDesk } from './service/roomScan';
@@ -27,9 +29,9 @@ async function appPageUrl(projectKey: string) {
     return undefined;
   }
 }
-const service = (mode: 'user' | 'app' = 'user') => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, demoTools: process.env.HL_DEMO_TOOLS === 'on', ...(mode === 'user' ? { people: new ForgePeople() } : {}) });
+const service = (mode: 'user' | 'app' = 'user') => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, demoTools: process.env.HL_DEMO_TOOLS === 'on', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}) });
 // Only "Set up DemoDev" gets the Jira configuration port (manage-configuration scope); the service checks for a Jira admin.
-const setupService = () => new HandoverService({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), jiraAdmin: new ForgeJiraAdmin() });
+const setupService = () => new HandoverService({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), jiraAdmin: new ForgeJiraAdmin(), graph: new ForgeGraph() });
 
 // ---------------- Custom UI resolver ----------------
 const resolver = new Resolver();
@@ -93,6 +95,8 @@ resolver.define('saveBoqItems', async (req: Req) => service().saveBoqItems(calle
 resolver.define('boqStatus', async (req: Req) => service().boqStatus(caller(req), req.payload ?? {}));
 resolver.define('recalcBills', async (req: Req) => service().recalcBills(caller(req), req.payload ?? {}));
 resolver.define('getDashboard', async (req: Req) => service().getDashboard(caller(req)));
+resolver.define('graphStatus', async (req: Req) => service().graphStatus(caller(req)));
+resolver.define('syncGraph', async (req: Req) => service().syncGraph(caller(req)));
 resolver.define('agentActivity', async (req: Req) => service().agentActivity(caller(req)));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
 // Contractor portal (JSM customers): they can't call Jira as themselves (ECO-838). The service checks the person's
@@ -269,6 +273,9 @@ export const actProposeTriageChange = async (p: ActionPayload, ctx: ActionContex
   out('propose-triage-change', p, ctx, await service().proposeTriageChange(actionCaller(ctx), { issueKey: actionIssueKey(p), field: p.field, value: p.value, reason: p.reason }));
 // Procedure change from comebacks: rules group the comebacks (read only); a proposal is a draft a different approver signs.
 export const actComebackPatterns = async (p: ActionPayload, ctx: ActionContext) => out('comeback-patterns', p, ctx, await service().comebackPatterns(actionCaller(ctx), { procedure: String(p.procedure ?? '') }));
+// Read only: comebacks per contractor and trade across every building, from the same records SmartSnagFix pushes to Teamwork Graph.
+export const actGraphPatterns = async (p: ActionPayload, ctx: ActionContext) =>
+  out('graph-patterns', p, ctx, await service().graphPatterns(actionCaller(ctx), { trade: p.trade ? String(p.trade) : undefined, contractor: p.contractor ? String(p.contractor) : undefined }));
 export const actProposeProcedureChange = async (p: ActionPayload, ctx: ActionContext) =>
   out('propose-procedure-change', p, ctx, await service().proposeProcedureChange(actionCaller(ctx), { kind: p.kind, procedureId: p.procedureId, stepName: p.stepName, evidence: p.evidence, limit: p.limit, to: p.to, comebackKeys: p.comebackKeys, reading: p.reading }));
 // Fixer network: send one job to the nearest approved fixers (CREATE, confirmed), read their replies, record the pick.
@@ -323,6 +330,24 @@ export const captureCreated = async (event: IssueEvent) => {
     const fields = (event.changelog?.items ?? []).map((i) => String(i.fieldId ?? i.field ?? '').toLowerCase());
     const seen = await svc.jiraUpdated(key, { category: event.issue?.fields?.status?.statusCategory?.key, by: String(event.atlassianId ?? ''), fields });
     if (seen !== 'none') console.log(`jira update ${key}: ${seen}`);
+  }
+};
+
+// ---------- Teamwork Graph connector: a site admin connects SmartSnagFix in Atlassian Administration ----------
+// The connection id is all we keep (no form, no credentials: the data source is this app's own storage).
+type ConnectionChange = { action?: 'CREATED' | 'UPDATED' | 'DELETED'; name?: string; connectionId?: string };
+export const twgConnectionChange = async (req: ConnectionChange) => {
+  try {
+    const store = new KvsStore();
+    if (req?.action === 'DELETED') await store.deleteMeta(CONNECTION_KEY);
+    else if (req?.connectionId) {
+      await store.putMeta(CONNECTION_KEY, { connectionId: String(req.connectionId), name: String(req.name ?? '').slice(0, 100), at: new Date().toISOString() });
+      // First push of everything already stored, as the app (the trigger has no user).
+      if (req.action === 'CREATED') await service('app').syncGraphAsApp().catch(() => undefined);
+    }
+    return { success: true, message: `Connection ${String(req?.action ?? '').toLowerCase()} handled.` };
+  } catch {
+    return { success: false, message: 'Connection change failed.' };
   }
 };
 

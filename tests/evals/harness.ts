@@ -1,10 +1,10 @@
 // Runs the real Rovo action handlers (src/index.ts) against the in-memory adapters and the DemoDev seed.
 // Only the Forge adapters are swapped (for MemoryStore, FakeJira, FakeConfluence); the service code is the real one.
 import { vi } from 'vitest';
-import { FakeConfluence, FakeJira, FakeJiraAdmin, FakePeople, MemoryStore } from '../../src/service/memory';
+import { FakeConfluence, FakeGraph, FakeJira, FakeJiraAdmin, FakePeople, MemoryStore } from '../../src/service/memory';
 import { HandoverService } from '../../src/service/service';
 
-export const site = {} as { store: MemoryStore; jira: FakeJira; confluence: FakeConfluence; jiraAdmin: FakeJiraAdmin };
+export const site = {} as { store: MemoryStore; jira: FakeJira; confluence: FakeConfluence; jiraAdmin: FakeJiraAdmin; graph: FakeGraph };
 
 vi.mock('@forge/api', () => ({ getAppContext: () => ({ appAri: 'ari:cloud:ecosystem::app/eval', environmentAri: 'ari:cloud:ecosystem::environment/eval/dev' }) }));
 vi.mock('../../src/forge/kvsStore', () => ({ KvsStore: class { constructor() { return site.store; } } }));
@@ -16,6 +16,7 @@ vi.mock('../../src/forge/confluence', () => ({ ForgeConfluence: class { construc
 vi.mock('../../src/forge/people', async () => ({ ForgePeople: (await import('../../src/service/memory')).FakePeople }));
 vi.mock('../../src/forge/whatsapp', () => ({ whatsappDesk: () => ({}), whatsappHook: async () => ({}) }));
 vi.mock('../../src/forge/roomScanner', () => ({ ForgeRoomScanner: class {} }));
+vi.mock('../../src/forge/teamworkGraph', () => ({ ForgeGraph: class { constructor() { return site.graph; } } }));
 
 export const ADMIN = 'akash';
 
@@ -25,6 +26,7 @@ export async function freshSite() {
   site.jira = new FakeJira('HL');
   site.confluence = new FakeConfluence();
   site.jiraAdmin = new FakeJiraAdmin();
+  site.graph = new FakeGraph();
   const svc = new HandoverService({ store: site.store, jira: site.jira, confluence: site.confluence, jiraAdmin: site.jiraAdmin, people: new FakePeople() as never });
   site.jira.validator = (key) => svc.validateClose(key);
   const r = await svc.seedDemo({ accountId: ADMIN }, {});
