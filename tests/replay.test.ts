@@ -221,6 +221,11 @@ describe('every seed path gives a full replay (live 15 Dec: HL-37 and HL-41 play
   it('the fallback adds no second event when a live row and its record differ by a moment', () => {
     const rec = { key: 'r', issueKey: 'X-1', seq: 1, attempt: 1, stepId: 'P#1', pinRoom: 'Bath', recordedBy: 'c', recordedAt: '2026-01-01T03:00:00Z', pass: true };
     const audit = [{ key: 'a', issueKey: 'X-1', at: '2026-01-01T03:00:01Z', actor: 'c', action: 'stage_verified', detail: { seq: 1 } }, { key: 'b', issueKey: 'X-1', at: '2026-01-01T01:00:00Z', actor: 'q', action: 'raised' }];
-    expect(impliedAudit({ snag: { issueKey: 'X-1', unitId: 'U', room: 'Bath', raisedAt: '2026-01-01T01:00:00Z', raisedBy: 'q' }, audit, records: [rec] })).toEqual([]);
+    const snag = { issueKey: 'X-1', unitId: 'U', room: 'Bath', raisedAt: '2026-01-01T01:00:00Z', raisedBy: 'q' };
+    expect(impliedAudit({ snag, audit, records: [rec] })).toEqual([]);
+    // A reading outside the limit is logged as stage_rejected: not a second "recorded".
+    const out = { ...rec, key: 'r0', pass: false, recordedAt: '2026-01-01T02:00:00Z' };
+    expect(impliedAudit({ snag, audit: [...audit, { key: 'c', issueKey: 'X-1', at: '2026-01-01T02:00:00Z', actor: 'c', action: 'stage_rejected', detail: { seq: 1 } }], records: [out, rec] })).toEqual([]);
+    expect(impliedAudit({ snag, audit: [], records: [out, rec] }).map((a) => a.action)).toEqual(['raised', 'stage_rejected', 'stage_verified']);
   });
 });

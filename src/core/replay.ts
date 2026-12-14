@@ -160,8 +160,9 @@ export function impliedAudit(it: Pick<ReplayItem, 'snag' | 'audit' | 'records' |
   for (const r of [...records].sort((a, b) => a.recordedAt.localeCompare(b.recordedAt))) bySeq.set(r.seq, [...(bySeq.get(r.seq) ?? []), r]);
   for (const [seq, rs] of bySeq) {
     const d = (r: StageRecord) => ({ seq, stepId: r.stepId });
-    const steps = logged((x) => RECORDED.has(x), seq);
-    rs.slice(steps).forEach((r) => add(r.recordedAt, r.recordedBy, 'stage_verified', d(r)));
+    // A reading outside the limit is a record too, logged as stage_rejected.
+    const steps = logged((x) => RECORDED.has(x) || x === 'stage_rejected', seq);
+    rs.slice(steps).forEach((r) => add(r.recordedAt, r.recordedBy, r.pass === false ? 'stage_rejected' : 'stage_verified', d(r)));
     const seen = rs.filter((r) => r.witnessDecision === 'witnessed');
     seen.slice(logged((x) => x === 'stage_witnessed', seq)).forEach((r) => add(r.witnessAt, r.witnessBy, 'stage_witnessed', d(r)));
     const checked = rs.filter((r) => r.claimDecision);
