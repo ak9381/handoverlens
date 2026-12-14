@@ -75,6 +75,7 @@ public class MainActivity extends Activity {
     private final ExecutorService io = Executors.newSingleThreadExecutor();
     // Thumbs load beside the main queue, so a slow picture never holds up a Send.
     private final ExecutorService thumbIo = Executors.newFixedThreadPool(2);
+    static final String CHROME = "com.android.chrome";
     private SecretStore secrets;
     private Place place;
     private FrameLayout frame;
@@ -796,7 +797,7 @@ public class MainActivity extends Activity {
         ask.setTextSize(20);
         ask.setContentDescription("Ask SmartSnagFix about " + sentKey + ". Opens it in the browser.");
         final String url = sentUrl;
-        ask.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(url))));
+        ask.setOnClickListener(v -> openInBrowser(url));
         Button next = button(col, "Next defect", true, 72);
         next.setTextSize(20);
         next.setContentDescription("Next defect, same unit and room");
@@ -979,7 +980,7 @@ public class MainActivity extends Activity {
         row.setContentDescription(r.word + " " + r.key + ", " + r.place + (age.isEmpty() ? "" : ", waiting " + Waiting.spoken(age)) + ". Opens in the browser.");
         row.setFocusable(true);
         row.setClickable(true);
-        row.setOnClickListener(v -> startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(JiraClient.browseUrl(secrets.site(), r.key)))));
+        row.setOnClickListener(v -> openInBrowser(JiraClient.browseUrl(secrets.site(), r.key)));
         return row;
     }
 
@@ -1001,6 +1002,24 @@ public class MainActivity extends Activity {
         });
     }
 
+    // ---------- open in the browser ----------
+    /**
+     * Opens the item in Chrome by package, so the Jira mobile app (which shows no SmartSnagFix panel) does not catch
+     * the link; without Chrome, the system's chooser. Web links only.
+     */
+    static Intent browserIntent(PackageManager pm, String url) {
+        Uri u = Uri.parse(url);
+        if (!"https".equals(u.getScheme()) && !"http".equals(u.getScheme())) throw new IllegalArgumentException("not a web link");
+        Intent view = new Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE);
+        Intent chrome = new Intent(view).setPackage(CHROME);
+        if (chrome.resolveActivity(pm) != null) return chrome;
+        return Intent.createChooser(view, "Open in a browser");
+    }
+
+    private void openInBrowser(String url) {
+        try { startActivity(browserIntent(getPackageManager(), url)); }
+        catch (Exception e) { setStatus("No browser on this phone opens " + url); }
+    }
 
     // ---------- small view helpers ----------
     private int dp(int v) { return Math.round(v * getResources().getDisplayMetrics().density); }

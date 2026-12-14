@@ -78,6 +78,17 @@ public class SelfCheck extends Instrumentation {
             run++; check(Waiting.place("[Unit 0101 · Kitchen] Cracked tile").equals("Unit 0101 · Kitchen"), "place from a capture summary");
             run++; check(Waiting.ISSUE.matcher("HL-61").matches() && !Waiting.ISSUE.matcher("HL-61/../x").matches() && !Waiting.ISSUE.matcher("HL-0").matches(), "only real keys go into a URL");
 
+            // P3: an item opens in Chrome by package (not the Jira app); without Chrome, the chooser. Web links only.
+            android.content.pm.PackageManager pm = c.getPackageManager();
+            android.content.Intent open = MainActivity.browserIntent(pm, JiraClient.browseUrl("example.atlassian.net", "HL-3"));
+            boolean chrome;
+            try { pm.getPackageInfo(MainActivity.CHROME, 0); chrome = true; } catch (Exception e) { chrome = false; }
+            run++; check(chrome ? MainActivity.CHROME.equals(open.getPackage()) && "https://example.atlassian.net/browse/HL-3".equals(String.valueOf(open.getData()))
+                    : android.content.Intent.ACTION_CHOOSER.equals(open.getAction()), chrome ? "opens /browse/HL-3 in Chrome by package" : "no Chrome: the chooser");
+            run++; check(open.resolveActivity(pm) != null, "the browser intent resolves on this phone");
+            boolean refusedLink;
+            try { MainActivity.browserIntent(pm, "intent://x#Intent;end"); refusedLink = false; } catch (IllegalArgumentException e) { refusedLink = true; }
+            run++; check(refusedLink, "a non-web link is refused");
         } catch (Throwable t) {
             failed.add("crashed: " + t);
         }
