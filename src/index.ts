@@ -216,6 +216,7 @@ resolver.define('setRoomScanPin', async (req: Req) => roomScan().setRoomScanPin(
 resolver.define('getVpSummary', async (req: Req) => service().getVpSummary(caller(req), { project: req.payload?.project ? String(req.payload.project) : undefined }));
 resolver.define('getItemTrail', async (req: Req) => service().getItemTrail(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('getItemReplay', async (req: Req) => service().getItemReplay(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('getUnitItems', async (req: Req) => service().getUnitItems(caller(req), { unitId: String(req.payload?.unitId ?? '') }));
 resolver.define('portalReplay', async (req: Req) => service('app').portalReplay(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('writeVpReport', async (req: Req) => service().writeVpReport(caller(req)));
 resolver.define('getItemThread', async (req: Req) => service().getItemThread(caller(req), { issueKey: issueKeyOf(req) }));

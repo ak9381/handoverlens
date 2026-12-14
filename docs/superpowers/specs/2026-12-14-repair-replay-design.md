@@ -35,7 +35,21 @@ Every event is a stored audit row; its evidence comes from the stage record it n
 
 Service: `getItemReplay` (panel, VP trail, owner home) and `portalReplay` (crew portal, by the request linked to the item). Site staff read names. A contractor reads items on its own work orders only, each item on the chain checked on its own. An owner reads their own unit only, by role: no names, step names, readings, crew claims or money.
 
-## The room
+## The unit model (15 Dec)
+
+Owner, 15 Dec: "overlay the images on the 3D model", "show the entire unit first and then zoom into the snag when selected", and the model must look like the tower.
+
+When the unit has a plan (the demo types in `src/core/layout.ts`, the plan FlatPlan draws), the stage is `UnitModel3D.tsx`: the plan as the tower's unit pulled out and opened up. Floors per room in the tower's room colors, walls in the tower's slab white with its mullion edge lines, glass with mullion fins at the plan's windows, door gaps from the plan, a balcony rail. Inner walls stand at the tower's cut height (1.25 m); edge walls stand full height until they face the camera, then are cut low (dollhouse cutaway). Soft rounded boxes for what each room holds, in the tower's quiet tones. The tower's light rig, ground and fog.
+
+- Opens on the whole unit (three-quarter view, fitted to the stage), every item in the unit as a marker as it is today. A marker is an HTML button on the model: a small disc in the state color in a thin ink ring, the key beside it in ink, and an ink stem down to a disc on the floor.
+- A beat after the first frame, or on Play, the camera flies (0.8 s ease, a cut with reduced motion) to the replayed item: square to the photo's wall, the pin and the photo in view. From then on the chain's markers show the moment being replayed (a comeback not raised yet has no marker). "Whole unit" flies back.
+- Tapping a marker flies to it. An item on the chain jumps the replay to where that item starts; any other item is replayed in its place (not in the crew portal).
+- The photo of the latest event with one (the raise photo, each step photo, a re-check photo) stands on the model: a 4:3 board in a thin ink frame on the nearest wall within 1.5 m, facing into the room, or upright behind the pin. A new photo fades in over 200 ms (a cut with reduced motion). A tap opens it full size; for the keyboard the same button shows on focus. Textures load lazily, at most 1024 px, freed on close.
+- The crew stand either side of the pin, a step out from the photo's wall.
+
+Data: `Replay.items` (every item in the unit the viewer may read, with its pin as fractions of its room, a drawing pin put back into its room) and `getUnitItems({ unitId })` for a unit opened with no item (the tower's entry, `UnitView.tsx`: `{ unitId, focusIssueKey?, role, onClose }`).
+
+## The room (a unit with no plan)
 
 The item's own scan when it has a layout; else the demo's sample room, labelled "Sample room layout, drawn for the demo. It is not a scan of this home."
 
@@ -45,8 +59,8 @@ The item panel (under the job card), the Trail block the VP view opens, the crew
 
 ## Performance
 
-`Replay.tsx` holds controls and caption only. `Replay3D.tsx` (three.js, the dollhouse) is its own lazy chunk, loaded when a replay opens. The stage, caption and slider keep their size from the first frame, so nothing moves while it loads. Closing unmounts the canvas and frees the WebGL context.
+`Replay.tsx` holds controls and caption only. `UnitModel3D.tsx` and `Replay3D.tsx` (three.js) are lazy chunks; the unit model starts loading when a replay opens, alongside the timeline. Walls, glass, fins and shade are merged into a few meshes so the first frame is quick (budget: 1.5 s to the drawn frame at 1440, 3 s at 4x CPU). The stage, caption and slider keep their size from the first frame, so nothing moves while it loads. Closing unmounts the canvas and frees the WebGL context.
 
 ## Checks
 
-`tests/replay.test.ts` (core and service), `e2e/k6/replay.js` (journeys and edges).
+`tests/replay.test.ts` (core and service), `tests/uiUnitModel.test.ts` (walls, cutaway, furniture, photo placement), `e2e/k6/replay.js` (journeys and edges).
