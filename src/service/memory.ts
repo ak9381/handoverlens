@@ -5,6 +5,7 @@ import type { RaBill } from '../core/runningBill';
 import type { BillPart } from '../core/billPart';
 import { base64ToBytes, bytesToBase64 } from '../core/roomScan';
 import { WAITING_PROP, type WaitingProp } from '../core/notify';
+import { STATUS_PROP, type StatusProp } from '../core/status';
 import type { AtomicOp, Confluence, ConfluencePage, Jira, JiraAdmin, Settings, Store } from './ports';
 
 const clone = <T>(v: T): T => (v === undefined ? v : JSON.parse(JSON.stringify(v)));
@@ -147,9 +148,17 @@ export class FakeJira implements Jira {
    * first. shortcut: only `ssfWaitingWho = currentUser()` (with an optional project clause) is understood; a real JQL
    * parser is Jira's job.
    */
-  async searchJql(jql: string, accountId: string): Promise<{ key: string; summary: string; properties: Record<string, WaitingProp> }[]> {
-    if (!/\bssfWaitingWho\s*=\s*currentUser\(\)/.test(jql)) throw new Error('400: the mock answers only the waiting JQL');
+  async searchJql(jql: string, accountId: string): Promise<{ key: string; summary: string; properties: Record<string, unknown> }[]> {
     const project = /project\s*=\s*"?([A-Z][A-Z0-9]+)"?/.exec(jql)?.[1];
+    // My reports: items whose status property names the person as the raiser (shortcut: newest property first stands in
+    // for Jira's ORDER BY updated DESC).
+    if (/\bssfRaisedBy\s*=\s*currentUser\(\)/.test(jql)) {
+      return [...this.properties]
+        .filter(([k, v]) => k.endsWith(`/${STATUS_PROP}`) && (v as StatusProp).raisedBy === accountId && (!project || k.startsWith(`${project}-`)))
+        .map(([k, v]) => ({ key: k.split('/')[0], summary: this.issues.get(k.split('/')[0])?.summary ?? '', properties: { [STATUS_PROP]: clone(v as StatusProp) } }))
+        .sort((a, b) => b.properties[STATUS_PROP].updatedAt.localeCompare(a.properties[STATUS_PROP].updatedAt) || b.key.localeCompare(a.key, undefined, { numeric: true }));
+    }
+    if (!/\bssfWaitingWho\s*=\s*currentUser\(\)/.test(jql)) throw new Error('400: the mock answers only the waiting and My reports JQL');
     return [...this.properties]
       .filter(([k, v]) => k.endsWith(`/${WAITING_PROP}`) && (v as WaitingProp).who.includes(accountId) && (!project || k.startsWith(`${project}-`)))
       .map(([k, v]) => ({ key: k.split('/')[0], summary: this.issues.get(k.split('/')[0])?.summary ?? '', properties: { [WAITING_PROP]: clone(v as WaitingProp) } }))
@@ -213,7 +222,7 @@ export class FakeJira implements Jira {
     if (punchKey) this.links.set(key, punchKey);
     return key;
   }
-  captures = new Map<string, { labels: string[]; capture?: unknown; photoDataUrl?: string }>();
+  captures = new Map<string, { labels: string[]; capture?: unknown; photoDataUrl?: string; clip?: { id: string; fileName: string } }>();
   async readCapture(key: string) {
     const issue = this.issues.get(key);
     const cap = this.captures.get(key);

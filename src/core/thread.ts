@@ -8,7 +8,7 @@ import { ROLE_WORDS } from './notify';
 /** The app's own rows (a reviewer notified) are written with this actor. */
 export const APP_ACTOR = 'smartsnagfix';
 
-type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string };
+type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string };
 
 const stepNo = (stepId?: string) => (stepId ? stepId.split('#')[1] : undefined);
 const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]}, step ${stepNo(stepId)}` : undefined);
@@ -17,7 +17,15 @@ const sentence = (action: string) => action.replace(/_/g, ' ').replace(/^./, (c)
 function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string {
   const step = d.seq !== undefined ? `step ${d.seq}` : 'a step';
   switch (e.action) {
-    case 'raised': return d.comebackOf ? `Came back after ${d.comebackOf}` : d.source === 'tenant' ? 'Owner reported' : d.source === 'field' ? 'Captured on the phone' : d.source === 'jira' ? 'Brought in from Jira' : 'Raised on a walk';
+    case 'raised': return d.comebackOf ? `${d.recheck ? 'Re-checked and came' : 'Came'} back after ${d.comebackOf}` : d.source === 'tenant' ? 'Owner reported' : d.source === 'field' ? `Captured on the phone${d.pointed ? ', pointed at the spot' : ''}` : d.source === 'jira' ? 'Brought in from Jira' : 'Raised on a walk';
+    case 'recheck_not_fixed': return d.comeback ? `Re-checked: not fixed, came back as ${d.comeback}` : `Re-checked: not fixed, step ${d.seq} sent back`;
+    case 'recheck_passed': return 'Re-checked: still fixed';
+    case 'recheck_no_access': return 'Tried to re-check: no access';
+    case 'reopened_in_jira': return 'Moved out of Done in Jira';
+    case 'jira_edited': return 'Edited in Jira; the original words are kept';
+    case 'moved': return `Moved from ${d.from} to ${d.to}`;
+    case 'closed_duplicate': return `Closed as the same as ${d.of}`;
+    case 'duplicate_merged': return `Reported again as ${d.from}`;
     case 'comeback_step_marked': return `Marked step ${stepNo(d.stepId)} as failed`;
     case 'comeback_step_corrected': return `Changed failed step from ${stepNo(d.from)} to ${stepNo(d.to)}`;
     case 'owner_not_fixed': return 'Owner said it is not fixed';
@@ -65,6 +73,7 @@ function recordFor(e: AuditEntry, d: Detail, records: StageRecord[]): StageRecor
   return records.filter((r) => r.seq === seq && r.recordedAt <= e.at).sort((a, b) => a.recordedAt.localeCompare(b.recordedAt)).at(-1);
 }
 
+const RECHECK = new Set(['recheck_not_fixed', 'recheck_passed']);
 const RECORDING = new Set(['stage_verified', 'stage_witness_pending', 'stage_headcount_pending', 'stage_rejected', 'quick_fix_recorded']);
 
 /** rawText: the item's frozen words, shown on the row an owner raised. limitOf: the step's limit as text ("<= 1.5"). */
@@ -81,6 +90,14 @@ export function itemThread(audit: AuditEntry[], records: StageRecord[], nameOf: 
     if (cite) evidence.cite = cite;
     const r = RECORDING.has(e.action) ? recordFor(e, d, records) : undefined;
     if (r?.photoKey) evidence.photoKey = r.photoKey;
+    // A re-check carries its own photo and the proof photo it was compared with; a duplicate brings its raise photo.
+    if (RECHECK.has(e.action) || e.action === 'duplicate_merged') {
+      if (d.photoKey) evidence.photoKey = d.photoKey;
+      if (d.beforeKey) evidence.beforeKey = d.beforeKey;
+      if (d.beforeAt) evidence.beforeAt = d.beforeAt;
+      if (d.beforeHint) evidence.beforeHint = d.beforeHint;
+      if (e.action === 'duplicate_merged' && d.words) evidence.ownerWords = d.words;
+    }
     if (r?.reading !== undefined) {
       const limit = limitOf(r.stepId);
       evidence.reading = `${r.reading} ${r.readingUnit ?? ''}`.trim() + (limit ? `, limit ${limit}` : '');

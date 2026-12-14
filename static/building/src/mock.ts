@@ -229,10 +229,23 @@ export async function createMock() {
     },
     // Mock only: what the Capture app does on a real site. It creates a labelled Jira issue with the capture property
     // and photo, and the issue-created trigger brings it in. No trade sent, as the phone sends none now.
+    // A re-check from My reports adds recheckOf and verdict (and failedStep, urgent); pointFound and a clip ride along
+    // as the phones send them. p.as: the event's user (default the signed-in person).
     phoneCapture: async (p) => {
       const [key] = await jira.createIssues('HL', 'Task', [{ summary: String(p?.text ?? '').slice(0, 80) || 'Phone capture', description: String(p?.text ?? '') }]);
-      jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { unitId: p?.unitId, room: p?.room, trade: p?.trade ?? '', text: p?.text, pointX: p?.pointX, pointY: p?.pointY }, ...(p?.dataUrl ? { photoDataUrl: p.dataUrl } : {}) });
-      return svc.ingestCapture(key, me.accountId);
+      const extra = Object.fromEntries(['recheckOf', 'verdict', 'failedStep', 'urgent', 'hazard', 'pointFound'].filter((k) => p?.[k] !== undefined).map((k) => [k, p[k]]));
+      const clip = p?.clip ? (await jira.addAttachment(key, 'clip.mp4', new TextEncoder().encode('mock clip'), 'video/mp4')) : undefined;
+      jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { unitId: p?.unitId, room: p?.room, trade: p?.trade ?? '', text: p?.text, pointX: p?.pointX, pointY: p?.pointY, ...extra }, ...(p?.dataUrl ? { photoDataUrl: p.dataUrl } : {}), ...(clip ? { clip: { id: clip.id, fileName: 'clip.mp4' } } : {}) });
+      return svc.ingestCapture(key, String(p?.as ?? me.accountId));
+    },
+    // Mock only: someone moves an item in plain Jira (outside the app), and the issue update event runs.
+    jiraMove: async (p) => {
+      const key = String(p?.issueKey ?? '');
+      const to = p?.to === 'done' ? 'done' : p?.to === 'indeterminate' ? 'indeterminate' : 'new';
+      const issue = jira.issues.get(key);
+      if (!issue) return { ok: false, error: { code: 'NOT_FOUND', message: `No issue ${key}` } };
+      issue.status = to === 'done' ? 'Done' : to === 'new' ? 'To Do' : 'In Progress';
+      return { ok: true, data: { seen: await svc.jiraUpdated(key, { category: to, by: me.accountId, fields: ['status'] }) } };
     },
   };
   return {

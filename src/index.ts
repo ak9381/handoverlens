@@ -175,6 +175,12 @@ resolver.define('removePlanImage', async (req: Req) => property().removePlanImag
 resolver.define('getPlanImage', async (req: Req) => service().getPlanImage(caller(req), req.payload));
 resolver.define('rejectQuickFix', async (req: Req) => service().rejectQuickFix(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('setNotice', async (req: Req) => service().setNotice(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+// Re-check (QA or a witness, from the Forge context) and the triage field cases: the account always comes from the context.
+resolver.define('recheckItem', async (req: Req) => service().recheckItem(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('recheckNoAccess', async (req: Req) => service().recheckNoAccess(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('markDuplicate', async (req: Req) => service().markDuplicate(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('moveOptions', async (req: Req) => service().moveOptions(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('moveItem', async (req: Req) => service().moveItem(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 // Connect WhatsApp (Settings): Jira admins only, checked in the service. The secret is returned once, on generate.
 resolver.define('whatsappSetup', async (req: Req) => whatsappDesk('user').whatsappSetup(caller(req)));
 resolver.define('whatsappGenerateSecret', async (req: Req) => whatsappDesk('user').whatsappGenerateSecret(caller(req)));
@@ -296,7 +302,7 @@ export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionConte
   out('create-handover-report', p, ctx, await service().createHandoverReport(actionCaller(ctx), { issueKey: actionIssueKey(p), spaceKey: p.spaceKey ? String(p.spaceKey) : undefined }));
 
 // ---------- Android capture app: issues labelled handoverlens-capture become punch items ----------
-type IssueEvent = { issue?: { key?: string; fields?: { labels?: string[] } }; atlassianId?: string };
+type IssueEvent = { issue?: { key?: string; fields?: { labels?: string[]; status?: { statusCategory?: { key?: string } } } }; atlassianId?: string; changelog?: { items?: { field?: string; fieldId?: string }[] } };
 export const captureCreated = async (event: IssueEvent) => {
   const key = String(event?.issue?.key ?? '');
   if (!key) return;
@@ -312,6 +318,12 @@ export const captureCreated = async (event: IssueEvent) => {
   console.log(`capture ${key}: ${made.ok ? 'ingested' : made.error.code + ' ' + made.error.message}`);
   // Already a punch item (the photo upload is an issue update): pick up the photo if it wasn't there yet.
   if (!made.ok && made.error.code === 'INVALID_STATE') await svc.fillCapturePhoto(key);
+  // An item moved out of Done or edited in plain Jira: recorded, and QA is asked to re-check it. Never moves Jira.
+  if (!made.ok && made.error.code === 'INVALID_STATE') {
+    const fields = (event.changelog?.items ?? []).map((i) => String(i.fieldId ?? i.field ?? '').toLowerCase());
+    const seen = await svc.jiraUpdated(key, { category: event.issue?.fields?.status?.statusCategory?.key, by: String(event.atlassianId ?? ''), fields });
+    if (seen !== 'none') console.log(`jira update ${key}: ${seen}`);
+  }
 };
 
 // ---------- WhatsApp webtrigger (signed by the holdpoint-whatsapp Worker) ----------

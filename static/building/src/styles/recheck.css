@@ -1,0 +1,25 @@
+/* Re-check, the triage field cases and the trail's side-by-side photos. Neutral grays and the state tones from the
+   tokens only; flat, no shadows. */
+.hl-recheck { display: grid; gap: var(--hl-s-100); }
+.hl-recheck-title { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); outline: none; }
+.hl-recheck-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: var(--hl-s-100); align-items: end; }
+.hl-snap { margin: 0; display: grid; gap: var(--hl-s-050); min-width: 0; }
+.hl-snap img, .hl-snap-none { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--hl-r-sm); border: 1px solid var(--hl-photo-edge, var(--hl-border)); background: var(--hl-sunken); }
+.hl-snap figcaption, .hl-snap-cap { font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+.hl-recheck-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }
+.hl-recheck-big { display: grid; gap: var(--hl-s-100); }
+.hl-recheck-big .hl-btn { min-height: 48px; font-size: var(--hl-fs-body); justify-content: center; }
+.hl-recheck-big .hl-link { justify-self: start; }
+.hl-recheck-hint { margin: 0; color: var(--hl-subtle); }
+.hl-recheck textarea, .hl-recheck select, .hl-fieldfix input, .hl-fieldfix select { width: 100%; max-width: 100%; box-sizing: border-box; }
+.hl-recheck-entry, .hl-fieldfix-links { gap: var(--hl-s-200); }
+.hl-recheck-ask { display: grid; gap: var(--hl-s-100); border-color: var(--hl-fixing-edge); }
+.hl-recheck-ask p { display: flex; align-items: center; gap: var(--hl-s-075); margin: 0; font-weight: 600; }
+.hl-recheck-ask .hl-btn { justify-self: start; }
+.hl-fieldfix { display: grid; gap: var(--hl-s-100); }
+.hl-cliplink { display: inline-flex; align-items: center; gap: var(--hl-s-050); color: var(--hl-link); font-size: var(--hl-fs-small); margin: var(--hl-s-050) 0; }
+.hl-cameback { display: flex; align-items: center; gap: var(--hl-s-075); margin: var(--hl-s-100) 0 0; font-weight: 600; }
+/* The trail: a re-check row shows the proof it was compared with and the new photo, side by side, labelled by date. */
+.hl-thread .hl-recheck-pair { grid-template-columns: repeat(2, minmax(0, 160px)); margin-top: var(--hl-s-050); }
+/* Urgent (dangerous now, or the words name a live hazard): a red mark on a queue row. */
+.hl-danger-mark { display: inline-flex; align-items: center; gap: var(--hl-s-050); color: var(--hl-open-text); font-weight: 700; font-size: var(--hl-fs-small); }

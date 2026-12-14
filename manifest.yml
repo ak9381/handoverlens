@@ -90,6 +90,14 @@ app:
             type: any
           pick:
             type: any
+          recheckAt:
+            type: string
+          duplicateOf:
+            type: string
+          clip:
+            type: any
+          reopenedInJira:
+            type: any
         indexes:
           - name: by-unit
             partition:
@@ -569,6 +577,18 @@ modules:
         - path: since
           type: date
           searchAlias: ssfWaitingSince
+    # My reports on the phones: what each person raised, with one status word, in one JQL. Account ids, codes and a
+    # time only (handoverlens.status, written as the app). A module, not a scope: a minor version, no consent again.
+    - key: hl-status-index
+      entityType: issue
+      propertyKey: handoverlens.status
+      values:
+        - path: raisedBy
+          type: user
+          searchAlias: ssfRaisedBy
+        - path: word
+          type: string
+          searchAlias: ssfStatus
   rovo:agent:
     - key: hl-agent
       name: SmartSnagFix
