@@ -134,6 +134,76 @@ public class SelfCheck extends Instrumentation {
             }
             run++; check(allRefused, "re-check refused for another project's key, a bad key or no verdict");
             run++; check("Sent. HL-57 will be re-checked.".equals(MainActivity.recheckSentTitle("HL-57")), "re-check sent words");
+
+            // Point and speak: made-up hands, 5 frames a second.
+            List<Point.Sample> steady = new ArrayList<>();
+            for (int k = 0; k < 10; k++) {
+                boolean still = k >= 2 && k <= 6;
+                float x = still ? 0.5f + (k % 2) * 0.01f : 0.1f + k * 0.08f;
+                steady.add(new Point.Sample(k * 200L, hand(x, 0.5f, x, 0.55f), k == 4 ? 50 : 10 + k));
+            }
+            int[] w = Point.steadyWindow(steady);
+            run++; check(w != null && w[0] == 2 && w[1] == 6, "steady fingertip for 0.8 s is a point");
+            Point.Choice pc = Point.choose(steady);
+            run++; check(pc.found && pc.index == 4 && Math.abs(pc.px - 0.5) < 1e-6 && Math.abs(pc.py - 0.45) < 1e-6, "sharpest frame of the point, pin one segment past the tip");
+            List<Point.Sample> moving = new ArrayList<>();
+            for (int k = 0; k < 9; k++) moving.add(new Point.Sample(k * 200L, hand(0.1f + k * 0.05f, 0.5f, 0.1f + k * 0.05f, 0.55f), k == 4 ? 99 : k == 8 ? 200 : 1));
+            Point.Choice m = Point.choose(moving);
+            run++; check(Point.steadyWindow(moving) == null && !m.found && m.px < 0 && m.index == 4, "no point: the sharpest middle frame, no pin");
+            List<Point.Sample> brief = new ArrayList<>();
+            for (int k = 0; k < 6; k++) brief.add(new Point.Sample(k * 200L, k == 2 || k == 3 ? hand(0.5f, 0.5f, 0.5f, 0.55f) : hand(0.1f * k, 0.9f, 0.1f * k, 0.95f), 1));
+            run++; check(Point.steadyWindow(brief) == null, "a 0.2 s pause is not a point");
+            List<Point.Sample> gap = new ArrayList<>();
+            for (int k = 0; k < 6; k++) gap.add(new Point.Sample(k * 200L, k == 2 ? null : hand(0.5f, 0.5f, 0.5f, 0.55f), 1));
+            int[] g = Point.steadyWindow(gap);
+            run++; check(g != null && g[0] == 3 && g[1] == 5, "a frame with no hand breaks the point");
+            List<Point.Sample> two = new ArrayList<>();
+            for (int k = 0; k < 12; k++) two.add(new Point.Sample(k * 200L, k < 3 ? hand(0.2f, 0.2f, 0.2f, 0.25f) : hand(0.7f, 0.7f, 0.7f, 0.75f), 1));
+            int[] t2 = Point.steadyWindow(two);
+            run++; check(t2 != null && t2[0] == 3 && t2[1] == 11, "the longest point wins");
+            List<Point.Sample> covered = new ArrayList<>();
+            for (int k = 0; k < 4; k++) {
+                float[] h = hand(0.5f, 0.5f, 0.5f, 0.55f);
+                if (k == 1) { h[2 * 4] = 0.5f; h[2 * 4 + 1] = 0.45f; } // the thumb tip over the spot
+                covered.add(new Point.Sample(k * 200L, h, k == 1 ? 90 : k == 2 ? 60 : 5));
+            }
+            run++; check(Point.choose(covered).index == 2, "a frame where the hand covers the spot is passed over");
+            double[] edge = Point.pin(hand(0.02f, 0.5f, 0.06f, 0.5f));
+            run++; check(edge[0] == 0 && Math.abs(edge[1] - 0.5) < 1e-6, "the pin stays inside the frame");
+            int[] flat = new int[100], checker = new int[100];
+            for (int k = 0; k < 100; k++) { flat[k] = 128; checker[k] = ((k / 10 + k % 10) % 2) * 255; }
+            run++; check(Point.sharpness(flat, 10, 10) == 0 && Point.sharpness(checker, 10, 10) > 1000, "sharpness: flat is 0, a checker is high");
+            run++; check(Point.choose(new ArrayList<>()) == null, "no frames: nothing chosen");
+            android.util.Size clip = MainActivity.pickClip(new android.util.Size[]{new android.util.Size(1920, 1080), new android.util.Size(1280, 720), new android.util.Size(960, 720), new android.util.Size(640, 480)});
+            run++; check(clip.getWidth() == 1280 && clip.getHeight() == 720, "the clip is 720p at most");
+            run++; check(pc.found && !m.found, "pointFound is set from the choice");
+
+            // The sampled frame is drawn through the preview's matrix, as the screen shows it.
+            android.graphics.Bitmap raw = android.graphics.Bitmap.createBitmap(50, 100, android.graphics.Bitmap.Config.ARGB_8888);
+            raw.eraseColor(0xFF0000FF);
+            new android.graphics.Canvas(raw).drawRect(0, 0, 10, 100, paint(0xFFFF0000));
+            android.graphics.Bitmap same = MainActivity.asSeen(raw.copy(raw.getConfig(), true), new android.graphics.Matrix(), 0.5f);
+            android.graphics.Matrix zoom = new android.graphics.Matrix();
+            zoom.setScale(2, 1, 50, 100);
+            android.graphics.Bitmap zoomed = MainActivity.asSeen(raw, zoom, 0.5f);
+            run++; check(same.getPixel(5, 50) == 0xFFFF0000 && zoomed.getPixel(5, 50) == 0xFF0000FF && zoomed.getPixel(40, 50) == 0xFF0000FF, "the frame follows the preview's matrix");
+
+            // MediaPipe runs on this phone (its model loads from the APK) and finds no hand in a blank frame.
+            boolean ran;
+            try (com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker h = com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker.createFromOptions(c,
+                    com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker.HandLandmarkerOptions.builder()
+                            .setBaseOptions(com.google.mediapipe.tasks.core.BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
+                            .setRunningMode(com.google.mediapipe.tasks.vision.core.RunningMode.IMAGE).setNumHands(1).build())) {
+                android.graphics.Bitmap blank = android.graphics.Bitmap.createBitmap(360, 800, android.graphics.Bitmap.Config.ARGB_8888);
+                blank.eraseColor(0xFFB8B2A6);
+                ran = h.detect(new com.google.mediapipe.framework.image.BitmapImageBuilder(blank).build()).landmarks().isEmpty();
+            } catch (Throwable t) { ran = false; failed.add("MediaPipe: " + t); }
+            run++; check(ran, "MediaPipe hand landmarker runs and sees no hand in a blank frame");
+            // Its usage logger has no backend to send to (the manifest removes it).
+            android.content.pm.ServiceInfo si = pm.getServiceInfo(new android.content.ComponentName(c, "com.google.android.datatransport.runtime.backends.TransportBackendDiscovery"), android.content.pm.PackageManager.GET_META_DATA);
+            boolean backend = false;
+            if (si.metaData != null) for (String k : si.metaData.keySet()) backend |= k.startsWith("backend:");
+            run++; check(!backend, "no usage-logging backend is registered");
         } catch (Throwable t) {
             failed.add("crashed: " + t);
         }
@@ -178,6 +248,21 @@ public class SelfCheck extends Instrumentation {
         java.lang.reflect.Field f = MainActivity.class.getDeclaredField(field);
         f.setAccessible(true);
         f.set(o, v);
+    }
+
+    private static android.graphics.Paint paint(int color) {
+        android.graphics.Paint p = new android.graphics.Paint();
+        p.setColor(color);
+        return p;
+    }
+
+    /** A made-up hand: the fingertip and the joint below it where given, every other landmark well below them. */
+    private static float[] hand(float tipX, float tipY, float dipX, float dipY) {
+        float[] h = new float[42];
+        for (int k = 0; k < 21; k++) { h[2 * k] = tipX; h[2 * k + 1] = Math.min(1f, tipY + 0.15f + k * 0.005f); }
+        h[2 * Point.TIP] = tipX; h[2 * Point.TIP + 1] = tipY;
+        h[2 * Point.DIP] = dipX; h[2 * Point.DIP + 1] = dipY;
+        return h;
     }
 
     private static boolean reportsRefused(String key, Units.Catalog cat) {

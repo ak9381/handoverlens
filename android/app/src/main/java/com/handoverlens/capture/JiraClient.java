@@ -35,14 +35,20 @@ final class JiraClient {
 
     /** unitLabel is the name people know (Unit 0101) for the summary; unit is the stored id SmartSnagFix routes by. */
     String raise(String project, String unit, String unitLabel, String room, String text, double px, double py) throws Exception {
-        return raise(project, unitLabel + ", " + room, capture(unit, room, text, px, py), text);
+        return raise(project, unitLabel + ", " + room, capture(unit, room, text, px, py), text, null);
     }
 
-    /** Any capture: the place for the summary, the property (a plain capture or a re-check) and the words. */
-    String raise(String project, String where, JSONObject capture, String text) throws Exception {
+    /** The largest clip the app uploads. */
+    static final long CLIP_MAX = 5_000_000;
+
+    /**
+     * Any capture: the place for the summary, the property (a plain capture or a re-check), the words, and the line
+     * under them in the description (null: the usual one).
+     */
+    String raise(String project, String where, JSONObject capture, String text, String footer) throws Exception {
         String summary = "[" + where + "] " + (text.length() > 80 ? text.substring(0, 80) + "…" : text);
         JSONObject doc = new JSONObject().put("type", "doc").put("version", 1).put("content", new JSONArray().put(
-                new JSONObject().put("type", "paragraph").put("content", new JSONArray().put(new JSONObject().put("type", "text").put("text", text + "\n\nCaptured on the SmartSnagFix Capture app.")))));
+                new JSONObject().put("type", "paragraph").put("content", new JSONArray().put(new JSONObject().put("type", "text").put("text", text + "\n\n" + (footer == null ? "Captured on the SmartSnagFix Capture app." : footer))))));
         JSONObject fields = new JSONObject().put("project", new JSONObject().put("key", project)).put("issuetype", new JSONObject().put("name", "Task"))
                 .put("summary", summary).put("description", doc).put("labels", new JSONArray().put("handoverlens-capture"));
         JSONObject body = new JSONObject().put("fields", fields).put("properties", new JSONArray().put(new JSONObject().put("key", "handoverlens.capture").put("value", capture)));
@@ -54,14 +60,14 @@ final class JiraClient {
         return new JSONObject(res).getString("key");
     }
 
-    void attach(String issueKey, byte[] jpeg) throws Exception {
+    void attach(String issueKey, byte[] data, String name, String mime) throws Exception {
         String boundary = "hl" + System.currentTimeMillis();
         HttpURLConnection c = open("/rest/api/3/issue/" + issueKey + "/attachments", "POST");
         c.setRequestProperty("X-Atlassian-Token", "no-check");
         c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
         ByteArrayOutputStream b = new ByteArrayOutputStream();
-        b.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"capture.jpg\"\r\nContent-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-        b.write(jpeg);
+        b.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + name + "\"\r\nContent-Type: " + mime + "\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+        b.write(data);
         b.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
         write(c, b.toByteArray());
         String res = read(c);

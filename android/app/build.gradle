@@ -1,7 +1,8 @@
 plugins { id 'com.android.application' }
 
 // HandoverLens Capture: camera first; photo, marked spot, note by voice or text -> a punch item in Jira.
-// Plain Android framework only (no third-party libraries).
+// The Android framework plus one library: MediaPipe Tasks Vision (Apache-2.0) finds the pointing fingertip on the
+// phone. Its model is in assets (source and checksum in android/THIRD_PARTY.md).
 android {
     namespace 'com.handoverlens.capture'
     compileSdk 36
@@ -11,9 +12,19 @@ android {
         targetSdk 36
         versionCode 1
         versionName '0.1.0'
+        // Phones only: MediaPipe ships native code per ABI, and the other two are emulators.
+        ndk { abiFilters 'arm64-v8a', 'armeabi-v7a' }
     }
+    // MediaPipe maps the model straight from the APK, so it must stay uncompressed.
+    androidResources { noCompress += 'task' }
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
     }
+}
+
+dependencies {
+    // MediaPipe builds its usage logger on every start, so its transport classes must be present; the manifest
+    // removes the backend that would send anything, so nothing leaves the phone except calls to the person's site.
+    implementation 'com.google.mediapipe:tasks-vision:1.2.3'
 }
