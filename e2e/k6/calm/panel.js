@@ -7,16 +7,18 @@ import { WIDTHS, openScreen, withinBudget, foldOpens, noShift, onePrimary } from
 // [controls, texts] at first sight. Before: 9dbd012 (production 5.16.0), measured with calm/measure.js.
 // HL-10 as QA: the claim was on the card and again in the step below (a second photo, bars, chips, Accept, Send back).
 const HL10_BEFORE = { 390: [24, 27], 1440: [24, 27] };
-const HL10_BUDGET = { 390: [19, 22], 1440: [19, 22] }; // after: 19 and 22
+// Budgets after the merge with main (7592fc6): +1 control on every panel for Watch the repair (replay-open), and +1 more
+// on HL-25 for Wrong unit or room? (move-open, QA's field fix before any step is recorded).
+const HL10_BUDGET = { 390: [20, 22], 1440: [20, 22] }; // after: 20 and 22
 // HL-10's More, opened: cause, an 8-row plan table with its tags, 18 history rows, trail, materials, room in 3D.
 const MORE_BEFORE = { 390: [28, 116], 1440: [28, 116] };
-const MORE_BUDGET = { 390: [25, 24], 1440: [25, 24] }; // after: 25 and 24
+const MORE_BUDGET = { 390: [26, 24], 1440: [26, 24] }; // after: 26 and 24
 // HL-17 as the approver: the card, then the band repeating Review the fix plan and Ask, then More open with the plan.
 const PLAN_BEFORE = { 390: [21, 73], 1440: [21, 73] };
-const PLAN_BUDGET = { 390: [11, 18], 1440: [11, 18] }; // after: 11 and 18
+const PLAN_BUDGET = { 390: [12, 18], 1440: [12, 18] }; // after: 12 and 18
 // HL-25 as QA (a comeback before its plan): the band said "record the cause" over the comeback.
 const CB_BEFORE = { 390: [10, 21], 1440: [10, 21] };
-const CB_BUDGET = { 390: [10, 12], 1440: [10, 12] }; // after: 10 and 12
+const CB_BUDGET = { 390: [12, 12], 1440: [12, 12] }; // after: 12 and 12
 
 // Drawn: a box, and no closed <details> above it (Chrome keeps a box for what a closed fold hides).
 const drawn = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => {
