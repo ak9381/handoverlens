@@ -221,7 +221,12 @@ export class VpDesk {
         text: `${r.contractor} · ${r.trade}: ${r.items.text} items, ${r.closed.text} closed, ${r.provenFirstTime.text} proven first time, comebacks ${r.comebacks.text}${r.byStep.length ? ` (${r.byStep.map((g) => `${g.procedureId} step ${g.stepNo}: ${g.keys.join(', ')}`).join('; ')})` : ''}, held on pay apps ${heldText(r.held)}`,
         sources: [...r.items.sources, ...r.held.sources],
       }));
-      const lines = [...numbers, ...contractors].filter((l) => l.sources.length && !BANNED_WORDS.test(l.text));
+      // A named contractor keeps the rows about its own items, work orders or name.
+      // A source is an item key or a pay app line ("WO-113 Pay app #1 line 4", its work order first).
+      const mine = new Set(rolls.flatMap((r) => [...r.items.sources, ...r.woIds]));
+      const about = (d: (typeof sum.discrepancies)[number]) => !name || d.sources.some((x) => mine.has(x.split(' ')[0])) || rolls.some((r) => d.text.includes(r.contractor));
+      const out = sum.discrepancies.filter(about).map((d) => ({ text: `Out of line: ${d.text}`, sources: d.sources }));
+      const lines = [...numbers, ...out, ...contractors].filter((l) => l.sources.length && !BANNED_WORDS.test(l.text));
       return ok({ lines, note: sum.note, ...(sum.ratesNote ? { ratesNote: sum.ratesNote } : {}) });
     });
   }

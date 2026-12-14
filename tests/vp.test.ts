@@ -253,11 +253,28 @@ describe('vp-brief', () => {
     expect(b.note).toMatch(/^Counted from punch items/);
   });
 
+  it('one line per discrepancy, with the same sources, in rule order', async () => {
+    const m = await seeded();
+    const d = data(await m.vp.getVpSummary(me, {})).discrepancies;
+    const b = data(await m.vp.vpBrief(me, {}));
+    const out = b.lines.filter((l) => l.text.startsWith('Out of line: '));
+    expect(out).toEqual(d.map((x) => ({ text: `Out of line: ${x.text}`, sources: x.sources })));
+    expect(out.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('a named contractor keeps the discrepancies about its items', async () => {
+    const m = await seeded();
+    const b = data(await m.vp.vpBrief(me, { contractor: 'VoltLine' }));
+    expect(b.lines.some((l) => l.text.includes('MS-WP-03 step 8'))).toBe(false);
+    const aq = data(await m.vp.vpBrief(me, { contractor: 'AquaSeal' }));
+    expect(aq.lines.some((l) => l.text === 'Out of line: MS-WP-03 step 8 came back 3 times in 90 days')).toBe(true);
+  });
+
   it('a named contractor narrows to its roll-up; an unknown one is NOT_FOUND', async () => {
     const m = await seeded();
     const b = data(await m.vp.vpBrief(me, { contractor: 'aquaseal' }));
-    expect(b.lines).toHaveLength(1);
-    expect(b.lines[0].text).toMatch(/^AquaSeal Contractors · Plumbing: 15 items, 5 closed, 1 of 5 proven first time, comebacks 4 \(80%\)/);
+    expect(b.lines.filter((l) => !l.text.startsWith('Out of line: '))).toHaveLength(1);
+    expect(b.lines.at(-1)!.text).toMatch(/^AquaSeal Contractors · Plumbing: 15 items, 5 closed, 1 of 5 proven first time, comebacks 4 \(80%\)/);
     const none = await m.vp.vpBrief(me, { contractor: 'Nobody' });
     expect(!none.ok && none.error.code).toBe('NOT_FOUND');
   });

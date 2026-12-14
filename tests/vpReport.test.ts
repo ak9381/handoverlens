@@ -56,6 +56,14 @@ describe('weekly VP page', () => {
     expect(body.endsWith('<p><em>Fictional demo rates.</em></p>')).toBe(true);
   });
 
+  it('lists each discrepancy with its rule, text and keys; none says so', () => {
+    const body = vpReportPage(summary, { projectName: 'P', writtenBy: 'W' });
+    expect(body).toContain('<h2>Out of line, found by rules</h2>');
+    expect(body).toContain('<tr><td>Comebacks at one step</td><td>MS-WP-03 step 8 came back 3 times in 90 days</td><td>HL-19, HL-23, HL-24</td></tr>');
+    expect(body.indexOf('Out of line')).toBeLessThan(body.indexOf('By contractor'));
+    expect(vpReportPage({ ...summary, discrepancies: [] }, { projectName: 'P', writtenBy: 'W' })).toContain('<p>Nothing out of line by the rules this week.</p>');
+  });
+
   it('no rates note: ends with the note', () => {
     expect(vpReportPage(summary, { projectName: 'P', writtenBy: 'W' }).endsWith('<p>Counted from punch items.</p>')).toBe(true);
   });
