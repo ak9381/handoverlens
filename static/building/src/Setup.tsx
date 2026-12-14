@@ -283,7 +283,7 @@ export function SetupWizard({ onDone, onCancel, replacesDemo }: { onDone: () => 
               </button>
             ))}
           </div>
-          {replacesDemo && <div className="hl-msg warning" role="note" data-testid="replaces-demo"><Icon name="warning" size={14} /><span>This puts the demo away: HL-3, HL-10 and the other demo items stop working until you press Bring the demo back (in Settings). Your own property replaces it.</span></div>}
+          {replacesDemo && <div className="hl-msg warning" role="note" data-testid="replaces-demo"><Icon name="warning" size={14} /><span>This puts the demo away: its punch items stop working until you press Bring the demo back (in Settings). Your own property replaces it.</span></div>}
           <div className="hl-wiz-pair wide-first">
             <div className="hl-field">
               <label htmlFor="pn">Name</label>

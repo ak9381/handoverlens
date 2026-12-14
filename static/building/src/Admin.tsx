@@ -75,7 +75,7 @@ export default function Admin() {
     setMsg({ kind: 'info', text: 'Putting the DemoDev items back to their starting state.' });
     const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: `Resetting: ${d} of ${t}.` }));
     setBusy(false);
-    setMsg(e ? { kind: 'error', text: e } : { kind: 'success', text: `Reset done. HL-3 is back to steps 1 and 2 recorded.` });
+    setMsg(e ? { kind: 'error', text: e } : { kind: 'success', text: `Reset done. ${s?.settings.wowIssueKey ?? 'The first demo item'} is back to steps 1 and 2 recorded.` });
     load();
   };
   const [storyMsg, setStoryMsg] = useState<{ kind: string; text: string } | null>(null);

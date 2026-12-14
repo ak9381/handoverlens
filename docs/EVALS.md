@@ -127,3 +127,13 @@ Production install, version 5.10.0, on the owner's Rovo site. Nothing simulated.
 Screenshot: `screenshots/live-brief-links-5100.jpg`.
 
 **Closed on production 5.10.0.** The extra square brackets are gone (0 of 5, was 3 of 5 on 5.9.0). Unit and Room now carry only their reason as plain text and the property book page is cited once on its own line, so there is no inline "[page title, version N](url)" cite left for Rovo to wrap.
+
+## Live re-run on production 5.11.0 (14 Dec 2026): claim-only answer
+
+Production install on the owner's Rovo site, latest production deploy 2026-12-14T07:29:32Z. Nothing simulated. Each run is a new Rovo chat with the SmartSnagFix agent picked by name in Ask Rovo on the HL-37 work item (the README's HL-10 item), after the demo was brought back so the step 6 crew claim was pending. Pass rule: the claim line once, no "missing steps", no "record" wording.
+
+| Prompt | Runs | Claim line once | No "missing steps" | No "record" | Failures quoted |
+|---|---|---|---|---|---|
+| Why can't HL-37 close? | 5 | 5 | 5 | 0 | Every run, word for word the same: "Can't close HL-37: 1 claim to check." then "Step 6, apply membrane, two coats, 4 in up the wall: claimed 5 crew, allowance 2; the engineer has to accept or send it back." with the DemoDev MS-WP-03 Bathroom waterproofing repair link, then "An engineer (QA or an approver) who did not record the step accepts it with a reason or sends it back." and "Waiting on QA: check the claim on step 6." The only "record" is in "who did not record the step". |
+
+**Partly closed on production 5.11.0.** The 5.10.0 flaws are gone: no "Open the punch item to record the missing steps." and the step 6 line appears once (5 of 5). One "record" remains, in the sentence naming who may check the claim; it gives no wrong instruction, but it fails the strict no-"record" rule (0 of 5).

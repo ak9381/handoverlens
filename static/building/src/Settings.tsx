@@ -464,7 +464,7 @@ export function DemoBack({ name }: { name: string }) {
   return (
     <section className="hl-startover" aria-labelledby="demo-back-h" data-testid="demo-back">
       <h3 id="demo-back-h">Bring the demo back</h3>
-      <p className="hl-field-help">The demo (HL-3, HL-10 and the rest) is put away while {name} is set up. Bringing it back forgets {name}; Jira issues stay.</p>
+      <p className="hl-field-help">The demo's punch items are put away while {name} is set up. Bringing it back forgets {name}; Jira issues stay.</p>
       {!open ? (
         <button type="button" className="hl-btn" data-testid="demo-back-open" onClick={() => setOpen(true)}>Bring the demo back…</button>
       ) : (
