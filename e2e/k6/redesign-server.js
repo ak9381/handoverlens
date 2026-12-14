@@ -31,7 +31,7 @@ const panel = async (page, key) => {
 
 /** 1. QA: a phone capture lands in the triage group saying "phone", QA accepts it, and it leaves every waiting list. */
 async function captureTriage() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     await call(page, 'saveSetup', { roleMap: { 'quinn-qa': 'qa' } });
     const cap = await capture(page);
@@ -65,7 +65,7 @@ async function captureTriage() {
 
 /** 2. The contractor records HL-3 step 5 (a witness hold point): the property lists the witness, and witnessing clears it. */
 async function waitingProp() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     await call(page, 'saveSetup', { roleMap: { 'aaron-witness': 'witness' } });
     const rec = await toHold(page);
@@ -102,7 +102,7 @@ async function waitingProp() {
 
 /** Edges: a double tap on Accept, a reload mid-triage, an unknown room, and demo mode's one person. */
 async function edges() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     // Unknown room: refused with words the phone shows, and nothing is made.
     const before = await call(page, 'triageQueue');

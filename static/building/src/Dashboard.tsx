@@ -1,7 +1,7 @@
 // The builder's dashboard, one job per tab. Site (QA): what waits on your team, what is late as one line, then the
 // daily headcount as one line. Bills (approver, billing engineer): the bill check. Overview: four counts, one chart
 // (by contractor, or by trade) whose rows open the contractor's record, and the units ready for a handover record.
-import { useCallback, useEffect, useId, useRef, useState, type ReactElement } from 'react';
+import { useCallback, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { TRADE_NAMES } from '@app/core/scope';
 import type { Dashboard as Data, MusterToday } from '@app/service/service';
 import type { Role } from '@app/core/types';
@@ -19,6 +19,7 @@ import ProcedureChanges, { type View as ProcedureView } from './ProcedureChanges
 import { Icon, type IconName } from './icons';
 import { MiniRail } from './viz';
 import RowThumb, { byDecision, fromPhone, overdueWords, type Decision } from './Rows';
+import type { DashView } from './Building';
 
 export type DashTab = 'site' | 'bills' | 'overview' | 'vp' | 'agent';
 const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'bills', label: 'Bills' }, { id: 'overview', label: 'Overview' }, { id: 'vp', label: 'VP' }, { id: 'agent', label: 'Agent activity' }];
@@ -324,8 +325,21 @@ function Loading() {
   );
 }
 
-/** `onRaised`: a punch item was raised here, so the host's own unit list (the sidebar) reloads too. */
-export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFromTower, onTab, refreshKey, role }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; onRaised?: () => void; onRaiseFromTower?: () => void; onTab?: (tab: DashTab) => void; refreshKey: number; role?: Role | null }) {
+/** The one switch between the tower and the lists. Pressed: the lists are showing. */
+function ListToggle({ view, onView }: { view: DashView; onView: (v: DashView) => void }) {
+  return (
+    <button type="button" className="hl-viewtoggle" aria-pressed={view === 'list'} data-testid="view-list" onClick={() => onView(view === 'list' ? 'tower' : 'list')}>
+      <Icon name="list" size={16} />
+      List
+    </button>
+  );
+}
+
+/**
+ * `onRaised`: a punch item was raised here, so the host's own unit list (the sidebar) reloads too.
+ * `view` tower: the dashboard is the tower (`tower`), with a witness's own decisions first; list: the tabs.
+ */
+export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFromTower, onTab, refreshKey, role, view = 'list', onView, tower, title }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; onRaised?: () => void; onRaiseFromTower?: () => void; onTab?: (tab: DashTab) => void; refreshKey: number; role?: Role | null; view?: DashView; onView?: (v: DashView) => void; tower?: ReactNode; title?: string }) {
   const [d, setD] = useState<Data | null>(null);
   const [crew, setCrew] = useState<MusterToday | null>(null);
   const [changes, setChanges] = useState<ProcedureView | null>(null);
@@ -384,6 +398,26 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
   useEffect(() => {
     load();
   }, [load, refreshKey]);
+  // The tower needs no dashboard data: it is up at once. A witness's decisions come first, so they wait for the data
+  // (nothing then moves down under the tower when it arrives).
+  if (view === 'tower' && tower && onView && (role !== 'witness' || d)) {
+    const mine = role === 'witness' && d ? d.approvals.filter((a) => a.role === 'witness') : null;
+    return (
+      <div className={`hl-dash tower${mine ? ' witness' : ''}`} data-testid="dashboard" data-view="tower" ref={root}>
+        <header className="hl-dash-bar">
+          <h1 className="hl-dash-title">{d?.projectName ?? title}</h1>
+          <ListToggle view={view} onView={onView} />
+        </header>
+        {mine && (
+          <section className="hl-dcard hl-waitcard" data-testid="approvals-mine">
+            <h2>Waiting on you <span>{mine.length}</span></h2>
+            {mine.length === 0 ? <p className="hl-empty hl-wait-empty"><span>Nothing is waiting on you.</span></p> : <Waiting approvals={mine} onOpen={(a) => onOpenSnag(a.issueKey, a.unitId, a.role)} />}
+          </section>
+        )}
+        {tower}
+      </div>
+    );
+  }
   if (err && !d) {
     return (
       <div className="hl-dash">
@@ -418,6 +452,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
         <header className="hl-dash-head">
           <h1 className="hl-dash-title">{d.projectName}</h1>
           <div className="hl-dash-sub">rules: {d.rules.label}</div>
+          {tower && onView && <ListToggle view={view} onView={onView} />}
         </header>
         <div className="hl-dash-tabs" role="tablist" aria-label="Dashboard" ref={tabRow} onKeyDown={(e) => {
           // Arrow keys move along the tabs (one tab stop for the row), as a tab list does.

@@ -201,7 +201,7 @@ export async function showWaiting(page) {
 
 /** 3. QA triages an owner's report: the resident brief, Rovo's proposed change, accept refused for the proposer, then accepted. */
 export async function brief() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     const ref = await ownerReports(page);
     ok(/^HL-\d+$/.test(ref), `brief: the owner's report is logged (${ref})`);
@@ -273,7 +273,7 @@ const stepRows = (page) => count(page, '[data-testid^="step-row-"]');
  * leave out the new step, an older item keeps its version. Then QA corrects a comeback's failed step.
  */
 export async function procedureStep() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     const words = { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', comebackKeys: 'HL-19,HL-23,HL-24', reading: 'All three came back where the tile meets the tub or shower: the grout at that joint cracked.' };
     const draft = await asRole(page, undefined, 'qa', 'proposeProcedureChange', words);
@@ -335,7 +335,7 @@ export async function procedureStep() {
 
 /** 4b. Tighten a limit: QA marks the failed step on a comeback, Rovo drafts 5 lb to 3 lb, a different approver approves; old and new items. */
 export async function procedureTighten() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     // HL-8's owner says "not fixed"; QA marks step 5 (the patch) on the comeback in the panel.
     const cb = await ownerSaysNotFixed(page, 'A-05-0504', 'HL-8', 'The patch around the outlet cracked again');
@@ -441,7 +441,7 @@ export async function hold() {
 const rowsNow = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="activity-row"]')].map((r) => `${r.getAttribute('data-kind')}|${r.querySelector('code')?.textContent}|${r.querySelector('.item')?.innerText.replace(/\s+/g, ' ').trim()}`));
 /** 6. Agent activity: the calls the agent made, newest first, with citation and checkpoint chips; a new call lands on top. */
 export async function activity() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     await timed('tab-agent', () => page.getByTestId('dash-tab-agent').click(), visible(page, '[data-testid="activity-row"]'));
     // A row's summary, item, page and checkpoint sit behind a tap on the row (calm pass): open them, as a person would.
@@ -467,7 +467,7 @@ export async function activity() {
 
 /** 7. Own property after the demo, then Bring the demo back: demo items refuse Done with their step count again. */
 export async function demoBack() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     await page.getByTestId('own-from-demo').click();
     await page.getByTestId('kind-home').click();
@@ -502,7 +502,7 @@ const barParts = (page, sel) => page.evaluate((s) => [...document.querySelectorA
 
 /** 8. The distilled screens: the three claim bars, the Bills money headline with Override on a tap, and no layout shift. */
 export async function distilled() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     await page.waitForTimeout(1500);
     const dash = await shiftSoFar(page);
@@ -556,7 +556,7 @@ export const loaded3d = (page) => page.evaluate(() => performance.getEntriesByTy
  * last rows, witnesses it, and the thread gains the decision. An owner's report notifies QA too.
  */
 export async function loop() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     const rec = await toHold(page);
     ok(rec.results.every((r) => r === 'ok'), `loop: the contractor records HL-3 steps 3 to 5 with photos (${rec.results.join(', ')})`);
@@ -622,7 +622,7 @@ export async function demoLoad() {
 
 /** 11. Who can check it: only people given a checking role, never a site bot or someone with no role. */
 export async function checkers() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     // The preview's site has a bot, Dana Lee and Omar Diaz; only Dana is QA.
     const saved = await call(page, 'saveSetup', { roleMap: { 'dana-lee': 'qa' } });
@@ -823,7 +823,7 @@ export async function settingsImport() {
 
 /** Find a fixer: the DemoDev list near the property, and a Google Maps search link for any known ZIP (live eval 14 Dec, F1 F3 F5 F6 F10). */
 export async function fixer() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     const defect = 'water stain on the ceiling below a bath';
     const near = await call(page, 'findContractors', { trade: 'plumbing', defect, zip: '78741' });

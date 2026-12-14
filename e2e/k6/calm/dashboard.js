@@ -20,9 +20,10 @@ const BEFORE = {
   'witness-home': { 390: [21, 19], 1440: [48, 67] },
 };
 const BUDGET = {
-  site: { 390: [24, 18], 1440: [48, 63] },
-  dashboard: { 390: [24, 18], 1440: [48, 63] },
-  'witness-home': { 390: [13, 12], 1440: [37, 57] },
+  // +1 control on each list screen since 15 Dec: the List switch (the dashboard opens on the tower; List shows these lists).
+  site: { 390: [25, 18], 1440: [49, 63] },
+  dashboard: { 390: [25, 18], 1440: [49, 63] },
+  'witness-home': { 390: [14, 12], 1440: [38, 57] },
 };
 
 const num = async (page, sel) => Number(((await text(page, sel)) || '').replace(/\D+/g, '') || NaN);
@@ -85,7 +86,7 @@ async function oneOpenCount() {
 
 /** The start tip: shown on each visit until an item is opened, the cross hides it for good. The VP tab shows no tip and no unit list. */
 async function calmSidebar() {
-  const a = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'tip' });
+  const a = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'tip' });
   try {
     await a.page.waitForTimeout(800);
     const first = await count(a.page, '[data-testid="start-here"]');

@@ -16,11 +16,12 @@ const BEFORE = {
   'settings-contractors': { 390: [56, 82], 1440: [83, 130] },
 };
 const BUDGET = {
-  vp: { 390: [34, 18], 1440: [61, 71] },
-  bills: { 390: [24, 26], 1440: [51, 74] },
-  agent: { 390: [15, 7], 1440: [42, 55] },
+  // +1 control on each list screen since 15 Dec: the List switch (the dashboard opens on the tower; List shows these lists).
+  vp: { 390: [35, 18], 1440: [62, 71] },
+  bills: { 390: [25, 26], 1440: [52, 74] },
+  agent: { 390: [16, 7], 1440: [43, 55] },
   // 57 at 390: the calm dashboard behind the Settings drawer has one more control (Search units beside Raise).
-  'settings-contractors': { 390: [57, 60], 1440: [83, 108] },
+  'settings-contractors': { 390: [58, 60], 1440: [84, 108] },
 };
 
 // innerText leaves out what a closed fold hides, so this is the text a person sees.

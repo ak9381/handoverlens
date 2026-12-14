@@ -26,7 +26,7 @@ const until = (page, fn, arg) => () => page.waitForFunction(fn, { timeout: 10000
 
 /** Site manager (QA): muster the crew, raise a punch item, open what waits on the team. */
 export async function siteManager() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     ok(await page.getByTestId('crew-today').waitFor().then(() => true, () => false), 'site: the Site tab opens on crew today');
     // The daily headcount is one line until Count.
@@ -59,7 +59,7 @@ export async function siteManager() {
 
 /** The bill check (approver): the Bills tab, the exceptions first, the folded rows on demand. */
 export async function billCheck() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'bills' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'bills' });
   try {
     await timed('tab-bills', () => page.getByTestId('dash-tab-bills').click(), visible(page, '[data-testid="ra-totals"]'));
     const totals = await text(page, '[data-testid="ra-totals"]');

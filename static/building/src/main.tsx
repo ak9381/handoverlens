@@ -12,6 +12,7 @@ import './styles/nearby.css';
 import './styles/admin.css';
 import './styles/procedure.css';
 import './styles/vp.css';
+import './styles/tower.css';
 import { moduleContext, type ModuleKind } from './api';
 import VpGadget from './VpGadget';
 // Lazy: the Jira dashboard gadget must not load the building, the 3D tower or the dashboard code behind it.

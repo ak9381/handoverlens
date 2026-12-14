@@ -149,6 +149,8 @@ await noDemo(page, 'walking a unit');
 // The dashboard, every tab.
 await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(() => undefined);
 await page.getByTestId('mode-overview').click();
+// The dashboard opens on the building; its tabs are behind List.
+await page.getByTestId('view-list').click();
 for (const t of ['site', 'bills', 'overview']) {
   await page.getByTestId(`dash-tab-${t}`).click();
   await page.waitForTimeout(500);

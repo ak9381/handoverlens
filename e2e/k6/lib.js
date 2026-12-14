@@ -52,7 +52,7 @@ function inPage() {
 }
 
 /** Opens a query on the preview in a fresh context and waits for the first usable element. */
-export async function openPage(browser, query, readySel, { width = 1440, height = 900, name = 'open' } = {}) {
+export async function openPage(browser, query, readySel, { width = 1440, height = 900, name = 'open', list = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height } });
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
@@ -64,7 +64,19 @@ export async function openPage(browser, query, readySel, { width = 1440, height 
   await page.goto(BASE + query, { waitUntil: 'load' });
   await page.locator(readySel).first().waitFor({ state: 'visible' });
   readyMs.add(Date.now() - t0, { screen: name });
+  // The dashboard opens on the tower; a test of the lists opens them with List, as a person does. The choice is
+  // remembered, so later loads in this context open on the lists too.
+  if (list) await showList(page);
   return { context, page, errors };
+}
+
+/** Opens the dashboard's lists from the tower with the List switch (once per context: the choice is remembered). */
+export async function showList(page) {
+  const sw = page.locator('[data-testid="view-list"][aria-pressed="false"]');
+  if (!(await sw.waitFor({ timeout: 5000 }).then(() => true, () => false))) return;
+  if (!(await page.locator('[data-testid="dashboard"][data-view="tower"]').count())) return;
+  await sw.click();
+  await page.locator('#dash-panel').waitFor();
 }
 
 /** Runs act(), then waits for the visible result; records click to visible as one action. */

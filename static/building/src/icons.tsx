@@ -31,6 +31,7 @@ const PATHS = {
   key: <><circle cx="6.5" cy="13.5" r="3.5" /><path d="M9 11l8-8M14 6l2 2M11.5 8.5l1.5 1.5" /></>,
   sliders: <><path d="M2.5 6h15M2.5 14h15" /><path d="M10.5 4h3v4h-3zM5.5 12h3v4h-3z" {...F} /></>,
   plus: <path d="M10 4v12M4 10h12" />,
+  list: <><path d="M7 5.5h10.5M7 10h10.5M7 14.5h10.5" /><path d="M2.5 4.5h2v2h-2zM2.5 9h2v2h-2zM2.5 13.5h2v2h-2z" {...F} /></>,
   /* The status rings: hollow (open), half (being fixed), full (ready to sign). */
   ringOpen: <circle cx="10" cy="10" r="6.5" />,
   ringHalf: <><circle cx="10" cy="10" r="6.5" /><path d="M10 3.5a6.5 6.5 0 0 0 0 13z" {...F} /></>,
