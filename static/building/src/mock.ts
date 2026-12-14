@@ -160,7 +160,7 @@ export async function createMock() {
   jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   const looker = new SampleLooker();
-  const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined });
+  const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v) });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
   const as = q.get('as');
   const me = { accountId: as && /^[a-z][a-z0-9-]{1,30}$/.test(as) ? as : 'local-demo-user' };

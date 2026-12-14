@@ -329,7 +329,7 @@ export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionConte
 // ---------- Android capture app: issues labelled handoverlens-capture become punch items ----------
 type IssueEvent = { issue?: { key?: string; fields?: { labels?: string[]; status?: { statusCategory?: { key?: string } } } }; atlassianId?: string; changelog?: { items?: { field?: string; fieldId?: string }[] }; comment?: { id?: string | number } };
 // The photo read (Gemma on Workers AI through the chain-auditor remote). The owner can turn it off: PHOTO_LOOK=off.
-const lookDesk = () => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker() }));
+const lookDesk = () => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker(), claim: (k, v) => new KvsStore().claimMeta(k, v) }));
 export const captureCreated = async (event: IssueEvent) => {
   const key = String(event?.issue?.key ?? '');
   if (!key) return;

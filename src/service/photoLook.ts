@@ -5,7 +5,11 @@
 import { answerOf, canAnswer, LOOK_PROPERTY, MAX_LOOK_ROUNDS, shouldStartLook, type LookReply, type PhotoLook } from '../core/look';
 import type { Jira, LookCall, PhotoLooker } from './ports';
 
-type Deps = { jira: Jira; looker: PhotoLooker; now?: () => string; log?: (line: string) => void };
+/**
+ * claim: the store's claimMeta, so of two trigger runs for one event (issue created and updated together) only one
+ * reads; otherwise the later run overwrites the question the phone already showed (live 15 Dec, HL-62).
+ */
+type Deps = { jira: Jira; looker: PhotoLooker; now?: () => string; log?: (line: string) => void; claim?: (key: string, value: unknown) => Promise<boolean> };
 type Cap = { text?: string; room?: string; pointX?: number; pointY?: number; recheckOf?: unknown };
 
 const isReply = (r: LookReply | { error: string; status?: number }): r is LookReply => !('error' in r);
@@ -49,6 +53,8 @@ export class PhotoLookDesk {
       const c = (cap?.capture ?? {}) as Cap;
       if (!cap?.labels.includes('handoverlens-capture') || c.recheckOf) return undefined;
       if (!cap.cropDataUrl && !cap.photoDataUrl) return undefined;
+      // Claimed on the state it starts from: a second run that saw the same state stops here.
+      if (this.deps.claim && !(await this.deps.claim(`look:${issueKey}:start:${was?.at ?? 'new'}`, { at: startedAt }))) return undefined;
       const pin = typeof c.pointX === 'number' && typeof c.pointY === 'number' ? { x: c.pointX, y: c.pointY } : undefined;
       const tries = (was?.status === 'error' ? was.tries ?? 1 : 0) + 1;
       const from = cap.cropDataUrl ? 'crop' : 'frame';
@@ -83,6 +89,7 @@ export class PhotoLookDesk {
       const comment = await this.deps.jira.readComment(issueKey, commentId);
       const a = comment ? answerOf(comment.text) : undefined;
       if (!a) return undefined;
+      if (this.deps.claim && !(await this.deps.claim(`look:${issueKey}:answer:${was.round}`, { at: startedAt, commentId }))) return undefined;
       const answers = [...was.answers, { q: was.question!, a }];
       const round = was.round + 1;
       // The earlier reading stays on screen while the next round runs.

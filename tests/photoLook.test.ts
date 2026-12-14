@@ -2,7 +2,7 @@
 // comment trigger runs rounds 2 and 3 on "SmartSnagFix answer:", handoverlens.look holds every state, and no failure
 // ever blocks or breaks the capture. The Worker side is tests/lookWorker.test.ts.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { FakeJira } from '../src/service/memory';
+import { FakeJira, MemoryStore } from '../src/service/memory';
 import { PhotoLookDesk } from '../src/service/photoLook';
 import { answerOf, canAnswer, LOOK_PROPERTY, lookDiscipline, lookLine, lookSettled, shouldStartLook, type LookReply, type PhotoLook } from '../src/core/look';
 import type { LookCall } from '../src/service/ports';
@@ -222,5 +222,25 @@ describe('captureCreated', () => {
     expect(await site.store.getSnag(key)).toBeTruthy();
     expect(fake.calls).toHaveLength(0);
     expect(await site.jira.getIssueProperty(key, LOOK_PROPERTY)).toBeUndefined();
+  });
+});
+
+describe('two trigger runs at once (live 15 Dec: HL-62 asked "the ceiling", stored "the area")', () => {
+  beforeEach(() => void (t = Date.parse('2026-12-15T10:00:00.000Z')));
+
+  it('one round 1 read: the question the phone shows is the one paired with its answer', async () => {
+    const l = looker(reply({ question: 'Is the ceiling currently wet to the touch?' }), reply({ question: 'Is the area currently wet to the touch?' }), reply({ question: 'Is the water actively dripping from the ceiling?' }));
+    const { jira } = setup(l, { crop: true });
+    const store = new MemoryStore();
+    const desk = new PhotoLookDesk({ jira, looker: l, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v) });
+    await Promise.all([desk.onCapture('HL-61'), desk.onCapture('HL-61')]);
+    expect(l.calls).toHaveLength(1);
+    const shown = (jira.properties.get(`HL-61/${LOOK_PROPERTY}`) as PhotoLook).question;
+    expect(shown).toBe('Is the ceiling currently wet to the touch?');
+    jira.peopleComments.set('c1', { issueKey: 'HL-61', text: 'SmartSnagFix answer: Yes, it is wet to the touch.', author: 'eng-1' });
+    // The comment trigger can run twice for one comment too: one round 2.
+    await Promise.all([desk.onComment('HL-61', 'c1'), desk.onComment('HL-61', 'c1')]);
+    expect(l.calls).toHaveLength(2);
+    expect(jira.properties.get(`HL-61/${LOOK_PROPERTY}`)).toMatchObject({ round: 2, answers: [{ q: shown, a: 'Yes, it is wet to the touch.' }], question: 'Is the area currently wet to the touch?' });
   });
 });

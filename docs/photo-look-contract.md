@@ -43,7 +43,7 @@ The phone never calls the model. It only writes to Jira (with the person's own t
 | `trade` | One of `roofer`, `plumber`, `electrician`, `hvac`, `general-contractor`, `drywall-painter`, `mold-water`, `structural-engineer`. Show it in words: roofer, plumber, electrician, HVAC, general contractor, drywall and painting, mold and water damage, structural engineer. |
 | `hazard` | `true` only for a danger now (live wires, water near power, water leaking now, loose glass, a falling ceiling). Show "Make it safe first." |
 | `question` | The one question the photo cannot answer, or `null` when nothing is left to ask. Always `null` in round 3. |
-| `answers` | Every question asked so far with the engineer's answer: `[{ "q": "...", "a": "..." }]`. |
+| `answers` | Every question asked so far with the engineer's answer: `[{ "q": "...", "a": "..." }]`. `q` is the question the phone showed, word for word: each round is read once even when Jira runs the trigger twice for one event. |
 | `error` | With `status: "error"`: why, in plain words ("The photo could not be read just now.", "Today's photo reads are used up. Try again tomorrow."). |
 | `model`, `at`, `tries`, `from`, `startedAt`, `modelMs` | For the record and the latency log. The phone may ignore them. |
 
