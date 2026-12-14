@@ -37,6 +37,7 @@ const ACTIONS: Record<string, { fn: Act; sample: () => Promise<Record<string, un
   'propose-triage-change': { fn: app.actProposeTriageChange, sample: async () => ({ issueKey: 'HL-3', field: 'urgent', value: 'yes', reason: 'Water near a light' }) },
   'comeback-patterns': { fn: app.actComebackPatterns, sample: async () => ({ procedure: 'MS-WP-03' }) },
   'propose-procedure-change': { fn: app.actProposeProcedureChange, sample: async () => ({ ...CHANGE }) },
+  'item-thread': { fn: app.actItemThread, sample: async () => ({ issueKey: 'HL-19' }) },
 };
 /** What Rovo sends for the seeded shower wall joint comebacks (fictional): its wording and reading, the group's keys. */
 const CHANGE = { procedureId: 'MS-WP-03', stepName: 'Seal the shower wall joint with backer rod and sealant, then flood test', evidence: 'Photos of the backer rod, the sealant and the flood test', comebackKeys: 'HL-19,HL-23,HL-24', reading: 'All three came back where the tile meets the tub or shower: the grout at that joint cracked.' };
@@ -690,4 +691,36 @@ describe('citations present', () => {
       expect(links(r.data).length).toBeGreaterThan(0);
     });
   }
+});
+
+describe('item-thread', () => {
+  it('HL-19: the stored decisions in time order, each with who and what, the comeback first', async () => {
+    await freshSite();
+    const r = await call('item-thread', { issueKey: 'HL-19' });
+    expect(r.ok).toBe(true);
+    const rows = r.data.rows as { action: string; words: string; actor: string; at: string }[];
+    expect(rows[0]).toMatchObject({ action: 'raised', words: 'Came back after HL-14' });
+    expect(rows.map((x) => x.at)).toEqual([...rows.map((x) => x.at)].sort());
+    expect(rows.every((x) => x.actor && x.words)).toBe(true);
+  });
+
+  it('reading changes nothing: the audit log is the same before and after', async () => {
+    await freshSite();
+    const before = (await site.store.listAudit('HL-19')).length;
+    await call('item-thread', { issueKey: 'HL-19' });
+    expect((await site.store.listAudit('HL-19')).length).toBe(before);
+  });
+
+  it("a contractor reading another company's item is refused; the company comes from the context, not the inputs", async () => {
+    await freshSite();
+    await site.store.putSettings({ ...(await site.store.getSettings()), demoMode: false, roleMap: { [ADMIN]: 'qa', volt: 'contractor' }, companyMap: { volt: 'VoltLine Electric' } });
+    const r = await call('item-thread', { issueKey: 'HL-19', company: 'AquaSeal Contractors' }, 'volt');
+    expect(!r.ok && r.error!.code).toBe('NOT_FOUND');
+  });
+
+  it('an unknown key is refused', async () => {
+    await freshSite();
+    const r = await call('item-thread', { issueKey: 'HL-9999' });
+    expect(!r.ok && r.error!.code).toBe('NOT_FOUND');
+  });
 });

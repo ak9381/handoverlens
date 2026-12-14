@@ -538,6 +538,15 @@ modules:
       unlicensedAccess:
         - customer
         - unlicensed
+  # The VP's view on a Jira dashboard: the same numbers and discrepancies as the VP tab (same UI, same resolver).
+  jira:dashboardGadget:
+    - key: hl-vp-gadget
+      title: SmartSnagFix for the VP
+      description: Proven first time, comebacks, money held and what is out of line, each with its punch items.
+      thumbnail: resource:ui;hl-icon.svg
+      resource: ui
+      resolver:
+        function: resolver
   jira:workflowValidator:
     - key: hl-chain-signed
       name: Fix chain complete and signed
@@ -585,6 +594,7 @@ modules:
         - propose-triage-change
         - comeback-patterns
         - propose-procedure-change
+        - item-thread
   # Assignable agent: assign a punch item to "SmartSnagFix Auditor" (or @mention it) and it replies with what's
   # missing, cited. It runs on a small remote service (remote-agent/) and can't change anything in Jira.
   rovo:agentConnector:
@@ -646,6 +656,18 @@ modules:
           - propose-procedure-change
           - get-procedure
   action:
+    - key: item-thread
+      name: Decision thread of a punch item
+      function: act-item-thread
+      actionVerb: GET
+      description: One punch item's stored events and decisions in time order (who, role, when, what, the photo, reading,
+        crew and step citation they looked at, and the reason given), from its audit log. Read only.
+      inputs:
+        issueKey:
+          title: Issue key
+          type: string
+          required: true
+          description: The Jira issue key of the punch item, a work item key like ABC-123.
     - key: comeback-patterns
       name: Comeback patterns for a procedure
       function: act-comeback-patterns
@@ -1076,6 +1098,8 @@ modules:
       handler: index.actProposeTriageChange
     - key: act-comeback-patterns
       handler: index.actComebackPatterns
+    - key: act-item-thread
+      handler: index.actItemThread
     - key: act-procedure-change
       handler: index.actProposeProcedureChange
     - key: daily-nudge

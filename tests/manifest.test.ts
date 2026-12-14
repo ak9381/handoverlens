@@ -12,6 +12,23 @@ describe('manifest', () => {
     expect(actions.filter((k) => !listed.has(k))).toEqual([]);
     expect([...listed].filter((k) => !actions.includes(k))).toEqual([]);
   });
+
+  // No new scope: a new one makes every site admin consent again (the 21 scopes at 7c0679a, copied here on purpose).
+  it('the scopes are exactly the 21 granted ones', () => {
+    expect(parse(readFileSync('manifest.yml', 'utf8')).permissions.scopes).toEqual([
+      'storage:app', 'read:jira-work', 'write:jira-work', 'read:jira-user', 'read:page:confluence', 'write:page:confluence',
+      'read:space:confluence', 'search:confluence', 'read:confluence-content.all', 'write:confluence-content', 'read:confluence-props',
+      'read:servicedesk-request', 'write:servicedesk-request', 'manage:servicedesk-customer', 'read:app-user-token', 'read:app-system-token',
+      'manage:jira-configuration', 'write:project.property:jira', 'read:graph:user:atlassian', 'read:graph:team:atlassian', 'write:confluence-space',
+    ]);
+  });
+
+  it('the VP gadget loads the same UI and resolver; item-thread is a read-only action on the agent', () => {
+    expect(m['jira:dashboardGadget']).toEqual([expect.objectContaining({ key: 'hl-vp-gadget', resource: 'ui', resolver: { function: 'resolver' }, thumbnail: 'resource:ui;hl-icon.svg' })]);
+    const thread = m.action.find((a: { key: string }) => a.key === 'item-thread');
+    expect(thread).toMatchObject({ function: 'act-item-thread', actionVerb: 'GET', inputs: { issueKey: { required: true } } });
+    expect(listed.has('item-thread')).toBe(true);
+  });
 });
 
 // Forge custom entities refuse attributes the manifest doesn't declare ("semantic errors" on a live site only).
