@@ -254,8 +254,8 @@ export class ForgeJiraAdmin implements JiraAdmin {
     const r = await this.call(route`/rest/api/3/project/${key}`, { headers: JSON_HEADERS });
     if (r.status === 404) return undefined;
     if (!r.ok) throw new Error(`Jira project read failed (${r.status})`);
-    const p = (await r.json()) as { id: string; issueTypes?: { id: string; name: string }[] };
-    return { id: String(p.id), issueTypes: (p.issueTypes || []).map((t) => ({ id: String(t.id), name: t.name })) };
+    const p = (await r.json()) as { id: string; name?: string; issueTypes?: { id: string; name: string }[] };
+    return { id: String(p.id), name: p.name ?? '', issueTypes: (p.issueTypes || []).map((t) => ({ id: String(t.id), name: t.name })) };
   }
 
   async createProject(key: string, name: string, leadAccountId: string) {
@@ -273,6 +273,19 @@ export class ForgeJiraAdmin implements JiraAdmin {
     const types = (await r.json()) as { name: string; statuses: { id: string; name: string; statusCategory?: { key?: string } }[] }[];
     const t = types.find((x) => x.name === issueTypeName) ?? types[0];
     return (t?.statuses || []).map((st) => ({ id: String(st.id), name: st.name, category: CAT[st.statusCategory?.key ?? 'new'] ?? 'TODO' }));
+  }
+
+  async ensureStatus(name: string, category: Cat) {
+    // Reuse the site's global status of that name (most sites have "Open"); create it only when there is none.
+    const r = await this.call(route`/rest/api/3/statuses/search?searchString=${name}&statusCategory=${category}`, { headers: JSON_HEADERS });
+    if (!r.ok) throw new Error(`Jira status search failed (${r.status})`);
+    const found = ((await r.json()) as { values?: { id: string; name: string; scope?: { type?: string } }[] }).values?.find((x) => x.name.toLowerCase() === name.toLowerCase() && x.scope?.type !== 'PROJECT');
+    if (found) return { id: String(found.id), name: found.name, category };
+    const c = await this.call(route`/rest/api/3/statuses`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ scope: { type: 'GLOBAL' }, statuses: [{ name, statusCategory: category, description: 'A punch item not being fixed yet.' }] }) });
+    if (!c.ok) throw new Error(`Jira status create failed (${c.status})`);
+    const made = ((await c.json()) as { id: string; name: string }[])[0];
+    if (!made) throw new Error('Jira did not return the new status');
+    return { id: String(made.id), name: made.name, category };
   }
 
   async validatorRuleId(projectId: string, issueTypeId: string) {
@@ -380,13 +393,28 @@ export class ForgeJiraAdmin implements JiraAdmin {
     return { projectKey: key, serviceDeskId: String(desk.id), requestTypeId: String(pick.id), ...(owner ? { ownerRequestTypeId: String(owner.id) } : {}), ...(purchasing ? { purchasingRequestTypeId: String(purchasing.id) } : {}), url: `${base}/servicedesk/customer/portal/${desk.id}` };
   }
 
-  async switchScheme(projectId: string, schemeId: string) {
+  async switchScheme(projectId: string, schemeId: string, keep?: { id: string; category: Cat }[]) {
+    // With keep: every status the new workflow drops moves its items to the kept status of the same category.
+    let mappingsByIssueTypeOverride: { issueTypeId: string; statusMappings: { oldStatusId: string; newStatusId: string }[] }[] = [];
+    if (keep?.length) {
+      const r = await this.call(route`/rest/api/3/project/${projectId}/statuses`, { headers: JSON_HEADERS });
+      if (!r.ok) throw new Error(`Jira statuses read failed (${r.status})`);
+      const types = (await r.json()) as { id: string; statuses: { id: string; statusCategory?: { key?: string } }[] }[];
+      mappingsByIssueTypeOverride = types
+        .map((t) => ({
+          issueTypeId: String(t.id),
+          statusMappings: t.statuses
+            .filter((st) => !keep.some((k) => k.id === String(st.id)))
+            .map((st) => ({ oldStatusId: String(st.id), newStatusId: (keep.find((k) => k.category === CAT[st.statusCategory?.key ?? 'new']) ?? keep[0]).id })),
+        }))
+        .filter((m) => m.statusMappings.length);
+    }
     const r = await this.call(route`/rest/api/3/workflowscheme/project/switch`, {
       method: 'POST',
       headers: JSON_HEADERS,
-      body: JSON.stringify({ projectId, targetSchemeId: schemeId, mappingsByIssueTypeOverride: [] }),
+      body: JSON.stringify({ projectId, targetSchemeId: schemeId, mappingsByIssueTypeOverride }),
     });
-    // 303 = accepted as an async task (statuses are reused, so no mappings are needed).
+    // 303 = accepted as an async task.
     if (!r.ok && r.status !== 303) throw new Error(`Workflow scheme switch failed (${r.status})`);
   }
 }

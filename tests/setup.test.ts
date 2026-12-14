@@ -34,6 +34,58 @@ describe('Set up DemoDev', () => {
     expect(again.ok && again.data.steps[0].detail).toBe('Punch items are issues in the Jira project SKY, which was already here');
   });
 
+  it('a project setup creates keeps only Open, In Progress and Done, with the validator into Done, once', async () => {
+    const { svc, jiraAdmin, jira } = makeService();
+    const first = await svc.setupDemoDev(admin, { projectKey: 'SKY', spaceKey: 'SKYD' });
+    expect(first.ok && first.data.steps.find((x) => x.label === 'Validator on Done')?.detail).toContain('Punch items are Open, In Progress or Done');
+    const p = jiraAdmin.projects.get('SKY')!;
+    expect(p.scheme).toBe('SKY: SmartSnagFix punch items');
+    expect(p.statuses.map((x) => x.name)).toEqual(['Open', 'In Progress', 'Done']);
+    expect(p.statuses[0].id).toBe('1'); // the site's own Open, reused
+    expect(jiraAdmin.gated.get('SKY: SmartSnagFix punch items')?.validatorOn).toEqual(['Done']);
+    // Items in the template's two extra statuses go to Open.
+    expect(jiraAdmin.moves.map((m) => [m.from, m.to])).toEqual([['10032', '1'], ['10033', '1']]);
+    // The gate still refuses Done on the demo item.
+    const wow = first.ok ? first.data.wowIssueKey! : '';
+    expect(jira.issues.has(wow)).toBe(true);
+    expect(await jira.transition(wow, 'done')).toBe(false);
+    jiraAdmin.calls = [];
+    const again = await svc.setupDemoDev(admin, { projectKey: 'SKY', spaceKey: 'SKYD' });
+    expect(again.ok && again.data.steps.find((x) => x.label === 'Validator on Done')?.detail).toBe('already attached');
+    expect(jiraAdmin.calls.filter((c) => /ensureStatus|ensureGatedScheme|switchScheme/.test(c))).toEqual([]);
+    expect(jiraAdmin.gated.size).toBe(1);
+  });
+
+  it('creates Open when the site has none', async () => {
+    const { svc, jiraAdmin } = makeService();
+    jiraAdmin.globalStatuses = [];
+    await svc.setupDemoDev(admin, { projectKey: 'SKY', spaceKey: 'SKYD' });
+    expect(jiraAdmin.projects.get('SKY')!.statuses.map((x) => [x.id, x.name])).toEqual([['20000', 'Open'], ['3', 'In Progress'], ['10002', 'Done']]);
+  });
+
+  it('moves a project an earlier setup made and gated with all four statuses to the three, and leaves the old scheme unused', async () => {
+    const { svc, jiraAdmin } = makeService();
+    jiraAdmin.projects.get('HL')!.name = 'DemoDev Skyline punch list';
+    jiraAdmin.projects.get('HL')!.scheme = 'HL: SmartSnagFix gated';
+    const r = await svc.setupDemoDev(admin, {});
+    expect(r.ok && r.data.steps.find((x) => x.label === 'Validator on Done')?.ok).toBe(true);
+    expect(jiraAdmin.projects.get('HL')!.statuses.map((x) => x.name)).toEqual(['Open', 'In Progress', 'Done']);
+    expect(jiraAdmin.projects.get('HL')!.scheme).toBe('HL: SmartSnagFix punch items');
+  });
+
+  it('never trims a project setup did not create: it keeps every status and still gets the validator', async () => {
+    const { svc, jiraAdmin, jira } = makeService();
+    const r = await svc.setupDemoDev(admin, {});
+    expect(r.ok && r.data.steps.find((x) => x.label === 'Validator on Done')?.detail).toBe('attached to every transition into Done');
+    const p = jiraAdmin.projects.get('HL')!;
+    expect(p.scheme).toBe('HL: SmartSnagFix gated');
+    expect(p.statuses.map((x) => x.name)).toEqual(['Backlog', 'Selected for Development', 'In Progress', 'Done']);
+    expect(jiraAdmin.calls.some((c) => c.startsWith('ensureStatus'))).toBe(false);
+    expect(jiraAdmin.moves).toEqual([]);
+    expect(jira.issues.has('HL-3')).toBe(true);
+    expect(await jira.transition('HL-3', 'done')).toBe(false);
+  });
+
   it('says how to attach the validator by hand when Jira does not list it, and still loads the data', async () => {
     const { svc, jiraAdmin } = makeService();
     jiraAdmin.installed = false;
