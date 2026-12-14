@@ -15,14 +15,24 @@ import android.widget.ImageView;
 final class PinImageView extends ImageView {
     double px = -1, py = -1;
     boolean pinnable = true;
-    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG), num = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final float dp;
 
+    /** A numbered brick ring with a paper outline, so it reads on any photo and never by color alone. */
     PinImageView(Context c) {
         super(c);
         setScaleType(ScaleType.FIT_CENTER);
+        dp = c.getResources().getDisplayMetrics().density;
         ring.setStyle(Paint.Style.STROKE);
-        ring.setStrokeWidth(10f);
-        ring.setColor(0xFFE34935);
+        ring.setStrokeWidth(3 * dp);
+        ring.setColor(MainActivity.REFUSED);
+        edge.setStyle(Paint.Style.STROKE);
+        edge.setStrokeWidth(7 * dp); // 2 dp of paper each side of the 3 dp ring
+        edge.setColor(MainActivity.PAPER);
+        num.setTextAlign(Paint.Align.CENTER);
+        num.setTextSize(18 * dp);
+        num.setFakeBoldText(true);
+        num.setColor(MainActivity.REFUSED);
     }
 
     @Override
@@ -53,6 +63,14 @@ final class PinImageView extends ImageView {
         if (px < 0 || d == null) return;
         float[] p = {(float) (px * d.getIntrinsicWidth()), (float) (py * d.getIntrinsicHeight())};
         getImageMatrix().mapPoints(p);
-        c.drawCircle(p[0] + getPaddingLeft(), p[1] + getPaddingTop(), 44f, ring);
+        float x = p[0] + getPaddingLeft(), y = p[1] + getPaddingTop(), r = 20 * dp;
+        c.drawCircle(x, y, r, edge);
+        c.drawCircle(x, y, r, ring);
+        // The number on a paper disc inside the ring, as the web's pins.
+        num.setStyle(Paint.Style.FILL);
+        num.setColor(MainActivity.PAPER);
+        c.drawCircle(x, y, 11 * dp, num);
+        num.setColor(MainActivity.REFUSED);
+        c.drawText("1", x, y - (num.descent() + num.ascent()) / 2, num);
     }
 }
