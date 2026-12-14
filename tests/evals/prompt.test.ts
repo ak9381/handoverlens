@@ -57,3 +57,25 @@ describe('a hand-made item: the agent passes on how to bring it in', () => {
     expect(job('B')).toMatch(/If it says the issue is not a SmartSnagFix punch item, quote its message unchanged: it says how to bring the issue in \(the Bring into SmartSnagFix button on the SmartSnagFix panel of the work item\); never bring it in yourself\./);
   });
 });
+
+// Live run: "Which claims are waiting for a check?" left out the unit and room in 2 of 5 runs; "Why can't HL-42
+// close?" showed bare page URLs instead of page titles in 1 of 5.
+describe('claims name the unit and room; links carry the page title', () => {
+  it('job G names each punch item with its unit and room before its claims, in every claims answer', () => {
+    expect(job('G')).toMatch(/Always name each punch item with its unit and room from the result before its claims, for example "HL-10, Unit 1401, Hall bath" \(unitLabel and room\), in every answer about claims, even a short one\./);
+  });
+  it('rule 12: a Confluence link has the page title as its text, never a bare URL, "here" or "link"', () => {
+    const rule = prompt.split('\n').find((l) => l.startsWith('12. ')) ?? '';
+    expect(rule).toMatch(/Every link to a Confluence page has the page title from the result as its text/);
+    expect(rule).toMatch(/\[<page title>, step <n>\]\(<url>\) or \[<page title>, version <N>\]\(<url>\)/);
+    expect(rule).toMatch(/Never write a bare URL, never use the URL or "here" or "link" as the text/);
+    // The rules stay numbered in order, so the model reads 12 after 11.
+    const nums = prompt.split('\n').map((l) => /^(\d+)\. /.exec(l)?.[1]).filter(Boolean).map(Number);
+    expect(nums).toEqual(nums.map((_, i) => i + 1));
+  });
+  it('every link the instructions write has words as its text, never the URL', () => {
+    const links = [...prompt.matchAll(/\[([^\]]*)\]\(([^)]*)\)/g)];
+    expect(links.length).toBeGreaterThan(5);
+    for (const [, text] of links) expect(text).not.toMatch(/^(<?url>?|https?:)/i);
+  });
+});

@@ -270,6 +270,11 @@ describe('list-claims', () => {
     await freshSite();
     expect((await call('list-claims', { issueKey: 'HL-3' })).data).toMatchObject({ issueKey: 'HL-3', claims: [] });
   });
+  it('every claims answer carries the unit (as unitLabel) and room to name, waiting list and one item alike', async () => {
+    await freshSite();
+    expect((await call('list-claims', {})).data.items[0]).toMatchObject({ issueKey: 'HL-10', unitLabel: 'Unit 1401', room: 'Hall bath' });
+    expect((await call('list-claims', { issueKey: 'HL-10' })).data).toMatchObject({ issueKey: 'HL-10', unitLabel: 'Unit 1401', room: 'Hall bath', claims: [{ step: 6 }] });
+  });
 });
 
 describe('bill-statement', () => {

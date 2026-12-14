@@ -2384,9 +2384,10 @@ export class HandoverService {
         if (!c) return fail('NOT_FOUND', `${key} is not a SmartSnagFix punch item.`);
         const blocked = await this.guard(v, c.snag);
         if (blocked) return blocked;
-        return ok({ issueKey: key, claims: claimLines(c).map(view), note: CLAIMS_NOTE });
+        const settings = await this.store.getSettings();
+        return ok({ issueKey: key, unitLabel: unitWords(await this.store.getUnit(c.snag.unitId), c.snag.unitId, settings.property), room: c.snag.room, claims: claimLines(c).map(view), note: CLAIMS_NOTE });
       }
-      const { projectKey } = await this.store.getSettings();
+      const { projectKey, property } = await this.store.getSettings();
       // Only proven repairs in progress can hold a claim waiting for a check.
       const open = (await this.store.listSnags()).filter((sn) => sn.lane !== 'quick' && !DONE_STATES.includes(sn.state) && (!projectKey || sn.issueKey.startsWith(`${projectKey}-`)));
       const found = await Promise.all(
@@ -2395,7 +2396,7 @@ export class HandoverService {
           const c = await this.loadChain(sn.issueKey);
           const waiting = c ? claimLines(c).filter((l) => l.status === 'waiting') : [];
           if (!waiting.length) return undefined;
-          return { issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, waitingSince: waiting.map((l) => l.recordedAt).sort()[0], claims: waiting.map(view) };
+          return { issueKey: sn.issueKey, unitId: sn.unitId, unitLabel: unitWords(await this.store.getUnit(sn.unitId), sn.unitId, property), room: sn.room, waitingSince: waiting.map((l) => l.recordedAt).sort()[0], claims: waiting.map(view) };
         }),
       );
       const items = found.filter((x): x is NonNullable<typeof x> => !!x).sort((a, b) => a.waitingSince.localeCompare(b.waitingSince));
@@ -3748,8 +3749,11 @@ export { parseRates } from './billing';
 export type ClaimView = Omit<ClaimLine, 'seq' | 'recordedAt' | 'reviewedBy'> & { step: number; reviewedBy?: string; statusText: string };
 export type ClaimsList = {
   issueKey?: string;
+  /** The punch item's home and room, so every claims answer says where (one punch item asked by key). */
+  unitLabel?: string;
+  room?: string;
   claims?: ClaimView[];
-  items?: { issueKey: string; unitId: string; room: string; waitingSince: string; claims: ClaimView[] }[];
+  items?: { issueKey: string; unitId: string; unitLabel: string; room: string; waitingSince: string; claims: ClaimView[] }[];
   total?: number;
   note: string;
 };
