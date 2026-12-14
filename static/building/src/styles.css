@@ -1146,6 +1146,7 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-decide-sentence { margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 700; letter-spacing: -0.01em; color: var(--hl-text); text-wrap: balance; }
 .hl-decide-photo { position: relative; display: block; width: 100%; max-width: 480px; margin: 0; overflow: hidden; }
 .hl-decide-photo img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--hl-sunken); outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }
+.hl-decide-photo .hl-decide-wait { display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--hl-sunken); }
 .hl-decide-sample { position: absolute; left: 0; top: 0; padding: 2px 8px; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; color: var(--hl-on-stamp); background: var(--hl-stamp); }
 .hl-decide-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-150); font-size: var(--hl-fs-small); color: var(--hl-subtle); }
 .hl-decide-who { text-wrap: pretty; }

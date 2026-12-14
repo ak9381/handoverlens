@@ -782,12 +782,13 @@ const sigOf = (stages: StageRow[]) => stages.map((s) => s.status).join(',');
 
 /** A photo as a src for the card: a stored photo read from the store, or the labelled sample or drawing of the demo. */
 function usePhotoSrc(photoKey: string | undefined, hint: string | undefined): { src: string; sample: boolean; alt: string } | undefined {
-  const [stored, setStored] = useState<string | undefined>();
+  // undefined while it loads, null when the store has none (then the card shows no photo).
+  const [stored, setStored] = useState<string | null | undefined>();
   useEffect(() => {
     setStored(undefined);
     if (!photoKey || isSeedPhoto(photoKey)) return;
     let live = true;
-    call<{ dataUrl?: string }>('getPhoto', { photoKey }).then((r) => { if (live && r.ok && r.data.dataUrl) setStored(r.data.dataUrl); });
+    call<{ dataUrl?: string }>('getPhoto', { photoKey }).then((r) => { if (live) setStored(r.ok && r.data.dataUrl ? r.data.dataUrl : null); });
     return () => { live = false; };
   }, [photoKey]);
   if (!photoKey) return undefined;
@@ -795,7 +796,9 @@ function usePhotoSrc(photoKey: string | undefined, hint: string | undefined): { 
     const sample = seedSampleUrl(photoKey, hint);
     return { src: sample ?? illustrationUrl(hint), sample: true, alt: `${sample ? 'AI-generated sample photo' : 'Illustration'}${hint ? `: ${hint}` : ''}` };
   }
-  return stored ? { src: stored, sample: false, alt: hint ? `Photo: ${hint}` : 'Photo' } : undefined;
+  // Still loading: an empty src keeps the card's photo frame in place (Decide draws the empty 4:3 frame).
+  if (stored === null) return undefined;
+  return { src: stored ?? '', sample: false, alt: hint ? `Photo: ${hint}` : 'Photo' };
 }
 
 const TRIAGE_REASONS = ['Homeowner maintenance, not a defect in the work.', 'Outside the warranty period for this kind of work.', 'Damage after handover, not covered.', 'Checked on site: no defect found.', 'Other'];

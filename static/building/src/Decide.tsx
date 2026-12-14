@@ -114,7 +114,8 @@ export default function Decide(p: DecideProps) {
       <h3 id={`${id}-s`} className="hl-decide-sentence">{p.sentence}</h3>
       {p.photo && (
         <figure className="hl-decide-photo hl-stamped">
-          <img src={p.photo.src} alt={p.photo.alt} />
+          {/* An empty src is a photo still loading: the 4:3 frame holds its place so nothing below moves. */}
+          {p.photo.src ? <img src={p.photo.src} alt={p.photo.alt} /> : <span className="hl-decide-wait" role="img" aria-label="Loading photo" />}
           {p.photo.sample && <span className="hl-decide-sample">Sample</span>}
           <figcaption className="hl-stamp">{p.photo.stamp}</figcaption>
         </figure>
