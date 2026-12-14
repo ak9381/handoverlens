@@ -272,10 +272,10 @@ describe('bill-statement', () => {
 });
 
 describe('contractor-scorecard', () => {
-  it('AquaSeal: 3 closed, 1 comeback of 3, counts only', async () => {
+  it('AquaSeal: 5 closed, 4 comebacks (80%), counts only', async () => {
     await freshSite();
     const card = (await call('contractor-scorecard', {})).data.cards.find((c: { contractor: string }) => c.contractor === 'AquaSeal Contractors');
-    expect(card).toMatchObject({ closed: 3, comebackRate: '1 of 3', claimsWaiting: 1 });
+    expect(card).toMatchObject({ closed: 5, comebackRate: '80%', claimsWaiting: 1 });
   });
   it('a contractor sees only their own card', async () => {
     const { svc } = await freshSite();

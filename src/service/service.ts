@@ -20,10 +20,11 @@ import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
 import { MaterialsDesk } from './materialsDesk';
 import { BillingDesk, reviewerRole } from './billing';
-import { parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
+import { appendStepToPage, parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
+import { COMMON_AT, groupComebacks, WINDOW_DAYS, type ComebackStep, type ProcedureChange } from '../core/comebacks';
 import { findWorkOrder, tradeName } from '../core/scope';
 import { buildHandoverReport, reportTitle } from '../core/report';
-import { allUnits, fakeSha, roomsFor } from '../core/layout';
+import { allUnits, fakeSha, FLAT_TYPES, roomsFor } from '../core/layout';
 import { photoBytes, photoSha, sha256Hex } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
@@ -471,6 +472,167 @@ export class HandoverService {
     return this.getProcedure(p);
   }
 
+  // ---------- procedure change from comebacks (rules group, Rovo words, a different approver signs) ----------
+  /** Every comeback QA marked with a failed step, with what Rovo may read: owner words, QA's note, unit type, room. */
+  private async comebackFacts() {
+    const [snags, steps, s] = await Promise.all([this.store.listSnags(), this.store.getMeta<Record<string, ComebackStep>>('comebackSteps'), this.store.getSettings()]);
+    const site = await this.deps.jira.siteUrl().catch(() => '');
+    const out = [];
+    for (const sn of snags) {
+      const st = steps?.[sn.issueKey];
+      if (!sn.comebackOf || !st) continue;
+      const unit = await this.store.getUnit(sn.unitId);
+      const plan = await this.store.getPlan(sn.comebackOf);
+      out.push({
+        issueKey: sn.issueKey,
+        procedureId: st.stepId.split('#')[0],
+        stepId: st.stepId,
+        raisedAt: sn.raisedAt,
+        pageId: plan?.pageId ?? s.procedurePageIds?.[st.stepId.split('#')[0]],
+        comebackOf: sn.comebackOf,
+        unit: unitWords(unit, sn.unitId, s.property),
+        unitType: (unit && (s.property?.layouts.find((l) => l.id === unit.typeId)?.label ?? FLAT_TYPES[unit.typeId]?.label)) || '',
+        room: sn.room,
+        ownerWords: sn.rawText,
+        note: st.note,
+        link: `${site}/browse/${sn.issueKey}`,
+        ...(st.sample ? { photo: `./seed/${st.sample}.jpg` } : {}),
+      });
+    }
+    return out;
+  }
+
+  /** Rovo action comeback-patterns (GET): per procedure, comebacks grouped by failed step, with a verdict the rules gave. */
+  async comebackPatterns(caller: Caller, p: { procedure?: string }) {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'QA, a witness or the approving engineer reads comeback patterns.');
+      return ok(await this.patterns(String(p?.procedure ?? '').trim()));
+    });
+  }
+
+  private async patterns(filter: string) {
+    const facts = await this.comebackFacts();
+    const procs = await this.store.listProcedureCache();
+    const want = (pr: Procedure) => !filter || pr.procedureId.toLowerCase() === filter.toLowerCase() || pr.pageId === filter;
+    const groups = groupComebacks(facts, this.now());
+    const procedures = procs
+      .filter((pr) => want(pr) && (filter || facts.some((f) => f.procedureId === pr.procedureId)))
+      .sort((a, b) => a.procedureId.localeCompare(b.procedureId))
+      .map((pr) => {
+        const mine = groups.filter((g) => g.procedureId === pr.procedureId).map((g) => {
+          const step = pr.steps.find((x) => x.stepId === g.stepId);
+          return { stepId: g.stepId, stepNo: step?.stepNo ?? Number(g.stepId.split('#')[1]), stepName: step?.name ?? '', citation: step ? `[${pr.title}, step ${step.stepNo}](${pr.url})` : '', common: g.common, comebacks: g.items.map(({ procedureId: _a, stepId: _b, pageId: _c, ...c }) => c) };
+        });
+        return { procedureId: pr.procedureId, title: pr.title, pageId: pr.pageId, version: pr.version, url: pr.url, verdict: mine.some((g) => g.common) ? 'Common cause found' : 'No common cause found', groups: mine };
+      });
+    return { procedures, rule: `${COMMON_AT} or more comebacks on the same failed step in ${WINDOW_DAYS} days`, fictional: !(await this.store.getSettings()).property };
+  }
+
+  private async procedureChanges(): Promise<ProcedureChange[]> {
+    return (await this.store.getMeta<ProcedureChange[]>('procedureChanges')) ?? [];
+  }
+
+  /**
+   * Rovo action propose-procedure-change (CREATE): saves a draft that adds one step at the end of the procedure. The
+   * cited comebacks must be exactly one group the rules made (3 or more on one failed step). Changes nothing else.
+   */
+  async proposeProcedureChange(caller: Caller, p: { procedureId?: unknown; stepName?: unknown; evidence?: unknown; comebackKeys?: unknown; reading?: unknown }, source: 'agent' | 'user' = 'agent') {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA or the approving engineer proposes a procedure change. Nothing was saved.');
+      const name = String(p?.stepName ?? '').replace(/\s+/g, ' ').trim();
+      const evidence = String(p?.evidence ?? '').replace(/\s+/g, ' ').trim() || 'Photo of each part of the step';
+      const reading = String(p?.reading ?? '').replace(/\s+/g, ' ').trim();
+      if (name.length < 10 || name.length > 140) return fail('VALIDATION', 'stepName must be 10 to 140 characters. Nothing was saved.');
+      if (evidence.length > 200) return fail('VALIDATION', 'evidence must be 200 characters or fewer. Nothing was saved.');
+      if (!reading || reading.length > 400) return fail('VALIDATION', 'reading is required, 400 characters max. Nothing was saved.');
+      const pat = (await this.patterns(String(p?.procedureId ?? '').trim())).procedures[0];
+      if (!pat) return fail('NOT_FOUND', 'Unknown procedure. Nothing was saved.');
+      const group = pat.groups.find((g) => g.common);
+      if (!group) return fail('VALIDATION', `No common cause found for ${pat.procedureId}: no failed step has ${COMMON_AT} comebacks in ${WINDOW_DAYS} days. Nothing was saved.`);
+      if (pat.pageId.startsWith('local-')) return fail('INVALID_STATE', `${pat.procedureId} is not a Confluence page here, so it cannot get a new version. Nothing was saved.`);
+      const keys = [...new Set(String(p?.comebackKeys ?? '').toUpperCase().split(/[\s,;]+/).filter(Boolean))];
+      const inGroup = new Set(group.comebacks.map((c) => c.issueKey));
+      const outside = keys.filter((k) => !inGroup.has(k));
+      if (outside.length) return fail('VALIDATION', `${outside.join(', ')} did not fail at step ${group.stepNo}; leave it out. Nothing was saved.`);
+      const missing = [...inGroup].filter((k) => !keys.includes(k));
+      if (missing.length) return fail('VALIDATION', `Cite every comeback in the group: ${missing.join(', ')} is missing. Nothing was saved.`);
+      const all = await this.procedureChanges();
+      if (all.some((c) => c.pageId === pat.pageId && c.status === 'draft')) return fail('INVALID_STATE', `A change to ${pat.procedureId} is already waiting for the approving engineer. Nothing was saved.`);
+      const proc = (await this.loadProcedure(pat.pageId, true)).procedure;
+      if (!proc) return fail('NOT_FOUND', 'The procedure page could not be read. Nothing was saved.');
+      const failed = proc.steps.find((x) => x.stepId === group.stepId);
+      const change: ProcedureChange = {
+        id: `pc-${this.rand()}`,
+        pageId: proc.pageId,
+        procedureId: proc.procedureId,
+        title: proc.title,
+        url: proc.url,
+        fromVersion: proc.version,
+        failedStepId: group.stepId,
+        step: { name, trade: failed?.trade ?? '', kind: 'work', required: true, beforeClosing: true, witness: false, evidence, limit: null },
+        reading,
+        comebacks: group.comebacks.map((c) => c.issueKey),
+        status: 'draft',
+        proposedBy: v.actorId,
+        proposedAt: this.now(),
+      };
+      await this.store.putMeta('procedureChanges', [...all, change]);
+      for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, v.actorId, 'procedure_change_proposed', { procedureId: change.procedureId, source }));
+      return ok({ status: 'draft' as const, id: change.id, procedureId: change.procedureId, stepNo: proc.steps.length + 1, comebacks: change.comebacks, note: 'Saved as a draft. A different person with the approver role approves it in SmartSnagFix.' });
+    });
+  }
+
+  /** The Procedure changes card: drafts and decided changes, and each procedure's comeback pattern. */
+  async getProcedureChanges(caller: Caller) {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'Site staff only.');
+      return ok({ changes: await this.procedureChanges(), ...(await this.patterns('')), canDecide: v.role === 'approver' });
+    });
+  }
+
+  /** The approving engineer, never the proposer, approves or rejects. Approval writes the next Confluence version. */
+  async decideProcedureChange(caller: Caller, p: { id?: unknown; decision?: unknown; demoOverride?: boolean }): Promise<Result<{ status: 'approved' | 'rejected'; version?: number; url?: string; stepNo?: number }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.role !== 'approver') return fail('FORBIDDEN_ROLE', 'The approving engineer approves procedure changes. Switch to Approver.');
+      if (p?.decision !== 'approve' && p?.decision !== 'reject') return fail('VALIDATION', 'Decision must be approve or reject.');
+      const all = await this.procedureChanges();
+      const change = all.find((c) => c.id === p.id && c.status === 'draft');
+      if (!change) return fail('NOT_FOUND', 'No procedure change waiting with that id.');
+      if (p.decision === 'approve' && personOf(change.proposedBy) === personOf(v.actorId)) {
+        // Real site: never. Demo mode (one person plays every role): the refusal first, then a logged override.
+        if (!v.demoMode || p.demoOverride !== true) return fail('SOD_VIOLATION', 'You proposed this change (Rovo saved it for you), so a different approving engineer has to approve it.', v.demoMode ? { demoOverride: true, what: 'approve a change you proposed' } : undefined);
+        await this.store.addAudit(await this.audit(change.comebacks[0], v.actorId, 'demo_override', { what: 'approve a change you proposed' }));
+      }
+      const save = (c: ProcedureChange) => this.store.putMeta('procedureChanges', all.map((x) => (x.id === c.id ? c : x)));
+      const decided = { decidedBy: v.actorId, decidedAt: this.now() };
+      if (p.decision === 'reject') {
+        await save({ ...change, status: 'rejected', ...decided });
+        return ok({ status: 'rejected' as const });
+      }
+      const page = await this.deps.confluence.getPage(change.pageId);
+      if (!page) return fail('NOT_FOUND', 'The procedure page is gone. Nothing changed.');
+      if (page.version !== change.fromVersion) return fail('CONFLICT', `${change.procedureId} changed since the draft (now version ${page.version}). Reject this one and ask again. Nothing changed.`);
+      const next = appendStepToPage(page.body, change.step);
+      if (!next.ok) return fail('VALIDATION', `The page could not take the step: ${next.error}. Nothing changed.`);
+      // Plans that pinned this version keep it (pinnedProcedure reads this copy).
+      await this.pinProcedureVersion(change.pageId);
+      try {
+        await this.deps.confluence.updatePage(change.pageId, page.title, next.storage);
+      } catch (e) {
+        return fail('FORBIDDEN_ROLE', `Confluence refused the update (${e instanceof Error ? e.message : String(e)}). Someone who can edit the procedures space must approve. Nothing changed.`);
+      }
+      const live = await this.loadProcedure(change.pageId, true);
+      const version = live.procedure?.version ?? page.version + 1;
+      await save({ ...change, status: 'approved', ...decided, toVersion: version, stepNo: next.stepNo });
+      for (const k of change.comebacks) await this.store.addAudit(await this.audit(k, v.actorId, 'procedure_changed', { procedureId: change.procedureId, version, stepNo: next.stepNo }));
+      return ok({ status: 'approved' as const, version, url: live.procedure?.url ?? change.url, stepNo: next.stepNo });
+    });
+  }
+
   // ---------- room scan (Rovo reads the photo; this action does the lookup) ----------
   /**
    * Rovo describes the user's photo and calls this with a trade and the defect words. Returns the matching DemoDev
@@ -895,7 +1057,11 @@ export class HandoverService {
       const rules = this.rulesOf(settings);
       const gate = evaluateGate(c);
       const crewOf = await this.crewSources(c, settings, v);
+      // A step a procedure change added (from this plan's version on): "added after 3 comebacks" on the step list.
+      const learned = c.plan ? (await this.procedureChanges()).filter((x) => x.status === 'approved' && x.pageId === c.plan!.pageId && Number(c.plan!.pageVersion) >= (x.toVersion ?? Infinity)) : [];
+      const addedAfter = (stepId: string) => learned.find((x) => `${x.procedureId}#${x.stepNo}` === stepId)?.comebacks.length;
       const stages = stageStatuses(c).map((s) => ({
+        ...(addedAfter(s.stepId) ? { addedAfter: addedAfter(s.stepId) } : {}),
         seq: s.seq,
         stepId: s.stepId,
         status: s.status,
@@ -3035,7 +3201,7 @@ export class HandoverService {
   }
 
   /**
-   * Puts the 20 seeded punch items back to their starting state (stages, causes, plans, who pays, audit) and rewrites
+   * Puts the seeded punch items back to their starting state (stages, causes, plans, who pays, audit) and rewrites
    * the procedure pages, so a judge or a recording can start over. Items people added stay. Admin only.
    */
   async resetDemo(caller: Caller, p: { from?: number; count?: number } = {}): Promise<Result<{ reset: number; wowIssueKey?: string; next?: number; total: number }>> {
@@ -3061,6 +3227,8 @@ export class HandoverService {
         const policy = await this.materials.demoPolicy(s, true);
         if (policy.materialsPolicy) await this.store.putSettings({ ...(await this.store.getSettings()), ...policy });
       }
+      // The pages go back to their seeded text, so procedure changes approved since are forgotten with them.
+      if (from === 0) await this.store.putMeta('procedureChanges', []);
       for (const def of from === 0 ? PROCEDURES : []) {
         const pageId = s.procedurePageIds?.[def.procedureId];
         if (pageId && !pageId.startsWith('local-')) {
@@ -3080,9 +3248,21 @@ export class HandoverService {
       if (to >= keys.length) {
         await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys, seededAt: this.now() });
         await this.seedBilling(keys);
+        await this.seedComebackSteps(keys);
       }
       return ok({ reset: to - from, wowIssueKey: s.wowIssueKey, total: keys.length, ...(to < keys.length ? { next: to } : {}) });
     });
+  }
+
+  /** The failed step QA marked on each seeded comeback (fictional), by issue key: what the comeback patterns group. */
+  private async seedComebackSteps(keys: string[]) {
+    const steps: Record<string, ComebackStep> = {};
+    SEED_SNAGS.forEach((sn, i) => {
+      const orig = sn.comebackOf !== undefined ? SEED_SNAGS[sn.comebackOf] : undefined;
+      const proc = orig && PROCEDURES.find((d) => d.discipline === orig.discipline);
+      if (sn.failedStep && proc && keys[i]) steps[keys[i]] = { stepId: `${proc.procedureId}#${sn.failedStep.stepNo}`, note: sn.failedStep.note, sample: sn.failedStep.sample };
+    });
+    await this.store.putMeta('comebackSteps', steps);
   }
 
   /** Seeded item i as buildSeedChain makes it (sn: that item with another target, for the video story). */
@@ -3201,7 +3381,7 @@ export class HandoverService {
     await this.billing.refreshAll();
   }
 
-  /** Loads DemoDev: units, work orders, two procedure pages, 20 punch items (HL-3 is the refused one on a fresh project). Idempotent. */
+  /** Loads DemoDev: units, work orders, two procedure pages, 26 punch items (HL-3 is the refused one on a fresh project). Idempotent. */
   async seedDemo(caller: Caller, p: { reset?: boolean; deferChains?: boolean } = {}): Promise<Result<{ units: number; workorders: number; procedures: number; snags: number; wowIssueKey?: string; alreadySeeded: boolean; chainsPending?: boolean }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
@@ -3290,7 +3470,7 @@ export class HandoverService {
       );
       const nowMs = Date.parse(this.now());
       let wowIssueKey: string | undefined;
-      // Under Forge's 25 s limit: the page builds the 20 chains in batches through resetDemo.
+      // Under Forge's 25 s limit: the page builds the chains in batches through resetDemo.
       if (p.deferChains) {
         wowIssueKey = keys[SEED_SNAGS.findIndex((sn) => sn.wow)];
         await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey, seedKeys: keys, possessionDate: s.possessionDate ?? new Date(nowMs - 90 * 24 * HOUR).toISOString() });
@@ -3319,6 +3499,7 @@ export class HandoverService {
       await Promise.all(keys.map((k) => this.publishGate(k)));
       await this.store.putSettings({ ...s, procedurePageIds: pageIds, seededAt: this.now(), wowIssueKey, seedKeys: keys, possessionDate: s.possessionDate ?? new Date(nowMs - 90 * 24 * HOUR).toISOString() });
       await this.seedBilling(keys);
+      await this.seedComebackSteps(keys);
       return ok({ units: units.length, workorders: wos.length, procedures: procCount, snags: keys.length, wowIssueKey, alreadySeeded: false });
     });
   }

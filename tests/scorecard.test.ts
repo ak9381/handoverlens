@@ -2,7 +2,7 @@
 // Small numbers stay counts ("1 of 3"), never a percentage. A comeback counts against whoever fixed the original.
 import { describe, expect, it } from 'vitest';
 import { billStatement } from '../src/core/bill';
-import { scorecards } from '../src/core/scorecard';
+import { comebackRate, scorecards } from '../src/core/scorecard';
 import type { Snag, WorkOrder } from '../src/core/types';
 import { SEED_SNAGS, WORK_ORDERS } from '../src/seed/demodev';
 import { makeService } from './helpers';
@@ -72,8 +72,10 @@ describe('contractor scorecard (service)', () => {
     expect(aqua.woIds.sort()).toEqual(['WO-113', 'WO-114']);
     expect(aqua.assigned).toBe(plumbing.length);
     expect(aqua.closed).toBe(plumbing.filter((s) => s.target === 'closed').length);
-    expect(aqua.comebacks).toEqual([{ issueKey: key(COMEBACK), of: key(SEED_SNAGS[COMEBACK].comebackOf!), unitId: SEED_SNAGS[COMEBACK].unitId }]);
-    expect(aqua.comebackRate).toBe(`1 of ${aqua.closed}`);
+    // Every plumbing comeback in the demo (the first, then the four the procedure change reads), in seed order.
+    const backs = SEED_SNAGS.map((s, i) => ({ s, i })).filter(({ s }) => s.comebackOf !== undefined && s.discipline === 'plumbing');
+    expect(aqua.comebacks).toEqual(backs.map(({ s, i }) => ({ issueKey: key(i), of: key(s.comebackOf!), unitId: s.unitId })));
+    expect(aqua.comebackRate).toBe(comebackRate(backs.length, aqua.closed));
     expect(aqua).toMatchObject({ claimsOver: 1, claimsWaiting: 1, claimsAccepted: 0, claimsSentBack: 0 });
     expect(aqua.withheld).toBe(3 * WORK_ORDERS.find((w) => w.woId === 'WO-113')!.labourRate!);
     expect(aqua.medianDaysToClose).toBeGreaterThan(0);

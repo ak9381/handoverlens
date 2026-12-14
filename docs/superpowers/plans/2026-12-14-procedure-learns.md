@@ -13,8 +13,8 @@ Each task: failing test first, smallest code to pass, `npx vitest run <file>`, c
 - Code: src/core/comebacks.ts, pure.
 
 ## Task 2: seed 5 comebacks
-- Test: after seedDemo, MS-WP-03 has a common group of 3 on step 8 (HL-19, HL-21, HL-22) and one outlier; MS-EL-02 has one outlier only.
-- Code: 4 new SEED_SNAGS comebacks (2 joint, 2 decoys) after the existing 20, `comebackSteps` meta written by the seed, labelled fictional. Fix counts in tests (20 to 24).
+- Test: after seedDemo, MS-WP-03 has a common group of 3 on step 8 (HL-19, HL-23, HL-24) and one outlier (HL-25); MS-EL-02 has one outlier only.
+- Code: 2 closed repairs and 4 comebacks (2 joint, 2 decoys) after the existing 20, `comebackSteps` meta written by the seed, labelled fictional. Fix counts in tests (20 to 26).
 
 ## Task 3: comeback-patterns and propose-procedure-change (service)
 - Tests: patterns per procedure with citations; propose saves a draft with proposedBy from the caller; a decoy, a partial group, MS-EL-02 ("No common cause found"), a second draft, a contractor and a stranger are refused, nothing saved.

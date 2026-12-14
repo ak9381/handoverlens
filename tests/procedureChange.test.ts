@@ -84,6 +84,130 @@ describe('spike: a new procedure version through the Confluence port', () => {
   });
 });
 
+const WORDS = { procedureId: 'MS-WP-03', stepName: SEAL.name, evidence: SEAL.evidence, comebackKeys: 'HL-19, HL-23, HL-24', reading: 'All three came back at the shower wall joint after retiling: the grout cracked where tile meets the tub.' };
+
+describe('seeded comebacks (fictional)', () => {
+  it('MS-WP-03: 3 at step 8 share a cause, one decoy at step 3; MS-EL-02: no common cause', async () => {
+    const { svc, as } = await setup();
+    await as('qa');
+    const r = await svc.comebackPatterns(me, {});
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    const wp = r.data.procedures.find((p) => p.procedureId === 'MS-WP-03')!;
+    expect(wp.verdict).toBe('Common cause found');
+    expect(wp.groups.map((g) => [g.stepNo, g.common, g.comebacks.map((c) => c.issueKey)])).toEqual([[8, true, ['HL-19', 'HL-23', 'HL-24']], [3, false, ['HL-25']]]);
+    expect(wp.groups[0].stepName).toBe('Lay the mortar bed, retile, grout, photograph the finished area');
+    expect(wp.groups[0].citation).toMatch(/^\[DemoDev MS-WP-03 Bathroom waterproofing repair, step 8\]\(https:/);
+    expect(wp.groups[0].comebacks[0]).toMatchObject({ issueKey: 'HL-19', comebackOf: 'HL-14', unit: 'Unit 1302', unitType: 'Type A', room: 'Bath', photo: './seed/comeback-joint-1.jpg' });
+    expect(wp.groups[0].comebacks[0].ownerWords).toContain('shower wall joint');
+    const el = r.data.procedures.find((p) => p.procedureId === 'MS-EL-02')!;
+    expect(el.verdict).toBe('No common cause found');
+    expect(el.groups.map((g) => [g.stepNo, g.comebacks.length, g.common])).toEqual([[5, 1, false]]);
+    expect(r.data.fictional).toBe(true);
+    const one = await svc.comebackPatterns(me, { procedure: 'ms-el-02' });
+    expect(one.ok && one.data.procedures.map((p) => p.procedureId)).toEqual(['MS-EL-02']);
+  });
+
+  it('a contractor or a stranger cannot read them', async () => {
+    const { svc, as } = await setup();
+    await as('contractor');
+    expect((await svc.comebackPatterns(me, {})).ok).toBe(false);
+  });
+});
+
+describe('propose a procedure change', () => {
+  it('saves a draft only, proposer from the caller, citing each comeback', async () => {
+    const { svc, as, confluence, pageId, store } = await setup();
+    const v = (await confluence.getPage(pageId))!.version;
+    await as('qa');
+    const r = await svc.proposeProcedureChange(me, WORDS);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    expect(r.data).toMatchObject({ status: 'draft', procedureId: 'MS-WP-03', stepNo: 9, comebacks: ['HL-19', 'HL-23', 'HL-24'] });
+    expect((await confluence.getPage(pageId))!.version).toBe(v);
+    const list = await svc.getProcedureChanges(me);
+    expect(list.ok && list.data.changes[0]).toMatchObject({ status: 'draft', proposedBy: 'akash:qa', failedStepId: 'MS-WP-03#8', step: { name: SEAL.name, required: true, beforeClosing: true } });
+    expect((await store.listAudit('HL-23')).some((a) => a.action === 'procedure_change_proposed')).toBe(true);
+    const again = await svc.proposeProcedureChange(me, WORDS);
+    expect(!again.ok && again.error.code).toBe('INVALID_STATE');
+  });
+
+  it('a decoy, a missing comeback, no common cause, bad wording and a contractor are refused; nothing is saved', async () => {
+    const { svc, as } = await setup();
+    await as('qa');
+    const decoy = await svc.proposeProcedureChange(me, { ...WORDS, comebackKeys: 'HL-19,HL-23,HL-24,HL-25' });
+    expect(!decoy.ok && decoy.error.message).toContain('HL-25');
+    const part = await svc.proposeProcedureChange(me, { ...WORDS, comebackKeys: 'HL-19,HL-23' });
+    expect(!part.ok && part.error.message).toContain('HL-24');
+    const none = await svc.proposeProcedureChange(me, { ...WORDS, procedureId: 'MS-EL-02', comebackKeys: 'HL-26' });
+    expect(!none.ok && none.error.message).toContain('No common cause found');
+    expect((await svc.proposeProcedureChange(me, { ...WORDS, stepName: 'x' })).ok).toBe(false);
+    expect((await svc.proposeProcedureChange(me, { ...WORDS, reading: '' })).ok).toBe(false);
+    await as('contractor');
+    expect(((await svc.proposeProcedureChange(me, WORDS)) as { error: { code: string } }).error.code).toBe('FORBIDDEN_ROLE');
+    await as('qa');
+    expect((await svc.getProcedureChanges(me)).ok && ((await svc.getProcedureChanges(me)) as { data: { changes: unknown[] } }).data.changes).toEqual([]);
+  });
+});
+
+describe('approve or reject a procedure change', () => {
+  it('the proposer cannot approve; a different approver writes v+1 and the gate enforces it', async () => {
+    const { svc, as, confluence, pageId, store } = await setup();
+    const v = (await confluence.getPage(pageId))!.version;
+    await as('qa');
+    const d = await svc.proposeProcedureChange(me, WORDS);
+    if (!d.ok) throw new Error(JSON.stringify(d));
+    expect(((await svc.decideProcedureChange(me, { id: d.data.id, decision: 'approve' })) as { error: { code: string } }).error.code).toBe('FORBIDDEN_ROLE');
+    await as('approver');
+    const self = await svc.decideProcedureChange(me, { id: d.data.id, decision: 'approve' });
+    expect(!self.ok && self.error.code).toBe('SOD_VIOLATION');
+    expect((await confluence.getPage(pageId))!.version).toBe(v);
+    const other = { accountId: 'meera-real' };
+    await svc.setActingRole(other, { role: 'approver' });
+    const ok = await svc.decideProcedureChange(other, { id: d.data.id, decision: 'approve' });
+    if (!ok.ok) throw new Error(JSON.stringify(ok));
+    expect(ok.data).toMatchObject({ status: 'approved', version: v + 1 });
+    expect((await confluence.getPage(pageId))!.body).toContain(SEAL.name);
+    // Old item unchanged; a new one has the step, marked as added after 3 comebacks.
+    const old = await svc.getSnagChain(me, { issueKey: 'HL-3' });
+    expect(old.ok && old.data.stages).toHaveLength(8);
+    await as('qa');
+    const c = await svc.createSnag(me, { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint, wall wet outside the bath' });
+    if (!c.ok) throw new Error(JSON.stringify(c));
+    const chain = await svc.getSnagChain(me, { issueKey: c.data.issueKey });
+    const last = chain.ok ? chain.data.stages[8] : undefined;
+    expect(last).toMatchObject({ stepId: 'MS-WP-03#9', addedAfter: 3 });
+    expect(chain.ok && chain.data.stages[7]).not.toHaveProperty('addedAfter');
+    expect((await store.listAudit('HL-19')).some((a) => a.action === 'procedure_changed')).toBe(true);
+    // Reset puts the page back and forgets the change.
+    expect((await svc.resetDemo(me)).ok).toBe(true);
+    expect((await confluence.getPage(pageId))!.body).not.toContain(SEAL.name);
+    expect((await svc.getProcedureChanges(me)) as { data: { changes: unknown[] } }).toMatchObject({ data: { changes: [] } });
+  });
+
+  it('reject writes nothing; a page that moved since the draft and a Confluence refusal change nothing', async () => {
+    const { svc, as, confluence, pageId } = await setup();
+    await as('qa');
+    const d = await svc.proposeProcedureChange(me, WORDS);
+    if (!d.ok) throw new Error(JSON.stringify(d));
+    const other = { accountId: 'meera-real' };
+    await svc.setActingRole(other, { role: 'approver' });
+    const page = (await confluence.getPage(pageId))!;
+    // Confluence refuses the write (the approver cannot edit the space).
+    const update = confluence.updatePage.bind(confluence);
+    confluence.updatePage = async () => { throw new Error('Confluence page update failed (403)'); };
+    const refused = await svc.decideProcedureChange(other, { id: d.data.id, decision: 'approve' });
+    expect(!refused.ok && refused.error.message).toMatch(/Confluence refused/);
+    confluence.updatePage = update;
+    expect((await svc.getProcedureChanges(me)) as { data: { changes: { status: string }[] } }).toMatchObject({ data: { changes: [{ status: 'draft' }] } });
+    // Someone edits the page: the draft no longer applies.
+    await confluence.updatePage(pageId, page.title, page.body);
+    const moved = await svc.decideProcedureChange(other, { id: d.data.id, decision: 'approve' });
+    expect(!moved.ok && moved.error.code).toBe('CONFLICT');
+    const rej = await svc.decideProcedureChange(other, { id: d.data.id, decision: 'reject' });
+    expect(rej.ok && rej.data.status).toBe('rejected');
+    expect((await confluence.getPage(pageId))!.body).not.toContain(SEAL.name);
+  });
+});
+
 describe('grouping rule', () => {
   const at = (d: number) => new Date(Date.parse('2026-12-14T00:00:00Z') - d * 86_400_000).toISOString();
   const cb = (issueKey: string, stepId: string, days = 5, procedureId = stepId.split('#')[0]) => ({ issueKey, procedureId, stepId, raisedAt: at(days) });

@@ -47,11 +47,11 @@ async function setup() {
 describe('seed', () => {
   it('creates DemoDev data, HL-3 is the wow snag, and is idempotent', async () => {
     const { svc, seeded, jira, confluence } = await setup();
-    expect(seeded).toMatchObject({ units: 80, workorders: 8, procedures: 2, snags: 20, wowIssueKey: 'HL-3', alreadySeeded: false });
+    expect(seeded).toMatchObject({ units: 80, workorders: 8, procedures: 2, snags: 26, wowIssueKey: 'HL-3', alreadySeeded: false });
     expect([...confluence.pages.values()].filter((p) => p.label === 'punchwalk-procedure')).toHaveLength(2);
     const again = await svc.seedDemo(me, {});
     expect(again.ok && again.data.alreadySeeded).toBe(true);
-    expect(jira.issues.size).toBe(20);
+    expect(jira.issues.size).toBe(26);
     const chain = await svc.getSnagChain(me, { issueKey: 'HL-3' });
     expect(chain.ok && chain.data.gate.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 of 8 steps left.");
     const view = await svc.getPlanView(me, {});

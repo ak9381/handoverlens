@@ -184,6 +184,8 @@ export type SeedSnag = {
    * its seeded evidence shows labelled drawings.
    */
   photoSet?: PhotoSet;
+  /** A comeback: the step of the original item's procedure that QA marked as failed, QA's note, and its AI sample photo. */
+  failedStep?: { stepNo: number; note: string; sample: string };
 };
 
 // Third entry is the wow snag, so on a fresh project it becomes HL-3.
@@ -211,8 +213,16 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Bathroom leak at the floor drain', target: 'closed', daysAgo: 28, pinX: 0.6, pinY: 0.7 },
   { unitId: 'A-17-1701', room: 'Balcony', discipline: 'plumbing', rawText: 'Balcony drain slow, water stands near the door threshold', target: 'rca_confirmed', daysAgo: 7, pinX: 0.3, pinY: 0.5 },
   { unitId: 'A-20-2004', room: 'Master bedroom', discipline: 'electrical', rawText: 'Bedside switch on the wrong side of the bed per drawing', target: 'closed', daysAgo: 22, pinX: 0.7, pinY: 0.6 },
-  { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint again, baseboard outside the bath swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13, photoSet: 'c' },
+  { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint again, baseboard outside the bath swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13, photoSet: 'c', failedStep: { stepNo: 8, note: 'Grout at the shower wall joint cracked again; water behind the tile', sample: 'comeback-joint-1' } },
   { unitId: 'A-08-0801', room: 'Living', discipline: 'electrical', rawText: 'Outlet position clashes with the closet on the drawing', target: 'raised', daysAgo: 1, pinX: 0.85, pinY: 0.7 },
+  // After the first 20 (fictional): two closed repairs, then four comebacks. With HL-19, three came back at the shower
+  // wall joint (failed at step 8), and two decoys failed at other steps. The procedure change from comebacks reads these.
+  { unitId: 'A-10-1003', room: 'Bath', discipline: 'plumbing', rawText: 'Water stain on the wall beside the tub, the grout line at the tub edge is open', target: 'closed', daysAgo: 35, pinX: 0.3, pinY: 0.5 },
+  { unitId: 'A-04-0402', room: 'Bath', discipline: 'plumbing', rawText: 'Ceiling stain in the bath, damp to the touch', target: 'closed', daysAgo: 33, pinX: 0.5, pinY: 0.3 },
+  { unitId: 'A-10-1003', room: 'Bath', discipline: 'plumbing', rawText: 'Water behind the tub again, the grout along the tub edge has cracked and the wall outside is stained', target: 'raised', daysAgo: 6, pinX: 0.35, pinY: 0.55, comebackOf: 20, failedStep: { stepNo: 8, note: 'Grout at the tub to wall joint cracked; water got behind the tile', sample: 'comeback-joint-2' } },
+  { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint, paint peeling at the baseboard outside the shower', target: 'raised', daysAgo: 4, pinX: 0.55, pinY: 0.45, comebackOf: 15, failedStep: { stepNo: 8, note: 'Grout at the shower wall joint opened up; the membrane below it was dry', sample: 'comeback-joint-3' } },
+  { unitId: 'A-04-0402', room: 'Bath', discipline: 'plumbing', rawText: 'The ceiling stain in the bath came back, now around the AC vent', target: 'raised', daysAgo: 5, pinX: 0.5, pinY: 0.2, comebackOf: 21, failedStep: { stepNo: 3, note: 'The wrong source was opened: the stain comes from the AC drain pan above, not the plumbing', sample: 'comeback-decoy-1' } },
+  { unitId: 'A-09-0903', room: 'Kitchen', discipline: 'electrical', rawText: 'Backsplash tile cracked next to the moved cooktop outlet', target: 'raised', daysAgo: 3, pinX: 0.7, pinY: 0.35, comebackOf: 8, failedStep: { stepNo: 5, note: 'The patch behind the backsplash was not cured before the tile went back', sample: 'comeback-decoy-2' } },
 ];
 
 /** The video's punch item (HL-10 on a fresh site): the one with a crew claim the daily headcount does not back. */

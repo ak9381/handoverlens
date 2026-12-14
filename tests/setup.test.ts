@@ -64,7 +64,7 @@ describe('Reset DemoDev', () => {
     for (const seq of [3, 4]) expect((await svc.recordStage(admin, { issueKey: 'HL-3', seq, photoKey: await photo(svc, admin, 'HL-3', `r${seq}`) })).ok).toBe(true);
     expect((await store.listRecords('HL-3')).length).toBe(4);
     const r = await svc.resetDemo(admin);
-    expect(r.ok && r.data).toMatchObject({ reset: 20, wowIssueKey: 'HL-3' });
+    expect(r.ok && r.data).toMatchObject({ reset: 26, wowIssueKey: 'HL-3' });
     expect((await store.listRecords('HL-3')).length).toBe(2);
     const chain = await svc.getSnagChain(admin, { issueKey: 'HL-3' });
     expect(chain.ok && chain.data.gate.explanationText.split('\n')[0]).toBe("Can't close HL-3: 6 of 8 steps left.");
@@ -106,7 +106,7 @@ describe('demo in batches (Forge stops calls at 25 s)', () => {
       from = r.data.next;
       calls++;
     }
-    expect(calls).toBe(4);
+    expect(calls).toBe(6);
     const states = async (m: typeof a) => (await m.store.listSnags()).map((x) => [x.issueKey, x.state]).sort();
     expect(await states(b)).toEqual(await states(a));
     const g = await b.svc.getSnagChain(admin, { issueKey: 'HL-3' });

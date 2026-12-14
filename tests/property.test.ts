@@ -236,7 +236,7 @@ describe('start over', () => {
     await ps.clearProperty(admin, { confirmName: 'Maple Court' });
     const before = jira.snapshot().counter;
     const back = await svc.seedDemo(admin);
-    expect(back.ok && back.data.snags).toBe(20);
+    expect(back.ok && back.data.snags).toBe(26);
     expect((await store.getSettings()).seedKeys).toEqual(keys);
     expect(jira.snapshot().counter).toBe(before);
     expect((await store.getSnag(keys[2]))?.unitId).toBe('A-12-1204');

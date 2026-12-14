@@ -72,7 +72,7 @@ export async function openIssue(issueKey: string, siteUrl?: string) {
 }
 
 /**
- * Builds or resets the demo's 20 punch items in batches of 5, so no single call hits Forge's 25-second limit.
+ * Builds or resets the demo's punch items in batches of 5, so no single call hits Forge's 25-second limit.
  * Calls onProgress with (done, total) after each batch. Returns an error message, or null when finished.
  */
 export async function resetDemoInBatches(onProgress?: (done: number, total: number) => void): Promise<string | null> {
