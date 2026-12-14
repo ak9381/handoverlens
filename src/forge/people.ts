@@ -19,11 +19,7 @@ async function graph(query: string, variables: Record<string, unknown>): Promise
 export class ForgePeople implements People {
   async teammates(accountId: string): Promise<string[]> {
     try {
-      const teams = await graph(
-        'query handoverlens_userTeams($userId: ID!) { atlassianUserInTeams(userId: $userId, first: 10) { edges { node { __typename ... on AtlassianTeam { id } } } } }',
-        { userId: `ari:cloud:identity::user/${accountId}` },
-      );
-      const teamIds: string[] = (teams?.atlassianUserInTeams?.edges ?? []).map((e: any) => e?.node?.id).filter(Boolean);
+      const teamIds = (await this.teamsOf(accountId)).map((t) => t.id);
       const out = new Set<string>();
       for (const teamAri of teamIds.slice(0, 5)) {
         const members = await graph('query handoverlens_teamMembers($teamAri: ID!) { atlassianTeamMembers(teamAri: $teamAri, first: 25) { edges { node { __typename ... on AtlassianUser { id } } } } }', { teamAri });
@@ -31,6 +27,18 @@ export class ForgePeople implements People {
       }
       out.delete(accountId);
       return [...out];
+    } catch {
+      return [];
+    }
+  }
+
+  async teamsOf(accountId: string): Promise<{ id: string; name?: string }[]> {
+    try {
+      const teams = await graph(
+        'query handoverlens_userTeams($userId: ID!) { atlassianUserInTeams(userId: $userId, first: 10) { edges { node { __typename ... on AtlassianTeam { id } } } } }',
+        { userId: `ari:cloud:identity::user/${accountId}` },
+      );
+      return (teams?.atlassianUserInTeams?.edges ?? []).map((e: any) => e?.node?.id).filter(Boolean).map((id: string) => ({ id }));
     } catch {
       return [];
     }

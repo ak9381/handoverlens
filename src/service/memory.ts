@@ -208,6 +208,11 @@ export class FakeJira implements Jira {
   async commentOnRequest(key: string, body: string) {
     this.comments.push({ key, body });
   }
+  /** Comments on work items, with the accounts they mention (the review loop). */
+  issueComments: { issueKey: string; text: string; mentions: string[] }[] = [];
+  async commentOnIssue(issueKey: string, text: string, mentions: string[]) {
+    this.issueComments.push({ issueKey, text, mentions: [...mentions] });
+  }
   projectProps = new Map<string, unknown>();
   async setProjectProperty(project: string, key: string, value: unknown) {
     this.projectProps.set(`${project}/${key}`, JSON.parse(JSON.stringify(value)));
@@ -358,6 +363,8 @@ export class FakePeople {
   team = new Map<string, string[]>();
   project: { accountId: string; name: string }[] = [];
   async teammates(id: string) { return this.team.get(id) ?? []; }
+  teams = new Map<string, { id: string; name?: string }[]>();
+  async teamsOf(id: string) { return this.teams.get(id) ?? []; }
   async projectPeople() { return this.project; }
   async names(ids: string[]) { return Object.fromEntries(ids.map((i) => [i, this.project.find((p) => p.accountId === i)?.name ?? `Person ${i}`])); }
 }

@@ -169,6 +169,8 @@ export interface Jira {
   readPortalRequest(requestKey: string): Promise<{ requestTypeId: string; reporterAccountId: string; reporterEmail?: string; summary: string; description: string; photoDataUrl?: string } | undefined>;
   /** A public comment on a portal request: JSM emails it to the customer. */
   commentOnRequest(requestKey: string, body: string): Promise<void>;
+  /** A comment on the work item that mentions these accounts (Jira's bell and email tell them). Posted as the app. */
+  commentOnIssue(issueKey: string, text: string, mentions: string[]): Promise<void>;
   linkIssues(a: string, b: string): Promise<void>;
   /** A portal customer for this email on the service desk (created if new); returns their account id. */
   ensurePortalCustomer(serviceDeskId: string, email: string): Promise<string | undefined>;
@@ -249,6 +251,8 @@ export interface People {
   teammates(accountId: string): Promise<string[]>;
   projectPeople(projectKey: string): Promise<{ accountId: string; name: string }[]>;
   names(accountIds: string[]): Promise<Record<string, string>>;
+  /** The person's teams (Teamwork Graph); empty when it has no answer. */
+  teamsOf(accountId: string): Promise<{ id: string; name?: string }[]>;
 }
 
 export type Deps = {

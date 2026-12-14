@@ -98,6 +98,16 @@ export class ForgeJira implements Jira {
     });
     if (!r.ok) throw new Error(`Portal comment failed (${r.status})`);
   }
+  /** ADF: one paragraph, a mention node per account, then the sentence. Always as the app (portal events have no Jira user). */
+  async commentOnIssue(issueKey: string, text: string, mentions: string[]) {
+    const content = [...mentions.flatMap((id) => [{ type: 'mention', attrs: { id } }, { type: 'text', text: ' ' }]), { type: 'text', text }];
+    const r = await api.asApp().requestJira(route`/rest/api/3/issue/${issueKey}/comment`, {
+      method: 'POST',
+      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: { type: 'doc', version: 1, content: [{ type: 'paragraph', content }] } }),
+    });
+    if (!r.ok) throw new Error(`Comment failed (${r.status})`);
+  }
   async setProjectProperty(projectKey: string, propertyKey: string, value: unknown) {
     // The app's own published data: written with the app's rights (only setup and seeding call this, after their checks).
     const r = await jiraCall('app')(route`/rest/api/3/project/${projectKey}/properties/${propertyKey}`, { method: 'PUT', headers: { Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(value) });
