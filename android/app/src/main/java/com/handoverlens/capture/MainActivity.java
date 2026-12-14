@@ -155,6 +155,9 @@ public class MainActivity extends Activity {
         camThread.start();
         camHandler = new Handler(camThread.getLooper());
         // The camera screen itself opens in onResume.
+        // A crew member or a resident (no Jira seat) signed in before: their own screens, not the QA capture.
+        String mode = getSharedPreferences(MODE_PREFS, MODE_PRIVATE).getString("mode", "qa");
+        if (secrets.has() && !"qa".equals(mode)) { openPortal(mode); return; }
         if (secrets.has()) { loadCatalog(); screen = Screen.CAMERA; } else showSignIn(null);
     }
 
@@ -270,6 +273,12 @@ public class MainActivity extends Activity {
         EditText email = field(root, "Atlassian email", "you@example.com", InputType.TYPE_TEXT_VARIATION_EMAIL_ADDRESS, secrets.email());
         EditText token = field(root, "API token", "Paste your API token", InputType.TYPE_TEXT_VARIATION_PASSWORD, "");
         if (error != null) text(root, error, 15, REFUSED);
+        if (error != null && error.startsWith(PORTAL_ONLY)) {
+            // The honest fallback: a portal-only account has no API token, but the portal works in the browser.
+            final String site0 = site.getText().toString().trim();
+            Button portal = button(root, "Open the portal in the browser", false, 64);
+            portal.setOnClickListener(v -> { if (!site0.isEmpty()) openInBrowser(new PortalClient(site0, "", "").portalsUrl()); });
+        }
         Button go = button(root, "Sign in", true, 64);
         go.setOnClickListener(v -> {
             String s = site.getText().toString().trim(), e = email.getText().toString().trim(), tk = token.getText().toString().trim();
@@ -277,14 +286,51 @@ public class MainActivity extends Activity {
             go.setEnabled(false);
             io.execute(() -> {
                 try {
-                    new JiraClient(s, e, tk).whoami();
+                    String mode = detectMode(s, e, tk);
                     secrets.save(s, e, tk);
-                    runOnUiThread(() -> { loadCatalog(); show(Screen.CAMERA); });
+                    getSharedPreferences(MODE_PREFS, MODE_PRIVATE).edit().putString("mode", mode).apply();
+                    runOnUiThread(() -> { if ("qa".equals(mode)) { loadCatalog(); show(Screen.CAMERA); } else openPortal(mode); });
                 } catch (Exception ex) {
                     runOnUiThread(() -> showSignIn(ex instanceof java.net.UnknownHostException ? "Can't reach " + s + ". Check the site name and your connection." : ex.getMessage()));
                 }
             });
         });
+    }
+
+    static final String MODE_PREFS = "handoverlens-mode";
+    static final String PORTAL_ONLY = "This account can't sign in with a token.";
+
+    /**
+     * Sign-in decides the mode (docs/contractor-phone-contract.md, section 2): staff who can read the SmartSnagFix
+     * project's units get the QA capture; anyone else is a portal customer, a crew when a request of theirs carries a job
+     * card, else a resident. Throws the words to show when neither the site nor the portal takes the token.
+     */
+    static String detectMode(String site, String email, String token) throws Exception {
+        boolean staff;
+        try { new JiraClient(site, email, token).whoami(); staff = true; } catch (java.net.UnknownHostException e) { throw e; } catch (Exception e) { staff = false; }
+        if (staff) {
+            Units.Catalog cat = null;
+            try { cat = new JiraClient(site, email, token).loadUnits(); } catch (Exception ignored) { }
+            if (cat != null && cat.fromJira) return "qa";
+        }
+        java.util.List<PortalClient.Req> mine;
+        try { mine = new PortalClient(site, email, token).myRequests(false); }
+        catch (JiraClient.HttpError e) {
+            if (staff) return "qa"; // a Jira user on a site without a portal: the capture app as before
+            throw new Exception(PORTAL_ONLY + " Crews and homeowners need an Atlassian account: ask the site team to convert your portal account, then make an API token. Until then, use the portal in the browser.");
+        }
+        return modeOf(mine);
+    }
+
+    /** A crew when any of their requests carries a SmartSnagFix job card; otherwise a resident. */
+    static String modeOf(java.util.List<PortalClient.Req> mine) {
+        for (PortalClient.Req r : mine) if (PhoneBlock.readCard(r.description) != null) return "crew";
+        return "home";
+    }
+
+    private void openPortal(String mode) {
+        startActivity(new Intent(this, PortalActivity.class).putExtra(PortalActivity.EXTRA_MODE, mode));
+        finish();
     }
 
     /** Units and rooms come from the SmartSnagFix project in Jira; the demo list is only a fallback. */

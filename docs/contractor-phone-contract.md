@@ -1,0 +1,192 @@
+# Phone contract: crews and residents (no Jira seat)
+
+This is the contract an iPhone build must match. The Android build is `android/app/src/main/java/com/handoverlens/capture/`
+(`PortalActivity`, `PortalClient`, `PhoneBlock`, `Spoken`, `Outbox`, `Shot`); the server side is `src/service/phone.ts`,
+`src/core/phoneBlock.ts` and `src/core/spoken.ts`. Shared fixtures, read by both the server tests and the phone's
+SelfCheck: `android/app/src/debug/assets/spoken-cases.json` and `android/app/src/debug/assets/job-card-sample.txt`.
+An iPhone build should run the same two files in its own tests.
+
+## 1. Identity: who can use it, and the fallback
+
+- The phone signs in with the person's Atlassian email and an API token, sent as HTTP basic auth to their own site
+  only. The token is kept encrypted on the phone (Android Keystore; on iPhone, the Keychain).
+- A portal-only customer account cannot use the REST API. Atlassian: "users will need to have an Atlassian Account to
+  authenticate against the REST API"; a site admin converts a portal-only customer (Site administration, Jira Service
+  Management, Portal only customers, Convert to Atlassian Account), then the person makes an API token at
+  id.atlassian.com, Security, API tokens, and uses email plus token as basic auth.
+  Source: https://support.atlassian.com/atlassian-cloud/kb/jira-service-desk-cloud-rest-api-changes-to-atlassian-account/
+- A customer with an Atlassian account and no Jira licence may call the JSM customer API on their own requests:
+  `GET /rest/servicedeskapi/request` ("For customers, the list returned will include request they created (or were
+  created on their behalf) or are participating in only"), `GET /rest/servicedeskapi/request/{key}` (same limit),
+  `POST .../servicedesk/{id}/attachTemporaryFile` ("Permission to add attachments in this Service Desk"),
+  `POST /rest/servicedeskapi/request` ("Permission to create requests in the specified service desk"), comments and
+  attachments on their own requests.
+  Source: https://developer.atlassian.com/cloud/jira/service-desk/rest/api-group-request/ and
+  https://developer.atlassian.com/cloud/jira/service-desk/basic-auth-for-rest-apis/
+- Fallback, built in: when neither `/rest/api/3/myself` nor the customer API accepts the token, sign-in says "This
+  account can't sign in with a token. Crews and homeowners need an Atlassian account: ask the site team to convert
+  your portal account, then make an API token. Until then, use the portal in the browser." and shows "Open the portal
+  in the browser" (`https://{site}/servicedesk/customer/portals`). The portal's own step screen records steps.
+  A crew lead with a Jira seat uses the same phone flow.
+- Policy note: Atlassian's basic-auth page says apps that collect API tokens do not meet its security requirements for
+  cloud apps. This app is the person's own tool on their own phone, as the QA capture app already is; a distributed
+  product would use OAuth 2.0 (3LO).
+- Not yet seen on the dev site: whether `avi:jira:commented:issue` fires for a customer's comment on a JSM request.
+  JSM requests are Jira issues, and the server only needs the comment id; check it with `forge logs` on the first try.
+
+## 2. Sign-in decides the mode
+
+1. `GET /rest/api/3/myself` works and the SmartSnagFix units property can be read (the QA app's own catalog load):
+   **qa**, the existing capture app.
+2. Else `GET /rest/servicedeskapi/request?requestOwnership=ALL_REQUESTS&requestStatus=ALL_REQUESTS&limit=50`:
+   if any request's description holds a job card (a line starting `SSF1 job;`): **crew**; otherwise **resident**.
+3. Neither works: the fallback above. A Jira user on a site without a portal: **qa**.
+
+The mode is stored with the sign-in and used on the next launch. Sign-out is a long press on the screen title, then a
+confirm (never a plain tap). Items waiting in the outbox stay on the phone.
+
+## 3. Phone to server: one comment with one SSF1 line
+
+Every step, report photo and answer is a public comment on the person's own request. With a photo, it is one call pair:
+
+1. `POST /rest/servicedeskapi/servicedesk/{serviceDeskId}/attachTemporaryFile` (multipart field `file`, file name
+   `ssf-{id}.jpg`, headers `X-Atlassian-Token: no-check`, `X-ExperimentalApi: opt-in`).
+2. `POST /rest/servicedeskapi/request/{key}/attachment` with
+   `{"temporaryAttachmentIds":[...],"public":true,"additionalComment":{"body":"<the comment>"}}`.
+
+Without a photo: `POST /rest/servicedeskapi/request/{key}/comment` with `{"body":"<the comment>","public":true}`.
+
+The comment is three parts: a plain sentence, the SSF1 line, and optionally `Said: <the words>` (at most 500
+characters). Fields are separated by `; `; a value never holds `;` or a line break (replace them with `,`).
+
+```
+Step 6 sent from the SmartSnagFix phone app.
+SSF1 step; id 3f2a9c1e2b4d7a10; step 6; photo ssf-3f2a9c1e2b4d7a10.jpg; taken 2026-12-15T10:21:00Z; crew 3; hours 2.5; material 1.75 gal; qty 40; reading 0.5; door 4821
+Said: three guys two and a half hours one and three quarter gallons forty square feet
+```
+
+| kind | fields |
+| --- | --- |
+| `step` | `id` (required), `step` (1 to 200), `photo`, `taken` (ISO time the camera returned the photo), `crew` (whole people), `hours`, `material` (number, then the step's unit), `qty`, `reading` (test steps), `door` (the unit's door code when the card says `door yes`) |
+| `photo` | `id`, `photo`, `taken`: the resident's report photo, sent right after the report request is made |
+| `answer` | `id`, `fixed yes` or `fixed no`, `photo` (with No), then `Said:` (what is still wrong) |
+
+Rules the server enforces (the phone shows its reply, never decides):
+
+- `id`: 8 to 32 lower-case letters and digits, new for each item; `photo` must be exactly `ssf-{id}.jpg`.
+- The same id twice on a request records once; a refused item frees its id, so a resend after a fix can go through.
+- The author is Jira's comment author. A crew member must be mapped to the work order's company in Settings and have
+  no site team role; a resident must be the reporter of the request.
+- A step goes through the portal's record path: photo time and reuse fingerprint, door code, order and hold times,
+  test readings, crew and material allowances (over goes to an engineer), the trail ("Recorded step 6 on the phone").
+- The material unit, when sent, must be the step's own unit. Convert before sending (section 5).
+
+The server answers on the same request, in plain words with a short reference to the id:
+`Step 6 saved. Claimed 3 crew, allowance 2: over the allowance, an engineer will check it. (ref 3f2a9c1e)` or
+`Step 4 not saved: that door code doesn't match this unit. (ref 9b1e0c44)`. A No answer gets
+`Thanks for telling us. We reopened it as HL-81; this time every repair step is checked.`
+
+## 4. Server to phone: the job card and the status comments
+
+The crew's repair request description holds the job card under the intro sentence. SmartSnagFix rewrites it after
+every chain change. Read only the lines that start with `SSF1 job;` and `SSF1 card;`, after removing a backslash
+before any character (Jira's wiki text may add one). See `job-card-sample.txt` for a whole card.
+
+```
+SSF1 job; item HL-3; unit Unit 1204; room Master bath; next 6; total 8; due 2026-12-18; door yes; lane proven; open yes
+SSF1 card; step 6; state next; kind work; name Apply membrane, two coats, 4 in up the wall; photo Photo of both coats with the upturn visible; crew 2; material Membrane, 1.5, gal; qty Membrane area, sq ft
+SSF1 card; step 5; state waiting; kind test; name Pressure test at 100 psi, held 15 min; photo Gauge photo ...; reading psi drop, max, 1.5; witness yes
+```
+
+- `next 0`: nothing to record now (`total 0`: the plan is not approved yet). `open no`: signed off.
+- `state`: `done`, `waiting` (with the witness, a headcount or an engineer), `next`, `redo` (sent back, take it again),
+  `numbers` (the engineer sent back the numbers only: send the step with no photo), `locked`.
+- `material Name, max, unit`: the name may hold commas, the last two parts are the numbers. `qty Name, unit`.
+  `reading unit, max|min, value`. `witness yes`: a witness must be there.
+- `photo` is what the photo must show. Shown as "The photo must show: " plus the text without a leading "Photo of ".
+
+Residents read the app's own status comments on their report: the newest comment starting with one of `Reported.`,
+`Already reported.`, `Not a defect.`, `Open.`, `Being fixed.`, `Ready to sign.`, `Proven.` gives the status word.
+`Proven.` with no later answer from the resident (`SSF1 answer;`) and no `Thanks for telling us.`: ask "Is it fixed?".
+Without any status comment, the request's status category gives Open, Being fixed or Proven. Staff names never show:
+every app comment names roles only.
+
+## 5. "Say materials and labor": the fixed-rule parser
+
+Hold to talk (or tap to start and tap to stop) runs the phone's own speech recognizer in English; the words go through
+fixed rules, never a model, for THAT step only. `spoken-cases.json` holds 41 cases with the expected crew, hours,
+material and quantity; both builds must pass all of them.
+
+- Numbers: digits, `1/2`, `1,200`, words to ninety-nine, `hundred`, `dozen`, `half`, `a half`, `a quarter`,
+  `three quarters`, `two point five`, `one and a half`, `a couple of`, and `a`, `an`, `another` as 1 before a unit.
+- Crew: a whole number before `guys`, `men`, `people`, `workers`, `helpers`, `crew`, ... (`two of us`, `crew of three`,
+  `a 2 man crew`); `me and two helpers` is 3; `just me`, `by myself` is 1.
+- Hours: `three hours`, `an hour and a half`, `three hours and a half`, `forty five minutes`, `half a day` (4),
+  `all day` or `a full day` (8). Hours are for the record only; labor on the bill is the crew and the daily headcount.
+- Material: a number with the step's unit, or a unit that converts exactly: gal, qt, l, ml; sq ft, sq m; ft, m, in;
+  lb, kg, oz. Containers (roll, bucket, pail, bag, box, tube, sheet, piece, can, tile) never convert. Amounts said
+  twice add up (`a gallon then another half gallon` is 1.5). A converted amount says where it came from ("Said as 2 l").
+- Quantity: a number in the step's quantity unit (`forty square feet`).
+- Anything else with a unit is listed as "Not on this step's list, so not counted" and never sent.
+- Each line shows against its allowance in one sentence: `Crew: 2, within the allowance of 2.` or
+  `Membrane: 2 gal. Over the allowance of 1.5 gal, so an engineer checks it.` (over in the refused color).
+- The crew edits with Less and More (64 dp each; crew by 1, hours by 0.5, material by 0.25 when the allowance is at
+  most 5, else 1, quantity by 1). Send is the confirm.
+
+## 6. The photo
+
+- Taken with the phone's own camera app (no hand tracking needed). The app turns it upright, scales it to at most
+  1600 px on its long side and writes a fresh JPEG of at most 160 KB (the server's limit is 230,000 characters as a
+  data URL), stepping quality down from 85 to 45, then the size down by a quarter, until it fits.
+- The fresh JPEG has no EXIF: no place leaves the phone. `taken` is the moment the camera returned the photo.
+- A resident's mark is drawn into the photo (a ring, paper outline) before it is sent, so the site team sees the spot.
+
+## 7. The outbox
+
+Every step, answer and report is written to the phone first (the comment, the request key, the service desk id and
+the photo file), then sent. It leaves the phone only after the portal accepted it. Without signal it stays, and the
+lists say "1 item is kept on this phone until there is signal." A report keeps the request key it was given before its
+photo is sent, so a retry never raises a second request. The outbox is sent again on every list refresh.
+
+## 8. Screens and words (one decision per screen)
+
+Crew:
+
+| screen | content | the one action (bottom, 64 dp) |
+| --- | --- | --- |
+| My jobs | rows: last photo sent on the job (or a plain tile), `Unit 1204, Master bath`, `Next: step 6, <name>`, `Due in 3 days` / `Due today` / `2 days overdue` (overdue in the refused color; words, never a pill) | tap a row |
+| Job | the place, `HL-3. Due in 3 days`, the steps as rows: number, name, `Done` / `Being checked` / `Next` / `Take again` / `Fix the numbers` / `Later`; the current one outlined | `Record step 6` |
+| Step | `Step 6 of 8`, the name, `The photo must show: ...`, `A witness must be there for this step.` when it says so | `Take photo` |
+| Claim | the photo (Retake photo), reading stepper only on a test step with its limit, `Say materials and labor`, `Heard: ...`, Crew, Hours, the material, the quantity, each with its line; `Door code from this unit's door` when the card says so | `Send` |
+| Sent | `Step 5 sent. The witness will check it.` or `Step 6 sent. The site team will check it.`; offline: `Step 6 is kept on this phone. It sends when there is signal.`; `The site team answers on the job in the portal. A refusal says why.` | `Next step` (the next step not done), then `My jobs` |
+
+Resident:
+
+| screen | content | the one action |
+| --- | --- | --- |
+| My home | an `Is it fixed? <room>` card for each proven request not answered, then My requests: photo, room, status word, `Changed 3 hours ago`; a row opens the request in the browser | `Report a problem` |
+| Photo | the phone's camera app | the shutter |
+| Where is the problem? | the photo, tap to mark | `Next` (Retake beside it) |
+| What is wrong? | room buttons (Kitchen, Bath, Master bath, Bedroom, Living room, Hall, Laundry, Balcony, Garage, Other), the words with Hold to talk, `Is it dangerous right now?` Yes / No | `Send` |
+| Sent | `Sent. The site team will look at it.`; dangerous: `Make it safe first. Turn off the water or power if you can, and call the site office.` | `My home` |
+| Is it fixed? | the photo, `<room>. The repair was checked and signed off by someone who did not do it.` | `Yes` / `No` (No: camera, then `What is still wrong?`, Send) |
+
+The report request: type `Report a problem in my home` (found by name in the person's service desks),
+summary `<Room>: <first 60 characters>`, description `<words>`, a blank line, `Room: <Room>. Dangerous right now: yes,
+it is not safe.` (or `no.`), then `Sent from the SmartSnagFix phone app.`. The server makes the punch item from it.
+
+## 9. Style
+
+Neutral grays from the web tokens (ground `#EEEEEE`, raised `#FAFAFA`, paper `#F6F6F6`, ink `#1E1F21`, subtle
+`#4E5054`, rule `#7D7D7D`, refused `#B3261E`), no pure white, the one action filled in ink at the bottom, 64 dp
+targets, 2 dp corners (no pills), no arrows on buttons, no eyebrows, no middle dots or dashes, every control with a
+spoken label, titles as headings, status lines as polite live regions.
+
+## 10. Checks to mirror
+
+- All `spoken-cases.json` cases, a converted amount, and a unit not on the step.
+- The SSF1 lines byte for byte (step with every field, step without photo, answer, photo), new ids, a value with `;`.
+- `job-card-sample.txt`: head, step 6 material and quantity, step 5 reading, escapes, the next step after a send.
+- Mode from requests (a card makes a crew), Proven and unanswered asks, answered does not.
+- A 1500 x 2000 noisy photo fits 160 KB, turned on its side, with no EXIF time or place. The outbox keeps an item and
+  its photo until sent, and refuses an id that is not letters and digits.

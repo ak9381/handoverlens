@@ -45,7 +45,7 @@ export function formatBlock(b: PhoneBlock): string {
     f.push(`fixed ${b.fixed ? 'yes' : 'no'}`);
     if (b.photo) f.push(`photo ${b.photo}`);
   }
-  const lead = b.kind === 'step' ? `Step ${b.step} recorded on the SmartSnagFix phone app.` : b.kind === 'photo' ? 'Photo from the SmartSnagFix phone app.' : b.fixed ? 'The owner says it is fixed.' : 'The owner says it is not fixed.';
+  const lead = b.kind === 'step' ? `Step ${b.step} sent from the SmartSnagFix phone app.` : b.kind === 'photo' ? 'Photo from the SmartSnagFix phone app.' : b.fixed ? 'The owner says it is fixed.' : 'The owner says it is not fixed.';
   const said = 'said' in b && b.said ? `\nSaid: ${String(b.said).replace(/\s+/g, ' ').trim().slice(0, MAX_SAID)}` : '';
   return `${lead}\n${f.join('; ')}${said}`;
 }

@@ -25,6 +25,7 @@ public class SelfCheck extends Instrumentation {
         String screen = args.getString("screen");
         if (screen != null && screen.startsWith("waiting")) { showWaiting(screen); return; }
         if (screen != null && (screen.startsWith("reports") || screen.startsWith("recheck"))) { showReports(screen); return; }
+        if (screen != null && (screen.startsWith("crew") || screen.startsWith("resident"))) { showPortal(screen.replaceFirst("^resident", "home")); return; }
         Bundle out = new Bundle();
         int run = 0;
         try {
@@ -204,6 +205,8 @@ public class SelfCheck extends Instrumentation {
             boolean backend = false;
             if (si.metaData != null) for (String k : si.metaData.keySet()) backend |= k.startsWith("backend:");
             run++; check(!backend, "no usage-logging backend is registered");
+
+            run += crewAndHomeChecks(c);
         } catch (Throwable t) {
             failed.add("crashed: " + t);
         }
@@ -390,4 +393,203 @@ public class SelfCheck extends Instrumentation {
     }
 
     private void check(boolean ok, String what) { if (!ok) failed.add(what); }
+
+    private static String asset(Context c, String name) throws Exception {
+        try (java.io.InputStream in = c.getAssets().open(name)) {
+            java.io.ByteArrayOutputStream b = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) b.write(buf, 0, n);
+            return b.toString("UTF-8");
+        }
+    }
+
+    private static boolean same(Double a, Object want) {
+        if (want == null || want == JSONObject.NULL) return a == null;
+        return a != null && Math.abs(a - ((Number) want).doubleValue()) < 1e-9;
+    }
+
+    /** Crews and residents: the spoken parser on the server's own cases, the SSF1 lines, the job card, the photo. */
+    private int crewAndHomeChecks(Context c) throws Exception {
+        int run = 0;
+        org.json.JSONArray cases = new org.json.JSONArray(asset(c, "spoken-cases.json"));
+        run++; check(cases.length() >= 40, "at least 40 spoken cases");
+        for (int i = 0; i < cases.length(); i++) {
+            JSONObject k = cases.getJSONObject(i), st = k.getJSONObject("step"), want = k.getJSONObject("expect");
+            JSONObject mat = st.optJSONObject("material"), q = st.optJSONObject("quantity");
+            Spoken.Step step = new Spoken.Step(st.has("crewMax") ? st.getInt("crewMax") : null, mat == null ? null : mat.getString("name"), mat == null ? null : mat.getDouble("max"),
+                    mat == null ? null : mat.getString("unit"), q == null ? null : q.getString("name"), q == null ? null : q.getString("unit"));
+            Spoken.Result r = Spoken.parse(k.getString("said"), step);
+            boolean ok = same(r.crew == null ? null : (double) r.crew, want.opt("crew")) && same(r.hours, want.opt("hours")) && same(r.materialQty, want.opt("materialQty")) && same(r.qty, want.opt("qty"));
+            run++; check(ok, "spoken \"" + k.getString("said") + "\" gave crew " + r.crew + " hours " + r.hours + " material " + r.materialQty + " qty " + r.qty);
+        }
+        Spoken.Result conv = Spoken.parse("two liters and three rolls", new Spoken.Step(null, "Membrane", 1.5, "gal", null, null));
+        run++; check("2 l".equals(conv.materialFrom) && conv.others.size() == 1 && "roll".equals(conv.others.get(0)[1]), "a converted amount says where it came from; another unit is kept apart");
+
+        // The SSF1 lines, exactly as the server reads them (tests/phone.test.ts round-trips the same shape).
+        String step = PhoneBlock.step("abc12345", 6, true, "2026-12-15T10:00:00Z", 3, 2.5, 1.75, "gal", 40.0, null, "4821", "three guys");
+        run++; check(step.equals("Step 6 sent from the SmartSnagFix phone app.\nSSF1 step; id abc12345; step 6; photo ssf-abc12345.jpg; taken 2026-12-15T10:00:00Z; crew 3; hours 2.5; material 1.75 gal; qty 40; door 4821\nSaid: three guys"), "step block: " + step);
+        run++; check(PhoneBlock.step("abc12345", 2, false, null, null, null, null, null, null, 0.5, null, " ").equals("Step 2 sent from the SmartSnagFix phone app.\nSSF1 step; id abc12345; step 2; reading 0.5"), "step block without a photo or words");
+        run++; check(PhoneBlock.answer("abc12345", false, true, "still drips").equals("The owner says it is not fixed.\nSSF1 answer; id abc12345; fixed no; photo ssf-abc12345.jpg\nSaid: still drips"), "answer block");
+        run++; check(PhoneBlock.photo("abc12345", null).equals("Photo from the SmartSnagFix phone app.\nSSF1 photo; id abc12345; photo ssf-abc12345.jpg"), "photo block");
+        run++; check(PhoneBlock.newId().matches("[a-z0-9]{16}") && !PhoneBlock.newId().equals(PhoneBlock.newId()), "ids are 16 letters and digits, new each time");
+        run++; check(PhoneBlock.step("abc12345", 1, false, null, null, null, null, null, null, null, "12;34\n", null).contains("; door 12,34"), "a value never breaks the line");
+
+        // The job card the server writes (the golden file tests/phone.test.ts checks on the server).
+        PhoneBlock.Card card = PhoneBlock.readCard(asset(c, "job-card-sample.txt"));
+        run++; check(card != null && "HL-3".equals(card.item()) && "Unit 1204, Master bath".equals(card.place()) && card.next() == 6 && card.total() == 8 && card.door() && card.open() && card.steps.size() == 8, "job card head");
+        java.util.Map<String, String> six = card == null ? null : card.step(6);
+        String[] m = six == null ? null : PhoneBlock.material(six.get("material"));
+        run++; check(m != null && "Membrane".equals(m[0]) && "1.5".equals(m[1]) && "gal".equals(m[2]) && "work".equals(six.get("kind")) && "next".equals(six.get("state")), "step 6 material from the card");
+        Spoken.Step s6 = six == null ? null : PhoneBlock.spokenStep(six);
+        run++; check(s6 != null && s6.crewMax == 2 && "Membrane area".equals(s6.qtyName) && "sq ft".equals(s6.qtyUnit), "step 6 allowances for the parser");
+        String[] rd = card == null ? null : PhoneBlock.reading(card.step(5).get("reading"));
+        run++; check(rd != null && "psi drop".equals(rd[0]) && "max".equals(rd[1]) && "1.5".equals(rd[2]) && "yes".equals(card.step(5).get("witness")), "step 5 reading limit");
+        run++; check(PhoneBlock.readCard("SSF1 job\\; item HL-3; next 2; total 2\nSSF1 card; step 2; state next") != null && PhoneBlock.readCard("no card here") == null, "a card is read with escapes; no card is no job");
+        run++; check("both coats with the upturn visible".equals(PortalActivity.mustShow("Photo of both coats with the upturn visible")) && "Tester display photo".equals(PortalActivity.mustShow("Tester display photo")), "what the photo must show, without saying photo twice");
+        run++; check(PortalActivity.nextAfter(card, 6) == 7 && PortalActivity.nextAfter(card, 8) == 0, "next step after a send");
+        run++; check("Next: step 6, Apply membrane, two coats, 4 in up the wall".equals(PhoneBlock.nextWords(card)), "next step words");
+        java.time.LocalDate d = java.time.LocalDate.of(2026, 12, 15);
+        run++; check("Due in 3 days".equals(PhoneBlock.dueWords("2026-12-18", d)) && "Due today".equals(PhoneBlock.dueWords("2026-12-15", d)) && "1 day overdue".equals(PhoneBlock.dueWords("2026-12-14", d)) && "".equals(PhoneBlock.dueWords("soon", d)), "due words");
+        run++; check("Membrane: 2 gal. Over the allowance of 1.5 gal, so an engineer checks it.".equals(PhoneBlock.lineWords("Membrane", 2, "gal", 1.5))
+                && "Crew: 2, within the allowance of 2.".equals(PhoneBlock.lineWords("Crew", 2, "", 2.0)), "a line against its allowance, in words");
+        run++; check("Step 5 sent. The witness will check it.".equals(PhoneBlock.sentWords(5, card.step(5), false)) && "Step 6 sent. The site team will check it.".equals(PhoneBlock.sentWords(6, six, false))
+                && PhoneBlock.sentWords(6, six, true).startsWith("Step 6 is kept on this phone"), "sent words");
+
+        // Mode: a request with a card makes a crew; otherwise a resident.
+        java.util.List<PortalClient.Req> mine = new ArrayList<>();
+        mine.add(new PortalClient.Req("DCP-20", "14", "321", "Kitchen: drips", "It drips", "new", null, 0, 0));
+        run++; check("home".equals(MainActivity.modeOf(mine)), "no card: a resident");
+        mine.add(new PortalClient.Req("DCP-1", "14", "320", "HL-3 repair steps", asset(c, "job-card-sample.txt"), "indeterminate", null, 0, 0));
+        run++; check("crew".equals(MainActivity.modeOf(mine)), "a card: a crew");
+        JSONObject api = new JSONObject("{\"issueKey\":\"DCP-7\",\"serviceDeskId\":\"14\",\"requestTypeId\":\"321\",\"requestFieldValues\":[{\"fieldId\":\"summary\",\"value\":\"Bath: fan noisy\"},{\"fieldId\":\"description\",\"value\":\"loud\"}],\"currentStatus\":{\"statusCategory\":\"NEW\",\"statusDate\":{\"epochMillis\":5}},\"createdDate\":{\"epochMillis\":3},\"_links\":{\"web\":\"https://x.atlassian.net/servicedesk/customer/portal/14/DCP-7\"}}");
+        PortalClient.Req pr = PortalClient.req(api);
+        run++; check(pr != null && "Bath: fan noisy".equals(pr.summary) && pr.changed == 5 && "Bath".equals(PortalActivity.roomOf(pr)) && PortalClient.req(new JSONObject("{\"issueKey\":\"../x\"}")) == null, "a request from the customer API; only request keys");
+        java.util.List<String[]> cs = new ArrayList<>();
+        cs.add(new String[]{"Reported. The site team will inspect it.", "false"});
+        cs.add(new String[]{"Proven. Repaired, and signed off. Is it fixed? Open this request to say yes or no.", "false"});
+        run++; check(PhoneBlock.readyForOwner(cs) && "Proven".equals(PhoneBlock.statusOf(cs.get(1)[0])), "Proven and unanswered: ask Is it fixed?");
+        cs.add(new String[]{PhoneBlock.answer("abc12345", true, false, null), "true"});
+        run++; check(!PhoneBlock.readyForOwner(cs), "answered: not asked again");
+        String[] rt = PortalActivity.reportText("Kitchen", "water under the sink", true);
+        run++; check("Kitchen: water under the sink".equals(rt[0]) && rt[1].contains("Room: Kitchen.") && rt[1].contains("Dangerous right now: yes"), "report text names the room first");
+
+        // The photo: at most 160 KB, upright, a fresh JPEG with no EXIF (no time or place leaves the phone in it).
+        android.graphics.Bitmap noisy = android.graphics.Bitmap.createBitmap(1500, 2000, android.graphics.Bitmap.Config.ARGB_8888);
+        java.util.Random rnd = new java.util.Random(7);
+        int[] px = new int[1500];
+        for (int y = 0; y < 2000; y++) { for (int x = 0; x < 1500; x++) px[x] = 0xFF000000 | rnd.nextInt(0xFFFFFF); noisy.setPixels(px, 0, 1500, 0, y, 1500, 1); }
+        byte[] fit = Shot.fit(noisy, 90);
+        run++; check(fit != null && fit.length <= Shot.MAX_BYTES, "a big noisy photo fits in 160 KB (" + (fit == null ? 0 : fit.length) + ")");
+        android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options();
+        o.inJustDecodeBounds = true;
+        if (fit != null) android.graphics.BitmapFactory.decodeByteArray(fit, 0, fit.length, o);
+        run++; check(o.outWidth > o.outHeight && Math.max(o.outWidth, o.outHeight) <= Shot.MAX_SIDE, "turned on its side and at most 1600 px");
+        android.media.ExifInterface ex = fit == null ? null : new android.media.ExifInterface(new java.io.ByteArrayInputStream(fit));
+        run++; check(ex != null && ex.getAttribute(android.media.ExifInterface.TAG_DATETIME) == null && !ex.getLatLong(new float[2]), "no EXIF time or place in the sent photo");
+        // The outbox keeps an item and its photo until it is sent.
+        Outbox box = new Outbox(new java.io.File(c.getCacheDir(), "selfcheck-" + System.nanoTime()));
+        box.add(Outbox.item("abcd1234ef", "step", "DCP-1", "14", step, "Step 6"), new byte[]{1, 2, 3});
+        run++; check(box.size() == 1 && box.photo("abcd1234ef").length == 3 && "DCP-1".equals(box.list().get(0).getString("requestKey")), "outbox keeps the step and its photo");
+        box.remove("abcd1234ef");
+        run++; check(box.size() == 0 && box.photo("abcd1234ef") == null, "sent: gone from the outbox");
+        boolean badId;
+        try { box.add(Outbox.item("../x", "step", "DCP-1", "14", step, "x"), null); badId = false; } catch (IllegalArgumentException e) { badId = true; }
+        run++; check(badId, "an id that is not letters and digits is refused");
+        return run;
+    }
+
+    private static void setOn(Object o, String field, Object v) throws Exception {
+        java.lang.reflect.Field f = o.getClass().getDeclaredField(field);
+        f.setAccessible(true);
+        f.set(o, v);
+    }
+
+    /**
+     * Crew and resident screens with sample data (no network, nothing sent; Send is never pressed):
+     * -e screen crew-jobs | crew-job | crew-step | crew-claim | crew-claim-over | crew-sent | home | home-pin | home-words | home-ask | home-done.
+     */
+    private void showPortal(String which) {
+        Bundle out = new Bundle();
+        try {
+            Context c = getTargetContext();
+            boolean crew = which.startsWith("crew");
+            android.content.Intent i = new android.content.Intent(c, PortalActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+                    .putExtra(PortalActivity.EXTRA_MODE, crew ? "crew" : "home").putExtra(PortalActivity.EXTRA_SAMPLE, true);
+            PortalActivity a = (PortalActivity) startActivitySync(i);
+            String cardText = asset(c, "job-card-sample.txt");
+            long now = System.currentTimeMillis(), day = 86400_000L;
+            List<PortalClient.Req> jobs = new ArrayList<>();
+            jobs.add(new PortalClient.Req("DCP-1", "14", "320", "HL-3 repair steps", cardText, "indeterminate", null, now - 3 * day, now - day));
+            String other = cardText.replace("item HL-3", "item HL-17").replace("unit Unit 1204", "unit Unit 0302").replace("room Master bath", "room Kitchen").replace("next 6", "next 2").replace("due 2026-12-18", "due " + java.time.LocalDate.now().minusDays(2));
+            jobs.add(new PortalClient.Req("DCP-4", "14", "320", "HL-17 repair steps", other, "indeterminate", null, now - 5 * day, now - 2 * day));
+            java.util.Map<String, PhoneBlock.Card> cards = new java.util.HashMap<>();
+            for (PortalClient.Req r : jobs) cards.put(r.key, PhoneBlock.readCard(r.description));
+            List<PortalClient.Req> reqs = new ArrayList<>();
+            reqs.add(new PortalClient.Req("DCP-20", "14", "321", "Bath: paint scuffed by the door", "", "done", null, now - 9 * day, now - day));
+            reqs.add(new PortalClient.Req("DCP-22", "14", "321", "Kitchen: water under the sink", "", "indeterminate", null, now - 2 * day, now - 3 * 3600_000L));
+            android.graphics.Bitmap photo = android.graphics.Bitmap.createBitmap(600, 800, android.graphics.Bitmap.Config.ARGB_8888);
+            photo.eraseColor(0xFFB8B2A6);
+            java.util.Map<String, android.graphics.Bitmap> tiles = new java.util.HashMap<>();
+            int[] tones = {0xFFB4B4B4, 0xFF7D7D7D, 0xFFCCCCCC};
+            String[] keys = {"DCP-1", "DCP-20", "DCP-22"};
+            for (int k = 0; k < keys.length; k++) { android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888); b.eraseColor(tones[k]); tiles.put(keys[k], b); }
+            runOnMainSync(() -> {
+                try {
+                    a.sampleThumbs.putAll(tiles);
+                    setOn(a, "jobs", jobs);
+                    ((java.util.Map<String, PhoneBlock.Card>) field(a, "cards")).putAll(cards);
+                    setOn(a, "requests", reqs);
+                    ((java.util.Map<String, String>) field(a, "words")).put("DCP-20", "Proven");
+                    ((java.util.Map<String, String>) field(a, "words")).put("DCP-22", "Being fixed");
+                    ((java.util.Set<String>) field(a, "ready")).add("DCP-20");
+                    setOn(a, "job", jobs.get(0));
+                    setOn(a, "seq", 6);
+                    String screen = crew ? "JOBS" : "HOME";
+                    switch (which) {
+                        case "crew-job": screen = "JOB"; break;
+                        case "crew-step": screen = "STEP"; break;
+                        case "crew-claim": case "crew-claim-over":
+                            screen = "CLAIM";
+                            setOn(a, "bmp", photo);
+                            setOn(a, "jpeg", new byte[]{1});
+                            boolean over = which.equals("crew-claim-over");
+                            setOn(a, "heard", over ? "three guys three hours two gallons forty square feet" : "two guys three hours one and a half gallons forty square feet");
+                            setOn(a, "crew", over ? 3 : 2);
+                            setOn(a, "hours", 3.0);
+                            setOn(a, "material", over ? 2.0 : 1.5);
+                            setOn(a, "qty", 40.0);
+                            break;
+                        case "crew-sent": screen = "SENT"; setOn(a, "bmp", photo); setOn(a, "seq", 5); setOn(a, "sentText", PhoneBlock.sentWords(5, cards.get("DCP-1").step(5), false)); break;
+                        case "home-pin": screen = "PIN"; setOn(a, "bmp", photo); setOn(a, "px", 0.55); setOn(a, "py", 0.4); break;
+                        case "home-words": screen = "WORDS"; setOn(a, "bmp", photo); setOn(a, "room", "Kitchen"); setOn(a, "said", "Water under the kitchen sink, the cabinet floor is wet"); setOn(a, "danger", Boolean.FALSE); break;
+                        case "home-ask": screen = "ASK"; setOn(a, "asking", reqs.get(0)); break;
+                        case "home-done": screen = "DONE"; setOn(a, "bmp", photo); setOn(a, "px", 0.55); setOn(a, "py", 0.4); setOn(a, "doneText", "Sent. The site team will look at it."); setOn(a, "doneWarn", "Make it safe first. Turn off the water or power if you can, and call the site office."); break;
+                        default: break;
+                    }
+                    java.lang.reflect.Method show = PortalActivity.class.getDeclaredMethod("show", PortalActivity.Screen.class);
+                    show.setAccessible(true);
+                    show.invoke(a, PortalActivity.Screen.valueOf(screen));
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+            // The over-allowance claim is shown scrolled to its material line and Send.
+            if (which.equals("crew-claim-over")) runOnMainSync(() -> scrollDown(a.getWindow().getDecorView()));
+            Thread.sleep(20000);
+            out.putString(Instrumentation.REPORT_KEY_STREAMRESULT, "shown\n");
+        } catch (Throwable t) {
+            out.putString(Instrumentation.REPORT_KEY_STREAMRESULT, "FAIL " + t + "\n");
+        }
+        finish(0, out);
+    }
+
+    private static void scrollDown(android.view.View v) {
+        if (v instanceof android.widget.ScrollView) { android.widget.ScrollView sv = (android.widget.ScrollView) v; sv.post(() -> sv.fullScroll(android.view.View.FOCUS_DOWN)); return; }
+        if (v instanceof android.view.ViewGroup) for (int i = 0; i < ((android.view.ViewGroup) v).getChildCount(); i++) scrollDown(((android.view.ViewGroup) v).getChildAt(i));
+    }
+
+    private static Object field(Object o, String name) throws Exception {
+        java.lang.reflect.Field f = o.getClass().getDeclaredField(name);
+        f.setAccessible(true);
+        return f.get(o);
+    }
 }

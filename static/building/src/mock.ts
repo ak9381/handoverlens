@@ -1,7 +1,9 @@
 // Local mock backend: the real HandoverService with in-memory Jira, Confluence and storage.
 // State is saved to IndexedDB after every call, so a reload keeps your demo where you left it.
 // ?reset starts again from the seed.
-import { WhatsAppDesk } from '@app/service/whatsapp';
+import { PhoneDesk } from '@app/service/phone';
+import { formatBlock, photoName } from '@app/core/phoneBlock';
+import { doorCode } from '@app/core/proof';
 import { FakeConfluence, FakeJira, FakeJiraAdmin, FakePeople, MemoryStore } from '@app/service/memory';
 import { PropertySetup } from '@app/service/propertySetup';
 import { PropertyBook } from '@app/service/propertyBook';
@@ -34,6 +36,44 @@ class SampleScanner implements RoomScanner {
 
 /** Sample words for the mock-only ?scan= flag, in the words the DemoDev procedures list. */
 const SCAN_WORDS: Record<string, string> = { plumbing: 'Damp patch on the bathroom wall, water stain', electrical: 'Outlet position is on the wrong wall' };
+
+/** A small grey JPEG, a different shade per step, so each photo has its own fingerprint. */
+function sampleJpeg(shade: number): Uint8Array {
+  const c = document.createElement('canvas');
+  c.width = 96;
+  c.height = 128;
+  const g = c.getContext('2d')!;
+  g.fillStyle = `rgb(${shade},${shade},${shade - 8})`;
+  g.fillRect(0, 0, 96, 128);
+  const bin = atob(c.toDataURL('image/jpeg', 0.8).split(',')[1]);
+  return Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
+}
+
+/** The phone app's part, played in the preview: attach and comment as the crew, then the comment trigger runs. */
+async function phoneSteps(svc: PhoneDesk, store: MemoryStore, jira: FakeJira) {
+  const crew = 'aquaseal-crew-phone';
+  const s = await store.getSettings();
+  const sn = await store.getSnag('HL-3');
+  if (!sn) return;
+  await store.putSettings({ ...s, portal: s.portal ?? { projectKey: 'DCP', serviceDeskId: '14', requestTypeId: '320', ownerRequestTypeId: '321', url: 'https://demodev.example.atlassian.net/servicedesk/customer/portal/14' }, portalCompanyMap: { ...(s.portalCompanyMap ?? {}), [crew]: 'AquaSeal Contractors' } });
+  const key = sn.portalRequestKey ?? 'DCP-1';
+  await jira.linkIssues(key, 'HL-3');
+  await store.putSnag({ ...sn, portalRequestKey: key });
+  const secret = await store.getMeta<string>('doorSecret');
+  const door = secret ? await doorCode(secret, s.projectKey ?? 'HL', sn.unitId) : undefined;
+  const steps: { step: number; reading?: number; crew?: number; hours?: number; materialQty?: number; qty?: number; said?: string }[] = [
+    { step: 3 }, { step: 4 }, { step: 5, reading: 0.5 },
+    { step: 6, crew: 3, hours: 3, materialQty: 2, qty: 40, said: 'three guys three hours two gallons forty square feet' },
+  ];
+  for (const [i, st] of steps.entries()) {
+    if (st.step === 6) setPreviewAhead(previewAhead() + 20 * 60_000); // the 15 min pressure hold runs first
+    const id = `mockphone${st.step}${Date.now().toString(36)}`.slice(0, 32).toLowerCase();
+    const taken = new Date(Date.parse(previewNow()) - 30_000).toISOString();
+    const body = formatBlock({ kind: 'step', id, photo: photoName(id), taken, ...(door ? { door } : {}), ...st, ...(st.materialQty !== undefined ? { materialUnit: 'gal' } : {}) });
+    const commentId = jira.phonePost(crew, key, body, { fileName: photoName(id), bytes: sampleJpeg(150 + i * 12) });
+    await svc.phoneComment({ issueKey: key, commentId, atlassianId: crew });
+  }
+}
 
 const DB = 'handoverlens-mock';
 // v3: drops a demo saved before the seed renamed HL-10's room to Hall bath, so the preview matches Jira.
@@ -87,14 +127,14 @@ export async function createMock() {
   // The demo property is in Texas: the preview's clock is site time there, pressed into working hours, so a run late
   // at night anywhere still records daytime work (never a 10 PM step photo).
   const now = previewNow;
-  // WhatsAppDesk is the service plus the WhatsApp methods (Settings > Connect WhatsApp).
+  // PhoneDesk is the service plus the WhatsApp methods (Settings > Connect WhatsApp) and the phone app's comment trigger.
   const q = new URLSearchParams(location.search);
   // ?demotools: the mock's stand-in for a site that set HL_DEMO_TOOLS on (Setup's video story buttons).
   // Setup runs the real parts against a fake Jira configuration (the HL project is already there, as on the dev site).
   // Fictional people on the site, a bot among them as on Codegeist sites: only someone given a checking role is offered.
   const people = new FakePeople();
   people.project = [{ accountId: 'site-config-bot', name: 'site-config-bot' }, { accountId: 'dana-lee', name: 'Dana Lee' }, { accountId: 'omar-diaz', name: 'Omar Diaz' }];
-  const svc = new WhatsAppDesk({ store, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, demoTools: q.has('demotools') });
+  const svc = new PhoneDesk({ store, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, demoTools: q.has('demotools') });
   jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
@@ -147,6 +187,9 @@ export async function createMock() {
     if (zip && /^\d{5}$/.test(zip)) await store.putSettings({ ...(await store.getSettings()), homeZip: zip });
     await svc.findContractors(me, { trade: scan, defect: SCAN_WORDS[scan] ?? 'Problem seen in the photo', room: scan === 'plumbing' ? 'Bath' : undefined });
   }
+  // ?phonestep (mock only): the AquaSeal crew sends HL-3 steps 3 to 6 from the phone app, as comments on its repair
+  // request, through the same trigger the site runs. The panel's proof line and the bill check then show phone steps.
+  if (q.has('phonestep') && !(await store.listRecords('HL-3')).some((r) => r.channel === 'phone')) await phoneSteps(svc, store, jira);
   await persist();
 
   const S = svc as any;

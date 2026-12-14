@@ -1,5 +1,7 @@
 // The phone app for crews and residents: a comment with an SSF1 line on their own portal request, read by a trigger.
 // Same record path as the portal (gates, photo checks, claims); the author comes from Jira, never from the block.
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { PhoneDesk } from '../src/service/phone';
 import { FakeConfluence, FakeJira, MemoryStore } from '../src/service/memory';
@@ -246,5 +248,20 @@ describe('residents on the phone', () => {
     expect((await w.store.getSnag(w.item))?.ownerConfirmedAt).toBeTruthy();
     const twice = await send(w, 'owner-1', 'DCP-20', { kind: 'answer', fixed: true });
     expect(twice.out.reply).toMatch(/already said it is fixed/);
+  });
+});
+
+describe('the job card the phone reads', () => {
+  // The Android SelfCheck reads this same file (debug assets), so the card format is pinned on both sides.
+  it('matches the sample the phone is checked against', async () => {
+    const ctx = await crewWorld();
+    const d = await door(ctx, 'HL-3');
+    for (const step of [3, 4]) await send(ctx, CREW, 'DCP-1', { kind: 'step', step, taken: taken(ctx), door: d });
+    await send(ctx, CREW, 'DCP-1', { kind: 'step', step: 5, taken: taken(ctx), door: d, reading: 0.5 });
+    const text = (ctx.jira.descriptions.get('DCP-1') ?? '').replace(/; due \d{4}-\d{2}-\d{2}/, '; due 2026-12-18');
+    const file = join(__dirname, '../android/app/src/debug/assets/job-card-sample.txt');
+    if (process.env.UPDATE_CARD) writeFileSync(file, `${text}\n`);
+    expect(readFileSync(file, 'utf8')).toBe(`${text}\n`);
+    expect(readCard(text)?.job.next).toBe('6');
   });
 });
