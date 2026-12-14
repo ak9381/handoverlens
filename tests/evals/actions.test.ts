@@ -91,7 +91,9 @@ describe('every action', () => {
       const forged = await call(key, { ...sample, accountId: ADMIN, caller: ADMIN, principal: { accountId: ADMIN } }, 'mallory');
       expect(stable(forged)).toBe(plain);
       // The property book is read as the asking user (their Confluence permissions apply), so no SmartSnagFix role is needed.
-      if (key !== 'read-property-book') expect(forged.ok ? '' : forged.error!.code).toBe('FORBIDDEN_ROLE');
+      // find-contractors answers anyone with links only (a ZIP is needed, so this sample is refused for want of one).
+      if (key === 'find-contractors') expect(forged.error!.code).toBe('VALIDATION');
+      else if (key !== 'read-property-book') expect(forged.ok ? '' : forged.error!.code).toBe('FORBIDDEN_ROLE');
     });
   }
 });
@@ -399,6 +401,66 @@ describe('find-contractors', () => {
     const n = site.jira.issues.size;
     await call('find-contractors', { trade: 'plumbing', defect: 'wet wall' });
     expect(site.jira.issues.size).toBe(n);
+  });
+
+  // Find a fixer for anyone: no role gets a Google Maps search link and the license lookup, nothing from the site.
+  const ROOF = { trade: 'roofer', defect: 'damp patch on the ceiling under the roof', zip: '78701' };
+  it('a caller with no SmartSnagFix role gets publicSearch only: no DemoDev data, no settings, no storage write', async () => {
+    await freshSite();
+    await rolesOn();
+    const before = JSON.stringify(site.store.snapshot());
+    const r = await call('find-contractors', ROOF, 'mallory');
+    expect(r.ok).toBe(true);
+    expect(r.data).toEqual({
+      matched: false,
+      contractors: [],
+      publicOnly: true,
+      publicSearch: {
+        trade: 'roofer',
+        zip: '78701',
+        mapsUrl: 'https://www.google.com/maps/search/?api=1&query=roofer+near+78701',
+        licenceUrl: 'https://www.tdlr.texas.gov/verify.htm',
+        note: 'Results come from Google, not SmartSnagFix. We have not checked them.',
+      },
+      suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis.",
+    });
+    const text = JSON.stringify(r.data);
+    for (const name of ['AquaSeal', 'DemoDev', 'fictional', 'WO-', 'HL-']) expect(text).not.toContain(name);
+    expect(JSON.stringify(site.store.snapshot())).toBe(before);
+  });
+  it('no role: a bad ZIP, a missing ZIP or an unknown trade is refused, with nothing written but the refusal on Agent activity', async () => {
+    await freshSite();
+    await rolesOn();
+    const data = () => JSON.stringify({ ...site.store.snapshot(), meta: site.store.snapshot().meta.filter(([k]) => !k.startsWith('activity:')) });
+    const before = data();
+    for (const zip of ['7870', '78701-1234', 'abcde', '78701&q=x']) expect((await call('find-contractors', { ...ROOF, zip }, 'mallory')).error!.code).toBe('VALIDATION');
+    expect((await call('find-contractors', { ...ROOF, zip: '' }, 'mallory')).error!.message).toMatch(/zip is required/);
+    expect((await call('find-contractors', { ...ROOF, trade: 'astrologer' }, 'mallory')).error!.message).toMatch(/trade must be one of/);
+    expect(data()).toBe(before);
+  });
+  it('a bad ZIP is refused for a role holder too', async () => {
+    await freshSite();
+    expect((await call('find-contractors', { trade: 'plumbing', defect: 'wet wall', zip: '123' })).error!.code).toBe('VALIDATION');
+  });
+  it('a role holder is unchanged near the property, and also gets publicSearch for a ZIP outside its area', async () => {
+    await freshSite();
+    const plain = await call('find-contractors', { trade: 'plumbing', defect: 'water stain on the ceiling below a bath' });
+    await freshSite();
+    const near = await call('find-contractors', { trade: 'plumbing', defect: 'water stain on the ceiling below a bath', zip: '78741' });
+    expect(stable(near)).toBe(stable(plain));
+    expect(near.data.publicSearch).toBeUndefined();
+    await freshSite();
+    const far = await call('find-contractors', { trade: 'plumbing', defect: 'water stain on the ceiling below a bath', zip: '10001' });
+    expect(far.data).toMatchObject({ matched: true, fictional: expect.stringContaining('fictional'), publicSearch: { trade: 'plumber', zip: '10001', mapsUrl: 'https://www.google.com/maps/search/?api=1&query=plumber+near+10001' } });
+    expect(far.data.publicSearch.licenceUrl).toMatch(/^https:\/\/www\.google\.com\/search\?q=NY%20contractor/);
+  });
+  it('a forged accountId in the inputs is ignored: the stranger still gets links only', async () => {
+    await freshSite();
+    await rolesOn();
+    const r = await call('find-contractors', { ...ROOF, trade: 'plumbing', accountId: ADMIN, caller: ADMIN, principal: { accountId: ADMIN } }, 'mallory');
+    expect(r.data.publicOnly).toBe(true);
+    expect(r.data.nearby).toBeUndefined();
+    expect(r.data.raiseLink).toBeUndefined();
   });
 });
 

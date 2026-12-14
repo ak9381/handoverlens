@@ -904,13 +904,20 @@ modules:
       function: act-find-contractors
       actionVerb: GET
       description: After describing a user's photo of a defect, look up the matching repair procedure
-        (cited) and the contractors on work orders for that trade. The user confirms before anything is raised.
+        (cited) and the contractors on work orders for that trade, or for anyone a Google Maps search link and
+        the state license lookup. Nothing is raised.
       inputs:
         trade:
           title: Trade
           type: string
           required: true
-          description: One of plumbing, electrical, architectural, structural, mechanical.
+          description: One of plumbing, electrical, architectural, structural, mechanical, roofer, plumber,
+            electrician, hvac, general-contractor, drywall-painter, mold-water.
+        zip:
+          title: ZIP
+          type: string
+          required: false
+          description: The home's 5 digit US ZIP, if the user gave it.
         defect:
           title: Defect
           type: string

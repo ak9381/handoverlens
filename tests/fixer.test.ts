@@ -1,0 +1,64 @@
+import { describe, expect, it } from 'vitest';
+import { FIXER_TRADES, fixerTrade, licenceUrl, publicSearch, stateOfZip } from '../src/core/fixer';
+
+describe('find a fixer (links only)', () => {
+  it('builds the official Google Maps search URL for a trade near a ZIP, with no key', () => {
+    expect(publicSearch('electrician', '78701')).toEqual({
+      trade: 'electrician',
+      zip: '78701',
+      mapsUrl: 'https://www.google.com/maps/search/?api=1&query=electrician+near+78701',
+      licenceUrl: 'https://www.tdlr.texas.gov/verify.htm',
+      note: 'Results come from Google, not SmartSnagFix. We have not checked them.',
+    });
+    expect(publicSearch('hvac', '10001')!.mapsUrl).toBe('https://www.google.com/maps/search/?api=1&query=HVAC+contractor+near+10001');
+  });
+
+  it('encodes every trade so nothing breaks out of the query', () => {
+    for (const t of FIXER_TRADES) {
+      const u = new URL(publicSearch(t, '30301')!.mapsUrl);
+      expect(u.origin + u.pathname).toBe('https://www.google.com/maps/search/');
+      expect(u.searchParams.get('api')).toBe('1');
+      expect(u.searchParams.get('query')).toMatch(/ near 30301$/);
+    }
+  });
+
+  it('maps the five disciplines and plain words to a fixer trade; anything else is refused', () => {
+    expect(fixerTrade('plumbing')).toBe('plumber');
+    expect(fixerTrade('Electrical')).toBe('electrician');
+    expect(fixerTrade('mechanical')).toBe('HVAC contractor');
+    expect(fixerTrade('roofing')).toBe('roofer');
+    expect(fixerTrade('mold/water damage')).toBe('water damage and mold specialist');
+    expect(fixerTrade('drywall/painter')).toBe('drywall and painting contractor');
+    expect(fixerTrade('carpentry & more')).toBeUndefined();
+    expect(publicSearch('carpentry', '78701')).toBeNull();
+  });
+
+  it('refuses a ZIP that is not 5 digits', () => {
+    for (const z of ['7870', '787011', 'abcde', '78701-1234', '', '78 01']) expect(publicSearch('plumber', z)).toBeNull();
+  });
+
+  it('knows the state from the ZIP prefix, Austin IRS and El Paso included', () => {
+    expect(stateOfZip('78701')).toBe('TX');
+    expect(stateOfZip('73301')).toBe('TX');
+    expect(stateOfZip('79901')).toBe('TX');
+    expect(stateOfZip('88510')).toBe('TX');
+    expect(stateOfZip('73101')).toBe('OK');
+    expect(stateOfZip('20001')).toBe('DC');
+    expect(stateOfZip('90210')).toBe('CA');
+    expect(stateOfZip('99501')).toBe('AK');
+    expect(stateOfZip('96813')).toBe('HI');
+    expect(stateOfZip('00601')).toBeUndefined();
+    expect(stateOfZip('09001')).toBeUndefined();
+  });
+
+  it('covers all 50 states and DC', () => {
+    const zips = ['35203', '99501', '85001', '72201', '90001', '80202', '06103', '19901', '20001', '33101', '30303', '96813', '83702', '60601', '46204', '50309', '66603', '40601', '70112', '04101', '21201', '02108', '48226', '55101', '39201', '63101', '59601', '68508', '89501', '03301', '07102', '87501', '10001', '27601', '58501', '43215', '73102', '97201', '15222', '02903', '29201', '57501', '37203', '78701', '84101', '05601', '23219', '98101', '25301', '53703', '82001'];
+    expect(new Set(zips.map(stateOfZip)).size).toBe(51);
+  });
+
+  it('license lookup: Texas TDLR, else a search for the state lookup', () => {
+    expect(licenceUrl('TX')).toBe('https://www.tdlr.texas.gov/verify.htm');
+    expect(licenceUrl('OH')).toBe('https://www.google.com/search?q=OH%20contractor%20license%20lookup');
+    expect(licenceUrl(undefined)).toMatch(/^https:\/\/www\.google\.com\/search\?q=state%20contractor/);
+  });
+});
