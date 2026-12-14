@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { makeService, photo } from './helpers';
 import { appendStepToPage, parseProcedurePage } from '../src/core/procedure';
 import { sampledForHeadcount } from '../src/core/proof';
+import { groupComebacks } from '../src/core/comebacks';
 import type { Role } from '../src/core/types';
 
 const me = { accountId: 'akash' };
@@ -80,5 +81,23 @@ describe('spike: a new procedure version through the Confluence port', () => {
     expect(gate.result).toBe(false);
     const chain = await svc.getSnagChain(me, { issueKey: key });
     expect(chain.ok && chain.data.gate.missing).toEqual([expect.objectContaining({ code: 'STEP_NOT_RECORDED', stepId: 'MS-WP-03#9', name: SEAL.name })]);
+  });
+});
+
+describe('grouping rule', () => {
+  const at = (d: number) => new Date(Date.parse('2026-12-14T00:00:00Z') - d * 86_400_000).toISOString();
+  const cb = (issueKey: string, stepId: string, days = 5, procedureId = stepId.split('#')[0]) => ({ issueKey, procedureId, stepId, raisedAt: at(days) });
+  it('3 comebacks on one failed step are a common cause; the rest are outliers', () => {
+    const g = groupComebacks([cb('HL-1', 'P#8'), cb('HL-2', 'P#3'), cb('HL-3', 'P#8'), cb('HL-4', 'P#8'), cb('HL-5', 'Q#5')], '2026-12-14T00:00:00Z');
+    expect(g.map((x) => [x.procedureId, x.stepId, x.items.map((i) => i.issueKey), x.common])).toEqual([
+      ['P', 'P#8', ['HL-1', 'HL-3', 'HL-4'], true],
+      ['P', 'P#3', ['HL-2'], false],
+      ['Q', 'Q#5', ['HL-5'], false],
+    ]);
+  });
+  it('comebacks older than 90 days do not count, so 2 left is no common cause', () => {
+    const g = groupComebacks([cb('HL-1', 'P#8'), cb('HL-2', 'P#8', 91), cb('HL-3', 'P#8')], '2026-12-14T00:00:00Z');
+    expect(g).toEqual([expect.objectContaining({ stepId: 'P#8', common: false })]);
+    expect(g[0].items).toHaveLength(2);
   });
 });
