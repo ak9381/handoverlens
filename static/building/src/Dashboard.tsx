@@ -160,9 +160,10 @@ function Waiting({ approvals, onOpen }: { approvals: Approval[]; onOpen: (a: App
         <ul className="hl-wait-strip" aria-label="Waiting, by decision" data-testid="wait-strip">
           {decide.map((g) => (
             <li key={g.word}>
-              <button type="button" onClick={() => jump(g.word)} data-testid={`wait-strip-${slug(g.word)}`}>
+              {/* In-page links, not buttons: each goes to its group; the page's buttons stay the decisions. */}
+              <a href={`#${gid(g.word)}`} onClick={(e) => { e.preventDefault(); jump(g.word); }} data-testid={`wait-strip-${slug(g.word)}`}>
                 <b>{g.items.length}</b> {g.word}
-              </button>
+              </a>
             </li>
           ))}
         </ul>

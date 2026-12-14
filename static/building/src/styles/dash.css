@@ -267,10 +267,10 @@
 /* Waiting on your team: the count per decision as one ruled strip; each cell jumps to its group. */
 .hl-wait-strip { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 0 var(--hl-s-150); padding: 0; list-style: none; border-top: 1px solid var(--hl-border); border-bottom: 1px solid var(--hl-border); }
 .hl-wait-strip li + li { border-left: 1px solid var(--hl-border); }
-.hl-wait-strip button { display: inline-flex; align-items: baseline; gap: var(--hl-s-050); min-height: 40px; padding: var(--hl-s-100) var(--hl-s-150); border: 0; background: none; color: var(--hl-subtle); font: inherit; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); cursor: pointer; white-space: nowrap; transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease); }
-.hl-wait-strip li:first-child button { padding-left: 0; }
-.hl-wait-strip button:hover { color: var(--hl-text); background: var(--hl-hover); }
-.hl-wait-strip button:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: -2px; }
+.hl-wait-strip a { display: inline-flex; align-items: baseline; gap: var(--hl-s-050); min-height: 40px; padding: var(--hl-s-100) var(--hl-s-150); border: 0; background: none; color: var(--hl-subtle); font: inherit; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); cursor: pointer; text-decoration: none; white-space: nowrap; transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease); }
+.hl-wait-strip li:first-child a { padding-left: 0; }
+.hl-wait-strip a:hover { color: var(--hl-text); background: var(--hl-hover); }
+.hl-wait-strip a:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: -2px; }
 .hl-wait-strip b { color: var(--hl-text); font-size: var(--hl-fs-title-s); font-weight: 700; font-variant-numeric: tabular-nums; }
 /* A group: its decision word and count, then its rows. */
 .hl-wait-grp + .hl-wait-grp { margin-top: var(--hl-s-200); }
@@ -296,7 +296,7 @@
   .hl-dlist.hl-wait .hl-wait-row.sub { grid-template-areas: 'thumb what tag tag rail when'; }
 }
 @media (max-width: 760px) {
-  .hl-wait-strip button { min-height: 44px; }
+  .hl-wait-strip a { min-height: 44px; }
 }
 
 /* Contractor queue: the same photo slot leads each card; the room, tag and due line, the rail and the step button sit
