@@ -1,0 +1,260 @@
+// The VP desk: one project's numbers, the rule-found discrepancies, the item trail and the weekly Confluence page.
+// HandoverService delegates here (as it does to BillingDesk). Every surface (VP tab, gadget, page, Rovo) reads these
+// results; nothing in the UI counts. Read only, except the weekly page a person asks for.
+import { fail, ok, type Procedure, type Result, type Snag, type WorkOrder } from '../core/types';
+import type { ComebackStep } from '../core/comebacks';
+import { stageStatuses, type GateInput } from '../core/gate';
+import { siteDay } from '../core/muster';
+import { money } from '../core/bill';
+import { dueFor } from '../core/rera';
+import { personOf } from '../core/sod';
+import { itemTrail, lineRef, rollups, vpNumbers, VP_NOTE, type ItemFacts, type VpInput } from '../core/trail';
+import { discrepancies } from '../core/discrepancy';
+import { heldText, NUMBER_LABELS, vpReportPage, vpReportTitle } from '../core/vpReport';
+import type { HeldLine, ProjectOption, ThreadRow, Trail, TrailItem, VpSummary } from '../core/vpTypes';
+import type { RulesPack } from '../core/rules';
+import type { BillingDesk } from './billing';
+import { ratesNote } from './billing';
+import type { Caller, Deps, Settings, Store } from './ports';
+import type { Viewer } from './service';
+
+type Chain = GateInput & { plan?: ItemFacts['plan'] | null; rca?: ItemFacts['rca'] | null; payer?: ItemFacts['payer'] | null };
+
+/** What the VP desk needs from HandoverService. teamsOf and thread come from the review loop (Track B). */
+export type VpHost = {
+  deps: Deps;
+  store: Store;
+  now: () => string;
+  viewer: (c: Caller) => Promise<Viewer | undefined>;
+  safe: <T>(fn: () => Promise<Result<T>>) => Promise<Result<T>>;
+  loadChain: (issueKey: string) => Promise<Chain | undefined>;
+  nameOf: (actor: string | undefined, v?: Viewer) => string;
+  rules: (s: Settings) => RulesPack;
+  billing: BillingDesk;
+  /** Teamwork Graph teams of an account; [] when it does not answer (the demo's fake people). */
+  teamsOf: (accountId: string) => Promise<{ id: string; name?: string }[]>;
+  /** One item's decision thread, names as this viewer reads them. */
+  thread: (issueKey: string, v: Viewer) => Promise<ThreadRow[]>;
+};
+
+export const VP_REPORT_LABEL = 'smartsnagfix-vp-report';
+const DAY = 86_400_000;
+const FORBIDDEN_VP = 'The VP view is for the site team. Ask a Jira admin to add you in SmartSnagFix setup.';
+const BANNED_WORDS = /\b(best|worst|recommend|keep|stop)\b/i;
+
+export type VpSummaryView = VpSummary & { projectName: string; projects: ProjectOption[]; ratesNote?: string };
+export type VpBrief = { lines: { text: string; sources: string[] }[]; note: string; ratesNote?: string };
+
+/** Monday to Sunday of the site week that holds this day (YYYY-MM-DD). */
+function weekOf(day: string): { from: string; to: string } {
+  const t = Date.parse(`${day}T12:00:00Z`);
+  const monday = t - ((new Date(t).getUTCDay() + 6) % 7) * DAY;
+  return { from: new Date(monday).toISOString().slice(0, 10), to: new Date(monday + 6 * DAY).toISOString().slice(0, 10) };
+}
+
+export class VpDesk {
+  constructor(private h: VpHost) {}
+
+  /** QA, the approver or a Jira admin, in the developer view. Contractors, witnesses and owners never. */
+  private async vpViewer(caller: Caller): Promise<Viewer | Result<never>> {
+    const v = await this.h.viewer(caller);
+    if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', FORBIDDEN_VP);
+    if (v.role !== 'qa' && v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', FORBIDDEN_VP);
+    return v;
+  }
+
+  private projectOf(s: Settings): ProjectOption[] {
+    return s.projectKey ? [{ key: s.projectKey, name: s.property?.name ?? 'DemoDev Skyline' }] : [];
+  }
+
+  /** Each item's chain read once (ten at a time, as the bill rebuild does), with what the rules need from it. */
+  private async gather(snags: Snag[], wos: WorkOrder[], s: Settings, lines: HeldLine[]) {
+    const now = this.h.now();
+    const rules = this.h.rules(s);
+    const marks = (await this.h.store.getMeta<Record<string, ComebackStep>>('comebackSteps')) ?? {};
+    const chains: Chain[] = [];
+    for (let i = 0; i < snags.length; i += 10) {
+      const batch = await Promise.all(snags.slice(i, i + 10).map((sn) => this.h.loadChain(sn.issueKey)));
+      for (const c of batch) if (c) chains.push(c);
+    }
+    const procs = new Map<string, Procedure>();
+    for (const c of chains) {
+      if (!c.procedure) continue;
+      procs.set(`${c.procedure.procedureId}|${c.procedure.version}`, c.procedure);
+      if (!procs.has(c.procedure.procedureId)) procs.set(c.procedure.procedureId, c.procedure);
+    }
+    const stepName = (procedureId: string, version: string, stepId: string) => {
+      const step = (procs.get(`${procedureId}|${version}`) ?? procs.get(procedureId))?.steps.find((x) => x.stepId === stepId);
+      return step ? { stepNo: step.stepNo, name: step.name } : undefined;
+    };
+    const facts: ItemFacts[] = [];
+    const waiting: { issueKey: string; what: string; since: string }[] = [];
+    const headcount: { issueKey: string; seq: number; claimed: number; seen: number; ref?: string }[] = [];
+    const overdue = new Set<string>();
+    for (const c of chains) {
+      const sn = c.snag;
+      const statuses = stageStatuses(c);
+      facts.push({ snag: sn, ...(c.rca ? { rca: c.rca } : {}), ...(c.plan ? { plan: c.plan } : {}), records: c.records, ...(c.payer ? { payer: c.payer } : {}), ...(marks[sn.issueKey] ? { failed: marks[sn.issueKey] } : {}), stepName, proven: statuses.filter((x) => x.status === 'verified').length, total: statuses.length });
+      if (sn.triage === 'rejected') continue;
+      if (sn.triage === 'pending') {
+        waiting.push({ issueKey: sn.issueKey, what: 'report waits on QA triage', since: sn.raisedAt });
+        continue;
+      }
+      if (dueFor(sn, now, s.possessionDate, rules, s.serviceTargetDays).overdue && !['closed', 'signed', 'no_defect'].includes(sn.state)) overdue.add(sn.issueKey);
+      const WAITS = { claim_pending: 'claim on step %s waits on the costing engineer', witness_pending: 'witness check on step %s waits on the witness', headcount_pending: 'headcount on step %s waits on QA' } as const;
+      for (const st of statuses) {
+        const what = WAITS[st.status as keyof typeof WAITS];
+        if (what && st.record) waiting.push({ issueKey: sn.issueKey, what: what.replace('%s', String(st.seq)), since: st.record.recordedAt });
+        const r = st.record;
+        // shortcut: the pay app line is matched by item only (HeldLine has no step); the first held line of the item is named.
+        if (r?.crew !== undefined && r.witnessCrew !== undefined) {
+          const line = lines.find((l) => l.issueKey === sn.issueKey && l.hold > 0);
+          headcount.push({ issueKey: sn.issueKey, seq: st.seq, claimed: r.crew, seen: r.witnessCrew, ...(line ? { ref: lineRef(line) } : {}) });
+        }
+      }
+      if (sn.state === 'chain_complete') waiting.push({ issueKey: sn.issueKey, what: 'sign-off waits on QA', since: c.records.map((r) => r.recordedAt).sort().pop() ?? sn.raisedAt });
+    }
+    const week = weekOf(siteDay(now, rules.timeZone));
+    const input: VpInput = { facts, wos, lines, overdue, now, weekFrom: week.from, weekTo: week.to, currency: s.currency ?? 'USD' };
+    return { input, waiting, headcount };
+  }
+
+  private async summary(s: Settings): Promise<VpSummaryView> {
+    const [snags, wos] = await Promise.all([this.h.store.listSnags(), this.h.store.listWorkOrders()]);
+    const lines = await this.h.billing.heldLines(wos, s);
+    const g = await this.gather(snags, wos, s, lines);
+    const projects = this.projectOf(s);
+    return {
+      asOf: g.input.now,
+      week: { from: g.input.weekFrom, to: g.input.weekTo },
+      currency: g.input.currency,
+      numbers: vpNumbers(g.input),
+      contractors: rollups(g.input),
+      discrepancies: discrepancies(g),
+      note: VP_NOTE,
+      projectName: projects[0]?.name ?? 'DemoDev Skyline',
+      projects,
+      ...ratesNote(s),
+    };
+  }
+
+  /** The VP tab and the gadget: one project (the one set up on this site), its numbers, discrepancies and contractors. */
+  async getVpSummary(caller: Caller, p: { project?: string } = {}): Promise<Result<VpSummaryView>> {
+    return this.h.safe(async () => {
+      const v = await this.vpViewer(caller);
+      if ('ok' in v) return v;
+      const s = await this.h.store.getSettings();
+      const want = String(p?.project ?? '').trim().toUpperCase();
+      if (want && !this.projectOf(s).some((x) => x.key.toUpperCase() === want)) return fail('NOT_FOUND', `No project ${want} set up for SmartSnagFix on this site.`);
+      return ok(await this.summary(s));
+    });
+  }
+
+  /**
+   * One item's trail (first visit to every comeback) and the thread of each item on it. A contractor reads items on
+   * their own work orders only; on a chain that crosses to another company, those items keep no lines, crew, checkers,
+   * money, who pays or thread rows.
+   */
+  async getItemTrail(caller: Caller, p: { issueKey: string }): Promise<Result<{ trail: Trail; thread: ThreadRow[] }>> {
+    return this.h.safe(async () => {
+      const v = await this.h.billing.billViewer(caller, 'The trail');
+      if ('ok' in v) return v;
+      const key = String(p?.issueKey ?? '').trim().toUpperCase();
+      const [snags, wos, s] = await Promise.all([this.h.store.listSnags(), this.h.store.listWorkOrders(), this.h.store.getSettings()]);
+      const own = new Set((await this.h.billing.visibleWorkOrders(v)).map((w) => w.woId));
+      const contractor = v.persona === 'contractor';
+      const focus = snags.find((x) => x.issueKey === key);
+      const notFound = fail<never>('NOT_FOUND', `${key || 'That punch item'} is not on a trail you can see.`);
+      if (!focus || (contractor && !own.has(focus.woId))) return notFound;
+      // The chain's keys from the item list alone, then only those chains are read.
+      const bare: VpInput = { facts: snags.map((sn) => ({ snag: sn, records: [], stepName: () => undefined, proven: 0, total: 0 })), wos, lines: [], overdue: new Set(), now: '', weekFrom: '', weekTo: '', currency: '' };
+      const keys = new Set(itemTrail(key, bare)?.items.map((i) => i.issueKey) ?? []);
+      if (!keys.size) return notFound;
+      const chainSnags = snags.filter((x) => keys.has(x.issueKey));
+      const seeWos = wos.filter((w) => chainSnags.some((x) => x.woId === w.woId) && (!contractor || own.has(w.woId)));
+      const lines = (await this.h.billing.heldLines(seeWos, s)).filter((l) => !l.issueKey || keys.has(l.issueKey));
+      const g = await this.gather(chainSnags, wos, s, lines);
+      const raw = itemTrail(key, g.input)!;
+      const items = await Promise.all(raw.items.map((it) => this.named(contractor && !own.has(it.woId) ? redact(it) : it, v)));
+      const seen = items.flatMap((i) => i.lines);
+      const n = Number(seen.reduce((t, l) => t + l.hold, 0).toFixed(2));
+      const trail: Trail = { ...raw, items, held: { n, text: money(n, raw.currency), sources: seen.filter((l) => l.hold > 0).map(lineRef) } };
+      const threads = await Promise.all(items.filter((i) => !contractor || own.has(i.woId)).map((i) => this.h.thread(i.issueKey, v)));
+      const thread = threads.flat().sort((a, b) => a.at.localeCompare(b.at));
+      return ok({ trail, thread });
+    });
+  }
+
+  /** People's names as this viewer reads them, and the teams line when Teamwork Graph answers for both. */
+  private async named(it: TrailItem, v: Viewer): Promise<TrailItem> {
+    const name = (a?: string) => (a ? this.h.nameOf(a, v) : a);
+    const teams = it.crew.length && it.checkers.length ? await this.teamsLine(it.crew[0], it.checkers[0]) : undefined;
+    return {
+      ...it,
+      opened: { ...it.opened, by: name(it.opened.by)! },
+      cause: { ...it.cause, ...(it.cause.recordedBy ? { recordedBy: name(it.cause.recordedBy) } : {}), ...(it.cause.confirmedBy ? { confirmedBy: name(it.cause.confirmedBy) } : {}) },
+      ...(it.failedStep ? { failedStep: { ...it.failedStep, ...(it.failedStep.by ? { by: name(it.failedStep.by) } : {}) } } : {}),
+      crew: it.crew.map((a) => name(a)!),
+      checkers: it.checkers.map((a) => name(a)!),
+      ...(teams ? { teams } : {}),
+    };
+  }
+
+  private async teamsLine(crew: string, checker: string): Promise<TrailItem['teams']> {
+    const [a, b] = await Promise.all([this.h.teamsOf(personOf(crew)).catch(() => []), this.h.teamsOf(personOf(checker)).catch(() => [])]);
+    if (!a.length || !b.length) return undefined;
+    const ids = new Set(a.map((t) => t.id));
+    return { crew: a.map((t) => t.name ?? t.id), checker: b.map((t) => t.name ?? t.id), same: b.some((t) => ids.has(t.id)) };
+  }
+
+  /** Rovo vp-brief (GET): the numbers and each contractor's roll-up as lines, each with its sources. Decides nothing. */
+  async vpBrief(caller: Caller, p: { contractor?: string } = {}): Promise<Result<VpBrief>> {
+    return this.h.safe(async () => {
+      const v = await this.vpViewer(caller);
+      if ('ok' in v) return v;
+      const sum = await this.summary(await this.h.store.getSettings());
+      const name = String(p?.contractor ?? '').trim().toLowerCase();
+      const rolls = name ? sum.contractors.filter((r) => r.contractor.toLowerCase().includes(name)) : sum.contractors;
+      if (name && !rolls.length) return fail('NOT_FOUND', `No contractor "${p.contractor}" on this project.`);
+      const numbers = name ? [] : NUMBER_LABELS.map(([k, label]) => ({ text: `${label}: ${k === 'held' ? heldText(sum.numbers.held) : sum.numbers[k].text}`, sources: sum.numbers[k].sources }));
+      const contractors = rolls.map((r) => ({
+        text: `${r.contractor} · ${r.trade}: ${r.items.text} items, ${r.closed.text} closed, ${r.provenFirstTime.text} proven first time, comebacks ${r.comebacks.text}${r.byStep.length ? ` (${r.byStep.map((g) => `${g.procedureId} step ${g.stepNo}: ${g.keys.join(', ')}`).join('; ')})` : ''}, held on pay apps ${heldText(r.held)}`,
+        sources: [...r.items.sources, ...r.held.sources],
+      }));
+      const lines = [...numbers, ...contractors].filter((l) => l.sources.length && !BANNED_WORDS.test(l.text));
+      return ok({ lines, note: sum.note, ...(sum.ratesNote ? { ratesNote: sum.ratesNote } : {}) });
+    });
+  }
+
+  /** "Write this week's report": QA, the approver or a Jira admin writes (or updates) this week's page in the space. */
+  async writeVpReport(caller: Caller): Promise<Result<{ pageId: string; url: string; title: string; updated: boolean }>> {
+    return this.h.safe(async () => {
+      const v = await this.vpViewer(caller);
+      if ('ok' in v) return v;
+      const s = await this.h.store.getSettings();
+      if (!s.spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page to write the weekly report.');
+      const sum = await this.summary(s);
+      const title = vpReportTitle(sum.week.from);
+      const body = vpReportPage(sum, { projectName: sum.projectName, writtenBy: this.h.nameOf(v.actorId, v), ...(sum.ratesNote ? { ratesNote: sum.ratesNote } : {}) });
+      const confluence = this.h.deps.confluence;
+      try {
+        const existing = await confluence.findPageByTitle(s.spaceKey, title);
+        if (existing) {
+          await confluence.updatePage(existing.pageId, title, body);
+          return ok({ pageId: existing.pageId, url: existing.url, title, updated: true });
+        }
+        const made = await confluence.createPage(s.spaceKey, title, body, VP_REPORT_LABEL);
+        if ('conflict' in made) return fail('CONFLICT', 'A page with this title already exists. Try again.');
+        return ok({ pageId: made.pageId, url: made.url, title, updated: false });
+      } catch (e) {
+        return fail('CONFLUENCE_UNAVAILABLE', `The weekly page was not written: ${e instanceof Error ? e.message : 'try again'}`);
+      }
+    });
+  }
+}
+
+/** Another company's item on a contractor's trail: what happened stays, their lines, crew, checkers, money and payer go. */
+function redact(it: TrailItem): TrailItem {
+  const { crewMax: _c, teams: _t, payer: _p, ...rest } = it;
+  return { ...rest, crew: [], checkers: [], lines: [], held: 0 };
+}

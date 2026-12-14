@@ -13,6 +13,7 @@ import { boqCards, checkBoqItems, DEFAULT_TOLERANCE, labourSeenDays, normArea, q
 import { photoSha } from '../core/photo';
 import { billPart, type BillPart } from '../core/billPart';
 import type { RulesPack } from '../core/rules';
+import type { HeldLine } from '../core/vpTypes';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
@@ -556,6 +557,29 @@ export class BillingDesk {
     return { days, materials, items, rates: { ...(d.wo.labourRate !== undefined ? { labourRate: d.wo.labourRate } : {}), materialRates: d.wo.materialRates ?? [] }, prior: this.priorOf(d, billNo) };
   }
 
+  /** A bill's sheet: the frozen copy once certified, else live against the proof (the work order's data read only then). */
+  private async sheetOf(bill: RaBill, data: () => Promise<WoData>): Promise<CertSheet> {
+    return bill.status === 'certified' && bill.sheet ? bill.sheet : this.liveSheetFrom(await data(), bill);
+  }
+
+  /**
+   * Every line of these work orders' pay applications with its hold, in bill and line order: the VP's money held. A
+   * bill not yet certified holds what SmartSnagFix recommends (certified: false).
+   */
+  async heldLines(wos: WorkOrder[], settings: Settings): Promise<HeldLine[]> {
+    const out: HeldLine[] = [];
+    const num = (b: RaBill) => Number(canonBillNo(b.billNo)?.slice(3) ?? 0);
+    for (const wo of wos) {
+      const d = await this.dataFor(wo, settings);
+      for (const bill of [...d.bills].sort((a, b) => num(a) - num(b))) {
+        const sheet = await this.sheetOf(bill, async () => d);
+        const certified = bill.status === 'certified';
+        for (const l of [...sheet.lines].sort((a, b) => a.no - b.no)) out.push({ woId: wo.woId, billNo: bill.billNo, label: billLabel(bill.billNo), lineNo: l.no, ...(l.issueKey ? { issueKey: l.issueKey } : {}), amount: l.amount, hold: l.holdAmount, reasons: l.reasons, certified });
+      }
+    }
+    return out;
+  }
+
   private liveSheetFrom(d: WoData, bill: RaBill): CertSheet {
     const range = { ...(bill.from ? { from: bill.from } : {}), ...(bill.to ? { to: bill.to } : {}) };
     const proof = this.proofFrom(d, range, bill.billNo);
@@ -637,7 +661,7 @@ export class BillingDesk {
       const bill = await this.findBill(wo.woId, p?.billNo);
       if (!bill) return fail('NOT_FOUND', `No pay application ${String(p?.billNo ?? '')} on ${wo.woId}.`);
       const s = await this.store.getSettings();
-      const sheet = bill.status === 'certified' && bill.sheet ? bill.sheet : this.liveSheetFrom(await this.dataFor(wo, s), bill);
+      const sheet = await this.sheetOf(bill, () => this.dataFor(wo, s));
       const canCertify = bill.status !== 'certified' && v.persona === 'developer' && v.role !== 'contractor' && (v.role === 'approver' || (await this.h.deps.jira.isAdmin(caller.accountId)));
       return ok({
         sheet,
