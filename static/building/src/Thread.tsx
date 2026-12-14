@@ -1,0 +1,62 @@
+// The decision thread: every event and decision on a punch item (and its first visit) in time order, who in what
+// role, what they looked at and why. Rows come from the audit log through the service; nothing here is made up.
+import type { ThreadRow } from '@app/core/vpTypes';
+import { dayTime } from './clock';
+import { Icon } from './icons';
+import { groupThread } from './vpMath';
+
+const ROLE: Record<string, string> = { qa: 'QA', approver: 'approver', witness: 'witness', contractor: 'contractor', owner: 'owner', app: 'SmartSnagFix' };
+// "Paula Nash (QA)" from the service already names the role: do not say it twice.
+const who = (r: ThreadRow) => (r.role && r.role !== 'app' && !/\(.*\)$/.test(r.actor) ? `${r.actor} · ${ROLE[r.role] ?? r.role}` : r.actor);
+
+/** What the person looked at, one short line per kind, in the code face where it was copied from a document. */
+function Evidence({ r }: { r: ThreadRow }) {
+  const e = r.evidence;
+  if (!e.photoKey && !e.reading && !e.crew && !e.cite && !e.ownerWords && !r.reason) return null;
+  return (
+    <span className="ev">
+      {e.ownerWords && <q className="owner">{e.ownerWords}</q>}
+      {e.photoKey && <span className="chip"><Icon name="camera" size={12} />{r.seq ? `step ${r.seq} photo` : 'photo'}</span>}
+      {e.reading && <span className="chip mono"><Icon name="ruler" size={12} />{e.reading}</span>}
+      {e.crew && <span className="chip"><Icon name="crew" size={12} />{e.crew}</span>}
+      {e.cite && <span className="chip mono"><Icon name="doc" size={12} />{e.cite}</span>}
+      {r.reason && <span className="why">Why: {r.reason}</span>}
+    </span>
+  );
+}
+
+/**
+ * `picked`: the item whose rows are highlighted (a node tapped on the graph). With a chain of two or more items every
+ * row starts with its item's key, and tapping it calls onPick.
+ */
+export default function Thread({ rows, picked, timeZone, onPick }: { rows: ThreadRow[]; picked?: string; timeZone?: string; onPick?: (issueKey: string) => void }) {
+  const groups = groupThread(rows, timeZone);
+  const many = new Set(groups.map((g) => g.item)).size > 1;
+  if (!groups.length) return <p className="hl-empty hl-thread-empty">Nothing is recorded on this punch item yet.</p>;
+  return (
+    <ol className="hl-thread" data-testid="thread">
+      {groups.map((g) => {
+        const r = g.rows[g.rows.length - 1];
+        return (
+          <li key={g.id} data-item={g.item} data-action={g.rows[0].action} className={picked === g.item ? 'picked' : undefined}>
+            <time dateTime={g.rows[0].at}>{dayTime(g.rows[0].at, timeZone)}</time>
+            <span className="who">{who(r)}</span>
+            <span className="what">
+              {many && (onPick ? <button type="button" className="hl-link key" onClick={() => onPick(g.item)} data-testid={`thread-key-${g.item}`}>{g.item}</button> : <span className="key">{g.item}</span>)}
+              {g.words}
+              {g.rows.some((x) => x.demo) && <span className="hl-thread-demo">Demo</span>}
+            </span>
+            {g.rows.map((x) => <Evidence key={x.key} r={x} />)}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** Brings an item's first row into view inside the thread (a node tapped on the graph). */
+export function scrollThreadTo(root: HTMLElement | null, issueKey: string) {
+  const row = root?.querySelector<HTMLElement>(`.hl-thread li[data-item="${CSS.escape(issueKey)}"]`);
+  row?.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  return !!row;
+}
