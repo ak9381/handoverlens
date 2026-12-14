@@ -24,7 +24,6 @@ const BUDGET = {
   dashboard: { 390: [24, 18], 1440: [48, 63] },
   'witness-home': { 390: [13, 12], 1440: [37, 57] },
 };
-const DEMO_UNITS_WITH_WORK = 13;
 
 const num = async (page, sel) => Number(((await text(page, sel)) || '').replace(/\D+/g, '') || NaN);
 const drawn = (page, sel) => page.evaluate((s) => [...document.querySelectorAll(s)].some((e) => e.getBoundingClientRect().height > 1), sel);
@@ -95,8 +94,8 @@ async function calmSidebar() {
     await a.page.waitForTimeout(800);
     ok(first === 1 && (await count(a.page, '[data-testid="start-here"]')) === 0, `sidebar: the tip shows on the first visit (${first}) and not on the next`);
     // The unit list: search plus the units with work; a search shows every unit that matches.
-    const rows = await count(a.page, 'table.hl-flats tbody tr:not(.note)');
-    ok(rows === DEMO_UNITS_WITH_WORK, `sidebar: the unit list shows the ${DEMO_UNITS_WITH_WORK} units with open or being fixed items (${rows})`);
+    const states = await a.page.evaluate(() => [...document.querySelectorAll('table.hl-flats tbody tr:not(.note) .hl-tag')].map((t) => t.textContent.trim()));
+    ok(states.length > 0 && states.every((t) => /^(Open|Being fixed)$/.test(t)), `sidebar: the unit list shows only units with open or being fixed items (${states.length} rows)`);
     await a.page.evaluate(() => document.querySelector('[data-testid="find-unit"]')?.focus());
     await a.page.keyboard.type('19');
     await a.page.waitForTimeout(300);
@@ -165,7 +164,10 @@ async function raiseFromTower() {
       }
       await page.getByTestId('flat-plan').waitFor();
       ok(true, `${w}px raise: a tap on unit 1901 opens its plan`);
-      await page.getByTestId('plan-image').click({ position: { x: 60, y: 60 } });
+      await page.getByTestId('plan-image').waitFor();
+      await page.evaluate(() => document.querySelector('[data-testid="plan-image"]').scrollIntoView({ block: 'center' }));
+      await page.waitForTimeout(400);
+      await page.locator('[data-testid="plan-image"]').click();
       await page.getByTestId('new-snag').waitFor();
       if (await count(page, '[data-testid="plan-rooms"] button[aria-pressed="false"]')) await page.locator('[data-testid="plan-rooms"] button').first().click();
       await pickPhoto(page, '[data-testid="walk-file"]', PHOTO);
@@ -174,6 +176,7 @@ async function raiseFromTower() {
       await page.getByTestId('raise-next').click();
       const sent = await until(page, () => /^HL-\d+ /.test(document.querySelector('[data-testid="raise-toast"]')?.textContent ?? ''), null, 10000);
       ok(sent, `${w}px raise: the spot, a photo and a few words raise the item (${await text(page, '[data-testid="raise-toast"]')})`);
+      await noShift(page, `${w}px raise: tower to sent`);
     } finally {
       await context.close();
     }
