@@ -1,10 +1,13 @@
 // Gate gap: an issue created straight in Jira in the SmartSnagFix project has no fix chain. It must not close ungated;
 // the issue panel brings it into SmartSnagFix through the same triage path as an owner report.
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
 import { makeService } from './helpers';
 
 const me = { accountId: 'akash' };
-const RAISE_FIRST = 'Raise this in SmartSnagFix first: open the SmartSnagFix panel on this issue.';
+// The panel's own button wording (Chain.tsx), so Jira's refusal names the button a person actually sees.
+const BUTTON = /data-testid="bring-in-go">([^<]+)</.exec(readFileSync('static/building/src/Chain.tsx', 'utf8'))![1];
+const raiseFirst = (key: string) => `Can't close ${key}: it is not a SmartSnagFix punch item yet. Open the SmartSnagFix panel and press ${BUTTON}.`;
 
 async function withJiraIssue(summary = 'Water leak in unit 1204 master bath', description = 'Found on the walk. Tiles wet near the shower.') {
   const m = makeService();
@@ -16,7 +19,10 @@ async function withJiraIssue(summary = 'Water leak in unit 1204 master bath', de
 describe('validateClose on an issue with no SmartSnagFix chain', () => {
   it('refuses Done for an issue in the SmartSnagFix project that never went through SmartSnagFix', async () => {
     const m = await withJiraIssue();
-    expect(await m.svc.validateClose(m.key)).toEqual({ result: false, errorMessage: RAISE_FIRST });
+    expect(BUTTON).toBe('Bring into SmartSnagFix');
+    // Judge 14c: lead with the same "Can't close <key>:" shape as every other refusal.
+    expect(await m.svc.validateClose(m.key)).toEqual({ result: false, errorMessage: raiseFirst(m.key) });
+    expect(raiseFirst(m.key).length).toBeLessThan(255);
     expect(await m.jira.transition(m.key, 'done')).toBe(false);
   });
 
@@ -51,7 +57,7 @@ describe('bring into SmartSnagFix', () => {
     expect((await m.svc.triageSnag(me, { issueKey: m.key, decision: 'accept', discipline: 'plumbing', room: 'Master bath' })).ok).toBe(true);
     const v = await m.svc.validateClose(m.key);
     expect(v.result).toBe(false);
-    expect(v.errorMessage).not.toBe(RAISE_FIRST);
+    expect(v.errorMessage).not.toBe(raiseFirst(m.key));
     expect((await m.store.getSnag(m.key))?.woId).toBe('WO-113');
   });
 

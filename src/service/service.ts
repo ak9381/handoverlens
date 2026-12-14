@@ -2584,7 +2584,7 @@ export class HandoverService {
         if (parked) return { result: false, errorMessage: parked };
         if (seedKeys?.includes(String(issueKey))) return { result: false, errorMessage: 'SmartSnagFix is still building this demo item. Open SmartSnagFix setup and press Reset the demo.' };
         // Created straight in Jira in the gated project: no chain means nothing proven, so it can't close ungated.
-        if (projectKey && String(issueKey).startsWith(`${projectKey}-`)) return { result: false, errorMessage: 'Raise this in SmartSnagFix first: open the SmartSnagFix panel on this issue.' };
+        if (projectKey && String(issueKey).startsWith(`${projectKey}-`)) return { result: false, errorMessage: `Can't close ${issueKey}: it is not a SmartSnagFix punch item yet. Open the SmartSnagFix panel and press Bring into SmartSnagFix.` };
         return { result: true };
       }
       if (c.snag.state === 'no_defect') return { result: true };
