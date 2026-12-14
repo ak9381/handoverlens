@@ -1,6 +1,7 @@
 // One call surface for the UI. Inside Jira it uses the Forge bridge; on localhost it runs the real
 // service code in the browser with in-memory adapters (mock mode, for development and screenshots).
 import type { Result } from '@app/core/types';
+import { vpTabPath } from './vpMath';
 
 export const isForge = typeof window !== 'undefined' && window.self !== window.top && !new URLSearchParams(location.search).has('mock');
 
@@ -42,6 +43,9 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
     } catch {
       /* theme optional */
     }
+    // The VP tab opened from the gadget arrives as ?tab=vp on the host page; the dashboard reads the tab from this frame.
+    const hostTab = new URLSearchParams(String(ctx?.extension?.location ?? '').split('?')[1] ?? '').get('tab');
+    if (hostTab && !new URLSearchParams(location.search).has('tab')) history.replaceState(history.state, '', `${location.pathname}${location.search ? `${location.search}&` : '?'}tab=${encodeURIComponent(hostTab)}`);
     const key: string = ctx?.moduleKey ?? '';
     const issueKey = ctx?.extension?.issue?.key;
     return { kind: key === 'hl-chain' || key === 'hl-context' ? 'panel' : key === 'hl-admin' ? 'admin' : key === 'hl-portal-step' ? 'portal' : key === 'hl-vp-gadget' ? 'gadget' : 'building', issueKey, siteUrl: ctx?.siteUrl };
@@ -53,7 +57,8 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
 
 /** Opens the SmartSnagFix Rovo agent in Jira; in mock mode the UI shows a simulated agent reply instead. */
 export async function askAgent(prompt: string): Promise<'opened' | 'mock' | 'unavailable'> {
-  if (!isForge) return 'mock';
+  // Mock: ?rovo=off plays a site with Rovo off.
+  if (!isForge) return new URLSearchParams(location.search).get('rovo') === 'off' ? 'unavailable' : 'mock';
   try {
     const { rovo } = await import('@forge/bridge');
     if (!(await rovo.isEnabled())) return 'unavailable';
@@ -62,6 +67,20 @@ export async function askAgent(prompt: string): Promise<'opened' | 'mock' | 'una
   } catch {
     return 'unavailable';
   }
+}
+
+/** The VP tab of the SmartSnagFix page (the gadget's Ask when Rovo is off). Mock: the same preview on the VP tab. */
+export async function openVpTab() {
+  if (!isForge) {
+    const q = new URLSearchParams(location.search);
+    for (const k of ['view', 'rovo', 'issue']) q.delete(k);
+    q.set('tab', 'vp');
+    location.search = q.toString().replace(/=(&|$)/g, '$1');
+    return;
+  }
+  const { router, view } = await import('@forge/bridge');
+  const path = vpTabPath(((await view.getContext()) as { localId?: string })?.localId);
+  if (path) await router.open(path);
 }
 
 export async function openIssue(issueKey: string, siteUrl?: string) {

@@ -1,6 +1,6 @@
 // The Jira dashboard gadget (hl-vp-gadget): the VP tab's strip, what is out of line and the contractor rows, for the
-// project in Settings. It loads none of the building or 3D code (main.tsx lazy-loads those). A key opens its issue.
-import { openIssue } from './api';
+// project in Settings. Ask with Rovo off (or not open in a gadget) opens the VP tab instead. It loads none of the building or 3D code (main.tsx lazy-loads those). A key opens its issue.
+import { openIssue, openVpTab } from './api';
 import { Skeleton } from './ui';
 import { ContractorRows, Discrepancies, REFUSED, EMPTY, VpStrip, useVpSummary } from './VpView';
 
@@ -19,7 +19,7 @@ export default function VpGadget() {
         <>
           <p className="hl-vp-gadget-head"><b>{s.projectName}</b>{s.ratesNote ? ` · ${s.ratesNote}` : ''}</p>
           <VpStrip s={s} onKey={onKey} />
-          <Discrepancies list={s.discrepancies} onKey={onKey} />
+          <Discrepancies list={s.discrepancies} onKey={onKey} onNoRovo={() => void openVpTab()} />
           <ContractorRows list={s.contractors} onKey={onKey} />
         </>
       )}

@@ -1,7 +1,7 @@
 // The VP view, trail graph and thread helpers (static/building/src/vpMath.ts): pure, no browser.
 import { describe, expect, it } from 'vitest';
 import type { ThreadRow } from '../src/core/vpTypes';
-import { barPct, citedLabel, groupThread, projectsLine, stepRun, trailLayout } from '../static/building/src/vpMath';
+import { barPct, citedLabel, groupThread, projectsLine, stepRun, trailLayout, vpTabPath } from '../static/building/src/vpMath';
 
 const overlaps = (a: { x: number; y: number; w: number; h: number }, b: typeof a) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
 
@@ -92,5 +92,15 @@ describe('VP view words and bars', () => {
   it('no dash characters in any of these words', () => {
     const words = [citedLabel({ n: 1, text: '$650', sources: ['WO-113 Pay app #1 line 4'] }, 'held'), projectsLine(1), stepRun([1, 2, 3]), ...groupThread([row({ key: 'HL-1#1', action: 'stage_verified', seq: 1 }), row({ key: 'HL-1#2', action: 'stage_verified', seq: 2 }), row({ key: 'HL-1#3', action: 'stage_verified', seq: 3 })]).map((g) => g.words)];
     expect(words.join(' ')).not.toMatch(/[\u2013\u2014]/);
+  });
+});
+
+describe('the gadget opens the VP tab when Rovo is off', () => {
+  it('the global page path from the module localId, with the VP tab', () => {
+    expect(vpTabPath('ari:cloud:ecosystem::extension/73a636f3-6033-49a2-9506-a71d123cc880/0d1f2e3c-aaaa-bbbb-cccc-1234567890ab/static/hl-vp-gadget')).toBe('/jira/apps/73a636f3-6033-49a2-9506-a71d123cc880/0d1f2e3c-aaaa-bbbb-cccc-1234567890ab?tab=vp');
+  });
+  it('no path from a localId it cannot read', () => {
+    expect(vpTabPath(undefined)).toBeUndefined();
+    expect(vpTabPath('not-an-ari')).toBeUndefined();
   });
 });

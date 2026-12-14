@@ -106,10 +106,11 @@ const RULE: Record<Discrepancy['rule'], string> = {
 type Reply = { kind: 'mock' | 'unavailable'; ask: string };
 
 /** What the rules found, in rule order. "Ask the agent" opens Rovo with the question written; the preview says so. */
-export function Discrepancies({ list, onKey }: { list: Discrepancy[]; onKey: (k: string) => void }) {
+export function Discrepancies({ list, onKey, onNoRovo }: { list: Discrepancy[]; onKey: (k: string) => void; onNoRovo?: () => void }) {
   const [reply, setReply] = useState<Partial<Record<Discrepancy['rule'], Reply>>>({});
   const ask = async (d: Discrepancy) => {
     const r = await askAgent(d.ask);
+    if (r === 'unavailable' && onNoRovo) return onNoRovo();
     setReply((m) => ({ ...m, [d.rule]: r === 'opened' ? undefined : { kind: r, ask: d.ask } }));
   };
   return (

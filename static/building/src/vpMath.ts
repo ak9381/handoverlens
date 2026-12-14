@@ -90,3 +90,9 @@ export function groupThread(rows: ThreadRow[], timeZone?: string): ThreadGroup[]
   }
   return out;
 }
+
+/** The SmartSnagFix global page on its VP tab, from a module's localId (ari:cloud:ecosystem::extension/{app}/{env}/static/{key}). */
+export function vpTabPath(localId: string | undefined): string | undefined {
+  const m = /extension\/([^/]+)\/([^/]+)\//.exec(localId ?? '');
+  return m ? `/jira/apps/${m[1]}/${m[2]}?tab=vp` : undefined;
+}
