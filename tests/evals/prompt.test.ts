@@ -297,3 +297,30 @@ describe('safety, the walk and wording, from the live photo eval', () => {
     expect(prompt).not.toMatch(/[\u00b7\u2013\u2014]/);
   });
 });
+
+// Live run 15 Dec: an automation "Use agent" on HL-58/HL-59 ("Photo test only...") got explain-block's
+// "not a SmartSnagFix punch item" line instead of a photo read.
+describe('job Q: capture read from the automation flow', () => {
+  const q = job('Q');
+  it('rule 1 puts job Q first, and job Q comes before the other jobs', () => {
+    expect(prompt.split('\n').find((l) => l.startsWith('1. '))).toMatch(/^1\. Job Q comes first: when its opening words match, it overrides every other job\./);
+    expect(prompt.indexOf('Q. Capture read')).toBeLessThan(prompt.indexOf('A. Propose a fix plan'));
+    expect(q).toContain('when the request starts with "SmartSnagFix capture read" or "Photo test only"');
+  });
+  it('never calls explain-block or checks for a punch item, and never saves', () => {
+    expect(q).toContain('do not call explain-block and do not check whether the item is a punch item');
+    expect(q).toContain('You may call get-snag, comeback-patterns, read-property-book and find-contractors (GET)');
+    expect(q).toContain('never call a CREATE action');
+    for (const k of ['get-snag', 'comeback-patterns', 'read-property-book', 'find-contractors']) expect(action(k).actionVerb).toBe('GET');
+  });
+  it('replies in the SEEN / ASK / DRAFT shape, with a NO_IMAGE path', () => {
+    const at = (s: string) => q.indexOf(s);
+    expect(q).toContain('Reply in exactly this shape, three lines');
+    expect(q).toContain('"SEEN: (a suggestion) " and one sentence on what the image shows at the spot (colors, materials, the defect, where it is in the frame)');
+    expect(q).toContain('"SEEN: NO_IMAGE" when you cannot see an image');
+    expect(q).toContain('"ASK: none"');
+    expect(q).toContain('"DRAFT: defect; trade (plain name); hazard yes or no; same as <key> or none; why (one sentence)"');
+    expect(at('SEEN:')).toBeLessThan(at('ASK:'));
+    expect(at('ASK:')).toBeLessThan(at('DRAFT:'));
+  });
+});
