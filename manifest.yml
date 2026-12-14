@@ -562,6 +562,7 @@ modules:
       prompt: resource:agent-res;prompts/agent.txt
       conversationStarters:
         - Who fixes this? (attach a photo of the problem)
+        - Walk this punch item with me
         - Set up the local rules for California
         - Read my floor plan and propose the rooms
         - Why can't this punch item close?
@@ -572,6 +573,7 @@ modules:
       skills:
         - snag-closure-playbook
         - procedure-change-from-comebacks
+        - site-walk
       actions:
         - get-snag
         - find-procedure
@@ -656,6 +658,16 @@ modules:
           - comeback-patterns
           - propose-procedure-change
           - get-procedure
+    - key: site-walk
+      source:
+        dir: skills/site-walk
+      dependencies:
+        tools:
+          - get-snag
+          - item-thread
+          - comeback-patterns
+          - read-property-book
+          - walk-answers
   action:
     - key: item-thread
       name: Decision thread of a punch item
