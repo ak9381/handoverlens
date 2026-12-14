@@ -1922,15 +1922,18 @@ export class HandoverService {
       const c = (cap.capture ?? {}) as { unitId?: string; room?: string; trade?: string; text?: string; pointX?: number; pointY?: number };
       const unit = await this.store.getUnit(String(c.unitId ?? ''));
       if (!unit || !unit.rooms.includes(String(c.room))) return fail('VALIDATION', 'Unknown unit or room.');
-      if (!DISCIPLINES.includes(c.trade as Discipline)) return fail('VALIDATION', 'Unknown trade.');
+      // The phone no longer asks for a trade: none sent means a draft trade from the words and QA confirms it at triage.
+      const noTrade = !String(c.trade ?? '').trim();
+      if (!noTrade && !DISCIPLINES.includes(c.trade as Discipline)) return fail('VALIDATION', 'Unknown trade.');
       const raw = String(c.text ?? '').trim();
       if (raw.length < 5 || raw.length > 2000) return fail('VALIDATION', 'Describe the problem in 5 to 2000 characters.');
-      const wo = findWorkOrder(await this.store.listWorkOrders(), unit, String(c.trade));
+      const trade: string = noTrade ? guessDiscipline(raw) : String(c.trade);
+      const wo = findWorkOrder(await this.store.listWorkOrders(), unit, trade);
       const role = s.demoMode ? 'qa' : s.roleMap?.[accountId];
       const now = this.now();
       const handover = unit.handoverDate ?? s.possessionDate;
-      const snag: Snag = { issueKey, unitId: unit.unitId, room: String(c.room), discipline: String(c.trade), rawText: raw, state: 'raised', raisedBy: actorId(accountId, 'qa', s.demoMode), raisedAt: now, woId: wo?.woId ?? '', source: 'field', lane: laneFor(String(c.trade), raw), stage: handover && now >= handover ? 'warranty' : 'before_handover' };
-      if (role !== 'qa') snag.triage = 'pending';
+      const snag: Snag = { issueKey, unitId: unit.unitId, room: String(c.room), discipline: trade, rawText: raw, state: 'raised', raisedBy: actorId(accountId, 'qa', s.demoMode), raisedAt: now, woId: wo?.woId ?? '', source: 'field', lane: laneFor(trade, raw), stage: handover && now >= handover ? 'warranty' : 'before_handover' };
+      if (role !== 'qa' || noTrade) snag.triage = 'pending';
       if (typeof c.pointX === 'number') snag.pinX = clamp01(c.pointX);
       if (typeof c.pointY === 'number') snag.pinY = clamp01(c.pointY);
       const sha = cap.photoDataUrl ? await photoSha(cap.photoDataUrl) : undefined;

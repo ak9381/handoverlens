@@ -32,6 +32,17 @@ describe('phone capture ingest', () => {
     expect((await store.getSnag(key))?.triage).toBe('pending');
   });
 
+  it('takes a capture with no trade (the phone no longer asks) as a draft trade from the words, waiting for QA triage', async () => {
+    const { svc, jira, store, key } = await seeded(true);
+    jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { ...cap, trade: '' } });
+    expect((await svc.ingestCapture(key, 'qa-phone')).ok).toBe(true);
+    expect(await store.getSnag(key)).toMatchObject({ discipline: 'plumbing', triage: 'pending', source: 'field' });
+    const [other] = await jira.createIssues('HL', 'Task', [{ summary: 'capture', description: 'from the phone' }]);
+    jira.captures.set(other, { labels: ['handoverlens-capture'], capture: { ...cap, trade: 'roofing' } });
+    const r = await svc.ingestCapture(other, 'qa-phone');
+    expect(!r.ok && r.error.message).toBe('Unknown trade.');
+  });
+
   it('ignores issues without the label, with an unknown room, or outside the project', async () => {
     const { svc, jira, key } = await seeded(true);
     jira.captures.set(key, { labels: [], capture: cap });
