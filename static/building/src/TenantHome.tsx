@@ -212,6 +212,8 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
   const [photo, setPhoto] = useState<{ dataUrl: string; sha: string; capturedAt: string; name: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // The owner's own answer: dangerous right now puts the report in front of QA first (urgent), whatever the words say.
+  const [danger, setDanger] = useState<boolean | null>(null);
   const box = useRef<HTMLElement>(null);
   const fileIn = useRef<HTMLInputElement>(null);
   const head = useRef<HTMLHeadingElement>(null);
@@ -236,6 +238,11 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
       <textarea id="t-desc" className="hl-input" rows={3} value={text} maxLength={REPORT_MAX} aria-describedby="t-desc-count" onChange={(e) => setText(e.target.value)} placeholder="For example: water seeps out under the shower screen" />
       {/* Empty until the words are near the server's limit (tenantRaiseSnag keeps 1000). */}
       <small id="t-desc-count" className="hl-home-limit" aria-live="polite">{text.length > REPORT_MAX - 100 ? `${text.length} of ${REPORT_MAX} characters` : ''}</small>
+      <span className="hl-label" id="t-danger-l">Is it dangerous right now?</span>
+      <div className="hl-chips" role="group" aria-labelledby="t-danger-l" data-testid="tenant-danger">
+        <button type="button" aria-pressed={danger === true} onClick={() => setDanger(true)} data-testid="tenant-danger-yes">Yes</button>
+        <button type="button" aria-pressed={danger === false} onClick={() => setDanger(false)} data-testid="tenant-danger-no">No</button>
+      </div>
       <span className="hl-label" id="t-photo-l">Photo (helps the site team)</span>
       {/* A real button instead of the browser's "Choose File / No file chosen". The preview below shows the photo, so the
           line beside the button says only whether there is one: a camera file name ("IMG_2041.jpg") is noise to an owner. */}
@@ -260,7 +267,7 @@ function ReportForm({ rooms, reveal, onCancel, onDone }: { rooms: string[]; reve
         <button className="hl-btn primary" data-testid="tenant-report-submit" disabled={busy || !room || short} aria-describedby={why ? 't-report-why' : undefined} onClick={async () => {
           setBusy(true);
           setErr(null);
-          const r = await call<{ ref: string }>('tenantRaiseSnag', { room, description: text, ...(photo ? { dataUrl: photo.dataUrl, sha: photo.sha, capturedAt: photo.capturedAt } : {}) });
+          const r = await call<{ ref: string }>('tenantRaiseSnag', { room, description: text, ...(danger ? { urgent: true } : {}), ...(photo ? { dataUrl: photo.dataUrl, sha: photo.sha, capturedAt: photo.capturedAt } : {}) });
           setBusy(false);
           if (r.ok) onDone(r.data.ref);
           else setErr(r.error.message);

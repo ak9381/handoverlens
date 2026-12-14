@@ -16,7 +16,8 @@ export async function openScreen(name, width) {
     await a.page.locator(sel).first().click();
     await a.page.waitForTimeout(600);
   }
-  a.counts = await a.page.evaluate(calmCounts);
+  // k6 keeps the module's `export` in a function's source: send it as a plain expression.
+  a.counts = await a.page.evaluate((src) => (0, eval)(`(${src})()`), calmCounts.toString().replace(/^export\s+/, ''));
   return a;
 }
 
@@ -35,7 +36,14 @@ export function withinBudget(name, width, counts, budget, before) {
  * or toggle button; factSel is an element that must be drawn only once the fold is open.
  */
 export async function foldOpens(page, label, summarySel, factSel) {
-  const drawn = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].some((e) => e.getClientRects().length > 0 && e.getBoundingClientRect().height > 1), sel);
+  // Drawn: has a box and no closed <details> above it hides it (Chrome keeps a box for what a closed fold hides).
+  const drawn = (sel) => page.evaluate((s) => [...document.querySelectorAll(s)].some((e) => {
+    for (let d = e.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) {
+      const sum = d.querySelector(':scope > summary');
+      if (!d.open && !(sum && sum.contains(e))) return false;
+    }
+    return e.getClientRects().length > 0 && e.getBoundingClientRect().height > 1;
+  }), sel);
   const hiddenFirst = !(await drawn(factSel));
   const focusable = await page.evaluate((s) => {
     const el = document.querySelector(s);
@@ -58,6 +66,12 @@ export async function noShift(page, label) {
 
 /** The one primary action: at most one drawn .hl-btn.primary on the screen. */
 export async function onePrimary(page, label, root = 'body') {
-  const n = await page.evaluate((r) => [...(document.querySelector(r) ?? document.body).querySelectorAll('.hl-btn.primary')].filter((e) => e.getClientRects().length > 0).length, root);
+  const n = await page.evaluate((r) => [...(document.querySelector(r) ?? document.body).querySelectorAll('.hl-btn.primary')].filter((e) => {
+    for (let d = e.closest('details'); d; d = d.parentElement && d.parentElement.closest('details')) {
+      const sum = d.querySelector(':scope > summary');
+      if (!d.open && !(sum && sum.contains(e))) return false;
+    }
+    return e.getClientRects().length > 0;
+  }).length, root);
   ok(n <= 1, `${label}: ${n} primary buttons on screen, at most one`);
 }

@@ -207,6 +207,12 @@ async function more(page) {
   if ((await d.getAttribute('open')) === null) await d.locator(':scope > summary').click();
   await page.waitForTimeout(200);
 }
+/** One part of More (the cause, the plan, the history) is its own fold: open it if it isn't (the calm pass, 15 Dec). */
+async function fold(page, id) {
+  const d = page.getByTestId(id).first();
+  if ((await d.getAttribute('open')) === null) await d.locator(':scope > summary').click();
+  await page.waitForTimeout(200);
+}
 /** The door code: the first time a wrong one (refused by the server), after that the demo's code for this door. */
 let doorWrongTried = false;
 let doorRefused = false;
@@ -461,8 +467,9 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByRole('button', { name: 'Accept', exact: true }).click();
   await page.waitForTimeout(700);
   check((await page.getByTestId('triage').count()) === 0, 'QA accepted the report');
-  // Rovo-style proposal (mock agent runs the same actions)
-  await page.getByRole('button', { name: 'Ask SmartSnagFix', exact: true }).first().click();
+  // Rovo-style proposal (mock agent runs the same actions). With no plan yet the band's box offers it once (calm pass).
+  if (await page.getByTestId('no-steps-propose').count()) await page.getByTestId('no-steps-propose').click();
+  else await page.getByRole('button', { name: 'Ask SmartSnagFix', exact: true }).first().click();
   check(await waitFor(page, '[data-testid="agent-reply"]'), 'agent reply shown');
   check(/Saved as a proposal|MS-WP-03/.test(await text(page, '[data-testid="agent-reply"]')), 'the plan was built from the cited procedure as soon as QA accepted it');
   check(/MS-WP-03|waterproofing/i.test(await text(page, '[data-testid="agent-reply"]')), 'proposal cites the method statement');
@@ -496,6 +503,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.locator(`[data-testid="approval-${ref}"]`, { hasText: 'Confirm the root cause' }).click();
   await page.waitForTimeout(800);
   await more(page);
+  await fold(page, 'more-cause');
   await page.getByRole('button', { name: 'Confirm cause' }).click();
   await page.waitForTimeout(700);
   await override(page);
@@ -506,6 +514,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.locator(`[data-testid="approval-${ref}"]`, { hasText: 'Approve the fix plan' }).click();
   await page.waitForTimeout(800);
   await more(page);
+  await fold(page, 'more-plan');
   await page.getByRole('button', { name: 'Approve plan' }).click();
   await page.waitForTimeout(700);
   await override(page);
@@ -636,11 +645,14 @@ if (!ONLY || ONLY === 'loop') {
   }
   // Before signing: one green strip of facts from the chain. In the demo one person recorded and signs, so it must
   // not claim "you recorded none of them".
+  // The calm pass: under the sign card the strip sits behind the card's "Why and what else".
+  if (await page.locator('[data-testid="decide"] details.hl-decide-more').count()) await page.locator('[data-testid="decide"] details.hl-decide-more > summary').click();
   const strip = await page.getByTestId('proof-strip').innerText().catch(() => '');
   check(/8 of 8 step photos/.test(strip) && /Procedure MS-WP-03/.test(strip) && !/recorded none/.test(strip), `the signer sees the proof strip, true to the chain (${strip.replace(/\s+/g, ' ')})`);
   await page.getByTestId('proof-strip').scrollIntoViewIfNeeded().catch(() => {});
   await shot(page, '27b-proof-strip');
-  await page.getByTestId('close-snag').click();
+  // The card holds the one close; the band keeps none while the card offers it.
+  await page.locator('[data-testid="decide-sign"], [data-testid="close-snag"]').first().click();
   await page.waitForTimeout(1200);
   await override(page);
   check(demoOverrides >= 1, `demo mode shows the real duty refusal first, then a logged override (${demoOverrides} used)`);

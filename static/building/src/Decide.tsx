@@ -17,6 +17,8 @@ export type DecideProps = {
   primary?: { label: string; onClick: () => Promise<void>; disabledWhy?: string; testid: string };
   secondary?: { label: string; reasons?: string[]; onSubmit: (reason: string, note: string) => Promise<void>; testid: string };
   details?: ReactNode; // behind <details>
+  body?: ReactNode; // what the decision is about, above its buttons (the plan's steps, the claim's bars and reason)
+  hazard?: boolean; // the words name a live hazard: marked on the card itself
 };
 
 /** The reasons a reviewer picks from when they reject a step; "Other" needs a note. */
@@ -111,6 +113,7 @@ export default function Decide(p: DecideProps) {
   return (
     <section className="hl-decide" data-testid="decide" aria-labelledby={`${id}-s`} aria-busy={busy || undefined}>
       <h3 id={`${id}-s`} className="hl-decide-sentence">{p.sentence}</h3>
+      {p.hazard && <p className="hl-decide-hazard" data-testid="decide-hazard"><Icon name="warning" size={14} />Urgent</p>}
       {p.photo && (
         <figure className="hl-decide-photo hl-stamped">
           {/* An empty src is a photo still loading: the 4:3 frame holds its place so nothing below moves. */}
@@ -130,6 +133,7 @@ export default function Decide(p: DecideProps) {
           {p.who && <span className="hl-decide-who">{p.who}</span>}
         </div>
       )}
+      {p.body}
       {(p.primary || p.secondary) && !rejecting && (
         <div className="hl-decide-actions">
           {p.primary && (

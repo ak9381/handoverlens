@@ -1307,6 +1307,7 @@ export class HandoverService {
         due: dueFor(c.snag, this.now(), unit?.handoverDate ?? settings.possessionDate, rules, settings.serviceTargetDays),
         rules: rulesSummary(rules),
         ...(c.snag.comebackOf && v?.persona !== 'tenant' ? { comeback: await this.comebackView(c.snag, v) } : {}),
+        ...(await this.store.listSnags().then((all) => all.find((x) => x.comebackOf === key)).then((b) => (b ? { cameBackAs: b.issueKey } : {}))),
         ...(await this.doorView(c.snag.unitId, !!v?.demoMode)),
         // The site walk's answers, as suggestions for QA triage (the site team only).
         ...(v?.persona === 'developer' ? await this.store.getMeta<WalkSaved>(`walk:${key}`).then((walk) => (walk ? { walk } : {})) : {}),
@@ -1461,7 +1462,7 @@ export class HandoverService {
   }
 
   // ---------- F5 plan approval ----------
-  async reviewPlan(caller: Caller, p: { issueKey: string; decision: 'approve' | 'return'; removals?: { seq: number; reason: string }[]; demoOverride?: boolean }): Promise<Result<{ state: SnagState }>> {
+  async reviewPlan(caller: Caller, p: { issueKey: string; decision: 'approve' | 'return'; reason?: string; removals?: { seq: number; reason: string }[]; demoOverride?: boolean }): Promise<Result<{ state: SnagState }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -1492,7 +1493,7 @@ export class HandoverService {
         const plan: FixPlan = { ...c.plan, status: 'returned' };
         await this.commit([
           { kind: 'plan', value: plan },
-          { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'plan_returned') },
+          { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'plan_returned', typeof p.reason === 'string' && p.reason.trim() ? { reason: p.reason.trim().slice(0, 300) } : undefined) },
         ]);
         return ok({ state: c.snag.state });
       }
@@ -2164,6 +2165,8 @@ export class HandoverService {
         claims: stages.filter((x) => x.status === 'claim_pending').map((x) => ({ seq: x.seq, reason: x.record?.claimReason ?? '' })),
         materialsToConfirm: (c.snag.materialsRequest?.slips ?? []).filter((sl) => !sl.confirmed && sl.toCompany === pc.v.company).map((sl) => ({ slipId: sl.id, name: sl.name, unit: sl.unit, qty: sl.qty, at: sl.at })),
         planApproved: c.plan?.status === 'approved',
+        // A comeback: the crew sees which item it came back from and the step QA marked failed, not just "no plan yet".
+        ...(c.snag.comebackOf ? { cameBackFrom: { of: c.snag.comebackOf, ...(await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps').then((m) => (m?.[c.snag.issueKey] ? { stepNo: Number(m[c.snag.issueKey].stepId.split('#')[1]) } : {}))) } } : {}),
         rules: rulesSummary(this.rulesOf(settings)),
         ...(await this.doorView(c.snag.unitId, pc.v.demoMode)),
       });
@@ -3130,7 +3133,7 @@ export class HandoverService {
     });
   }
 
-  async tenantRaiseSnag(caller: Caller, p: { room: string; description: string; dataUrl?: string; pinX?: number; pinY?: number }): Promise<Result<{ ref: string }>> {
+  async tenantRaiseSnag(caller: Caller, p: { room: string; description: string; dataUrl?: string; pinX?: number; pinY?: number; urgent?: boolean }): Promise<Result<{ ref: string }>> {
     return this.safe(async () => {
       const tv = await this.tenantViewer(caller);
       if ('ok' in tv) return tv;
@@ -3155,7 +3158,7 @@ export class HandoverService {
         await this.store.putPhoto(photoKey, p.dataUrl);
       }
       const now = this.now();
-      const snag: Snag = { issueKey, unitId: unit.unitId, room: p.room, discipline, rawText: raw, state: 'raised', raisedBy: tv.actorId, raisedAt: now, woId: wo.woId, source: 'tenant', triage: 'pending', ...(photoKey ? { photoKey } : {}) };
+      const snag: Snag = { issueKey, unitId: unit.unitId, room: p.room, discipline, rawText: raw, state: 'raised', raisedBy: tv.actorId, raisedAt: now, woId: wo.woId, source: 'tenant', triage: 'pending', ...(photoKey ? { photoKey } : {}), ...(p.urgent === true ? { urgent: true } : {}) };
       if (typeof p.pinX === 'number') snag.pinX = clamp01(p.pinX);
       if (typeof p.pinY === 'number') snag.pinY = clamp01(p.pinY);
       await this.commit([
@@ -4092,6 +4095,8 @@ export type PortalView = {
   claims?: { seq: number; reason: string }[];
   /** Issue slips the store recorded for this crew that nobody on the crew has confirmed yet (portalConfirmReceipt). */
   materialsToConfirm?: { slipId: string; name: string; unit: string; qty: number; at: string }[];
+  /** A comeback: the item it came back from, and the step QA marked failed when there is one. */
+  cameBackFrom?: { of: string; stepNo?: number };
   doorCodes?: boolean;
   demoDoorCode?: string;
 };
@@ -4207,6 +4212,8 @@ export type SnagChain = {
   demoDoorCode?: string;
   /** A comeback (site staff only): the item it came back after, the steps of the version that item pinned, QA's mark. */
   comeback?: ComebackView;
+  /** A closed item an owner reported again: the comeback's key, so the proven card says it came back. */
+  cameBackAs?: string;
 };
 export type ComebackView = { of: string; procedureId: string; version?: number; steps: { stepId: string; stepNo: number; name: string }[]; marked?: { stepId: string; stepNo: number; name: string; note: string }; /** Marks a QA person corrected, oldest first. */ was?: { stepNo: number; note: string; changedBy: string; changedAt: string; reason: string }[] };
 

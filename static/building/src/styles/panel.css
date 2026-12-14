@@ -426,3 +426,17 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-chain .hl-step-detail .hl-step-reading { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 8px; }
 .hl-chain .hl-step-detail .hl-step-reading .hl-readbar { flex: 1 1 260px; }
 .hl-step-period { font-size: var(--hl-fs-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+
+/* Calm pass: the hazard mark on a decision, the plan's step names on the approver's card, More as folds, history's last rows. */
+.hl-decide-hazard { display: flex; align-items: center; gap: var(--hl-s-075); margin: 0; font-weight: 700; color: var(--hl-open-text); }
+.hl-decide-steps { margin: 0; padding-left: 1.4em; display: grid; gap: 2px; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+.hl-decide .hl-claim { margin-top: 0; padding: 0; border: 0; background: none; }
+.hl-more-fold > summary { cursor: pointer; display: list-item; padding: var(--hl-s-100) 0; color: var(--hl-link); }
+.hl-more-fold > summary h4 { display: inline; margin: 0; }
+.hl-plan-list { list-style: none; margin: var(--hl-s-100) 0 0; padding: 0; }
+.hl-plan-list > li { border-top: 1px solid var(--hl-border); }
+.hl-plan-row > summary { cursor: pointer; display: flex; align-items: center; gap: var(--hl-s-100); min-height: 36px; }
+.hl-plan-row > summary .hl-plan-name { flex: 1; min-width: 0; }
+.hl-plan-row > div { padding: 0 0 var(--hl-s-100) 1.6em; display: flex; flex-wrap: wrap; gap: var(--hl-s-075); align-items: center; }
+.hl-audit-all { margin-top: var(--hl-s-075); }
+.hl-cameback { display: flex; align-items: center; gap: var(--hl-s-075); margin: var(--hl-s-100) 0 0; font-weight: 600; }

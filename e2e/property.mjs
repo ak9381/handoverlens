@@ -181,7 +181,7 @@ await page.getByTestId('cell-A-02-201').click();
 await page.getByTestId('pin-HL-1').click();
 await page.getByTestId('quick-check').waitFor();
 check((await page.locator('.hl-side').getByRole('button', { name: 'Witness' }).count()) === 0, 'the demo role switcher is not in the sidebar');
-await page.getByTestId('close-snag').click();
+await page.locator('[data-testid="decide-sign"], [data-testid="close-snag"]').first().click(); // the card holds the close when it offers one (calm pass)
 await page.waitForTimeout(400);
 check(/A different person has to/.test(await page.locator('.hl-drawer').innerText()) && (await page.getByTestId('demo-override').count()) === 0, 'same person is refused, with no demo override on a real property');
 await noDemo(page, 'a punch item refused for the same person');
@@ -191,7 +191,7 @@ await page.getByTestId('mode-tower').click();
 await page.getByTestId('cell-A-02-201').click();
 await page.getByTestId('pin-HL-1').click();
 await page.getByTestId('quick-check').waitFor();
-await page.getByTestId('close-snag').click();
+await page.locator('[data-testid="decide-sign"], [data-testid="close-snag"]').first().click(); // the card holds the close when it offers one (calm pass)
 await page.waitForTimeout(500);
 check(/closed/i.test(await page.locator('.hl-drawer').innerText()), 'a different person verifies and it closes');
 await noDemo(page, 'a closed punch item');

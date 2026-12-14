@@ -308,7 +308,11 @@ function ContractorStep() {
           )}
         </section>
       ) : !v.planApproved ? (
-        <p className="hl-portal-lead">The repair plan isn't approved yet. You'll get the steps here once it is.</p>
+        v.cameBackFrom ? (
+          <p className="hl-portal-lead" data-testid="portal-cameback">This came back from {v.cameBackFrom.of}.{v.cameBackFrom.stepNo ? ` Step ${v.cameBackFrom.stepNo} failed.` : ''}</p>
+        ) : (
+          <p className="hl-portal-lead">The repair plan isn't approved yet. You'll get the steps here once it is.</p>
+        )
       ) : !step ? (
         <p className="hl-portal-lead">Nothing to record right now. {v.waitingOnWitness.length ? 'The witness checks the hold points next.' : 'All steps are recorded.'}</p>
       ) : (
