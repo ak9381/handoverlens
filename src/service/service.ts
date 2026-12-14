@@ -780,10 +780,11 @@ export class HandoverService {
       // No SmartSnagFix role (a resident or a visitor): a Google Maps search link and the license lookup only. Nothing
       // from this site is read out or written, and no DemoDev contractor is named.
       if (!v) {
-        if (!zip) return fail('VALIDATION', 'zip is required: the 5 digit US ZIP of the home.');
-        const search = publicSearch(p?.trade, zip);
-        if (!search) return fail('VALIDATION', `trade must be one of: ${FIXER_TRADES.join(', ')}.`);
-        return ok({ matched: false, contractors: [], publicSearch: search, publicOnly: true, ...fixerName(p.trade), suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
+        const name = fixerName(p?.trade);
+        if (!name) return fail('VALIDATION', `trade must be one of: ${FIXER_TRADES.join(', ')}.`);
+        // No ZIP (a home under a builder warranty needs none, live retest 15 Dec A10): the trade name only, no links.
+        const search = zip ? publicSearch(p.trade, zip) : null;
+        return ok({ matched: false, contractors: [], ...(search ? { publicSearch: search } : {}), publicOnly: true, ...name, suggestion: "Rovo's read of the photo is a suggestion, not a diagnosis." });
       }
       const trade = String(p?.trade ?? '').toLowerCase().trim();
       const defect = String(p?.defect ?? '').slice(0, 300).trim();

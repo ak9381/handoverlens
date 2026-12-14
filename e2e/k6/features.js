@@ -840,6 +840,9 @@ export async function fixer() {
     ok(!!ps && ps.mapsUrl === 'https://www.google.com/maps/search/?api=1&query=roofer+near+10001' && ps.note === 'Results come from Google, not SmartSnagFix. We have not checked them.', `fixer: a ZIP beyond the property gets the Maps search link and the note (${ps ? ps.mapsUrl : far.ok ? 'none' : far.error.message})`);
     const tx = await call(page, 'findContractors', { trade: 'electrician', defect: 'dead outlet', zip: '75201' });
     ok(tx.ok && tx.data.publicSearch.licenceUrl === 'https://www.tdlr.texas.gov/verify.htm', 'fixer: a Texas ZIP gets the TDLR license lookup');
+    // G1 (live retest 15 Dec A10): a builder warranty needs no ZIP; the call still answers with the trade name.
+    const warranty = await call(page, 'findContractors', { trade: 'architectural', defect: 'cracked floor tiles in the bathroom' });
+    ok(warranty.ok && warranty.data.tradeLabel === 'general contractor' && !warranty.data.publicSearch?.licenceLine, `fixer: no ZIP on a warranty home still answers, with no license line for a general contractor (${warranty.ok ? warranty.data.tradeLabel : warranty.error.message})`);
     const errs = await errors();
     ok(errs.length === 0, `fixer: no console errors (${errs.join(' | ')})`);
   } finally {

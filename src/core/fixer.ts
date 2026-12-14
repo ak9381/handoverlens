@@ -73,8 +73,25 @@ export function licenceUrl(state: string | undefined): string {
   return (state && Object.hasOwn(LICENCE, state) ? LICENCE[state] : undefined) ?? `https://www.google.com/search?q=${encodeURIComponent(`${state ?? 'state'} contractor license lookup`)}`;
 }
 
+/** The board that licenses each trade, per state, checked by hand (live retest 15 Dec: TDLR shown for painters and
+ * engineers). A trade with no state license, or a state or trade not listed here, gets no license link. */
+const TDLR = 'https://www.tdlr.texas.gov/verify.htm';
+const CSLB = LICENCE.CA;
+const DBPR = LICENCE.FL;
+const BOARD: Record<string, Record<string, string>> = {
+  TX: { electrician: TDLR, hvac: TDLR, 'mold-water': TDLR, plumber: 'https://tsbpe.texas.gov/find-a-licenseregistration/', 'structural-engineer': 'https://pels.texas.gov/roster/pesearch.html' },
+  CA: { electrician: CSLB, hvac: CSLB, plumber: CSLB },
+  FL: { electrician: DBPR, hvac: DBPR, plumber: DBPR, 'mold-water': DBPR },
+};
+/** The license lookup for a trade in a state, only where that trade is licensed and we know its board. */
+export function tradeLicenceUrl(tradeInput: string, state: string | undefined): string | undefined {
+  const key = fixerTradeKey(tradeInput);
+  if (!key || !NAMES[key][1] || !state || !Object.hasOwn(BOARD, state)) return undefined;
+  return Object.hasOwn(BOARD[state], key) ? BOARD[state][key] : undefined;
+}
+
 /** mapsLine and licenceLine: the Markdown links ready to quote, so the agent never writes a URL itself. */
-export type PublicSearch = { trade: string; zip: string; mapsUrl: string; licenceUrl: string; note: string; mapsLine: string; licenceLine: string };
+export type PublicSearch = { trade: string; zip: string; mapsUrl: string; licenceUrl?: string; note: string; mapsLine: string; licenceLine?: string };
 export const PUBLIC_NOTE = 'Results come from Google, not SmartSnagFix. We have not checked them.';
 
 /** null when the trade is not one we know or the ZIP is not 5 digits: the caller says which. */
@@ -83,6 +100,6 @@ export function publicSearch(tradeInput: string, zipInput: string): PublicSearch
   const zip = String(zipInput ?? '').trim();
   if (!trade || !validZip(zip)) return null;
   const mapsUrl = `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(`${trade} near ${zip}`).replace(/%20/g, '+')}`;
-  const licence = licenceUrl(stateOfZip(zip));
-  return { trade, zip, mapsUrl, licenceUrl: licence, note: PUBLIC_NOTE, mapsLine: `[Search for ${trade}s near ${zip} on Google Maps](${mapsUrl})`, licenceLine: `[Check the license](${licence})` };
+  const licence = tradeLicenceUrl(tradeInput, stateOfZip(zip));
+  return { trade, zip, mapsUrl, ...(licence ? { licenceUrl: licence } : {}), note: PUBLIC_NOTE, mapsLine: `[Search for ${trade}s near ${zip} on Google Maps](${mapsUrl})`, ...(licence ? { licenceLine: `[Check the license](${licence})` } : {}) };
 }

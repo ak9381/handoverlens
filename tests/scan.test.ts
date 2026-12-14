@@ -64,10 +64,13 @@ describe('find-contractors', () => {
     expect(junk.ok && junk.data).toMatchObject({ matched: false, contractors: [] });
   });
 
-  it('needs a SmartSnagFix role', async () => {
+  // G1 (live retest 15 Dec A10): a warranty home needs no ZIP, so a stranger gets the trade name and nothing from the site.
+  it('needs a SmartSnagFix role for site data: a stranger with no ZIP gets the trade name only', async () => {
     const { svc, store } = await seeded();
     await store.putSettings({ ...(await store.getSettings()), demoMode: false, roleMap: {} });
-    expect((await svc.findContractors(me, { trade: 'plumbing', defect: 'leak' })).ok).toBe(false);
+    const r = await svc.findContractors(me, { trade: 'plumbing', defect: 'leak' });
+    expect(r.ok && r.data).toMatchObject({ publicOnly: true, contractors: [], tradeLabel: 'plumber', licensed: true });
+    expect(r.ok && (r.data.publicSearch ?? r.data.nearby ?? r.data.procedure ?? r.data.ownerPortalUrl)).toBeUndefined();
   });
 });
 
