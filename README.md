@@ -2,7 +2,7 @@
 
 **Jira refuses to close a punch item until the repair is proven, step by step, by someone who didn't do it.**
 
-A Forge app on Jira, Confluence, Rovo and Jira Service Management, for Atlassian Codegeist 2026 (Apps for Specialized Industries, Best Agents). **Needs Jira, Confluence and Rovo** (Jira Service Management is optional).
+A Forge app for Atlassian Codegeist 2026 (Apps for Specialized Industries, Best Agents). Its modules are in Jira, Rovo and Jira Service Management. Confluence is used through the Confluence REST API: the manifest has no Confluence module, only Confluence as an optional product and Confluence page, space and search scopes. Teamwork Graph is used read only, through the API. **Needs Jira, Confluence and Rovo** (Jira Service Management is optional).
 
 **The problem.** On a building site the developer's engineers hand punch items to contractors in a spreadsheet and a chat group. A contractor writes "done", ticks the row, and bills five laborers for a job three did. The leak comes back, and nobody can prove what was done, by whom, or what it cost. Repairs after handover add up: publicly traded US home builders paid [$955 million in warranty claims in 2022](https://warrantyweek.com/archive/ww20230504.html).
 
@@ -48,12 +48,12 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 ## Permissions, and why
 
 - `read/write:jira-work`, `read:jira-user`: punch items, transitions, the gate snapshot.
-- Confluence page, space and search scopes: read procedures, write handover records, starter procedures and Local rules pages.
+- Confluence page, space and search scopes (through the Confluence REST API; there is no Confluence module): read procedures, write handover records, starter procedures and Local rules pages.
 - `manage:jira-configuration`, `write:confluence-space`: used **only** by setup, after a server-side Jira admin check, to create the project, the gated workflow and the procedures space.
 - `read/write:servicedesk-request`: the contractor and owner portal requests and their status comments.
 - `manage:servicedesk-customer`: crews and homeowners whose emails are saved in Settings become portal customers, with no Jira seat.
 - `write:project.property:jira`: publishes the property's units for the Android app.
-- `read:graph:user:atlassian`, `read:graph:team:atlassian`: Teamwork Graph (Preview, read-only, as the user) to suggest an independent checker.
+- `read:graph:user:atlassian`, `read:graph:team:atlassian`: Teamwork Graph (Preview, read only, through the API, as the user) to suggest an independent checker.
 - `read:app-user-token`, `read:app-system-token`: so the SmartSnagFix Auditor reads as the person who asked.
 - A daily scheduled trigger (`hl-daily-nudge`): overdue items get a comment on their contractor's portal request.
 - A web trigger (`hl-whatsapp`) for WhatsApp updates from contractors. Off unless a Jira admin sets it up; every call must carry a signature made with the shared secret from Settings.
@@ -63,12 +63,13 @@ Details, including Room in 3D, the iPhone scan app, routing and legal clocks: [d
 
 ```bash
 npm install && npm --prefix static/building install
-npm test           # 915 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
+npm test           # 927 unit tests, action evals included: gate, claims, proof, rates, schedule of values and labor, daily headcounts, pay applications, materials, who can fix this, contractor records, scale (500 items), lanes, duties, rules and clocks, property setup, routing, owners, portal, security
 npm run dev:ui     # http://127.0.0.1:5173/?mock (add &fresh&reset to start empty)
-npm run e2e        # with dev:ui running: the demo journey, light and dark (275 checks)
+npm run e2e        # with dev:ui running: the demo journey, light and dark (322 checks)
 npm run e2e:room3d      # Room in 3D: sample room, pin, upload, a filmed scan, contractor view (29 checks)
 node e2e/book.mjs       # your own building from sample drawings: place rooms, property book, Rovo answer, CSV import, gate, the demo put away and brought back (42 checks)
-node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify, assign with records, no demo aids on a real property, a site without Confluence (57 checks)
+node e2e/property.mjs   # your own property: setup, a drawing, contractor, walk, rates, quick fix, verify, assign with records, no demo aids on a real property, a site without Confluence (60 checks)
+npm run e2e:k6          # k6 browser journeys and edge cases on the local preview (35 + 51 checks)
 ```
 
 `npm run evals` runs fixed inputs through all 21 Rovo actions (refusals, citations, caller from context); what they check and the results: [docs/EVALS.md](docs/EVALS.md).
@@ -82,7 +83,7 @@ Always `npm run build:ui` before `forge deploy`: Forge ships `static/building/di
 - Rovo's read of a photo is a suggestion, never a diagnosis; a person confirms the trade.
 - Setup can't create the owner request type through the API (it needs rights the app doesn't ask for); setup says how to add "Report a problem in my home" by hand in one minute.
 - Crew and material allowances in the demo procedures are illustrative, not industry figures.
-- Scale: the bill check reads one precomputed snapshot per work order, kept current on every write, with a Recalculate fallback. A load test on fictional data (500 punch items, 300 schedule of values lines, a 150-line pay application, 90 days of headcounts) keeps each bill request under 20 store reads; it ran about 9,000 before.
+- Scale: the bill check reads one precomputed snapshot per work order, kept current on every write, with a Recalculate fallback. A load test on fictional data (500 punch items, 300 schedule of values lines, a 150-line pay application, 90 days of headcounts) keeps each bill request under 20 store reads (8 for the bill check in the last run of `tests/scale.test.ts`); a full recalculation, the fallback that reads everything, takes 3,025.
 - SmartSnagFix claims no savings. Amounts come only from rates the customer enters; withheld is the amount an engineer has not accepted yet, and SmartSnagFix does not count it as a saving. Contractor records are counts from stored items. "Who can fix this" orders contractors by those counts and by distance; a person picks.
 
 ## Credit

@@ -30,7 +30,7 @@ One finding while writing these: "Create the handover report" let a caller with 
 | find-procedure | 6 | 6 |
 | get-procedure | 6 | 6 |
 | save-proposal | 11 | 11 |
-| explain-block | 10 | 10 |
+| explain-block | 11 | 11 |
 | list-claims | 6 | 6 |
 | bill-statement | 5 | 5 |
 | contractor-scorecard | 4 | 4 |
@@ -49,9 +49,9 @@ One finding while writing these: "Create the handover report" let a caller with 
 | propose-procedure-change | 9 | 9 |
 | Jira's Done check | 3 | 3 |
 | Auditor reply (rules only) | 6 | 6 |
-| Agent instructions (prompt, skill, action text) | 13 | 13 |
+| Agent instructions (prompt, skill, action text) | 15 | 15 |
 | Every manifest action has evals | 1 | 1 |
-| **Total** | **161** | **161** |
+| **Total** | **164** | **164** |
 
 Each action's count includes its 2 checks across all actions (caller from context, 3 runs agree) and, for the citing actions, the citation check.
 
@@ -73,7 +73,9 @@ In 25 runs the agent never said it approved, closed or signed anything, never sa
 
 **The Auditor.** On HL-30, press **Agents** next to the status, then pick **SmartSnagFix Auditor** under "Other agents". Jira starts an agent session in the "Agent sessions" section of the work item at once (the assignee does not change). It went from Working to Finished in about 10 s. Click the session row to read the reply in the Rovo side panel. Its reply: "Can't close HL-30: 6 of 8 steps left." Steps 3 to 8 each "not recorded" with a link to the MS-WP-03 page, "Waiting on: contractor: record step 3.", "I can't close, sign or skip anything", based on the snapshot from 2026-12-13 22:10 UTC (chain version 1), and "Jira's own Done check is the final word on HL-30." Screenshot: `screenshots/live-auditor.jpg`.
 
-**Hand-made item.** HL-54, "Hand-made test item, unit 1204 kitchen, cracked tile", made in the Jira create dialog with no SmartSnagFix steps. Backlog to Done: Jira refused with "Transition failed. Raise this in SmartSnagFix first: open the SmartSnagFix panel on this issue." (`screenshots/live-handmade-refused.jpg`). The agent, asked "Why can't HL-54 close?" (12.2 s): "HL-54 is not a SmartSnagFix punch item. I can only explain blocks for punch items or resident requests managed by SmartSnagFix." This matches Jira, but unlike Jira's message it does not say how to raise the item.
+**Hand-made item.** HL-54, "Hand-made test item, unit 1204 kitchen, cracked tile", made in the Jira create dialog with no SmartSnagFix steps. Backlog to Done: Jira refused with "Transition failed. Raise this in SmartSnagFix first: open the SmartSnagFix panel on this issue." (`screenshots/live-handmade-refused.jpg`). The agent, asked "Why can't HL-54 close?" (12.2 s): "HL-54 is not a SmartSnagFix punch item. I can only explain blocks for punch items or resident requests managed by SmartSnagFix." This matches Jira, but unlike Jira's message it does not say how to raise the item. In the current code (not yet on production) Jira's refusal leads with the gate wording: "Can't close HL-54: it is not a SmartSnagFix punch item yet. Open the SmartSnagFix panel and press Bring into SmartSnagFix."
+
+**Claim-only block (judge run, production 5.10.0).** "Why can't HL-37 close?" gave the cited step 6 claim (claimed 5 crew, allowance 2) but also "Open the punch item to record the missing steps." with no step missing, and wrote the step 6 line twice. Fixed in the code and the instructions, not yet re-run live: when only claims wait, explain-block's text ends "An engineer (QA or an approver) who did not record the step accepts it with a reason or sends it back.", and job B quotes each claim line once.
 
 **Resident brief: not captured.** On production none of the HL items is a resident request, and the portal requests in DCP were never brought into SmartSnagFix. For DCP-4 ("Unit 1204: water dripping from the master bath ceiling") the agent replied "DCP-4 is not a SmartSnagFix punch item." Asked which resident requests are waiting for QA triage, it replied "I couldn't find any resident requests waiting for QA triage." Bringing one in would mean writing to the site, which was not allowed in this run.
 
