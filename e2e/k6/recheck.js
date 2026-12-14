@@ -89,7 +89,7 @@ async function proven() {
 
 /** 2. Ready to sign: the step goes back, Done is refused until a new photo, an old photo is refused. */
 async function readyToSign() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     const acc = await asRole(page, 'HL-10', 'qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra hand needed to carry tiles' });
     ok(acc.ok, `ready: QA accepts HL-10's claim (${acc.ok ? 'ok' : acc.error.message})`);
@@ -117,7 +117,7 @@ async function readyToSign() {
 
 /** 3. A phone capture that is the same as HL-3: closed as a duplicate, merged onto HL-3's trail, never No defect. */
 async function duplicate() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     const cap = await call(page, 'phoneCapture', { unitId: 'A-12-1204', room: 'Master bath', text: 'Water under the shower screen again', dataUrl: `data:image/jpeg;base64,${SHOT.buffer}` });
     ok(cap.ok, `dup: the phone capture lands (${cap.ok ? cap.data.issueKey : cap.error.message})`);
@@ -142,7 +142,7 @@ async function duplicate() {
 
 /** 4. Wrong unit: QA moves a capture before the first step; HL-3 (steps recorded) cannot move. Plus the phone's clip. */
 async function wrongUnit() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     const cap = await call(page, 'phoneCapture', { unitId: 'A-12-1204', room: 'Master bath', text: 'Cracked tile by the tub', pointFound: true, clip: true, dataUrl: `data:image/jpeg;base64,${SHOT.buffer}` });
     const key = cap.data.issueKey;

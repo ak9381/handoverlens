@@ -159,6 +159,13 @@ async function rolesFirst() {
       return !!q && !!t && !!(q.compareDocumentPosition(t) & Node.DOCUMENT_POSITION_FOLLOWING);
     });
     ok(after, 'contractor: the To do list comes first, the tower under it');
+    ok((await count(c.page, '[data-testid="tower-board"]')) === 0, 'contractor: the tower is one folded line until asked for, so the queue loads alone');
+    await c.page.locator('[data-testid="contractor-tower-show"]').click();
+    ok(await c.page.locator('[data-testid="contractor-tower"] [data-testid="tower-board"]').waitFor({ timeout: 10000 }).then(() => true, () => false), 'contractor: Show opens the tower under the queue');
+    // A unit on the tower opens this crew's next item there: 1204 holds HL-3.
+    await c.page.locator('[data-testid="contractor-tower"] [data-testid="tower-canvas"] canvas').waitFor({ timeout: 15000 });
+    await c.page.evaluate(() => document.querySelector('[data-testid="key-A-12-1204"]').click());
+    ok(await c.page.locator('[data-testid="record-form"], .hl-cq-drawer').first().waitFor({ timeout: 10000 }).then(() => true, () => false), 'contractor: a unit on the tower opens the crew\'s item there');
   } finally {
     await c.context.close();
   }
@@ -186,6 +193,7 @@ async function reducedMotionGrid() {
     ok(cells.every((c) => /^\d{4}$|^[A-Za-z]/.test(c.text)), 'grid cells carry the unit number only, no status words');
     for (const [tone, ids] of Object.entries(SEEDED)) ok(ids.every((id) => (cells.find((c) => c.id === id) || {}).tone === tone), `grid: seeded ${tone} units match (${ids.join(', ')})`);
     await page.locator('[data-testid="cell-A-15-1503"]').hover();
+    await until(page, () => /^Unit 1503/.test((document.querySelector('[data-testid="tower-line"]') || {}).textContent || ''), null, 3000);
     const line = (await text(page, '[data-testid="tower-line"]')).trim();
     ok(line === 'Unit 1503: 1 open, 1 waiting on you', `grid: hover shows the same line ("${line}")`);
     await timed('grid-open-unit', () => page.locator('[data-testid="cell-A-15-1503"]').click(), visible(page, '[data-testid="flat-plan"]'));
@@ -263,7 +271,7 @@ async function openBudget() {
     for (const [at, rate] of [['1440', 1], ['cpu4x', 4]]) {
       if (rate > 1) await page.throttleCPU({ rate });
       const t0 = Date.now();
-      await page.goto(BASE + '?mock', { waitUntil: 'commit' });
+      await page.goto(BASE + '?mock', { waitUntil: 'domcontentloaded' });
       const up = await towerUp(page);
       const ms = Date.now() - t0;
       towerOpenMs.add(ms, { at });

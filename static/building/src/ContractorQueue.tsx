@@ -128,10 +128,16 @@ export default function ContractorQueue({ company }: { company?: string }) {
             </section>
           );
         })}
-        {/* The decisions first; the building under them for where the work is. A unit opens this crew's next item there. */}
+        {/* The decisions first; the building under them, folded like Waiting and Done: one line until asked for, so the
+            3D never slows the queue. A unit opens this crew's next item there. */}
         {q.items.length > 0 && (
-          <section className="hl-cq-tower" aria-label="Your units on the tower" data-testid="contractor-tower">
-            <ContextTower role="contractor" onOpenUnit={(u) => { const next = u.snags.find((s) => !DONE_STATES.includes(s.state)) ?? u.snags[0]; if (next) setOpen(next.issueKey); }} />
+          <section className="hl-cq-section hl-cq-tower" data-testid="contractor-tower">
+            <h2 className="hl-cq-fold">
+              <button type="button" aria-expanded={!!shown.tower} data-testid="contractor-tower-show" onClick={() => setShown({ ...shown, tower: !shown.tower })}>
+                Your units on the tower <em>{shown.tower ? 'Hide' : 'Show'}</em>
+              </button>
+            </h2>
+            {shown.tower && !open && <ContextTower role="contractor" onOpenUnit={(u) => { const next = u.snags.find((s) => !DONE_STATES.includes(s.state)) ?? u.snags[0]; if (next) setOpen(next.issueKey); }} />}
           </section>
         )}
       </div>

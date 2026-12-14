@@ -46,7 +46,7 @@ async function doubleTaps() {
   await context.close();
 
   // Ask SmartSnagFix about an owner's request: a double tap saves one proposal.
-  const b = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const b = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   const ref = await ownerReports(b.page);
   await b.page.goto(BASE + `?mock&view=panel&issue=${ref}&role=qa`, { waitUntil: 'load' });
   await b.page.getByTestId('ask-resident').waitFor();
@@ -61,7 +61,7 @@ async function doubleTaps() {
   await b.context.close();
 
   // Approve a procedure change: a double tap by a different approver makes one new version.
-  const p = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  const p = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'site' });
   await asRole(p.page, undefined, 'qa', 'proposeProcedureChange', STEP);
   await p.page.goto(BASE + '?mock&as=sam-approver&role=approver&tab=site', { waitUntil: 'load' });
   await p.page.locator(CARD).waitFor();
@@ -74,7 +74,7 @@ async function doubleTaps() {
   await p.context.close();
 
   // Mark the failed step on a comeback: a double tap saves one mark.
-  const c = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  const c = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'site' });
   const cb = await ownerSaysNotFixed(c.page, 'A-05-0504', 'HL-8', 'The outlet is dead again');
   await c.page.goto(BASE + `?mock&view=panel&issue=${cb}&role=qa`, { waitUntil: 'load' });
   await c.page.getByTestId('failed-step').waitFor();
@@ -214,7 +214,7 @@ async function reloadMidFlow() {
   await context.close();
 
   // Reload mid-triage, after Rovo proposed a change: the proposal waits, the field is unchanged.
-  const b = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const b = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   const ref = await ownerReports(b.page);
   await b.page.goto(BASE + `?mock&view=panel&issue=${ref}&role=qa`, { waitUntil: 'load' });
   await b.page.getByTestId('ask-resident').click();
@@ -247,7 +247,7 @@ async function backButton() {
   ok(/mock/.test(page.url()), `back in the setup wizard stays in the app (now at "${page.url()}")`);
   await context.close();
   // Back from the resident brief in an open punch item stays in the app.
-  const b = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const b = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   const ref = await ownerReports(b.page);
   await b.page.goto(BASE + '?mock&tab=site', { waitUntil: 'load' });
   await showWaiting(b.page);
@@ -285,7 +285,7 @@ async function widths() {
     await s.context.close();
 
     // Procedure changes card, Agent activity, the resident brief, the claim card: no sideways scroll, no jump on load.
-    const p = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { width: w, height: h, name: 'site' });
+    const p = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, width: w, height: h, name: 'site' });
     await asRole(p.page, undefined, 'qa', 'proposeProcedureChange', STEP);
     const ref = await ownerReports(p.page);
     const pages = [
@@ -340,7 +340,7 @@ async function slowPhone() {
   ok(true, 'cpu 4x: the property book answers and the CSV imports');
   await context.close();
 
-  const b = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'site' });
+  const b = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'site' });
   const ref = await ownerReports(b.page);
   await asRole(b.page, undefined, 'qa', 'proposeProcedureChange', STEP);
   await b.page.goto(BASE + `?mock&view=panel&issue=${ref}&role=qa`, { waitUntil: 'load' });
@@ -562,7 +562,7 @@ async function walkDoneEdge() {
 
 /** Find a fixer: bad ZIPs and an unknown trade are refused in words; a double call gives the same links. */
 async function fixerEdges() {
-  const a = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const a = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   try {
     for (const zip of ['7870', '78701-1234', 'abcde', '78701&q=x']) {
       const r = await call(a.page, 'findContractors', { trade: 'plumbing', defect: 'wet wall', zip });

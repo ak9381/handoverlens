@@ -85,7 +85,7 @@ async function oneOpenCount() {
 
 /** The start tip: shown on each visit until an item is opened, the cross hides it for good. The VP tab shows no tip and no unit list. */
 async function calmSidebar() {
-  const a = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'tip' });
+  const a = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'tip' });
   try {
     await a.page.waitForTimeout(800);
     const first = await count(a.page, '[data-testid="start-here"]');

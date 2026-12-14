@@ -12,7 +12,9 @@ import { Skeleton } from './ui';
 import { lineOf, toneOf, TONES, worstTone } from './tone';
 import { webglAvailable } from './webgl';
 
-const Tower3D = lazy(() => import('./Tower3D'));
+/** The 3D tower's code (three.js), fetched as soon as the builder's view starts so it arrives with the data. */
+export const preload3D = () => import('./Tower3D');
+const Tower3D = lazy(preload3D);
 
 /** While the tower loads: the frame of the grid view, in neutral blocks. */
 export function CanvasWait() {

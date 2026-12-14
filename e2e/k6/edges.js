@@ -69,7 +69,7 @@ async function doubleClicks() {
   await context.close();
 
   // Site: a double click on Raise punch item raises one item.
-  ({ context, page } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' }));
+  ({ context, page } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' }));
   await raiseForm(page);
   await page.locator('#rt').fill('Damp patch on the wall below the window');
   await page.getByTestId('raise-submit').dblclick();
@@ -121,7 +121,7 @@ async function doubleClicks() {
 }
 
 async function words() {
-  const { context, page } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   await raiseForm(page);
   await page.locator('#rt').fill('      ');
   ok(await page.getByTestId('raise-submit').isDisabled(), 'raise: words of only spaces keep Raise disabled');
@@ -171,7 +171,7 @@ async function photos() {
   ok(await o.page.locator('.hl-msg.error, [role="alert"]').first().waitFor({ timeout: 3000 }).then(() => true, () => false), `owner: a file that is not a photo is refused in words ("${await text(o.page, '.hl-msg.error')}")`);
   await o.context.close();
 
-  const s = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const s = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   await s.page.getByTestId('crew-today-open').click();
   await pickPhoto(s.page, '[data-testid="muster-WO-113-file"]', NOT_A_PHOTO);
   ok(await until(s.page, () => /could not be read/.test(document.querySelector('[data-testid="crew-today"]')?.innerText ?? ''), null, 3000), 'site: crew photo that is not a photo is refused in words');
@@ -221,7 +221,7 @@ async function photos() {
 
 async function backForwardReload() {
   // Back from an open punch item should close it, not leave the app.
-  const { context, page } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { name: 'site' });
+  const { context, page } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
   await page.getByTestId('approval-HL-10').first().click();
   await page.locator('.hl-drawer [data-testid="gate"]').waitFor();
   await page.goBack({ waitUntil: 'load' }).catch(() => null);

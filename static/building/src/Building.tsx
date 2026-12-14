@@ -10,7 +10,7 @@ import Settings from './Settings';
 import { SetupWizard, Start } from './Setup';
 import { BUCKET_LABEL, type Bucket } from './colors';
 import { ErrorMsg, Skeleton, StatusGlyph } from './ui';
-import TowerBoard, { CanvasWait, FloorRail, ToneLegend, UnitGrid } from './TowerBoard';
+import TowerBoard, { CanvasWait, FloorRail, ToneLegend, UnitGrid, preload3D } from './TowerBoard';
 import { Icon } from './icons';
 import { webglAvailable } from './webgl';
 import { actAs, useDemoRole } from './DemoPill';
@@ -19,7 +19,7 @@ import StartHere from './StartHere';
 import { countedUnits, unitStats } from './counts';
 import { useSnagUrl } from './snagUrl';
 
-const Tower3D = lazy(() => import('./Tower3D'));
+const Tower3D = lazy(preload3D);
 /** Fired once a builder's own property is set up: the shell drops the demo pill. */
 export const PROPERTY_EVENT = 'hl-property-ready';
 /** Says whether a building is on screen (true) or the first choice and setup are (false). */
@@ -110,6 +110,8 @@ export default function Building() {
   }, []);
   useEffect(() => {
     load();
+    // The dashboard is the tower: its code loads beside the data, not after it.
+    if (!reducedMotion() && webglAvailable()) preload3D();
   }, [load]);
 
   // Deep links for demos and screenshots: ?floor=12&flat=A-12-1204&snag=HL-3
