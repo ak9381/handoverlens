@@ -101,6 +101,7 @@ const portalRequestKey = (req: Req) => String((req.context as { extension?: { re
 resolver.define('portalView', async (req: Req) => service('app').portalView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('portalDispute', async (req: Req) => service('app').portalDispute(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('portalNeedAccess', async (req: Req) => service('app').portalNeedAccess(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
+resolver.define('portalDisputePayer', async (req: Req) => service('app').portalDisputePayer(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('setLane', async (req: Req) => service().setLane(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('suggestChecker', async (req: Req) => service().suggestChecker(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('disputeItem', async (req: Req) => service().disputeItem(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
@@ -178,6 +179,13 @@ resolver.define('setNotice', async (req: Req) => service().setNotice(caller(req)
 // Re-check (QA or a witness, from the Forge context) and the triage field cases: the account always comes from the context.
 resolver.define('recheckItem', async (req: Req) => service().recheckItem(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('recheckNoAccess', async (req: Req) => service().recheckNoAccess(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('getQaWalk', async (req: Req) => service().getQaWalk(caller(req), req.payload));
+resolver.define('markWalkPoint', async (req: Req) => service().markWalkPoint(caller(req), req.payload));
+resolver.define('walkFail', async (req: Req) => service().walkFail(caller(req), req.payload));
+resolver.define('finishQaWalk', async (req: Req) => service().finishQaWalk(caller(req), req.payload));
+resolver.define('raiseDamage', async (req: Req) => service().raiseDamage(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('disputePayer', async (req: Req) => service().disputePayer(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('decideDispute', async (req: Req) => service().decideDispute(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('markDuplicate', async (req: Req) => service().markDuplicate(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('moveOptions', async (req: Req) => service().moveOptions(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('moveItem', async (req: Req) => service().moveItem(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
