@@ -287,6 +287,10 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-handover { margin: 0 0 12px; }
 .hl-chain > .hl-msg { margin: 0 0 12px; }
 .hl-msg-override { margin-top: 8px; }
+/* A step waiting on the hold before it: held ochre, a clock, the time it opens. Not an .hl-msg: nothing has failed. */
+.hl-hold-wait { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 8px 12px; background: var(--hl-fixing-soft); color: var(--hl-fixing-text); border: 1px solid var(--hl-fixing-edge); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); text-wrap: pretty; }
+.hl-hold-wait .hl-ic { flex: none; margin-top: 2px; }
+.hl-hold-wait b { font-variant-numeric: tabular-nums; }
 .hl-msg-note { margin-top: 4px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
 
 /* Rovo block: a label says where the reply came from. Purple only when Rovo drafted it. */
@@ -299,11 +303,16 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-agent.rovo { border-color: color-mix(in srgb, var(--hl-rovo-text) 40%, transparent); }
 .hl-plan-marks { flex-wrap: nowrap; gap: 6px; }
 
-/* Resident brief in triage: the owner's words quoted, one row per field with its reason, Rovo's proposals below. */
-.hl-brief { margin: 8px 0 12px; }
-.hl-brief-words { margin: 0 0 8px; padding: 4px 0 4px 12px; border-left: 1px solid var(--hl-border-bold); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); white-space: pre-wrap; }
+/* Resident brief in triage: the owner's words quoted, one row per field with its reason, Rovo's proposals below.
+   Inside the triage card the rules and Rovo blocks are sections on hairlines, not cards in a card. */
+.hl-brief { margin: 12px 0 16px; }
+.hl-brief-words { margin: 0 0 12px; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); white-space: pre-wrap; text-wrap: pretty; }
+.hl-triage .hl-brief .hl-agent { margin: 0; padding: 12px 0 0; border: 0; border-top: 1px solid var(--hl-border); border-radius: 0; background: none; }
+.hl-triage .hl-brief .hl-agent.rovo { margin-top: 12px; border-top: 1px dotted var(--hl-border-bold); }
+.hl-triage .hl-brief .hl-agent .who { margin-bottom: 8px; }
 .hl-brief-rows { display: grid; gap: 6px; margin: 0; }
 .hl-brief-rows > div { display: grid; grid-template-columns: 88px 1fr; gap: 8px; align-items: baseline; }
+.hl-brief-rows dd > b { font-variant-numeric: tabular-nums; }
 .hl-brief-rows dt { color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
 .hl-brief-rows dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px 8px; align-items: baseline; }
 .hl-brief-why { color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
@@ -311,6 +320,16 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-brief-doubts li { display: flex; gap: 6px; align-items: flex-start; }
 .hl-brief-doubts svg { flex: none; margin-top: 3px; color: var(--hl-fixing-text); }
 .hl-brief-change { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center; padding: 6px 0; border-top: 1px solid var(--hl-border); }
+.hl-brief > .hl-row { margin-top: 12px; }
+/* Triage: Accept alone on the left; the reason and "Not a defect" together on the right. */
+.hl-tri-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 24px; margin-top: 12px; }
+.hl-tri-reject { display: flex; flex: 1 1 280px; gap: 8px; min-width: 0; }
+.hl-tri-reject .hl-input { flex: 1; min-width: 0; }
+.hl-triage .hl-picker + .hl-picker, .hl-triage [data-testid='failed-step'] { margin-top: 12px; }
+@media (max-width: 480px) {
+  .hl-brief-rows > div { grid-template-columns: 64px minmax(0, 1fr); }
+  .hl-tri-actions > .hl-btn { flex: 1 1 100%; }
+}
 
 /* ---------- Reported text and facts ---------- */
 .hl-facts { margin: 12px 0; display: flow-root; }

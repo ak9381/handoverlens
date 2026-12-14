@@ -22,14 +22,23 @@ function standIn(b: ResidentBrief): { field: 'urgent'; value: 'yes'; reason: str
   return m ? { field: 'urgent', value: 'yes', reason: `The owner says "${m[0].slice(0, 120)}": water near an electrical fitting.` } : null;
 }
 
+/** Briefs read with the panel, so the triage box opens with its brief in place and nothing below it jumps. */
+const loaded = new Map<string, ResidentBrief>();
+export async function preloadBrief(issueKey: string): Promise<void> {
+  const r = await call<ResidentBrief>('residentBrief', { issueKey });
+  if (r.ok) loaded.set(issueKey, r.data);
+}
+
 export default function ResidentBriefCard({ issueKey, busy, act }: { issueKey: string; busy: boolean; act: Act }) {
-  const [b, setB] = useState<ResidentBrief | null>(null);
+  const [b, setB] = useState<ResidentBrief | null>(() => loaded.get(issueKey) ?? null);
   const [err, setErr] = useState<string | null>(null);
   const [note, setNote] = useState<string | null>(null);
   const load = async () => {
     const r = await call<ResidentBrief>('residentBrief', { issueKey });
-    if (r.ok) setB(r.data);
-    else setErr(r.error.message);
+    if (r.ok) {
+      loaded.set(issueKey, r.data);
+      setB(r.data);
+    } else setErr(r.error.message);
   };
   useEffect(() => {
     void load();
@@ -41,7 +50,7 @@ export default function ResidentBriefCard({ issueKey, busy, act }: { issueKey: s
     if (res === 'unavailable') return setNote('Rovo is not available on this site. Decide with the rules above.');
     const p = b && standIn(b);
     const saved = p ? await call('proposeTriageChange', { issueKey, ...p }) : null;
-    setNote(saved?.ok ? 'Local preview: a rule played Rovo and saved one proposal. In Jira, Rovo reads the brief and proposes.' : 'Local preview: no change to propose.');
+    setNote(saved?.ok ? 'Proposal saved.' : 'Local preview: no change to propose.');
     await load();
   };
   const decide = async (field: string, decision: 'accept' | 'reject') => {

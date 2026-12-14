@@ -191,8 +191,11 @@
 .hl-activity-note { margin: 0 0 var(--hl-s-100); color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-activity .hl-empty { display: flex; align-items: center; gap: var(--hl-s-075); }
 .hl-activity-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hl-border); container-type: inline-size; }
-.hl-activity-list li { display: grid; grid-template-columns: 96px minmax(0, 1fr); grid-template-areas: 'kind what' '. item' '. check' '. who'; gap: var(--hl-s-050) var(--hl-s-150); align-items: center; padding: var(--hl-s-100) 0; border-bottom: 1px solid var(--hl-border); }
+/* Narrow: what came back leads; the result word sits with who and when on the last line. */
+.hl-activity-list li { display: grid; grid-template-columns: auto minmax(0, 1fr); grid-template-areas: 'what what' 'item item' 'check check' 'kind who'; gap: var(--hl-s-075) var(--hl-s-100); align-items: center; padding: var(--hl-s-150) 0; border-bottom: 1px solid var(--hl-border); }
 .hl-activity-list .kind { grid-area: kind; justify-self: start; }
+/* An answer is the usual case: its word stays, without a fill. Only a refusal or an error carries the red chip. */
+.hl-activity-list li.ok .kind { padding-left: 0; padding-right: 0; background: none; color: var(--hl-subtle); font-weight: 400; }
 .hl-activity-list .what { grid-area: what; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; min-width: 0; overflow-wrap: anywhere; }
 .hl-activity-list .what code { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); color: var(--hl-subtle); margin-right: var(--hl-s-050); }
 .hl-activity-list .item { grid-area: item; display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-075); min-width: 0; }
@@ -205,7 +208,7 @@
 .hl-activity-list .check:empty { display: none; }
 .hl-activity-list .who { grid-area: who; color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; }
 @container (min-width: 860px) {
-  .hl-activity-list li { grid-template-columns: 96px minmax(0, 1.6fr) minmax(0, 1.2fr) minmax(0, 1fr) 150px; grid-template-areas: 'kind what item check who'; }
+  .hl-activity-list li { grid-template-columns: 88px minmax(0, 1.7fr) minmax(0, 1fr) minmax(0, 1.3fr) 140px; grid-template-areas: 'kind what item check who'; gap: var(--hl-s-050) var(--hl-s-150); padding: var(--hl-s-100) 0; }
   .hl-activity-list .who { justify-self: end; text-align: right; }
   .hl-activity-list .item:empty, .hl-activity-list .check:empty { display: block; }
 }

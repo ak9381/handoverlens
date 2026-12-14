@@ -2,7 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState } f
 import type { GateResult, Role, Missing, CauseClass } from '@app/core/types';
 import { CAUSE_CLASSES, DISCIPLINES, ROLES } from '@app/core/types';
 import { dueWords, fmtDate } from '@app/core/rera';
-import { laneReason } from '@app/core/gate';
+import { holdBefore, laneReason } from '@app/core/gate';
 import { statusBucket } from '@app/core/state';
 import { formatLimit, readingWords } from '@app/core/procedure';
 import { numbersOnlyRedo } from '@app/core/claim';
@@ -12,7 +12,8 @@ import type { SnagChain } from '@app/service/service';
 import { askAgent, call, isForge } from './api';
 import { preparePhoto } from './photo';
 import { ErrorMsg, HoldTag, Skeleton, StageLozenge, StateLozenge, Stepper, WhyDisabled } from './ui';
-import { dayTime, shortTime, zoneOf } from './clock';
+import { clockTime, dayTime, shortTime, zoneOf } from './clock';
+import { previewNow } from './previewClock';
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole } from './DemoPill';
 import { DoorField, useDoorCode } from './DoorField';
 import ContractorActions from './ContractorActions';
@@ -24,7 +25,7 @@ import { provenTitle, sampleNote, signedLine, tidyName } from './words';
 import RoomScanCard from './RoomScan';
 import MaterialsCard from './MaterialsCard';
 import WhoCanFix from './WhoCanFix';
-import ResidentBriefCard from './ResidentBrief';
+import ResidentBriefCard, { preloadBrief } from './ResidentBrief';
 import type { NearbyContractor } from '@app/core/nearby';
 import { findWorkOrder, TRADE_NAMES } from '@app/core/scope';
 
@@ -304,6 +305,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const [data, setData] = useState<SnagChain | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [notIn, setNotIn] = useState(false);
+  const [parked, setParked] = useState(false);
   type Override = { name: string; payload: any; success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string }) };
   const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info' | 'warning'; text: string; override?: Override } | null>(null);
   // "More" opens by itself before the plan is approved (the cause and the plan are then the work); a gate button opens it too.
@@ -323,9 +325,12 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const load = useCallback(async () => {
     const r = await call<SnagChain>('getSnagChain', { issueKey });
     setNotIn(!r.ok && !!(r.error.details as { notInHoldpoint?: boolean } | undefined)?.notInHoldpoint);
+    setParked(!r.ok && !!(r.error.details as { parked?: boolean } | undefined)?.parked);
     if (r.ok) {
       // Names read the same everywhere on the item: a useless id tail ("Teammate …user") becomes "Teammate (QA)".
       const d = r.data;
+      // QA's triage box shows the resident brief: read it before the panel paints, so the facts below don't move.
+      if (d.snag.source === 'tenant' && d.snag.triage === 'pending' && d.viewer?.role === 'qa') await preloadBrief(issueKey);
       setData({ ...d, names: Object.fromEntries(Object.entries(d.names).map(([k, n]) => [k, tidyName(n)])), stages: d.stages.map((s) => ({ ...s, recordedByName: tidyName(s.recordedByName), witnessByName: tidyName(s.witnessByName) })) });
       setErr(null);
     } else setErr(r.error.message);
@@ -370,6 +375,12 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   });
 
   if (notIn) return <BringIn issueKey={issueKey} onDone={load} />;
+  if (err && parked)
+    return (
+      <section className="hl-card-box hl-chain-error" data-testid="chain-error">
+        <div className="hl-msg info" role="status"><Icon name="info" size={14} />{err}</div>
+      </section>
+    );
   if (err)
     return (
       <section className="hl-card-box hl-chain-error" data-testid="chain-error">
@@ -854,6 +865,22 @@ function TriageBox({ data, role, busy, act }: TabProps) {
       {snag.photoKey && <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={snag.photoKey} /></div>}
       {role === 'qa' ? (
         <>
+          {/* A comeback's one job comes first: which step failed. Then the brief, then trade and room. */}
+          {needStep && (
+            <div className="hl-picker" data-testid="failed-step">
+              <div className="hl-field">
+                <label htmlFor="tri-s">Step that failed ({back!.procedureId})</label>
+                <select id="tri-s" className="hl-select" value={failedStep} onChange={(e) => setFailedStep(e.target.value)} data-testid="failed-step-pick">
+                  <option value="">Pick a step</option>
+                  {back!.steps.map((s) => <option key={s.stepId} value={s.stepId}>{s.stepNo}. {s.name}</option>)}
+                </select>
+              </div>
+              <div className="hl-field">
+                <label htmlFor="tri-w">Why</label>
+                <input id="tri-w" className="hl-input" maxLength={200} value={failedReason} onChange={(e) => setFailedReason(e.target.value)} placeholder="What you found" data-testid="failed-step-why" />
+              </div>
+            </div>
+          )}
           {snag.source === 'tenant' && <ResidentBriefCard issueKey={snag.issueKey} busy={busy} act={act} />}
           <div className="hl-picker">
             <div className="hl-field">
@@ -870,31 +897,19 @@ function TriageBox({ data, role, busy, act }: TabProps) {
               </select>
             </div>
           </div>
-          {needStep && (
-            <div className="hl-picker" data-testid="failed-step">
-              <div className="hl-field">
-                <label htmlFor="tri-s">Step that failed ({back!.procedureId})</label>
-                <select id="tri-s" className="hl-select" value={failedStep} onChange={(e) => setFailedStep(e.target.value)} data-testid="failed-step-pick">
-                  <option value="">Pick a step</option>
-                  {back!.steps.map((s) => <option key={s.stepId} value={s.stepId}>{s.stepNo}. {s.name}</option>)}
-                </select>
-              </div>
-              <div className="hl-field">
-                <label htmlFor="tri-w">Why</label>
-                <input id="tri-w" className="hl-input" maxLength={200} value={failedReason} onChange={(e) => setFailedReason(e.target.value)} placeholder="What you found" data-testid="failed-step-why" />
-              </div>
-            </div>
-          )}
-          <div className="hl-row">
+          {/* Accept on its own; "Not a defect" sits with the reason it needs, so the reason never reads as Accept's. */}
+          <div className="hl-tri-actions">
             <button className="hl-btn primary" data-testid="triage-accept" disabled={busy || !room || !stepReady} onClick={() => act('triageSnag', { decision: 'accept', discipline, room, ...(needStep ? { failedStep, failedReason } : {}) }, 'Accepted as a punch item and sent to the contractor.')}>Accept</button>
-            <input className="hl-input" style={{ flex: 1, minWidth: 160 }} placeholder={snag.source === 'tenant' ? 'Reason (the owner sees it)' : 'Reason'} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rejecting" list="hl-reject-reasons" />
-            <datalist id="hl-reject-reasons">
-              <option value="Homeowner maintenance, not a defect in the work." />
-              <option value="Outside the warranty period for this kind of work." />
-              <option value="Damage after handover, not covered." />
-              <option value="Checked on site: no defect found." />
-            </datalist>
-            <button className="hl-btn" disabled={busy} onClick={() => act('triageSnag', { decision: 'reject', reason }, 'Marked as not a defect. The owner sees your reason.')}>Not a defect</button>
+            <span className="hl-tri-reject">
+              <input className="hl-input" placeholder={snag.source === 'tenant' ? 'Reason (the owner sees it)' : 'Reason'} value={reason} onChange={(e) => setReason(e.target.value)} aria-label="Reason for rejecting" list="hl-reject-reasons" />
+              <datalist id="hl-reject-reasons">
+                <option value="Homeowner maintenance, not a defect in the work." />
+                <option value="Outside the warranty period for this kind of work." />
+                <option value="Damage after handover, not covered." />
+                <option value="Checked on site: no defect found." />
+              </datalist>
+              <button className="hl-btn" disabled={busy} onClick={() => act('triageSnag', { decision: 'reject', reason }, 'Marked as not a defect. The owner sees your reason.')}>Not a defect</button>
+            </span>
           </div>
         </>
       ) : (
@@ -1360,6 +1375,9 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
   const needsDoor = !!data.doorCodes && !redo && door.code.trim().length < 6;
   const needs = (allow?.crewMax !== undefined && crew === '') || (!!allow?.material && mat === '');
   const over = (allow?.crewMax !== undefined && crew !== '' && Number(crew) > allow.crewMax) || (!!allow?.material && mat !== '' && Number(Number(mat).toFixed(2)) > allow.material.max);
+  // The server refuses a step until the hold or cure time before it has run; say so up front, with the clock time.
+  const now = isForge ? new Date().toISOString() : previewNow();
+  const hold = holdBefore({ snag, plan: data.plan, procedure: data.procedure, records: data.stages.flatMap((s) => (s.record ? [s.record] : [])) }, nextStage.seq, now);
   const why = !photo && !redo ? 'Take a photo first' : needs ? `Add the ${allow?.material && mat === '' ? `${allow.material.name.toLowerCase()} used` : 'crew'}` : needsDoor ? 'Enter the door code' : undefined;
   return (
     <div className="hl-step-card" data-testid="record-form">
@@ -1372,6 +1390,12 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
           {nextStage.step?.witness ? ' · hold point: the witness checks it' : ''}
         </span>
       </div>
+      {hold && (
+        <p className="hl-hold-wait" data-testid="hold-wait" role="status">
+          <Icon name="clock" size={16} />
+          <span><b>Opens at {clockTime(new Date(Date.parse(now) + hold.leftMs).toISOString(), zoneOf(data.rules))}.</b> Step {hold.seq}'s {hold.period} hold runs first.</span>
+        </p>
+      )}
       {nextStage.record?.claimDecision === 'sent_back' && <div className="hl-msg warning">Claim sent back: {nextStage.record.claimNote}</div>}
       {redo ? (
         <div className="hl-kept" data-testid="kept-photo">

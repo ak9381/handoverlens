@@ -1209,7 +1209,7 @@ export class HandoverService {
       const c = await this.loadChain(key);
       if (!c) {
         const parked = parkedDemoMessage(key, await this.store.getSettings());
-        if (parked) return fail('NOT_FOUND', parked);
+        if (parked) return fail('NOT_FOUND', parked, { parked: true });
         return fail('NOT_FOUND', `${key || 'This issue'} is not a SmartSnagFix punch item.`, { notInHoldpoint: true });
       }
       const v = await this.viewer(caller);

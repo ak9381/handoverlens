@@ -9,7 +9,7 @@ import { Icon } from './icons';
 import { Notice } from './ui';
 import { Why } from './viz';
 
-type View = Extract<Awaited<ReturnType<HandoverService['getProcedureChanges']>>, { ok: true }>['data'];
+export type View = Extract<Awaited<ReturnType<HandoverService['getProcedureChanges']>>, { ok: true }>['data'];
 type Group = View['procedures'][number]['groups'][number];
 type Comeback = Group['comebacks'][number];
 
@@ -28,8 +28,9 @@ function Shot({ c, out, onOpen }: { c: Comeback; out?: boolean; onOpen: (key: st
   );
 }
 
-export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty }: { refreshKey?: number; onOpenSnag: (key: string, unitId: string) => void; ownProperty?: boolean }) {
-  const [view, setView] = useState<View | null>(null);
+/** initial: read with the dashboard, so the card is there on the first paint and the cards under it never move. */
+export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty, initial }: { refreshKey?: number; onOpenSnag: (key: string, unitId: string) => void; ownProperty?: boolean; initial?: View | null }) {
+  const [view, setView] = useState<View | null>(initial ?? null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'success' | 'error' | 'warning'; text: string; override?: boolean } | null>(null);
   const load = useCallback(async () => {
@@ -57,17 +58,19 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty }
 
   return (
     <section className="hl-dcard hl-pc" data-testid="procedure-changes" aria-labelledby="pc-h">
-      <h2 id="pc-h">Procedure changes</h2>
+      <h2 id="pc-h">Procedure changes{view.fictional && <small>Fictional demo data</small>}</h2>
       {rows.map((p) => {
         const change = latest.get(p.pageId);
         const group = p.groups.find((g) => (change ? g.stepId === change.failedStepId : g.common));
         const outliers = p.groups.filter((g) => g !== group).flatMap((g) => g.comebacks);
+        const shots = (
+          <ul className="hl-pc-shots" aria-label="Comebacks">
+            {group?.comebacks.map((c) => <Shot key={c.issueKey} c={c} onOpen={onOpenSnag} />)}
+            {outliers.map((c) => <Shot key={c.issueKey} c={c} out onOpen={onOpenSnag} />)}
+          </ul>
+        );
         return (
           <article key={p.pageId} className="hl-pc-item" data-testid={`procedure-change-${p.procedureId}`}>
-            <ul className="hl-pc-shots" aria-label="Comebacks">
-              {group?.comebacks.map((c) => <Shot key={c.issueKey} c={c} onOpen={onOpenSnag} />)}
-              {outliers.map((c) => <Shot key={c.issueKey} c={c} out onOpen={onOpenSnag} />)}
-            </ul>
             {group && (
               <p className="hl-pc-line">
                 <Icon name="repeat" size={16} />
@@ -76,26 +79,31 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty }
             )}
             {change ? (
               <>
-                {change.kind === 'tighten-limit' && change.tighten ? (
-                  <p className={`hl-pc-step ${change.status}`} data-testid="proposed-limit" title={change.step.name}>
-                    <span className="hl-pc-no">{change.status === 'approved' ? <Icon name="check" size={14} /> : <Icon name="sliders" size={14} />} Step {change.stepNo}</span>
-                    <span className="hl-pc-limit">
-                      <s data-testid="limit-from">{change.tighten.fromText}</s>
-                      <Icon name="chevron" size={14} />
-                      <b data-testid="limit-to">{change.tighten.toText}</b>
-                    </span>
+                {shots}
+                <div className={`hl-pc-draft ${change.status}`}>
+                  <span className="hl-agent-label rovo">{change.status === 'approved' ? 'Rovo draft, approved' : 'Rovo draft'}</span>
+                  {change.kind === 'tighten-limit' && change.tighten ? (
+                    <p className={`hl-pc-step ${change.status}`} data-testid="proposed-limit" title={change.step.name}>
+                      <span className="hl-pc-no">{change.status === 'approved' ? <Icon name="check" size={14} /> : <Icon name="sliders" size={14} />} Step {change.stepNo}</span>
+                      <span className="hl-pc-limit">
+                        <s data-testid="limit-from">{change.tighten.fromText}</s>
+                        <Icon name="chevron" size={14} />
+                        <b data-testid="limit-to">{change.tighten.toText}</b>
+                      </span>
+                    </p>
+                  ) : (
+                    <p className={`hl-pc-step ${change.status}`} data-testid="proposed-step">
+                      <span className="hl-pc-no">{change.status === 'approved' ? <Icon name="check" size={14} /> : <Icon name="plus" size={14} />} Step {change.stepNo}</span>
+                      <span>{change.step.name}</span>
+                    </p>
+                  )}
+                  <p className="hl-pc-cites">
+                    <span>Cites</span>
+                    {change.comebacks.map((k) => <span key={k} className="hl-flag">{k}</span>)}
+                    {change.status === 'approved' && <a className="hl-link" href={change.url} target="_blank" rel="noreferrer" data-testid="procedure-version">Version {change.toVersion}</a>}
                   </p>
-                ) : (
-                  <p className={`hl-pc-step ${change.status}`} data-testid="proposed-step">
-                    <span className="hl-pc-no">{change.status === 'approved' ? <Icon name="check" size={14} /> : <Icon name="plus" size={14} />} Step {change.stepNo}</span>
-                    <span>{change.step.name}</span>
-                  </p>
-                )}
-                <p className="hl-pc-cites">
-                  {change.comebacks.map((k) => <span key={k} className="hl-flag">{k}</span>)}
-                  {change.status === 'approved' && <a className="hl-link" href={change.url} target="_blank" rel="noreferrer" data-testid="procedure-version">Version {change.toVersion}</a>}
-                </p>
-                <Why label="Rovo's reading">{change.reading} {change.kind === 'tighten-limit' ? 'Rules grouped the comebacks and allow only a stricter limit; Rovo picked the number.' : 'Rules grouped the comebacks; Rovo wrote these words.'}</Why>
+                  <Why label="Rovo's reading">{change.reading} {change.kind === 'tighten-limit' ? 'Rules grouped the comebacks and allow only a stricter limit; Rovo picked the number.' : 'Rules grouped the comebacks; Rovo wrote these words.'}</Why>
+                </div>
                 {change.status === 'draft' && view.canDecide && (
                   <div className="hl-set-actions">
                     <button type="button" className="hl-btn primary" data-testid="approve-procedure-change" disabled={busy} onClick={() => decide(change.id, 'approve')}>Approve</button>
@@ -108,12 +116,18 @@ export default function ProcedureChanges({ refreshKey, onOpenSnag, ownProperty }
                 </Notice>
               </>
             ) : (
-              <p className="hl-pc-wait">Ask Rovo why they keep coming back.</p>
+              // Nothing drafted yet, so nothing waits on anyone: the photos stay one tap away.
+              <>
+                <p className="hl-pc-wait">Ask Rovo why they keep coming back.</p>
+                <details className="hl-pc-fold">
+                  <summary>See the photos</summary>
+                  {shots}
+                </details>
+              </>
             )}
           </article>
         );
       })}
-      {view.fictional && <p className="hl-pc-note">Fictional demo data.</p>}
     </section>
   );
 }

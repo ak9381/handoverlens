@@ -144,6 +144,8 @@ export async function createMock() {
   const logged = async (action: string, issueKey: string | undefined, pending: Promise<any>) => {
     const r = await pending;
     await recordActivity(store, activityEntry(action, issueKey ? String(issueKey).toUpperCase() : undefined, me.accountId, r, now()));
+    // The row is a write even when the action only reads (READS skips the save after the call): keep it over a reload.
+    await persist();
     return r;
   };
   const map: Record<string, (p: any) => Promise<any>> = {
