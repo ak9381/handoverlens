@@ -12,12 +12,17 @@ No key, no token, no header beyond `Content-Type: application/json`.
 
 Round 1 (the photo):
 ```json
-{ "image": "data:image/jpeg;base64,...", "words": "water stain on the ceiling under the bathroom", "zip": "78701", "round": 1 }
+{ "image": "data:image/jpeg;base64,...", "pin": { "x": 0.55, "y": 0.22 },
+  "words": "water stain on the ceiling under the bathroom", "zip": "78701", "round": 1 }
 ```
-Rounds 2 and 3 (text only, never the photo; one answer per round so far):
+`pin` is where the finger pointed, 0 to 1 across and down the photo; leave it out when the person did not point. The
+Worker cuts a crop around it (Cloudflare Images) and reads the crop and a small copy of the whole photo.
+
+Rounds 2 and 3 (text only, never the photo; the first round's `seen` and one answer per round so far):
 ```json
 { "words": "water stain on the ceiling under the bathroom", "zip": "78701", "round": 2,
-  "answers": [{ "q": "Is it still dripping?", "a": "Still dripping" }] }
+  "seen": "A brown water stain on the ceiling near the light.",
+  "answers": [{ "q": "Is it still dripping?", "a": "Yes" }] }
 ```
 
 The photo: JPEG, at most 768 px on each side, under 150 KB (the Worker refuses over 200,000 characters of data URL,
@@ -29,10 +34,12 @@ a ring, about 1/14 of the width across. Fresh pixels, so no EXIF and no location
 { "label": "What we see (a suggestion)", "seen": "A brown water stain on the ceiling near the light.",
   "trade": "plumber", "tradeLabel": "plumber", "hazard": "water",
   "safety": "Make it safe first. Turn off the water at the main valve.", "round": 1,
-  "question": "Is it still dripping?", "choices": ["Still dripping", "Dry", "Not sure"] }
+  "question": "Is it still dripping?", "choices": ["Yes", "No", "Not sure"] }
 ```
 - `trade` is one of `roofer, plumber, electrician, hvac, general-contractor, drywall-painter, mold-water, structural-engineer`.
-- `hazard` is one of `none, electric, water, gas, fire, structure`.
+- `hazard` is one of `none, electric, water, gas, fire, structure`. The model only says whether there is a danger now
+  (the same model call as the Forge `/look` route); the trade gives the kind, and the person's words ("sparks",
+  "smoke", "smell gas") raise it to fire or gas.
 - `question` and `choices` are absent in round 3 (and sometimes earlier). Ask at most 2 follow-up questions.
 - Errors: `{ "error": "plain words" }` with 400 (bad input), 413 (photo too large), 429 (daily limit), 502 (model
   busy), 503 (not set up). Show the words as they are.

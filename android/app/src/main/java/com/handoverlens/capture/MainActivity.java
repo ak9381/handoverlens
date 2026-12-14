@@ -149,6 +149,8 @@ public class MainActivity extends Activity {
     private boolean publicMode, looking;
     private String zip = "", lookError;
     private Public.Read read;
+    // The first round's reading, which later rounds send back with the answers.
+    private String firstSeen;
     private final java.util.List<String[]> answers = new ArrayList<>();
     private Public.Fixers fixerList;
     private String fixersError;
@@ -1670,7 +1672,7 @@ public class MainActivity extends Activity {
         lookRound(() -> {
             byte[] photo = Public.forLook(b, x, y);
             try (java.io.FileOutputStream o = new java.io.FileOutputStream(PhotoProvider.file(this))) { o.write(photo); }
-            return Public.lookPayload(photo, words, zip, 1, answers);
+            return Public.lookPayload(photo, x, y, null, words, zip, 1, answers);
         });
     }
 
@@ -1691,7 +1693,7 @@ public class MainActivity extends Activity {
             final String why = err;
             runOnUiThread(() -> {
                 looking = false;
-                if (got != null) { read = got; fixerList = null; show(Screen.P_READ); return; }
+                if (got != null) { if (answers.isEmpty()) firstSeen = got.seen; read = got; fixerList = null; show(Screen.P_READ); return; }
                 if (screen == Screen.P_READ && !answers.isEmpty()) answers.remove(answers.size() - 1);
                 lookError = why;
                 show(screen);
@@ -1761,7 +1763,8 @@ public class MainActivity extends Activity {
         final int round = answers.size() + 1;
         final String words = noteText;
         final java.util.List<String[]> sofar = new ArrayList<>(answers);
-        lookRound(() -> Public.lookPayload(null, words, zip, round, sofar));
+        final String seen = firstSeen != null ? firstSeen : read.seen;
+        lookRound(() -> Public.lookPayload(null, -1, -1, seen, words, zip, round, sofar));
     }
 
     private void showWarranty() {

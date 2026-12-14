@@ -1,15 +1,18 @@
 // SmartSnagFix Auditor: a Forge remote agent (rovo:agentConnector, A2A 1.0 JSON-RPC) on Cloudflare Workers.
 // Assign a punch item to it, or @mention it: it reads the item's handoverlens.gate snapshot with the user's own
-// Jira token and replies with what is missing, cited. It can't change anything in Jira.
+// Jira token and replies with what is missing, cited. It can't change anything in Jira. "Read the photo on HL-61" gets
+// the stored photo read (handoverlens.look) instead; no image passes through Rovo.
+// Photo read (/look): the capture trigger sends the crop around the pin; Gemma 4 on Workers AI reads it (Mistral if not).
 // Room in 3D (/scan): SmartSnagFix's resolver sends a phone video's still frames (invokeRemote, same token check); this
 // passes them to Meta's VGGT on fal under a daily cap and hands the point cloud (GLB) back. It keeps only job ids.
 import { createRemoteJWKSet, jwtVerify } from 'jose';
-import { addSpend, noSnapshotAnswer, plainAnswer, readInvocation, task, underCap, type GateSnapshot, type Spend } from './auditor';
+import { addSpend, lookAnswer, noSnapshotAnswer, plainAnswer, readInvocation, task, underCap, wantsPhoto, type GateSnapshot, type Spend, type StoredLook } from './auditor';
 import {
   addScan, checkFrames, FAL_SUBMIT_URL, falInput, MAX_GLB_BYTES, NOT_SET_UP, readPointCloud, readStatus, readSubmit, SCAN_ID, SCAN_TTL_S, TOO_LARGE, underScanCap,
   type ScanCount, type ScanJob,
 } from './scan';
 import { publicRoute, type PublicEnv } from './public';
+import { addLook, checkLookInput, cropBox, CROP_PX, FRAME_PX, LOOK_MODELS, modelInput, readLook, replyText, underLookCap, type LookCount, type LookInput, type LookOut } from './look';
 
 export interface Env {
   FORGE_APP_ID: string;
@@ -22,6 +25,13 @@ export interface Env {
   DAILY_SCAN_USD_CAP?: string;
   EST_USD_PER_SCAN?: string;
   STATE: KVNamespace;
+  /** Photo read: Workers AI (no key; the account's own binding) and Cloudflare Images for the crop around the pin. */
+  AI: Ai;
+  IMAGES?: ImagesBinding;
+  DAILY_LOOKS_CAP?: string;
+  DAILY_LOOKS_TOTAL_CAP?: string;
+  /** Total time for one look, both models together (ms). */
+  LOOK_BUDGET_MS?: string;
 }
 // Public mode's bindings and caps (src/public.ts): Workers AI and the daily limits.
 export type WorkerEnv = Env & PublicEnv;
@@ -37,7 +47,17 @@ export default {
     const url = new URL(req.url);
     if (url.pathname === '/healthz') return new Response('ok');
     // Public mode: no sign-in, except the directory push, which carries the Forge token like every other route.
-    if (url.pathname.startsWith('/public/')) return publicRoute(req, env, async () => { const f = await verifyFit(req, env); return f ? installOf(f) || undefined : undefined; });
+    // The photo read is the same call as /look (runLook): the crop around the pin, Gemma 4, then Mistral.
+    if (url.pathname.startsWith('/public/')) {
+      const install = async () => { const f = await verifyFit(req, env); return f ? installOf(f) || undefined : undefined; };
+      return publicRoute(req, env, install, env.AI ? async (i) => runLook(env, i.history?.length ? i : await prepareImages(env, i)) : undefined);
+    }
+    if (url.pathname === '/look') {
+      if (req.method !== 'POST') return new Response('Not found', { status: 404 });
+      const fit = await verifyFit(req, env);
+      if (!fit) return new Response('Unauthorized', { status: 401 });
+      return lookRoute(req, env, fit);
+    }
     const scanRoute = url.pathname === '/scan' ? 'start' : /^\/scan\/[^/]+$/.test(url.pathname) ? 'poll' : undefined;
     if (scanRoute === 'start' && req.method !== 'POST') return new Response('Not found', { status: 404 });
     if (scanRoute === 'poll' && req.method !== 'GET') return new Response('Not found', { status: 404 });
@@ -67,8 +87,11 @@ export default {
     let t;
     if (!inv.issueKey) {
       t = task(id, contextId, 'TASK_STATE_INPUT_REQUIRED', 'Which punch item? Give me its key, for example HL-3.', now);
+    } else if (wantsPhoto(inv.text)) {
+      // "Read the photo on HL-61": the stored photo read, as the user who asked. No image passes through Rovo.
+      t = task(id, contextId, 'TASK_STATE_COMPLETED', lookAnswer(inv.issueKey, await readProperty<StoredLook>(req, fit, inv.issueKey, 'handoverlens.look')), now);
     } else {
-      const snap = await readSnapshot(req, fit, inv.issueKey);
+      const snap = await readProperty<GateSnapshot>(req, fit, inv.issueKey, 'handoverlens.gate');
       if (!snap) {
         t = task(id, contextId, 'TASK_STATE_COMPLETED', noSnapshotAnswer(inv.issueKey), now);
       } else {
@@ -153,12 +176,87 @@ async function pollScan(scanId: string, env: Env, fit: Fit): Promise<Response> {
   return new Response(glb, { headers: { 'Content-Type': 'model/gltf-binary' } });
 }
 
-/** The gate snapshot, read as the user who asked (their Jira permissions apply); the system token only if no user. */
-async function readSnapshot(req: Request, fit: Fit, issueKey: string): Promise<GateSnapshot | undefined> {
+/** Photo read: caps per site and in total, then the models. The Worker keeps nothing about the image. */
+async function lookRoute(req: Request, env: Env, fit: Fit): Promise<Response> {
+  const install = installOf(fit);
+  if (!install) return json({ error: 'Unknown site.' }, 400);
+  const input = checkLookInput(await req.json().catch(() => null));
+  if (typeof input === 'string') return json({ error: input }, 400);
+  const today = new Date().toISOString().slice(0, 10);
+  const siteKey = `looks:${install}`;
+  const site = ((await env.STATE.get(siteKey, 'json')) as LookCount | null) ?? undefined;
+  const all = ((await env.STATE.get('looks', 'json')) as LookCount | null) ?? undefined;
+  if (!underLookCap(site, today, Number(env.DAILY_LOOKS_CAP ?? '200')) || !underLookCap(all, today, Number(env.DAILY_LOOKS_TOTAL_CAP ?? '2000'))) {
+    return json({ error: "Today's photo reads are used up. Try again tomorrow." }, 429);
+  }
+  // Counted before the model runs: a failing model still costs, and KV has no atomic add (a small overshoot is fine).
+  await env.STATE.put(siteKey, JSON.stringify(addLook(site, today)), { expirationTtl: 2 * 86_400 });
+  await env.STATE.put('looks', JSON.stringify(addLook(all, today)), { expirationTtl: 2 * 86_400 });
+  const r = await runLook(env, input.history?.length ? input : await prepareImages(env, input));
+  return 'error' in r ? json(r, 502) : json(r);
+}
+
+const b64 = (s: string) => Uint8Array.from(atob(s.slice(s.indexOf(',') + 1)), (c) => c.charCodeAt(0));
+const stream = (bytes: Uint8Array) => new Blob([bytes]).stream();
+async function toDataUrl(r: Response) {
+  const bytes = new Uint8Array(await r.arrayBuffer());
+  let s = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return `data:image/jpeg;base64,${btoa(s)}`;
+}
+
+/** The crop around the pin and a small whole frame, cut here when the phone sent no crop. Any failure keeps the frame as is. */
+async function prepareImages(env: Env, i: LookInput): Promise<LookInput> {
+  if (!env.IMAGES || !i.frame) return i;
+  try {
+    const bytes = b64(i.frame);
+    const info = (await env.IMAGES.info(stream(bytes))) as { width?: number; height?: number };
+    if (!info.width || !info.height) return i;
+    const small = await env.IMAGES.input(stream(bytes)).transform({ width: Math.min(FRAME_PX, info.width) }).output({ format: 'image/jpeg', quality: 80 });
+    const frame = await toDataUrl(small.response());
+    if (i.crop || !i.pin) return { ...i, frame };
+    const b = cropBox(info.width, info.height, i.pin);
+    const cut = await env.IMAGES.input(stream(bytes))
+      .transform({ trim: { left: b.left, top: b.top, right: b.right, bottom: b.bottom } })
+      .transform({ width: Math.min(CROP_PX, b.side) })
+      .output({ format: 'image/jpeg', quality: 85 });
+    return { ...i, crop: await toDataUrl(cut.response()), frame };
+  } catch (e) {
+    console.log(`look: crop failed, frame as is (${String(e).slice(0, 120)})`);
+    return i;
+  }
+}
+
+/** Gemma first, Mistral if Gemma errors, times out or answers off the schema; both inside one time budget. */
+export async function runLook(env: Env, i: LookInput, models: readonly string[] = LOOK_MODELS): Promise<(LookOut & { model: string; ms: number; usage?: unknown }) | { error: string; ms: number }> {
+  const t0 = Date.now();
+  const budget = Number(env.LOOK_BUDGET_MS ?? '20000');
+  for (const [n, model] of models.entries()) {
+    const left = budget - (Date.now() - t0);
+    // Gemma answers in about 2 s (p95 4 s in the 15 Dec test); a hung call hands over to Mistral after 8 s.
+    const slice = n === 0 ? Math.min(8000, Math.round(budget * 0.65)) : left;
+    if (left < 1000) break;
+    try {
+      const r = await Promise.race([
+        env.AI.run(model as Parameters<Ai['run']>[0], modelInput(model, i) as never),
+        new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), Math.min(slice, left))),
+      ]);
+      const out = readLook(replyText(r), i.words);
+      if (out) return { ...out, model, ms: Date.now() - t0, usage: (r as { usage?: unknown })?.usage };
+      console.log(`look: ${model} answered off the schema`);
+    } catch (e) {
+      console.log(`look: ${model} failed (${String(e).slice(0, 120)})`);
+    }
+  }
+  return { error: 'The photo could not be read just now.', ms: Date.now() - t0 };
+}
+
+/** An issue property (the gate snapshot, the photo read), read as the user who asked (their Jira permissions apply); the system token only if no user. */
+async function readProperty<T>(req: Request, fit: Fit, issueKey: string, propertyKey: 'handoverlens.gate' | 'handoverlens.look'): Promise<T | undefined> {
   const token = req.headers.get('x-forge-oauth-user') ?? req.headers.get('x-forge-oauth-system');
   const base = fit.app?.apiBaseUrl;
   if (!token || !base || !/^[A-Z][A-Z0-9]{1,9}-\d+$/.test(issueKey)) return undefined;
-  const r = await fetch(`${base}/rest/api/3/issue/${issueKey}/properties/handoverlens.gate`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
+  const r = await fetch(`${base}/rest/api/3/issue/${issueKey}/properties/${propertyKey}`, { headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' } });
   if (!r.ok) return undefined;
-  return ((await r.json()) as { value?: GateSnapshot }).value;
+  return ((await r.json()) as { value?: T }).value;
 }

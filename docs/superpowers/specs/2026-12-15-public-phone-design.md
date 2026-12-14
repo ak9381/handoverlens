@@ -14,12 +14,13 @@ contractor/fixer". Hangs off core flow step 1 (raise a defect with a photo) and 
 
 ## Worker routes (remote-agent/, the existing `handoverlens-auditor` Worker)
 
-All public routes live under `/public/`. They are new, separate routes; the Forge-authenticated `/look` route that
-another builder adds uses the same model call in `remote-agent/src/vision.ts`, which both import.
+All public routes live under `/public/`. They are new, separate routes. The photo read is the same call as the
+Forge-authenticated `/look` route: worker.ts hands `runLook` (with the crop around the pin) to the public route, so
+the prompt, models (Gemma 4, then Mistral Small 3.1), checks and time budget are shared (remote-agent/src/look.ts).
 
 | Route | Who | In | Out |
 |---|---|---|---|
-| `POST /public/look` | anyone, no sign-in | `{ image?: "data:image/jpeg;base64,...", words, zip, round: 1..3, answers?: [{q, a}] }`. Round 1 needs the image; rounds 2 and 3 are text only | `{ seen, trade, tradeLabel, hazard, safety, question?, choices?, round, label }` |
+| `POST /public/look` | anyone, no sign-in | `{ image?: "data:image/jpeg;base64,...", pin?: {x, y}, seen?, words, zip, round: 1..3, answers?: [{q, a}] }`. Round 1 needs the image; rounds 2 and 3 are text only and send the first `seen` | `{ seen, trade, tradeLabel, hazard, safety, question?, choices?, round, label }` |
 | `GET /public/fixers?trade&zip` | anyone, no sign-in | a fixer trade key and a 5 digit ZIP | `{ zip, trade, fixers: [...], note, mapsUrl, licenceUrl? }` |
 | `POST /public/directory` | the Forge app only (Forge Invocation Token checked) | `{ fixers: PublishedFixer[] }` | `{ ok, count }` |
 
@@ -35,9 +36,9 @@ Limits on `/public/look`:
   `Cache-Control: no-store`. Gemma 4 on Workers AI states zero data retention.
 - `/public/fixers` has its own cap of 60 lookups a day per caller, so nobody can scrape the directory.
 
-The read: `seen` is labelled a suggestion. `trade` is one of the fixer trade keys (src/core/fixer.ts); anything
-else becomes `general-contractor`. `hazard` is one of `none | electric | water | gas | fire | structure`; words the
-person says ("sparks", "smoke", "smell gas") override the model. `safety` comes from a fixed rule table, never from
+The read: `seen` is labelled a suggestion. `trade` is one of the fixer trade keys (src/core/fixer.ts). The model
+says only whether there is a danger now; the trade gives the kind (`electric | water | structure`), and words the
+person says ("sparks", "smoke", "smell gas") raise it to `fire` or `gas`. `safety` comes from a fixed rule table, never from
 the model:
 
 | hazard | safety line |

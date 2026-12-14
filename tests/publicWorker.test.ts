@@ -1,8 +1,7 @@
 // Public mode on the Worker: the photo look (limits, size cap, rounds, zero retention, safety rules), the fixer list
 // (nearest first, the fallback links) and the directory push (Forge token, published fields only). Fake KV and AI.
 import { describe, expect, it, vi } from 'vitest';
-import { checkLook, fixersNear, hazardOf, jpegSize, MAX_IMAGE_CHARS, SAFETY } from '../remote-agent/src/public';
-import { readVision, replyText, runVision, visionMessages } from '../remote-agent/src/vision';
+import { checkLook, fixersNear, hazardKind, hazardOf, jpegSize, MAX_IMAGE_CHARS, SAFETY } from '../remote-agent/src/public';
 import { checkSnapshot, demoDirectory, publishedFixers, splitContact, type PublishedFixer } from '../src/core/publicDirectory';
 
 vi.mock('../remote-agent/node_modules/jose', () => ({
@@ -35,7 +34,8 @@ class FakeKV {
   }
 }
 
-const MODEL_JSON = JSON.stringify({ seen: 'A brown water stain on the ceiling near the light.', trade: 'plumber', hazard: 'water', question: 'Is it still dripping?', choices: ['Yes', 'No'] });
+// The shared /look schema (look.ts): hazard is "a danger now", true or false.
+const MODEL_JSON = JSON.stringify({ seen: 'A brown water stain on the ceiling near the light.', trade: 'plumber', hazard: true, question: 'Is it still dripping?', confidence: 0.8 });
 const fakeAi = (reply: unknown = { response: MODEL_JSON }) => {
   const calls: { model: string; input: unknown }[] = [];
   return { calls, run: async (model: string, input: unknown) => { calls.push({ model, input }); if (reply instanceof Error) throw reply; return reply; } };
@@ -62,7 +62,8 @@ describe('the look request', () => {
     expect(checkLook({ ...ROUND1, image: 'data:image/jpeg;base64,iVBORw0KGgo=' })).toMatchObject({ ok: false, problem: 'The photo is not a JPEG.' });
   });
   it('rounds 2 and 3 are text only with one answer per round; no round 4', () => {
-    expect(checkLook({ words: 'x', zip: '78701', round: 2, answers: [{ q: 'Dripping?', a: 'Yes' }] }).ok).toBe(true);
+    expect(checkLook({ words: 'x', zip: '78701', round: 2, seen: 'A stain.', answers: [{ q: 'Dripping?', a: 'Yes' }] }).ok).toBe(true);
+    expect(checkLook({ words: 'x', zip: '78701', round: 2, answers: [{ q: 'Dripping?', a: 'Yes' }] })).toMatchObject({ ok: false, problem: 'Send the first reading (seen) with the answers.' });
     expect(checkLook({ ...ROUND1, round: 2, answers: [{ q: 'q', a: 'a' }] })).toMatchObject({ ok: false, problem: 'Only the first round carries the photo.' });
     expect(checkLook({ words: 'x', zip: '78701', round: 3, answers: [{ q: 'q', a: 'a' }] }).ok).toBe(false);
     expect(checkLook({ words: 'x', zip: '78701', round: 4, answers: [] }).ok).toBe(false);
@@ -89,29 +90,23 @@ describe('safety lines are rules, and 911 only for fire and gas', () => {
 });
 
 describe('the shared model call', () => {
-  it('sends the photo as an image part with thinking off and 300 tokens at most', async () => {
+  it('public looks run the same models as /look: Gemma 4 first with the photo, thinking off', async () => {
+    const w = await worker();
     const ai = fakeAi();
-    const r = await runVision(ai, { image: ROUND1.image, words: 'stain', askQuestion: true });
-    expect(r).toEqual({ seen: 'A brown water stain on the ceiling near the light.', trade: 'plumber', hazard: 'water', question: 'Is it still dripping?', choices: ['Yes', 'No'] });
+    await w.fetch(look({ ...ROUND1, pin: { x: 0.5, y: 0.3 } }), env({ AI: ai }));
     const input = ai.calls[0].input as { messages: { content: unknown }[]; max_tokens: number; chat_template_kwargs: unknown };
     expect(ai.calls[0].model).toBe('@cf/google/gemma-4-26b-a4b-it');
     expect(input.max_tokens).toBe(300);
     expect(input.chat_template_kwargs).toEqual({ enable_thinking: false });
     expect(JSON.stringify(input.messages[1].content)).toContain('"type":"image_url"');
+    expect(JSON.stringify(input.messages[1].content)).toContain('50 percent across');
   });
-  it('falls back to Mistral Small 3.1 when Gemma errors, and gives up after both', async () => {
-    let n = 0;
-    const ai = { run: async (model: string) => { n++; if (model.includes('gemma')) throw new Error('busy'); return { choices: [{ message: { content: MODEL_JSON } }] }; } };
-    expect((await runVision(ai, { words: 'x', askQuestion: true }))?.trade).toBe('plumber');
-    expect(n).toBe(2);
-    expect(await runVision(fakeAi(new Error('down')), { words: 'x', askQuestion: true })).toBeUndefined();
-  });
-  it('cleans what the model says: unknown trade, unknown hazard, no question on the last round', () => {
-    const r = readVision('Sure! {"seen":"A crack.","trade":"wizard","hazard":"lava","question":"Q?","choices":[]}', false);
-    expect(r).toEqual({ seen: 'A crack.', trade: 'general-contractor', hazard: 'none' });
-    expect(readVision('no json here', true)).toBeUndefined();
-    expect(replyText({ response: { seen: 'x' } })).toBe('{"seen":"x"}');
-    expect(JSON.stringify(visionMessages({ words: 'w', askQuestion: false }))).toContain('Do not ask a question');
+  it('the danger-now flag and the trade give the kind; the words can only raise it to fire or gas', () => {
+    expect(hazardKind(true, 'electrician', 'outlet is warm')).toBe('electric');
+    expect(hazardKind(true, 'mold-water', 'stain')).toBe('water');
+    expect(hazardKind(true, 'general-contractor', 'glass')).toBe('structure');
+    expect(hazardKind(false, 'plumber', 'small stain')).toBe('none');
+    expect(hazardKind(false, 'electrician', 'I saw sparks')).toBe('fire');
   });
 });
 
@@ -122,7 +117,7 @@ describe('POST /public/look', () => {
     const r = await w.fetch(look(ROUND1), e);
     expect(r.status).toBe(200);
     expect(r.headers.get('cache-control')).toBe('no-store');
-    expect(await r.json()).toEqual({ label: 'What we see (a suggestion)', seen: 'A brown water stain on the ceiling near the light.', trade: 'plumber', tradeLabel: 'plumber', hazard: 'water', safety: 'Make it safe first. Turn off the water at the main valve.', round: 1, question: 'Is it still dripping?', choices: ['Yes', 'No'] });
+    expect(await r.json()).toEqual({ label: 'What we see (a suggestion)', seen: 'A brown water stain on the ceiling near the light.', trade: 'plumber', tradeLabel: 'plumber', hazard: 'water', safety: 'Make it safe first. Turn off the water at the main valve.', round: 1, question: 'Is it still dripping?', choices: ['Yes', 'No', 'Not sure'] });
     // Zero retention: only counters are written, and none carries the photo, the words, the ZIP or the IP.
     for (const p of e.STATE.puts) {
       expect(p.k).toMatch(/^pub:(looks|look|round):/);
@@ -148,12 +143,12 @@ describe('POST /public/look', () => {
     const w = await worker();
     const ai = fakeAi();
     const e = env({ AI: ai, PUBLIC_ROUNDS_PER_DAY: '1' });
-    const r3 = await w.fetch(look({ words: 'stain', zip: '78701', round: 3, answers: [{ q: 'Dripping?', a: 'Yes' }, { q: 'Below a bathroom?', a: 'Yes' }] }), e);
+    const r3 = await w.fetch(look({ words: 'stain', zip: '78701', round: 3, seen: 'A stain.', answers: [{ q: 'Dripping?', a: 'Yes' }, { q: 'Below a bathroom?', a: 'Yes' }] }), e);
     const b = (await r3.json()) as { question?: string };
     expect(r3.status).toBe(200);
     expect(b.question).toBeUndefined();
     expect(JSON.stringify(ai.calls[0].input)).not.toContain('image_url');
-    expect((await w.fetch(look({ words: 'stain', zip: '78701', round: 2, answers: [{ q: 'q', a: 'a' }] }), e)).status).toBe(429);
+    expect((await w.fetch(look({ words: 'stain', zip: '78701', round: 2, seen: 'A stain.', answers: [{ q: 'q', a: 'a' }] }), e)).status).toBe(429);
   });
   it('refuses an oversized photo before reading it, and says so when the model is down', async () => {
     const w = await worker();

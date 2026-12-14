@@ -13,7 +13,11 @@ DAILY_SCANS_CAP = "20"
 DAILY_SCANS_TOTAL_CAP = "100"
 DAILY_SCAN_USD_CAP = "2"
 EST_USD_PER_SCAN = "0.04"
-
+# Photo read (/look): Gemma 4 on Workers AI, per site per day and all sites together. Past the cap the answer is 429
+# and the item is saved without a photo read.
+DAILY_LOOKS_CAP = "200"
+DAILY_LOOKS_TOTAL_CAP = "2000"
+LOOK_BUDGET_MS = "20000"
 # Public mode (src/public.ts): photo looks per caller per day (round 1), follow-up rounds per caller, all looks per
 # day together (bounds the Workers AI bill), fixer lookups per caller; the 8 fictional DemoDev fixers while "on".
 PUBLIC_LOOKS_PER_DAY = "10"
@@ -22,9 +26,12 @@ PUBLIC_LOOKS_TOTAL_PER_DAY = "500"
 PUBLIC_FIXER_LOOKUPS_PER_DAY = "60"
 PUBLIC_DEMO_FIXERS = "on"
 
-# Workers AI (Gemma 4 vision): the owner's Cloudflare account, no key.
+# Workers AI and Cloudflare Images: the account's own bindings, no key and nothing for a site admin to set up.
 [ai]
 binding = "AI"
+
+[images]
+binding = "IMAGES"
 
 [[kv_namespaces]]
 binding = "STATE"

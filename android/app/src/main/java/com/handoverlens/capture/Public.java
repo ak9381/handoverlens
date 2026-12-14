@@ -76,15 +76,21 @@ final class Public {
 
     static boolean calls911(String hazard) { return "fire".equals(hazard) || "gas".equals(hazard); }
 
-    /** The look request: round 1 carries the photo; rounds 2 and 3 carry the answers so far and no photo. */
-    static JSONObject lookPayload(byte[] jpeg, String words, String zip, int round, List<String[]> answers) throws Exception {
+    /**
+     * The look request: round 1 carries the photo and where the finger pointed (0..1, or negative for none); rounds 2
+     * and 3 carry the first reading and the answers so far, and no photo.
+     */
+    static JSONObject lookPayload(byte[] jpeg, double px, double py, String seen, String words, String zip, int round, List<String[]> answers) throws Exception {
         if (!validZip(zip)) throw new IllegalArgumentException(ZIP_BAD);
         if (round < 1 || round > MAX_ROUNDS || answers.size() != round - 1) throw new IllegalArgumentException("round " + round);
         JSONObject o = new JSONObject().put("words", words == null ? "" : words.trim()).put("zip", zip.trim()).put("round", round);
         if (round == 1) {
             if (jpeg == null) throw new IllegalArgumentException("no photo");
             o.put("image", "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP));
+            if (px >= 0 && py >= 0 && px <= 1 && py <= 1) o.put("pin", new JSONObject().put("x", px).put("y", py));
         } else {
+            if (seen == null || seen.trim().isEmpty()) throw new IllegalArgumentException("no first reading");
+            o.put("seen", seen.trim());
             JSONArray a = new JSONArray();
             for (String[] qa : answers) a.put(new JSONObject().put("q", qa[0]).put("a", qa[1]));
             o.put("answers", a);

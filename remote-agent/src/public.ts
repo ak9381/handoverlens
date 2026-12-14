@@ -1,11 +1,17 @@
-// Public mode (no sign-in): anyone with the phone app sends a photo, words and a ZIP; Gemma 4 reads it (vision.ts),
+// Public mode (no sign-in): anyone with the phone app sends a photo, words and a ZIP; Gemma 4 reads it with the same
+// model call as the Forge /look route (look.ts, runLook in worker.ts),
 // fixed rules give the safety line, and the published fixer directory lists who is near. Nothing the person sends is
 // stored: not the photo, not the words, not the ZIP, not the IP (the rate count is keyed by a hash of IP and day).
 // See docs/superpowers/specs/2026-12-15-public-phone-design.md.
 import { fixerName, fixerTradeKey, publicSearch, tradeLicenceUrl, stateOfZip, validZip } from '../../src/core/fixer';
 import { nearestFixers, type Fixer } from '../../src/core/fixerNetwork';
 import { checkSnapshot, demoDirectory, type PublishedFixer } from '../../src/core/publicDirectory';
-import { runVision, type AiRunner, type Hazard } from './vision';
+import type { LookInput, LookOut } from './look';
+
+export const HAZARDS = ['none', 'electric', 'water', 'gas', 'fire', 'structure'] as const;
+export type Hazard = (typeof HAZARDS)[number];
+/** The shared photo read (worker.ts runLook): the same models, prompt and checks as the Forge /look route. */
+export type LookRunner = (i: LookInput) => Promise<LookOut | { error: string }>;
 
 /** The KV calls public mode makes (Workers KV satisfies it; tests pass a fake). */
 export type PublicKV = {
@@ -15,7 +21,6 @@ export type PublicKV = {
 };
 export type PublicEnv = {
   STATE: PublicKV;
-  AI?: AiRunner;
   PUBLIC_LOOKS_PER_DAY?: string;
   PUBLIC_ROUNDS_PER_DAY?: string;
   PUBLIC_LOOKS_TOTAL_PER_DAY?: string;
@@ -56,6 +61,12 @@ export function hazardOf(words: string, model: Hazard): Hazard {
   return 'none';
 }
 
+/** The model says whether there is a danger now; the trade says which kind, and the line comes from SAFETY. */
+export function hazardKind(dangerNow: boolean, trade: string, words: string): Hazard {
+  const kind: Hazard = !dangerNow ? 'none' : trade === 'electrician' || trade === 'hvac' ? 'electric' : trade === 'plumber' || trade === 'mold-water' || trade === 'roofer' ? 'water' : 'structure';
+  return hazardOf(words, kind);
+}
+
 /** Width and height from a JPEG's frame header (SOF0 to SOF15 but not DHT, JPG or DAC); undefined if not a JPEG. */
 export function jpegSize(b: Uint8Array): { w: number; h: number } | undefined {
   if (b.length < 4 || b[0] !== 0xff || b[1] !== 0xd8) return undefined;
@@ -82,10 +93,10 @@ function b64bytes(s: string): Uint8Array | undefined {
   }
 }
 
-export type LookAsk = { image?: string; words: string; zip: string; round: number; answers: { q: string; a: string }[] };
+export type LookAsk = { image?: string; pin?: { x: number; y: number }; seen?: string; words: string; zip: string; round: number; answers: { q: string; a: string }[] };
 const clip = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
 
-/** The request, checked: round 1 needs the photo, rounds 2 and 3 are text only and carry the answers so far. */
+/** The request, checked: round 1 needs the photo, rounds 2 and 3 are text only and carry the first reading and the answers so far. */
 export function checkLook(b: unknown): { ok: true; ask: LookAsk } | { ok: false; status: number; problem: string } {
   const r = (b ?? {}) as Record<string, unknown>;
   const round = Number(r.round ?? 1);
@@ -99,7 +110,9 @@ export function checkLook(b: unknown): { ok: true; ask: LookAsk } | { ok: false;
   if (answers.length !== round - 1) return { ok: false, status: 400, problem: 'Send one answer for each round so far.' };
   if (round > 1) {
     if (r.image !== undefined) return { ok: false, status: 400, problem: 'Only the first round carries the photo.' };
-    return { ok: true, ask: { words, zip, round, answers } };
+    const seen = clip(r.seen, 400);
+    if (!seen) return { ok: false, status: 400, problem: 'Send the first reading (seen) with the answers.' };
+    return { ok: true, ask: { words, zip, round, answers, seen } };
   }
   const image = r.image;
   if (typeof image !== 'string' || !image.startsWith('data:image/jpeg;base64,')) return { ok: false, status: 400, problem: 'Send the photo as a JPEG data URL.' };
@@ -108,7 +121,9 @@ export function checkLook(b: unknown): { ok: true; ask: LookAsk } | { ok: false;
   const size = bytes && jpegSize(bytes);
   if (!size) return { ok: false, status: 400, problem: 'The photo is not a JPEG.' };
   if (size.w > MAX_IMAGE_PX || size.h > MAX_IMAGE_PX) return { ok: false, status: 413, problem: 'The photo is too large. Send it at 768 px or less.' };
-  return { ok: true, ask: { image, words, zip, round: 1, answers: [] } };
+  const p = r.pin as { x?: unknown; y?: unknown } | undefined;
+  const pin = p && typeof p.x === 'number' && typeof p.y === 'number' && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1 ? { x: p.x, y: p.y } : undefined;
+  return { ok: true, ask: { image, ...(pin ? { pin } : {}), words, zip, round: 1, answers: [] } };
 }
 
 /** The caller's daily key: a hash of IP and day, so the IP itself is never stored. */
@@ -155,7 +170,7 @@ async function directory(env: PublicEnv): Promise<PublishedFixer[]> {
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } });
 
 /** /public/* routes. verifyInstall checks the Forge Invocation Token and gives the installation, for the directory push only. */
-export async function publicRoute(req: Request, env: PublicEnv, verifyInstall: () => Promise<string | undefined>): Promise<Response> {
+export async function publicRoute(req: Request, env: PublicEnv, verifyInstall: () => Promise<string | undefined>, look: LookRunner | undefined): Promise<Response> {
   const path = new URL(req.url).pathname;
   const day = new Date().toISOString().slice(0, 10);
   const ip = req.headers.get('cf-connecting-ip') ?? 'unknown';
@@ -187,17 +202,22 @@ export async function publicRoute(req: Request, env: PublicEnv, verifyInstall: (
     const checked = checkLook(await req.json().catch(() => null));
     if (!checked.ok) return json({ error: checked.problem }, checked.status);
     const ask = checked.ask;
-    if (!env.AI) return json({ error: 'The photo reader is not set up.' }, 503);
+    if (!look) return json({ error: 'The photo reader is not set up.' }, 503);
     const who = await callerKey(ip, day);
     const usedUp = () => json({ error: 'You have used today\'s photo looks. Try again tomorrow.' }, 429);
     if (ask.round === 1) {
       if (!(await take(env.STATE, `pub:looks:${day}`, Number(env.PUBLIC_LOOKS_TOTAL_PER_DAY ?? '500')))) return usedUp();
       if (!(await take(env.STATE, `pub:look:${who}`, Number(env.PUBLIC_LOOKS_PER_DAY ?? '10')))) return usedUp();
     } else if (!(await take(env.STATE, `pub:round:${who}`, Number(env.PUBLIC_ROUNDS_PER_DAY ?? '20')))) return usedUp();
-    const read = await runVision(env.AI, { image: ask.image, words: ask.words, answers: ask.answers, context: 'A home in the United States. The person has no builder login.', askQuestion: ask.round < MAX_ROUNDS });
-    if (!read) return json({ error: 'The photo reader is busy. Try again in a minute.' }, 502);
-    const hazard = hazardOf([ask.words, ...ask.answers.map((a) => a.a)].join(' '), read.hazard);
-    return json({ label: LABEL, seen: read.seen, trade: read.trade, tradeLabel: fixerName(read.trade)?.tradeLabel ?? read.trade, hazard, safety: SAFETY[hazard], round: ask.round, ...(read.question ? { question: read.question, choices: read.choices } : {}) });
+    const input: LookInput = ask.round === 1
+      ? { frame: ask.image, ...(ask.pin ? { pin: ask.pin } : {}), words: ask.words, room: 'a room at home' }
+      : { words: ask.words, room: 'a room at home', seen: ask.seen, history: ask.answers };
+    const read = await look(input);
+    if ('error' in read) return json({ error: 'The photo reader is busy. Try again in a minute.' }, 502);
+    const hazard = hazardKind(read.hazard, read.trade, [ask.words, ...ask.answers.map((a) => a.a)].join(' '));
+    // At most 2 follow-up questions: the last round asks nothing.
+    const question = ask.round < MAX_ROUNDS && read.question ? read.question : undefined;
+    return json({ label: LABEL, seen: read.seen, trade: read.trade, tradeLabel: fixerName(read.trade)?.tradeLabel ?? read.trade, hazard, safety: SAFETY[hazard], round: ask.round, ...(question ? { question, choices: ['Yes', 'No', 'Not sure'] } : {}) });
   }
 
   return new Response('Not found', { status: 404 });

@@ -77,6 +77,33 @@ export function noSnapshotAnswer(issueKey: string): string {
   ].join('\n');
 }
 
+/** "Read the photo on HL-61", "what does the picture show": the Auditor answers from the stored photo read. */
+export const wantsPhoto = (text: string) => /\b(read|show|describe|see|look at)\b[^.?!]{0,40}\b(photo|picture|image)s?\b|\b(photo|picture|image)s?\b[^.?!]{0,30}\bshows?\b|\bphoto read\b/i.test(text);
+
+/** The stored photo read (handoverlens.look), as the Forge trigger wrote it. Only the fields the answer uses. */
+export type StoredLook = { round?: number; seen?: string; trade?: string; hazard?: boolean; question?: string | null; answers?: { q: string; a: string }[]; status?: string; model?: string; at?: string };
+
+const TRADE_WORDS: Record<string, string> = {
+  roofer: 'a roofer', plumber: 'a licensed plumber', electrician: 'a licensed electrician', hvac: 'a licensed HVAC contractor', 'general-contractor': 'a general contractor',
+  'drywall-painter': 'drywall and painting work', 'mold-water': 'a licensed mold and water damage specialist', 'structural-engineer': 'a licensed structural engineer',
+};
+
+/** The photo read in fixed words. The Auditor never sees the image: it quotes what the photo read stored. */
+export function lookAnswer(issueKey: string, l: StoredLook | undefined): string {
+  const tail = "Read by Google's open Gemma 4 model on Cloudflare Workers AI when the photo was sent; I did not see the image. A suggestion: QA confirms the trade at triage.";
+  if (!l || !l.status) return [`${issueKey} has no photo read. Only phone captures with a photo are read.`, "I can't close, sign or skip anything."].join('\n');
+  if (l.status === 'pending' && !l.seen) return `The photo on ${issueKey} is being read now. Ask me again in a few seconds.`;
+  if (!l.seen) return `The photo on ${issueKey} could not be read. The item itself is saved; QA triages it from the words.`;
+  const lines = [`**Photo read on ${issueKey} (a suggestion)**`, `- Seen: ${l.seen}`];
+  if (l.trade && TRADE_WORDS[l.trade]) lines.push(`- Trade: this needs ${TRADE_WORDS[l.trade]}.`);
+  if (l.hazard) lines.push('- Make it safe first: the read saw a hazard now.');
+  for (const x of l.answers ?? []) lines.push(`- Asked: ${x.q} Answered: ${x.a}`);
+  if (l.question && l.status === 'ready') lines.push(`- Open question: ${l.question}`);
+  if (l.status === 'pending') lines.push('- A newer round is being read now.');
+  lines.push(tail);
+  return lines.join('\n');
+}
+
 /** Hard daily spend cap for the paid room scan model (Room in 3D). */
 export type Spend = { day: string; usd: number; calls: number };
 export function underCap(spend: Spend | undefined, today: string, capUsd: number, capCalls: number): boolean {

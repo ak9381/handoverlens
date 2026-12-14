@@ -216,21 +216,23 @@ public class SelfCheck extends Instrumentation {
             bo.inJustDecodeBounds = true;
             android.graphics.BitmapFactory.decodeByteArray(small, 0, small.length, bo);
             run++; check(bo.outWidth == 768 && bo.outHeight == 432 && small.length < 150_000 && (small[0] & 0xFF) == 0xFF && (small[1] & 0xFF) == 0xD8, "the look photo is a JPEG of 768 px at most, under 150 KB");
-            JSONObject l1 = Public.lookPayload(small, " Stain on the ceiling ", "78701", 1, new ArrayList<>());
+            JSONObject l1 = Public.lookPayload(small, 0.5, 0.25, null, " Stain on the ceiling ", "78701", 1, new ArrayList<>());
             run++; check(l1.getString("image").startsWith("data:image/jpeg;base64,") && "Stain on the ceiling".equals(l1.getString("words")) && "78701".equals(l1.getString("zip"))
-                    && l1.getInt("round") == 1 && !l1.has("answers") && l1.length() == 4, "round 1 payload: photo, words, ZIP, round, nothing else");
+                    && l1.getInt("round") == 1 && !l1.has("answers") && l1.getJSONObject("pin").getDouble("x") == 0.5 && l1.length() == 5, "round 1 payload: photo, where the finger pointed, words, ZIP, round, nothing else");
+            run++; check(!Public.lookPayload(small, -1, -1, null, "x", "78701", 1, new ArrayList<>()).has("pin"), "no pin when the person did not point");
             List<String[]> qa = new ArrayList<>();
             qa.add(new String[]{"Is it still dripping?", "Yes"});
-            JSONObject l2 = Public.lookPayload(null, "Stain", "78701", 2, qa);
-            run++; check(!l2.has("image") && l2.getJSONArray("answers").length() == 1 && "Yes".equals(l2.getJSONArray("answers").getJSONObject(0).getString("a")), "round 2 payload: text only, with the answer");
+            JSONObject l2 = Public.lookPayload(null, -1, -1, "A stain.", "Stain", "78701", 2, qa);
+            run++; check(!l2.has("image") && !l2.has("pin") && "A stain.".equals(l2.getString("seen")) && l2.getJSONArray("answers").length() == 1 && "Yes".equals(l2.getJSONArray("answers").getJSONObject(0).getString("a")), "round 2 payload: text only, with the answer");
             boolean refusedPayload = true;
             for (Object[] bad : new Object[][]{{"7870", 1, 0}, {"78701", 4, 3}, {"78701", 2, 0}, {"78701", 0, 0}}) {
                 List<String[]> sofar = new ArrayList<>();
                 for (int k = 0; k < (int) bad[2]; k++) sofar.add(new String[]{"q", "a"});
-                try { Public.lookPayload(small, "x", (String) bad[0], (int) bad[1], sofar); refusedPayload = false; } catch (IllegalArgumentException e) { }
+                try { Public.lookPayload(small, -1, -1, "A stain.", "x", (String) bad[0], (int) bad[1], sofar); refusedPayload = false; } catch (IllegalArgumentException e) { }
             }
-            try { Public.lookPayload(null, "x", "78701", 1, new ArrayList<>()); refusedPayload = false; } catch (IllegalArgumentException e) { }
-            run++; check(refusedPayload, "bad ZIP, bad round, missing answers or no photo in round 1 are refused");
+            try { Public.lookPayload(null, -1, -1, null, "x", "78701", 1, new ArrayList<>()); refusedPayload = false; } catch (IllegalArgumentException e) { }
+            try { Public.lookPayload(null, -1, -1, null, "x", "78701", 2, qa); refusedPayload = false; } catch (IllegalArgumentException e) { }
+            run++; check(refusedPayload, "bad ZIP, bad round, missing answers, no photo in round 1 or no first reading later are refused");
             run++; check(Public.safetyLine("electric").equals("Make it safe first. Switch off the breaker for that area and keep away from it.")
                     && Public.safetyLine("water").equals("Make it safe first. Turn off the water at the main valve.")
                     && Public.safetyLine("none").isEmpty() && Public.safetyLine(null).isEmpty() && Public.safetyLine("lava").isEmpty(), "safety lines from the table");
