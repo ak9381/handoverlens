@@ -3388,7 +3388,7 @@ export class HandoverService {
         return ok({ steps });
       }
       const seeded = await this.seedDemo(caller, { deferChains: !!p.deferChains });
-      steps.push({ label: 'Demo data', ok: seeded.ok, detail: seeded.ok ? (seeded.data.added ? `added ${seeded.data.added} new demo items` : seeded.data.alreadySeeded ? 'already loaded' : `${seeded.data.snags} punch items loaded`) : seeded.error.message });
+      steps.push({ label: 'Demo data', ok: seeded.ok, detail: seeded.ok ? (seeded.data.added ? `added ${seeded.data.added} new demo ${seeded.data.added === 1 ? 'item' : 'items'}` : seeded.data.alreadySeeded ? 'already loaded' : `${seeded.data.snags} punch items loaded`) : seeded.error.message });
       // The demo's property book (Tower A, its unit types and rooms), so Rovo answers rooms with a cited page.
       if (seeded.ok)
         await step('Property book', async () => {
