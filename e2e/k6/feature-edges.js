@@ -3,7 +3,7 @@
 // the user should see; a failed check is a bug to write up. Run: k6 run e2e/k6/feature-edges.js (HL_ONLY=badInput).
 import { browser } from 'k6/browser';
 import { BASE, ACTION_BUDGET_MS, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, shiftSoFar, sideways } from './lib.js';
-import { CSV_GOOD, csvFile, toUnits, toDone, editTypePage, ownerReports, showWaiting, ownerSaysNotFixed, toHold, openTrail, threadRows, loaded3d } from './features.js';
+import { CSV_GOOD, csvFile, toUnits, toDone, editTypePage, ownerReports, showWaiting, ownerSaysNotFixed, toHold, openTrail, threadRows, loaded3d, WALK, walkRows } from './features.js';
 
 const SLOW_BUDGET_MS = 2 * ACTION_BUDGET_MS;
 const ACTIONS = ['cpu4x-book-ask', 'cpu4x-csv-import', 'cpu4x-brief-ask', 'cpu4x-procedure-approve', 'cpu4x-tab-agent', 'cpu4x-override-open', 'cpu4x-room-nudge', 'cpu4x-vp-tab', 'cpu4x-vp-rollup', 'cpu4x-trail-open', 'cpu4x-trail-pick'];
@@ -504,7 +504,37 @@ async function vpEdges() {
   await g.context.close();
 }
 
-const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges };
+/** Site walk: a double tap on Ask, bad answers refused with nothing saved, 390 px, and no jump when the walk card loads. */
+async function walkEdges() {
+  const a = await openPage(browser, '?mock&reset&view=panel&issue=HL-27&role=qa', '[data-testid="ask-walk"]', { width: 390, height: 844, name: 'panel' });
+  await a.page.getByTestId('ask-walk').dblclick();
+  await a.page.getByTestId('ask-walk-note').waitFor();
+  ok((await count(a.page, '[data-testid="ask-walk-note"]')) === 1, 'walk: a double tap on Ask shows one note');
+  let r = await sideways(a.page);
+  ok(r.scroll <= 0, `390px panel with Ask: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
+  const n = (await walkRows(a.page)).length;
+  const bad = await call(a.page, 'walkAnswers', { ...WALK, wetOrHazard: 'maybe', qa: 'no questions here' });
+  ok(!bad.ok && bad.error.code === 'VALIDATION' && /Nothing was saved/.test(bad.error.message) && (await walkRows(a.page)).length === n, `walk: bad answers are refused and nothing is saved (${bad.ok ? 'saved' : bad.error.message})`);
+  const saved = await call(a.page, 'walkAnswers', WALK);
+  ok(saved.ok, 'walk: good answers save');
+  // From a link, with the walk saved (same browser context, so the mock keeps it): the walk card and the prefilled
+  // triage are there on first paint, no jump. The init script runs again on each load, so shifts count from zero.
+  for (const w of [390, 2560]) {
+    await a.page.setViewportSize({ width: w, height: 900 });
+    await a.page.goto(BASE + '?mock&view=panel&issue=HL-27&role=qa', { waitUntil: 'load' });
+    await a.page.getByTestId('walk-card').waitFor();
+    await a.page.waitForTimeout(1500);
+    r = await sideways(a.page);
+    const sh = await shiftSoFar(a.page);
+    ok(r.scroll <= 0, `${w}px triage with the walk card: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
+    ok(sh.total < 0.001, `${w}px triage with the walk card from a link: layout shift ${sh.total.toFixed(4)}${sh.big ? ` (${sh.big})` : ''}`);
+    const e = await errs(a.page);
+    ok(e.length === 0, `${w}px walk card: no console errors (${e.join(' | ')})`);
+  }
+  await a.context.close();
+}
+
+const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;
