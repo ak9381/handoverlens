@@ -38,7 +38,7 @@ describe('Re-check on a Proven item opens a linked comeback', () => {
     const vp0 = await svc.getVpSummary(me);
     const first0 = vp0.ok ? vp0.data.numbers.provenFirstTime.sources : [];
     expect(first0).toContain('HL-8');
-    expect(status('HL-8')).toMatchObject({ word: 'Proven', unitId: 'A-05-0504', room: 'Living', raisedBy: 'akash' });
+    expect(status('HL-8')).toMatchObject({ word: 'proven', unitId: 'A-05-0504', room: 'Living', raisedBy: 'akash' });
     const signed = (await store.getSnag('HL-8'))!;
     await as('witness');
     const r = await ctx.recheck('HL-8', { failedStep: 4, urgent: true });
@@ -56,7 +56,7 @@ describe('Re-check on a Proven item opens a linked comeback', () => {
     expect(audit).toMatchObject({ actor: 'akash:witness', detail: { comeback: key, beforeKey: expect.any(String), reason: 'Grout still cracked at the shower wall joint' } });
     expect((await store.listAudit(key)).find((a) => a.action === 'raised')?.detail).toMatchObject({ source: 'field', comebackOf: 'HL-8', recheck: true });
     // My reports: the original came back; the comeback is the re-checker's.
-    expect(status('HL-8')).toMatchObject({ word: 'Came back', cameBackAs: key });
+    expect(status('HL-8')).toMatchObject({ word: 'came_back', cameBackAs: key });
     expect(status(key)).toMatchObject({ raisedBy: 'akash', comebackOf: 'HL-8' });
     // The thread shows both photos for the one row.
     const t = await svc.getItemThread(me, { issueKey: 'HL-8' });
@@ -230,10 +230,10 @@ describe('My reports: handoverlens.status and its JQL', () => {
     const ctx = await setup();
     const { jira, status } = ctx;
     for (let i = 1; i <= 27; i++) expect(status(`HL-${i}`)?.word).toBeTruthy();
-    expect(status('HL-3')?.word).toBe('Being fixed');
-    expect(status('HL-4')?.word).toBe('Open');
-    expect(status('HL-14')).toMatchObject({ word: 'Came back', cameBackAs: 'HL-19' });
-    expect(status('HL-19')).toMatchObject({ word: 'Being fixed', comebackOf: 'HL-14' });
+    expect(status('HL-3')?.word).toBe('fixing');
+    expect(status('HL-4')?.word).toBe('open');
+    expect(status('HL-14')).toMatchObject({ word: 'came_back', cameBackAs: 'HL-19' });
+    expect(status('HL-19')).toMatchObject({ word: 'fixing', comebackOf: 'HL-14' });
     // No names, no words: account ids, codes and a time only.
     expect(Object.keys(status('HL-3')!).sort()).toEqual(['raisedBy', 'room', 'unitId', 'updatedAt', 'word']);
     const mine = await jira.searchJql('project = "HL" AND ssfRaisedBy = currentUser() ORDER BY updated DESC', 'akash');
@@ -252,7 +252,7 @@ describe('My reports: handoverlens.status and its JQL', () => {
     expect((await store.listMeta('statusRetry:')).map((x) => x.key)).toContain('statusRetry:HL-8');
     jira.setIssueProperty = set;
     await svc.nudgeOverdue();
-    expect(ctx.status('HL-8')?.word).toBe('Came back');
+    expect(ctx.status('HL-8')?.word).toBe('came_back');
     expect(await store.listMeta('statusRetry:')).toEqual([]);
   });
 });
@@ -284,7 +284,7 @@ describe('Field cases around the re-check', () => {
     expect(await store.getSnag(key)).toMatchObject({ state: 'no_defect', duplicateOf: 'HL-3', triageNote: 'Same as HL-3' });
     const merged = (await store.listAudit('HL-3')).find((a) => a.action === 'duplicate_merged');
     expect(merged?.detail).toMatchObject({ from: key, words: 'Water under the shower screen again', photoKey: expect.stringMatching(new RegExp(`^${key}/`)) });
-    expect(status(key)).toMatchObject({ word: 'Being fixed', sameAs: 'HL-3' });
+    expect(status(key)).toMatchObject({ word: 'fixing', sameAs: 'HL-3' });
     const twice = await svc.markDuplicate(me, { issueKey: key, of: 'HL-3' });
     expect(!twice.ok && twice.error.code).toBe('INVALID_STATE');
   });
@@ -315,7 +315,7 @@ describe('Field cases around the re-check', () => {
     expect(await svc.jiraUpdated('HL-8', { category: 'new', fields: ['summary'], by: 'ray' })).toBe('edited');
     expect(await svc.jiraUpdated('HL-8', { category: 'new', fields: ['status'], by: 'ray' })).toBe('reopened');
     expect((await store.getSnag('HL-8'))!.reopenedInJira).toMatchObject({ by: 'ray' });
-    expect(status('HL-8')).toMatchObject({ word: 'Proven', reopenedInJira: true });
+    expect(status('HL-8')).toMatchObject({ word: 'proven', reopenedInJira: true });
     // The app never moves Jira on that event; a person's "Still fixed" puts it back in Done.
     jira.issues.get('HL-8')!.status = 'To Do';
     await as('qa');
@@ -333,7 +333,7 @@ describe('Field cases around the re-check', () => {
     const { svc, store, jira, as } = ctx;
     const [key] = await jira.createIssues('HL', 'Task', [{ summary: 'Phone capture', description: '' }]);
     const clip = await jira.addAttachment(key, 'clip.mp4', new TextEncoder().encode('clip'), 'video/mp4');
-    jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { unitId: 'A-14-1401', room: 'Hall bath', text: 'Water coming through the light fitting', urgent: true, pointFound: true }, photoDataUrl: jpeg('frame'), clip: { id: clip.id, fileName: 'clip.mp4' } });
+    jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { unitId: 'A-14-1401', room: 'Hall bath', text: 'Cracked tile by the light', hazard: true, pointFound: true }, photoDataUrl: jpeg('frame'), clip: { id: clip.id, fileName: 'clip.mp4' } });
     const r = await svc.ingestCapture(key, 'akash');
     if (!r.ok) throw new Error(JSON.stringify(r));
     const sn = (await store.getSnag(key))!;

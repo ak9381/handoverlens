@@ -4,7 +4,9 @@ import type { Snag } from './types';
 import { DONE_STATES, statusWord } from './state';
 
 export const STATUS_PROP = 'handoverlens.status';
-export type StatusWord = 'Open' | 'Being fixed' | 'Ready to sign' | 'Proven' | 'Came back' | 'No defect';
+/** Keys, not display words: each phone maps them to its own words (Open, Being fixed, Ready to sign, Proven, Came back, No defect). */
+export type StatusWord = 'open' | 'fixing' | 'ready' | 'proven' | 'came_back' | 'no_defect';
+const KEY: Record<string, StatusWord> = { Open: 'open', 'Being fixed': 'fixing', 'Ready to sign': 'ready', Proven: 'proven', 'No defect': 'no_defect' };
 export type StatusProp = {
   word: StatusWord;
   /** The person who raised it (an Atlassian account id); left out for an owner, a seeded person or WhatsApp. */
@@ -22,8 +24,8 @@ export type StatusProp = {
 
 /** The word for one item: a done item with a comeback came back; everything else is the panel's own word. */
 export function statusWordOf(snag: Snag, cameBackAs?: string): StatusWord {
-  if (cameBackAs && DONE_STATES.includes(snag.state)) return 'Came back';
-  return statusWord(snag.state) as StatusWord;
+  if (cameBackAs && DONE_STATES.includes(snag.state)) return 'came_back';
+  return KEY[statusWord(snag.state)];
 }
 
 /** raisedBy: the account behind the raiser's actor id, when it is one (the caller strips the demo role suffix). */

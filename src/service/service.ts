@@ -1952,7 +1952,7 @@ export class HandoverService {
       if (!cap || !cap.labels.includes('handoverlens-capture')) return fail('NOT_FOUND', 'Not a phone capture.');
       // A re-check of an item already claimed as done (recheckOf and verdict): the same capture trigger, its own rules.
       if ((cap.capture as { recheckOf?: unknown } | undefined)?.recheckOf) return this.recheck.fromCapture(issueKey, accountId, cap).then((r) => (r.ok ? ok({ issueKey: r.data.issueKey, woId: '' }) : r));
-      const c = (cap.capture ?? {}) as { unitId?: string; room?: string; trade?: string; text?: string; pointX?: number; pointY?: number; urgent?: unknown; pointFound?: unknown };
+      const c = (cap.capture ?? {}) as { unitId?: string; room?: string; trade?: string; text?: string; pointX?: number; pointY?: number; urgent?: unknown; hazard?: unknown; pointFound?: unknown };
       const unit = await this.store.getUnit(String(c.unitId ?? ''));
       if (!unit || !unit.rooms.includes(String(c.room))) return fail('VALIDATION', 'Unknown unit or room.');
       // The phone no longer asks for a trade: none sent means a draft trade from the words and QA confirms it at triage.
@@ -1970,7 +1970,7 @@ export class HandoverService {
       if (typeof c.pointX === 'number') snag.pinX = clamp01(c.pointX);
       if (typeof c.pointY === 'number') snag.pinY = clamp01(c.pointY);
       // "Dangerous now?" on the phone: the person's answer, or the words (sparks, gas, water at an outlet).
-      if (c.urgent === true || isHazard(raw)) snag.urgent = true;
+      if (c.hazard === true || c.urgent === true || isHazard(raw)) snag.urgent = true;
       // The raise photo is the image attachment only; the phone's short clip stays an attachment, kept as evidence.
       if (cap.clip) snag.clip = { attachmentId: cap.clip.id, fileName: cap.clip.fileName };
       const sha = cap.photoDataUrl ? await photoSha(cap.photoDataUrl) : undefined;

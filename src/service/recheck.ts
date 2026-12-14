@@ -38,12 +38,14 @@ export type RecheckHost = {
   /** Summary and description for a Jira issue about this item at this place. */
   words: (unitId: string, room: string, discipline: string, woId: string, raw: string) => Promise<{ summary: string; description: string }>;
   /** Tells the contractor (portal) and the original signer (a mention) that a re-check found it not fixed. */
-  tellRecheck: (p: { original: Snag; actor: string; note: string; comeback?: string; seq?: number }) => Promise<void>;
+  tellRecheck: (p: { original: Snag; actor: string; note: string; comeback?: string; seq?: number }) => Promise<Told>;
 };
 
 export type Verdict = 'not_fixed' | 'still_fixed';
 export type RecheckInput = { issueKey: string; verdict: Verdict; photoKey?: string; capturedAt?: string; note?: string; failedStep?: unknown; urgent?: unknown };
-export type RecheckResult = { verdict: Verdict; branch: 'comeback' | 'reopened' | 'passed'; comeback?: string; seq?: number };
+/** Who was told, so the panel never claims a notice nobody got. */
+export type Told = { contractor: boolean; signer: boolean };
+export type RecheckResult = { verdict: Verdict; branch: 'comeback' | 'reopened' | 'passed'; comeback?: string; seq?: number; told?: Told };
 
 /** Re-check, a duplicate, a move: QA or a witness for re-checks, QA for triage changes. Never a contractor or an owner. */
 const CHECKS: Role[] = ['qa', 'witness'];
@@ -173,8 +175,8 @@ export class RecheckDesk {
         if (cur) await this.h.store.atomically([{ kind: 'snag', value: { ...cur, ownerRequestKey: owner, ownerNotified: 'Reported again' } }]);
         await this.h.deps.jira.commentOnRequest(owner, `We checked ${sn.issueKey} again and it is not fixed yet. We reopened it as ${back.issueKey}; this time every repair step is checked.`).catch(() => undefined);
       }
-      await this.h.tellRecheck({ original: sn, actor, note, comeback: back.issueKey });
-      return ok({ verdict: p.verdict, branch: 'comeback' as const, comeback: back.issueKey });
+      const told = await this.h.tellRecheck({ original: sn, actor, note, comeback: back.issueKey });
+      return ok({ verdict: p.verdict, branch: 'comeback' as const, comeback: back.issueKey, told });
     }
 
     // Ready to sign or Being fixed: the picked step (else the last one recorded) and every step after it go back, so the
@@ -191,8 +193,8 @@ export class RecheckDesk {
       { kind: 'audit', value: await this.h.audit(sn.issueKey, actor, 'recheck_not_fixed', { ...evidence, seq }) },
     );
     await this.h.commit(ops);
-    await this.h.tellRecheck({ original: sn, actor, note, seq });
-    return ok({ verdict: p.verdict, branch: 'reopened' as const, seq });
+    const told = await this.h.tellRecheck({ original: sn, actor, note, seq });
+    return ok({ verdict: p.verdict, branch: 'reopened' as const, seq, told });
   }
 
   /** The step the re-checker picked, by its plan number; undefined when none was picked. */
@@ -221,7 +223,7 @@ export class RecheckDesk {
    */
   async fromCapture(captureKey: string, accountId: string, cap: { capture?: unknown; photoDataUrl?: string }): Promise<Result<RecheckResult & { issueKey: string }>> {
     return this.h.safe(async () => {
-      const c0 = (cap.capture ?? {}) as { recheckOf?: unknown; verdict?: unknown; unitId?: unknown; room?: unknown; text?: unknown; failedStep?: unknown; urgent?: unknown };
+      const c0 = (cap.capture ?? {}) as { recheckOf?: unknown; verdict?: unknown; unitId?: unknown; room?: unknown; text?: unknown; failedStep?: unknown; urgent?: unknown; hazard?: unknown };
       if (await this.h.store.getMeta(CAPTURE_DONE + captureKey)) return fail('INVALID_STATE', 'Already a re-check.');
       const s = await this.h.store.getSettings();
       const role = s.demoMode ? 'qa' : s.roleMap?.[accountId];
@@ -246,7 +248,7 @@ export class RecheckDesk {
       const verdict = c0.verdict === 'still_fixed' ? 'still_fixed' : c0.verdict === 'not_fixed' ? 'not_fixed' : (c0.verdict as Verdict);
       const done = DONE_STATES.includes(c.snag.state) || c.snag.state === 'signed';
       const becomes = verdict === 'not_fixed' && done;
-      const r = await this.core(actor, c, { issueKey: key, verdict, note: String(c0.text ?? ''), failedStep: c0.failedStep, urgent: c0.urgent, photo }, { accountId, ...(becomes ? { captureKey } : {}) });
+      const r = await this.core(actor, c, { issueKey: key, verdict, note: String(c0.text ?? ''), failedStep: c0.failedStep, urgent: c0.hazard === true || c0.urgent === true, photo }, { accountId, ...(becomes ? { captureKey } : {}) });
       if (!r.ok) return r;
       await this.h.store.putMeta(CAPTURE_DONE + captureKey, key);
       if (!becomes) {
