@@ -190,7 +190,7 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides, clai
           <li key={l.no} className={held ? 'over' : ''} data-testid={`ra-line-${l.no}`}>
             <span className="hl-sr">Line {l.no}, {l.description}, {where}: billed {l.quantity} {l.unit} {m(l.amount)}, proven {l.proven}, {okWord} {l.certified}{l.override ? ` (recommended ${l.certifiable})` : ''} {m(l.certifiedAmount)}, withheld {m(l.holdAmount)}.</span>
             {/* Amount, state and one bar at sight; the claim, the reason chips and Override open on a tap on the line. */}
-            <details className="hl-ra-line-more" data-testid={`ra-line-more-${l.no}`} open={editing.includes(l.no) || undefined}>
+            <details className="hl-ra-line-more" data-testid={`ra-fold-${l.no}`} open={editing.includes(l.no) || undefined}>
             <summary aria-label={`Line ${l.no}, ${l.description}`}>
             <div className="hl-ra-line-top" aria-hidden="true">
               <span className="hl-ra-no">{l.no}</span>

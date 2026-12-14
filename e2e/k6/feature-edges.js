@@ -356,7 +356,7 @@ async function slowPhone() {
   if ((await b.page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await b.page.getByTestId('bill-WO-113').click();
   await b.page.getByTestId('ra-RA-1').click();
   // Override sits behind a tap on its line (calm pass).
-  await b.page.locator('[data-testid="ra-line-more-1"] > summary').click();
+  await b.page.locator('[data-testid="ra-fold-1"] > summary').click();
   await b.page.getByTestId('ra-ov-open-1').waitFor();
   await timed('cpu4x-override-open', () => b.page.getByTestId('ra-ov-open-1').click(), visible(b.page, '[data-testid="ra-ov-1"]'));
   ok(true, 'cpu 4x: triage, approval, the agent tab and an override open');

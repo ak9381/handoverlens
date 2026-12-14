@@ -173,7 +173,7 @@ async function showWaiting(page) {
 const photo = testPhoto;
 const text = async (page, sel) => (await page.locator(sel).first().innerText().catch(() => ''));
 /** Opens every pay app line's fold (amount and bar at sight; reasons, claim and Override behind a tap on the line). */
-const openLines = (page) => page.evaluate(() => document.querySelectorAll('[data-testid^="ra-line-more-"]:not([open]) > summary').forEach((x) => x.click()));
+const openLines = (page) => page.evaluate(() => document.querySelectorAll('[data-testid^="ra-fold-"]:not([open]) > summary').forEach((x) => x.click()));
 const num = async (page, id) => Number(await page.getByTestId(id).innerText());
 /** A dashboard count the overview no longer shows as a cell (owner reports to triage), read from the mock service. */
 const dashStat = (page, k) => page.evaluate(async (k) => {

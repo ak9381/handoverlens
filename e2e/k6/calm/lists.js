@@ -58,7 +58,7 @@ async function calmBills() {
       const line = await drawnText(page, '[data-testid="ra-line-1"]');
       ok(/\$640/.test(line) && /certifiable/.test(line) && /withheld/.test(line) && (await count(page, '[data-testid="ra-line-1"] .hl-ra-line-bar')) === 1, `${w}px bills: line 1 shows its amount, state and one bar (${line.replace(/\s+/g, ' ').slice(0, 120)})`);
       ok(!/not seen|Override|Accept/.test(line), `${w}px bills: reasons, Override and the claim are folded at first sight`);
-      await foldOpens(page, `${w}px bills line 1`, '[data-testid="ra-line-more-1"] > summary', '[data-testid="ra-ov-open-1"]');
+      await foldOpens(page, `${w}px bills line 1`, '[data-testid="ra-fold-1"] > summary', '[data-testid="ra-ov-open-1"]');
       const open = await drawnText(page, '[data-testid="ra-line-1"]');
       ok(/not seen/.test(open) && (await count(page, '[data-testid="ra-line-1"] [data-testid^="claim-accept-"]')) === 1, `${w}px bills: the open line shows its reason chips and the claim's Accept`);
       await noShift(page, `${w}px bills`);
