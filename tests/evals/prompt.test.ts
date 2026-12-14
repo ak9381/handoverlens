@@ -222,6 +222,21 @@ describe('job E: who fixes this, for anyone', () => {
     expect(e).toContain('then stop: no fixer list and no send offer.');
     expect(e).toContain('"DemoDev contractors are fictional"');
   });
+  // Live retest 15 Dec A10: "Report it to your builder" in plain text; the model skipped find-contractors for want of a ZIP.
+  it('G1 (A10): on a builder warranty find-contractors is still called with no ZIP, and the reply is the link line or the help center', () => {
+    expect(e).toContain('on a builder warranty call it too, with no ZIP.');
+    expect(e.indexOf('on a builder warranty call it too')).toBeLessThan(e.indexOf('[Report it to your builder](ownerPortalUrl)'));
+    expect(e).toContain('otherwise tell them to open their builder\'s help center and pick "Report a problem in my home"');
+  });
+  // Live retest 15 Dec A12: "typical of rising damp" was sent to drywall and painting, the symptom, not the source.
+  it('G4 (A12): damp, rising damp, mold or musty puts mold and water damage first', () => {
+    expect(e).toContain('When your photo read or the person names damp, rising damp, mold or musty, the trade is mold-water first.');
+    expect(e.indexOf('mold-water first')).toBeLessThan(e.indexOf('Name the trade in one line'));
+  });
+  // Live retest 15 Dec A06, A09, A11, A12: a TDLR link for trades TDLR does not license.
+  it('G2 (A06): no licenceLine, no license link', () => {
+    expect(e).toContain('With no licenceLine give no license link.');
+  });
   // Live eval 14 Dec A01 to A09, A11, A12: Maps and license links made up, printed as "[text] (url)".
   it('F2, F3 (A01, A02): Maps and license links only from publicSearch, its lines quoted unchanged, never a URL of its own', () => {
     expect(e).toContain('its mapsLine, then its licenceLine, each quoted unchanged on its own line');
@@ -278,6 +293,11 @@ describe('safety, the walk and wording, from the live photo eval', () => {
     expect(p).toContain('always ask "Is this the same as <key>?"');
     expect(p).toContain('set sameAs only when the person answered yes to "Is this the same as <key>?", with that question and answer in qa');
     expect(p).toContain("each answer in the person's own words");
+  });
+  // Live retest 15 Dec HL-52: "no \u2014 damp to the touch", "Same as: none"; HL-51: the answer paraphrased.
+  it('G3 (HL-52, HL-51): wetOrHazard is yes or no then the answer unchanged, damp is yes, sameAs blank, no dash', () => {
+    expect(p).toContain('Write wetOrHazard as "yes, " or "no, " then the person\'s answer unchanged; damp or wet now is yes.');
+    expect(p).toContain('Leave sameAs blank, never "none". Never use a dash.');
   });
   it('F12 (B2, B3, B4): no spot question when the summary or note names the spot', () => {
     expect(p).toContain('the spot in the room, unless the summary or the note already names it');
