@@ -54,7 +54,7 @@
 .hl-dlist.hl-wait .rail:empty { display: none; }
 .hl-dlist.hl-wait .when { justify-self: end; align-self: center; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); font-variant-numeric: tabular-nums; white-space: nowrap; text-align: right; }
 /* Overdue rows: how late, where, hold tag, contractor, who it waits on. */
-.hl-dlist.hl-wait.late button { grid-template-columns: 92px auto minmax(0, 1fr); grid-template-areas: 'chip what what' '. tag where' '. when when'; }
+.hl-dlist.hl-wait.late button { grid-template-columns: 116px auto minmax(0, 1fr); grid-template-areas: 'chip what what' '. tag where' '. when when'; }
 .hl-dlist.hl-wait.late .when { justify-self: start; white-space: normal; text-align: left; text-wrap: pretty; }
 /* Room for the rail at the end of the second line. */
 @container (min-width: 480px) {
@@ -67,7 +67,7 @@
   .hl-dlist.hl-wait button { grid-template-columns: 72px minmax(0, 1.5fr) 104px minmax(0, 1fr) 92px 48px; grid-template-areas: 'chip what tag where rail when'; min-height: 40px; padding-top: 6px; padding-bottom: 6px; }
   .hl-dlist.hl-wait .what, .hl-dlist.hl-wait .where { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hl-dlist.hl-wait .rail { justify-self: start; }
-  .hl-dlist.hl-wait.late button { grid-template-columns: 92px minmax(0, 1.5fr) 104px minmax(0, 1fr) minmax(0, 1.2fr); grid-template-areas: 'chip what tag where when'; }
+  .hl-dlist.hl-wait.late button { grid-template-columns: 116px minmax(0, 1.5fr) 104px minmax(0, 1fr) minmax(0, 1.2fr); grid-template-areas: 'chip what tag where when'; }
   .hl-dlist.hl-wait.late .when { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
 }
 /* The same job on several punch items: one row with the count, opening to one row per item. */
@@ -166,7 +166,7 @@
   .hl-kpis.strip .hl-kpi { padding: var(--hl-s-150); }
   .hl-bar-row { grid-template-columns: minmax(72px, 124px) minmax(0, 1fr) 24px 32px; gap: var(--hl-s-100); }
   .hl-dlist.hl-wait button { grid-template-columns: 64px auto minmax(0, 1fr) auto; }
-  .hl-dlist.hl-wait.late button { grid-template-columns: 88px auto minmax(0, 1fr); }
+  .hl-dlist.hl-wait.late button { grid-template-columns: 112px auto minmax(0, 1fr); }
 }
 
 /* Desktop Site tab: what waits on the team comes first, the crew counters after it. On a phone the crew card stays
@@ -250,4 +250,77 @@
 }
 @media (max-width: 480px) {
   .hl-kpis.strip { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---------- Redesign (16 Dec): photos lead the lists ---------- */
+/* The row photo slot, shared by the waiting list, the contractor queue and the bill lines: 56 px on a desktop row,
+   64 px on a phone. The square keeps its size while the photo loads, so nothing moves when it arrives. */
+.hl-rowthumb { --hl-rowthumb: 56px; position: relative; display: inline-grid; place-items: center; flex: none; width: var(--hl-rowthumb); height: var(--hl-rowthumb); background: var(--hl-sunken); color: var(--hl-subtle); }
+.hl-rowthumb .hl-thumb { display: block; width: 100%; height: 100%; }
+.hl-rowthumb.wait { outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }
+.hl-rowthumb.none { align-content: center; gap: 2px; background: none; border: 1px dashed var(--hl-border-bold); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; text-align: center; }
+.hl-rowthumb.count { background: var(--hl-neutral-soft); color: var(--hl-text); font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-variant-numeric: tabular-nums; }
+/* An AI sample photo says so on the photo itself, as the stamp does on the panel. */
+.hl-rowthumb-tag { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 2px; background: var(--hl-stamp); color: var(--hl-on-stamp); font-size: 9px; line-height: 13px; font-weight: 600; text-align: center; letter-spacing: 0.02em; }
+@media (max-width: 760px) { .hl-rowthumb { --hl-rowthumb: 64px; } }
+
+/* Waiting on your team: the count per decision as one ruled strip; each cell jumps to its group. */
+.hl-wait-strip { display: flex; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 0 var(--hl-s-150); padding: 0; list-style: none; border-top: 1px solid var(--hl-border); border-bottom: 1px solid var(--hl-border); }
+.hl-wait-strip li + li { border-left: 1px solid var(--hl-border); }
+.hl-wait-strip button { display: inline-flex; align-items: baseline; gap: var(--hl-s-050); min-height: 40px; padding: var(--hl-s-100) var(--hl-s-150); border: 0; background: none; color: var(--hl-subtle); font: inherit; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); cursor: pointer; white-space: nowrap; transition: background-color var(--hl-dur-1) var(--hl-ease), color var(--hl-dur-1) var(--hl-ease); }
+.hl-wait-strip li:first-child button { padding-left: 0; }
+.hl-wait-strip button:hover { color: var(--hl-text); background: var(--hl-hover); }
+.hl-wait-strip button:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: -2px; }
+.hl-wait-strip b { color: var(--hl-text); font-size: var(--hl-fs-title-s); font-weight: 700; font-variant-numeric: tabular-nums; }
+/* A group: its decision word and count, then its rows. */
+.hl-wait-grp + .hl-wait-grp { margin-top: var(--hl-s-200); }
+.hl-wait-grp > h3 { display: flex; align-items: baseline; gap: var(--hl-s-075); margin: 0 0 var(--hl-s-050); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 700; scroll-margin-top: 64px; }
+.hl-wait-grp > h3 span { color: var(--hl-subtle); font-weight: 600; font-variant-numeric: tabular-nums; }
+.hl-wait-grp > h3:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+
+/* The photo row: photo first, then what, hold tag, place, rail, age. Narrow: the photo spans three short lines. */
+.hl-dlist.hl-wait .hl-wait-row { grid-template-columns: auto auto minmax(0, 1fr) auto; grid-template-areas: 'thumb what what when' 'thumb tag where where' 'thumb rail rail rail'; column-gap: var(--hl-s-150); }
+.hl-dlist.hl-wait .hl-wait-row .thumb { grid-area: thumb; display: inline-flex; align-self: start; }
+.hl-dlist.hl-wait .hl-wait-row .what { grid-area: what; }
+.hl-dlist.hl-wait .hl-wait-row .where { grid-area: where; }
+.hl-dlist.hl-wait .hl-wait-row .when { grid-area: when; }
+.hl-dlist.hl-wait .hl-wait-row.sub { grid-template-areas: 'thumb what what when' 'thumb tag tag tag' 'thumb rail rail rail'; }
+.hl-wait-phone { margin-left: var(--hl-s-075); vertical-align: 1px; }
+@container (min-width: 480px) {
+  .hl-dlist.hl-wait .hl-wait-row { grid-template-areas: 'thumb what what when' 'thumb tag where rail'; }
+  .hl-dlist.hl-wait .hl-wait-row.sub { grid-template-areas: 'thumb what what when' 'thumb tag tag rail'; }
+  .hl-dlist.hl-wait .hl-wait-row .thumb { align-self: center; }
+}
+@container (min-width: 860px) {
+  .hl-dlist.hl-wait .hl-wait-row { grid-template-columns: 56px minmax(0, 1.5fr) 104px minmax(0, 1fr) 92px 48px; grid-template-areas: 'thumb what tag where rail when'; }
+  .hl-dlist.hl-wait .hl-wait-row.sub { grid-template-areas: 'thumb what tag tag rail when'; }
+}
+@media (max-width: 760px) {
+  .hl-wait-strip button { min-height: 44px; }
+}
+
+/* Contractor queue: the same photo slot leads each card; the room, tag and due line, the rail and the step button sit
+   beside it. The step button is an outlined action, so a queue of cards is not a stack of equal ink buttons. */
+.hl-qcard.hl-qrow { grid-template-columns: auto minmax(0, 1fr); column-gap: var(--hl-s-150); align-items: start; }
+.hl-qcard.hl-qrow > * { grid-column: 2; }
+.hl-qcard.hl-qrow > .hl-qthumb { grid-column: 1; grid-row: 1 / span 4; display: inline-flex; }
+.hl-qcard.hl-qrow .hl-qgo { min-height: 36px; border: 1px solid var(--hl-border-bold); background: var(--hl-raised); color: var(--hl-text); transition: background-color var(--hl-dur-1) var(--hl-ease), border-color var(--hl-dur-1) var(--hl-ease); }
+.hl-qcard.hl-qrow:hover .hl-qgo, .hl-qcard.hl-qrow.redo .hl-qgo { background: var(--hl-raised); border-color: var(--hl-text); }
+@media (max-width: 760px) { .hl-qcard.hl-qrow .hl-qgo { justify-self: start; min-height: 44px; margin-top: 0; padding: 0 12px 0 16px; font-size: var(--hl-fs-body); } }
+
+/* Desktop: the list rows carry no photo (plan cut 4, 16 Dec); the phone keeps them. Same slots, minus the photo. */
+@media (min-width: 761px) {
+  .hl-dlist.hl-wait .hl-wait-row .thumb, .hl-qcard.hl-qrow > .hl-qthumb { display: none; }
+  .hl-dlist.hl-wait .hl-wait-row { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-areas: 'what what when' 'tag where where' 'rail rail rail'; }
+  .hl-dlist.hl-wait .hl-wait-row.sub { grid-template-areas: 'what what when' 'tag tag tag' 'rail rail rail'; }
+  .hl-qcard.hl-qrow { grid-template-columns: minmax(0, 1fr); }
+  .hl-qcard.hl-qrow > * { grid-column: 1; }
+  @container (min-width: 480px) {
+    .hl-dlist.hl-wait .hl-wait-row { grid-template-areas: 'what what when' 'tag where rail'; }
+    .hl-dlist.hl-wait .hl-wait-row.sub { grid-template-areas: 'what what when' 'tag tag rail'; }
+  }
+  @container (min-width: 860px) {
+    .hl-dlist.hl-wait .hl-wait-row { grid-template-columns: minmax(0, 1.5fr) 104px minmax(0, 1fr) 92px 48px; grid-template-areas: 'what tag where rail when'; }
+    .hl-dlist.hl-wait .hl-wait-row.sub { grid-template-areas: 'what tag tag rail when'; }
+  }
 }
