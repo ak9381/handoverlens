@@ -1,6 +1,6 @@
 // QA marks the failed step of a comeback at triage: the input the grouping rules read on a real property.
 import { describe, expect, it } from 'vitest';
-import { makeService, photo } from './helpers';
+import { cameBack, makeService, photo } from './helpers';
 import type { Role } from '../src/core/types';
 
 const me = { accountId: 'akash' };
@@ -14,15 +14,6 @@ async function setup() {
   return { ...ctx, as };
 }
 type Ctx = Awaited<ReturnType<typeof setup>>;
-
-/** The owner of the unit says "not fixed" on a closed item; returns the comeback key. */
-export async function cameBack(ctx: Pick<Ctx, 'svc'>, unitId: string, ref: string, note: string, caller = me) {
-  expect((await ctx.svc.setPersonaView(caller, { persona: 'tenant', unitId })).ok).toBe(true);
-  const no = await ctx.svc.tenantConfirmFixed(caller, { ref, fixed: false, note });
-  if (!no.ok) throw new Error(JSON.stringify(no));
-  expect((await ctx.svc.setPersonaView(caller, { persona: 'developer' })).ok).toBe(true);
-  return no.data.comeback!;
-}
 
 describe('QA marks the failed step when a comeback is triaged', () => {
   it('the comeback waits for QA: it is not routed until QA picks a step of the pinned procedure and says why', async () => {
@@ -67,6 +58,18 @@ describe('QA marks the failed step when a comeback is triaged', () => {
     const pat = await svc.comebackPatterns(me, { procedure: 'MS-EL-02' });
     expect(pat.ok && pat.data.procedures[0].groups.map((g) => [g.stepNo, g.comebacks.map((c) => c.issueKey)])).toEqual([[4, [key]], [5, ['HL-26']]]);
     expect(pat.ok && pat.data.procedures[0].groups[0].comebacks[0]).toMatchObject({ ownerWords: raw, note: 'Insulation test read low; the box was wet', comebackOf: 'HL-8' });
+  });
+
+  it("Reset DemoDev puts the seeded marks back and keeps QA's marks on comebacks raised on this site", async () => {
+    const ctx = await setup();
+    const { svc, store, as } = ctx;
+    const key = await cameBack(ctx, 'A-05-0504', 'HL-8', 'The outlet is dead again');
+    await as('qa');
+    expect((await svc.triageSnag(me, { issueKey: key, decision: 'accept', discipline: 'electrical', room: 'Living', failedStep: '4', failedReason: 'Insulation test read low' })).ok).toBe(true);
+    expect((await svc.resetDemo(me)).ok).toBe(true);
+    const marks = (await store.getMeta<Record<string, { stepId: string }>>('comebackSteps'))!;
+    expect(marks[key]).toMatchObject({ stepId: 'MS-EL-02#4' });
+    expect(marks['HL-19']).toMatchObject({ stepId: 'MS-WP-03#8' });
   });
 
   it('the step must be in the version the original item pinned, not a step added later', async () => {

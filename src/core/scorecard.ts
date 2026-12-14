@@ -60,7 +60,8 @@ export function scorecards(wos: WorkOrder[], snags: Snag[], statements: BillStat
     const mine = live.filter((s) => ids.has(s.woId));
     const done = mine.filter(isClosed);
     const fixed = new Set(done.map((s) => s.issueKey));
-    const comebacks = snags.filter((s) => s.comebackOf && fixed.has(s.comebackOf)).map((s) => ({ issueKey: s.issueKey, of: s.comebackOf!, unitId: s.unitId }));
+    // Wherever QA routed it; one QA found was no defect at triage is not a comeback.
+    const comebacks = snags.filter((s) => s.comebackOf && fixed.has(s.comebackOf) && s.triage !== 'rejected').map((s) => ({ issueKey: s.issueKey, of: s.comebackOf!, unitId: s.unitId }));
     const rows = statements.filter((st) => ids.has(st.woId)).flatMap((st) => st.rows);
     const over = rows.filter((r) => r.status !== 'within');
     const priced = statements.filter((st) => ids.has(st.woId)).some((st) => st.amounts.priced > 0);

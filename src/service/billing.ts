@@ -35,9 +35,16 @@ export type BillingHost = {
 export type BillSnapshot = { v: number; woId: string; at: string; statement: BillStatement; boq?: BoqStatus };
 /** Bump when the snapshot's shape or its sums change: an older snapshot is then rebuilt from the chains. */
 // 2: bill parts carry comebackOf, so a first visit's lump sum is held while its comeback is open.
-export const SNAPSHOT_VERSION = 2;
-/** One work order's stored inputs for its bills: each item's part, the musters and the running bills. */
-type WoData = { wo: WorkOrder; s: Settings; parts: BillPart[]; musters: Muster[]; bills: RaBill[] };
+// 3: comebacks on any work order (the comeback index), so one QA routed elsewhere still holds the first visit.
+export const SNAPSHOT_VERSION = 3;
+/**
+ * Comebacks by the item they came back after, wherever QA routed them: done once the comeback is proven or found to be
+ * no defect. Kept up to date on every chain write and rebuilt from every item on a recalculation.
+ */
+export type ComebackIndex = Record<string, { issueKey: string; done: boolean }[]>;
+const COMEBACKS = 'billComebacks';
+/** One work order's stored inputs for its bills: each item's part, the musters, the running bills and the comebacks. */
+type WoData = { wo: WorkOrder; s: Settings; parts: BillPart[]; musters: Muster[]; bills: RaBill[]; comebacks: ComebackIndex };
 const inDays = (day: string, r: { from?: string; to?: string }) => (!r.from || day >= r.from) && (!r.to || day <= r.to);
 const ranged = (r: { from?: string; to?: string }) => !!(r.from || r.to);
 
@@ -151,13 +158,23 @@ export class BillingDesk {
     const part = c.snag.woId ? this.partOf(c, s) : undefined;
     if (part) await this.store.putBillPart(part);
     else if (before) await this.store.deleteBillPart(c.snag.issueKey);
-    const ids = [...new Set([before?.woId, part?.woId].filter((x): x is string => !!x))];
+    // A comeback holds the item it came back after, on that item's own work order: note it and refresh that one too.
+    const firstWo = c.snag.comebackOf ? await this.noteComeback(c.snag.issueKey, c.snag.comebackOf, DONE_STATES.includes(c.snag.state)) : undefined;
+    const ids = [...new Set([before?.woId, part?.woId, firstWo].filter((x): x is string => !!x))];
     if (!ids.length) return;
     const wos = await this.store.listWorkOrders();
     for (const id of ids) {
       const wo = wos.find((w) => w.woId === id);
       if (wo) await this.refreshSnapshot(wo, s);
     }
+  }
+
+  /** Records a comeback's state in the index; returns the work order of the item it came back after. */
+  private async noteComeback(issueKey: string, of: string, done: boolean): Promise<string | undefined> {
+    const index = (await this.store.getMeta<ComebackIndex>(COMEBACKS)) ?? {};
+    const list = (index[of] ?? []).filter((x) => x.issueKey !== issueKey);
+    await this.store.putMeta(COMEBACKS, { ...index, [of]: [...list, { issueKey, done }] });
+    return (await this.store.getBillPart(of))?.woId ?? (await this.store.getSnag(of))?.woId;
   }
 
   /** Recomputes a work order's snapshot from its stored parts (one built from the chains when there is none yet). */
@@ -180,8 +197,8 @@ export class BillingDesk {
   }
 
   private async loadData(wo: WorkOrder, s: Settings): Promise<WoData> {
-    const [parts, musters, bills] = await Promise.all([this.store.listBillParts(wo.woId), musterOn(s) ? this.store.listMusters(wo.woId) : Promise.resolve([] as Muster[]), this.store.listRunningBills(wo.woId)]);
-    return { wo, s, parts, musters, bills };
+    const [parts, musters, bills, comebacks] = await Promise.all([this.store.listBillParts(wo.woId), musterOn(s) ? this.store.listMusters(wo.woId) : Promise.resolve([] as Muster[]), this.store.listRunningBills(wo.woId), this.store.getMeta<ComebackIndex>(COMEBACKS)]);
+    return { wo, s, parts, musters, bills, comebacks: comebacks ?? {} };
   }
 
   /** A work order's stored inputs; its parts are built from the chains first if they never were. */
@@ -203,7 +220,12 @@ export class BillingDesk {
    */
   async rebuild(wos: WorkOrder[], s: Settings): Promise<{ snap: BillSnapshot; data: WoData }[]> {
     const ids = new Set(wos.map((w) => w.woId));
-    const snags = (await this.store.listSnags()).filter((sn) => ids.has(sn.woId));
+    const all = await this.store.listSnags();
+    const snags = all.filter((sn) => ids.has(sn.woId));
+    // The comeback index again from every item, so a missed write never holds (or frees) a first visit for good.
+    const index: ComebackIndex = {};
+    for (const sn of all) if (sn.comebackOf) (index[sn.comebackOf] ??= []).push({ issueKey: sn.issueKey, done: DONE_STATES.includes(sn.state) });
+    await this.store.putMeta(COMEBACKS, index);
     const parts: BillPart[] = [];
     // Ten chains at a time: fast, without a burst of hundreds of reads at once.
     for (let i = 0; i < snags.length; i += 10) {
@@ -220,7 +242,7 @@ export class BillingDesk {
       const keep = new Set(mine.map((p) => p.issueKey));
       const loaded = await this.loadData(wo, s);
       await Promise.all(loaded.parts.filter((p) => !keep.has(p.issueKey)).map((p) => this.store.deleteBillPart(p.issueKey)));
-      const data = { ...loaded, parts: mine };
+      const data = { ...loaded, parts: mine, comebacks: index };
       out.push({ snap: await this.saveSnapshot(data), data });
     }
     return out;
@@ -513,9 +535,9 @@ export class BillingDesk {
     // Musters off: each step is a day of its crew (the fallback), within the allowance unless accepted.
     const days = st.labour?.days ?? st.rows.filter((r) => r.crewClaimed !== undefined).map((r) => ({ day: r.day ?? r.recordedAt.slice(0, 10), steps: [{ issueKey: r.issueKey, seq: r.seq }], claimed: r.crewClaimed ?? 0, certified: r.crewAccepted ?? 0, notSeen: 0, overAllowance: r.crewOver ?? 0, noMuster: false }));
     const items: Proof['items'] = {};
-    // shortcut: comebacks on this work order's items only; a comeback sent to another work order is not seen here.
+    // Comebacks on any work order: one QA routed to another contractor still holds this first visit until it is proven.
     for (const p of d.parts) {
-      const comebacks = d.parts.filter((q) => q.comebackOf === p.issueKey).map((q) => ({ issueKey: q.issueKey, done: q.state === 'closed' || q.state === 'signed' }));
+      const comebacks = d.comebacks[p.issueKey] ?? [];
       items[p.issueKey] = { state: p.state, verified: p.verified, stepDays: p.stepDays as unknown as Record<number, string>, ...(comebacks.length ? { comebacks } : {}) };
     }
     const mats = new Map<string, Proof['materials'][number]>();

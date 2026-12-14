@@ -52,4 +52,12 @@ Approved by the owner on 14 Dec ("build 'procedure learns' with a hard stop"). H
 - Panel: the step tile shows a sliders mark and the step detail says "15 min to 30 min after 3 comebacks".
 - Evals: a tightened draft, a refused loosening, refused rewording, wrong limit and wrong kind, and the limits in comeback-patterns.
 
+## Added 14 Dec: the bill sees comebacks across work orders
+- QA may route a comeback to another work order at triage (the trade changed, for example a loose threshold tile goes to the finishes contractor). The bill check used to look for comebacks among the same work order's items only.
+- Now `meta:billComebacks` indexes comebacks by the item they came back after, with done (proven or no defect). Every chain write of a comeback updates its entry and refreshes the original item's work order too; a recalculation rebuilds the whole index from every item. The snapshot version went to 3, so older snapshots rebuild once.
+- On the original's work order the lump sum stays held while the comeback is open ("came back as HL-x, held until it is proven"), wherever the comeback went. On the work order it went to, it is billed as that contractor's own item and holds nothing else.
+- The contractor record already counted a comeback against whoever fixed the original; it now leaves out one QA rejected at triage (no defect), and a rejected comeback no longer holds the first visit.
+- Reset DemoDev keeps QA's marks on comebacks raised on the site and writes the seeded marks again.
+- Pay app #1 on WO-113 is unchanged: $694 certifiable, $2,060 withheld, $960 withheld on its labor line (the seed's comebacks are all on their original work order).
+
 Not built, on purpose: a test pressure is in the step's wording, so the gate cannot read it; the witness on that hold point checks it. Only tightened times are timed (older pages' times stay evidence wording), and a timed last step has no next step to time. A UI to mark or change the step on a comeback after triage (the mark is frozen with the audit).

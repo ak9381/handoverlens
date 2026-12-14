@@ -3349,7 +3349,9 @@ export class HandoverService {
 
   /** The failed step QA marked on each seeded comeback (fictional), by issue key: what the comeback patterns group. */
   private async seedComebackSteps(keys: string[]) {
-    const steps: Record<string, ComebackStep> = {};
+    // QA's marks on comebacks outside the seed (triaged on this site) stay; the seeded items get the seed's again.
+    const seeded = new Set(keys);
+    const steps: Record<string, ComebackStep> = Object.fromEntries(Object.entries((await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps')) ?? {}).filter(([k]) => !seeded.has(k)));
     SEED_SNAGS.forEach((sn, i) => {
       const orig = sn.comebackOf !== undefined ? SEED_SNAGS[sn.comebackOf] : undefined;
       const proc = orig && PROCEDURES.find((d) => d.discipline === orig.discipline);

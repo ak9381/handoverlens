@@ -49,3 +49,12 @@ export async function photo(svc: HandoverService, caller: { accountId: string },
   if (!r.ok) throw new Error(JSON.stringify(r));
   return r.data.photoKey;
 }
+
+/** The owner of the unit says "not fixed" on a closed item; returns the comeback key. */
+export async function cameBack(ctx: { svc: HandoverService }, unitId: string, ref: string, note: string, caller = { accountId: 'akash' }) {
+  if (!(await ctx.svc.setPersonaView(caller, { persona: 'tenant', unitId })).ok) throw new Error('persona');
+  const no = await ctx.svc.tenantConfirmFixed(caller, { ref, fixed: false, note });
+  if (!no.ok) throw new Error(JSON.stringify(no));
+  if (!(await ctx.svc.setPersonaView(caller, { persona: 'developer' })).ok) throw new Error('persona');
+  return no.data.comeback!;
+}
