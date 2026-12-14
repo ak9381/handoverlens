@@ -1,7 +1,7 @@
 // Shared contract for the VP view, trail, thread and reviewer notify (Tracks A, B and C).
 import type { CauseClass, PayerDraft, Role } from './types';
 export type Cited = { n: number; text: string; sources: string[] };
-export type HeldLine = { woId: string; billNo: string; label: string; lineNo: number; issueKey?: string; amount: number; hold: number; reasons: string[]; certified: boolean };
+export type HeldLine = { woId: string; billNo: string; label: string; lineNo: number; issueKey?: string; seq?: number; amount: number; hold: number; reasons: string[]; certified: boolean };
 export type Opened = { kind: 'qa' | 'owner' | 'field' | 'comeback'; of?: string; by: string; at: string };
 export type TrailCause = { cause: CauseClass | 'not_recorded'; status?: 'recorded' | 'confirmed' | 'returned'; causedByWo?: string; recordedBy?: string; confirmedBy?: string };
 export type TrailItem = { issueKey: string; unitId: string; room: string; state: string; opened: Opened; cause: TrailCause; procedure?: { procedureId: string; version: string; proven: number; total: number }; failedStep?: { procedureId: string; version: string; stepNo: number; stepName: string; note: string; by?: string }; contractor: string; woId: string; crew: string[]; crewMax?: number; checkers: string[]; teams?: { checker: string[]; crew: string[]; same: boolean }; lines: HeldLine[]; held: number; payer?: { kind: PayerDraft['payerKind']; status: PayerDraft['status'] }; comebackOf?: string; comebacks: string[]; missingOriginal?: boolean };

@@ -106,16 +106,17 @@ export class VpDesk {
         const what = WAITS[st.status as keyof typeof WAITS];
         if (what && st.record) waiting.push({ issueKey: sn.issueKey, what: what.replace('%s', String(st.seq)), since: st.record.recordedAt });
         const r = st.record;
-        // shortcut: the pay app line is matched by item only (HeldLine has no step); the first held line of the item is named.
         if (r?.crew !== undefined && r.witnessCrew !== undefined) {
-          const line = lines.find((l) => l.issueKey === sn.issueKey && l.hold > 0);
+          // The pay app line that bills this step; a line billed for the whole item (no step) when there is none.
+          const held = lines.filter((l) => l.issueKey === sn.issueKey && l.hold > 0);
+          const line = held.find((l) => l.seq === st.seq) ?? held.find((l) => l.seq === undefined);
           headcount.push({ issueKey: sn.issueKey, seq: st.seq, claimed: r.crew, seen: r.witnessCrew, ...(line ? { ref: lineRef(line) } : {}) });
         }
       }
       if (sn.state === 'chain_complete') waiting.push({ issueKey: sn.issueKey, what: 'sign-off waits on QA', since: c.records.map((r) => r.recordedAt).sort().pop() ?? sn.raisedAt });
     }
     const week = weekOf(siteDay(now, rules.timeZone));
-    const input: VpInput = { facts, wos, lines, overdue, now, weekFrom: week.from, weekTo: week.to, currency: s.currency ?? 'USD' };
+    const input: VpInput = { facts, wos, lines, overdue, now, weekFrom: week.from, weekTo: week.to, currency: s.currency ?? 'USD', timeZone: rules.timeZone };
     return { input, waiting, headcount };
   }
 

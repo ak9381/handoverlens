@@ -49,6 +49,8 @@ describe('held pay app lines', () => {
     expect(lines.filter((l) => l.billNo === 'RA-2').reduce((n, l) => n + l.hold, 0)).toBe(2280);
     expect(lines.every((l) => !l.certified)).toBe(true);
     expect(lines.find((l) => l.lineNo === 3 && l.billNo === 'RA-1')).toMatchObject({ issueKey: 'HL-14', reasons: ['1 came back as HL-19, held until it is proven'] });
+    // Each line carries the step it bills, so a discrepancy about a step cites that step's line.
+    expect(lines.find((l) => l.lineNo === 1 && l.billNo === 'RA-1')).toMatchObject({ issueKey: 'HL-10', seq: 6 });
   });
 
   it('Bills tab sheet unchanged: Pay app #1 billed 2754, certifiable 694, hold 2060', async () => {

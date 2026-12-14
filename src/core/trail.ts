@@ -6,6 +6,7 @@ import { CAUSE_CLASSES } from './types';
 import type { ComebackStep } from './comebacks';
 import { comebackRate } from './scorecard';
 import { money } from './bill';
+import { siteDay } from './muster';
 import type { CauseBucket, Cited, HeldLine, Opened, Rollup, StepGroup, Trail, TrailItem, VpNumbers } from './vpTypes';
 
 export type ItemFacts = {
@@ -22,7 +23,7 @@ export type ItemFacts = {
   total: number;
 };
 /** weekFrom, weekTo: site days (YYYY-MM-DD). overdue: the keys the due rules found late. */
-export type VpInput = { facts: ItemFacts[]; wos: WorkOrder[]; lines: HeldLine[]; overdue: Set<string>; now: string; weekFrom: string; weekTo: string; currency: string };
+export type VpInput = { facts: ItemFacts[]; wos: WorkOrder[]; lines: HeldLine[]; overdue: Set<string>; now: string; weekFrom: string; weekTo: string; currency: string; timeZone?: string };
 
 export const VP_NOTE =
   "Counted from punch items, causes, steps, decisions and pay app lines stored in SmartSnagFix. A comeback counts against the contractor who fixed the first visit. Under five closed items the rate is a count. Money held is the hold on pay app lines; on a bill not yet certified it is SmartSnagFix's recommendation.";
@@ -201,8 +202,8 @@ export function vpNumbers(input: VpInput): VpNumbers {
   const keys = (pred: (f: ItemFacts) => boolean) => live.filter(pred).map((f) => f.snag.issueKey);
   const closed = live.filter((f) => isClosed(f.snag));
   const pc = provenAndComebacks(closed, live);
-  // shortcut: compares the UTC date of signedAt with the site week; upgrade to site days if a close near midnight matters.
-  const inWeek = (iso?: string) => !!iso && iso.slice(0, 10) >= input.weekFrom && iso.slice(0, 10) <= input.weekTo;
+  // The site week holds site days: a close just before midnight on site counts on that day.
+  const inWeek = (iso?: string) => !!iso && siteDay(iso, input.timeZone) >= input.weekFrom && siteDay(iso, input.timeZone) <= input.weekTo;
   return {
     open: cited(keys((f) => isOpen(f.snag))),
     overdue: cited(keys((f) => input.overdue.has(f.snag.issueKey))),

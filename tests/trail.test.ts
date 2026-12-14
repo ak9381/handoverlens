@@ -140,6 +140,13 @@ describe('VP numbers', () => {
     expect(n.backCharges).toEqual({ n: 2, text: '2', sources: ['A', 'C'] });
   });
 
+  it('proven this week counts the site day of the sign-off, not its UTC date', () => {
+    // Chicago: 03:00 UTC on Dec 14 is Sunday Dec 13 (last week); 03:00 UTC on Dec 21 is Sunday Dec 20 (this week).
+    const f = [facts(snag('E', { state: 'closed', signedAt: '2026-12-14T03:00:00.000Z', signedBy: 'qa-1' })), facts(snag('F', { state: 'closed', signedAt: '2026-12-21T03:00:00.000Z', signedBy: 'qa-1' }))];
+    expect(vpNumbers(input(f, { timeZone: 'America/Chicago' })).provenThisWeek.sources).toEqual(['F']);
+    expect(vpNumbers(input(f)).provenThisWeek.sources).toEqual(['E']);
+  });
+
   it('an empty project: every number is 0, nothing is NaN', () => {
     const n = vpNumbers(input([]));
     for (const c of Object.values(n) as Cited[]) expect(c.n).toBe(0);

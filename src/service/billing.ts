@@ -574,7 +574,7 @@ export class BillingDesk {
       for (const bill of [...d.bills].sort((a, b) => num(a) - num(b))) {
         const sheet = await this.sheetOf(bill, async () => d);
         const certified = bill.status === 'certified';
-        for (const l of [...sheet.lines].sort((a, b) => a.no - b.no)) out.push({ woId: wo.woId, billNo: bill.billNo, label: billLabel(bill.billNo), lineNo: l.no, ...(l.issueKey ? { issueKey: l.issueKey } : {}), amount: l.amount, hold: l.holdAmount, reasons: l.reasons, certified });
+        for (const l of [...sheet.lines].sort((a, b) => a.no - b.no)) out.push({ woId: wo.woId, billNo: bill.billNo, label: billLabel(bill.billNo), lineNo: l.no, ...(l.issueKey ? { issueKey: l.issueKey } : {}), ...(l.seq !== undefined ? { seq: l.seq } : {}), amount: l.amount, hold: l.holdAmount, reasons: l.reasons, certified });
       }
     }
     return out;
