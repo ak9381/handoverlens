@@ -11,6 +11,7 @@ import {
   addScan, checkFrames, FAL_SUBMIT_URL, falInput, MAX_GLB_BYTES, NOT_SET_UP, readPointCloud, readStatus, readSubmit, SCAN_ID, SCAN_TTL_S, TOO_LARGE, underScanCap,
   type ScanCount, type ScanJob,
 } from './scan';
+import { publicRoute, type PublicEnv } from './public';
 import { addLook, checkLookInput, cropBox, CROP_PX, FRAME_PX, LOOK_MODELS, modelInput, readLook, replyText, underLookCap, type LookCount, type LookInput, type LookOut } from './look';
 
 export interface Env {
@@ -32,6 +33,8 @@ export interface Env {
   /** Total time for one look, both models together (ms). */
   LOOK_BUDGET_MS?: string;
 }
+// Public mode's bindings and caps (src/public.ts): Workers AI and the daily limits.
+export type WorkerEnv = Env & PublicEnv;
 
 type Fit = { app?: { apiBaseUrl?: string; installationId?: string }; context?: { cloudId?: string } };
 
@@ -40,9 +43,15 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 const rpcError = (id: unknown, code: number, message: string) => json({ jsonrpc: '2.0', id, error: { code, message } });
 
 export default {
-  async fetch(req: Request, env: Env): Promise<Response> {
+  async fetch(req: Request, env: WorkerEnv): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === '/healthz') return new Response('ok');
+    // Public mode: no sign-in, except the directory push, which carries the Forge token like every other route.
+    // The photo read is the same call as /look (runLook): the crop around the pin, Gemma 4, then Mistral.
+    if (url.pathname.startsWith('/public/')) {
+      const install = async () => { const f = await verifyFit(req, env); return f ? installOf(f) || undefined : undefined; };
+      return publicRoute(req, env, install, env.AI ? async (i) => runLook(env, i.history?.length ? i : await prepareImages(env, i)) : undefined);
+    }
     if (url.pathname === '/look') {
       if (req.method !== 'POST') return new Response('Not found', { status: 404 });
       const fit = await verifyFit(req, env);

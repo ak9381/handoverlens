@@ -46,7 +46,7 @@ describe('look input and output', () => {
     expect(parts[0].text).toContain('25 percent across and 75 percent down');
     const r2 = lookMessages({ words: 'water here', room: 'Bath', seen: 'A stain.', history: [{ q: 'Wet now?', a: 'Yes' }] });
     expect(typeof r2[1].content).toBe('string');
-    expect(r2[1].content).toContain('The engineer answered: "Yes"');
+    expect(r2[1].content).toContain('The person answered: "Yes"');
     expect(modelInput(LOOK_MODELS[0], { words: '', room: '', crop: jpeg })).toMatchObject({ max_tokens: 300, chat_template_kwargs: { enable_thinking: false } });
     expect(modelInput(LOOK_MODELS[1], { words: '', room: '', crop: jpeg })).not.toHaveProperty('chat_template_kwargs');
   });

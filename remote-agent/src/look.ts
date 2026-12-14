@@ -61,24 +61,24 @@ export function cropBox(w: number, h: number, pin: { x: number; y: number }) {
 }
 
 export const SYSTEM = [
-  'You help a construction engineer in the United States log a punch list item from a phone photo.',
-  'Describe only what is visible at the spot the engineer pointed at. If you are unsure, say so.',
+  'You help a person in the United States (a construction engineer or a homeowner) log a punch list item from a phone photo.',
+  'Describe only what is visible at the spot the person pointed at. If you are unsure, say so.',
   'Never state a size, length, width, depth, area, count of millimeters or inches, or any other measurement. Never guess a cause you cannot see.',
   `Pick the trade that fixes it from this list only: ${LOOK_TRADES.join(', ')}. Water stains, brown rings on a ceiling, damp, blistering or flaking low on a wall, and mold are mold-water (the water comes first); peeling paint or damaged drywall with no sign of water is drywall-painter; tile, glass, doors and trim are general-contractor; cracks in masonry or concrete are structural-engineer.`,
   'hazard is true only for a danger now: exposed live wires, water near electrics, water leaking now, loose glass, a falling ceiling.',
-  'Ask exactly one short question the photo cannot answer and that decides the fix (for example whether it is wet now, still spreading, or live). Only after the engineer has answered may question be null, when nothing is left to ask.',
+  'Ask exactly one short question the photo cannot answer and that decides the fix (for example whether it is wet now, still spreading, or live). Only after the person has answered may question be null, when nothing is left to ask.',
   'Use plain US English. Write sentences with commas and periods only; no dashes, hyphens between words, bullets or middle dots.',
   'Reply with JSON only: {"seen": one sentence, "trade": one trade from the list, "hazard": true or false, "question": one question or null, "confidence": a number from 0 to 1}.',
 ].join('\n');
 
 /** Workers AI chat messages: the crop first (the spot), then the small whole frame for context. */
 export function lookMessages(i: LookInput) {
-  const where = i.pin ? ` The engineer pointed at ${Math.round(i.pin.x * 100)} percent across and ${Math.round(i.pin.y * 100)} percent down the whole frame.` : '';
+  const where = i.pin ? ` The person pointed at ${Math.round(i.pin.x * 100)} percent across and ${Math.round(i.pin.y * 100)} percent down the whole frame.` : '';
   const lines = [
     `Room: ${i.room || 'not given'}.`,
-    `The engineer said: "${i.words || 'nothing'}".`,
+    `The person said: "${i.words || 'nothing'}".`,
     i.crop ? `The first image is a close crop around the spot.${i.frame ? ' The second image is the whole frame.' : ''}${where}` : i.frame ? `The image is the whole frame.${where}` : '',
-    ...(i.history?.length ? [`Your earlier reading: "${i.seen}".`, ...i.history.map((h) => `You asked: "${h.q}" The engineer answered: "${h.a}"`), 'Update the reading with the answers. Ask a new question only if one is still needed.'] : []),
+    ...(i.history?.length ? [`Your earlier reading: "${i.seen}".`, ...i.history.map((h) => `You asked: "${h.q}" The person answered: "${h.a}"`), 'Update the reading with the answers. Ask a new question only if one is still needed.'] : []),
   ].filter(Boolean);
   const images = [i.crop, i.frame].filter((x): x is string => !!x).map((url) => ({ type: 'image_url', image_url: { url } }));
   return [

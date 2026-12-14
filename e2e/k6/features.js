@@ -871,8 +871,12 @@ export async function fixerNetwork() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&view=portal&request=DCP-901&fixerjoin', '[data-testid="fixer-join"]', { width: 390, height: 844, name: 'portal' });
   try {
     await fillJoin(page);
+    await page.getByTestId('fx-publish').check();
     await timed('fixer-join', () => page.getByTestId('fx-save').click(), () => until(page, () => /Waiting for the builder/.test(document.querySelector('[data-testid="fixer-join-status"]')?.textContent ?? '')));
     ok(/Waiting for the builder to check your license/.test(await text(page, '[data-testid="fixer-join-status"]')), 'fixer network: the join form is sent and waits for the check');
+    // 15 Dec: the consent box for the public phone mode, ticked here and kept on the saved application.
+    ok(/^Show my business to people nearby who ask SmartSnagFix$/.test((await text(page, '[data-testid="fx-publish-row"]')).trim()) && (await page.getByTestId('fx-publish').isChecked()), 'fixer network: the consent box is ticked and kept after sending');
+    ok(((await call(page, 'listFixers')).data?.fixers ?? []).some((f) => f.id === 'f-DCP-901' && f.publish === true), 'fixer network: the saved application carries the consent');
     // A different person, playing QA, checks the license and approves.
     await page.setViewportSize({ width: 1440, height: 900 });
     await page.goto(BASE + '?mock&as=checker', { waitUntil: 'load' });

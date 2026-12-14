@@ -223,6 +223,10 @@ export type LookCall = { crop?: string; frame?: string; pin?: { x: number; y: nu
 export interface PhotoLooker {
   look(input: LookCall): Promise<import('../core/look').LookReply | { error: string; status?: number }>;
 }
+/** The public fixer directory on the Worker (remote-agent/ /public/directory): this site's published snapshot, whole. */
+export interface PublicDirectory {
+  push(fixers: import('../core/publicDirectory').PublishedFixer[]): Promise<void>;
+}
 
 export interface RoomScanner {
   start(frames: string[]): Promise<{ scanId: string } | { error: string; unavailable?: boolean }>;
@@ -294,6 +298,8 @@ export type Deps = {
   graph?: GraphSink;
   /** Room in 3D from a video. Absent: "Scan the room" says it is not set up. */
   scanner?: RoomScanner;
+  /** Where approved fixers who agreed to be shown are published. Absent: nothing leaves the site. */
+  publicDirectory?: PublicDirectory;
   /** Setup shows the video story buttons only when the site sets HL_DEMO_TOOLS=on (recording the demo, not for judges). */
   demoTools?: boolean;
   now?: () => string;

@@ -5,6 +5,7 @@ import { fail, ok, type Result } from '../core/types';
 import { FIXER_TRADES, fixerTrade, fixerTradeKey, publicSearch, validZip, type PublicSearch } from '../core/fixer';
 import { FICTIONAL_FIXERS, fixerForm, fixerLicenseUrl, FIXERS_PER_JOB, JOBS_PER_DAY, nearestFixers, pickOffer, replyTo, type Fixer, type FixerJob, type FixerStatus, type OfferStatus } from '../core/fixerNetwork';
 import { DEMO_FIXERS } from '../seed/fixers';
+import { publishedFixers } from '../core/publicDirectory';
 import { sha256Hex } from '../core/photo';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
@@ -17,7 +18,7 @@ export type FixerHost = {
   safe: <T>(fn: () => Promise<Result<T>>) => Promise<Result<T>>;
 };
 
-export type FixerRow = { id: string; name: string; trades: string[]; tradeKeys: string[]; baseZip: string; radiusMiles: number; licence: string; licenceState: string; licenseUrl: string; contact: string; status: FixerStatus; fictional?: true; joinRequestKey?: string };
+export type FixerRow = { id: string; name: string; trades: string[]; tradeKeys: string[]; baseZip: string; radiusMiles: number; licence: string; licenceState: string; licenseUrl: string; contact: string; status: FixerStatus; publish?: true; fictional?: true; joinRequestKey?: string };
 export type JobOfferRow = { fixer: string; status: OfferStatus; price?: number; earliest?: string; miles?: number; licence: string; licenceState: string; licenseUrl: string; fictional?: true };
 export type SentJob = { sent: true; jobId: string; trade: string; zip: string; sentTo: { fixer: string; miles?: number }[]; alreadySent?: true; note: string };
 export type NoFixers = { sent: false; message: string; publicSearch?: PublicSearch };
@@ -30,7 +31,7 @@ export const PREVIEW_JOIN_TYPE = 'fixer-join';
 const REPLIES_NOTE = 'Prices and dates come from the fixers. SmartSnagFix has not checked them or their license.';
 const STAFF_ONLY = 'QA or a Jira admin checks fixers. Ask a Jira admin to add you in SmartSnagFix setup.';
 const clean = (v: unknown, n: number) => String(v ?? '').replace(/\s+/g, ' ').trim().slice(0, n);
-const row = (f: Fixer): FixerRow => ({ id: f.id, name: f.name, trades: f.trades.map((t) => fixerTrade(t) ?? t), tradeKeys: f.trades, baseZip: f.baseZip, radiusMiles: f.radiusMiles, licence: f.licence, licenceState: f.licenceState, licenseUrl: fixerLicenseUrl(f), contact: f.contact, status: f.status, ...(f.fictional ? { fictional: true as const } : {}), ...(f.joinRequestKey ? { joinRequestKey: f.joinRequestKey } : {}) });
+const row = (f: Fixer): FixerRow => ({ id: f.id, name: f.name, trades: f.trades.map((t) => fixerTrade(t) ?? t), tradeKeys: f.trades, baseZip: f.baseZip, radiusMiles: f.radiusMiles, licence: f.licence, licenceState: f.licenceState, licenseUrl: fixerLicenseUrl(f), contact: f.contact, status: f.status, ...(f.publish ? { publish: true as const } : {}), ...(f.fictional ? { fictional: true as const } : {}), ...(f.joinRequestKey ? { joinRequestKey: f.joinRequestKey } : {}) });
 
 export class FixerDesk {
   constructor(private h: FixerHost) {}
@@ -75,9 +76,18 @@ export class FixerDesk {
       if (f.status === status) return ok({ fixer: row(f) });
       const next: Fixer = { ...f, status, decidedBy: caller.accountId, decidedAt: this.h.now() };
       await this.h.store.putMeta(`fixer:${id}`, next);
+      await this.pushDirectory();
       if (f.joinRequestKey) await this.h.deps.jira.commentOnRequest(f.joinRequestKey, status === 'approved' ? 'You are approved. Job requests near you will come to you as new requests here.' : 'The builder did not approve this application. Reply here if something on it was wrong.').catch(() => undefined);
       return ok({ fixer: row(next) });
     });
+  }
+
+  /** The site's whole published snapshot, after any approval change. A failed push never blocks the decision. */
+  private async pushDirectory(): Promise<void> {
+    const dir = this.h.deps.publicDirectory;
+    if (!dir) return;
+    const own = (await this.h.store.listMeta<Fixer>('fixer:')).map((x) => x.value);
+    await dir.push(publishedFixers(own)).catch(() => undefined);
   }
 
   // ---------- the fixer, in the portal ----------

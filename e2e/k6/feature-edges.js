@@ -595,6 +595,7 @@ async function fixerNetworkEdges() {
     const page = a.page;
     let r = await sideways(page);
     ok(r.scroll <= 0, `390px join form: no sideways scroll (${r.scroll}px${r.wide.length ? `: ${r.wide.join(', ')}` : ''})`);
+    ok(!(await page.getByTestId('fx-publish').isChecked()), 'fixer join: the consent box for the public phone mode starts unticked');
     await fillJoin(page, { ...JOIN, zip: '7872' });
     await page.getByTestId('fx-save').click();
     await page.locator('.hl-msg.error').waitFor();
@@ -608,6 +609,7 @@ async function fixerNetworkEdges() {
     await page.goto(BASE + '?mock&view=portal&request=DCP-902&fixerjoin', { waitUntil: 'load' });
     await page.getByTestId('fixer-join-status').waitFor();
     ok(/Waiting for the builder/.test(await text(page, '[data-testid="fixer-join-status"]')) && (await page.getByTestId('fx-licence').inputValue()) === JOIN.licence, 'fixer join: after a reload the form keeps the details and still waits');
+    ok(!(await page.getByTestId('fx-publish').isChecked()) && !((await call(page, 'listFixers')).data?.fixers ?? []).some((f) => f.id === 'f-DCP-902' && f.publish), 'fixer join: not ticked, not published, after a reload too');
 
     // Settings, Fixers: 390 px and a double tap on Approve, as a different person.
     await page.goto(BASE + '?mock&as=checker', { waitUntil: 'load' });

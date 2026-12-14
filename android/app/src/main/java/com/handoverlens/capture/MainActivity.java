@@ -64,7 +64,9 @@ import java.util.concurrent.Executors;
  */
 public class MainActivity extends Activity {
     private static final int SPEECH = 2, CAM_PERM = 10, MIC_PERM = 11;
-    private enum Screen { SIGN_IN, CAMERA, PIN, SENT, WAITING, REPORTS, RECHECK }
+    // START and the P_ screens are public mode (no sign-in): ZIP, photo and words, the read, the warranty question,
+    // "report it to your builder", and the fixers near the ZIP. One decision per screen.
+    private enum Screen { SIGN_IN, CAMERA, PIN, SENT, WAITING, REPORTS, RECHECK, START, P_ZIP, P_WORDS, P_READ, P_WARRANTY, P_BUILDER, P_FIXERS }
     // The web app's tokens (DESIGN.md): paper and ink, blueprint blue only for the one action; flat, no shadows, no gradients.
     static final int GROUND = 0xFFEEEEEE, PAPER = 0xFFF6F6F6, RAISED = 0xFFFAFAFA, INK = 0xFF1E1F21, SUBTLE = 0xFF4E5054,
             RULE_BOLD = 0xFF7D7D7D, ACCENT = 0xFF1E4E8C, ON_ACCENT = 0xFFF6F6F6, REFUSED = 0xFFB3261E;
@@ -143,6 +145,16 @@ public class MainActivity extends Activity {
     private long downAt;
     private Object backCallback;
 
+    // Public mode: the person's ZIP (kept on the phone), the reads so far, their answers and the fixers near them.
+    private boolean publicMode, looking;
+    private String zip = "", lookError;
+    private Public.Read read;
+    // The first round's reading, which later rounds send back with the answers.
+    private String firstSeen;
+    private final java.util.List<String[]> answers = new ArrayList<>();
+    private Public.Fixers fixerList;
+    private String fixersError;
+
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
@@ -155,7 +167,8 @@ public class MainActivity extends Activity {
         camThread.start();
         camHandler = new Handler(camThread.getLooper());
         // The camera screen itself opens in onResume.
-        if (secrets.has()) { loadCatalog(); screen = Screen.CAMERA; } else showSignIn(null);
+        zip = Public.savedZip(this);
+        if (secrets.has()) { loadCatalog(); screen = Screen.CAMERA; } else show(Screen.START);
     }
 
     @Override
@@ -197,6 +210,7 @@ public class MainActivity extends Activity {
      * back to the photo. Camera and sign in: the system's back (leave the app).
      */
     private void goBack() {
+        if (publicBack()) return;
         if (screen == Screen.PIN && !sending) retake();
         else if (screen == Screen.RECHECK && !sending) show(Screen.PIN);
         else if (screen == Screen.CAMERA && recheck != null) { recheck = null; show(Screen.REPORTS); }
@@ -204,7 +218,21 @@ public class MainActivity extends Activity {
         else if (screen == Screen.SENT) nextDefect();
     }
 
+    /** Public mode, one step back each time; the start screen and the system's back leave the app. */
+    private boolean publicBack() {
+        if (screen == Screen.SIGN_IN && !secrets.has()) show(Screen.START);
+        else if (!publicMode) return false;
+        else if (screen == Screen.CAMERA || screen == Screen.P_ZIP) { publicMode = false; show(Screen.START); }
+        else if (screen == Screen.P_WORDS && !looking) retake();
+        else if (screen == Screen.P_READ && !looking) show(Screen.P_WORDS);
+        else if (screen == Screen.P_WARRANTY) show(Screen.P_READ);
+        else if (screen == Screen.P_BUILDER || screen == Screen.P_FIXERS) show(Screen.P_WARRANTY);
+        return true;
+    }
+
     private boolean ownBack() {
+        if (screen == Screen.SIGN_IN) return !secrets.has();
+        if (publicMode) return screen != Screen.START;
         return screen == Screen.PIN || screen == Screen.SENT || screen == Screen.WAITING || screen == Screen.REPORTS || screen == Screen.RECHECK
                 || screen == Screen.CAMERA && recheck != null;
     }
@@ -228,9 +256,10 @@ public class MainActivity extends Activity {
     }
 
     private void show(Screen s) {
-        if ((screen == Screen.PIN || screen == Screen.RECHECK) && note != null) noteText = note.getText().toString();
+        if ((screen == Screen.PIN || screen == Screen.RECHECK || screen == Screen.P_WORDS) && note != null) noteText = note.getText().toString();
         stopListening();
         closeCamera();
+        if (s == Screen.START) publicMode = false;
         screen = s;
         frame.removeAllViews();
         statusView = null;
@@ -249,14 +278,22 @@ public class MainActivity extends Activity {
         else if (s == Screen.WAITING) showWaiting();
         else if (s == Screen.REPORTS) showReports();
         else if (s == Screen.RECHECK) showRecheck();
+        else if (s == Screen.START) showStart();
+        else if (s == Screen.P_ZIP) showZip();
+        else if (s == Screen.P_WORDS) showPublicWords();
+        else if (s == Screen.P_READ) showRead();
+        else if (s == Screen.P_WARRANTY) showWarranty();
+        else if (s == Screen.P_BUILDER) showBuilder();
+        else if (s == Screen.P_FIXERS) showFixers();
         frame.requestApplyInsets(); // new views only get the bar sizes on a fresh pass
     }
 
     // ---------- sign in (once) ----------
     private void showSignIn(String error) {
         screen = Screen.SIGN_IN;
+        publicMode = false;
         frame.removeAllViews();
-        handleBack(false);
+        handleBack(ownBack());
         lightBars(true);
         ScrollView scroll = new ScrollView(this);
         LinearLayout root = column(dp(20));
@@ -299,7 +336,7 @@ public class MainActivity extends Activity {
                 refreshPlace();
                 refreshWaiting();
                 refreshWaitingEntry();
-                if (screen == Screen.CAMERA && recheck == null && preview != null && place.unit(catalog) == null) pickPlace();
+                if (screen == Screen.CAMERA && !publicMode && recheck == null && preview != null && place.unit(catalog) == null) pickPlace();
             });
         });
     }
@@ -394,7 +431,7 @@ public class MainActivity extends Activity {
 
         FrameLayout.LayoutParams top = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         top.topMargin = dp(12);
-        over.addView(placeBar(true), top);
+        if (!publicMode) over.addView(placeBar(true), top); // public mode has no unit or room
         if (recheck != null && recheck.proofId != null) {
             // The last proof photo, small in a corner, so the same spot can be framed without covering the view.
             View proof = thumbView(recheck.proofId, 96);
@@ -439,7 +476,7 @@ public class MainActivity extends Activity {
 
         // Above the shutter row: the items whose next decision is mine (hidden until the list is read, or if the site
         // has no index yet), and beside it everything I raised. Neither on a re-check: the camera has one job there.
-        if (recheck == null) {
+        if (recheck == null && !publicMode) {
             LinearLayout entries = new LinearLayout(this);
             waitingEntry = entry(() -> { show(Screen.WAITING); refreshWaiting(); });
             entries.addView(waitingEntry);
@@ -458,7 +495,7 @@ public class MainActivity extends Activity {
     }
 
     /** What the camera says while nothing is happening. */
-    private String idleHint() { return !catalogNote.isEmpty() ? catalogNote : "Hold the button, point at the problem and say what is wrong."; }
+    private String idleHint() { return !publicMode && !catalogNote.isEmpty() ? catalogNote : "Hold the button, point at the problem and say what is wrong."; }
 
     /** A dark entry over the camera, 56 dp tall. */
     private TextView entry(Runnable open) {
@@ -607,7 +644,7 @@ public class MainActivity extends Activity {
         if (recording || finishing || recorder != null) return;
         if (session == null || cam == null) { setStatus("The camera is starting."); return; }
         // Still loading: record anyway under the place carried from last time; Send checks it against the list.
-        if (recheck == null && (catalog == null ? place.savedLabel().isEmpty() : place.room(catalog) == null)) { pickPlace(); return; }
+        if (!publicMode && recheck == null && (catalog == null ? place.savedLabel().isEmpty() : place.room(catalog) == null)) { pickPlace(); return; }
         if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED && !askedMic) {
             // Asked before recording starts: the system's question would stop the camera halfway through a clip.
             askedMic = true;
@@ -772,7 +809,11 @@ public class MainActivity extends Activity {
         status = chosen.found ? "" : "The app did not see a pointing finger, so tap where the problem is.";
         verdict = null;
         hazard = null;
-        show(Screen.PIN);
+        read = null;
+        answers.clear();
+        fixerList = null;
+        lookError = null;
+        show(publicMode ? Screen.P_WORDS : Screen.PIN);
     }
 
     /** Leaving the camera mid-clip: stop and drop it. */
@@ -976,6 +1017,7 @@ public class MainActivity extends Activity {
 
     private void retake() {
         clipFile().delete();
+        PhotoProvider.file(this).delete();
         jpeg = null;
         bmp = null;
         px = py = -1;
@@ -1528,6 +1570,331 @@ public class MainActivity extends Activity {
                 runOnUiThread(() -> { thumbs.put(id, b); into.setImageBitmap(b); });
             } catch (Exception ignored) { } // the row still opens; the frame stays empty
         });
+    }
+
+    // ---------- public mode: anyone, no sign-in (docs/public-phone-contract.md) ----------
+    /** A scrolling column on paper, clear of the system bars. */
+    private LinearLayout page() {
+        frame.setBackgroundColor(GROUND);
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout col = column(dp(20));
+        scroll.addView(col);
+        padForBars(scroll);
+        frame.addView(scroll, new FrameLayout.LayoutParams(-1, -1));
+        return col;
+    }
+
+    /** A big button with one line under it saying who it is for. */
+    private Button door(LinearLayout col, String label, String who, boolean primary) {
+        Button b = button(col, label, primary, 80);
+        b.setTextSize(20);
+        b.setContentDescription(label + ". " + who);
+        TextView t = text(col, who, 16, SUBTLE);
+        t.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+        return b;
+    }
+
+    private void showStart() {
+        LinearLayout col = page();
+        col.setGravity(Gravity.BOTTOM);
+        col.setMinimumHeight(getResources().getDisplayMetrics().heightPixels - dp(120));
+        title(text(col, Public.START_TITLE, 28, INK));
+        text(col, Public.START_LEAD, 18, SUBTLE).setPadding(0, dp(6), 0, dp(24));
+        door(col, Public.GET_HELP, Public.GET_HELP_WHO, true).setOnClickListener(v -> {
+            publicMode = true;
+            status = "";
+            show(Public.validZip(zip) ? Screen.CAMERA : Screen.P_ZIP);
+        });
+        door(col, Public.SIGN_IN, Public.SIGN_IN_WHO, false).setOnClickListener(v -> showSignIn(null));
+    }
+
+    private void showZip() {
+        LinearLayout col = page();
+        title(text(col, Public.ZIP_TITLE, 24, INK));
+        text(col, Public.ZIP_LEAD, 16, SUBTLE);
+        EditText z = field(col, "ZIP code", "78701", 0, zip);
+        z.setInputType(InputType.TYPE_CLASS_NUMBER);
+        z.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(5)});
+        z.setAutofillHints(View.AUTOFILL_HINT_POSTAL_CODE);
+        statusView = text(col, "", 16, REFUSED);
+        statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        setStatus("");
+        button(col, Public.ZIP_SAVE, true, 72).setOnClickListener(v -> {
+            String t = z.getText().toString().trim();
+            if (!Public.validZip(t)) { setStatus(Public.ZIP_BAD); return; }
+            zip = t;
+            Public.saveZip(this, t);
+            fixerList = null;
+            show(read != null ? Screen.P_FIXERS : Screen.CAMERA);
+        });
+    }
+
+    /** The photo with the mark where the finger pointed, the words heard, then Look at it. */
+    private void showPublicWords() {
+        PinImageView photo = new PinImageView(this);
+        photo.setImageBitmap(bmp);
+        photo.px = px;
+        photo.py = py;
+        photo.setContentDescription(px < 0 ? "Photo: tap where the problem is." : "Photo with the problem marked. Tap again to move the mark.");
+        photo.setOnClickListener(v -> { px = photo.px; py = photo.py; if (px >= 0) setStatus(""); });
+        LinearLayout col = withPhoto(photo);
+        text(col, px < 0 ? "Tap the photo where the problem is." : "The mark is where you pointed. Drag it if it is off.", 15, SUBTLE).setGravity(Gravity.CENTER);
+        noteAndTalk(col, "What is wrong", Public.WORDS_HINT, "Say what is wrong");
+        if (lookError != null) setStatus(lookError);
+        LinearLayout row = new LinearLayout(this);
+        LinearLayout.LayoutParams rl = new LinearLayout.LayoutParams(-1, -2);
+        rl.topMargin = dp(10);
+        col.addView(row, rl);
+        Button again = button(null, "Retake", false, 64);
+        again.setContentDescription("Retake the photo");
+        again.setOnClickListener(v -> { if (!looking) retake(); });
+        row.addView(again, new LinearLayout.LayoutParams(0, dp(64), 1));
+        Button go = button(null, looking ? Public.LOOKING : Public.LOOK, true, 64);
+        go.setTextSize(20);
+        go.setEnabled(!looking);
+        go.setContentDescription("Look at it. Sends the photo, your words and your ZIP to SmartSnagFix. Nothing is kept.");
+        go.setOnClickListener(v -> firstLook());
+        LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(0, dp(64), 2);
+        gl.leftMargin = dp(10);
+        row.addView(go, gl);
+    }
+
+    private void firstLook() {
+        if (looking) return;
+        String words = note.getText().toString().trim();
+        if (px < 0) { setStatus("Tap the photo where the problem is."); return; }
+        if (words.length() < 3) { setStatus("Say or type what is wrong, in a few words."); return; }
+        if (bmp == null) { retake(); return; }
+        noteText = words;
+        answers.clear();
+        final Bitmap b = bmp;
+        final double x = px, y = py;
+        lookRound(() -> {
+            byte[] photo = Public.forLook(b, x, y);
+            try (java.io.FileOutputStream o = new java.io.FileOutputStream(PhotoProvider.file(this))) { o.write(photo); }
+            return Public.lookPayload(photo, x, y, null, words, zip, 1, answers);
+        });
+    }
+
+    private interface Payload { org.json.JSONObject make() throws Exception; }
+
+    /** One round of the read on the background queue; the screen stays as it was if it fails, with the reason. */
+    private void lookRound(Payload p) {
+        looking = true;
+        lookError = null;
+        show(screen);
+        io.execute(() -> {
+            Public.Read r = null;
+            String err = null;
+            try { r = Public.look(p.make()); }
+            catch (java.io.IOException e) { err = "No connection. Try again."; }
+            catch (Exception e) { err = e.getMessage(); }
+            final Public.Read got = r;
+            final String why = err;
+            runOnUiThread(() -> {
+                looking = false;
+                if (got != null) { if (answers.isEmpty()) firstSeen = got.seen; read = got; fixerList = null; show(Screen.P_READ); return; }
+                if (screen == Screen.P_READ && !answers.isEmpty()) answers.remove(answers.size() - 1);
+                lookError = why;
+                show(screen);
+            });
+        });
+    }
+
+    /** The read: the safety line first when there is a hazard, what we see (a suggestion), the trade, one question. */
+    private void showRead() {
+        if (read == null) { show(Screen.P_WORDS); return; }
+        LinearLayout col = page();
+        if (!read.safety.isEmpty()) {
+            TextView s = text(col, read.safety, 20, REFUSED);
+            s.setTypeface(Typeface.DEFAULT_BOLD);
+            s.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+            if (Public.calls911(read.hazard)) button(col, Public.CALL_911, true, 72).setOnClickListener(v -> startSafely(Public.dial("911"), "This phone cannot open the dialer. Call 911."));
+        }
+        if (bmp != null) {
+            PinImageView photo = new PinImageView(this);
+            photo.pinnable = false;
+            photo.setImageBitmap(bmp);
+            photo.px = px;
+            photo.py = py;
+            photo.setContentDescription("Your photo, with the problem marked");
+            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(-1, dp(180));
+            pl.topMargin = dp(8);
+            col.addView(photo, pl);
+        }
+        TextView label = text(col, Public.LABEL, 16, SUBTLE);
+        label.setTypeface(Typeface.DEFAULT_BOLD);
+        label.setAccessibilityHeading(true);
+        text(col, read.seen, 20, INK);
+        text(col, "Who fixes it: " + read.tradeLabel + ".", 18, INK);
+
+        boolean ask = !read.question.isEmpty() && answers.size() < Public.MAX_ROUNDS - 1;
+        if (ask) {
+            TextView q = text(col, read.question, 20, INK);
+            q.setTypeface(Typeface.DEFAULT_BOLD);
+            q.setPadding(0, dp(16), 0, dp(4));
+            // One full-width button per answer: big targets, and long answers never wrap into a clipped box.
+            for (String c : read.choices) {
+                Button b = button(col, c, false, 64);
+                b.setEnabled(!looking);
+                b.setContentDescription("Answer: " + c);
+                b.setOnClickListener(v -> answer(c));
+            }
+            noteAndTalk(col, Public.ASK_SAY, "Type your answer", "Say your answer");
+            note.setText("");
+            Button send = button(col, looking ? Public.LOOKING : Public.ANSWER, false, 64);
+            send.setEnabled(!looking);
+            send.setOnClickListener(v -> { String a = note.getText().toString().trim(); if (a.length() < 2) setStatus("Say or type your answer."); else answer(a); });
+        } else {
+            statusView = text(col, "", 16, REFUSED);
+            statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        }
+        setStatus(lookError == null ? "" : lookError);
+        Button find = button(col, Public.FIND, true, 72);
+        find.setTextSize(20);
+        find.setEnabled(!looking);
+        find.setContentDescription("Find a fixer near " + zip);
+        find.setOnClickListener(v -> show(Screen.P_WARRANTY));
+    }
+
+    private void answer(String a) {
+        if (looking || read == null) return;
+        answers.add(new String[]{read.question, a});
+        final int round = answers.size() + 1;
+        final String words = noteText;
+        final java.util.List<String[]> sofar = new ArrayList<>(answers);
+        final String seen = firstSeen != null ? firstSeen : read.seen;
+        lookRound(() -> Public.lookPayload(null, -1, -1, seen, words, zip, round, sofar));
+    }
+
+    private void showWarranty() {
+        LinearLayout col = page();
+        title(text(col, Public.WARRANTY_TITLE, 24, INK));
+        text(col, Public.WARRANTY_LEAD, 16, SUBTLE).setPadding(0, dp(6), 0, dp(16));
+        button(col, Public.YES, false, 72).setOnClickListener(v -> show(Screen.P_BUILDER));
+        button(col, Public.NO, false, 72).setOnClickListener(v -> show(Screen.P_FIXERS));
+        button(col, Public.NOT_SURE, false, 72).setOnClickListener(v -> show(Screen.P_FIXERS));
+    }
+
+    /** Under a builder warranty: the builder fixes it, so no fixer list; the person can send the photo on. */
+    private void showBuilder() {
+        LinearLayout col = page();
+        title(text(col, Public.BUILDER_TITLE, 24, INK));
+        text(col, Public.BUILDER_LEAD, 18, INK).setPadding(0, dp(6), 0, dp(16));
+        Button share = button(col, Public.BUILDER_SHARE, true, 72);
+        share.setOnClickListener(v -> {
+            Intent send = new Intent(Intent.ACTION_SEND).setType("image/jpeg")
+                    .putExtra(Intent.EXTRA_SUBJECT, "A problem in my home under warranty")
+                    .putExtra(Intent.EXTRA_TEXT, Public.mailBody("builder", noteText, read, answers, zip));
+            if (PhotoProvider.file(this).length() > 0) send.putExtra(Intent.EXTRA_STREAM, PhotoProvider.uri()).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startSafely(Intent.createChooser(send, Public.BUILDER_SHARE), "No app on this phone can send it.");
+        });
+        statusView = text(col, "", 16, REFUSED);
+    }
+
+    private void loadFixers() {
+        if (read == null || fixerList != null) return;
+        fixersError = null;
+        final String trade = read.trade, z = zip;
+        io.execute(() -> {
+            Public.Fixers f = null;
+            String err = null;
+            try { f = Public.fixers(trade, z); }
+            catch (java.io.IOException e) { err = "No connection. Try again."; }
+            catch (Exception e) { err = e.getMessage(); }
+            final Public.Fixers got = f;
+            final String why = err;
+            runOnUiThread(() -> { fixerList = got; fixersError = why; if (screen == Screen.P_FIXERS) show(Screen.P_FIXERS); });
+        });
+    }
+
+    /** Who can fix this near the ZIP: nearest first, no ranking words; the person calls or emails the one they choose. */
+    private void showFixers() {
+        LinearLayout col = page();
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(title(text(null, Public.fixersTitle(zip), 24, INK)), new LinearLayout.LayoutParams(0, -2, 1));
+        Button change = button(null, Public.CHANGE_ZIP, false, 56);
+        change.setPadding(dp(16), 0, dp(16), 0);
+        change.setContentDescription("Change ZIP code, now " + zip);
+        change.setOnClickListener(v -> show(Screen.P_ZIP));
+        head.addView(change, new LinearLayout.LayoutParams(-2, dp(56)));
+        col.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        statusView = text(col, "", 16, REFUSED);
+        statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        setStatus("");
+        if (fixerList == null) {
+            if (fixersError != null) {
+                setStatus(fixersError);
+                button(col, "Retry", true, 64).setOnClickListener(v -> { fixersError = null; loadFixers(); show(Screen.P_FIXERS); });
+            } else { text(col, "Loading", 18, INK); loadFixers(); }
+            return;
+        }
+        text(col, fixerList.note, 16, SUBTLE);
+        String trade = fixerList.tradeLabel.isEmpty() ? read.tradeLabel : fixerList.tradeLabel;
+        if (fixerList.rows.isEmpty()) text(col, Public.noneNear(zip), 18, INK);
+        for (Public.Fixer f : fixerList.rows) fixerRow(col, f, trade);
+        if (fixerList.rows.isEmpty() && fixerList.licenceUrl != null) button(col, Public.CHECK_BOARD, false, 64).setOnClickListener(v -> openInBrowser(fixerList.licenceUrl));
+        if (fixerList.mapsUrl != null) {
+            Button maps = button(col, Public.MAPS, false, 64);
+            maps.setContentDescription("Search Google Maps for a " + trade + " near " + zip + ". Opens in the browser.");
+            maps.setOnClickListener(v -> openInBrowser(fixerList.mapsUrl));
+        }
+    }
+
+    private void fixerRow(LinearLayout col, Public.Fixer f, String trade) {
+        LinearLayout row = column(0);
+        row.setPadding(0, dp(14), 0, dp(14));
+        LayerDrawable under = new LayerDrawable(new android.graphics.drawable.Drawable[]{new android.graphics.drawable.ColorDrawable(GROUND), new android.graphics.drawable.ColorDrawable(RULE_BOLD)});
+        under.setLayerGravity(1, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
+        under.setLayerHeight(1, dp(1));
+        row.setBackground(under);
+        col.addView(row, new LinearLayout.LayoutParams(-1, -2));
+        TextView name = text(row, f.name, 20, INK);
+        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setAccessibilityHeading(true);
+        text(row, f.line(trade), 16, INK).setPadding(0, 0, 0, 0);
+        text(row, "License " + f.licenceState + " " + f.licence, 16, SUBTLE).setPadding(0, dp(2), 0, 0);
+        if (!f.sinceLine().isEmpty()) text(row, f.sinceLine(), 16, SUBTLE).setPadding(0, dp(2), 0, 0);
+        LinearLayout acts = new LinearLayout(this);
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(-1, -2);
+        al.topMargin = dp(8);
+        row.addView(acts, al);
+        if (f.phone != null) {
+            Button call = button(null, Public.CALL, false, 56);
+            call.setContentDescription("Call " + f.name + ". Opens the dialer.");
+            call.setOnClickListener(v -> startSafely(Public.dial(f.phone), "This phone cannot open the dialer."));
+            acts.addView(call, new LinearLayout.LayoutParams(0, dp(56), 1));
+        }
+        if (f.email != null) {
+            Button mail = button(null, Public.EMAIL, false, 56);
+            mail.setContentDescription("Email " + f.name + ". Opens your mail app with what you saw.");
+            mail.setOnClickListener(v -> emailFixer(f));
+            LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, dp(56), 1);
+            if (f.phone != null) ml.leftMargin = dp(10);
+            acts.addView(mail, ml);
+        }
+        if (f.licenseUrl != null) {
+            Button lic = button(row, Public.CHECK_LICENSE, false, 56);
+            lic.setContentDescription("Check the license of " + f.name + " with the state. Opens in the browser.");
+            lic.setOnClickListener(v -> openInBrowser(f.licenseUrl));
+        }
+    }
+
+    /** The person's own mail app, with the read in the message; the photo only if they pick it. */
+    private void emailFixer(Public.Fixer f) {
+        String trade = fixerList != null && !fixerList.tradeLabel.isEmpty() ? fixerList.tradeLabel : read.tradeLabel;
+        String subject = Public.subject(trade, zip), body = Public.mailBody(f.name, noteText, read, answers, zip);
+        boolean hasPhoto = PhotoProvider.file(this).length() > 0;
+        if (!hasPhoto) { startSafely(Public.mail(f.email, subject, body, null), "No mail app on this phone."); return; }
+        new AlertDialog.Builder(this).setMessage(Public.ATTACH_ASK)
+                .setPositiveButton(Public.ATTACH, (d, i) -> startSafely(Public.mail(f.email, subject, body, PhotoProvider.uri()), "No mail app on this phone."))
+                .setNegativeButton(Public.NO_ATTACH, (d, i) -> startSafely(Public.mail(f.email, subject, body, null), "No mail app on this phone."))
+                .show();
+    }
+
+    private void startSafely(Intent i, String otherwise) {
+        try { startActivity(i); } catch (Exception e) { setStatus(otherwise); }
     }
 
     // ---------- open in the browser ----------

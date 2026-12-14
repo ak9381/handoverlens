@@ -32,8 +32,8 @@ export function sampledForHeadcount(issueKey: string, seq: number): boolean {
  */
 export async function sampleForHeadcount(secret: string, issueKey: string, seq: number): Promise<boolean> {
   const enc = new TextEncoder();
-  const key = await globalThis.crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  const sig = new Uint8Array(await globalThis.crypto.subtle.sign('HMAC', key, enc.encode(`${issueKey}#${seq}#crew`)));
+  const key = await crypto.subtle.importKey('raw', enc.encode(secret), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  const sig = new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(`${issueKey}#${seq}#crew`)));
   return ((sig[0] * 2 ** 24 + sig[1] * 2 ** 16 + sig[2] * 2 ** 8 + sig[3]) % 5) === 0;
 }
 
