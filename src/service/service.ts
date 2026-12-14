@@ -3331,6 +3331,13 @@ export class HandoverService {
       }
       const seeded = await this.seedDemo(caller, { deferChains: !!p.deferChains });
       steps.push({ label: 'Demo data', ok: seeded.ok, detail: seeded.ok ? (seeded.data.added ? `added ${seeded.data.added} new demo items` : seeded.data.alreadySeeded ? 'already loaded' : `${seeded.data.snags} punch items loaded`) : seeded.error.message });
+      // The demo's property book (Tower A, its unit types and rooms), so Rovo answers rooms with a cited page.
+      if (seeded.ok)
+        await step('Property book', async () => {
+          const b = await new PropertyBook(this.deps).writeDemoBook(caller);
+          if (!b.ok) throw new Error(b.error.message);
+          return `${b.data.pages.length} pages in ${space}: the tower, its unit types and their rooms`;
+        }, 'Run setup again to write it.');
       await phone();
       const s = await this.store.getSettings();
       return ok({ steps, wowIssueKey: s.wowIssueKey, ...(seeded.ok && seeded.data.chainsPending ? { chainsPending: true, ...(seeded.data.addFrom ? { addFrom: seeded.data.addFrom } : {}) } : {}) });
@@ -3408,6 +3415,8 @@ export class HandoverService {
         await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys, seededAt: this.now() });
         await this.seedBilling(keys);
         await this.seedComebackSteps(keys);
+        // The demo's property book goes back to its pages too (a site with no Confluence space has none to write).
+        await new PropertyBook(this.deps).writeDemoBook(caller);
       }
       return ok({ reset: to - from, wowIssueKey: s.wowIssueKey, total: keys.length, ...(to < keys.length ? { next: to } : {}) });
     });

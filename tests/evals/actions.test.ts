@@ -449,6 +449,15 @@ describe('read-property-book', () => {
     expect(r.data.pendingEdits).toMatchObject([{ changes: [{ kind: 'add', room: 'Study' }] }]);
     expect(r.data.answer).not.toMatch(/Type A has[^.]*Study/);
   });
+  it('the DemoDev demo as setup leaves it: unit 1204 is Type B with its rooms, cited to the Type B page (live: 0 of 5 before)', async () => {
+    const { svc } = await freshSite();
+    const set = await svc.setupDemoDev({ accountId: ADMIN }, { projectKey: 'HL', spaceKey: 'DD' });
+    expect(set.ok && set.data.steps.find((x) => x.label === 'Property book')?.ok).toBe(true);
+    const r = await call('read-property-book', { unit: '1204' });
+    expect(r.data).toMatchObject({ found: true, citations: [{ title: 'DemoDev Skyline: Type B', url: expect.stringMatching(/^https:\/\//), version: expect.any(Number) }] });
+    for (const room of FLAT_TYPES.B.rooms.map((x) => x.room)) expect(r.data.answer).toContain(room);
+    expect(r.data.answer).not.toMatch(/No property book/);
+  });
   it('no book yet: says so, with no citation', async () => {
     await freshSite();
     expect((await call('read-property-book', { unit: '101' })).data).toMatchObject({ found: false, citations: [] });

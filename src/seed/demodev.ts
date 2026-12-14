@@ -3,6 +3,8 @@
 // steps, limits and crew or material allowances are illustrative, not engineering or estimating advice.
 import type { Step, WorkOrder } from '../core/types';
 import type { PhotoSet } from './illustrations';
+import type { Property } from '../core/property';
+import { FLAT_SLOTS, FLAT_TYPES, TOWER } from '../core/layout';
 
 export type ProcedureDef = {
   procedureId: string;
@@ -227,3 +229,15 @@ export const SEED_SNAGS: SeedSnag[] = [
 
 /** The video's punch item (HL-10 on a fresh site): the one with a crew claim the daily headcount does not back. */
 export const STORY_SEED_INDEX = SEED_SNAGS.findIndex((x) => x.claim?.seen !== undefined);
+
+/** DemoDev Skyline as a property, for its property book: Tower A, 20 floors of 4 units, Types A and B with their rooms. */
+export function demoProperty(): Property {
+  const types = Object.values(FLAT_TYPES).sort((a, b) => a.label.localeCompare(b.label));
+  return {
+    name: TOWER.project,
+    kind: 'building',
+    buildings: [{ id: TOWER.id, name: TOWER.name, floors: TOWER.floors, unitsPerFloor: FLAT_SLOTS.length }],
+    layouts: types.map((t) => ({ id: t.typeId, label: t.label, rooms: t.rooms.map((r) => r.room) })),
+    demo: true,
+  };
+}

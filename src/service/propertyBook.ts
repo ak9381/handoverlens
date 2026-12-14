@@ -1,7 +1,8 @@
 // The property book: a Confluence page tree people read and edit, with the same facts in a content property the Rovo
 // agent reads. Writes run as the calling Jira admin (the resolver passes ForgeConfluence('user')).
 import { BOOK_LABEL, BOOK_PROPERTY_KEY, bookAnswer, bookEntries, diffRooms, renderBookPage, roomsOnPage, type BookAnswer, type BookChange, type BookEntry, type BookFacts, type BookPage, type BookPageChanges, type BookRead, type UnitTypeFacts } from '../core/propertyBook';
-import { parseLayoutTypes } from '../core/property';
+import { parseLayoutTypes, type Property } from '../core/property';
+import { demoProperty } from '../seed/demodev';
 import { fail, ok, type Result } from '../core/types';
 import type { Caller, Deps, Settings } from './ports';
 
@@ -41,51 +42,77 @@ export class PropertyBook {
       if (denied) return denied;
       const s = await this.store.getSettings();
       if (!s.property) return fail('VALIDATION', 'Set up a property first.');
-      if (!s.spaceKey) return fail('VALIDATION', 'Set the Confluence space first.');
-      const space = s.spaceKey;
-      const project = s.projectKey ? { key: s.projectKey, url: `${await this.deps.jira.siteUrl()}/browse/${s.projectKey}` } : undefined;
-      const entries = bookEntries(s.property, await this.store.listUnits(), s.plans ?? {}, this.now(), project);
-      const known = s.book?.pages ?? [];
-      let created = 0;
-      let updated = 0;
-      // Finds this entry's page (ours from last time, or ours by title), else creates it. Returns the page and whether it is new.
-      const place = async (e: BookEntry, body: string, parentId?: string): Promise<BookPage> => {
-        const page = { kind: e.kind, key: e.key };
-        const prev = known.find((p) => p.key === e.key && p.kind === e.kind);
-        const kept = prev && (await this.wiki.getPage(prev.pageId));
-        if (prev && kept) {
-          const title = prev.title === `${e.title} (2)` ? prev.title : e.title;
-          await this.wiki.updatePage(prev.pageId, title, body);
-          updated++;
-          return { ...page, pageId: prev.pageId, title, url: kept.url };
-        }
-        for (const title of [e.title, `${e.title} (2)`]) {
-          const found = await this.wiki.findPageByTitle(space, title);
-          if (found) {
-            // A page with this title that is not ours (no book facts for this entry) is never overwritten.
-            if (!(await this.ours(found.pageId, e))) continue;
-            await this.wiki.updatePage(found.pageId, title, body);
-            updated++;
-            return { ...page, pageId: found.pageId, title, url: found.url };
-          }
-          const made = await this.wiki.createPage(space, title, body, BOOK_LABEL, parentId);
-          if ('conflict' in made) continue;
-          created++;
-          return { ...page, pageId: made.pageId, title: made.title, url: made.url };
-        }
-        throw new Error(`the titles "${e.title}" and "${e.title} (2)" are taken in ${space}`);
-      };
-      const [indexEntry, ...rest] = entries;
-      // The index goes first (the children need its id) and is rewritten last, once it can link to them.
-      const index = await place(indexEntry, renderBookPage(indexEntry.facts, []));
-      const children: BookPage[] = [];
-      for (const e of rest) children.push(await place(e, renderBookPage(e.facts, []), index.pageId));
-      await this.wiki.updatePage(index.pageId, index.title, renderBookPage(indexEntry.facts, children));
-      const pages = [index, ...children];
-      for (const [i, p] of pages.entries()) await this.wiki.setPageProperty(p.pageId, BOOK_PROPERTY_KEY, entries[i].facts);
-      await this.store.putSettings({ ...(await this.store.getSettings()), book: { pages, writtenAt: this.now() } });
-      return ok({ pages, created, updated });
+      return this.write(s, s.property);
     });
+  }
+
+  /**
+   * The DemoDev Skyline book (Tower A, Types A and B and their rooms), written by the demo's setup, Run setup again and
+   * Reset. Never while a property the user set up is here, and never over pages of another property.
+   */
+  async writeDemoBook(caller: Caller): Promise<Result<{ pages: BookPage[]; created: number; updated: number }>> {
+    return this.safe(async () => {
+      const denied = await this.admin(caller);
+      if (denied) return denied;
+      const s = await this.store.getSettings();
+      if (s.property) return fail('CONFLICT', `${s.property.name} is set up here, so the demo's property book is not written.`);
+      if (!s.seededAt) return fail('VALIDATION', 'Load the demo first.');
+      return this.write(s, demoProperty());
+    });
+  }
+
+  private async write(s: Settings, property: Property): Promise<Result<{ pages: BookPage[]; created: number; updated: number }>> {
+    if (!s.spaceKey) return fail('VALIDATION', 'Set the Confluence space first.');
+    const space = s.spaceKey;
+    const project = s.projectKey ? { key: s.projectKey, url: `${await this.deps.jira.siteUrl()}/browse/${s.projectKey}` } : undefined;
+    const entries = bookEntries(property, await this.store.listUnits(), s.plans ?? {}, this.now(), project);
+    // The last book's pages, only when it was the same kind of book: the demo's book never rewrites the pages of a
+    // property the user set up, nor the other way round (their pages are found by title and checked as ours instead).
+    const known = !!s.book?.demo === !!property.demo ? (s.book?.pages ?? []) : [];
+    let created = 0;
+    let updated = 0;
+    // Finds this entry's page (ours from last time, or ours by title), else creates it. Returns the page and whether it is new.
+    const place = async (e: BookEntry, body: string, parentId?: string): Promise<BookPage> => {
+      const page = { kind: e.kind, key: e.key };
+      const prev = known.find((p) => p.key === e.key && p.kind === e.kind);
+      const kept = prev && (await this.wiki.getPage(prev.pageId));
+      if (prev && kept) {
+        const title = prev.title === `${e.title} (2)` ? prev.title : e.title;
+        await this.wiki.updatePage(prev.pageId, title, body);
+        updated++;
+        return { ...page, pageId: prev.pageId, title, url: kept.url };
+      }
+      for (const title of [e.title, `${e.title} (2)`]) {
+        const found = await this.wiki.findPageByTitle(space, title);
+        if (found) {
+          // A page with this title that is not ours (no book facts for this entry) is never overwritten.
+          if (!(await this.ours(found.pageId, e))) continue;
+          await this.wiki.updatePage(found.pageId, title, body);
+          updated++;
+          return { ...page, pageId: found.pageId, title, url: found.url };
+        }
+        const made = await this.wiki.createPage(space, title, body, BOOK_LABEL, parentId);
+        if ('conflict' in made) continue;
+        created++;
+        return { ...page, pageId: made.pageId, title: made.title, url: made.url };
+      }
+      throw new Error(`the titles "${e.title}" and "${e.title} (2)" are taken in ${space}`);
+    };
+    const [indexEntry, ...rest] = entries;
+    // The index goes first (the children need its id) and is rewritten last, once it can link to them.
+    const index = await place(indexEntry, renderBookPage(indexEntry.facts, []));
+    const children: BookPage[] = [];
+    for (const e of rest) children.push(await place(e, renderBookPage(e.facts, []), index.pageId));
+    await this.wiki.updatePage(index.pageId, index.title, renderBookPage(indexEntry.facts, children));
+    const pages = [index, ...children];
+    for (const [i, p] of pages.entries()) await this.wiki.setPageProperty(p.pageId, BOOK_PROPERTY_KEY, entries[i].facts);
+    await this.store.putSettings({ ...(await this.store.getSettings()), book: { pages, writtenAt: this.now(), ...(property.demo ? { demo: true } : {}) } });
+    return ok({ pages, created, updated });
+  }
+
+  /** The property the book describes: the user's own, or the demo tower while the demo's book is the one written. */
+  private propertyOf(s: Settings): Property | undefined {
+    return s.property ?? (s.book?.demo && s.seededAt ? demoProperty() : undefined);
   }
 
   /** What people changed in the Rooms tables of the unit type pages. Changes nothing. */
@@ -94,7 +121,7 @@ export class PropertyBook {
       const denied = await this.admin(caller);
       if (denied) return denied;
       const s = await this.store.getSettings();
-      if (!s.property || !s.book) return fail('VALIDATION', 'Write the property book first.');
+      if (!this.propertyOf(s) || !s.book) return fail('VALIDATION', 'Write the property book first.');
       return ok({ pages: await this.changes(s) });
     });
   }
@@ -111,7 +138,7 @@ export class PropertyBook {
 
   // The accepted rooms are the stored layout (the truth), never the content property a person could also edit.
   private async pageChanges(s: Settings, p: BookPage): Promise<BookPageChanges | undefined> {
-    const layout = s.property?.layouts.find((l) => l.id === p.key);
+    const layout = this.propertyOf(s)?.layouts.find((l) => l.id === p.key);
     const page = await this.wiki.getPage(p.pageId);
     if (!layout || !page) return undefined;
     const read = roomsOnPage(page.body);
@@ -131,6 +158,8 @@ export class PropertyBook {
       const decisions = cleanDecisions(p?.decisions);
       if (typeof p?.pageId !== 'string' || !Number.isInteger(p?.version) || !decisions) return fail('VALIDATION', 'Give the page, its version and a decision for each change.');
       const s = await this.store.getSettings();
+      // The demo's rooms come from its drawing (the 3D tower and the plans read them); Reset puts its pages back.
+      if (!s.property && s.book?.demo) return fail('VALIDATION', "The demo's rooms come from its drawing and can't change. Reset the demo to put its pages back.");
       const known = s.book?.pages.find((x) => x.pageId === p.pageId && x.kind === 'unitType');
       const layout = s.property?.layouts.find((l) => l.id === known?.key);
       if (!s.property || !known || !layout) return fail('NOT_FOUND', 'That page is not a unit type page of the property book.');
