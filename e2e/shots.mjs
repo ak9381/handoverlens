@@ -268,15 +268,21 @@ if (!ONLY || ONLY === 'start') {
   await shot(page, 'p00-start-here');
   await page.getByTestId('start-open').click();
   await page.waitForTimeout(1500);
-  check(/HL-3/.test(await page.locator('.hl-drawer h2').first().innerText().catch(() => '')) && (await page.getByTestId('start-here').count()) === 1, '"Open HL-3" opens that punch item and the tip stays for the next one');
-  await page.getByTestId('start-open-then').click();
-  await page.waitForTimeout(1500);
-  check(/HL-10/.test(await page.locator('.hl-drawer h2').first().innerText().catch(() => '')), '"Then HL-10" opens the claim');
-  check((await page.getByTestId('start-here').count()) === 0, 'the tip goes away once it has done its job');
+  check(/HL-3/.test(await page.locator('.hl-drawer h2').first().innerText().catch(() => '')) && (await page.getByTestId('start-here').count()) === 0, '"Open HL-3" opens that punch item and the tip goes away once the first item is open');
   await page.reload();
   await page.waitForTimeout(3000);
   check((await page.getByTestId('start-here').count()) === 0, 'and stays away after a reload');
   await page.context().close();
+  // Until an item is opened it shows on every visit; "Then HL-10" opens the claim instead.
+  const p1 = await open('?mock&reset', { wait: 3000 });
+  await p1.getByTestId('start-here').waitFor({ timeout: 15000 }).catch(() => {});
+  await p1.reload();
+  await p1.waitForTimeout(3000);
+  check((await p1.getByTestId('start-here').count()) === 1, 'the tip shows again on the next visit while no item has been opened');
+  await p1.getByTestId('start-open-then').click();
+  await p1.waitForTimeout(1500);
+  check(/HL-10/.test(await p1.locator('.hl-drawer h2').first().innerText().catch(() => '')) && (await p1.getByTestId('start-here').count()) === 0, '"Then HL-10" opens the claim, and the tip goes');
+  await p1.context().close();
   // Dismissed with the cross: gone too.
   const p2 = await open('?mock&reset', { wait: 3000 });
   await p2.getByTestId('start-here').waitFor({ timeout: 15000 }).catch(() => {});

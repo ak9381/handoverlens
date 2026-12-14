@@ -1,5 +1,5 @@
 // Homeowners in the JSM portal: report a problem, follow it, say whether it's fixed. No Jira licence.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { PropertySetup } from '../src/service/propertySetup';
 import { makeService, photo } from './helpers';
 
@@ -71,6 +71,13 @@ describe('owner reports from the portal', () => {
     expect(no.ok && no.data.comeback).toBeTruthy();
     const back = await w.store.getSnag(no.ok ? no.data.comeback! : '');
     expect(back).toMatchObject({ lane: 'proven', comebackOf: k, ownerRequestKey: 'DCP-20' });
+    // The back-link is stored on the original when the comeback is made: the panel reads it without scanning every item.
+    expect((await w.store.getSnag(k))?.cameBackAs).toBe(back!.issueKey);
+    const scan = vi.spyOn(w.store, 'listSnags');
+    const chain = await w.svc.getSnagChain(admin, { issueKey: k });
+    expect(chain.ok && chain.data.cameBackAs).toBe(back!.issueKey);
+    expect(scan).not.toHaveBeenCalled();
+    scan.mockRestore();
     expect((await w.svc.ownerView(owner, { requestKey: 'DCP-20' })).ok && (await w.svc.ownerView(owner, { requestKey: 'DCP-20' }) as any).data.issueKey).toBe(back!.issueKey);
   });
 });

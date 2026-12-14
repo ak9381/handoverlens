@@ -242,7 +242,7 @@ export class HandoverService {
       // Waits for QA triage: QA marks which step of the original procedure failed before it is routed.
       const back: Snag = { issueKey, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: raw, state: 'raised', raisedBy: actor, raisedAt: this.now(), woId: sn.woId, source: 'tenant', triage: 'pending', stage: 'warranty', lane: 'proven', comebackOf: sn.issueKey, ownerRequestKey: sn.ownerRequestKey, ownerNotified: 'Reported again' };
       await this.deps.jira.linkIssues(sn.issueKey, issueKey).catch(() => undefined);
-      await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerRequestKey: undefined } }, { kind: 'audit', value: await this.audit(sn.issueKey, actor, 'owner_not_fixed', { comeback: issueKey }) }]);
+      await this.store.atomically([{ kind: 'snag', value: { ...sn, ownerRequestKey: undefined, cameBackAs: issueKey } }, { kind: 'audit', value: await this.audit(sn.issueKey, actor, 'owner_not_fixed', { comeback: issueKey }) }]);
       await this.commit([{ kind: 'snag', value: back }, { kind: 'audit', value: await this.audit(issueKey, actor, 'raised', { source: 'tenant', comebackOf: sn.issueKey }) }]);
       if (sn.ownerRequestKey) await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `Thanks for telling us. We reopened it as ${issueKey}; this time every repair step is checked.`).catch(() => undefined);
       return ok({ comeback: issueKey });
@@ -1307,7 +1307,7 @@ export class HandoverService {
         due: dueFor(c.snag, this.now(), unit?.handoverDate ?? settings.possessionDate, rules, settings.serviceTargetDays),
         rules: rulesSummary(rules),
         ...(c.snag.comebackOf && v?.persona !== 'tenant' ? { comeback: await this.comebackView(c.snag, v) } : {}),
-        ...(await this.store.listSnags().then((all) => all.find((x) => x.comebackOf === key)).then((b) => (b ? { cameBackAs: b.issueKey } : {}))),
+        ...(c.snag.cameBackAs ? { cameBackAs: c.snag.cameBackAs } : {}),
         ...(await this.doorView(c.snag.unitId, !!v?.demoMode)),
         // The site walk's answers, as suggestions for QA triage (the site team only).
         ...(v?.persona === 'developer' ? await this.store.getMeta<WalkSaved>(`walk:${key}`).then((walk) => (walk ? { walk } : {})) : {}),
@@ -3780,7 +3780,7 @@ export class HandoverService {
     const wo = findWorkOrder(WORK_ORDERS, unitOf(sn.unitId), sn.discipline)!;
     const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
     const procedure = proc ? await this.store.getProcedureCache(s.procedurePageIds?.[proc.procedureId] ?? '') : undefined;
-    return { wo, chain: buildSeedChain(sn, keys[i], wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined, this.rulesOf(s).timeZone) };
+    return { wo, chain: buildSeedChain(sn, keys[i], wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined, this.rulesOf(s).timeZone, seedCameBackAs(i, keys)) };
   }
 
   /** Replaces a seeded item's stored chain and its Jira text; returns the Jira status it belongs in (the caller moves it). */
@@ -4014,7 +4014,7 @@ export class HandoverService {
         const wo = findWorkOrder(wos, unitOf(sn.unitId), sn.discipline)!;
         const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
         const procedure = proc ? await this.store.getProcedureCache(pageIds[proc.procedureId]) : undefined;
-        const chain = buildSeedChain(sn, key, wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined, this.rulesOf(s).timeZone);
+        const chain = buildSeedChain(sn, key, wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined, this.rulesOf(s).timeZone, seedCameBackAs(i, keys));
         const ops: AtomicOp[] = [{ kind: 'snag', value: chain.snag }];
         if (chain.rca) ops.push({ kind: 'rca', value: chain.rca });
         if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
@@ -4366,7 +4366,10 @@ function seedClaim(step: Step, variance?: { crew?: number; materialQty?: number 
 }
 
 /** Builds a consistent seeded chain for a target state. */
-export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedure: Procedure | undefined, nowMs: number, comebackOf?: string, timeZone = rulesFor().timeZone) {
+/** The key of the seeded comeback of seeded item i, if one came back. */
+const seedCameBackAs = (i: number, keys: string[]) => keys[SEED_SNAGS.findIndex((x) => x.comebackOf === i)];
+
+export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedure: Procedure | undefined, nowMs: number, comebackOf?: string, timeZone = rulesFor().timeZone, cameBackAs?: string) {
   // Seeded work happens in site hours in the property's time zone: from 8 AM on the report day, Monday to Saturday.
   const tz = timeZone;
   const notSunday = (ms: number, dir: 1 | -1) => {
@@ -4390,7 +4393,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
     return new Date(Math.min(t, latest)).toISOString();
   };
   const raisedAt = new Date(Math.min(t0, latest)).toISOString();
-  const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(comebackOf ? { comebackOf } : {}), ...(sn.urgent ? { urgent: true } : {}), ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
+  const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(comebackOf ? { comebackOf } : {}), ...(cameBackAs ? { cameBackAs } : {}), ...(sn.urgent ? { urgent: true } : {}), ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
   // An owner's written notice comes with their own photo, from the item's own sample set.
   if (sn.notice && sn.photoSet) snag.photoKey = seedPhotoKey(key, 'raised', sn.photoSet);
   // An owner's report from their own home, as the owner app makes it: waiting for QA triage, with the owner's photo.

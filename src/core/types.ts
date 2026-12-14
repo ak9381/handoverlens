@@ -160,6 +160,8 @@ export type Snag = {
   ownerNotified?: string;
   /** The owner said a closed item is not fixed: this item is the comeback of that one. */
   comebackOf?: string;
+  /** The other way: the comeback raised from this item, written when it is made so the panel needs no scan. */
+  cameBackAs?: string;
   ownerConfirmedAt?: string;
   /** The contractor asked for access to the home: when, and what they proposed. */
   accessRequest?: string;

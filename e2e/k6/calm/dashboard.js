@@ -83,7 +83,7 @@ async function oneOpenCount() {
   }
 }
 
-/** The start tip: shown once (gone on the next visit), the cross hides it for good. The VP tab shows no tip and no unit list. */
+/** The start tip: shown on each visit until an item is opened, the cross hides it for good. The VP tab shows no tip and no unit list. */
 async function calmSidebar() {
   const a = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'tip' });
   try {
@@ -92,7 +92,13 @@ async function calmSidebar() {
     await a.page.goto(BASE + '?mock&role=qa', { waitUntil: 'load' });
     await a.page.locator('[data-testid="dashboard"]').waitFor();
     await a.page.waitForTimeout(800);
-    ok(first === 1 && (await count(a.page, '[data-testid="start-here"]')) === 0, `sidebar: the tip shows on the first visit (${first}) and not on the next`);
+    const again = await count(a.page, '[data-testid="start-here"]');
+    await a.page.getByTestId('start-open').click();
+    await a.page.waitForTimeout(800);
+    await a.page.goto(BASE + '?mock&role=qa', { waitUntil: 'load' });
+    await a.page.locator('[data-testid="dashboard"]').waitFor();
+    await a.page.waitForTimeout(800);
+    ok(first === 1 && again === 1 && (await count(a.page, '[data-testid="start-here"]')) === 0, `sidebar: the tip shows on each visit until an item is opened (${first}, ${again}), then not again`);
     // The unit list: search plus the units with work; a search shows every unit that matches.
     const states = await a.page.evaluate(() => [...document.querySelectorAll('table.hl-flats tbody tr:not(.note) .hl-tag')].map((t) => t.textContent.trim()));
     ok(states.length > 0 && states.every((t) => /^(Open|Being fixed)$/.test(t)), `sidebar: the unit list shows only units with open or being fixed items (${states.length} rows)`);
