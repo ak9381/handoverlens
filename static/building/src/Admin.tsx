@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { call, loadDemoInParts, resetDemoInBatches } from './api';
+import { startTipAgain } from './StartHere';
 import { ErrorMsg, Notice, Spinner, type Msg } from './ui';
 import WhatsAppConnect from './WhatsAppConnect';
 import GraphLine from './GraphLine';
@@ -72,6 +73,8 @@ export default function Admin() {
     setMsg({ kind: 'info', text: 'Putting the DemoDev items back to their starting state.' });
     const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: d >= t ? 'Resetting: the bills and the property book.' : `Resetting: ${d} of ${t} punch items.` }));
     setBusy(false);
+    // A reset demo is a new run: the dashboard's start tip shows again in this browser.
+    if (!e) startTipAgain();
     setMsg(e ? { kind: 'error', text: e } : { kind: 'success', text: `The demo is reset: ${s?.settings.wowIssueKey ?? 'the first demo item'} is back to steps 1 and 2 recorded.` });
     load();
   };
