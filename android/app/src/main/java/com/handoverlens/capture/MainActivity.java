@@ -66,7 +66,7 @@ public class MainActivity extends Activity {
     private static final int SPEECH = 2, CAM_PERM = 10, MIC_PERM = 11, LOOK_ANSWER = 12, PICK = 13;
     // START and the P_ screens are public mode (no sign-in): ZIP, photo and words, the read, the warranty question,
     // "report it to your builder", and the fixers near the ZIP. One decision per screen.
-    private enum Screen { SIGN_IN, CAMERA, PIN, SENT, WAITING, REPORTS, RECHECK, START, P_ZIP, P_WORDS, P_READ, P_WARRANTY, P_BUILDER, P_FIXERS }
+    private enum Screen { SIGN_IN, CAMERA, PIN, SENT, WAITING, REPORTS, RECHECK, WALK, START, P_ZIP, P_WORDS, P_READ, P_WARRANTY, P_BUILDER, P_FIXERS }
     // The web app's tokens (DESIGN.md): paper and ink, blueprint blue only for the one action; flat, no shadows, no gradients.
     static final int GROUND = 0xFFEEEEEE, PAPER = 0xFFF6F6F6, RAISED = 0xFFFAFAFA, INK = 0xFF1E1F21, SUBTLE = 0xFF4E5054,
             RULE_BOLD = 0xFF7D7D7D, ACCENT = 0xFF1E4E8C, ON_ACCENT = 0xFFF6F6F6, REFUSED = 0xFFB3261E;
@@ -164,6 +164,17 @@ public class MainActivity extends Activity {
     private long lookStarted;
     private int lookGen, answeredRound;
     private TextView lookCard;
+    // Walk mode (docs/photo-look-contract.md, section 9): each capture a row at once, uploaded and read in the
+    // background on its own thread, so a slow upload never holds the camera or a single capture's Send.
+    private Walk walk;
+    private final ExecutorService walkIo = Executors.newSingleThreadExecutor();
+    private boolean walkRunning, walkAgain, walkOffline;
+    private final java.util.Map<String, Bitmap> walkThumbs = new java.util.HashMap<>();
+    private LinearLayout walkBody;
+    private TextView walkHead, walkEntry;
+    private Button walkSend;
+    private String walkSig;
+    private final Runnable walkTick = this::kickWalk;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -178,6 +189,7 @@ public class MainActivity extends Activity {
         camHandler = new Handler(camThread.getLooper());
         // The camera screen itself opens in onResume.
         zip = Public.savedZip(this);
+        walk = new Walk(getFilesDir());
         // A crew member or a resident (no Jira seat) signed in before: their own screens, not the QA capture.
         String mode = getSharedPreferences(MODE_PREFS, MODE_PRIVATE).getString("mode", "qa");
         if (secrets.has() && !"qa".equals(mode)) { openPortal(mode); return; }
@@ -191,6 +203,7 @@ public class MainActivity extends Activity {
         // Back from the browser, where a decision may have been taken: read the list again (at most once a minute).
         if ((screen == Screen.CAMERA || screen == Screen.WAITING || screen == Screen.REPORTS) && SystemClock.uptimeMillis() - waitingAt > 60_000) refreshWaiting();
         if (screen == Screen.REPORTS) refreshReports();
+        kickWalk(); // rows left from before, or a Send that waited for signal
     }
 
     @Override
@@ -207,6 +220,8 @@ public class MainActivity extends Activity {
         camThread.quitSafely();
         io.shutdown();
         thumbIo.shutdown();
+        ui.removeCallbacks(walkTick);
+        walkIo.shutdown();
         vision.execute(() -> { if (hands != null) hands.close(); });
         vision.shutdown();
     }
@@ -227,7 +242,7 @@ public class MainActivity extends Activity {
         if (screen == Screen.PIN && !sending) retake();
         else if (screen == Screen.RECHECK && !sending) show(Screen.PIN);
         else if (screen == Screen.CAMERA && recheck != null) { recheck = null; show(Screen.REPORTS); }
-        else if (screen == Screen.WAITING || screen == Screen.REPORTS) show(Screen.CAMERA);
+        else if (screen == Screen.WAITING || screen == Screen.REPORTS || screen == Screen.WALK) show(Screen.CAMERA);
         else if (screen == Screen.SENT) nextDefect();
     }
 
@@ -246,7 +261,7 @@ public class MainActivity extends Activity {
     private boolean ownBack() {
         if (screen == Screen.SIGN_IN) return !secrets.has();
         if (publicMode) return screen != Screen.START;
-        return screen == Screen.PIN || screen == Screen.SENT || screen == Screen.WAITING || screen == Screen.REPORTS || screen == Screen.RECHECK
+        return screen == Screen.PIN || screen == Screen.SENT || screen == Screen.WAITING || screen == Screen.REPORTS || screen == Screen.RECHECK || screen == Screen.WALK
                 || screen == Screen.CAMERA && recheck != null;
     }
 
@@ -286,6 +301,11 @@ public class MainActivity extends Activity {
         note = null;
         talk = null;
         lookCard = null;
+        walkBody = null;
+        walkHead = null;
+        walkEntry = null;
+        walkSend = null;
+        walkSig = null;
         handleBack(ownBack());
         lightBars(s != Screen.CAMERA);
         if (s == Screen.CAMERA) showCamera();
@@ -294,6 +314,7 @@ public class MainActivity extends Activity {
         else if (s == Screen.WAITING) showWaiting();
         else if (s == Screen.REPORTS) showReports();
         else if (s == Screen.RECHECK) showRecheck();
+        else if (s == Screen.WALK) showWalk();
         else if (s == Screen.START) showStart();
         else if (s == Screen.P_ZIP) showZip();
         else if (s == Screen.P_WORDS) showPublicWords();
@@ -438,6 +459,13 @@ public class MainActivity extends Activity {
     }
 
     private void pickRoom(Units.Unit u) {
+        // One walk per unit: another unit ends it, after a review when it has rows.
+        if (walk.current() != null && !walk.on(u.id)) {
+            int n = walk.count();
+            if (n > 0) { askEndWalk(n); return; }
+            try { walk.endEmpty(); } catch (Exception ignored) { }
+            if (screen == Screen.CAMERA) paintWalkEntry();
+        }
         new AlertDialog.Builder(this).setTitle("Which room in " + u.label + "?")
                 .setItems(u.rooms, (d, i) -> { place.set(u, u.rooms[i]); refreshPlace(); })
                 .setNegativeButton("Cancel", null).show();
@@ -539,7 +567,7 @@ public class MainActivity extends Activity {
         pick.setTextSize(16);
         pick.setPadding(dp(8), dp(8), dp(8), dp(8)); // two lines in the space beside the shutter
         pick.setContentDescription("Choose from gallery. Pick a photo already taken, then tap where the problem is.");
-        FrameLayout.LayoutParams pkl = new FrameLayout.LayoutParams(dp(140), -2, Gravity.BOTTOM | Gravity.START);
+        FrameLayout.LayoutParams pkl = new FrameLayout.LayoutParams(dp(sideWidth()), -2, Gravity.BOTTOM | Gravity.START);
         pkl.bottomMargin = dp(44);
         pkl.leftMargin = dp(12);
         over.addView(pick, pkl);
@@ -560,7 +588,16 @@ public class MainActivity extends Activity {
             wl.bottomMargin = dp(140);
             over.addView(entries, wl);
             refreshWaitingEntry();
-            if (lookKey != null) {
+            // Beside the shutter, opposite the gallery: start a walk, or review the one on.
+            walkEntry = entry(this::walkEntryTapped);
+            walkEntry.setTextSize(16);
+            walkEntry.setPadding(dp(8), dp(8), dp(8), dp(8));
+            FrameLayout.LayoutParams wk = new FrameLayout.LayoutParams(dp(sideWidth()), -2, Gravity.BOTTOM | Gravity.END);
+            wk.bottomMargin = dp(44);
+            wk.rightMargin = dp(12);
+            over.addView(walkEntry, wk);
+            paintWalkEntry();
+            if (lookKey != null && walk.current() == null) { // in a walk, each row carries its own read
                 FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
                 ll.topMargin = dp(80);
                 ll.leftMargin = ll.rightMargin = dp(16);
@@ -569,6 +606,9 @@ public class MainActivity extends Activity {
         }
         frame.addView(over, new FrameLayout.LayoutParams(-1, -1));
     }
+
+    /** The width beside the 92 dp shutter on each side, 12 dp from the edge and 8 dp clear of it, at most 140 dp. */
+    private int sideWidth() { return Math.min(140, (getResources().getConfiguration().screenWidthDp - 92) / 2 - 20); }
 
     /** What the camera says while nothing is happening. */
     private String idleHint() { return !publicMode && !catalogNote.isEmpty() ? catalogNote : "Hold the button, point at the problem and say what is wrong."; }
@@ -878,6 +918,14 @@ public class MainActivity extends Activity {
             setStatus("Nothing was recorded. Hold the button a little longer.");
             return;
         }
+        if (walking()) {
+            // No pin screen and no wait: the row is added, and the camera is ready for the next one.
+            clipFile().delete(); // no clip goes in a walk
+            if (shutter != null) shutter.setEnabled(true);
+            if (cam != null) startPreview(cam, null);
+            addToWalk(chosenJpeg, chosenBmp, chosen.found ? chosen.px : 0.5, chosen.found ? chosen.py : 0.5, chosen.found, heard.toString().trim(), false, null);
+            return;
+        }
         jpeg = chosenJpeg;
         bmp = chosenBmp;
         fromGallery = false;
@@ -1104,6 +1152,12 @@ public class MainActivity extends Activity {
                 picking = false;
                 if (p == null) { status = "That photo could not be read. Choose another or take one."; if (screen == Screen.CAMERA) show(Screen.CAMERA); return; }
                 clipFile().delete(); // no clip goes with a picked photo
+                if (walking()) {
+                    byte[] got = (byte[]) p[0];
+                    addToWalk(got, BitmapFactory.decodeByteArray(got, 0, got.length), 0.5, 0.5, false, "", true, (String) p[1]);
+                    if (screen == Screen.CAMERA) show(Screen.CAMERA);
+                    return;
+                }
                 jpeg = (byte[]) p[0];
                 bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
                 fromGallery = true;
@@ -1387,6 +1441,281 @@ public class MainActivity extends Activity {
         retake();
     }
 
+    // ---------- walk mode (docs/photo-look-contract.md, section 9) ----------
+    /** A walk is on and this is a plain capture (never a re-check or public mode). */
+    private boolean walking() { return !publicMode && recheck == null && walk.current() != null; }
+
+    private static String items(int n) { return n + (n == 1 ? " item" : " items"); }
+
+    /** The entry beside the shutter: start a walk, or review the one on. */
+    private void paintWalkEntry() {
+        if (walkEntry == null) return;
+        org.json.JSONObject cur = walk.current();
+        if (cur == null) {
+            walkEntry.setText("Start a walk");
+            walkEntry.setContentDescription("Start a walk. Each capture becomes a row at once, and you send them all at the end.");
+        } else {
+            int n = walk.count();
+            walkEntry.setText("Review the walk: " + items(n));
+            walkEntry.setContentDescription("Review the walk of " + cur.optString("unitLabel") + ": " + items(n) + ".");
+        }
+    }
+
+    private void walkEntryTapped() {
+        if (recording || finishing) return;
+        if (walk.current() != null) { status = ""; show(Screen.WALK); return; }
+        if (catalog == null) { setStatus("Still loading units."); return; }
+        Units.Unit u = place.unit(catalog);
+        if (u == null || place.room(catalog) == null) { pickPlace(); return; }
+        try { walk.start(catalog.projectKey, u.id, u.label); } catch (Exception e) { setStatus("The walk could not start, so try again."); return; }
+        paintWalkEntry();
+        setStatus("Walk of " + u.label + " started.");
+    }
+
+    /** Another unit was picked during a walk with rows: review them first. */
+    private void askEndWalk(int n) {
+        org.json.JSONObject cur = walk.current();
+        new AlertDialog.Builder(this).setMessage("End the walk of " + (cur == null ? "this unit" : cur.optString("unitLabel")) + "? Review its " + items(n) + " first.")
+                .setPositiveButton("Review the walk", (d, i) -> { status = ""; show(Screen.WALK); })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    /** A capture becomes a row at once; the crop and the files are made beside the camera, then the upload starts. */
+    private void addToWalk(byte[] photo, Bitmap b, double x, double y, boolean found, String words, boolean picked, String pickedAt) {
+        org.json.JSONObject cur = walk.current();
+        if (cur == null || photo == null) return;
+        String r = catalog == null ? null : place.room(catalog);
+        final String room = r != null ? r : place.savedRoom();
+        final String footer = "Captured on the SmartSnagFix Capture app in a walk of " + cur.optString("unitLabel") + "."
+                + (picked ? " " + Picked.words(pickedAt, java.time.ZoneId.systemDefault()) : "");
+        vision.execute(() -> {
+            org.json.JSONObject row = null;
+            try { row = walk.add(room, words, x, y, found, picked, pickedAt, footer, photo, Look.crop(b, x, y)); } catch (Exception ignored) { }
+            final org.json.JSONObject added = row;
+            runOnUiThread(() -> {
+                if (added == null) { setStatus("That one was not added, so try again."); return; }
+                setStatus("Added item " + added.optInt("n") + " in " + room + ".");
+                paintWalkEntry();
+                kickWalk();
+            });
+        });
+    }
+
+    /**
+     * One background pass: upload, finish a sent walk, read the photos. Again in 1.5 s while a read is on, in 20 s
+     * while something waits for signal; a refused row waits for the next capture, edit or return to the app.
+     */
+    private void kickWalk() {
+        if (walk == null || sample || publicMode || !secrets.has()) return;
+        if (walkRunning) { walkAgain = true; return; }
+        walkRunning = true;
+        walkAgain = false;
+        ui.removeCallbacks(walkTick);
+        walkIo.execute(() -> {
+            Walk.Pass p = null;
+            boolean reading = false, left = false;
+            try {
+                JiraClient j = client();
+                p = walk.work(j);
+                reading = !p.offline && walk.pollLooks(j, System.currentTimeMillis());
+                left = walk.pending();
+            } catch (Exception ignored) { }
+            final Walk.Pass pass = p;
+            final boolean more = reading, waiting = left;
+            runOnUiThread(() -> {
+                walkRunning = false;
+                if (isDestroyed()) return;
+                if (pass != null && pass.signIn) { showSignIn("Sign in again: your site did not accept the saved API token."); return; }
+                walkOffline = pass == null || pass.offline;
+                if (pass != null && !pass.finished.isEmpty()) {
+                    String done = pass.finished.get(pass.finished.size() - 1);
+                    if (screen == Screen.CAMERA) setStatus(done); else status = done;
+                }
+                if (screen == Screen.WALK) fillWalk();
+                else if (screen == Screen.CAMERA) paintWalkEntry();
+                if (walkAgain) { kickWalk(); return; }
+                long wait = walkOffline && waiting ? 20_000 : more ? 1_500 : waiting ? 20_000 : -1;
+                if (wait > 0) ui.postDelayed(walkTick, wait);
+            });
+        });
+    }
+
+    /** A small copy of a row's photo, from memory or its file. */
+    private Bitmap walkThumb(String id) {
+        Bitmap b = walkThumbs.get(id);
+        if (b != null) return b;
+        byte[] j = walk.photo(id);
+        if (j == null) return null;
+        BitmapFactory.Options o = new BitmapFactory.Options();
+        o.inSampleSize = 4;
+        b = BitmapFactory.decodeByteArray(j, 0, j.length, o);
+        if (b != null) walkThumbs.put(id, b);
+        return b;
+    }
+
+    /** Review the walk: every row, then the one action, Send N items. Back returns to the camera, still in the walk. */
+    private void showWalk() {
+        if (walk.current() == null) { show(Screen.CAMERA); return; }
+        frame.setBackgroundColor(GROUND);
+        LinearLayout outer = column(dp(16));
+        padForBars(outer);
+        frame.addView(outer, new FrameLayout.LayoutParams(-1, -1));
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        outer.addView(head, new LinearLayout.LayoutParams(-1, -2));
+        Button back = button(null, "Camera", false, 56);
+        back.setContentDescription("Back to the camera, still in the walk");
+        back.setPadding(dp(20), 0, dp(20), 0);
+        back.setOnClickListener(v -> show(Screen.CAMERA));
+        head.addView(back, new LinearLayout.LayoutParams(-2, dp(56)));
+        title(text(outer, "Review the walk", 24, INK));
+        walkHead = text(outer, "", 16, SUBTLE);
+        ScrollView scroll = new ScrollView(this);
+        walkBody = column(0);
+        scroll.addView(walkBody);
+        outer.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+        statusView = text(outer, "", 16, REFUSED);
+        statusView.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
+        setStatus(status);
+        walkSend = button(outer, "", true, 64);
+        walkSend.setTextSize(20);
+        walkSend.setOnClickListener(v -> sendWalk());
+        fillWalk();
+    }
+
+    /** The rows, drawn again only when something on them changed (a read polled every 1.5 s must not reset TalkBack). */
+    private void fillWalk() {
+        if (walkBody == null) return;
+        org.json.JSONObject cur = walk.current();
+        if (cur == null) { show(Screen.CAMERA); return; }
+        java.util.List<org.json.JSONObject> rows = walk.rows();
+        long now = System.currentTimeMillis();
+        StringBuilder sig = new StringBuilder(walkOffline ? "off" : "on");
+        for (org.json.JSONObject r : rows) sig.append('|').append(walkLine(r, now)).append(r.optString("text")).append(r.optString("severity"));
+        if (sig.toString().equals(walkSig)) return;
+        walkSig = sig.toString();
+        walkBody.removeAllViews();
+        walkHead.setText(cur.optString("unitLabel") + ". " + items(rows.size()) + ".");
+        if (rows.isEmpty()) text(walkBody, "Point and speak at a problem to add it here.", 18, SUBTLE);
+        for (org.json.JSONObject r : rows) walkBody.addView(walkRow(r, now), new LinearLayout.LayoutParams(-1, -2));
+        walkSend.setText(rows.isEmpty() ? "End the walk" : "Send " + items(rows.size()));
+        walkSend.setContentDescription(rows.isEmpty() ? "End the walk of " + cur.optString("unitLabel") : "Send " + items(rows.size()) + " for " + cur.optString("unitLabel"));
+    }
+
+    /** Under the words: the photo read as section 5 words it, or where the row is on its way. */
+    private String walkLine(org.json.JSONObject r, long now) {
+        String key = r.optString("key"), error = r.optString("error");
+        if (!error.isEmpty()) return "Not sent: " + error;
+        if (key.isEmpty()) return !Walk.hasWords(r) ? "" : walkOffline ? "Kept on this phone until there is signal." : "Sending the photo.";
+        org.json.JSONObject look = r.optJSONObject("look");
+        if (look == null && r.optBoolean("lookDone")) return key + ": Saved, with no photo read.";
+        return Look.card(key, look, now);
+    }
+
+    private View walkRow(org.json.JSONObject r, long now) {
+        final String id = r.optString("id");
+        final int n = r.optInt("n");
+        boolean hazard = Walk.hazard(r), words = Walk.hasWords(r);
+        LinearLayout row = column(0);
+        row.setPadding(0, dp(12), 0, dp(12));
+        row.setBackground(ruleUnder());
+        LinearLayout top = new LinearLayout(this);
+        row.addView(top, new LinearLayout.LayoutParams(-1, -2));
+        PinImageView pic = new PinImageView(this);
+        pic.pinnable = false;
+        pic.setImageBitmap(walkThumb(id));
+        pic.px = r.optDouble("px");
+        pic.py = r.optDouble("py");
+        pic.label = String.valueOf(n);
+        pic.setBackground(box(PAPER, RULE_BOLD));
+        pic.setContentDescription("Item " + n + " photo, marked where you pointed");
+        top.addView(pic, new LinearLayout.LayoutParams(dp(104), dp(104)));
+        LinearLayout mid = column(0);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(0, -2, 1);
+        ml.leftMargin = dp(12);
+        top.addView(mid, ml);
+        TextView where = text(mid, "Item " + n + ", " + r.optString("room"), 16, INK);
+        where.setTypeface(Typeface.DEFAULT_BOLD);
+        TextView said = text(mid, words ? r.optString("text") : "Add the words", 18, words ? INK : REFUSED);
+        said.setMinHeight(dp(48));
+        said.setBackground(box(RAISED, RULE_BOLD));
+        said.setPadding(dp(10), dp(8), dp(10), dp(8));
+        said.setContentDescription((words ? "Words: " + r.optString("text") : "Item " + n + " has no words yet") + ". Double tap to edit.");
+        said.setOnClickListener(v -> editWalkWords(id, n, r.optString("text")));
+        String line = walkLine(r, now);
+        if (!line.isEmpty()) {
+            TextView read = text(mid, line, 15, hazard || !r.optString("error").isEmpty() ? REFUSED : SUBTLE);
+            int safe = line.indexOf("Make it safe first.");
+            if (safe >= 0) {
+                android.text.SpannableString shown = new android.text.SpannableString(line);
+                shown.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), safe, safe + "Make it safe first.".length(), 0);
+                read.setText(shown);
+            }
+        }
+        LinearLayout sev = new LinearLayout(this);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(-1, -2);
+        sl.topMargin = dp(8);
+        row.addView(sev, sl);
+        String chosen = r.optString("severity", Walk.STANDARD);
+        String[][] levels = {{Walk.COSMETIC, "Cosmetic"}, {Walk.STANDARD, "Standard"}, {Walk.URGENT, "Urgent"}};
+        for (String[] lv : levels) {
+            boolean on = lv[0].equals(chosen), locked = hazard && !Walk.URGENT.equals(lv[0]);
+            Button b = button(null, lv[1], false, 56);
+            b.setTextSize(16);
+            b.setBackground(box(on ? INK : RAISED, on ? INK : RULE_BOLD));
+            b.setTextColor(on ? PAPER : INK);
+            b.setEnabled(!locked);
+            if (locked) b.setAlpha(0.4f);
+            b.setContentDescription("Item " + n + ", " + lv[1] + (on ? ", selected" : "") + (locked ? ". Stays urgent: the photo read saw a danger." : ""));
+            b.setOnClickListener(v -> { try { walk.severity(id, lv[0]); } catch (Exception ignored) { } fillWalk(); });
+            LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(0, dp(56), 1);
+            if (lv != levels[0]) bl.leftMargin = dp(6);
+            sev.addView(b, bl);
+        }
+        Button del = button(null, "Delete", false, 56);
+        del.setTextSize(16);
+        del.setPadding(dp(14), 0, dp(14), 0);
+        del.setContentDescription("Delete item " + n);
+        del.setOnClickListener(v -> new AlertDialog.Builder(this).setMessage("Delete item " + n + "?")
+                .setPositiveButton("Delete", (d, i) -> { try { walk.delete(id); } catch (Exception ignored) { } fillWalk(); kickWalk(); })
+                .setNegativeButton("Cancel", null).show());
+        LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(-2, dp(56));
+        dl.leftMargin = dp(12);
+        sev.addView(del, dl);
+        return row;
+    }
+
+    /** The words of one row, typed (the keyboard's own microphone works here too). */
+    private void editWalkWords(String id, int n, String current) {
+        EditText typed = new EditText(this);
+        typed.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        typed.setText(current);
+        typed.setSelection(typed.getText().length());
+        typed.setHint("For example: cracked tile by the sink");
+        typed.setMinHeight(dp(56));
+        new AlertDialog.Builder(this).setTitle("What's wrong in item " + n).setView(typed)
+                .setPositiveButton("Save", (d, w) -> {
+                    try { walk.edit(id, typed.getText().toString()); } catch (Exception ignored) { }
+                    setStatus("");
+                    fillWalk();
+                    kickWalk(); // a row that waited for its words goes now
+                })
+                .setNegativeButton("Cancel", null).show();
+    }
+
+    /** Send N items: the walk ends at once and its rows finish in the background, with or without signal. */
+    private void sendWalk() {
+        org.json.JSONObject cur = walk.current();
+        if (cur == null) { show(Screen.CAMERA); return; }
+        int need = walk.needsWords();
+        if (need > 0) { setStatus("Add the words to item " + need + ", or delete it."); return; }
+        int n;
+        try { n = walk.send(); } catch (Exception e) { setStatus("Not sent, so try again."); return; }
+        status = n == 0 ? "Walk of " + cur.optString("unitLabel") + " ended." : "Sending " + items(n) + " for " + cur.optString("unitLabel") + ".";
+        show(Screen.CAMERA);
+        kickWalk();
+    }
+
     // ---------- the photo read ----------
     /** A new capture's read: polled in the background from now, shown on the camera. */
     void startLook(String key) {
@@ -1667,12 +1996,17 @@ public class MainActivity extends Activity {
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setMinimumHeight(dp(88));
         row.setPadding(0, dp(12), 0, dp(12));
+        row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(RULE_BOLD), ruleUnder(), null));
+        row.addView(thumbView(thumbId, 64), new LinearLayout.LayoutParams(dp(64), dp(64)));
+        return row;
+    }
+
+    /** Ground with a 1 dp rule along the bottom, under each list row. */
+    private LayerDrawable ruleUnder() {
         LayerDrawable under = new LayerDrawable(new android.graphics.drawable.Drawable[]{new android.graphics.drawable.ColorDrawable(GROUND), new android.graphics.drawable.ColorDrawable(RULE_BOLD)});
         under.setLayerGravity(1, Gravity.BOTTOM | Gravity.FILL_HORIZONTAL);
         under.setLayerHeight(1, dp(1));
-        row.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(RULE_BOLD), under, null));
-        row.addView(thumbView(thumbId, 64), new LinearLayout.LayoutParams(dp(64), dp(64)));
-        return row;
+        return under;
     }
 
     /** A photo (or a dashed "No photo"), from the cache or loaded beside the main queue. */

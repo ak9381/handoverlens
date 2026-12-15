@@ -153,6 +153,7 @@ final class Walk {
     /** Anything left for the background: a row to raise, a picture to upload, a Send to finish. */
     synchronized boolean pending() {
         for (JSONObject r : box.list()) {
+            if (!r.optString("error").isEmpty()) continue; // refused: tried again on the next capture, edit or return to the app
             if (r.optBoolean("send")) return true;
             if (r.optBoolean("deleted")) { if (r.optString("key").isEmpty()) return true; continue; }
             if (hasWords(r) && (r.optString("key").isEmpty() || !r.optBoolean("photoSent"))) return true;

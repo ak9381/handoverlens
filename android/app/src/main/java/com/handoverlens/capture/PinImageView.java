@@ -15,6 +15,8 @@ import android.widget.ImageView;
 final class PinImageView extends ImageView {
     double px = -1, py = -1;
     boolean pinnable = true;
+    /** The number on the ring: 1 for a single capture, the row's number in a walk. */
+    String label = "1";
     private final Paint ring = new Paint(Paint.ANTI_ALIAS_FLAG), edge = new Paint(Paint.ANTI_ALIAS_FLAG), num = new Paint(Paint.ANTI_ALIAS_FLAG);
     private final float dp;
 
@@ -73,6 +75,6 @@ final class PinImageView extends ImageView {
         num.setColor(MainActivity.PAPER);
         c.drawCircle(x, y, 11 * dp, num);
         num.setColor(MainActivity.REFUSED);
-        c.drawText("1", x, y - (num.descent() + num.ascent()) / 2, num);
+        c.drawText(label, x, y - (num.descent() + num.ascent()) / 2, num);
     }
 }

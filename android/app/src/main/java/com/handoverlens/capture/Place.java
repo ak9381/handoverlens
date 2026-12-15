@@ -29,5 +29,8 @@ final class Place {
         return null;
     }
 
+    /** The room last picked, for a walk row while the list is still loading. */
+    String savedRoom() { return prefs.getString("room", ""); }
+
     void clear() { prefs.edit().clear().apply(); }
 }
