@@ -71,7 +71,7 @@ export async function billCheck() {
     await timed('bill-show-folded', () => page.getByTestId('bill-wos-folded').getByRole('button', { name: 'Show' }).click(), until(page, (n) => document.querySelectorAll('[data-testid^="bill-WO-"]').length > n, before));
     ok(true, 'bills: Show lists the folded work orders');
     // The approver certifies the contractor's pay application, line by line, as recommended.
-    await page.goto(BASE + '?mock&role=approver&tab=bills', { waitUntil: 'load' });
+    await page.goto(BASE + '?mock&role=approver&tab=bills&lines', { waitUntil: 'load' });
     await page.getByTestId('bill-WO-113').waitFor();
     if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
     await page.getByTestId('ra-sheet').waitFor();

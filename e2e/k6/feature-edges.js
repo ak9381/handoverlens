@@ -351,7 +351,7 @@ async function slowPhone() {
   await b.page.locator(CARD).waitFor();
   await timed('cpu4x-procedure-approve', () => b.page.locator(CARD).getByTestId('approve-procedure-change').click(), visible(b.page, `${CARD} [data-testid="procedure-version"]`));
   await timed('cpu4x-tab-agent', () => b.page.getByTestId('dash-tab-agent').click(), visible(b.page, '[data-testid="activity-row"]'));
-  await b.page.goto(BASE + '?mock&role=approver&tab=bills', { waitUntil: 'load' });
+  await b.page.goto(BASE + '?mock&role=approver&tab=bills&lines', { waitUntil: 'load' });
   await b.page.getByTestId('bill-WO-113').waitFor();
   if ((await b.page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await b.page.getByTestId('bill-WO-113').click();
   await b.page.getByTestId('ra-RA-1').click();

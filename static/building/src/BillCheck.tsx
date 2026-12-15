@@ -33,7 +33,12 @@ const exception = (r: BillRow) => (r.withheldAmount ?? 0) > 0 || (r.status !== '
 /** A labor day that needs a look: no headcount, money withheld, or fewer person-days certified than claimed. */
 const dayException = (d: LabourDay) => d.noMuster || (d.withheldAmount ?? 0) > 0 || d.certified < d.claimed;
 /** A work order with nothing withheld, nothing waiting or sent back and no material excess left to decide. */
-const woClear = (s: BillStatement) => !s.recovery?.open && !s.amounts.withheld && !s.counts.waiting && !s.counts.sent_back && !s.labour?.noMuster && !s.rows.some(exception) && !(s.labour?.days ?? []).some(dayException);
+export const woClear = (s: BillStatement) => !s.recovery?.open && !s.amounts.withheld && !s.counts.waiting && !s.counts.sent_back && !s.labour?.noMuster && !s.rows.some(exception) && !(s.labour?.days ?? []).some(dayException);
+/** Work orders with a claim, the one that needs most attention first (claims to check, sent back, money withheld). */
+export function billOrder(statements: BillStatement[]): BillStatement[] {
+  const attention = (s: BillStatement) => (s.counts.waiting ?? 0) * 2 + (s.counts.sent_back ?? 0) + (s.amounts.withheld > 0 ? 1 : 0);
+  return statements.filter((s) => s.rows.length).sort((a, b) => attention(b) - attention(a));
+}
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 const dayDate = (day: string) => fmtDate(`${day}T12:00:00Z`);
 const shortDay = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
@@ -340,8 +345,7 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
     call<BillStatements>('billStatement', {}).then((r) => (r.ok ? setData(r.data) : setErr(r.error.message)));
   }, [refreshKey, decided]);
   // Work orders with claims to check or sent back come first: that's where the engineer's attention goes.
-  const attention = (s: BillStatement) => (s.counts.waiting ?? 0) * 2 + (s.counts.sent_back ?? 0) + (s.amounts.withheld > 0 ? 1 : 0);
-  const list = (data?.statements ?? []).filter((s) => s.rows.length).sort((a, b) => attention(b) - attention(a));
+  const list = billOrder(data?.statements ?? []);
   const open = picked === undefined ? list[0]?.woId ?? null : picked;
   const shown = list.find((s) => s.woId === open);
   const clear = list.filter(woClear).length;

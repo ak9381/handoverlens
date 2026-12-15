@@ -54,7 +54,7 @@ export async function panel() {
 
 /** The bill check: the phone step's row says so, with its photo, and its claim is held like any other. */
 export async function bill() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&phonestep&role=approver&tab=bills', '[data-testid="bill-check"]', { name: 'bill' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&phonestep&role=approver&tab=bills&lines', '[data-testid="bill-check"]', { name: 'bill' });
   try {
     await timed('phone-bill-open', () => openClaims(page), visible(page, '[data-testid="bill-phone-HL-3-6"]'));
     const mark = await text(page, '[data-testid="bill-phone-HL-3-6"]');
@@ -80,9 +80,9 @@ export async function bill() {
 
 /** Edges: a reload never records the phone steps twice; 390 px has no sideways scroll; plain-step rows have no mark. */
 export async function edges() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&phonestep&role=approver&tab=bills', '[data-testid="bill-check"]', { name: 'edges', width: 390, height: 844 });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&phonestep&role=approver&tab=bills&lines', '[data-testid="bill-check"]', { name: 'edges', width: 390, height: 844 });
   try {
-    await page.goto(BASE + '?mock&phonestep&role=approver&tab=bills', { waitUntil: 'load' });
+    await page.goto(BASE + '?mock&phonestep&role=approver&tab=bills&lines', { waitUntil: 'load' });
     await page.getByTestId('bill-check').waitFor();
     const chain = await call(page, 'getSnagChain', { issueKey: 'HL-3' });
     const attempts = chain.ok ? chain.data.stages.filter((s) => s.record && s.record.channel === 'phone').length : -1;

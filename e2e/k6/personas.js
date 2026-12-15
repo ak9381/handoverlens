@@ -313,7 +313,7 @@ async function approver() {
     if (await page.getByTestId('demo-override').count()) await page.getByTestId('demo-override').click();
     const c = await chain(page, 'HL-17');
     await chk(page, c && c.plan.status === 'approved' && c.stages[0].status === 'open', `approver: the plan is approved and step 1 opens for the crew (${c ? c.plan.status : '?'})`);
-    await go(page, '?mock&role=approver&tab=bills');
+    await go(page, '?mock&role=approver&tab=bills&lines');
     await page.getByTestId('ra-totals').waitFor();
     const totals = await text(page, '[data-testid="ra-totals"]');
     await chk(page, /Certifiable \$\d[\d,]*; (Pay app #1 )?[Ww]ithheld \$\d[\d,]*/.test(totals), `approver: the bill shows what is certifiable and what is held ("${totals}")`);
@@ -804,7 +804,7 @@ async function labor() {
     await clean(page, errors, 'labor qa accept');
 
     // The approver: the trail on the bill's labor day, then Pay app #1 certified with the released amount.
-    await go(page, '?mock&role=approver&tab=bills');
+    await go(page, '?mock&role=approver&tab=bills&lines');
     await page.getByTestId('ra-totals').waitFor({ state: 'attached' }).catch(() => undefined);
     // With nothing left withheld on its step claims, WO-113 folds under "work orders with nothing to check".
     await until(page, () => !!document.querySelector('[data-testid="bill-WO-113"], [data-testid="bill-wos-folded"]'));
@@ -929,7 +929,7 @@ async function oldSeed() {
     await clean(page, errors, 'oldseed site');
 
     // The billing engineer: Pay app #1's labor line opens to the crew's photos and names.
-    await go(page, '?mock&role=approver&tab=bills');
+    await go(page, '?mock&role=approver&tab=bills&lines');
     await until(page, () => !!document.querySelector('[data-testid="bill-WO-113"], [data-testid="bill-wos-folded"]'));
     if (!(await page.getByTestId('bill-WO-113').count())) await page.locator('[data-testid="bill-wos-folded"] button').click();
     await page.getByTestId('bill-WO-113').waitFor();

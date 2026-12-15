@@ -311,7 +311,8 @@ if (!ONLY || ONLY === 'start') {
 // 1. Cross-persona loop, one browser profile, persona switcher only
 // ---------------------------------------------------------------------------------------------
 if (!ONLY || ONLY === 'loop') {
-  const page = await open('?mock&reset', { wait: 3000, list: true });
+  // &lines: the Bills tab's line table (the tower with the money on it has its own section, 'money').
+  const page = await open('?mock&reset&lines', { wait: 3000, list: true });
   // The first load after a server start can take longer than the fixed wait: wait for the element itself.
   check(await page.getByTestId('dashboard').waitFor({ state: 'visible', timeout: 15000 }).then(() => true, () => false), 'developer persona opens on the dashboard');
   // One job per tab: QA opens on Site (what waits on the team, what is late, then the daily headcount), with nothing about money.
@@ -797,10 +798,40 @@ if (!ONLY || ONLY === 'loop') {
 // ---------------------------------------------------------------------------------------------
 // 2. Views and screenshots (fresh profile each)
 // ---------------------------------------------------------------------------------------------
+if (!ONLY || ONLY === 'views' || ONLY === 'money') {
+  // Bills is the tower with the money on it: the pay app's dollars on their units, the four reasons with dollars, one
+  // decision (Certify $694), a held piece shows what is missing, and the line table one tap away under Lines.
+  const usd = (t) => Number(String(t).replace(/[^0-9.]/g, ''));
+  const inView = (page, id) => page.getByTestId(id).evaluate((e) => { const b = e.getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight && b.left >= 0 && b.right <= innerWidth; });
+  let page = await open('?mock&reset&role=approver&tab=bills', { wait: 3000 });
+  await page.getByTestId('money-certify').waitFor({ timeout: 20000 });
+  check((await page.getByTestId('money-tower').isVisible()) && (await page.getByTestId('bill-check').count()) === 0, 'money: Bills opens on the tower with money on it, not the table');
+  check(/Pay app #1 bills \$2,754\. \$694 is proven and \$2,060 is held at 2 units/.test((await text(page, '[data-testid="money-headline"]')).replace(/\s+/g, ' ')), 'money: the headline says billed, proven and held');
+  const reasons = await page.locator('[data-testid="money-reasons"] button').evaluateAll((l) => l.map((b) => `${b.querySelector('b').innerText} ${b.querySelector('span').innerText}`));
+  check(JSON.stringify(reasons) === JSON.stringify(['$640 Workers not seen', '$320 Over allowance', '$450 Came back', '$650 Proof missing']) && reasons.reduce((n, r) => n + usd(r.split(' ')[0]), 0) === 2060, `money: the four reasons with dollars sum to $2,060 (${reasons.join(', ')})`);
+  check((await text(page, '[data-testid="money-certify"]')).trim() === 'Certify $694' && (await inView(page, 'money-certify')), 'money: Certify $694 is in view at 1440');
+  await page.waitForTimeout(2500);
+  await shot(page, '48-bills-money-tower');
+  await page.getByTestId('money-piece-1302-proof_missing').click();
+  check(/HL-19 step 6 has no proof yet/.test(await text(page, '[data-testid="money-detail"]')) && (await text(page, '[data-testid="money-slot"]')).replace(/\s+/g, ' ').trim() === 'Step 6 photo', 'money: a tap on a held piece shows the step that owes the proof and an empty slot for its photo');
+  await page.waitForTimeout(2500);
+  await shot(page, '48b-bills-money-piece');
+  await page.getByTestId('bills-lines').click();
+  check(await page.getByTestId('ra-lines').waitFor({ timeout: 8000 }).then(() => true, () => false), 'money: Lines shows the line table');
+  await page.close();
+  page = await open('?mock&reset&role=approver&tab=bills', { w: 390, h: 844, wait: 3000 });
+  await page.getByTestId('money-certify').waitFor({ timeout: 20000 });
+  check((await inView(page, 'money-certify')) && (await page.getByTestId('money-foot').evaluate((e) => getComputedStyle(e).position)) === 'fixed', 'money: at 390 the decision is in a bottom sheet, in view');
+  check(await page.evaluate(() => document.scrollingElement.scrollWidth <= document.documentElement.clientWidth), 'money: no sideways scroll at 390');
+  await page.waitForTimeout(2000);
+  await shot(page, '48c-mobile-bills-money-tower');
+  await page.close();
+}
+
 if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   // The contractor's running bill: the billing engineer (approver) reads the demo RA-1 sheet, imports RA-3 from a CSV
   // with a column mapping, then certifies RA-1 with one override that needs a reason. The sheet is then read only.
-  let page = await open('?mock&reset&role=approver', { wait: 3000, list: true });
+  let page = await open('?mock&reset&role=approver&lines', { wait: 3000, list: true });
   check((await page.getByTestId('dash-tab-bills').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('bill-check').isVisible()), 'the approver (billing engineer) opens on the Bills tab');
   await demoRole(page, 'qa');
   check((await page.getByTestId('dash-tab-site').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('crew-today').isVisible()), 'switching the demo pill to QA opens the Site tab');
@@ -914,7 +945,7 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   check(/Previous certified \$1,274; This bill \$0/.test(await text(page, '[data-testid="ra-cumulative-line"]')), 'RA-4 starts from RA-1 and RA-2 certified to date');
   await page.context().close();
   // The same sheet on a phone: the account table scrolls inside its card, nothing spills.
-  page = await open('?mock&reset&role=approver', { w: 390, h: 844, wait: 3000, list: true });
+  page = await open('?mock&reset&role=approver&lines', { w: 390, h: 844, wait: 3000, list: true });
   if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
   await page.getByTestId('ra-RA-2').click();
   await page.getByTestId('ra-cumulative').waitFor();
@@ -1414,7 +1445,7 @@ if (!ONLY || ONLY === 'materials') {
   await go('witness', 'signAndClose');
   check(steps.every((x) => / ok$/.test(x)), `materials: two issues received and HL-10 signed off (${steps.filter((x) => !/ ok$/.test(x)).join('; ') || 'all ok'})`);
   const openBill = async () => {
-    await page.goto(BASE + '?mock&role=approver');
+    await page.goto(BASE + '?mock&role=approver&lines');
     await showList(page);
     await page.getByTestId('bill-check').waitFor();
     if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();

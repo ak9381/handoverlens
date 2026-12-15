@@ -3,14 +3,14 @@
 // (by contractor, or by trade) whose rows open the contractor's record, and the units ready for a handover record.
 import { useCallback, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { TRADE_NAMES } from '@app/core/scope';
-import type { Dashboard as Data, MusterToday } from '@app/service/service';
+import type { Dashboard as Data, MusterToday, PlanUnit } from '@app/service/service';
 import type { Role } from '@app/core/types';
 import { fmtDate } from '@app/core/rera';
 import { zoneOf } from './clock';
 import { call, useAfterWrite } from './api';
 import { HoldTag, Skeleton, StatusGlyph, type StatusShape } from './ui';
 import RaiseCard from './RaiseCard';
-import BillCheck from './BillCheck';
+import Bills from './MoneyTower';
 import { ContractorRecord, cardsOf, useScorecards } from './Scorecards';
 import CrewToday from './CrewToday';
 import AgentActivity from './AgentActivity';
@@ -339,7 +339,7 @@ function ListToggle({ view, onView }: { view: DashView; onView: (v: DashView) =>
  * `onRaised`: a punch item was raised here, so the host's own unit list (the sidebar) reloads too.
  * `view` tower: the dashboard is the tower (`tower`), with a witness's own decisions first; list: the tabs.
  */
-export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFromTower, onTab, refreshKey, role, view = 'list', onView, tower, title }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; onRaised?: () => void; onRaiseFromTower?: () => void; onTab?: (tab: DashTab) => void; refreshKey: number; role?: Role | null; view?: DashView; onView?: (v: DashView) => void; tower?: ReactNode; title?: string }) {
+export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFromTower, onTab, refreshKey, role, view = 'list', onView, tower, title, units = [], can3d = false }: { onOpenSnag: (issueKey: string, unitId: string, role?: Role) => void; onOpenFlat: (unitId: string) => void; onRaised?: () => void; onRaiseFromTower?: () => void; onTab?: (tab: DashTab) => void; refreshKey: number; role?: Role | null; view?: DashView; onView?: (v: DashView) => void; tower?: ReactNode; title?: string; units?: PlanUnit[]; can3d?: boolean }) {
   const [d, setD] = useState<Data | null>(null);
   const [crew, setCrew] = useState<MusterToday | null>(null);
   const [changes, setChanges] = useState<ProcedureView | null>(null);
@@ -507,7 +507,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
           <CrewToday refreshKey={refreshKey} initial={crew} timeZone={zoneOf(d.rules)} onSaved={() => undefined} />
         </>)}
 
-        {tab === 'bills' && <BillCheck refreshKey={refreshKey} rules={d.rules} />}
+        {tab === 'bills' && <Bills refreshKey={refreshKey} rules={d.rules} units={units} role={role} can3d={can3d} onOpenSnag={(k, u) => onOpenSnag(k, u)} onReview={() => setTab('site')} />}
 
         {tab === 'vp' && role !== 'witness' && <VpView refreshKey={refreshKey} role={role} onOpenSnag={(k, u) => onOpenSnag(k, u)} />}
 

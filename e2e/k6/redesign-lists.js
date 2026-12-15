@@ -13,7 +13,7 @@ export const options = { scenarios: { lists: browserScenario({ maxDuration: '6m'
 
 const SITE = '?mock&reset&tab=site';
 const QUEUE = '?mock&reset&persona=contractor&company=AquaSeal%20Contractors';
-const BILLS = '?mock&reset&role=approver&tab=bills';
+const BILLS = '?mock&reset&role=approver&tab=bills&lines';
 // The decision card once J1 lands (Decide.tsx), the triage card (resident brief) until then: either is the decision.
 const CARD = '.hl-drawer [data-testid="decide"], .hl-drawer [data-testid="resident-brief"]';
 const TRIAGE_ROW = '[data-testid="wait-group-triage"] [data-testid^="approval-"]';
