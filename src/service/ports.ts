@@ -236,8 +236,11 @@ export type JiraAttachment = { id: string; fileName: string; size: number; mimeT
 export type ScanPoll = { state: 'running' } | { state: 'done'; glb: Uint8Array; sample?: boolean } | { state: 'failed'; message: string };
 /** Photo read on the outside service (remote-agent/ /look, Forge Invocation Token checked there). */
 export type LookCall = { crop?: string; frame?: string; pin?: { x: number; y: number }; words: string; room: string; seen?: string; history?: { q: string; a: string }[] };
+/** Before and after check: both photos as JPEG data URLs, cut around the spots on the Worker. */
+export type CompareCall = { before: string; after: string; beforeSpot?: { x: number; y: number }; afterSpot?: { x: number; y: number }; words: string; room: string };
 export interface PhotoLooker {
   look(input: LookCall): Promise<import('../core/look').LookReply | { error: string; status?: number }>;
+  compare?(input: CompareCall): Promise<import('../core/compare').CompareReply | { error: string; status?: number }>;
 }
 /** The public fixer directory on the Worker (remote-agent/ /public/directory): this site's published snapshot, whole. */
 export interface PublicDirectory {
@@ -322,6 +325,8 @@ export type Deps = {
   graph?: GraphSink;
   /** Room in 3D from a video. Absent: "Scan the room" says it is not set up. */
   scanner?: RoomScanner;
+  /** The Worker's photo models (the AI before and after check). Absent: "Check with AI" says it is off. */
+  looker?: PhotoLooker;
   /** Where approved fixers who agreed to be shown are published. Absent: nothing leaves the site. */
   publicDirectory?: PublicDirectory;
   /** Setup shows the video story buttons only when the site sets HL_DEMO_TOOLS=on (recording the demo, not for judges). */

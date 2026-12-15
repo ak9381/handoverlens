@@ -10,6 +10,7 @@ import { PropertyBook } from '../../src/service/propertyBook';
 import { FLAT_TYPES } from '../../src/core/layout';
 import type { CauseClass } from '../../src/core/types';
 import { LOOK_PROPERTY } from '../../src/core/look';
+import { COMPARE_PROPERTY } from '../../src/core/compare';
 
 type Act = (p: Record<string, unknown>, ctx: ReturnType<typeof ctxOf>) => Promise<{ ok: boolean; data?: any; error?: { code: string; message: string } }>;
 const pageOf = async (proc: 'MS-WP-03' | 'MS-EL-02') => (await site.store.getSettings()).procedurePageIds![proc];
@@ -134,6 +135,15 @@ describe('photo-read', () => {
     expect((await call('photo-read', { issueKey: 'HL-999' })).error!.code).toBe('NOT_FOUND');
     await site.jira.setIssueProperty('HL-3', LOOK_PROPERTY, LOOK);
     expect((await call('photo-read', { issueKey: 'the stain one', context: { jira: { issueKey: 'HL-3' } } })).data.status).toBe('ready');
+  });
+  it('carries the stored AI before and after check as one labelled line, on any item, and says a person decides', async () => {
+    await freshSite();
+    await site.jira.setIssueProperty('HL-3', COMPARE_PROPERTY, { status: 'ready', verdict: 'still_there', sentence: 'The stain still shows at the spot.', confidence: 0.8, model: '@cf/google/gemma-4-26b-a4b-it', at: '2026-12-15T10:00:00.000Z', before: 'HL-3/a', after: 'HL-3/b', trigger: 'recheck' });
+    const r = await call('photo-read', { issueKey: 'HL-3' });
+    expect(r.data).toMatchObject({ status: 'none', compareLine: 'AI suggestion on HL-3, raise photo against the latest repair photo: Still there. The stain still shows at the spot. A person decides; the gate and sign-off do not change.' });
+    await site.jira.setIssueProperty('HL-3', COMPARE_PROPERTY, { status: 'ready', verdict: 'cannot_tell', sentence: 'The after photo is too far away.', confidence: 0.2, model: 'x', at: 'x', before: 'a', after: 'b', trigger: 'qa' });
+    expect((await call('photo-read', { issueKey: 'HL-3' })).data.compareLine).toMatch(/: The AI cannot tell from these photos\. The after photo is too far away\./);
+    expect(JSON.stringify((await call('photo-read', { issueKey: 'HL-3' })).data)).not.toMatch(/[\u2013\u2014\u00b7]/);
   });
   it('a stranger with an accountId of a QA person in the inputs still gets nothing (the caller comes from the context)', async () => {
     await freshSite();

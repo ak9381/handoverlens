@@ -50,6 +50,8 @@ import type { AtomicOp, Caller, Deps, Settings } from './ports';
 import { PropertyBook } from './propertyBook';
 import { checkTriageChange, residentBrief, TRIAGE_FIELDS, type ResidentBrief, type TriageChange, type TriageField } from '../core/residentBrief';
 import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
+import { COMPARE_PROPERTY, compareLine, phasesOf, raiseAndFinal, type Phase, type PhotoCompare } from '../core/compare';
+import { CompareDesk } from './compare';
 import { LOOK_PROPERTY, LOOK_SOURCE_NOTE, lookDiscipline, lookLine, lookSettled, lookTradeWords, type PhotoLook } from '../core/look';
 import { buildReplay, chainKeys, replayState, type Replay, type ReplayItem } from '../core/replay';
 import { GraphDesk, type GraphSyncStatus } from './graphSync';
@@ -1471,8 +1473,55 @@ export class HandoverService {
         ...(v?.persona === 'developer' ? await this.store.getMeta<WalkSaved>(`walk:${key}`).then((walk) => (walk ? { walk } : {})) : {}),
         // The photo read (Gemma on Workers AI, stored on the item): a suggestion for the site team, never a decision.
         ...(v?.persona === 'developer' && c.snag.source === 'field' ? await this.readLook(key).then((look) => (look ? { look } : {})) : {}),
+        // The item's photos in order, and the stored AI before and after check (a suggestion; the site team only).
+        phases: phasesOf({ snag: c.snag, stages, quickRecord: c.snag.lane === 'quick' ? latestRecords(c.records).get(1) : undefined, audit: auditList }),
+        ...(v?.persona === 'developer' ? await this.compareDesk().read(key).then((compare) => (compare ? { compare } : {})) : {}),
       });
     });
+  }
+
+  private compareDesk() {
+    return new CompareDesk({ jira: this.deps.jira, store: this.store, looker: this.deps.looker, now: () => this.now() });
+  }
+
+  /**
+   * The AI before and after check. The panel calls it when a repair photo arrived (a re-check, the final step) and QA
+   * presses "Check with AI"; phase ids pick another pair (QA only, never stored). Suggestion only: it never changes the
+   * item, its gate or who signs.
+   */
+  async compareRepair(caller: Caller, p: { issueKey: string; trigger?: unknown; before?: unknown; after?: unknown }): Promise<Result<PhotoCompare>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      if (v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'The site team runs the AI check.');
+      const c = await this.loadChain(String(p?.issueKey ?? '').trim().toUpperCase());
+      if (!c) return fail('NOT_FOUND', 'Unknown punch item');
+      const blocked = await this.guard(v, c.snag);
+      if (blocked) return blocked;
+      const trigger = p?.trigger === 'recheck' || p?.trigger === 'final_step' ? p.trigger : 'qa';
+      if (trigger === 'qa' && v.role !== 'qa' && v.role !== 'witness') return fail('FORBIDDEN_ROLE', 'QA or a witness asks the AI to check. Switch to QA.');
+      const phases = phasesOf({ snag: c.snag, stages: stageStatuses(c), quickRecord: c.snag.lane === 'quick' ? latestRecords(c.records).get(1) : undefined, audit: await this.store.listAudit(c.snag.issueKey) });
+      let pair: { before: Phase; after: Phase } | undefined;
+      if (p?.before !== undefined || p?.after !== undefined) {
+        const b = phases.find((x) => x.id === p.before);
+        const a = phases.find((x) => x.id === p.after);
+        if (!b?.photoKey || !a?.photoKey || b === a) return fail('VALIDATION', 'Pick two phases that have photos.');
+        pair = { before: b, after: a };
+      }
+      return this.compareDesk().run(c.snag.issueKey, phases, { trigger, words: c.snag.rawText, room: c.snag.room, pair });
+    });
+  }
+
+  /** The owner's "Is it fixed?" photos: no step names (an owner reads roles only), and the check if it is about them. */
+  private async ownerBeforeAfter(c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, audit: AuditEntry[]): Promise<{ beforeAfter?: OwnerBeforeAfter }> {
+    const pair = raiseAndFinal(phasesOf({ snag: c.snag, stages: stageStatuses(c), quickRecord: c.snag.lane === 'quick' ? latestRecords(c.records).get(1) : undefined, audit }));
+    if (!pair) return {};
+    const strip = (x: Phase, label: string): Phase => ({ id: x.id, kind: x.kind, label, photoKey: x.photoKey, ...(x.at ? { at: x.at } : {}), ...(x.hint && x.kind === 'raised' ? { hint: x.hint } : {}), ...(x.spot ? { spot: x.spot } : {}) });
+    const compare = await this.compareDesk().read(c.snag.issueKey);
+    const fits = compare?.status === 'ready' && compare.before === pair.before.photoKey && compare.after === pair.after.photoKey;
+    // A seeded sample photo needs the step's name to pick its picture; a stored photo never carries it to the owner.
+    const seedHint = pair.after.hint && pair.after.photoKey?.startsWith('seed/') ? { hint: pair.after.hint } : {};
+    return { beforeAfter: { before: strip(pair.before, 'Reported'), after: { ...strip(pair.after, 'After the repair'), ...seedHint }, ...(fits ? { compare } : {}) } };
   }
 
   /** handoverlens.look as the reader sees it in Jira; none when it is not there or Jira refuses. */
@@ -1485,7 +1534,7 @@ export class HandoverService {
    * Rovo's photo-read action: the stored reading of a phone capture, for the agent to explain. Read only. Who may read it
    * comes from the caller's role (the same check as the panel), never from an input. Rovo never sees the image itself.
    */
-  async photoRead(caller: Caller, p: { issueKey: string }): Promise<Result<{ issueKey: string; status: 'none' | PhotoLook['status']; line: string; note: string; look?: PhotoLook & { tradeLabel: string; discipline?: string; settled: boolean } }>> {
+  async photoRead(caller: Caller, p: { issueKey: string }): Promise<Result<{ issueKey: string; status: 'none' | PhotoLook['status']; line: string; note: string; look?: PhotoLook & { tradeLabel: string; discipline?: string; settled: boolean }; compareLine?: string }>> {
     return this.safe(async () => {
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
       const snag = await this.store.getSnag(key);
@@ -1493,9 +1542,11 @@ export class HandoverService {
       const v = await this.viewer(caller);
       const blocked = await this.guard(v, snag);
       if (blocked) return blocked;
-      const l = await this.readLook(key);
-      if (!l) return ok({ issueKey: key, status: 'none' as const, line: `${key} has no photo read. Only phone captures with a photo are read.`, note: LOOK_SOURCE_NOTE });
-      return ok({ issueKey: key, status: l.status, line: lookLine(key, l), note: LOOK_SOURCE_NOTE, look: { ...l, tradeLabel: lookTradeWords(l.trade), ...(lookDiscipline(l.trade) ? { discipline: lookDiscipline(l.trade) } : {}), settled: lookSettled(l) } });
+      const [l, cmp] = await Promise.all([this.readLook(key), this.compareDesk().read(key)]);
+      // The AI before and after check, when one is stored: one labelled line Rovo repeats as is.
+      const compare = cmp ? { compareLine: compareLine(key, cmp) } : {};
+      if (!l) return ok({ issueKey: key, status: 'none' as const, line: `${key} has no photo read. Only phone captures with a photo are read.`, note: LOOK_SOURCE_NOTE, ...compare });
+      return ok({ issueKey: key, status: l.status, line: lookLine(key, l), note: LOOK_SOURCE_NOTE, look: { ...l, tradeLabel: lookTradeWords(l.trade), ...(lookDiscipline(l.trade) ? { discipline: lookDiscipline(l.trade) } : {}), settled: lookSettled(l) }, ...compare });
     });
   }
 
@@ -3207,7 +3258,12 @@ export class HandoverService {
       const wo = wos.find((w) => w.woId === c.snag.woId);
       const demoOverrides = audit.filter((a) => a.action === 'demo_override').length;
       const unitLabel = unitWords(unit, c.snag.unitId, settings.property);
-      const body = buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel });
+      // Before and after: the raise photo against the last repair photo, and the stored AI check when it is about them.
+      const pair = raiseAndFinal(phasesOf({ snag: c.snag, stages: stageStatuses(c), quickRecord: c.snag.lane === 'quick' ? latestRecords(c.records).get(1) : undefined, audit }));
+      const cmp = pair ? await this.compareDesk().read(c.snag.issueKey) : undefined;
+      const line = cmp && pair && cmp.before === pair.before.photoKey && cmp.after === pair.after.photoKey ? compareLine(c.snag.issueKey, cmp) : undefined;
+      const report = (urls?: { before: string; after: string }) => buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel, ...(urls || line ? { beforeAfter: { ...(urls ? { urls } : {}), ...(line ? { line } : {}) } } : {}) });
+      const body = report();
       let title = reportTitle(c.snag, unitLabel);
       const existing = await this.findRecordPage(spaceKey, c.snag, unitLabel);
       if (existing) return ok({ pageId: existing.pageId, url: existing.url, title });
@@ -3217,9 +3273,30 @@ export class HandoverService {
         res = await this.deps.confluence.createPage(spaceKey, title, body, 'punchwalk-handover');
         if ('conflict' in res) return fail('CONFLICT', 'A page with this title already exists.');
       }
+      if (pair) await this.attachBeforeAfter(res.pageId, title, c.snag.issueKey, pair, report);
       await this.store.addAudit(await this.audit(c.snag.issueKey, v.actorId, 'handover_report_created', { url: res.url }));
       return ok(res);
     });
+  }
+
+  /**
+   * The two photos as files on the Jira item (the scopes allow no Confluence files), then the record page again with
+   * them side by side; Confluence shows them to people who can open the item. Seeded AI samples have no stored bytes
+   * and stay off the page. A refusal keeps the page as written: never an error.
+   */
+  private async attachBeforeAfter(pageId: string, title: string, issueKey: string, pair: { before: Phase; after: Phase }, report: (urls?: { before: string; after: string }) => string) {
+    if (pair.before.photoKey!.startsWith('seed/') || pair.after.photoKey!.startsWith('seed/')) return;
+    try {
+      const [b, a] = await Promise.all([this.store.getPhoto(pair.before.photoKey!), this.store.getPhoto(pair.after.photoKey!)]);
+      if (!b || !a) return;
+      const bytes = (d: string) => Uint8Array.from(atob(d.slice(d.indexOf(',') + 1)), (ch) => ch.charCodeAt(0));
+      const site = await this.deps.jira.siteUrl();
+      const url = async (name: string, d: string) => `${site}/secure/attachment/${(await this.deps.jira.addAttachment(issueKey, name, bytes(d), 'image/jpeg')).id}/${name}`;
+      const urls = { before: await url(`${issueKey}-before.jpg`, b), after: await url(`${issueKey}-after.jpg`, a) };
+      await this.deps.confluence.updatePage(pageId, title, report(urls));
+    } catch (e) {
+      console.log(`handover record ${issueKey}: before and after photos not attached (${String(e).slice(0, 120)})`);
+    }
   }
 
   /** The punch item's handover record: today's title first, then the " · " title used before 14 Dec 2026. */
@@ -3555,6 +3632,9 @@ export class HandoverService {
           cover: coverFor(String(sn.discipline), sn.raisedAt, unit.handoverDate ?? s.possessionDate, s.warranty),
           // After closing the owner's step is the warranty "Is it fixed?" on each fixed item, not a punch list signature.
           canConfirm: canOwnerConfirm(sn, comebacks),
+          // "Is it fixed?": the raise photo against the last repair photo, roles only (no step names), and the stored
+          // AI check when it is about these two photos.
+          ...(canOwnerConfirm(sn, comebacks) ? await this.ownerBeforeAfter(c, audit) : {}),
           ...(sn.ownerConfirmedAt ? { confirmedAt: sn.ownerConfirmedAt } : {}),
           ...(comebacks.has(sn.issueKey) ? { cameBack: true } : {}),
         });
@@ -4394,7 +4474,19 @@ export class HandoverService {
     const text = seedIssueText(sn, wo);
     await this.store.putMeta(`appEdit:${key}`, this.now());
     await this.deps.jira.updateIssue(key, text.summary, text.description).catch(() => undefined);
+    await this.seedCompare(sn, chain);
     return chain.snag.state === 'closed' ? 'done' : ['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state) ? 'indeterminate' : 'new';
+  }
+
+  /** The seed's stored AI check (a labelled sample, no model ran) on the raise photo and the item's latest photo. */
+  private async seedCompare(sn: SeedSnag, chain: ReturnType<typeof buildSeedChain>) {
+    const key = chain.snag.issueKey;
+    const pair = sn.sampleCompare && raiseAndFinal(phasesOf({ snag: chain.snag, stages: chain.records.map((r) => ({ seq: r.seq, record: r })), audit: [] }));
+    const value: PhotoCompare | null = pair && sn.sampleCompare
+      ? { status: 'ready', ...sn.sampleCompare, model: 'sample', sample: true, at: this.now(), before: pair.before.photoKey!, after: pair.after.photoKey!, trigger: 'final_step' }
+      : null;
+    // A reset writes the sample again; on other items a stale check names old photos, and the panel shows it only for its own pair.
+    if (value) await this.deps.jira.setIssueProperty(key, COMPARE_PROPERTY, value).catch(() => undefined);
   }
 
   /**
@@ -4622,6 +4714,7 @@ export class HandoverService {
         if (chain.payer) ops.push({ kind: 'payer', value: chain.payer });
         for (const a of seedChainAudit(sn, chain)) ops.push({ kind: 'audit', value: a });
         await this.store.atomically(ops);
+        await this.seedCompare(sn, chain);
         if (chain.snag.state === 'closed') transitions.push(this.deps.jira.transition(key, 'done').catch(() => false));
         else if (['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state)) transitions.push(this.deps.jira.transition(key, 'indeterminate').catch(() => false));
       }
@@ -4736,7 +4829,9 @@ export type ScanResult = {
 export type TenantAck = { unitId: string; at: string; name: string; openAtSignOff: number; openKeys: string[] };
 /** cover: the builder's warranty for this punch item's kind of work (by its trade), and whether it was reported inside it. */
 /** canConfirm: the owner can answer "Is it fixed?" (fixed, not answered, not reopened). cameBack: they said no and it was reopened. */
-export type TenantSnag = { ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true };
+/** The owner's raise against final: two photos, plain labels, and the AI check when it is about them. */
+export type OwnerBeforeAfter = { before: Phase; after: Phase; compare?: PhotoCompare };
+export type TenantSnag = { beforeAfter?: OwnerBeforeAfter; ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true };
 /** Fixed and proven, not yet answered, and not already reopened as a comeback. */
 export const canOwnerConfirm = (sn: Snag, comebacks: Set<string>) => DONE_STATES.includes(sn.state) && sn.state !== 'no_defect' && !sn.ownerConfirmedAt && !comebacks.has(sn.issueKey);
 /** Trades a state licenses (plumber, electrician, HVAC contractor): only a work order for that trade takes the work. */
@@ -4828,6 +4923,10 @@ export type SnagChain = {
   comeback?: ComebackView;
   /** A closed item an owner reported again: the comeback's key, so the proven card says it came back. */
   cameBackAs?: string;
+  /** The item's photos in order: raise, each step (an empty stop when a step has no photo), re-checks. */
+  phases: Phase[];
+  /** The AI before and after check of the raise photo against the latest photo (handoverlens.compare): a suggestion. */
+  compare?: PhotoCompare;
 };
 export type ComebackView = { of: string; procedureId: string; version?: number; steps: { stepId: string; stepNo: number; name: string }[]; marked?: { stepId: string; stepNo: number; name: string; note: string }; /** Marks a QA person corrected, oldest first. */ was?: { stepNo: number; note: string; changedBy: string; changedAt: string; reason: string }[] };
 
@@ -5022,7 +5121,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
   const raisedAt = new Date(Math.min(t0, latest)).toISOString();
   const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(comebackOf ? { comebackOf } : {}), ...(cameBackAs ? { cameBackAs } : {}), ...(sn.urgent ? { urgent: true } : {}), ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
   // An owner's written notice comes with their own photo, from the item's own sample set.
-  if (sn.notice && sn.photoSet) snag.photoKey = seedPhotoKey(key, 'raised', sn.photoSet);
+  if ((sn.notice || sn.sampleCompare) && sn.photoSet) snag.photoKey = seedPhotoKey(key, 'raised', sn.photoSet);
   // An owner's report from their own home, as the owner app makes it: waiting for QA triage, with the owner's photo.
   if (sn.ownerReport) Object.assign(snag, { raisedBy: TENANT_ACTOR(sn.unitId), source: 'tenant', triage: 'pending', stage: 'warranty', lane: laneFor(sn.discipline, sn.rawText), photoKey: seedOwnerPhotoKey(key, sn.ownerReport.photo) });
   const order: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed'];
