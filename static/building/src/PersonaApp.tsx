@@ -7,7 +7,7 @@ import Building, { BUILDING_EVENT, PROPERTY_EVENT } from './Building';
 import ContractorQueue from './ContractorQueue';
 import TenantHome from './TenantHome';
 import { ErrorMsg, Spinner } from './ui';
-import { DemoPill, ROLE_LABEL, actAs, useDemoRole } from './DemoPill';
+import { DemoPill, ROLE_LABEL, actAs, useDemoRole, useRoleNote } from './DemoPill';
 import { TAB_EVENT } from './Dashboard';
 
 export type Who = { role: string | null; demoMode: boolean; ownProperty?: boolean; persona?: Persona; company?: string; unitId?: string };
@@ -53,6 +53,7 @@ export default function PersonaApp() {
   }, []);
   // The building or a punch item switched the demo role (opening an approval, tapping a room as QA).
   useDemoRole((r) => setWho((w) => (w ? { ...w, role: r } : w)));
+  const roleNote = useRoleNote();
 
   const switchTo = async (persona: Persona, extra: { company?: string; unitId?: string } = {}) => {
     setBusy(true);
@@ -73,6 +74,7 @@ export default function PersonaApp() {
         {who.demoMode && !who.ownProperty && (persona !== 'developer' || buildingShown) && (
           <DemoPill
             corner="inline"
+            note={persona === 'developer' ? roleNote : null}
             label={persona === 'developer' ? `acting as ${who.role && who.role !== 'contractor' ? ROLE_LABEL[who.role as Role] : 'QA'}` : persona === 'contractor' ? who.company ?? 'contractor' : `owner of ${flatLabel(who.unitId)}`}
             roles={persona === 'developer' ? DEV_ROLES : undefined}
             role={who.role as Role | null}

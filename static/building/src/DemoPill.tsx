@@ -7,6 +7,22 @@ import { Icon } from './icons';
 
 export const ROLE_LABEL: Record<Role, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
 const EVENT = 'hl-demo-role';
+const NOTE_EVENT = 'hl-demo-role-note';
+
+/** One short line beside the role switcher, after the app itself switched the role (the demo tip). */
+export const sayRole = (note: string) => window.dispatchEvent(new CustomEvent<string>(NOTE_EVENT, { detail: note }));
+
+/** The line beside the switcher: set by sayRole, gone at the next role switch from anywhere. */
+export function useRoleNote(): string | null {
+  const [note, setNote] = useState<string | null>(null);
+  useDemoRole(() => setNote(null));
+  useEffect(() => {
+    const h = (e: Event) => setNote((e as CustomEvent<string>).detail);
+    window.addEventListener(NOTE_EVENT, h);
+    return () => window.removeEventListener(NOTE_EVENT, h);
+  }, []);
+  return note;
+}
 
 /** Switches the demo role on the server, then tells every open view (the label, the building, the punch item). */
 export async function actAs(role: Role, issueKey?: string): Promise<boolean> {
@@ -30,7 +46,7 @@ export function useDemoRole(onRole: (r: Role) => void) {
  * The label: "Demo: acting as QA" with a caret. The menu holds the role buttons, plus anything the host adds (the persona views,
  * the contractor company, the owner's unit).
  */
-export function DemoPill({ label, roles, role, onRole, children, corner = 'top' }: { label: string; roles?: Role[]; role?: Role | null; onRole?: (r: Role) => void; children?: ReactNode; corner?: 'top' | 'bottom' | 'inline' }) {
+export function DemoPill({ label, roles, role, onRole, children, corner = 'top', note }: { label: string; roles?: Role[]; role?: Role | null; onRole?: (r: Role) => void; children?: ReactNode; corner?: 'top' | 'bottom' | 'inline'; note?: string | null }) {
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -65,6 +81,7 @@ export function DemoPill({ label, roles, role, onRole, children, corner = 'top' 
           )}
         </div>
       )}
+      {note && <span className="hl-demo-why" role="status" data-testid="demo-role-note">{note}</span>}
       <button type="button" className="hl-demo-toggle" aria-expanded={open} data-testid="demo-pill-open" onClick={() => setOpen(!open)}>
         <span>Demo: {label}</span> <Icon name="caretDown" size={14} />
       </button>

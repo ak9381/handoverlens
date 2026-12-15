@@ -13,7 +13,7 @@ import { ErrorMsg, Skeleton, StatusGlyph } from './ui';
 import TowerBoard, { CanvasWait, FloorRail, ToneLegend, UnitGrid, preload3D } from './TowerBoard';
 import { Icon } from './icons';
 import { webglAvailable } from './webgl';
-import { actAs, useDemoRole } from './DemoPill';
+import { actAs, sayRole, useDemoRole } from './DemoPill';
 import DoorCodes from './DoorCodes';
 import StartHere from './StartHere';
 import { countedUnits, unitStats } from './counts';
@@ -301,10 +301,17 @@ export default function Building() {
             story={view.storyIssueKey}
             wow={view.wowIssueKey}
             opened={snag}
-            onOpen={(key) => {
+            onOpen={async (key) => {
+              // "Try to close" opens the item as the Witness, the role with Sign and close, so the next tap is the
+              // gate's refusal. The server still refuses the close; no self-approval is skipped.
+              const as: Role | undefined = key === view.wowIssueKey && role !== 'witness' ? 'witness' : undefined;
               const u = view.units.find((x) => x.snags.some((s) => s.issueKey === key));
-              if (u) openSnagFrom(key, u.unitId);
-              else setSnag(key);
+              if (u) await openSnagFrom(key, u.unitId, as);
+              else {
+                if (as && demo) await changeRole(as);
+                setSnag(key);
+              }
+              if (as && demo) sayRole('Now the Witness, who signs and closes.');
             }}
           />
         )}
