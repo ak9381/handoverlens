@@ -255,6 +255,31 @@ export class ForgeJira implements Jira {
     return { ok: true, style: p.style, issueTypes: (p.issueTypes || []).map((t) => t.name) };
   }
 
+  /** GET /rest/api/3/user/groups (read:jira-user), as the app: the caller's own context never decides it. */
+  async inGroup(accountId: string, group: string) {
+    try {
+      const r = await api.asApp().requestJira(route`/rest/api/3/user/groups?accountId=${accountId}`, { headers: JSON_HEADERS });
+      if (!r.ok) return false;
+      return ((await r.json()) as { name?: string }[]).some((g) => g.name === group);
+    } catch {
+      return false;
+    }
+  }
+
+  /** GET /rest/api/3/group/member (manage:jira-configuration), as the app, people only, up to 1,000. */
+  async groupMembers(group: string) {
+    const out: string[] = [];
+    for (let at = 0; at < 1000; at += 50) {
+      const r = await api.asApp().requestJira(route`/rest/api/3/group/member?groupname=${group}&startAt=${at}&maxResults=50`, { headers: JSON_HEADERS });
+      if (r.status === 404) return undefined;
+      if (!r.ok) throw new Error(`Jira group members failed (${r.status})`);
+      const b = (await r.json()) as { values?: { accountId?: string; accountType?: string }[]; isLast?: boolean };
+      out.push(...(b.values ?? []).filter((u) => u.accountId && u.accountType === 'atlassian').map((u) => u.accountId!));
+      if (b.isLast !== false) break;
+    }
+    return out;
+  }
+
   async isAdmin() {
     // Always as the user: the question is what this person may do, not the app.
     const r = await api.asUser().requestJira(route`/rest/api/3/mypermissions?permissions=ADMINISTER`, { headers: { Accept: 'application/json' } });
@@ -483,6 +508,14 @@ export class ForgeJiraAdmin implements JiraAdmin {
     });
     // 303 = accepted as an async task (statuses are reused, so no mappings are needed).
     if (!r.ok && r.status !== 303) throw new Error(`Workflow scheme switch failed (${r.status})`);
+  }
+
+  /** POST /rest/api/3/group (manage:jira-configuration, site admin); 400 when it exists already. */
+  async ensureGroup(name: string) {
+    const r = await this.call(route`/rest/api/3/group`, { method: 'POST', headers: JSON_HEADERS, body: JSON.stringify({ name }) });
+    if (r.ok) return true;
+    const found = await this.call(route`/rest/api/3/group/member?groupname=${name}&maxResults=1`, { headers: JSON_HEADERS });
+    return found.ok;
   }
 }
 

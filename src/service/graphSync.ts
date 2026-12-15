@@ -7,24 +7,60 @@ import { stageStatuses } from '../core/gate';
 import { tradeName } from '../core/scope';
 import { unitWords } from '../core/property';
 import type { ComebackStep } from '../core/comebacks';
-import { batches, crossBuilding, graphIds, graphObjects, type GraphObject, type ItemFact, type WoItem } from '../core/graphMap';
-import type { FixPlan, Procedure, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
+import { approvalLines, batches, BILLING_GROUP, crossBuilding, graphIds, graphObjects, moneyLines, moneyObject, workOrderObject, type CrewDecision, type Decision, type GraphObject, type ItemFact, type MoneyFact, type WoItem } from '../core/graphMap';
+import { billLabel } from '../core/runningBill';
+import type { HeldLine } from '../core/vpTypes';
+import type { AuditEntry, FixPlan, Procedure, Snag, StageRecord, Unit, WorkOrder } from '../core/types';
 import type { Deps, Settings, Store } from './ports';
 
 type Chain = { snag: Snag; plan?: FixPlan; records: StageRecord[]; procedure?: Procedure };
 export type GraphConnection = { connectionId: string; name?: string; at: string };
-export type GraphSyncStatus = { connected: boolean; items: number; contractors: number; pending: number; lastAt?: string; lastError?: string };
+/** decisions: decision lines on the item records. money: money records, counted only while the setting is on. */
+export type GraphSyncStatus = { connected: boolean; items: number; contractors: number; decisions: number; money?: number; pending: number; lastAt?: string; lastError?: string };
+export type GraphTopic = 'comebacks' | 'approvals' | 'money';
 
 export const CONNECTION_KEY = 'twg:connection';
 const ITEM_PREFIX = 'twg:item:';
 const PENDING_KEY = 'twg:pending';
 const SYNC_KEY = 'twg:sync';
+const MONEY_PREFIX = 'twg:money:';
+/** Decision lines kept on one item record, newest last. */
+const DECISIONS_MAX = 60;
 /** Items a retry picks up per call (the daily trigger runs it). */
 const RETRY_MAX = 200;
 
-export type GraphHost = { deps: Deps; store: Store; now: () => string; loadChain: (issueKey: string) => Promise<Chain | undefined> };
+export type GraphHost = {
+  deps: Deps;
+  store: Store;
+  now: () => string;
+  loadChain: (issueKey: string) => Promise<Chain | undefined>;
+  /** Display names for actor ids: never an account id, email or phone. */
+  names: (actors: string[], s: Settings) => Promise<Record<string, string>>;
+  /** The pay app lines of these work orders as the bill check sees them (BillingDesk.heldLines). */
+  heldLines?: (wos: WorkOrder[], s: Settings) => Promise<HeldLine[]>;
+};
 
 type Ctx = { units: Map<string, Unit>; wos: WorkOrder[]; steps: Record<string, ComebackStep>; procs: Procedure[]; s: Settings; site: string; home: string };
+
+/** Every decision on an item, oldest first, with actor ids (named later). */
+function decisionsOf(c: Chain, audit: AuditEntry[]): Decision[] {
+  const noOf = new Map(stageStatuses(c).map((st) => [st.seq, st.step?.stepNo ?? st.seq]));
+  const out: Decision[] = [];
+  if (c.plan?.status === 'approved' && c.plan.approvedBy) out.push({ kind: 'plan_approved', by: c.plan.approvedBy, at: c.plan.approvedAt ?? '' });
+  for (const r of c.records) {
+    const step = noOf.get(r.seq) ?? r.seq;
+    out.push({ kind: 'step_recorded', by: r.recordedBy, at: r.recordedAt, step });
+    if (r.witnessBy) out.push({ kind: r.witnessDecision === 'rejected' ? 'step_witness_rejected' : 'step_witnessed', by: r.witnessBy, at: r.witnessAt ?? r.recordedAt, step });
+    if (r.claimDecision && r.claimReviewedBy) out.push({ kind: r.claimDecision === 'accepted' ? 'claim_accepted' : 'claim_sent_back', by: r.claimReviewedBy, at: r.claimReviewedAt ?? r.recordedAt, step });
+  }
+  if (c.snag.signedBy) out.push({ kind: 'signed', by: c.snag.signedBy, at: c.snag.signedAt ?? '' });
+  for (const e of audit) {
+    const d = (e.detail ?? {}) as { missing?: number; steps?: { no: number; name?: string }[]; comeback?: string };
+    if (e.action === 'close_refused') out.push({ kind: 'close_refused', by: e.actor, at: e.at, ...(d.steps?.length ? { missing: d.steps } : { missingCount: d.missing ?? 0 }) });
+    if (e.action === 'recheck_not_fixed') out.push({ kind: 'recheck_comeback', by: e.actor, at: e.at, ...(d.comeback ? { comeback: d.comeback } : {}) });
+  }
+  return out.filter((d) => d.at).sort((a, b) => a.at.localeCompare(b.at)).slice(-DECISIONS_MAX);
+}
 
 export class GraphDesk {
   constructor(private h: GraphHost) {}
@@ -41,7 +77,7 @@ export class GraphDesk {
     return { units: new Map(units.map((u) => [u.unitId, u])), wos, steps: steps ?? {}, procs, s, site, home };
   }
 
-  private fact(c: Chain, x: Ctx): ItemFact {
+  private fact(c: Chain, x: Ctx, decisions: Decision[] = []): ItemFact {
     const sn = c.snag;
     const wo = x.wos.find((w) => w.woId === sn.woId);
     const unit = x.units.get(sn.unitId);
@@ -66,28 +102,95 @@ export class GraphDesk {
       ...(sn.cameBackAs ? { cameBackAs: sn.cameBackAs } : {}),
       ...(cb ? { failedStep: { no: cbStep?.stepNo ?? (Number(cb.stepId.split('#')[1]) || undefined), name: cbStep?.name, procedure: cbProc?.procedureId } } : {}),
       raisedAt: sn.raisedAt,
+      ...(decisions.length ? { decisions } : {}),
     };
+  }
+
+  /** Facts for these chains, with each item's decisions read from its audit log and named once for the batch. */
+  private async factsOf(chains: Chain[], x: Ctx): Promise<ItemFact[]> {
+    const audits = await Promise.all(chains.map((c) => this.h.store.listAudit(c.snag.issueKey)));
+    const ds = chains.map((c, i) => decisionsOf(c, audits[i]));
+    const names = await this.h.names([...new Set(ds.flat().map((d) => d.by))], x.s);
+    return chains.map((c, i) => this.fact(c, x, ds[i].map((d) => ({ ...d, by: names[d.by] ?? 'a teammate' }))));
   }
 
   /** Facts for these items (every stored item when keys is absent). */
   async facts(keys?: string[]): Promise<{ facts: ItemFact[]; ctx: Ctx }> {
     const x = await this.ctx();
     const want = keys ?? (await this.h.store.listSnags()).map((s) => s.issueKey);
-    const chains = await Promise.all(want.map((k) => this.h.loadChain(k)));
-    return { facts: chains.filter((c): c is Chain => !!c).map((c) => this.fact(c, x)), ctx: x };
+    const chains = (await Promise.all(want.map((k) => this.h.loadChain(k)))).filter((c): c is Chain => !!c);
+    return { facts: await this.factsOf(chains, x), ctx: x };
   }
 
-  /** After a chain write (publishGate). One push for the item and its parents. */
+  /** After a chain write (publishGate) or a refused close. One push for the item and its parents. */
   async chainChanged(c: Chain): Promise<void> {
     const conn = await this.connection();
     if (!conn) return;
     const x = await this.ctx();
-    await this.push([this.fact(c, x)], x, conn);
+    await this.push(await this.factsOf([c], x), x, conn);
+  }
+
+  /** A work order's crew evidence or pay apps changed: its record (and its money records, when on) go up again. */
+  async workOrderChanged(woId: string): Promise<void> {
+    const conn = await this.connection();
+    if (!conn) return;
+    const x = await this.ctx();
+    const wo = x.wos.find((w) => w.woId === woId);
+    if (!wo) return;
+    const items: WoItem[] = (await this.h.store.listSnags()).filter((s) => s.woId === woId).map((s) => ({ issueKey: s.issueKey, woId: s.woId, done: DONE_STATES.includes(s.state), ...(s.comebackOf ? { comebackOf: s.comebackOf } : {}) }));
+    const { crew, money } = await this.woExtras([wo], x);
+    const objects = [workOrderObject(wo, items, x.home, this.h.now(), crew.get(woId)), ...money.map((m) => moneyObject(m, x.home, this.h.now()))];
+    const r = await this.send(conn.connectionId, objects);
+    if (!('error' in r)) await this.noteMoney(money, r.rejected.map((j) => j.id));
+  }
+
+  /** QA's crew evidence reviews per work order, and (setting on) each pay app's money status. */
+  private async woExtras(wos: WorkOrder[], x: Ctx): Promise<{ crew: Map<string, CrewDecision[]>; money: MoneyFact[] }> {
+    const musters = await Promise.all(wos.map((w) => this.h.store.listMusters(w.woId)));
+    const evs = musters.map((ms) => ms.flatMap((m) => (m.evidence ?? []).map((e) => ({ day: m.day, e }))));
+    const names = await this.h.names([...new Set(evs.flat().flatMap(({ e }) => (e.review?.by ? [e.review.by] : [])))], x.s);
+    const crew = new Map(wos.map((w, i) => [w.woId, evs[i].map(({ day, e }): CrewDecision => ({ day, status: e.status, by: e.review?.by ? names[e.review.by] ?? 'QA' : '', at: e.review?.at ?? e.at }))]));
+    if (!x.s.graphMoney || !this.h.heldLines) return { crew, money: [] };
+    const [lines, bills] = await Promise.all([this.h.heldLines(wos, x.s), Promise.all(wos.map((w) => this.h.store.listRunningBills(w.woId)))]);
+    const certifiers = await this.h.names([...new Set(bills.flat().flatMap((b) => (b.certifiedBy ? [b.certifiedBy] : [])))], x.s);
+    const money = wos.flatMap((w, i) => bills[i].map((b): MoneyFact => ({
+      woId: w.woId, contractor: w.contractorName, trade: w.trade, tower: w.tower, billNo: b.billNo, label: billLabel(b.billNo), certified: b.status === 'certified',
+      ...(b.certifiedBy ? { certifiedBy: certifiers[b.certifiedBy] ?? 'the billing engineer', certifiedAt: b.certifiedAt } : {}),
+      currency: b.currency || x.s.currency || 'USD',
+      lines: lines.filter((l) => l.woId === w.woId && l.billNo === b.billNo).map((l) => ({ amount: l.amount, hold: l.hold, reasons: l.reasons })),
+      // Days in the pay app's period whose crew evidence waits for QA.
+      evidenceWaiting: new Set(evs[i].filter(({ day, e }) => e.status === 'waiting' && (!b.from || day >= b.from) && (!b.to || day <= b.to)).map(({ day }) => day)).size,
+    })));
+    return { crew, money };
+  }
+
+  private async noteMoney(money: MoneyFact[], rejected: string[]): Promise<void> {
+    const now = this.h.now();
+    await Promise.all(money.filter((m) => !rejected.includes(graphIds.money(m.woId, m.billNo))).map((m) => this.h.store.putMeta(`${MONEY_PREFIX}${m.woId}#${m.billNo}`, { at: now })));
+  }
+
+  /**
+   * The billing group in Teamwork Graph: its Jira members mapped to their accounts, then the group with them, so a
+   * money record's GROUP permission resolves. Only while money records are on. Never throws.
+   */
+  async syncBillingGroup(): Promise<void> {
+    const conn = await this.connection();
+    const s = await this.h.store.getSettings();
+    if (!conn || !s.graphMoney) return;
+    try {
+      const ids = await this.h.deps.jira.groupMembers(BILLING_GROUP);
+      if (!ids) return console.warn(`twg: Jira group ${BILLING_GROUP} is missing; money records stay unreadable until a site admin creates it`);
+      for (const part of batches(ids)) await this.h.deps.graph!.mapUsers(conn.connectionId, part, this.h.now());
+      await this.h.deps.graph!.setGroup(conn.connectionId, BILLING_GROUP, 'SmartSnagFix billing', ids);
+    } catch (e) {
+      console.warn(`twg billing group sync failed: ${String(e).slice(0, 300)}`);
+    }
   }
 
   /** Push these items (the demo seed, Sync now, the daily retry), in batches of 100 objects. */
   async syncKeys(keys?: string[]): Promise<{ pushed: number; failed: number }> {
     if (!(await this.connection())) return { pushed: 0, failed: 0 };
+    if (!keys) await this.syncBillingGroup();
     const { facts, ctx } = await this.facts(keys);
     return this.push(facts, ctx);
   }
@@ -117,6 +220,8 @@ export class GraphDesk {
 
   /** The daily trigger: items whose push failed earlier. */
   async retryPending(): Promise<void> {
+    // Billing group changes in Jira reach the graph once a day.
+    await this.syncBillingGroup();
     const pending = (await this.h.store.getMeta<string[]>(PENDING_KEY)) ?? [];
     if (!pending.length || !(await this.connection())) return;
     await this.h.store.putMeta(PENDING_KEY, pending.slice(RETRY_MAX));
@@ -137,7 +242,8 @@ export class GraphDesk {
     const failed: string[] = [];
     let lastError: string | undefined;
     for (const group of batches(facts, 20)) {
-      const objects = graphObjects({ items: group, units, workOrders: x.wos, woItems, home: x.home, now });
+      const { crew, money } = await this.woExtras(x.wos.filter((w) => group.some((f) => f.woId === w.woId)), x);
+      const objects = [...graphObjects({ items: group, units, workOrders: x.wos, woItems, home: x.home, now, crew }), ...money.map((m) => moneyObject(m, x.home, now))];
       const rejected = new Set<string>();
       let sent = true;
       for (const part of batches<GraphObject>(objects)) {
@@ -147,7 +253,10 @@ export class GraphDesk {
       }
       const went = group.filter((f) => sent && !rejected.has(graphIds.item(f.issueKey)));
       for (const f of group) if (!went.includes(f)) failed.push(f.issueKey);
-      await Promise.all(went.map((f) => this.h.store.putMeta(`${ITEM_PREFIX}${f.issueKey}`, { at: now, ...(f.contractor ? { contractor: f.contractor } : {}), building: f.building })));
+      await Promise.all([
+        ...went.map((f) => this.h.store.putMeta(`${ITEM_PREFIX}${f.issueKey}`, { at: now, ...(f.contractor ? { contractor: f.contractor } : {}), building: f.building, ...(f.decisions?.length ? { decisions: f.decisions.length } : {}) })),
+        sent ? this.noteMoney(money, [...rejected]) : undefined,
+      ]);
       pushed += went.length;
     }
     // Items that went in leave the retry list; items that failed join it.
@@ -177,11 +286,13 @@ export class GraphDesk {
 
   async status(): Promise<GraphSyncStatus> {
     const conn = await this.connection();
-    const [items, pending, sync] = await Promise.all([this.h.store.listMeta<{ contractor?: string }>(ITEM_PREFIX), this.h.store.getMeta<string[]>(PENDING_KEY), this.h.store.getMeta<{ at: string; error?: string }>(SYNC_KEY)]);
+    const [items, pending, sync, s] = await Promise.all([this.h.store.listMeta<{ contractor?: string; decisions?: number }>(ITEM_PREFIX), this.h.store.getMeta<string[]>(PENDING_KEY), this.h.store.getMeta<{ at: string; error?: string }>(SYNC_KEY), this.h.store.getSettings()]);
     return {
       connected: !!conn,
       items: items.length,
       contractors: new Set(items.map((i) => i.value.contractor).filter(Boolean)).size,
+      decisions: items.reduce((n, i) => n + (i.value.decisions ?? 0), 0),
+      ...(s.graphMoney ? { money: (await this.h.store.listMeta(MONEY_PREFIX)).length } : {}),
       pending: pending?.length ?? 0,
       ...(sync?.at ? { lastAt: sync.at } : {}),
       ...(sync?.error ? { lastError: sync.error } : {}),
@@ -190,17 +301,30 @@ export class GraphDesk {
 
   /** graph-patterns: the cross-building view over the same facts the graph holds. */
   // shortcut: reads every item's chain per call (fine for a few hundred items); keep a facts snapshot when a site grows past that.
-  async patterns(filter: { trade?: string; contractor?: string }) {
-    const { facts } = await this.facts();
+  async patterns(filter: { trade?: string; contractor?: string }, topic: GraphTopic = 'comebacks') {
     const st = await this.status();
+    const inTeamworkGraph = !st.connected
+      ? 'Not connected to Teamwork Graph yet: a site admin connects SmartSnagFix in Atlassian Administration, Connected apps, Connections.'
+      : topic === 'money'
+        ? st.money !== undefined ? `${st.money} money records are in Teamwork Graph, readable by the ${BILLING_GROUP} group only.` : 'Money records are not in Teamwork Graph; this answer comes from SmartSnagFix.'
+        : `${st.items} items, ${st.contractors} contractors and ${st.decisions} decisions are in Teamwork Graph; Rovo Search finds each item record by its Jira key.`;
+    if (topic === 'money') {
+      const ctx = await this.ctx();
+      const wos = ctx.wos.filter((w) => !filter.contractor || w.contractorName.toLowerCase().includes(filter.contractor.trim().toLowerCase()));
+      const { money } = await this.woExtras(wos, { ...ctx, s: { ...ctx.s, graphMoney: true } });
+      return { topic, answer: [...moneyLines(money, filter), inTeamworkGraph], inTeamworkGraph, rule: 'Withheld money per pay app as the bill check found it, no rates or unit prices. The billing engineer certifies.' };
+    }
+    const { facts } = await this.facts();
+    const buildings = [...new Set(facts.map((f) => f.building))].length;
+    if (topic === 'approvals') return { topic, answer: [...approvalLines(facts, filter), inTeamworkGraph], buildings, inTeamworkGraph, rule: 'Decisions as recorded in SmartSnagFix, people by display name. Counts only, no ranking.' };
     const groups = crossBuilding(facts, filter);
-    const inTeamworkGraph = st.connected ? `${st.items} items and ${st.contractors} contractors are in Teamwork Graph; Rovo Search finds each item record by its Jira key.` : 'Not connected to Teamwork Graph yet: a site admin connects SmartSnagFix in Atlassian Administration, Connected apps, Connections.';
     const what = [filter.trade, filter.contractor].filter(Boolean).join(', ');
     return {
+      topic,
       /** What the agent quotes, one line each, unchanged. */
       answer: [...(groups.length ? groups.flatMap((g) => g.lines) : [`No items found${what ? ` for ${what}` : ''} in any building.`]), inTeamworkGraph],
       groups,
-      buildings: [...new Set(facts.map((f) => f.building))].length,
+      buildings,
       inTeamworkGraph,
       rule: 'Comebacks count against the contractor who fixed the original item, by fixed rules. Counts only, no ranking.',
     };

@@ -109,6 +109,10 @@ const JOURNEYS: Record<string, () => Promise<unknown>> = {
   'issue deleted in another project': async () => { await app.captureCreated({ eventType: 'avi:jira:deleted:issue', issue: { key: 'OPS-7' }, atlassianId: ADMIN }); },
   'daily scheduled job': async () => { await app.dailyNudge(); },
   'Teamwork Graph sync': async () => { await site.store.putMeta(CONNECTION_KEY, { connectionId: 'c1', name: 'x', at: '2026-12-15' }); tally = zero(); await resolve('syncGraph'); },
+  // 16 Dec: a refused close is a decision, so the item's record goes up again (connected site).
+  'refused close (Teamwork Graph push)': async () => { await site.store.putMeta(CONNECTION_KEY, { connectionId: 'c1', name: 'x', at: '2026-12-15' }); tally = zero(); await resolve('requestClose', { issueKey: 'HL-2' }, 'HL-2'); },
+  'Rovo graph-patterns approvals': async () => { await (app.actGraphPatterns as Act)({ topic: 'approvals' }, ctx); },
+  'Rovo graph-patterns money': async () => { await (app.actGraphPatterns as Act)({ topic: 'money' }, ctx); },
   'demo first load (Try the demo, all parts)': async () => {
     site.store = counting(new MemoryStore());
     site.jira = new FakeJira('HL'); site.confluence = new FakeConfluence(); site.jiraAdmin = new FakeJiraAdmin(); site.graph = new FakeGraph();
@@ -127,7 +131,13 @@ const CEILING: Record<string, number> = {
   'tower dashboard load': 317440,
   'VP page load': 222208,
   'tower dashboard load (getHome, one call)': 182272,
-  'Teamwork Graph sync': 176128,
+  // 16 Dec: +41 KB, each item's audit log is read for its decisions (who approved, witnessed, signed, refused).
+  'Teamwork Graph sync': 239616,
+  // New 16 Dec. approvals reads every chain and audit log, as the comebacks topic always has; money reads the bill
+  // snapshots; a refused close pushes its item with the parents' context (units, items, procedures).
+  'Rovo graph-patterns approvals': 230400,
+  'Rovo graph-patterns money': 101376,
+  'refused close (Teamwork Graph push)': 54272,
   'issue panel open': 141312,
   'issue panel open (getIssuePanel, one call)': 62464,
   'unit open (3D)': 34816,
@@ -150,6 +160,10 @@ const CEILING_W: Record<string, number> = {
   'VP page load': 0,
   'tower dashboard load (getHome, one call)': 0,
   'Teamwork Graph sync': 3072,
+  // The activity row a Rovo action writes; the refusal's audit line and the item's graph bookkeeping.
+  'Rovo graph-patterns approvals': 1024,
+  'Rovo graph-patterns money': 1024,
+  'refused close (Teamwork Graph push)': 1024,
   'issue panel open': 0,
   'issue panel open (getIssuePanel, one call)': 0,
   'unit open (3D)': 0,

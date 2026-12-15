@@ -53,6 +53,7 @@ import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
 import { LOOK_PROPERTY, LOOK_SOURCE_NOTE, lookDiscipline, lookLine, lookSettled, lookTradeWords, type PhotoLook } from '../core/look';
 import { buildReplay, chainKeys, replayState, type Replay, type ReplayItem } from '../core/replay';
 import { GraphDesk, type GraphSyncStatus } from './graphSync';
+import { BILLING_GROUP } from '../core/graphMap';
 import { chainCard, laborLine, laborLinesOf } from '../core/phoneBlock';
 import type { LaborAsk } from '../core/laborEvidence';
 
@@ -357,7 +358,29 @@ export class HandoverService {
   /** Set while a demo build writes its items: bill parts are kept, and every snapshot is computed once at its end. */
   private billBatch = false;
   protected get graph(): GraphDesk {
-    return new GraphDesk({ deps: this.deps, store: this.store, now: () => this.now(), loadChain: (k) => this.loadChain(k) });
+    return new GraphDesk({ deps: this.deps, store: this.store, now: () => this.now(), loadChain: (k) => this.loadChain(k), names: (a, s) => this.graphNames(a, s), heldLines: (w, s) => this.billing.heldLines(w, s) });
+  }
+
+  /**
+   * Display names for the graph: the demo's fictional people, the person's Jira name, or the role. Never an account id,
+   * a phone digit or an email (Jira names are read as the user, so a trigger with no user falls back to the role).
+   */
+  private async graphNames(actors: string[], s: Settings): Promise<Record<string, string>> {
+    const out: Record<string, string> = {};
+    const ask: string[] = [];
+    for (const a of actors) {
+      const person = personOf(a);
+      const role = roleOf(a);
+      const persona = s.demoMode && !s.property && role ? SEED_NAMES[SEED_ACTORS[role as keyof typeof SEED_ACTORS]] : undefined;
+      const fixed = SEED_NAMES[a] ?? persona ?? (person.startsWith('tenant') ? 'Owner' : person.startsWith('wa:') ? 'WhatsApp crew' : undefined);
+      if (fixed) out[a] = fixed;
+      else if (person && !person.includes(':')) ask.push(a);
+    }
+    const people = [...new Set(ask.map(personOf))];
+    const found: Record<string, string> = {};
+    for (let i = 0; i < people.length && this.deps.people; i += 10) Object.assign(found, await this.deps.people.names(people.slice(i, i + 10)).catch(() => ({})));
+    for (const a of ask) out[a] = found[personOf(a)] ?? (roleOf(a) ? `a teammate (${roleOf(a)})` : 'a teammate');
+    return out;
   }
   private async graphFlush(): Promise<void> {
     const keys = [...(this.graphBatch ?? [])];
@@ -392,12 +415,31 @@ export class HandoverService {
     return this.graph.syncKeys();
   }
 
-  /** graph-patterns (Rovo, read only): comebacks per contractor and trade across every building. Site staff only. */
-  async graphPatterns(caller: Caller, p: { trade?: string; contractor?: string }) {
-    return this.safe(async () => {
+  /**
+   * graph-patterns (Rovo, read only), by topic: comebacks per contractor and trade across every building, approvals
+   * (who approved, refused, signed), or money withheld per pay app. Site staff only; money only for the billing group,
+   * checked in Jira for the caller from the action's context.
+   */
+  async graphPatterns(caller: Caller, p: { trade?: string; contractor?: string; topic?: string }) {
+    return this.safe<{ topic: string; answer: string[]; refused?: boolean } & Partial<Awaited<ReturnType<GraphDesk['patterns']>>>>(async () => {
       const v = await this.viewer(caller);
       if (!v || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'QA, a witness or the approving engineer reads patterns across buildings.');
-      return ok(await this.graph.patterns({ trade: String(p?.trade ?? '').slice(0, 60), contractor: String(p?.contractor ?? '').slice(0, 80) }));
+      const t = String(p?.topic ?? '').trim().toLowerCase();
+      const topic = t === 'approvals' || t === 'money' ? t : 'comebacks';
+      if (topic === 'money' && !(await this.deps.jira.inGroup(caller.accountId, BILLING_GROUP))) {
+        return ok({ topic, refused: true, answer: [`Money status is only for people in the ${BILLING_GROUP} Jira group. Ask a site admin to add you.`] });
+      }
+      return ok(await this.graph.patterns({ trade: String(p?.trade ?? '').slice(0, 60), contractor: String(p?.contractor ?? '').slice(0, 80) }, topic));
+    });
+  }
+
+  /** Money status records in Teamwork Graph (billing group only). Jira admins; off until the owner turns it on. */
+  async setGraphMoney(caller: Caller, p: { on: boolean }): Promise<Result<GraphSyncStatus>> {
+    return this.safe(async () => {
+      const denied = await this.requireAdmin(caller);
+      if (denied) return denied;
+      await this.store.putSettings({ ...(await this.store.getSettings()), graphMoney: p?.on === true });
+      return ok(await this.graph.status());
     });
   }
 
@@ -2708,6 +2750,7 @@ export class HandoverService {
       rules: (s) => this.rulesOf(s),
       audit: (k, a, act, d) => this.audit(k, a, act, d),
       laborChanged: (asks, before) => this.laborCards(asks, before),
+      woChanged: (woId) => this.graph.workOrderChanged(woId).catch(() => undefined),
     });
   }
   billStatement(caller: Caller, p: Parameters<BillingDesk['billStatement']>[1]) { return this.billing.billStatement(caller, p); }
@@ -2989,8 +3032,11 @@ export class HandoverService {
       if (blockedC) return blockedC;
       const g = evaluateGate(c, { now: this.now(), ...(v?.role === 'witness' ? { forSign: v.actorId } : {}) });
       if (!g.allowed && v) {
-        const e = await this.audit(c.snag.issueKey, v.actorId, 'close_refused', { missing: g.missing.length });
+        // The missing steps go in the audit, so the graph can say which steps a refused close lacked.
+        const steps = g.missing.filter((m) => m.seq !== undefined).slice(0, 10).map((m) => ({ no: m.citation?.stepNo ?? m.seq!, ...(m.name ? { name: m.name } : {}) }));
+        const e = await this.audit(c.snag.issueKey, v.actorId, 'close_refused', { missing: g.missing.length, ...(steps.length ? { steps } : {}) });
         await this.store.addAudit(e);
+        await this.graph.chainChanged(c).catch(() => undefined);
       }
       return ok(g);
     });
@@ -4011,7 +4057,12 @@ export class HandoverService {
             const cur = await this.store.getSettings();
             await this.store.putSettings({ ...cur, portal });
             return portal.ownerRequestTypeId ? `${portal.projectKey} ready, with "Report a problem in my home" for owners` : `${portal.projectKey} ready. For owner reports, add a request type named "Report a problem in my home" in the portal settings, then run this again`;
-          }, 'Create a Jira Service Management project with key DCP, or skip it: contractors then use a licensed seat.'),
+          }, 'Create a Jira Service Management project with key DCP, or skip it: contractors then use a licensed seat.')
+            // Who may read money status (Rovo and, when on, Teamwork Graph): members of this Jira group.
+            .then(() => step('Billing group', async () => {
+              if (!(await admin.ensureGroup(BILLING_GROUP))) throw new Error('Jira did not create it');
+              return `Money status is for the Jira group ${BILLING_GROUP}; a site admin adds the billing people to it`;
+            }, `A site admin creates the Jira group ${BILLING_GROUP} and adds the billing people.`)),
         data: async () => {
           // In parts, a fresh demo's issues come in their own calls (phase issues), a batch each.
           const seeded = await this.seedDemo(caller, { deferChains: !!p.deferChains || !!p.phase, ...(p.phase ? { issueBatch: 0 } : {}) });

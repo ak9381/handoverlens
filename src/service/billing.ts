@@ -35,6 +35,8 @@ export type BillingHost = {
   audit: (issueKey: string, actor: string, action: string, detail?: unknown) => Promise<AuditEntry>;
   /** A work order's evidence requests changed: the phone job cards of the items on those days carry them. */
   laborChanged?: (asks: LaborAsk[], before: LaborAsk[]) => Promise<void>;
+  /** Crew evidence or a pay app changed: the work order's Teamwork Graph record follows. Never throws. */
+  woChanged?: (woId: string) => Promise<void>;
 };
 
 /** One labor day with workers not seen on site or crew evidence, as the evidence list shows it. */
@@ -623,6 +625,7 @@ export class BillingDesk {
     const marked = [...stored, ...(sheet ? [sheet] : [])].filter((x) => x.mark).length;
     await this.store.addAudit(await this.h.audit(`muster:${wo.woId}`, v.actorId, 'labor_evidence_sent', { day, evidenceId, photos: stored.length, sheet: !!sheet, names: check.names.length, marked, channel }));
     await this.refreshSnapshot(wo, s);
+    await this.h.woChanged?.(wo.woId);
     return ok({ evidenceId, day, marked, text: 'Your evidence is with the site engineer for review.' });
   }
 
@@ -668,6 +671,7 @@ export class BillingDesk {
       await this.store.putMuster(out.muster);
       await this.store.addAudit(await this.h.audit(`muster:${wo.woId}`, v.actorId, p?.decision === 'accept' ? 'labor_evidence_accepted' : 'labor_evidence_rejected', { day, evidenceId: ev.id, ...(out.accepted !== undefined ? { accepted: out.accepted, headcount: out.muster.headcount, was: m.headcount } : {}), reason: out.muster.evidence!.find((e) => e.id === ev.id)!.review!.reason }));
       await this.refreshSnapshot(wo, s);
+      await this.h.woChanged?.(wo.woId);
       return ok({ status: p?.decision === 'accept' ? 'accepted' : 'rejected', headcount: out.muster.headcount, ...(out.accepted !== undefined ? { accepted: out.accepted } : {}), notSeen: Math.max(0, (labour?.claimed ?? 0) - out.muster.headcount) });
     });
   }
@@ -813,6 +817,7 @@ export class BillingDesk {
       await this.store.putRunningBill({ key: raKey(wo.woId, billNo), woId: wo.woId, billNo, ...range, ...(fileName ? { fileName } : {}), currency: s.currency ?? 'USD', lines: checked.lines, importedBy: v.actorId, importedAt: now, status: 'imported' });
       await this.store.addAudit(await this.h.audit(`bill:${wo.woId}`, v.actorId, before ? 'running_bill_reimported' : 'running_bill_imported', { billNo, lines: checked.lines.length }));
       await this.refreshSnapshot(wo, s);
+      await this.h.woChanged?.(wo.woId);
       return ok({ billNo, lines: checked.lines.length });
     });
   }
@@ -897,6 +902,7 @@ export class BillingDesk {
       const entry = await this.h.audit(`bill:${wo.woId}`, v.actorId, 'running_bill_certified', { billNo: bill.billNo, certified: sheet.totals.certified, hold: sheet.totals.hold, overrides: sheet.overrides });
       const [, page] = await Promise.all([this.store.addAudit(entry), this.writePage(certified, v)]);
       await this.refreshSnapshot(wo, s);
+      await this.h.woChanged?.(wo.woId);
       return ok({ sheet, ...page });
     });
   }

@@ -313,6 +313,15 @@ export class FakeJira implements Jira {
   async isAdmin(accountId: string) {
     return this.admins ? this.admins.has(accountId) : true;
   }
+  /** Jira groups by name. Unset: mock mode, everyone is in every group (as with admins). */
+  groups?: Map<string, Set<string>>;
+  async inGroup(accountId: string, group: string) {
+    return this.groups ? !!this.groups.get(group)?.has(accountId) : true;
+  }
+  async groupMembers(group: string) {
+    const g = this.groups?.get(group);
+    return g ? [...g] : this.groups ? undefined : ['akash'];
+  }
 }
 
 export class FakeConfluence implements Confluence {
@@ -422,6 +431,10 @@ export class FakeJiraAdmin implements JiraAdmin {
     const name = [...this.gated].find(([, id]) => id === schemeId)?.[0];
     for (const p of this.projects.values()) if (p.id === projectId && name) p.scheme = name;
   }
+  async ensureGroup(name: string) {
+    this.calls.push(`ensureGroup ${name}`);
+    return true;
+  }
 }
 
 export class FakePeople {
@@ -456,5 +469,14 @@ export class FakeGraph {
     if (ids.length < 1 || ids.length > 100) throw new Error(`Bulk deletion supports maximum 100 objects. Received ${ids.length}`);
     this.calls.push({ connectionId, count: ids.length });
     for (const id of ids) this.objects.delete(id);
+  }
+  users = new Set<string>();
+  groups = new Map<string, { displayName: string; members: string[] }>();
+  async mapUsers(_connectionId: string, accountIds: string[]) {
+    if (accountIds.length < 1 || accountIds.length > 100) throw new Error(`Bulk user mapping supports maximum 100 mappings. Received ${accountIds.length}`);
+    for (const id of accountIds) this.users.add(id);
+  }
+  async setGroup(_connectionId: string, externalId: string, displayName: string, memberIds: string[]) {
+    this.groups.set(externalId, { displayName, members: memberIds });
   }
 }

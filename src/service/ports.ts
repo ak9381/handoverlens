@@ -62,6 +62,8 @@ export type Settings = {
   homeZip?: string;
   /** Contractors who could take work here, beyond the work orders (src/core/nearby.ts). The demo uses DEMO_DIRECTORY. */
   contractorDirectory?: import('../core/nearby').DirectoryEntry[];
+  /** Money status records in Teamwork Graph for the billing group. Off until the connector replicates permissions (owner, 15 Dec). */
+  graphMoney?: boolean;
   /** The approved Materials policy page (src/core/materialsPolicy.ts): the pinned version every materials decision cites. */
   materialsPolicy?: import('../core/materialsPolicy').PinnedPolicy;
   /** A Materials policy page put up for approval, waiting for the approving engineer. */
@@ -213,6 +215,10 @@ export interface Jira {
   siteUrl(): Promise<string>;
   /** True when the calling user has Jira's global ADMINISTER permission (checked as that user, never as the app). */
   isAdmin(accountId: string): Promise<boolean>;
+  /** Whether the person is in this Jira group (read as the app). False when Jira cannot say. */
+  inGroup(accountId: string, group: string): Promise<boolean>;
+  /** The account ids in this Jira group, or undefined when the group does not exist. */
+  groupMembers(group: string): Promise<string[] | undefined>;
   /** Room in 3D: the 3D file becomes an attachment on the work item, so Jira's permissions apply to it. */
   addAttachment(issueKey: string, fileName: string, bytes: Uint8Array, mimeType: string): Promise<{ id: string }>;
   readAttachment(attachmentId: string): Promise<Uint8Array | undefined>;
@@ -262,6 +268,8 @@ export interface JiraAdmin {
   ensurePortal(key: string, name: string, leadAccountId: string): Promise<{ projectKey: string; serviceDeskId: string; requestTypeId: string; url: string; ownerRequestTypeId?: string; purchasingRequestTypeId?: string; fixerJoinRequestTypeId?: string; fixerJobRequestTypeId?: string } | undefined>;
   /** Moves the project to the scheme (Jira runs this as an async task). */
   switchScheme(projectId: string, schemeId: string): Promise<void>;
+  /** Creates the Jira group if missing (needs a site admin). True when it exists afterwards. */
+  ensureGroup(name: string): Promise<boolean>;
 }
 
 export interface Confluence {
@@ -293,6 +301,10 @@ export interface GraphSink {
   setObjects(connectionId: string, objects: import('../core/graphMap').GraphObject[]): Promise<{ rejected: { id: string; why: string }[] }>;
   /** Removes these document objects (at most 100 ids). */
   deleteObjects(connectionId: string, ids: string[]): Promise<void>;
+  /** Teamwork Graph users by external id (here the Atlassian account id), mapped to their account; at most 100. */
+  mapUsers(connectionId: string, accountIds: string[], now: string): Promise<void>;
+  /** One group and its members by external id (a GROUP principal in an object's permissions names it). */
+  setGroup(connectionId: string, externalId: string, displayName: string, memberIds: string[]): Promise<void>;
 }
 
 export type Deps = {

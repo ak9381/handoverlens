@@ -22,8 +22,10 @@ describe('Set up DemoDev', () => {
     const first = await svc.setupDemoDev(admin, { projectKey: 'SKY', spaceKey: 'SKYD' });
     expect(first.ok, JSON.stringify(first)).toBe(true);
     if (!first.ok) return;
-    expect(first.data.steps.map((x) => [x.label, x.ok])).toEqual([['Jira project', true], ['Confluence space', true], ['Validator on Done', true], ['Contractor portal', true], ['Demo data', true], ['Property book', true], ['Phone app units', true]]);
+    expect(first.data.steps.map((x) => [x.label, x.ok])).toEqual([['Jira project', true], ['Confluence space', true], ['Validator on Done', true], ['Contractor portal', true], ['Billing group', true], ['Demo data', true], ['Property book', true], ['Phone app units', true]]);
     expect(jiraAdmin.calls).toContain('createProject SKY');
+    // Money status (Rovo, and Teamwork Graph when on) is for this Jira group (owner, 15 Dec).
+    expect(jiraAdmin.calls).toContain('ensureGroup smartsnagfix-billing');
     expect(jiraAdmin.calls.some((c) => c.startsWith('switchScheme'))).toBe(true);
     expect((await store.getSettings()).projectKey).toBe('SKY');
     // Setup says where things live on the site, never that something is kept in a browser.

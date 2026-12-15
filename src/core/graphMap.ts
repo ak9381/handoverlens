@@ -2,14 +2,34 @@
 // The fixed connector types only (docs/planning TWG-BRAIN-15DEC.md): buildings and units are folder documents, each
 // punch item's proof record is a page document under its unit and associated with its Jira issue (and the original's
 // for a comeback), work orders are documents, contractors are customer orgs. Punch items are not pushed as work items:
-// they already are Jira work items in the graph. No people data: no names, emails, phones, account ids, owner words or
-// rates. Pure, no Forge imports.
+// they already are Jira work items in the graph. Decisions on an item (who approved, recorded, witnessed, signed, refused)
+// are lines and labels of that item's record, people by display name only (owner decision 15 Dec). Money status is one
+// record per work order and pay app, readable by the billing group only. Never emails, phones, account ids, owner words,
+// crew names, rates or unit prices. Pure, no Forge imports.
 import type { Unit, WorkOrder } from './types';
+import { money } from './bill';
 
 export const GRAPH_BATCH = 100;
 /** Associations per object (Teamwork Graph limit). */
 const MAX_ASSOCIATIONS = 500;
 const WORKSPACE = [{ accessControls: [{ principals: [{ type: 'ATLASSIAN_WORKSPACE' }] }] }];
+/** The Jira group (and the Teamwork Graph group of the same external id) that reads money records. */
+export const BILLING_GROUP = 'smartsnagfix-billing';
+const BILLING_ONLY = [{ accessControls: [{ principals: [{ type: 'GROUP', id: BILLING_GROUP }] }] }];
+
+/** One decision on a punch item. by: a display name, never an account id or email. */
+export type Decision = {
+  kind: 'plan_approved' | 'step_recorded' | 'step_witnessed' | 'step_witness_rejected' | 'claim_accepted' | 'claim_sent_back' | 'signed' | 'close_refused' | 'recheck_comeback';
+  by: string;
+  at: string;
+  step?: number;
+  /** close_refused: the steps that were missing, when the refusal recorded them. */
+  missing?: { no: number; name?: string }[];
+  /** close_refused before 16 Dec: only how many were missing. */
+  missingCount?: number;
+  /** recheck_comeback: the comeback raised. */
+  comeback?: string;
+};
 
 /** One punch item as the graph holds it. Also what graph-patterns groups, so the agent reads the same facts. */
 export type ItemFact = {
@@ -31,6 +51,8 @@ export type ItemFact = {
   /** QA's failed step for a comeback (comebackSteps). */
   failedStep?: { no?: number; name?: string; procedure?: string };
   raisedAt: string;
+  /** Oldest first. */
+  decisions?: Decision[];
 };
 
 export type GraphObject = Record<string, unknown> & { id: string };
@@ -42,13 +64,14 @@ export const graphIds = {
   item: (k: string) => `ssf-item-${k}`,
   contractor: (c: string) => `ssf-contractor-${slug(c)}`,
   workOrder: (w: string) => `ssf-wo-${slug(w)}`,
+  money: (w: string, billNo: string) => `ssf-money-${slug(w)}-${slug(billNo)}`,
 };
 
 const docKey = (id: string) => ({ type: 'atlassian:document', value: { entityId: id } });
 const seqOf = (now: string) => Date.parse(now) || 0;
 
-function base(id: string, displayName: string, description: string, url: string, createdAt: string, now: string) {
-  return { schemaVersion: '2.0', id, updateSequenceNumber: seqOf(now), displayName, description, url, createdAt, lastUpdatedAt: now, permissions: WORKSPACE };
+function base(id: string, displayName: string, description: string, url: string, createdAt: string, now: string, permissions: unknown[] = WORKSPACE) {
+  return { schemaVersion: '2.0', id, updateSequenceNumber: seqOf(now), displayName, description, url, createdAt, lastUpdatedAt: now, permissions };
 }
 
 function document(b: ReturnType<typeof base>, category: 'FOLDER' | 'PAGE' | 'DOCUMENT', text: string, labels: string[], extra: Record<string, unknown> = {}): GraphObject {
@@ -71,8 +94,44 @@ export function itemText(f: ItemFact): string {
   for (const s of f.steps) lines.push(`Step ${s.no} ${s.name}: ${s.proven ? 'proven' : 'not proven'}.`);
   if (f.comebackOf) lines.push(`Comeback: the owner said ${f.comebackOf} was not fixed.${f.failedStep ? ` QA marked the failed step: ${f.failedStep.no ? `step ${f.failedStep.no} ` : ''}${f.failedStep.name ?? ''}`.trimEnd() + '.' : ''}`);
   if (f.cameBackAs) lines.push(`Came back as ${f.cameBackAs}.`);
+  for (const d of f.decisions ?? []) lines.push(decisionLine(d));
   lines.push(`Jira: ${f.link}`);
   return lines.join('\n');
+}
+
+const day = (at: string) => at.slice(0, 10);
+const stepsText = (xs: { no: number; name?: string }[]) => xs.map((m) => `step ${m.no}${m.name ? ` ${m.name}` : ''}`).join(', ');
+
+/** One decision in words: who, what and the day. */
+export function decisionLine(d: Decision): string {
+  const s = `Step ${d.step}`;
+  switch (d.kind) {
+    case 'plan_approved': return `Fix plan approved by ${d.by} on ${day(d.at)}.`;
+    case 'step_recorded': return `${s} recorded by ${d.by} on ${day(d.at)}.`;
+    case 'step_witnessed': return `${s} witnessed by ${d.by} on ${day(d.at)}.`;
+    case 'step_witness_rejected': return `${s} failed the witness check by ${d.by} on ${day(d.at)}.`;
+    case 'claim_accepted': return `${s} claim accepted by ${d.by} on ${day(d.at)}.`;
+    case 'claim_sent_back': return `${s} claim sent back by ${d.by} on ${day(d.at)}.`;
+    case 'signed': return `QA signed off by ${d.by} on ${day(d.at)}.`;
+    case 'close_refused': return `Close refused for ${d.by} on ${day(d.at)}: ${d.missing?.length ? `missing ${stepsText(d.missing)}` : `${d.missingCount ?? 0} things missing`}.`;
+    case 'recheck_comeback': return `Re-check by ${d.by} on ${day(d.at)} found it not fixed${d.comeback ? `, comeback ${d.comeback} raised` : ''}.`;
+  }
+}
+
+function decisionLabels(ds: Decision[]): string[] {
+  const out = ds.flatMap((d) => {
+    const who = slug(d.by);
+    switch (d.kind) {
+      case 'plan_approved': return [`approved-by:${who}`];
+      case 'step_witnessed': return [`witnessed-by:${who}`];
+      case 'step_witness_rejected': return [`step-${d.step}-failed`];
+      case 'signed': return [`signed-by:${who}`];
+      case 'close_refused': return ['refused:close', ...(d.missing ?? []).map((m) => `step-${m.no}-failed`)];
+      case 'recheck_comeback': return ['refused:recheck'];
+      default: return [];
+    }
+  });
+  return [...new Set(out)];
 }
 
 export function itemLabels(f: ItemFact): string[] {
@@ -85,6 +144,7 @@ export function itemLabels(f: ItemFact): string[] {
     ...(f.procedure ? [`procedure:${slug(f.procedure.id)}`] : []),
     ...(f.comebackOf ? ['comeback'] : []),
     ...(f.cameBackAs ? ['came-back'] : []),
+    ...decisionLabels(f.decisions ?? []),
   ];
 }
 
@@ -119,14 +179,20 @@ export function contractorObject(name: string, trades: string[], woIds: string[]
 /** A work order's items as counted from the stored punch items (no chain reads). */
 export type WoItem = Pick<ItemFact, 'issueKey' | 'done' | 'comebackOf' | 'woId'>;
 
-export function workOrderObject(wo: Pick<WorkOrder, 'woId' | 'contractorName' | 'trade' | 'tower' | 'floorFrom' | 'floorTo' | 'scope'>, items: WoItem[], home: string, now: string): GraphObject {
+/** QA's review of the contractor's crew evidence for one labor day: no counts, names, photos or money. */
+export type CrewDecision = { day: string; status: 'waiting' | 'accepted' | 'rejected'; by: string; at: string };
+
+export function workOrderObject(wo: Pick<WorkOrder, 'woId' | 'contractorName' | 'trade' | 'tower' | 'floorFrom' | 'floorTo' | 'scope'>, items: WoItem[], home: string, now: string, crew: CrewDecision[] = []): GraphObject {
   const comebacks = items.filter((i) => i.comebackOf).length;
-  const text = `${wo.woId}: ${wo.contractorName}, ${wo.scope ?? wo.trade}, building ${wo.tower} floors ${wo.floorFrom} to ${wo.floorTo}. ${items.length} punch items, ${items.filter((i) => i.done).length} done, ${comebacks} comebacks.`;
+  const text = [
+    `${wo.woId}: ${wo.contractorName}, ${wo.scope ?? wo.trade}, building ${wo.tower} floors ${wo.floorFrom} to ${wo.floorTo}. ${items.length} punch items, ${items.filter((i) => i.done).length} done, ${comebacks} comebacks.`,
+    ...crew.map((c) => (c.status === 'waiting' ? `Crew evidence for ${c.day} waiting for QA.` : `Crew evidence for ${c.day} ${c.status} by ${c.by} on ${day(c.at)}.`)),
+  ].join('\n');
   return document(
-    base(graphIds.workOrder(wo.woId), `${wo.woId} ${wo.contractorName}, ${wo.trade}`, text, home, now, now),
+    base(graphIds.workOrder(wo.woId), `${wo.woId} ${wo.contractorName}, ${wo.trade}`, text.split('\n')[0], home, now, now),
     'DOCUMENT',
     text,
-    ['smartsnagfix', `trade:${slug(wo.trade)}`, `building:${slug(wo.tower)}`, `contractor:${slug(wo.contractorName)}`],
+    ['smartsnagfix', `trade:${slug(wo.trade)}`, `building:${slug(wo.tower)}`, `contractor:${slug(wo.contractorName)}`, ...[...new Set(crew.map((c) => `crew-evidence:${c.status}`))]],
     { parentKey: docKey(graphIds.building(wo.tower)), ...(items.length ? { associations: { lastUpdatedAt: now, set: [{ associationType: 'issueIdOrKeys', values: items.slice(0, MAX_ASSOCIATIONS).map((i) => i.issueKey) }] } } : {}) },
   );
 }
@@ -135,7 +201,7 @@ export function workOrderObject(wo: Pick<WorkOrder, 'woId' | 'contractorName' | 
  * Every object for these items, parents first: buildings, units, contractors, work orders, then the items.
  * woItems: every item of each work order named here (the work order record counts them all, not just this batch).
  */
-export function graphObjects(p: { items: ItemFact[]; units: Map<string, { unit: Pick<Unit, 'unitId' | 'tower' | 'floor' | 'typeId'>; label: string }>; workOrders: WorkOrder[]; woItems: WoItem[]; home: string; now: string }): GraphObject[] {
+export function graphObjects(p: { items: ItemFact[]; units: Map<string, { unit: Pick<Unit, 'unitId' | 'tower' | 'floor' | 'typeId'>; label: string }>; workOrders: WorkOrder[]; woItems: WoItem[]; home: string; now: string; crew?: Map<string, CrewDecision[]> }): GraphObject[] {
   const { items, home, now } = p;
   const buildings = [...new Set(items.map((i) => i.building))];
   const unitIds = [...new Set(items.map((i) => i.unitId))];
@@ -149,7 +215,7 @@ export function graphObjects(p: { items: ItemFact[]; units: Map<string, { unit: 
       const trades = [...new Set([...mine.map((w) => w.trade), ...items.filter((i) => i.contractor === c).map((i) => i.trade)])];
       return contractorObject(c, trades, mine.map((w) => w.woId), home, now);
     }),
-    ...wos.map((w) => workOrderObject(w, p.woItems.filter((i) => i.woId === w.woId), home, now)),
+    ...wos.map((w) => workOrderObject(w, p.woItems.filter((i) => i.woId === w.woId), home, now, p.crew?.get(w.woId))),
     ...items.map((i) => itemObject(i, now)),
   ];
 }
@@ -226,4 +292,140 @@ export function crossBuilding(facts: ItemFact[], filter: { trade?: string; contr
       };
     })
     .sort((a, b) => b.comebacks.length - a.comebacks.length || a.contractor.localeCompare(b.contractor) || a.trade.localeCompare(b.trade));
+}
+
+// ---------- approvals across sites (graph-patterns topic "approvals") ----------
+
+const median = (xs: number[]) => { const v = [...xs].sort((a, b) => a - b); const m = v.length >> 1; return v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2; };
+const span = (ms: number) => { const h = Math.round(ms / 36e5); return h < 48 ? plural(h, 'hour') : plural(Math.round(h / 24), 'day'); };
+
+/**
+ * Who approved plans that later came back, which steps are refused most, and how long QA takes to sign after the last
+ * step is proven: ready-made lines, by fixed rules, people by display name. Counts only, no ranking of people.
+ */
+export function approvalLines(facts: ItemFact[], filter: { trade?: string; contractor?: string } = {}): string[] {
+  const t = filter.trade?.trim().toLowerCase();
+  const c = filter.contractor?.trim().toLowerCase();
+  const fs = facts.filter((f) => (!t || [f.trade, f.procedure?.title ?? '', f.procedure?.id ?? ''].some((x) => x.toLowerCase().includes(t))) && (!c || (f.contractor ?? '').toLowerCase().includes(c)));
+  const byKey = new Map(facts.map((f) => [f.issueKey, f]));
+  const out: string[] = [];
+  // A plan "came back" when its item came back: the owner's comeback, or a re-check that found it not fixed.
+  const approvers = new Map<string, { plans: string[]; back: string[] }>();
+  for (const f of fs) {
+    const a = (f.decisions ?? []).filter((d) => d.kind === 'plan_approved').at(-1);
+    if (!a) continue;
+    const g = approvers.get(a.by) ?? { plans: [], back: [] };
+    g.plans.push(f.issueKey);
+    const again = f.cameBackAs ?? (f.decisions ?? []).find((d) => d.kind === 'recheck_comeback')?.comeback;
+    if (again || (f.decisions ?? []).some((d) => d.kind === 'recheck_comeback')) g.back.push(again ? `${f.issueKey} as ${again}` : `${f.issueKey} on re-check`);
+    approvers.set(a.by, g);
+  }
+  for (const [who, g] of [...approvers].sort((x, y) => x[0].localeCompare(y[0]))) out.push(`${who} approved ${plural(g.plans.length, 'fix plan')}; ${g.back.length} came back${g.back.length ? ` (${g.back.join(', ')})` : ''}.`);
+  // Refused steps: a close refused with that step missing, or a witness who failed it.
+  const refused = new Map<string, Set<string>>();
+  const times = new Map<string, number>();
+  const procOf = (f: ItemFact) => f.procedure?.id ?? byKey.get(f.comebackOf ?? '')?.procedure?.id;
+  const nameOf = (f: ItemFact, no: number) => f.steps.find((s) => s.no === no)?.name;
+  for (const f of fs) for (const d of f.decisions ?? []) {
+    const steps = d.kind === 'close_refused' ? d.missing ?? [] : d.kind === 'step_witness_rejected' && d.step ? [{ no: d.step, name: nameOf(f, d.step) }] : [];
+    for (const m of steps) {
+      const proc = procOf(f);
+      const k = `Step ${m.no}${m.name ?? nameOf(f, m.no) ? `, ${m.name ?? nameOf(f, m.no)}` : ''}${proc ? ` (${proc}, step ${m.no})` : ''}`;
+      refused.set(k, (refused.get(k) ?? new Set()).add(f.issueKey));
+      times.set(k, (times.get(k) ?? 0) + 1);
+    }
+  }
+  const top = [...refused].sort((a, b) => times.get(b[0])! - times.get(a[0])! || a[0].localeCompare(b[0])).slice(0, 5);
+  out.push(...(top.length ? top.map(([k, keys]) => `${k}: refused ${plural(times.get(k)!, 'time')} (${[...keys].join(', ')}).`) : ['No refused steps recorded.']));
+  // QA time to sign: from the last step proven (recorded or witnessed) to the sign-off.
+  const signers = new Map<string, number[]>();
+  for (const f of fs) {
+    const ds = f.decisions ?? [];
+    const sign = ds.filter((d) => d.kind === 'signed').at(-1);
+    const last = Math.max(...ds.filter((d) => d.kind === 'step_recorded' || d.kind === 'step_witnessed').map((d) => Date.parse(d.at)).filter((n) => n <= Date.parse(sign?.at ?? '')));
+    if (sign && Number.isFinite(last)) signers.set(sign.by, [...(signers.get(sign.by) ?? []), Date.parse(sign.at) - last]);
+  }
+  for (const [who, ms] of [...signers].sort((x, y) => x[0].localeCompare(y[0]))) out.push(`${who} signed ${plural(ms.length, 'item')}, median ${span(median(ms))} after the last step was proven.`);
+  return out.length ? out : ['No decisions recorded yet.'];
+}
+
+// ---------- money status (billing group only) ----------
+
+export type HoldWhy = 'proof missing' | 'workers not seen' | 'over allowance' | 'came back' | 'already certified' | 'billed above the agreed price' | 'no price on the work order';
+/** A pay app line as SmartSnagFix checked it (src/core/vpTypes HeldLine): amounts only, never the rate. */
+export type MoneyLine = { amount: number; hold: number; reasons: string[] };
+export type MoneyFact = {
+  woId: string;
+  contractor: string;
+  trade: string;
+  tower: string;
+  billNo: string;
+  /** "Pay app #1" */
+  label: string;
+  certified: boolean;
+  /** Display name and time of the certification. */
+  certifiedBy?: string;
+  certifiedAt?: string;
+  currency: string;
+  lines: MoneyLine[];
+  /** Labor days on this work order whose crew evidence waits for QA. */
+  evidenceWaiting: number;
+};
+
+const WHY: [RegExp, HoldWhy][] = [[/not seen/, 'workers not seen'], [/over (allowance|contract)/, 'over allowance'], [/came back/, 'came back'], [/already (certified|counted)/, 'already certified'], [/^billed at/, 'billed above the agreed price']];
+const whyOf = (r: string): HoldWhy => WHY.find(([re]) => re.test(r))?.[1] ?? 'proof missing';
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * Withheld money by reason. A line held for several reasons is split by the quantities its reasons name.
+ * shortcut: a price reason carries no quantity, so a line held for quantity and price puts all its hold on the
+ * quantities; split by amount if the bill check ever records the hold per reason.
+ */
+export function holdsByWhy(lines: MoneyLine[]): Map<HoldWhy, { lines: number; amount: number }> {
+  const out = new Map<HoldWhy, { lines: number; amount: number }>();
+  const add = (w: HoldWhy, amount: number) => { const g = out.get(w) ?? { lines: 0, amount: 0 }; out.set(w, { lines: g.lines + 1, amount: round2(g.amount + amount) }); };
+  for (const l of lines.filter((x) => x.hold > 0)) {
+    const qty = l.reasons.map((r) => [whyOf(r), Number(/^(\d+(?:\.\d+)?) /.exec(r)?.[1] ?? 0)] as const).filter(([w, n]) => n > 0 && w !== 'billed above the agreed price');
+    const total = qty.reduce((n, [, q]) => n + q, 0);
+    if (total > 0) for (const [w, q] of qty) add(w, round2((l.hold * q) / total));
+    else add(l.reasons.length ? whyOf(l.reasons[0]) : 'no price on the work order', l.hold);
+  }
+  return out;
+}
+
+const sumOf = (xs: number[]) => round2(xs.reduce((n, x) => n + x, 0));
+
+/** The money line for one work order and pay app: totals and why money is withheld, no rates or unit prices. */
+export function moneyLine(m: MoneyFact): string {
+  const held = sumOf(m.lines.map((l) => l.hold));
+  const billed = sumOf(m.lines.map((l) => l.amount));
+  const status = m.certified ? `certified${m.certifiedBy ? ` by ${m.certifiedBy}` : ''}${m.certifiedAt ? ` on ${day(m.certifiedAt)}` : ''}` : 'not certified yet';
+  const why = [...holdsByWhy(m.lines)].map(([w, g]) => `${w} ${money(g.amount, m.currency)} (${plural(g.lines, 'line')})`);
+  return `${m.contractor}, ${m.woId}, ${m.label} (${status}): billed ${money(billed, m.currency)}, ${m.certified ? 'certified' : 'certifiable'} ${money(round2(billed - held), m.currency)}, withheld ${money(held, m.currency)}.${why.length ? ` Withheld for ${why.join('; ')}.` : ''}${m.evidenceWaiting ? ` Crew evidence waiting for QA on ${plural(m.evidenceWaiting, 'day')}.` : ''}`;
+}
+
+export function moneyLabels(m: MoneyFact): string[] {
+  return ['smartsnagfix', 'money', `contractor:${slug(m.contractor)}`, `building:${slug(m.tower)}`, m.certified ? 'certified' : 'not-certified', ...[...holdsByWhy(m.lines).keys()].map((w) => `withheld:${slug(w)}`), ...(m.evidenceWaiting ? ['evidence-waiting'] : [])];
+}
+
+/** The money record: child of its work order, readable only by the billing group (BILLING_GROUP). */
+export function moneyObject(m: MoneyFact, home: string, now: string): GraphObject {
+  const line = moneyLine(m);
+  return document(
+    base(graphIds.money(m.woId, m.billNo), `${m.label} ${m.woId} ${m.contractor}, money status`, line, home, m.certifiedAt ?? now, now, BILLING_ONLY),
+    'DOCUMENT',
+    line,
+    moneyLabels(m),
+    { parentKey: docKey(graphIds.workOrder(m.woId)) },
+  );
+}
+
+/** Contractors with money withheld: one ready-made line per work order and pay app, by contractor name (never ranked). */
+export function moneyLines(ms: MoneyFact[], filter: { trade?: string; contractor?: string } = {}): string[] {
+  const t = filter.trade?.trim().toLowerCase();
+  const c = filter.contractor?.trim().toLowerCase();
+  const want = ms.filter((m) => (!t || m.trade.toLowerCase().includes(t)) && (!c || m.contractor.toLowerCase().includes(c)));
+  const held = want.filter((m) => m.lines.some((l) => l.hold > 0));
+  const sorted = held.sort((a, b) => a.contractor.localeCompare(b.contractor) || a.woId.localeCompare(b.woId) || a.billNo.localeCompare(b.billNo, undefined, { numeric: true }));
+  return sorted.length ? sorted.map(moneyLine) : [`No money withheld on any pay app${t || c ? ` for ${[filter.trade, filter.contractor].filter(Boolean).join(', ')}` : ''}.`];
 }

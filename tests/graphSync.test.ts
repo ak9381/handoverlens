@@ -2,7 +2,7 @@
 import { describe, expect, it } from 'vitest';
 import { HandoverService } from '../src/service/service';
 import { FakeConfluence, FakeGraph, FakeJira, FakeJiraAdmin, MemoryStore } from '../src/service/memory';
-import { batches, crossBuilding, graphIds, graphObjects, itemObject, type ItemFact } from '../src/core/graphMap';
+import { approvalLines, batches, BILLING_GROUP, crossBuilding, graphIds, graphObjects, holdsByWhy, itemObject, moneyObject, type ItemFact, type MoneyFact } from '../src/core/graphMap';
 import { CONNECTION_KEY } from '../src/service/graphSync';
 
 const ADMIN = 'akash';
@@ -82,6 +82,71 @@ describe('graph mapping', () => {
   });
 });
 
+const WORKSPACE_ACL = [{ accessControls: [{ principals: [{ type: 'ATLASSIAN_WORKSPACE' }] }] }];
+
+describe('graph mapping: decisions and money (owner, 15 Dec)', () => {
+  const decided = fact({
+    decisions: [
+      { kind: 'plan_approved', by: 'Megan Shaw', at: '2026-12-02T09:00:00.000Z' },
+      { kind: 'step_recorded', by: 'Ray Kim', at: '2026-12-03T09:00:00.000Z', step: 8 },
+      { kind: 'step_witness_rejected', by: 'Aaron Price', at: '2026-12-03T10:00:00.000Z', step: 8 },
+      { kind: 'close_refused', by: 'Paula Nash', at: '2026-12-03T11:00:00.000Z', missing: [{ no: 8, name: 'Flood test' }] },
+      { kind: 'claim_accepted', by: 'Megan Shaw', at: '2026-12-03T12:00:00.000Z', step: 8 },
+      { kind: 'step_witnessed', by: 'Aaron Price', at: '2026-12-04T09:00:00.000Z', step: 8 },
+      { kind: 'signed', by: 'Aaron Price', at: '2026-12-04T15:00:00.000Z' },
+      { kind: 'recheck_comeback', by: 'Paula Nash', at: '2026-12-09T09:00:00.000Z', comeback: 'HL-9' },
+    ],
+    cameBackAs: 'HL-9',
+  });
+
+  it('every decision is a line and a label on the item record, by display name, workspace readable', () => {
+    const o = itemObject(decided, NOW) as any;
+    const text: string = o['atlassian:document'].content.text;
+    expect(text).toContain('Fix plan approved by Megan Shaw on 2026-12-02.');
+    expect(text).toContain('Step 8 failed the witness check by Aaron Price on 2026-12-03.');
+    expect(text).toContain('Close refused for Paula Nash on 2026-12-03: missing step 8 Flood test.');
+    expect(text).toContain('Step 8 claim accepted by Megan Shaw on 2026-12-03.');
+    expect(text).toContain('QA signed off by Aaron Price on 2026-12-04.');
+    expect(text).toContain('Re-check by Paula Nash on 2026-12-09 found it not fixed, comeback HL-9 raised.');
+    expect(o['atlassian:document'].labels).toEqual(expect.arrayContaining(['approved-by:megan-shaw', 'signed-by:aaron-price', 'witnessed-by:aaron-price', 'refused:close', 'refused:recheck', 'step-8-failed']));
+    expect(o.permissions).toEqual(WORKSPACE_ACL);
+  });
+
+  it('approval lines: plans that came back, steps refused most, QA time to sign', () => {
+    expect(approvalLines([decided])).toEqual([
+      'Megan Shaw approved 1 fix plan; 1 came back (HL-1 as HL-9).',
+      'Step 8, Flood test (MS-WP-03, step 8): refused 2 times (HL-1).',
+      'Aaron Price signed 1 item, median 6 hours after the last step was proven.',
+    ]);
+    expect(approvalLines([fact()])).toEqual(['No refused steps recorded.']);
+  });
+
+  const m: MoneyFact = {
+    woId: 'WO-113', contractor: 'AquaSeal Contractors', trade: 'Plumbing', tower: 'A', billNo: 'RA-1', label: 'Pay app #1', certified: true, certifiedBy: 'Megan Shaw', certifiedAt: '2026-12-10T10:00:00.000Z', currency: 'USD', evidenceWaiting: 1,
+    lines: [
+      { amount: 960, hold: 640, reasons: ['2 not seen on site', 'billed at $480.00 per person-day, your rate is $320.00'] },
+      { amount: 500, hold: 300, reasons: ['1 over allowance not accepted', '2 no matching proof'] },
+      { amount: 100, hold: 100, reasons: ['billed at $100.00 per lot, your rate is $0.00'] },
+      { amount: 1200, hold: 0, reasons: [] },
+    ],
+  };
+
+  it('a money record is readable by the billing group only, and carries totals and reasons, never a rate', () => {
+    const o = moneyObject(m, 'https://site/app', NOW) as any;
+    expect(o.id).toBe('ssf-money-wo-113-ra-1');
+    expect(o.permissions).toEqual([{ accessControls: [{ principals: [{ type: 'GROUP', id: BILLING_GROUP }] }] }]);
+    expect(o.parentKey).toEqual({ type: 'atlassian:document', value: { entityId: graphIds.workOrder('WO-113') } });
+    const text: string = o['atlassian:document'].content.text;
+    expect(text).toBe('AquaSeal Contractors, WO-113, Pay app #1 (certified by Megan Shaw on 2026-12-10): billed $2,760, certified $1,720, withheld $1,040. Withheld for workers not seen $640 (1 line); over allowance $100 (1 line); proof missing $200 (1 line); billed above the agreed price $100 (1 line). Crew evidence waiting for QA on 1 day.');
+    expect(JSON.stringify(o)).not.toMatch(/\$480|\$320\.00|per person-day|your rate|per lot/);
+    expect(o['atlassian:document'].labels).toEqual(expect.arrayContaining(['money', 'certified', 'withheld:workers-not-seen', 'withheld:over-allowance', 'evidence-waiting']));
+  });
+
+  it('a held line splits by the quantities its reasons name', () => {
+    expect(Object.fromEntries(holdsByWhy([{ amount: 900, hold: 900, reasons: ['1 not seen on site', '2 no headcount that day'] }]))).toEqual({ 'workers not seen': { lines: 1, amount: 300 }, 'proof missing': { lines: 1, amount: 600 } });
+  });
+});
+
 describe('graph sync', () => {
   it('nothing is pushed until a site admin connects the connector', async () => {
     const { svc, graph } = await site(false);
@@ -158,6 +223,63 @@ describe('graph sync', () => {
     await svc.publishGate('HL-1');
     expect(await store.getMeta('twg:item:HL-1')).toBeUndefined();
     expect(await store.getMeta('twg:pending')).toEqual(['HL-1']);
+  });
+
+  it('a refused close goes up as a decision on the item, with the missing steps', async () => {
+    const { svc, store, graph } = await site();
+    await svc.seedDemo({ accountId: ADMIN }, {});
+    const key = (await store.listSnags()).find((s) => s.state === 'in_progress' && !s.comebackOf)!.issueKey;
+    const before = graph.calls.length;
+    const r = await svc.requestClose({ accountId: ADMIN }, { issueKey: key });
+    expect(r.ok && r.data.allowed).toBe(false);
+    expect(graph.calls.length).toBe(before + 1);
+    const o = graph.objects.get(graphIds.item(key)) as any;
+    expect(o['atlassian:document'].content.text).toMatch(/Close refused for .+ on \d{4}-\d\d-\d\d: missing step \d+ /);
+    expect(o['atlassian:document'].labels).toEqual(expect.arrayContaining(['refused:close']));
+    const st = await svc.graphStatus({ accountId: ADMIN });
+    expect(st.ok && st.data.decisions).toBeGreaterThan(st.ok ? st.data.items : 0);
+    expect(st.ok && st.data.money).toBeUndefined();
+  });
+
+  it('decisions name people by display name only: never an account id or email', async () => {
+    const { svc, graph } = await site();
+    await svc.seedDemo({ accountId: ADMIN }, {});
+    const json = JSON.stringify([...graph.objects.values()]);
+    expect(json).toMatch(/Fix plan approved by Megan Shaw \(approver\)/);
+    expect(json).not.toMatch(/demo:|akash|@[a-z]/);
+  });
+
+  it('money records go in only with the setting on, behind the billing group, after the group is synced', async () => {
+    const { svc, graph, jira } = await site();
+    await svc.seedDemo({ accountId: ADMIN }, {});
+    const money = () => [...graph.objects.values()].filter((o) => o.id.startsWith('ssf-money-'));
+    expect(money()).toEqual([]);
+    expect(graph.groups.size).toBe(0);
+    // Only a Jira admin turns it on.
+    expect((await svc.setGraphMoney({ accountId: 'mallory' }, { on: true })).ok).toBe(false);
+    jira.groups = new Map([[BILLING_GROUP, new Set(['acc-billing-1', 'acc-billing-2'])]]);
+    expect((await svc.setGraphMoney({ accountId: ADMIN }, { on: true })).ok).toBe(true);
+    await svc.syncGraph({ accountId: ADMIN });
+    expect(graph.groups.get(BILLING_GROUP)).toEqual({ displayName: 'SmartSnagFix billing', members: ['acc-billing-1', 'acc-billing-2'] });
+    expect([...graph.users]).toEqual(['acc-billing-1', 'acc-billing-2']);
+    expect(money().length).toBeGreaterThan(0);
+    for (const o of money()) expect(o.permissions).toEqual([{ accessControls: [{ principals: [{ type: 'GROUP', id: BILLING_GROUP }] }] }]);
+    // Every other record stays workspace readable, and nothing carries a rate.
+    for (const o of graph.objects.values()) if (!o.id.startsWith('ssf-money-')) expect(o.permissions).toEqual(WORKSPACE_ACL);
+    expect(JSON.stringify(money())).not.toMatch(/your rate|per person-day|labourRate|@/);
+    const st = await svc.graphStatus({ accountId: ADMIN });
+    expect(st.ok && st.data.money).toBe(money().length);
+  });
+
+  it('a pay app or crew evidence change pushes its work order again (and its money records when on)', async () => {
+    const { svc, store, graph } = await site();
+    await svc.seedDemo({ accountId: ADMIN }, {});
+    await store.putSettings({ ...(await store.getSettings()), graphMoney: true });
+    const before = graph.calls.length;
+    await (svc as any).graph.workOrderChanged('WO-113');
+    expect(graph.calls.length).toBe(before + 1);
+    expect(graph.objects.has(graphIds.money('WO-113', 'RA-1'))).toBe(true);
+    expect((graph.objects.get(graphIds.workOrder('WO-113')) as any)['atlassian:document'].content.text).toMatch(/Crew evidence for \d{4}-\d\d-\d\d waiting for QA\./);
   });
 
   it('Sync now and the status line are for Jira admins only', async () => {

@@ -52,4 +52,25 @@ export class ForgeGraph implements GraphSink {
     });
     if (!r.ok) throw new Error(`Teamwork Graph refused the delete (HTTP ${r.status}). ${(await r.text().catch(() => '')).slice(0, 400)}`.trim());
   }
+
+  /** graph.mapUsers's request (5.4.2): POST /usermappings, externalId to accountId, 1 to 100 per call. */
+  async mapUsers(connectionId: string, accountIds: string[], now: string) {
+    const seq = Date.parse(now) || 0;
+    await this.post(connectionId, '/usermappings', { directMappings: accountIds.map((id) => ({ externalId: id, accountId: id, updateSequenceNumber: seq, updatedAt: seq })) }, 'user mapping');
+  }
+
+  /** graph.setGroups's request (5.4.2): POST /groups, members by the external ids mapUsers gave them. */
+  async setGroup(connectionId: string, externalId: string, displayName: string, memberIds: string[]) {
+    await this.post(connectionId, '/groups', { groups: [{ externalId, displayName, members: memberIds.map((id) => ({ externalId: id, type: 'USER' })) }] }, 'group');
+  }
+
+  private async post(connectionId: string, path: string, body: unknown, what: string) {
+    const r = await __fetchProduct({ provider: 'app', remote: 'stargate', type: 'fpp' })(`${base()}${path}`, {
+      method: 'POST',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'application/json', 'Atl-Connection-Id': connectionId },
+      body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error(`Teamwork Graph refused the ${what} (HTTP ${r.status}). ${(await r.text().catch(() => '')).slice(0, 400)}`.trim());
+  }
 }
