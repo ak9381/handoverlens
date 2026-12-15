@@ -1338,6 +1338,10 @@ modules:
   function:
     - key: resolver
       handler: index.handler
+      # Every screen's calls run here: 1,024 MB (the most Forge allows, default 512) also doubles its CPU, so a cold
+      # start and the tower page's one call (getHome) finish sooner. Only this function: the others keep the default.
+      runtime:
+        memoryMB: 1024
     - key: validate-close
       handler: index.validateClose
     - key: act-get-snag

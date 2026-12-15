@@ -2,7 +2,7 @@
 import { reconWords } from './materialsFlow';
 import type { FixPlan, PayerDraft, Procedure, Rca, Snag, StageRecord, WorkOrder } from './types';
 import { latestRecords } from './gate';
-import { formatLimit } from './procedure';
+import { formatLimit } from './limit';
 import { rulesFor, type RulesPack } from './rules';
 import { personOf } from './sod';
 import { tradeName } from './scope';

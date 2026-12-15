@@ -27,7 +27,7 @@ export function worstUnit<U extends Unit & Pick<PlanUnit, 'unitId' | 'openSnags'
 /**
  * The turn of the demo tower (radians about its axis) that brings a unit's outside corner to face the camera, so both
  * of its outside walls show. The camera looks at the tower along the diagonal the tower's +x and +z sides face (the
- * same frame as Tower3D's MONEY_TURN: -3/4 pi shows the 01 and 02 side flat on). Undefined for a unit not on the plate.
+ * same frame as MONEY_TURN below: -3/4 pi shows the 01 and 02 side flat on). Undefined for a unit not on the plate.
  */
 export function turnToFace(unitId: string): number | undefined {
   const slot = FLAT_SLOTS.find((s) => unitId.endsWith(s.suffix));
@@ -35,3 +35,9 @@ export function turnToFace(unitId: string): number | undefined {
   if (!slot || !t) return undefined;
   return Math.atan2(slot.z + t.d / 2 - PLATE.d / 2, slot.x + t.w / 2 - PLATE.w / 2) - Math.PI / 4;
 }
+
+/**
+ * The turn that brings a side of the tower to face the camera with the blocks out to the left and right: 'front' holds
+ * units 01 and 02. Here, not in Tower3D, so the money lens can use it without loading three.js.
+ */
+export const MONEY_TURN = { front: -2.356, back: 0.785 } as const;

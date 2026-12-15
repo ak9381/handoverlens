@@ -74,7 +74,7 @@ function slowSite({ heavyRows = false } = {}) {
     const f = m.store[k];
     if (typeof f === 'function' && (k as string) !== 'constructor') (m.store as unknown as Record<string, unknown>)[k] = (...a: unknown[]) => ((storeOps++), (f as (...x: unknown[]) => unknown).apply(m.store, a));
   }
-  const calls: { name: string; phase?: string; seconds: number }[] = [];
+  const calls: { name: string; phase?: string; from?: number; seconds: number }[] = [];
   const ps = new PropertySetup({ store: m.store, jira: svc.deps.jira as never, confluence: svc.deps.confluence as never });
   const resolvers: Record<string, (p: any) => Promise<any>> = {
     setupDemoDev: (p) => m.svc.setupDemoDev(admin, p),
@@ -86,7 +86,7 @@ function slowSite({ heavyRows = false } = {}) {
     const ops = storeOps;
     const t0 = vnow;
     const r = await resolvers[name](payload);
-    calls.push({ name, phase: payload?.phase, seconds: (vnow - t0) / MS_PER_S + (storeOps - ops) * STORE_S });
+    calls.push({ name, phase: payload?.phase, from: payload?.from, seconds: (vnow - t0) / MS_PER_S + (storeOps - ops) * STORE_S });
     if (process.env.HL_TIMES) console.log(name, payload?.phase ?? payload?.from ?? "", calls.at(-1)!.seconds.toFixed(1), "s", storeOps - ops, "store ops");
     return r;
   };
@@ -113,8 +113,9 @@ describe('Try the demo on a brand new, slow site', () => {
     const resets = m.calls.filter((c) => c.name === 'resetDemo');
     const worst = m.calls.reduce((a, b) => (b.seconds > a.seconds ? b : a));
     expect(worst.seconds, `${worst.name} ${worst.phase ?? ''}: ${worst.seconds.toFixed(1)} s`).toBeLessThan(BUDGET_S);
-    // More, smaller batches than the 7 a light site needs.
-    expect(resets.length).toBeGreaterThan(7);
+    // A batch the time budget cut short: fewer items than the page asked for (7), where a light site builds all 7.
+    const steps = resets.slice(1, -1).map((c, i) => (resets[i + 2].from ?? 0) - (c.from ?? 0)).slice(0, -1);
+    expect(steps.some((d) => d < 7), `steps ${steps}`).toBe(true);
     expect(await resetInBatches(m.call)).toBeNull();
     await demoComplete(m);
     expect(m.calls.reduce((a, b) => (b.seconds > a.seconds ? b : a)).seconds).toBeLessThan(BUDGET_S);

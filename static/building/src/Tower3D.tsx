@@ -39,8 +39,6 @@ const moneyColor = (k: MoneyKind, S: Palette) => (k === 'back' ? S.open : k === 
 const MONEY_TONE: Record<MoneyKind, string> = { proven: 'fixed', held: 'some', back: 'many' };
 /** The longest block, in tower units: a little longer than a unit is wide, so the dollars read from across the site. */
 const BLOCK_MAX = 16;
-/** The turn that brings a side of the tower to face the camera with the blocks out to the left and right: 'front' holds units 01 and 02. */
-export const MONEY_TURN = { front: -2.356, back: 0.785 } as const;
 
 const floorBase = (f: number) => TOWER.podiumHeight + (f - 1) * TOWER.floorHeight;
 const TOP = floorBase(TOWER.floors + 1);

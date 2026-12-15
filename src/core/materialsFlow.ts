@@ -5,7 +5,8 @@
 // A person decides every line. Pure, no Forge imports.
 import type { MaterialItem, MaterialLine, MaterialsRequest } from './materials';
 import { qtyWords } from './materials';
-import { policyCite, recoveryOf, wastageOf, type ApprovalNeed, type MaterialsPolicy, type PinnedPolicy, type RecoverFrom } from './materialsPolicy';
+import { policyCite, recoveryOf, wastageOf } from './policyRows';
+import type { ApprovalNeed, MaterialsPolicy, PinnedPolicy, RecoverFrom } from './materialsPolicy';
 import { personOf } from './sod';
 
 /** The fixed reasons for an extra request or a recovery decision. The scorecard counts these, so the list stays short. */

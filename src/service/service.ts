@@ -115,6 +115,9 @@ type Chain = NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>;
 /** Punch items per Teamwork Graph push in Sync now (each loads a chain and its audit). */
 const GRAPH_SYNC_BATCH = 20;
 
+/** Demo items a reset builds side by side (each writes only its own item, its Jira issue and its properties). */
+const SEED_GROUP = 5;
+
 export class HandoverService {
   constructor(protected deps: Deps) {}
 
@@ -1442,22 +1445,34 @@ export class HandoverService {
   async getSnagChain(caller: Caller, p: { issueKey: string }): Promise<Result<SnagChain>> {
     return this.safe(async () => {
       const key = String(p?.issueKey ?? '').toUpperCase();
-      const c = await this.loadChain(key);
+      const [c, v] = await Promise.all([this.loadChain(key), this.viewer(caller)]);
       if (!c) {
         const parked = parkedDemoMessage(key, await this.store.getSettings());
         if (parked) return fail('NOT_FOUND', parked, { parked: true });
         return fail('NOT_FOUND', `${key || 'This issue'} is not a SmartSnagFix punch item.`, { notInHoldpoint: true });
       }
-      const v = await this.viewer(caller);
       const blocked = await this.guard(v, c.snag);
       if (blocked) return blocked;
       const [unit, wos, auditList, settings] = await Promise.all([this.store.getUnit(c.snag.unitId), this.store.listWorkOrders(), this.store.listAudit(key), this.store.getSettings()]);
       const rules = this.rulesOf(settings);
       const gate = evaluateGate(c, { now: this.now() });
-      const crewOf = await this.crewSources(c, settings, v);
-      // A step a procedure change added (from this plan's version on): "added after 3 comebacks" on the step list.
-      // A limit a procedure change tightened: "tightened from 15 min to 30 min after 3 comebacks" (latest change wins).
-      const learned = c.plan ? await this.learnedFor(c.plan) : [];
+      const dev = v?.persona === 'developer';
+      // The rest of the panel's reads side by side (one after another they cost a round trip each).
+      const [crewOf, learned, latestCache, seeAll, ledger, siteUrl, comeback, door, walk, look, compare] = await Promise.all([
+        this.crewSources(c, settings, v),
+        // A step a procedure change added (from this plan's version on): "added after 3 comebacks" on the step list.
+        // A limit a procedure change tightened: "tightened from 15 min to 30 min after 3 comebacks" (latest change wins).
+        c.plan ? this.learnedFor(c.plan) : [],
+        c.plan ? this.store.getProcedureCache(c.plan.pageId) : undefined,
+        this.moneyViewer(caller, v),
+        c.payer?.payerWoId ? this.ledger.itemRow(c.snag, v) : undefined,
+        c.snag.clip ? this.deps.jira.siteUrl().catch(() => '') : '',
+        c.snag.comebackOf && v?.persona !== 'tenant' ? this.comebackView(c.snag, v) : undefined,
+        this.doorView(c.snag.unitId, !!v?.demoMode),
+        dev ? this.store.getMeta<WalkSaved>(`walk:${key}`) : undefined,
+        dev && c.snag.source === 'field' ? this.readLook(key) : undefined,
+        dev ? this.compareDesk().read(key) : undefined,
+      ]);
       const addedAfter = (stepId: string) => learned.find((x) => x.kind !== 'tighten-limit' && `${x.procedureId}#${x.stepNo}` === stepId)?.comebacks.length;
       const tightened = (stepId: string) => {
         const x = learned.filter((l) => l.tighten?.stepId === stepId).at(-1);
@@ -1479,8 +1494,6 @@ export class HandoverService {
       for (const a of [c.snag.raisedBy, c.snag.signedBy, c.rca?.recordedBy, c.rca?.confirmedBy, c.plan?.proposedBy, c.plan?.approvedBy, c.payer?.confirmedBy, ...auditList.map((x) => x.actor)]) {
         if (a) names[a] = this.nameOf(a, v);
       }
-      const latestCache = c.plan ? await this.store.getProcedureCache(c.plan.pageId) : undefined;
-      const seeAll = await this.moneyViewer(caller, v);
       const shown = wos.map((w) => forViewer(w, v, seeAll));
       return ok({
         snag: c.snag,
@@ -1499,9 +1512,9 @@ export class HandoverService {
         ...(unit && planRefs(settings)[unit.typeId] ? { drawing: { typeId: unit.typeId, at: planRefs(settings)[unit.typeId].at, ...(planRefs(settings)[unit.typeId].illustration ? { illustration: true } : {}) } } : {}),
         payer: c.payer,
         // The back-charge ledger row of this item (src/core/ledger.ts), when who pays charges a contractor.
-        ...(c.payer?.payerWoId ? await this.ledger.itemRow(c.snag, v).then((ledger) => (ledger ? { ledger } : {})) : {}),
+        ...(ledger ? { ledger } : {}),
         // The phone's short clip: a link to the Jira attachment (Jira's own permissions decide who can open it).
-        ...(c.snag.clip ? { clipUrl: c.snag.clip.attachmentId === SAMPLE_CLIP.attachmentId ? SAMPLE_CLIP_URL : `${await this.deps.jira.siteUrl().catch(() => '')}/secure/attachment/${encodeURIComponent(c.snag.clip.attachmentId)}/${encodeURIComponent(c.snag.clip.fileName)}` } : {}),
+        ...(c.snag.clip ? { clipUrl: c.snag.clip.attachmentId === SAMPLE_CLIP.attachmentId ? SAMPLE_CLIP_URL : `${siteUrl}/secure/attachment/${encodeURIComponent(c.snag.clip.attachmentId)}/${encodeURIComponent(c.snag.clip.fileName)}` } : {}),
         audit: auditList.sort((a, b) => a.at.localeCompare(b.at)),
         viewer: v ? { role: v.role, actorId: v.actorId, demoMode: v.demoMode, persona: v.persona, company: v.company, ownProperty: !!settings.property } : null,
         names,
@@ -1509,16 +1522,16 @@ export class HandoverService {
         waitingOn: c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stages),
         due: dueFor(c.snag, this.now(), unit?.handoverDate ?? settings.possessionDate, rules, settings.serviceTargetDays),
         rules: rulesSummary(rules),
-        ...(c.snag.comebackOf && v?.persona !== 'tenant' ? { comeback: await this.comebackView(c.snag, v) } : {}),
+        ...(comeback ? { comeback } : {}),
         ...(c.snag.cameBackAs ? { cameBackAs: c.snag.cameBackAs } : {}),
-        ...(await this.doorView(c.snag.unitId, !!v?.demoMode)),
+        ...door,
         // The site walk's answers, as suggestions for QA triage (the site team only).
-        ...(v?.persona === 'developer' ? await this.store.getMeta<WalkSaved>(`walk:${key}`).then((walk) => (walk ? { walk } : {})) : {}),
+        ...(walk ? { walk } : {}),
         // The photo read (Gemma on Workers AI, stored on the item): a suggestion for the site team, never a decision.
-        ...(v?.persona === 'developer' && c.snag.source === 'field' ? await this.readLook(key).then((look) => (look ? { look } : {})) : {}),
+        ...(look ? { look } : {}),
         // The item's photos in order, and the stored AI before and after check (a suggestion; the site team only).
         phases: phasesOf({ snag: c.snag, stages, quickRecord: c.snag.lane === 'quick' ? latestRecords(c.records).get(1) : undefined, audit: auditList }),
-        ...(v?.persona === 'developer' ? await this.compareDesk().read(key).then((compare) => (compare ? { compare } : {})) : {}),
+        ...(compare ? { compare } : {}),
       });
     });
   }
@@ -4028,11 +4041,12 @@ export class HandoverService {
    */
   async getIssuePanel(caller: Caller, p: { issueKey: string }) {
     const issueKey = String(p?.issueKey ?? '').toUpperCase();
-    const [whoami, chain, trail, waiting, materials] = await Promise.all([
+    // The scorecard starts with the rest from the stored item's work order (its own role check), and shows only beside a chain.
+    const [whoami, chain, trail, waiting, materials, card] = await Promise.all([
       this.whoami(caller), this.getSnagChain(caller, { issueKey }), this.getItemTrail(caller, { issueKey }), this.waitingFor(caller, { issueKey }), this.getMaterials(caller, { issueKey }),
+      this.store.getSnag(issueKey).then((sn) => (sn?.woId ? this.contractorScorecard(caller, { woId: sn.woId }) : undefined)),
     ]);
-    const woId = chain.ok ? chain.data.snag.woId : '';
-    const scorecards = woId ? await this.contractorScorecard(caller, { woId }) : undefined;
+    const scorecards = chain.ok && chain.data.snag.woId ? card : undefined;
     return ok({ whoami, chain, trail, waiting, materials, ...(scorecards ? { scorecards } : {}) });
   }
 
@@ -4051,10 +4065,19 @@ export class HandoverService {
       const approvals: Approval[] = [];
       const overdue: Dashboard['overdue'] = [];
       const flats = new Map<string, Dashboard['flats'][number]>();
+      // Each item's reads side by side, before the loop below (one after another they cost a round trip per item).
+      const pre = new Map(await Promise.all(snags.filter((sn) => sn.triage !== 'rejected').map(async (sn) => {
+        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
+        const verified = statusBucket(sn.state) === 'verified';
+        const chain = sn.triage === 'pending' || verified ? undefined : (await this.loadChain(sn.issueKey))!;
+        const payer = verified ? await this.store.getPayer(sn.issueKey) : undefined;
+        const plan = chain ? chain.plan : due.overdue || payer?.status === 'draft' ? await this.store.getPlan(sn.issueKey) : undefined;
+        return [sn.issueKey, { due, chain, payer, plan }] as const;
+      })));
       for (const sn of snags) {
         if (sn.triage === 'rejected') continue;
         const bucket = statusBucket(sn.state);
-        const due = dueFor(sn, now, s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
+        const { due, chain, payer, plan } = pre.get(sn.issueKey)!;
         const company = woById.get(sn.woId)?.contractorName ?? 'Unassigned';
         const tally = (t: ReturnType<typeof blank>) => {
           t[bucket]++;
@@ -4068,7 +4091,7 @@ export class HandoverService {
         stats[bucket]++;
         if (due.overdue) {
           stats.overdue++;
-          overdue.push({ issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, discipline: String(sn.discipline), contractor: company, dueAt: due.dueAt, daysLate: -due.daysLeft, waitingOn: waitFor(sn, !!(await this.store.getPlan(sn.issueKey))) });
+          overdue.push({ issueKey: sn.issueKey, unitId: sn.unitId, room: sn.room, discipline: String(sn.discipline), contractor: company, dueAt: due.dueAt, daysLate: -due.daysLeft, waitingOn: waitFor(sn, !!plan) });
         }
         const f = flats.get(sn.unitId) ?? { unitId: sn.unitId, floor: Number(sn.unitId.split('-')[1]), open: 0, fixing: 0, verified: 0, total: 0 };
         f[bucket]++;
@@ -4082,14 +4105,13 @@ export class HandoverService {
           continue;
         }
         if (bucket === 'verified') {
-          const payer = await this.store.getPayer(sn.issueKey);
           if (payer && payer.status === 'draft') {
-            const steps = (await this.store.getPlan(sn.issueKey))?.stages.filter((x) => !x.removed).length ?? 0;
+            const steps = plan?.stages.filter((x) => !x.removed).length ?? 0;
             approvals.push({ ...base, role: 'approver', what: 'Confirm who pays', since: payer.draftedAt, ...(steps && sn.lane !== 'quick' ? { rail: Array.from({ length: steps }, () => 'done' as const) } : {}) });
           }
           continue;
         }
-        const c = (await this.loadChain(sn.issueKey))!;
+        const c = chain!;
         const rail = railOf(stageStatuses(c));
         if (rail.length) Object.assign(base, { rail }, rowPhoto(sn, stageStatuses(c)));
         if (sn.state === 'raised' && !c.plan) approvals.push({ ...base, role: 'qa', what: 'Ask SmartSnagFix for a fix plan' });
@@ -4177,34 +4199,23 @@ export class HandoverService {
   // ---------- setup and seed ----------
   async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean; demoToolsAllowed: boolean }>> {
     return this.safe(async () => {
-      const denied = await this.requireAdmin(caller);
+      // The admin check and the settings read together; nothing is shown before the check passes.
+      const [denied, s] = await Promise.all([this.requireAdmin(caller), this.store.getSettings()]);
       if (denied) return denied;
-      const s = await this.store.getSettings();
+      // The project, the space, the procedures and the demo checked side by side (one round trip, not four).
+      const [project, space, procs, unfinished] = await Promise.all([
+        s.projectKey ? this.deps.jira.checkProject(s.projectKey).catch(() => ({ ok: false, issueTypes: [] as string[] })) : { ok: false, issueTypes: [] as string[] },
+        s.spaceKey ? this.deps.confluence.spaceId(s.spaceKey).then((id) => !!id, () => false) : false,
+        this.store.listProcedureCache(),
+        // Ready only when every demo item has its fix chain: issues alone are not a demo.
+        this.demoUnfinished(s),
+      ]);
       const checks: { id: string; label: string; ok: boolean; hint: string }[] = [];
-      let project: { ok: boolean; style?: string; issueTypes: string[] } = { ok: false, issueTypes: [] };
-      if (s.projectKey) {
-        try {
-          project = await this.deps.jira.checkProject(s.projectKey);
-        } catch {
-          /* reported below */
-        }
-      }
       checks.push({ id: 'project', label: 'Jira project', ok: project.ok, hint: project.ok ? `${s.projectKey} found` : 'Create a company-managed Jira project (key HL) and enter its key.' });
-      checks.push({ id: 'company', label: 'Company-managed (validator)', ok: project.style === 'classic', hint: project.style === 'classic' ? 'Validator can be attached to the Done transition.' : 'Team-managed projects cannot use the validator. The panel gate still works.' });
+      checks.push({ id: 'company', label: 'Company-managed (validator)', ok: (project as { style?: string }).style === 'classic', hint: (project as { style?: string }).style === 'classic' ? 'Validator can be attached to the Done transition.' : 'Team-managed projects cannot use the validator. The panel gate still works.' });
       checks.push({ id: 'issuetype', label: 'Issue type', ok: project.issueTypes.includes(s.issueTypeName || 'Task'), hint: `Punch items use the ${s.issueTypeName || 'Task'} work type.` });
-      let space = false;
-      if (s.spaceKey) {
-        try {
-          space = !!(await this.deps.confluence.spaceId(s.spaceKey));
-        } catch {
-          space = false;
-        }
-      }
       checks.push({ id: 'space', label: 'Confluence space', ok: space, hint: space ? `Procedures and handover records go to the ${s.spaceKey} space.` : 'Install SmartSnagFix in Confluence too and enter a space key you can write to.' });
-      const procs = await this.store.listProcedureCache();
       checks.push({ id: 'procedures', label: 'Procedures', ok: procs.length >= 2, hint: `${procs.length} procedure pages cached (MS-WP-03, MS-EL-02 after seeding).` });
-      // Ready only when every demo item has its fix chain: issues alone are not a demo.
-      const unfinished = await this.demoUnfinished(s);
       checks.push({ id: 'seed', label: 'Demo data', ok: !!s.seededAt && !unfinished, hint: unfinished ? `Not finished: ${UNFINISHED_HINT}` : s.seededAt ? `Loaded ${fmtDate(s.seededAt, this.rulesOf(s))}. The refused punch item is ${s.wowIssueKey}.` : 'Press Try the demo.' });
       // Per site (Settings.demoTools, set in Setup); the environment variable can only switch it off everywhere.
       const allowed = this.deps.demoTools !== false;
@@ -4508,19 +4519,25 @@ export class HandoverService {
       const built: string[] = [];
       // count is an upper bound: a batch also stops when the next item, at the slowest item's cost so far, would pass the
       // time budget, so a heavier item (more audit rows, a slower site) makes batches smaller instead of timing out.
+      // Items are built SEED_GROUP at a time side by side (each touches only its own item), and the budget is checked
+      // between groups at the slowest group's cost so far.
       const budget = this.deps.itemBudgetMs ?? 8_000;
       let slowest = 0;
       let to = from;
-      for (; to < upTo; to++) {
+      while (to < upTo) {
         if (batched && to > from && clock() - started + slowest > budget) break;
         const t0 = clock();
-        const i = to;
-        if (add && (await this.store.getSnag(keys[i]))) continue;
-        if (gone.has(keys[i])) continue;
-        const { wo, chain } = await this.seedChainAt(i, keys, s, nowMs);
-        const status = await this.writeSeedChain(SEED_SNAGS[i], wo, chain);
-        transitions.push(this.deps.jira.transition(keys[i], status).catch(() => false));
-        built.push(keys[i]);
+        const group = Array.from({ length: Math.min(SEED_GROUP, upTo - to) }, (_, n) => to + n);
+        const done = await Promise.all(group.map(async (i) => {
+          if (add && (await this.store.getSnag(keys[i]))) return undefined;
+          if (gone.has(keys[i])) return undefined;
+          const { wo, chain } = await this.seedChainAt(i, keys, s, nowMs);
+          const status = await this.writeSeedChain(SEED_SNAGS[i], wo, chain);
+          transitions.push(this.deps.jira.transition(keys[i], status).catch(() => false));
+          return keys[i];
+        }));
+        for (const k of done) if (k) built.push(k);
+        to += group.length;
         slowest = Math.max(slowest, clock() - t0);
       }
       await Promise.all(transitions);
@@ -4546,10 +4563,9 @@ export class HandoverService {
         if (to >= keys.length) await this.seedComebackSteps(keys);
       } else if (finish) {
         await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys, seededAt: this.now() });
-        await this.seedBilling(keys);
-        await this.seedComebackSteps(keys);
-        // The demo's property book goes back to its pages too (a site with no Confluence space has none to write).
-        await new PropertyBook(this.deps).writeDemoBook(caller);
+        // The bills and the demo's property book side by side: the book only writes Confluence and its own settings field.
+        // (A site with no Confluence space has no book to write.)
+        await Promise.all([this.seedBilling(keys).then(() => this.seedComebackSteps(keys)), new PropertyBook(this.deps).writeDemoBook(caller)]);
         // Every punch item ends in Teamwork Graph: one whose record went missing (or whose push never landed) goes up now.
         await this.graph.syncMissing(keys.filter((k) => !gone.has(k))).catch(() => undefined);
       }
@@ -4668,9 +4684,11 @@ export class HandoverService {
   /** Replaces a seeded item's stored chain and its Jira text; returns the Jira status it belongs in (the caller moves it). */
   private async writeSeedChain(sn: SeedSnag, wo: WorkOrder, chain: ReturnType<typeof buildSeedChain>): Promise<'new' | 'indeterminate' | 'done'> {
     const key = chain.snag.issueKey;
-    await this.store.clearChain(key);
-    // The review loop's one-notice claims go with the chain, so the same step recorded again after a reset notifies.
-    for (const m of await this.store.listMeta(`notice:${key}:`)) await this.store.deleteMeta(m.key);
+    await Promise.all([
+      this.store.clearChain(key),
+      // The review loop's one-notice claims go with the chain, so the same step recorded again after a reset notifies.
+      this.store.listMeta(`notice:${key}:`).then((ms) => Promise.all(ms.map((m) => this.store.deleteMeta(m.key)))),
+    ]);
     const ops: AtomicOp[] = [{ kind: 'snag', value: chain.snag }];
     if (chain.rca) ops.push({ kind: 'rca', value: chain.rca });
     if (chain.plan) ops.push({ kind: 'plan', value: chain.plan });
@@ -4678,11 +4696,13 @@ export class HandoverService {
     if (chain.payer) ops.push({ kind: 'payer', value: chain.payer });
     for (const a of seedChainAudit(sn, chain)) ops.push({ kind: 'audit', value: a });
     await this.store.atomically(ops);
-    await (chain.ledger ? this.store.putMeta(`ledger:${key}`, chain.ledger) : this.store.deleteMeta(`ledger:${key}`));
     const text = seedIssueText(sn, wo);
-    await this.store.putMeta(`appEdit:${key}`, this.now());
-    await this.deps.jira.updateIssue(key, text.summary, text.description).catch(() => undefined);
-    await this.seedCompare(sn, chain);
+    // Side by side; the app's edit mark still goes before the issue edit it marks.
+    await Promise.all([
+      chain.ledger ? this.store.putMeta(`ledger:${key}`, chain.ledger) : this.store.deleteMeta(`ledger:${key}`),
+      this.store.putMeta(`appEdit:${key}`, this.now()).then(() => this.deps.jira.updateIssue(key, text.summary, text.description).catch(() => undefined)),
+      this.seedCompare(sn, chain),
+    ]);
     return chain.snag.state === 'closed' ? 'done' : ['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state) ? 'indeterminate' : 'new';
   }
 

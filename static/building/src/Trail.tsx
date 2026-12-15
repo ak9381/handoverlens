@@ -145,6 +145,8 @@ export default function Trail({ data, picked, timeZone, onPick, onOpenSnag }: { 
 const wantThread = new Set<string>();
 export const requestThread = (issueKey: string) => void wantThread.add(issueKey);
 export const takeThreadRequest = (issueKey: string) => wantThread.delete(issueKey);
+/** Whether the request is there, without taking it: a render the panel's lazy code throws away must not use it up. */
+export const hasThreadRequest = (issueKey: string) => wantThread.has(issueKey);
 
 type View = 'graph' | 'thread';
 

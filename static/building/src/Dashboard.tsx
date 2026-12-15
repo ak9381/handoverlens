@@ -1,7 +1,7 @@
 // The builder's dashboard, one job per tab. Site (QA): what waits on your team, what is late as one line, then the
 // daily headcount as one line. Bills (approver, billing engineer): the bill check. Overview: four counts, one chart
 // (by contractor, or by trade) whose rows open the contractor's record, and the units ready for a handover record.
-import { useCallback, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useId, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { TRADE_NAMES } from '@app/core/scope';
 import type { Dashboard as Data, MusterToday, PlanUnit } from '@app/service/service';
 import type { Role } from '@app/core/types';
@@ -10,11 +10,13 @@ import { zoneOf } from './clock';
 import { call, useAfterWrite } from './api';
 import { HoldTag, Skeleton, StatusGlyph, type StatusShape } from './ui';
 import RaiseCard from './RaiseCard';
-import Bills from './MoneyTower';
+export const loadBills = () => import('./MoneyTower');
+const Bills = lazy(loadBills);
 import { ContractorRecord, cardsOf, useScorecards } from './Scorecards';
 import CrewToday from './CrewToday';
 import AgentActivity from './AgentActivity';
-import VpView from './VpView';
+export const loadVp = () => import('./VpView');
+const VpView = lazy(loadVp);
 import ProcedureChanges, { type View as ProcedureView } from './ProcedureChanges';
 import { Icon, type IconName } from './icons';
 import { MiniRail } from './viz';
@@ -537,9 +539,11 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
           <CrewToday refreshKey={refreshKey} initial={crew} timeZone={zoneOf(d.rules)} onSaved={() => undefined} />
         </>)}
 
+        <Suspense fallback={<Skeleton lines={6} />}>
         {tab === 'bills' && <Bills refreshKey={refreshKey} rules={d.rules} units={units} role={role} can3d={can3d} onOpenSnag={(k, u) => onOpenSnag(k, u)} onReview={() => setTab('site')} />}
 
         {tab === 'vp' && role !== 'witness' && <VpView refreshKey={refreshKey} role={role} units={units} can3d={can3d} onOpenSnag={(k, u) => onOpenSnag(k, u)} />}
+        </Suspense>
 
         {tab === 'agent' && <AgentActivity refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />}
 

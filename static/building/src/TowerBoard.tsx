@@ -17,7 +17,23 @@ export const preload3D = () => import('./Tower3D');
 const Tower3D = lazy(preload3D);
 
 /** While the tower loads: the frame of the grid view, in neutral blocks. */
-export function CanvasWait() {
+/**
+ * While the 3D code loads: with the units, a flat picture of the tower (a floor a row, each unit in its color), so the
+ * counts and the colors show before three.js arrives; without them, grey rows.
+ */
+export function CanvasWait({ units }: { units?: PlanUnit[] }) {
+  if (units?.length) {
+    const floors = [...new Set(units.map((u) => u.floor))].sort((a, b) => b - a);
+    return (
+      <div className="hl-canvas-wait hl-tower-shell" role="status" aria-label="Loading the 3D tower" data-testid="tower-shell">
+        {floors.map((f) => (
+          <div key={f} aria-hidden="true">
+            {units.filter((u) => u.floor === f).sort((a, b) => a.flat.localeCompare(b.flat)).map((u) => <i key={u.unitId} className={`tone-${toneOf(u).tone}`} />)}
+          </div>
+        ))}
+      </div>
+    );
+  }
   return (
     <div className="hl-canvas-wait" role="status" aria-label="Loading">
       {Array.from({ length: 24 }, (_, i) => <Skeleton key={i} height={44} />)}
@@ -179,7 +195,7 @@ export default function TowerBoard({ units, role, flat, homes = false, floor, on
         <UnitGrid units={units} floor={null} homes={homes} role={role} onHover={onHover} onOpen={onOpenUnit} />
       ) : (
         <>
-          <Suspense fallback={<CanvasWait />}>
+          <Suspense fallback={<CanvasWait units={drawn} />}>
             <Tower3D units={drawn} role={role} selectedFloor={floor} selectedUnit={null} hoverUnit={hover} onHover={onHover} onPickUnit={(id) => onOpenUnit(id)} onOpenPlan={onOpenUnit} onSlow={onSlow} dragState={dragState} rotation={rotation} paused={paused} />
           </Suspense>
           <UnitKeys units={drawn} role={role} onHover={onHover} onOpen={onOpenUnit} />

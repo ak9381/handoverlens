@@ -8,6 +8,9 @@
 import { parse } from 'node-html-parser';
 import type { MaterialRate, Role } from './types';
 import type { MaterialsBy } from './materials';
+import { rowFor } from './policyRows';
+// The row readers the money screens use live in ./policyRows (no HTML parser); re-exported here for everyone else.
+export { policyCite, recoveryOf, wastageOf } from './policyRows';
 
 export const POLICY_LABEL = 'materials-policy';
 export const NOT_SET = 'not set';
@@ -288,8 +291,6 @@ export function starterDraft(company: string, currency: string, materials: { nam
 }
 
 // ---------- reading the approved policy ----------
-const rowFor = <T extends { category: string } | { material: string }>(rows: T[] | undefined, name: string): T | undefined =>
-  rows?.find((r) => lower('category' in r ? r.category : r.material) === lower(name));
 
 export type SupplyOf = { by: Supplier; from: 'policy' | 'work order'; source?: Source; receives?: string; vendor?: VendorRow };
 
@@ -301,20 +302,10 @@ export function supplyOf(policy: MaterialsPolicy | undefined, name: string, wo: 
   return { by: wo?.materialsBy === 'builder' ? 'builder' : 'contractor', from: 'work order' };
 }
 
-/** The wastage the policy allows on top of the procedure's allowance. Not on the policy: 0, and onPolicy says so. */
-export function wastageOf(policy: MaterialsPolicy | undefined, name: string): { pct: number; shortUsePct?: number; onPolicy: boolean } {
-  const row = rowFor(policy?.wastage, name);
-  return row ? { pct: row.pct, ...(row.shortUsePct !== undefined ? { shortUsePct: row.shortUsePct } : {}), onPolicy: true } : { pct: 0, onPolicy: false };
-}
 
 /** True or false from the policy; undefined when the policy does not say. */
 export const returnAllowed = (policy: MaterialsPolicy | undefined, name: string): boolean | undefined => rowFor(policy?.issue, name)?.returnAllowed;
 
-/** How an excess is recovered. The multiplier is 1 unless the company wrote another. */
-export function recoveryOf(policy: MaterialsPolicy | undefined, name: string): { multiplier: number; recoverFrom: RecoverFrom; noticeDays: number; onPolicy: boolean } {
-  const row = rowFor(policy?.recovery, name);
-  return row ? { multiplier: row.multiplier, recoverFrom: row.recoverFrom, noticeDays: row.noticeDays, onPolicy: true } : { multiplier: 1, recoverFrom: 'pay application', noticeDays: 0, onPolicy: false };
-}
 
 /**
  * The company's own rate for one material in one unit: the policy's issue rate, else the rate entered on the work
@@ -327,9 +318,6 @@ export function rateOf(policy: MaterialsPolicy | undefined, wo: { materialRates?
   return r ? { rate: r.rate, from: 'work order' } : undefined;
 }
 
-/** "Materials policy v3, Membrane" */
-export const policyCite = (pinned: Pick<PinnedPolicy, 'version'> | undefined, material?: string): string | undefined =>
-  pinned ? `Materials policy v${pinned.version}${material ? `, ${material}` : ''}` : undefined;
 
 /** The contract type as a note. Shown only; nothing is worked out from it. */
 export const taxNote = (policy: MaterialsPolicy | undefined): string | undefined =>

@@ -13,38 +13,47 @@ import './styles/admin.css';
 import './styles/procedure.css';
 import './styles/vp.css';
 import './styles/tower.css';
-import { moduleContext, type ModuleKind } from './api';
-import VpGadget from './VpGadget';
-// Lazy: the Jira dashboard gadget must not load the building, the 3D tower or the dashboard code behind it.
-const PersonaApp = lazy(() => import('./PersonaApp'));
-import Chain from './Chain';
-import Admin from './Admin';
-import PortalStep from './PortalStep';
+import { moduleContext, prefetch, type ModuleKind } from './api';
 import { ErrorMsg, Spinner } from './ui';
+// One chunk per surface: the issue panel, the setup page, the portal and the gadget each load only their own code, and
+// the app page loads the building without the panel's. Each starts loading the moment the page knows which it is.
+const load = {
+  building: () => import('./PersonaApp'),
+  panel: () => import('./Chain'),
+  admin: () => import('./Admin'),
+  portal: () => import('./PortalStep'),
+  gadget: () => import('./VpGadget'),
+};
+const PersonaApp = lazy(load.building);
+const Chain = lazy(load.panel);
+const Admin = lazy(load.admin);
+const PortalStep = lazy(load.portal);
+const VpGadget = lazy(load.gadget);
 
 function App() {
   const [ctx, setCtx] = useState<{ kind: ModuleKind; issueKey?: string } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    moduleContext().then(setCtx).catch((e) => setErr(String(e)));
+    moduleContext()
+      .then((c) => {
+        void load[c.kind]();
+        // The screen's data starts with its code, not after it (one resolver call each).
+        if (c.kind === 'building') prefetch('getHome');
+        if (c.kind === 'panel' && c.issueKey) prefetch('getIssuePanel', { issueKey: c.issueKey });
+        setCtx(c);
+      })
+      .catch((e) => setErr(String(e)));
   }, []);
   if (err) return <ErrorMsg message={err} />;
   if (!ctx) return <Spinner />;
-  if (ctx.kind === 'admin') return <Admin />;
-  if (ctx.kind === 'portal') return <PortalStep />;
-  if (ctx.kind === 'gadget') return <VpGadget />;
-  if (ctx.kind === 'panel') {
-    return ctx.issueKey ? (
-      <div className="hl-panel">
-        <Chain issueKey={ctx.issueKey} inJira />
-      </div>
-    ) : (
-      <ErrorMsg message="Open this panel from a Jira issue." />
-    );
-  }
+  if (ctx.kind === 'panel' && !ctx.issueKey) return <ErrorMsg message="Open this panel from a Jira issue." />;
   return (
     <Suspense fallback={<Spinner />}>
-      <PersonaApp />
+      {ctx.kind === 'admin' ? <Admin /> : ctx.kind === 'portal' ? <PortalStep /> : ctx.kind === 'gadget' ? <VpGadget /> : ctx.kind === 'panel' ? (
+        <div className="hl-panel">
+          <Chain issueKey={ctx.issueKey!} inJira />
+        </div>
+      ) : <PersonaApp />}
     </Suspense>
   );
 }
