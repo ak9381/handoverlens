@@ -37,7 +37,9 @@ async function sendCall<T>(name: string, payload: any): Promise<Result<T>> {
   // The button that was pressed shows it is working at once, while the call runs (a write takes seconds on a site).
   const btn = isRead(name) ? null : pressedButton();
   btn?.setAttribute('data-pending', '');
-  if (!isRead(name)) writes++;
+  // Only the listed reads keep a one-call answer: setPersonaView reads like a read by its name but changes whoami.
+  const keeps = READS.has(name);
+  if (!keeps) writes++;
   // Mock only: every resolver call by name, so the k6 suites can count them (window.__hlCalls).
   if (!isForge && typeof window !== 'undefined') ((window as any).__hlCalls ??= []).push(name);
   try {
@@ -47,7 +49,7 @@ async function sendCall<T>(name: string, payload: any): Promise<Result<T>> {
     return { ok: false, error: { code: 'INTERNAL', message: e instanceof Error ? e.message : String(e) } };
   } finally {
     btn?.removeAttribute('data-pending');
-    if (!isRead(name)) writes++;
+    if (!keeps) writes++;
   }
 }
 
