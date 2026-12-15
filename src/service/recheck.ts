@@ -316,7 +316,7 @@ export class RecheckDesk {
       await this.h.commit([{ kind: 'audit', value: await this.h.audit(of.issueKey, v.actorId, 'duplicate_merged', { from: sn.issueKey, words: sn.rawText.slice(0, 500), raisedBy: sn.raisedBy, raisedAt: sn.raisedAt, ...(sn.photoKey ? { photoKey: sn.photoKey } : {}), at: now }) }]);
       await this.h.deps.jira.linkIssues(of.issueKey, sn.issueKey).catch(() => undefined);
       await this.h.deps.jira.transition(sn.issueKey, 'done').catch(() => false);
-      if (sn.ownerRequestKey) await this.h.deps.jira.commentOnRequest(sn.ownerRequestKey, `Thanks. Someone reported the same problem as ${of.issueKey}, so we fix it there. You will see its progress here.`).catch(() => undefined);
+      if (sn.ownerRequestKey) await this.h.deps.jira.commentOnRequest(sn.ownerRequestKey, `Thank you for reporting it. Someone reported the same problem as ${of.issueKey}, so we fix it there. You will see its progress here.`).catch(() => undefined);
       return ok({ of: of.issueKey });
     });
   }

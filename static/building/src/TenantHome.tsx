@@ -126,7 +126,7 @@ export default function TenantHome() {
             onCancel={() => setReporting(false)}
             onDone={async (ref) => {
               setReporting(false);
-              setMsg({ kind: 'success', text: `Thanks. We logged it as ${ref}. The site team will look at it.` });
+              setMsg({ kind: 'success', text: `Thank you, we logged it as ${ref}. The site team will look at it.` });
               await load();
             }}
           />

@@ -190,7 +190,7 @@ export class HandoverService {
       const words = `${req.summary}\n${req.description}`;
       const { unit, byEmail } = matchUnit(units, words, req.reporterEmail);
       if (!unit) {
-        await this.deps.jira.commentOnRequest(requestKey, 'Thanks. Which home is this? Reply with your unit number (for example 1204) so we can send it to the right team.');
+        await this.deps.jira.commentOnRequest(requestKey, 'Thank you for reporting it. Which home is this? Reply with your unit number (for example 1204) so we can send it to the right team.');
         return ok({ asked: true });
       }
       // No room named: leave it for QA to pick at triage rather than guess.
