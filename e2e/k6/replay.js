@@ -1,7 +1,7 @@
 // "Watch the repair": the 3D replay of one punch item over time, on the whole unit's model. Journeys (panel, the unit
 // model: whole unit first, fly to the item, tap a marker, photos on the model, back to the whole unit; play to the end,
 // the HL-14 to HL-19 comeback, the VP trail, the crew portal, the owner) and edges (reduced motion, keyboard, no WebGL,
-// 390 px, layout shift, timing, three.js only once opened, the scene freed on close). Run: k6 run e2e/k6/replay.js
+// 390 px, layout shift, timing, three.js only once opened, the scene freed on close, no black frame on a comeback). Run: k6 run e2e/k6/replay.js
 // (HL_ONLY=keyboard runs one group).
 import { browser } from 'k6/browser';
 import { BASE, browserScenario, thresholds, openPage, timed, text, count, ok, until, call, shiftSoFar, sideways } from './lib.js';
@@ -67,9 +67,13 @@ async function fromPanel() {
     ok((await stateOf(page)) === 'open' && /HL-14 open/.test(await text(page, '[data-testid="replay-state"]')), `panel: the first event shows the spot as open, in words (${await text(page, '[data-testid="replay-state"]')})`);
     ok(/^[A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2} [AP]M\. .+ reported it in the Bath\.$/.test(await caption(page)), `panel: the caption is the date and one sentence ("${await caption(page)}")`);
     ok((await count(page, `${R} [data-testid="replay-room"][data-model="unit"]`)) === 1 && (await count(page, '[data-testid="replay-sample"]')) === 0, 'panel: the unit is drawn from its own plan, so no sample room note');
+    // Live 15 Dec: it opened inside the narrow panel. It opens over the page, full width, and Close goes back to the panel.
     const box = await page.locator(R).boundingBox();
-    const panel = await page.locator('[data-testid="chain"]').boundingBox();
-    ok(box && panel && Math.abs(box.width - panel.width) < 2, `panel: the replay is full width of the panel (${box ? Math.round(box.width) : 0} of ${panel ? Math.round(panel.width) : 0} px)`);
+    ok(box && box.width >= 1000, `panel: the replay opens full width over the page, not in the panel (${box ? Math.round(box.width) : 0} px at 1440)`);
+    ok((await count(page, '[data-testid="chain"] [data-testid="replay"]')) === 0 && (await page.locator('[data-testid="replay-view"]').getAttribute('role')) === 'dialog', 'panel: the replay is a dialog over the page');
+    await page.getByTestId('replay-close').click();
+    const back = await until(page, () => !document.querySelector('[data-testid="replay"]') && document.activeElement?.getAttribute('data-testid') === 'replay-open' && !!document.activeElement.closest('[data-testid="chain"]'), null, 2000);
+    ok(back, 'panel: Close goes back to the panel, focus on "Watch the repair"');
     const e = await errors();
     ok(e.length === 0, `panel: no console errors (${e.join(' | ')})`);
   } finally {
@@ -191,6 +195,55 @@ async function comeback() {
   }
 }
 
+/**
+ * Edge (live 15 Dec, HL-50): no black block over the room while a comeback plays. On the comeback the photo board
+ * moved before the camera, and its solid ink back showed for a few frames. Every drawn frame is read and its share
+ * of near-black pixels compared with the first frame's.
+ */
+async function noBlackFrame() {
+  const { context, page } = await openPage(browser, PANEL('HL-19'), '[data-testid="chain"]', { name: 'panel' });
+  try {
+    await openReplay(page);
+    await page.waitForTimeout(800);
+    await page.evaluate(() => {
+      const cv = document.querySelector('[data-testid="replay-room"] canvas');
+      const off = document.createElement('canvas');
+      off.width = 96;
+      off.height = 60;
+      const g = off.getContext('2d', { willReadFrequently: true });
+      window.__frames = [];
+      // Queued after the model's own frame, so the drawing buffer still holds what was just drawn.
+      const tick = () => {
+        g.clearRect(0, 0, 96, 60);
+        g.drawImage(cv, 0, 0, 96, 60);
+        const p = g.getImageData(0, 0, 96, 60).data;
+        let dark = 0;
+        let blank = 0;
+        for (let i = 0; i < p.length; i += 4) {
+          if (p[i + 3] < 10) blank++;
+          else if (0.2126 * p[i] + 0.7152 * p[i + 1] + 0.0722 * p[i + 2] < 45) dark++;
+        }
+        window.__frames.push({ at: Number(document.querySelector('[data-testid="replay"]').getAttribute('data-index')), dark: dark / 5760, blank: blank / 5760 });
+        if (!window.__framesStop) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    await page.getByTestId('replay-play').click();
+    await until(page, () => document.querySelector('[data-testid="replay-play"]').textContent === 'Play again', null, 40000);
+    await page.waitForTimeout(1500);
+    const f = await page.evaluate(() => {
+      window.__framesStop = true;
+      return window.__frames;
+    });
+    const base = f.length ? f[0].dark : 1;
+    const worst = f.reduce((a, x) => (x.dark > a.dark ? x : a), { dark: 0, at: -1 });
+    ok(f.length > 100 && f.every((x) => x.blank < 0.5), `frames: ${f.length} frames read from the room while HL-19 played`);
+    ok(worst.dark - base < 0.08, `frames: no large near-black block over the room (first ${(base * 100).toFixed(1)}%, worst ${(worst.dark * 100).toFixed(1)}% at event ${worst.at})`);
+  } finally {
+    await context.close();
+  }
+}
+
 /** Journey (live 15 Dec): after Reset in batches, as the Admin page runs it, HL-14 replays every step and HL-19 comes back after the sign-off. */
 async function afterReset() {
   const { context, page, errors } = await openPage(browser, PANEL('HL-19'), '[data-testid="chain"]', { name: 'panel' });
@@ -228,7 +281,7 @@ async function fromVpTrail() {
     await page.locator('.hl-drawer [data-testid="trail-block"]').waitFor();
     ok((await count(page, '.hl-drawer [data-testid="trail-block"] [data-testid="replay-open"]')) === 1, 'vp: the trail the VP opened offers "Watch the repair"');
     await openReplay(page, 'replay-open', '.hl-drawer [data-testid="trail-block"]');
-    ok((await count(page, `.hl-drawer [data-testid="trail-block"] ${R}`)) === 1 && /Watch the repair of HL-19/.test(await text(page, `.hl-drawer ${R} h3`)), 'vp: the replay of HL-19 opens inside the trail');
+    ok((await count(page, R)) === 1 && /Watch the repair of HL-19/.test(await text(page, `${R} h3`)), 'vp: the replay of HL-19 opens from the trail, over the page');
     const e = await errors();
     ok(e.length === 0, `vp: no console errors (${e.join(' | ')})`);
   } finally {
@@ -356,6 +409,8 @@ async function phone() {
   try {
     await openReplay(page);
     ok((await count(page, `${R} canvas`)) === 1, '390: the room in 3D is drawn on a phone');
+    const full = await page.locator('[data-testid="replay-view"]').boundingBox();
+    ok(full && Math.round(full.width) === 390 && full.x === 0 && full.y === 0, `390: the replay is full screen (${full ? `${Math.round(full.width)} px at ${full.x},${full.y}` : 'none'})`);
     const fit = await page.evaluate(() => {
       const c = document.querySelector('[data-testid="replay-room"] canvas').getBoundingClientRect();
       const p = window.__hlUnit3d.project('HL-14');
@@ -425,7 +480,7 @@ async function timing() {
   }
 }
 
-const GROUPS = { fromPanel, unitModel, playToEnd, comeback, afterReset, fromVpTrail, crewPortal, ownerRoles, reducedMotion, keyboard, noWebgl, phone, noShift, timing };
+const GROUPS = { fromPanel, unitModel, playToEnd, comeback, noBlackFrame, afterReset, fromVpTrail, crewPortal, ownerRoles, reducedMotion, keyboard, noWebgl, phone, noShift, timing };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

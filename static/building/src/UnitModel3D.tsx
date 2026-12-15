@@ -166,11 +166,14 @@ function Figure({ x, z, S }: { x: number; z: number; S: Palette }) {
   );
 }
 
+const toCam = new THREE.Vector3();
+
 /** The photo in a thin ink frame. A new photo fades in over the last one (cut with reduced motion). */
 function PhotoBoard({ board, src, tag, reduced, hidden, onOpen, S, onShown }: { board: Board; src?: string; tag?: string; reduced: boolean; hidden: boolean; onOpen: () => void; S: Palette; onShown: (src: string | null) => void }) {
   const cache = useRef(new Map<string, Promise<THREE.CanvasTexture>>());
   const [layers, setLayers] = useState<{ src: string; tex: THREE.CanvasTexture; born: number }[]>([]);
   const mats = useRef<(THREE.MeshBasicMaterial | null)[]>([]);
+  const group = useRef<THREE.Group>(null);
   useEffect(() => {
     if (!src) {
       setLayers([]);
@@ -199,7 +202,10 @@ function PhotoBoard({ board, src, tag, reduced, hidden, onOpen, S, onShown }: { 
     return () => clearTimeout(t);
   }, [layers, reduced]);
   useEffect(() => () => void [...cache.current.values()].forEach((p) => p.then((t) => t.dispose(), () => undefined)), []);
-  useFrame(() => {
+  useFrame(({ camera }) => {
+    // Never from behind: on a comeback the board moves to the new item before the camera flies round, and its back
+    // is the solid ink frame, a black block over the room (live 15 Dec, HL-50).
+    if (group.current) group.current.visible = !hidden && toCam.subVectors(camera.position, board.pos).dot(board.normal) > 0;
     const now = performance.now();
     layers.forEach((l, i) => {
       const m = mats.current[i];
@@ -212,7 +218,7 @@ function PhotoBoard({ board, src, tag, reduced, hidden, onOpen, S, onShown }: { 
   const f = BOARD.frame;
   return (
     // Hidden on the whole unit: from across the unit the photo shows its back, and it reads on the item's view.
-    <group position={board.pos} rotation={[0, board.rotY, 0]} visible={!hidden}>
+    <group ref={group} position={board.pos} rotation={[0, board.rotY, 0]} visible={false}>
       <mesh>
         <boxGeometry args={[BOARD.w + 2 * f, BOARD.h + 2 * f, 0.03]} />
         <meshBasicMaterial color={S.select} />
