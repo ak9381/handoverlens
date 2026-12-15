@@ -65,7 +65,7 @@ export class GraphDesk {
       steps: stageStatuses(c).map((st) => ({ no: st.step?.stepNo ?? st.seq, name: st.step?.name ?? st.stepId, proven: st.status === 'verified' })),
       ...(sn.comebackOf ? { comebackOf: sn.comebackOf } : {}),
       ...(sn.cameBackAs ? { cameBackAs: sn.cameBackAs } : {}),
-      ...(cb ? { failedStep: { no: cbStep?.stepNo ?? (Number(cb.stepId.split('#')[1]) || undefined), name: cbStep?.name } } : {}),
+      ...(cb ? { failedStep: { no: cbStep?.stepNo ?? (Number(cb.stepId.split('#')[1]) || undefined), name: cbStep?.name, procedure: cbProc?.procedureId } } : {}),
       raisedAt: sn.raisedAt,
     };
   }
@@ -167,10 +167,15 @@ export class GraphDesk {
   async patterns(filter: { trade?: string; contractor?: string }) {
     const { facts } = await this.facts();
     const st = await this.status();
+    const groups = crossBuilding(facts, filter);
+    const inTeamworkGraph = st.connected ? `${st.items} items and ${st.contractors} contractors are in Teamwork Graph; Rovo Search finds each item record by its Jira key.` : 'Not connected to Teamwork Graph yet: a site admin connects SmartSnagFix in Atlassian Administration, Connected apps, Connections.';
+    const what = [filter.trade, filter.contractor].filter(Boolean).join(', ');
     return {
-      groups: crossBuilding(facts, filter),
+      /** What the agent quotes, one line each, unchanged. */
+      answer: [...(groups.length ? groups.flatMap((g) => g.lines) : [`No items found${what ? ` for ${what}` : ''} in any building.`]), inTeamworkGraph],
+      groups,
       buildings: [...new Set(facts.map((f) => f.building))].length,
-      inTeamworkGraph: st.connected ? `${st.items} items and ${st.contractors} contractors are in Teamwork Graph; Rovo Search finds each item record by its Jira key.` : 'Not connected to Teamwork Graph yet: a site admin connects SmartSnagFix in Atlassian Administration, Connected apps, Connections.',
+      inTeamworkGraph,
       rule: 'Comebacks count against the contractor who fixed the original item, by fixed rules. Counts only, no ranking.',
     };
   }

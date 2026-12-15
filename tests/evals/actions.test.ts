@@ -1157,10 +1157,21 @@ describe('graph-patterns', () => {
     const [top] = r.data.groups;
     expect(top).toMatchObject({ contractor: 'AquaSeal Contractors', trade: 'Plumbing', buildings: ['A'] });
     expect(top.comebacks.map((c: any) => c.issueKey)).toEqual(expect.arrayContaining(['HL-19', 'HL-23', 'HL-24']));
-    expect(top.failedSteps[0]).toMatchObject({ step: expect.stringMatching(/^step 8 /), count: 3 });
     expect(top.comebacks.every((c: any) => c.link.endsWith(`/browse/${c.issueKey}`))).toBe(true);
     expect(top.graphIds.every((id: string) => site.graph.objects.has(id))).toBe(true);
     expect(r.data.inTeamworkGraph).toMatch(/^\d+ items and \d+ contractors are in Teamwork Graph/);
+    // Live 15 Dec: the agent dropped the failed steps and printed "unprovenDone: []". The answer is ready-made lines.
+    const a: string[] = r.data.answer;
+    expect(a[0]).toBe(top.line);
+    expect(a.find((l) => l.startsWith('Step 8, '))).toMatch(/^Step 8, [^()]+ \(MS-WP-03, step 8\): 3 comebacks \((HL-\d+ from HL-\d+, ){2}HL-\d+ from HL-\d+\)\.$/);
+    expect(a.at(-1)).toBe(r.data.inTeamworkGraph);
+    expect(a.join('\n')).not.toMatch(/unprovenDone|[{}[\]]|\w+: \[|[·–—]/);
+    expect(r.data).not.toHaveProperty('groups.0.unprovenDone');
+  });
+  it('nothing matches: one plain line, then the Teamwork Graph line', async () => {
+    await freshSite();
+    const r = await call('graph-patterns', { trade: 'glazing' });
+    expect(r.data.answer).toEqual(['No items found for glazing in any building.', r.data.inTeamworkGraph]);
   });
   it('across buildings: a unit moved to building B shows as a second building for the same contractor', async () => {
     await freshSite();

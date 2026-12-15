@@ -884,7 +884,7 @@ modules:
       function: act-graph-patterns
       actionVerb: GET
       description: Read only. Comebacks per contractor and trade across all buildings, with failed steps and Jira links,
-        from the records pushed to Teamwork Graph. Counts by fixed rules. Quote lines as given; never rank a contractor.
+        from the records pushed to Teamwork Graph. Counts by fixed rules. Quote the answer lines unchanged; never rank a contractor.
       inputs:
         trade:
           title: Trade

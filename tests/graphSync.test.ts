@@ -69,9 +69,15 @@ describe('graph mapping', () => {
     ];
     const g = crossBuilding(facts, { trade: 'waterproofing' });
     expect(g).toHaveLength(1);
-    expect(g[0]).toMatchObject({ contractor: 'AquaSeal Contractors', trade: 'Plumbing', buildings: ['A', 'B', 'C'], items: 3, unprovenDone: ['HL-6'], failedSteps: [{ step: 'step 8 Flood test', count: 2 }] });
+    expect(g[0]).toMatchObject({ contractor: 'AquaSeal Contractors', trade: 'Plumbing', buildings: ['A', 'B', 'C'], items: 3 });
     expect(g[0].comebacks.map((c) => c.issueKey)).toEqual(['HL-3', 'HL-4']);
     expect(g[0].line).toBe('AquaSeal Contractors, Plumbing: 2 comebacks in 2 of 3 buildings, 3 items.');
+    // Ready-made lines: summary, then one per failed step with the citation and each comeback's original.
+    expect(g[0].lines).toEqual([
+      'AquaSeal Contractors, Plumbing: 2 comebacks in 2 of 3 buildings, 3 items.',
+      'Step 8, Flood test (MS-WP-03, step 8): 2 comebacks (HL-3 from HL-2, HL-4 from HL-1).',
+      'Done with a step not proven: HL-6.',
+    ]);
     expect(crossBuilding(facts, { contractor: 'voltline' }).map((x) => x.contractor)).toEqual(['VoltLine Electric']);
   });
 });

@@ -29,7 +29,7 @@ export type ItemFact = {
   comebackOf?: string;
   cameBackAs?: string;
   /** QA's failed step for a comeback (comebackSteps). */
-  failedStep?: { no?: number; name?: string };
+  failedStep?: { no?: number; name?: string; procedure?: string };
   raisedAt: string;
 };
 
@@ -162,12 +162,14 @@ export type CrossBuildingGroup = {
   buildings: string[];
   items: number;
   comebacks: { issueKey: string; of: string; building: string; unit: string; failedStep?: string; link: string }[];
-  /** Done items whose plan still has a step that is not proven. */
-  unprovenDone: string[];
-  failedSteps: { step: string; count: number }[];
   graphIds: string[];
+  /** The summary line. */
   line: string;
+  /** Ready to quote: the summary line, one line per failed step with its citation, then done items with a step not proven. */
+  lines: string[];
 };
+
+const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
 /**
  * The cross-building view: per contractor and trade, comebacks and their failed steps across every building, most
@@ -187,25 +189,40 @@ export function crossBuilding(facts: ItemFact[], filter: { trade?: string; contr
     const k = `${owner.contractor}\u0000${owner.trade}`;
     groups.set(k, [...(groups.get(k) ?? []), f]);
   }
+  // "Step 8, <name> (MS-WP-03, step 8)": the failed step QA marked, cited to the procedure it belongs to.
+  const stepOf = (f: ItemFact) => {
+    const s = f.failedStep;
+    if (!s?.no && !s?.name) return 'Failed step not marked yet';
+    const proc = s.procedure ?? byKey.get(f.comebackOf ?? '')?.procedure?.id;
+    const head = [s.no ? `Step ${s.no}` : '', s.name ?? ''].filter(Boolean).join(', ');
+    return proc && s.no ? `${head} (${proc}, step ${s.no})` : head;
+  };
   return [...groups.entries()]
     .map(([k, fs]) => {
       const [contractor, trade] = k.split('\u0000');
-      const comebacks = fs.filter((f) => f.comebackOf).map((f) => ({ issueKey: f.issueKey, of: f.comebackOf!, building: f.building, unit: f.unitLabel, ...(f.failedStep ? { failedStep: [f.failedStep.no ? `step ${f.failedStep.no}` : '', f.failedStep.name ?? ''].filter(Boolean).join(' ') } : {}), link: f.link }));
-      const steps = new Map<string, number>();
-      for (const cb of comebacks) if (cb.failedStep) steps.set(cb.failedStep, (steps.get(cb.failedStep) ?? 0) + 1);
+      const cbs = fs.filter((f) => f.comebackOf);
+      const bySteps = new Map<string, ItemFact[]>();
+      for (const f of cbs) bySteps.set(stepOf(f), [...(bySteps.get(stepOf(f)) ?? []), f]);
       const buildings = [...new Set(fs.map((f) => f.building))].sort();
-      const cbBuildings = new Set(comebacks.map((x) => x.building)).size;
+      const cbBuildings = new Set(cbs.map((x) => x.building)).size;
       const own = fs.filter((f) => !f.comebackOf);
+      const unproven = own.filter((f) => f.done && f.steps.some((s) => !s.proven)).map((f) => f.issueKey);
+      const line = `${contractor}, ${trade}: ${plural(cbs.length, 'comeback')} in ${cbBuildings} of ${plural(buildings.length, 'building')}, ${plural(own.length, 'item')}.`;
       return {
         contractor,
         trade,
         buildings,
         items: own.length,
-        comebacks,
-        unprovenDone: own.filter((f) => f.done && f.steps.some((s) => !s.proven)).map((f) => f.issueKey),
-        failedSteps: [...steps.entries()].map(([step, count]) => ({ step, count })).sort((a, b) => b.count - a.count || a.step.localeCompare(b.step)),
+        comebacks: cbs.map((f) => ({ issueKey: f.issueKey, of: f.comebackOf!, building: f.building, unit: f.unitLabel, ...(f.failedStep ? { failedStep: stepOf(f) } : {}), link: f.link })),
         graphIds: fs.map((f) => graphIds.item(f.issueKey)),
-        line: `${contractor}, ${trade}: ${comebacks.length} comeback${comebacks.length === 1 ? '' : 's'} in ${cbBuildings} of ${buildings.length} building${buildings.length === 1 ? '' : 's'}, ${own.length} item${own.length === 1 ? '' : 's'}.`,
+        line,
+        lines: [
+          line,
+          ...[...bySteps.entries()]
+            .sort((a, b) => b[1].length - a[1].length)
+            .map(([step, xs]) => `${step}: ${plural(xs.length, 'comeback')} (${xs.map((f) => `${f.issueKey} from ${f.comebackOf}`).join(', ')}).`),
+          ...(unproven.length ? [`Done with a step not proven: ${unproven.join(', ')}.`] : []),
+        ],
       };
     })
     .sort((a, b) => b.comebacks.length - a.comebacks.length || a.contractor.localeCompare(b.contractor) || a.trade.localeCompare(b.trade));

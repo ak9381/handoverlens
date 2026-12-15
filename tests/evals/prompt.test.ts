@@ -351,7 +351,9 @@ describe('across buildings: graph-patterns, counts only', () => {
   const q = job('R');
   it('job R calls graph-patterns with the trade word and quotes the result, never ranking or blaming', () => {
     expect(q).toMatch(/call graph-patterns with the trade word/);
-    expect(q).toMatch(/give each group's line, comebacks and unprovenDone as the result gives them/);
+    // Live 15 Dec: the agent dropped the failed steps and printed "unprovenDone: []"; the action now writes the lines.
+    expect(q).toMatch(/quote every line of its answer unchanged, one per line, and add nothing else/);
+    expect(q).not.toMatch(/unprovenDone|comebacks and/);
     expect(q).toMatch(/never rank, blame or recommend a contractor/);
     expect(action('graph-patterns')).toMatchObject({ actionVerb: 'GET', function: 'act-graph-patterns' });
     expect(manifest.modules['rovo:agent'][0].actions).toContain('graph-patterns');
