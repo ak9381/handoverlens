@@ -178,6 +178,8 @@ async function shot(page, name, opts = {}) {
 }
 /** Site tab: the same job on three or more punch items is one row that opens. Open every such row, so each item's own row is there to click. */
 async function showWaiting(page) {
+  await page.locator('[data-testid="dashboard"]').first().waitFor({ timeout: 15000 }).catch(() => {});
+  if (await page.locator('[data-testid="dashboard"][data-view="tower"]').count()) await showList(page, 400);
   await page.getByTestId('approvals').waitFor();
   for (const g of await page.locator('[data-testid="approval-group"][aria-expanded="false"]').all()) await g.click();
 }
@@ -241,6 +243,9 @@ async function door(page, prefix = '') {
 }
 /** The builder dashboard's tabs: Site (QA), Bills (approver), Overview. */
 async function tab(page, t) {
+  // Every load opens on the tower (owner's rule, 15 Dec): a reload in between puts the lists one List tap away again.
+  await page.locator('[data-testid="dashboard"]').first().waitFor({ timeout: 15000 }).catch(() => {});
+  if (await page.locator('[data-testid="dashboard"][data-view="tower"]').count()) await showList(page, 400);
   await page.getByTestId(`dash-tab-${t}`).click();
   await page.waitForTimeout(400);
 }
@@ -766,7 +771,9 @@ if (!ONLY || ONLY === 'loop') {
   const pbox = await planImg.boundingBox();
   await page.mouse.click(pbox.x + pbox.width * 0.25, pbox.y + pbox.height * 0.75);
   await page.getByTestId('plan-rooms').waitFor();
-  check((await page.getByTestId('plan-rooms').locator('[aria-pressed="true"]').count()) === 0 && (await page.getByTestId('plan-draft-pin').isVisible()), 'a tap on the drawing drops a pin and asks for the room, none picked');
+  // The tap lands in a room of the drawing, so that room is picked (live 15 Dec a Kitchen tap picked none); a tap can be corrected.
+  const pickedRoom = await page.getByTestId('plan-rooms').locator('[aria-pressed="true"]').allInnerTexts();
+  check(pickedRoom.length === 1 && (await page.getByTestId('plan-draft-pin').isVisible()), `a tap on the drawing drops a pin and picks the room under it (${pickedRoom.join(', ')})`);
   await page.getByTestId('plan-rooms').getByRole('button', { name: 'Bedroom 1' }).click();
   await page.fill('#st', 'Outlet cover cracked beside the bed');
   await page.getByTestId('trade-electrical').click();
@@ -802,9 +809,11 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.goto(BASE + '?mock&tab=overview');
   await page.getByTestId('kpis').waitFor();
   check((await page.getByTestId('dash-tab-overview').getAttribute('aria-selected')) === 'true', 'a deep link (?tab=overview) opens that tab');
+  // A reload is a new visit: the tower first (owner's rule, 15 Dec); List then opens on the tab picked before.
   await page.goto(BASE + '?mock');
+  await showList(page, 400);
   await page.getByTestId('kpis').waitFor();
-  check((await page.getByTestId('dash-tab-overview').getAttribute('aria-selected')) === 'true', 'the picked tab is kept on reload');
+  check((await page.getByTestId('dash-tab-overview').getAttribute('aria-selected')) === 'true', 'after a reload the tower comes first, and List opens the tab picked before');
   // Agent activity: the seed's sample Rovo calls, newest first, a refusal among them and the engineer's confirmation after a draft.
   await tab(page, 'agent');
   await page.getByTestId('agent-activity').waitFor();
