@@ -59,7 +59,9 @@ The phone uses its own copy of this table (the Worker sends the same line in `sa
 | structure | Make it safe first. Keep everyone away from that area. | |
 | none | (nothing) | |
 
-911 appears only for fire (fire, smoke, sparks) and gas.
+911 appears only for fire (fire, smoke, sparks) and gas: the Worker's `hazard`, or a fire or gas sign
+(`HAZARD_SIGNS` in `src/core/hazard.ts`) in the person's words or `seen` while a safety line shows. The button is red
+(#B3261E) and opens the dialer with 911 typed in; it never calls by itself.
 
 ## 3. Fixers near the ZIP
 

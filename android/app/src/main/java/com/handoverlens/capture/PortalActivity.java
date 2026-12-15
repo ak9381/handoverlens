@@ -74,6 +74,7 @@ public class PortalActivity extends Activity {
     private final java.util.Set<String> ready = new java.util.HashSet<>();
     private PortalClient.Req asking;
     private String room, said = "", doneText, doneWarn;
+    private boolean done911;
     private Boolean danger;
     private double px = -1, py = -1;
     private String[] reportType;
@@ -121,10 +122,33 @@ public class PortalActivity extends Activity {
         io.shutdown();
     }
 
+    // Phones below Android 13 only; 13 and later go through handleBack's OnBackInvokedCallback.
     @Override
     @SuppressWarnings("deprecation")
+    @android.annotation.SuppressLint("GestureBackNavigation")
     public void onBackPressed() {
-        if (screen == Screen.JOBS || screen == Screen.HOME) { super.onBackPressed(); return; }
+        if (screen == Screen.JOBS || screen == Screen.HOME) super.onBackPressed(); else goBack();
+    }
+
+    private Object backCallback;
+
+    /**
+     * Android 16 and later (this app targets 36) never call onBackPressed for back: one step back goes through this
+     * callback, registered on every screen but the first, as in MainActivity. Without it, back closed the portal.
+     */
+    private void handleBack(boolean on) {
+        if (Build.VERSION.SDK_INT < 33) return; // older phones call onBackPressed
+        android.window.OnBackInvokedDispatcher d = getOnBackInvokedDispatcher();
+        if (backCallback != null) d.unregisterOnBackInvokedCallback((android.window.OnBackInvokedCallback) backCallback);
+        backCallback = null;
+        if (on) {
+            android.window.OnBackInvokedCallback cb = this::goBack;
+            d.registerOnBackInvokedCallback(android.window.OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb);
+            backCallback = cb;
+        }
+    }
+
+    private void goBack() {
         if (screen == Screen.JOB || screen == Screen.SENT) show(Screen.JOBS);
         else if (screen == Screen.STEP) show(Screen.JOB);
         else if (screen == Screen.CLAIM) show(Screen.STEP);
@@ -184,6 +208,7 @@ public class PortalActivity extends Activity {
     private void show(Screen s) {
         stopListening();
         screen = s;
+        handleBack(s != Screen.JOBS && s != Screen.HOME);
         frame.removeAllViews();
         statusView = null;
         talk = null;
@@ -671,6 +696,7 @@ public class PortalActivity extends Activity {
             runOnUiThread(() -> {
                 doneText = q ? "Kept on this phone. It sends when there is signal." : "Your report is sent. The site team will look at it.";
                 doneWarn = warn ? "Make it safe first. Turn off the water or power if you can, and call the site office." : null;
+                done911 = warn && Public.fireOrGas(said);
                 show(Screen.DONE);
             });
         });
@@ -736,6 +762,7 @@ public class PortalActivity extends Activity {
         if (doneWarn != null) {
             TextView w = text(col, doneWarn, 20, REFUSED);
             w.setTypeface(Typeface.DEFAULT_BOLD);
+            if (done911) Public.call911(this, col, 72);
         }
         if (bmp != null) {
             ImageView img = new ImageView(this);

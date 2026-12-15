@@ -168,7 +168,7 @@ Resident:
 | Photo | the phone's camera app | the shutter |
 | Where is the problem? | the photo, tap to mark | `Next` (Retake beside it) |
 | What is wrong? | room buttons (Kitchen, Bath, Master bath, Bedroom, Living room, Hall, Laundry, Balcony, Garage, Other), the words with Hold to talk, `Is it dangerous right now?` Yes / No | `Send` |
-| Sent | `Your report is sent. The site team will look at it.`; dangerous: `Make it safe first. Turn off the water or power if you can, and call the site office.` | `My home` |
+| Sent | `Your report is sent. The site team will look at it.`; dangerous: `Make it safe first. Turn off the water or power if you can, and call the site office.`, and when the words have a fire or gas sign (`HAZARD_SIGNS` in `src/core/hazard.ts`) a red `Call 911` that opens the dialer with 911 typed in | `My home` |
 | Is it fixed? | the photo, `<room>. The repair was checked and signed off by someone who did not do it.` | `Yes` / `No` (No: camera, then `What is still wrong?`, Send) |
 
 The report request: type `Report a problem in my home` (found by name in the person's service desks),

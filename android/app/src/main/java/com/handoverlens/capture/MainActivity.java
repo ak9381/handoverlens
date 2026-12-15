@@ -161,6 +161,8 @@ public class MainActivity extends Activity {
     private long lookStarted;
     private int lookGen, answeredRound;
     private TextView lookCard;
+    private Button look911;
+    private String lookWords = "";
 
     @Override
     protected void onCreate(Bundle b) {
@@ -247,8 +249,10 @@ public class MainActivity extends Activity {
                 || screen == Screen.CAMERA && recheck != null;
     }
 
+    // Phones below Android 13 only; 13 and later go through handleBack's OnBackInvokedCallback.
     @Override
     @SuppressWarnings("deprecation")
+    @android.annotation.SuppressLint("GestureBackNavigation")
     public void onBackPressed() {
         if (ownBack()) goBack(); else super.onBackPressed();
     }
@@ -281,6 +285,7 @@ public class MainActivity extends Activity {
         note = null;
         talk = null;
         lookCard = null;
+        look911 = null;
         handleBack(ownBack());
         lightBars(s != Screen.CAMERA);
         if (s == Screen.CAMERA) showCamera();
@@ -548,7 +553,13 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
                 ll.topMargin = dp(80);
                 ll.leftMargin = ll.rightMargin = dp(16);
-                over.addView(lookCard(), ll);
+                // The card, and under it the red Call 911 that paintLook shows for a fire or gas hazard.
+                LinearLayout card = new LinearLayout(this);
+                card.setOrientation(LinearLayout.VERTICAL);
+                card.addView(lookCard());
+                look911 = Public.call911(this, card, 72);
+                over.addView(card, ll);
+                paintLook();
             }
         }
         frame.addView(over, new FrameLayout.LayoutParams(-1, -1));
@@ -713,7 +724,8 @@ public class MainActivity extends Activity {
         }
         shotRotation = (sensorDeg - displayRotation() * 90 + 360) % 360;
         clipFile().delete();
-        MediaRecorder r = new MediaRecorder(this);
+        // The Context constructor is API 31; minSdk is 29, so Android 10 and 11 phones take the old one.
+        @SuppressWarnings("deprecation") MediaRecorder r = Build.VERSION.SDK_INT >= 31 ? new MediaRecorder(this) : new MediaRecorder();
         try {
             r.setVideoSource(MediaRecorder.VideoSource.SURFACE);
             r.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4);
@@ -794,7 +806,7 @@ public class MainActivity extends Activity {
                     for (int k = 0; k < 21; k++) { hand[2 * k] = all.get(0).get(k).x(); hand[2 * k + 1] = all.get(0).get(k).y(); }
                 }
             }
-        } catch (Throwable e) { handsBroken = true; } // no finger found: the person taps, as before
+        } catch (Throwable e) { handsBroken = true; android.util.Log.w("SmartSnagFix", "hand landmarker failed", e); } // no finger found: the person taps, as before
         int w = 160, hgt = Math.max(1, Math.round(160f * b.getHeight() / b.getWidth()));
         Bitmap small = Bitmap.createScaledBitmap(b, w, hgt, true);
         int[] px = new int[w * hgt];
@@ -812,7 +824,8 @@ public class MainActivity extends Activity {
                     com.google.mediapipe.tasks.vision.handlandmarker.HandLandmarker.HandLandmarkerOptions.builder()
                             .setBaseOptions(com.google.mediapipe.tasks.core.BaseOptions.builder().setModelAssetPath("hand_landmarker.task").build())
                             .setRunningMode(com.google.mediapipe.tasks.vision.core.RunningMode.IMAGE).setNumHands(1).build());
-        } catch (Throwable e) { handsBroken = true; }
+            android.util.Log.i("SmartSnagFix", "hand landmarker loaded");
+        } catch (Throwable e) { handsBroken = true; android.util.Log.w("SmartSnagFix", "hand landmarker could not start", e); }
         return hands;
     }
 
@@ -1168,9 +1181,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
-        if (req == LOOK_ANSWER && res == RESULT_OK && data != null) {
-            ArrayList<String> said = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
+        if (req == LOOK_ANSWER) {
+            ArrayList<String> said = res == RESULT_OK && data != null ? data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
             if (said != null && !said.isEmpty()) sendLookAnswer(said.get(0));
+            else typeLookAnswer(); // not heard, or a loud site: type it instead, as on the iPhone
             return;
         }
         if (req == SPEECH && res == RESULT_OK && data != null) {
@@ -1298,6 +1312,7 @@ public class MainActivity extends Activity {
         if (sentHazard) {
             TextView d = text(col, "Make it safe now. Call your site lead.", 18, REFUSED);
             d.setTypeface(Typeface.DEFAULT_BOLD);
+            if (Public.fireOrGas(noteText)) Public.call911(this, col, 72);
         }
         Button ask = button(col, "Ask SmartSnagFix", false, 64);
         ask.setTextSize(20);
@@ -1321,6 +1336,7 @@ public class MainActivity extends Activity {
     /** A new capture's read: polled in the background from now, shown on the camera. */
     void startLook(String key) {
         lookKey = key;
+        lookWords = noteText;
         looks.remove(key);
         answeredRound = 0;
         lookStarted = SystemClock.uptimeMillis();
@@ -1337,12 +1353,13 @@ public class MainActivity extends Activity {
             final org.json.JSONObject g = got;
             runOnUiThread(() -> {
                 if (gen != lookGen) return;
-                if (g != null) looks.put(key, g);
+                boolean fresh = g != null && !Look.stale(g, answeredRound);
+                if (fresh) looks.put(key, g);
                 if (screen == Screen.REPORTS) fillReports();
                 paintLook();
                 long now = System.currentTimeMillis();
                 long wait = Look.nextDelay(SystemClock.uptimeMillis() - lookStarted);
-                if (!(g != null && Look.done(g, now)) && wait > 0) ui.postDelayed(() -> pollLook(gen), wait);
+                if (!(fresh && Look.done(g, now)) && wait > 0) ui.postDelayed(() -> pollLook(gen), wait);
             });
         });
     }
@@ -1378,6 +1395,7 @@ public class MainActivity extends Activity {
         if (safe >= 0) shown.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), safe, safe + "Make it safe first.".length(), 0);
         lookCard.setText(shown);
         lookCard.setContentDescription(body.replace("\n", ". ") + (ask ? "" : " Opens " + lookKey + " in the browser."));
+        if (look911 != null) look911.setVisibility(Look.calls911(l, lookWords) ? View.VISIBLE : View.GONE);
     }
 
     /** The phone's own speech screen asks the question; the words go back as the answer comment. */
@@ -1385,7 +1403,20 @@ public class MainActivity extends Activity {
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
                 .putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
                 .putExtra(RecognizerIntent.EXTRA_PROMPT, question);
-        try { startActivityForResult(i, LOOK_ANSWER); } catch (Exception e) { setStatus("Speech isn't available on this phone, so answer in Jira."); }
+        try { startActivityForResult(i, LOOK_ANSWER); } catch (Exception e) { typeLookAnswer(); }
+    }
+
+    /** The typed answer, when speech heard nothing or is missing on this phone. */
+    private void typeLookAnswer() {
+        org.json.JSONObject l = looks.get(lookKey);
+        if (!Look.canAnswer(l, System.currentTimeMillis(), answeredRound)) return;
+        EditText typed = new EditText(this);
+        typed.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        typed.setHint("Type your answer");
+        typed.setMinHeight(dp(56));
+        new AlertDialog.Builder(this).setTitle(l.optString("question")).setView(typed)
+                .setPositiveButton("Send", (d, w) -> { String a = typed.getText().toString().trim(); if (!a.isEmpty()) sendLookAnswer(a); })
+                .setNegativeButton("Cancel", null).show();
     }
 
     /** Posts once per question, then polls for the next round. */
@@ -1709,6 +1740,7 @@ public class MainActivity extends Activity {
             TextView lk = text(mid, Look.card(r.key, look, now), 15, look.optBoolean("hazard") ? REFUSED : SUBTLE);
             lk.setMaxLines(4);
             lk.setContentDescription(Look.LABEL + ". " + Look.card(r.key, look, now));
+            if (Look.calls911(look, r.words)) Public.call911(this, mid, 56);
         }
 
         if (r.recheckable()) {
@@ -1897,7 +1929,7 @@ public class MainActivity extends Activity {
             TextView s = text(col, read.safety, 20, REFUSED);
             s.setTypeface(Typeface.DEFAULT_BOLD);
             s.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            if (Public.calls911(read.hazard)) button(col, Public.CALL_911, true, 72).setOnClickListener(v -> startSafely(Public.dial("911"), "This phone cannot open the dialer. Call 911."));
+            if (Public.calls911(read.hazard) || Public.fireOrGas(noteText, read.seen)) Public.call911(this, col, 72);
         }
         if (bmp != null) {
             PinImageView photo = new PinImageView(this);
@@ -2025,7 +2057,7 @@ public class MainActivity extends Activity {
         if (fixerList.rows.isEmpty() && fixerList.licenceUrl != null) button(col, Public.CHECK_BOARD, false, 64).setOnClickListener(v -> openInBrowser(fixerList.licenceUrl));
         if (fixerList.mapsUrl != null) {
             Button maps = button(col, Public.MAPS, false, 64);
-            maps.setContentDescription("Search Google Maps for a " + trade + " near " + zip + ". Opens in the browser.");
+            maps.setContentDescription("Search Google Maps for " + Public.an(trade) + " near " + zip + ". Opens in the browser.");
             maps.setOnClickListener(v -> openInBrowser(fixerList.mapsUrl));
         }
     }

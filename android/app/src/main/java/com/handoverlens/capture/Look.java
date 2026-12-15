@@ -59,6 +59,12 @@ final class Look {
 
     static boolean done(JSONObject look, long nowMs) { return !"pending".equals(status(look, nowMs)); }
 
+    /**
+     * Right after an answer, Jira still holds the round that was answered until the comment trigger moves it on: that
+     * read is stale, so the card keeps "Reading your answer" and polling goes on.
+     */
+    static boolean stale(JSONObject got, int answeredRound) { return answeredRound > 0 && got.optInt("round", 1) <= answeredRound; }
+
     /** Answer only on a ready round with a question, below round 3, and once per question. */
     static boolean canAnswer(JSONObject look, long nowMs, int answeredRound) {
         if (look == null || !"ready".equals(status(look, nowMs))) return false;
@@ -104,6 +110,14 @@ final class Look {
         if ("pending".equals(st) && round > 1) return reading + "\nReading your answer";
         if ("error".equals(st) && round > 1) return reading + "\nYour answer could not be read just now.";
         return reading;
+    }
+
+    /**
+     * Call 911 on the card: the person's own words have a fire or gas sign (HAZARD_SIGNS, as the server's isHazard),
+     * or the read says danger now and its own sentence has one.
+     */
+    static boolean calls911(JSONObject look, String words) {
+        return look != null && (Public.fireOrGas(words) || look.optBoolean("hazard") && Public.fireOrGas(look.optString("seen")));
     }
 
     /** The answer comment: ADF, starting with exactly "SmartSnagFix answer: ", at most 600 characters of the words. */

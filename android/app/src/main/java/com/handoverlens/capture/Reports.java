@@ -25,6 +25,8 @@ final class Reports {
     static final class Row {
         final String key, word, place, unitId, room, thumbId, proofId;
         final long raised, changed;
+        /** The capture's own words (for Call 911 on a fire or gas report); empty when the item was not raised on a phone. */
+        String words = "";
         Row(String key, String word, String place, String unitId, String room, long raised, long changed, String thumbId, String proofId) {
             this.key = key; this.word = word; this.place = place; this.unitId = unitId; this.room = room;
             this.raised = raised; this.changed = changed; this.thumbId = thumbId; this.proofId = proofId;

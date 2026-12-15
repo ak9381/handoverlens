@@ -207,7 +207,9 @@ final class JiraClient {
                 long changed = st == null ? 0 : Waiting.parseSince(st.optString("updatedAt"));
                 if (changed == 0) changed = time(f.optString("updated"));
                 JSONArray atts = f.optJSONArray("attachment");
-                out.add(new Reports.Row(key, word, Reports.place(unit, room, f.optString("summary"), loaded), unit, room, time(f.optString("created")), changed, photo(atts, true), photo(atts, false)));
+                Reports.Row row = new Reports.Row(key, word, Reports.place(unit, room, f.optString("summary"), loaded), unit, room, time(f.optString("created")), changed, photo(atts, true), photo(atts, false));
+                row.words = cap == null ? "" : cap.optString("text");
+                out.add(row);
             }
         } catch (org.json.JSONException e) {
             throw new java.io.IOException("Unreadable answer from Jira", e);

@@ -76,6 +76,47 @@ final class Public {
 
     static boolean calls911(String hazard) { return "fire".equals(hazard) || "gas".equals(hazard); }
 
+    // src/core/hazard.ts HAZARD_SIGNS, copied word for word (SelfCheck pins the cases): sparks, burning, smoke, gas.
+    static final java.util.regex.Pattern HAZARD_SIGNS = java.util.regex.Pattern.compile(
+            "\\b(spark(s|ed|ing)?|burn(ing|t|ed)?( smell)?|scorch(ed|ing)?|smell(s)? of (gas|burning|smoke)|gas (leak|smell)|smoke(?! (alarm|detector))|smoking)\\b",
+            java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** A shown hazard that is fire or gas in anyone's words (the person's or the read's) gets the Call 911 button. */
+    static boolean fireOrGas(String... words) {
+        for (String w : words) if (w != null && HAZARD_SIGNS.matcher(w).find()) return true;
+        return false;
+    }
+
+    /**
+     * The red Call 911 button: opens the dialer with 911 typed in (ACTION_DIAL), so the person presses call, never
+     * this app. Added full width to the parent; the caller decides when it shows.
+     */
+    static android.widget.Button call911(android.app.Activity a, android.view.ViewGroup parent, int heightDp) {
+        float d = a.getResources().getDisplayMetrics().density;
+        android.widget.Button b = new android.widget.Button(a);
+        b.setText(CALL_911);
+        b.setAllCaps(false);
+        b.setTextSize(20);
+        b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        b.setTextColor(MainActivity.ON_ACCENT);
+        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+        g.setCornerRadius(2 * d);
+        g.setColor(MainActivity.REFUSED);
+        b.setBackground(g);
+        b.setStateListAnimator(null);
+        b.setElevation(0);
+        b.setMinHeight(Math.round(heightDp * d));
+        b.setContentDescription("Call 911. Opens the dialer.");
+        b.setOnClickListener(v -> {
+            try { a.startActivity(dial("911")); }
+            catch (Exception e) { android.widget.Toast.makeText(a, "This phone cannot open the dialer. Call 911.", android.widget.Toast.LENGTH_LONG).show(); }
+        });
+        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-1, Math.round(heightDp * d));
+        lp.topMargin = Math.round(10 * d);
+        parent.addView(b, lp);
+        return b;
+    }
+
     /**
      * The look request: round 1 carries the photo and where the finger pointed (0..1, or negative for none); rounds 2
      * and 3 carry the first reading and the answers so far, and no photo.
@@ -98,6 +139,9 @@ final class Public {
         return o;
     }
 
+    /** The mark is about 1/14 of the width across (the contract, and the iPhone's width / 28 radius). */
+    static float markRadius(int width) { return width / 28f; }
+
     /** The photo for the look: 768 px at most on the long side, the mark drawn where the finger pointed, under 150 KB. */
     static byte[] forLook(Bitmap b, double px, double py) {
         float s = Math.min(1f, (float) MAX_PX / Math.max(b.getWidth(), b.getHeight()));
@@ -107,7 +151,7 @@ final class Public {
             ring.setStyle(Paint.Style.STROKE);
             ring.setStrokeWidth(Math.max(3, out.getWidth() / 150f));
             ring.setColor(MainActivity.REFUSED);
-            new Canvas(out).drawCircle((float) (px * out.getWidth()), (float) (py * out.getHeight()), out.getWidth() / 14f, ring);
+            new Canvas(out).drawCircle((float) (px * out.getWidth()), (float) (py * out.getHeight()), markRadius(out.getWidth()), ring);
         }
         int q = 80;
         ByteArrayOutputStream o;
@@ -213,7 +257,10 @@ final class Public {
     // ---------- reaching a fixer: the person's own phone and mail apps ----------
     static Intent dial(String phone) { return new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone.replaceAll("[^0-9+]", ""))); }
 
-    static String subject(String tradeLabel, String zip) { return "A " + tradeLabel + " job near " + zip; }
+    static String subject(String tradeLabel, String zip) { String a = an(tradeLabel); return Character.toUpperCase(a.charAt(0)) + a.substring(1) + " job near " + zip; }
+
+    /** "a plumber", "an electrician", "an HVAC tech": the article by how the trade is said. */
+    static String an(String trade) { return (trade.matches("(?i)[aeiou].*|hvac.*") ? "an " : "a ") + trade; }
 
     /** The email: what the person said, the read (labelled a suggestion) and their answers; never the address. */
     static String mailBody(String fixer, String words, Read read, List<String[]> answers, String zip) {
