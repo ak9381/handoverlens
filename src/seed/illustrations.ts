@@ -437,7 +437,9 @@ const OWNER_FILE = /^resident-[a-z-]+$/;
 export function seedSampleUrl(photoKey: string | undefined, hint?: string): string | undefined {
   const last = photoKey?.split('/')[3];
   if (isSeedPhoto(photoKey) && last && OWNER_FILE.test(last)) return `./seed/${last}.jpg`;
-  return samplePhotoUrl(hint, seedPhotoSet(photoKey));
+  // A raise photo shows what the person saw (the stain), never the opened wall the words may name ("leak at the valve").
+  const raised = photoKey?.split('/')[2] === 'raised';
+  return samplePhotoUrl(raised ? 'stain' : hint, seedPhotoSet(photoKey));
 }
 
 /** The photo set a seeded key names, or undefined (no set, or not a seeded key). */
