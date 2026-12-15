@@ -3,6 +3,7 @@
 // (the unit's plan, with the item's photos on it) or, for a unit with no plan, Replay3D (the item's room). Each is
 // its own lazy chunk, so no screen loads three.js until someone opens a replay.
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Replay as ReplayData, ReplayEvent, ReplayState } from '@app/core/replay';
 import { parseUnitId, typeFor } from '@app/core/layout';
 import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrations';
@@ -28,8 +29,8 @@ const tooNarrow = () => typeof matchMedia === 'function' && matchMedia('(max-wid
 type Source = { issueKey: string; requestKey?: undefined; unitId?: undefined } | { requestKey: string; issueKey?: undefined; unitId?: undefined } | { unitId: string; issueKey?: string; requestKey?: undefined };
 
 /**
- * The button that opens the replay in place, full width of the screen it sits on. Closing it removes the room
- * (and with it the WebGL context) and gives focus back to the button.
+ * The button that opens the replay over the whole page (full screen on a phone), never inside the narrow panel it
+ * sits in. Closing it removes the room (and with it the WebGL context) and gives focus back to the button.
  */
 export function ReplayButton(props: Source) {
   const [open, setOpen] = useState(false);
@@ -38,11 +39,22 @@ export function ReplayButton(props: Source) {
     setOpen(false);
     requestAnimationFrame(() => btn.current?.focus());
   };
-  if (open) return <Replay {...props} onClose={close} />;
   return (
-    <button ref={btn} type="button" className="hl-btn hl-replay-open" onClick={() => setOpen(true)} data-testid="replay-open">
-      <Icon name="cube" size={16} />Watch the repair
-    </button>
+    <>
+      <button ref={btn} type="button" className="hl-btn hl-replay-open" onClick={() => setOpen(true)} data-testid="replay-open">
+        <Icon name="cube" size={16} />Watch the repair
+      </button>
+      {open &&
+        createPortal(
+          // Clicks and keys stop here: the portal still bubbles through the panel's React tree (cards, drawers).
+          <div className="hl-scrim hl-replay-scrim" onClick={close} onKeyDown={(e) => e.stopPropagation()}>
+            <div className="hl-replay-full" role="dialog" aria-modal="true" aria-labelledby="hl-replay-h" onClick={(e) => e.stopPropagation()} data-testid="replay-view">
+              <Replay {...props} onClose={close} />
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
   );
 }
 
