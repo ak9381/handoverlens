@@ -16,14 +16,19 @@ async function journey() {
   const { context, page } = await openPage(browser, ADMIN, LINE, { name: 'admin' });
   try {
     const said = await text(page, '[data-testid="graph-counts"]');
-    const m = /^In Teamwork Graph: (\d+) items, (\d+) contractors linked$/.exec(said.trim());
+    const m = /^In Teamwork Graph: (\d+) items, (\d+) contractors, (\d+) decisions$/.exec(said.trim());
     const dash = await call(page, 'getDashboard');
-    ok(m && Number(m[1]) > 0 && Number(m[2]) > 1, `journey: the line counts the demo's items and contractors ("${said}")`);
+    ok(m && Number(m[1]) > 0 && Number(m[2]) > 1 && Number(m[3]) > Number(m[1]), `journey: the line counts the demo's items, contractors and decisions ("${said}")`);
     ok(!BANNED.test(await text(page, LINE)), 'journey: no dashes or middle dots in the line');
     await timed('graph-sync', () => page.getByTestId('graph-sync').click(), () => page.locator(`${LINE} [role="status"]`).waitFor());
     ok(/^Synced \d+ items\.$/.test((await text(page, `${LINE} [role="status"]`)).trim()), `journey: Sync now says how many went in ("${await text(page, `${LINE} [role="status"]`)}")`);
     const r = await call(page, 'graphPatterns', { trade: 'waterproofing' });
     ok(r.ok && r.data.groups[0]?.contractor === 'AquaSeal Contractors' && r.data.groups[0].comebacks.length >= 3, 'journey: the agent read across buildings names AquaSeal with its comebacks');
+    // 16 Dec: the same action answers approvals (display names, no account ids) and money (the billing group).
+    const ap = await call(page, 'graphPatterns', { topic: 'approvals' });
+    ok(ap.ok && ap.data.answer.some((l) => / approved \d+ fix plans?; \d+ came back/.test(l)) && !ap.data.answer.some((l) => /@|demo:/.test(l)), 'journey: approvals names who approved the plans that came back, by display name');
+    const mo = await call(page, 'graphPatterns', { topic: 'money' });
+    ok(mo.ok && /^AquaSeal Contractors, WO-113, Pay app #1 .*withheld \$/.test(mo.data.answer[0]) && !/your rate|per person-day/.test(mo.data.answer.join(' ')), 'journey: money gives withheld per pay app and why, with no rates');
     ok(dash.ok, 'journey: the site still loads its dashboard');
     ok(((await errs(page)) ?? []).length === 0, `journey: no page errors (${JSON.stringify(await errs(page))})`);
   } finally {

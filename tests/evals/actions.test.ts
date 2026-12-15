@@ -1161,6 +1161,7 @@ describe('graph-patterns', () => {
     const { HandoverService } = await import('../../src/service/service');
     const svc = new HandoverService({ store: site.store, jira: site.jira, confluence: site.confluence, graph: site.graph });
     expect((await svc.syncGraph({ accountId: ADMIN })).ok).toBe(true);
+    return svc;
   };
   it('"which contractor keeps failing at waterproofing": AquaSeal, its comebacks with failed steps and links, and what is in the graph', async () => {
     await freshSite();
@@ -1171,7 +1172,7 @@ describe('graph-patterns', () => {
     expect(top.comebacks.map((c: any) => c.issueKey)).toEqual(expect.arrayContaining(['HL-19', 'HL-23', 'HL-24']));
     expect(top.comebacks.every((c: any) => c.link.endsWith(`/browse/${c.issueKey}`))).toBe(true);
     expect(top.graphIds.every((id: string) => site.graph.objects.has(id))).toBe(true);
-    expect(r.data.inTeamworkGraph).toMatch(/^\d+ items and \d+ contractors are in Teamwork Graph/);
+    expect(r.data.inTeamworkGraph).toMatch(/^\d+ items, \d+ contractors and \d+ decisions are in Teamwork Graph/);
     // Live 15 Dec: the agent dropped the failed steps and printed "unprovenDone: []". The answer is ready-made lines.
     const a: string[] = r.data.answer;
     expect(a[0]).toBe(top.line);
@@ -1205,5 +1206,44 @@ describe('graph-patterns', () => {
     const { svc } = await freshSite();
     await svc.setActingRole({ accountId: ADMIN }, { role: 'contractor', company: 'AquaSeal Contractors' });
     expect((await call('graph-patterns', { trade: 'waterproofing' })).error!.code).toBe('FORBIDDEN_ROLE');
+    expect((await call('graph-patterns', { topic: 'money' })).error!.code).toBe('FORBIDDEN_ROLE');
+  });
+  // Topic approvals (owner, 15 Dec): who approved plans that came back, the steps refused most, QA time to sign.
+  it('"who approved the plans that came back, which steps get refused": ready-made lines, display names only', async () => {
+    await freshSite();
+    const svc = await connect();
+    const open = (await site.store.listSnags()).find((x) => x.state === 'in_progress' && !x.comebackOf)!;
+    expect((await svc.requestClose({ accountId: ADMIN }, { issueKey: open.issueKey })).ok).toBe(true);
+    const r = await call('graph-patterns', { topic: 'approvals' });
+    const a: string[] = r.data.answer;
+    console.log(a.join('\n'));
+    expect(r.data.topic).toBe('approvals');
+    expect(a.find((l) => / approved \d+ fix plans?; \d+ came back \(/.test(l))).toMatch(/^Megan Shaw \(approver\) approved \d+ fix plans; [1-9]\d* came back \(HL-\d+ (as HL-\d+|on re-check)/);
+    expect(a.some((l) => new RegExp(`^Step \\d+, .+: refused \\d+ times? \\(.*${open.issueKey}`).test(l))).toBe(true);
+    expect(a.some((l) => /^.+ signed \d+ items?, median \d+ (hours?|days?) after the last step was proven\.$/.test(l))).toBe(true);
+    expect(a.at(-1)).toBe(r.data.inTeamworkGraph);
+    expect(a.join('\n')).not.toMatch(new RegExp(`${ADMIN}|@|[{}\\[\\]]|[\u00b7\u2013\u2014]`));
+    // The refusal went into the item's record in the graph, with the missing steps as labels.
+    const rec = site.graph.objects.get(`ssf-item-${open.issueKey}`) as any;
+    expect(rec['atlassian:document'].content.text).toMatch(/Close refused for .+ on \d{4}-\d\d-\d\d: missing step \d+/);
+    expect(rec['atlassian:document'].labels).toEqual(expect.arrayContaining(['refused:close']));
+  });
+  // Topic money: the billing group only, checked in Jira for the caller from the context.
+  it('"which contractors have money held and why": per pay app, totals and reasons, no rates', async () => {
+    await freshSite();
+    site.jira.groups = new Map([['smartsnagfix-billing', new Set([ADMIN])]]);
+    const r = await call('graph-patterns', { topic: 'money' });
+    const a: string[] = r.data.answer;
+    console.log(a.join('\n'));
+    expect(a[0]).toMatch(/^AquaSeal Contractors, WO-113, Pay app #1 \((certified by .+ on \d{4}-\d\d-\d\d|not certified yet)\): billed \$[\d,.]+, (certified|certifiable) \$[\d,.]+, withheld \$[\d,.]+\. Withheld for /);
+    expect(a.join('\n')).not.toMatch(/per person-day|your rate|rate is|@|[\u00b7\u2013\u2014]/);
+    expect(a.at(-1)).toBe(r.data.inTeamworkGraph);
+  });
+  it('money for someone outside the billing group: one plain refusal line and no figures', async () => {
+    await freshSite();
+    site.jira.groups = new Map([['smartsnagfix-billing', new Set(['someone-else'])]]);
+    const r = await call('graph-patterns', { topic: 'money' });
+    expect(r.ok).toBe(true);
+    expect(r.data).toEqual({ topic: 'money', refused: true, answer: ['Money status is only for people in the smartsnagfix-billing Jira group. Ask a site admin to add you.'] });
   });
 });

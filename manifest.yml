@@ -899,11 +899,12 @@ modules:
           required: false
           description: A procedure id such as MS-WP-03, or blank for every procedure with comebacks.
     - key: graph-patterns
-      name: Comebacks across buildings
+      name: Comebacks, approvals and money across buildings
       function: act-graph-patterns
       actionVerb: GET
-      description: Read only. Comebacks per contractor and trade across all buildings, with failed steps and Jira links,
-        from the records pushed to Teamwork Graph. Counts by fixed rules. Quote the answer lines unchanged; never rank a contractor.
+      description: Read only, across all buildings. Topic comebacks (default) per contractor and trade, approvals (plans
+        that came back, steps refused most, QA time to sign) or money withheld (billing group only). Quote the answer
+        lines unchanged; never rank a contractor.
       inputs:
         trade:
           title: Trade
@@ -915,6 +916,11 @@ modules:
           type: string
           required: false
           description: The contractor company name, or part of it. Blank for every contractor.
+        topic:
+          title: Topic
+          type: string
+          required: false
+          description: comebacks (blank), approvals (who approved, refused or signed), or money (money withheld per pay app).
     - key: propose-procedure-change
       name: Propose a procedure change
       function: act-procedure-change

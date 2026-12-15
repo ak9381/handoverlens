@@ -119,6 +119,7 @@ resolver.define('getIssuePanel', async (req: Req) => {
 });
 resolver.define('graphStatus', async (req: Req) => service().graphStatus(caller(req)));
 resolver.define('syncGraph', async (req: Req) => service().syncGraph(caller(req)));
+resolver.define('setGraphMoney', async (req: Req) => service().setGraphMoney(caller(req), { on: (req.payload as { on?: unknown })?.on === true }));
 resolver.define('agentActivity', async (req: Req) => service().agentActivity(caller(req)));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
 // Contractor portal (JSM customers): they can't call Jira as themselves (ECO-838). The service checks the person's
@@ -309,7 +310,7 @@ export const actProposeTriageChange = async (p: ActionPayload, ctx: ActionContex
 export const actComebackPatterns = async (p: ActionPayload, ctx: ActionContext) => out('comeback-patterns', p, ctx, await service().comebackPatterns(actionCaller(ctx), { procedure: String(p.procedure ?? '') }));
 // Read only: comebacks per contractor and trade across every building, from the same records SmartSnagFix pushes to Teamwork Graph.
 export const actGraphPatterns = async (p: ActionPayload, ctx: ActionContext) =>
-  out('graph-patterns', p, ctx, await service().graphPatterns(actionCaller(ctx), { trade: p.trade ? String(p.trade) : undefined, contractor: p.contractor ? String(p.contractor) : undefined }));
+  out('graph-patterns', p, ctx, await service().graphPatterns(actionCaller(ctx), { trade: p.trade ? String(p.trade) : undefined, contractor: p.contractor ? String(p.contractor) : undefined, topic: p.topic ? String(p.topic) : undefined }));
 export const actProposeProcedureChange = async (p: ActionPayload, ctx: ActionContext) =>
   out('propose-procedure-change', p, ctx, await service().proposeProcedureChange(actionCaller(ctx), { kind: p.kind, procedureId: p.procedureId, stepName: p.stepName, evidence: p.evidence, limit: p.limit, to: p.to, comebackKeys: p.comebackKeys, reading: p.reading }));
 // Fixer network: send one job to the nearest approved fixers (CREATE, confirmed), read their replies, record the pick.

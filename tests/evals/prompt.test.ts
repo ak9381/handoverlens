@@ -358,4 +358,10 @@ describe('across buildings: graph-patterns, counts only', () => {
     expect(action('graph-patterns')).toMatchObject({ actionVerb: 'GET', function: 'act-graph-patterns' });
     expect(manifest.modules['rovo:agent'][0].actions).toContain('graph-patterns');
   });
+  // 16 Dec: the same action answers approvals and money (money for the billing group only, checked on the server).
+  it('job R picks the approvals or money topic and quotes its lines, refusal included, unchanged', () => {
+    expect(q).toContain('(topic approvals: who approved, refused or signed; topic money: money held)');
+    expect(action('graph-patterns').inputs.topic).toMatchObject({ type: 'string', required: false });
+    expect(action('graph-patterns').description).toMatch(/billing group only/);
+  });
 });

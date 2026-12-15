@@ -85,7 +85,7 @@ async function admin() {
     const made = await page.evaluate(() => [...document.querySelectorAll('.hl-adm-checks li')].map((l) => l.className));
     await chk(page, made.length > 0 && made.every((c) => c === 'ok'), `admin: every setup part is ready (${made.join(',')})`);
     const graph = (await text(page, '[data-testid="graph-counts"]')).trim();
-    await chk(page, /^In Teamwork Graph: \d+ items, \d+ contractors linked$/.test(graph), `admin: the Teamwork Graph line counts the demo ("${graph}")`);
+    await chk(page, /^In Teamwork Graph: \d+ items, \d+ contractors, \d+ decisions$/.test(graph), `admin: the Teamwork Graph line counts the demo ("${graph}")`);
     // Something to undo first: the crew records HL-3 step 3, then the reset puts it back.
     const up = await asRole(page, 'HL-3', 'contractor', 'uploadPhoto', { dataUrl: dataUrl(PHOTO.step3) });
     const rec = up.ok ? await asRole(page, 'HL-3', 'contractor', 'recordStage', { seq: 3, photoKey: up.data.photoKey, capturedAt: await previewNow(page), doorCode: (await chain(page, 'HL-3')).demoDoorCode }) : up;
