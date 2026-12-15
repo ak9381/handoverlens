@@ -161,6 +161,8 @@ describe('decision thread', () => {
     expect(rows.map((x) => x.action)).toEqual([
       'raised', 'comeback_step_marked', 'rca_recorded', 'rca_confirmed', 'plan_proposed', 'plan_approved',
       'stage_verified', 'stage_verified', 'stage_verified', 'stage_verified', 'stage_witness_pending', 'stage_witnessed',
+      // The seeded refused close once step 5 was witnessed (steps 6 to 8 still to do).
+      'close_refused',
     ]);
     expect(rows[0]).toMatchObject({ words: 'Came back after HL-14', actor: SEED_NAMES[SEED_ACTORS.qa] });
     expect(rows[1]).toMatchObject({ words: 'Marked step 8 as failed', evidence: { cite: 'MS-WP-03, step 8' } });

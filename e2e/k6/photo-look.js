@@ -152,20 +152,20 @@ async function lookEdges() {
 }
 
 /**
- * Live 16 Dec: the demo had no photo-read thread or clip to show. HL-2 is seeded as a phone capture: its two questions
+ * Live 16 Dec: the demo had no photo-read thread or clip to show. HL-22 is seeded as a phone capture: its two questions
  * and answers under the photo, the read labelled a sample, and Play for the sample clip, which plays in the panel.
  */
 async function seededThread() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&view=panel&issue=HL-2', '[data-testid="chain"]', { name: 'panel' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&view=panel&issue=HL-22', '[data-testid="chain"]', { name: 'panel' });
   try {
     await page.locator('[data-testid="look-thread"]').waitFor();
     const lines = await page.evaluate(() => [...document.querySelectorAll('[data-testid="look-thread"] li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()));
-    ok(lines.length === 2 && /wet to the touch/.test(lines[0]) && /dripping/.test(lines[1]), `seeded: HL-2 shows its two questions and answers under the photo (${lines.join(' | ')})`);
+    ok(lines.length === 2 && /wet to the touch/.test(lines[0]) && /AC closet/.test(lines[1]), `seeded: HL-22 shows its two questions and answers under the photo (${lines.join(' | ')})`);
     ok(/Sample photo read: no model ran\./.test(await text(page, '[data-testid="look-card"]')), 'seeded: the read is labelled a sample');
-    const play = page.locator('[data-testid="clip-play-HL-2"]');
+    const play = page.locator('[data-testid="clip-play-HL-22"]');
     ok((await play.count()) === 1 && /Play the sample clip/.test(await play.innerText()), 'seeded: Play the sample clip sits in the panel');
     await play.click();
-    ok(await until(page, () => { const v = document.querySelector('[data-testid="clip-video-HL-2"] video'); return !!v && v.src.startsWith('blob:') && v.readyState >= 2; }, null, 8000), 'seeded: the sample clip plays in the panel');
+    ok(await until(page, () => { const v = document.querySelector('[data-testid="clip-video-HL-22"] video'); return !!v && v.src.startsWith('blob:') && v.readyState >= 2; }, null, 8000), 'seeded: the sample clip plays in the panel');
     const e = await errors();
     ok(e.length === 0, `seeded: no console errors (${e.join(' | ')})`);
   } finally {

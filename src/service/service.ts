@@ -5301,7 +5301,9 @@ export function seedChainAudit(sn: SeedSnag, chain: Pick<ReturnType<typeof build
   for (const r of sn.refusedCloses ?? []) {
     const last = bySeq[r.after - 1];
     if (!last || bySeq.length < r.after) continue;
-    add(plus(last.recordedAt, 25), SEED_ACTORS.qa, 'close_refused', { missing: r.steps.length, steps: r.steps.map((no) => ({ no, ...(stepsOf[no - 1] ? { name: stepsOf[no - 1].name } : {}) })) });
+    // After everything on that step (its witness, count or claim review), so the refusal names only the steps still to do.
+    const after = [last.recordedAt, last.witnessAt, last.headcountAt, last.claimReviewedAt].filter((x): x is string => !!x).sort().at(-1)!;
+    add(plus(after, 25), SEED_ACTORS.qa, 'close_refused', { missing: r.steps.length, steps: r.steps.map((no) => ({ no, ...(stepsOf[no - 1] ? { name: stepsOf[no - 1].name } : {}) })) });
   }
   if (snag.signedAt) {
     add(snag.signedAt, snag.signedBy, 'signed');
