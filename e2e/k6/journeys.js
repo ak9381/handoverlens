@@ -60,7 +60,8 @@ export async function siteManager() {
 
 /** The bill check (approver): the Bills tab, the exceptions first, the folded rows on demand. */
 export async function billCheck() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'bills' });
+  // &lines: the line table under the Bills tab's Lines switch (the tower with the money on it is e2e/k6/money.js).
+  const { context, page, errors } = await openPage(browser, '?mock&reset&lines', '[data-testid="dashboard"]', { list: true, name: 'bills' });
   try {
     await timed('tab-bills', () => page.getByTestId('dash-tab-bills').click(), visible(page, '[data-testid="ra-totals"]'));
     const totals = await text(page, '[data-testid="ra-totals"]');
@@ -71,7 +72,7 @@ export async function billCheck() {
     await timed('bill-show-folded', () => page.getByTestId('bill-wos-folded').getByRole('button', { name: 'Show' }).click(), until(page, (n) => document.querySelectorAll('[data-testid^="bill-WO-"]').length > n, before));
     ok(true, 'bills: Show lists the folded work orders');
     // The approver certifies the contractor's pay application, line by line, as recommended.
-    await page.goto(BASE + '?mock&role=approver&tab=bills', { waitUntil: 'load' });
+    await page.goto(BASE + '?mock&role=approver&tab=bills&lines', { waitUntil: 'load' });
     await page.getByTestId('bill-WO-113').waitFor();
     if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
     await page.getByTestId('ra-sheet').waitFor();

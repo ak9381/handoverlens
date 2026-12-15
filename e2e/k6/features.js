@@ -515,7 +515,7 @@ export async function distilled() {
     ok(JSON.stringify(bars) === want, `distilled: three claim bars on one scale, 2 of 5 proven, 3 held, 3 seen, 2 allowed (${JSON.stringify(bars)})`);
     await context.close();
 
-    const b = await openPage(browser, '?mock&reset&role=approver&tab=bills', '[data-testid="bill-check"]', { name: 'bills' });
+    const b = await openPage(browser, '?mock&reset&role=approver&tab=bills&lines', '[data-testid="bill-check"]', { name: 'bills' });
     const bp = b.page;
     if ((await bp.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await bp.getByTestId('bill-WO-113').click();
     await bp.getByTestId('ra-sheet').waitFor();

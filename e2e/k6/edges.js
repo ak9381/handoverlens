@@ -108,7 +108,7 @@ async function doubleClicks() {
   await context.close();
 
   // Approver: a double click on Certify certifies once and shows success, not a refusal.
-  ({ context, page } = await openPage(browser, '?mock&reset&role=approver&tab=bills', '[data-testid="bill-check"]', { name: 'bills' }));
+  ({ context, page } = await openPage(browser, '?mock&reset&role=approver&tab=bills&lines', '[data-testid="bill-check"]', { name: 'bills' }));
   if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
   await page.getByTestId('ra-RA-1').click();
   await page.getByTestId('ra-certify').waitFor();
@@ -261,7 +261,7 @@ async function backForwardReload() {
 }
 
 async function widths() {
-  const pages = [['site', '?mock&reset', '[data-testid="dashboard"]'], ['bills', '?mock&reset&role=approver&tab=bills', '[data-testid="bill-check"]'], ['contractor', CONTRACTOR + '&snag=HL-3', '[data-testid="record-form"]'], ['owner', OWNER, '[data-testid="tenant-home"]']];
+  const pages = [['site', '?mock&reset', '[data-testid="dashboard"]'], ['bills', '?mock&reset&role=approver&tab=bills&lines', '[data-testid="bill-check"]'], ['contractor', CONTRACTOR + '&snag=HL-3', '[data-testid="record-form"]'], ['owner', OWNER, '[data-testid="tenant-home"]']];
   for (const [w, h] of [[390, 844], [2560, 1440]]) {
     for (const [name, q, sel] of pages) {
       const { context, page } = await openPage(browser, q, sel, { width: w, height: h, name });
@@ -318,7 +318,7 @@ async function slowPhone() {
 
 async function layoutShift() {
   // Opening the Bills tab straight from a link: the page should not jump as its parts load (CLS under 0.1).
-  const { context, page } = await openPage(browser, '?mock&reset&role=approver&tab=bills', '[data-testid="bill-check"]', { name: 'bills' });
+  const { context, page } = await openPage(browser, '?mock&reset&role=approver&tab=bills&lines', '[data-testid="bill-check"]', { name: 'bills' });
   await page.waitForTimeout(2500);
   const shifts = await page.evaluate(() => window.__shifts);
   const total = shifts.reduce((a, s) => a + s.value, 0);

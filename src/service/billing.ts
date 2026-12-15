@@ -17,6 +17,7 @@ import { SEED_ACTORS } from '../seed/demodev';
 import { billPart, type BillPart } from '../core/billPart';
 import type { RulesPack } from '../core/rules';
 import type { HeldLine } from '../core/vpTypes';
+import { moneyMap, type MoneyMap } from '../core/moneyMap';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
@@ -77,7 +78,7 @@ export type Scorecards = { cards: Scorecard[]; currency: string; note: string; r
 export type MusterRow = { woId: string; contractor: string; trade: string; work: string; /** The roster's names to tick (never the phones). */ roster: string[]; /** Pre-fill for the count: today's saved count, else the last count before today, else the crew claimed today, else 0. */ suggest: number; muster?: { headcount: number; names?: string[]; recordedAt: string; by: string; edits: number; photo: boolean; /** The crew photo's stored key, for the card's thumbnail (QA only gets rows). */ photoKey?: string } };
 export type MusterToday = { day: string; on: boolean; rows: MusterRow[] };
 export type RunningBillList = { woId: string; canImport: boolean; nextBillNo: string; bills: { billNo: string; status: RaBill['status']; importedAt: string; certifiedAt?: string; certifiedBy?: string; from?: string; to?: string; lines: number; sample?: boolean }[] };
-export type RunningBillSheet = { sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string };
+export type RunningBillSheet = { sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string; /** The sheet by unit and reason, for the tower (src/core/moneyMap.ts). Read only. */ money: MoneyMap };
 
 const SHEET_NOTE = 'SmartSnagFix recommends what is certifiable from the daily headcount, the procedure allowances and the punch item states. The billing engineer certifies; a line certified above the recommendation carries a reason. Labor and material are priced at the rates on the work order (none: no rate, left out of the totals); the contractor\'s billed amount is shown for comparison. What another certified pay application of this work order already certified is held.';
 const SCORE_NOTE = 'Counted from punch items and claims stored in SmartSnagFix. A comeback counts against the contractor who fixed the original item. Under five closed items the comeback rate is a count, not a percentage. Withheld uses only rates entered on the work order.';
@@ -851,7 +852,8 @@ export class BillingDesk {
       const bill = await this.findBill(wo.woId, p?.billNo);
       if (!bill) return fail('NOT_FOUND', `No pay application ${String(p?.billNo ?? '')} on ${wo.woId}.`);
       const s = await this.store.getSettings();
-      const sheet = await this.sheetOf(bill, () => this.dataFor(wo, s));
+      const data = await this.dataFor(wo, s);
+      const sheet = await this.sheetOf(bill, async () => data);
       const canCertify = bill.status !== 'certified' && v.persona === 'developer' && v.role !== 'contractor' && (v.role === 'approver' || (await this.h.deps.jira.isAdmin(caller.accountId)));
       return ok({
         sheet,
@@ -864,8 +866,25 @@ export class BillingDesk {
         canCertify,
         ...(bill.sample ? { sample: true } : {}),
         note: SHEET_NOTE,
+        money: await this.moneyOf(data, bill, sheet),
       });
     });
+  }
+
+  /** The sheet's dollars by unit and reason. Only reads: the amounts are the sheet's own. */
+  private async moneyOf(d: WoData, bill: RaBill, sheet: CertSheet): Promise<MoneyMap> {
+    const range = { ...(bill.from ? { from: bill.from } : {}), ...(bill.to ? { to: bill.to } : {}) };
+    // Every date: a schedule of values line is measured to date, so its day may sit before this bill's period.
+    const st = this.statementFrom(d, {});
+    const items = this.proofFrom(d, range, bill.billNo).items;
+    // A lump sum's item may carry no step claim in the period: its unit comes from the item itself.
+    const where: Record<string, { unitId: string; room?: string }> = {};
+    const known = new Set(st.rows.map((r) => r.issueKey));
+    for (const k of new Set(sheet.lines.map((l) => l.issueKey).filter((x): x is string => !!x && !known.has(x)))) {
+      const sn = await this.store.getSnag(k);
+      if (sn) where[k] = { unitId: sn.unitId, room: sn.room };
+    }
+    return moneyMap(sheet, { days: st.labour?.days ?? [], rows: st.rows, items, where });
   }
 
   /**

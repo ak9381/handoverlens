@@ -16,7 +16,7 @@ const SCREENS = [
   ['qa site', '?mock&reset&role=qa&tab=site', '[data-testid="dashboard"]'],
   ['qa overview', '?mock&reset&role=qa&tab=overview', '[data-testid="dashboard"]'],
   ['qa agent', '?mock&reset&role=qa&tab=agent', '[data-testid="dashboard"]'],
-  ['approver bills', '?mock&reset&role=approver&tab=bills', '[data-testid="dashboard"]'],
+  ['approver bills', '?mock&reset&role=approver&tab=bills&lines', '[data-testid="dashboard"]'],
   ['vp', '?mock&reset&role=qa&tab=vp', '[data-testid="dashboard"]'],
   ['witness panel', '?mock&reset&view=panel&issue=HL-3&role=witness', '[data-testid="chain"]'],
   ['qa panel', '?mock&reset&view=panel&issue=HL-10&role=qa', '[data-testid="chain"]'],

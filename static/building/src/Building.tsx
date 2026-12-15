@@ -300,8 +300,8 @@ export default function Building() {
   const noItems = !allUnits.some((u) => u.snags.length);
   const onTowerDash = mode === 'overview' && dashView === 'tower';
   const onVp = mode === 'overview' && dashTab === 'vp' && dashView === 'list';
-  // The VP reads numbers, and the dashboard tower is the units: neither has the unit list beside it.
-  const noUnitList = onVp || onTowerDash;
+  // The VP reads numbers, the dashboard tower is the units, and Bills has its own tower: none has the unit list beside it.
+  const noUnitList = onVp || onTowerDash || (mode === 'overview' && dashTab === 'bills' && dashView === 'list');
 
   return (
     <div className={`hl-app ${view.property?.kind === 'home' ? 'home' : ''} ${mode === 'overview' ? 'overview' : ''}`} data-testid="building">
@@ -410,7 +410,7 @@ export default function Building() {
             {!planOpen && unit && <button className="hl-btn primary" onClick={() => setPlanOpen(true)}>Open rooms</button>}
           </div>
         )}
-        {mode === 'overview' && <Dashboard view={dashView} onView={pickView} title={projectName} tower={
+        {mode === 'overview' && <Dashboard view={dashView} onView={pickView} title={projectName} units={units} can3d={isDemo && !grid} tower={
           <TowerBoard units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} floor={dashFloor} onFloor={setDashFloor} hover={hover} onHover={setHover} onOpenUnit={openUnit} onSlow={() => !unitView && setGrid(true)} dragState={dragState} rotation={rotation} paused={!!unitView} />
         } refreshKey={dashKey} role={role} onRaised={load} onTab={setDashTab} onRaiseFromTower={raiseFromTower} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>

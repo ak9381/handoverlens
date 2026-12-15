@@ -22,6 +22,8 @@ HL_ONLY=qa,crew k6 run e2e/k6/personas.js      # every persona end to end (admin
                                                # vp, fixer, public, judge, phone, tipBack, lists, refusalKept,
                                                # labor, laborEdges: crew evidence for workers not seen on site);
                                                # HL_SHOTS=<folder> keeps screenshots
+HL_ONLY=lands k6 run e2e/k6/money.js           # Bills as the tower with money on it (lands, heldPiece, lines, phone,
+                                               # fallbacks, certify). The line table tests open Bills with &lines.
 # Live walk fixes (15 Dec): personas.js tipBack (start tip after older runs and a reset), lists (?indexlag=1500 plays
 # Forge storage's lagging list indexes: pins, waiting rows, triage and owner cards catch up), refusalKept (red refusal
 # kept across relayout); tower-dashboard.js returnVisitTower, itemReplacesPlan, planTapPicksRoom; feature-edges.js
