@@ -1,8 +1,7 @@
 // The unit model's geometry from the plan: walls with door gaps and window sills, and where the photo stands.
 import { describe, expect, it } from 'vitest';
 import { FLAT_TYPES } from '../src/core/layout';
-import * as THREE from '../static/building/node_modules/three';
-import { boardFor, buildWalls, clearView, furnish, itemView, unitView, unitWalls } from '../static/building/src/unitGeometry';
+import { boardFor, buildWalls, clearView, furnish, itemView, THREE, unitView, unitWalls } from '../static/building/src/unitGeometry';
 
 describe('unit model from the plan', () => {
   const A = FLAT_TYPES.A;

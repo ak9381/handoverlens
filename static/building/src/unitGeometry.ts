@@ -5,6 +5,9 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 // Relative, not @app: tests/uiUnitModel.test.ts type checks this file with the root tsconfig.
 import { TOWER, type FlatType, type RoomRect } from '../../../src/core/layout';
 
+/** The same three.js for tests/uiUnitModel.test.ts, which cannot resolve 'three' from the root. */
+export { THREE };
+
 /** Walls stop here, the tower's own cut wall height (Tower3D's floor slice), so every room is open to the camera. */
 export const H = 1.25;
 /** A wall on the far side of the unit stands to the ceiling, as a dollhouse's back walls do. */
