@@ -1,0 +1,139 @@
+// Forge KVS reads are billed by size (0.1 GB free per app per month; an empty read counts as 1 KB). This test counts
+// every store read the real handlers make against the DemoDev seed and fails when an operation reads more than today.
+// KVS_BUDGET_OUT=<file> writes the full measurement as JSON (used for the budget write-up).
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { ADMIN, freshSite, site } from './evals/harness';
+import * as app from '../src/index';
+import { MemoryStore } from '../src/service/memory';
+import { CONNECTION_KEY } from '../src/service/graphSync';
+import { FakeConfluence, FakeGraph, FakeJira, FakeJiraAdmin } from '../src/service/memory';
+import { loadDemo, resetInBatches, type Run } from '../static/building/src/demoLoad';
+
+vi.mock('../src/forge/photoLooker', () => ({ ForgePhotoLooker: class { async look() { return { seen: 'A stain.', trade: 'plumbing', hazard: false, question: 'Is it wet?', confidence: 0.9, model: 'm' }; } } }));
+
+const EMPTY = 1024;
+const READ = /^(get|list|find|claim)/;
+type Tally = { calls: number; bytes: number; memo: number; by: Record<string, { calls: number; bytes: number }>; error?: string };
+const zero = (): Tally => ({ calls: 0, bytes: 0, memo: 0, by: {} });
+let tally = zero();
+/** memo: what the same journey would read if each invocation kept what it read until its next write. */
+let seen = new Set<string>();
+const sizeOf = (v: unknown) => (v === undefined || v === null || (Array.isArray(v) && v.length === 0) ? EMPTY : JSON.stringify(v).length);
+
+/** Wraps the seeded store: every read method is counted with the size of what it returned (as Forge bills it). */
+function counting(store: MemoryStore): MemoryStore {
+  return new Proxy(store, {
+    get(t, prop, recv) {
+      const v = Reflect.get(t, prop, recv);
+      if (typeof v !== 'function' || typeof prop !== 'string') return v;
+      if (!READ.test(prop)) return (...args: unknown[]) => { seen = new Set(); return v.apply(t, args); };
+      return async (...args: unknown[]) => {
+        const out = await v.apply(t, args);
+        // The Forge store adds reads the in-memory one does not: listSnags is one query per state (9), listUnits and
+        // listWorkOrders read the settings first. Counted here so the numbers match the live store.
+        let bytes = sizeOf(prop === 'claimMeta' ? undefined : out);
+        if (prop === 'listSnags') bytes += EMPTY * Math.max(0, 9 - new Set((out as { state: string }[]).map((s) => s.state)).size);
+        if (prop === 'listUnits' || prop === 'listWorkOrders') bytes += sizeOf(t.settings);
+        const m = (tally.by[prop] ??= { calls: 0, bytes: 0 });
+        m.calls++; m.bytes += bytes; tally.calls++; tally.bytes += bytes;
+        const k = prop + JSON.stringify(args);
+        if (!seen.has(k)) { seen.add(k); tally.memo += bytes; }
+        return out;
+      };
+    },
+  });
+}
+
+const ctx = { principal: { accountId: ADMIN } };
+const resolve = (name: string, payload: Record<string, unknown> = {}, issueKey = 'HL-3') =>
+  (seen = new Set(), app.handler as (r: unknown, b: unknown) => Promise<unknown>)({ call: { functionKey: name, payload }, context: { extension: { issue: { key: issueKey } } } }, { principal: { accountId: ADMIN } });
+const run: Run = (name, payload) => resolve(name, payload) as ReturnType<Run>;
+type Act = (p: Record<string, unknown>, c: typeof ctx) => Promise<unknown>;
+
+/** The journeys judges and the site take. Each runs on a fresh seed. */
+const JOURNEYS: Record<string, () => Promise<unknown>> = {
+  'tower dashboard load': async () => { for (const n of ['whoami', 'getPlanView', 'getDashboard', 'getProcedureChanges', 'musterToday', 'agentActivity', 'contractorScorecard', 'graphStatus']) await resolve(n); },
+  'VP page load': async () => { for (const n of ['whoami', 'getVpSummary']) await resolve(n); },
+  'issue panel open': async () => { for (const n of ['getContextIssue', 'whoami', 'getSnagChain', 'getItemTrail', 'waitingFor', 'getMaterials', 'getRoomScan', 'contractorScorecard']) await resolve(n); },
+  'unit open (3D)': async () => { const u = (await site.store.listUnits())[0]; tally = zero(); await resolve('getUnit', { unitId: u.unitId }); await resolve('getUnitItems', { unitId: u.unitId }); },
+  'phone capture (create+photo update events)': async () => {
+    const u = (await site.store.listUnits())[0];
+    const [key] = await site.jira.createIssues('HL', 'Task', [{ summary: 'wires', description: 'wires out of the wall' }]);
+    site.jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { unitId: u.unitId, room: u.rooms[0], trade: '', text: 'wires', pointX: 0.5, pointY: 0.5 }, photoDataUrl: 'data:image/jpeg;base64,' + 'A'.repeat(60_000) });
+    tally = zero();
+    await app.captureCreated({ issue: { key }, atlassianId: ADMIN });
+    await app.captureCreated({ issue: { key }, atlassianId: ADMIN });
+  },
+  'comment trigger (phone answer)': async () => {
+    const u = (await site.store.listUnits())[0];
+    const [key] = await site.jira.createIssues('HL', 'Task', [{ summary: 'stain', description: 'stain on the wall' }]);
+    site.jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { unitId: u.unitId, room: u.rooms[0], trade: '', text: 'stain', pointX: 0.5, pointY: 0.5 }, photoDataUrl: 'data:image/jpeg;base64,' + 'A'.repeat(60_000) });
+    await app.captureCreated({ issue: { key }, atlassianId: ADMIN });
+    site.jira.peopleComments.set('901', { issueKey: key, text: 'SmartSnagFix answer: dry', author: ADMIN });
+    tally = zero();
+    await app.captureCreated({ issue: { key }, comment: { id: 901 }, atlassianId: ADMIN });
+  },
+  'comment trigger (plain comment)': async () => {
+    site.jira.peopleComments.set('902', { issueKey: 'HL-3', text: 'Looks fine to me', author: ADMIN });
+    await app.captureCreated({ issue: { key: 'HL-3' }, comment: { id: 902 }, atlassianId: ADMIN });
+  },
+  'issue updated event': async () => { await app.captureCreated({ issue: { key: 'HL-3', fields: { status: { statusCategory: { key: 'indeterminate' } } } }, atlassianId: ADMIN, changelog: { items: [{ field: 'summary' }] } }); },
+  'daily scheduled job': async () => { await app.dailyNudge(); },
+  'Teamwork Graph sync': async () => { await site.store.putMeta(CONNECTION_KEY, { connectionId: 'c1', name: 'x', at: '2026-12-15' }); tally = zero(); await resolve('syncGraph'); },
+  'demo first load (Try the demo, all parts)': async () => {
+    site.store = counting(new MemoryStore());
+    site.jira = new FakeJira('HL'); site.confluence = new FakeConfluence(); site.jiraAdmin = new FakeJiraAdmin(); site.graph = new FakeGraph();
+    site.jira.admins = new Set([ADMIN]);
+    tally = zero();
+    const r = await loadDemo(run, () => undefined);
+    if (r.error) throw new Error(r.error);
+  },
+  'demo reset (UI, batches of 5)': async () => { const e = await resetInBatches(run); if (e) throw new Error(e); },
+};
+
+/** Ceilings: today's bytes (15 Dec) plus 10%. Lower one when a fix lands; never raise one without a reason. */
+const CEILING: Record<string, number> = {
+  'tower dashboard load': 440320,
+  'VP page load': 284672,
+  'issue panel open': 208896,
+  'unit open (3D)': 38912,
+  'phone capture (create+photo update events)': 57344,
+  'comment trigger (phone answer)': 2048,
+  // Fires on every comment on the site: it must read nothing unless the comment is ours.
+  'comment trigger (plain comment)': 0,
+  'issue updated event': 9216,
+  'daily scheduled job': 38912,
+  'Teamwork Graph sync': 247808,
+  'demo first load (Try the demo, all parts)': 1655808,
+  'demo reset (UI, batches of 5)': 1491968,
+};
+
+async function measure(job: () => Promise<unknown>) {
+  await freshSite();
+  site.store = counting(site.store);
+  seen = new Set();
+  tally = zero();
+  await job().catch((e) => { tally.error = String(e); });
+  return tally;
+}
+
+describe('KVS read budget', () => {
+  it('measures every journey, resolver, Rovo action and trigger', async () => {
+    const rows: { op: string; error?: string; calls: number; bytes: number; memo: number; top: string }[] = [];
+    const add = (op: string, t: Tally) => rows.push({ op, ...(t.error ? { error: t.error } : {}), calls: t.calls, bytes: t.bytes, memo: t.memo, top: Object.entries(t.by).sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 3).map(([k, v]) => `${k} x${v.calls} ${Math.round(v.bytes / 1024)}K`).join(', ') });
+    for (const [op, run] of Object.entries(JOURNEYS)) add(op, await measure(run));
+    for (const r of rows) expect(r.error, r.op).toBeUndefined();
+    // The full sweep (every resolver and Rovo action, about a minute) runs only when writing the measurement.
+    if (process.env.KVS_BUDGET_OUT) {
+    const resolvers = [...readFileSync(join(__dirname, '../src/index.ts'), 'utf8').matchAll(/resolver\.define\('([a-zA-Z]+)'/g)].map((m) => m[1]);
+    for (const n of resolvers) add(`resolver ${n}`, await measure(() => resolve(n, { issueKey: 'HL-3' })));
+    for (const [n, fn] of Object.entries(app).filter(([k, v]) => k.startsWith('act') && typeof v === 'function')) add(`action ${n}`, await measure(() => (fn as Act)({ issueKey: 'HL-3' }, ctx)));
+    }
+    rows.sort((a, b) => b.bytes - a.bytes);
+    if (process.env.KVS_BUDGET_OUT) writeFileSync(process.env.KVS_BUDGET_OUT, JSON.stringify(rows, null, 1));
+    expect(Object.keys(CEILING).filter((op) => !rows.some((r) => r.op === op))).toEqual([]);
+    for (const r of rows) if (CEILING[r.op] !== undefined) expect(r.bytes, r.op).toBeLessThanOrEqual(CEILING[r.op]);
+  }, 600_000);
+});
