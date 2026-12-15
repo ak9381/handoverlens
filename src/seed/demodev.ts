@@ -223,7 +223,7 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Bathroom leak at the floor drain', target: 'closed', daysAgo: 28, pinX: 0.6, pinY: 0.7, photoSet: 'h' },
   // Every plumbing item here gets MS-WP-03, a leak repair, so its words name a leak (live 15 Dec: "Balcony drain slow"
   // got "Remove the tile around the water stain"). A slow drain with no leak has no matching procedure in the demo.
-  { unitId: 'A-17-1701', room: 'Balcony', discipline: 'plumbing', rawText: 'Balcony drain leaking at the outlet, water stain on the tile by the door threshold', target: 'rca_confirmed', daysAgo: 7, pinX: 0.3, pinY: 0.5 },
+  { unitId: 'A-17-1701', room: 'Balcony', discipline: 'plumbing', rawText: 'Balcony drain leaking where it meets the slab, water stain on the tile by the door threshold', target: 'rca_confirmed', daysAgo: 7, pinX: 0.3, pinY: 0.5 },
   { unitId: 'A-20-2004', room: 'Master bedroom', discipline: 'electrical', rawText: 'Bedside switch on the wrong side of the bed per drawing', target: 'closed', daysAgo: 22, pinX: 0.7, pinY: 0.6, photoSet: 'm' },
   { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint again, baseboard outside the bath swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13, photoSet: 'c', failedStep: { stepNo: 8, note: 'Grout at the shower wall joint cracked again; water behind the tile', sample: 'comeback-joint-1' } },
   { unitId: 'A-08-0801', room: 'Living', discipline: 'electrical', rawText: 'Outlet position clashes with the closet on the drawing', target: 'raised', daysAgo: 1, pinX: 0.85, pinY: 0.7 },

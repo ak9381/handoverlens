@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import { PROCEDURES, SEED_SNAGS } from '../src/seed/demodev';
 import { scoreProcedure } from '../src/core/procedure';
+import { isHazard } from '../src/core/hazard';
 import { seedPhotoKey, seedSampleUrl } from '../src/seed/illustrations';
 
 const SIGNS: Record<string, RegExp> = { 'MS-WP-03': /leak|stain|seep|wet|damp/i, 'MS-EL-02': /outlet|switch|light box/i };
@@ -23,5 +24,12 @@ describe('a seeded raise photo shows the stain, whatever the words name', () => 
     expect(seedSampleUrl(seedPhotoKey('HL-10', 'raised', 'a'), 'Leak at the shower valve inside the wall, wall wet outside the bath')).toBe('./seed/damp.jpg');
     // Steps still pick by their own names.
     expect(seedSampleUrl(seedPhotoKey('HL-10', 3, 'a'), 'Open up and photograph the leak source')).toBe('./seed/pipe.jpg');
+  });
+});
+
+describe('seeded words trip the hazard rule only where the seed means it', () => {
+  it('only electrical seed items read as a hazard (15 Dec: "drain leaking at the outlet" turned a unit red)', () => {
+    const hazards = SEED_SNAGS.filter((s) => isHazard(s.rawText)).map((s) => `${s.discipline}: ${s.rawText}`);
+    expect(hazards.filter((h) => !h.startsWith('electrical'))).toEqual([]);
   });
 });
