@@ -158,6 +158,7 @@ async function calmActivity() {
 async function calmThreadWords() {
   const { context, page, errors } = await openScreen('vp', 1440);
   try {
+    await page.getByTestId('vp-list').click();
     await page.locator('[data-testid="vp-disc-comebacks_at_step"] [data-testid="vp-key-HL-19"]').click();
     await page.locator('.hl-drawer [data-testid="thread"] > li').first().waitFor();
     const rows = await page.evaluate(() => [...document.querySelectorAll('.hl-drawer [data-testid="thread"] > li')].map((l) => ({ action: l.dataset.action, words: l.querySelector('.what')?.textContent ?? '' })));

@@ -397,7 +397,7 @@ async function tabUntil(page, ids, max = 120) {
  */
 async function vpEdges() {
   // Double tap on Write this week's report: one page, one link, the same title.
-  const a = await openPage(browser, '?mock&reset&role=qa&tab=vp', '[data-testid="vp-strip"]', { name: 'vp' });
+  const a = await openPage(browser, '?mock&reset&role=qa&tab=vp&list', '[data-testid="vp-strip"]', { name: 'vp' });
   await a.page.getByTestId('vp-write-report').dblclick();
   await a.page.getByTestId('vp-report-link').waitFor();
   await a.page.waitForTimeout(500);
@@ -429,7 +429,7 @@ async function vpEdges() {
   await a.context.close();
 
   // Close from the drawer is back on the VP tab, on the same tab after a reload too.
-  const b = await openPage(browser, '?mock&role=qa&tab=vp', '[data-testid="vp-strip"]', { name: 'vp' });
+  const b = await openPage(browser, '?mock&role=qa&tab=vp&list', '[data-testid="vp-strip"]', { name: 'vp' });
   await b.page.locator('[data-testid="vp-disc-crew_above_headcount"] [data-testid="vp-key-HL-10"]').click();
   await b.page.locator('.hl-drawer [data-testid="thread"]').waitFor();
   await b.page.locator('.hl-drawer-head button').click();
@@ -459,7 +459,7 @@ async function vpEdges() {
 
   // 390 px and 2560 px: no sideways scroll on the VP tab (roll-up open), the gadget and the trail; the trail is a list at 390.
   for (const [w, h] of [[390, 844], [2560, 1440]]) {
-    const p = await openPage(browser, '?mock&role=qa&tab=vp', '[data-testid="vp-strip"]', { width: w, height: h, name: 'vp' });
+    const p = await openPage(browser, '?mock&role=qa&tab=vp&list', '[data-testid="vp-strip"]', { width: w, height: h, name: 'vp' });
     await p.page.locator('[data-testid^="vp-row-"]', { hasText: 'AquaSeal' }).click();
     await p.page.locator('[data-testid^="rollup-WO-"]').waitFor();
     let r = await sideways(p.page);
@@ -480,7 +480,10 @@ async function vpEdges() {
   // A phone CPU 4x slower: the VP tab, a roll-up, the trail and a node tap stay within 2 s.
   const s = await openPage(browser, '?mock&role=qa&tab=site', '[data-testid="dashboard"]', { name: 'site' });
   await s.page.throttleCPU({ rate: 4 });
-  await timed('cpu4x-vp-tab', () => s.page.getByTestId('dash-tab-vp').click(), visible(s.page, '[data-testid="vp-strip"]'));
+  await timed('cpu4x-vp-tab', () => s.page.getByTestId('dash-tab-vp').click(), visible(s.page, '[data-testid="vp-headline"]'));
+  // The contractor rows are behind Rework list.
+  await s.page.getByTestId('vp-list').click();
+  await s.page.getByTestId('vp-strip').waitFor();
   await timed('cpu4x-vp-rollup', () => s.page.locator('[data-testid^="vp-row-"]', { hasText: 'AquaSeal' }).click(), visible(s.page, '[data-testid^="rollup-WO-"]'));
   await s.page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-19', { waitUntil: 'load' });
   await s.page.getByTestId('chain').waitFor({ timeout: 20000 });
@@ -667,7 +670,7 @@ async function fixerNetworkEdges() {
  * ("5 (56%" over ")", "$4,18" over "0" on the live site).
  */
 async function vpPanelOpen() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=vp', '[data-testid="vp-strip"]', { width: 1480, height: 900, name: 'vp-panel' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=vp&list', '[data-testid="vp-strip"]', { width: 1480, height: 900, name: 'vp-panel' });
   try {
     await page.locator('[data-testid="vp-disc-comebacks_at_step"] [data-testid^="vp-key-"]').first().click();
     await page.locator('.hl-drawer [data-testid="trail-block"]').waitFor();

@@ -276,7 +276,7 @@ async function afterReset() {
 
 /** Journey: the VP view's key opens the item's trail; the replay opens from there. */
 async function fromVpTrail() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=vp', '[data-testid="vp-strip"]', { name: 'vp' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=vp&list', '[data-testid="vp-strip"]', { name: 'vp' });
   try {
     await page.locator('[data-testid="vp-disc-comebacks_at_step"] [data-testid="vp-key-HL-19"]').click();
     await page.locator('.hl-drawer [data-testid="trail-block"]').waitFor();

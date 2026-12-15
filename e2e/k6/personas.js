@@ -206,7 +206,7 @@ async function qa() {
     await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted/.test(document.body.innerText)));
     // Owner 15 Dec: accepting the claim over the allowance does not say who was on site; only QA's review of the crew
     // evidence clears crew above headcount (the labor journey below checks it clears).
-    await go(page, '?mock&role=qa&tab=vp');
+    await go(page, '?mock&role=qa&tab=vp&list');
     await page.locator('[data-testid="vp-disc-comebacks_at_step"]').waitFor();
     await chk(page, (await count(page, '[data-testid="vp-disc-crew_above_headcount"]')) === 1, 'qa: an accepted claim alone leaves HL-10 step 6 as crew above headcount on the VP view');
     await go(page, '?mock&role=witness&view=panel&issue=HL-10');
@@ -401,7 +401,7 @@ async function owner() {
 
 /** 7. VP: the VP view, an item's trail, the 2 day waiting rule, Watch the repair on the HL-14 to HL-19 comeback. */
 async function vp() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=vp', '[data-testid="vp-strip"]', { name: 'vp' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=vp&list', '[data-testid="vp-strip"]', { name: 'vp' });
   try {
     const nums = await count(page, '[data-testid="vp-strip"] [data-testid^="vp-num-"]');
     await chk(page, nums >= 4, `vp: the VP view shows its numbers (${nums})`);
@@ -417,7 +417,7 @@ async function vp() {
     const cap = await call(page, 'phoneCapture', { unitId: 'A-12-1203', room: 'Kitchen', text: 'Cabinet door hangs crooked', dataUrl: dataUrl(PHOTO.capture) });
     const key = cap.ok ? cap.data.issueKey : 'none';
     const waits = async () => {
-      await go(page, '?mock&role=qa&tab=vp');
+      await go(page, '?mock&role=qa&tab=vp&list');
       await page.getByTestId('vp-discrepancies').waitFor();
       return (await text(page, '[data-testid="vp-disc-waiting_review"]')).replace(/\s+/g, ' ');
     };
@@ -834,7 +834,7 @@ async function labor() {
     await chk(page, done.ok && done.data.status === 'certified' && done.data.sheet.lines[0].certifiedAmount === 1600, `labor approver: certified with labor line 1 at $1,600 (${done.ok ? done.data.sheet.lines[0].certifiedAmount : done.error.message})`);
     await clean(page, errors, 'labor approver');
 
-    await go(page, '?mock&role=qa&tab=vp');
+    await go(page, '?mock&role=qa&tab=vp&list');
     await page.locator('[data-testid="vp-disc-comebacks_at_step"]').waitFor();
     await chk(page, (await count(page, '[data-testid="vp-disc-crew_above_headcount"]')) === 0, 'labor: once QA accepts the crew evidence, crew above headcount is gone from the VP view');
   } finally {

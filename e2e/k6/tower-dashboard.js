@@ -466,13 +466,13 @@ async function returnVisitTower() {
   try {
     await page.locator('[data-testid="view-list"]').click();
     await page.getByTestId('dash-tab-vp').click();
-    await page.locator('[data-testid="vp-strip"]').waitFor();
+    await page.locator('[data-testid="vp-headline"]').waitFor();
     // The same tab, its session kept: how Jira reloads the app's frame when the person comes back to it.
     await page.goto(BASE + '?mock', { waitUntil: 'load' });
     ok(await page.locator(READY).waitFor({ timeout: 15000 }).then(() => true, () => false), 'return: coming back in the same tab opens on the tower, not the VP list');
-    ok((await count(page, '[data-testid="vp-strip"], [data-testid="approvals"]')) === 0, 'return: no list on the landing tower');
+    ok((await count(page, '[data-testid="vp-headline"], [data-testid="approvals"]')) === 0, 'return: no list on the landing tower');
     await page.goto(BASE + '?mock&tab=vp', { waitUntil: 'load' });
-    ok(await page.locator('[data-testid="vp-strip"]').waitFor({ timeout: 15000 }).then(() => true, () => false), 'return: a ?tab=vp link still opens the VP list');
+    ok(await page.locator('[data-testid="vp-headline"]').waitFor({ timeout: 15000 }).then(() => true, () => false), 'return: a ?tab=vp link still opens the Rework lens');
   } finally {
     await context.close();
   }

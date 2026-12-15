@@ -1,6 +1,7 @@
-// The VP tab: one project at a time (a select of the projects set up here), its numbers in one ruled strip, what the
-// rules found out of line with the punch items behind it and a question ready for Rovo, then each contractor's row
-// opening its roll-up. Every number is counted by the service (getVpSummary); nothing here counts.
+// The Rework lens: one project at a time, one sentence (how much came back and what it cost) and the tower with the
+// rework dollars on it. Behind List: its numbers in one ruled strip, what the rules found out of line with the punch
+// items behind it and a question ready for Rovo, then each contractor's row opening its roll-up. Every number is
+// counted by the service (getVpSummary); nothing here counts.
 import { Fragment, Suspense, lazy, useCallback, useEffect, useId, useState } from 'react';
 import type { Cited, Discrepancy, ProjectOption, Rollup as RollupData, VpSummary } from '@app/core/vpTypes';
 import type { Role } from '@app/core/types';
@@ -229,6 +230,16 @@ export default function VpView({ refreshKey, role, units = [], can3d = false, on
   const { s, err, load } = useVpSummary(project, refreshKey);
   const [report, setReport] = useState<{ url: string; title: string } | string | null>(null);
   const selectId = useId();
+  const listId = useId();
+  const [list, setListOpen] = useState(() => new URLSearchParams(location.search).has('list'));
+  // Kept in the address (?list), like the tab: closing a punch item or a reload comes back to the list as it was.
+  const setList = (open: boolean) => {
+    const q = new URLSearchParams(location.search);
+    if (open) q.set('list', '1');
+    else q.delete('list');
+    history.replaceState(history.state, '', `${location.pathname}${q.size ? `?${q}` : ''}${location.hash}`.replace(/=(&|$)/g, '$1'));
+    setListOpen(open);
+  };
   // A key opens its drawer on the item's decision thread.
   const onKey = (k: string) => {
     requestThread(k);
@@ -255,13 +266,12 @@ export default function VpView({ refreshKey, role, units = [], can3d = false, on
   const empty = s.numbers.open.n === 0 && !s.contractors.some((c) => c.items.n > 0);
   const canWrite = role === 'qa' || role === 'approver';
   return (
-    <div className="hl-vp" data-testid="vp-view">
+    <div className="hl-vp" data-testid="vp-view" data-list={list || undefined}>
       <div className="hl-vp-head">
         <label htmlFor={selectId}>Project</label>
         <select id={selectId} className="hl-select" value={project ?? s.projects[0]?.key ?? ''} onChange={(e) => setProject(e.target.value)} data-testid="vp-project">
           {s.projects.map((p) => <option key={p.key} value={p.key}>{p.name} ({p.key})</option>)}
         </select>
-        <span className="sub">{projectsLine(s.projects.length)}</span>
         <span className="sub asof">as of {dayDate(s.asOf)}</span>
       </div>
       {empty ? (
@@ -275,24 +285,39 @@ export default function VpView({ refreshKey, role, units = [], can3d = false, on
               <ReworkTower s={s} units={units} can3d={can3d} onKey={onKey} />
             </Suspense>
           )}
-          <VpStrip s={s} onKey={onKey} />
-          <Discrepancies list={s.discrepancies} onKey={onKey} />
-          <ContractorRows list={s.contractors} onKey={onKey} rollups />
         </>
       )}
-      <div className="hl-vp-report">
-        {canWrite && (
-          <button type="button" className="hl-btn" disabled={report === 'working'} onClick={write} data-testid="vp-write-report">
-            <Icon name="doc" size={14} />Write this week's report
-          </button>
-        )}
-        {report && typeof report === 'object' && <a className="hl-link" href={report.url} target="_blank" rel="noreferrer" data-testid="vp-report-link">{report.title}</a>}
-        {typeof report === 'string' && report.startsWith('error:') && <span className="hl-err-inline" role="alert">{report.slice(6)}</span>}
+      {/* The lens is the sentence and the tower. The numbers, what the rules found, each contractor's row, the weekly
+          report and how it is counted are one tap away (?list links to them). */}
+      <div className="hl-vp-more">
+        <button type="button" className="hl-viewtoggle" aria-pressed={list} aria-controls={listId} data-testid="vp-list" onClick={() => setList(!list)}><Icon name="list" size={14} />Rework list</button>
       </div>
-      <details className="hl-score-how hl-vp-how">
-        <summary>How this is counted{s.ratesNote ? `, ${s.ratesNote}` : ''}</summary>
-        <p className="hl-score-note">{s.note} {s.rework.basis}</p>
-      </details>
+      <div id={listId} className="hl-vp-list" hidden={!list} data-testid="vp-list-body">
+        {list && (
+          <>
+            {!empty && (
+              <>
+                <VpStrip s={s} onKey={onKey} />
+                <Discrepancies list={s.discrepancies} onKey={onKey} />
+                <ContractorRows list={s.contractors} onKey={onKey} rollups />
+              </>
+            )}
+            <div className="hl-vp-report">
+              {canWrite && (
+                <button type="button" className="hl-btn" disabled={report === 'working'} onClick={write} data-testid="vp-write-report">
+                  <Icon name="doc" size={14} />Write this week's report
+                </button>
+              )}
+              {report && typeof report === 'object' && <a className="hl-link" href={report.url} target="_blank" rel="noreferrer" data-testid="vp-report-link">{report.title}</a>}
+              {typeof report === 'string' && report.startsWith('error:') && <span className="hl-err-inline" role="alert">{report.slice(6)}</span>}
+            </div>
+            <details className="hl-score-how hl-vp-how">
+              <summary>How this is counted{s.ratesNote ? `, ${s.ratesNote}` : ''}</summary>
+              <p className="hl-score-note">{projectsLine(s.projects.length)}. {s.note} {s.rework.basis}</p>
+            </details>
+          </>
+        )}
+      </div>
     </div>
   );
 }
