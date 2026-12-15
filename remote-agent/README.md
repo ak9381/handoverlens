@@ -30,8 +30,8 @@ Caps in `wrangler.toml` (every round counts, on both routes):
 
 | Route | Per caller | All together per day |
 |---|---|---|
-| `/look` (Forge sites) | `DAILY_LOOKS_CAP` 200 per site | `DAILY_LOOKS_TOTAL_CAP` 2,000 |
-| `/public/look` (phone, no sign-in) | `PUBLIC_LOOKS_PER_DAY` 10 photos, `PUBLIC_ROUNDS_PER_DAY` 20 follow-ups per IP | `PUBLIC_LOOKS_TOTAL_PER_DAY` 500 |
+| `/look` (Forge sites) | `DAILY_LOOKS_CAP` 40 per site | `DAILY_LOOKS_TOTAL_CAP` 400 |
+| `/public/look` (phone, no sign-in) | `PUBLIC_LOOKS_PER_DAY` 10 photos, `PUBLIC_ROUNDS_PER_DAY` 20 follow-ups per IP | `PUBLIC_LOOKS_TOTAL_PER_DAY` 80 |
 
 At the caps, the worst day is 2,500 calls, about 47,500 neurons at 19 each. That is about 37,500 over the free
 allocation, roughly $0.41 a day on Workers Paid, or about $13 for a month of judging. Mistral fallbacks raise it.
@@ -39,8 +39,9 @@ On Workers Free the same day fails after roughly 500 to 900 calls, for every sit
 
 ### Plan
 
-1. The account owner checks the plan in the Cloudflare dashboard (Workers and Pages, Plans). The repo does not say
-   which plan the account is on.
+1. The account is on Workers Free (owner, 15 Dec 2026). The caps above are set to stay under the free 10,000
+   neurons a day: 480 calls at about 19 neurons is about 9,100. Past a cap the caller is told the photo read is
+   resting until tomorrow; raising the item still works.
 2. After a few real reads, open AI, Workers AI, and note the neurons per request. Replace the estimates above.
 3. On Workers Free, lower `DAILY_LOOKS_TOTAL_CAP` and `PUBLIC_LOOKS_TOTAL_PER_DAY` so their sum stays under about
    500 calls (10,000 neurons at about 19 each), or move to Workers Paid.

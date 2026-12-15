@@ -191,7 +191,7 @@ async function lookRoute(req: Request, env: Env, fit: Fit): Promise<Response> {
   const site = ((await env.STATE.get(siteKey, 'json')) as LookCount | null) ?? undefined;
   const all = ((await env.STATE.get('looks', 'json')) as LookCount | null) ?? undefined;
   if (!underLookCap(site, today, Number(env.DAILY_LOOKS_CAP ?? '200')) || !underLookCap(all, today, Number(env.DAILY_LOOKS_TOTAL_CAP ?? '2000'))) {
-    return json({ error: "Today's photo reads are used up. Try again tomorrow." }, 429);
+    return json({ error: "The photo read is resting until tomorrow. You can still raise the item and add words." }, 429);
   }
   // Counted before the model runs: a failing model still costs, and KV has no atomic add (a small overshoot is fine).
   await env.STATE.put(siteKey, JSON.stringify(addLook(site, today)), { expirationTtl: 2 * 86_400 });

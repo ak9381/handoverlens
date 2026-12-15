@@ -16,14 +16,14 @@ EST_USD_PER_SCAN = "0.04"
 # Photo read (/look) and the before and after check (/look, mode compare): Gemma 4 on Workers AI, one count for both,
 # per site per day and all sites together. Past the cap the answer is 429
 # and the item is saved without a photo read.
-DAILY_LOOKS_CAP = "200"
-DAILY_LOOKS_TOTAL_CAP = "2000"
+DAILY_LOOKS_CAP = "40"
+DAILY_LOOKS_TOTAL_CAP = "400"
 LOOK_BUDGET_MS = "20000"
 # Public mode (src/public.ts): photo looks per caller per day (round 1), follow-up rounds per caller, all looks per
 # day together (bounds the Workers AI bill), fixer lookups per caller; the 8 fictional DemoDev fixers while "on".
 PUBLIC_LOOKS_PER_DAY = "10"
 PUBLIC_ROUNDS_PER_DAY = "20"
-PUBLIC_LOOKS_TOTAL_PER_DAY = "500"
+PUBLIC_LOOKS_TOTAL_PER_DAY = "80"
 PUBLIC_FIXER_LOOKUPS_PER_DAY = "60"
 PUBLIC_DEMO_FIXERS = "on"
 
