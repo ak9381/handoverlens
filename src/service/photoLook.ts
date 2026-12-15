@@ -9,7 +9,12 @@ import type { Jira, LookCall, PhotoLooker } from './ports';
  * claim: the store's claimMeta, so of two trigger runs for one event (issue created and updated together) only one
  * reads; otherwise the later run overwrites the question the phone already showed (live 15 Dec, HL-62).
  */
-type Deps = { jira: Jira; looker: PhotoLooker; now?: () => string; log?: (line: string) => void; claim?: (key: string, value: unknown) => Promise<boolean> };
+/**
+ * deadlineMs: wall clock (Date.now) by which the model must have answered. A product-event trigger is stopped at 25 s
+ * and Forge's timeoutSeconds does not apply to it, so a slow read ends as status 'error' (retried once on the item's
+ * next event) instead of being killed while 'pending'.
+ */
+type Deps = { jira: Jira; looker: PhotoLooker; now?: () => string; log?: (line: string) => void; claim?: (key: string, value: unknown) => Promise<boolean>; deadlineMs?: number };
 type Cap = { text?: string; room?: string; pointX?: number; pointY?: number; recheckOf?: unknown };
 
 const isReply = (r: LookReply | { error: string; status?: number }): r is LookReply => !('error' in r);
@@ -32,9 +37,22 @@ export class PhotoLookDesk {
   /** One call, retried once at once when it failed fast for a passing reason (never past the daily cap or bad input). */
   private async call(input: LookCall) {
     const t0 = Date.now();
-    const r = await this.deps.looker.look(input).catch((e) => ({ error: String(e).slice(0, 120) }) as { error: string; status?: number });
-    if (isReply(r) || r.status === 429 || r.status === 400 || Date.now() - t0 > 8000) return r;
-    return this.deps.looker.look(input).catch(() => r);
+    const r = await this.timed(input);
+    if (isReply(r) || r.status === 429 || r.status === 400 || r.status === 408 || Date.now() - t0 > 8000) return r;
+    return this.timed(input).then((x) => (isReply(x) ? x : r));
+  }
+  /** One look, cut off at the deadline (status 408) so the property is never left pending by a stopped trigger. */
+  private async timed(input: LookCall): Promise<LookReply | { error: string; status?: number }> {
+    const failed = (e: unknown) => ({ error: String(e).slice(0, 120) });
+    const left = this.deps.deadlineMs === undefined ? undefined : this.deps.deadlineMs - Date.now();
+    if (left === undefined) return this.deps.looker.look(input).catch(failed);
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const late = new Promise<{ error: string; status: number }>((res) => (timer = setTimeout(() => res({ error: 'The photo read took too long.', status: 408 }), Math.max(0, left))));
+    try {
+      return await Promise.race([this.deps.looker.look(input).catch(failed), late]);
+    } finally {
+      clearTimeout(timer);
+    }
   }
   private write(issueKey: string, l: PhotoLook) {
     return this.deps.jira.setIssueProperty(issueKey, LOOK_PROPERTY, l);

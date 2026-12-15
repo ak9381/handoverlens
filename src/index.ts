@@ -356,8 +356,11 @@ export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionConte
 // ---------- Android capture app: issues labelled handoverlens-capture become punch items ----------
 type IssueEvent = { eventType?: string; issue?: { key?: string; fields?: { labels?: string[]; status?: { statusCategory?: { key?: string } } } }; atlassianId?: string; changelog?: { items?: { field?: string; fieldId?: string }[] }; comment?: { id?: string | number } };
 // The photo read (Gemma on Workers AI through the chain-auditor remote). The owner can turn it off: PHOTO_LOOK=off.
-const lookDesk = () => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker(), claim: (k, v) => new KvsStore().claimMeta(k, v) }));
+// deadlineMs: the trigger runs at most 25 s (timeoutSeconds does not apply to product events); 3 s is kept for the write.
+const LOOK_DEADLINE_MS = 22_000;
+const lookDesk = (startedMs = Date.now()) => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker(), claim: (k, v) => new KvsStore().claimMeta(k, v), deadlineMs: startedMs + LOOK_DEADLINE_MS }));
 export const captureCreated = async (event: IssueEvent) => {
+  const startedMs = Date.now();
   const key = String(event?.issue?.key ?? '');
   if (!key) return;
   // A comment (avi:jira:commented:issue): the photo read's answer or a phone block, routed by its words.
@@ -393,7 +396,7 @@ export const captureCreated = async (event: IssueEvent) => {
     if (seen !== 'none') console.log(`jira update ${key}: ${seen}`);
   }
   // Last, so the item is saved first: the read starts once crop.jpg (or the frame) is attached. It never throws.
-  await lookDesk()?.onCapture(key);
+  await lookDesk(startedMs)?.onCapture(key);
 };
 
 // ---------- Teamwork Graph connector: a site admin connects SmartSnagFix in Atlassian Administration ----------
