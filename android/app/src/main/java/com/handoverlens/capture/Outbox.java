@@ -19,8 +19,11 @@ import org.json.JSONObject;
 final class Outbox {
     private final File dir;
 
-    Outbox(File filesDir) {
-        dir = new File(filesDir, "outbox");
+    Outbox(File filesDir) { this(filesDir, "outbox"); }
+
+    /** folder: "outbox" for the portal's items, "walk" for the QA walk's rows (Walk), so neither sends the other's. */
+    Outbox(File filesDir, String folder) {
+        dir = new File(filesDir, folder);
         dir.mkdirs();
     }
 
@@ -71,6 +74,16 @@ final class Outbox {
         return out;
     }
 
+    /** A walk row's crop.jpg, kept beside its frame. */
+    synchronized void putCrop(String id, byte[] jpeg) throws Exception {
+        if (!id.matches("[a-z0-9]{8,32}")) throw new IllegalArgumentException("bad id");
+        Files.write(new File(dir, id + "-crop.jpg").toPath(), jpeg);
+    }
+
+    synchronized byte[] crop(String id) {
+        try { return Files.readAllBytes(new File(dir, id + "-crop.jpg").toPath()); } catch (Exception e) { return null; }
+    }
+
     synchronized byte[] photo(String id) {
         try { return Files.readAllBytes(new File(dir, id + ".jpg").toPath()); } catch (Exception e) { return null; }
     }
@@ -82,6 +95,7 @@ final class Outbox {
     synchronized void remove(String id) {
         new File(dir, id + ".json").delete();
         new File(dir, id + ".jpg").delete();
+        new File(dir, id + "-crop.jpg").delete();
         File[] fs = dir.listFiles((d, n) -> n.startsWith("ssf-" + id + ".") || n.startsWith("ssf-" + id + "-"));
         if (fs != null) for (File f : fs) f.delete();
     }

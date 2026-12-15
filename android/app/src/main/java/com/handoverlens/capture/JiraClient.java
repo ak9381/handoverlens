@@ -15,7 +15,7 @@ import org.json.JSONObject;
  * The unit, room, words and marked point travel as the handoverlens.capture property in the create call,
  * so SmartSnagFix can route it the moment it exists. The photo follows as an attachment.
  */
-final class JiraClient {
+final class JiraClient implements Walk.Jira {
     private final String base;
     private final String auth;
 
@@ -45,12 +45,10 @@ final class JiraClient {
      * Any capture: the place for the summary, the property (a plain capture or a re-check), the words, and the line
      * under them in the description (null: the usual one).
      */
-    String raise(String project, String where, JSONObject capture, String text, String footer) throws Exception {
-        String summary = "[" + where + "] " + (text.length() > 80 ? text.substring(0, 80) + "…" : text);
-        JSONObject doc = new JSONObject().put("type", "doc").put("version", 1).put("content", new JSONArray().put(
-                new JSONObject().put("type", "paragraph").put("content", new JSONArray().put(new JSONObject().put("type", "text").put("text", text + "\n\n" + (footer == null ? "Captured on the SmartSnagFix Capture app." : footer))))));
+    @Override
+    public String raise(String project, String where, JSONObject capture, String text, String footer) throws Exception {
         JSONObject fields = new JSONObject().put("project", new JSONObject().put("key", project)).put("issuetype", new JSONObject().put("name", "Task"))
-                .put("summary", summary).put("description", doc).put("labels", new JSONArray().put("handoverlens-capture"));
+                .put("summary", summary(where, text)).put("description", description(text, footer)).put("labels", new JSONArray().put("handoverlens-capture"));
         JSONObject body = new JSONObject().put("fields", fields).put("properties", new JSONArray().put(new JSONObject().put("key", "handoverlens.capture").put("value", capture)));
         HttpURLConnection c = open("/rest/api/3/issue", "POST");
         c.setRequestProperty("Content-Type", "application/json");
@@ -60,7 +58,47 @@ final class JiraClient {
         return new JSONObject(res).getString("key");
     }
 
-    void attach(String issueKey, byte[] data, String name, String mime) throws Exception {
+    static String summary(String where, String text) { return "[" + where + "] " + (text.length() > 80 ? text.substring(0, 80) + "…" : text); }
+
+    static JSONObject description(String text, String footer) throws Exception {
+        return new JSONObject().put("type", "doc").put("version", 1).put("content", new JSONArray().put(
+                new JSONObject().put("type", "paragraph").put("content", new JSONArray().put(new JSONObject().put("type", "text").put("text", text + "\n\n" + (footer == null ? "Captured on the SmartSnagFix Capture app." : footer))))));
+    }
+
+    /** A walk's Send: the capture property as it now stands (docs/photo-look-contract.md, section 9.5). */
+    @Override
+    public void putCapture(String issueKey, JSONObject capture) throws Exception {
+        if (!Waiting.ISSUE.matcher(issueKey).matches()) throw new IllegalArgumentException("not an item key");
+        HttpURLConnection c = open("/rest/api/3/issue/" + issueKey + "/properties/handoverlens.capture", "PUT");
+        c.setRequestProperty("Content-Type", "application/json");
+        write(c, capture.toString().getBytes(StandardCharsets.UTF_8));
+        read(c);
+        if (c.getResponseCode() >= 300) throw new HttpError(c.getResponseCode());
+    }
+
+    /** Words edited in the walk's review: the summary and description in the format the item was raised with. */
+    @Override
+    public void editWords(String issueKey, String where, String text, String footer) throws Exception {
+        if (!Waiting.ISSUE.matcher(issueKey).matches()) throw new IllegalArgumentException("not an item key");
+        JSONObject body = new JSONObject().put("fields", new JSONObject().put("summary", summary(where, text)).put("description", description(text, footer)));
+        HttpURLConnection c = open("/rest/api/3/issue/" + issueKey, "PUT");
+        c.setRequestProperty("Content-Type", "application/json");
+        write(c, body.toString().getBytes(StandardCharsets.UTF_8));
+        read(c);
+        if (c.getResponseCode() >= 300) throw new HttpError(c.getResponseCode());
+    }
+
+    /** A row deleted in the walk's review; SmartSnagFix forgets the punch item on Jira's deleted event. */
+    @Override
+    public void delete(String issueKey) throws Exception {
+        if (!Waiting.ISSUE.matcher(issueKey).matches()) throw new IllegalArgumentException("not an item key");
+        HttpURLConnection c = open("/rest/api/3/issue/" + issueKey, "DELETE");
+        read(c);
+        if (c.getResponseCode() >= 300) throw new HttpError(c.getResponseCode());
+    }
+
+    @Override
+    public void attach(String issueKey, byte[] data, String name, String mime) throws Exception {
         String boundary = "hl" + System.currentTimeMillis();
         HttpURLConnection c = open("/rest/api/3/issue/" + issueKey + "/attachments", "POST");
         c.setRequestProperty("X-Atlassian-Token", "no-check");
@@ -243,7 +281,8 @@ final class JiraClient {
     static String browseUrl(String site, String issueKey) { return new JiraClient(site, "", "").browseUrl(issueKey); }
 
     /** The photo read on an item (handoverlens.look), or null while there is none yet (404). */
-    JSONObject look(String issueKey) throws java.io.IOException {
+    @Override
+    public JSONObject look(String issueKey) throws java.io.IOException {
         if (!Waiting.ISSUE.matcher(issueKey).matches()) throw new java.io.IOException("not an item key");
         HttpURLConnection c = open("/rest/api/3/issue/" + issueKey + "/properties/" + Look.PROP, "GET");
         String res = read(c);
