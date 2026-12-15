@@ -23,15 +23,25 @@ async function mock(): Promise<Mock> {
 }
 
 /** The calls that only read (the mock saves its store after every other call). */
-export const READS = new Set(['graphStatus', 'propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief', 'getProcedureChanges', 'getItemTrail', 'getItemThread', 'getItemReplay', 'portalReplay', 'getVpSummary', 'searchJql', 'waitingFor', 'getUnitItems']);
+export const READS = new Set(['getHome', 'getIssuePanel', 'graphStatus', 'propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief', 'getProcedureChanges', 'getItemTrail', 'getItemThread', 'getItemReplay', 'portalReplay', 'getVpSummary', 'searchJql', 'waitingFor', 'getUnitItems']);
 
 /** Reads by name too, for the ones the mock still saves after (a save that writes nothing is harmless there). */
 const isRead = (name: string) => READS.has(name) || /^(get|list|read|find|search|explain|check|suggest)[A-Z]|(View|Status|Options|Summary)$/.test(name);
 
 export async function call<T = any>(name: string, payload: any = {}): Promise<Result<T>> {
+  if (ONE_CALL[name]) return oneCall(name, payload) as Promise<Result<T>>;
+  return ((await fromOneCall(name, payload)) as Result<T> | null) ?? sendCall<T>(name, payload);
+}
+
+async function sendCall<T>(name: string, payload: any): Promise<Result<T>> {
   // The button that was pressed shows it is working at once, while the call runs (a write takes seconds on a site).
   const btn = isRead(name) ? null : pressedButton();
   btn?.setAttribute('data-pending', '');
+  // Only the listed reads keep a one-call answer: setPersonaView reads like a read by its name but changes whoami.
+  const keeps = READS.has(name);
+  if (!keeps) writes++;
+  // Mock only: every resolver call by name, so the k6 suites can count them (window.__hlCalls).
+  if (!isForge && typeof window !== 'undefined') ((window as any).__hlCalls ??= []).push(name);
   try {
     const r = isForge ? ((await (await import('@forge/bridge')).invoke(name, payload)) as Result<T>) : ((await (await mock()).call(name, payload)) as Result<T>);
     return r?.ok ? afterCall(name, payload, r) : r;
@@ -39,7 +49,57 @@ export async function call<T = any>(name: string, payload: any = {}): Promise<Re
     return { ok: false, error: { code: 'INTERNAL', message: e instanceof Error ? e.message : String(e) } };
   } finally {
     btn?.removeAttribute('data-pending');
+    if (!keeps) writes++;
   }
+}
+
+// ---------- one call per screen ----------
+// Forge bills KVS reads by size, so the tower page and the issue panel each read through one resolver (getHome,
+// getIssuePanel) that runs the parts on one cached store. A part a component asks for is answered from that call while
+// it is fresh: still running, or done less than ONE_CALL_FRESH_MS ago, with no write from this page since it started.
+// A part asked for again (a tab opened twice) is read on its own, as before.
+const ONE_CALL: Record<string, Record<string, string>> = {
+  getHome: { whoami: 'whoami', getPlanView: 'plan', getDashboard: 'dashboard', getProcedureChanges: 'procedureChanges', musterToday: 'muster', agentActivity: 'activity', contractorScorecard: 'scorecards', graphStatus: 'graph' },
+  // Not the scorecards: the panel's are its own work order's only, and the assign box shows every work order's.
+  getIssuePanel: { whoami: 'whoami', getSnagChain: 'chain', getItemTrail: 'trail', waitingFor: 'waiting', getMaterials: 'materials', getRoomScan: 'roomScan' },
+};
+const ONE_CALL_FRESH_MS = 2000;
+/** Counts write starts and ends: a one-call result read before or during a write answers no part after it. */
+let writes = 0;
+/** used: the parts already handed out. Each goes out once (whoami any number of times): asking again reads again. */
+type Kept = { name: string; key: string; writes: number; done?: number; used: Set<string>; value: Promise<Result<any>> };
+const kept = new Map<string, Kept>();
+const fresh = (k: Kept) => k.writes === writes && (k.done === undefined || Date.now() - k.done < ONE_CALL_FRESH_MS);
+/** The last getHome answer, to tell whether a reread after a write already shows it. */
+let lastHome: any;
+
+/** force: read again even when a fresh answer is kept (a reread after a write, past the index's trail). */
+function oneCall(name: string, payload: any, force = false): Promise<Result<any>> {
+  const key = name === 'getIssuePanel' ? String(payload?.issueKey ?? '').toUpperCase() : '';
+  const had = kept.get(name + key);
+  if (had && fresh(had) && !force) return had.value;
+  const k: Kept = { name, key, writes, used: new Set(), value: sendCall(name, payload) };
+  kept.set(name + key, k);
+  void k.value.then((r) => {
+    k.done = Date.now();
+    if (!r.ok) kept.get(name + key) === k && kept.delete(name + key);
+    else if (name === 'getHome') lastHome = r.data;
+  });
+  return k.value;
+}
+
+/** A part from a fresh one-call result (a copy), or null when there is none and the part is read on its own. */
+async function fromOneCall(name: string, payload: any): Promise<Result<unknown> | null> {
+  const keys = Object.keys(payload ?? {});
+  const ask = keys.length === 0 ? '' : keys.length === 1 && keys[0] === 'issueKey' ? String(payload.issueKey).toUpperCase() : null;
+  if (ask === null) return null;
+  const k = [...kept.values()].find((x) => fresh(x) && ONE_CALL[x.name][name] && (name === 'whoami' || (x.key === ask && !x.used.has(name))));
+  if (!k) return null;
+  if (name !== 'whoami') k.used.add(name);
+  const r = await k.value;
+  const part = r.ok ? (r.data as Record<string, Result<unknown> | undefined>)[ONE_CALL[k.name][name]] : undefined;
+  if (!part) return null;
+  return part.ok ? afterCall(name, payload, structuredClone(part)) : structuredClone(part);
 }
 
 // ---------- the button a call came from ----------
@@ -91,21 +151,52 @@ function afterCall<T>(name: string, payload: any, r: Result<T> & { ok: true }): 
   return r;
 }
 
-/** Reads a list again after any write made on this page, AFTER_WRITE_MS later (the server's lists catch up). */
-export function useAfterWrite(read: () => void) {
-  const fn = useRef(read);
-  fn.current = read;
+type Reader = { read: () => void; home: boolean };
+const readers = new Set<Reader>();
+let rereads: number[] = [];
+if (typeof window !== 'undefined') {
+  window.addEventListener(WROTE_EVENT, (e) => {
+    const { issueKey } = (e as CustomEvent<{ issueKey?: string }>).detail ?? {};
+    const before = lastHome;
+    rereads.forEach(clearTimeout);
+    rereads = AFTER_WRITE_MS.map((ms, i) => window.setTimeout(async () => {
+      // The tower page reads again as one getHome: started first, so every list's parts come from it.
+      const home = [...readers].some((r) => r.home) ? oneCall('getHome', {}, true) : null;
+      readers.forEach((r) => r.read());
+      const r = home && i === 0 ? await home : null;
+      if (r?.ok && homeShows(before, r.data, issueKey)) rereads.forEach(clearTimeout);
+    }, ms));
+  });
+}
+
+/**
+ * Whether a getHome answer after a write shows it: the written item reads differently on the plan than before (as
+ * listed, so through the trailing index), and no waiting row the write answered is still listed. Unknown (no item, no
+ * earlier answer) counts as not shown, so the 5 s reread still runs.
+ */
+function homeShows(before: any, after: any, issueKey?: string): boolean {
+  if (!before || !issueKey) return false;
+  // The item's own stored fields only: waitingOn and rail come from reads by key, which do not trail the write.
+  const item = (d: any) => {
+    const s = d?.plan?.ok ? d.plan.data.units.flatMap((u: any) => u.snags ?? []).find((x: any) => x.issueKey === issueKey) : undefined;
+    return JSON.stringify(s ? { ...s, waitingOn: undefined, rail: undefined } : null);
+  };
+  if (item(before) === item(after)) return false;
+  const rows: { issueKey: string; what: string }[] = after?.dashboard?.ok ? after.dashboard.data.approvals ?? [] : [];
+  return !answered.some((a) => a.issueKey === issueKey && rows.some((x) => x.issueKey === issueKey && a.what.test(x.what)));
+}
+
+/**
+ * Reads a list again after any write made on this page, AFTER_WRITE_MS later (the server's lists catch up). The tower
+ * page passes 'getHome': each reread is then one getHome, and the last is skipped when the first already shows the write.
+ */
+export function useAfterWrite(read: () => void, oneCallName?: 'getHome') {
+  const me = useRef<Reader>({ read, home: !!oneCallName });
+  me.current.read = read;
   useEffect(() => {
-    let timers: number[] = [];
-    const onWrite = () => {
-      timers.forEach(clearTimeout);
-      timers = AFTER_WRITE_MS.map((ms) => window.setTimeout(() => fn.current(), ms));
-    };
-    window.addEventListener(WROTE_EVENT, onWrite);
-    return () => {
-      window.removeEventListener(WROTE_EVENT, onWrite);
-      timers.forEach(clearTimeout);
-    };
+    const r = me.current;
+    readers.add(r);
+    return () => void readers.delete(r);
   }, []);
 }
 

@@ -10,7 +10,7 @@
 // Run: k6 run e2e/k6/tower-dashboard.js (HL_ONLY=<name> runs one). HL_URL points at the preview.
 import { browser } from 'k6/browser';
 import { Trend } from 'k6/metrics';
-import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, shiftSoFar, sideways } from './lib.js';
+import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, shiftSoFar, sideways } from './lib.js';
 
 const towerOpenMs = new Trend('tower_open_ms', true);
 const ACTIONS = ['tower-open-unit', 'tower-key-open', 'list-toggle', 'grid-open-unit'];
@@ -510,8 +510,47 @@ async function planTapPicksRoom() {
   }
 }
 
+/**
+ * KVS reads are billed by size: the tower page reads through one getHome and the issue panel through one getIssuePanel
+ * (window.__hlCalls counts every resolver call the preview's api.ts sends). A write's rereads are one getHome each, and
+ * the 5 s one is skipped when the 1.5 s one already shows the write.
+ */
+async function oneCallReads() {
+  const HOME_PARTS = ['whoami', 'getPlanView', 'getDashboard', 'getProcedureChanges', 'musterToday', 'agentActivity', 'contractorScorecard', 'graphStatus'];
+  const PANEL_PARTS = ['whoami', 'getSnagChain', 'getItemTrail', 'waitingFor', 'getMaterials', 'getRoomScan'];
+  const calls = (page) => page.evaluate(() => window.__hlCalls || []);
+  const n = (list, name) => list.filter((x) => x === name).length;
+  const { context, page } = await openPage(browser, `${HOME}&role=qa`, READY, { name: 'site' });
+  try {
+    await towerUp(page);
+    await page.waitForTimeout(2500);
+    let c = await calls(page);
+    ok(n(c, 'getHome') === 1 && !c.some((x) => HOME_PARTS.includes(x)), `tower load: one getHome and none of its 8 parts on their own (${c.join(', ')})`);
+    await page.evaluate(() => (window.__hlCalls = []));
+    const acc = await asRole(page, 'HL-10', 'qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra hand needed to carry the tiles up' });
+    await page.waitForTimeout(6500);
+    c = await calls(page);
+    ok(acc.ok && n(c, 'getHome') === 1 && !c.some((x) => HOME_PARTS.includes(x)), `after a write: one getHome reread, the 5 s one skipped as the first shows it (${c.join(', ')})`);
+    await page.goto(BASE + '?mock&role=qa&indexlag=3000', { waitUntil: 'load' });
+    await page.locator(READY).waitFor({ timeout: 15000 });
+    await page.waitForTimeout(2500);
+    await page.evaluate(() => (window.__hlCalls = []));
+    const signed = await asRole(page, 'HL-10', 'witness', 'signAndClose', {});
+    await page.waitForTimeout(6500);
+    c = await calls(page);
+    ok(signed.ok && n(c, 'getHome') === 2, `a write the lists still trail (?indexlag=3000): getHome at 1.5 s and again at 5 s (${c.join(', ')})`);
+    await page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-3', { waitUntil: 'load' });
+    await page.locator('[data-testid="chain"]').waitFor({ timeout: 15000 });
+    await page.waitForTimeout(2500);
+    c = await calls(page);
+    ok(n(c, 'getIssuePanel') === 1 && !c.some((x) => PANEL_PARTS.includes(x)), `panel open: one getIssuePanel and none of its parts on their own (${c.join(', ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  for (const [name, fn] of Object.entries({ returnVisitTower, itemReplacesPlan, planTapPicksRoom, opensOnTower, colorsMatchRule, hoverAndOpen, listToggle, rolesFirst, reducedMotionGrid, narrow, keyboard, noShift, openBudget, landingIsTower, sliceOpensUnit3D, itemZooms, unitPhone, dotRule, towerAlone })) {
+  for (const [name, fn] of Object.entries({ oneCallReads, returnVisitTower, itemReplacesPlan, planTapPicksRoom, opensOnTower, colorsMatchRule, hoverAndOpen, listToggle, rolesFirst, reducedMotionGrid, narrow, keyboard, noShift, openBudget, landingIsTower, sliceOpensUnit3D, itemZooms, unitPhone, dotRule, towerAlone })) {
     if (__ENV.HL_ONLY && !__ENV.HL_ONLY.split(',').includes(name)) continue;
     try {
       await fn();

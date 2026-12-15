@@ -25,6 +25,8 @@ HL_ONLY=qa,crew k6 run e2e/k6/personas.js      # every persona end to end (admin
 # Forge storage's lagging list indexes: pins, waiting rows, triage and owner cards catch up), refusalKept (red refusal
 # kept across relayout); tower-dashboard.js returnVisitTower, itemReplacesPlan, planTapPicksRoom; feature-edges.js
 # vpPanelOpen (tabs and VP numbers with the panel open); journeys.js billCheck (line numbers, status comma).
+# KVS read budget (15 Dec): tower-dashboard.js oneCallReads counts resolver calls (window.__hlCalls): a tower load is
+# one getHome, a write's rereads one getHome each (the 5 s one skipped once the 1.5 s one shows it), a panel one getIssuePanel.
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```

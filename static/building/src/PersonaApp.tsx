@@ -1,7 +1,7 @@
 // Persona shell: Developer / Contractor / Tenant are views on top of the four roles.
 // In demo mode one person can switch between them; outside demo mode the persona follows the role.
 import { useCallback, useEffect, useState } from 'react';
-import type { Persona, Role } from '@app/core/types';
+import type { Persona, Result, Role } from '@app/core/types';
 import { call } from './api';
 import Building, { BUILDING_EVENT, PROPERTY_EVENT } from './Building';
 import ContractorQueue from './ContractorQueue';
@@ -25,25 +25,30 @@ export default function PersonaApp() {
   // Contractor companies and units come from the property (or the demo), never a fixed list.
   const [companies, setCompanies] = useState<string[]>([]);
   const [flats, setFlats] = useState<{ unitId: string; flat: string }[]>([]);
-  useEffect(() => {
-    call<{ workorders: { contractorName: string }[]; units: { unitId: string; flat: string; typeId: string }[] }>('getPlanView', {}).then((r) => {
-      if (!r.ok) return;
-      setCompanies([...new Set(r.data.workorders.map((w) => w.contractorName))]);
-      setFlats(r.data.units.filter((u) => u.typeId !== 'common').slice(0, 200).map((u) => ({ unitId: u.unitId, flat: u.flat })));
-    });
-  }, [epoch]);
-
-  const load = useCallback(async () => {
-    const r = await call<Who>('whoami');
-    if (r.ok) setWho(r.data);
-    else setErr(r.error.message);
+  type Plan = { workorders: { contractorName: string }[]; units: { unitId: string; flat: string; typeId: string }[] };
+  const takePlan = useCallback((r: Result<Plan>) => {
+    if (!r.ok) return;
+    setCompanies([...new Set(r.data.workorders.map((w) => w.contractorName))]);
+    setFlats(r.data.units.filter((u) => u.typeId !== 'common').slice(0, 200).map((u) => ({ unitId: u.unitId, flat: u.flat })));
   }, []);
   useEffect(() => {
-    load();
+    if (epoch) call<Plan>('getPlanView', {}).then(takePlan);
+  }, [epoch, takePlan]);
+
+  const takeWho = useCallback((r: Result<Who>) => (r.ok ? setWho(r.data) : setErr(r.error.message)), []);
+  const load = useCallback(async () => takeWho(await call<Who>('whoami')), [takeWho]);
+  useEffect(() => {
+    // The first paint reads the tower page in one call (KVS reads are billed by size): the building under it takes its
+    // parts from the same answer.
+    call<{ whoami: Result<Who>; plan: Result<Plan> }>('getHome').then((h) => {
+      if (!h.ok) return setErr(h.error.message);
+      takeWho(h.data.whoami);
+      takePlan(h.data.plan);
+    });
     // A builder's own property was just set up: reload who we are, so the demo pill goes.
     window.addEventListener(PROPERTY_EVENT, load);
     return () => window.removeEventListener(PROPERTY_EVENT, load);
-  }, [load]);
+  }, [load, takeWho, takePlan]);
   // The builder's view starts on the first choice (demo or my property) or the setup: no demo pill until a building is up.
   const [buildingShown, setBuildingShown] = useState(false);
   useEffect(() => {

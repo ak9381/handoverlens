@@ -6,6 +6,7 @@ import { formatBlock, photoName } from '@app/core/phoneBlock';
 import { doorCode } from '@app/core/proof';
 import { FakeConfluence, FakeGraph, FakeJira, FakeJiraAdmin, FakePeople, MemoryStore } from '@app/service/memory';
 import { CONNECTION_KEY } from '@app/service/graphSync';
+import { memoStore } from '@app/service/memoStore';
 import { PropertySetup } from '@app/service/propertySetup';
 import { PropertyBook } from '@app/service/propertyBook';
 import { PREVIEW_JOIN_TYPE } from '@app/service/fixers';
@@ -177,9 +178,14 @@ export async function createMock() {
   people.project = [{ accountId: 'site-config-bot', name: 'site-config-bot' }, { accountId: 'dana-lee', name: 'Dana Lee' }, { accountId: 'omar-diaz', name: 'Omar Diaz' }];
   // Teamwork Graph: the preview is connected (?nograph: as a site before an admin connects it); pushes stay in memory.
   const graph = new FakeGraph();
-  const svc = new PhoneDesk({ store, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, demoTools: q.has('demotools'), graph });
+  // As on a site, each call reads through its own read cache (src/service/memoStore.ts), so the preview and its k6 suites
+  // run the cache. The seeding below runs uncached, as before. shortcut: calls that overlap share the newest cache, as the browser has no per-call context; fine for
+  // one person's preview.
+  let perCall: MemoryStore = store;
+  const cached = new Proxy(store, { get: (_t, prop) => Reflect.get(perCall, prop) }) as MemoryStore;
+  const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, demoTools: q.has('demotools'), graph });
   jira.validator = (k) => svc.validateClose(k);
-  const rooms = new RoomScanDesk({ store, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
+  const rooms = new RoomScanDesk({ store: cached, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   const looker = new SampleLooker();
   const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v) });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
@@ -212,8 +218,8 @@ export async function createMock() {
     // ?fresh: an empty site, as a judge or builder first sees it.
     await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL', spaceKey: 'DD', demoMode: true });
   }
-  const ps = new PropertySetup({ store, jira, confluence, now });
-  const book = new PropertyBook({ store, jira, confluence, now });
+  const ps = new PropertySetup({ store: cached, jira, confluence, now });
+  const book = new PropertyBook({ store: cached, jira, confluence, now });
   const persist = () => save({ store: store.snapshot(), jira: jira.snapshot(), confluence: confluence.snapshot(), ahead: previewAhead() });
 
   // Deep links for demos and tests
@@ -264,7 +270,7 @@ export async function createMock() {
   const SETUP_CALLS = new Set(['setupDemoDev', 'setupWorkspace', 'resetDemo', 'clearProperty']);
   const logged = async (action: string, issueKey: string | undefined, pending: Promise<any>) => {
     const r = await pending;
-    await recordActivity(store, activityEntry(action, issueKey ? String(issueKey).toUpperCase() : undefined, me.accountId, r, now()));
+    await recordActivity(cached, activityEntry(action, issueKey ? String(issueKey).toUpperCase() : undefined, me.accountId, r, now()));
     // The row is a write even when the action only reads (READS skips the save after the call): keep it over a reload.
     await persist();
     return r;
@@ -316,6 +322,11 @@ export async function createMock() {
       return r;
     },
     getRoomScan: (p) => rooms.getRoomScan(me, p),
+    // As the resolver in src/index.ts: the panel in one call, with the room scan beside it.
+    getIssuePanel: async (p) => {
+      const [panel, roomScan] = await Promise.all([svc.getIssuePanel(me, p ?? {}), rooms.getRoomScan(me, p ?? {})]);
+      return panel.ok ? { ...panel, data: { ...panel.data, roomScan } } : panel;
+    },
     roomScanPart: (p) => rooms.roomScanPart(me, p),
     startRoomScan: (p) => rooms.startRoomScan(me, p),
     roomScanStatus: (p) => rooms.roomScanStatus(me, p),
@@ -377,6 +388,7 @@ export async function createMock() {
     call: async (name: string, payload: any) => {
       // ?slowsetup=ms: each setup or reset call takes that long, as on a slow new site (the progress lines can be seen).
       await new Promise((r) => setTimeout(r, SETUP_CALLS.has(name) ? slowSetup : 40));
+      perCall = memoStore(store);
       const fn = map[name] ?? (typeof S[name] === 'function' ? (p: any) => S[name](me, p) : null);
       if (!fn) return { ok: false, error: { code: 'NOT_FOUND', message: `No mock for ${name}` } };
       const out = await fn(payload);

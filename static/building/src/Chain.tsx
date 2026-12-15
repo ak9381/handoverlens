@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import type { GateResult, Role, Missing, CauseClass } from '@app/core/types';
+import type { GateResult, Result, Role, Missing, CauseClass } from '@app/core/types';
 import { CAUSE_CLASSES, DISCIPLINES, ROLES } from '@app/core/types';
 import { lookDiscipline, lookTradeWords } from '@app/core/look';
 import { dueWords, fmtDate } from '@app/core/rera';
@@ -371,7 +371,9 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const load = useCallback(async () => {
     // The thread is read with the chain, so the notified line arrives with the band and never pushes it down.
     // The decision waiting on the viewer comes with the chain, so the card paints with the band and nothing moves.
-    const [r, t, w] = await Promise.all([call<SnagChain>('getSnagChain', { issueKey }), call<{ notified?: { names: string[]; at: string } }>('getItemThread', { issueKey }), call<WaitingFor>('waitingFor', { issueKey })]);
+    // One call for the panel (KVS reads are billed by size): the trail, materials and room cards take their parts from it.
+    const [p, t] = await Promise.all([call<{ chain: Result<SnagChain>; waiting: Result<WaitingFor> }>('getIssuePanel', { issueKey }), call<{ notified?: { names: string[]; at: string } }>('getItemThread', { issueKey })]);
+    const [r, w] = p.ok ? [p.data.chain, p.data.waiting] : [p, p];
     setNotified(t.ok && t.data.notified?.names.length ? t.data.notified : null);
     setWaiting(w.ok ? w.data ?? null : undefined);
     setNotIn(!r.ok && !!(r.error.details as { notInHoldpoint?: boolean } | undefined)?.notInHoldpoint);
