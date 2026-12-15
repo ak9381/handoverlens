@@ -6,7 +6,7 @@
 // Steps another person or another channel takes (the phone app's capture, the Rovo action that sends a fixer job, the
 // witness of the crew's hold points) are service calls, the way those channels reach the preview; each is said so.
 // Run: k6 run e2e/k6/personas.js (HL_ONLY=qa runs one: admin, qa, crew, approver, witness, owner, vp, fixer, public,
-// judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed, severity, walkDrafts, ledger). HL_SHOTS=/some/folder keeps the screenshots.
+// judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed, severity, walkDrafts, ledger, setupFirstPaint). HL_SHOTS=/some/folder keeps the screenshots.
 import { browser } from 'k6/browser';
 import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, pickPhoto, seedPhoto, sideways, bannedMarks, snap } from './lib.js';
 
@@ -86,6 +86,9 @@ async function admin() {
     await chk(page, made.length > 0 && made.every((c) => c === 'ok'), `admin: every setup part is ready (${made.join(',')})`);
     const graph = (await text(page, '[data-testid="graph-counts"]')).trim();
     await chk(page, /^In Teamwork Graph: \d+ items, \d+ contractors, \d+ decisions$/.test(graph), `admin: the Teamwork Graph line counts the demo ("${graph}")`);
+    // Live 16 Dec: "27 punch items loaded" beside a graph line of 25. The Demo data line counts the items here now.
+    const demoLine = await demoDataLine(page);
+    await chk(page, demoLine === '27 punch items here now.' && /^In Teamwork Graph: 27 items/.test(graph), `admin: the Demo data line and the graph line count the same 27 items ("${demoLine}" / "${graph}")`);
     // Something to undo first: the crew records HL-3 step 3, then the reset puts it back.
     const up = await asRole(page, 'HL-3', 'contractor', 'uploadPhoto', { dataUrl: dataUrl(PHOTO.step3) });
     const rec = up.ok ? await asRole(page, 'HL-3', 'contractor', 'recordStage', { seq: 3, photoKey: up.data.photoKey, capturedAt: await previewNow(page), doorCode: (await chain(page, 'HL-3')).demoDoorCode }) : up;
@@ -905,6 +908,7 @@ async function oldSeed() {
     await chk(page, said === 'Removed 5 items deleted in Jira. The demo is reset: HL-3 is back to steps 1 and 2 recorded.', `oldseed: the reset says how many items deleted in Jira it removed ("${said}")`);
     await chk(page, await until(page, () => /^In Teamwork Graph: 28 items/.test(document.querySelector('[data-testid="graph-counts"]')?.innerText ?? '')), `oldseed: the graph line counts the 27 demo items and the kept comeback ("${await text(page, '[data-testid="graph-counts"]')}")`);
     await chk(page, (await count(page, '.hl-adm-wait')) === 0, `oldseed: nothing waits to retry ("${await text(page, '[data-testid="graph-line"]')}")`);
+    await chk(page, await until(page, () => /28 punch items here now\./.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? '')), `oldseed: after the reset the Demo data line says 28 items here now, as the graph line does ("${await demoDataLine(page)}")`);
     await clean(page, errors, 'oldseed admin');
 
     // The tip, with the role already the Witness: the line beside the switcher still says who you are.
@@ -968,6 +972,9 @@ async function severity() {
     await chk(page, o1 && o1.snag.severity === 'cosmetic' && o1.snag.lane === 'proven', `severity: the owner report's Cosmetic is saved, still the full procedure (${o1 ? `${o1.snag.severity} ${o1.snag.lane}` : '?'})`);
     await page.locator('[data-testid="details"] summary').first().click();
     await chk(page, (await page.locator('[data-testid="severity-cosmetic"]').getAttribute('aria-pressed')) === 'true', 'severity: Cosmetic stays picked after Details opens');
+    // Live 16 Dec (HL-55): Cosmetic picked beside "Full procedure because: Water on". The lane line no longer argues.
+    const lane = (await text(page, '[data-testid="details"] [data-testid="lane"]')).trim();
+    await chk(page, lane === 'Full procedure for now. QA may switch to a quick fix.', `severity: with Cosmetic picked the lane line says the full procedure holds for now ("${lane}")`);
     await go(page, `?mock&role=qa&view=panel&issue=${own ? own.issueKey : ''}`);
     await page.locator('[data-testid="triage"] [data-testid="severity"]').waitFor();
     await chk(page, (await page.locator('[data-testid="severity-cosmetic"]').getAttribute('aria-pressed')) === 'true' && (await page.locator('[data-testid="quickfix-suggest"]').count()) === 1, 'severity: after a reload Cosmetic is picked and the suggestion shows');
@@ -986,6 +993,7 @@ async function severity() {
     await chk(page, await until(page, () => !document.querySelector('[data-testid="quickfix-suggest"]')), 'severity: the suggestion goes once QA confirms it');
     const c2 = await chain(page, key);
     await chk(page, c2 && c2.snag.lane === 'quick', `severity: QA's confirmation moves it to the quick fix (${c2 ? c2.snag.lane : '?'})`);
+    await chk(page, await until(page, () => (document.querySelector('[data-testid="lane"]')?.textContent ?? '').trim() === 'Quick fix'), `severity: once QA switches, the lane line says Quick fix ("${await text(page, '[data-testid="lane"]')}")`);
     // A hazard stays Urgent: the other two segments are not offered.
     const hz = await call(page, 'phoneCapture', { unitId: 'A-12-1204', room: 'Kitchen', text: 'Sparks from the outlet by the sink', dataUrl: dataUrl(PHOTO.capture) });
     await go(page, `?mock&role=qa&view=panel&issue=${hz.ok ? hz.data.issueKey : ''}`);
@@ -1099,7 +1107,30 @@ async function ledger() {
   }
 }
 
-const GROUPS = { admin, qa, crew, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed, severity, walkDrafts, ledger };
+/** The Demo data line on the setup page's checklist. */
+const demoDataLine = (page) => page.evaluate(() => [...document.querySelectorAll('.hl-adm-checks li')].find((l) => /Demo data/.test(l.innerText))?.querySelector('.hint')?.innerText.trim() ?? '');
+
+/**
+ * Live 16 Dec: the setup page showed a spinner for 10 to 13 s, then everything at once. With getSetup made slow
+ * (?slowsetupread=4000), the page's frame and the Teamwork Graph line show first, the checks fill in after.
+ */
+async function setupFirstPaint() {
+  const t0 = Date.now();
+  const { context, page, errors } = await openPage(browser, '?mock&reset&view=admin&slowsetupread=4000', '[data-testid="admin-shell"]', { name: 'setup-paint' });
+  try {
+    const shellMs = Date.now() - t0;
+    await chk(page, (await text(page, 'h1')).trim() === 'SmartSnagFix setup' && (await count(page, '[data-testid="admin"]')) === 0, `setup paint: the frame shows while getSetup still runs (${shellMs} ms)`);
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="admin-shell"] [data-testid="graph-counts"]'), null, 3000), 'setup paint: the Teamwork Graph line shows before the checks');
+    await chk(page, (await count(page, '[data-testid="admin-shell"] .hl-skel')) > 0 && (await count(page, '[data-testid="reset-btn"]')) === 0, 'setup paint: the checks and buttons hold their place while they load');
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="admin"] .hl-adm-checks li'), null, 10000), 'setup paint: the checks fill in when getSetup answers');
+    await chk(page, (await demoDataLine(page)) === '27 punch items here now.', `setup paint: then the Demo data line counts the items ("${await demoDataLine(page)}")`);
+    await clean(page, errors, 'setup paint');
+  } finally {
+    await context.close();
+  }
+}
+
+const GROUPS = { setupFirstPaint, admin, qa, crew, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed, severity, walkDrafts, ledger };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && !__ENV.HL_ONLY.split(',').includes(name)) continue;

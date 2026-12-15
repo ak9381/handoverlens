@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { call, loadDemoInParts, resetDemoInBatches } from './api';
 import { startTipAgain } from './StartHere';
-import { ErrorMsg, Notice, Spinner, type Msg } from './ui';
+import { ErrorMsg, Notice, Skeleton, type Msg } from './ui';
 import WhatsAppConnect from './WhatsAppConnect';
 import GraphLine from './GraphLine';
 import MaterialsPolicyCard from './MaterialsPolicyCard';
@@ -118,9 +118,10 @@ export default function Admin() {
     load();
   }, []);
   if (err) return <div className="hl-page hl-admin"><ErrorMsg message={err} /></div>;
-  if (!s) return <Spinner />;
-  const st = s.settings;
-  const done = s.checks.filter((c) => c.ok).length;
+  // The page's frame and the Teamwork Graph line show at once; the checks fill in when getSetup answers (live: 10 to 13 s
+  // of spinner before anything showed). The rest of the page waits for the settings it is built from.
+  const st = s?.settings ?? {};
+  const done = s ? s.checks.filter((c) => c.ok).length : 0;
   const keyBad = form.projectKey !== '' && !/^[A-Z][A-Z0-9]{1,9}$/.test(form.projectKey);
   const badLine = form.companies.split('\n').findIndex((l) => l.trim() !== '' && !/^[^=]+=[^=]+$/.test(l));
   const saveAdvanced = async () => {
@@ -133,21 +134,23 @@ export default function Admin() {
     load();
   };
   return (
-    <div className="hl-page hl-admin" data-testid="admin">
+    <div className="hl-page hl-admin" data-testid={s ? 'admin' : 'admin-shell'} aria-busy={!s}>
       <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix</div>
       <h1 className="hl-admin-title">SmartSnagFix setup</h1>
 
       <section className="hl-adm-sec first" data-testid="setup-demodev" aria-labelledby="adm-demo-h">
-        <h2 id="adm-demo-h">{st.seededAt ? 'The demo is set up' : 'Start with the demo'}</h2>
+        <h2 id="adm-demo-h">{!s ? <Skeleton width={220} height={22} /> : st.seededAt ? 'The demo is set up' : 'Start with the demo'}</h2>
         <p className="hl-adm-lead">
-          {st.seededAt
+          {!s ? <Skeleton lines={2} /> : st.seededAt
             ? 'Open Apps, then SmartSnagFix, to see the tower. A tip there says where to start. On any punch item, open SmartSnagFix in the right column under the fields.'
             : `One button builds a sample tower with ${SEED_SNAGS.length} punch items on this site: a Jira project, the procedure pages and the gate on Done. A few minutes on a new site, each part named as it runs.`}
         </p>
-        <div className="hl-set-actions">
-          <button type="button" className={`hl-btn${st.seededAt ? '' : ' primary'}`} data-testid="setup-btn" disabled={busy} onClick={setup}>{st.seededAt || st.seedDraft ? 'Run setup again' : 'Set up the demo'}</button>
-          <button type="button" className="hl-btn" data-testid="reset-btn" disabled={busy || !st.seededAt || resetAsk} aria-expanded={resetAsk} onClick={() => setResetAsk(true)}>Reset the demo</button>
-        </div>
+        {s ? (
+          <div className="hl-set-actions">
+            <button type="button" className={`hl-btn${st.seededAt ? '' : ' primary'}`} data-testid="setup-btn" disabled={busy} onClick={setup}>{st.seededAt || st.seedDraft ? 'Run setup again' : 'Set up the demo'}</button>
+            <button type="button" className="hl-btn" data-testid="reset-btn" disabled={busy || !st.seededAt || resetAsk} aria-expanded={resetAsk} onClick={() => setResetAsk(true)}>Reset the demo</button>
+          </div>
+        ) : <Skeleton width={300} height={36} />}
         {resetAsk && (
           <div className="hl-set-confirm" role="group" aria-label="Reset the demo" data-testid="reset-confirm">
             <p>Reset the demo? The {SEED_SNAGS.length} demo punch items go back to their starting state. Steps, photos and sign-offs recorded on them since are removed.</p>
@@ -165,6 +168,7 @@ export default function Admin() {
             ))}
           </ul>
         )}
+        {!s ? <Skeleton lines={6} height={20} /> : <>
         <h3 className="hl-adm-sub" id="adm-checks-h">{done === s.checks.length ? 'What setup made' : `${done} of ${s.checks.length} ready`}</h3>
         <ul className="hl-adm-checks" aria-labelledby="adm-checks-h">
           {s.checks.map((c) => {
@@ -179,10 +183,12 @@ export default function Admin() {
             );
           })}
         </ul>
+        </>}
         <GraphLine key={graphKey} />
         <p className="hl-adm-own">Your own property: in Apps, open SmartSnagFix and press Set up my own property.</p>
       </section>
 
+      {s && <>
       <section className="hl-adm-sec" data-testid="local-rules" aria-labelledby="adm-rules-h">
         <h2 id="adm-rules-h">Rules</h2>
         <p className="hl-adm-state"><span>Rules: {st.rulesPack === 'custom' ? st.rulesApproval?.label : rulesFor(st.rulesPack).label}</span></p>
@@ -254,6 +260,7 @@ export default function Admin() {
           <Notice msg={storyMsg} testId="video-story-msg" />
         </details>
       )}
+      </>}
     </div>
   );
 }

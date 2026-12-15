@@ -40,6 +40,7 @@ function App() {
         // The screen's data starts with its code, not after it (one resolver call each).
         if (c.kind === 'building') prefetch('getHome');
         if (c.kind === 'panel' && c.issueKey) prefetch('getIssuePanel', { issueKey: c.issueKey });
+        if (c.kind === 'admin') prefetch('getSetup');
         setCtx(c);
       })
       .catch((e) => setErr(String(e)));

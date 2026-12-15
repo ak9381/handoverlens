@@ -287,6 +287,8 @@ export async function createMock() {
   const S = svc as any;
   const slowSetup = Math.min(5000, Math.max(40, Number(q.get('slowsetup')) || 40));
   const SETUP_CALLS = new Set(['setupDemoDev', 'setupWorkspace', 'resetDemo', 'clearProperty']);
+  // ?slowsetupread=ms: the setup page's getSetup takes that long, as a cold Forge call on a site does (live: 10 to 13 s).
+  const slowSetupRead = Math.min(15_000, Math.max(40, Number(q.get('slowsetupread')) || 40));
   const logged = async (action: string, issueKey: string | undefined, pending: Promise<any>) => {
     const r = await pending;
     await recordActivity(cached, activityEntry(action, issueKey ? String(issueKey).toUpperCase() : undefined, me.accountId, r, now()));
@@ -421,7 +423,7 @@ export async function createMock() {
   return {
     call: async (name: string, payload: any) => {
       // ?slowsetup=ms: each setup or reset call takes that long, as on a slow new site (the progress lines can be seen).
-      await new Promise((r) => setTimeout(r, SETUP_CALLS.has(name) ? slowSetup : 40));
+      await new Promise((r) => setTimeout(r, SETUP_CALLS.has(name) ? slowSetup : name === 'getSetup' ? slowSetupRead : 40));
       perCall = memoStore(store);
       const fn = map[name] ?? (typeof S[name] === 'function' ? (p: any) => S[name](me, p) : null);
       if (!fn) return { ok: false, error: { code: 'NOT_FOUND', message: `No mock for ${name}` } };

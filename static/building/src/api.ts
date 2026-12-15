@@ -62,6 +62,8 @@ const ONE_CALL: Record<string, Record<string, string>> = {
   getHome: { whoami: 'whoami', getPlanView: 'plan', getDashboard: 'dashboard', getProcedureChanges: 'procedureChanges', musterToday: 'muster', agentActivity: 'activity', contractorScorecard: 'scorecards', graphStatus: 'graph' },
   // Not the scorecards: the panel's are its own work order's only, and the assign box shows every work order's.
   getIssuePanel: { whoami: 'whoami', getSnagChain: 'chain', getItemTrail: 'trail', waitingFor: 'waiting', getMaterials: 'materials', getRoomScan: 'roomScan' },
+  // The setup page's own call, kept only so it can start with the page's code (no parts).
+  getSetup: {},
 };
 const ONE_CALL_FRESH_MS = 2000;
 /** Counts write starts and ends: a one-call result read before or during a write answers no part after it. */
@@ -98,7 +100,7 @@ function oneCall(name: string, payload: any, force = false, keepMs = ONE_CALL_FR
  * The first screen's one call, sent as soon as the page knows which screen it is, while that screen's code still loads.
  * Kept up to 20 s for the screen to take (then the usual 2 s); a write in between drops it, as for any kept answer.
  */
-export function prefetch(name: 'getHome' | 'getIssuePanel', payload: Record<string, unknown> = {}) {
+export function prefetch(name: 'getHome' | 'getIssuePanel' | 'getSetup', payload: Record<string, unknown> = {}) {
   void oneCall(name, payload, false, 20_000);
 }
 

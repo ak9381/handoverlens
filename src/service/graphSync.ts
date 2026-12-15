@@ -292,8 +292,8 @@ export class GraphDesk {
   }
 
   async status(): Promise<GraphSyncStatus> {
-    const conn = await this.connection();
-    const [items, pending, sync, s] = await Promise.all([this.h.store.listMeta<{ contractor?: string; decisions?: number }>(ITEM_PREFIX), this.h.store.getMeta<string[]>(PENDING_KEY), this.h.store.getMeta<{ at: string; error?: string }>(SYNC_KEY), this.h.store.getSettings()]);
+    // One round: the connection is read beside the rest (the setup page's first paint waits on this line).
+    const [conn, items, pending, sync, s] = await Promise.all([this.connection(),this.h.store.listMeta<{ contractor?: string; decisions?: number }>(ITEM_PREFIX), this.h.store.getMeta<string[]>(PENDING_KEY), this.h.store.getMeta<{ at: string; error?: string }>(SYNC_KEY), this.h.store.getSettings()]);
     return {
       connected: !!conn,
       items: items.length,
