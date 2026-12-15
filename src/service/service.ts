@@ -2323,7 +2323,10 @@ export class HandoverService {
       const late = -due.daysLeft;
       if (sn.portalRequestKey) await this.deps.jira.commentOnRequest(sn.portalRequestKey, `Overdue by ${late} day${late === 1 ? '' : 's'}. ${sn.issueKey} is waiting on your next step.`).catch(() => undefined);
       if (sn.ownerRequestKey) await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `This is taking longer than we aimed for. We've reminded the repair team.`).catch(() => undefined);
-      await this.store.atomically([{ kind: 'snag', value: { ...sn, nudgedOn: today } }]);
+      // Read again: the comments take a second or so, and QA may have signed the item meanwhile (never write the old copy).
+      const cur = await this.store.getSnag(sn.issueKey);
+      if (!cur || DONE_STATES.includes(cur.state)) continue;
+      await this.store.atomically([{ kind: 'snag', value: { ...cur, nudgedOn: today } }]);
       nudged++;
     }
     return { nudged };
