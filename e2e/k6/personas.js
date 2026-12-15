@@ -203,6 +203,10 @@ async function qa() {
     await page.getByTestId('decide-claim').waitFor();
     await page.locator('#claim-reason-6').fill('Extra hand needed to carry the tiles up');
     await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted/.test(document.body.innerText)));
+    // Live 15 Dec: the accepted claim still showed as crew above headcount on the VP view.
+    await go(page, '?mock&role=qa&tab=vp');
+    await page.locator('[data-testid="vp-disc-comebacks_at_step"]').waitFor();
+    await chk(page, (await count(page, '[data-testid="vp-disc-crew_above_headcount"]')) === 0, 'qa: once accepted, HL-10 step 6 no longer shows as crew above headcount on the VP view');
     await go(page, '?mock&role=witness&view=panel&issue=HL-10');
     await page.getByTestId('decide-sign').waitFor();
     await chk(page, /^Every step is proven\. Sign and close HL-10\.$/.test(await text(page, '[data-testid="decide"] h3')), 'qa: the fully proven item waits on the sign-off card');
