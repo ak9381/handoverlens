@@ -7,7 +7,7 @@ import { createPortal } from 'react-dom';
 import type { Replay as ReplayData, ReplayEvent, ReplayState } from '@app/core/replay';
 import { parseUnitId, typeFor } from '@app/core/layout';
 import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrations';
-import { call } from './api';
+import { call, useAfterWrite } from './api';
 import { dayTime } from './clock';
 import { Icon } from './icons';
 import { Skeleton, StatusGlyph } from './ui';
@@ -132,6 +132,9 @@ export default function Replay({ onClose, actions, card, onItem, ...src }: Sourc
   useEffect(() => setPick(src.issueKey), [src.issueKey]);
   useEffect(() => onItem?.(pick), [pick]);
   const root = useRef<HTMLElement>(null);
+  // The whole unit's markers read again after a write on this page (a punch item raised on its plan).
+  const [reread, setReread] = useState(0);
+  useAfterWrite(() => !pick && src.unitId && setReread((n) => n + 1));
 
   useEffect(() => {
     let live = true;
@@ -152,7 +155,7 @@ export default function Replay({ onClose, actions, card, onItem, ...src }: Sourc
     return () => {
       live = false;
     };
-  }, [pick, src.requestKey, src.unitId]);
+  }, [pick, src.requestKey, src.unitId, reread]);
   useEffect(() => {
     root.current?.focus({ preventScroll: true });
     // The model's code loads while the timeline is read, not after it.

@@ -353,3 +353,12 @@ input[type='date'].hl-input::-webkit-calendar-picker-indicator { opacity: 0.7; c
 .hl-plan-openings .swing { fill: none; stroke: var(--hl-subtle); }
 .hl-plan-openings .win { fill: var(--hl-surface); stroke: var(--hl-text); }
 .hl-plan-openings .win-line { stroke: var(--hl-text); }
+
+/* A pressed button while its call runs (api.ts marks it): a bar moving along its foot, drawn as a background image so
+   the button keeps its size and place and nothing around it moves. */
+button[data-pending] { cursor: progress; background-image: linear-gradient(currentColor, currentColor); background-size: 40% 3px; background-repeat: no-repeat; background-position: -100% 100%; animation: hl-pending 1.1s linear infinite; }
+@keyframes hl-pending { from { background-position: -100% 100%; } to { background-position: 200% 100%; } }
+@media (prefers-reduced-motion: reduce) {
+  button[data-pending] { animation: none; background-size: 100% 3px; background-position: 0 100%; }
+}
+.hl-back-chev { transform: rotate(180deg); }

@@ -17,6 +17,7 @@ import { previewAhead, previewNow, setPreviewAhead } from './previewClock';
 import { PROCEDURES } from '@app/seed/demodev';
 import { samplePhotoUrl } from '@app/seed/illustrations';
 import { activityEntry, recordActivity } from '@app/core/activity';
+import { READS } from './api';
 
 /**
  * Mock mode has no Worker and no model: "Scan the room" really reads the frames from the video, waits a few seconds,
@@ -155,7 +156,6 @@ async function clear(): Promise<void> {
   await save(undefined);
 }
 
-const READS = new Set(['graphStatus', 'propertySummary', 'whoami', 'getPlanView', 'getUnit', 'getSnagChain', 'getPhoto', 'explainBlock', 'findProcedure', 'getProcedure', 'getSetup', 'tenantView', 'contractorQueue', 'getDashboard', 'billStatement', 'contractorScorecard', 'getRates', 'getLayoutDraft', 'getPlanImage', 'doorCodes', 'whatsappSetup', 'musterToday', 'runningBills', 'runningBillSheet', 'getRoomScan', 'getRoomScanModel', 'getRoomScanLayout', 'getMaterials', 'getMaterialsPolicy', 'getStock', 'explainMaterials', 'nearbyContractors', 'readPropertyBook', 'checkPropertyBook', 'agentActivity', 'residentBrief', 'getProcedureChanges', 'getItemTrail', 'getItemThread', 'getItemReplay', 'portalReplay', 'getVpSummary', 'searchJql', 'waitingFor', 'getUnitItems']);
 
 export async function createMock() {
   const store = new MemoryStore();
@@ -237,6 +237,27 @@ export async function createMock() {
   // request, through the same trigger the site runs. The panel's proof line and the bill check then show phone steps.
   if (q.has('phonestep') && !(await store.listRecords('HL-3')).some((r) => r.channel === 'phone')) await phoneSteps(svc, store, jira);
   await persist();
+  // ?indexlag=ms: list reads see a punch item's change only that long after it, as Forge storage's indexes do on a site
+  // (a read by key is current). The lists on screen must catch up without a reload.
+  const lag = Math.min(10_000, Math.max(0, Number(q.get('indexlag')) || 0));
+  if (lag) {
+    type Snag = NonNullable<Awaited<ReturnType<typeof store.getSnag>>>;
+    const seen = new Map<string, { at: number; s: Snag | undefined }[]>();
+    const [get, put, list] = [store.getSnag.bind(store), store.putSnag.bind(store), store.listSnags.bind(store)];
+    store.putSnag = async (s) => {
+      if (!seen.has(s.issueKey)) seen.set(s.issueKey, [{ at: 0, s: await get(s.issueKey) }]);
+      seen.get(s.issueKey)!.push({ at: Date.now(), s: structuredClone(s) });
+      await put(s);
+    };
+    store.listSnags = async () => {
+      const by = Date.now() - lag;
+      return (await list()).flatMap((x) => {
+        const h = seen.get(x.issueKey);
+        const s = h ? h.filter((e) => e.at <= by).at(-1)?.s : x;
+        return s ? [structuredClone(s)] : [];
+      });
+    };
+  }
 
   const S = svc as any;
   const slowSetup = Math.min(5000, Math.max(40, Number(q.get('slowsetup')) || 40));

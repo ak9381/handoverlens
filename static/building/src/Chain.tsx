@@ -303,7 +303,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
           {/* The same outlined button on every punch item, always last in the action row under the headline, so it
               never moves between roles or states. */}
           {/* With no plan, Ask would propose one: the box under the band already offers that, once. */}
-          {role !== 'contractor' && !quiet && !(!data.plan && snag.lane !== 'quick' && !closed) && <button className="hl-btn" onClick={onAsk}>Ask SmartSnagFix</button>}
+          {role !== 'contractor' && !quiet && !(!data.plan && snag.lane !== 'quick' && !closed) && <button className="hl-btn" data-testid="gate-ask" onClick={onAsk}>Ask SmartSnagFix</button>}
           {/* The reason a locked close gives sits on its own line under the buttons. Once refused, the rule list above says it. */}
           {closeHere && !gate.allowed && !isRefused && <span className="hl-why hl-gate-why" id={whyId}>Every step needs proof first.</span>}
         </div>
@@ -323,6 +323,24 @@ type AgentReply = { title: string; from: string; kind?: 'rovo' | 'rules'; body: 
  * witness, crew, claim), and "More" holds the cause, the plan and the history.
  */
 /** `inJira`: the Jira issue panel, where Jira's own status sits next to it; the hold tag and the gate say the rest. */
+const REFUSED_KEY = 'hl-refused:';
+/** The refused close of this item, kept for this browser tab so a remount of the panel shows it again. */
+function refusedBefore(issueKey: string): number {
+  try {
+    return sessionStorage.getItem(REFUSED_KEY + issueKey) ? 1 : 0;
+  } catch {
+    return 0;
+  }
+}
+function keepRefused(issueKey: string, n: number) {
+  try {
+    if (n) sessionStorage.setItem(REFUSED_KEY + issueKey, '1');
+    else sessionStorage.removeItem(REFUSED_KEY + issueKey);
+  } catch {
+    // Storage off: the refusal still shows until the panel remounts.
+  }
+}
+
 export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, inJira }: { issueKey: string; onChanged?: () => void; roles?: Role[]; hideRoles?: boolean; inJira?: boolean }) {
   const [data, setData] = useState<SnagChain | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -343,15 +361,12 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   // The server's waitingFor (who decides next, and why this person may not); undefined when the call failed.
   const [waiting, setWaiting] = useState<WaitingFor | undefined>();
   const [agent, setAgent] = useState<AgentReply>(null);
-  // A refused close: counts the attempts, 0 when the band is back to held. It stays until a click or 8 seconds.
-  const [refusal, setRefusal] = useState(0);
+  // A refused close: counts the attempts, 0 when the band is back to held. It stays until a click elsewhere in the
+  // panel: not on a timer, and not lost when the page lays out again (Rovo chat opening) or the panel remounts.
+  const [refusal, setRefusal] = useState(() => refusedBefore(issueKey));
   // Materials sit in More until they wait on the viewer ("Needs you"); then above it, and they stay there for this item.
   const [matTop, setMatTop] = useState(false);
-  useEffect(() => {
-    if (!refusal) return;
-    const t = setTimeout(() => setRefusal(0), 8000);
-    return () => clearTimeout(t);
-  }, [refusal]);
+  useEffect(() => keepRefused(issueKey, refusal), [issueKey, refusal]);
 
   const load = useCallback(async () => {
     // The thread is read with the chain, so the notified line arrives with the band and never pushes it down.
@@ -374,7 +389,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     setData(null);
     setAgent(null);
     setMsg(null);
-    setRefusal(0);
+    setRefusal(refusedBefore(issueKey));
     setMatTop(false);
     load();
   }, [load]);
@@ -395,6 +410,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     }
     if (typeof success === 'function') setMsg(success(r.data));
     else if (success) setMsg({ kind: 'success', text: success });
+    setRefusal(0);
     await load();
     onChanged?.();
     return r.data;
@@ -726,7 +742,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   return (
     // Any click in the panel, other than another try at closing, takes the refused band back to held.
     <ZoneCtx.Provider value={zoneOf(data.rules)}>
-    <div className="hl-chain" data-testid="chain" onClickCapture={(e) => { if (refusal && !(e.target as Element).closest('[data-testid="close-snag"]')) setRefusal(0); }}>
+    <div className="hl-chain" data-testid="chain" onClickCapture={(e) => { if (refusal && !(e.target as Element).closest('[data-testid="close-snag"], [data-testid="gate-ask"]')) setRefusal(0); }}>
       {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
       {card}
       {cardMsg && msgBlock}

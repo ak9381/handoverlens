@@ -4,7 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { TenantView, TenantSnag } from '@app/service/service';
 import { fmtDate } from '@app/core/rera';
 import { unitWords } from '@app/core/property';
-import { call } from './api';
+import { call, useAfterWrite } from './api';
 import { preparePhoto } from './photo';
 import { Icon } from './icons';
 import { ErrorMsg, Skeleton, StatusGlyph } from './ui';
@@ -70,6 +70,7 @@ export default function TenantHome() {
   useEffect(() => {
     load();
   }, [load]);
+  useAfterWrite(load);
   // Closing the form goes back to the top, where the thank-you line is, and hands focus to the button that opened it.
   useEffect(() => {
     if (wasReporting.current && !reporting) {
@@ -158,8 +159,9 @@ function TenantSnagCard({ s, drawing, rules, ask, onAnswered }: { s: TenantSnag;
   const [openHist, setOpenHist] = useState(false);
   const histId = useId();
   // The chip says the state word staff see; the service's plain sentence under it says what that means here.
-  const chip = ownerState(s.status);
-  const proven = s.status.tone === 'verified';
+  // Said not fixed: the repair is reopened, so the chip says so rather than "Proven" beside "We reopened it".
+  const chip = s.cameBack ? { word: 'Reopened', shape: 'open' as const, tone: 'open' } : ownerState(s.status);
+  const proven = s.status.tone === 'verified' && !s.cameBack;
   const p = partsOf(s.status.detail);
   return (
     <article className={`hl-tcard snag ${s.status.tone}`} data-testid={`tsnag-${s.ref}`}>
@@ -171,7 +173,7 @@ function TenantSnagCard({ s, drawing, rules, ask, onAnswered }: { s: TenantSnag;
       {proven ? (
         // One plain line: the sign-off and, once given, the owner's own answer. The chip above carries the check.
         <p className="detail hl-ps-signed">{s.status.detail}{s.confirmedAt && <span data-testid={`tfixed-done-${s.ref}`}> You said it is fixed on {fmtDate(s.confirmedAt, rules)}.</span>}</p>
-      ) : (
+      ) : s.cameBack ? null : (
         <>
           {p.total ? (
             <p className="detail hl-ps-rail"><MiniRail kinds={railKinds(p.done ?? 0, p.total)} label={p.lead} /><span aria-hidden="true">{p.done} of {p.total} done</span></p>
