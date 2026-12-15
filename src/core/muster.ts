@@ -4,8 +4,10 @@
 // Pure, no Forge imports.
 import type { BillRow } from './bill';
 import { COUNTRY_CODE_MESSAGE, hasCountryCode, normalisePhone } from './phone';
+import { evidenceViews, type EvidenceView, type LaborEvidence } from './laborEvidence';
 
-export type MusterEdit = { headcount: number; names?: string[]; by: string; at: string };
+/** An earlier count. evidenceIds and reason: that count came from an accepted crew evidence review (src/core/laborEvidence.ts). */
+export type MusterEdit = { headcount: number; names?: string[]; by: string; at: string; evidenceIds?: string[]; reason?: string };
 
 export type Muster = {
   /** `${woId}#${day}`: one per work order per day. */
@@ -21,6 +23,11 @@ export type Muster = {
   recordedAt: string;
   /** Earlier saves the same day, oldest first: an edit never loses what was there. */
   edits?: MusterEdit[];
+  /** The count was raised by QA on the contractor's crew evidence: which submission and why. */
+  evidenceIds?: string[];
+  reason?: string;
+  /** The contractor's crew evidence for this day and QA's review of each. */
+  evidence?: LaborEvidence[];
 };
 
 export const MUSTER_CAP = 500;
@@ -104,6 +111,10 @@ export type LabourDay = {
   certifiedAmount?: number;
   withheldAmount?: number;
   noRate?: string;
+  /** Workers not seen on site, priced at the labor rate: what the rule withholds for them. */
+  notSeenAmount?: number;
+  /** The contractor's crew evidence for the day and QA's reviews, oldest first. */
+  evidence?: EvidenceView[];
 };
 
 /**
@@ -117,6 +128,7 @@ export function labourDays(rows: BillRow[], musters: Muster[]): LabourDay[] {
   const seenOn = new Map(musters.map((m) => [m.day, m.headcount]));
   const photoOn = new Map(musters.filter((m) => m.photoKey).map((m) => [m.day, m.photoKey!]));
   const namedOn = new Map(musters.filter((m) => m.names?.length).map((m) => [m.day, m.names!.length]));
+  const evidenceOn = new Map(musters.filter((m) => m.evidence?.length).map((m) => [m.day, evidenceViews(m.evidence)]));
   return [...byDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
     .map(([day, list]) => {
@@ -130,7 +142,8 @@ export function labourDays(rows: BillRow[], musters: Muster[]): LabourDay[] {
       const certified = Math.min(accepted, onSite);
       const photo = photoOn.get(day);
       const named = namedOn.get(day);
-      return { day, steps, claimed, ...allowed, seen, ...(named ? { named } : {}), certified, notSeen: claimed - onSite, overAllowance: onSite - certified, noMuster: false, ...(photo ? { musterPhoto: photo } : {}) };
+      const evidence = evidenceOn.get(day);
+      return { day, steps, claimed, ...allowed, seen, ...(named ? { named } : {}), certified, notSeen: claimed - onSite, overAllowance: onSite - certified, noMuster: false, ...(photo ? { musterPhoto: photo } : {}), ...(evidence ? { evidence } : {}) };
     });
 }
 

@@ -6,7 +6,8 @@
 import { WhatsAppDesk, phoneText } from './whatsapp';
 import type { Viewer } from './service';
 import { fail, type Result, type Snag } from '../core/types';
-import { parseBlock, type AnswerBlock, type PhotoBlock, type StepBlock } from '../core/phoneBlock';
+import { parseBlock, type AnswerBlock, type CrewBlock, type PhotoBlock, type StepBlock } from '../core/phoneBlock';
+import { shortDay } from '../core/laborEvidence';
 import { canonUnit } from '../core/spoken';
 import { actorId } from '../core/sod';
 import { stageStatuses } from '../core/gate';
@@ -46,7 +47,7 @@ export class PhoneDesk extends WhatsAppDesk {
     if (!(await this.store.claimMeta(seen, { at: this.now(), by: c.author }))) return { done: 'repeat' };
     let out: Done;
     try {
-      out = b.kind === 'step' ? await this.phoneStep(key, c.author, b) : b.kind === 'answer' ? await this.phoneAnswer(key, c.author, b) : await this.phonePhoto(key, c.author, b);
+      out = b.kind === 'step' ? await this.phoneStep(key, c.author, b) : b.kind === 'answer' ? await this.phoneAnswer(key, c.author, b) : b.kind === 'crew' ? await this.phoneCrewEvidence(key, c.author, b) : await this.phonePhoto(key, c.author, b);
     } catch (e) {
       await this.store.deleteMeta(seen);
       throw e;
@@ -118,6 +119,34 @@ export class PhoneDesk extends WhatsAppDesk {
     if (r.data.status === 'headcount_pending') parts.push('Someone from the site team will count the crew.');
     if (r.data.claim) parts.push(`${r.data.claim}: over the allowance, an engineer will check it.`);
     return { ok: true, text: parts.join(' ') };
+  }
+
+  /**
+   * Crew evidence for a labor day (SSF1 crew): the crew member on this request's work order, the photos attached with
+   * the block, through the same path as the portal. Each photo's taken time decides its mark, never the phone.
+   */
+  private async phoneCrewEvidence(requestKey: string, author: string, b: CrewBlock): Promise<Done> {
+    const no = (m: string) => ({ ok: false, text: `Crew evidence for ${shortDay(b.day)} not saved: ${m}` });
+    const pc = await this.phoneCrew(author, requestKey);
+    if ('ok' in pc) return no(pc.ok ? '' : pc.error.message);
+    const sn = await this.store.getSnag(pc.key);
+    const wo = (await this.store.listWorkOrders()).find((w) => w.woId === sn?.woId);
+    if (!wo) return no('this job has no work order.');
+    const photos: { dataUrl: string; capturedAt?: string }[] = [];
+    for (const p of b.photos) {
+      const got = await this.attachedPhoto(requestKey, author, p.photo);
+      if (typeof got !== 'string') return no(got.error);
+      photos.push({ dataUrl: got, ...(p.taken ? { capturedAt: p.taken } : {}) });
+    }
+    let sheet: { dataUrl: string; capturedAt?: string } | undefined;
+    if (b.sheet) {
+      const got = await this.attachedPhoto(requestKey, author, b.sheet.photo);
+      if (typeof got !== 'string') return no(got.error);
+      sheet = { dataUrl: got, ...(b.sheet.taken ? { capturedAt: b.sheet.taken } : {}) };
+    }
+    const r = await this.billing.submitEvidenceFor(pc.v, wo, { day: b.day, photos, ...(sheet ? { sheet } : {}), names: b.names, note: b.note }, 'phone');
+    if (!r.ok) return no(`${r.error.message[0].toLowerCase()}${r.error.message.slice(1)}`);
+    return { ok: true, text: `Crew evidence for ${shortDay(b.day)} saved. The site engineer reviews it.${r.data.marked ? ` ${r.data.marked === 1 ? '1 photo was' : `${r.data.marked} photos were`} not taken that day, so it is marked.` : ''}` };
   }
 
   /** The resident's own request: only its reporter answers, as in the portal (ownerConfirm). */

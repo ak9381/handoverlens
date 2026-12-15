@@ -10,7 +10,10 @@ import type { GateInput } from '../core/gate';
 import { applyOverrides, billLabel, billNoFromFileName, buildSheet, canonBillNo, cumulative, previousSheets, certPage, certPageTitle, checkLines, guessMapping, linesFromCsv, parseCsv, priorFrom, raKey, reconcile, sheetSummary, type CertSheet, type Prior, type Proof, type RaBill } from '../core/runningBill';
 import { DONE_STATES } from '../core/state';
 import { boqCards, checkBoqItems, DEFAULT_TOLERANCE, labourSeenDays, normArea, quantityLedger, seenAfterPrior, type BoqCard, type Counted, type BoqItem, type BoqProof, type QtyRecord } from '../core/boq';
-import { photoSha } from '../core/photo';
+import { photoBytes, photoSha, sha256Hex } from '../core/photo';
+import { exifCapturedAt } from '../core/exif';
+import { addEvidence, checkEvidence, decideEvidence, evidenceLine, laborAsks, photoMark, reviewProblem, type EvidencePhoto, type EvidenceView, type LaborAsk, type LaborEvidence } from '../core/laborEvidence';
+import { SEED_ACTORS } from '../seed/demodev';
 import { billPart, type BillPart } from '../core/billPart';
 import type { RulesPack } from '../core/rules';
 import type { HeldLine } from '../core/vpTypes';
@@ -30,7 +33,17 @@ export type BillingHost = {
   nameOf: (actor: string | undefined, v?: Viewer) => string;
   rules: (s: Settings) => RulesPack;
   audit: (issueKey: string, actor: string, action: string, detail?: unknown) => Promise<AuditEntry>;
+  /** A work order's evidence requests changed: the phone job cards of the items on those days carry them. */
+  laborChanged?: (asks: LaborAsk[], before: LaborAsk[]) => Promise<void>;
 };
+
+/** One labor day with workers not seen on site or crew evidence, as the evidence list shows it. */
+export type LaborDayView = { woId: string; contractor: string; day: string; claimed: number; seen: number; notSeen: number; withheld?: number; currency: string; state: LaborAsk['state'] | 'clear'; reason?: string; text: string; line: string; issueKeys: string[]; evidence: EvidenceView[] };
+export type LaborEvidenceList = { days: LaborDayView[]; canReview: boolean; canSend: boolean; ratesNote?: string };
+/** A photo the contractor sends with crew evidence: the bytes as a data URL and the capture time the device read. */
+export type EvidenceUpload = { dataUrl?: unknown; capturedAt?: unknown };
+export type EvidenceInput = { woId?: unknown; day?: unknown; photos?: unknown; sheet?: unknown; names?: unknown; note?: unknown };
+const EVIDENCE_PHOTO_MAX = 230_000;
 
 /** A work order's bill check, precomputed on every write that changes it (the Bills tab reads one per work order). */
 export type BillSnapshot = { v: number; woId: string; at: string; statement: BillStatement; boq?: BoqStatus };
@@ -223,6 +236,10 @@ export class BillingDesk {
     const prev = await this.store.getBillSnapshot<BillSnapshot>(d.wo.woId);
     if (prev && sameBut(prev, snap, 'at')) return prev;
     await this.store.putBillSnapshot(d.wo.woId, snap);
+    // The phone's job cards carry the evidence requests: told only when they changed.
+    const asks = this.asksFrom(d.wo, snap.statement);
+    const before = prev?.statement ? this.asksFrom(d.wo, prev.statement) : [];
+    if (this.h.laborChanged && JSON.stringify(asks) !== JSON.stringify(before)) await this.h.laborChanged(asks, before).catch(() => undefined);
     return snap;
   }
 
@@ -478,7 +495,7 @@ export class BillingDesk {
       }
       const key = musterKey(wo.woId, day);
       const before = await this.store.getMuster(key);
-      const edits = before ? [...(before.edits ?? []), { headcount: before.headcount, ...(before.names ? { names: before.names } : {}), by: before.recordedBy, at: before.recordedAt }] : undefined;
+      const edits = before ? [...(before.edits ?? []), { headcount: before.headcount, ...(before.names ? { names: before.names } : {}), by: before.recordedBy, at: before.recordedAt, ...(before.evidenceIds ? { evidenceIds: before.evidenceIds } : {}), ...(before.reason ? { reason: before.reason } : {}) }] : undefined;
       const muster: Muster = {
         key,
         woId: wo.woId,
@@ -489,6 +506,8 @@ export class BillingDesk {
         recordedBy: v.actorId,
         recordedAt: now,
         ...(edits ? { edits } : {}),
+        // The contractor's crew evidence and QA's reviews stay with the day whoever counts again.
+        ...(before?.evidence ? { evidence: before.evidence } : {}),
       };
       await this.store.putMuster(muster);
       // Names typed once become the work order's roster, ticked with one tap the next day.
@@ -498,6 +517,143 @@ export class BillingDesk {
       await this.refreshSnapshot(next, s);
       await this.store.addAudit(await this.h.audit(`muster:${wo.woId}`, v.actorId, before ? 'muster_edited' : 'muster_recorded', { day, headcount: check.headcount, ...(before ? { was: before.headcount } : {}) }));
       return ok({ muster });
+    });
+  }
+
+  // ---------- crew evidence: "show the workers" (src/core/laborEvidence.ts) ----------
+  private asksFrom(wo: WorkOrder, st: BillStatement): LaborAsk[] {
+    return laborAsks(wo.woId, st.labour?.days ?? [], wo.labourRate, st.currency);
+  }
+
+  /** A work order's evidence requests now (its snapshot, all dates): what the portal and the phone ask for. */
+  async laborAsksFor(wo: WorkOrder, s: Settings): Promise<LaborAsk[]> {
+    if (!musterOn(s)) return [];
+    return this.asksFrom(wo, (await this.snapshotFor(wo, s)).statement);
+  }
+
+  /**
+   * Days with workers not seen on site or with crew evidence, on the work orders the caller sees (a contractor: their
+   * own). Each carries its trail. QA reviews; the billing engineer reads it before certifying. Read only.
+   */
+  async laborEvidence(caller: Caller, p: { woId?: string } = {}): Promise<Result<LaborEvidenceList>> {
+    return this.h.safe(async () => {
+      const v = await this.billViewer(caller, 'Crew evidence');
+      if ('ok' in v) return v;
+      const id = String(p?.woId ?? '').trim().toUpperCase();
+      const wos = (await this.visibleWorkOrders(v)).filter((w) => !id || w.woId.toUpperCase() === id);
+      const s = await this.store.getSettings();
+      const days: LaborDayView[] = [];
+      if (musterOn(s)) {
+        for (const w of wos) {
+          const st = (await this.snapshotFor(w, s)).statement;
+          const asks = this.asksFrom(w, st);
+          for (const d of st.labour?.days ?? []) {
+            if (d.noMuster || (!d.notSeen && !d.evidence?.length)) continue;
+            const a = asks.find((x) => x.day === d.day);
+            days.push({ woId: w.woId, contractor: w.contractorName, day: d.day, claimed: d.claimed, seen: d.seen ?? 0, notSeen: d.notSeen, ...(d.notSeenAmount !== undefined ? { withheld: d.notSeenAmount } : {}), currency: st.currency, state: a?.state ?? 'clear', ...(a?.reason ? { reason: a.reason } : {}), text: a?.text ?? '', line: evidenceLine(d), issueKeys: [...new Set(d.steps.map((x) => x.issueKey))], evidence: d.evidence ?? [] });
+          }
+        }
+      }
+      return ok({ days, canReview: v.persona === 'developer' && v.role === 'qa', canSend: v.persona === 'contractor', ...ratesNote(s) });
+    });
+  }
+
+  /** One photo sent with crew evidence: size and type checked, the server's fingerprint, its capture time and mark. */
+  private async evidencePhoto(raw: EvidenceUpload | undefined, wo: WorkOrder, day: string, tz: string): Promise<EvidencePhoto | string> {
+    const dataUrl = String(raw?.dataUrl ?? '');
+    if (dataUrl.length > EVIDENCE_PHOTO_MAX) return 'A photo is too large after compression (max about 170 KB).';
+    const bytes = photoBytes(dataUrl);
+    if (!bytes) return 'Each photo must be a JPEG, PNG or WebP image.';
+    const sha = await sha256Hex(bytes);
+    // The photo's own EXIF time when its bytes still carry it; else the time the device read before re-encoding.
+    const sent = String(raw?.capturedAt ?? '').trim();
+    const capturedAt = exifCapturedAt(bytes) ?? (sent && !Number.isNaN(Date.parse(sent)) ? new Date(sent).toISOString() : undefined);
+    const key = `labor/${wo.woId}/${day}/${sha.slice(0, 16)}`;
+    await this.store.putPhoto(key, dataUrl);
+    const mark = photoMark(capturedAt, day, tz);
+    return { key, sha, ...(capturedAt ? { capturedAt } : {}), ...(mark ? { mark } : {}) };
+  }
+
+  /**
+   * The contractor's crew evidence for one labor day of their work order: up to 3 crew photos (camera or gallery),
+   * the workers' names, an optional sign-in sheet or gate log photo, one note. The person is checked by the caller
+   * (the app, the portal or the phone); here the day must have workers not seen on site and nothing waiting.
+   */
+  async submitEvidenceFor(v: Viewer, wo: WorkOrder, p: EvidenceInput, channel: LaborEvidence['channel']): Promise<Result<{ evidenceId: string; day: string; marked: number; text: string }>> {
+    if (v.persona !== 'contractor' || v.company !== wo.contractorName) return fail('FORBIDDEN_ROLE', "Only the contractor's crew on this work order sends crew evidence.");
+    const s = await this.store.getSettings();
+    if (!musterOn(s)) return fail('INVALID_STATE', 'Daily headcounts are off for this property, so nothing is withheld for workers not seen.');
+    const day = String(p?.day ?? '').trim();
+    if (!billRange(day, day) || !day) return fail('VALIDATION', 'The day must look like 2026-12-08.');
+    const ask = (await this.laborAsksFor(wo, s)).find((a) => a.day === day);
+    const photos = Array.isArray(p?.photos) ? (p.photos as EvidenceUpload[]) : [];
+    const sheetIn = p?.sheet && typeof p.sheet === 'object' && (p.sheet as EvidenceUpload).dataUrl ? (p.sheet as EvidenceUpload) : undefined;
+    const check = checkEvidence({ names: p?.names, note: p?.note, photos: photos.length, sheet: !!sheetIn }, { notSeen: ask?.notSeen ?? 0, claimed: ask?.claimed ?? 0, waiting: ask?.state === 'waiting' });
+    if (!check.ok) return fail(ask?.state === 'waiting' || !ask ? 'INVALID_STATE' : 'VALIDATION', check.message);
+    const tz = this.h.rules(s).timeZone;
+    const stored: EvidencePhoto[] = [];
+    for (const raw of photos) {
+      const ph = await this.evidencePhoto(raw, wo, day, tz);
+      if (typeof ph === 'string') return fail('VALIDATION', ph);
+      if (!stored.some((x) => x.sha === ph.sha)) stored.push(ph);
+    }
+    const sheet = sheetIn ? await this.evidencePhoto(sheetIn, wo, day, tz) : undefined;
+    if (typeof sheet === 'string') return fail('VALIDATION', sheet);
+    const m = await this.store.getMuster(musterKey(wo.woId, day));
+    if (!m) return fail('INVALID_STATE', 'That day has no headcount.');
+    const now = this.h.now();
+    const evidenceId = (await sha256Hex(new TextEncoder().encode(`${wo.woId}|${day}|${now}|${stored.map((x) => x.sha).join(',')}`))).slice(0, 12);
+    const ev: LaborEvidence = { id: evidenceId, notSeen: ask!.notSeen, photos: stored, ...(sheet ? { sheet } : {}), names: check.names, ...(check.note ? { note: check.note } : {}), by: v.actorId, at: now, channel, status: 'waiting' };
+    await this.store.putMuster(addEvidence(m, ev));
+    const marked = [...stored, ...(sheet ? [sheet] : [])].filter((x) => x.mark).length;
+    await this.store.addAudit(await this.h.audit(`muster:${wo.woId}`, v.actorId, 'labor_evidence_sent', { day, evidenceId, photos: stored.length, sheet: !!sheet, names: check.names.length, marked, channel }));
+    await this.refreshSnapshot(wo, s);
+    return ok({ evidenceId, day, marked, text: 'Sent. The site engineer reviews it.' });
+  }
+
+  /** Crew evidence from the Jira app's contractor view (the portal and the phone check the person their own way). */
+  async submitLaborEvidence(caller: Caller, p: EvidenceInput): Promise<Result<{ evidenceId: string; day: string; marked: number; text: string }>> {
+    return this.h.safe(async () => {
+      const v = await this.h.viewer(caller);
+      if (!v || v.persona !== 'contractor') return fail('FORBIDDEN_ROLE', "Only the contractor's crew sends crew evidence.");
+      const wo = await this.seeWorkOrder(v, p?.woId);
+      if ('ok' in wo) return wo;
+      return this.submitEvidenceFor(v, wo, p, 'app');
+    });
+  }
+
+  /**
+   * QA reviews one submission. Accept raises the day's headcount by the number accepted (at most the crew claimed)
+   * as an edit of the muster, with the evidence id, the reviewer and the reason; the bills recompute from it. Reject
+   * needs a reason the contractor reads; the money stays withheld. Never the contractor, never someone who recorded a
+   * step with crew that day, never the sender: the person comes from the call's context, never from the payload.
+   */
+  async reviewLaborEvidence(caller: Caller, p: { woId?: unknown; day?: unknown; evidenceId?: unknown; decision?: unknown; accepted?: unknown; reason?: unknown }): Promise<Result<{ status: string; headcount: number; accepted?: number; notSeen: number }>> {
+    return this.h.safe(async () => {
+      const v = await this.h.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'Crew evidence is for the site team only.');
+      const id = String(p?.woId ?? '').trim().toUpperCase();
+      const wo = (await this.store.listWorkOrders()).find((w) => w.woId.toUpperCase() === id);
+      if (!wo) return fail('NOT_FOUND', `No work order ${id || '(none given)'}.`);
+      const day = String(p?.day ?? '').trim();
+      const m = await this.store.getMuster(musterKey(wo.woId, day));
+      const ev = m?.evidence?.find((e) => e.id === String(p?.evidenceId ?? ''));
+      if (!m || !ev) return fail('NOT_FOUND', 'No such crew evidence for that day.');
+      const s = await this.store.getSettings();
+      const labour = (await this.snapshotFor(wo, s)).statement.labour?.days.find((d) => d.day === day);
+      // Everyone who recorded a step with crew on that day for this work order.
+      const dayOf = this.dayOf(s);
+      const keys = [...new Set((labour?.steps ?? []).map((x) => x.issueKey))];
+      const recorders = (await Promise.all(keys.map((k) => this.store.listRecords(k)))).flat().filter((r) => !r.superseded && r.crew !== undefined && dayOf(r.recordedAt) === day).map((r) => r.recordedBy);
+      const denied = reviewProblem(v, recorders, ev);
+      if (denied) return fail('FORBIDDEN_ROLE', denied);
+      const out = decideEvidence(m, ev.id, { decision: p?.decision, accepted: p?.accepted, reason: p?.reason, by: v.actorId, at: this.h.now() }, labour?.claimed ?? m.headcount);
+      if (!out.ok) return fail(out.code, out.message);
+      await this.store.putMuster(out.muster);
+      await this.store.addAudit(await this.h.audit(`muster:${wo.woId}`, v.actorId, p?.decision === 'accept' ? 'labor_evidence_accepted' : 'labor_evidence_rejected', { day, evidenceId: ev.id, ...(out.accepted !== undefined ? { accepted: out.accepted, headcount: out.muster.headcount, was: m.headcount } : {}), reason: out.muster.evidence!.find((e) => e.id === ev.id)!.review!.reason }));
+      await this.refreshSnapshot(wo, s);
+      return ok({ status: p?.decision === 'accept' ? 'accepted' : 'rejected', headcount: out.muster.headcount, ...(out.accepted !== undefined ? { accepted: out.accepted } : {}), notSeen: Math.max(0, (labour?.claimed ?? 0) - out.muster.headcount) });
     });
   }
 
@@ -934,7 +1090,7 @@ export class BillingDesk {
   async seedMusters(keys: string[], seen: Map<string, { seq: number; crew: number; seen: number }>, by: string, only?: { woId: string; days: Set<string> }): Promise<number> {
     const s = await this.store.getSettings();
     const dayOf = this.dayOf(s);
-    const tally = new Map<string, { woId: string; day: string; crew: number; first: string }>();
+    const tally = new Map<string, { woId: string; day: string; crew: number; first: string; short: number }>();
     for (const k of keys) {
       const sn = await this.store.getSnag(k);
       if (!sn || (only && sn.woId !== only.woId)) continue;
@@ -944,8 +1100,9 @@ export class BillingDesk {
         const day = dayOf(r.recordedAt);
         if (only && !only.days.has(day)) continue;
         const id = musterKey(sn.woId, day);
-        const t = tally.get(id) ?? { woId: sn.woId, day, crew: 0, first: r.recordedAt };
+        const t = tally.get(id) ?? { woId: sn.woId, day, crew: 0, first: r.recordedAt, short: 0 };
         t.crew += variance && variance.seq === r.seq ? variance.seen : r.crew;
+        if (variance && variance.seq === r.seq) t.short += variance.crew - variance.seen;
         if (r.recordedAt < t.first) t.first = r.recordedAt;
         tally.set(id, t);
       }
@@ -953,7 +1110,9 @@ export class BillingDesk {
     for (const [key, t] of tally) {
       // Counted at the gate an hour before the day's first step.
       const at = new Date(Date.parse(t.first) - 3600_000).toISOString();
-      await this.store.putMuster({ key, woId: t.woId, day: t.day, headcount: t.crew, recordedBy: by, recordedAt: at });
+      // The story's day: the crew sent evidence of the two not counted at the gate, and it waits on QA's review.
+      const evidence = t.short ? [seedEvidence(t.woId, t.day, t.short, t.first)] : undefined;
+      await this.store.putMuster({ key, woId: t.woId, day: t.day, headcount: t.crew, recordedBy: by, recordedAt: at, ...(evidence ? { evidence } : {}) });
     }
     // Only those days (the video story): a day no seeded item worked any more has no seeded muster either.
     for (const day of only?.days ?? []) if (!tally.has(musterKey(only!.woId, day))) await this.store.deleteMuster(musterKey(only!.woId, day));
@@ -961,3 +1120,22 @@ export class BillingDesk {
   }
 }
 
+/**
+ * The demo's crew evidence (fictional, AI sample photos): two photos of the crew at work that day (the second has no
+ * capture date, so it is marked), five names and a note. Sent the evening of the day, waiting on QA.
+ */
+function seedEvidence(woId: string, day: string, notSeen: number, firstStep: string): LaborEvidence {
+  const at = new Date(Date.parse(firstStep) + 6 * 3600_000).toISOString();
+  const photo = (name: string, capturedAt?: string): EvidencePhoto => ({ key: `seed/labor/${name}`, sha: `seed-${name}`, ...(capturedAt ? { capturedAt } : { mark: 'no_date' as const }) });
+  return {
+    id: `seed${woId.replace(/\W/g, '').toLowerCase()}${day.replace(/-/g, '')}`,
+    notSeen,
+    photos: [photo('muster-e', new Date(Date.parse(firstStep) + 2 * 3600_000).toISOString()), photo('muster2-e')],
+    names: ['Luis Ortega', 'Sam Patel', 'Ana Ruiz', 'Ben Cole', 'Joe Kim'],
+    note: 'Ben and Joe came at 11 to carry tile, after the gate count.',
+    by: SEED_ACTORS.contractor,
+    at,
+    channel: 'portal',
+    status: 'waiting',
+  };
+}

@@ -70,6 +70,7 @@ Said: three guys two and a half hours one and three quarter gallons forty square
 | `step` | `id` (required), `step` (1 to 200), `photo`, `taken` (ISO time the camera returned the photo, or a gallery photo's own EXIF time; left out when a gallery photo has none), `crew` (whole people), `hours`, `material` (number, then the step's unit), `qty`, `reading` (test steps), `door` (the unit's door code when the card says `door yes`), `picked gallery` (section 6) |
 | `photo` | `id`, `photo`, `taken`: the resident's report photo, sent right after the report request is made |
 | `answer` | `id`, `fixed yes` or `fixed no`, `photo` (with No), then `Said:` (what is still wrong) |
+| `crew` | `id`, `day` (YYYY-MM-DD, the day on the card's `SSF1 labor` line), `photo` (`ssf-{id}.jpg`), `taken`, then up to two more crew photos `photo2 ssf-{id}-2.jpg`, `taken2`, `photo3 ssf-{id}-3.jpg`, `taken3`; optional `sheet ssf-{id}-sheet.jpg` and `sheettaken` (a sign-in sheet or gate log); `names` (the workers, separated by `, `; a comma inside a name becomes a space); optional `note` (at most 300 characters). Section 11. |
 
 Rules the server enforces (the phone shows its reply, never decides):
 
@@ -85,6 +86,13 @@ The server answers on the same request, in plain words with a short reference to
 `Step 6 saved. Claimed 3 crew, allowance 2: over the allowance, an engineer will check it. (ref 3f2a9c1e)` or
 `Step 4 not saved: that door code doesn't match this unit. (ref 9b1e0c44)`. A No answer gets
 `Thanks for telling us. We reopened it as HL-81; this time every repair step is checked.`
+
+A crew evidence comment (section 11) attaches every photo in one call pair (all the temporary attachment ids at once):
+
+```
+Crew evidence for Nov 25 sent from the SmartSnagFix phone app.
+SSF1 crew; id c0ffee12ab; day 2026-11-25; photo ssf-c0ffee12ab.jpg; taken 2026-11-25T16:00:00Z; photo2 ssf-c0ffee12ab-2.jpg; sheet ssf-c0ffee12ab-sheet.jpg; sheettaken 2026-11-25T12:30:00Z; names Ana Ruiz, Ben Cole, Joe Kim; note Ben and Joe came at 11, after the gate count
+```
 
 ## 4. Server to phone: the job card and the status comments
 
@@ -104,6 +112,10 @@ SSF1 card; step 5; state waiting; kind test; name Pressure test at 100 psi, held
 - `material Name, max, unit`: the name may hold commas, the last two parts are the numbers. `qty Name, unit`.
   `reading unit, max|min, value`. `witness yes`: a witness must be there.
 - `photo` is what the photo must show. Shown as "The photo must show: " plus the text without a leading "Photo of ".
+- `SSF1 labor; day 2026-11-25; notseen 2; withheld 640; currency USD; state open|waiting|rejected; reason <QA's words>`:
+  a day this job was worked when the bill withholds labor for workers not counted on site (section 11). `withheld`
+  and `currency` only when the work order has a labor rate; `reason` only on `rejected`. The lines follow the step
+  lines; none when nothing is asked. See `labor-card-sample.txt`.
 
 Residents read the app's own status comments on their report: the newest comment starting with one of `Reported.`,
 `Already reported.`, `Not a defect.`, `Open.`, `Being fixed.`, `Ready to sign.`, `Proven.` gives the status word.
@@ -210,3 +222,35 @@ spoken label, titles as headings, status lines as polite live regions.
   or more than 10 minutes before the step opened, not marked within it; the picked SSF1 step and answer lines byte
   for byte; the picker intent resolves. The outbox keeps an item and
   its photo until sent, and refuses an id that is not letters and digits.
+
+## 11. Crew evidence: "show the workers"
+
+The bill pays labor per person-day as the lower of the crew claimed on that day's steps and the crew the site
+engineer counted at the daily headcount (`src/core/muster.ts`). When fewer were counted than claimed, the money for
+the workers not seen is withheld, and the contractor may show who worked. The rule never changes; QA's accepted
+review raises that day's headcount (at most to the crew claimed), and the bill recomputes. Server:
+`src/core/laborEvidence.ts`, `src/service/billing.ts` (`submitEvidenceFor`, `reviewLaborEvidence`),
+`src/service/phone.ts` (`phoneCrewEvidence`). Fixtures both phones check: `labor-card-sample.txt` (a card with a
+rejected request) and `crew-comment-sample.txt` (the comment byte for byte).
+
+- The ask, from each `SSF1 labor` line: `2 workers not seen on site on Nov 25. Show who worked.` (`1 worker` for one).
+  With `withheld`: `$640 withheld.` under it. `state waiting`: `Sent. The site engineer reviews it.` and no button.
+  `state rejected`: `Not accepted: <reason>` in the refused color, and the button again (they may send more).
+- What they send: one to three photos of the crew at work (camera or gallery, each made ready as in section 6),
+  the workers' names (required, at most the crew claimed that day, 50 at most), an optional photo of the sign-in sheet
+  or gate log, one optional note. `taken` is the camera's moment or a gallery photo's own EXIF time (none: left out).
+- The server marks, never refuses, a photo whose capture date (site time zone) is not that day or has none; the
+  phone shows `Taken on another day, so it is marked.` or `No capture date, so it is marked.` under such a photo.
+  A camera photo taken today for an earlier day is marked: that is the rule, and the screen says so before Send.
+- The server's reply on the request: `Crew evidence for Nov 25 saved. The site engineer reviews it.` (plus `2 photos
+  were not taken that day, so it is marked.`) or `Crew evidence for Nov 25 not saved: <why>`. Sending again while one
+  is waiting is refused.
+- Who reviews: the site engineer (QA) only, never the contractor, never someone who recorded a step with crew that
+  day, never the sender. Reject needs a reason, which the card's `reason` carries back to the crew. The phone never
+  decides anything.
+
+| screen | content | the one action |
+| --- | --- | --- |
+| Job | under the steps, one row per `SSF1 labor` line: the ask sentence, the amount, the state line | tap the row (open or rejected only) |
+| Show who worked | the ask, `Photos of the crew at work that day` (up to 3 thumbnails, each with its mark line), `Take photo` with `Choose from gallery` under it, `Names of the workers` (one field, commas between), `Sign-in sheet or gate log (optional)` photo, `Note (optional)` | `Send` |
+| Sent | `Sent. The site engineer reviews it.`; offline: `Kept on this phone. It sends when there is signal.` | `My jobs` |

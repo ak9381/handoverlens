@@ -53,7 +53,8 @@ import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
 import { LOOK_PROPERTY, LOOK_SOURCE_NOTE, lookDiscipline, lookLine, lookSettled, lookTradeWords, type PhotoLook } from '../core/look';
 import { buildReplay, chainKeys, replayState, type Replay, type ReplayItem } from '../core/replay';
 import { GraphDesk, type GraphSyncStatus } from './graphSync';
-import { chainCard } from '../core/phoneBlock';
+import { chainCard, laborLine, laborLinesOf } from '../core/phoneBlock';
+import type { LaborAsk } from '../core/laborEvidence';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
 export type RecordStatus = 'verified' | 'witness_pending' | 'headcount_pending' | 'rejected';
@@ -149,16 +150,18 @@ export class HandoverService {
    * The phone's job card in the crew's repair request description (src/core/phoneBlock.ts): rewritten only when it
    * changes, so a chain write that leaves the steps alone costs one storage read.
    */
-  protected async refreshJobCard(issueKey: string, requestKey?: string, chain?: Chain): Promise<void> {
+  /** labor: the card's evidence request lines (SSF1 labor); left out, the ones the stored card has stay. */
+  protected async refreshJobCard(issueKey: string, requestKey?: string, chain?: Chain, labor?: string[]): Promise<void> {
     const c = chain ?? (await this.loadChain(issueKey));
     const req = requestKey ?? c?.snag.portalRequestKey;
     if (!c || !req) return;
     const s = await this.store.getSettings();
     const unit = await this.store.getUnit(c.snag.unitId);
     const due = dueFor(externalView(c.snag), this.now(), unit?.handoverDate ?? s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
-    const card = chainCard(c, { unit: unitWords(unit, c.snag.unitId, s.property), due: due.dueAt?.slice(0, 10), door: !!s.doorCodes, done: DONE_STATES.includes(c.snag.state) || c.snag.state === 'signed' });
     const metaKey = `jobCard:${req}`;
-    if ((await this.store.getMeta<string>(metaKey)) === card) return;
+    const stored = await this.store.getMeta<string>(metaKey);
+    const card = [chainCard(c, { unit: unitWords(unit, c.snag.unitId, s.property), due: due.dueAt?.slice(0, 10), door: !!s.doorCodes, done: DONE_STATES.includes(c.snag.state) || c.snag.state === 'signed' }), ...(labor ?? laborLinesOf(stored))].join('\n');
+    if (stored === card) return;
     await this.deps.jira.setDescription(req, `${portalIntro(c.snag)}\n\n${card}`);
     await this.store.putMeta(metaKey, card);
   }
@@ -2331,6 +2334,7 @@ export class HandoverService {
             }
           : null,
         claims: stages.filter((x) => x.status === 'claim_pending').map((x) => ({ seq: x.seq, reason: x.record?.claimReason ?? '' })),
+        ...(await this.portalAsks(c.snag, settings)),
         materialsToConfirm: (c.snag.materialsRequest?.slips ?? []).filter((sl) => !sl.confirmed && sl.toCompany === pc.v.company).map((sl) => ({ slipId: sl.id, name: sl.name, unit: sl.unit, qty: sl.qty, at: sl.at })),
         planApproved: c.plan?.status === 'approved',
         // A comeback: the crew sees which item it came back from and the step QA marked failed, not just "no plan yet".
@@ -2340,6 +2344,13 @@ export class HandoverService {
         ...(await this.doorView(c.snag.unitId, pc.v.demoMode)),
       });
     });
+  }
+
+  /** The evidence requests on the days this item was worked (its work order's snapshot), for the crew's portal. */
+  private async portalAsks(snag: Snag, s: Settings): Promise<{ laborAsks?: LaborAsk[] }> {
+    const wo = (await this.store.listWorkOrders()).find((w) => w.woId === snag.woId);
+    const asks = wo ? (await this.billing.laborAsksFor(wo, s)).filter((a) => a.issueKeys.includes(snag.issueKey)) : [];
+    return asks.length ? { laborAsks: asks } : {};
   }
 
   async portalDispute(caller: Caller, p: { requestKey: string; reason: string }): Promise<Result<{ woId: string }>> {
@@ -2687,9 +2698,41 @@ export class HandoverService {
       nameOf: (a, v) => this.nameOf(a, v),
       rules: (s) => this.rulesOf(s),
       audit: (k, a, act, d) => this.audit(k, a, act, d),
+      laborChanged: (asks, before) => this.laborCards(asks, before),
     });
   }
   billStatement(caller: Caller, p: Parameters<BillingDesk['billStatement']>[1]) { return this.billing.billStatement(caller, p); }
+
+  /** The evidence requests changed: each item worked on those days gets its job card written again with them. */
+  private async laborCards(asks: LaborAsk[], before: LaborAsk[]): Promise<void> {
+    // No service project: no portal requests, so no job cards to write.
+    if (!(await this.store.getSettings()).portal) return;
+    // Only the days whose request changed (new, answered, gone): their items' cards, nobody else's.
+    const was = new Map(before.map((a) => [a.day, JSON.stringify(a)]));
+    const now = new Map(asks.map((a) => [a.day, JSON.stringify(a)]));
+    const changed = [...asks.filter((a) => was.get(a.day) !== now.get(a.day)), ...before.filter((a) => !now.has(a.day))];
+    const keys = [...new Set(changed.flatMap((a) => a.issueKeys))];
+    for (const k of keys) {
+      const sn = await this.store.getSnag(k);
+      if (!sn?.portalRequestKey) continue;
+      await this.refreshJobCard(k, sn.portalRequestKey, undefined, asks.filter((a) => a.issueKeys.includes(k)).map(laborLine)).catch(() => undefined);
+    }
+  }
+  laborEvidence(caller: Caller, p: { woId?: string } = {}) { return this.billing.laborEvidence(caller, p); }
+  submitLaborEvidence(caller: Caller, p: Parameters<BillingDesk['submitLaborEvidence']>[1]) { return this.billing.submitLaborEvidence(caller, p); }
+  reviewLaborEvidence(caller: Caller, p: Parameters<BillingDesk['reviewLaborEvidence']>[1]) { return this.billing.reviewLaborEvidence(caller, p); }
+
+  /** Crew evidence from the contractor portal: the person is checked against the request's work order first. */
+  async portalLaborEvidence(caller: Caller, p: Parameters<BillingDesk['submitEvidenceFor']>[2] & { requestKey: string }): Promise<Result<{ evidenceId: string; day: string; marked: number; text: string }>> {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      const sn = await this.store.getSnag(pc.key);
+      const wo = (await this.store.listWorkOrders()).find((w) => w.woId === sn?.woId);
+      if (!wo) return fail('NOT_FOUND', 'This request has no work order.');
+      return this.billing.submitEvidenceFor(pc.v, wo, p, 'portal');
+    });
+  }
 
   // ---------- review loop and decision thread (src/service/loop.ts) ----------
   protected get loop(): LoopDesk {
@@ -4494,6 +4537,8 @@ export type PortalView = {
   payer?: { payer: string; explanation: string; status: PayerDraft['status']; dispute?: Pick<NonNullable<PayerDraft['dispute']>, 'reason' | 'decision' | 'decisionReason' | 'to'> };
   /** The contractor's own claims over the allowance, waiting on the engineer (contractor portal only). */
   claims?: { seq: number; reason: string }[];
+  /** Days this item was worked with workers not seen on site: "2 workers not seen on site on Dec 8. Show who worked." */
+  laborAsks?: LaborAsk[];
   /** Issue slips the store recorded for this crew that nobody on the crew has confirmed yet (portalConfirmReceipt). */
   materialsToConfirm?: { slipId: string; name: string; unit: string; qty: number; at: string }[];
   /** A comeback: the item it came back from, and the step QA marked failed when there is one. */

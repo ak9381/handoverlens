@@ -99,13 +99,20 @@ describe('VP summary', () => {
     expect(d.map((x) => order.indexOf(x.rule))).toEqual([...d.map((x) => order.indexOf(x.rule))].sort((a, b) => a - b));
   });
 
-  it('live 15 Dec: once QA accepts HL-10 step 6 with a reason, crew above headcount no longer flags it (the human check clears it)', async () => {
+  it('owner 15 Dec: crew above headcount clears only when QA accepts the crew evidence, not when the claim is accepted', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'qa' });
     expect((await m.svc.reviewClaim(me, { issueKey: 'HL-10', seq: 6, decision: 'accept', reason: 'Extra hand to carry tiles' })).ok).toBe(true);
     await m.svc.setActingRole(me, { role: 'approver' });
-    const d = data(await m.vp.getVpSummary(me, {})).discrepancies;
-    expect(d.map((x) => x.rule)).not.toContain('crew_above_headcount');
+    expect(data(await m.vp.getVpSummary(me, {})).discrepancies.map((x) => x.rule)).toContain('crew_above_headcount');
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const list = await m.svc.laborEvidence(me, { woId: 'WO-113' });
+    if (!list.ok) throw new Error(JSON.stringify(list));
+    const day = list.data.days.find((d) => d.issueKeys.includes('HL-10'))!;
+    const ok = await m.svc.reviewLaborEvidence(me, { woId: 'WO-113', day: day.day, evidenceId: day.evidence[0].id, decision: 'accept', reason: 'Five at work in the photo, names match the gate log' });
+    expect(ok).toMatchObject({ ok: true, data: { status: 'accepted', headcount: 5, accepted: 2, notSeen: 0 } });
+    await m.svc.setActingRole(me, { role: 'approver' });
+    expect(data(await m.vp.getVpSummary(me, {})).discrepancies.map((x) => x.rule)).not.toContain('crew_above_headcount');
   });
 
   it('every discrepancy has sources and an ask that names its keys', async () => {

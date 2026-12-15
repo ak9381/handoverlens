@@ -199,7 +199,7 @@ export function priceDay(d: LabourDay, wo: Pick<WorkOrder, 'labourRate'>): Labou
   if (wo.labourRate === undefined) return { ...d, noRate: 'no rate for crew' };
   const claimed = round2(d.claimed * wo.labourRate);
   const certified = round2(d.certified * wo.labourRate);
-  return { ...d, claimedAmount: claimed, certifiedAmount: certified, withheldAmount: round2(claimed - certified) };
+  return { ...d, claimedAmount: claimed, certifiedAmount: certified, withheldAmount: round2(claimed - certified), ...(d.notSeen ? { notSeenAmount: round2(d.notSeen * wo.labourRate) } : {}) };
 }
 
 /**

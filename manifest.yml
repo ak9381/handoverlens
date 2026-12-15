@@ -408,6 +408,12 @@ app:
             type: string
           edits:
             type: any
+          evidenceIds:
+            type: any
+          reason:
+            type: string
+          evidence:
+            type: any
         indexes:
           - name: by-wo
             partition:
