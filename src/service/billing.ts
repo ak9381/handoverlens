@@ -230,7 +230,8 @@ export class BillingDesk {
   /** Every work order's snapshot again (musters turned on or off, the demo seeded or reset). */
   async refreshAll(): Promise<void> {
     const s = await this.store.getSettings();
-    for (const wo of await this.store.listWorkOrders()) await this.refreshSnapshot(wo, s);
+    // Side by side: each work order's snapshot is its own.
+    await Promise.all((await this.store.listWorkOrders()).map((wo) => this.refreshSnapshot(wo, s)));
   }
 
   /** The snapshot to read: the stored one, or built now when it is missing or from an older version. */
@@ -461,22 +462,19 @@ export class BillingDesk {
         const working = sn.lane === 'quick' ? sn.state === 'raised' || sn.state === 'in_progress' : sn.state === 'plan_approved' || sn.state === 'in_progress';
         if (working) active.set(sn.woId, (active.get(sn.woId) ?? 0) + 1);
       }
-      const listed: { w: WorkOrder; m?: Muster; n: number }[] = [];
-      for (const w of wos) {
-        const m = await this.store.getMuster(musterKey(w.woId, day));
-        const n = active.get(w.woId) ?? 0;
-        if (n || m) listed.push({ w, m, n });
-      }
+      // Side by side: one round trip for every work order's count instead of one each.
+      const listed = (await Promise.all(wos.map(async (w) => ({ w, m: await this.store.getMuster(musterKey(w.woId, day)), n: active.get(w.woId) ?? 0 })))).filter((x) => x.n || x.m);
       // Crew claimed on today's steps, only for work orders with no count yet today or yesterday.
       const need: WorkOrder[] = [];
       const before = new Map<string, number>();
-      for (const { w, m } of listed) {
-        if (m) continue;
-        // The last count before today (yesterday, or Friday after a weekend).
-        const y = (await this.store.listMusters(w.woId)).filter((x) => x.day < day).sort((a, b) => b.day.localeCompare(a.day))[0];
+      // The last count before today (yesterday, or Friday after a weekend).
+      const last = await Promise.all(listed.map(async ({ w, m }) => (m ? undefined : (await this.store.listMusters(w.woId)).filter((x) => x.day < day).sort((a, b) => b.day.localeCompare(a.day))[0])));
+      listed.forEach(({ w, m }, i) => {
+        if (m) return;
+        const y = last[i];
         if (y) before.set(w.woId, y.headcount);
         else need.push(w);
-      }
+      });
       const claimed = new Map<string, number>();
       if (need.length) for (const st of await this.statementsFor(need, s, { from: day, to: day })) claimed.set(st.woId, st.rows.reduce((t, r) => t + (r.day === day ? r.crewClaimed ?? 0 : 0), 0));
       const rows: MusterRow[] = [];
@@ -769,8 +767,10 @@ export class BillingDesk {
   async heldLines(wos: WorkOrder[], settings: Settings): Promise<HeldLine[]> {
     const out: HeldLine[] = [];
     const num = (b: RaBill) => Number(canonBillNo(b.billNo)?.slice(3) ?? 0);
-    for (const wo of wos) {
-      const d = await this.dataFor(wo, settings);
+    // Every work order's stored inputs side by side (one round trip, not one per work order).
+    const all = await Promise.all(wos.map((wo) => this.dataFor(wo, settings)));
+    for (const [i, wo] of wos.entries()) {
+      const d = all[i];
       for (const bill of [...d.bills].sort((a, b) => num(a) - num(b))) {
         const sheet = await this.sheetOf(bill, async () => d);
         const certified = bill.status === 'certified';
@@ -859,12 +859,13 @@ export class BillingDesk {
       if ('ok' in v) return v;
       const wo = await this.seeWorkOrder(v, p?.woId);
       if ('ok' in wo) return wo;
-      const bill = await this.findBill(wo.woId, p?.billNo);
-      if (!bill) return fail('NOT_FOUND', `No pay application ${String(p?.billNo ?? '')} on ${wo.woId}.`);
       const s = await this.store.getSettings();
-      const data = await this.dataFor(wo, s);
+      // The bill, its work order's stored inputs and the admin check side by side (one round trip, not three).
+      const mayCertify = v.persona === 'developer' && v.role !== 'contractor';
+      const [bill, data, admin] = await Promise.all([this.findBill(wo.woId, p?.billNo), this.dataFor(wo, s), mayCertify && v.role !== 'approver' ? this.h.deps.jira.isAdmin(caller.accountId) : mayCertify]);
+      if (!bill) return fail('NOT_FOUND', `No pay application ${String(p?.billNo ?? '')} on ${wo.woId}.`);
       const sheet = await this.sheetOf(bill, async () => data);
-      const canCertify = bill.status !== 'certified' && v.persona === 'developer' && v.role !== 'contractor' && (v.role === 'approver' || (await this.h.deps.jira.isAdmin(caller.accountId)));
+      const canCertify = bill.status !== 'certified' && admin;
       return ok({
         sheet,
         status: bill.status,
@@ -1141,11 +1142,15 @@ export class BillingDesk {
     const s = await this.store.getSettings();
     const dayOf = this.dayOf(s);
     const tally = new Map<string, { woId: string; day: string; crew: number; first: string; short: number }>();
-    for (const k of keys) {
+    // Every item and its records read side by side, then counted in order.
+    const items = await Promise.all(keys.map(async (k) => {
       const sn = await this.store.getSnag(k);
+      return { k, sn, records: sn && !(only && sn.woId !== only.woId) ? await this.store.listRecords(k) : [] };
+    }));
+    for (const { k, sn, records } of items) {
       if (!sn || (only && sn.woId !== only.woId)) continue;
       const variance = seen.get(k);
-      for (const r of await this.store.listRecords(k)) {
+      for (const r of records) {
         if (r.crew === undefined || r.superseded) continue;
         const day = dayOf(r.recordedAt);
         if (only && !only.days.has(day)) continue;
@@ -1157,13 +1162,13 @@ export class BillingDesk {
         tally.set(id, t);
       }
     }
-    for (const [key, t] of tally) {
+    await Promise.all([...tally].map(([key, t]) => {
       // Counted at the gate an hour before the day's first step.
       const at = new Date(Date.parse(t.first) - 3600_000).toISOString();
       // The story's day: the crew sent evidence of the two not counted at the gate, and it waits on QA's review.
       const evidence = t.short ? [seedEvidence(t.woId, t.day, t.short, t.first)] : undefined;
-      await this.store.putMuster({ key, woId: t.woId, day: t.day, headcount: t.crew, recordedBy: by, recordedAt: at, ...(evidence ? { evidence } : {}) });
-    }
+      return this.store.putMuster({ key, woId: t.woId, day: t.day, headcount: t.crew, recordedBy: by, recordedAt: at, ...(evidence ? { evidence } : {}) });
+    }));
     // Only those days (the video story): a day no seeded item worked any more has no seeded muster either.
     for (const day of only?.days ?? []) if (!tally.has(musterKey(only!.woId, day))) await this.store.deleteMuster(musterKey(only!.woId, day));
     return tally.size;

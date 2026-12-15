@@ -24,7 +24,8 @@ const PART_TEXT: Record<string, string> = {
 let resumeAt: { addFrom?: number; from: number } | null = null;
 
 /**
- * Builds or resets the demo's punch items in batches of 5, so no single call hits Forge's 25-second limit.
+ * Builds or resets the demo's punch items in batches of up to 7 (the server builds 5 at a time side by side and stops
+ * a batch early by its time budget), so no single call hits Forge's 25-second limit.
  * Calls onProgress with (done, total) after each batch. Returns an error message, or null when finished.
  * A failed batch is tried once more at once; if it fails again, the next press starts at that batch, not at 0.
  * addFrom: setup added seed items past this index; build only those, so the items already here keep their state.
@@ -32,7 +33,7 @@ let resumeAt: { addFrom?: number; from: number } | null = null;
  */
 export async function resetInBatches(run: Run, onProgress?: (done: number, total: number) => void, addFrom?: number, onRemoved?: (n: number) => void): Promise<string | null> {
   let from = resumeAt && resumeAt.addFrom === addFrom ? resumeAt.from : addFrom ?? 0;
-  const once = () => run('resetDemo', { from, count: 5, ...(addFrom !== undefined ? { add: true } : {}) }).catch((e): Res<any> => ({ ok: false, error: { message: String(e) } }));
+  const once = () => run('resetDemo', { from, count: 7, ...(addFrom !== undefined ? { add: true } : {}) }).catch((e): Res<any> => ({ ok: false, error: { message: String(e) } }));
   // The server trims a batch that would run long, so allow a call per item and one for the bills and the book.
   for (let guard = 0; guard < 40; guard++) {
     let r = await once();

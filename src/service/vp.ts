@@ -94,9 +94,11 @@ export class VpDesk {
     const overdue = new Set<string>();
     // Workers QA accepted on crew evidence, per work order and site day: the only thing that clears crew above headcount.
     const evidenced = new Map<string, number>();
-    for (const w of new Set(chains.map((c) => c.snag.woId).filter(Boolean))) {
-      for (const m of await this.h.store.listMusters(w)) evidenced.set(`${w}#${m.day}`, (m.evidence ?? []).reduce((n, e) => n + (e.status === 'accepted' ? e.review?.accepted ?? 0 : 0), 0));
-    }
+    const woIds = [...new Set(chains.map((c) => c.snag.woId).filter(Boolean))];
+    const musters = await Promise.all(woIds.map((w) => this.h.store.listMusters(w)));
+    woIds.forEach((w, i) => {
+      for (const m of musters[i]) evidenced.set(`${w}#${m.day}`, (m.evidence ?? []).reduce((n, e) => n + (e.status === 'accepted' ? e.review?.accepted ?? 0 : 0), 0));
+    });
     for (const c of chains) {
       const sn = c.snag;
       const statuses = stageStatuses(c);
