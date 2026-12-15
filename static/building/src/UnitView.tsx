@@ -2,10 +2,10 @@
 // marker for every item) and the item panel (focusIssueKey: the unit first, then the camera flies to that item and
 // its repair plays). Tapping a marker replays that item. Load it lazily: const UnitView = lazy(() => import('./UnitView')).
 // role is the caller's acting role, for the screen's own reasons; the server decides what that role may read.
-import Replay from './Replay';
+import Replay, { type ReplayExtras } from './Replay';
 
-export type UnitViewProps = { unitId: string; focusIssueKey?: string; role?: string; onClose: () => void };
+export type UnitViewProps = { unitId: string; focusIssueKey?: string; role?: string; onClose: () => void } & ReplayExtras;
 
-export default function UnitView({ unitId, focusIssueKey, onClose }: UnitViewProps) {
-  return <Replay unitId={unitId} issueKey={focusIssueKey} onClose={onClose} />;
+export default function UnitView({ unitId, focusIssueKey, onClose, role: _role, ...extras }: UnitViewProps) {
+  return <Replay unitId={unitId} issueKey={focusIssueKey} onClose={onClose} {...extras} />;
 }

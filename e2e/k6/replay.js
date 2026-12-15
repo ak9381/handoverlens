@@ -93,6 +93,7 @@ async function unitModel() {
     ok(r.model === 'unit' && r.view === 'unit' && !r.selected, `unit: it opens on the whole unit (${r.view}, ${r.selected || 'nothing picked'})`);
     ok(d && d.items.length >= 2 && Number(r.markers) === d.items.length, `unit: every item in the unit is a marker, as it is today (${r.markers} of ${d ? d.items.length : 0})`);
     ok((await count(page, '[data-testid="replay-whole"]')) === 0, 'unit: no "Whole unit" button while the whole unit shows');
+    ok((await count(page, '.hl-roomlabel, [data-testid="replay-room"] .hl-u3d-tag:not(.hl-u3d-pin)')) === 0, 'unit: no room name labels on the model, the markers only');
     const pins = await page.evaluate(() => [...document.querySelectorAll("[data-testid^=unit-pin-]")].map((b) => `${b.tagName} ${b.textContent} ${b.getAttribute("aria-label")}`));
     ok(pins.length === d.items.length && pins.every((p) => /^BUTTON HL-\d+ HL-\d+ (open|being fixed|proven), /.test(p)), `unit: each marker is a button with its key and state in words (${pins.join("; ")})`);
     const flew = await until(page, () => document.querySelector('[data-testid="replay-room"]').dataset.view === 'item', null, 4000);
