@@ -1,0 +1,69 @@
+// What a crew's steps are worth on the open pay app, and why held money waits: read only from the money map, which only
+// re-reads the sheet the bill rules produced (src/core/moneyMap.ts). No amount is worked out here. Pure, no Forge imports.
+import { money } from './bill';
+import type { MoneyMap, MoneyPiece } from './moneyMap';
+
+/** One held piece as the crew sees it. lump: a lump sum paid once the whole item is proven, not this step alone. */
+export type CrewPiece = Pick<MoneyPiece, 'reason' | 'amount' | 'seq' | 'opens' | 'evidence' | 'day'> & { lump?: boolean };
+/** label: the pay application the pieces are on ("Pay app #1"). pieces: held only, the biggest first. */
+export type JobMoney = { label: string; currency: string; held: number; pieces: CrewPiece[] };
+/** By punch item key. */
+export type CrewMoney = { jobs: Record<string, JobMoney> };
+
+const round2 = (n: number) => Number(n.toFixed(2));
+
+/** The map's held pieces by punch item. Proven money is already paid on the sheet, so it is not here. */
+export function jobsMoney(map: MoneyMap, label: string, currency = 'USD'): Record<string, JobMoney> {
+  const jobs: Record<string, JobMoney> = {};
+  for (const p of map.units.flatMap((u) => u.pieces)) {
+    if (p.reason === 'proven' || !p.issueKey || !(p.amount > 0)) continue;
+    const j = (jobs[p.issueKey] ??= { label, currency, held: 0, pieces: [] });
+    j.held = round2(j.held + p.amount);
+    j.pieces.push({
+      reason: p.reason,
+      amount: p.amount,
+      ...(p.seq ? { seq: p.seq } : {}),
+      ...(p.opens ? { opens: p.opens } : {}),
+      ...(p.evidence ? { evidence: p.evidence } : {}),
+      ...(p.day ? { day: p.day } : {}),
+      ...(p.stepsDone !== undefined ? { lump: true } : {}),
+    });
+  }
+  for (const j of Object.values(jobs)) j.pieces.sort((a, b) => b.amount - a.amount);
+  return jobs;
+}
+
+/** Why one piece waits, in the crew's words: "$650 waits for the step 6 photo". */
+export function heldSentence(p: CrewPiece, currency = 'USD'): string {
+  const m = money(p.amount, currency);
+  switch (p.reason) {
+    case 'proof_missing': return p.seq ? `${m} waits for the step ${p.seq} photo` : `${m} waits for proof of the work`;
+    case 'not_seen': return p.evidence === 'waiting' ? `${m} waits for QA to check your crew photos` : `${m} waits for photos of the crew not seen`;
+    case 'over_allowance': return `${m} is over the step's allowance`;
+    case 'came_back': return `${m} waits for ${p.opens ?? 'the comeback'} to be proven`;
+    default: return `${m} is held`;
+  }
+}
+
+/** The job's one line: its biggest piece, and what else is held. */
+export function jobLine(j: JobMoney): string {
+  const { currency } = j;
+  const [first, ...rest] = j.pieces;
+  if (!first) return '';
+  const more = round2(rest.reduce((n, p) => n + p.amount, 0));
+  return `${heldSentence(first, currency)}${more > 0 ? `, and ${money(more, currency)} more` : ''}.`;
+}
+
+/** What recording this step does to the open pay app. Only a missing photo is released by a photo. */
+export function stepLine(j: JobMoney | undefined, seq: number): string {
+  const { label, currency } = j ?? { label: '', currency: 'USD' };
+  const mine = (j?.pieces ?? []).filter((p) => p.reason === 'proof_missing' && p.seq === seq);
+  if (!mine.length) return 'No money on this step.';
+  const own = round2(mine.filter((p) => !p.lump).reduce((n, p) => n + p.amount, 0));
+  const lump = round2(mine.filter((p) => p.lump).reduce((n, p) => n + p.amount, 0));
+  return [
+    own > 0 ? `This photo releases ${money(own, currency)} of ${label}.` : '',
+    lump > 0 ? `${money(lump, currency)} of ${label} waits for this photo and the sign-off.` : '',
+  ].filter(Boolean).join(' ');
+}
+

@@ -13,6 +13,8 @@ import ContractorActions from './ContractorActions';
 import { PortalPayer } from './Dispute';
 import { Icon } from './icons';
 import { DoorField, useDoorCode } from './DoorField';
+import { StepMoney } from './CrewMoney';
+import type { JobMoney } from '@app/core/crewMoney';
 import { clockTime, dayTime, zoneOf } from './clock';
 import { ReadingBar } from './Decide';
 import { LaborAsks } from './LaborEvidence';
@@ -179,10 +181,15 @@ function ContractorStep() {
   const file = useRef<HTMLInputElement>(null);
   const takeBtn = useRef<HTMLButtonElement>(null);
   const door = useDoorCode(`portal-${requestParam() ?? ''}`);
+  // What this job holds on its open pay app: null when nothing, undefined until read (or when the read failed).
+  const [job, setJob] = useState<JobMoney | null | undefined>(undefined);
   const load = async () => {
-    const r = await call<PortalView>('portalView', { requestKey: new URLSearchParams(location.search).get('request') ?? undefined });
+    const requestKey = new URLSearchParams(location.search).get('request') ?? undefined;
+    const r = await call<PortalView>('portalView', { requestKey });
     if (r.ok) setV(r.data);
     else setErr(r.error.message);
+    // After the step: the money line never holds the step screen up.
+    if (r.ok) call<{ job?: JobMoney }>('portalMoney', { requestKey }).then((m) => setJob(m.ok ? m.data.job ?? null : undefined));
   };
   useEffect(() => {
     load();
@@ -325,6 +332,7 @@ function ContractorStep() {
           <h2 id="p-step">{step.retry ? 'Again: ' : ''}{step.name}</h2>
           {step.citation && <small className="hl-cite-tag" title={step.citation}><Icon name="doc" size={12} /><span>{citeShort(step.citation)}</span></small>}
           {step.evidence && <div className="hl-helper hl-evidence"><Icon name="camera" size={14} /> <span>{step.evidence}</span></div>}
+          <StepMoney job={job} seq={step.seq} testid="portal-step-money" />
           {step.sentBack !== undefined && <div className="hl-msg warning">Claim sent back: {step.sentBack}</div>}
           {numbersOnly ? (
             <div data-testid="portal-kept-photo" className="hl-portal-kept">

@@ -10,7 +10,7 @@
 import { browser } from 'k6/browser';
 import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, pickPhoto, seedPhoto, sideways, bannedMarks, snap } from './lib.js';
 
-const ACTIONS = ['qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'fixer-done', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send', 'labor-reject', 'labor-send', 'labor-accept', 'labor-trail-open', 'qa-severity', 'approver-cure-notice', 'approver-issue-charge'];
+const ACTIONS = ['crew-pay-step', 'qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'fixer-done', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send', 'labor-reject', 'labor-send', 'labor-accept', 'labor-trail-open', 'qa-severity', 'approver-cure-notice', 'approver-issue-charge'];
 const t = thresholds(ACTIONS);
 // Reloads, role switches and the demo load are part of these journeys on purpose; the vitals budgets belong to journeys.js.
 delete t.browser_web_vital_lcp;
@@ -1099,7 +1099,46 @@ async function ledger() {
   }
 }
 
-const GROUPS = { admin, qa, crew, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed, severity, walkDrafts, ledger };
+/**
+ * Competitor review 16 Dec (beats Procore and Buildertrend, where a sub never sees why pay is held; and the door code
+ * friction on the step screen): held money sits on its job, the step says what it releases on the open pay app, the
+ * portal step says it too, and the door code is asked once per unit per day for the same person.
+ */
+async function crewPay() {
+  const { context, page, errors } = await openPage(browser, `?mock&reset${CREW}`, '[data-testid="contractor-queue"]', { name: 'crew' });
+  try {
+    await page.getByTestId('qmoney-HL-19').waitFor({ timeout: 15000 });
+    const q19 = (await text(page, '[data-testid="qmoney-HL-19"]')).trim();
+    await chk(page, q19 === '$650 waits for the step 6 photo.', `crewPay: held money sits on its job (${q19})`);
+    await page.getByTestId('queue-waiting-show').click();
+    const q10 = (await text(page, '[data-testid="qmoney-HL-10"]')).trim();
+    await chk(page, q10 === '$640 waits for QA to check your crew photos, and $320 more.', `crewPay: the claim job says what its crew money waits for (${q10})`);
+    // The same dollars as the bill rules: the three WO-113 jobs hold exactly Pay app #1's withheld total.
+    const jobs = await call(page, 'crewMoney');
+    const held = jobs.ok ? ['HL-10', 'HL-14', 'HL-19'].reduce((n, k) => n + (jobs.data.jobs[k]?.held ?? 0), 0) : -1;
+    await chk(page, held === 2060, `crewPay: the jobs hold Pay app #1's $2,060, no more and no less (${held})`);
+    await chk(page, (await count(page, '[data-testid="qmoney-HL-3"]')) === 0, 'crewPay: a job with nothing held shows no money line');
+    await timed('crew-pay-step', () => page.getByTestId('qcard-HL-19').click(), visible(page, '[data-testid="step-money"]'));
+    const s19 = (await text(page, '[data-testid="step-money"]')).trim();
+    await chk(page, s19 === '$650 of Pay app #1 waits for this photo and the sign-off.', `crewPay: the step says what its photo is worth on the open pay app (${s19})`);
+    await page.getByTestId('back-to-queue').click();
+    await page.getByTestId('qcard-HL-3').click();
+    await page.getByTestId('step-money').waitFor();
+    const s3 = (await text(page, '[data-testid="step-money"]')).trim();
+    await chk(page, s3 === 'No money on this step.', `crewPay: a step with no line says so (${s3})`);
+    // The portal step says the money too.
+    await go(page, '?mock&view=portal&request=DCP-19&snag=HL-19&role=contractor&company=AquaSeal%20Contractors');
+    await page.getByTestId('portal-step-money').waitFor({ timeout: 10000 });
+    const p19 = (await text(page, '[data-testid="portal-step-money"]')).trim();
+    await chk(page, p19 === '$650 of Pay app #1 waits for this photo and the sign-off.', `crewPay: the portal step says the same dollars (${p19})`);
+    await clean(page, errors, 'crewPay');
+  } finally {
+    await snap(page, 'crew-pay-end');
+    await context.close();
+  }
+}
+
+const GROUPS = { admin, qa, crew, crewPay, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed, severity, walkDrafts, ledger };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && !__ENV.HL_ONLY.split(',').includes(name)) continue;

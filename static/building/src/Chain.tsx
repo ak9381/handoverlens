@@ -19,6 +19,7 @@ import { clockTime, dayTime, shortTime, zoneOf } from './clock';
 import { previewNow } from './previewClock';
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole } from './DemoPill';
 import { DoorField, useDoorCode } from './DoorField';
+import { StepMoney, useCrewMoney } from './CrewMoney';
 import ContractorActions from './ContractorActions';
 import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrations';
 import { PlanThumb, pinOnImage } from './PlanImage';
@@ -1783,6 +1784,8 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
   const [crew, setCrew] = useState('');
   const [mat, setMat] = useState('');
   const door = useDoorCode(snag.unitId);
+  // What this step releases on the open pay app (the bill rules' own amount), read once the form is on screen.
+  const jobs = useCrewMoney(nextStage.seq);
   const rooms = data.unit?.rooms ?? [snag.room];
   const allow = nextStage.step;
   // The crew starts at the allowance, so the usual case is one tap less. Still editable.
@@ -1815,6 +1818,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
           <span><b>Opens at {clockTime(new Date(Date.parse(now) + hold.leftMs).toISOString(), zoneOf(data.rules))}.</b> Step {hold.seq}'s {hold.period} hold runs first.</span>
         </p>
       )}
+      <StepMoney job={jobs ? jobs[snag.issueKey] ?? null : undefined} seq={nextStage.seq} />
       {nextStage.record?.claimDecision === 'sent_back' && <div className="hl-msg warning">Claim sent back: {nextStage.record.claimNote}</div>}
       {redo ? (
         <div className="hl-kept" data-testid="kept-photo">

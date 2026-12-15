@@ -63,6 +63,7 @@ import { GraphDesk, type GraphSyncStatus } from './graphSync';
 import { BILLING_GROUP } from '../core/graphMap';
 import { chainCard, laborLine, laborLinesOf } from '../core/phoneBlock';
 import type { LaborAsk } from '../core/laborEvidence';
+import type { JobMoney } from '../core/crewMoney';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
 export type RecordStatus = 'verified' | 'witness_pending' | 'headcount_pending' | 'rejected';
@@ -3275,6 +3276,19 @@ export class HandoverService {
   importRunningBill(caller: Caller, p: Parameters<BillingDesk['importRunningBill']>[1]) { return this.billing.importRunningBill(caller, p); }
   runningBills(caller: Caller, p: { woId: string }) { return this.billing.runningBills(caller, p); }
   runningBillSheet(caller: Caller, p: { woId: string; billNo: string }) { return this.billing.runningBillSheet(caller, p); }
+  crewMoney(caller: Caller) { return this.billing.crewMoney(caller); }
+  /** The portal step: what this job holds on its work order's open pay application. The person is checked first. */
+  async portalMoney(caller: Caller, p: { requestKey: string }): Promise<Result<{ job?: JobMoney }>> {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      const sn = await this.store.getSnag(pc.key);
+      const wo = (await this.store.listWorkOrders()).find((w) => w.woId === sn?.woId);
+      if (!wo) return ok({});
+      const job = (await this.billing.crewMoneyFor([wo], await this.store.getSettings())).jobs[pc.key];
+      return ok(job ? { job } : {});
+    });
+  }
   certifyRunningBill(caller: Caller, p: Parameters<BillingDesk['certifyRunningBill']>[1]) { return this.billing.certifyRunningBill(caller, p); }
   writeCertificationPage(caller: Caller, p: { woId: string; billNo: string }) { return this.billing.writeCertificationPage(caller, p); }
   certificationSummary(caller: Caller, p: { woId: string; billNo: string }) { return this.billing.certificationSummary(caller, p); }

@@ -15,6 +15,7 @@ import { ClipRow } from './Clip';
 import { ContextTower } from './TowerBoard';
 import { DONE_STATES } from '@app/core/state';
 import { QueueLaborAsks } from './LaborEvidence';
+import { JobMoneyLine, useCrewMoney } from './CrewMoney';
 
 const SECTIONS: { key: QueueItem['bucket']; title: string; empty: string }[] = [
   { key: 'redo', title: 'Needs redo', empty: 'Nothing sent back. Good.' },
@@ -78,6 +79,8 @@ export default function ContractorQueue({ company }: { company?: string }) {
     load();
   }, [load]);
   useAfterWrite(load);
+  // Held money sits on its job: read after the queue (it never holds the list up), again whenever the queue reloads.
+  const jobs = useCrewMoney(q);
 
   if (err) return <div className="hl-page"><ErrorMsg message={err} /></div>;
   if (!q) return <QueueSkeleton />;
@@ -120,6 +123,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
                           </span>
                         </span>
                         {(sectionOf(i) === 'waiting' || (i.bucket !== 'done' && (!go || /returned/.test(i.next)))) && <span className="hl-qwait">{stepWords(i.next)}</span>}
+                        <JobMoneyLine job={jobs?.[i.issueKey]} issueKey={i.issueKey} />
                         <span className="hl-qmeta">
                           {i.stagesTotal > 0 && <MiniRail kinds={i.rail} label={`${i.stagesDone} of ${i.stagesTotal} steps proven${i.stagesHeld ? `, ${i.stagesHeld} photographed and waiting on a claim check` : ''}`} />}
                           {!i.stagesTotal && <span>{statusWord(i.state)}</span>}

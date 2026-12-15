@@ -19,6 +19,7 @@ import { billPart, type BillPart } from '../core/billPart';
 import type { RulesPack } from '../core/rules';
 import type { HeldLine } from '../core/vpTypes';
 import { moneyMap, type MoneyMap } from '../core/moneyMap';
+import { jobsMoney, type CrewMoney } from '../core/crewMoney';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
@@ -897,6 +898,34 @@ export class BillingDesk {
     }
     return moneyMap(sheet, { days: st.labour?.days ?? [], rows: st.rows, items, where });
   }
+
+  /**
+   * What the crew's jobs hold on each work order's open pay application (the lowest number not certified yet): the
+   * sheet's own held pieces by punch item, as the money map reads them. Read only; the caller checks the person.
+   */
+  async crewMoneyFor(wos: WorkOrder[], s: Settings): Promise<CrewMoney> {
+    const jobs: CrewMoney['jobs'] = {};
+    const num = (b: RaBill) => Number(canonBillNo(b.billNo)?.slice(3) ?? 0);
+    for (const wo of wos) {
+      const d = await this.dataFor(wo, s);
+      const open = d.bills.filter((b) => b.status !== 'certified').sort((a, b) => num(a) - num(b))[0];
+      if (!open) continue;
+      const sheet = this.liveSheetFrom(d, open);
+      Object.assign(jobs, jobsMoney(await this.moneyOf(d, open, sheet), billLabel(open.billNo), sheet.currency));
+    }
+    return { jobs };
+  }
+
+  /** The contractor's queue: what each of their jobs holds on the open pay application. Their own work orders only. */
+  async crewMoney(caller: Caller): Promise<Result<CrewMoney>> {
+    return this.h.safe(async () => {
+      const v = await this.h.viewer(caller);
+      if (!v || v.persona !== 'contractor') return fail('FORBIDDEN_ROLE', 'Switch persona to Contractor to see what your jobs hold.');
+      if (!v.company) return ok({ jobs: {} });
+      return ok(await this.crewMoneyFor(await this.visibleWorkOrders(v), await this.store.getSettings()));
+    });
+  }
+
 
   /**
    * The billing engineer certifies the sheet: SmartSnagFix's recommendation per line, or an override with a reason.

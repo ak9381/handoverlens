@@ -637,6 +637,10 @@ details.hl-card-box summary { cursor: pointer; }
 /* Queue card: the next action as a filled button on the right. */
 .hl-qgo { display: inline-block; background: var(--hl-text); color: var(--hl-on-ink); border-radius: var(--hl-r-sm); padding: 7px 12px; font-weight: 600; font-size: var(--hl-fs-small); white-space: nowrap; }
 .hl-qwait { font-size: var(--hl-fs-small); color: var(--hl-subtle); margin-top: 4px; }
+/* Money on the crew's jobs and steps: one plain line with the lock, the same mark as a held item. */
+.hl-qmoney { display: flex; align-items: center; gap: 4px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-fixing-text); font-variant-numeric: tabular-nums; text-wrap: pretty; }
+.hl-step-money { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+.hl-step-money.held { color: var(--hl-fixing-text); font-weight: 600; }
 
 /* Portal step: thumb-sized, one step per screen. */
 .hl-portal .hl-btn.big { min-height: 56px; }
