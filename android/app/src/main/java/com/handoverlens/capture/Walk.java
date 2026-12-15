@@ -20,7 +20,7 @@ final class Walk {
     static final String COSMETIC = "cosmetic", STANDARD = "standard", URGENT = "urgent";
     static final int MIN_WORDS = 5;
 
-    /** The Jira calls a walk needs; JiraClient is the real one, tests use a fake. */
+    /** The Jira calls a walk needs: JiraClient on the phone, a fake in the tests. */
     interface Jira {
         String raise(String project, String where, JSONObject capture, String text, String footer) throws Exception;
         void attach(String key, byte[] data, String name, String mime) throws Exception;

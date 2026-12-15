@@ -30,6 +30,7 @@ public class SelfCheck extends Instrumentation {
         if (screen != null && (screen.startsWith("reports") || screen.startsWith("recheck"))) { showReports(screen); return; }
         if (screen != null && screen.startsWith("public")) { showPublic(screen); return; }
         if (screen != null && screen.startsWith("look")) { showLook(screen); return; }
+        if (screen != null && screen.startsWith("walk")) { showWalk(screen); return; }
         if (screen != null && (screen.startsWith("crew") || screen.startsWith("resident"))) { showPortal(screen.replaceFirst("^resident", "home")); return; }
         Bundle out = new Bundle();
         int run = 0;
@@ -770,6 +771,80 @@ public class SelfCheck extends Instrumentation {
             out.putString(Instrumentation.REPORT_KEY_STREAMRESULT, "FAIL " + t + "\n");
         }
         finish(0, out);
+    }
+
+    /**
+     * Walk mode with sample rows (AI sample photos, a fake Jira in memory, a walk folder of its own in the cache, so the
+     * phone's own walk and site are left alone, nothing sent): -e screen walk-review | walk-camera.
+     */
+    private void showWalk(String which) {
+        Bundle out = new Bundle();
+        try {
+            Context c = getTargetContext();
+            java.io.File dir = new java.io.File(c.getCacheDir(), "walk-sample");
+            deleteAll(dir);
+            Walk w = new Walk(dir);
+            w.start("HL", "A-12-1204", "Unit 1204");
+            String[][] rows = {
+                    {"tile-crack", "Kitchen", "Cracked tile by the sink", "0.46", "0.52"},
+                    {"ceiling-stain", "Master bath", "Stain on the ceiling by the vent", "0.55", "0.35"},
+                    {"outlet-scorched", "Kitchen", "Outlet by the stove is burnt", "0.5", "0.45"},
+                    {"scuff", "Hall", "", "0.5", "0.5"},
+                    {"floor-tile", "Living room", "Floor tile sounds hollow by the door", "0.4", "0.6"}};
+            for (String[] r : rows) {
+                android.graphics.Bitmap b = sample(r[0]);
+                java.io.ByteArrayOutputStream jb = new java.io.ByteArrayOutputStream();
+                b.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, jb);
+                double x = Double.parseDouble(r[3]), y = Double.parseDouble(r[4]);
+                w.add(r[1], r[2], x, y, !r[2].isEmpty(), r[2].isEmpty(), null, "f", jb.toByteArray(), Look.crop(b, x, y));
+            }
+            String now = java.time.Instant.now().toString();
+            java.util.Map<String, JSONObject> looks = new java.util.HashMap<>();
+            looks.put("HL-71", new JSONObject().put("round", 1).put("status", "ready").put("seen", "Two floor tiles are cracked across the corner.").put("trade", "general-contractor").put("hazard", false).put("question", JSONObject.NULL).put("at", now));
+            looks.put("HL-72", new JSONObject().put("round", 1).put("status", "pending").put("seen", "").put("at", now));
+            looks.put("HL-73", new JSONObject().put("round", 1).put("status", "ready").put("seen", "The outlet cover is scorched and melted at one socket.").put("trade", "electrician").put("hazard", true).put("question", "Is the power to this outlet off?").put("at", now));
+            final int[] made = {70};
+            Walk.Jira fake = new Walk.Jira() {
+                @Override public String raise(String project, String where, JSONObject capture, String text, String footer) throws Exception {
+                    if (made[0] >= 73) throw new java.net.SocketTimeoutException("no signal"); // the last row waits for signal
+                    return "HL-" + (++made[0]);
+                }
+                @Override public void attach(String key, byte[] data, String name, String mime) { }
+                @Override public void putCapture(String key, JSONObject capture) { }
+                @Override public void editWords(String key, String where, String text, String footer) { }
+                @Override public void delete(String key) { }
+                @Override public JSONObject look(String key) { return looks.get(key); }
+            };
+            w.work(fake);
+            w.pollLooks(fake, System.currentTimeMillis());
+            w.severity(w.rows().get(1).getString("id"), Walk.COSMETIC);
+            android.content.Intent i = new android.content.Intent(c, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            MainActivity a = (MainActivity) startActivitySync(i);
+            runOnMainSync(() -> {
+                try {
+                    set(a, "sample", true);
+                    set(a, "walk", w);
+                    set(a, "walkOffline", true);
+                    set(a, "catalog", Units.demo());
+                    set(a, "waitingRows", new ArrayList<Waiting.Row>());
+                    if (which.equals("walk-camera")) set(a, "status", "Added item 5 in Living room.");
+                    java.lang.reflect.Method show = MainActivity.class.getDeclaredMethod("show", Class.forName("com.handoverlens.capture.MainActivity$Screen"));
+                    show.setAccessible(true);
+                    show.invoke(a, Enum.valueOf((Class) Class.forName("com.handoverlens.capture.MainActivity$Screen"), which.equals("walk-camera") ? "CAMERA" : "WALK"));
+                } catch (Exception e) { throw new RuntimeException(e); }
+            });
+            Thread.sleep(hold());
+            out.putString(Instrumentation.REPORT_KEY_STREAMRESULT, "shown\n");
+        } catch (Throwable t) {
+            out.putString(Instrumentation.REPORT_KEY_STREAMRESULT, "FAIL " + t + "\n");
+        }
+        finish(0, out);
+    }
+
+    private static void deleteAll(java.io.File f) {
+        java.io.File[] in = f.listFiles();
+        if (in != null) for (java.io.File x : in) deleteAll(x);
+        f.delete();
     }
 
     private static void setOn(Object o, String field, Object v) throws Exception {

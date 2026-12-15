@@ -1662,6 +1662,8 @@ public class MainActivity extends Activity {
             boolean on = lv[0].equals(chosen), locked = hazard && !Walk.URGENT.equals(lv[0]);
             Button b = button(null, lv[1], false, 56);
             b.setTextSize(16);
+            b.setPadding(0, 0, 0, 0);
+            b.setSingleLine(true);
             b.setBackground(box(on ? INK : RAISED, on ? INK : RULE_BOLD));
             b.setTextColor(on ? PAPER : INK);
             b.setEnabled(!locked);
