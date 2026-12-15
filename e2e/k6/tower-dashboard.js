@@ -137,7 +137,7 @@ async function hoverAndOpen() {
   }
 }
 
-/** 5. List shows the lists (search, tabs) and is remembered after a reload; Tower again is remembered too. */
+/** 5. List shows the lists (search, tabs); a reload is a new visit and opens on the tower (owner's rule, 15 Dec). */
 async function listToggle() {
   const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
   try {
@@ -145,10 +145,7 @@ async function listToggle() {
     ok((await page.locator('[data-testid="view-list"]').getAttribute('aria-pressed')) === 'true', 'List is pressed while the lists show');
     ok(await page.locator('[data-testid="find-unit"]').isVisible(), 'the list view keeps the unit search');
     await page.goto(BASE + '?mock', { waitUntil: 'load' });
-    ok(await page.locator('[data-testid="approvals"]').waitFor({ timeout: 10000 }).then(() => true, () => false), 'after a reload the dashboard opens on the list again');
-    await page.locator('[data-testid="view-list"]').click();
-    await page.goto(BASE + '?mock', { waitUntil: 'load' });
-    ok(await page.locator(READY).waitFor({ timeout: 10000 }).then(() => true, () => false), 'switched back, a reload opens on the tower');
+    ok(await page.locator(READY).waitFor({ timeout: 10000 }).then(() => true, () => false), 'after a reload the dashboard opens on the tower again, not the list');
     await page.goto(BASE + '?mock&tab=bills', { waitUntil: 'load' });
     ok(await page.locator('[data-testid="dash-tab-bills"][aria-selected="true"]').waitFor({ timeout: 10000 }).then(() => true, () => false), 'a link to a tab opens the lists on that tab');
   } finally {
@@ -446,13 +443,80 @@ async function towerAlone() {
   }
 }
 
+/** 17. A returning visit in the same browser tab opens on the tower, even after List and the VP tab (live 15 Dec it
+ * opened on the VP list); a ?tab= link still opens that list. */
+async function returnVisitTower() {
+  const { context, page } = await openPage(browser, HOME, READY, { name: 'return' });
+  try {
+    await page.locator('[data-testid="view-list"]').click();
+    await page.getByTestId('dash-tab-vp').click();
+    await page.locator('[data-testid="vp-strip"]').waitFor();
+    // The same tab, its session kept: how Jira reloads the app's frame when the person comes back to it.
+    await page.goto(BASE + '?mock', { waitUntil: 'load' });
+    ok(await page.locator(READY).waitFor({ timeout: 15000 }).then(() => true, () => false), 'return: coming back in the same tab opens on the tower, not the VP list');
+    ok((await count(page, '[data-testid="vp-strip"], [data-testid="approvals"]')) === 0, 'return: no list on the landing tower');
+    await page.goto(BASE + '?mock&tab=vp', { waitUntil: 'load' });
+    ok(await page.locator('[data-testid="vp-strip"]').waitFor({ timeout: 15000 }).then(() => true, () => false), 'return: a ?tab=vp link still opens the VP list');
+  } finally {
+    await context.close();
+  }
+}
+
+const PLAN = '?mock&reset&role=qa&floor=12&flat=A-12-1204&plan=1';
+/** 18. A punch item opened from the unit's plan takes the plan's place (live 15 Dec both stayed open, one over the
+ * other); its Back button brings the plan back. The same from the unit model: Back brings the model and its card. */
+async function itemReplacesPlan() {
+  const { context, page, errors } = await openPage(browser, PLAN, '[data-testid="flat-plan"]', { width: 1480, height: 900, name: 'plan-item' });
+  try {
+    await page.getByTestId('pin-HL-3').click();
+    await page.locator('.hl-drawer [data-testid="chain"]').waitFor();
+    await page.waitForTimeout(300);
+    ok((await count(page, '[data-testid="flat-plan"]')) === 0, 'plan to item: the plan window closes when the item opens, nothing stays behind the panel');
+    const back = (await text(page, '[data-testid="drawer-close"]')).trim();
+    ok(back === 'Back to unit 1204', `plan to item: the panel's button says where it goes ("${back}")`);
+    await page.getByTestId('drawer-close').click();
+    ok(await page.locator('[data-testid="flat-plan"]').waitFor({ timeout: 5000 }).then(() => true, () => false) && (await count(page, '.hl-drawer')) === 0, 'plan to item: Back returns to the unit plan and closes the item');
+    // From the unit model: its card's Open punch item, then Back.
+    await page.getByTestId('plan-3d').click();
+    await page.locator(ROOM).waitFor({ timeout: 15000 });
+    await until(page, () => !!document.querySelector('[data-testid="unit-pin-HL-3"]'), null, 15000);
+    await page.evaluate(() => document.querySelector('[data-testid="unit-pin-HL-3"]').click());
+    await page.locator('[data-testid="unit-card-open"]').waitFor({ timeout: 8000 });
+    await page.locator('[data-testid="unit-card-open"]').click();
+    await page.locator('.hl-drawer [data-testid="chain"]').waitFor();
+    ok((await count(page, '[data-testid="unit-view"]')) === 0, 'model to item: the unit model closes when the item opens');
+    await page.getByTestId('drawer-close').click();
+    ok(await page.locator('[data-testid="unit-card-HL-3"]').waitFor({ timeout: 10000 }).then(() => true, () => false), 'model to item: Back returns to the unit model with the item\'s card');
+    const e = await errors();
+    ok(e.length === 0, `plan to item: no page errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** 19. A tap on the drawing inside a room picks that room for the new item (live 15 Dec a tap in the Kitchen picked none). */
+async function planTapPicksRoom() {
+  const { context, page } = await openPage(browser, PLAN, '[data-testid="plan-image"]', { name: 'plan-tap' });
+  try {
+    const img = page.getByTestId('plan-image');
+    const b = await img.boundingBox();
+    // Type B's drawing: the Kitchen is the top right room.
+    await page.mouse.click(b.x + b.width * 0.85, b.y + b.height * 0.2);
+    await page.getByTestId('new-snag').waitFor();
+    const picked = await page.evaluate(() => [...document.querySelectorAll('[data-testid="plan-rooms"] button[aria-pressed="true"]')].map((x) => x.textContent));
+    ok(picked.length === 1 && picked[0] === 'Kitchen', `plan tap: a tap in the Kitchen picks the Kitchen button (${picked.join(', ') || 'none'})`);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  for (const [name, fn] of Object.entries({ opensOnTower, colorsMatchRule, hoverAndOpen, listToggle, rolesFirst, reducedMotionGrid, narrow, keyboard, noShift, openBudget, landingIsTower, sliceOpensUnit3D, itemZooms, unitPhone, dotRule, towerAlone })) {
-    if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;
+  for (const [name, fn] of Object.entries({ returnVisitTower, itemReplacesPlan, planTapPicksRoom, opensOnTower, colorsMatchRule, hoverAndOpen, listToggle, rolesFirst, reducedMotionGrid, narrow, keyboard, noShift, openBudget, landingIsTower, sliceOpensUnit3D, itemZooms, unitPhone, dotRule, towerAlone })) {
+    if (__ENV.HL_ONLY && !__ENV.HL_ONLY.split(',').includes(name)) continue;
     try {
       await fn();
     } catch (e) {
-      ok(false, `${name} finished without an error (${String(e).slice(0, 300)})`);
+      ok(false, `${name} finished without an error (${String(e).replace(/::/g, ':').slice(0, 300)})`);
     }
   }
 }

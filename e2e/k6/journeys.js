@@ -46,7 +46,8 @@ export async function siteManager() {
     await timed('raise-submit', () => page.getByTestId('raise-submit').click(), until(page, () => /Raised HL-\d+/.test(document.body.innerText)));
     ok(true, 'site: raise form creates a punch item');
     await page.keyboard.press('Escape');
-    await page.goto(BASE + '?mock', { waitUntil: 'load' });
+    // Every visit opens on the tower (owner's rule, 15 Dec): the Site tab's link opens the lists.
+    await page.goto(BASE + '?mock&tab=site', { waitUntil: 'load' });
     await page.getByTestId('approvals').waitFor();
     await timed('approval-open', () => page.getByTestId('approval-HL-10').first().click(), visible(page, '.hl-drawer [data-testid="gate"]'));
     ok(/HL-10/.test(await text(page, '.hl-drawer')), 'site: the approval opens HL-10 with its gate');
@@ -76,6 +77,11 @@ export async function billCheck() {
     await page.getByTestId('ra-sheet').waitFor();
     await page.getByTestId('ra-RA-1').click();
     await page.getByTestId('ra-certify').waitFor();
+    // Live 15 Dec: the shown lines read 1, 3, 4 (line 2 folded) and the status "Not certified , imported by".
+    const nos = await page.evaluate(() => [...document.querySelectorAll('[data-testid="ra-lines"] .hl-ra-no')].map((e) => e.textContent.trim()));
+    ok(nos.length > 1 && nos.every((n, i) => n === String(i + 1)), `bills: the shown lines are numbered in order with no gap (${nos.join(', ')})`);
+    const st = (await text(page, '[data-testid="ra-status"]')).replace(/\s+/g, ' ');
+    ok(/^Not certified, imported by /.test(st) && !/\s,/.test(st), `bills: the status reads "Not certified, imported by", no space before the comma ("${st}")`);
     await timed('certify', () => page.getByTestId('ra-certify').click(), visible(page, '[data-testid="ra-page"]'));
     ok(/Certified by .* Read only\./.test(await text(page, '[data-testid="ra-status"]')), `bills: Pay app #1 certified, read only (${await text(page, '[data-testid="ra-status"]')})`);
     await timed('tab-overview', () => page.getByTestId('dash-tab-overview').click(), visible(page, '[data-testid="kpi-open"]'));

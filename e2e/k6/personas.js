@@ -6,7 +6,7 @@
 // Steps another person or another channel takes (the phone app's capture, the Rovo action that sends a fixer job, the
 // witness of the crew's hold points) are service calls, the way those channels reach the preview; each is said so.
 // Run: k6 run e2e/k6/personas.js (HL_ONLY=qa runs one: admin, qa, crew, approver, witness, owner, vp, fixer, public,
-// judge, phone). HL_SHOTS=/some/folder keeps the screenshots.
+// judge, phone, tipBack, lists, refusalKept). HL_SHOTS=/some/folder keeps the screenshots.
 import { browser } from 'k6/browser';
 import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, pickPhoto, seedPhoto, sideways, bannedMarks, snap } from './lib.js';
 
@@ -584,7 +584,138 @@ async function phone() {
   }
 }
 
-const GROUPS = { admin, qa, crew, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone };
+/**
+ * 12. The start tip in a browser that ran the demo before (live 15 Dec it never showed for Builder, QA or Witness):
+ * an older run's flag and an item opened from the list do not hide it on the next visit; once used it stays away, and a
+ * demo reset on the setup page brings it back.
+ */
+async function tipBack() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="building"]', { name: 'tip-back' });
+  const tip = () => page.locator('[data-testid="start-here"]').waitFor({ timeout: 8000 }).then(() => true, () => false);
+  try {
+    // An older run: the flag it left, and an item opened by its link, not from the tip.
+    await page.evaluate(() => localStorage.setItem('hl-start-dismissed', '1'));
+    await go(page, '?mock&role=qa&snag=HL-10');
+    await page.locator('.hl-drawer [data-testid="chain"]').waitFor();
+    for (const role of ['qa', 'witness', 'approver']) {
+      await go(page, `?mock&role=${role}`);
+      await page.getByTestId('building').waitFor();
+      await chk(page, await tip(), `tip: the start tip shows on the landing as ${role} in a browser with an older run`);
+    }
+    await page.getByTestId('start-hide').click();
+    await go(page, '?mock&role=qa');
+    await page.getByTestId('building').waitFor();
+    await page.waitForTimeout(800);
+    await chk(page, (await count(page, '[data-testid="start-here"]')) === 0, 'tip: once hidden it stays away on the next visit');
+    await go(page, '?mock&view=admin');
+    await page.getByTestId('reset-btn').click();
+    await page.getByTestId('reset-confirm').waitFor();
+    await page.getByTestId('reset-yes').click();
+    await until(page, () => /The demo is reset/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 20000);
+    await go(page, '?mock&role=qa');
+    await page.getByTestId('building').waitFor();
+    await chk(page, await tip(), 'tip: after a demo reset the start tip shows again');
+    await clean(page, errors, 'tip');
+  } finally {
+    await snap(page, 'tip-end');
+    await context.close();
+  }
+}
+
+// Forge storage's list indexes trail a write (live 15 Dec): the preview plays that with ?indexlag, list reads 1.5 s behind.
+const LAG = '&indexlag=1500';
+/**
+ * 13. Lists after a write, with storage lists lagging as on the live site: the raised item's pin and count on the open
+ * plan, Sign and close and a triaged report leave the waiting lists at once, the owner's new report joins the list,
+ * and a repair said not fixed no longer says Proven. None needs a reload or a tab switch.
+ */
+async function lists() {
+  const { context, page, errors } = await openPage(browser, `?mock&reset&role=qa&floor=12&flat=A-12-1204&plan=1${LAG}`, '[data-testid="flat-plan"]', { name: 'lists' });
+  const pins = '[data-testid="flat-plan"] [data-testid^="pin-HL-"]';
+  try {
+    const before = await count(page, pins);
+    await raiseOnPlan(page, PHOTO.raise, 'Grout cracked along the shower tray, water on the floor after use', 'lists-raise');
+    const shown = await until(page, ([sel, n]) => document.querySelectorAll(sel).length > n, [pins, before], 6000);
+    await chk(page, shown, `lists: the raised item's pin shows on the open plan without reopening it (${before} before, ${await count(page, pins)} now)`);
+    // The witness signs HL-10 from "Waiting on you" (QA accepted its claim first, a service call).
+    const acc = await asRole(page, 'HL-10', 'qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra hand needed to carry the tiles up' });
+    await chk(page, acc.ok, `lists: QA accepted HL-10's claim (${acc.ok ? 'ok' : acc.error.message})`);
+    await go(page, `?mock&role=witness${LAG}`);
+    const mine = '[data-testid="approvals-mine"]';
+    await page.locator(mine).waitFor();
+    await chk(page, /HL-10/.test(await text(page, mine)), 'lists: Sign and close HL-10 waits on the witness');
+    await page.locator(`${mine} .hl-wait-row`, { hasText: 'HL-10' }).first().click();
+    await page.locator('.hl-drawer [data-testid="decide-sign"]').waitFor();
+    await page.locator('.hl-drawer [data-testid="decide-sign"]').click();
+    await page.locator('.hl-drawer [data-testid="closed-sentence"]').waitFor();
+    const gone = await until(page, (sel) => !/HL-10/.test(document.querySelector(sel)?.innerText ?? ''), mine, 1000);
+    await chk(page, gone, `lists: after Sign and close, HL-10 leaves "Waiting on you" at once ("${(await text(page, mine)).replace(/\s+/g, ' ').slice(0, 120)}")`);
+    await page.waitForTimeout(3000);
+    await chk(page, !/HL-10/.test(await text(page, mine)), 'lists: and it does not come back when the lists read again');
+    // QA triages a phone capture from the team's list.
+    const cap = await call(page, 'phoneCapture', { unitId: 'A-12-1203', room: 'Kitchen', text: 'Cabinet door hangs crooked', dataUrl: dataUrl(PHOTO.capture) });
+    const key = cap.ok ? cap.data.issueKey : 'none';
+    await go(page, `?mock&role=qa&tab=site${LAG}`);
+    const team = '[data-testid="approvals"]';
+    await page.locator(team).waitFor();
+    await chk(page, (await text(page, team)).includes(key), `lists: ${key} waits on QA triage`);
+    await page.locator(`${team} .hl-wait-row`, { hasText: key }).first().click();
+    await page.locator('.hl-drawer [data-testid="triage-accept"]').waitFor();
+    await page.locator('.hl-drawer [data-testid="triage-accept"]').click();
+    await until(page, () => !document.querySelector('.hl-drawer [data-testid="triage-accept"]'), null, 5000);
+    const out = await until(page, ([sel, k]) => !(document.querySelector(sel)?.innerText ?? '').includes(k), [team, key], 1000);
+    await chk(page, out, `lists: the triaged ${key} leaves the triage list at once`);
+    await clean(page, errors, 'lists');
+    // The owner: a new report joins "Your problems"; a repair said not fixed reads Reopened, not Proven.
+    await go(page, `?mock&persona=tenant&unit=A-05-0504${LAG}`);
+    await page.getByTestId('tenant-home').waitFor();
+    const cards = await count(page, '[data-testid^="tsnag-"]');
+    await page.getByTestId('tenant-report-open').click();
+    await page.locator('[data-testid="tenant-report"] .hl-chips button').first().click();
+    await page.locator('#t-desc').fill('A crack runs across the floor tile in front of the closet');
+    await page.getByTestId('tenant-danger-no').click();
+    await page.getByTestId('tenant-report-submit').click();
+    await page.locator('.hl-msg.success').waitFor();
+    const ref = ((await text(page, '.hl-msg.success')).match(/HL-\d+/) || [])[0];
+    const listed = await until(page, (r) => !!document.querySelector(`[data-testid="tsnag-${r}"]`), ref, 7000);
+    await chk(page, listed, `owner lists: the new report ${ref} joins the list without a reload (${cards} cards before)`);
+    await page.getByTestId('tfixed-no-HL-8').click();
+    await page.locator('[data-testid="tfixed-HL-8"] textarea').fill('The outlet still sparks when the TV is plugged in');
+    await page.getByTestId('tfixed-no-send-HL-8').click();
+    await page.locator('[data-testid="tfixed-back-HL-8"]').waitFor();
+    const chip = (await text(page, '[data-testid="tsnag-HL-8"] .hl-ps-head .hl-tag')).trim();
+    await chk(page, chip === 'Reopened', `owner lists: HL-8 said not fixed reads Reopened, not Proven, beside "We reopened it" ("${chip}")`);
+    await clean(page, errors, 'owner lists');
+  } finally {
+    await snap(page, 'lists-end');
+    await context.close();
+  }
+}
+
+/** 14. The refused close stays red while the page lays out again (Rovo chat opening narrows it) and after Ask SmartSnagFix. */
+async function refusalKept() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=witness&snag=HL-3', '.hl-drawer [data-testid="chain"]', { width: 1480, height: 900, name: 'refusal' });
+  const red = () => page.evaluate(() => /\brefused\b/.test(document.querySelector('[data-testid="gate"]')?.className ?? '') && !!document.querySelector('[data-testid="gate-rules"]'));
+  try {
+    await page.locator('.hl-drawer [data-testid="close-snag"]').click();
+    await page.locator('[data-testid="gate-rules"]').waitFor();
+    await page.setViewportSize({ width: 1060, height: 900 });
+    await page.locator('[data-testid="gate-ask"]').click();
+    await page.waitForTimeout(9000);
+    await chk(page, await red(), 'refusal: after Ask SmartSnagFix, a narrower page and 9 s the refusal card is still red');
+    await page.reload({ waitUntil: 'load' });
+    await page.locator('.hl-drawer [data-testid="gate"]').waitFor();
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="gate-rules"]'), null, 5000), 'refusal: the panel drawn again (a remount) still shows the refusal');
+    await page.locator('[data-testid="steps"] .hl-tile button').first().click();
+    await chk(page, !(await red()), 'refusal: a click elsewhere in the panel still takes it back to held');
+    await clean(page, errors, 'refusal');
+  } finally {
+    await snap(page, 'refusal-end');
+    await context.close();
+  }
+}
+
+const GROUPS = { admin, qa, crew, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone, tipBack, lists, refusalKept };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && !__ENV.HL_ONLY.split(',').includes(name)) continue;

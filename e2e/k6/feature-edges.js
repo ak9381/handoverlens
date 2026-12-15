@@ -661,7 +661,49 @@ async function fixerNetworkEdges() {
   }
 }
 
-const GROUPS = { doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges, fixerNetworkEdges };
+/**
+ * The VP tab with a punch item open beside it, at the width of the live Jira page (1480 px, 15 Dec): the tab row's
+ * last tab and the rules line never draw over each other, and no number in the strip breaks inside itself
+ * ("5 (56%" over ")", "$4,18" over "0" on the live site).
+ */
+async function vpPanelOpen() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=vp', '[data-testid="vp-strip"]', { width: 1480, height: 900, name: 'vp-panel' });
+  try {
+    await page.locator('[data-testid="vp-disc-comebacks_at_step"] [data-testid^="vp-key-"]').first().click();
+    await page.locator('.hl-drawer [data-testid="trail-block"]').waitFor();
+    await page.waitForTimeout(400);
+    const hit = await page.evaluate(() => {
+      const sub = document.querySelector('.hl-dash-sub')?.getBoundingClientRect();
+      const meet = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      return sub ? [...document.querySelectorAll('.hl-dash-tabs [role="tab"], [data-testid="view-list"]')].filter((t) => meet(t.getBoundingClientRect(), sub)).map((t) => t.textContent.trim()) : ['no rules line'];
+    });
+    ok(hit.length === 0, `vp with the panel open: the rules line sits clear of the tabs and List (${hit.join(', ') || 'none touch'})`);
+    const broken = await page.evaluate(() => {
+      const bad = [];
+      for (const b of document.querySelectorAll('[data-testid="vp-strip"] .hl-kpi b')) {
+        const t = b.firstChild;
+        if (!t || t.nodeType !== 3) continue;
+        let at = 0;
+        for (const w of t.textContent.split(' ')) {
+          const r = document.createRange();
+          r.setStart(t, at);
+          r.setEnd(t, at + w.length);
+          if (new Set([...r.getClientRects()].map((x) => Math.round(x.top))).size > 1) bad.push(w);
+          at += w.length + 1;
+        }
+        if (b.scrollWidth > b.clientWidth + 1) bad.push(`${t.textContent} runs out of its cell`);
+      }
+      return bad;
+    });
+    ok(broken.length === 0, `vp with the panel open: no number breaks inside itself or runs out of its cell (${broken.join(', ') || 'none'})`);
+    const e = await errors();
+    ok(e.length === 0, `vp with the panel open: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+const GROUPS = { vpPanelOpen, doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges, fixerNetworkEdges };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;
