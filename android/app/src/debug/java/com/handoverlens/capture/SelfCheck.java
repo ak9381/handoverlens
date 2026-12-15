@@ -289,13 +289,12 @@ public class SelfCheck extends Instrumentation {
         try {
             android.content.Intent i = new android.content.Intent(getTargetContext(), MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
             MainActivity a = (MainActivity) startActivitySync(i);
-            android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(600, 800, android.graphics.Bitmap.Config.ARGB_8888);
-            b.eraseColor(0xFFB8B2A6);
+            android.graphics.Bitmap b = sample("tile-crack");
             runOnMainSync(() -> {
                 try {
                     set(a, "bmp", b);
-                    set(a, "px", 0.6);
-                    set(a, "py", 0.4);
+                    set(a, "px", 0.5);
+                    set(a, "py", 0.56);
                     set(a, "noteText", "Cracked tile by the sink");
                     set(a, "sentKey", args.getString("key")); // none: the title reads "Sending"
                     set(a, "sentUrl", "about:blank");
@@ -317,6 +316,42 @@ public class SelfCheck extends Instrumentation {
         java.lang.reflect.Field f = MainActivity.class.getDeclaredField(field);
         f.setAccessible(true);
         f.set(o, v);
+    }
+
+    /**
+     * An AI sample photo (made with Google Gemini, fictional) from the debug assets, samples/sample-<name>.jpg, with
+     * "AI sample" written into the picture so it reads as a sample wherever it shows. Grey if the file is missing.
+     */
+    private android.graphics.Bitmap sample(String name) { return sample(name, false); }
+
+    /** thumb: a larger label lower down, so it still shows in a small square crop. */
+    private android.graphics.Bitmap sample(String name, boolean thumb) {
+        android.graphics.Bitmap b = null;
+        try (java.io.InputStream in = getTargetContext().getAssets().open("samples/sample-" + name + ".jpg")) {
+            android.graphics.Bitmap d = android.graphics.BitmapFactory.decodeStream(in);
+            if (d != null) b = d.copy(android.graphics.Bitmap.Config.ARGB_8888, true);
+        } catch (Exception e) { }
+        if (b == null) {
+            b = android.graphics.Bitmap.createBitmap(600, 800, android.graphics.Bitmap.Config.ARGB_8888);
+            b.eraseColor(0xFFB8B2A6);
+            return b;
+        }
+        android.graphics.Paint t = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        t.setColor(0xFFFFFFFF);
+        t.setTextSize(b.getWidth() / (thumb ? 7f : 16f));
+        t.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        float w = t.measureText("AI sample"), x = (b.getWidth() - w) / 2, h = t.getTextSize() * 1.5f, y = thumb ? b.getHeight() * 0.6f : 0;
+        android.graphics.Canvas cv = new android.graphics.Canvas(b);
+        cv.drawRect(x - 12, y, x + w + 12, y + h, paint(0xA8000000));
+        cv.drawText("AI sample", x, y + h * 0.72f, t);
+        return b;
+    }
+
+    /** Thumbs s1, s2, ... from the named samples. */
+    private java.util.Map<String, android.graphics.Bitmap> sampleTiles(String... names) {
+        java.util.Map<String, android.graphics.Bitmap> tiles = new java.util.HashMap<>();
+        for (int k = 0; k < names.length; k++) tiles.put("s" + (k + 1), sample(names[k], true));
+        return tiles;
     }
 
     private static android.graphics.Paint paint(int color) {
@@ -357,15 +392,8 @@ public class SelfCheck extends Instrumentation {
             rows.add(new Reports.Row("HL-10", "Came back", "Unit 1401, Hall bath", "A-14-1401", "Hall bath", now - 9 * day, now - 2 * day, null, null));
             List<Waiting.Row> waiting = new ArrayList<>();
             waiting.add(new Waiting.Row("HL-61", "Check", "Unit 0101, Bath", now - 3600_000L, "s2"));
-            java.util.Map<String, android.graphics.Bitmap> tiles = new java.util.HashMap<>();
-            int[] tones = {0xFFB4B4B4, 0xFF7D7D7D, 0xFFCCCCCC};
-            for (int k = 0; k < 3; k++) {
-                android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888);
-                b.eraseColor(tones[k]);
-                tiles.put("s" + (k + 1), b);
-            }
-            android.graphics.Bitmap photo = android.graphics.Bitmap.createBitmap(600, 800, android.graphics.Bitmap.Config.ARGB_8888);
-            photo.eraseColor(0xFFB8B2A6);
+            java.util.Map<String, android.graphics.Bitmap> tiles = sampleTiles("tile-crack", "ceiling-stain", "floor-tile");
+            android.graphics.Bitmap photo = sample("tile-crack");
             runOnMainSync(() -> {
                 try {
                     set(a, "sample", true);
@@ -379,8 +407,8 @@ public class SelfCheck extends Instrumentation {
                     if (which.startsWith("recheck")) {
                         set(a, "recheck", rows.get(3));
                         set(a, "bmp", photo);
-                        set(a, "px", which.equals("recheck-camera") ? -1.0 : 0.55);
-                        set(a, "py", which.equals("recheck-camera") ? -1.0 : 0.45);
+                        set(a, "px", which.equals("recheck-camera") ? -1.0 : 0.5);
+                        set(a, "py", which.equals("recheck-camera") ? -1.0 : 0.56);
                         set(a, "verdict", "not_fixed");
                         set(a, "noteText", which.equals("recheck-pin") ? "" : "Half the joint by the sink is still open");
                         set(a, "hazard", which.equals("recheck-words") ? Boolean.FALSE : null);
@@ -419,12 +447,8 @@ public class SelfCheck extends Instrumentation {
         try {
             android.content.Intent i = new android.content.Intent(getTargetContext(), MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
             MainActivity a = (MainActivity) startActivitySync(i);
-            android.graphics.Bitmap photo = android.graphics.Bitmap.createBitmap(600, 800, android.graphics.Bitmap.Config.ARGB_8888);
-            photo.eraseColor(0xFFCCCCCC);
-            android.graphics.Canvas cv = new android.graphics.Canvas(photo);
-            cv.drawRect(0, 0, 600, 260, paint(0xFFB4B4B4)); // a ceiling
-            cv.drawCircle(330, 180, 70, paint(0xFF9A8F7E)); // a stain on it
             boolean fire = which.equals("public-read-fire");
+            android.graphics.Bitmap photo = sample(fire ? "outlet-scorched" : "ceiling-stain");
             Public.Read read = fire
                     ? new Public.Read("Black scorch marks around a wall outlet, and the cover plate is melted at one corner.", "electrician", "electrician", "fire", "", null)
                     : new Public.Read("A brown water stain on the ceiling, about a foot across, near the light fitting.", "plumber", "plumber", "water",
@@ -448,8 +472,8 @@ public class SelfCheck extends Instrumentation {
                     set(a, "publicMode", !screen.equals("START"));
                     set(a, "zip", which.equals("public-zip") ? "" : "78701");
                     set(a, "bmp", photo);
-                    set(a, "px", 0.55);
-                    set(a, "py", 0.22);
+                    set(a, "px", fire ? 0.48 : 0.53);
+                    set(a, "py", fire ? 0.41 : 0.44);
                     set(a, "noteText", "Water stain on the ceiling under the bathroom");
                     set(a, "status", "");
                     set(a, "read", which.equals("public-words") ? null : read);
@@ -477,7 +501,7 @@ public class SelfCheck extends Instrumentation {
 
     /**
      * Shows "Waiting on me" with sample rows (no network): -e screen waiting | waiting-empty | waiting-offline.
-     * The rows are fictional DemoDev items; the thumbs are plain sample tiles.
+     * The rows are fictional DemoDev items; the thumbs are AI sample photos.
      */
     private void showWaiting(String which) {
         Bundle out = new Bundle();
@@ -492,13 +516,7 @@ public class SelfCheck extends Instrumentation {
                 rows.add(new Waiting.Row("HL-10", "Check", "Unit 1401, Hall bath", now - 10 * 86400_000L, "s3"));
                 rows.add(new Waiting.Row("HL-3", "Sign", "Unit 0302, Master bath", now - 3 * 86400_000L, null));
             }
-            java.util.Map<String, android.graphics.Bitmap> tiles = new java.util.HashMap<>();
-            int[] tones = {0xFFB4B4B4, 0xFF7D7D7D, 0xFFCCCCCC};
-            for (int k = 0; k < 3; k++) {
-                android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888);
-                b.eraseColor(tones[k]);
-                tiles.put("s" + (k + 1), b);
-            }
+            java.util.Map<String, android.graphics.Bitmap> tiles = sampleTiles("tile-crack", "ceiling-stain", "floor-tile");
             runOnMainSync(() -> {
                 try {
                     set(a, "sample", true);
@@ -688,9 +706,7 @@ public class SelfCheck extends Instrumentation {
             List<Reports.Row> rows = new ArrayList<>();
             rows.add(new Reports.Row("HL-61", "Open", "Unit 0101, Kitchen", "A-01-0101", "Kitchen", t - 600_000L, t - 600_000L, "s1", "s1"));
             rows.add(new Reports.Row("HL-29", "Being fixed", "Unit 1204, Master bath", "A-12-1204", "Master bath", t - 2 * day, t - day, "s2", "s2"));
-            java.util.Map<String, android.graphics.Bitmap> tiles = new java.util.HashMap<>();
-            int[] tones = {0xFFB4B4B4, 0xFF7D7D7D};
-            for (int k = 0; k < 2; k++) { android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888); b.eraseColor(tones[k]); tiles.put("s" + (k + 1), b); }
+            java.util.Map<String, android.graphics.Bitmap> tiles = sampleTiles("ceiling-stain", "under-sink");
             runOnMainSync(() -> {
                 try {
                     set(a, "sample", true);
@@ -743,12 +759,10 @@ public class SelfCheck extends Instrumentation {
             List<PortalClient.Req> reqs = new ArrayList<>();
             reqs.add(new PortalClient.Req("DCP-20", "14", "321", "Bath: paint scuffed by the door", "", "done", null, now - 9 * day, now - day));
             reqs.add(new PortalClient.Req("DCP-22", "14", "321", "Kitchen: water under the sink", "", "indeterminate", null, now - 2 * day, now - 3 * 3600_000L));
-            android.graphics.Bitmap photo = android.graphics.Bitmap.createBitmap(600, 800, android.graphics.Bitmap.Config.ARGB_8888);
-            photo.eraseColor(0xFFB8B2A6);
+            android.graphics.Bitmap photo = sample(crew ? "membrane" : "under-sink");
             java.util.Map<String, android.graphics.Bitmap> tiles = new java.util.HashMap<>();
-            int[] tones = {0xFFB4B4B4, 0xFF7D7D7D, 0xFFCCCCCC};
-            String[] keys = {"DCP-1", "DCP-20", "DCP-22"};
-            for (int k = 0; k < keys.length; k++) { android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(64, 64, android.graphics.Bitmap.Config.ARGB_8888); b.eraseColor(tones[k]); tiles.put(keys[k], b); }
+            String[] keys = {"DCP-1", "DCP-20", "DCP-22"}, names = {"seep", "scuff", "under-sink"};
+            for (int k = 0; k < keys.length; k++) tiles.put(keys[k], sample(names[k], true));
             runOnMainSync(() -> {
                 try {
                     a.sampleThumbs.putAll(tiles);
@@ -776,10 +790,10 @@ public class SelfCheck extends Instrumentation {
                             setOn(a, "qty", 40.0);
                             break;
                         case "crew-sent": screen = "SENT"; setOn(a, "bmp", photo); setOn(a, "seq", 5); setOn(a, "sentText", PhoneBlock.sentWords(5, cards.get("DCP-1").step(5), false)); break;
-                        case "home-pin": screen = "PIN"; setOn(a, "bmp", photo); setOn(a, "px", 0.55); setOn(a, "py", 0.4); break;
+                        case "home-pin": screen = "PIN"; setOn(a, "bmp", photo); setOn(a, "px", 0.47); setOn(a, "py", 0.64); break;
                         case "home-words": screen = "WORDS"; setOn(a, "bmp", photo); setOn(a, "room", "Kitchen"); setOn(a, "said", "Water under the kitchen sink, the cabinet floor is wet"); setOn(a, "danger", Boolean.FALSE); break;
                         case "home-ask": screen = "ASK"; setOn(a, "asking", reqs.get(0)); break;
-                        case "home-done": screen = "DONE"; setOn(a, "bmp", photo); setOn(a, "px", 0.55); setOn(a, "py", 0.4); setOn(a, "doneText", "Your report is sent. The site team will look at it."); setOn(a, "doneWarn", "Make it safe first. Turn off the water or power if you can, and call the site office."); break;
+                        case "home-done": screen = "DONE"; setOn(a, "bmp", photo); setOn(a, "px", 0.47); setOn(a, "py", 0.64); setOn(a, "doneText", "Your report is sent. The site team will look at it."); setOn(a, "doneWarn", "Make it safe first. Turn off the water or power if you can, and call the site office."); break;
                         default: break;
                     }
                     java.lang.reflect.Method show = PortalActivity.class.getDeclaredMethod("show", PortalActivity.Screen.class);

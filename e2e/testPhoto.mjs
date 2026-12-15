@@ -5,7 +5,8 @@
 // label from the UI. Set e is the e2e owner report's own room (a hall bath with a glass screen over a tub), so it
 // never repeats a seeded item's photos (sets a to d). With no kind, or a kind that has no sample, it is a labelled
 // drawing of a tiled wet area ("Test photo (drawn)"). Never a real site or a real person.
-export const SAMPLE_KINDS = ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane', 'ponding', 'tiles'];
+// muster and muster2: the daily crew count photos (crews seen from behind, no faces), one per contractor.
+export const SAMPLE_KINDS = ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane', 'ponding', 'tiles', 'muster', 'muster2'];
 /** The sample that suits each step of the demo's wet-area procedure (MS-WP-03): 7 the ponding test, 8 the finished tile. */
 export const WET_AREA_STEP_KIND = { 1: 'damp', 2: 'opened', 3: 'pipe', 4: 'repair', 5: 'gauge', 6: 'membrane', 7: 'ponding', 8: 'tiles' };
 

@@ -14,6 +14,8 @@ import type { LookCall, PhotoLooker, RoomScanner, ScanPoll } from '@app/service/
 import { PhotoLookDesk } from '@app/service/photoLook';
 import { ANSWER_PREFIX } from '@app/core/look';
 import { previewAhead, previewNow, setPreviewAhead } from './previewClock';
+import { PROCEDURES } from '@app/seed/demodev';
+import { samplePhotoUrl } from '@app/seed/illustrations';
 import { activityEntry, recordActivity } from '@app/core/activity';
 
 /**
@@ -57,15 +59,34 @@ class SampleLooker implements PhotoLooker {
 /** Sample words for the mock-only ?scan= flag, in the words the DemoDev procedures list. */
 const SCAN_WORDS: Record<string, string> = { plumbing: 'Damp patch on the bathroom wall, water stain', electrical: 'Outlet position is on the wrong wall' };
 
-/** A small grey JPEG, a different shade per step, so each photo has its own fingerprint. */
-function sampleJpeg(shade: number): Uint8Array {
+/**
+ * The crew's phone photo for a step of HL-3: its AI sample from set d with "AI sample" written into the picture, as an
+ * uploaded photo gets no label from the UI. A plain grey JPEG if the sample cannot load. Each shade differs, so each
+ * photo has its own fingerprint.
+ */
+async function sampleJpeg(shade: number, step: number): Promise<Uint8Array> {
   const c = document.createElement('canvas');
-  c.width = 96;
-  c.height = 128;
+  c.width = 640;
+  c.height = 480;
   const g = c.getContext('2d')!;
   g.fillStyle = `rgb(${shade},${shade},${shade - 8})`;
-  g.fillRect(0, 0, 96, 128);
-  const bin = atob(c.toDataURL('image/jpeg', 0.8).split(',')[1]);
+  g.fillRect(0, 0, c.width, c.height);
+  const file = samplePhotoUrl(PROCEDURES.find((p) => p.procedureId === 'MS-WP-03')?.steps[step - 1]?.name, 'd');
+  try {
+    if (!file) throw new Error('no sample');
+    g.drawImage(await createImageBitmap(await (await fetch(file)).blob()), 0, 0, c.width, c.height);
+    g.font = '600 18px sans-serif';
+    const w = Math.ceil(g.measureText('AI sample').width) + 20;
+    g.fillStyle = 'rgba(0,0,0,0.66)';
+    g.fillRect((c.width - w) / 2, 0, w, 30);
+    g.fillStyle = '#fff';
+    g.fillText('AI sample', (c.width - w) / 2 + 10, 21);
+    g.fillStyle = `rgb(${shade - 120},${shade - 120},${shade - 120})`;
+    g.fillRect((c.width - w) / 2, 28, 8, 2); // the shade keeps each photo's fingerprint its own
+  } catch {
+    // the grey frame stays
+  }
+  const bin = atob(c.toDataURL('image/jpeg', 0.85).split(',')[1]);
   return Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
 }
 
@@ -90,7 +111,7 @@ async function phoneSteps(svc: PhoneDesk, store: MemoryStore, jira: FakeJira) {
     const id = `mockphone${st.step}${Date.now().toString(36)}`.slice(0, 32).toLowerCase();
     const taken = new Date(Date.parse(previewNow()) - 30_000).toISOString();
     const body = formatBlock({ kind: 'step', id, photo: photoName(id), taken, ...(door ? { door } : {}), ...st, ...(st.materialQty !== undefined ? { materialUnit: 'gal' } : {}) });
-    const commentId = jira.phonePost(crew, key, body, { fileName: photoName(id), bytes: sampleJpeg(150 + i * 12) });
+    const commentId = jira.phonePost(crew, key, body, { fileName: photoName(id), bytes: await sampleJpeg(150 + i * 12, st.step) });
     await svc.phoneComment({ issueKey: key, commentId, atlassianId: crew });
   }
 }

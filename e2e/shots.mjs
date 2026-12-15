@@ -323,9 +323,9 @@ if (!ONLY || ONLY === 'loop') {
   check((await page.getByTestId('crew-today').locator('[data-testid="muster-save"]').count()) === 1 && (await page.getByTestId('crew-today').getByRole('button', { name: 'Save' }).count()) === 1, 'the daily headcount has one Save for every contractor');
   await page.getByTestId('muster-WO-113-count').fill('0');
   for (let i = 0; i < 3; i++) await crewRow.getByRole('button', { name: /^More: crew/ }).click();
-  await page.getByTestId('muster-WO-113-file').setInputFiles(await photo(page));
+  await page.getByTestId('muster-WO-113-file').setInputFiles(await photo(page, 'muster'));
   await page.getByTestId('muster-WO-113-shot').waitFor();
-  await page.getByTestId('muster-WO-114-file').setInputFiles(await photo(page));
+  await page.getByTestId('muster-WO-114-file').setInputFiles(await photo(page, 'muster2'));
   await page.getByTestId('muster-WO-114-shot').waitFor();
   await page.getByTestId('muster-save').click();
   const saved = await waitFor(page, '[data-testid="muster-WO-113-saved"]');
@@ -1156,7 +1156,7 @@ if (!ONLY || ONLY === 'views') {
   const prefill = await page.getByTestId('muster-WO-113-count').inputValue();
   check(/^\d+$/.test(prefill), `phone: the count is pre-filled (${prefill})`);
   await mcard.getByRole('button', { name: /^More: crew/ }).click();
-  await page.getByTestId('muster-WO-113-file').setInputFiles(await photo(page));
+  await page.getByTestId('muster-WO-113-file').setInputFiles(await photo(page, 'muster'));
   await page.getByTestId('muster-WO-113-shot').waitFor();
   // The one Save turns live when a row changes: let its color settle before the shot.
   await page.waitForFunction(() => document.querySelector('[data-testid="muster-save"]')?.disabled === false);

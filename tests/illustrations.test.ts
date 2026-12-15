@@ -1,7 +1,7 @@
 // Seeded demo evidence shows small drawn illustrations, picked from the step name, never stored as photos.
 import { describe, expect, it } from 'vitest';
 import { existsSync, statSync } from 'node:fs';
-import { ILLUSTRATION_KINDS, SAMPLE_PHOTO_KINDS, SAMPLE_PHOTO_SETS, illustrationKind, illustrationSvg, illustrationUrl, isSeedPhoto, samplePhotoFile, samplePhotoUrl, seedPhotoKey, seedPhotoSet, type PhotoSet } from '../src/seed/illustrations';
+import { ILLUSTRATION_KINDS, SAMPLE_PHOTO_KINDS, SAMPLE_PHOTO_SETS, illustrationKind, illustrationSvg, illustrationUrl, isSeedPhoto, samplePhotoFile, samplePhotoUrl, seedPhotoKey, seedPhotoSet, seedSampleUrl, type PhotoSet } from '../src/seed/illustrations';
 import { PROCEDURES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS } from '../src/seed/demodev';
 import { buildSeedChain } from '../src/service/service';
 import { procedure } from './helpers';
@@ -22,7 +22,7 @@ describe('demo illustrations', () => {
     expect(illustrationKind('Lay the mortar bed, retile, grout, photograph the finished area')).toBe('tiles');
     expect(illustrationKind('Open up and photograph the leak source')).toBe('pipe');
     expect(illustrationKind('Photograph stain and record moisture reading')).toBe('damp');
-    expect(illustrationKind('Install outlet, ground continuity test')).toBe('tester');
+    expect(illustrationKind('Install outlet, ground continuity test')).toBe('install');
     expect(illustrationKind(undefined)).toBe('damp');
   });
 
@@ -38,11 +38,32 @@ describe('demo illustrations', () => {
     expect(illustrationKind('Cut the wall, run conduit and set the box, photograph before patching')).toBe('conduit');
     expect(illustrationKind('Insulation resistance test')).toBe('tester');
     expect(illustrationKind('Patch the wall')).toBe('plaster');
-    expect(illustrationKind('Cover the old box with a blank plate, photograph')).toBe('outlet');
+    expect(illustrationKind('Cover the old box with a blank plate, photograph')).toBe('blank');
     expect(illustrationKind('Mark new position per current drawing revision')).toBe('outlet');
     expect(illustrationKind('Leak at the shower valve inside the wall, wall wet outside the bath')).toBe('pipe');
     expect(illustrationKind('Water seeping at the baseboard outside the shower')).toBe('damp');
     expect(illustrationKind('Hairline crack in the drywall above the entry door')).toBe('crack');
+  });
+
+  it('each electrical repair step gets its own kind, so no two steps of an item share a photo', () => {
+    const el = PROCEDURES.find((p) => p.procedureId === 'MS-EL-02')!;
+    const kinds = el.steps.map((s) => illustrationKind(s.name));
+    expect(new Set(kinds).size).toBe(kinds.length);
+  });
+
+  it('every seeded step photo is an AI sample from its item set, never a drawing', () => {
+    const now = Date.parse('2026-12-10T12:00:00Z');
+    SEED_SNAGS.forEach((sn, i) => {
+      const def = PROCEDURES.find((p) => p.discipline === sn.discipline);
+      if (!def) return;
+      const proc = procedure(def.procedureId as 'MS-WP-03' | 'MS-EL-02');
+      const wo = WORK_ORDERS.find((w) => w.woId === 'WO-113')!;
+      const chain = buildSeedChain(sn, `HL-${i + 1}`, wo, proc, now);
+      for (const r of chain.records) {
+        const name = proc.steps.find((s) => s.stepId === r.stepId)!.name;
+        expect(seedSampleUrl(r.photoKey, name), `HL-${i + 1} step ${r.seq}`).toBeDefined();
+      }
+    });
   });
 
   it('every seeded procedure step gets a drawing, as a data URL', () => {
@@ -68,9 +89,10 @@ describe('demo illustrations', () => {
     expect(samplePhotoUrl('Photograph stain and record moisture reading', 'd')).toBe('./seed/damp-d.jpg');
     expect(samplePhotoUrl('Ponding test', 'e')).toBe('./seed/ponding-e.jpg');
     expect(samplePhotoUrl('Lay the mortar bed, retile, grout, photograph the finished area', 'b')).toBe('./seed/tiles-b.jpg');
-    // Set c stops at the pressure test, set d at the opening: later steps are drawings.
+    // Set c stops at the pressure test, set d at the membrane: later steps are drawings.
     expect(samplePhotoUrl('Apply membrane, two coats, 4 in up the wall', 'c')).toBeUndefined();
-    expect(samplePhotoUrl('Open up and photograph the leak source', 'd')).toBeUndefined();
+    expect(samplePhotoUrl('Ponding test', 'd')).toBeUndefined();
+    expect(samplePhotoUrl('Install outlet, ground continuity test', 'k')).toBe('./seed/install-k.jpg');
     expect(samplePhotoUrl('Hairline crack in the drywall above the entry door', 'a')).toBeUndefined();
     // No set (or an unknown one): drawings only, so an item never borrows another item's photos.
     expect(samplePhotoUrl('Photograph stain and record moisture reading')).toBeUndefined();
@@ -89,9 +111,9 @@ describe('demo illustrations', () => {
     expect(isSeedPhoto(seedPhotoKey('HL-14', 3, 'b'))).toBe(true);
   });
 
-  it('the four story items each have their own set, and no two seeded items share one', () => {
+  it('the story items keep their sets, and no two seeded items share one', () => {
     const sets = SEED_SNAGS.flatMap((s) => (s.photoSet ? [s.photoSet] : []));
-    expect(sets).toHaveLength(4);
+    expect(sets).toHaveLength(13);
     expect(new Set(sets).size).toBe(sets.length);
     expect(SEED_SNAGS[STORY_SEED_INDEX].photoSet).toBe('a');
     expect(SEED_SNAGS.find((s) => s.wow)?.photoSet).toBe('d');
@@ -106,7 +128,7 @@ describe('demo illustrations', () => {
     const wow = buildSeedChain(SEED_SNAGS.find((s) => s.wow)!, 'HL-3', wo, leak, now);
     expect(wow.snag.photoKey).toBe('seed/HL-3/raised/d');
     expect(wow.records.map((r) => r.photoKey)).toEqual(['seed/HL-3/1/d', 'seed/HL-3/2/d']);
-    const plain = buildSeedChain(SEED_SNAGS[0], 'HL-1', wo, leak, now);
+    const plain = buildSeedChain({ ...SEED_SNAGS[0], photoSet: undefined }, 'HL-1', wo, leak, now);
     expect(plain.snag.photoKey).toBeUndefined();
     expect(plain.records.every((r) => /^seed\/HL-1\/\d$/.test(r.photoKey!))).toBe(true);
   });
