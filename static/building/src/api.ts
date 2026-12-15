@@ -259,7 +259,7 @@ export async function openIssue(issueKey: string, siteUrl?: string) {
 }
 
 /** Reset the demo, 5 items a call (demoLoad.ts). Returns an error message, or null when finished. */
-export const resetDemoInBatches = (onProgress?: (done: number, total: number) => void, addFrom?: number) => resetInBatches(call, onProgress, addFrom);
+export const resetDemoInBatches = (onProgress?: (done: number, total: number) => void, addFrom?: number, onRemoved?: (n: number) => void) => resetInBatches(call, onProgress, addFrom, onRemoved);
 /** Try the demo, one part a call, saying which part it is on (demoLoad.ts). */
 export const loadDemoInParts = (onProgress: (text: string) => void, payload?: Record<string, unknown>) => loadDemo(call, onProgress, payload);
 /** An own property's Jira project, Confluence space, gate and portal, one part a call. */

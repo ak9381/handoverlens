@@ -38,6 +38,7 @@ export default function Admin() {
   const [advMsg, setAdvMsg] = useState<Msg>(null);
   const [waMsg, setWaMsg] = useState<Msg>(null);
   const [resetAsk, setResetAsk] = useState(false);
+  const [graphKey, setGraphKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [country, setCountry] = useState('');
   const [rulesMsg, setRulesMsg] = useState<{ kind: string; text: string; url?: string; override?: boolean } | null>(null);
@@ -71,11 +72,15 @@ export default function Admin() {
     setResetAsk(false);
     setBusy(true);
     setMsg({ kind: 'info', text: 'Putting the DemoDev items back to their starting state.' });
-    const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: d >= t ? 'Resetting: the bills and the property book.' : `Resetting: ${d} of ${t} punch items.` }));
+    let removed = 0;
+    const e = await resetDemoInBatches((d, t) => setMsg({ kind: 'info', text: d >= t ? 'Resetting: the bills and the property book.' : `Resetting: ${d} of ${t} punch items.` }), undefined, (n) => (removed += n));
     setBusy(false);
     // A reset demo is a new run: the dashboard's start tip shows again in this browser.
     if (!e) startTipAgain();
-    setMsg(e ? { kind: 'error', text: e } : { kind: 'success', text: `The demo is reset: ${s?.settings.wowIssueKey ?? 'the first demo item'} is back to steps 1 and 2 recorded.` });
+    // The Teamwork Graph line reads its count again: items deleted in Jira left the graph with the reset.
+    setGraphKey((k) => k + 1);
+    const gone = removed ? `Removed ${removed} ${removed === 1 ? 'item' : 'items'} deleted in Jira. ` : '';
+    setMsg(e ? { kind: 'error', text: `${gone}${e}` } : { kind: 'success', text: `${gone}The demo is reset: ${s?.settings.wowIssueKey ?? 'the first demo item'} is back to steps 1 and 2 recorded.` });
     load();
   };
   const [storyMsg, setStoryMsg] = useState<{ kind: string; text: string } | null>(null);
@@ -173,7 +178,7 @@ export default function Admin() {
             );
           })}
         </ul>
-        <GraphLine />
+        <GraphLine key={graphKey} />
         <p className="hl-adm-own">Your own property: in Apps, open SmartSnagFix and press Set up my own property.</p>
       </section>
 

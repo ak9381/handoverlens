@@ -197,8 +197,11 @@ export default function Building() {
   const changeRole = async (r: Role) => {
     if (await actAs(r)) setRole(r);
   };
-  // The demo pill switched the role: the open punch item reloads as that role.
-  useDemoRole(setRole);
+  // The demo pill switched the role: the open punch item and the dashboard (the headcount, the crew evidence) reload as that role.
+  useDemoRole((r) => {
+    setRole(r);
+    setDashKey((k) => k + 1);
+  });
   const refresh = async () => {
     await load();
     setDashKey((k) => k + 1);
@@ -333,7 +336,8 @@ export default function Building() {
                 if (as && demo) await changeRole(as);
                 setSnag(key);
               }
-              if (as && demo) sayRole('Now the Witness, who signs and closes.');
+              // Said whenever the tip opens it, also when the role already was the Witness.
+              if (key === view.wowIssueKey && demo) sayRole('You are the Witness, who signs and closes.');
             }}
           />
         )}

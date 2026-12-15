@@ -378,7 +378,7 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
       {shown && (
         <div className="hl-bill" data-testid="bill-open">
           {/* One headline per work order: the contractor's pay application. Everything under it is one line until tapped. */}
-          <RunningBill key={`r-${shown.woId}`} woId={shown.woId} refreshKey={refreshKey} rules={rules} ratesNote={data?.ratesNote} onShown={setRaShown} onNote={setRaNote} onReady={() => setRaReady(shown.woId)} onChanged={() => setBillBump((n) => n + 1)} claims={shown.rows} onClaimDecided={onDecided} />
+          <RunningBill key={`r-${shown.woId}`} woId={shown.woId} refreshKey={refreshKey} rules={rules} ratesNote={data?.ratesNote} onShown={setRaShown} onNote={setRaNote} onReady={() => setRaReady(shown.woId)} onChanged={() => setBillBump((n) => n + 1)} claims={shown.rows} trail={(day) => { const d = shown.labour?.days.find((x) => x.day === day && x.evidence?.length); return d ? <LaborTrail d={d} timeZone={rules?.timeZone} testid={`ra-trail-${day}`} /> : null; }} onClaimDecided={onDecided} />
           {raReady === shown.woId && (<>
           <section className="hl-bill-claims" aria-label={`Step claims on ${shown.woId}`} data-testid="bill-claims">
             <FoldLine what="Step claims" amount={heldWords(shown.amounts.withheld, shown.amounts.priced > 0, shown.currency)} open={claimsOpen === shown.woId} onToggle={() => setClaimsOpen(claimsOpen === shown.woId ? null : shown.woId)} controls={`claims-${shown.woId}`} testid="bill-wo-totals" />

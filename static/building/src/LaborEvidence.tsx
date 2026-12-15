@@ -353,14 +353,15 @@ const verdict = (e: EvidenceView, timeZone?: string) =>
       ? `QA accepted ${workers(e.review.accepted ?? 0)}, ${dayTime(e.review.at, timeZone)}: ${e.review.reason}`
       : `QA rejected it, ${dayTime(e.review.at, timeZone)}: ${e.review.reason}`;
 
-export function LaborTrail({ d, timeZone }: { d: Pick<LabourDay, 'day' | 'notSeen' | 'evidence'>; timeZone?: string }) {
+/** testid: the pay application's labor line names its own, so the labor day's stays one of a kind on the page. */
+export function LaborTrail({ d, timeZone, testid = `labor-trail-${d.day}` }: { d: Pick<LabourDay, 'day' | 'notSeen' | 'evidence'>; timeZone?: string; testid?: string }) {
   const id = useId();
   const [open, setOpen] = useState(false);
   const list = d.evidence ?? [];
   if (!list.length) return null;
   return (
     <div className="hl-lab-trail">
-      <button type="button" className="hl-link hl-iconlink" aria-expanded={open} aria-controls={id} data-testid={`labor-trail-${d.day}`} onClick={() => setOpen(!open)}>
+      <button type="button" className="hl-link hl-iconlink" aria-expanded={open} aria-controls={id} data-testid={testid} onClick={() => setOpen(!open)}>
         <Icon name="crew" size={14} /> <span data-testid="labor-trail-line">{evidenceLine(d) || 'Crew evidence from the contractor.'}</span>
       </button>
       {open && (

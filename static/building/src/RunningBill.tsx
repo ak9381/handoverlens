@@ -3,7 +3,7 @@
 // proved, and the engineer certifies the sheet. It is the work order's headline on the Bills tab: three numbers and a
 // bar, then the lines with something withheld (the rest fold), each with an Override on tap. A line certified above
 // the recommendation needs a reason. State, CSV and Certify sit in one bar at the foot. Certified sheets are read only.
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useState, type ReactNode } from 'react';
 import type { RunningBillList, RunningBillSheet } from '@app/service/service';
 import { billLabel, billNoFromFileName, cumulativeLine, guessMapping, linesFromCsv, parseCsv, RA_FIELDS, sheetCsv, type Cumulative, type RaField, type RaMapping, type ReconLine, withheldLabel } from '@app/core/runningBill';
 import { money, type BillRow } from '@app/core/bill';
@@ -170,7 +170,7 @@ const KIND_LABEL: Record<string, string> = { boq: 'quantity (SOV)', labour: 'lab
 /** A line with nothing withheld, no override and a rate: it needs no look, so it folds. */
 const lineFull = (l: ReconLine) => !(l.difference > 0) && !l.override && !l.noRate;
 
-function Lines({ lines, currency, edit, certified, overrides, setOverrides, claims = [], onClaimDecided }: { lines: ReconLine[]; currency: string; edit: boolean; certified: boolean; overrides: Record<number, Override>; setOverrides: (o: Record<number, Override>) => void; claims?: BillRow[]; onClaimDecided?: () => void }) {
+function Lines({ lines, currency, edit, certified, overrides, setOverrides, claims = [], trail, onClaimDecided }: { lines: ReconLine[]; currency: string; edit: boolean; certified: boolean; overrides: Record<number, Override>; setOverrides: (o: Record<number, Override>) => void; claims?: BillRow[]; trail?: (day: string) => ReactNode; onClaimDecided?: () => void }) {
   const m = (n: number) => money(n, currency);
   const okWord = certified ? 'certified' : 'certifiable';
   const [all, setAll] = useState(false);
@@ -207,6 +207,8 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides, clai
             </div>
             </summary>
             {claim && <HeldClaim row={claim} onDecided={() => onClaimDecided?.()} />}
+            {/* A labor line's day with crew evidence: the contractor's photos and names and QA's review, as on the labor day. */}
+            {l.kind === 'labour' && l.day && trail?.(l.day)}
             <div className="hl-ra-line-foot">
               <ReasonChips reasons={lineReasons(l)} tone={l.noRate && !l.reasons.length ? 'none' : 'hold'} />
               {edit && !editing.includes(l.no) && <button type="button" className="hl-link hl-ra-ov-open" data-testid={`ra-ov-open-${l.no}`} onClick={() => setEditing([...editing, l.no])}>Override<span className="hl-sr"> line {l.no}</span></button>}
@@ -338,7 +340,7 @@ export type DateRules = Pick<RulesPack, 'locale' | 'timeZone'>;
  * loaded (or failed), so what the bill check puts under this card can appear without being pushed down. */
 /** ratesNote: the demo's fictional rates label, merged into the sheet's own tag. onNote: how the sheet is worked out,
  * said once at the foot of the bill check. */
-export default function RunningBill({ woId, refreshKey, onChanged, onShown, onReady, onNote, ratesNote, rules, claims, onClaimDecided }: { woId: string; refreshKey: number; onChanged?: () => void; onShown?: (billNo: string | null) => void; onReady?: () => void; onNote?: (note: string | null) => void; ratesNote?: string; rules?: DateRules; claims?: BillRow[]; onClaimDecided?: () => void }) {
+export default function RunningBill({ woId, refreshKey, onChanged, onShown, onReady, onNote, ratesNote, rules, claims, trail, onClaimDecided }: { woId: string; refreshKey: number; onChanged?: () => void; onShown?: (billNo: string | null) => void; onReady?: () => void; onNote?: (note: string | null) => void; ratesNote?: string; rules?: DateRules; claims?: BillRow[]; trail?: (day: string) => ReactNode; onClaimDecided?: () => void }) {
   const [list, setList] = useState<RunningBillList | null>(null);
   const [pick, setPick] = useState<string | null>(null);
   const [sheet, setSheet] = useState<RunningBillSheet | null>(null);
@@ -419,7 +421,7 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
           </div>
           <Header s={s} certified={sheet.status === 'certified'} />
           {s.cumulative && <Account c={s.cumulative} currency={s.currency} />}
-          <Lines lines={s.lines} currency={s.currency} edit={sheet.canCertify} certified={sheet.status === 'certified'} overrides={overrides} setOverrides={setOverrides} claims={claims} onClaimDecided={() => { setTick((t) => t + 1); onClaimDecided?.(); }} />
+          <Lines lines={s.lines} currency={s.currency} edit={sheet.canCertify} certified={sheet.status === 'certified'} overrides={overrides} setOverrides={setOverrides} claims={claims} trail={trail} onClaimDecided={() => { setTick((t) => t + 1); onClaimDecided?.(); }} />
           {msg && <div className={`hl-msg ${msg.kind}`} data-testid="ra-msg">{msg.text}</div>}
           {/* One bar: the decision, the sheet's state and its CSV. It sticks to the foot while there is a decision to take. */}
           <div className={`hl-ra-certify${sheet.canCertify ? '' : ' done'}`}>

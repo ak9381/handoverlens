@@ -24,13 +24,15 @@ const PART_TEXT: Record<string, string> = {
  * Builds or resets the demo's punch items in batches of 5, so no single call hits Forge's 25-second limit.
  * Calls onProgress with (done, total) after each batch. Returns an error message, or null when finished.
  * addFrom: setup added seed items past this index; build only those, so the items already here keep their state.
+ * onRemoved: how many items deleted in Jira the reset forgot (the first part sweeps them), when there were any.
  */
-export async function resetInBatches(run: Run, onProgress?: (done: number, total: number) => void, addFrom?: number): Promise<string | null> {
+export async function resetInBatches(run: Run, onProgress?: (done: number, total: number) => void, addFrom?: number, onRemoved?: (n: number) => void): Promise<string | null> {
   let from = addFrom ?? 0;
   // The server trims a batch that would run long, so allow a call per item and one for the bills and the book.
   for (let guard = 0; guard < 40; guard++) {
     const r = await run('resetDemo', { from, count: 5, ...(addFrom !== undefined ? { add: true } : {}) });
     if (!r.ok) return r.error.message;
+    if (r.data.removedDeleted) onRemoved?.(r.data.removedDeleted);
     const total = r.data.total ?? 27;
     onProgress?.(Math.min(total, r.data.next ?? total), total);
     if (r.data.next === undefined) return null;
