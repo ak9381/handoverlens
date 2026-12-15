@@ -173,6 +173,8 @@ export interface Jira {
   createIssues(projectKey: string, issueTypeName: string, items: { summary: string; description: string; labels?: string[] }[]): Promise<string[]>;
   /** Issues in the project with exactly these summaries, summary to key (demo setup finds a batch a stopped call made). */
   findIssuesBySummary(projectKey: string, summaries: string[]): Promise<Record<string, string>>;
+  /** Of these keys, the ones Jira no longer has (deleted). Read as the app; a key Jira cannot vouch for is never listed. */
+  missingIssues(keys: string[]): Promise<string[]>;
   transition(issueKey: string, toCategory: 'new' | 'indeterminate' | 'done'): Promise<boolean>;
   /** The HL punch item a portal request is linked to (issue links), read with the app's rights after the caller is checked. */
   linkedPunchItem(requestKey: string, projectKey: string): Promise<string | undefined>;
@@ -289,6 +291,8 @@ export interface People {
 /** Teamwork Graph connector writes (src/forge/teamworkGraph.ts). Throws on a network or server error. */
 export interface GraphSink {
   setObjects(connectionId: string, objects: import('../core/graphMap').GraphObject[]): Promise<{ rejected: { id: string; why: string }[] }>;
+  /** Removes these document objects (at most 100 ids). */
+  deleteObjects(connectionId: string, ids: string[]): Promise<void>;
 }
 
 export type Deps = {

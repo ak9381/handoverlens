@@ -168,9 +168,14 @@ describe('a site loaded with the older 20-item seed', () => {
     const m = makeService();
     await m.svc.seedDemo(admin);
     const s = await m.store.getSettings();
+    // An older seed never had the 7 items: no records, no Jira issues, and nothing points at them.
     for (const k of s.seedKeys!.slice(20)) {
-      await m.store.clearChain(k);
+      await m.store.removeSnag(k);
       m.jira.issues.delete(k);
+    }
+    for (const k of s.seedKeys!.slice(0, 20)) {
+      const sn = (await m.store.getSnag(k))!;
+      if (sn.cameBackAs && !s.seedKeys!.slice(0, 20).includes(sn.cameBackAs)) await m.store.putSnag({ ...sn, cameBackAs: undefined });
     }
     const steps = (await m.store.getMeta<Record<string, unknown>>('comebackSteps'))!;
     for (const k of s.seedKeys!.slice(20)) delete steps[k];

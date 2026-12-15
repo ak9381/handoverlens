@@ -208,6 +208,9 @@ export class FakeJira implements Jira {
       return key;
     });
   }
+  async missingIssues(keys: string[]) {
+    return keys.filter((k) => !this.issues.has(k));
+  }
   async findIssuesBySummary(projectKey: string, summaries: string[]) {
     return Object.fromEntries([...this.issues].filter(([k, i]) => k.startsWith(`${projectKey}-`) && summaries.includes(i.summary)).map(([k, i]) => [i.summary, k]));
   }
@@ -448,5 +451,10 @@ export class FakeGraph {
       else this.objects.set(o.id, o);
     }
     return { rejected };
+  }
+  async deleteObjects(connectionId: string, ids: string[]) {
+    if (ids.length < 1 || ids.length > 100) throw new Error(`Bulk deletion supports maximum 100 objects. Received ${ids.length}`);
+    this.calls.push({ connectionId, count: ids.length });
+    for (const id of ids) this.objects.delete(id);
   }
 }

@@ -687,6 +687,8 @@ modules:
         # A comment: the photo read's answer ("SmartSnagFix answer: ...") or a phone step or answer from a crew or a
         # resident (an SSF1 block on their portal request). One handler routes by the comment's first words; read:jira-work.
         - avi:jira:commented:issue
+        # A deleted work item: SmartSnagFix forgets the punch item it tracked (src/index.ts captureCreated). read:jira-work.
+        - avi:jira:deleted:issue
   # WhatsApp for contractors: the holdpoint-whatsapp Worker posts here. Forge does not authenticate webtriggers, so the
   # function checks an HMAC signature (shared secret made in Settings) and a 5-minute clock window on every call.
   webtrigger:

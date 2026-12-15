@@ -176,6 +176,21 @@ export class BillingDesk {
     }
   }
 
+  /** A punch item deleted in Jira: its part and its comeback rows go, and these work orders' snapshots are summed again. */
+  async itemGone(issueKey: string, woIds: string[]): Promise<void> {
+    const [s, wos, index] = await Promise.all([this.store.getSettings(), this.store.listWorkOrders(), this.store.getMeta<ComebackIndex>(COMEBACKS)]);
+    const next: ComebackIndex = {};
+    for (const [of, list] of Object.entries(index ?? {})) {
+      const rest = list.filter((x) => x.issueKey !== issueKey);
+      if (of !== issueKey && rest.length) next[of] = rest;
+    }
+    await Promise.all([this.store.deleteBillPart(issueKey), index && JSON.stringify(next) !== JSON.stringify(index) ? this.store.putMeta(COMEBACKS, next) : undefined]);
+    for (const id of new Set(woIds)) {
+      const wo = wos.find((w) => w.woId === id);
+      if (wo) await this.refreshSnapshot(wo, s);
+    }
+  }
+
   /** Records a comeback's state in the index; returns the work order of the item it came back after. */
   private async noteComeback(issueKey: string, of: string, done: boolean): Promise<string | undefined> {
     const index = (await this.store.getMeta<ComebackIndex>(COMEBACKS)) ?? {};

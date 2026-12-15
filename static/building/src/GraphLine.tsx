@@ -14,11 +14,11 @@ export default function GraphLine() {
   if (!s) return null;
   const sync = async () => {
     setBusy(true);
-    const r = await call<{ pushed: number; failed: number; status: Status }>('syncGraph');
+    const r = await call<{ pushed: number; failed: number; status: Status; removedDeleted?: number }>('syncGraph');
     setBusy(false);
     if (!r.ok) return setNote(r.error.message);
     setS(r.data.status);
-    setNote(r.data.failed ? `${r.data.failed} items did not go in. They are tried again tomorrow.` : `Synced ${r.data.pushed} items.`);
+    setNote(`${r.data.removedDeleted ? `Removed ${r.data.removedDeleted} items deleted in Jira. ` : ''}${r.data.failed ? `${r.data.failed} items did not go in. They are tried again tomorrow.` : `Synced ${r.data.pushed} items.`}`);
   };
   return (
     <div className="hl-adm-graph" data-testid="graph-line">

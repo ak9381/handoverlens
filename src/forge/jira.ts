@@ -61,6 +61,29 @@ export class ForgeJira implements Jira {
     return out;
   }
 
+  /**
+   * Bulk fetch (read:jira-work), 100 keys a call. As the app, always: a key hidden from the user must never look deleted.
+   * Jira leaves out issues it cannot find; a moved issue comes back under its new key and a retriable failure is listed
+   * by id, so a chunk where the counts do not add up is skipped (nothing in it is called deleted).
+   */
+  async missingIssues(keys: string[]) {
+    const out: string[] = [];
+    for (let i = 0; i < keys.length; i += 100) {
+      const chunk = keys.slice(i, i + 100);
+      const res = await api.asApp().requestJira(route`/rest/api/3/issue/bulkfetch`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        body: JSON.stringify({ issueIdsOrKeys: chunk, fields: ['summary'] }),
+      });
+      if (!res.ok) throw new Error(`Jira bulk fetch failed (${res.status})`);
+      const body = (await res.json()) as { issues?: { key: string }[]; issueErrors?: unknown[] };
+      const found = new Set((body.issues ?? []).map((x) => x.key));
+      const missing = chunk.filter((k) => !found.has(k));
+      if (!(body.issueErrors ?? []).length && missing.length === chunk.length - (body.issues ?? []).length) out.push(...missing);
+    }
+    return out;
+  }
+
   async raisePortalRequest(portal: { serviceDeskId: string; requestTypeId: string }, punchKey: string, summary: string, description: string) {
     const r = await this.call(route`/rest/servicedeskapi/request`, {
       method: 'POST',

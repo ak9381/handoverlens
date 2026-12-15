@@ -340,7 +340,7 @@ export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionConte
   out('create-handover-report', p, ctx, await service().createHandoverReport(actionCaller(ctx), { issueKey: actionIssueKey(p), spaceKey: p.spaceKey ? String(p.spaceKey) : undefined }));
 
 // ---------- Android capture app: issues labelled handoverlens-capture become punch items ----------
-type IssueEvent = { issue?: { key?: string; fields?: { labels?: string[]; status?: { statusCategory?: { key?: string } } } }; atlassianId?: string; changelog?: { items?: { field?: string; fieldId?: string }[] }; comment?: { id?: string | number } };
+type IssueEvent = { eventType?: string; issue?: { key?: string; fields?: { labels?: string[]; status?: { statusCategory?: { key?: string } } } }; atlassianId?: string; changelog?: { items?: { field?: string; fieldId?: string }[] }; comment?: { id?: string | number } };
 // The photo read (Gemma on Workers AI through the chain-auditor remote). The owner can turn it off: PHOTO_LOOK=off.
 const lookDesk = () => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker(), claim: (k, v) => new KvsStore().claimMeta(k, v) }));
 export const captureCreated = async (event: IssueEvent) => {
@@ -353,6 +353,12 @@ export const captureCreated = async (event: IssueEvent) => {
   }
   const store = kvs();
   const svc = service('app', store);
+  // A deleted work item (avi:jira:deleted:issue): a punch item in our project is forgotten; any other issue costs one settings read.
+  if (event.eventType === 'avi:jira:deleted:issue') {
+    const s = await store.getSettings();
+    if (s.projectKey && key.startsWith(`${s.projectKey}-`) && (await svc.forgetDeleted(key, event.atlassianId ? String(event.atlassianId) : 'jira'))) console.log(`deleted in jira ${key}: forgotten`);
+    return;
+  }
   // Portal issues: maybe a homeowner's "Report a problem in my home" request. Event payloads don't always carry labels.
   const s = await store.getSettings();
   if (s.portal && key.startsWith(`${s.portal.projectKey}-`)) {

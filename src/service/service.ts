@@ -71,6 +71,9 @@ const portalIntro = (snag: Pick<Snag, 'issueKey' | 'lane'>) =>
 export const BRING_IN_BUTTON = 'Bring into SmartSnagFix';
 
 const HOUR = 3600_000;
+/** Demo items deleted in Jira: Reset and Run setup again leave them out (forgetDeleted). */
+const JIRA_DELETED = 'jiraDeleted';
+export const removedWords = (n: number) => `Removed ${n} ${n === 1 ? 'item' : 'items'} deleted in Jira.`;
 
 type RaiseInput = { unitId: string; room: string; discipline: string; rawText: string; pinX?: number; pinY?: number; onPlan?: boolean; dataUrl?: string; urgent?: boolean; picked?: string; pickReason?: string };
 type Raised = { issueKey: string; woId: string; lane: 'quick' | 'proven'; contractor?: string; due: string; planFrom?: string; planName?: string };
@@ -369,13 +372,15 @@ export class HandoverService {
   }
 
   /** Admin: push every punch item again (after connecting, or to fix a failed push). */
-  async syncGraph(caller: Caller): Promise<Result<{ pushed: number; failed: number; status: GraphSyncStatus }>> {
+  async syncGraph(caller: Caller): Promise<Result<{ pushed: number; failed: number; status: GraphSyncStatus; removedDeleted?: number }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
       if (!(await this.graph.status()).connected) return fail('INVALID_STATE', 'Not connected to Teamwork Graph yet. In Atlassian Administration open Connected apps, SmartSnagFix, Connections, and connect it.');
+      // Items deleted in Jira leave the graph instead of being pushed again.
+      const removedDeleted = await this.sweepDeleted();
       const r = await this.graph.syncKeys();
-      return ok({ ...r, status: await this.graph.status() });
+      return ok({ ...r, status: await this.graph.status(), ...(removedDeleted ? { removedDeleted } : {}) });
     });
   }
 
@@ -3985,7 +3990,12 @@ export class HandoverService {
             return `${b.data.pages.length} pages in ${space}: the tower, its unit types and their rooms`;
           }, 'Run setup again to write it.');
         },
-        phone: () => step('Phone app units', async () => `${(await this.publishUnits()).chunks} list(s) published on ${key}`, 'The Android app falls back to its built-in demo list.'),
+        phone: async () => {
+          // Items deleted in Jira before SmartSnagFix listened for deletes are forgotten here (the last part of every setup).
+          const removed = await this.sweepDeleted();
+          if (removed) steps.push({ label: 'Deleted in Jira', ok: true, detail: removedWords(removed) });
+          await step('Phone app units', async () => `${(await this.publishUnits()).chunks} list(s) published on ${key}`, 'The Android app falls back to its built-in demo list.');
+        },
       };
       let next: SetupPhase | undefined;
       if (p.phase) {
@@ -4003,7 +4013,10 @@ export class HandoverService {
     if (s.seedDraft) return true;
     if (!s.seededAt || !s.seedKeys?.length) return false;
     const have = new Set((snags ?? (await this.store.listSnags())).map((x) => x.issueKey));
-    return s.seedKeys.some((k) => !have.has(k));
+    const absent = s.seedKeys.filter((k) => !have.has(k));
+    if (!absent.length) return false;
+    const gone = new Set((await this.store.getMeta<string[]>(JIRA_DELETED)) ?? []);
+    return absent.some((k) => !gone.has(k));
   }
 
   /**
@@ -4056,7 +4069,7 @@ export class HandoverService {
    * Puts the seeded punch items back to their starting state (stages, causes, plans, who pays, audit) and rewrites
    * the procedure pages, so a judge or a recording can start over. Items people added stay. Admin only.
    */
-  async resetDemo(caller: Caller, p: { from?: number; count?: number; add?: boolean } = {}): Promise<Result<{ reset: number; wowIssueKey?: string; next?: number; total: number }>> {
+  async resetDemo(caller: Caller, p: { from?: number; count?: number; add?: boolean } = {}): Promise<Result<{ reset: number; wowIssueKey?: string; next?: number; total: number; removedDeleted?: number }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
@@ -4097,6 +4110,9 @@ export class HandoverService {
           await this.loadProcedure(pageId, true);
         }
       }));
+      // Items deleted in Jira before this listened are forgotten first (once per reset); a deleted demo item is skipped.
+      const removedDeleted = first ? await this.sweepDeleted() : 0;
+      const gone = new Set((await this.store.getMeta<string[]>(JIRA_DELETED)) ?? []);
       const nowMs = Date.parse(this.now());
       const transitions: Promise<unknown>[] = [];
       const built: string[] = [];
@@ -4110,6 +4126,7 @@ export class HandoverService {
         const t0 = clock();
         const i = to;
         if (add && (await this.store.getSnag(keys[i]))) continue;
+        if (gone.has(keys[i])) continue;
         const { wo, chain } = await this.seedChainAt(i, keys, s, nowMs);
         const status = await this.writeSeedChain(SEED_SNAGS[i], wo, chain);
         transitions.push(this.deps.jira.transition(keys[i], status).catch(() => false));
@@ -4145,7 +4162,7 @@ export class HandoverService {
         await new PropertyBook(this.deps).writeDemoBook(caller);
       }
       const next = to < keys.length ? Math.max(to, from) : !add && !finish ? keys.length : undefined;
-      return ok({ reset: Math.max(0, to - from), wowIssueKey: s.wowIssueKey, total: keys.length, ...(next !== undefined ? { next } : {}) });
+      return ok({ reset: Math.max(0, to - from), wowIssueKey: s.wowIssueKey, total: keys.length, ...(next !== undefined ? { next } : {}), ...(removedDeleted ? { removedDeleted } : {}) });
     });
   }
 
@@ -4172,6 +4189,54 @@ export class HandoverService {
     const proc = PROCEDURES.find((d) => d.discipline === sn.discipline);
     const procedure = proc ? await this.store.getProcedureCache(s.procedurePageIds?.[proc.procedureId] ?? '') : undefined;
     return { wo, chain: buildSeedChain(sn, keys[i], wo, procedure, nowMs, sn.comebackOf !== undefined ? keys[sn.comebackOf] : undefined, this.rulesOf(s).timeZone, seedCameBackAs(i, keys)) };
+  }
+
+  /**
+   * A Jira work item was deleted (avi:jira:deleted:issue, or the catch-up below): SmartSnagFix forgets the punch item. Its
+   * chain, bill part, comeback links, waiting and retry rows and Teamwork Graph record go; one audit line stays as a
+   * tombstone. A key that is no punch item does nothing, so a second delivery is a no-op. Returns whether it removed one.
+   */
+  async forgetDeleted(issueKey: string, by = 'jira'): Promise<boolean> {
+    const sn = await this.store.getSnag(issueKey);
+    if (!sn) return false;
+    const [part, steps, gone, linked] = await Promise.all([
+      this.store.getBillPart(issueKey),
+      this.store.getMeta<Record<string, ComebackStep>>('comebackSteps'),
+      this.store.getMeta<string[]>(JIRA_DELETED),
+      Promise.all([sn.comebackOf, sn.cameBackAs].map((k) => (k ? this.store.getSnag(k) : undefined))),
+    ]);
+    // The item it came back after, and its comeback, stop pointing at it.
+    const unlinked = linked.filter((x): x is Snag => !!x && (x.cameBackAs === issueKey || x.comebackOf === issueKey)).map((x) => ({ ...x, ...(x.cameBackAs === issueKey ? { cameBackAs: undefined } : {}), ...(x.comebackOf === issueKey ? { comebackOf: undefined } : {}) }));
+    if (unlinked.length) await this.store.atomically(unlinked.map((value) => ({ kind: 'snag' as const, value })));
+    await this.store.removeSnag(issueKey);
+    // Rows keyed by the item (recheck.ts, loop.ts, roomScan.ts, graphSync.ts, the capture claim, the walk and triage drafts).
+    const exact = ['capture:', 'appEdit:', 'statusRetry:', 'recheckCapture:', 'waiting:', 'waitRetry:', 'triageDraft:', 'walk:', 'roomscan:', 'roomscan-job:', 'roomscan-phone:'].map((p) => p + issueKey);
+    const prefixed = (await Promise.all([`notice:${issueKey}:`, `notifyRetry:${issueKey}#`, `look:${issueKey}:`].map((p) => this.store.listMeta(p)))).flat().map((m) => m.key);
+    await Promise.all([
+      ...[...exact, ...prefixed].map((k) => this.store.deleteMeta(k)),
+      steps?.[issueKey] ? this.store.putMeta('comebackSteps', Object.fromEntries(Object.entries(steps).filter(([k]) => k !== issueKey))) : undefined,
+      // A demo item stays forgotten: Reset and Run setup again skip it (the demo keeps its list of keys).
+      (this.store.getSettings().then((s) => s.seedKeys?.includes(issueKey) && !gone?.includes(issueKey) ? this.store.putMeta(JIRA_DELETED, [...(gone ?? []), issueKey].slice(-500)) : undefined)),
+    ]);
+    const origWo = linked[0]?.woId;
+    await this.billing.itemGone(issueKey, [part?.woId, sn.woId, origWo].filter((x): x is string => !!x)).catch(() => undefined);
+    await this.graph.removeItem(issueKey);
+    // The linked items' records drop the link in the graph too.
+    if (unlinked.length) await this.graph.syncKeys(unlinked.map((x) => x.issueKey)).catch(() => undefined);
+    await this.store.addAudit(await this.audit(issueKey, by, 'deleted_in_jira', { unitId: sn.unitId, room: sn.room, woId: sn.woId || undefined, state: sn.state }));
+    return true;
+  }
+
+  /** Catch-up for items deleted while nothing listened: every stored punch item checked against Jira, in bulk. */
+  private async sweepDeleted(): Promise<number> {
+    const keys = (await this.store.listSnags()).map((x) => x.issueKey);
+    if (!keys.length) return 0;
+    const missing = await this.deps.jira.missingIssues(keys).catch(() => [] as string[]);
+    // Every item missing at once looks like Jira not answering for this project (a permission or outage), not deletes.
+    if (missing.length === keys.length && keys.length > 3) return 0;
+    let n = 0;
+    for (const k of missing) if (await this.forgetDeleted(k)) n++;
+    return n;
   }
 
   /** Replaces a seeded item's stored chain and its Jira text; returns the Jira status it belongs in (the caller moves it). */

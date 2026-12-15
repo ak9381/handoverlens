@@ -92,6 +92,16 @@ export class GraphDesk {
     return this.push(facts, ctx);
   }
 
+  /** A punch item deleted in Jira: its record leaves the graph and the retry list. Never throws. */
+  async removeItem(issueKey: string): Promise<void> {
+    const [conn, pending] = await Promise.all([this.connection(), this.h.store.getMeta<string[]>(PENDING_KEY)]);
+    await Promise.all([
+      this.h.store.deleteMeta(`${ITEM_PREFIX}${issueKey}`),
+      pending?.includes(issueKey) ? this.h.store.putMeta(PENDING_KEY, pending.filter((k) => k !== issueKey)) : undefined,
+      conn ? this.h.deps.graph!.deleteObjects(conn.connectionId, [graphIds.item(issueKey)]).catch((e) => console.warn(`twg delete ${issueKey} failed: ${String(e).slice(0, 300)}`)) : undefined,
+    ]);
+  }
+
   /** The daily trigger: items whose push failed earlier. */
   async retryPending(): Promise<void> {
     const pending = (await this.h.store.getMeta<string[]>(PENDING_KEY)) ?? [];

@@ -104,6 +104,9 @@ const JOURNEYS: Record<string, () => Promise<unknown>> = {
   'issue updated event': async () => { await app.captureCreated({ issue: { key: 'HL-3', fields: { status: { statusCategory: { key: 'indeterminate' } } } }, atlassianId: ADMIN, changelog: { items: [{ field: 'summary' }] } }); },
   // Every issue on the site fires the trigger: one in another project reads the settings and stops.
   'issue event in another project': async () => { await app.captureCreated({ issue: { key: 'OPS-7' }, atlassianId: ADMIN }); },
+  // A deleted punch item (a comeback with a chain, a bill line and links): forgotten, one tombstone written.
+  'issue deleted event': async () => { site.jira.issues.delete('HL-19'); await app.captureCreated({ eventType: 'avi:jira:deleted:issue', issue: { key: 'HL-19' }, atlassianId: ADMIN }); },
+  'issue deleted in another project': async () => { await app.captureCreated({ eventType: 'avi:jira:deleted:issue', issue: { key: 'OPS-7' }, atlassianId: ADMIN }); },
   'daily scheduled job': async () => { await app.dailyNudge(); },
   'Teamwork Graph sync': async () => { await site.store.putMeta(CONNECTION_KEY, { connectionId: 'c1', name: 'x', at: '2026-12-15' }); tally = zero(); await resolve('syncGraph'); },
   'demo first load (Try the demo, all parts)': async () => {
@@ -128,6 +131,9 @@ const CEILING: Record<string, number> = {
   'issue panel open': 141312,
   'issue panel open (getIssuePanel, one call)': 62464,
   'unit open (3D)': 34816,
+  // New 15 Dec (deleted work items): the item's bill part, its work order's snapshot summed again, its link rows.
+  'issue deleted event': 29696,
+  'issue deleted in another project': 1024,
   'phone capture (create+photo update events)': 19456,
   'daily scheduled job': 19456,
   'issue updated event': 3072,
@@ -147,6 +153,9 @@ const CEILING_W: Record<string, number> = {
   'issue panel open': 0,
   'issue panel open (getIssuePanel, one call)': 0,
   'unit open (3D)': 0,
+  // 12 keyed rows deleted (1 KB each, assumed), the work order's snapshot rewritten, one tombstone line.
+  'issue deleted event': 24576,
+  'issue deleted in another project': 0,
   'phone capture (create+photo update events)': 68608,
   'daily scheduled job': 0,
   'issue updated event': 1024,

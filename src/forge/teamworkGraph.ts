@@ -41,4 +41,15 @@ export class ForgeGraph implements GraphSink {
       rejected: (b.rejected ?? []).map((x) => ({ id: String(Object.values(x.key?.entityId ?? {})[0] ?? ''), why: (x.errors ?? []).map((e) => e.message).filter(Boolean).join('; ') || 'rejected' })),
     };
   }
+
+  /** graph.deleteObjectsByExternalId's request (5.4.2): DELETE /entities/bulk, up to 100 ids (delete:object:jira). */
+  async deleteObjects(connectionId: string, ids: string[]): Promise<void> {
+    const r = await __fetchProduct({ provider: 'app', remote: 'stargate', type: 'fpp' })(`${base()}/entities/bulk`, {
+      method: 'DELETE',
+      redirect: 'follow',
+      headers: { 'Content-Type': 'application/json', 'Atl-Connection-Id': connectionId },
+      body: JSON.stringify({ entityType: 'atlassian:document', entityIds: ids }),
+    });
+    if (!r.ok) throw new Error(`Teamwork Graph refused the delete (HTTP ${r.status}). ${(await r.text().catch(() => '')).slice(0, 400)}`.trim());
+  }
 }
