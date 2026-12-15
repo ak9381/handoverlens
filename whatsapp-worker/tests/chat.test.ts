@@ -41,8 +41,8 @@ describe('conversation', () => {
     const d = deps();
     const r1 = await handleMessage(text('hi'), d);
     expect(all(r1)).toContain('Hi Sample Crew A. Your open punch items:');
-    expect(all(r1)).toContain('1. HL-19 · Unit 1302 Kitchen · step 6 Apply membrane (3 of 8 left)');
-    expect(all(r1)).toContain('HL-19 · Unit 1302 Kitchen\nStep 6: Apply membrane. Two coats, full cure between.\nSend a photo.');
+    expect(all(r1)).toContain('1. HL-19, Unit 1302 Kitchen, step 6 Apply membrane (3 of 8 left)');
+    expect(all(r1)).toContain('HL-19, Unit 1302 Kitchen\nStep 6: Apply membrane. Two coats, full cure between.\nSend a photo.');
     expect((await state(d))?.stage).toBe('awaiting_photo');
 
     const photo = image();
@@ -168,7 +168,7 @@ describe('conversation', () => {
   it('next, skip and picking by number', async () => {
     const d = deps();
     await handleMessage(text('hi'), d);
-    expect(all(await handleMessage(text('next'), d))).toContain('HL-23 · Unit 1305 Bedroom\nStep 2: Chase wall.');
+    expect(all(await handleMessage(text('next'), d))).toContain('HL-23, Unit 1305 Bedroom\nStep 2: Chase wall.');
     const skip = all(await handleMessage(text('skip'), d));
     expect(skip).toContain('Reply a number from 1 to 2.');
     expect(await handleMessage(text('7'), d)).toEqual(['Pick the punch item first: reply a number from 1 to 2.']);
@@ -181,7 +181,7 @@ describe('conversation', () => {
     await handleMessage(text('hi'), d);
     const r = await handleMessage(image(), d);
     expect(r[0]).toBe('Saved step 7.');
-    expect(r[1]).toContain('Next punch item:\nHL-23 · Unit 1305 Bedroom');
+    expect(r[1]).toContain('Next punch item:\nHL-23, Unit 1305 Bedroom');
   });
 
   it('help, unsupported types, files and stray text', async () => {
