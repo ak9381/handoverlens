@@ -7,7 +7,7 @@ import { holdBefore, laneReason } from '@app/core/gate';
 import { SeverityPick } from './Severity';
 import { LedgerLine } from './Ledger';
 import { statusBucket } from '@app/core/state';
-import { formatLimit, readingWords } from '@app/core/procedure';
+import { formatLimit, readingWords } from '@app/core/limit';
 import { numbersOnlyRedo } from '@app/core/claim';
 import { crewLine, proofFacts } from '@app/core/proof';
 import { measuresQty } from '@app/core/boq';

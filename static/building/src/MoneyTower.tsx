@@ -18,7 +18,8 @@ import { LaborTrail } from './LaborEvidence';
 import RowThumb, { usePhone } from './Rows';
 import type { DateRules } from './RunningBill';
 import { CanvasWait, preload3D } from './TowerBoard';
-import { MONEY_TURN, type MoneyKind, type MoneyLens, type MoneyPaint } from './Tower3D';
+import type { MoneyKind, MoneyLens, MoneyPaint } from './Tower3D';
+import { MONEY_TURN } from './tone';
 import { billWords, payApp, plural } from './words';
 import './styles/money.css';
 

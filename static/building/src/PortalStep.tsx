@@ -5,7 +5,7 @@ import type { PortalView } from '@app/service/service';
 import type { FixerPortalView } from '@app/service/fixers';
 import FixerPortal from './FixerPortal';
 import { ReplayButton } from './Replay';
-import { formatLimit } from '@app/core/procedure';
+import { formatLimit } from '@app/core/limit';
 import { call } from './api';
 import { preparePhoto } from './photo';
 import { ErrorMsg, HoldTag, Skeleton, Spinner, Stepper, WhyDisabled } from './ui';

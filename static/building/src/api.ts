@@ -67,18 +67,24 @@ const ONE_CALL_FRESH_MS = 2000;
 /** Counts write starts and ends: a one-call result read before or during a write answers no part after it. */
 let writes = 0;
 /** used: the parts already handed out. Each goes out once (whoami any number of times): asking again reads again. */
-type Kept = { name: string; key: string; writes: number; done?: number; used: Set<string>; value: Promise<Result<any>> };
+type Kept = { name: string; key: string; writes: number; done?: number; keepMs: number; used: Set<string>; value: Promise<Result<any>> };
 const kept = new Map<string, Kept>();
-const fresh = (k: Kept) => k.writes === writes && (k.done === undefined || Date.now() - k.done < ONE_CALL_FRESH_MS);
+const fresh = (k: Kept) => k.writes === writes && (k.done === undefined || Date.now() - k.done < k.keepMs);
 /** The last getHome answer, to tell whether a reread after a write already shows it. */
 let lastHome: any;
 
-/** force: read again even when a fresh answer is kept (a reread after a write, past the index's trail). */
-function oneCall(name: string, payload: any, force = false): Promise<Result<any>> {
+/**
+ * force: read again even when a fresh answer is kept (a reread after a write, past the index's trail).
+ * keepMs: how long a finished answer stays fresh; the first screen that takes it brings that back to ONE_CALL_FRESH_MS.
+ */
+function oneCall(name: string, payload: any, force = false, keepMs = ONE_CALL_FRESH_MS): Promise<Result<any>> {
   const key = name === 'getIssuePanel' ? String(payload?.issueKey ?? '').toUpperCase() : '';
   const had = kept.get(name + key);
-  if (had && fresh(had) && !force) return had.value;
-  const k: Kept = { name, key, writes, used: new Set(), value: sendCall(name, payload) };
+  if (had && fresh(had) && !force) {
+    had.keepMs = ONE_CALL_FRESH_MS;
+    return had.value;
+  }
+  const k: Kept = { name, key, writes, keepMs, used: new Set(), value: sendCall(name, payload) };
   kept.set(name + key, k);
   void k.value.then((r) => {
     k.done = Date.now();
@@ -86,6 +92,14 @@ function oneCall(name: string, payload: any, force = false): Promise<Result<any>
     else if (name === 'getHome') lastHome = r.data;
   });
   return k.value;
+}
+
+/**
+ * The first screen's one call, sent as soon as the page knows which screen it is, while that screen's code still loads.
+ * Kept up to 20 s for the screen to take (then the usual 2 s); a write in between drops it, as for any kept answer.
+ */
+export function prefetch(name: 'getHome' | 'getIssuePanel', payload: Record<string, unknown> = {}) {
+  void oneCall(name, payload, false, 20_000);
 }
 
 /** A part from a fresh one-call result (a copy), or null when there is none and the part is read on its own. */

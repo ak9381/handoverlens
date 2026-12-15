@@ -3,8 +3,10 @@ import type { Result, Role } from '@app/core/types';
 import { TOWER, typeFor } from '@app/core/layout';
 import type { PlanUnit, PlanView } from '@app/service/service';
 import { call, loadDemoInParts, useAfterWrite } from './api';
-import Chain from './Chain';
-import Dashboard, { type DashTab } from './Dashboard';
+// The punch item drawer and the Bills and VP tabs load after the tower: the landing paints without them.
+const loadChain = () => import('./Chain');
+const Chain = lazy(loadChain);
+import Dashboard, { loadBills, loadVp, type DashTab } from './Dashboard';
 import FlatPlan, { SnagLines } from './FlatPlan';
 import Settings from './Settings';
 import { SetupWizard, Start } from './Setup';
@@ -112,7 +114,10 @@ export default function Building() {
   useEffect(() => {
     load();
     // The dashboard is the tower: its code loads beside the data, not after it.
-    if (!reducedMotion() && webglAvailable()) preload3D();
+    // Then the drawer and the tabs, so a tap opens them at once (after three.js, which the tower needs first).
+    const later = () => void Promise.all([loadChain(), loadBills(), loadVp()]).catch(() => undefined);
+    if (!reducedMotion() && webglAvailable()) void preload3D().then(later, later);
+    else later();
   }, [load]);
 
   // Deep links for demos and screenshots: ?floor=12&flat=A-12-1204&snag=HL-3
@@ -426,7 +431,7 @@ export default function Building() {
         </>} refreshKey={dashKey} role={role} onRaised={load} onTab={setDashTab} onRaiseFromTower={raiseFromTower} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>
         {!grid && isDemo ? (
-          <Suspense fallback={<CanvasWait />}>
+          <Suspense fallback={<CanvasWait units={units.filter((u) => u.typeId !== 'common' && u.floor >= 1)} />}>
             <Tower3D units={units} role={role} selectedFloor={floor} selectedUnit={unitId} hoverUnit={hover} onHover={setHover} onPickUnit={pickUnit} onOpenPlan={openPlan} onSlow={() => (raising ? setGrid(true) : setSlowNote(true))} dragState={dragState} rotation={rotation} paused={!!unitView} />
           </Suspense>
         ) : (
@@ -513,7 +518,9 @@ export default function Building() {
               <button className="hl-btn subtle" data-testid="drawer-close" onClick={() => setSnag(null)}>{backTo ? <><Icon name="chevron" size={14} className="hl-back-chev" />Back to {((f) => (/^\d/.test(f) ? `unit ${f}` : f))(byId.get(backTo.unitId)?.flat ?? 'the unit')}</> : 'Close'}</button>
             </div>
             <div className="hl-drawer-body">
-              <Chain key={`${snag}-${role}`} issueKey={snag} onChanged={refresh} roles={DEV_ROLES} hideRoles />
+              <Suspense fallback={<Skeleton lines={6} />}>
+                <Chain key={`${snag}-${role}`} issueKey={snag} onChanged={refresh} roles={DEV_ROLES} hideRoles />
+              </Suspense>
             </div>
           </aside>
         )}

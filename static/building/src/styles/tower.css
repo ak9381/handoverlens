@@ -47,6 +47,11 @@ html[data-color-mode='dark'] { --hl-tone-clear: #E6E6E6; --hl-tone-clear-edge: #
 .hl-board .hl-pill { right: var(--hl-s-150); }
 .hl-board .hl-grid { inset: var(--hl-s-150) var(--hl-s-150) 64px; }
 .hl-board .hl-canvas-wait { inset: var(--hl-s-600) 64px 64px var(--hl-s-200); }
+/* The flat tower shown while the 3D code loads: a floor a row, each unit a block in its tone. */
+.hl-tower-shell { grid-template-columns: minmax(120px, 260px); grid-auto-rows: minmax(4px, 1fr); gap: 3px; align-content: stretch; }
+.hl-tower-shell > div { display: flex; gap: 3px; }
+.hl-tower-shell i { flex: 1; border-radius: 2px; background: var(--tone); }
+.hl-tower-shell i.tone-clear { box-shadow: inset 0 0 0 1px var(--hl-tone-clear-edge); }
 .hl-unitkeys { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 
 /* ---------- the four colors: legend, hover line, grid ---------- */

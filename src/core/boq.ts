@@ -45,7 +45,7 @@ const days = (n: number) => `${trim(n)} ${n === 1 ? 'person-day' : 'person-days'
 export const halfDown = (n: number) => Math.floor(n * 2 + 1e-9) / 2;
 
 // ---------- the procedure's Quantity column (parsed in procedure.ts) ----------
-export { formatQuantity, parseQuantity } from './procedure';
+export { formatQuantity, parseQuantity } from './limit';
 
 /** The contractor enters the quantity on a work step that carries one. */
 export const takesQty = (s: Step | undefined) => !!s?.quantity && s.kind === 'work';

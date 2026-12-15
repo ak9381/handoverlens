@@ -1,7 +1,7 @@
 // The one close gate. Called by the panel resolver, the Jira workflow validator and the explain-block action,
 // so they can never disagree. Pure function, templates only, no model.
 import type { Citation, FixPlan, GateResult, Missing, Procedure, Rca, Snag, StageRecord, Step } from './types';
-import { formatLimit, readingPasses } from './procedure';
+import { formatLimit, readingPasses } from './limit';
 import { sameActor, signerConflicts } from './sod';
 import { claimPending } from './claim';
 import { headcountPending } from './proof';

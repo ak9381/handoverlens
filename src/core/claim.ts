@@ -1,7 +1,7 @@
 // Claimed vs proven: a contractor's crew and material claim checked against the procedure step's allowance.
 // Plain rules on numbers the contractor typed; nothing is counted from photos. Pure, no Forge imports.
 import type { StageRecord, Step } from './types';
-import { readingPasses } from './procedure';
+import { readingPasses } from './limit';
 
 export type ClaimInput = { crew?: unknown; materialQty?: unknown };
 export type ClaimCheck =

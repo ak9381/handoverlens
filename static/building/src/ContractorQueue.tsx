@@ -1,10 +1,11 @@
 // Contractor view: my queue for one company, sorted by due date, with the step-recording flow.
-import { useCallback, useEffect, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useState } from 'react';
 import type { ContractorQueue as Queue, QueueItem } from '@app/service/service';
 import { fmtDate } from '@app/core/rera';
 import { statusWord } from '@app/core/state';
 import { call, useAfterWrite } from './api';
-import Chain from './Chain';
+// The punch item opens from the queue: its code loads then, not with the queue.
+const Chain = lazy(() => import('./Chain'));
 import { ErrorMsg, HoldTag, Skeleton } from './ui';
 import { MiniRail } from './viz';
 import { useSnagUrl } from './snagUrl';
@@ -154,7 +155,9 @@ export default function ContractorQueue({ company }: { company?: string }) {
             <button className="hl-btn subtle" onClick={() => setOpen(null)} data-testid="back-to-queue">‹ Queue</button>
           </div>
           <div className="hl-drawer-body">
-            <Chain issueKey={open} onChanged={load} roles={['contractor']} />
+            <Suspense fallback={<Skeleton lines={6} />}>
+              <Chain issueKey={open} onChanged={load} roles={['contractor']} />
+            </Suspense>
           </div>
         </aside>
       )}
