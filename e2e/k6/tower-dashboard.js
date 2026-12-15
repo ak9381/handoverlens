@@ -10,7 +10,7 @@
 // Run: k6 run e2e/k6/tower-dashboard.js (HL_ONLY=<name> runs one). HL_URL points at the preview.
 import { browser } from 'k6/browser';
 import { Trend } from 'k6/metrics';
-import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, shiftSoFar, sideways } from './lib.js';
+import { BASE, REST_OPEN, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, shiftSoFar, sideways } from './lib.js';
 
 const towerOpenMs = new Trend('tower_open_ms', true);
 const ACTIONS = ['tower-open-unit', 'tower-key-open', 'list-toggle', 'grid-open-unit'];
@@ -210,6 +210,7 @@ async function rolesFirst() {
 /** Edge: reduced motion gets a flat floor-by-unit grid in the same four colors with the same line. */
 async function reducedMotionGrid() {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  await context.addInitScript(REST_OPEN);
   const page = await context.newPage();
   try {
     await page.goto(BASE + HOME, { waitUntil: 'load' });

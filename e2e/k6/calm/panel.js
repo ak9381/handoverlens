@@ -1,7 +1,8 @@
 // Calm pass, panel slice: the issue panel shows each decision once, More is a set of folds, the band under a card is
 // the state only, and the journey-map gaps on the panel (G1, G2, G4, G5, G6, G10, G11).
 import { browser } from 'k6/browser';
-import { BASE, openPage, ok, text, count, call, until } from '../lib.js';
+import { BASE, openPage, ok, text, count, call, until, asRole } from '../lib.js';
+import { toHold } from '../features.js';
 import { WIDTHS, openScreen, withinBudget, foldOpens, noShift, onePrimary } from './kit.js';
 
 // [controls, texts] at first sight. Before: 9dbd012 (production 5.16.0), measured with calm/measure.js.
@@ -19,7 +20,9 @@ const HL10_BUDGET = { 390: [21, 28], 1440: [21, 28] }; // after: 21 and 28
 const MORE_BEFORE = { 390: [28, 116], 1440: [28, 116] };
 // +1 control in More for QA: Something else got damaged? (damage-open, R4) on an item with repair work recorded.
 // Wave 2B: 28 and 30, the same +1 control and +6 texts of the slider above More (it showed 38 and 35).
-const MORE_BUDGET = { 390: [28, 30], 1440: [28, 30] }; // after: 28 and 30
+// 16 Dec: 29 and 31. More is reached through the panel's fold, so its own toggle (+1 control) and the next step line
+// (+1 text) are on screen with it.
+const MORE_BUDGET = { 390: [29, 31], 1440: [29, 31] }; // after: 29 and 31
 // HL-17 as the approver: the card, then the band repeating Review the fix plan and Ask, then More open with the plan.
 const PLAN_BEFORE = { 390: [21, 73], 1440: [21, 73] };
 const PLAN_BUDGET = { 390: [12, 18], 1440: [12, 18] }; // after: 12 and 18
@@ -190,4 +193,84 @@ async function comebacks() {
   }
 }
 
-export const groups = { claimOnce, moreFolds, planCard, triageWords, hazard, comebacks };
+/**
+ * 16 Dec (beats Procore's item page, three screens long and led by a refusal): every state of the panel fits one
+ * 1440 x 900 screen and leads with the next step and who owes it, one sentence, then the one action. The rest (photos,
+ * steps, history) is one tap away, reached by the keyboard too, and stays open for the tab once opened.
+ */
+const STATES = [
+  { name: 'triage', key: 'HL-27', role: 'qa', line: /^You owe the next step\.$/, action: '[data-testid="decide-triage-accept"]' },
+  { name: 'plan approval', key: 'HL-17', role: 'approver', line: /^You owe the next step\.$/, action: '[data-testid="decide-plan"]' },
+  { name: 'recording', key: 'HL-3', role: 'contractor', line: /^You owe the next step: record step 3\.$/, action: '[data-testid="record-form"]' },
+  { name: 'claim check', key: 'HL-10', role: 'qa', line: /^You owe the next step\.$/, action: '[data-testid="decide-claim"]' },
+  { name: 'witness', key: 'HL-3', role: 'witness', line: /^You owe the next step\.$/, action: '[data-testid="decide-witness"]', setup: (page) => toHold(page) },
+  { name: 'ready to sign', key: 'HL-10', role: 'witness', line: /^You owe the next step\.$/, action: '[data-testid="decide-sign"]', setup: (page) => asRole(page, 'HL-10', 'approver', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra area opened behind the tub' }) },
+  { name: 'closed', key: 'HL-1', role: 'qa', line: /^Proven and signed, so nothing is owed\.$/, action: '.hl-handover button, .hl-handover a' },
+  { name: 'comeback', key: 'HL-19', role: 'qa', line: /^AquaSeal Contractors owes the next step: record step 6\.$/, keeps: '[data-testid="comeback-mark"]' },
+  // Someone else's turn: the line names who, and no action is offered to the reader.
+  { name: 'claim seen by the crew', key: 'HL-10', role: 'contractor', line: /^The site engineer owes the next step: check the claim on step 6\.$/ },
+  { name: 'no plan yet', key: 'HL-4', role: 'approver', line: /^QA owes the next step: propose a fix plan\.$/ },
+];
+async function oneScreen() {
+  for (const st of STATES) {
+    const { context, page, errors } = await openPage(browser, `?mock&reset&view=panel&issue=${st.key}&role=${st.role}`, '[data-testid="chain"]', { name: 'panel', folded: true });
+    try {
+      if (st.setup) {
+        await st.setup(page);
+        await page.goto(BASE + `?mock&view=panel&issue=${st.key}&role=${st.role}`, { waitUntil: 'load' });
+        await page.locator('[data-testid="chain"]').waitFor();
+      }
+      await page.waitForTimeout(1500);
+      const line = (await text(page, '[data-testid="next-step"]')).trim();
+      ok(st.line.test(line) && line.split(/[.!?](\s|$)/).filter((x) => x && x.trim()).length === 1, `${st.name}: the panel leads with the next step and who owes it, one sentence ("${line}")`);
+      const m = await page.evaluate((keep) => {
+        const drawn = (s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length && e.getBoundingClientRect().height > 1);
+        const chain = document.querySelector('[data-testid="chain"]');
+        const first = [...chain.children].filter((e) => e.getClientRects().length && !e.matches('.hl-demo-pill'))[0];
+        return {
+          bottom: Math.round(document.querySelector('.hl-panel').getBoundingClientRect().bottom), scroll: document.scrollingElement.scrollHeight - innerHeight,
+          leadFirst: first?.getAttribute('data-testid') === 'next-step',
+          folded: chain.getAttribute('data-rest') === 'closed' && drawn('[data-testid="more"], [data-testid="ba-card"], .hl-facts, [data-testid="details"], [data-testid="replay-open"], [data-testid="payer"]').length === 0,
+          jobcard: drawn('.hl-jobcard').length, primaries: drawn('.hl-btn.primary').length, toggle: document.querySelector('[data-testid="rest-toggle"]')?.getAttribute('aria-expanded'),
+          kept: keep ? drawn(keep).length : 1,
+        };
+      }, st.keeps ?? '');
+      ok(m.bottom <= 900 && m.scroll <= 0, `${st.name}: the panel fits one 1440 x 900 screen (ends at ${m.bottom} px, ${m.scroll} px to scroll)`);
+      ok(m.leadFirst && m.jobcard === 1 && m.folded && m.toggle === 'false' && m.kept >= 1, `${st.name}: the line, the action and the job card; the rest is folded (line first ${m.leadFirst}, job card ${m.jobcard}, folded ${m.folded})`);
+      const act = st.action ? await page.evaluate((s) => [...document.querySelectorAll(s)].filter((e) => e.getClientRects().length).length, st.action) : 0;
+      ok(m.primaries <= 1 && (st.action ? act >= 1 : m.primaries === 0), `${st.name}: ${st.action ? 'the one action is on screen' : 'no action is offered to someone who does not owe the step'} (${m.primaries} primary, ${act} of ${st.action ?? 'none'})`);
+      await foldOpens(page, `${st.name} rest`, '[data-testid="rest-toggle"]', '[data-testid="more"]');
+      ok((await page.getByTestId('rest-toggle').getAttribute('aria-expanded')) === 'true' && /^Hide /.test(await text(page, '[data-testid="rest-toggle"]')), `${st.name}: the open fold says how to close it`);
+      const e = await errors();
+      ok(e.length === 0, `${st.name}: no console errors (${e.join(' | ')})`);
+      if (st.name === 'comeback') {
+        // A tap on a step opens the rest on that step; the tab then keeps the fold open on the next item.
+        await page.getByTestId('rest-toggle').click();
+        await page.locator('[data-testid="step-row-2"] button').click();
+        ok(await until(page, () => /Step 2/.test(document.querySelector('[data-testid="step-detail"]')?.innerText ?? '') && document.querySelector('[data-testid="step-detail"]').getClientRects().length > 0), 'comeback: a tap on a step tile opens the rest on that step');
+        await page.goto(BASE + '?mock&view=panel&issue=HL-1&role=qa', { waitUntil: 'load' });
+        await page.locator('[data-testid="chain"]').waitFor();
+        ok((await page.getByTestId('chain').getAttribute('data-rest')) === 'closed', 'comeback: a step tap alone does not keep the fold open on the next item');
+        await page.getByTestId('rest-toggle').click();
+        await page.goto(BASE + '?mock&view=panel&issue=HL-19&role=qa', { waitUntil: 'load' });
+        await page.locator('[data-testid="chain"]').waitFor();
+        ok((await page.getByTestId('chain').getAttribute('data-rest')) === 'open', 'comeback: once a person opens the rest, the tab keeps it open on the next item');
+      }
+    } finally {
+      await context.close();
+    }
+  }
+  // The same fold in the app's drawer and on a phone: the line first, and the phone panel at most two screens.
+  for (const [w, h] of [[390, 844]]) {
+    const { context, page } = await openPage(browser, '?mock&reset&view=panel&issue=HL-10&role=qa', '[data-testid="chain"]', { width: w, height: h, name: 'panel', folded: true });
+    try {
+      await page.waitForTimeout(1500);
+      const tall = await page.evaluate(() => Math.round(document.querySelector('.hl-panel').getBoundingClientRect().bottom));
+      ok(tall <= h * 1.35 && /^You owe the next step\.$/.test((await text(page, '[data-testid="next-step"]')).trim()), `${w}px claim check: the folded panel is ${tall} px (it was 2,012), the line first`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+export const groups = { claimOnce, moreFolds, planCard, triageWords, hazard, comebacks, oneScreen };

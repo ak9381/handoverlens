@@ -10,14 +10,25 @@ export const screen = (name) => SCREENS.find((s) => s.name === name);
 /** Opens a calm screen at one width, waits for it to settle, and returns the page plus its first-sight counts. */
 export async function openScreen(name, width) {
   const s = screen(name);
-  const a = await openPage(browser, s.q, s.ready, { width, height: width === 390 ? 844 : 900, name });
+  // The item panel is counted as a first visit shows it: folded to the next step, the one action and the job card.
+  const panel = /view=panel/.test(s.q);
+  const a = await openPage(browser, s.q, s.ready, { width, height: width === 390 ? 844 : 900, name, folded: panel });
   await a.page.waitForTimeout(1500);
+  const openRest = async () => {
+    if (!panel || !(await a.page.locator('[data-testid="rest-toggle"][aria-expanded="false"]').count())) return;
+    await a.page.getByTestId('rest-toggle').click();
+    await a.page.waitForTimeout(600);
+  };
+  // A screen that opens a part of the panel (More) reaches it through the fold, as a person does.
+  if (s.open) await openRest();
   for (const sel of [].concat(s.open || [])) {
     await a.page.locator(sel).first().click();
     await a.page.waitForTimeout(600);
   }
   // k6 keeps the module's `export` in a function's source: send it as a plain expression.
   a.counts = await a.page.evaluate((src) => (0, eval)(`(${src})()`), calmCounts.toString().replace(/^export\s+/, ''));
+  // The checks after the count look at the whole panel.
+  await openRest();
   return a;
 }
 

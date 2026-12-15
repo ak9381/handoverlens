@@ -443,3 +443,17 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 /* Photo read: the model line under the photo, a small source line under it. */
 .hl-look .hl-look-src { color: var(--hl-subtle); font-size: var(--hl-fs-caption); }
 .hl-look[data-status="pending"] [data-testid="look-pending"] { color: var(--hl-subtle); }
+
+/* ---------- One screen (16 Dec): the next step and who owes it, the one action, the job card; the rest on a tap ---------- */
+.hl-lead { display: flex; align-items: center; min-height: 36px; margin: 0 0 var(--hl-s-100); max-width: 760px; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s, 20px); font-weight: 700; text-wrap: balance; }
+.hl-chain > .hl-rest-toggle { margin: var(--hl-s-100) 0; }
+/* Folded: only the line, the decision card, an action's answer, the job card and the item's own one action stay. */
+.hl-chain[data-rest='closed'] > :not(.hl-demo-pill, .hl-lead, .hl-decide, .hl-msg, .hl-jobcard, .hl-agent, .hl-rest-toggle, .hl-handover, .hl-cb-mark, .hl-assign, .hl-step-card, [data-testid='quick-check'], .hl-empty, .hl-step-detail) { display: none; }
+/* The step under the strip stays only when it holds this person's form (the crew's record form), and no card does. */
+.hl-chain[data-rest='closed'] > .hl-step-detail:not(:has(.hl-step-card)), .hl-chain[data-rest='closed'][data-card] > .hl-step-detail { display: none; }
+/* The card's photo is the evidence at a glance while folded; the full size is on the step, one tap away. */
+.hl-chain[data-rest='closed'] > .hl-decide .hl-decide-photo { max-width: 280px; }
+/* The demo's role switch sits in the line's row, top right: the line keeps clear of it, and the job card under it no longer has to. */
+.hl-chain:has(> .hl-demo-pill.inline) > .hl-lead { padding-right: 190px; }
+.hl-chain:has(> .hl-demo-pill.inline):has(> .hl-lead) .hl-job-head, .hl-chain:has(> .hl-demo-pill.inline):has(> .hl-lead) .hl-gate-top { padding-right: 0; }
+@media (max-width: 520px) { .hl-chain:has(> .hl-demo-pill.inline) > .hl-lead { padding-right: 0; } }

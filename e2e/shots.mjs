@@ -22,8 +22,11 @@ const check = (cond, msg) => {
   else failed++;
 };
 
-async function open(q, { w = 1440, h = 900, wait = 2500, list = false } = {}) {
+async function open(q, { w = 1440, h = 900, wait = 2500, list = false, folded = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+  // The item panel opens folded; a tab that opened "Photos, steps and history" once keeps it open. The journeys here
+  // run as that person (folded: true opens the panel as a first visit does).
+  if (!folded) await ctx.addInitScript(() => { try { sessionStorage.setItem('hl-rest', '1'); } catch { /* storage off */ } });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => errors.push(`${q}: ${e.message}`));

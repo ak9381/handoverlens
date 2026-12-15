@@ -32,6 +32,8 @@ async function go(page, q) {
 }
 async function open(q) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  // The item panel opens folded; these journeys run as a person who opened "Photos, steps and history" once.
+  await ctx.addInitScript(() => { try { sessionStorage.setItem('hl-rest', '1'); } catch { /* storage off */ } });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => errors.push(e.message));
@@ -317,6 +319,8 @@ await page.context().close();
 // ---------- a Jira-only site (no Confluence) in a short laptop window, as the judge walked it ----------
 {
   const ctx = await browser.newContext({ viewport: { width: 1367, height: 713 } });
+  // The item panel opens folded; these journeys run as a person who opened "Photos, steps and history" once.
+  await ctx.addInitScript(() => { try { sessionStorage.setItem('hl-rest', '1'); } catch { /* storage off */ } });
   page = await ctx.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => errors.push(e.message));

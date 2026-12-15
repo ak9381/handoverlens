@@ -4,7 +4,7 @@
 // 390 px, layout shift, timing, three.js only once opened, the scene freed on close, no black frame on a comeback). Run: k6 run e2e/k6/replay.js
 // (HL_ONLY=keyboard runs one group).
 import { browser } from 'k6/browser';
-import { BASE, browserScenario, thresholds, openPage, timed, text, count, ok, until, call, shiftSoFar, sideways } from './lib.js';
+import { BASE, REST_OPEN, browserScenario, thresholds, openPage, timed, text, count, ok, until, call, shiftSoFar, sideways } from './lib.js';
 
 const ACTIONS = ['replay-open', 'replay-open-4x', 'replay-step'];
 const t = thresholds(ACTIONS);
@@ -334,6 +334,7 @@ async function ownerRoles() {
 /** Edge: reduced motion. No playback; the button steps one event per press. */
 async function reducedMotion() {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  await context.addInitScript(REST_OPEN);
   const page = await context.newPage();
   try {
     await page.goto(BASE + PANEL('HL-19'), { waitUntil: 'load' });
@@ -388,6 +389,7 @@ async function keyboard() {
 /** Edge: no WebGL. The same events as a list, the current one marked, and no canvas. */
 async function noWebgl() {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 } });
+  await context.addInitScript(REST_OPEN);
   await context.addInitScript(`(() => { const g = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (k, ...a) { return /webgl/.test(k) ? null : g.call(this, k, ...a); }; })()`);
   const page = await context.newPage();
   try {
