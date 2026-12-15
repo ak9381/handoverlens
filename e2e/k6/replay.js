@@ -481,7 +481,40 @@ async function timing() {
   }
 }
 
-const GROUPS = { fromPanel, unitModel, playToEnd, comeback, noBlackFrame, afterReset, fromVpTrail, crewPortal, ownerRoles, reducedMotion, keyboard, noWebgl, phone, noShift, timing };
+/**
+ * Live 16 Dec (HL-37 in the Jira panel): the view was a gray blur, the camera too close. For each seeded unit type (HL-10
+ * in a Type B unit, HL-19 in a Type A) at the Jira panel's width and at 1440: the first frame and the item's frame
+ * are not one flat shade (the spread of brightness, the share of the most common shade), the canvas draws at the size
+ * it is shown, and the first frame shows the unit with the item's marker on it.
+ */
+async function frames() {
+  for (const [key, width, height] of [['HL-10', 470, 780], ['HL-19', 470, 780], ['HL-10', 1440, 900], ['HL-19', 1440, 900]]) {
+    const { context, page, errors } = await openPage(browser, PANEL(key), '[data-testid="chain"]', { name: 'panel', width, height });
+    const at = `${key} at ${width}`;
+    try {
+      await openReplay(page);
+      await until(page, () => !!window.__hlUnit3d, null, 3000);
+      const look = async (name) => {
+        const f = await hook(page, () => window.__hlUnit3d.frame());
+        ok(f.sd > 15 && f.flat < 0.8, `frames: ${name} at ${at} is not a flat gray (spread ${f.sd.toFixed(1)}, most common shade ${(f.flat * 100).toFixed(0)}%)`);
+        ok(f.buffer[0] >= f.css[0] * 0.9 && f.buffer[1] >= f.css[1] * 0.9, `frames: ${name} at ${at} draws at its shown size (${f.buffer.join('x')} for ${f.css.map(Math.round).join('x')})`);
+      };
+      await look('the first frame');
+      const r = await room(page);
+      const box = await page.locator('[data-testid="replay-room"]').boundingBox();
+      const pin = await hook(page, (k) => window.__hlUnit3d.project(k), key);
+      ok(r.view === 'unit' && pin && box && pin.x > box.x && pin.x < box.x + box.width && pin.y > box.y && pin.y < box.y + box.height, `frames: the first frame at ${at} is the whole unit with ${key}'s marker on it (${r.view})`);
+      await until(page, () => document.querySelector('[data-testid="replay-room"]').dataset.view === 'item', null, 6000);
+      await look('the item view');
+      const e = await errors();
+      ok(e.length === 0, `frames: no console errors at ${at} (${e.join(' | ')})`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+const GROUPS = { frames, fromPanel, unitModel, playToEnd, comeback, noBlackFrame, afterReset, fromVpTrail, crewPortal, ownerRoles, reducedMotion, keyboard, noWebgl, phone, noShift, timing };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

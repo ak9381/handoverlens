@@ -206,3 +206,105 @@ export function furnish(t: FlatType): Piece[] {
   }
   return out;
 }
+
+export const dirOf = (az: number, el: number) => new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
+const UP = new THREE.Vector3(0, 1, 0);
+const ITEM_EL = THREE.MathUtils.degToRad(32);
+/** The nearest a camera may stand to a wall's face: the near plane (0.1) and a little more, so no wall fills the view. */
+const WALL_CLEAR = 0.35;
+
+/** The camera points that must be on screen for a goal, and the fit: as close as the points allow with a margin. */
+export function fitView(fov: number, aspect: number, aim: THREE.Vector3, dir: THREE.Vector3, pts: THREE.Vector3[], margin: number): { pos: THREE.Vector3; target: THREE.Vector3 } {
+  // A stage not laid out yet (0 wide or high) would fit to nothing: fit a square stage until it has a size.
+  const cam = new THREE.PerspectiveCamera(fov, Number.isFinite(aspect) && aspect > 0.05 && aspect < 20 ? aspect : 1, 0.1, 300);
+  const target = aim.clone();
+  const v = new THREE.Vector3();
+  const box = (d: number) => {
+    cam.position.copy(target).addScaledVector(dir, d);
+    cam.lookAt(target);
+    cam.updateMatrixWorld(true);
+    const b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, behind: false };
+    for (const p of pts) {
+      v.copy(p).project(cam);
+      b.x0 = Math.min(b.x0, v.x);
+      b.x1 = Math.max(b.x1, v.x);
+      b.y0 = Math.min(b.y0, v.y);
+      b.y1 = Math.max(b.y1, v.y);
+      b.behind ||= v.z >= 1;
+    }
+    return b;
+  };
+  const search = () => {
+    let [lo, hi] = [1, 80];
+    for (let i = 0; i < 26; i++) {
+      const mid = (lo + hi) / 2;
+      const b = box(mid);
+      if (!b.behind && Math.max(-b.x0, b.x1) <= margin && Math.max(-b.y0, b.y1) <= margin) hi = mid;
+      else lo = mid;
+    }
+    return hi;
+  };
+  // Twice: fit, move the aim to the middle of what shows (perspective leaves the far side smaller), fit again.
+  for (let pass = 0; pass < 2; pass++) {
+    const d = search();
+    const b = box(d);
+    const halfH = d * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
+    const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
+    target.addScaledVector(right, ((b.x0 + b.x1) / 2) * halfH * cam.aspect).addScaledVector(up, ((b.y0 + b.y1) / 2) * halfH);
+  }
+  return { pos: target.clone().addScaledVector(dir, search()), target };
+}
+
+/** The opening view: the whole unit, three-quarter from the front, its bounds with a margin on the stage. */
+export function unitView(t: FlatType, aspect: number, fov: number) {
+  const pts: THREE.Vector3[] = [];
+  for (const x of [-t.w / 2 - 0.25, t.w / 2 + 0.25]) for (const z of [-t.d / 2 - 0.25, t.d / 2 + 0.25]) for (const y of [-SLAB - BASE, H]) pts.push(new THREE.Vector3(x, y, z));
+  return fitView(fov, aspect, new THREE.Vector3(0, 0, 0), dirOf(VIEW.az, VIEW.el), pts, 0.94);
+}
+
+/**
+ * The walls as boxes as the camera at pos sees them (model coordinates): an edge wall whose outside faces the camera
+ * is cut low, as the Cutaway draws it. pad widens each box, so a camera within pad of a wall face counts as in it.
+ */
+function wallBoxes(t: FlatType, segs: Seg[], pos: THREE.Vector3, target: THREE.Vector3, pad: number): THREE.Box3[] {
+  const dir = pos.clone().sub(target).setY(0).normalize();
+  return segs.map((sg) => {
+    const [ox, oz] = outwardOf(t, sg);
+    const tall = (ox || oz) && !(ox * dir.x + oz * dir.z > 0.2);
+    const h = sg.kind === 'sill' ? (tall ? FULL : H) : sg.kind === 'rail' ? RAIL : tall ? FULL : H;
+    const [a, b] = [sg.a - T / 2 - pad, sg.b + T / 2 + pad];
+    const [c, d] = [sg.at - T / 2 - pad, sg.at + T / 2 + pad];
+    const [x0, x1, z0, z1] = sg.o === 'h' ? [a, b, c, d] : [c, d, a, b];
+    return new THREE.Box3(new THREE.Vector3(x0 - t.w / 2, 0, z0 - t.d / 2), new THREE.Vector3(x1 - t.w / 2, h + pad, z1 - t.d / 2));
+  });
+}
+
+/** The camera is clear of every wall (not in one, not within WALL_CLEAR of a face) and no wall stands between it and the target. */
+export function clearView(t: FlatType, segs: Seg[], pos: THREE.Vector3, target: THREE.Vector3): boolean {
+  if (wallBoxes(t, segs, pos, target, WALL_CLEAR).some((b) => b.containsPoint(pos))) return false;
+  const ray = new THREE.Ray(pos, target.clone().sub(pos).normalize());
+  const far = pos.distanceTo(target);
+  const hit = new THREE.Vector3();
+  // The wall the photo stands on is at the target, so a hit in the last 0.3 m is that wall, not one in the way.
+  return !wallBoxes(t, segs, pos, target, 0).some((b) => ray.intersectBox(b, hit) && hit.distanceTo(pos) < far - 0.3);
+}
+
+/**
+ * An item: the camera faces the photo's wall from the room side, the room, the pin and the photo in view. When that line
+ * of sight starts in a wall or crosses one (a narrow room, a short stage), the camera climbs until it is clear.
+ */
+export function itemView(t: FlatType, segs: Seg[], p: THREE.Vector3, b: Board, room: Box | undefined, aspect: number, fov: number) {
+  const target = p.clone().setY(0.7).lerp(b.pos, 0.5);
+  const az = Math.atan2(b.normal.x, b.normal.z);
+  const pts = [p.clone(), p.clone().setY(1.5)];
+  // The whole room with its walls in view, not only the pin and the photo (live 16 Dec: in the narrow Jira panel the
+  // close view was walls filling the frame, a gray blur until the photo loaded).
+  if (room) for (const x of [room.x0, room.x1]) for (const z of [room.z0, room.z1]) pts.push(new THREE.Vector3(x - t.w / 2, 0, z - t.d / 2), new THREE.Vector3(x - t.w / 2, H, z - t.d / 2));
+  const right = new THREE.Vector3(Math.cos(b.rotY), 0, -Math.sin(b.rotY));
+  for (const sx of [-1, 1]) for (const sy of [-1, 1]) pts.push(b.pos.clone().addScaledVector(right, (sx * BOARD.w) / 2).addScaledVector(UP, (sy * BOARD.h) / 2));
+  let g = fitView(fov, aspect, target, dirOf(az, ITEM_EL), pts, 0.78);
+  // Up to 1.3 rad: the orbit controls keep the camera at most 75.7 degrees up (minPolarAngle 0.25).
+  for (let el = ITEM_EL + 0.1; el <= 1.3 && !clearView(t, segs, g.pos, g.target); el += 0.1) g = fitView(fov, aspect, target, dirOf(az, el), pts, 0.78);
+  return g;
+}

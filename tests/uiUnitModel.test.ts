@@ -1,7 +1,8 @@
 // The unit model's geometry from the plan: walls with door gaps and window sills, and where the photo stands.
 import { describe, expect, it } from 'vitest';
 import { FLAT_TYPES } from '../src/core/layout';
-import { boardFor, buildWalls, furnish, unitWalls } from '../static/building/src/unitGeometry';
+import * as THREE from '../static/building/node_modules/three';
+import { boardFor, buildWalls, clearView, furnish, itemView, unitView, unitWalls } from '../static/building/src/unitGeometry';
 
 describe('unit model from the plan', () => {
   const A = FLAT_TYPES.A;
@@ -51,3 +52,39 @@ describe('unit model from the plan', () => {
     expect(mid.pos.y).toBeLessThan(1);
   });
 });
+
+// Live 16 Dec (HL-37, Watch the repair in the Jira panel): the view was a gray blur, the camera too close. Every unit
+// type, every room, pins across the room and stage shapes from a phone to a wide panel: the opening view frames the
+// whole unit from outside it, and the item view stands clear of every wall with nothing between it and the item.
+describe('replay camera framing', () => {
+  const ASPECTS = [0.5, 0.8, 1, 1.25, 1.6, 2.4, 0, Infinity];
+  for (const t of Object.values(FLAT_TYPES)) {
+    const segs = unitWalls(t);
+    it(`type ${t.typeId}: the whole unit fits with a margin, the camera outside it`, () => {
+      for (const a of ASPECTS) {
+        const v = unitView(t, a, 34);
+        expect(Number.isFinite(v.pos.x + v.pos.y + v.pos.z), `aspect ${a}`).toBe(true);
+        expect(Math.abs(v.pos.x) > t.w / 2 || Math.abs(v.pos.z) > t.d / 2 || v.pos.y > 3, `aspect ${a}`).toBe(true);
+        const cam = new THREE.PerspectiveCamera(34, Number.isFinite(a) && a > 0.05 ? a : 1, 0.1, 300);
+        cam.position.copy(v.pos);
+        cam.lookAt(v.target);
+        cam.updateMatrixWorld(true);
+        for (const x of [-t.w / 2, t.w / 2]) for (const z of [-t.d / 2, t.d / 2]) {
+          const q = new THREE.Vector3(x, 0, z).project(cam);
+          expect(Math.max(Math.abs(q.x), Math.abs(q.y)), `corner at aspect ${a}`).toBeLessThan(1);
+        }
+      }
+    });
+    it(`type ${t.typeId}: each item view is clear of the walls and at least 2.5 m out`, () => {
+      for (const r of t.rooms) for (const fx of [0.1, 0.5, 0.9]) for (const fy of [0.1, 0.5, 0.9]) for (const a of ASPECTS) {
+        const px = r.x + r.w * (0.1 + 0.8 * fx);
+        const py = r.y + r.h * (0.1 + 0.8 * fy);
+        const v = itemView(t, segs, new THREE.Vector3(px - t.w / 2, 0, py - t.d / 2), boardFor(r, px, py, t), { x0: r.x, z0: r.y, x1: r.x + r.w, z1: r.y + r.h }, a, 34);
+        const where = `${r.room} ${fx},${fy} aspect ${a}`;
+        expect(clearView(t, segs, v.pos, v.target), where).toBe(true);
+        expect(v.pos.distanceTo(v.target), where).toBeGreaterThanOrEqual(2.5);
+      }
+    });
+  }
+});
+

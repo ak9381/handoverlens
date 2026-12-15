@@ -9,7 +9,7 @@ import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber'
 import { ContactShadows, Edges, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import type { FlatType } from '@app/core/layout';
-import { BASE, BOARD, boardFor, buildWalls, crewAt, furnish, H, outwardOf, SLAB, unitWalls, VIEW, type Board, type Box, type Seg } from './unitGeometry';
+import { BASE, BOARD, boardFor, buildWalls, crewAt, furnish, H, itemView, outwardOf, SLAB, unitView, unitWalls, type Board, type Box, type Seg } from './unitGeometry';
 import type { ReplayState, ReplayUnitItem } from '@app/core/replay';
 import { useScene, type Palette } from './colors';
 
@@ -18,11 +18,10 @@ const FADE_MS = 200;
 /** A first look at the whole unit before the camera flies to the item. */
 const BEAT_MS = 1500;
 const MAX_FIGURES = 6;
-const ITEM_EL = THREE.MathUtils.degToRad(32);
 const UP = new THREE.Vector3(0, 1, 0);
 
 type Goal = { key: string | null; pos: THREE.Vector3; target: THREE.Vector3; cut?: boolean };
-export type UnitModelHook = { project: (key: string) => { x: number; y: number } | null; roomOf: (key: string) => Box | null; target: () => { x: number; z: number }; view: () => string; photoAt: () => { x: number; y: number } | null };
+export type UnitModelHook = { project: (key: string) => { x: number; y: number } | null; roomOf: (key: string) => Box | null; target: () => { x: number; z: number }; view: () => string; photoAt: () => { x: number; y: number } | null; frame: () => { sd: number; flat: number; buffer: number[]; css: number[] } };
 
 /** A soft dark edge where a wall meets the floor (baked ambient occlusion), drawn once and shared. */
 let aoTex: THREE.CanvasTexture | null = null;
@@ -236,52 +235,6 @@ function PhotoBoard({ board, src, tag, reduced, hidden, onOpen, S, onShown }: { 
   );
 }
 
-/** The camera points that must be on screen for a goal, and the fit: as close as the points allow with a margin. */
-function fitGoal(camera: THREE.PerspectiveCamera, aspect: number, aim: THREE.Vector3, dir: THREE.Vector3, pts: THREE.Vector3[], margin: number): { pos: THREE.Vector3; target: THREE.Vector3 } {
-  const cam = camera.clone();
-  cam.aspect = aspect;
-  cam.updateProjectionMatrix();
-  const target = aim.clone();
-  const v = new THREE.Vector3();
-  const box = (d: number) => {
-    cam.position.copy(target).addScaledVector(dir, d);
-    cam.lookAt(target);
-    cam.updateMatrixWorld(true);
-    const b = { x0: Infinity, x1: -Infinity, y0: Infinity, y1: -Infinity, behind: false };
-    for (const p of pts) {
-      v.copy(p).project(cam);
-      b.x0 = Math.min(b.x0, v.x);
-      b.x1 = Math.max(b.x1, v.x);
-      b.y0 = Math.min(b.y0, v.y);
-      b.y1 = Math.max(b.y1, v.y);
-      b.behind ||= v.z >= 1;
-    }
-    return b;
-  };
-  const search = () => {
-    let [lo, hi] = [1, 80];
-    for (let i = 0; i < 26; i++) {
-      const mid = (lo + hi) / 2;
-      const b = box(mid);
-      if (!b.behind && Math.max(-b.x0, b.x1) <= margin && Math.max(-b.y0, b.y1) <= margin) hi = mid;
-      else lo = mid;
-    }
-    return hi;
-  };
-  // Twice: fit, move the aim to the middle of what shows (perspective leaves the far side smaller), fit again.
-  for (let pass = 0; pass < 2; pass++) {
-    const d = search();
-    const b = box(d);
-    const halfH = d * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
-    const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
-    const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
-    target.addScaledVector(right, ((b.x0 + b.x1) / 2) * halfH * aspect).addScaledVector(up, ((b.y0 + b.y1) / 2) * halfH);
-  }
-  return { pos: target.clone().addScaledVector(dir, search()), target };
-}
-
-const dirOf = (az: number, el: number) => new THREE.Vector3(Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el));
-
 type Controls = { target: THREE.Vector3; enabled: boolean; update: () => void; addEventListener: (t: string, f: () => void) => void; removeEventListener: (t: string, f: () => void) => void };
 
 /** Flies the camera to a goal over 0.8 s with an ease in and out (a cut with reduced motion). A drag cancels it. */
@@ -356,7 +309,7 @@ function Cutaway({ segs, onCut }: { segs: [number, number][]; onCut: (key: strin
 
 /** For the checks: where a marker is on screen, the room it is in, where the camera looks. */
 function TestHook({ spots, rooms, t, view, board }: { spots: Map<string, THREE.Vector3>; rooms: Map<string, Box>; t: FlatType; view: string; board?: Board }) {
-  const { camera, controls, gl } = useThree() as unknown as { camera: THREE.Camera; controls?: Controls; gl: THREE.WebGLRenderer };
+  const { camera, controls, gl, scene } = useThree() as unknown as { camera: THREE.Camera; controls?: Controls; gl: THREE.WebGLRenderer; scene: THREE.Scene };
   const viewRef = useRef(view);
   viewRef.current = view;
   const boardRef = useRef(board);
@@ -377,9 +330,30 @@ function TestHook({ spots, rooms, t, view, board }: { spots: Map<string, THREE.V
       roomOf: (key) => rooms.get(key) ?? null,
       target: () => ({ x: (controls?.target.x ?? 0) + t.w / 2, z: (controls?.target.z ?? 0) + t.d / 2 }),
       view: () => viewRef.current,
+      // Live 16 Dec: a gray blur. What the frame holds: the spread of brightness, the share of the most common shade
+      // (the backdrop or a wall filling the view), and the drawing buffer against the size it is shown at.
+      frame: () => {
+        gl.render(scene, camera);
+        const c = gl.getContext();
+        const [W, Hh] = [c.drawingBufferWidth, c.drawingBufferHeight];
+        const px = new Uint8Array(W * Hh * 4);
+        c.readPixels(0, 0, W, Hh, c.RGBA, c.UNSIGNED_BYTE, px);
+        const lum: number[] = [];
+        const step = Math.max(1, Math.floor(Math.sqrt((W * Hh) / 4096)));
+        for (let y = 0; y < Hh; y += step) for (let x = 0; x < W; x += step) {
+          const i = (y * W + x) * 4;
+          lum.push(0.2126 * px[i] + 0.7152 * px[i + 1] + 0.0722 * px[i + 2]);
+        }
+        const mean = lum.reduce((a, b) => a + b, 0) / lum.length;
+        const sd = Math.sqrt(lum.reduce((a, b) => a + (b - mean) ** 2, 0) / lum.length);
+        const bins = new Map<number, number>();
+        for (const l of lum) bins.set(Math.round(l / 6), (bins.get(Math.round(l / 6)) ?? 0) + 1);
+        const r = gl.domElement.getBoundingClientRect();
+        return { sd, flat: Math.max(...bins.values()) / lum.length, buffer: [W, Hh], css: [r.width, r.height] };
+      },
     };
     return () => void delete w.__hlUnit3d;
-  }, [camera, controls, gl, spots, rooms, t]);
+  }, [camera, controls, gl, scene, spots, rooms, t]);
   return null;
 }
 
@@ -447,24 +421,13 @@ export default function UnitModel3D({ type: t, items, states: replayStates, curr
     return m;
   }, [items, spots, t]);
 
-  // The opening view: the whole unit, three-quarter from the front, fitted to the stage.
-  const unitGoal = (aspect: number, c: THREE.PerspectiveCamera): Goal => {
-    const target = new THREE.Vector3(0, 0, 0);
-    const pts: THREE.Vector3[] = [];
-    for (const x of [-t.w / 2 - 0.25, t.w / 2 + 0.25]) for (const z of [-t.d / 2 - 0.25, t.d / 2 + 0.25]) for (const y of [-SLAB - BASE, H]) pts.push(new THREE.Vector3(x, y, z));
-    return { key: null, ...fitGoal(c, aspect, target, dirOf(VIEW.az, VIEW.el), pts, 0.94) };
-  };
-  // An item: the camera faces the photo's wall from inside the room, the pin and the photo both in view.
+  // The opening view: the whole unit, three-quarter from the front, fitted to the stage (unitGeometry.ts).
+  const unitGoal = (aspect: number, c: THREE.PerspectiveCamera): Goal => ({ key: null, ...unitView(t, aspect, c.fov) });
+  // An item: the camera faces the photo's wall from the room side, the pin and the photo both in view, never in a wall.
   const itemGoal = (key: string, aspect: number, c: THREE.PerspectiveCamera): Goal | null => {
     const p = spots.get(key);
     const b = boards.get(key);
-    if (!p || !b) return null;
-    const target = p.clone().setY(0.7).lerp(b.pos, 0.5);
-    const az = Math.atan2(b.normal.x, b.normal.z);
-    const pts = [p.clone(), p.clone().setY(1.5)];
-    const right = new THREE.Vector3(Math.cos(b.rotY), 0, -Math.sin(b.rotY));
-    for (const sx of [-1, 1]) for (const sy of [-1, 1]) pts.push(b.pos.clone().addScaledVector(right, (sx * BOARD.w) / 2).addScaledVector(UP, (sy * BOARD.h) / 2));
-    return { key, ...fitGoal(c, aspect, target, dirOf(az, ITEM_EL), pts, 0.78) };
+    return p && b ? { key, ...itemView(t, segs, p, b, rooms.get(key), aspect, c.fov) } : null;
   };
   const [goal, setGoal] = useState<Goal | null>(null);
   const aspect = size.w / Math.max(1, size.h);
