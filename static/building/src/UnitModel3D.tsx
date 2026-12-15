@@ -6,7 +6,7 @@
 // Lazy chunk: only an opened replay loads three.js.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Canvas, useFrame, useThree, type ThreeEvent } from '@react-three/fiber';
-import { Edges, OrbitControls, RoundedBox } from '@react-three/drei';
+import { ContactShadows, Edges, OrbitControls, RoundedBox } from '@react-three/drei';
 import * as THREE from 'three';
 import type { FlatType } from '@app/core/layout';
 import { BASE, BOARD, boardFor, buildWalls, crewAt, furnish, H, outwardOf, SLAB, unitWalls, VIEW, type Board, type Box, type Seg } from './unitGeometry';
@@ -103,8 +103,8 @@ function Marker({ at, state, S }: { at: THREE.Vector3; state: ReplayState; S: Pa
   );
 }
 
-/** Keeps HTML over the canvas on points of the model as the camera moves (room names and marker keys). */
-function Overlay({ at, els, rooms }: { at: Map<string, THREE.Vector3>; els: React.RefObject<Map<string, HTMLElement>>; rooms: boolean }) {
+/** Keeps HTML over the canvas on points of the model as the camera moves (the marker keys). */
+function Overlay({ at, els }: { at: Map<string, THREE.Vector3>; els: React.RefObject<Map<string, HTMLElement>> }) {
   const { camera, size } = useThree();
   const v = useMemo(() => new THREE.Vector3(), []);
   const frame = useRef(0);
@@ -113,7 +113,7 @@ function Overlay({ at, els, rooms }: { at: Map<string, THREE.Vector3>; els: Reac
       const el = els.current?.get(k);
       if (!el) continue;
       v.copy(p).project(camera);
-      el.style.visibility = v.z > 1 || (!rooms && k.startsWith('room:')) ? 'hidden' : 'visible';
+      el.style.visibility = v.z > 1 ? 'hidden' : 'visible';
       el.style.transform = `translate(${(((v.x + 1) / 2) * size.width).toFixed(1)}px, ${(((1 - v.y) / 2) * size.height).toFixed(1)}px) translate(-50%, -50%)`;
     }
     if (++frame.current % 4 === 0 && els.current) declutter(els.current);
@@ -122,10 +122,7 @@ function Overlay({ at, els, rooms }: { at: Map<string, THREE.Vector3>; els: Reac
 }
 
 const hits = (a: DOMRect, b: DOMRect) => a.left < b.right + 2 && a.right > b.left - 2 && a.top < b.bottom + 2 && a.bottom > b.top - 2;
-/**
- * Nothing on the model covers anything else: a marker key that meets another marker moves to the disc's left, and
- * goes quiet if it still meets one; a room name under a marker fades out. The marker says more than the room name.
- */
+/** Nothing on the model covers anything else: a marker key that meets another marker moves to the disc's left, and goes quiet if it still meets one. */
 function declutter(els: Map<string, HTMLElement>) {
   const pins = [...els].filter(([k]) => k.startsWith('pin:')).map(([, el]) => el);
   const discs = pins.map((el) => el.querySelector('i')!.getBoundingClientRect());
@@ -146,8 +143,6 @@ function declutter(els: Map<string, HTMLElement>) {
       if (cls) el.classList.remove(cls);
     }
   });
-  const taken = [...discs, ...keys];
-  for (const [k, el] of els) if (k.startsWith('room:')) el.classList.toggle('covered', taken.some((t) => hits(el.getBoundingClientRect(), t)));
 }
 
 /** A person, low poly, in the scene's ink. */
@@ -419,6 +414,7 @@ export default function UnitModel3D({ type: t, items, states: replayStates, curr
   const [ready, setReady] = useState(false);
   const touched = useRef(false);
   const wrap = useRef<HTMLDivElement>(null);
+  const [flyIn] = useState(() => !reduced && !current);
   const cam = useRef<THREE.PerspectiveCamera | null>(null);
 
   // Plan metres to the model: the unit centred on the origin, the floor's top at 0.
@@ -500,11 +496,19 @@ export default function UnitModel3D({ type: t, items, states: replayStates, curr
   useEffect(() => {
     if (sel !== null && sel in replayStates && sel !== current) go(current);
   }, [current]);
-  // A new stage size refits the view it is on, without a flight.
+  // A new stage size refits the view it is on, without a flight. The first fit of a unit opened from the tower (no
+  // item yet) is a flight in from above the building instead, unless motion is reduced.
+  const fitted = useRef(false);
   useEffect(() => {
     if (!cam.current || size.w <= 1) return;
     const g = sel ? itemGoal(sel, aspect, cam.current) : unitGoal(aspect, cam.current);
-    if (g) setGoal({ ...g, cut: true });
+    if (!g) return;
+    const first = !fitted.current;
+    fitted.current = true;
+    if (first && flyIn) {
+      setView('flying');
+      setGoal(g);
+    } else setGoal({ ...g, cut: true });
   }, [size.w, size.h, ready]);
 
   // The tower's own materials: walls in the slab white with the mullion edge line, floors in its room colors.
@@ -541,14 +545,13 @@ export default function UnitModel3D({ type: t, items, states: replayStates, curr
     return () => ro.disconnect();
   }, []);
 
-  // Where each HTML tag sits on the model: a room name on its floor, a marker key at the top of its stem.
+  // Where each marker key sits on the model: at the top of its stem. No room names: the item's card names the room.
   const els = useRef(new Map<string, HTMLElement>());
   const anchors = useMemo(() => {
     const m = new Map<string, THREE.Vector3>();
-    for (const r of t.rooms) m.set(`room:${r.room}`, new THREE.Vector3(X(r.x + r.w / 2), 0.15, Z(r.y + r.h / 2)));
     for (const [k, p] of spots) m.set(`pin:${k}`, p.clone().setY(PIN_Y));
     return m;
-  }, [t, spots]);
+  }, [spots]);
   const tgt = goal?.target;
   return (
     <div
@@ -575,7 +578,8 @@ export default function UnitModel3D({ type: t, items, states: replayStates, curr
           cam.current = camera as THREE.PerspectiveCamera;
           setReady(true);
           const g = unitGoal(sz.width / Math.max(1, sz.height), cam.current);
-          camera.position.copy(g.pos);
+          // Flying in: the camera starts high above the unit, as if from the tower, and comes down to the whole unit.
+          camera.position.copy(flyIn ? g.target.clone().lerp(g.pos, 3).setY(g.pos.y * 4) : g.pos);
           camera.lookAt(g.target);
         }}
       >
@@ -584,10 +588,9 @@ export default function UnitModel3D({ type: t, items, states: replayStates, curr
         <hemisphereLight args={[S.hemiSky, S.hemiGround, S.hemi]} />
         <directionalLight position={[6, 11, 4]} intensity={S.sun} castShadow shadow-mapSize={[1024, 1024]} shadow-radius={4} shadow-camera-left={-12} shadow-camera-right={12} shadow-camera-top={12} shadow-camera-bottom={-12} shadow-bias={-0.0004} />
         <directionalLight position={[-5, 4, -3]} intensity={S.fill} />
-        <mesh position={[0, -SLAB - BASE - 0.01, 0]} rotation={[-Math.PI / 2, 0, 0]} receiveShadow>
-          <circleGeometry args={[60, 64]} />
-          <meshStandardMaterial color={S.ground} roughness={1} />
-        </mesh>
+        {/* The unit alone on the tower's plain gray backdrop, a soft contact shadow under the slab. */}
+        <color attach="background" args={[S.sky]} />
+        <ContactShadows position={[0, -SLAB - BASE - 0.01, 0]} scale={Math.max(t.w, t.d) * 1.8} blur={2.4} far={2} opacity={0.4} resolution={512} frames={1} color="#1E1F21" />
         {/* The floor slab, as each floor of the tower has, then a floor per room on it. */}
         <mesh position={[0, -SLAB - BASE / 2, 0]} receiveShadow castShadow>
           <boxGeometry args={[t.w + 0.4, BASE, t.d + 0.4]} />
@@ -633,12 +636,9 @@ export default function UnitModel3D({ type: t, items, states: replayStates, curr
           }}
         />
         <TestHook spots={spots} rooms={rooms} t={t} view={view} board={shown ? curBoard : undefined} />
-        <Overlay at={anchors} els={els} rooms={view === 'unit'} />
+        <Overlay at={anchors} els={els} />
       </Canvas>
-      {/* Room names as the tower labels them, and each marker's key: HTML on the model, so a marker is a button. */}
-      {t.rooms.map((r) => (
-        <span key={r.room} ref={(el) => void (el ? els.current.set(`room:${r.room}`, el) : els.current.delete(`room:${r.room}`))} className="hl-roomlabel hl-u3d-tag" aria-hidden="true">{r.room}</span>
-      ))}
+      {/* Each marker's key: HTML on the model, so a marker is a button. */}
       {visible.map((it) => {
         const st = (states[it.issueKey] ?? it.state) as ReplayState;
         return (

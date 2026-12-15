@@ -165,11 +165,12 @@ export type BoardProps = {
   onHover: (id: string | null) => void;
   onOpenUnit: (id: string) => void;
   onSlow: () => void;
+  paused?: boolean;
   dragState: { current: { moved: boolean } };
   rotation: { current: { target: number; idleSince: number } };
 };
 
-export default function TowerBoard({ units, role, flat, homes = false, floor, onFloor, hover, onHover, onOpenUnit, onSlow, dragState, rotation }: BoardProps) {
+export default function TowerBoard({ units, role, flat, homes = false, floor, onFloor, hover, onHover, onOpenUnit, onSlow, dragState, rotation, paused }: BoardProps) {
   // The 3D tower draws the typical floors; a lobby or other common area is on the grid and in the lists.
   const drawn = useMemo(() => units.filter((u) => u.typeId !== 'common' && u.floor >= 1), [units]);
   return (
@@ -179,7 +180,7 @@ export default function TowerBoard({ units, role, flat, homes = false, floor, on
       ) : (
         <>
           <Suspense fallback={<CanvasWait />}>
-            <Tower3D units={drawn} role={role} selectedFloor={floor} selectedUnit={null} hoverUnit={hover} onHover={onHover} onPickUnit={(id) => onOpenUnit(id)} onOpenPlan={onOpenUnit} onSlow={onSlow} dragState={dragState} rotation={rotation} />
+            <Tower3D units={drawn} role={role} selectedFloor={floor} selectedUnit={null} hoverUnit={hover} onHover={onHover} onPickUnit={(id) => onOpenUnit(id)} onOpenPlan={onOpenUnit} onSlow={onSlow} dragState={dragState} rotation={rotation} paused={paused} />
           </Suspense>
           <UnitKeys units={drawn} role={role} onHover={onHover} onOpen={onOpenUnit} />
           <FloorRail units={drawn} floor={floor} onFloor={onFloor} />

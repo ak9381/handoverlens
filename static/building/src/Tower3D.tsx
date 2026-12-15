@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
-import { Edges, Html } from '@react-three/drei';
+import { ContactShadows, Edges, Html } from '@react-three/drei';
 import * as THREE from 'three';
 import { FLAT_SLOTS, FLAT_TYPES, PLATE, TOWER, unitIdFor } from '@app/core/layout';
 import type { PlanUnit } from '@app/service/service';
@@ -18,6 +18,8 @@ export type TowerProps = {
   onPickUnit: (unitId: string, floor: number) => void;
   onOpenPlan: (unitId: string) => void;
   onSlow: () => void;
+  /** A unit is open over the tower: the tower stops drawing until it closes (one WebGL scene at a time). */
+  paused?: boolean;
   dragState: { current: { moved: boolean } };
   rotation: { current: { target: number; idleSince: number } };
   /** Whose "waiting on you" the hover line counts. */
@@ -63,6 +65,8 @@ function FpsWatch({ onSlow }: { onSlow: () => void }) {
     if (st.done) return;
     // The first frames compile shaders and are slow everywhere: they are not counted.
     if (st.skip > 0) return void st.skip--;
+    // A frame after a pause is the pause, not the device.
+    if (dt > 0.5) return;
     st.n++;
     st.t += dt;
     // A second and a half of frames, or 120, whichever comes first: a slow device gets the flat grid without a long wait.
@@ -72,70 +76,6 @@ function FpsWatch({ onSlow }: { onSlow: () => void }) {
     }
   });
   return null;
-}
-
-function Context() {
-  const S = useScene();
-  // A quiet architectural-model site: ground, plaza, roads, trees and white neighbour blocks.
-  const trees = useMemo(() => {
-    const out: { x: number; z: number; s: number; dark: boolean }[] = [];
-    let seed = 7;
-    const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647);
-    for (let i = 0; i < 70; i++) {
-      const a = rnd() * Math.PI * 2;
-      const r = 24 + rnd() * 60;
-      const x = Math.cos(a) * r;
-      const z = Math.sin(a) * r;
-      if (Math.abs(z - 34) < 6 || Math.abs(x + 36) < 6) continue; // keep roads clear
-      out.push({ x, z, s: 0.8 + rnd() * 0.9, dark: rnd() > 0.6 });
-    }
-    return out;
-  }, []);
-  const blocks = useMemo(
-    () => [
-      [-58, -40, 18, 14, 22], [-62, 8, 14, 20, 12], [52, -54, 22, 16, 30], [70, 10, 16, 18, 16], [24, 70, 26, 14, 10],
-      [-30, 72, 18, 16, 18], [-80, 54, 14, 14, 8], [86, -20, 12, 22, 24], [-20, -82, 28, 14, 14], [40, -88, 16, 16, 20],
-    ],
-    [],
-  );
-  return (
-    <group>
-      <mesh rotation-x={-Math.PI / 2} position-y={-0.02} receiveShadow>
-        <circleGeometry args={[240, 64]} />
-        <meshStandardMaterial color={S.ground} roughness={1} />
-      </mesh>
-      <mesh position={[0, 0.02, 0]} receiveShadow>
-        <boxGeometry args={[46, 0.06, 48]} />
-        <meshStandardMaterial color={S.plaza} roughness={1} />
-      </mesh>
-      <mesh position={[0, 0.01, 34]} receiveShadow>
-        <boxGeometry args={[400, 0.03, 9]} />
-        <meshStandardMaterial color={S.road} roughness={1} />
-      </mesh>
-      <mesh position={[-36, 0.012, 0]} receiveShadow>
-        <boxGeometry args={[9, 0.03, 400]} />
-        <meshStandardMaterial color={S.road} roughness={1} />
-      </mesh>
-      {blocks.map(([x, z, w, d, h], i) => (
-        <mesh key={i} position={[x, h / 2, z]} castShadow receiveShadow>
-          <boxGeometry args={[w, h, d]} />
-          <meshStandardMaterial color={S.neighbour} roughness={0.9} />
-        </mesh>
-      ))}
-      {trees.map((t, i) => (
-        <group key={i} position={[t.x, 0, t.z]} scale={t.s}>
-          <mesh position-y={1.1}>
-            <cylinderGeometry args={[0.15, 0.2, 2.2, 6]} />
-            <meshStandardMaterial color={S.trunk} />
-          </mesh>
-          <mesh position-y={3} castShadow>
-            <sphereGeometry args={[1.6, 12, 10]} />
-            <meshStandardMaterial color={t.dark ? S.treeDark : S.tree} roughness={0.95} />
-          </mesh>
-        </group>
-      ))}
-    </group>
-  );
 }
 
 type FlatMeshProps = { unit?: PlanUnit; unitId: string; floor: number; slot: (typeof FLAT_SLOTS)[number]; mode: 'tower' | 'sliced' | 'lifted' | 'below'; hovered: boolean; selected: boolean; tapped: { current: string | null } } & Pick<TowerProps, 'onHover' | 'onPickUnit' | 'onOpenPlan' | 'dragState'>;
@@ -199,66 +139,14 @@ function FlatMesh({ unit, unitId, floor, slot, mode, hovered, selected, tapped, 
   );
 }
 
-const hits = (a: DOMRect, b: DOMRect, pad = 3) => a.left < b.right + pad && a.right > b.left - pad && a.top < b.bottom + pad && a.bottom > b.top - pad;
-/** A point in the floor's own space on screen: the tower turns, so it goes through the floor group's world matrix first. */
-const toScreen = (p: THREE.Vector3, space: THREE.Object3D, camera: THREE.Camera, box: DOMRect) => {
-  const v = space.localToWorld(p.clone()).project(camera);
-  return { x: box.left + ((v.x + 1) / 2) * box.width, y: box.top + ((1 - v.y) / 2) * box.height };
-};
-
-/**
- * Room labels never sit under a unit pill or a punch item pin. A label a pin covers moves a line down (or up); one that
- * still collides, or that a unit pill covers, fades out. The pins and pills say more than the room name under them.
- */
-function declutter(canvas: HTMLCanvasElement, space: THREE.Object3D, camera: THREE.Camera, pins: { head: THREE.Vector3; foot: THREE.Vector3 }[]) {
-  // drei puts its Html labels beside the canvas, in the Canvas root (the events target), not in the canvas's own parent.
-  const root = canvas.parentElement?.parentElement;
-  if (!root) return;
-  const box = canvas.getBoundingClientRect();
-  const pills = [...root.querySelectorAll('.hl-mini')].map((e) => e.getBoundingClientRect());
-  const heads = pins.map(({ head, foot }) => {
-    const h = toScreen(head, space, camera, box);
-    const f = toScreen(foot, space, camera, box);
-    return new DOMRect(Math.min(h.x, f.x) - 11, Math.min(h.y, f.y) - 11, Math.abs(h.x - f.x) + 22, Math.abs(h.y - f.y) + 14);
-  });
-  for (const el of root.querySelectorAll<HTMLElement>('.hl-roomlabel')) {
-    el.style.transform = '';
-    const r = el.getBoundingClientRect();
-    const at = (dy: number) => new DOMRect(r.x, r.y + dy, r.width, r.height);
-    const pinned = (q: DOMRect) => heads.some((h) => hits(q, h));
-    const dy = !pinned(r) ? 0 : !pinned(at(16)) ? 16 : !pinned(at(-16)) ? -16 : 0;
-    const q = at(dy);
-    el.style.transform = dy ? `translateY(${dy}px)` : '';
-    el.classList.toggle('covered', pinned(q) || pills.some((p) => hits(q, p)));
-  }
-}
-
 function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number; units: Map<string, PlanUnit>; selectedUnit: string | null; onOpenPlan: (u: string) => void }) {
   const S = useScene();
   const y = floorBase(floor) + 0.2;
   const wallH = 1.25;
-  const { gl, camera } = useThree();
-  // Where each pin stands on this floor, in the floor group's space, for the label check.
-  const pins = useMemo(() => FLAT_SLOTS.flatMap((slot) => {
-    const t = FLAT_TYPES[slot.typeId];
-    return (units.get(unitIdFor(floor, slot.suffix))?.snags ?? []).filter((s) => s.bucket !== 'verified').flatMap((s) => {
-      const rr = t.rooms.find((r) => r.room === s.room);
-      if (!rr) return [];
-      const w = roomWorld(slot, rr);
-      const px = w.x + w.w * (slot.rot === 180 ? 1 - (s.pinX ?? 0.5) : s.pinX ?? 0.5);
-      const pz = w.z + w.d * (slot.rot === 180 ? 1 - (s.pinY ?? 0.5) : s.pinY ?? 0.5);
-      return [{ head: new THREE.Vector3(px, y + 1.6, pz), foot: new THREE.Vector3(px, y, pz) }];
-    });
-  }), [units, floor, y]);
-  const frame = useRef(0);
-  const space = useRef<THREE.Group>(null);
-  // Every other frame: the tower turns slowly when idle, so a stale check would leave a label under a pill.
-  useFrame(() => {
-    if (++frame.current % 2) return;
-    if (space.current) declutter(gl.domElement, space.current, camera, pins);
-  });
+  // drei's Html moves to the event layer once it is connected and its new root never draws: mount the tags after that.
+  const connected = useThree((st) => !!st.events.connected);
   return (
-    <group ref={space}>
+    <group>
       {FLAT_SLOTS.map((slot) => {
         const unitId = unitIdFor(floor, slot.suffix);
         const unit = units.get(unitId);
@@ -294,9 +182,6 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number
                       <meshStandardMaterial color={S.slab} roughness={0.9} />
                     </mesh>
                   ))}
-                  <Html position={[w.x + w.w / 2, y + 0.15, w.z + w.d / 2]} center zIndexRange={[10, 0]}>
-                    <div className="hl-roomlabel">{r.room}</div>
-                  </Html>
                 </group>
               );
             })}
@@ -321,13 +206,13 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number
                   </group>
                 );
               })}
-            <Html position={[fw.x + fw.w / 2, y + 6.5, fw.z + fw.d / 2]} center zIndexRange={[20, 10]}>
+            {connected && <Html position={[fw.x + fw.w / 2, y + 6.5, fw.z + fw.d / 2]} center zIndexRange={[20, 10]}>
               <div className={`hl-mini${selectedUnit === unitId ? ' selected' : ''}`} data-flat={unitId} onClick={() => onOpenPlan(unitId)} style={selectedUnit === unitId ? { outline: '2px solid var(--hl-text)' } : undefined}>
                 <span className={`hl-dot tone-${tone}`} />
                 <b>{unit?.flat ?? unitId.slice(-4)}</b>
                 <span>{unit && unit.openSnags + unit.fixingSnags > 0 ? unitCount(unit.openSnags, unit.fixingSnags)?.text : toneOf(unit).proven ? 'All fixed' : 'No issues'}</span>
               </div>
-            </Html>
+            </Html>}
           </group>
         );
       })}
@@ -444,6 +329,8 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
   const floors = Array.from({ length: TOWER.floors }, (_, i) => i + 1);
   return (
     <group ref={group}>
+      {/* A soft contact shadow so the tower stands: drawn once, it turns with the tower, so it costs no frame after. */}
+      <ContactShadows position={[0, 0.01, 0]} scale={Math.max(PLATE.w, PLATE.d) * 2.2} blur={2.4} far={10} opacity={0.4} resolution={512} frames={1} color="#1E1F21" />
       {/* podium */}
       <mesh position={[0, TOWER.podiumHeight / 2, 0]} castShadow receiveShadow>
         <boxGeometry args={[PLATE.w - 1.2, TOWER.podiumHeight - 0.2, PLATE.d - 1.2]} />
@@ -533,14 +420,15 @@ export default function Tower3D(props: TowerProps) {
   }, [props.dragState, props.rotation]);
   return (
     <div ref={wrap} className="hl-canvas" data-testid="tower-canvas" data-colors={drawn}>
-      <Canvas shadows dpr={[1, 1.75]} camera={{ fov: 34, near: 1, far: 900, position: [98, 54, 98] }} gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }} onPointerMissed={() => props.onHover(null)}>
+      <Canvas shadows frameloop={props.paused ? 'never' : 'always'} dpr={[1, 1.75]} camera={{ fov: 34, near: 1, far: 900, position: [98, 54, 98] }} gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }} onCreated={({ scene }) => void ((window as unknown as { __hlTower3d?: THREE.Scene }).__hlTower3d = scene)} onPointerMissed={() => props.onHover(null)}>
         <fog attach="fog" args={[S.sky, 160, 420]} />
         <hemisphereLight args={[S.hemiSky, S.hemiGround, S.hemi]} />
         <directionalLight position={[60, 110, 40]} intensity={S.sun} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-80} shadow-camera-right={80} shadow-camera-top={90} shadow-camera-bottom={-40} shadow-bias={-0.0004} />
         <directionalLight position={[-50, 40, -30]} intensity={S.fill} />
         <CameraRig selectedFloor={props.selectedFloor} />
         <FpsWatch onSlow={props.onSlow} />
-        <Context />
+        {/* The tower alone on a plain gray backdrop: no site, no neighbours (its contact shadow turns with it). */}
+        <color attach="background" args={[S.sky]} />
         <Tower {...props} />
       </Canvas>
     </div>

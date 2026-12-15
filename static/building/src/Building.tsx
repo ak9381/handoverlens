@@ -1,16 +1,18 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Role } from '@app/core/types';
-import { TOWER } from '@app/core/layout';
+import { TOWER, typeFor } from '@app/core/layout';
 import type { PlanUnit, PlanView } from '@app/service/service';
 import { call, loadDemoInParts } from './api';
 import Chain from './Chain';
 import Dashboard, { type DashTab } from './Dashboard';
-import FlatPlan from './FlatPlan';
+import FlatPlan, { SnagLines } from './FlatPlan';
 import Settings from './Settings';
 import { SetupWizard, Start } from './Setup';
-import { BUCKET_LABEL, type Bucket } from './colors';
+import { BUCKET_LABEL } from './colors';
 import { ErrorMsg, Skeleton, StatusGlyph } from './ui';
 import TowerBoard, { CanvasWait, FloorRail, ToneLegend, UnitGrid, preload3D } from './TowerBoard';
+import { toneOf } from './tone';
+import { TONE_LABEL } from '@app/core/unitTone';
 import { Icon } from './icons';
 import { webglAvailable } from './webgl';
 import { actAs, useDemoRole } from './DemoPill';
@@ -30,12 +32,12 @@ const DEV_ROLES: Role[] = ['qa', 'approver', 'witness'];
 type Filter = 'all' | 'open' | 'fixing' | 'verified';
 /** The canvas hint is shown until the first drag, once per browser. */
 const HINT_KEY = 'hl-hint-seen';
-/** The dashboard opens on the tower; List shows the lists. Remembered per person in this browser. */
+/** The dashboard opens on the tower; List shows the lists. Remembered for this visit only: a new visit opens on the tower. */
 export type DashView = 'tower' | 'list';
 const VIEW_KEY = 'hl-dash-view';
 function savedView(person: string): DashView | null {
   try {
-    const v = localStorage.getItem(`${VIEW_KEY}:${person}`);
+    const v = sessionStorage.getItem(`${VIEW_KEY}:${person}`);
     return v === 'tower' || v === 'list' ? v : null;
   } catch {
     return null;
@@ -72,6 +74,8 @@ export default function Building() {
   const [dashFloor, setDashFloor] = useState<number | null>(null);
   // The unit opened from the dashboard tower: the whole unit as a model, a marker for every item.
   const [unitView, setUnitView] = useState<string | null>(null);
+  // The punch item picked on that model: its card shows under the caption.
+  const [unitItem, setUnitItem] = useState<string | undefined>();
   const unitViewFrom = useRef<HTMLElement | null>(null);
   const [demo, setDemo] = useState(false);
   const [grid, setGrid] = useState(() => !webglAvailable() || new URLSearchParams(location.search).has('grid'));
@@ -157,7 +161,7 @@ export default function Building() {
   const pickUnit = (id: string, f: number) => {
     setFloor(f);
     setUnitId(id);
-    if (raising) openPlan(id);
+    if (raising) openFlat(id);
   };
   const raiseFromTower = () => {
     setRaising(true);
@@ -168,29 +172,42 @@ export default function Building() {
     if (matchMedia('(prefers-reduced-motion: reduce)').matches) setGrid(true);
     setMode('tower');
   };
-  /** Opens a unit from the dashboard tower: the whole unit as a model with every item's marker (tap one to replay it). */
+  /** Opens a unit from either tower: the whole unit as a model with every item's marker (tap one to fly to it). */
   function openUnit(id: string) {
     unitViewFrom.current = document.activeElement as HTMLElement | null;
+    setUnitItem(undefined);
     setUnitView(id);
   }
   const closeUnit = () => {
     setUnitView(null);
+    setUnitItem(undefined);
     // Back to the unit it was opened from (a grid cell or the tower's unit key), for the keyboard.
     setTimeout(() => unitViewFrom.current?.focus?.(), 0);
   };
   const pickView = (v: DashView) => {
     setDashView(v);
     try {
-      localStorage.setItem(`${VIEW_KEY}:${person}`, v);
+      sessionStorage.setItem(`${VIEW_KEY}:${person}`, v);
     } catch {
       // Storage off: the choice holds until the page reloads.
     }
   };
-  function openPlan(id: string) {
+  /** The flat plan: tap a room or a spot to raise a punch item. */
+  function openFlat(id: string) {
     const u = byId.get(id);
     if (u) setFloor(u.floor);
     setUnitId(id);
     setPlanOpen(true);
+  }
+  // A demo unit has its own model: it opens in 3D, with Flat plan one tap away. A builder's own units open on the plan,
+  // and so does any unit while raising from the Site tab (the raise is on the plan).
+  const has3D = (id: string) => isDemo && !!typeFor(id);
+  function openPlan(id: string) {
+    if (!has3D(id) || raising) return openFlat(id);
+    const u = byId.get(id);
+    if (u) setFloor(u.floor);
+    setUnitId(id);
+    openUnit(id);
   }
   const changeRole = async (r: Role) => {
     if (await actAs(r)) setRole(r);
@@ -347,7 +364,8 @@ export default function Building() {
                   {/* The button gives the row a keyboard path; its click bubbles to the row. */}
                   <td><button type="button" className="hl-unit" aria-current={u.unitId === unitId ? 'true' : undefined}>{u.flat}</button></td>
                   <td>{u.openSnags + u.fixingSnags || ''}</td>
-                  <td><span className={`hl-tag ${u.worst}`}><StatusGlyph shape={u.worst as Bucket} />{BUCKET_LABEL[u.worst as Bucket]}</span></td>
+                  {/* The tower's own rule and words: the dot here is the dot on the unit's tag and its color on the tower. */}
+                  <td><span className="hl-unit-tone" data-tone={toneOf(u).tone}><i className={`hl-dot tone-${toneOf(u).tone}`} aria-hidden="true" />{TONE_LABEL[toneOf(u).tone]}</span></td>
                 </tr>
               ))}
               {rows.length === 0 && (
@@ -377,12 +395,12 @@ export default function Building() {
           </div>
         )}
         {mode === 'overview' && <Dashboard view={dashView} onView={pickView} title={projectName} tower={
-          <TowerBoard units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} floor={dashFloor} onFloor={setDashFloor} hover={hover} onHover={setHover} onOpenUnit={openUnit} onSlow={() => !unitView && setGrid(true)} dragState={dragState} rotation={rotation} />
+          <TowerBoard units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} floor={dashFloor} onFloor={setDashFloor} hover={hover} onHover={setHover} onOpenUnit={openUnit} onSlow={() => !unitView && setGrid(true)} dragState={dragState} rotation={rotation} paused={!!unitView} />
         } refreshKey={dashKey} role={role} onRaised={load} onTab={setDashTab} onRaiseFromTower={raiseFromTower} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>
         {!grid && isDemo ? (
           <Suspense fallback={<CanvasWait />}>
-            <Tower3D units={units} role={role} selectedFloor={floor} selectedUnit={unitId} hoverUnit={hover} onHover={setHover} onPickUnit={pickUnit} onOpenPlan={openPlan} onSlow={() => (raising ? setGrid(true) : setSlowNote(true))} dragState={dragState} rotation={rotation} />
+            <Tower3D units={units} role={role} selectedFloor={floor} selectedUnit={unitId} hoverUnit={hover} onHover={setHover} onPickUnit={pickUnit} onOpenPlan={openPlan} onSlow={() => (raising ? setGrid(true) : setSlowNote(true))} dragState={dragState} rotation={rotation} paused={!!unitView} />
           </Suspense>
         ) : (
           <UnitGrid units={units} floor={floor} homes={isHomes} role={role} onHover={setHover} onOpen={(id) => openPlan(id)} />
@@ -392,10 +410,10 @@ export default function Building() {
           <nav className="hl-crumbs" aria-label="Breadcrumbs">
             <button type="button" aria-current={level === 'top' ? 'page' : undefined} onClick={() => { setFloor(null); setUnitId(null); setPlanOpen(false); }}>{isDemo ? TOWER.name : projectName}</button>
             {floor && (<><Icon name="chevron" size={12} className="sep" /><button type="button" aria-current={level === 'floor' ? 'page' : undefined} onClick={() => { setUnitId(null); setPlanOpen(false); }}>Floor {floor}</button></>)}
-            {unit && (<><Icon name="chevron" size={12} className="sep" /><button type="button" aria-current="page" onClick={() => setPlanOpen(true)}>{unit.flat}</button></>)}
+            {unit && (<><Icon name="chevron" size={12} className="sep" /><button type="button" aria-current="page" onClick={() => openPlan(unit.unitId)}>{unit.flat}</button></>)}
           </nav>
-          {!grid && isDemo && !hintAtLoad && <span className={`hl-hint${hintDone ? ' gone' : ''}`} aria-hidden={hintDone || undefined}>{floor ? 'Tap a unit card to open its plan' : 'Drag or scroll to turn the tower, tap a unit to slice its floor'}</span>}
-          {floor && unit && !planOpen && <button className="hl-btn primary" onClick={() => setPlanOpen(true)}>Open plan {unit.flat}</button>}
+          {!grid && isDemo && !hintAtLoad && <span className={`hl-hint${hintDone ? ' gone' : ''}`} aria-hidden={hintDone || undefined}>{floor ? 'Tap a unit card to open it in 3D' : 'Drag or scroll to turn the tower, tap a unit to slice its floor'}</span>}
+          {floor && unit && !planOpen && !unitView && <button className="hl-btn primary" data-testid="open-unit" onClick={() => openPlan(unit.unitId)}>Open unit {unit.flat}</button>}
         </div>
 
         {isDemo && !grid && <FloorRail units={units} floor={floor} onFloor={(f) => { setFloor(f); setUnitId(null); }} />}
@@ -418,18 +436,37 @@ export default function Building() {
         )}
         {doorsOpen && <DoorCodes onClose={() => setDoorsOpen(false)} />}
         {settingsOpen && <Settings units={allUnits} onClose={async () => { setSettingsOpen(false); await refresh(); }} />}
-        {unitView && (
-          <div className="hl-scrim" onClick={closeUnit}>
-            <div className="hl-unitview" role="dialog" aria-modal="true" aria-label={`Unit ${unitView.split('-')[2] ?? unitView}`} data-testid="unit-view" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && closeUnit()}>
-              <Suspense fallback={<CanvasWait />}>
-                <UnitView unitId={unitView} role={role ?? undefined} onClose={closeUnit} />
-              </Suspense>
+        {unitView && (() => {
+          const picked = unitItem ? view.units.find((x) => x.unitId === unitView)?.snags.find((x) => x.issueKey === unitItem) : undefined;
+          return (
+            <div className={`hl-scrim hl-unitview-scrim${snag ? ' with-drawer' : ''}`} onClick={closeUnit}>
+              <div className="hl-unitview" role="dialog" aria-modal={snag ? undefined : true} aria-label={`Unit ${unitView.split('-')[2] ?? unitView}`} data-testid="unit-view" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.key === 'Escape' && !snag && closeUnit()}>
+                <Suspense fallback={<CanvasWait />}>
+                  <UnitView
+                    unitId={unitView}
+                    role={role ?? undefined}
+                    onClose={closeUnit}
+                    onItem={setUnitItem}
+                    actions={
+                      // The flat plan keeps tap to raise; its 3D view button comes back here.
+                      <button type="button" className="hl-btn" data-testid="unit-flat-plan" onClick={() => { const id = unitView; setUnitView(null); setUnitItem(undefined); unitViewFrom.current?.focus?.({ preventScroll: true }); openFlat(id); }}>Flat plan</button>
+                    }
+                    card={picked && (
+                      <div className="hl-plan-snag hl-unit-card" data-testid={`unit-card-${picked.issueKey}`}>
+                        <SnagLines s={picked} view={view} />
+                        <button type="button" className="hl-btn primary" data-testid="unit-card-open" onClick={() => setSnag(picked.issueKey)}>Open punch item</button>
+                      </div>
+                    )}
+                  />
+                </Suspense>
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
         {planOpen && unit && (
           <div className="hl-scrim" onClick={() => { setPlanOpen(false); setSnag(null); }}>
             <FlatPlan
+              onModel={has3D(unit.unitId) ? () => { setPlanOpen(false); setSnag(null); openUnit(unit.unitId); } : undefined}
               unit={view.units.find((x) => x.unitId === unit.unitId) ?? unit}
               view={view}
               role={role ?? undefined}

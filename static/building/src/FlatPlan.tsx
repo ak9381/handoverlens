@@ -22,7 +22,25 @@ import QaWalk from './QaWalk';
 import type { WalkView } from '@app/service/qaWalk';
 
 type Draft = { room: string; x: number; y: number; onPlan?: boolean; pick?: boolean };
-type Props = { unit: PlanUnit; view: PlanView; role?: string; selectedSnag: string | null; onPickSnag: (k: string) => void; onClose: () => void; onCreated: (key: string) => void; onActAsQa?: () => Promise<void> };
+type Props = { unit: PlanUnit; view: PlanView; role?: string; selectedSnag: string | null; onPickSnag: (k: string) => void; onClose: () => void; onCreated: (key: string) => void; onActAsQa?: () => Promise<void>; onModel?: () => void };
+
+/** One punch item as the plan lists it: hold tag, step rail, status, room and words, who has it. Also the 3D unit's card. */
+export function SnagLines({ s, view }: { s: PlanUnit['snags'][number]; view: PlanView }) {
+  const who = s.woId ? view.workorders.find((w) => w.woId === s.woId)?.contractorName : 'Needs a contractor';
+  return (
+    <>
+      <span className="top">
+        <span className="hl-plan-rail">
+          <HoldTag issueKey={s.issueKey} proven={s.bucket === 'verified'} />
+          {s.rail && <MiniRail kinds={s.rail} label={`${s.rail.filter((k) => k === 'done').length} of ${s.rail.length} steps proven`} />}
+        </span>
+        <span className={`hl-tag ${s.bucket}`}><StatusGlyph shape={statusShape(s.state)} />{statusWord(s.state)}</span>
+      </span>
+      <span className="words"><b>{s.room}:</b> {s.rawText}</span>
+      <span className="who">{who}, {s.bucket === 'verified' ? 'proven' : `waiting on ${s.waitingOn}`}</span>
+    </>
+  );
+}
 // The one trade name per discipline, shared with the server (HVAC, never Mechanical).
 const TRADE = TRADE_NAMES;
 
@@ -127,7 +145,7 @@ function PinBody({ n, shape }: { n: number; shape: StatusShape }) {
   );
 }
 
-export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, onClose, onCreated, onActAsQa }: Props) {
+export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, onClose, onCreated, onActAsQa, onModel }: Props) {
   const p = !view.property ? parseUnitId(unit.unitId) : null;
   const slot = p && FLAT_SLOTS.find((s) => s.suffix === p.suffix);
   const demoType = slot ? FLAT_TYPES[slot.typeId] : undefined;
@@ -151,7 +169,6 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
   const dialog = useRef<HTMLDivElement>(null);
   const raiseCard = useRef<HTMLElement>(null);
   const raiseBtn = useRef<HTMLButtonElement>(null);
-  const contractor = (woId: string) => view.workorders.find((w) => w.woId === woId)?.contractorName;
   const pct = (v: number, of: number) => `${(v / of) * 100}%`;
   const building = view.property?.buildings.find((b) => b.id === unit.tower)?.name ?? TOWER.name;
   const inRoom = draft?.room ? unit.snags.filter((s) => s.room === draft.room && s.bucket !== 'verified') : [];
@@ -286,6 +303,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
         {where && <p className="meta">{where}</p>}
         <p className="hl-plan-counts">{unit.openSnags} open, {unit.fixingSnags} being fixed, {unit.verifiedSnags} proven</p>
         {walked && <p className="hl-plan-walked" data-testid="unit-walked">QA walked it {new Date(walked.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}, {walked.byName}: {walked.pass} passed, {walked.fail} failed.</p>}
+        {onModel && <button type="button" className="hl-btn hl-plan-3d" onClick={onModel} data-testid="plan-3d">3D view</button>}
         <button type="button" className="close" onClick={onClose} aria-label="Close"><Icon name="x" size={16} /></button>
       </header>
       {walking ? (
@@ -455,15 +473,7 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
                   <li key={s.issueKey}>
                     <button type="button" className={`hl-plan-snag${hot === s.issueKey ? ' hot' : ''}`} onClick={() => onPickSnag(s.issueKey)} aria-pressed={selectedSnag === s.issueKey} onMouseEnter={() => setHot(s.issueKey)} onMouseLeave={() => setHot(null)} onFocus={() => setHot(s.issueKey)} onBlur={() => setHot(null)}>
                       <span className={`hl-plan-n ${s.bucket}`}>{i + 1}</span>
-                      <span className="top">
-                        <span className="hl-plan-rail">
-                          <HoldTag issueKey={s.issueKey} proven={s.bucket === 'verified'} />
-                          {s.rail && <MiniRail kinds={s.rail} label={`${s.rail.filter((k) => k === 'done').length} of ${s.rail.length} steps proven`} />}
-                        </span>
-                        <span className={`hl-tag ${s.bucket}`}><StatusGlyph shape={statusShape(s.state)} />{statusWord(s.state)}</span>
-                      </span>
-                      <span className="words"><b>{s.room}:</b> {s.rawText}</span>
-                      <span className="who">{s.woId ? contractor(s.woId) : 'Needs a contractor'}, {s.bucket === 'verified' ? 'proven' : `waiting on ${s.waitingOn}`}</span>
+                      <SnagLines s={s} view={view} />
                     </button>
                   </li>
                 ))}

@@ -2,7 +2,7 @@
 // or portalReplay in the crew portal); this file holds the controls and the caption only. The model is UnitModel3D
 // (the unit's plan, with the item's photos on it) or, for a unit with no plan, Replay3D (the item's room). Each is
 // its own lazy chunk, so no screen loads three.js until someone opens a replay.
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import type { Replay as ReplayData, ReplayEvent, ReplayState } from '@app/core/replay';
 import { parseUnitId, typeFor } from '@app/core/layout';
@@ -116,7 +116,10 @@ function Photo({ ev }: { ev: ReplayEvent | undefined }) {
   );
 }
 
-export default function Replay({ onClose, ...src }: Source & { onClose: () => void }) {
+/** The unit view's extras: buttons beside Close, a card under the caption, and which item is picked. */
+export type ReplayExtras = { actions?: ReactNode; card?: ReactNode; onItem?: (issueKey: string | undefined) => void };
+
+export default function Replay({ onClose, actions, card, onItem, ...src }: Source & ReplayExtras & { onClose: () => void }) {
   const [d, setD] = useState<ReplayData | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [i, setI] = useState(0);
@@ -127,6 +130,7 @@ export default function Replay({ onClose, ...src }: Source & { onClose: () => vo
   // The item being replayed: the one it opened on, or the marker tapped on the unit model.
   const [pick, setPick] = useState(src.issueKey);
   useEffect(() => setPick(src.issueKey), [src.issueKey]);
+  useEffect(() => onItem?.(pick), [pick]);
   const root = useRef<HTMLElement>(null);
 
   useEffect(() => {
@@ -216,6 +220,7 @@ export default function Replay({ onClose, ...src }: Source & { onClose: () => vo
     <section ref={root} tabIndex={-1} className="hl-replay" aria-labelledby="hl-replay-h" onKeyDown={onKey} data-testid="replay" data-state={ev?.state ?? 'open'} data-index={i} data-mode={plan ? 'unit' : three ? '3d' : 'list'}>
       <div className="hl-replay-head">
         <h3 id="hl-replay-h">{d && !d.focus ? `Unit ${flat ?? d.unitId}` : `Watch the repair${d ? ` of ${d.focus}` : ''}`}</h3>
+        {actions}
         <button type="button" className="hl-btn subtle" onClick={onClose} data-testid="replay-close">Close</button>
       </div>
       {err ? (
@@ -270,6 +275,7 @@ export default function Replay({ onClose, ...src }: Source & { onClose: () => vo
             )}
             <span className="text">{d ? caption || (d.focus ? 'Nothing is recorded on this punch item yet.' : d.items?.length ? (plan ? 'Tap a marker to watch its repair.' : 'Pick a punch item to watch its repair.') : 'No punch items in this unit yet.') : ''}</span>
           </p>
+          {card}
           <div className="hl-replay-controls">
             <button type="button" className="hl-btn" onClick={toggle} disabled={n < 2} aria-pressed={reduced ? undefined : playing} data-testid="replay-play">{playWord}</button>
             <div className="hl-replay-track">
