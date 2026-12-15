@@ -158,7 +158,8 @@ describe('Try the demo on a brand new, slow site', () => {
     m.fail.times = 0;
     let n = 0;
     const call = async (name: string, payload: any) => {
-      if (name === 'resetDemo' && ++n === 3) return { ok: false as const, error: { message: 'Task timed out after 25.00 seconds' } };
+      // Twice: one failed batch is tried again at once (audit #6).
+      if (name === 'resetDemo' && [3, 4].includes(++n)) return { ok: false as const, error: { message: 'Task timed out after 25.00 seconds' } };
       return m.call(name, payload);
     };
     const first = await loadDemo(call, () => undefined);
@@ -201,4 +202,40 @@ describe('Try the demo on a brand new, slow site', () => {
     const worst = m.calls.reduce((a, b) => (b.seconds > a.seconds ? b : a));
     expect(worst.seconds, `${worst.name} ${worst.phase ?? ''}`).toBeLessThan(BUDGET_S);
   }, 60_000);
+});
+
+describe('a reset batch that fails (audit #6)', () => {
+  /** A reset of 20 items, 5 a call; fails lists the from values whose next call fails (each entry once). */
+  const fake = (fails: number[]) => {
+    const froms: number[] = [];
+    const run = async (_name: string, p: { from: number }) => {
+      froms.push(p.from);
+      const i = fails.indexOf(p.from);
+      if (i >= 0) {
+        fails.splice(i, 1);
+        return { ok: false as const, error: { message: 'Something went wrong: timed out' } };
+      }
+      return { ok: true as const, data: { total: 20, ...(p.from + 5 < 20 ? { next: p.from + 5 } : {}) } };
+    };
+    return { run, froms };
+  };
+
+  it('is tried once more at once, and the reset finishes', async () => {
+    const f = fake([10]);
+    expect(await resetInBatches(f.run)).toBeNull();
+    expect(f.froms).toEqual([0, 5, 10, 10, 15]);
+  });
+
+  it('when it fails twice, the next press carries on from that batch, not from the start', async () => {
+    const f = fake([10, 10]);
+    expect(await resetInBatches(f.run)).toMatch(/timed out/);
+    expect(f.froms).toEqual([0, 5, 10, 10]);
+    const again = fake([]);
+    expect(await resetInBatches(again.run)).toBeNull();
+    expect(again.froms).toEqual([10, 15]);
+    // Finished: the press after that starts from the beginning.
+    const fresh = fake([]);
+    expect(await resetInBatches(fresh.run)).toBeNull();
+    expect(fresh.froms[0]).toBe(0);
+  });
 });
