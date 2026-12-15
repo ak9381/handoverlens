@@ -123,7 +123,7 @@ describe('VP summary', () => {
     }
   });
 
-  it('AquaSeal roll-up: 15 items, 5 closed, "1 of 5", step 8 HL-19 HL-23 HL-24 and step 3 HL-25, causes workmanship 10, waiting HL-6, not recorded 4', async () => {
+  it('AquaSeal roll-up: 15 items, 5 closed, "1 of 5", step 8 HL-19 HL-23 HL-24 and step 3 HL-25, causes workmanship 9 and another trade HL-21 (the back-charge example), waiting HL-6, not recorded 4', async () => {
     const m = await seeded();
     const aq = data(await m.vp.getVpSummary(me, {})).contractors.find((r) => r.contractor === 'AquaSeal Contractors')!;
     expect(aq.woIds.sort()).toEqual(['WO-113', 'WO-114']);
@@ -134,7 +134,8 @@ describe('VP summary', () => {
     expect(aq.byStep.map((g) => [g.stepNo, g.keys])).toEqual([[8, ['HL-19', 'HL-23', 'HL-24']], [3, ['HL-25']]]);
     expect(aq.byStep[0].stepName).toMatch(/^Lay the mortar bed, retile, grout/);
     const causes = Object.fromEntries(aq.causes.map((c) => [c.cause, c.keys]));
-    expect(causes.workmanship).toHaveLength(10);
+    expect(causes.workmanship).toHaveLength(9);
+    expect(causes.other_trade).toEqual(['HL-21']);
     expect(causes.waiting).toEqual(['HL-6']);
     expect(causes.not_recorded).toHaveLength(4);
     expect(aq.held).toMatchObject({ n: 4340, recommended: true });

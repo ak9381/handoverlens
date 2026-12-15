@@ -47,6 +47,7 @@ public class WalkTest {
         @Override public void putCapture(String key, JSONObject capture) throws Exception { gate("put " + key); props.add(capture); }
         @Override public void editWords(String key, String where, String text, String footer) throws Exception { gate("edit " + key + " " + text); }
         @Override public void withdraw(String key, JSONObject capture) throws Exception { gate("withdraw " + key); props.add(capture); }
+        @Override public void markSent(String key) throws Exception { gate("sent " + key); }
         @Override public JSONObject look(String key) throws java.io.IOException { gate("look " + key); return look; }
 
         int count(String prefix) { int n = 0; for (String c : calls) if (c.startsWith(prefix)) n++; return n; }
@@ -105,6 +106,7 @@ public class WalkTest {
         assertEquals(List.of("1 item sent for Unit 1204."), p.finished);
         assertEquals(1, jira.count("put HL-1"));
         assertEquals(1, jira.count("edit HL-1 Cracked tile by the sink, two tiles"));
+        assertEquals(1, jira.count("sent HL-1")); // the label edit the server sees, after the property
         JSONObject sent = jira.props.get(1);
         assertEquals("sent", sent.getJSONObject("walk").getString("state"));
         assertEquals("urgent", sent.getString("severity"));
@@ -144,6 +146,7 @@ public class WalkTest {
         assertEquals("withdrawn", jira.props.get(jira.props.size() - 1).getJSONObject("walk").getString("state"));
         assertEquals(1, jira.count("put HL-1"));
         assertEquals(0, jira.count("put HL-2"));
+        assertEquals(0, jira.count("sent HL-2")); // a withdrawn row is never marked sent
         assertEquals(List.of("1 item sent for Unit 1204."), p.finished);
         assertNotNull(keep);
     }
@@ -184,6 +187,8 @@ public class WalkTest {
         assertEquals(2, jira.count("raise"));
         walk.work(jira);
         assertEquals(2, jira.count("put")); // nothing is sent twice
+        assertEquals(1, jira.count("sent HL-1"));
+        assertEquals(1, jira.count("sent HL-2"));
         assertEquals(0, new File(files, "walk").listFiles((d, n) -> n.endsWith(".jpg") || n.endsWith(".json")).length);
     }
 

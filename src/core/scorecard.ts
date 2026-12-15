@@ -27,6 +27,9 @@ export type Scorecard = {
   line: string;
   /** "10 assigned, median 4 days to close, $960 withheld" */
   detail: string;
+  /** Back-charge ledger rows on these work orders (src/core/ledger.ts), and the contractor's line for Rovo. */
+  charges?: import('./ledger').LedgerRow[];
+  chargeLine?: string;
 };
 
 const DAY = 86_400_000;

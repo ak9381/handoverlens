@@ -191,6 +191,13 @@ export type Snag = {
   causedBy?: { issueKey: string; woId: string };
   /** The other way: items raised as damaged during this item's repair, written when each is raised. */
   damaged?: string[];
+  /** Cosmetic, standard or urgent (src/core/severity.ts): the phone's pick (severityFrom phone) or QA's at triage (qa). */
+  severity?: import('./severity').Severity;
+  severityFrom?: 'phone' | 'qa';
+  /** The words after the inspector edited them in the walk review. rawText stays what was first said (raw input is frozen). */
+  reviewedText?: string;
+  /** The phone walk row this item came from (docs/photo-look-contract.md section 9). */
+  walk?: { id: string; row: string; n: number };
 };
 
 export type Persona = 'developer' | 'contractor' | 'tenant';

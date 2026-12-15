@@ -8,7 +8,7 @@ import { ROLE_WORDS } from './notify';
 /** The app's own rows (a reviewer notified) are written with this actor. */
 export const APP_ACTOR = 'smartsnagfix';
 
-type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; fixer?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string };
+type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; fixer?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string; severity?: string; amount?: number };
 
 const stepNo = (stepId?: string) => (stepId ? stepId.split('#')[1] : undefined);
 const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]}, step ${stepNo(stepId)}` : undefined);
@@ -72,6 +72,12 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'contractor_assigned': return d.woId ? `Assigned to ${d.woId}` : 'Assigned to a contractor';
     case 'access_requested': return d.when ? `Asked for access: ${d.when}` : 'Asked for access';
     case 'lane_set': return d.lane === 'quick' ? 'Moved to a quick fix' : 'Moved to the full procedure';
+    case 'severity_set': return `Set the severity: ${sentence(String(d.severity ?? ''))}`;
+    case 'capture_updated': return `Updated on the phone${d.severity ? `: ${sentence(d.severity)}` : ''}; the first words are kept`;
+    case 'walk_withdrawn': return 'Taken out of the phone walk';
+    case 'cure_noticed': return `Notice to cure recorded for ${d.woId ?? 'the contractor'}`;
+    case 'charge_drafted': return `Back-charge drafted for ${d.woId ?? 'the contractor'}`;
+    case 'charge_issued': return `Back-charge issued to ${d.woId ?? 'the contractor'}`;
     case 'photo_added': return `Added a photo${onPhone(d)}`;
     case 'owner_confirmed': return 'Owner said it is fixed';
     case 'handover_report_created': return 'Wrote the handover record';

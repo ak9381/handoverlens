@@ -1,7 +1,8 @@
 // Billing: the bill check, contractor records, rates and the daily crew muster. HandoverService delegates here
 // (same public methods), so service.ts stays about the punch item chain. Every method returns a Result.
 // Money comes only from rates and bills the customer entered. Owners never see any of it.
-import { fail, ok, type AuditEntry, type FixPlan, type MaterialRate, type Result, type WorkOrder } from '../core/types';
+import { fail, ok, type AuditEntry, type FixPlan, type MaterialRate, type Result, type Snag, type WorkOrder } from '../core/types';
+import type { LedgerRow } from '../core/ledger';
 import { BILL_NOTE, BILL_NOTE_MUSTER, billRange, billStatement as buildBillStatement, type BillStatement } from '../core/bill';
 import { scorecards, type Scorecard } from '../core/scorecard';
 import { checkMuster, checkRosterAdd, mergeRoster, musterKey, siteDay, type Muster } from '../core/muster';
@@ -38,6 +39,8 @@ export type BillingHost = {
   laborChanged?: (asks: LaborAsk[], before: LaborAsk[]) => Promise<void>;
   /** Crew evidence or a pay app changed: the work order's Teamwork Graph record follows. Never throws. */
   woChanged?: (woId: string) => Promise<void>;
+  /** The back-charge ledger rows of these work orders, and each contractor's line (src/service/ledger.ts). */
+  ledger?: (woIds: Set<string>, snags: Map<string, Snag>, s: Settings) => Promise<{ rows: LedgerRow[]; lines: Record<string, string> }>;
 };
 
 /** One labor day with workers not seen on site or crew evidence, as the evidence list shows it. */
@@ -371,7 +374,14 @@ export class BillingDesk {
       if (!wos.length && (woId || name)) return fail('NOT_FOUND', `No contractor ${woId || `"${p.contractor}"`} that you can see.`);
       const settings = await this.store.getSettings();
       const currency = settings.currency ?? 'USD';
-      const cards = scorecards(wos, await this.store.listSnags(), await this.statementsFor(wos, settings), currency);
+      const snags = await this.store.listSnags();
+      const base = scorecards(wos, snags, await this.statementsFor(wos, settings), currency);
+      // Each card's back-charge rows (who pays, step 8) and its contractor's line, for the card and for Rovo.
+      const led = this.h.ledger ? await this.h.ledger(new Set(wos.map((w) => w.woId)), new Map(snags.map((x) => [x.issueKey, x])), settings) : undefined;
+      const cards = base.map((c) => {
+        const charges = led?.rows.filter((r) => c.woIds.includes(r.woId)) ?? [];
+        return charges.length ? { ...c, charges, chargeLine: led!.lines[c.contractor] } : c;
+      });
       return ok({ cards, currency, note: SCORE_NOTE, ...ratesNote(settings) });
     });
   }

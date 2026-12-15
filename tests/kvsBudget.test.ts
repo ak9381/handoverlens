@@ -155,7 +155,8 @@ const CEILING: Record<string, number> = {
 /** Write ceilings (bytes written; $1.09/GB, 20x the read price): today's plus 10%. Reads-only screens stay at 0. */
 const CEILING_W: Record<string, number> = {
   'demo first load (Try the demo, all parts)': 304128,
-  'demo reset (UI, batches of 5)': 263168,
+  // 15 Dec wave 2: +3 KB, the back-charge ledger rows of the demo's 5 chargeable items written again (src/core/ledger.ts).
+  'demo reset (UI, batches of 5)': 266240,
   'tower dashboard load': 0,
   'VP page load': 0,
   'tower dashboard load (getHome, one call)': 0,
@@ -168,7 +169,8 @@ const CEILING_W: Record<string, number> = {
   'issue panel open (getIssuePanel, one call)': 0,
   'unit open (3D)': 0,
   // 12 keyed rows deleted (1 KB each, assumed), the work order's snapshot rewritten, one tombstone line.
-  'issue deleted event': 24576,
+  // 15 Dec wave 2: +2 KB, the item's phone walk draft row and back-charge ledger row are deleted too.
+  'issue deleted event': 26624,
   'issue deleted in another project': 0,
   'phone capture (create+photo update events)': 68608,
   'daily scheduled job': 0,

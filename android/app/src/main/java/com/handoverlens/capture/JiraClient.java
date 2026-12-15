@@ -95,7 +95,18 @@ final class JiraClient implements Walk.Jira {
     @Override
     public void withdraw(String issueKey, JSONObject capture) throws Exception {
         putCapture(issueKey, capture);
-        JSONObject body = new JSONObject().put("update", new JSONObject().put("labels", new JSONArray().put(new JSONObject().put("add", "handoverlens-withdrawn"))));
+        addLabel(issueKey, "handoverlens-withdrawn");
+    }
+
+    /** A kept row after Send: the label edit is the issue event the server sees (a property write fires none). Safe to repeat. */
+    @Override
+    public void markSent(String issueKey) throws Exception {
+        addLabel(issueKey, "handoverlens-sent");
+    }
+
+    private void addLabel(String issueKey, String label) throws Exception {
+        if (!Waiting.ISSUE.matcher(issueKey).matches()) throw new IllegalArgumentException("not an item key");
+        JSONObject body = new JSONObject().put("update", new JSONObject().put("labels", new JSONArray().put(new JSONObject().put("add", label))));
         HttpURLConnection c = open("/rest/api/3/issue/" + issueKey, "PUT");
         c.setRequestProperty("Content-Type", "application/json");
         write(c, body.toString().getBytes(StandardCharsets.UTF_8));

@@ -10,6 +10,9 @@ import { PropertyBook } from '../../src/service/propertyBook';
 import { FLAT_TYPES } from '../../src/core/layout';
 import type { CauseClass } from '../../src/core/types';
 import { LOOK_PROPERTY } from '../../src/core/look';
+import { money } from '../../src/core/bill';
+
+const NL = String.fromCharCode(10);
 
 type Act = (p: Record<string, unknown>, ctx: ReturnType<typeof ctxOf>) => Promise<{ ok: boolean; data?: any; error?: { code: string; message: string } }>;
 const pageOf = async (proc: 'MS-WP-03' | 'MS-EL-02') => (await site.store.getSettings()).procedurePageIds![proc];
@@ -386,6 +389,34 @@ describe('contractor-scorecard', () => {
     await svc.setActingRole({ accountId: ADMIN }, { role: 'contractor', company: 'AquaSeal Contractors' });
     const cards = (await call('contractor-scorecard', { contractor: 'Bedrock Structures' })).data?.cards ?? [];
     expect(cards.every((c: { contractor: string }) => c.contractor === 'AquaSeal Contractors')).toBe(true);
+  });
+  // Wave 2 (who pays, step 8): each card carries its back-charge line, ready to read out, the rule price and the rule state.
+  it('Finecraft: the back-charge line names the count, the rule price and that it was noticed and is past cure', async () => {
+    await freshSite();
+    const cards = (await call('contractor-scorecard', { contractor: 'Finecraft' })).data.cards;
+    const card = cards.find((c: { chargeLine?: string }) => c.chargeLine);
+    const amount = card.charges[0].charge.amount;
+    expect(card.chargeLine).toBe(`Finecraft Interiors: 1 back-charge drafted, ${money(amount)}, noticed and past cure.`);
+    expect(card.charges[0]).toMatchObject({ issueKey: 'HL-21', status: 'charge_drafted', noticeHow: 'notice' });
+  });
+  it('AquaSeal: no back-charges, its own repairs counted as cured; a contractor with no ledger rows gets no line', async () => {
+    await freshSite();
+    const cards = (await call('contractor-scorecard', {})).data.cards;
+    expect(cards.find((c: { contractor: string; chargeLine?: string }) => c.contractor === 'AquaSeal Contractors' && c.chargeLine).chargeLine).toBe('AquaSeal Contractors: no back-charges; 4 cured by the contractor.');
+    expect(cards.filter((c: { contractor: string }) => c.contractor === 'Bedrock Structures').every((c: { chargeLine?: string }) => !c.chargeLine)).toBe(true);
+  });
+});
+
+describe('explain-block with a severity', () => {
+  it('a severity QA set closes the explanation; Cosmetic on the full procedure adds the quick-fix suggestion', async () => {
+    const { svc } = await freshSite();
+    await svc.setActingRole({ accountId: ADMIN }, { role: 'qa' });
+    expect((await svc.setSeverity({ accountId: ADMIN }, { issueKey: 'HL-13', severity: 'cosmetic' })).ok).toBe(true);
+    const r = await call('explain-block', { issueKey: 'HL-13' });
+    expect(r.data.severity).toBe('cosmetic');
+    expect(r.data.explanationText.split(NL).pop()).toBe('Severity: Cosmetic. A quick fix may do instead of the full procedure; QA decides.');
+    // None set: no severity line at all (HL-3 reads exactly as before).
+    expect((await call('explain-block', { issueKey: 'HL-3' })).data.explanationText).not.toContain('Severity');
   });
 });
 
