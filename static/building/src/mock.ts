@@ -172,7 +172,7 @@ export async function createMock() {
   const now = previewNow;
   // PhoneDesk is the service plus the WhatsApp methods (Settings > Connect WhatsApp) and the phone app's comment trigger.
   const q = new URLSearchParams(location.search);
-  // ?demotools: the mock's stand-in for a site that set HL_DEMO_TOOLS on (Setup's video story buttons).
+  // ?demotools: a site whose admin turned on Demo tools in Setup (the video story buttons).
   // Setup runs the real parts against a fake Jira configuration (the HL project is already there, as on the dev site).
   // Fictional people on the site, a bot among them as on Codegeist sites: only someone given a checking role is offered.
   const people = new FakePeople();
@@ -184,7 +184,7 @@ export async function createMock() {
   // one person's preview.
   let perCall: MemoryStore = store;
   const cached = new Proxy(store, { get: (_t, prop) => Reflect.get(perCall, prop) }) as MemoryStore;
-  const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, demoTools: q.has('demotools'), graph });
+  const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, graph });
   jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store: cached, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
   const looker = new SampleLooker();
@@ -245,6 +245,9 @@ export async function createMock() {
   // ?phonestep (mock only): the AquaSeal crew sends HL-3 steps 3 to 6 from the phone app, as comments on its repair
   // request, through the same trigger the site runs. The panel's proof line and the bill check then show phone steps.
   if (q.has('phonestep') && !(await store.listRecords('HL-3')).some((r) => r.channel === 'phone')) await phoneSteps(svc, store, jira);
+  // ?demotools: Demo tools turned on in Setup for this load only (a later load without it shows none).
+  const st = await store.getSettings();
+  if (!!st.demoTools !== q.has('demotools')) await store.putSettings({ ...st, demoTools: q.has('demotools') || undefined });
   await persist();
   // ?indexlag=ms: list reads see a punch item's change only that long after it, as Forge storage's indexes do on a site
   // (a read by key is current). The lists on screen must catch up without a reload.

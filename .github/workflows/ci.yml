@@ -1,0 +1,48 @@
+# Every push and pull request: the checks run before a deploy, with no secrets.
+# Not here: check-banned.sh (it reads docs/private, a private list that is never committed), the k6 and screenshot
+# suites (they need a browser and a local preview), and forge lint and deploy (they need Forge credentials).
+name: ci
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            static/building/package-lock.json
+            remote-agent/package-lock.json
+            whatsapp-worker/package-lock.json
+      - name: Install
+        run: |
+          npm ci
+          npm ci --prefix static/building
+          npm ci --prefix remote-agent
+          npm ci --prefix whatsapp-worker
+      - name: Secrets scan
+        run: bash scripts/check-secrets.sh --all
+      - name: Typecheck
+        run: |
+          npm run typecheck
+          npm --prefix remote-agent run typecheck
+          npm --prefix whatsapp-worker run typecheck
+      - name: Tests
+        run: npm test
+      - name: Evals
+        run: npm run evals
+      - name: WhatsApp worker tests
+        run: npm --prefix whatsapp-worker test
+      - name: Build the UI
+        run: npm run build:ui

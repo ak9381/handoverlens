@@ -22,6 +22,8 @@ import { PhotoLookDesk } from './service/photoLook';
 import { ForgePublicDirectory } from './forge/publicDirectory';
 import type { Result } from './core/types';
 import { activityEntry, recordActivity } from './core/activity';
+import { fail } from './core/types';
+import { isPortalCaller, mayCall } from './service/surfaces';
 
 // Resolvers and Rovo actions run as the user; the workflow validator has no user, so it runs as the app.
 /** The app's project page on this site: /jira/software/projects/{key}/apps/{appId}/{environmentId}. */
@@ -37,7 +39,7 @@ async function appPageUrl(projectKey: string) {
 }
 // One read cache per invocation (src/service/memoStore.ts): Forge bills KVS reads by size.
 const kvs = () => memoStore(new KvsStore());
-const service = (mode: 'user' | 'app' = 'user', store = kvs()) => new HandoverService({ store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, demoTools: process.env.HL_DEMO_TOOLS === 'on', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
+const service = (mode: 'user' | 'app' = 'user', store = kvs()) => new HandoverService({ store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, demoTools: process.env.HL_DEMO_TOOLS !== 'off', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
   // Approved fixers who ticked the consent box are published for the phone's public mode; a site turns it off with PUBLIC_DIRECTORY=off.
   ...(process.env.PUBLIC_DIRECTORY === 'off' ? {} : { publicDirectory: new ForgePublicDirectory() }) });
 // Only "Set up DemoDev" gets the Jira configuration port (manage-configuration scope); the service checks for a Jira admin.
@@ -45,8 +47,13 @@ const setupService = () => new HandoverService({ store: kvs(), jira: new ForgeJi
 
 // ---------------- Custom UI resolver ----------------
 const resolver = new Resolver();
-type Req = { payload: any; context: { accountId?: string; extension?: { issue?: { key?: string } } } };
-const caller = (req: Req): Caller => ({ accountId: req.context.accountId ?? '' });
+type Req = { payload: any; context: { accountId?: string; moduleKey?: string; accountType?: string; extension?: { issue?: { key?: string } } } };
+// customer: a portal-side caller never gets a SmartSnagFix role, demo mode included (src/service/surfaces.ts).
+const caller = (req: Req): Caller => ({ accountId: req.context.accountId ?? '', ...(isPortalCaller(req.context) ? { customer: true } : {}) });
+// The portal module (customers, unlicensed people) may only reach the portal's own calls; every other name is refused.
+const defineAny = resolver.define.bind(resolver);
+resolver.define = ((name: string, fn: (req: Req) => unknown) =>
+  defineAny(name, async (req: Req) => (mayCall(name, req.context) ? fn(req) : fail('FORBIDDEN_ROLE', 'This is not available in the portal.')))) as typeof resolver.define;
 const issueKeyOf = (req: Req) => String(req.payload?.issueKey ?? req.context.extension?.issue?.key ?? '');
 
 resolver.define('getContextIssue', async (req: Req) => ({ ok: true, data: { issueKey: req.context.extension?.issue?.key ?? null } }));
@@ -118,7 +125,7 @@ resolver.define('getIssuePanel', async (req: Req) => {
   return panel.ok ? { ...panel, data: { ...panel.data, roomScan } } : panel;
 });
 resolver.define('graphStatus', async (req: Req) => service().graphStatus(caller(req)));
-resolver.define('syncGraph', async (req: Req) => service().syncGraph(caller(req)));
+resolver.define('syncGraph', async (req: Req) => service().syncGraph(caller(req), { from: req.payload?.from }));
 resolver.define('setGraphMoney', async (req: Req) => service().setGraphMoney(caller(req), { on: (req.payload as { on?: unknown })?.on === true }));
 resolver.define('agentActivity', async (req: Req) => service().agentActivity(caller(req)));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
@@ -239,6 +246,7 @@ resolver.define('getItemTrail', async (req: Req) => service().getItemTrail(calle
 resolver.define('getItemReplay', async (req: Req) => service().getItemReplay(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('getUnitItems', async (req: Req) => service().getUnitItems(caller(req), { unitId: String(req.payload?.unitId ?? '') }));
 resolver.define('portalReplay', async (req: Req) => service('app').portalReplay(caller(req), { requestKey: portalRequestKey(req) }));
+resolver.define('portalPhoto', async (req: Req) => service('app').portalPhoto(caller(req), { photoKey: String(req.payload?.photoKey ?? ''), requestKey: portalRequestKey(req) }));
 resolver.define('writeVpReport', async (req: Req) => service().writeVpReport(caller(req)));
 resolver.define('getItemThread', async (req: Req) => service().getItemThread(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('waitingFor', async (req: Req) => service().waitingFor(caller(req), { issueKey: issueKeyOf(req) }));
@@ -348,8 +356,11 @@ export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionConte
 // ---------- Android capture app: issues labelled handoverlens-capture become punch items ----------
 type IssueEvent = { eventType?: string; issue?: { key?: string; fields?: { labels?: string[]; status?: { statusCategory?: { key?: string } } } }; atlassianId?: string; changelog?: { items?: { field?: string; fieldId?: string }[] }; comment?: { id?: string | number } };
 // The photo read (Gemma on Workers AI through the chain-auditor remote). The owner can turn it off: PHOTO_LOOK=off.
-const lookDesk = () => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker(), claim: (k, v) => new KvsStore().claimMeta(k, v) }));
+// deadlineMs: the trigger runs at most 25 s (timeoutSeconds does not apply to product events); 3 s is kept for the write.
+const LOOK_DEADLINE_MS = 22_000;
+const lookDesk = (startedMs = Date.now()) => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker(), claim: (k, v) => new KvsStore().claimMeta(k, v), deadlineMs: startedMs + LOOK_DEADLINE_MS }));
 export const captureCreated = async (event: IssueEvent) => {
+  const startedMs = Date.now();
   const key = String(event?.issue?.key ?? '');
   if (!key) return;
   // A comment (avi:jira:commented:issue): the photo read's answer or a phone block, routed by its words.
@@ -385,7 +396,7 @@ export const captureCreated = async (event: IssueEvent) => {
     if (seen !== 'none') console.log(`jira update ${key}: ${seen}`);
   }
   // Last, so the item is saved first: the read starts once crop.jpg (or the frame) is attached. It never throws.
-  await lookDesk()?.onCapture(key);
+  await lookDesk(startedMs)?.onCapture(key);
 };
 
 // ---------- Teamwork Graph connector: a site admin connects SmartSnagFix in Atlassian Administration ----------
@@ -397,7 +408,7 @@ export const twgConnectionChange = async (req: ConnectionChange) => {
     if (req?.action === 'DELETED') await store.deleteMeta(CONNECTION_KEY);
     else if (req?.connectionId) {
       await store.putMeta(CONNECTION_KEY, { connectionId: String(req.connectionId), name: String(req.name ?? '').slice(0, 100), at: new Date().toISOString() });
-      // First push of everything already stored, as the app (the trigger has no user).
+      // First push, as the app (the trigger has no user): what fits in one call; the daily job pushes the rest.
       if (req.action === 'CREATED') await service('app').syncGraphAsApp().catch(() => undefined);
     }
     return { success: true, message: `Connection ${String(req?.action ?? '').toLowerCase()} handled.` };

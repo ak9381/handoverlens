@@ -282,6 +282,41 @@ describe('graph sync', () => {
     expect((graph.objects.get(graphIds.workOrder('WO-113')) as any)['atlassian:document'].content.text).toMatch(/Crew evidence for \d{4}-\d\d-\d\d waiting for QA\./);
   });
 
+  it('Sync now runs in batches across calls (Forge stops a call at 25 s), and the connection push leaves the rest for the daily retry (audit #5)', async () => {
+    const store = new MemoryStore();
+    const jira = new FakeJira('HL');
+    const graph = new FakeGraph();
+    let t = Date.parse(NOW);
+    // Each clock read is 1 s later: a 3 s budget fits only a couple of 20-item batches per call.
+    let ms = 0;
+    const svc = new HandoverService({ store, jira, confluence: new FakeConfluence(), jiraAdmin: new FakeJiraAdmin(), graph, now: () => new Date((t += 1000)).toISOString(), itemBudgetMs: 3000, clockMs: () => (ms += 1000) });
+    jira.validator = (k) => svc.validateClose(k);
+    jira.admins = new Set([ADMIN]);
+    await svc.seedDemo({ accountId: ADMIN }, {});
+    await store.putMeta(CONNECTION_KEY, { connectionId: 'conn-1', at: NOW });
+    const snags = await store.listSnags();
+    let from: number | undefined = 0;
+    let calls = 0;
+    let pushed = 0;
+    while (from !== undefined) {
+      const r = await svc.syncGraph({ accountId: ADMIN }, { from });
+      if (!r.ok) throw new Error(r.error.message);
+      calls++;
+      pushed += r.data.pushed;
+      expect(r.data.next === undefined || r.data.next > from).toBe(true);
+      from = r.data.next;
+    }
+    expect(calls).toBeGreaterThan(1);
+    expect(pushed).toBe(snags.length);
+    for (const s of snags) expect(graph.objects.has(graphIds.item(s.issueKey))).toBe(true);
+    // A connection made in Atlassian Administration: one call's worth now, every other item on the retry list.
+    graph.objects.clear();
+    const first = await svc.syncGraphAsApp();
+    expect(first.next).toBeDefined();
+    const st = await svc.graphStatus({ accountId: ADMIN });
+    expect(st.ok && st.data.pending).toBe(snags.length - first.pushed);
+  });
+
   it('Sync now and the status line are for Jira admins only', async () => {
     const { svc } = await site();
     await svc.seedDemo({ accountId: ADMIN }, {});

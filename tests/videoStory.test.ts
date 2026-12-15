@@ -14,6 +14,8 @@ type M = ReturnType<typeof makeService>;
 async function seeded(): Promise<M> {
   const m = makeService();
   await m.svc.seedDemo(admin, {});
+  // Demo tools are per site and off by default: an admin turns them on in Setup.
+  await m.store.putSettings({ ...(await m.store.getSettings()), demoTools: true });
   return m;
 }
 
@@ -181,6 +183,26 @@ describe('video story: HL-10 from raise to bill', () => {
     const r = await m.svc.videoStory({ accountId: 'mallory' }, { story: 'raised' });
     expect(!r.ok && r.error.code).toBe('FORBIDDEN_ROLE');
     expect(await chainOf(m, HL10)).toEqual(before);
+  });
+
+  it('is off by default on every site, turned on per site by a Jira admin, and the environment can only switch it off (audit #10)', async () => {
+    const m = makeService();
+    await m.svc.seedDemo(admin, {});
+    m.jira.admins = new Set(['akash']);
+    const off = await m.svc.getSetup(admin);
+    expect(off.ok && off.data.demoTools).toBe(false);
+    const r = await m.svc.videoStory(admin, { story: 'raised' });
+    expect(!r.ok && r.error.message).toBe('Turn on Demo tools in SmartSnagFix setup first.');
+    expect((await m.svc.saveSetup({ accountId: 'mallory' }, { demoTools: true })).ok).toBe(false);
+    expect((await m.svc.saveSetup(admin, { demoTools: true })).ok).toBe(true);
+    const on = await m.svc.getSetup(admin);
+    expect(on.ok && on.data.demoTools).toBe(true);
+    expect((await m.svc.videoStory(admin, { story: 'raised' })).ok).toBe(true);
+    // The kill switch (HL_DEMO_TOOLS=off) wins over the site's setting.
+    (m.svc as unknown as { deps: { demoTools?: boolean } }).deps.demoTools = false;
+    const killed = await m.svc.getSetup(admin);
+    expect(killed.ok && [killed.data.demoTools, killed.data.demoToolsAllowed]).toEqual([false, false]);
+    expect((await m.svc.videoStory(admin, { story: 'raised' })).ok).toBe(false);
   });
 
   it('is refused outside demo mode, before the demo is loaded, and for an unknown button', async () => {

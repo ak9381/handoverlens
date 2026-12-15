@@ -139,6 +139,15 @@ describe('POST /public/look', () => {
     expect((await w.fetch(look(ROUND1, 'b'), e)).status).toBe(200);
     expect((await w.fetch(look(ROUND1, 'c'), e)).status).toBe(429);
   });
+  it('follow-up rounds count against the total cap for everyone together too (audit #7)', async () => {
+    const w = await worker();
+    const e = env({ PUBLIC_LOOKS_TOTAL_PER_DAY: '2' });
+    const round2 = { words: 'stain', zip: '78701', round: 2, seen: 'A stain.', answers: [{ q: 'q', a: 'a' }] };
+    expect((await w.fetch(look(ROUND1, 'a'), e)).status).toBe(200);
+    expect((await w.fetch(look(round2, 'b'), e)).status).toBe(200);
+    // A new caller (another IP) with a text-only round 2: the day's total is used up.
+    expect((await w.fetch(look(round2, 'c'), e)).status).toBe(429);
+  });
   it('follow-up rounds have their own cap, send no image to the model, and the last round asks nothing', async () => {
     const w = await worker();
     const ai = fakeAi();

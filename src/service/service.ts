@@ -105,6 +105,9 @@ export type TriageQueue = { items: { issueKey: string; unitLabel: string; room: 
 /** One punch item's stored chain, as loadChain reads it. */
 type Chain = NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>;
 
+/** Punch items per Teamwork Graph push in Sync now (each loads a chain and its audit). */
+const GRAPH_SYNC_BATCH = 20;
+
 export class HandoverService {
   constructor(protected deps: Deps) {}
 
@@ -397,22 +400,51 @@ export class HandoverService {
     });
   }
 
-  /** Admin: push every punch item again (after connecting, or to fix a failed push). */
-  async syncGraph(caller: Caller): Promise<Result<{ pushed: number; failed: number; status: GraphSyncStatus; removedDeleted?: number }>> {
+  /**
+   * Admin: push every punch item again (after connecting, or to fix a failed push). Forge stops a call at 25 s, so it
+   * pushes batches until the time budget is used and returns next (the index to send as from); the page calls again.
+   */
+  async syncGraph(caller: Caller, p: { from?: number } = {}): Promise<Result<{ pushed: number; failed: number; status: GraphSyncStatus; removedDeleted?: number; next?: number; total?: number }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
       if (!(await this.graph.status()).connected) return fail('INVALID_STATE', 'Not connected to Teamwork Graph yet. In Atlassian Administration open Connected apps, SmartSnagFix, Connections, and connect it.');
-      // Items deleted in Jira leave the graph instead of being pushed again.
-      const removedDeleted = await this.sweepDeleted();
-      const r = await this.graph.syncKeys();
-      return ok({ ...r, status: await this.graph.status(), ...(removedDeleted ? { removedDeleted } : {}) });
+      const from = Math.max(0, Math.floor(Number(p?.from ?? 0)) || 0);
+      // Items deleted in Jira leave the graph instead of being pushed again (once, on the first call).
+      const removedDeleted = from === 0 ? await this.sweepDeleted() : 0;
+      const r = await this.syncGraphFrom(from);
+      return ok({ pushed: r.pushed, failed: r.failed, status: await this.graph.status(), ...(removedDeleted ? { removedDeleted } : {}), ...(r.next !== undefined ? { next: r.next, total: r.keys.length } : {}) });
     });
   }
 
-  /** The connector's first push when a site admin connects it (no caller: Atlassian Administration calls the app). */
+  /** Pushes items from index from (in issue order) in batches while the time budget lasts; next: where to carry on. */
+  private async syncGraphFrom(from: number): Promise<{ pushed: number; failed: number; next?: number; keys: string[] }> {
+    if (from === 0) await this.graph.syncBillingGroup();
+    const keys = (await this.store.listSnags()).map((x) => x.issueKey).sort((a, b) => Number(a.split('-')[1]) - Number(b.split('-')[1]) || a.localeCompare(b));
+    const clock = this.deps.clockMs ?? Date.now;
+    const started = clock();
+    const budget = this.deps.itemBudgetMs ?? 8_000;
+    let at = from;
+    let pushed = 0;
+    let failed = 0;
+    let slowest = 0;
+    while (at < keys.length && (at === from || clock() - started + slowest <= budget)) {
+      const t0 = clock();
+      const part = keys.slice(at, at + GRAPH_SYNC_BATCH);
+      const r = await this.graph.syncKeys(part);
+      pushed += r.pushed;
+      failed += r.failed;
+      at += part.length;
+      slowest = Math.max(slowest, clock() - t0);
+    }
+    return { pushed, failed, keys, ...(at < keys.length ? { next: at } : {}) };
+  }
+
+  /** The connector's first push when a site admin connects it (no caller): what fits in one call, the rest left for the daily retry. */
   async syncGraphAsApp() {
-    return this.graph.syncKeys();
+    const r = await this.syncGraphFrom(0);
+    if (r.next !== undefined) await this.graph.queue(r.keys.slice(r.next));
+    return r;
   }
 
   /**
@@ -455,7 +487,8 @@ export class HandoverService {
 
   // ---------- identity ----------
   async viewer(caller: Caller): Promise<Viewer | undefined> {
-    if (!caller?.accountId) return undefined;
+    // A portal customer or unlicensed person never holds a role, not even in demo mode (they use the portal calls).
+    if (!caller?.accountId || caller.customer) return undefined;
     // Every call starts here, so its three reads go together (the persona reads are only used in demo mode).
     const [s, persona, saved] = await Promise.all([this.store.getSettings(), this.store.getPersona(caller.accountId), this.store.getMeta<PersonaView>(`view:${caller.accountId}`)]);
     let role: Role | undefined;
@@ -522,7 +555,7 @@ export class HandoverService {
 
   async setActingRole(caller: Caller, p: { role: Role; issueKey?: string; company?: string }): Promise<Result<{ role: Role }>> {
     return this.safe(async () => {
-      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
+      if (!caller?.accountId || caller.customer) return fail('FORBIDDEN_ROLE', 'Unknown caller');
       const s = await this.store.getSettings();
       if (!s.demoMode) return fail('FORBIDDEN_ROLE', 'Role switching is only available in demo mode.');
       if (!ROLES.includes(p?.role)) return fail('VALIDATION', 'Role must be qa, contractor, approver or witness.');
@@ -1745,10 +1778,43 @@ export class HandoverService {
     return photo.exifAt ? { capturedAt: photo.exifAt, capturedSource: 'exif' } : { capturedAt: sent, capturedSource: channel === 'whatsapp' ? 'whatsapp' : 'app' };
   }
 
+  /**
+   * One stored photo, checked per key: a punch item's photo (<issue>/<hash>, or the seed's seed/<issue>/...) needs the
+   * same guard as the item; crew evidence and headcount photos (labor/<wo>/..., muster/<wo>/...) need a person who
+   * sees that work order's bill (its contractor, QA, the approver, a Jira admin). Bill snapshots, plan images, room scan
+   * parts and anything else in the photo store are never returned here.
+   */
   async getPhoto(caller: Caller, p: { photoKey: string }): Promise<Result<{ dataUrl?: string }>> {
     return this.safe(async () => {
-      if (!(await this.viewer(caller))) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      return ok({ dataUrl: await this.store.getPhoto(String(p?.photoKey)) });
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      const key = String(p?.photoKey ?? '');
+      if (!(await this.mayReadPhoto(caller, v, key))) return fail('NOT_FOUND', 'No such photo.');
+      return ok({ dataUrl: await this.store.getPhoto(key) });
+    });
+  }
+
+  private async mayReadPhoto(caller: Caller, v: Viewer, key: string): Promise<boolean> {
+    const crew = /^(labor|muster)\/([^/]+)\//.exec(key);
+    if (crew) {
+      const b = await this.billing.billViewer(caller, 'Crew evidence');
+      return !('ok' in b) && (await this.billing.visibleWorkOrders(b)).some((w) => w.woId === crew[2]);
+    }
+    const issueKey = photoIssueKey(key);
+    const snag = issueKey ? await this.store.getSnag(issueKey) : undefined;
+    if (!snag) return false;
+    if (v.persona === 'tenant') return snag.unitId === v.unitId;
+    return !(await this.guard(v, snag));
+  }
+
+  /** The crew portal's Replay photos: only the photos of the punch item linked to the request, for its company. */
+  async portalPhoto(caller: Caller, p: { requestKey: string; photoKey: string }): Promise<Result<{ dataUrl?: string }>> {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      const key = String(p?.photoKey ?? '');
+      if (photoIssueKey(key) !== pc.key) return fail('NOT_FOUND', 'No such photo.');
+      return ok({ dataUrl: await this.store.getPhoto(key) });
     });
   }
 
@@ -2289,7 +2355,10 @@ export class HandoverService {
       const late = -due.daysLeft;
       if (sn.portalRequestKey) await this.deps.jira.commentOnRequest(sn.portalRequestKey, `Overdue by ${late} day${late === 1 ? '' : 's'}. ${sn.issueKey} is waiting on your next step.`).catch(() => undefined);
       if (sn.ownerRequestKey) await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `This is taking longer than we aimed for. We've reminded the repair team.`).catch(() => undefined);
-      await this.store.atomically([{ kind: 'snag', value: { ...sn, nudgedOn: today } }]);
+      // Read again: the comments take a second or so, and QA may have signed the item meanwhile (never write the old copy).
+      const cur = await this.store.getSnag(sn.issueKey);
+      if (!cur || DONE_STATES.includes(cur.state)) continue;
+      await this.store.atomically([{ kind: 'snag', value: { ...cur, nudgedOn: today } }]);
       nudged++;
     }
     return { nudged };
@@ -3236,7 +3305,7 @@ export class HandoverService {
   // ---------- personas (views on top of roles) ----------
   async setPersonaView(caller: Caller, p: { persona: Persona; company?: string; unitId?: string }): Promise<Result<PersonaView>> {
     return this.safe(async () => {
-      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
+      if (!caller?.accountId || caller.customer) return fail('FORBIDDEN_ROLE', 'Unknown caller');
       const s = await this.store.getSettings();
       if (!s.demoMode) return fail('FORBIDDEN_ROLE', 'Persona switching is only available in demo mode.');
       if (!PERSONAS.includes(p?.persona)) return fail('VALIDATION', 'Persona must be developer, contractor or tenant.');
@@ -3891,7 +3960,7 @@ export class HandoverService {
   }
 
   // ---------- setup and seed ----------
-  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean }>> {
+  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean; demoToolsAllowed: boolean }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
@@ -3922,7 +3991,9 @@ export class HandoverService {
       // Ready only when every demo item has its fix chain: issues alone are not a demo.
       const unfinished = await this.demoUnfinished(s);
       checks.push({ id: 'seed', label: 'Demo data', ok: !!s.seededAt && !unfinished, hint: unfinished ? `Not finished: ${UNFINISHED_HINT}` : s.seededAt ? `Loaded ${fmtDate(s.seededAt, this.rulesOf(s))}. The refused punch item is ${s.wowIssueKey}.` : 'Press Try the demo.' });
-      return ok({ settings: s, checks, demoTools: !!this.deps.demoTools });
+      // Per site (Settings.demoTools, set in Setup); the environment variable can only switch it off everywhere.
+      const allowed = this.deps.demoTools !== false;
+      return ok({ settings: s, checks, demoTools: allowed && s.demoTools === true, demoToolsAllowed: allowed });
     });
   }
 
@@ -3943,6 +4014,7 @@ export class HandoverService {
       }
       if (p.issueTypeName !== undefined) next.issueTypeName = String(p.issueTypeName).trim() || 'Task';
       if (p.demoMode !== undefined) next.demoMode = !!p.demoMode;
+      if (p.demoTools !== undefined) next.demoTools = p.demoTools === true;
       if (p.roleMap !== undefined && typeof p.roleMap === 'object') next.roleMap = p.roleMap;
       if (p.rulesPack !== undefined) {
         if (!(String(p.rulesPack) in RULES)) return fail('VALIDATION', `Rules must be one of ${Object.keys(RULES).join(', ')}.`);
@@ -4411,6 +4483,7 @@ export class HandoverService {
       if (!s.demoMode) return fail('INVALID_STATE', 'The video story only works in demo mode.');
       const keys = s.seedKeys ?? [];
       if (!s.seededAt || keys.length !== SEED_SNAGS.length) return fail('INVALID_STATE', 'Load the demo data first.');
+      if (this.deps.demoTools === false || s.demoTools !== true) return fail('INVALID_STATE', 'Turn on Demo tools in SmartSnagFix setup first.');
       const story = String(p?.story ?? '') as VideoStory;
       const def = Object.hasOwn(VIDEO_STORIES, story) ? VIDEO_STORIES[story] : undefined;
       if (!def) return fail('VALIDATION', `story must be one of ${Object.keys(VIDEO_STORIES).join(', ')}.`);
@@ -5162,4 +5235,10 @@ function payerCheckpoint(payer: PayerDraft | undefined, name: (a: string | undef
 export function parkedDemoMessage(issueKey: string, s: Pick<Settings, 'parkedDemo' | 'property'>): string | undefined {
   if (!s.parkedDemo?.seedKeys.includes(issueKey)) return undefined;
   return `${issueKey} is a demo item. The demo is put away while ${s.property?.name ?? 'your own property'} is set up here. To try it again: SmartSnagFix, Settings, Bring the demo back.`;
+}
+
+/** The punch item a photo key belongs to: <ISSUE>/<hash> or seed/<ISSUE>/..., else undefined (not a punch item photo). */
+export function photoIssueKey(key: string): string | undefined {
+  const m = /^(?:([A-Z][A-Z0-9]+-\d+)\/[^/]+|seed\/([A-Z][A-Z0-9]+-\d+)(?:\/[^/]+){1,2})$/.exec(key);
+  return m?.[1] ?? m?.[2];
 }

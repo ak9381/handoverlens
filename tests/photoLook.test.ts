@@ -121,6 +121,16 @@ describe('round 1 (capture trigger)', () => {
     expect(l.calls).toHaveLength(3);
   });
 
+  it('a read still running at the trigger deadline is saved as error, never left pending, and the next event retries it (audit #4)', async () => {
+    const jira = setup(looker()).jira;
+    const hang = { calls: 0, look: () => (hang.calls++, new Promise<LookReply>(() => undefined)) };
+    const slow = new PhotoLookDesk({ jira, looker: hang, now, log: () => undefined, deadlineMs: Date.now() + 30 });
+    await expect(slow.onCapture('HL-61')).resolves.toMatchObject({ status: 'error', error: 'The photo read took too long.', tries: 1 });
+    expect(hang.calls).toBe(1);
+    const next = new PhotoLookDesk({ jira, looker: looker(), now, log: () => undefined, deadlineMs: Date.now() + 5000 });
+    await expect(next.onCapture('HL-61')).resolves.toMatchObject({ status: 'ready', tries: 2 });
+  });
+
   it('the daily cap (429) is not retried at once; a thrown error and a Jira refusal never throw out of the trigger', async () => {
     const l = looker({ error: 'used up', status: 429 });
     const { desk, prop, jira } = setup(l);

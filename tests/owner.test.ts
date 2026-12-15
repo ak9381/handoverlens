@@ -204,4 +204,23 @@ describe('daily overdue nudge', () => {
     expect(w.jira.comments.slice(before).map((c) => c.key).sort()).toEqual(['DCP-40', 'DCP-41']);
     expect((await w.svc.nudgeOverdue()).nudged).toBe(0);
   });
+
+  it('never writes back an old copy of an item signed off while the nudge was commenting (audit #3)', async () => {
+    const w = await world();
+    w.report('DCP-40', { email: 'pat@example.test', summary: 'Kitchen tap drips' });
+    const r = (await w.svc.ingestOwnerReport('DCP-40')) as { ok: true; data: { issueKey: string } };
+    await w.svc.setActingRole(admin, { role: 'qa' });
+    await w.svc.triageSnag(admin, { issueKey: r.data.issueKey, decision: 'accept', discipline: 'plumbing', room: 'Kitchen' });
+    const sn = (await w.store.getSnag(r.data.issueKey))!;
+    await w.store.putSnag({ ...sn, raisedAt: '2026-10-01T12:00:00.000Z', portalRequestKey: 'DCP-41' });
+    // QA signs and closes it while the nudge posts its comment.
+    const comment = w.jira.commentOnRequest.bind(w.jira);
+    w.jira.commentOnRequest = async (key: string, body: string) => {
+      const cur = (await w.store.getSnag(r.data.issueKey))!;
+      if (cur.state !== 'closed') await w.store.putSnag({ ...cur, state: 'closed' });
+      return comment(key, body);
+    };
+    await w.svc.nudgeOverdue();
+    expect((await w.store.getSnag(r.data.issueKey))?.state).toBe('closed');
+  });
 });

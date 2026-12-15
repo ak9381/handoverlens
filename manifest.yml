@@ -1385,8 +1385,11 @@ modules:
       handler: index.twgConnectionChange
     - key: act-procedure-change
       handler: index.actProposeProcedureChange
+    # Scheduled triggers may run up to 900 s with timeoutSeconds (default 55). Product-event triggers (capture-created)
+    # and resolvers stay at 25 s whatever is set, so the photo read keeps its own deadline (src/index.ts LOOK_DEADLINE_MS).
     - key: daily-nudge
       handler: index.dailyNudge
+      timeoutSeconds: 300
     - key: capture-created
       handler: index.captureCreated
     - key: act-handover-report

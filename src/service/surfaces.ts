@@ -1,0 +1,24 @@
+// Who may call what from which screen. Every Custom UI module shares one resolver function, so the module a call came
+// from decides which names exist for it. The JSM portal (crews, owners, fixers: customers and unlicensed people) gets
+// its own calls only; staff resolvers and the demo's role switch are refused there (audit 15 Dec, finding 1).
+
+/** The only module customers and unlicensed people can open (manifest: unlicensedAccess). */
+export const PORTAL_MODULES = new Set(['hl-portal-step']);
+/** Forge's accountType for people without a Jira licence. */
+const NOT_LICENSED = new Set(['customer', 'unlicensed', 'anonymous']);
+
+/** The calls the portal UI makes (PortalStep.tsx, FixerPortal.tsx and the portal's Replay). Nothing else runs there. */
+export const PORTAL_CALLS = new Set([
+  'getContextIssue',
+  'portalView', 'portalDispute', 'portalNeedAccess', 'portalDisputePayer', 'portalRecordStep', 'portalLaborEvidence', 'portalConfirmReceipt', 'portalReplay', 'portalPhoto',
+  'fixerPortalView', 'fixerJoinSave', 'fixerJobReply', 'fixerJobPhoto', 'fixerJobDone',
+  'ownerView', 'ownerConfirm',
+]);
+
+export type CallContext = { moduleKey?: unknown; accountType?: unknown };
+
+/** A portal-side caller: the portal module, or anyone Forge says has no Jira licence, whatever module they name. */
+export const isPortalCaller = (ctx: CallContext | undefined): boolean => PORTAL_MODULES.has(String(ctx?.moduleKey ?? '')) || NOT_LICENSED.has(String(ctx?.accountType ?? ''));
+
+/** True when this call may run for this context. */
+export const mayCall = (name: string, ctx: CallContext | undefined): boolean => !isPortalCaller(ctx) || PORTAL_CALLS.has(name);
