@@ -549,7 +549,8 @@ modules:
       resource: ui
       resolver:
         function: resolver
-  # Shows on every work item's details, so a judge never has to add the panel by hand.
+  # Shows on every work item's details (right column, under the fields), so a judge never has to add the panel by hand.
+  # The lozenge beside it is the item's status word, so the collapsed entry already says where the repair stands.
   jira:issueContext:
     - key: hl-context
       title: SmartSnagFix
@@ -557,6 +558,8 @@ modules:
       resource: ui
       resolver:
         function: resolver
+      dynamicProperties:
+        function: context-status
   jira:adminPage:
     - key: hl-admin
       title: SmartSnagFix setup
@@ -1344,6 +1347,8 @@ modules:
         memoryMB: 1024
     - key: validate-close
       handler: index.validateClose
+    - key: context-status
+      handler: index.contextStatusProps
     - key: act-get-snag
       handler: index.actGetSnag
     - key: act-find-procedure

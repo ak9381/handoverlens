@@ -23,6 +23,7 @@ import { ForgePublicDirectory } from './forge/publicDirectory';
 import type { Result } from './core/types';
 import { activityEntry, recordActivity } from './core/activity';
 import { fail } from './core/types';
+import { contextStatus } from './core/status';
 import { isPortalCaller, mayCall } from './service/surfaces';
 
 // Resolvers and Rovo actions run as the user; the workflow validator has no user, so it runs as the app.
@@ -265,6 +266,11 @@ export const handler = resolver.getDefinitions();
 
 // ---------------- Jira workflow validator ----------------
 export const validateClose = async (args: { issue?: { key?: string } }) => service('app').validateClose(String(args?.issue?.key ?? ''));
+// jira:issueContext dynamicProperties: the item's status lozenge on the collapsed SmartSnagFix entry (one storage read, no Jira call).
+export const contextStatusProps = async (p: { extension?: { issue?: { key?: string } } }) => {
+  const key = String(p?.extension?.issue?.key ?? '');
+  return contextStatus(key ? await new KvsStore().getSnag(key).catch(() => undefined) : undefined);
+};
 
 // ---------------- Rovo actions (manifest key `action`) ----------------
 type ActionPayload = Record<string, unknown> & { context?: { jira?: { issueKey?: unknown } } };

@@ -2,6 +2,7 @@
 import { readFileSync } from 'node:fs';
 import { parse } from 'yaml';
 import { describe, expect, it } from 'vitest';
+import { contextStatus } from '../src/core/status';
 
 const m = parse(readFileSync('manifest.yml', 'utf8')).modules;
 const actions: string[] = m.action.map((a: { key: string }) => a.key);
@@ -58,6 +59,20 @@ describe('manifest', () => {
     const thread = m.action.find((a: { key: string }) => a.key === 'item-thread');
     expect(thread).toMatchObject({ function: 'act-item-thread', actionVerb: 'GET', inputs: { issueKey: { required: true } } });
     expect(listed.has('item-thread')).toBe(true);
+  });
+
+  // Live 16 Dec: the issue panel only shows once someone adds it, so judges missed it. The context entry shows on every
+  // work item by default, opens the same panel, and its lozenge says the item's status before anyone opens it.
+  it('every work item shows the SmartSnagFix context entry with its status lozenge, no panel to add', () => {
+    expect(m['jira:issueContext']).toEqual([{ key: 'hl-context', title: 'SmartSnagFix', label: 'SmartSnagFix', resource: 'ui', resolver: { function: 'resolver' }, dynamicProperties: { function: 'context-status' } }]);
+    expect(m['jira:issueContext'][0]).not.toHaveProperty('displayConditions');
+    expect(m.function.find((f: { key: string }) => f.key === 'context-status')).toEqual({ key: 'context-status', handler: 'index.contextStatusProps' });
+    expect(m['jira:issuePanel']).toEqual([expect.objectContaining({ key: 'hl-chain', resource: 'ui' })]);
+    const st = (state: string, cameBackAs?: string) => contextStatus({ ...SEED_SNAGS[0], issueKey: 'HL-1', state, cameBackAs } as never);
+    expect(st('raised')).toEqual({ status: { type: 'lozenge', value: { label: 'Open', type: 'new' } } });
+    expect(st('in_progress').status!.value).toEqual({ label: 'Being fixed', type: 'inprogress' });
+    expect(st('closed', 'HL-9').status!.value).toEqual({ label: 'Came back', type: 'removed' });
+    expect(contextStatus(undefined)).toEqual({});
   });
 
   it('vp-brief is a read-only action on the agent with an optional contractor, and its description names no issue key', () => {

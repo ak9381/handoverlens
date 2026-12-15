@@ -141,7 +141,7 @@ export default function Admin() {
         <h2 id="adm-demo-h">{st.seededAt ? 'The demo is set up' : 'Start with the demo'}</h2>
         <p className="hl-adm-lead">
           {st.seededAt
-            ? 'Open Apps, then SmartSnagFix, to see the tower. A tip there says where to start.'
+            ? 'Open Apps, then SmartSnagFix, to see the tower. A tip there says where to start. On any punch item, open SmartSnagFix in the right column under the fields.'
             : `One button builds a sample tower with ${SEED_SNAGS.length} punch items on this site: a Jira project, the procedure pages and the gate on Done. A few minutes on a new site, each part named as it runs.`}
         </p>
         <div className="hl-set-actions">
