@@ -246,6 +246,7 @@ resolver.define('getItemTrail', async (req: Req) => service().getItemTrail(calle
 resolver.define('getItemReplay', async (req: Req) => service().getItemReplay(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('getUnitItems', async (req: Req) => service().getUnitItems(caller(req), { unitId: String(req.payload?.unitId ?? '') }));
 resolver.define('portalReplay', async (req: Req) => service('app').portalReplay(caller(req), { requestKey: portalRequestKey(req) }));
+resolver.define('portalPhoto', async (req: Req) => service('app').portalPhoto(caller(req), { photoKey: String(req.payload?.photoKey ?? ''), requestKey: portalRequestKey(req) }));
 resolver.define('writeVpReport', async (req: Req) => service().writeVpReport(caller(req)));
 resolver.define('getItemThread', async (req: Req) => service().getItemThread(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('waitingFor', async (req: Req) => service().waitingFor(caller(req), { issueKey: issueKeyOf(req) }));

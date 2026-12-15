@@ -1746,10 +1746,43 @@ export class HandoverService {
     return photo.exifAt ? { capturedAt: photo.exifAt, capturedSource: 'exif' } : { capturedAt: sent, capturedSource: channel === 'whatsapp' ? 'whatsapp' : 'app' };
   }
 
+  /**
+   * One stored photo, checked per key: a punch item's photo (<issue>/<hash>, or the seed's seed/<issue>/...) needs the
+   * same guard as the item; crew evidence and headcount photos (labor/<wo>/..., muster/<wo>/...) need a person who
+   * sees that work order's bill (its contractor, QA, the approver, a Jira admin). Bill snapshots, plan images, room scan
+   * parts and anything else in the photo store are never returned here.
+   */
   async getPhoto(caller: Caller, p: { photoKey: string }): Promise<Result<{ dataUrl?: string }>> {
     return this.safe(async () => {
-      if (!(await this.viewer(caller))) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
-      return ok({ dataUrl: await this.store.getPhoto(String(p?.photoKey)) });
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      const key = String(p?.photoKey ?? '');
+      if (!(await this.mayReadPhoto(caller, v, key))) return fail('NOT_FOUND', 'No such photo.');
+      return ok({ dataUrl: await this.store.getPhoto(key) });
+    });
+  }
+
+  private async mayReadPhoto(caller: Caller, v: Viewer, key: string): Promise<boolean> {
+    const crew = /^(labor|muster)\/([^/]+)\//.exec(key);
+    if (crew) {
+      const b = await this.billing.billViewer(caller, 'Crew evidence');
+      return !('ok' in b) && (await this.billing.visibleWorkOrders(b)).some((w) => w.woId === crew[2]);
+    }
+    const issueKey = photoIssueKey(key);
+    const snag = issueKey ? await this.store.getSnag(issueKey) : undefined;
+    if (!snag) return false;
+    if (v.persona === 'tenant') return snag.unitId === v.unitId;
+    return !(await this.guard(v, snag));
+  }
+
+  /** The crew portal's Replay photos: only the photos of the punch item linked to the request, for its company. */
+  async portalPhoto(caller: Caller, p: { requestKey: string; photoKey: string }): Promise<Result<{ dataUrl?: string }>> {
+    return this.safe(async () => {
+      const pc = await this.portalContractor(caller, p?.requestKey);
+      if ('ok' in pc) return pc;
+      const key = String(p?.photoKey ?? '');
+      if (photoIssueKey(key) !== pc.key) return fail('NOT_FOUND', 'No such photo.');
+      return ok({ dataUrl: await this.store.getPhoto(key) });
     });
   }
 
@@ -5163,4 +5196,10 @@ function payerCheckpoint(payer: PayerDraft | undefined, name: (a: string | undef
 export function parkedDemoMessage(issueKey: string, s: Pick<Settings, 'parkedDemo' | 'property'>): string | undefined {
   if (!s.parkedDemo?.seedKeys.includes(issueKey)) return undefined;
   return `${issueKey} is a demo item. The demo is put away while ${s.property?.name ?? 'your own property'} is set up here. To try it again: SmartSnagFix, Settings, Bring the demo back.`;
+}
+
+/** The punch item a photo key belongs to: <ISSUE>/<hash> or seed/<ISSUE>/..., else undefined (not a punch item photo). */
+export function photoIssueKey(key: string): string | undefined {
+  const m = /^(?:([A-Z][A-Z0-9]+-\d+)\/[^/]+|seed\/([A-Z][A-Z0-9]+-\d+)(?:\/[^/]+){1,2})$/.exec(key);
+  return m?.[1] ?? m?.[2];
 }

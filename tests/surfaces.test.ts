@@ -5,6 +5,8 @@ import { readFileSync } from 'node:fs';
 import { ADMIN, freshSite } from './evals/harness';
 import * as app from '../src/index';
 import { PORTAL_CALLS, mayCall } from '../src/service/surfaces';
+import { photoIssueKey } from '../src/service/service';
+import { jpeg } from './helpers';
 
 type R = { ok: boolean; data?: any; error?: { code: string } };
 const CREW = 'crew-on-portal';
@@ -57,5 +59,56 @@ describe('1. the portal module reaches only the portal calls', () => {
     expect([...PORTAL_CALLS].filter((n) => !used.has(n))).toEqual([]);
     expect(mayCall('signAndClose', { moduleKey: 'hl-chain' })).toBe(true);
     expect(mayCall('signAndClose', { moduleKey: 'hl-portal-step' })).toBe(false);
+  });
+});
+
+describe('2. a photo is read per key', () => {
+  it('keys that are not punch item photos are never returned', () => {
+    expect(photoIssueKey('HL-3/0123456789abcdef')).toBe('HL-3');
+    expect(photoIssueKey('seed/HL-3/raised/a')).toBe('HL-3');
+    for (const k of ['billsnap/WO-114', 'plan/T1/abc/0', 'roomscan-up/HL-3/me/0', 'NEW/abc', 'HL-3', 'labor/WO-114/2026-12-01/abc', 'HL-3/a/b']) expect(photoIssueKey(k)).toBeUndefined();
+  });
+
+  it("a contractor reads their own items' photos only, never a bill snapshot or another company's crew photos", async () => {
+    const { svc, store } = await freshSite();
+    const snags = await store.listSnags();
+    const aqua = snags.find((s) => s.woId === 'WO-114' && s.triage !== 'pending' && s.triage !== 'rejected')!;
+    const fine = snags.find((s) => s.woId.startsWith('WO-11') && s.woId !== 'WO-114' && s.woId !== 'WO-113' && s.triage !== 'pending' && s.triage !== 'rejected')!;
+    const aquaKey = `${aqua.issueKey}/0123456789abcdef`;
+    await store.putPhoto(aquaKey, jpeg('aqua'));
+    await store.putPhoto('billsnap/WO-114', '{"money":1}');
+    await store.putPhoto('labor/WO-114/2026-12-01/0123456789abcdef', jpeg('crew'));
+    await store.putPhoto('muster/WO-114/2026-12-01', jpeg('muster'));
+    const finecraft = { accountId: 'finecraft-crew' };
+    expect((await svc.setActingRole(finecraft, { role: 'contractor', company: 'Finecraft Interiors' })).ok).toBe(true);
+    for (const k of [aquaKey, 'billsnap/WO-114', 'labor/WO-114/2026-12-01/0123456789abcdef', 'muster/WO-114/2026-12-01', 'plan/T1/x/0']) {
+      expect([k, (await svc.getPhoto(finecraft, { photoKey: k })).ok]).toEqual([k, false]);
+    }
+    const ownKey = `${fine.issueKey}/0123456789abcdef`;
+    await store.putPhoto(ownKey, jpeg('fine'));
+    expect(((await svc.getPhoto(finecraft, { photoKey: ownKey })) as R).data?.dataUrl).toBe(jpeg('fine'));
+    // AquaSeal's crew and QA read AquaSeal's photos and crew evidence; QA never gets the bill snapshot here.
+    const aquaCrew = { accountId: 'aqua-crew' };
+    await svc.setActingRole(aquaCrew, { role: 'contractor', company: 'AquaSeal Contractors' });
+    expect(((await svc.getPhoto(aquaCrew, { photoKey: aquaKey })) as R).data?.dataUrl).toBe(jpeg('aqua'));
+    expect((await svc.getPhoto(aquaCrew, { photoKey: 'labor/WO-114/2026-12-01/0123456789abcdef' })).ok).toBe(true);
+    const qa = { accountId: ADMIN };
+    await svc.setActingRole(qa, { role: 'qa' });
+    expect(((await svc.getPhoto(qa, { photoKey: 'muster/WO-114/2026-12-01' })) as R).data?.dataUrl).toBe(jpeg('muster'));
+    expect((await svc.getPhoto(qa, { photoKey: aquaKey })).ok).toBe(true);
+    expect((await svc.getPhoto(qa, { photoKey: 'billsnap/WO-114' })).ok).toBe(false);
+  });
+
+  it("the crew portal's replay reads only its own item's photos", async () => {
+    const { svc, store, jira } = await freshSite();
+    jira.links.set('DCP-1', 'HL-3');
+    const wo = (await store.getSnag('HL-3'))!.woId;
+    const other = (await store.listSnags()).find((s) => s.woId !== wo)!;
+    await store.putPhoto('HL-3/0123456789abcdef', jpeg('own'));
+    await store.putPhoto(`${other.issueKey}/0123456789abcdef`, jpeg('other'));
+    const crew = { accountId: CREW, customer: true };
+    expect(((await svc.portalPhoto(crew, { requestKey: 'DCP-1', photoKey: 'HL-3/0123456789abcdef' })) as R).data?.dataUrl).toBe(jpeg('own'));
+    expect((await svc.portalPhoto(crew, { requestKey: 'DCP-1', photoKey: `${other.issueKey}/0123456789abcdef` })).ok).toBe(false);
+    expect((await svc.portalPhoto(crew, { requestKey: 'DCP-1', photoKey: `billsnap/${wo}` })).ok).toBe(false);
   });
 });

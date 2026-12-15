@@ -67,14 +67,14 @@ function photoOf(ev: ReplayEvent | undefined): { key: string; src?: string; samp
 
 type Shown = { src: string; sample: boolean; alt: string };
 
-/** The photo of an event: a stored photo read once per key, or the demo's labelled sample. */
-function usePhoto(ev: ReplayEvent | undefined): Shown | undefined {
+/** The photo of an event: a stored photo read once per key, or the demo's labelled sample. requestKey: the crew portal's replay, which reads through its own call. */
+function usePhoto(ev: ReplayEvent | undefined, requestKey?: string): Shown | undefined {
   const p = photoOf(ev);
   const [stored, setStored] = useState<Record<string, string | null>>({});
   useEffect(() => {
     if (!p || p.src || p.key in stored) return;
     let live = true;
-    call<{ dataUrl?: string }>('getPhoto', { photoKey: p.key }).then((r) => live && setStored((s) => ({ ...s, [p.key]: r.ok && r.data.dataUrl ? r.data.dataUrl : null })));
+    (requestKey !== undefined ? call<{ dataUrl?: string }>('portalPhoto', { photoKey: p.key, requestKey }) : call<{ dataUrl?: string }>('getPhoto', { photoKey: p.key })).then((r) => live && setStored((s) => ({ ...s, [p.key]: r.ok && r.data.dataUrl ? r.data.dataUrl : null })));
     return () => {
       live = false;
     };
@@ -101,8 +101,8 @@ function PhotoDialog({ photo, onClose }: { photo: Shown; onClose: () => void }) 
 }
 
 /** The step photo beside the room (the room replay, when the unit has no plan). */
-function Photo({ ev }: { ev: ReplayEvent | undefined }) {
-  const p = usePhoto(ev);
+function Photo({ ev, requestKey }: { ev: ReplayEvent | undefined; requestKey?: string }) {
+  const p = usePhoto(ev, requestKey);
   const [big, setBig] = useState(false);
   if (!p) return null;
   return (
@@ -205,7 +205,7 @@ export default function Replay({ onClose, actions, card, onItem, ...src }: Sourc
     return out;
   }, [d, i]);
   const photoEv = d?.events.slice(0, i + 1).reverse().find((e) => e.photoKey);
-  const modelPhoto = usePhoto(plan ? photoEv : undefined);
+  const modelPhoto = usePhoto(plan ? photoEv : undefined, src.requestKey);
   const [big, setBig] = useState(false);
   const spot = d && ev ? d.spots.find((s) => s.issueKey === ev.issueKey) ?? d.spots[0] : undefined;
   const caption = ev ? `${dayTime(ev.at, d?.timeZone)}. ${ev.label}` : '';
@@ -260,7 +260,7 @@ export default function Replay({ onClose, actions, card, onItem, ...src }: Sourc
                 ))}
               </ol>
             )}
-            {three && !plan && <Photo ev={ev} />}
+            {three && !plan && <Photo ev={ev} requestKey={src.requestKey} />}
             {plan && modelPhoto && (
               <button type="button" className="hl-btn hl-replay-photo-key" onClick={() => setBig(true)} data-testid="replay-photo" aria-label={`Open the ${modelPhoto.alt.toLowerCase()}`}>
                 Open the photo
