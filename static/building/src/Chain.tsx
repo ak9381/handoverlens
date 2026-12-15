@@ -5,6 +5,7 @@ import { lookDiscipline, lookTradeWords } from '@app/core/look';
 import { dueWords, fmtDate } from '@app/core/rera';
 import { holdBefore, laneReason } from '@app/core/gate';
 import { SeverityPick } from './Severity';
+import { suggestsQuickFix } from '@app/core/severity';
 import { LedgerLine } from './Ledger';
 import { statusBucket } from '@app/core/state';
 import { formatLimit, readingWords } from '@app/core/limit';
@@ -562,7 +563,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
 
   const noticeDone = [snag.noticeAt && `Notice received ${fmtDate(snag.noticeAt, data.rules)}`, snag.offerAt && `offer ${fmtDate(snag.offerAt, data.rules)}`, snag.acceptedAt && `accepted ${fmtDate(snag.acceptedAt, data.rules)}`].filter(Boolean).join(', ');
   const details = [
-    <div key="lane" data-testid="lane">{snag.lane === 'quick' ? 'Quick fix' : 'Full procedure'}{laneWhy ? ` because: “${laneWhy}”` : ''}</div>,
+    // Cosmetic picked: the lane stays as it is (never switched for QA), and the line says so instead of arguing for it.
+    <div key="lane" data-testid="lane">{suggestsQuickFix(snag) ? 'Full procedure for now. QA may switch to a quick fix.' : <>{snag.lane === 'quick' ? 'Quick fix' : 'Full procedure'}{laneWhy ? ` because: “${laneWhy}”` : ''}</>}</div>,
     data.due.stage === 'warranty' && data.cover.inside !== null && !done && (
       <div key="cover" className={data.cover.inside ? '' : 'hl-overdue'} data-testid="cover">
         {data.cover.inside ? `Inside ${data.cover.kind} cover (${data.cover.years} yr, to ${fmtDate(data.cover.ends, data.rules)})` : `Outside ${data.cover.kind} cover: it ended ${fmtDate(data.cover.ends, data.rules)}`}
