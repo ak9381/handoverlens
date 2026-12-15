@@ -452,8 +452,9 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
           <meshStandardMaterial color={S.slab} transparent opacity={selectedFloor === null ? 1 : 0.1} />
         </mesh>
       </FloorGroup>
+      {/* The line sits beside the pointer: it must never take the click meant for the unit under it. */}
       {hovered && hoverPos && (
-        <Html position={hoverPos} zIndexRange={[30, 20]} style={{ transform: narrow ? 'translate(-50%, calc(-100% - 10px))' : 'translate(14px, -50%)' }}>
+        <Html position={hoverPos} zIndexRange={[30, 20]} style={{ pointerEvents: 'none', transform: narrow ? 'translate(-50%, calc(-100% - 10px))' : 'translate(14px, -50%)' }}>
           <div className="hl-card line" data-testid="hover-card">
             <i className={`hl-dot tone-${money ? (money.units[hovered.unitId] ? MONEY_TONE[moneyKind(money.units[hovered.unitId])] : 'clear') : toneOf(hovered).tone}`} />
             {money ? money.units[hovered.unitId]?.line ?? `Unit ${hovered.flat}: nothing billed on this pay app.` : lineOf(hovered, role)}
