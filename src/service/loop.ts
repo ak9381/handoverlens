@@ -98,11 +98,11 @@ export class LoopDesk {
   constructor(private h: LoopHost) {}
 
   /** Called once after each commit that writes an audit entry. Never throws. */
-  async afterEvent(entry: AuditEntry, snagAfter: Snag): Promise<void> {
+  async afterEvent(entry: AuditEntry, snagAfter: Snag, chain?: Chain): Promise<void> {
     try {
       const w = waitingOn(entry, snagAfter.state);
       if (!w || (w.waitingOn === 'triage' && snagAfter.triage !== 'pending')) return await this.settle(entry);
-      const c = await this.h.loadChain(entry.issueKey);
+      const c = chain ?? (await this.h.loadChain(entry.issueKey));
       if (!c) return;
       const s = await this.h.store.getSettings();
       const seq = (entry.detail as { seq?: number } | undefined)?.seq;
