@@ -89,7 +89,10 @@ button.
    and residents of a builder on SmartSnagFix).
 2. "Your ZIP code": 5 digits, kept on the phone, never sent except with a look or a fixer lookup.
 3. Camera: hold to record, point at the problem and say what is wrong (the crew's camera, without unit and room).
-4. The photo with the mark, the words heard (editable), Retake or "Look at it".
+   "Choose from gallery" beside the shutter opens the system Photo Picker (no storage or library permission).
+4. The photo with the mark, the words heard (editable), Retake or "Look at it". A picked photo has no pointing hand,
+   so the person taps the spot, and the line under it says `Photo picked from the gallery, taken <date and time>.`
+   from its own EXIF (or that it has no capture time). Nothing else changes: the same look and follow-up rounds.
 5. The read: the safety line first, the photo, "What we see (a suggestion)", the
    sentence, "Who fixes it: plumber.", then the question with one button per choice, "Or say your answer" (hold to
    talk), "Send my answer", and "Find a fixer".

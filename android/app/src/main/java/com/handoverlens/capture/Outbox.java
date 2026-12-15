@@ -107,7 +107,7 @@ final class Outbox {
                 it.put("requestKey", p.raise(it.getString("serviceDeskId"), it.getString("requestTypeId"), it.getString("summary"), it.getString("description")));
                 update(it);
             }
-            if (jpeg != null) p.attachWithComment(it.getString("serviceDeskId"), it.getString("requestKey"), jpeg, PhoneBlock.photoName(id), PhoneBlock.photo(id, it.optString("taken", null)));
+            if (jpeg != null) p.attachWithComment(it.getString("serviceDeskId"), it.getString("requestKey"), jpeg, PhoneBlock.photoName(id), PhoneBlock.picked(PhoneBlock.photo(id, it.optString("taken", null)), it.optString("picked", null), false));
             return;
         }
         if (jpeg != null) p.attachWithComment(it.getString("serviceDeskId"), it.getString("requestKey"), jpeg, PhoneBlock.photoName(id), it.getString("comment"));

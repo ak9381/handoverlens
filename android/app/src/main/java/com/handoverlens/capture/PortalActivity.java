@@ -44,7 +44,7 @@ import org.json.JSONObject;
  */
 public class PortalActivity extends Activity {
     static final String EXTRA_MODE = "mode", EXTRA_SAMPLE = "sample";
-    private static final int CAMERA = 31, CAM_PERM = 32, MIC_PERM = 33;
+    private static final int CAMERA = 31, CAM_PERM = 32, MIC_PERM = 33, PICK = 34;
     enum Screen { JOBS, JOB, STEP, CLAIM, SENT, HOME, PIN, WORDS, ASK, DONE }
     private static final int GROUND = MainActivity.GROUND, PAPER = MainActivity.PAPER, RAISED = MainActivity.RAISED, INK = MainActivity.INK,
             SUBTLE = MainActivity.SUBTLE, RULE = MainActivity.RULE_BOLD, REFUSED = MainActivity.REFUSED;
@@ -83,6 +83,8 @@ public class PortalActivity extends Activity {
     private Bitmap bmp;
     private String takenAt;
     private Screen afterCamera;
+    // A photo chosen from the gallery: takenAt is then its own EXIF time (null when it has none).
+    private boolean fromGallery;
 
     private SpeechRecognizer rec;
     private boolean listening;
@@ -349,7 +351,7 @@ public class PortalActivity extends Activity {
 
     private void startStep(int n) {
         seq = n;
-        jpeg = null; bmp = null; takenAt = null;
+        jpeg = null; bmp = null; takenAt = null; fromGallery = false;
         crew = null; hours = null; material = null; qty = null; reading = null; materialFrom = null; heard = "";
         show(Screen.STEP);
     }
@@ -372,6 +374,7 @@ public class PortalActivity extends Activity {
         Button take = button(bottom, numbers ? "Next" : "Take photo", true);
         take.setContentDescription(numbers ? "Next, enter the numbers again" : "Take photo of step " + seq);
         take.setOnClickListener(v -> { if (numbers) show(Screen.CLAIM); else camera(Screen.CLAIM); });
+        if (!numbers) galleryButton(bottom, Screen.CLAIM, "Choose a photo of step " + seq + " from the gallery");
     }
 
     /** "Photo of both coats with the upturn visible" reads as "both coats with the upturn visible" after "must show". */
@@ -391,8 +394,10 @@ public class PortalActivity extends Activity {
             img.setScaleType(ImageView.ScaleType.FIT_CENTER);
             img.setContentDescription("The photo of step " + seq);
             col.addView(img, new LinearLayout.LayoutParams(-1, dp(140)));
+            pickedLine(col);
             Button again = button(col, "Retake photo", false);
             again.setOnClickListener(v -> camera(Screen.CLAIM));
+            galleryButton(col, Screen.CLAIM, "Choose another photo of step " + seq + " from the gallery");
         }
         String[] lim = PhoneBlock.reading(s.get("reading"));
         if ("test".equals(s.get("kind")) && lim != null) {
@@ -478,7 +483,8 @@ public class PortalActivity extends Activity {
         if (doorCode != null && doorCode.isEmpty()) { setStatus("Enter the door code from this unit's door."); return; }
         door = doorCode == null ? "" : doorCode;
         String id = PhoneBlock.newId();
-        String body = PhoneBlock.step(id, seq, !numbers, numbers ? null : takenAt, crew, hours, material, sp.matUnit, qty, "test".equals(s.get("kind")) ? reading : null, doorCode, heard);
+        String plain = PhoneBlock.step(id, seq, !numbers, numbers ? null : takenAt, crew, hours, material, sp.matUnit, qty, "test".equals(s.get("kind")) ? reading : null, doorCode, heard);
+        String body = !numbers && fromGallery ? PhoneBlock.picked(plain, Picked.words(takenAt, java.time.ZoneId.systemDefault()), stepMarked(s)) : plain;
         final PhoneBlock.Card c = cards.get(job.key);
         final PortalClient.Req j = job;
         final byte[] photo = numbers ? null : jpeg;
@@ -566,6 +572,8 @@ public class PortalActivity extends Activity {
         Button report = button(bottom, "Report a problem", true);
         report.setContentDescription("Report a problem in your home. Opens the camera.");
         report.setOnClickListener(v -> { room = null; said = ""; danger = null; px = py = -1; asking = null; camera(Screen.PIN); });
+        Button pick = galleryButton(bottom, Screen.PIN, "Report a problem with a photo from the gallery");
+        pick.setOnClickListener(v -> { room = null; said = ""; danger = null; px = py = -1; asking = null; gallery(Screen.PIN); });
     }
 
     /** The room from the report's summary ("Kitchen: water under the sink"), else the summary itself. */
@@ -590,7 +598,9 @@ public class PortalActivity extends Activity {
         photo.setOnClickListener(v -> { px = photo.px; py = photo.py; });
         col.addView(photo, new LinearLayout.LayoutParams(-1, dp(380)));
         text(col, "Tap the photo where the problem is.", 16, SUBTLE);
+        pickedLine(col);
         statusView = text(col, "", 16, REFUSED);
+        galleryButton(col, Screen.PIN, "Choose another photo from the gallery");
         LinearLayout row = new LinearLayout(this);
         Button again = button(null, "Retake", false);
         again.setOnClickListener(v -> camera(Screen.PIN));
@@ -679,6 +689,8 @@ public class PortalActivity extends Activity {
         if (reportType == null && !sample) { setStatus("This site has no way to report a problem yet. Ask the site office."); return; }
         String id = PhoneBlock.newId();
         String[] t = reportText(room, said, danger);
+        final String pickedWords = fromGallery ? Picked.words(takenAt, java.time.ZoneId.systemDefault()) : null;
+        if (pickedWords != null) t[1] += "\n" + pickedWords;
         byte[] photo = Shot.fit(Shot.marked(bmp, px, py, getResources().getDisplayMetrics().density), 0);
         final boolean warn = danger;
         setStatus("Sending");
@@ -686,7 +698,7 @@ public class PortalActivity extends Activity {
             boolean queued = true;
             try {
                 JSONObject it = Outbox.item(id, "report", null, reportType == null ? "0" : reportType[0], null, room + ", report")
-                        .put("requestTypeId", reportType == null ? "0" : reportType[1]).put("summary", t[0]).put("description", t[1]).put("taken", takenAt);
+                        .put("requestTypeId", reportType == null ? "0" : reportType[1]).put("summary", t[0]).put("description", t[1]).put("taken", takenAt).put("picked", pickedWords);
                 outbox.add(it, photo);
                 if (!sample) outbox.sendAll(client());
                 queued = outbox.list().stream().anyMatch(x -> id.equals(x.optString("id")));
@@ -727,13 +739,17 @@ public class PortalActivity extends Activity {
         nl.leftMargin = dp(10);
         row.addView(no, nl);
         bottom.addView(row);
+        Button pick = galleryButton(bottom, Screen.WORDS, "No, it is not fixed. Choose a photo of what is still wrong from the gallery.");
+        pick.setText("No, photo from the gallery");
+        pick.setOnClickListener(v -> { said = ""; gallery(Screen.WORDS); });
     }
 
     private void sendAnswer(boolean fixed) {
         if (!fixed && said.trim().length() < 5) { setStatus("Say or type what is still wrong, in a few words."); return; }
         if (!fixed && jpeg == null) { setStatus("Take a photo of what is still wrong."); return; }
         String id = PhoneBlock.newId();
-        String body = PhoneBlock.answer(id, fixed, !fixed, fixed ? null : said);
+        String plain = PhoneBlock.answer(id, fixed, !fixed, fixed ? null : said);
+        String body = !fixed && fromGallery ? PhoneBlock.picked(plain, Picked.words(takenAt, java.time.ZoneId.systemDefault()), false) : plain;
         final PortalClient.Req r = asking;
         final byte[] photo = fixed ? null : jpeg;
         setStatus("Sending");
@@ -782,9 +798,52 @@ public class PortalActivity extends Activity {
         try { Shot.file(this).delete(); startActivityForResult(i, CAMERA); } catch (Exception e) { setStatus("No camera app on this phone opens."); }
     }
 
+    /** The system Photo Picker (no storage permission); the picked photo goes the same way as a camera one. */
+    private void gallery(Screen next) {
+        afterCamera = next;
+        try { startActivityForResult(Shot.pickIntent(), PICK); } catch (Exception e) { setStatus("No photo picker opens on this phone. Take the photo instead."); }
+    }
+
+    /** "Choose from gallery": plain, under the camera button. */
+    private Button galleryButton(LinearLayout parent, Screen next, String spoken) {
+        Button b = button(parent, "Choose from gallery", false);
+        b.setContentDescription(spoken);
+        b.setOnClickListener(v -> gallery(next));
+        return b;
+    }
+
+    /** Under a picked photo: when it was taken, from the photo itself. Brick red when the record will mark it. */
+    private void pickedLine(LinearLayout col) {
+        if (!fromGallery) return;
+        boolean marked = screen == Screen.CLAIM && step() != null && stepMarked(step());
+        text(col, Picked.words(takenAt, java.time.ZoneId.systemDefault()) + (marked ? " The site team will see that." : ""), 15, marked ? REFUSED : SUBTLE);
+    }
+
+    /** A picked step photo with no capture time, or older than the step opened, is marked on the record (not blocked). */
+    private boolean stepMarked(Map<String, String> s) {
+        return Picked.marked(takenAt, Picked.openedMs(s == null ? null : s.get("opened"), job == null ? 0 : job.created));
+    }
+
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == PICK) {
+            final android.net.Uri u = res == RESULT_OK && data != null ? data.getData() : null;
+            if (u == null) return;
+            io.execute(() -> {
+                Object[] p = Shot.picked(getContentResolver(), u);
+                runOnUiThread(() -> {
+                    if (p == null) { setStatus("That photo could not be read. Choose another or take one."); return; }
+                    jpeg = (byte[]) p[0];
+                    bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+                    takenAt = (String) p[1];
+                    fromGallery = true;
+                    if (afterCamera == Screen.PIN) { px = py = -1; }
+                    show(afterCamera);
+                });
+            });
+            return;
+        }
         if (req != CAMERA || res != RESULT_OK) return;
         final String at = java.time.Instant.now().toString();
         io.execute(() -> {
@@ -797,6 +856,7 @@ public class PortalActivity extends Activity {
                 jpeg = r;
                 bmp = BitmapFactory.decodeByteArray(r, 0, r.length);
                 takenAt = at;
+                fromGallery = false;
                 if (afterCamera == Screen.PIN) { px = py = -1; }
                 show(afterCamera);
             });

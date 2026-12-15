@@ -634,6 +634,29 @@ public class SelfCheck extends Instrumentation {
         run++; check(o.outWidth > o.outHeight && Math.max(o.outWidth, o.outHeight) <= Shot.MAX_SIDE, "turned on its side and at most 1600 px");
         android.media.ExifInterface ex = fit == null ? null : new android.media.ExifInterface(new java.io.ByteArrayInputStream(fit));
         run++; check(ex != null && ex.getAttribute(android.media.ExifInterface.TAG_DATETIME) == null && !ex.getLatLong(new float[2]), "no EXIF time or place in the sent photo");
+        // A photo picked from the gallery: its own EXIF time read on the phone, ready at the size the upload takes.
+        java.io.File g = new java.io.File(c.getCacheDir(), "selfcheck-picked.jpg");
+        try (java.io.FileOutputStream fo = new java.io.FileOutputStream(g)) { noisy.compress(android.graphics.Bitmap.CompressFormat.JPEG, 95, fo); }
+        android.media.ExifInterface w = new android.media.ExifInterface(g.getPath());
+        w.setAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL, "2026:12:14 09:30:00");
+        w.setAttribute("OffsetTimeOriginal", "-06:00");
+        w.saveAttributes();
+        Object[] pk = Shot.picked(c.getContentResolver(), android.net.Uri.fromFile(g));
+        run++; check(pk != null && "2026-12-14T15:30:00Z".equals(pk[1]), "a picked photo keeps its EXIF time: " + (pk == null ? null : pk[1]));
+        run++; check(pk != null && ((byte[]) pk[0]).length <= Shot.MAX_BYTES && Shot.MAX_BYTES <= 172_000, "a picked photo is sent under PHONE_MAX_PHOTO_BYTES");
+        run++; check(pk != null && Shot.exifAt((byte[]) pk[0]) == null, "the sent copy of a picked photo has no EXIF");
+        run++; check(fit != null && Shot.exifAt(fit) == null, "no EXIF time: none is made up");
+        g.delete();
+        long opened = java.time.Instant.parse("2026-12-15T08:00:00Z").toEpochMilli();
+        run++; check(!Picked.marked("2026-12-15T09:00:00Z", opened) && Picked.marked("2026-12-14T15:30:00Z", opened) && Picked.marked(null, opened) && !Picked.marked("2026-12-15T07:55:00Z", opened), "picked step photo marked when older than the step or with no time");
+        String pw = PhoneBlock.picked(step, Picked.words("2026-12-14T15:30:00Z", java.time.ZoneId.of("America/Chicago")), true);
+        run++; check(pw.startsWith("Step 6 sent from the SmartSnagFix phone app. Photo picked from the gallery, taken Dec 14, 2026, 9:30 AM.\nSSF1 step; id abc12345;") && pw.contains("; door 4821; picked gallery\nSaid: three guys"), "picked step block: " + pw);
+        run++; check(PhoneBlock.picked(step, null, true).equals(step), "a camera photo's block is unchanged");
+        String pa = PhoneBlock.picked(PhoneBlock.answer("abc12345", false, true, null), Picked.words(null, java.time.ZoneOffset.UTC), false);
+        run++; check(pa.equals("The owner says it is not fixed. Photo picked from the gallery. It has no capture time.\nSSF1 answer; id abc12345; fixed no; photo ssf-abc12345.jpg"), "picked answer block: " + pa);
+        android.content.Intent pi = Shot.pickIntent();
+        run++; check(("android.provider.action.PICK_IMAGES".equals(pi.getAction()) || android.content.Intent.ACTION_OPEN_DOCUMENT.equals(pi.getAction())) && "image/*".equals(pi.getType())
+                && pi.resolveActivity(c.getPackageManager()) != null, "the system photo picker opens: " + pi.getAction());
         // The outbox keeps an item and its photo until it is sent.
         Outbox box = new Outbox(new java.io.File(c.getCacheDir(), "selfcheck-" + System.nanoTime()));
         box.add(Outbox.item("abcd1234ef", "step", "DCP-1", "14", step, "Step 6"), new byte[]{1, 2, 3});
@@ -789,6 +812,7 @@ public class SelfCheck extends Instrumentation {
                             setOn(a, "material", over ? 2.0 : 1.5);
                             setOn(a, "qty", 40.0);
                             break;
+                        case "crew-claim-picked": screen = "CLAIM"; setOn(a, "bmp", photo); setOn(a, "jpeg", new byte[]{1}); setOn(a, "fromGallery", true); setOn(a, "takenAt", "2026-12-01T16:05:00Z"); break;
                         case "crew-sent": screen = "SENT"; setOn(a, "bmp", photo); setOn(a, "seq", 5); setOn(a, "sentText", PhoneBlock.sentWords(5, cards.get("DCP-1").step(5), false)); break;
                         case "home-pin": screen = "PIN"; setOn(a, "bmp", photo); setOn(a, "px", 0.47); setOn(a, "py", 0.64); break;
                         case "home-words": screen = "WORDS"; setOn(a, "bmp", photo); setOn(a, "room", "Kitchen"); setOn(a, "said", "Water under the kitchen sink, the cabinet floor is wet"); setOn(a, "danger", Boolean.FALSE); break;

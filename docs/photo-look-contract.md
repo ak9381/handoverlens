@@ -6,7 +6,7 @@ The phone never calls the model. It only writes to Jira (with the person's own t
 
 ## 1. What the phone sends, in this order
 
-1. **Create the issue** as today: label `handoverlens-capture`, property `handoverlens.capture` with `unitId`, `room`, `text` (the words), `pointX`, `pointY` (0 to 1 across and down the frame, where the finger was), `trade: ''`, and the existing optional fields (`hazard`, `pointFound`, ...).
+1. **Create the issue** as today: label `handoverlens-capture`, property `handoverlens.capture` with `unitId`, `room`, `text` (the words), `pointX`, `pointY` (0 to 1 across and down the frame, where the finger was), `trade: ''`, and the existing optional fields (`hazard`, `pointFound`, ...). A photo chosen from the gallery adds `picked: true` and, when it has one, `capturedAt` (its own EXIF capture time, ISO); `pointFound` is then false (a tap, not a hand), no clip goes, and the description's last line adds `Photo picked from the gallery, taken <date and time>.` The read is the same.
 2. **Attach `crop.jpg` first** (optional, recommended). The MediaPipe Interactive Segmenter crop around the pin: JPEG, square, at most 768 px on a side, about 50 KB, **at most 170 KB**, file name exactly `crop.jpg`, MIME type `image/jpeg`. The read starts as soon as this file lands.
 3. **Attach the frame** (the raise photo) as today: JPEG, PNG or WebP, at most 170 KB, any file name except `crop.jpg`. With no crop, SmartSnagFix cuts a square around `pointX, pointY` from this frame on the server.
 4. The short clip (`clip.mp4`) as today, if any. It is never sent to the model.

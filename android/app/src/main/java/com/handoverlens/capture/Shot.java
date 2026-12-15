@@ -49,6 +49,54 @@ final class Shot {
         return fit(b, deg);
     }
 
+    /**
+     * The system Photo Picker, as androidx's PickVisualMedia opens it, with no storage permission: ACTION_PICK_IMAGES
+     * where the phone has it (Android 13, or 11 and 12 with the Play system update), else the system file picker.
+     */
+    @android.annotation.SuppressLint("InlinedApi") // a string constant, used only where the check above finds the picker
+    static android.content.Intent pickIntent() {
+        boolean picker = android.os.Build.VERSION.SDK_INT >= 33
+                || (android.os.Build.VERSION.SDK_INT >= 30 && android.os.ext.SdkExtensions.getExtensionVersion(android.os.Build.VERSION_CODES.R) >= 2);
+        return picker ? new android.content.Intent(android.provider.MediaStore.ACTION_PICK_IMAGES).setType("image/*")
+                : new android.content.Intent(android.content.Intent.ACTION_OPEN_DOCUMENT).addCategory(android.content.Intent.CATEGORY_OPENABLE).setType("image/*");
+    }
+
+    /** The largest picked file read: a 200 MP photo is about 30 MB, and more would only risk memory. */
+    static final int PICK_MAX_READ = 40_000_000;
+
+    /**
+     * A picked photo made ready like a camera one: {the JPEG to send, its EXIF capture time or null}. Null when the
+     * file cannot be read or is not a picture. Off the main thread.
+     */
+    static Object[] picked(android.content.ContentResolver cr, Uri u) {
+        byte[] raw;
+        try (java.io.InputStream in = cr.openInputStream(u)) {
+            if (in == null) return null;
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[65536];
+            for (int n; (n = in.read(buf)) > 0; ) {
+                out.write(buf, 0, n);
+                if (out.size() > PICK_MAX_READ) return null;
+            }
+            raw = out.toByteArray();
+        } catch (Exception e) {
+            return null;
+        }
+        byte[] jpeg = prepare(raw);
+        return jpeg == null ? null : new Object[]{jpeg, exifAt(raw)};
+    }
+
+    /** The photo's own capture time from its EXIF, the server's rule (Picked.exifTime); null when it has none. The offset tags by name: Android 10 reads them too. */
+    static String exifAt(byte[] raw) {
+        try {
+            android.media.ExifInterface x = new android.media.ExifInterface(new ByteArrayInputStream(raw));
+            return Picked.exifTime(x.getAttribute(android.media.ExifInterface.TAG_DATETIME_ORIGINAL), x.getAttribute("OffsetTimeOriginal"),
+                    x.getAttribute(android.media.ExifInterface.TAG_DATETIME_DIGITIZED), x.getAttribute("OffsetTimeDigitized"), java.time.ZoneId.systemDefault());
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     /** Rotates, then steps the size and quality down until the JPEG is at most MAX_BYTES. */
     static byte[] fit(Bitmap b, int deg) {
         float scale = Math.min(1f, MAX_SIDE / (float) Math.max(b.getWidth(), b.getHeight()));

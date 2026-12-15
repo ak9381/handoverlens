@@ -67,7 +67,7 @@ Said: three guys two and a half hours one and three quarter gallons forty square
 
 | kind | fields |
 | --- | --- |
-| `step` | `id` (required), `step` (1 to 200), `photo`, `taken` (ISO time the camera returned the photo), `crew` (whole people), `hours`, `material` (number, then the step's unit), `qty`, `reading` (test steps), `door` (the unit's door code when the card says `door yes`) |
+| `step` | `id` (required), `step` (1 to 200), `photo`, `taken` (ISO time the camera returned the photo, or a gallery photo's own EXIF time; left out when a gallery photo has none), `crew` (whole people), `hours`, `material` (number, then the step's unit), `qty`, `reading` (test steps), `door` (the unit's door code when the card says `door yes`), `picked gallery` (section 6) |
 | `photo` | `id`, `photo`, `taken`: the resident's report photo, sent right after the report request is made |
 | `answer` | `id`, `fixed yes` or `fixed no`, `photo` (with No), then `Said:` (what is still wrong) |
 
@@ -140,6 +140,22 @@ material and quantity; both builds must pass all of them.
   data URL), stepping quality down from 85 to 45, then the size down by a quarter, until it fits.
 - The fresh JPEG has no EXIF: no place leaves the phone. `taken` is the moment the camera returned the photo.
 - A resident's mark is drawn into the photo (a ring, paper outline) before it is sent, so the site team sees the spot.
+- "Choose from gallery" sits under every Take photo (crew step, Retake on the claim, resident report, the pin screen,
+  and `No, photo from the gallery` on Is it fixed?). It opens the system Photo Picker (`ACTION_PICK_IMAGES`, the file
+  picker on phones without it; PhotosPicker on iPhone), so the app asks for no storage or library permission. A picked
+  photo is made ready exactly like a camera one (upright, at most 1600 px, a fresh JPEG of at most 160 KB, under the
+  server's `PHONE_MAX_PHOTO_BYTES` of 172,000) and then takes the same screens.
+- A picked photo's `taken` is its own EXIF capture time, read as `exifCapturedAt` in `src/core/exif.ts` reads it
+  (DateTimeOriginal, else DateTimeDigitized, with its offset tag when present, else the phone's local time; year 0000
+  or an unreadable value is no time). Never the moment it was picked. No EXIF time: no `taken`.
+- The record says so: the lead sentence gets `Photo picked from the gallery, taken Dec 14, 2026, 9:30 AM.` (or
+  `Photo picked from the gallery. It has no capture time.`) on a step, a report photo, a report's description and a No
+  answer, and the phone shows the same line under the photo.
+- A crew step photo also gets `; picked gallery` on its SSF1 line when it has no EXIF time, or its time is more than
+  10 minutes (the server's clock allowance) before the step opened. The step's open time is the card's optional
+  `opened <ISO time>` on its `SSF1 card;` line when the server writes one, else the request's created time. The phone
+  does not block it: the photo time gate decides, and QA sees the mark. The server reads unknown fields as nothing
+  today; recording `picked` on the stage is the server's to add.
 
 ## 7. The outbox
 
@@ -156,20 +172,20 @@ Crew:
 | --- | --- | --- |
 | My jobs | rows: last photo sent on the job (or a plain tile), `Unit 1204, Master bath`, `Next: step 6, <name>`, `Due in 3 days` / `Due today` / `2 days overdue` (overdue in the refused color; words, never a pill) | tap a row |
 | Job | the place, `HL-3. Due in 3 days`, the steps as rows: number, name, `Done` / `Being checked` / `Next` / `Take again` / `Fix the numbers` / `Later`; the current one outlined | `Record step 6` |
-| Step | `Step 6 of 8`, the name, `The photo must show: ...`, `A witness must be there for this step.` when it says so | `Take photo` |
-| Claim | the photo (Retake photo), reading stepper only on a test step with its limit, `Say materials and labor`, `Heard: ...`, Crew, Hours, the material, the quantity, each with its line; `Door code from this unit's door` when the card says so | `Send` |
+| Step | `Step 6 of 8`, the name, `The photo must show: ...`, `A witness must be there for this step.` when it says so | `Take photo` (`Choose from gallery` under it) |
+| Claim | the photo (Retake photo, Choose from gallery), the picked line in the refused color when the step mark applies, reading stepper only on a test step with its limit, `Say materials and labor`, `Heard: ...`, Crew, Hours, the material, the quantity, each with its line; `Door code from this unit's door` when the card says so | `Send` |
 | Sent | `Step 5 sent. The witness will check it.` or `Step 6 sent. The site team will check it.`; offline: `Step 6 is kept on this phone. It sends when there is signal.`; `The site team answers on the job in the portal. A refusal says why.` | `Next step` (the next step not done), then `My jobs` |
 
 Resident:
 
 | screen | content | the one action |
 | --- | --- | --- |
-| My home | an `Is it fixed? <room>` card for each proven request not answered, then My requests: photo, room, status word, `Changed 3 hours ago`; a row opens the request in the browser | `Report a problem` |
+| My home | an `Is it fixed? <room>` card for each proven request not answered, then My requests: photo, room, status word, `Changed 3 hours ago`; a row opens the request in the browser | `Report a problem` (`Choose from gallery` under it) |
 | Photo | the phone's camera app | the shutter |
-| Where is the problem? | the photo, tap to mark | `Next` (Retake beside it) |
+| Where is the problem? | the photo, tap to mark, the picked line for a gallery photo, `Choose from gallery` | `Next` (Retake beside it) |
 | What is wrong? | room buttons (Kitchen, Bath, Master bath, Bedroom, Living room, Hall, Laundry, Balcony, Garage, Other), the words with Hold to talk, `Is it dangerous right now?` Yes / No | `Send` |
 | Sent | `Your report is sent. The site team will look at it.`; dangerous: `Make it safe first. Turn off the water or power if you can, and call the site office.` | `My home` |
-| Is it fixed? | the photo, `<room>. The repair was checked and signed off by someone who did not do it.` | `Yes` / `No` (No: camera, then `What is still wrong?`, Send) |
+| Is it fixed? | the photo, `<room>. The repair was checked and signed off by someone who did not do it.` | `Yes` / `No` (No: camera, then `What is still wrong?`, Send); `No, photo from the gallery` under them |
 
 The report request: type `Report a problem in my home` (found by name in the person's service desks),
 summary `<Room>: <first 60 characters>`, description `<words>`, a blank line, `Room: <Room>. Dangerous right now: yes,
@@ -188,5 +204,9 @@ spoken label, titles as headings, status lines as polite live regions.
 - The SSF1 lines byte for byte (step with every field, step without photo, answer, photo), new ids, a value with `;`.
 - `job-card-sample.txt`: head, step 6 material and quantity, step 5 reading, escapes, the next step after a send.
 - Mode from requests (a card makes a crew), Proven and unanswered asks, answered does not.
-- A 1500 x 2000 noisy photo fits 160 KB, turned on its side, with no EXIF time or place. The outbox keeps an item and
+- A 1500 x 2000 noisy photo fits 160 KB, turned on its side, with no EXIF time or place.
+- Gallery: a file with DateTimeOriginal `2026:12:14 09:30:00` and offset `-06:00` reads `2026-12-14T15:30:00Z`; the copy
+  sent fits 160 KB and carries no EXIF; no offset is local time; 0000 or a broken date is no time; marked with no time
+  or more than 10 minutes before the step opened, not marked within it; the picked SSF1 step and answer lines byte
+  for byte; the picker intent resolves. The outbox keeps an item and
   its photo until sent, and refuses an id that is not letters and digits.

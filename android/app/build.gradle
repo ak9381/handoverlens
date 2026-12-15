@@ -40,4 +40,6 @@ dependencies {
     // MediaPipe builds its usage logger on every start, so its transport classes must be present; the manifest
     // removes the backend that would send anything, so nothing leaves the phone except calls to the person's site.
     implementation 'com.google.mediapipe:tasks-vision:1.2.3'
+    // JVM tests for the pure rules (Picked); nothing of it ships in the app.
+    testImplementation 'junit:junit:4.13.2'
 }

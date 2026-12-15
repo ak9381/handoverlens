@@ -63,7 +63,7 @@ import java.util.concurrent.Executors;
  * Screens: camera (unit and room carried forward), pin and note, sent.
  */
 public class MainActivity extends Activity {
-    private static final int SPEECH = 2, CAM_PERM = 10, MIC_PERM = 11, LOOK_ANSWER = 12;
+    private static final int SPEECH = 2, CAM_PERM = 10, MIC_PERM = 11, LOOK_ANSWER = 12, PICK = 13;
     // START and the P_ screens are public mode (no sign-in): ZIP, photo and words, the read, the warranty question,
     // "report it to your builder", and the fixers near the ZIP. One decision per screen.
     private enum Screen { SIGN_IN, CAMERA, PIN, SENT, WAITING, REPORTS, RECHECK, START, P_ZIP, P_WORDS, P_READ, P_WARRANTY, P_BUILDER, P_FIXERS }
@@ -89,6 +89,9 @@ public class MainActivity extends Activity {
     private double px = -1, py = -1;
     private String noteText = "", status = "", sentKey, sentUrl, sentPlace;
     private boolean sending, askedCamera, askingCamera;
+    // A photo chosen from the gallery: pinned by a tap (no hand to find), and pickedAt is its own EXIF time or null.
+    private boolean fromGallery, picking;
+    private String pickedAt;
 
     // Camera (plain camera2: a live preview with no library, and the shot stays in memory, never in the gallery).
     private HandlerThread camThread;
@@ -184,7 +187,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (screen == Screen.CAMERA) show(Screen.CAMERA);
+        if (screen == Screen.CAMERA && !picking) show(Screen.CAMERA); // a picked photo is on its way to the pin screen
         // Back from the browser, where a decision may have been taken: read the list again (at most once a minute).
         if ((screen == Screen.CAMERA || screen == Screen.WAITING || screen == Screen.REPORTS) && SystemClock.uptimeMillis() - waitingAt > 60_000) refreshWaiting();
         if (screen == Screen.REPORTS) refreshReports();
@@ -530,6 +533,17 @@ public class MainActivity extends Activity {
         shl.bottomMargin = dp(32);
         over.addView(shutter, shl);
 
+        // Beside the shutter: a photo already taken, from the system Photo Picker (no storage permission).
+        TextView pick = entry(() -> { if (!recording && !finishing) { picking = true; startActivityForResultSafely(Shot.pickIntent(), PICK); } });
+        pick.setText("Choose from gallery");
+        pick.setTextSize(16);
+        pick.setPadding(dp(8), dp(8), dp(8), dp(8)); // two lines in the space beside the shutter
+        pick.setContentDescription("Choose from gallery. Pick a photo already taken, then tap where the problem is.");
+        FrameLayout.LayoutParams pkl = new FrameLayout.LayoutParams(dp(140), -2, Gravity.BOTTOM | Gravity.START);
+        pkl.bottomMargin = dp(44);
+        pkl.leftMargin = dp(12);
+        over.addView(pick, pkl);
+
         // Above the shutter row: the items whose next decision is mine (hidden until the list is read, or if the site
         // has no index yet), and beside it everything I raised. Neither on a re-check: the camera has one job there.
         if (recheck == null && !publicMode) {
@@ -665,7 +679,7 @@ public class MainActivity extends Activity {
                                     b.set(CaptureRequest.CONTROL_AF_MODE, r == null ? CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_PICTURE : CaptureRequest.CONTROL_AF_MODE_CONTINUOUS_VIDEO);
                                     cs.setRepeatingRequest(b.build(), null, camHandler);
                                     if (r != null) { r.start(); runOnUiThread(() -> recordingStarted(r)); }
-                                } catch (Exception e) { runOnUiThread(() -> { dropRecorder(); setStatus("The camera stopped. Close the app and open it again."); }); }
+                                } catch (Exception e) { runOnUiThread(() -> { dropRecorder(); if (screen == Screen.CAMERA) setStatus("The camera stopped. Close the app and open it again."); }); }
                             }
                             @Override public void onConfigureFailed(CameraCaptureSession cs) { runOnUiThread(() -> { dropRecorder(); setStatus("The camera couldn't start."); }); }
                         }));
@@ -866,6 +880,8 @@ public class MainActivity extends Activity {
         }
         jpeg = chosenJpeg;
         bmp = chosenBmp;
+        fromGallery = false;
+        pickedAt = null;
         px = chosen.px;
         py = chosen.py;
         pointFound = chosen.found;
@@ -942,6 +958,7 @@ public class MainActivity extends Activity {
         photo.setContentDescription(px < 0 ? "Photo: tap where the problem is." : "Photo with the defect marked. Tap again to move the mark.");
         photo.setOnClickListener(v -> { px = photo.px; py = photo.py; if (px >= 0) setStatus(""); });
         LinearLayout col = withPhoto(photo, placeBar(false));
+        pickedLine(col);
         if (recheck != null) { verdictButtons(col, photo); return; }
         text(col, px < 0 ? "Tap the photo where the problem is." : "The mark is where you pointed. Drag it if it is off.", 15, SUBTLE).setGravity(Gravity.CENTER);
         noteAndTalk(col, "What's wrong", "For example: cracked tile by the sink", "Say what's wrong");
@@ -1079,11 +1096,49 @@ public class MainActivity extends Activity {
         talk.setOnClickListener(v -> { if (listening) stopListeningSoon(); else startListening(); });
     }
 
+    /** A picked photo takes the clip's place: made ready off the main thread, then pinned by a tap like an unpointed clip. */
+    private void usePicked(Uri u) {
+        io.execute(() -> {
+            Object[] p = Shot.picked(getContentResolver(), u);
+            runOnUiThread(() -> {
+                picking = false;
+                if (p == null) { status = "That photo could not be read. Choose another or take one."; if (screen == Screen.CAMERA) show(Screen.CAMERA); return; }
+                clipFile().delete(); // no clip goes with a picked photo
+                jpeg = (byte[]) p[0];
+                bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
+                fromGallery = true;
+                pickedAt = (String) p[1];
+                px = py = -1;
+                pointFound = false;
+                noteText = "";
+                status = "";
+                verdict = null;
+                hazard = null;
+                read = null;
+                answers.clear();
+                fixerList = null;
+                lookError = null;
+                show(publicMode ? Screen.P_WORDS : Screen.PIN);
+            });
+        });
+    }
+
+    /** Under a picked photo: when it was taken, from the photo itself. */
+    private void pickedLine(LinearLayout col) {
+        if (fromGallery) text(col, Picked.words(pickedAt, java.time.ZoneId.systemDefault()), 15, SUBTLE).setGravity(Gravity.CENTER);
+    }
+
+    private void startActivityForResultSafely(Intent i, int req) {
+        try { startActivityForResult(i, req); } catch (Exception e) { picking = false; setStatus("No photo picker opens on this phone. Take the photo instead."); }
+    }
+
     private void retake() {
         clipFile().delete();
         PhotoProvider.file(this).delete();
         jpeg = null;
         bmp = null;
+        fromGallery = false;
+        pickedAt = null;
         px = py = -1;
         noteText = "";
         status = "";
@@ -1172,6 +1227,11 @@ public class MainActivity extends Activity {
     @Override
     protected void onActivityResult(int req, int res, Intent data) {
         super.onActivityResult(req, res, data);
+        if (req == PICK) {
+            if (res == RESULT_OK && data != null && data.getData() != null) usePicked(data.getData());
+            else picking = false;
+            return;
+        }
         if (req == LOOK_ANSWER) {
             ArrayList<String> said = res == RESULT_OK && data != null ? data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS) : null;
             if (said != null && !said.isEmpty()) sendLookAnswer(said.get(0));
@@ -1225,11 +1285,16 @@ public class MainActivity extends Activity {
         final boolean danger = "not_fixed".equals(verdict) && hazard != null && hazard;
         final java.io.File clip = clipFile();
         final byte[] crop = Look.crop(bmp, px, py);
+        final String picked = fromGallery ? Picked.words(pickedAt, java.time.ZoneId.systemDefault()) : null;
+        if (fromGallery) {
+            try { prop.put("picked", true); if (pickedAt != null) prop.put("capturedAt", pickedAt); } catch (Exception ignored) { }
+        }
         io.execute(() -> {
             try {
                 JiraClient j = new JiraClient(secrets.site(), secrets.email(), secrets.token());
                 boolean big = clip.length() > JiraClient.CLIP_MAX;
-                String key = j.raise(project, where, prop, words, big ? "Captured on the SmartSnagFix Capture app. The clip was over 5 MB, so it was not attached." : null);
+                String foot = big ? "Captured on the SmartSnagFix Capture app. The clip was over 5 MB, so it was not attached." : picked == null ? null : "Captured on the SmartSnagFix Capture app.";
+                String key = j.raise(project, where, prop, words, picked == null ? foot : foot + " " + picked);
                 // The crop goes first: the photo read starts as soon as it lands (a failed crop only means the server cuts its own).
                 if (crop != null) { try { j.attach(key, crop, "crop.jpg", "image/jpeg"); } catch (Exception ignored) { } }
                 j.attach(key, photo, "capture.jpg", "image/jpeg");
@@ -1845,6 +1910,7 @@ public class MainActivity extends Activity {
         photo.setContentDescription(px < 0 ? "Photo: tap where the problem is." : "Photo with the problem marked. Tap again to move the mark.");
         photo.setOnClickListener(v -> { px = photo.px; py = photo.py; if (px >= 0) setStatus(""); });
         LinearLayout col = withPhoto(photo);
+        pickedLine(col);
         text(col, px < 0 ? "Tap the photo where the problem is." : "The mark is where you pointed. Drag it if it is off.", 15, SUBTLE).setGravity(Gravity.CENTER);
         noteAndTalk(col, "What is wrong", Public.WORDS_HINT, "Say what is wrong");
         if (lookError != null) setStatus(lookError);

@@ -55,6 +55,16 @@ final class PhoneBlock {
                 + (photo ? "; photo " + photoName(id) : "") + saidLine(said);
     }
 
+    /**
+     * A gallery photo on a block (section 6): its line after the lead sentence, so people see it on the request, and
+     * "picked gallery" on the SSF1 line when the photo has no capture time or is older than the step. words null: as is.
+     */
+    static String picked(String body, String words, boolean mark) {
+        if (words == null) return body;
+        String[] l = body.split("\n", 3);
+        return l[0] + " " + words + "\n" + l[1] + (mark ? "; picked gallery" : "") + (l.length > 2 ? "\n" + l[2] : "");
+    }
+
     private static String saidLine(String said) {
         if (said == null || said.trim().isEmpty()) return "";
         String s = said.replaceAll("\\s+", " ").trim();
