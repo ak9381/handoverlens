@@ -176,3 +176,11 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
   .hl-rollup-steps .hl-vp-keylist { grid-column: 1 / -1; }
   .hl-vp-keylist .key { min-height: 44px; }
 }
+/* The VP's top line: the reopen rate and the rework dollars, the two numbers large, in one sentence. */
+.hl-vp-headline { margin: 0; max-width: 60ch; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); text-wrap: pretty; }
+.hl-vp-headline b { font-size: var(--hl-fs-title-l); line-height: var(--hl-lh-title-l); font-variant-numeric: tabular-nums; }
+/* Rework on the building: the money lens's board at a height that leaves the numbers on the first screen. */
+.hl-vp-tower.hl-money-board { height: clamp(300px, 46vh, 460px); }
+.hl-vp-tower.hl-money-board .hl-canvas { inset: 0; }
+.hl-vp-tower .hl-mgrid { inset: var(--hl-s-150); }
+@media (max-width: 760px) { .hl-vp-tower.hl-money-board { height: 260px; } }

@@ -68,7 +68,7 @@ function words(s: Seg, m: (n: number) => string, trail = false): string {
 const slotWords = (s: Seg) => (s.reason === 'came_back' ? `${s.piece.opens} proof` : s.reason === 'not_seen' ? 'Crew evidence' : s.piece.seq ? `Step ${s.piece.seq} photo` : 'Proof');
 
 /** Floors as rows, units as cells: the same colors and dollars as the 3D tower, for reduced motion, no WebGL and Grid view. */
-function MoneyGrid({ units, lens, onPick }: { units: PlanUnit[]; lens: MoneyLens; onPick: (unitId: string) => void }) {
+export function MoneyGrid({ units, lens, onPick }: { units: PlanUnit[]; lens: MoneyLens; onPick: (unitId: string) => void }) {
   const floors = [...new Set(units.map((u) => u.floor))].sort((a, b) => b - a);
   const cols = Math.max(1, ...floors.map((f) => units.filter((u) => u.floor === f).length));
   return (

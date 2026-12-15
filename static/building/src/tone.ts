@@ -2,6 +2,7 @@
 import { DONE_STATES } from '@app/core/state';
 import { unitLine, unitTone, waitsOn, type ToneCounts, type UnitTone } from '@app/core/unitTone';
 import type { PlanUnit } from '@app/service/service';
+import { FLAT_SLOTS, FLAT_TYPES, PLATE } from '@app/core/layout';
 
 type Unit = Pick<PlanUnit, 'flat' | 'snags'>;
 
@@ -15,3 +16,22 @@ const RANK: Record<UnitTone, number> = { clear: 0, fixed: 1, some: 2, many: 3 };
 /** A floor takes the color of its unit with the most left to do. */
 export const worstTone = (units: Unit[]): UnitTone => units.map((u) => toneOf(u).tone).reduce<UnitTone>((w, t) => (RANK[t] > RANK[w] ? t : w), 'clear');
 export const TONES: UnitTone[] = ['many', 'some', 'fixed', 'clear'];
+
+/** The unit with the most left to do: the worst color first, then the most open and being fixed. Undefined when every unit is clear. */
+export function worstUnit<U extends Unit & Pick<PlanUnit, 'unitId' | 'openSnags' | 'fixingSnags'>>(units: U[]): U | undefined {
+  const left = (u: U) => u.openSnags + u.fixingSnags;
+  const w = units.reduce<U | undefined>((b, u) => (!b || RANK[toneOf(u).tone] > RANK[toneOf(b).tone] || (toneOf(u).tone === toneOf(b).tone && left(u) > left(b)) ? u : b), undefined);
+  return w && toneOf(w).tone !== 'clear' ? w : undefined;
+}
+
+/**
+ * The turn of the demo tower (radians about its axis) that brings a unit's outside corner to face the camera, so both
+ * of its outside walls show. The camera looks at the tower along the diagonal the tower's +x and +z sides face (the
+ * same frame as Tower3D's MONEY_TURN: -3/4 pi shows the 01 and 02 side flat on). Undefined for a unit not on the plate.
+ */
+export function turnToFace(unitId: string): number | undefined {
+  const slot = FLAT_SLOTS.find((s) => unitId.endsWith(s.suffix));
+  const t = slot && FLAT_TYPES[slot.typeId];
+  if (!slot || !t) return undefined;
+  return Math.atan2(slot.z + t.d / 2 - PLATE.d / 2, slot.x + t.w / 2 - PLATE.w / 2) - Math.PI / 4;
+}

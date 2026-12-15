@@ -1,9 +1,10 @@
 // The VP tab: one project at a time (a select of the projects set up here), its numbers in one ruled strip, what the
 // rules found out of line with the punch items behind it and a question ready for Rovo, then each contractor's row
 // opening its roll-up. Every number is counted by the service (getVpSummary); nothing here counts.
-import { useCallback, useEffect, useId, useState } from 'react';
+import { Fragment, Suspense, lazy, useCallback, useEffect, useId, useState } from 'react';
 import type { Cited, Discrepancy, ProjectOption, Rollup as RollupData, VpSummary } from '@app/core/vpTypes';
 import type { Role } from '@app/core/types';
+import type { PlanUnit } from '@app/service/service';
 import { askAgent, call } from './api';
 import { dayDate } from './clock';
 import { Icon } from './icons';
@@ -11,6 +12,9 @@ import { Skeleton } from './ui';
 import Rollup from './Rollup';
 import { requestThread } from './Trail';
 import { citedLabel, isIssueKey, projectsLine } from './vpMath';
+
+// The rework tower brings the 3D code with it: loaded only where it is drawn, so the VP gadget stays light.
+const ReworkTower = lazy(() => import('./ReworkTower'));
 
 export type Summary = VpSummary & { projectName: string; projects: ProjectOption[]; ratesNote?: string };
 export const REFUSED = 'The VP view is for the site team. Ask a Jira admin to add you in SmartSnagFix setup.';
@@ -92,6 +96,20 @@ export function VpStrip({ s, onKey }: { s: Summary; onKey: (k: string) => void }
         )}
       </p>
     </>
+  );
+}
+
+/**
+ * The VP's top line: how much of the closed work came back, and what the rework cost per trade. One sentence, the two
+ * numbers large. Where the dollars come from is said under "How this is counted".
+ */
+export function VpHeadline({ s }: { s: Summary }) {
+  const r = s.rework;
+  return (
+    <p className="hl-vp-headline" data-testid="vp-headline">
+      <b data-testid="vp-reopen">{r.rate}</b> {r.closed ? <>of closed items came back{/%$/.test(r.rate) ? ` (${r.reopened.text})` : ''}.</> : <>so no reopen rate yet.</>}
+      {r.byTrade.length > 0 && <> Rework cost {r.byTrade.map((t, i) => <Fragment key={t.trade}>{i > 0 && (i === r.byTrade.length - 1 ? ' and ' : ', ')}<b data-testid={`vp-rework-${t.trade}`}>{t.text}</b> in {t.trade}</Fragment>)}.</>}
+    </p>
   );
 }
 
@@ -206,7 +224,7 @@ function Loading() {
   );
 }
 
-export default function VpView({ refreshKey, role, onOpenSnag }: { refreshKey: number; role?: Role | null; onOpenSnag: (issueKey: string, unitId: string) => void }) {
+export default function VpView({ refreshKey, role, units = [], can3d = false, onOpenSnag }: { refreshKey: number; role?: Role | null; /** The building's units, for the rework tower. */ units?: PlanUnit[]; can3d?: boolean; onOpenSnag: (issueKey: string, unitId: string) => void }) {
   const [project, setProject] = useState<string | undefined>();
   const { s, err, load } = useVpSummary(project, refreshKey);
   const [report, setReport] = useState<{ url: string; title: string } | string | null>(null);
@@ -250,6 +268,13 @@ export default function VpView({ refreshKey, role, onOpenSnag }: { refreshKey: n
         <p className="hl-empty" data-testid="vp-empty">{EMPTY}</p>
       ) : (
         <>
+          <VpHeadline s={s} />
+          {s.rework.units.length > 0 && units.length > 0 && (
+            // The board's own frame holds its place while the code arrives, so nothing under it moves.
+            <Suspense fallback={<div className="hl-money-board hl-vp-tower" aria-busy="true" />}>
+              <ReworkTower s={s} units={units} can3d={can3d} onKey={onKey} />
+            </Suspense>
+          )}
           <VpStrip s={s} onKey={onKey} />
           <Discrepancies list={s.discrepancies} onKey={onKey} />
           <ContractorRows list={s.contractors} onKey={onKey} rollups />
@@ -266,7 +291,7 @@ export default function VpView({ refreshKey, role, onOpenSnag }: { refreshKey: n
       </div>
       <details className="hl-score-how hl-vp-how">
         <summary>How this is counted{s.ratesNote ? `, ${s.ratesNote}` : ''}</summary>
-        <p className="hl-score-note">{s.note}</p>
+        <p className="hl-score-note">{s.note} {s.rework.basis}</p>
       </details>
     </div>
   );

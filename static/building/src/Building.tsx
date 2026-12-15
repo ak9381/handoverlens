@@ -11,7 +11,7 @@ import { SetupWizard, Start } from './Setup';
 import { BUCKET_LABEL } from './colors';
 import { ErrorMsg, Skeleton, StatusGlyph } from './ui';
 import TowerBoard, { CanvasWait, FloorRail, ToneLegend, UnitGrid, preload3D } from './TowerBoard';
-import { toneOf } from './tone';
+import { toneOf, turnToFace, worstUnit } from './tone';
 import { SeverityFilter, severityKeep, type SeverityFilterValue } from './Severity';
 import { TONE_LABEL } from '@app/core/unitTone';
 import { Icon } from './icons';
@@ -143,13 +143,24 @@ export default function Building() {
   const units = allUnits.filter((u) => u.tower === bId);
   const byId = useMemo(() => new Map(units.map((u) => [u.unitId, u])), [units]);
   const unit = unitId ? byId.get(unitId) : undefined;
-  // The list leads with the units that still have work (open or being fixed); a search or a floor shows every unit.
+  // The tower opens turned to the unit with the most left to do, so the one red unit never faces away. Once per load,
+  // on the demo tower, and never after the person has turned it.
+  const faced = useRef(false);
+  useEffect(() => {
+    if (faced.current || !units.length || view?.property) return;
+    faced.current = true;
+    const worst = worstUnit(units.filter((u) => u.typeId !== 'common' && u.floor >= 1));
+    const turn = worst && turnToFace(worst.unitId);
+    if (turn !== undefined && !dragState.current.moved) rotation.current.target = turn;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [units.length]);
+  // The unit finder: no list beside the building until the person asks. A search (a unit number or its first digits,
+  // the floor) or a status count lists the units that match; the building itself shows the rest.
   const q = find.trim().toLowerCase();
-  const working = (u: PlanUnit) => u.openSnags + u.fixingSnags > 0;
-  const rows = units
-    .filter((u) => (floor ? u.floor === floor : true))
+  const asked = !!q || filter !== 'all';
+  const rows = !asked ? [] : units
     .filter((u) => (q ? u.flat.toLowerCase().includes(q) || u.unitId.toLowerCase().includes(q) : true))
-    .filter((u) => (filter === 'all' ? (floor || q || !units.some(working) ? true : working(u)) : u.snags.some((s) => s.bucket === filter)))
+    .filter((u) => (filter === 'all' ? true : u.snags.some((s) => s.bucket === filter)))
     .sort((a, b) => b.floor - a.floor || a.flat.localeCompare(b.flat));
 
   const pickUnit = (id: string, f: number) => {
@@ -300,11 +311,9 @@ export default function Building() {
   const level = unit ? 'unit' : floor ? 'floor' : 'top';
   // Unit, to fix, status: the unit's type is on its plan, not needed to pick it here.
   const cols = 3;
-  const noItems = !allUnits.some((u) => u.snags.length);
-  const onTowerDash = mode === 'overview' && dashView === 'tower';
   const onVp = mode === 'overview' && dashTab === 'vp' && dashView === 'list';
-  // The VP reads numbers, the dashboard tower is the units, and Bills has its own tower: none has the unit list beside it.
-  const noUnitList = onVp || onTowerDash || (mode === 'overview' && dashTab === 'bills' && dashView === 'list');
+  // Rework and Money are their own pictures of the building: no unit finder beside them.
+  const noUnitList = onVp || (mode === 'overview' && dashTab === 'bills' && dashView === 'list');
 
   return (
     <div className={`hl-app ${view.property?.kind === 'home' ? 'home' : ''} ${mode === 'overview' ? 'overview' : ''}`} data-testid="building">
@@ -313,10 +322,10 @@ export default function Building() {
           <div className="hl-brand"><span className="hl-brand-dot" />SmartSnagFix</div>
           <div className="hl-project">{projectName}</div>
           <div className="hl-side-nav">
-            <div className="hl-modes" role="tablist" aria-label="Developer view">
-              <button role="tab" aria-selected={mode === 'overview'} data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); setRaising(false); }}>Dashboard</button>
-              <button role="tab" aria-selected={mode === 'tower'} data-testid="mode-tower" onClick={() => setMode('tower')}>{isDemo ? 'Tower' : isHomes ? 'Homes' : 'Building'}</button>
-            </div>
+            {/* One building: the dashboard is the tower. A floor or a unit picked on it (or a raise) opens the working view; this goes back. */}
+            {mode === 'tower'
+              ? <button type="button" className="hl-btn subtle hl-side-back" data-testid="mode-overview" onClick={() => { setMode('overview'); setPlanOpen(false); setRaising(false); }}><Icon name="chevron" size={14} className="hl-back-chev" />Dashboard</button>
+              : <span />}
             <span className="hl-side-tools">
               <button type="button" className="hl-tool" data-testid="open-doors" title="Door codes" onClick={() => setDoorsOpen(true)}><Icon name="key" size={18} /><span className="hl-tool-text">Door codes</span></button>
               <button type="button" className="hl-tool" data-testid="open-settings" title="Settings" onClick={() => setSettingsOpen(true)}><Icon name="sliders" size={18} /><span className="hl-tool-text">Settings</span></button>
@@ -357,7 +366,7 @@ export default function Building() {
         {mode !== 'overview' && !noUnitList && <SeverityFilter value={sev} onChange={setSev} />}
         {/* One tower: no tower picker (a select that cannot change is noise). */}
         {!noUnitList && (
-        <div className="hl-side-section" role="group" aria-labelledby="hl-find-label">
+        <div className="hl-side-section hl-finder" role="group" aria-labelledby="hl-find-label">
           <span className="hl-label" id="hl-find-label">Find a unit</span>
           <div className="hl-picker">
             {buildings.length > 1 && (
@@ -370,15 +379,12 @@ export default function Building() {
           </div>
         </div>
         )}
-        {!noUnitList && <div className="hl-table-wrap">
+        {!noUnitList && asked && <div className="hl-table-wrap" data-testid="unit-results">
           <table className="hl-flats" aria-label="Units">
             <thead>
               <tr><th scope="col">Unit</th><th scope="col">To fix</th><th scope="col">Status</th></tr>
             </thead>
             <tbody>
-              {noItems && filter === 'all' && rows.length > 0 && (
-                <tr className="note"><td colSpan={cols} className="hl-empty">No punch items yet. Open a unit and tap a room.</td></tr>
-              )}
               {rows.map((u) => (
                 <tr key={u.unitId} aria-selected={u.unitId === unitId} onClick={() => { setMode('tower'); pickUnit(u.unitId, u.floor); }} onDoubleClick={() => openPlan(u.unitId)} onMouseEnter={() => setHover(u.unitId)} onMouseLeave={() => setHover(null)}>
                   {/* The button gives the row a keyboard path; its click bubbles to the row. */}
@@ -416,7 +422,7 @@ export default function Building() {
         )}
         {mode === 'overview' && <Dashboard view={dashView} onView={pickView} title={projectName} units={units} can3d={isDemo && !grid} tower={<>
           <SeverityFilter value={sev} onChange={setSev} />
-          <TowerBoard units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} floor={dashFloor} onFloor={setDashFloor} hover={hover} onHover={setHover} onOpenUnit={openUnit} onSlow={() => !unitView && setGrid(true)} dragState={dragState} rotation={rotation} paused={!!unitView} />
+          <TowerBoard units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} floor={dashFloor} onFloor={setDashFloor} hover={hover} onHover={setHover} onOpenUnit={openPlan} onSlow={() => !unitView && setGrid(true)} dragState={dragState} rotation={rotation} paused={!!unitView} />
         </>} refreshKey={dashKey} role={role} onRaised={load} onTab={setDashTab} onRaiseFromTower={raiseFromTower} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>
         {!grid && isDemo ? (

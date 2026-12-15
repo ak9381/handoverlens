@@ -20,9 +20,13 @@ import { Icon, type IconName } from './icons';
 import { MiniRail } from './viz';
 import RowThumb, { byDecision, fromPhone, overdueWords, type Decision } from './Rows';
 import type { DashView } from './Building';
+import { ClipRow } from './Clip';
 
 export type DashTab = 'site' | 'bills' | 'overview' | 'vp' | 'agent';
-const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'bills', label: 'Bills' }, { id: 'overview', label: 'Overview' }, { id: 'vp', label: 'VP' }, { id: 'agent', label: 'Agent activity' }];
+// The lists behind List. Bills and VP are not lists: they are the Money and Rework lenses beside Items (the tower).
+const TABS: { id: DashTab; label: string }[] = [{ id: 'site', label: 'Site' }, { id: 'overview', label: 'Overview' }, { id: 'agent', label: 'Agent activity' }];
+const LENS_NAME: Partial<Record<DashTab, string>> = { bills: 'Money', vp: 'Rework' };
+const isListTab = (t: DashTab) => !LENS_NAME[t];
 const TAB_KEY = 'hl-dash-tab';
 /** The tab a role opens on: the approver certifies bills; QA and witnesses work the site. */
 export const tabFor = (role?: Role | null): DashTab => (role === 'approver' ? 'bills' : 'site');
@@ -134,7 +138,7 @@ function WaitGroup({ g, onOpen }: { g: Extract<WaitRow, { kind: 'group' }>; onOp
         <span className="when" title={`Longest ${age.long}`}><span aria-hidden="true">{age.short}</span><span className="hl-sr">longest {age.long}</span></span>
       </button>
       <ul id={id} className="hl-wait-sub" hidden={!open}>
-        {open && g.items.map((a) => <li key={a.issueKey}><WaitItem a={a} sub onOpen={onOpen} /></li>)}
+        {open && g.items.map((a) => <li key={a.issueKey}><ClipRow issueKey={a.issueKey} clip={a.clip}><WaitItem a={a} sub onOpen={onOpen} /></ClipRow></li>)}
       </ul>
     </>
   );
@@ -176,7 +180,7 @@ function Waiting({ approvals, onOpen }: { approvals: Approval[]; onOpen: (a: App
           <ul className="hl-dlist hl-wait">
             {waitRows(g.items).map((r) => (
               <li key={r.kind === 'one' ? `${r.a.issueKey}|${r.a.role}|${r.a.what}` : r.id}>
-                {r.kind === 'one' ? <WaitItem a={r.a} onOpen={onOpen} /> : <WaitGroup g={r} onOpen={onOpen} />}
+                {r.kind === 'one' ? <ClipRow issueKey={r.a.issueKey} clip={r.a.clip}><WaitItem a={r.a} onOpen={onOpen} /></ClipRow> : <WaitGroup g={r} onOpen={onOpen} />}
               </li>
             ))}
           </ul>
@@ -325,13 +329,27 @@ function Loading() {
   );
 }
 
-/** The one switch between the tower and the lists. Pressed: the lists are showing. */
-function ListToggle({ view, onView }: { view: DashView; onView: (v: DashView) => void }) {
+/**
+ * The one row that says what the building is showing: Items (the tower in its four colors), Money (the pay app on the
+ * tower), Rework (what came back and what it cost), and List for the lists behind them. One is pressed at a time; a
+ * second tap on List goes back to the tower. The Money and Rework buttons keep the ids of the tabs they replaced, so
+ * ?tab=bills and ?tab=vp still open them.
+ */
+function Lenses({ view, tab, witness, claims = 0, onItems, onLens, onList }: { view: DashView; tab: DashTab; witness: boolean; claims?: number; onItems: () => void; onLens: (t: DashTab) => void; onList: () => void }) {
+  const lens = (t: DashTab) => view === 'list' && tab === t;
   return (
-    <button type="button" className="hl-viewtoggle" aria-pressed={view === 'list'} data-testid="view-list" onClick={() => onView(view === 'list' ? 'tower' : 'list')}>
-      <Icon name="list" size={16} />
-      List
-    </button>
+    <div className="hl-lenses" role="group" aria-label="Show" data-testid="lenses">
+      <button type="button" className="hl-viewtoggle" aria-pressed={view === 'tower'} data-testid="lens-items" onClick={onItems}>Items</button>
+      <button type="button" className="hl-viewtoggle" id="dash-tab-bills" aria-pressed={lens('bills')} data-testid="dash-tab-bills" onClick={() => onLens('bills')}>
+        Money
+        {claims > 0 && <><span className="hl-dash-count claim">{claims}</span><span className="hl-sr"> to check</span></>}
+      </button>
+      {!witness && <button type="button" className="hl-viewtoggle" id="dash-tab-vp" aria-pressed={lens('vp')} data-testid="dash-tab-vp" onClick={() => onLens('vp')}>Rework</button>}
+      <button type="button" className="hl-viewtoggle" aria-pressed={view === 'list' && isListTab(tab)} data-testid="view-list" onClick={onList}>
+        <Icon name="list" size={16} />
+        List
+      </button>
+    </div>
   );
 }
 
@@ -348,7 +366,19 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
   const [tab, setTab] = useState<DashTab>(() => firstTab(role));
   const root = useRef<HTMLDivElement>(null);
   const tabRow = useRef<HTMLDivElement>(null);
-  const tabs = TABS.filter((t) => t.id !== 'vp' || role !== 'witness');
+  const tabs = TABS;
+  // List opens the list last looked at (Site at first); Money and Rework are lenses, never behind List.
+  const lastList = useRef<DashTab>(isListTab(tab) ? tab : 'site');
+  if (isListTab(tab)) lastList.current = tab;
+  const lenses = (claims?: number) => onView && (
+    <Lenses view={view} tab={tab} witness={role === 'witness'} claims={claims} onItems={() => onView('tower')}
+      onLens={(t) => { setTab(t); onView('list'); }}
+      onList={() => {
+        if (view === 'list' && isListTab(tab)) return onView('tower');
+        if (!isListTab(tab)) setTab(lastList.current);
+        onView('list');
+      }} />
+  );
   // On a phone the tab row scrolls inside itself: the selected tab is always brought fully into it (the row only,
   // never the page), so "Agent activity" is never left cut off when it is the one open.
   useEffect(() => {
@@ -407,7 +437,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
       <div className={`hl-dash tower${mine ? ' witness' : ''}`} data-testid="dashboard" data-view="tower" ref={root}>
         <header className="hl-dash-bar">
           <h1 className="hl-dash-title">{d?.projectName ?? title}</h1>
-          <ListToggle view={view} onView={onView} />
+          {lenses()}
         </header>
         {mine && (
           <section className="hl-dcard hl-waitcard" data-testid="approvals-mine">
@@ -453,9 +483,10 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
         <header className="hl-dash-head">
           <h1 className="hl-dash-title">{d.projectName}</h1>
           <div className="hl-dash-sub">rules: {d.rules.label}</div>
-          {tower && onView && <ListToggle view={view} onView={onView} />}
+          {tower && lenses(claimsToCheck)}
         </header>
-        <div className="hl-dash-tabs" role="tablist" aria-label="Dashboard" ref={tabRow} onKeyDown={(e) => {
+        {/* A lens has no tabs: its name holds the row, so the head beside it and the page under it keep their place. */}
+        {!isListTab(tab) ? <div className="hl-dash-tabs lens"><h2 className="hl-dash-lens">{LENS_NAME[tab]}</h2></div> : <div className="hl-dash-tabs" role="tablist" aria-label="Lists" ref={tabRow} onKeyDown={(e) => {
           // Arrow keys move along the tabs (one tab stop for the row), as a tab list does.
           const i = tabs.findIndex((t) => t.id === tab);
           const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;
@@ -470,10 +501,9 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
               {t.label}
               {/* The same number as "Waiting on your team": late items wait on contractors and have their own line. */}
               {t.id === 'site' && (mine ?? d.approvals).length > 0 && <span className="hl-dash-count">{(mine ?? d.approvals).length}</span>}
-              {t.id === 'bills' && claimsToCheck > 0 && <span className="hl-dash-count claim">{claimsToCheck}</span>}
             </button>
           ))}
-        </div>
+        </div>}
 
         <div id="dash-panel" role="tabpanel" aria-labelledby={`dash-tab-${tab}`}>
         {tab === 'site' && (<>
@@ -509,7 +539,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
 
         {tab === 'bills' && <Bills refreshKey={refreshKey} rules={d.rules} units={units} role={role} can3d={can3d} onOpenSnag={(k, u) => onOpenSnag(k, u)} onReview={() => setTab('site')} />}
 
-        {tab === 'vp' && role !== 'witness' && <VpView refreshKey={refreshKey} role={role} onOpenSnag={(k, u) => onOpenSnag(k, u)} />}
+        {tab === 'vp' && role !== 'witness' && <VpView refreshKey={refreshKey} role={role} units={units} can3d={can3d} onOpenSnag={(k, u) => onOpenSnag(k, u)} />}
 
         {tab === 'agent' && <AgentActivity refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />}
 
