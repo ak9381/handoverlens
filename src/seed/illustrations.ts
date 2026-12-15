@@ -333,7 +333,13 @@ const PICTURES = {
   ),
 } as const;
 
-export type IllustrationKind = keyof typeof PICTURES;
+/**
+ * Two electrical steps share a drawing with another step, but each has its own AI sample photo, so no two steps of one
+ * item show the same picture.
+ */
+const DRAWINGS = { ...PICTURES, install: PICTURES.tester, blank: PICTURES.outlet } as const;
+
+export type IllustrationKind = keyof typeof DRAWINGS;
 
 /** Which drawing suits a step or defect, from the words in its name. Order matters: the first match wins. */
 const MATCH: [RegExp, IllustrationKind][] = [
@@ -342,6 +348,8 @@ const MATCH: [RegExp, IllustrationKind][] = [
   [/ponding|flood/i, 'ponding'],
   [/membrane|waterproof/i, 'membrane'],
   [/lock ?out|isolate|shut off|breaker/i, 'lockout'],
+  [/install outlet/i, 'install'],
+  [/blank plate/i, 'blank'],
   [/insulation|continuity|tester|prove dead|verify dead|re-?energi[sz]e|gfci|fault/i, 'tester'],
   [/re-?tile|grout|finished|mortar bed/i, 'tiles'],
   [/conduit|chase|cut the wall/i, 'conduit'],
@@ -362,7 +370,7 @@ export function illustrationKind(hint?: string): IllustrationKind {
 
 /** A data URL for the drawing that suits the hint (a step name or defect text). */
 export function illustrationUrl(hint?: string): string {
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(PICTURES[illustrationKind(hint)])}`;
+  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(DRAWINGS[illustrationKind(hint)])}`;
 }
 
 /**
@@ -371,13 +379,25 @@ export function illustrationUrl(hint?: string): string {
  * proves two items: set a is seed/<kind>.jpg, the others seed/<kind>-<set>.jpg. A kind a set lacks falls back to the
  * drawing.
  */
-export const SAMPLE_PHOTO_SETS: Record<'a' | 'b' | 'c' | 'd' | 'e', readonly IllustrationKind[]> = {
-  a: ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane', 'ponding', 'tiles'],
-  b: ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane', 'ponding', 'tiles'],
+const WET: readonly IllustrationKind[] = ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane', 'ponding', 'tiles'];
+const ELECTRIC: readonly IllustrationKind[] = ['lockout', 'outlet', 'conduit', 'tester', 'plaster', 'install', 'blank'];
+export const SAMPLE_PHOTO_SETS = {
+  a: WET,
+  b: WET,
   c: ['damp', 'opened', 'pipe', 'repair', 'gauge'],
-  d: ['damp', 'opened'],
-  e: ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane', 'ponding', 'tiles'],
-};
+  // d: HL-3's notice and first two steps, then the crew's phone steps 3 to 6 in the preview
+  d: ['damp', 'opened', 'pipe', 'repair', 'gauge', 'membrane'],
+  e: WET,
+  f: WET,
+  g: ['damp', 'opened', 'pipe', 'repair'],
+  h: WET,
+  i: WET,
+  j: WET,
+  k: ELECTRIC,
+  l: ELECTRIC,
+  m: ELECTRIC,
+  n: ['lockout', 'outlet', 'conduit'],
+} as const satisfies Record<string, readonly IllustrationKind[]>;
 export type PhotoSet = keyof typeof SAMPLE_PHOTO_SETS;
 const isPhotoSet = (x: string | undefined): x is PhotoSet => !!x && Object.hasOwn(SAMPLE_PHOTO_SETS, x);
 
@@ -394,7 +414,7 @@ export const samplePhotoFile = (kind: IllustrationKind, set: PhotoSet) => `seed/
 export function samplePhotoUrl(hint?: string, set?: string): string | undefined {
   if (!isPhotoSet(set)) return undefined;
   const kind = illustrationKind(hint);
-  return SAMPLE_PHOTO_SETS[set].includes(kind) ? `./${samplePhotoFile(kind, set)}` : undefined;
+  return (SAMPLE_PHOTO_SETS[set] as readonly IllustrationKind[]).includes(kind) ? `./${samplePhotoFile(kind, set)}` : undefined;
 }
 
 /** Seeded evidence has a "seed/..." key and no stored photo: it shows a sample photo or a labelled illustration. */
@@ -427,5 +447,5 @@ export function seedPhotoSet(photoKey?: string): PhotoSet | undefined {
   return parts.length === 4 && isPhotoSet(parts[3]) ? parts[3] : undefined;
 }
 
-export const ILLUSTRATION_KINDS = Object.keys(PICTURES) as IllustrationKind[];
-export const illustrationSvg = (kind: IllustrationKind) => PICTURES[kind];
+export const ILLUSTRATION_KINDS = Object.keys(DRAWINGS) as IllustrationKind[];
+export const illustrationSvg = (kind: IllustrationKind) => DRAWINGS[kind];

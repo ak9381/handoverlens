@@ -52,16 +52,15 @@ The phone uses its own copy of this table (the Worker sends the same line in `sa
 
 | hazard | line | extra |
 |---|---|---|
-| fire | Get everyone out now and call 911. | a "Call 911" button (opens the dialer) |
-| gas | Leave the home now and call 911 from outside. Do not switch anything on or off. | a "Call 911" button |
+| fire | Get everyone out now and call 911. | |
+| gas | Leave the home now and call 911 from outside. Do not switch anything on or off. | |
 | electric | Make it safe first. Switch off the breaker for that area and keep away from it. | |
 | water | Make it safe first. Turn off the water at the main valve. | |
 | structure | Make it safe first. Keep everyone away from that area. | |
 | none | (nothing) | |
 
-911 appears only for fire (fire, smoke, sparks) and gas: the Worker's `hazard`, or a fire or gas sign
-(`HAZARD_SIGNS` in `src/core/hazard.ts`) in the person's words or `seen` while a safety line shows. The button is red
-(#B3261E) and opens the dialer with 911 typed in; it never calls by itself.
+911 appears only for fire (fire, smoke, sparks) and gas, in the safety line's words. The phones show no call
+button.
 
 ## 3. Fixers near the ZIP
 
@@ -91,7 +90,7 @@ The phone uses its own copy of this table (the Worker sends the same line in `sa
 2. "Your ZIP code": 5 digits, kept on the phone, never sent except with a look or a fixer lookup.
 3. Camera: hold to record, point at the problem and say what is wrong (the crew's camera, without unit and room).
 4. The photo with the mark, the words heard (editable), Retake or "Look at it".
-5. The read: the safety line first (and "Call 911" for fire and gas), the photo, "What we see (a suggestion)", the
+5. The read: the safety line first, the photo, "What we see (a suggestion)", the
    sentence, "Who fixes it: plumber.", then the question with one button per choice, "Or say your answer" (hold to
    talk), "Send my answer", and "Find a fixer".
 6. "Is the home under a builder warranty?" Yes, No, Not sure. Yes: "Report it to your builder first" with "Send the

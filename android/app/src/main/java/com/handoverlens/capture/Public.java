@@ -42,12 +42,12 @@ final class Public {
             NOTE = "Results come from fixers who joined SmartSnagFix. We have not checked them.",
             CHECK_LICENSE = "Check the license", CHECK_BOARD = "Check a license with the state board", CALL = "Call", EMAIL = "Email", MAPS = "Search Google Maps",
             ATTACH_ASK = "Send the photo with the email?", ATTACH = "Attach the photo", NO_ATTACH = "Without the photo",
-            CHANGE_ZIP = "Change ZIP", FICTIONAL = "Fictional, for the demo.", CALL_911 = "Call 911";
+            CHANGE_ZIP = "Change ZIP", FICTIONAL = "Fictional, for the demo.";
 
     static String[] allWords() {
         return new String[]{START_TITLE, START_LEAD, SIGN_IN, SIGN_IN_WHO, GET_HELP, GET_HELP_WHO, ZIP_TITLE, ZIP_LEAD, ZIP_SAVE, ZIP_BAD, WORDS_HINT, LOOK, LOOKING,
                 LABEL, ASK_SAY, ANSWER, FIND, WARRANTY_TITLE, WARRANTY_LEAD, YES, NO, NOT_SURE, BUILDER_TITLE, BUILDER_LEAD, BUILDER_SHARE, NOTE, CHECK_LICENSE,
-                CHECK_BOARD, CALL, EMAIL, MAPS, ATTACH_ASK, ATTACH, NO_ATTACH, CHANGE_ZIP, FICTIONAL, CALL_911, fixersTitle("78701"), noneNear("78701"),
+                CHECK_BOARD, CALL, EMAIL, MAPS, ATTACH_ASK, ATTACH, NO_ATTACH, CHANGE_ZIP, FICTIONAL, fixersTitle("78701"), noneNear("78701"),
                 safetyLine("fire"), safetyLine("gas"), safetyLine("electric"), safetyLine("water"), safetyLine("structure")};
     }
 
@@ -61,7 +61,7 @@ final class Public {
 
     static boolean validZip(String zip) { return zip != null && zip.trim().matches("[0-9]{5}"); }
 
-    /** Fixed rules, never the model's words; the same table as the Worker. 911 only for fire (smoke, sparks) and gas. */
+    /** Fixed rules, never the model's words; the same table as the Worker. */
     static String safetyLine(String hazard) {
         if (hazard == null) return "";
         switch (hazard) {
@@ -72,49 +72,6 @@ final class Public {
             case "structure": return "Make it safe first. Keep everyone away from that area.";
             default: return "";
         }
-    }
-
-    static boolean calls911(String hazard) { return "fire".equals(hazard) || "gas".equals(hazard); }
-
-    // src/core/hazard.ts HAZARD_SIGNS, copied word for word (SelfCheck pins the cases): sparks, burning, smoke, gas.
-    static final java.util.regex.Pattern HAZARD_SIGNS = java.util.regex.Pattern.compile(
-            "\\b(spark(s|ed|ing)?|burn(ing|t|ed)?( smell)?|scorch(ed|ing)?|smell(s)? of (gas|burning|smoke)|gas (leak|smell)|smoke(?! (alarm|detector))|smoking)\\b",
-            java.util.regex.Pattern.CASE_INSENSITIVE);
-
-    /** A shown hazard that is fire or gas in anyone's words (the person's or the read's) gets the Call 911 button. */
-    static boolean fireOrGas(String... words) {
-        for (String w : words) if (w != null && HAZARD_SIGNS.matcher(w).find()) return true;
-        return false;
-    }
-
-    /**
-     * The red Call 911 button: opens the dialer with 911 typed in (ACTION_DIAL), so the person presses call, never
-     * this app. Added full width to the parent; the caller decides when it shows.
-     */
-    static android.widget.Button call911(android.app.Activity a, android.view.ViewGroup parent, int heightDp) {
-        float d = a.getResources().getDisplayMetrics().density;
-        android.widget.Button b = new android.widget.Button(a);
-        b.setText(CALL_911);
-        b.setAllCaps(false);
-        b.setTextSize(20);
-        b.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        b.setTextColor(MainActivity.ON_ACCENT);
-        android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-        g.setCornerRadius(2 * d);
-        g.setColor(MainActivity.REFUSED);
-        b.setBackground(g);
-        b.setStateListAnimator(null);
-        b.setElevation(0);
-        b.setMinHeight(Math.round(heightDp * d));
-        b.setContentDescription("Call 911. Opens the dialer.");
-        b.setOnClickListener(v -> {
-            try { a.startActivity(dial("911")); }
-            catch (Exception e) { android.widget.Toast.makeText(a, "This phone cannot open the dialer. Call 911.", android.widget.Toast.LENGTH_LONG).show(); }
-        });
-        android.widget.LinearLayout.LayoutParams lp = new android.widget.LinearLayout.LayoutParams(-1, Math.round(heightDp * d));
-        lp.topMargin = Math.round(10 * d);
-        parent.addView(b, lp);
-        return b;
     }
 
     /**

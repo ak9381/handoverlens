@@ -182,8 +182,8 @@ export type SeedSnag = {
   /** Index (in SEED_SNAGS) of the closed item this one came back after: the owner said it was not fixed. */
   comebackOf?: number;
   /**
-   * This item's own AI sample photo set (static/building/public/seed), so no photo proves two items. Without one,
-   * its seeded evidence shows labelled drawings.
+   * This item's own AI sample photo set (static/building/public/seed), so no photo proves two items. Every item with
+   * seeded step photos has one; without one, its seeded evidence would show labelled drawings.
    */
   photoSet?: PhotoSet;
   /** A comeback: the step of the original item's procedure that QA marked as failed, QA's note, and its AI sample photo. */
@@ -200,16 +200,16 @@ export type OwnerPhoto = (typeof OWNER_PHOTOS)[number];
 
 // Third entry is the wow snag, so on a fresh project it becomes HL-3.
 export const SEED_SNAGS: SeedSnag[] = [
-  { unitId: 'A-03-0302', room: 'Bath', discipline: 'plumbing', rawText: 'Shower drain leaking, water stain at the bath door threshold', target: 'closed', daysAgo: 21, pinX: 0.3, pinY: 0.6 },
-  { unitId: 'A-07-0701', room: 'Master bath', discipline: 'plumbing', rawText: 'Water stain on the ceiling below the bathroom of unit 0801', target: 'in_progress', recorded: 4, urgent: true, daysAgo: 12, pinX: 0.5, pinY: 0.4 },
+  { unitId: 'A-03-0302', room: 'Bath', discipline: 'plumbing', rawText: 'Shower drain leaking, water stain at the bath door threshold', target: 'closed', daysAgo: 21, pinX: 0.3, pinY: 0.6, photoSet: 'f' },
+  { unitId: 'A-07-0701', room: 'Master bath', discipline: 'plumbing', rawText: 'Water stain on the ceiling below the bathroom of unit 0801', target: 'in_progress', recorded: 4, urgent: true, daysAgo: 12, pinX: 0.5, pinY: 0.4, photoSet: 'g' },
   // HL-3's pin sits low in the master bath, so it never covers the room's name on the Type B drawing.
   { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Water seeping at the baseboard outside the shower. The tile in this corner looks recently reset.', target: 'in_progress', recorded: 2, wow: true, notice: true, daysAgo: 9, pinX: 0.35, pinY: 0.65, photoSet: 'd' },
   { unitId: 'A-12-1201', room: 'Master bedroom', discipline: 'electrical', rawText: 'Outlet in master bedroom is on the wrong wall, drawing rev C moved it', target: 'raised', daysAgo: 3, pinX: 0.8, pinY: 0.5 },
   { unitId: 'A-12-1202', room: 'Living', discipline: 'architectural', rawText: 'Hairline crack in the drywall above the entry door', target: 'raised', daysAgo: 2, pinX: 0.6, pinY: 0.85 },
   { unitId: 'A-15-1503', room: 'Bath', discipline: 'plumbing', rawText: 'Shower floor ponding near the drain, water stands after use', target: 'rca_recorded', daysAgo: 6, pinX: 0.4, pinY: 0.6 },
   { unitId: 'A-18-1804', room: 'Bedroom 2', discipline: 'electrical', rawText: 'Switch box fixed at the wrong height, drawing says 48 in', target: 'plan_approved', daysAgo: 5, pinX: 0.2, pinY: 0.3 },
-  { unitId: 'A-05-0504', room: 'Living', discipline: 'electrical', rawText: 'TV outlet on the wrong wall, drawing rev B moved it', target: 'closed', daysAgo: 25, pinX: 0.1, pinY: 0.5 },
-  { unitId: 'A-09-0903', room: 'Kitchen', discipline: 'electrical', rawText: 'Cooktop outlet needs relocation per kitchen drawing rev D', target: 'closed', daysAgo: 19, pinX: 0.7, pinY: 0.3 },
+  { unitId: 'A-05-0504', room: 'Living', discipline: 'electrical', rawText: 'TV outlet on the wrong wall, drawing rev B moved it', target: 'closed', daysAgo: 25, pinX: 0.1, pinY: 0.5, photoSet: 'k' },
+  { unitId: 'A-09-0903', room: 'Kitchen', discipline: 'electrical', rawText: 'Cooktop outlet needs relocation per kitchen drawing rev D', target: 'closed', daysAgo: 19, pinX: 0.7, pinY: 0.3, photoSet: 'l' },
   // Every step recorded, but step 6 claims 5 crew against an allowance of 2 and the headcount was 3 on site that day:
   // it waits on an engineer's check, and the bill check certifies at most what was seen. The membrane covers 40 sq ft,
   // and the witness measured 40 sq ft at the ponding test (WO-113's SOV line WP-02).
@@ -219,16 +219,16 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-19-1901', room: 'Master bath', discipline: 'plumbing', rawText: 'Water stain on the ceiling below the bathroom, growing', target: 'raised', daysAgo: 2, pinX: 0.5, pinY: 0.5 },
   // Closed a month ago; the same seepage came back in the same bathroom (the comeback below).
   { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint, wall wet outside the bath', target: 'closed', daysAgo: 30, pinX: 0.4, pinY: 0.4, photoSet: 'b' },
-  { unitId: 'A-11-1103', room: 'Bedroom 1', discipline: 'electrical', rawText: 'Light box not per the drawing, off center by 24 in', target: 'in_progress', recorded: 3, daysAgo: 8, pinX: 0.5, pinY: 0.5 },
-  { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Bathroom leak at the floor drain', target: 'closed', daysAgo: 28, pinX: 0.6, pinY: 0.7 },
+  { unitId: 'A-11-1103', room: 'Bedroom 1', discipline: 'electrical', rawText: 'Light box not per the drawing, off center by 24 in', target: 'in_progress', recorded: 3, daysAgo: 8, pinX: 0.5, pinY: 0.5, photoSet: 'n' },
+  { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Bathroom leak at the floor drain', target: 'closed', daysAgo: 28, pinX: 0.6, pinY: 0.7, photoSet: 'h' },
   { unitId: 'A-17-1701', room: 'Balcony', discipline: 'plumbing', rawText: 'Balcony drain slow, water stands near the door threshold', target: 'rca_confirmed', daysAgo: 7, pinX: 0.3, pinY: 0.5 },
-  { unitId: 'A-20-2004', room: 'Master bedroom', discipline: 'electrical', rawText: 'Bedside switch on the wrong side of the bed per drawing', target: 'closed', daysAgo: 22, pinX: 0.7, pinY: 0.6 },
+  { unitId: 'A-20-2004', room: 'Master bedroom', discipline: 'electrical', rawText: 'Bedside switch on the wrong side of the bed per drawing', target: 'closed', daysAgo: 22, pinX: 0.7, pinY: 0.6, photoSet: 'm' },
   { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint again, baseboard outside the bath swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13, photoSet: 'c', failedStep: { stepNo: 8, note: 'Grout at the shower wall joint cracked again; water behind the tile', sample: 'comeback-joint-1' } },
   { unitId: 'A-08-0801', room: 'Living', discipline: 'electrical', rawText: 'Outlet position clashes with the closet on the drawing', target: 'raised', daysAgo: 1, pinX: 0.85, pinY: 0.7 },
   // After the first 20 (fictional): two closed repairs, then four comebacks. With HL-19, three came back at the shower
   // wall joint (failed at step 8), and two decoys failed at other steps. The procedure change from comebacks reads these.
-  { unitId: 'A-10-1003', room: 'Bath', discipline: 'plumbing', rawText: 'Water stain on the wall beside the tub, the grout line at the tub edge is open', target: 'closed', daysAgo: 35, pinX: 0.3, pinY: 0.5 },
-  { unitId: 'A-04-0402', room: 'Bath', discipline: 'plumbing', rawText: 'Ceiling stain in the bath, damp to the touch', target: 'closed', daysAgo: 33, pinX: 0.5, pinY: 0.3 },
+  { unitId: 'A-10-1003', room: 'Bath', discipline: 'plumbing', rawText: 'Water stain on the wall beside the tub, the grout line at the tub edge is open', target: 'closed', daysAgo: 35, pinX: 0.3, pinY: 0.5, photoSet: 'i' },
+  { unitId: 'A-04-0402', room: 'Bath', discipline: 'plumbing', rawText: 'Ceiling stain in the bath, damp to the touch', target: 'closed', daysAgo: 33, pinX: 0.5, pinY: 0.3, photoSet: 'j' },
   { unitId: 'A-10-1003', room: 'Bath', discipline: 'plumbing', rawText: 'Water behind the tub again, the grout along the tub edge has cracked and the wall outside is stained', target: 'raised', daysAgo: 6, pinX: 0.35, pinY: 0.55, comebackOf: 20, failedStep: { stepNo: 8, note: 'Grout at the tub to wall joint cracked; water got behind the tile', sample: 'comeback-joint-2' } },
   { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint, paint peeling at the baseboard outside the shower', target: 'raised', daysAgo: 4, pinX: 0.55, pinY: 0.45, comebackOf: 15, failedStep: { stepNo: 8, note: 'Grout at the shower wall joint opened up; the membrane below it was dry', sample: 'comeback-joint-3' } },
   { unitId: 'A-04-0402', room: 'Bath', discipline: 'plumbing', rawText: 'The ceiling stain in the bath came back, now around the AC vent', target: 'raised', daysAgo: 5, pinX: 0.5, pinY: 0.2, comebackOf: 21, failedStep: { stepNo: 3, note: 'The wrong source was opened: the stain comes from the AC drain pan above, not the plumbing', sample: 'comeback-decoy-1' } },

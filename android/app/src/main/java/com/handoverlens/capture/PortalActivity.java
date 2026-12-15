@@ -74,7 +74,6 @@ public class PortalActivity extends Activity {
     private final java.util.Set<String> ready = new java.util.HashSet<>();
     private PortalClient.Req asking;
     private String room, said = "", doneText, doneWarn;
-    private boolean done911;
     private Boolean danger;
     private double px = -1, py = -1;
     private String[] reportType;
@@ -696,7 +695,6 @@ public class PortalActivity extends Activity {
             runOnUiThread(() -> {
                 doneText = q ? "Kept on this phone. It sends when there is signal." : "Your report is sent. The site team will look at it.";
                 doneWarn = warn ? "Make it safe first. Turn off the water or power if you can, and call the site office." : null;
-                done911 = warn && Public.fireOrGas(said);
                 show(Screen.DONE);
             });
         });
@@ -762,7 +760,6 @@ public class PortalActivity extends Activity {
         if (doneWarn != null) {
             TextView w = text(col, doneWarn, 20, REFUSED);
             w.setTypeface(Typeface.DEFAULT_BOLD);
-            if (done911) Public.call911(this, col, 72);
         }
         if (bmp != null) {
             ImageView img = new ImageView(this);
