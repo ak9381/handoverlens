@@ -3,9 +3,9 @@
 // edges: who may not re-check, the re-checker may not sign the comeback, a double tap, 390 px and layout shift.
 // Run: k6 run e2e/k6/recheck.js (HL_ONLY=proven runs one group).
 import { browser } from 'k6/browser';
-import { BASE, browserScenario, thresholds, openPage, timed, text, count, ok, until, call, asRole, pickPhoto, seedPhoto, shiftSoFar, sideways } from './lib.js';
+import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, pickPhoto, seedPhoto, shiftSoFar, sideways } from './lib.js';
 
-const ACTIONS = ['recheck-send', 'recheck-reopen', 'same-send', 'move-send'];
+const ACTIONS = ['recheck-send', 'recheck-reopen', 'same-send', 'move-send', 'clip-play'];
 const t = thresholds(ACTIONS);
 // Reloads and the demo's role switches are part of the run on purpose; the vitals budget belongs to the journey suites.
 delete t.browser_web_vital_lcp;
@@ -147,7 +147,40 @@ async function wrongUnit() {
     const cap = await call(page, 'phoneCapture', { unitId: 'A-12-1204', room: 'Master bath', text: 'Cracked tile by the tub', pointFound: true, clip: true, dataUrl: `data:image/jpeg;base64,${SHOT.buffer}` });
     const key = cap.data.issueKey;
     await panel(page, key, 'qa');
-    ok((await count(page, '[data-testid="clip-link"]')) === 1 && /\/secure\/attachment\/\d+\/clip\.mp4$/.test(await page.getByTestId('clip-link').getAttribute('href')), 'clip: Watch the clip links the Jira attachment under the photo');
+    // The clip plays in place (wave 2B): Play under the photo, by keyboard, then the video itself; Close puts Play back.
+    ok((await count(page, `[data-testid="clip-play-${key}"]`)) === 1 && (await count(page, 'video')) === 0, 'clip: Play the clip sits under the photo, and nothing is loaded before the tap');
+    await page.evaluate((k) => document.querySelector(`[data-testid="clip-play-${k}"]`).focus(), key);
+    await timed('clip-play', () => page.keyboard.press('Enter'), visible(page, `[data-testid="clip-video-${key}"] video`));
+    const vid = await page.evaluate((k) => { const v = document.querySelector(`[data-testid="clip-video-${k}"] video`); return { src: v.src.slice(0, 5), controls: v.controls, inline: v.playsInline }; }, key);
+    ok(vid.src === 'blob:' && vid.controls && vid.inline, `clip: the clip plays in the panel, with controls (${JSON.stringify(vid)})`);
+    ok(await until(page, (k) => document.querySelector(`[data-testid="clip-video-${k}"] video`).readyState >= 2, key, 8000), 'clip: the preview clip decodes (a picture shows)');
+    await page.getByTestId(`clip-close-${key}`).click();
+    ok((await count(page, 'video')) === 0 && (await count(page, `[data-testid="clip-play-${key}"]`)) === 1, 'clip: Close the clip puts Play back');
+    const cu = await chain(page, key);
+    ok(/\/secure\/attachment\/\d+\/clip\.mp4$/.test(cu.clipUrl ?? ''), 'clip: the Jira attachment link is kept as the fallback');
+    // On the list rows (a phone): the row keeps its own tap, Play sits beside it and opens the clip under the row.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto(BASE + '?mock&role=qa&tab=site', { waitUntil: 'load' });
+    await page.getByTestId(`approval-${key}`).waitFor();
+    const rowPlay = await page.evaluate((k) => { const p = document.querySelector(`[data-testid="clip-play-${k}"]`); const r = document.querySelector(`[data-testid="approval-${k}"]`); const b = p?.getBoundingClientRect(); return { there: !!p && !r.contains(p), size: b ? Math.round(Math.min(b.width, b.height)) : 0, others: document.querySelectorAll('[data-testid^="clip-play-"]').length }; }, key);
+    ok(rowPlay.there && rowPlay.size >= 44 && rowPlay.others === 1, `clip: the phone capture's row has Play beside it, 44 px, and no other row has one (${JSON.stringify(rowPlay)})`);
+    await page.getByTestId(`clip-play-${key}`).click();
+    ok(await until(page, (k) => !!document.querySelector(`[data-testid="clip-video-${k}"] video`), key, 8000) && (await count(page, '[data-testid="chain"]')) === 0, 'clip: Play on the row opens the clip under the row, not the item');
+    ok((await sideways(page)).scroll <= 0, 'clip: the row with its clip open does not scroll sideways at 390 px');
+    await page.getByTestId(`clip-close-${key}`).click();
+    await page.getByTestId(`approval-${key}`).click();
+    ok(await until(page, () => !!document.querySelector('[data-testid="chain"]'), null, 8000), 'clip: the row itself still opens the item');
+    // The contractor's queue after triage: the same Play on its row.
+    await call(page, 'triageSnag', { issueKey: key, decision: 'accept', discipline: 'plumbing', room: 'Master bath' });
+    await page.goto(BASE + '?mock&persona=contractor&company=AquaSeal%20Contractors', { waitUntil: 'load' });
+    // Accepted and waiting on the site team for its plan: that part of the queue is folded, so open it as a person would.
+    await page.getByTestId('queue-waiting-show').click();
+    const inQueue = await until(page, (k) => !!document.querySelector(`[data-testid="qcard-${k}"]`), key, 10000);
+    ok(inQueue && (await count(page, `[data-testid="clip-play-${key}"]`)) === 1, `clip: the contractor's queue row has Play too (${inQueue})`);
+    await page.setViewportSize({ width: 1440, height: 900 });
+    await page.goto(BASE + '?mock&persona=developer&role=qa', { waitUntil: 'load' });
+    await page.locator('[data-testid="dashboard"]').waitFor();
+    await panel(page, key, 'qa');
     await page.getByTestId('move-open').click();
     await page.locator('[data-testid="move-unit"] option[value="A-12-1202"]').waitFor({ state: 'attached' });
     await page.locator('[data-testid="move-unit"]').selectOption('A-12-1202');

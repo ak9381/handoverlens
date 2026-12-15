@@ -36,6 +36,15 @@ async function look() {
     ok(/Photo read \(a suggestion\)/.test(card) && card.includes(SEEN), `look: the triage box shows the photo read, labelled a suggestion (${card.slice(0, 160)})`);
     ok(/Suggests mold and water damage/.test(await text(page, '[data-testid="look-trade"]')), `look: the trade is named in words (${await text(page, '[data-testid="look-trade"]')})`);
     ok(/Asked on the phone: Is it wet to the touch now\?/.test(await text(page, '[data-testid="look-question"]')), 'look: the open question shows');
+    ok((await count(page, '[data-testid="look-thread"] [data-testid="look-question"]')) === 1 && (await count(page, '[data-testid^="look-qa-"]')) === 0, 'thread: before an answer the thread under the raise photo holds the open question only');
+    // The pointed-here ring (wave 2B): on every copy of the raise photo in the panel, at the spot the phone sent (0.4, 0.3).
+    await until(page, () => document.querySelectorAll('[data-testid="chain"] [data-testid="spot-ring"]').length >= 2, null, 5000);
+    const rings = await page.evaluate(() => [...document.querySelectorAll('[data-testid="chain"] [data-testid="spot-ring"]')].map((r) => {
+      const img = r.parentElement.querySelector('img').getBoundingClientRect();
+      const c = r.getBoundingClientRect();
+      return { x: Math.round(((c.left + c.width / 2 - img.left) / img.width) * 100), y: Math.round(((c.top + c.height / 2 - img.top) / img.height) * 100), inDecide: !!r.closest('[data-testid="decide"]') };
+    }));
+    ok(rings.length >= 2 && rings.some((r) => r.inDecide) && rings.every((r) => r.x >= 25 && r.x <= 55 && r.y >= 15 && r.y <= 45), `ring: the pointed-here ring sits on the raise photo where the engineer pointed, on the card and in the triage box (${JSON.stringify(rings)})`);
     ok(/Sample photo read in the preview: no model ran\./.test(card), 'look: the preview says its read is a sample');
     ok(!/[\u2013\u2014\u00b7]/.test(card), 'look: no dashes or middle dots on the card');
     const pre = await prefill(page);
@@ -48,7 +57,23 @@ async function look() {
     await page.goto(panelUrl(key), { waitUntil: 'load' });
     await page.getByTestId('look-card').waitFor();
     const card2 = await text(page, '[data-testid="look-card"]');
-    ok(card2.includes('Is it wet to the touch now?') && card2.includes('yes, damp to the touch') && (await count(page, '[data-testid="look-question"]')) === 0, 'look: the card shows the question and answer, and nothing left to ask');
+    const thread = await text(page, '[data-testid="look-thread"]');
+    ok(thread.includes('Is it wet to the touch now?') && thread.includes('yes, damp to the touch') && (await count(page, '[data-testid="look-question"]')) === 0, `thread: the question and the answer show, and nothing is left to ask (${thread.replace(/\s+/g, ' ')})`);
+    ok(!card2.includes('yes, damp to the touch'), 'thread: the photo read card does not repeat the answer');
+    const line = await page.evaluate(() => {
+      const b = document.querySelector('[data-testid="look-qa-0"]');
+      const d = document.querySelector('[data-testid="decide"]');
+      const img = d?.querySelector('figure img');
+      return { h: Math.round(b.getBoundingClientRect().height), under: !!img && d.contains(b) && b.getBoundingClientRect().top >= img.getBoundingClientRect().bottom, n: document.querySelectorAll('[data-testid^="look-qa-"]').length };
+    });
+    ok(line.n === 1 && line.h <= 48 && line.under, `thread: one line for the question and answer, under the raise photo on the card (${JSON.stringify(line)})`);
+    // Details on tap, by keyboard: Enter opens the line to its full words, Enter again folds it.
+    await page.evaluate(() => document.querySelector('[data-testid="look-qa-0"]').focus());
+    await page.keyboard.press('Enter');
+    const opened = await page.getByTestId('look-qa-0').getAttribute('aria-expanded');
+    await page.keyboard.press('Enter');
+    ok(opened === 'true' && (await page.getByTestId('look-qa-0').getAttribute('aria-expanded')) === 'false', 'thread: Enter opens the line and Enter folds it again');
+    ok(!/[\u2013\u2014\u00b7]/.test(thread), 'thread: no dashes or middle dots');
     const pre2 = await prefill(page);
     ok(pre2.trade === 'plumbing' && pre2.urgent === true, `look: the hazard the answer gave prefills urgent (${JSON.stringify(pre2)})`);
     const r = await call(page, 'photoRead', { issueKey: key });
@@ -59,6 +84,7 @@ async function look() {
     ok(c.ok && c.data.snag.rawText === CAPTURE.text, 'look: the raw words stay frozen');
     await page.getByTestId('look-card').waitFor();
     ok((await count(page, '[data-testid="look-card"]')) === 1, 'look: after triage the read sits under the photo');
+    ok((await count(page, '[data-testid="look-thread"] [data-testid="look-qa-0"]')) === 1, 'thread: after triage the question and answer stay on the item');
     const errs = await errors();
     ok(errs.length === 0, `look: no console errors (${errs.join(' | ')})`);
   } finally {
@@ -104,6 +130,20 @@ async function lookEdges() {
     await page.getByTestId('look-card').waitFor();
     const s = await sideways(page);
     ok(s.scroll <= 0, `edges: at 390 px the panel with the read does not scroll sideways (${s.scroll} ${s.wide.join(', ')})`);
+    // A long answer at 390 px: one line cut short, the whole of it on a tap, and still no sideways scroll.
+    const LONG = 'yes it is damp to the touch and the patch has spread about two feet along the wall since this morning';
+    await call(page, 'lookAnswer', { issueKey: slow, answer: LONG });
+    await page.goto(panelUrl(slow), { waitUntil: 'load' });
+    await page.getByTestId('look-qa-0').waitFor();
+    const cut = await page.evaluate(() => { const b = document.querySelector('[data-testid="look-qa-0"]'); return { cut: b.scrollWidth > b.clientWidth, h: Math.round(b.getBoundingClientRect().height) }; });
+    await page.getByTestId('look-qa-0').click();
+    const whole = await page.evaluate(() => { const b = document.querySelector('[data-testid="look-qa-0"]'); return { cut: b.scrollWidth > b.clientWidth + 1, h: Math.round(b.getBoundingClientRect().height) }; });
+    ok(cut.cut && cut.h <= 48 && !whole.cut && whole.h > cut.h && (await text(page, '[data-testid="look-qa-0"]')).includes(LONG), `thread: at 390 px a long answer is one cut line (${cut.h} px), and a tap shows all of it (${whole.h} px)`);
+    ok((await sideways(page)).scroll <= 0, 'thread: the opened line does not scroll the panel sideways');
+    // An item with no photo read has no thread.
+    await page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-10', { waitUntil: 'load' });
+    await page.getByTestId('chain').waitFor();
+    ok((await count(page, '[data-testid="look-thread"]')) === 0 && (await count(page, '[data-testid="chain"] [data-testid="spot-ring"]')) === 0, 'thread: an item raised on the plan has no thread and no ring');
     const errs = await errors();
     ok(errs.length === 0, `edges: no console errors (${errs.join(' | ')})`);
   } finally {

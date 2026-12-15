@@ -10,7 +10,7 @@ const BASE = process.env.HL_URL ?? 'http://127.0.0.1:5173/';
 const OUT = [process.env.HL_SHOTS ?? 'e2e/.shots', ...(process.env.HL_UPDATE_SHOTS === '1' ? ['docs/screenshots'] : [])];
 OUT.forEach((d) => mkdirSync(d, { recursive: true }));
 const CHROME = process.env.CHROME_PATH ?? '/usr/bin/google-chrome';
-const ONLY = process.env.HL_ONLY; // optional: run one section ("start", "loop", "bill", "views", "nearby", "materials", "dark", "negative")
+const ONLY = process.env.HL_ONLY; // optional: run one section ("start", "loop", "bill", "views", "nearby", "materials", "dark", "negative", "wave2b")
 
 const browser = await chromium.launch({ executablePath: CHROME, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] });
 const errors = [];
@@ -246,6 +246,8 @@ async function tab(page, t) {
   // Every load opens on the tower (owner's rule, 15 Dec): a reload in between puts the lists one List tap away again.
   await page.locator('[data-testid="dashboard"]').first().waitFor({ timeout: 15000 }).catch(() => {});
   if (await page.locator('[data-testid="dashboard"][data-view="tower"]').count()) await showList(page, 400);
+  // Money and Rework are lenses (wave 2B): from one of them, the lists (Site, Overview, Agent activity) are behind List.
+  if (!(await page.getByTestId(`dash-tab-${t}`).count())) await page.getByTestId('view-list').click();
   await page.getByTestId(`dash-tab-${t}`).click();
   await page.waitForTimeout(400);
 }
@@ -831,12 +833,15 @@ if (!ONLY || ONLY === 'views' || ONLY === 'money') {
 if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   // The contractor's running bill: the billing engineer (approver) reads the demo RA-1 sheet, imports RA-3 from a CSV
   // with a column mapping, then certifies RA-1 with one override that needs a reason. The sheet is then read only.
-  let page = await open('?mock&reset&role=approver&lines', { wait: 3000, list: true });
-  check((await page.getByTestId('dash-tab-bills').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('bill-check').isVisible()), 'the approver (billing engineer) opens on the Bills tab');
+  let page = await open('?mock&reset&role=approver&lines', { wait: 3000 });
+  // Every visit opens on the tower; Money (the Bills tab until wave 2B) is one tap from it.
+  await page.getByTestId('dash-tab-bills').click({ timeout: 30000 });
+  await page.getByTestId('bill-check').waitFor();
+  check((await page.getByTestId('dash-tab-bills').getAttribute('aria-pressed')) === 'true' && (await page.getByTestId('bill-check').isVisible()), 'the approver (billing engineer) opens Money from the tower in one tap');
   await demoRole(page, 'qa');
   check((await page.getByTestId('dash-tab-site').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('crew-today').isVisible()), 'switching the demo pill to QA opens the Site tab');
   await demoRole(page, 'approver');
-  check((await page.getByTestId('dash-tab-bills').getAttribute('aria-selected')) === 'true', 'switching back to Approver opens the Bills tab');
+  check((await page.getByTestId('dash-tab-bills').getAttribute('aria-pressed')) === 'true', 'switching back to Approver opens Money');
   await page.goto(BASE + '?mock&tab=overview&lines');
   await page.getByTestId('kpis').waitFor();
   check((await page.getByTestId('dash-tab-overview').getAttribute('aria-selected')) === 'true', 'a deep link (?tab=overview) opens that tab');
@@ -945,7 +950,8 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   check(/Previous certified \$1,274; This bill \$0/.test(await text(page, '[data-testid="ra-cumulative-line"]')), 'RA-4 starts from RA-1 and RA-2 certified to date');
   await page.context().close();
   // The same sheet on a phone: the account table scrolls inside its card, nothing spills.
-  page = await open('?mock&reset&role=approver&lines', { w: 390, h: 844, wait: 3000, list: true });
+  // Money is a lens beside List since wave 2B: its link (?tab=bills) opens it.
+  page = await open('?mock&reset&role=approver&tab=bills&lines', { w: 390, h: 844, wait: 3000 });
   if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
   await page.getByTestId('ra-RA-2').click();
   await page.getByTestId('ra-cumulative').waitFor();
@@ -1282,7 +1288,7 @@ if (!ONLY || ONLY === 'views') {
   for (const [name, q] of [
     ['11-mobile-developer-tower', '?mock&reset&tower'],
     ['33-mobile-developer-overview', '?mock&reset'],
-    ['33b-mobile-developer-bills', '?mock&reset&role=approver'],
+    ['33b-mobile-developer-bills', '?mock&reset&role=approver&tab=bills'],
     ['33c-mobile-developer-overview-tab', '?mock&reset&tab=overview'],
     ['34-mobile-contractor', '?mock&reset&persona=contractor&company=AquaSeal%20Contractors'],
     ['35-mobile-tenant', '?mock&reset&persona=tenant&unit=A-12-1204'],
@@ -1445,8 +1451,8 @@ if (!ONLY || ONLY === 'materials') {
   await go('witness', 'signAndClose');
   check(steps.every((x) => / ok$/.test(x)), `materials: two issues received and HL-10 signed off (${steps.filter((x) => !/ ok$/.test(x)).join('; ') || 'all ok'})`);
   const openBill = async () => {
-    await page.goto(BASE + '?mock&role=approver&lines');
-    await showList(page);
+    // Money is a lens beside List since wave 2B: its link (?tab=bills) opens it.
+    await page.goto(BASE + '?mock&role=approver&tab=bills&lines');
     await page.getByTestId('bill-check').waitFor();
     if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
     await page.getByTestId('bill-recovery-WO-113').waitFor();
@@ -1495,6 +1501,9 @@ if (!ONLY || ONLY === 'dark') {
   await page.context().close();
   // The global page: tower, sidebar and unit table.
   page = await open('?mock&reset&tower&theme=dark', { wait: 6000 });
+  // The unit finder lists on demand (wave 2B): floor 12 by its first digits.
+  await page.getByTestId('find-unit').fill('12');
+  await page.waitForTimeout(300);
   const side = { unit: await contrast(page, 'table.hl-flats .hl-unit'), head: await contrast(page, 'table.hl-flats th'), status: await contrast(page, 'table.hl-flats .hl-unit-tone') };
   check((await isDark(page)) && (await page.getByTestId('tower-canvas').isVisible()) && readable(side), `dark: the tower renders and the unit table is readable (${JSON.stringify(side)})`);
   await shot(page, 'd01-tower-dark');
@@ -1730,6 +1739,69 @@ if (!ONLY || ONLY === 'tighten') {
   await page.getByTestId('steps').waitFor().catch(() => {});
   await page.waitForTimeout(800);
   check((await page.getByTestId('tightened-5').count()) === 0, 'HL-7 shows no tightened step');
+  await page.context().close();
+}
+
+if (!ONLY || ONLY === 'wave2b') {
+  // Wave 2B, visibility and tower cleanup: the lens row over the tower with the red unit turned to the camera, the
+  // unit finder (a search box, results on demand), Rework (the VP headline over the building), and a phone capture's
+  // ring, question thread and clip on the item and on its list row.
+  const page = await open('?mock&reset&role=qa', { wait: 4000 });
+  check((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && (await page.locator('[data-testid="lenses"] button').count()) === 4, 'wave 2B: one row of lenses over the tower, Items pressed');
+  check((await page.locator('table.hl-flats').count()) === 0 && (await page.getByTestId('find-unit').isVisible()), 'wave 2B: a unit finder beside the tower, no ticket list');
+  await shot(page, '70-tower-lenses');
+  await page.getByTestId('find-unit').fill('13');
+  await page.waitForTimeout(300);
+  check((await page.locator('table.hl-flats tbody .hl-unit').count()) === 4, 'wave 2B: typing 13 lists floor 13 on demand');
+  await shot(page, '71-unit-finder');
+  await page.getByTestId('find-unit').fill('');
+  await page.getByTestId('dash-tab-vp').click();
+  await page.getByTestId('vp-headline').waitFor();
+  await page.waitForTimeout(3000);
+  check(/63% of closed items came back \(5 of 8\)\. Rework cost \$1,100 in Plumbing\./.test((await page.getByTestId('vp-headline').innerText()).replace(/\s+/g, ' ')), 'wave 2B: the VP headline reads the reopen rate and the rework dollars by trade');
+  await shot(page, '72-rework-lens');
+  // A phone capture with a pointed spot, a clip and one answered question.
+  // The phone sends a JPEG data URL: the demo's own AI sample (set e), with "AI sample" written into the picture as
+  // testPhoto does, because an uploaded photo gets no label from the UI.
+  const photo = await page.evaluate(async () => {
+    const bmp = await createImageBitmap(await (await fetch('seed/damp-e.jpg')).blob());
+    const c = document.createElement('canvas');
+    c.width = 480;
+    c.height = 360;
+    const g = c.getContext('2d');
+    const k = Math.max(c.width / bmp.width, c.height / bmp.height);
+    g.drawImage(bmp, (c.width - bmp.width * k) / 2, (c.height - bmp.height * k) / 2, bmp.width * k, bmp.height * k);
+    g.font = '600 15px sans-serif';
+    const w = Math.ceil(g.measureText('AI sample').width) + 16;
+    g.fillStyle = 'rgba(0,0,0,0.66)';
+    g.fillRect(Math.round((c.width - w) / 2), 0, w, 26);
+    g.fillStyle = '#fff';
+    g.fillText('AI sample', Math.round((c.width - w) / 2) + 8, 17);
+    return c.toDataURL('image/jpeg', 0.8);
+  });
+  const cap = await page.evaluate(async (dataUrl) => {
+    const { call } = await import(performance.getEntriesByType('resource').map((e) => e.name).find((n) => /\/src\/api\.ts(\?|$)/.test(n)) ?? '/src/api.ts');
+    const made = await call('phoneCapture', { unitId: 'A-12-1204', room: 'Master bath', text: 'Stain on the ceiling by the window', pointX: 0.4, pointY: 0.3, pointFound: true, clip: true, dataUrl, cropDataUrl: dataUrl });
+    if (made.ok) await call('lookAnswer', { issueKey: made.data.issueKey, answer: 'yes, damp to the touch' });
+    return made.ok ? made.data.issueKey : made.error.message;
+  }, photo);
+  check(/^HL-\d+$/.test(cap), `wave 2B: the phone capture is saved (${cap})`);
+  await page.goto(BASE + `?mock&role=qa&view=panel&issue=${cap}`);
+  await page.getByTestId('look-thread').waitFor();
+  await page.waitForTimeout(800);
+  const onItem = { ring: await page.locator('[data-testid="decide"] [data-testid="spot-ring"]').count(), line: await page.getByTestId('look-qa-0').isVisible(), play: await page.getByTestId(`clip-play-${cap}`).count() };
+  check(onItem.ring === 1 && onItem.line && onItem.play === 1, `wave 2B: the item shows the ring, the question and answer under the raise photo, and Play for the clip (${JSON.stringify(onItem)})`);
+  await shot(page, '73-capture-ring-thread', { fullPage: true });
+  await page.getByTestId(`clip-play-${cap}`).click();
+  check(await waitFor(page, `[data-testid="clip-video-${cap}"] video`), 'wave 2B: the clip plays in the panel');
+  // The same browser context keeps the preview's data: the phone width is this page made narrow.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(BASE + '?mock&role=qa&tab=site');
+  await page.getByTestId(`approval-${cap}`).waitFor();
+  await page.waitForTimeout(1200);
+  const onRow = { ring: await page.locator(`[data-testid="approval-${cap}"] [data-testid="spot-ring"]`).count(), play: await page.getByTestId(`clip-play-${cap}`).count() };
+  check(onRow.ring === 1 && onRow.play === 1, `wave 2B: at 390 px the capture row carries the ring on its photo and Play beside it (${JSON.stringify(onRow)})`);
+  await shot(page, '74-row-ring-play-390', { fullPage: true });
   await page.context().close();
 }
 

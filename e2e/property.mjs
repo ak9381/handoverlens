@@ -148,10 +148,12 @@ await page.waitForTimeout(400);
 await noDemo(page, 'walking a unit');
 // The dashboard, every tab.
 await page.getByRole('button', { name: 'Close', exact: true }).first().click().catch(() => undefined);
-await page.getByTestId('mode-overview').click();
-// The dashboard opens on the building; its tabs are behind List.
+// One building: the dashboard is it (wave 2B). The working view's Dashboard button goes back when a unit was picked there.
+if (await page.getByTestId('mode-overview').count()) await page.getByTestId('mode-overview').click();
+// The dashboard opens on the building; its lists are behind List, Money beside it.
 await page.getByTestId('view-list').click();
-for (const t of ['site', 'bills', 'overview']) {
+// Site and Overview are lists; Money (dash-tab-bills) is the lens beside List, so it comes last.
+for (const t of ['site', 'overview', 'bills']) {
   await page.getByTestId(`dash-tab-${t}`).click();
   await page.waitForTimeout(500);
   await noDemo(page, `dashboard ${t} tab`);
@@ -180,7 +182,6 @@ await page.screenshot({ path: `${OUT}/p06-contractor.png` });
 
 // developer: the fixer can't verify their own work, and a real property offers no demo override.
 await go(page, '?mock&persona=developer&role=witness');
-await page.getByTestId('mode-tower').click();
 await page.getByTestId('cell-A-02-201').click();
 await page.getByTestId('pin-HL-1').click();
 await page.getByTestId('quick-check').waitFor();
@@ -191,7 +192,6 @@ check(/A different person has to/.test(await page.locator('.hl-drawer').innerTex
 await noDemo(page, 'a punch item refused for the same person');
 // A different person verifies.
 await go(page, '?mock&as=site-checker&role=witness');
-await page.getByTestId('mode-tower').click();
 await page.getByTestId('cell-A-02-201').click();
 await page.getByTestId('pin-HL-1').click();
 await page.getByTestId('quick-check').waitFor();

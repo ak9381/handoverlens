@@ -161,12 +161,12 @@ async function keyboard() {
   try {
     await page.getByTestId('dash-tab-site').focus();
     await page.keyboard.press('ArrowRight');
-    const moved = await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'dash-tab-bills' && document.activeElement?.getAttribute('aria-selected') === 'true');
-    ok(moved, 'keys: ArrowRight moves to the Bills tab and opens it');
+    const moved = await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'dash-tab-overview' && document.activeElement?.getAttribute('aria-selected') === 'true');
+    ok(moved, 'keys: ArrowRight moves to the Overview tab and opens it');
     await page.keyboard.press('Home');
     ok(await page.evaluate(() => document.activeElement?.getAttribute('data-testid') === 'dash-tab-site'), 'keys: Home goes back to Site');
     await page.getByTestId('approvals').waitFor();
-    const stops = await page.evaluate(() => [...document.querySelectorAll('[data-testid="dash-tab-site"], [data-testid="dash-tab-bills"]')].map((b) => b.tabIndex));
+    const stops = await page.evaluate(() => [...document.querySelectorAll('[data-testid="dash-tab-site"], [data-testid="dash-tab-overview"]')].map((b) => b.tabIndex));
     ok(stops.join(',') === '0,-1', `keys: the tab row is one tab stop (${stops.join(',')})`);
     // The strip: Enter on a count moves focus to that group's heading.
     const cell = page.locator('[data-testid^="wait-strip-"]').nth(1);

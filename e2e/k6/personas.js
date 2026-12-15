@@ -168,8 +168,9 @@ async function qa() {
     await chk(page, ans.ok && ans.data.look && ans.data.look.round === 2, 'qa: the phone answer runs the follow-up round');
     await go(page, `?mock&role=qa&view=panel&issue=${key}`);
     await page.getByTestId('look-card').waitFor();
-    const card2 = await text(page, '[data-testid="look-card"]');
-    await chk(page, card2.includes('yes, damp to the touch') && (await count(page, '[data-testid="look-question"]')) === 0, 'qa: after the round the card shows the answer and asks nothing more');
+    // The question and the answer are the thread under the raise photo (wave 2B), one line; the card asks nothing more.
+    const thread = await text(page, '[data-testid="look-thread"]');
+    await chk(page, thread.includes('yes, damp to the touch') && (await count(page, '[data-testid="look-question"]')) === 0, 'qa: after the round the thread under the photo shows the answer and nothing more is asked');
     await timed('qa-triage', () => page.getByTestId('triage-accept').click(), () => until(page, () => !document.querySelector('[data-testid="triage"]')));
     const tc = await chain(page, key);
     await chk(page, tc && tc.snag.triage === 'accepted' && tc.snag.woId === 'WO-113', `qa: triage accepts it onto AquaSeal's work order (${tc ? `${tc.snag.triage} ${tc.snag.woId}` : '?'})`);

@@ -85,6 +85,9 @@ export async function billCheck() {
     ok(/^Not certified, imported by /.test(st) && !/\s,/.test(st), `bills: the status reads "Not certified, imported by", no space before the comma ("${st}")`);
     await timed('certify', () => page.getByTestId('ra-certify').click(), visible(page, '[data-testid="ra-page"]'));
     ok(/Certified by .* Read only\./.test(await text(page, '[data-testid="ra-status"]')), `bills: Pay app #1 certified, read only (${await text(page, '[data-testid="ra-status"]')})`);
+    // Money is a lens, not a list: List holds Site, Overview and Agent activity.
+    await page.getByTestId('view-list').click();
+    await page.getByTestId('dash-tab-overview').waitFor();
     await timed('tab-overview', () => page.getByTestId('dash-tab-overview').click(), visible(page, '[data-testid="kpi-open"]'));
     ok((await text(page, '[data-testid="dash-tab-bills"] .hl-dash-count')) === '1', 'bills: the Bills tab counts the one claim over allowance');
     const errs = await errors();

@@ -16,13 +16,15 @@ const BEFORE = {
   'settings-contractors': { 390: [56, 82], 1440: [83, 130] },
 };
 const BUDGET = {
-  // +1 control on each list screen since 15 Dec: the List switch (the dashboard opens on the tower; List shows these lists).
-  vp: { 390: [35, 18], 1440: [62, 71] },
-  // 26 at 390: the line table now sits under the Bills tab's Lines switch, one more control (the switch back to the tower).
-  bills: { 390: [26, 26], 1440: [52, 74] },
-  agent: { 390: [16, 7], 1440: [43, 55] },
-  // 57 at 390: the calm dashboard behind the Settings drawer has one more control (Search units beside Raise).
-  'settings-contractors': { 390: [58, 60], 1440: [84, 108] },
+  // Wave 2B: the numbers each screen shows now. The unit list beside every list is gone at 1440 (a search box, results
+  // on demand), and the lens row (Items, Money, Rework, List) replaced Dashboard, Tower and two of the five tabs.
+  // VP (the Rework lens): the controls stay at 35 with the five unit tags on the rework tower (each opens its item).
+  // Texts at 390 go from 18 to 21: the headline the VP asked for is one sentence with its two numbers large (three
+  // blocks), and nothing else was added (the tower's key is said in the headline, the lens name is the pressed button).
+  vp: { 390: [35, 21], 1440: [36, 28] },
+  bills: { 390: [22, 25], 1440: [26, 29] },
+  agent: { 390: [15, 6], 1440: [20, 10] },
+  'settings-contractors': { 390: [58, 55], 1440: [63, 59] },
 };
 
 // innerText leaves out what a closed fold hides, so this is the text a person sees.

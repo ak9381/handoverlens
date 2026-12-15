@@ -1,6 +1,6 @@
 // Calm pass, dashboard slice: the Site tab (Raise first, one index for the waiting list), the sidebar (the tip shown
-// once, the unit list as search plus the units with work), a witness's own decisions first, the VP tab without the
-// unit list, one "open" count everywhere, and Raise from the building (tower, unit, spot, photo, send) with the
+// once, the unit finder: a search box, results on demand), the lenses (Items, Money, Rework, List), a witness's own
+// decisions first, Rework without the unit finder, one "open" count everywhere, and Raise from the building (tower, unit, spot, photo, send) with the
 // "Search units" list as the fallback.
 import { browser } from 'k6/browser';
 import encoding from 'k6/encoding';
@@ -20,10 +20,12 @@ const BEFORE = {
   'witness-home': { 390: [21, 19], 1440: [48, 67] },
 };
 const BUDGET = {
-  // +1 control on each list screen since 15 Dec: the List switch (the dashboard opens on the tower; List shows these lists).
-  site: { 390: [25, 18], 1440: [49, 63] },
-  dashboard: { 390: [25, 18], 1440: [49, 63] },
-  'witness-home': { 390: [14, 12], 1440: [38, 57] },
+  // Wave 2B: at 390 the budget of 25 and 18 holds again (26 and 19 on 5d908ba: crew evidence to review had added a row
+  // and a count). The lens row replaced Dashboard, Tower and two of the five tabs, and one row needs no count beside it.
+  // At 1440 the unit list beside the lists is gone (a search box, results on demand): 30 and 22, from 50 and 64.
+  site: { 390: [25, 18], 1440: [30, 22] },
+  dashboard: { 390: [25, 18], 1440: [30, 22] },
+  'witness-home': { 390: [12, 11], 1440: [17, 15] },
 };
 
 const num = async (page, sel) => Number(((await text(page, sel)) || '').replace(/\D+/g, '') || NaN);
@@ -75,7 +77,8 @@ async function oneOpenCount() {
     await page.getByTestId('dash-tab-vp').click();
     await page.locator('[data-testid="vp-num-open"]').waitFor();
     const vp = await num(page, '[data-testid="vp-num-open"] b');
-    await page.getByTestId('mode-tower').click();
+    // The working tower (a floor or a unit picked, or ?tower) keeps the three status counts.
+    await page.goto(BASE + '?mock&role=qa&tower', { waitUntil: 'load' });
     await page.locator('.hl-stat.open b').waitFor();
     const tower = await num(page, '.hl-stat.open b');
     ok(overview === vp && vp === tower && overview > 0, `counts: one "open" count (Overview ${overview}, VP ${vp}, tower ${tower})`);
@@ -84,12 +87,40 @@ async function oneOpenCount() {
   }
 }
 
-/** The start tip: shown on each visit until an item is opened, the cross hides it for good. The VP tab shows no tip and no unit list. */
+/**
+ * The start tip: shown on each visit until an item is opened, the cross hides it for good. The unit finder (wave 2B):
+ * beside the tower a search box only, no unit list until the person asks; a search lists the units that match in the
+ * tower's words; a result opens the tower on that unit, and Dashboard goes back. Rework has no finder beside it.
+ */
 async function calmSidebar() {
-  const a = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { list: true, name: 'tip' });
+  const a = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"]', { name: 'tip' });
   try {
     await a.page.waitForTimeout(800);
     const first = await count(a.page, '[data-testid="start-here"]');
+    // No ticket list beside the building: the tower says which units have work.
+    ok((await count(a.page, '[data-testid="find-unit"]')) === 1 && (await count(a.page, 'table.hl-flats')) === 0, `sidebar: beside the tower a search box and no unit list (${await count(a.page, 'table.hl-flats tbody tr')} rows)`);
+    ok((await count(a.page, '[data-testid="mode-tower"]')) === 0 && (await count(a.page, '[data-testid="mode-overview"]')) === 0, 'sidebar: no Dashboard and Tower switch beside the one tower');
+    await a.page.evaluate(() => document.querySelector('[data-testid="find-unit"]')?.focus());
+    await a.page.keyboard.type('19');
+    await a.page.waitForTimeout(300);
+    const found = await a.page.evaluate(() => [...document.querySelectorAll('table.hl-flats tbody .hl-unit')].map((b) => b.textContent));
+    ok(found.length === 4 && found.every((f) => /^19/.test(f)) && found.includes('1902'), `sidebar: typing 19 in Find a unit lists floor 19's units, the quiet ones too (${found.join(', ')})`);
+    const states = await a.page.evaluate(() => [...document.querySelectorAll('table.hl-flats tbody tr:not(.note) .hl-unit-tone')].map((t) => t.textContent.trim()));
+    ok(states.length === 4 && states.every((t) => /^(Many open|Some open|All fixed|No issues)$/.test(t)), `sidebar: each result says its state in the tower's words (${states.join(', ')})`);
+    await a.page.keyboard.type('9');
+    await a.page.waitForTimeout(300);
+    ok(/No units match/.test(await text(a.page, 'table.hl-flats')), 'sidebar: a search with no match says so');
+    for (let i = 0; i < 3; i++) await a.page.keyboard.press('Backspace');
+    await a.page.waitForTimeout(300);
+    ok((await count(a.page, 'table.hl-flats')) === 0, 'sidebar: clearing the search takes the list away again');
+    // A result opens the tower on that unit (keyboard: the result is a button), and Dashboard goes back.
+    await a.page.keyboard.type('1901');
+    await a.page.waitForTimeout(300);
+    await a.page.evaluate(() => document.querySelector('table.hl-flats tbody .hl-unit')?.focus());
+    await a.page.keyboard.press('Enter');
+    ok(await until(a.page, () => !!document.querySelector('[data-testid="open-unit"]') && /1901/.test(document.querySelector('[data-testid="open-unit"]').textContent), null, 8000), 'sidebar: a result opens the tower on that unit, ready to open it');
+    await a.page.getByTestId('mode-overview').click();
+    ok(await until(a.page, () => !!document.querySelector('[data-testid="dashboard"][data-view="tower"]'), null, 5000), 'sidebar: Dashboard goes back to the tower dashboard');
     await a.page.goto(BASE + '?mock&role=qa', { waitUntil: 'load' });
     await a.page.locator('[data-testid="dashboard"]').waitFor();
     await a.page.waitForTimeout(800);
@@ -100,17 +131,9 @@ async function calmSidebar() {
     await a.page.locator('[data-testid="dashboard"]').waitFor();
     await a.page.waitForTimeout(800);
     ok(first === 1 && again === 1 && (await count(a.page, '[data-testid="start-here"]')) === 0, `sidebar: the tip shows on each visit until an item is opened (${first}, ${again}), then not again`);
-    // The unit list: search plus the units with work; a search shows every unit that matches.
-    const states = await a.page.evaluate(() => [...document.querySelectorAll('table.hl-flats tbody tr:not(.note) .hl-unit-tone')].map((t) => t.textContent.trim()));
-    ok(states.length > 0 && states.every((t) => /^(Many open|Some open)$/.test(t)), `sidebar: the unit list shows only units with work left, in the tower's words (${states.length} rows)`);
-    await a.page.evaluate(() => document.querySelector('[data-testid="find-unit"]')?.focus());
-    await a.page.keyboard.type('19');
-    await a.page.waitForTimeout(300);
-    const found = await a.page.evaluate(() => [...document.querySelectorAll('table.hl-flats tbody .hl-unit')].map((b) => b.textContent));
-    ok(found.length === 4 && found.every((f) => /^19/.test(f)) && found.includes('1902'), `sidebar: typing 19 in Find a unit lists floor 19's units, the quiet ones too (${found.join(', ')})`);
     await a.page.getByTestId('dash-tab-vp').click();
     await a.page.locator('[data-testid="vp-num-open"]').waitFor();
-    ok((await count(a.page, '[data-testid="find-unit"]')) === 0 && (await count(a.page, 'table.hl-flats')) === 0, 'sidebar: the VP tab has no unit list beside it');
+    ok((await count(a.page, '[data-testid="find-unit"]')) === 0 && (await count(a.page, 'table.hl-flats')) === 0, 'sidebar: Rework has no unit finder beside it');
   } finally {
     await a.context.close();
   }
@@ -126,6 +149,62 @@ async function calmSidebar() {
     ok(gone && (await count(b.page, '[data-testid="start-here"]')) === 0, 'sidebar: the cross (by keyboard) hides the tip, and it stays hidden after a reload');
   } finally {
     await b.context.close();
+  }
+}
+
+/**
+ * The lenses (wave 2B): one row, Items, Money, Rework and List, one pressed. Money and Rework keep the ids of the tabs
+ * they replaced and ?tab= still links to them; List holds three lists, not five; the keyboard reaches each.
+ */
+async function lenses() {
+  for (const w of WIDTHS) {
+    const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"][data-view="tower"]', { width: w, height: w === 390 ? 844 : 900, name: 'lenses' });
+    try {
+      await page.waitForTimeout(800);
+      const row = () => page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => `${b.textContent.trim().replace(/\d.*$/, '')}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join(' '));
+      ok((await row()) === 'Items* Money Rework List', `${w}px lenses: the tower opens on Items (${await row()})`);
+      ok((await count(page, '.hl-dash-tabs [role="tab"]')) === 0, `${w}px lenses: no tab row over the tower`);
+      await page.evaluate(() => document.querySelector('[data-testid="dash-tab-bills"]')?.focus());
+      await page.keyboard.press('Enter');
+      ok(await until(page, () => !!document.querySelector('[data-testid="money-tower"]'), null, 10000) && /Money\*/.test(await row()), `${w}px lenses: Money (keyboard) puts the pay app on the tower (${await row()})`);
+      ok((await count(page, '.hl-dash-tabs [role="tab"]')) === 0, `${w}px lenses: Money has no tab row`);
+      await page.getByTestId('dash-tab-vp').click();
+      ok(await until(page, () => !!document.querySelector('[data-testid="vp-headline"]'), null, 10000) && /Rework\*/.test(await row()), `${w}px lenses: Rework shows the VP headline (${await row()})`);
+      await page.getByTestId('view-list').click();
+      await page.locator('[data-testid="approvals"]').waitFor();
+      const tabs = await page.evaluate(() => [...document.querySelectorAll('.hl-dash-tabs [role="tab"]')].map((t) => t.textContent.trim().replace(/\s*\d+$/, '')));
+      ok(tabs.join(', ') === 'Site, Overview, Agent activity' && /List\*/.test(await row()), `${w}px lenses: List holds three lists, Site first (${tabs.join(', ')})`);
+      await page.getByTestId('dash-tab-overview').click();
+      await page.locator('[data-testid="kpi-open"]').waitFor();
+      await page.getByTestId('dash-tab-bills').click();
+      await page.locator('[data-testid="money-tower"]').waitFor();
+      await page.getByTestId('view-list').click();
+      ok(await until(page, () => document.querySelector('[data-testid="dash-tab-overview"]')?.getAttribute('aria-selected') === 'true', null, 5000), `${w}px lenses: List opens the list looked at last (Overview)`);
+      await page.getByTestId('view-list').click();
+      ok(await until(page, () => !!document.querySelector('[data-testid="dashboard"][data-view="tower"]'), null, 5000), `${w}px lenses: a second tap on List goes back to the tower`);
+      await page.getByTestId('view-list').click();
+      await page.locator('#dash-panel').waitFor();
+      await page.getByTestId('lens-items').click();
+      ok(await until(page, () => !!document.querySelector('[data-testid="dashboard"][data-view="tower"]'), null, 5000), `${w}px lenses: Items goes back to the tower`);
+      const side = await page.evaluate(() => document.scrollingElement.scrollWidth - document.documentElement.clientWidth);
+      ok(side <= 1, `${w}px lenses: no sideways scroll (${side})`);
+      const e = await errors();
+      ok(e.length === 0, `${w}px lenses: no console errors (${e.join(' | ')})`);
+    } finally {
+      await context.close();
+    }
+  }
+  // Deep links keep working: each ?tab= opens its lens or its list.
+  const want = { bills: '[data-testid="money-tower"], [data-testid="bill-check"]', vp: '[data-testid="vp-headline"]', site: '[data-testid="approvals"]', overview: '[data-testid="kpi-open"]', agent: '[data-testid="agent-activity"], [data-testid="activity-row"]' };
+  for (const [tab, sel] of Object.entries(want)) {
+    const { context, page } = await openPage(browser, `?mock&role=${tab === 'bills' ? 'approver' : 'qa'}&tab=${tab}`, '[data-testid="dashboard"]', { name: 'deeplink' });
+    try {
+      const shown = await until(page, (s) => !!document.querySelector(s), sel, 10000);
+      const marked = await page.evaluate((t) => document.querySelector(`[data-testid="dash-tab-${t}"]`)?.getAttribute(t === 'bills' || t === 'vp' ? 'aria-pressed' : 'aria-selected'), tab);
+      ok(shown && marked === 'true' && (await page.getByTestId('dashboard').getAttribute('data-tab')) === tab, `deep link: ?tab=${tab} opens it (shown ${shown}, marked ${marked})`);
+    } finally {
+      await context.close();
+    }
   }
 }
 
@@ -207,4 +286,4 @@ async function raiseSearch() {
   }
 }
 
-export const groups = { calmSite, oneOpenCount, calmSidebar, calmWitness, raiseFromTower, raiseSearch };
+export const groups = { calmSite, oneOpenCount, calmSidebar, lenses, calmWitness, raiseFromTower, raiseSearch };

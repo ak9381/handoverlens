@@ -653,6 +653,23 @@ export async function vp() {
     await timed('vp-tab', () => page.getByTestId('dash-tab-vp').click(), visible(page, '[data-testid="vp-strip"]'));
     const opts = await page.evaluate(() => [...document.querySelectorAll('[data-testid="vp-project"] option')].map((o) => o.textContent));
     ok(opts.length === 1 && /^DemoDev Skyline/.test(opts[0]) && /1 project set up/.test(await text(page, '.hl-vp-head')), `vp: the project select shows DemoDev Skyline and "1 project set up" (${opts.join(', ')})`);
+    // The headline (wave 2B): the reopen rate with its n and the rework dollars per trade, one sentence, the first thing on the page.
+    const head = (await text(page, '[data-testid="vp-headline"]')).replace(/\s+/g, ' ').trim();
+    const api = await call(page, 'getVpSummary', {});
+    ok(head === '63% of closed items came back (5 of 8). Rework cost $1,100 in Plumbing.', `vp headline: the reopen rate with its n and the rework dollars by trade (${head})`);
+    ok(api.ok && api.data.rework.rate === '63%' && api.data.rework.reopened.text === '5 of 8' && api.data.rework.byTrade.map((t) => `${t.text} ${t.trade}`).join() === '$1,100 Plumbing', `vp headline: the numbers are the service's own (${api.ok ? JSON.stringify([api.data.rework.rate, api.data.rework.reopened.text, api.data.rework.total.text]) : api.error.message})`);
+    // The rework tower's code arrives after the numbers (the gadget never loads it); its frame holds the place.
+    await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
+    const order = await page.evaluate(() => { const h = document.querySelector('[data-testid="vp-headline"]').getBoundingClientRect(); const t = document.querySelector('[data-testid="vp-tower"]').getBoundingClientRect(); const s = document.querySelector('[data-testid="vp-strip"]').getBoundingClientRect(); return h.bottom <= t.top + 1 && t.bottom <= s.top + 1 && h.top < innerHeight; });
+    ok(order, 'vp headline: the top line, then the building, then the numbers');
+    // Rework on the building: the five units where a repair came back are lit, 1302 with its dollars; a tap opens the item.
+    const lit = await page.getByTestId('vp-tower').getAttribute('data-units');
+    ok(lit === '5' && (await until(page, () => /\$1,100/.test(document.querySelector('[data-testid="vp-tower"] [data-testid="money-tag-1302"], [data-testid="vp-tower"] [data-testid="money-cell-1302"]')?.textContent ?? ''), null, 15000)), `vp tower: 5 units lit, unit 1302 tagged $1,100 (${lit})`);
+    ok((await count(page, '[data-testid="vp-view"] .hl-kpis.strip')) === 1 && (await count(page, '[data-testid="vp-view"] svg.chart, [data-testid="vp-view"] canvas.chart')) === 0, 'vp headline: no chart card was added');
+    ok(/Rework dollars are the pay app lines billed/.test(await page.evaluate(() => document.querySelector('.hl-vp-how .hl-score-note').textContent)), 'vp headline: the basis of the dollars is behind How this is counted');
+    await page.locator('[data-testid="vp-tower"] [data-testid="money-tag-1302"], [data-testid="vp-tower"] [data-testid="money-cell-1302"]').first().click();
+    ok(await until(page, () => /HL-19/.test(document.querySelector('.hl-drawer [data-testid="chain"]')?.textContent ?? ''), null, 10000), 'vp tower: a tap on unit 1302 opens HL-19, the return visit its dollars sit on');
+    await page.getByTestId('drawer-close').click();
     const first = await text(page, '[data-testid="vp-num-provenFirstTime"]');
     const held = await text(page, '[data-testid="vp-num-held"]');
     ok(/3 of 8/.test(first) && /\$4,340/.test(held) && /recommended/.test(held), `vp: the strip reads "3 of 8" proven first time and $4,340 held, recommended (${first.replace(/\s+/g, ' ')} | ${held.replace(/\s+/g, ' ')})`);
@@ -978,6 +995,12 @@ async function beforeAfter() {
     // Phases: it opens on raise and final; every stop steps through, both sides one phase at a time.
     const journey = `${card} [data-testid="ba-journey"]`;
     ok((await page.locator(journey).getAttribute('data-end')) === 'ends', 'the panel opens on raise and final, the pair the AI line is about');
+    // Calm (wave 2B): the slider alone at first sight; every photo in order is one tap away, by keyboard too.
+    const allSum = `${card} [data-testid="ba-all"] > summary`;
+    ok((await page.evaluate((s) => document.querySelector(s).closest('details').open, allSum)) === false && /^All 9 photos$/.test((await text(page, allSum)).trim()), `the strip of every photo is folded at first sight (${(await text(page, allSum)).trim()})`);
+    await page.evaluate((s) => document.querySelector(s).focus(), allSum);
+    await page.keyboard.press('Enter');
+    ok(await until(page, (s) => document.querySelector(s).closest('details').open, allSum, 3000), 'Enter on All 9 photos opens the strip');
     const stops = await count(page, `${card} .hl-ba-stop`);
     ok(stops === 9, `HL-10 has 9 stops: the raise photo and 8 steps (${stops})`);
     await timed('ba-stop', () => page.locator(`${card} [data-testid="ba-stop-1"]`).click(), () => until(page, (s) => document.querySelector(s).getAttribute('data-end') === '1', journey));
@@ -1045,6 +1068,7 @@ async function beforeAfterGaps() {
     const gaps = await page.evaluate((s) => [...document.querySelectorAll(`${s} .hl-ba-stop.gap`)].map((b) => b.getAttribute('aria-label')), card);
     ok(gaps.length === 3 && gaps[0] === '7. No photo for step 6', `steps 6 to 8 are empty stops named for the step (${gaps.join(', ')})`);
     ok((await page.evaluate((s) => getComputedStyle(document.querySelector(`${s} .hl-ba-stop.gap`)).borderStyle, card)) === 'dashed', 'an empty stop is dashed');
+    await page.locator(`${card} [data-testid="ba-all"] > summary`).click();
     await page.locator(`${card} [data-testid="ba-stop-6"]`).click();
     ok(/No photo for step 6/.test(await text(page, `${card} [data-testid="ba-after"] .hl-ba-none.gap`)), 'the empty stop shows its gap in the after half');
     ok((await errors()).length === 0, 'no page errors');

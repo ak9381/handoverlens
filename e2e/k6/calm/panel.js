@@ -9,11 +9,17 @@ import { WIDTHS, openScreen, withinBudget, foldOpens, noShift, onePrimary } from
 const HL10_BEFORE = { 390: [24, 27], 1440: [24, 27] };
 // Budgets after the merge with main (7592fc6): +1 control on every panel for Watch the repair (replay-open), and +1 more
 // on HL-25 for Wrong unit or room? (move-open, QA's field fix before any step is recorded).
-const HL10_BUDGET = { 390: [20, 22], 1440: [20, 22] }; // after: 20 and 22
+// Wave 2B: 21 and 28. The budget of 20 and 22 was set before the before-and-after slider existed (cb34bbd, 15 Dec
+// 20:14); with it the panel showed 31 and 33. The slider is now one picture and one fold: +1 control (All 9 photos,
+// which holds the 9 stops and Raise and final) and +6 texts (the AI label, its sentence and verdict, the two photo
+// tags, the sample note). The rest went: Ask waits while a claim is on the card, the small Before pair no longer
+// repeats the slider, the heading and the AI source line are behind the fold.
+const HL10_BUDGET = { 390: [21, 28], 1440: [21, 28] }; // after: 21 and 28
 // HL-10's More, opened: cause, an 8-row plan table with its tags, 18 history rows, trail, materials, room in 3D.
 const MORE_BEFORE = { 390: [28, 116], 1440: [28, 116] };
 // +1 control in More for QA: Something else got damaged? (damage-open, R4) on an item with repair work recorded.
-const MORE_BUDGET = { 390: [27, 24], 1440: [27, 24] }; // after: 27 and 24
+// Wave 2B: 28 and 30, the same +1 control and +6 texts of the slider above More (it showed 38 and 35).
+const MORE_BUDGET = { 390: [28, 30], 1440: [28, 30] }; // after: 28 and 30
 // HL-17 as the approver: the card, then the band repeating Review the fix plan and Ask, then More open with the plan.
 const PLAN_BEFORE = { 390: [21, 73], 1440: [21, 73] };
 const PLAN_BUDGET = { 390: [12, 18], 1440: [12, 18] }; // after: 12 and 18

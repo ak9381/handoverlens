@@ -57,6 +57,18 @@ async function opensOnTower() {
     ok(await towerUp(page), 'the dashboard opens on the 3D tower');
     ok((await count(page, '[data-testid="approvals"], [data-testid="dash-panel"], table.hl-flats')) === 0, 'no ticket list or unit table on the tower dashboard');
     ok((await text(page, '[data-testid="view-list"]')).trim() === 'List', 'a small List switch sits above the tower');
+    // The tower opens turned to the unit with the most left to do (wave 2B), so the one red unit never faces away.
+    const red = await page.evaluate(() => document.querySelector('[data-testid^="key-"][data-tone="many"]')?.dataset.key ?? null);
+    await page.waitForTimeout(1500);
+    const turned = await page.evaluate(async (id) => {
+      const { turnToFace } = await import('/src/tone.ts');
+      let y = null;
+      window.__hlTower3d.traverse((o) => { if (y === null && o.type === 'Group' && Math.abs(o.rotation.y) > 0.001) y = o.rotation.y; });
+      const want = turnToFace(id);
+      return { y, want, off: y === null || want === undefined ? 9 : Math.abs(Math.atan2(Math.sin(y - want), Math.cos(y - want))) };
+    }, red);
+    ok(!!red && turned.off < 0.5, `the tower opens with the red unit (${red}) turned to the camera (turn ${Number(turned.y).toFixed(2)}, wanted ${Number(turned.want).toFixed(2)})`);
+    ok((await page.getByTestId('lens-items').getAttribute('aria-pressed')) === 'true' && (await count(page, '[data-testid="lenses"] button')) === 4, 'one row of lenses over the tower: Items pressed, Money, Rework, List');
     const legend = (await text(page, '[data-testid="tone-legend"]')).replace(/\s+/g, ' ');
     ok(/Many open \d+ Some open \d+ All fixed \d+ No issues \d+/.test(legend), `the legend names the four colors with counts ("${legend}")`);
     const e = await errs(page);
@@ -147,7 +159,7 @@ async function listToggle() {
     await page.goto(BASE + '?mock', { waitUntil: 'load' });
     ok(await page.locator(READY).waitFor({ timeout: 10000 }).then(() => true, () => false), 'after a reload the dashboard opens on the tower again, not the list');
     await page.goto(BASE + '?mock&tab=bills', { waitUntil: 'load' });
-    ok(await page.locator('[data-testid="dash-tab-bills"][aria-selected="true"]').waitFor({ timeout: 10000 }).then(() => true, () => false), 'a link to a tab opens the lists on that tab');
+    ok(await page.locator('[data-testid="dash-tab-bills"][aria-pressed="true"]').waitFor({ timeout: 10000 }).then(() => true, () => false), 'a link to Bills (?tab=bills) opens the Money lens');
   } finally {
     await context.close();
   }
@@ -320,7 +332,7 @@ async function landingIsTower() {
     await again.goto(BASE + '?mock', { waitUntil: 'load' });
     ok(await again.locator(READY).waitFor({ timeout: 15000 }).then(() => true, () => false), 'landing: a new visit opens on the tower, not on the lists picked before');
     ok((await count(again, '[data-testid="approvals"], table.hl-flats')) === 0, 'landing: no ticket list or unit table on the landing tower');
-    ok(await again.locator('[data-testid="mode-tower"]').isVisible(), 'landing: the Tower tab stays one tap away');
+    ok((await again.locator('[data-testid="lens-items"]').getAttribute('aria-pressed')) === 'true' && (await count(again, '[data-testid="mode-tower"]')) === 0, 'landing: one tower, on its Items lens, with no second Tower tab');
   } finally {
     await context.close();
   }
@@ -403,6 +415,10 @@ async function dotRule() {
     await until(page, () => document.querySelectorAll('.hl-mini[data-flat]').length === 4, null, 10000);
     const plan = await call(page, 'getPlanView', {});
     const want = Object.fromEntries(plan.data.units.filter((u) => u.floor === 12).map((u) => [u.unitId, rule(u.snags)]));
+    // The unit finder lists on demand (wave 2B): floor 12's units by their first digits.
+    ok((await count(page, 'table.hl-flats')) === 0, 'floor slice: no unit list beside the tower until a search');
+    await page.locator('[data-testid="find-unit"]').fill('12');
+    await page.waitForTimeout(300);
     const seen = await page.evaluate(() => ({
       tags: Object.fromEntries([...document.querySelectorAll('.hl-mini[data-flat]')].map((m) => [m.dataset.flat, (m.querySelector('.hl-dot').className.match(/tone-(\w+)/) || [])[1]])),
       rows: Object.fromEntries([...document.querySelectorAll('table.hl-flats tbody tr')].filter((r) => r.querySelector('.hl-unit-tone')).map((r) => [r.querySelector('.hl-unit').textContent.trim(), r.querySelector('.hl-unit-tone').dataset.tone])),

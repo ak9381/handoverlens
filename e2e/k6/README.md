@@ -33,6 +33,13 @@ HL_ONLY=lands k6 run e2e/k6/money.js           # Bills as the tower with money o
 # vpPanelOpen (tabs and VP numbers with the panel open); journeys.js billCheck (line numbers, status comma).
 # KVS read budget (15 Dec): tower-dashboard.js oneCallReads counts resolver calls (window.__hlCalls): a tower load is
 # one getHome, a write's rereads one getHome each (the 5 s one skipped once the 1.5 s one shows it), a panel one getIssuePanel.
+# Wave 2B (15 Dec): photo-look.js look and lookEdges (the question thread under the raise photo, one line each, Enter
+# opens it; the pointed-here ring on the raise photo; a long answer at 390 px), recheck.js wrongUnit (Play the clip in
+# the panel, on the waiting row at 390 px and on the contractor's queue row), features.js vp (the headline: reopen rate
+# with its n and rework dollars per trade, the rework tower, the basis behind How this is counted) and beforeAfter (All
+# 9 photos folds the strip), tower-dashboard.js opensOnTower (the red unit turned to the camera, the lens row),
+# redesign-calm.js calmSidebar (the unit finder: a search box, results on demand) and lenses (Items, Money, Rework,
+# List at 390 and 1440, three lists behind List, every ?tab= link).
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```
