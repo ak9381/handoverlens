@@ -881,8 +881,9 @@ async function laborEdges() {
 
 /**
  * 17. A site an older seed loaded (one-atlas-armd, 15 Dec; ?mock&oldseed): headcounts off, musters with no crew
- * evidence, 3 items deleted in Jira while nothing listened and 2 graph records of forgotten items. Reset the demo says
- * how many it removed and the graph line counts the 27; the tip's Open HL-3 says who you are even as the Witness
+ * evidence, 3 items deleted in Jira while nothing listened, 2 graph records of forgotten items, and the 14 Dec tests: a
+ * kept re-check comeback missing from the graph and a Rovo scan draft from a test item since deleted. Reset the demo says
+ * how many it removed, the graph line counts all 28 punch items with none waiting, and the scan banner is gone; the tip's Open HL-3 says who you are even as the Witness
  * already; switching to QA in the pill brings the headcount and the waiting evidence; Pay app #1's labor line has the trail.
  */
 async function oldSeed() {
@@ -890,12 +891,19 @@ async function oldSeed() {
   try {
     const before = (await text(page, '[data-testid="graph-counts"]')).trim();
     await chk(page, /^In Teamwork Graph: 32 items/.test(before), `oldseed: before the reset the graph still counts the deleted and forgotten items ("${before}")`);
+    // The 14 Dec test scan sits on QA's Site tab as a banner before the reset.
+    await go(page, '?mock&role=qa&tab=site');
+    await page.getByTestId('raise-card').waitFor();
+    await chk(page, (await count(page, '[data-testid="scan-draft"]')) === 1, `oldseed: before the reset the test scan shows ("${await text(page, '[data-testid="scan-draft"]')}")`);
+    await go(page, '?mock&view=admin');
+    await page.getByTestId('reset-btn').waitFor();
     await page.getByTestId('reset-btn').click();
     await page.getByTestId('reset-confirm').waitFor();
     await timed('admin-reset', () => page.getByTestId('reset-yes').click(), () => until(page, () => /The demo is reset/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 20000));
     const said = (await text(page, '[data-testid="setup-demodev"] .hl-msg')).trim();
     await chk(page, said === 'Removed 5 items deleted in Jira. The demo is reset: HL-3 is back to steps 1 and 2 recorded.', `oldseed: the reset says how many items deleted in Jira it removed ("${said}")`);
-    await chk(page, await until(page, () => /^In Teamwork Graph: 27 items/.test(document.querySelector('[data-testid="graph-counts"]')?.innerText ?? '')), `oldseed: the graph line counts the 27 punch items ("${await text(page, '[data-testid="graph-counts"]')}")`);
+    await chk(page, await until(page, () => /^In Teamwork Graph: 28 items/.test(document.querySelector('[data-testid="graph-counts"]')?.innerText ?? '')), `oldseed: the graph line counts the 27 demo items and the kept comeback ("${await text(page, '[data-testid="graph-counts"]')}")`);
+    await chk(page, (await count(page, '.hl-adm-wait')) === 0, `oldseed: nothing waits to retry ("${await text(page, '[data-testid="graph-line"]')}")`);
     await clean(page, errors, 'oldseed admin');
 
     // The tip, with the role already the Witness: the line beside the switcher still says who you are.
@@ -914,6 +922,7 @@ async function oldSeed() {
     await page.getByTestId('demo-pill-open').click();
     await page.getByTestId('demo-role-qa').click();
     await chk(page, await until(page, () => !!document.querySelector('[data-testid="crew-today"]'), null, 10000), 'oldseed: QA from the pill sees the daily headcount');
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="raise-open"]'), null, 10000) && (await count(page, '[data-testid="scan-draft"]')) === 0, 'oldseed: after the reset no scan banner is left on the Site tab');
     const d0 = await laborDay(page);
     await chk(page, d0 && d0.state === 'waiting' && d0.notSeen === 2 && d0.evidence.length === 1, `oldseed: HL-10's day has the crew evidence waiting (${d0 ? `${d0.state} ${d0.notSeen} ${d0.evidence.length}` : 'no day'})`);
     await chk(page, await until(page, () => !!document.querySelector('[data-testid="labor-review"]'), null, 10000) && (await count(page, `[data-testid="labor-review-WO-113-${d0 && d0.day}"]`)) === 1, 'oldseed: the evidence waits on QA on the Site tab');

@@ -107,6 +107,14 @@ export class GraphDesk {
     return (await this.h.store.listMeta(ITEM_PREFIX)).map((m) => m.key.slice(ITEM_PREFIX.length));
   }
 
+  /** Every punch item in keys (or stored) with no record here is pushed: a reset ends with each item in the graph. */
+  async syncMissing(keys: string[] = []): Promise<{ pushed: number; failed: number }> {
+    if (!(await this.connection())) return { pushed: 0, failed: 0 };
+    const have = new Set(await this.itemKeys());
+    const want = [...new Set([...(await this.h.store.listSnags()).map((s) => s.issueKey), ...keys])].filter((k) => !have.has(k));
+    return want.length ? this.syncKeys(want) : { pushed: 0, failed: 0 };
+  }
+
   /** The daily trigger: items whose push failed earlier. */
   async retryPending(): Promise<void> {
     const pending = (await this.h.store.getMeta<string[]>(PENDING_KEY)) ?? [];

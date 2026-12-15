@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { HandoverService } from '../src/service/service';
 import { FakeConfluence, FakeGraph, FakeJira, FakeJiraAdmin, MemoryStore } from '../src/service/memory';
 import { CONNECTION_KEY } from '../src/service/graphSync';
+import { graphIds } from '../src/core/graphMap';
 import { makeOlderSite } from '../src/service/olderSite';
 import { SEED_SNAGS } from '../src/seed/demodev';
 import { resetInBatches, type Run } from '../static/building/src/demoLoad';
@@ -20,7 +21,7 @@ async function site(older: boolean) {
   jira.validator = (k) => svc.validateClose(k);
   await store.putMeta(CONNECTION_KEY, { connectionId: 'conn-1', at: '2026-12-01T00:00:00.000Z' });
   expect((await svc.seedDemo(admin, {})).ok).toBe(true);
-  const old = older ? await makeOlderSite(svc, store, jira, admin) : { deleted: [], orphans: [] };
+  const old = older ? await makeOlderSite(svc, store, jira, admin) : { deleted: [], orphans: [], comeback: '' };
   const run: Run = (name, payload) => (svc as unknown as Record<string, (c: unknown, p: unknown) => Promise<any>>)[name](admin, payload);
   return { svc, store, jira, graph, run, old };
 }
@@ -43,7 +44,9 @@ async function story(m: Awaited<ReturnType<typeof site>>) {
     story: day && { notSeen: day.notSeen, state: day.state, evidence: day.evidence.map((e) => [e.status, e.names.length]) },
     trail: billDay?.evidence?.map((e) => e.status),
     graphItems: graph.ok && graph.data.items,
+    pending: graph.ok && graph.data.pending,
     items: (await m.store.listSnags()).length,
+    scanDraft: ((await m.svc.getScanDraft(admin)) as { data: unknown }).data,
   };
 }
 
@@ -52,17 +55,27 @@ describe('Reset the demo on a site an older seed loaded', () => {
     const fresh = await site(false);
     expect(await resetInBatches(fresh.run)).toBeNull();
     const want = await story(fresh);
-    expect(want).toMatchObject({ doorCodes: true, headcountOn: true, canReview: true, story: { notSeen: 2, state: 'waiting', evidence: [['waiting', 5]] }, trail: ['waiting'], graphItems: 27, items: 27 });
+    expect(want).toMatchObject({ doorCodes: true, headcountOn: true, canReview: true, story: { notSeen: 2, state: 'waiting', evidence: [['waiting', 5]] }, trail: ['waiting'], graphItems: 27, pending: 0, items: 27, scanDraft: null });
 
     const m = await site(true);
-    // Before: headcounts off, no evidence, three deleted items still here and five extra graph records.
+    // Before: headcounts off, no evidence, three deleted items still here, five extra graph records, the comeback
+    // missing from the graph (32 records for 31 items) and the scan banner from a deleted test item.
     expect((await m.store.getSettings()).crewMusters).toBe(false);
     expect((await m.svc.graphStatus(admin)).ok && (await m.svc.graphStatus(admin) as { data: { items: number } }).data.items).toBe(32);
+    expect(await m.store.getMeta(`twg:item:${m.old.comeback}`)).toBeUndefined();
+    expect((await m.store.listSnags()).length).toBe(31);
+    expect(((await m.svc.getScanDraft(admin)) as { data: unknown }).data).toMatchObject({ defect: 'crack in the wall by the window' });
     const removed: number[] = [];
     expect(await resetInBatches(m.run, undefined, undefined, (n) => removed.push(n))).toBeNull();
     expect(removed).toEqual([5]);
-    expect(await story(m)).toEqual(want);
+    // The same story, plus the kept comeback: 28 punch items and 28 in the graph, nothing waiting to retry.
+    expect(await story(m)).toEqual({ ...want, items: 28, graphItems: 28 });
     for (const k of [...m.old.deleted, ...m.old.orphans]) expect(await m.store.getMeta(`twg:item:${k}`)).toBeUndefined();
+    for (const x of await m.store.listSnags()) expect(await m.store.getMeta(`twg:item:${x.issueKey}`), x.issueKey).toBeDefined();
+    expect(m.graph.objects.has(graphIds.item(m.old.comeback))).toBe(true);
+    // No scan draft or leftover row of a gone item stays; the kept comeback's rows do.
+    expect(await m.store.listMeta('scan:')).toEqual([]);
+    expect(await m.store.getMeta(`triageDraft:${m.old.deleted[0]}`)).toBeUndefined();
     // A second reset has nothing more to remove.
     removed.length = 0;
     expect(await resetInBatches(m.run, undefined, undefined, (n) => removed.push(n))).toBeNull();
@@ -78,6 +91,34 @@ describe('Reset the demo on a site an older seed loaded', () => {
     const r = await m.svc.syncGraph(admin);
     expect(r.ok && r.data.removedDeleted).toBe(1);
     expect(r.ok && r.data.status.items).toBe(27);
+  });
+
+  it('a sweep keeps the record of a live item the item list missed (an index lagging a fresh write)', async () => {
+    const m = await site(false);
+    const [kept] = (await m.store.listSnags()).map((x) => x.issueKey);
+    const list = m.store.listSnags.bind(m.store);
+    m.store.listSnags = async () => (await list()).filter((x) => x.issueKey !== kept);
+    const r = await m.svc.syncGraph(admin);
+    expect(r.ok && r.data.removedDeleted).toBeUndefined();
+    expect(await m.store.getMeta(`twg:item:${kept}`)).toBeDefined();
+    expect(m.graph.objects.has(graphIds.item(kept))).toBe(true);
+  });
+
+  it('a scan draft made on a punch item that has gone is not offered; one on a live item is', async () => {
+    const m = await site(false);
+    const [live] = (await m.store.listSnags()).map((x) => x.issueKey);
+    const [test] = await m.jira.createIssues('HL', 'Task', [{ summary: 'Test', description: '' }]);
+    await m.store.putSnag({ ...(await m.store.getSnag(live))!, issueKey: test, cameBackAs: undefined, comebackOf: undefined });
+    await m.svc.findContractors(admin, { trade: 'plumbing', defect: 'water at the shower base', issueKey: live });
+    expect(((await m.svc.getScanDraft(admin)) as { data: { source?: string } }).data?.source).toBe(live);
+    await m.svc.findContractors(admin, { trade: 'drywall', defect: 'crack by the window', issueKey: test });
+    expect(((await m.svc.getScanDraft(admin)) as { data: { source?: string } }).data?.source).toBe(test);
+    m.jira.issues.delete(test);
+    expect(await m.svc.forgetDeleted(test)).toBe(true);
+    expect(((await m.svc.getScanDraft(admin)) as { data: unknown }).data).toBeNull();
+    // A Jira issue in view that is no punch item is not remembered: the draft is offered.
+    await m.svc.findContractors(admin, { trade: 'drywall', defect: 'crack by the window', issueKey: 'HL-999' });
+    expect(((await m.svc.getScanDraft(admin)) as { data: { source?: string } }).data).toMatchObject({ defect: 'crack by the window' });
   });
 
   it('a site with headcounts and door codes as the seed left them writes no settings for them', async () => {

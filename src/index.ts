@@ -284,7 +284,7 @@ export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
     }),
   );
 export const actFindContractors = async (p: ActionPayload, ctx: ActionContext) => {
-  const r = await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined, zip: p.zip ? String(p.zip) : undefined });
+  const r = await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined, zip: p.zip ? String(p.zip) : undefined, ...(KEY_RE.test(actionIssueKey(p)) ? { issueKey: actionIssueKey(p) } : {}) });
   // A caller with no SmartSnagFix role gets links only, and leaves nothing in this site's storage (no activity row).
   return r.ok && r.data.publicOnly ? r : out('find-contractors', p, ctx, r);
 };

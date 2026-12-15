@@ -875,7 +875,7 @@ export class HandoverService {
    * procedure (cited) and the contractors on work orders for that trade, and keeps a prefilled draft so the raise form
    * can offer it. Rovo's read is a suggestion; a person confirms the trade before anything is created.
    */
-  async findContractors(caller: Caller, p: { trade: string; defect: string; room?: string; zip?: string }): Promise<Result<ScanResult>> {
+  async findContractors(caller: Caller, p: { trade: string; defect: string; room?: string; zip?: string; issueKey?: string }): Promise<Result<ScanResult>> {
     return this.safe(async () => {
       if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
       const zip = String(p?.zip ?? '').trim();
@@ -896,7 +896,9 @@ export class HandoverService {
       const s = await this.store.getSettings();
       const raiseLink = s.projectKey && this.deps.appPageUrl ? await this.deps.appPageUrl(s.projectKey) : undefined;
       const extra = this.fixerExtras(s, trade, zip);
-      await this.store.putMeta(`scan:${v.accountId}`, { trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, defect, room: p.room ? String(p.room).slice(0, 60) : undefined, at: this.now(), place: placeOf(s) });
+      // Scanned on a punch item: the draft remembers it, so it is not offered once that item is gone.
+      const source = p.issueKey && (await this.store.getSnag(String(p.issueKey))) ? String(p.issueKey) : undefined;
+      await this.store.putMeta(`scan:${v.accountId}`, { trade: DISCIPLINES.includes(trade as Discipline) ? trade : undefined, defect, room: p.room ? String(p.room).slice(0, 60) : undefined, at: this.now(), place: placeOf(s), ...(source ? { source } : {}) });
       const found = DISCIPLINES.includes(trade as Discipline) ? await this.findProcedure({ query: defect, discipline: trade }) : undefined;
       // The demo tower follows DemoDev's own method statements first; a starter page only when none matches.
       const demoPages = !s.property ? new Set(Object.values(s.procedurePageIds ?? {})) : undefined;
@@ -992,7 +994,9 @@ export class HandoverService {
       const d = await this.store.getMeta<ScanDraft>(`scan:${v.accountId}`);
       // A scan is offered for a day, then forgotten; and only where it was made (a demo scan never shows on a property).
       const here = placeOf(await this.store.getSettings());
-      return ok(d && Date.parse(this.now()) - Date.parse(d.at) < 24 * HOUR && (d.place ?? DEMO_PLACE) === here ? d : null);
+      const fresh = d && Date.parse(this.now()) - Date.parse(d.at) < 24 * HOUR && (d.place ?? DEMO_PLACE) === here;
+      // A scan made on a punch item that has since gone (deleted in Jira, a test item) is not offered.
+      return ok(fresh && (!d.source || (await this.store.getSnag(d.source))) ? d : null);
     });
   }
 
@@ -4159,6 +4163,7 @@ export class HandoverService {
       }));
       // Items deleted in Jira before this listened are forgotten first (once per reset); a deleted demo item is skipped.
       const removedDeleted = first ? await this.sweepDeleted() : 0;
+      if (first) await this.clearLeftovers();
       const gone = new Set((await this.store.getMeta<string[]>(JIRA_DELETED)) ?? []);
       const nowMs = Date.parse(this.now());
       const transitions: Promise<unknown>[] = [];
@@ -4207,6 +4212,8 @@ export class HandoverService {
         await this.seedComebackSteps(keys);
         // The demo's property book goes back to its pages too (a site with no Confluence space has none to write).
         await new PropertyBook(this.deps).writeDemoBook(caller);
+        // Every punch item ends in Teamwork Graph: one whose record went missing (or whose push never landed) goes up now.
+        await this.graph.syncMissing(keys.filter((k) => !gone.has(k))).catch(() => undefined);
       }
       const next = to < keys.length ? Math.max(to, from) : !add && !finish ? keys.length : undefined;
       return ok({ reset: Math.max(0, to - from), wowIssueKey: s.wowIssueKey, total: keys.length, ...(next !== undefined ? { next } : {}), ...(removedDeleted ? { removedDeleted } : {}) });
@@ -4274,6 +4281,25 @@ export class HandoverService {
     return true;
   }
 
+  /**
+   * Reset's clean slate: Rovo photo scan drafts (a test scan would sit on the Site tab as "Raise it") and the rows kept
+   * for a punch item that is no longer here (an older version forgot items without them). Capture claims stay: their
+   * key is a Jira issue that may never have been a punch item.
+   */
+  private async clearLeftovers(): Promise<void> {
+    const prefixes = ['scan:', 'appEdit:', 'statusRetry:', 'waiting:', 'waitRetry:', 'triageDraft:', 'walk:', 'roomscan:', 'roomscan-job:', 'roomscan-phone:', 'notice:', 'notifyRetry:', 'look:'];
+    const [rows, snags] = await Promise.all([Promise.all(prefixes.map((p) => this.store.listMeta(p).then((r) => r.map((m) => ({ p, key: m.key }))))), this.store.listSnags()]);
+    const here = new Set(snags.map((x) => x.issueKey));
+    // The item key after the prefix, up to a ':' or '#' that starts the rest (notice:HL-3:..., notifyRetry:HL-3#...).
+    const itemOf = (p: string, key: string) => key.slice(p.length).split(/[:#]/)[0];
+    const drop: string[] = [];
+    for (const { p, key } of rows.flat()) {
+      if (p === 'scan:') drop.push(key);
+      else if (!here.has(itemOf(p, key)) && !(await this.store.getSnag(itemOf(p, key)))) drop.push(key);
+    }
+    await Promise.all(drop.map((k) => this.store.deleteMeta(k)));
+  }
+
   /** Catch-up for items deleted while nothing listened: every stored punch item checked against Jira, in bulk. */
   private async sweepDeleted(): Promise<number> {
     const keys = (await this.store.listSnags()).map((x) => x.issueKey);
@@ -4287,8 +4313,14 @@ export class HandoverService {
     if (gone.length === keys.length && keys.length > 3) return 0;
     let n = 0;
     for (const k of gone) if (await this.forgetDeleted(k)) n++;
-    // A record that is no punch item leaves the graph either way; it counts as removed when Jira no longer has it.
+    // A record that is no punch item leaves the graph either way; it counts as removed when Jira no longer has it. The
+    // list above is an index query, which can miss an item written moments ago: each one is read directly first, so a
+    // live item never loses its record.
     for (const k of orphans) {
+      if (await this.store.getSnag(k)) {
+        if (missing.has(k) && (await this.forgetDeleted(k))) n++;
+        continue;
+      }
       await this.graph.removeItem(k);
       if (missing.has(k)) n++;
     }
@@ -4624,8 +4656,8 @@ export type PortalView = {
   doorCodes?: boolean;
   demoDoorCode?: string;
 };
-/** place: the property it was made for, or the demo (placeOf). */
-export type ScanDraft = { trade?: string; defect: string; room?: string; at: string; place?: string };
+/** place: the property it was made for, or the demo (placeOf). source: the punch item in view when Rovo scanned (an Automation test runs it on one). */
+export type ScanDraft = { trade?: string; defect: string; room?: string; at: string; place?: string; source?: string };
 const DEMO_PLACE = 'demo';
 const placeOf = (s: Settings) => (s.property ? `property:${s.property.name}` : DEMO_PLACE);
 export type { MaterialsView, PolicyView, LineStatus, ApprovalView, ExtraView, SlipView, ReconLineView, StockItem } from './materialsDesk';
