@@ -3960,7 +3960,7 @@ export class HandoverService {
   }
 
   // ---------- setup and seed ----------
-  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean }>> {
+  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean; demoToolsAllowed: boolean }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
@@ -3991,7 +3991,9 @@ export class HandoverService {
       // Ready only when every demo item has its fix chain: issues alone are not a demo.
       const unfinished = await this.demoUnfinished(s);
       checks.push({ id: 'seed', label: 'Demo data', ok: !!s.seededAt && !unfinished, hint: unfinished ? `Not finished: ${UNFINISHED_HINT}` : s.seededAt ? `Loaded ${fmtDate(s.seededAt, this.rulesOf(s))}. The refused punch item is ${s.wowIssueKey}.` : 'Press Try the demo.' });
-      return ok({ settings: s, checks, demoTools: !!this.deps.demoTools });
+      // Per site (Settings.demoTools, set in Setup); the environment variable can only switch it off everywhere.
+      const allowed = this.deps.demoTools !== false;
+      return ok({ settings: s, checks, demoTools: allowed && s.demoTools === true, demoToolsAllowed: allowed });
     });
   }
 
@@ -4012,6 +4014,7 @@ export class HandoverService {
       }
       if (p.issueTypeName !== undefined) next.issueTypeName = String(p.issueTypeName).trim() || 'Task';
       if (p.demoMode !== undefined) next.demoMode = !!p.demoMode;
+      if (p.demoTools !== undefined) next.demoTools = p.demoTools === true;
       if (p.roleMap !== undefined && typeof p.roleMap === 'object') next.roleMap = p.roleMap;
       if (p.rulesPack !== undefined) {
         if (!(String(p.rulesPack) in RULES)) return fail('VALIDATION', `Rules must be one of ${Object.keys(RULES).join(', ')}.`);
@@ -4480,6 +4483,7 @@ export class HandoverService {
       if (!s.demoMode) return fail('INVALID_STATE', 'The video story only works in demo mode.');
       const keys = s.seedKeys ?? [];
       if (!s.seededAt || keys.length !== SEED_SNAGS.length) return fail('INVALID_STATE', 'Load the demo data first.');
+      if (this.deps.demoTools === false || s.demoTools !== true) return fail('INVALID_STATE', 'Turn on Demo tools in SmartSnagFix setup first.');
       const story = String(p?.story ?? '') as VideoStory;
       const def = Object.hasOwn(VIDEO_STORIES, story) ? VIDEO_STORIES[story] : undefined;
       if (!def) return fail('VALIDATION', `story must be one of ${Object.keys(VIDEO_STORIES).join(', ')}.`);

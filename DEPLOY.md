@@ -40,7 +40,7 @@ Before `forge lint` works you can check the manifest offline with `node scripts/
 3. Project settings › Workflows › edit the workflow. On the transition to **Done**, add the validator **"Fix chain complete and signed"** and publish.
 4. Apps › **SmartSnagFix setup**. Enter the project key and space key, keep demo mode on, save, and press **Load demo data**. All checks should be green. The seed creates the two method statement pages in Confluence, 20 snags in Jira, and makes the third snag (HL-3 on a fresh project) the demo snag with steps 1 and 2 recorded.
 5. Open HL-3 and try to move it to Done. The validator refuses with the exact steps missing.
-6. Recording the demo video only: `forge variables set HL_DEMO_TOOLS on -e <env>` and redeploy. The setup page then shows **Demo tools** (the video story buttons that put HL-10 into each filmed state). Leave it unset on a judge's site.
+6. Recording the demo video only: on that site, a Jira admin opens SmartSnagFix setup, Advanced settings, ticks **Demo tools on this site** and saves. The setup page then shows **Demo tools** (the video story buttons that put HL-10 into each filmed state). It is off on every other site, judges' sites included. Untick it after recording. `forge variables set HL_DEMO_TOOLS off -e <env>` (and a redeploy) hides it on every site of that environment, as a kill switch.
 
 ## Photo read (the Worker)
 

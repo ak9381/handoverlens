@@ -28,12 +28,12 @@ const CHECKS: Record<string, { label: string; done: (st: any) => string; todo: (
   seed: { label: 'Demo data', done: () => `${SEED_SNAGS.length} punch items loaded.`, todo: (st) => (st.seededAt || st.seedDraft ? 'Not finished: some punch items have no fix chain yet. Press Run setup again to finish.' : 'Not loaded yet.') },
 };
 
-type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools?: boolean };
+type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools?: boolean; demoToolsAllowed?: boolean };
 
 export default function Admin() {
   const [s, setS] = useState<Setup | null>(null);
   const [err, setErr] = useState<string | null>(null);
-  const [form, setForm] = useState({ projectKey: '', spaceKey: '', issueTypeName: 'Task', demoMode: true, possessionDate: '', companies: '', rulesPack: 'US-TX' });
+  const [form, setForm] = useState({ projectKey: '', spaceKey: '', issueTypeName: 'Task', demoMode: true, demoTools: false, possessionDate: '', companies: '', rulesPack: 'US-TX' });
   const [msg, setMsg] = useState<Msg>(null);
   const [advMsg, setAdvMsg] = useState<Msg>(null);
   const [waMsg, setWaMsg] = useState<Msg>(null);
@@ -108,6 +108,7 @@ export default function Admin() {
       spaceKey: st.spaceKey ?? '',
       issueTypeName: st.issueTypeName ?? 'Task',
       demoMode: st.demoMode !== false,
+      demoTools: st.demoTools === true,
       rulesPack: st.rulesPack ?? 'US-TX',
       possessionDate: st.possessionDate ? String(st.possessionDate).slice(0, 10) : '',
       companies: Object.entries(st.companyMap ?? {}).map(([id, co]) => `${id} = ${co}`).join('\n'),
@@ -230,6 +231,12 @@ export default function Admin() {
           <input type="checkbox" checked={form.demoMode} onChange={(e) => setForm({ ...form, demoMode: e.target.checked })} />
           Demo mode (one person plays every role; the duty refusal still shows first)
         </label>
+        {s.demoToolsAllowed !== false && form.demoMode && (
+          <label className="hl-set-check">
+            <input type="checkbox" data-testid="demo-tools-on" checked={form.demoTools} onChange={(e) => setForm({ ...form, demoTools: e.target.checked })} />
+            Demo tools on this site (buttons that put one item into each state of the demo video)
+          </label>
+        )}
         <div className="hl-set-actions">
           <button type="button" className="hl-btn primary" disabled={busy || keyBad || badLine >= 0} onClick={saveAdvanced}>Save</button>
         </div>

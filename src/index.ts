@@ -39,7 +39,7 @@ async function appPageUrl(projectKey: string) {
 }
 // One read cache per invocation (src/service/memoStore.ts): Forge bills KVS reads by size.
 const kvs = () => memoStore(new KvsStore());
-const service = (mode: 'user' | 'app' = 'user', store = kvs()) => new HandoverService({ store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, demoTools: process.env.HL_DEMO_TOOLS === 'on', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
+const service = (mode: 'user' | 'app' = 'user', store = kvs()) => new HandoverService({ store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, demoTools: process.env.HL_DEMO_TOOLS !== 'off', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
   // Approved fixers who ticked the consent box are published for the phone's public mode; a site turns it off with PUBLIC_DIRECTORY=off.
   ...(process.env.PUBLIC_DIRECTORY === 'off' ? {} : { publicDirectory: new ForgePublicDirectory() }) });
 // Only "Set up DemoDev" gets the Jira configuration port (manage-configuration scope); the service checks for a Jira admin.

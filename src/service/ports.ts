@@ -64,6 +64,8 @@ export type Settings = {
   contractorDirectory?: import('../core/nearby').DirectoryEntry[];
   /** Money status records in Teamwork Graph for the billing group. Off until the connector replicates permissions (owner, 15 Dec). */
   graphMoney?: boolean;
+  /** Setup's video story buttons (recording the demo video), turned on by a Jira admin on this site only. Off by default. */
+  demoTools?: boolean;
   /** The approved Materials policy page (src/core/materialsPolicy.ts): the pinned version every materials decision cites. */
   materialsPolicy?: import('../core/materialsPolicy').PinnedPolicy;
   /** A Materials policy page put up for approval, waiting for the approving engineer. */
@@ -324,7 +326,7 @@ export type Deps = {
   scanner?: RoomScanner;
   /** Where approved fixers who agreed to be shown are published. Absent: nothing leaves the site. */
   publicDirectory?: PublicDirectory;
-  /** Setup shows the video story buttons only when the site sets HL_DEMO_TOOLS=on (recording the demo, not for judges). */
+  /** false: the environment's kill switch (HL_DEMO_TOOLS=off) hides the video story on every site. Each site turns it on in Setup. */
   demoTools?: boolean;
   now?: () => string;
   rand?: () => string;
