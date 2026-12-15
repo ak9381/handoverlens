@@ -19,6 +19,7 @@ public class WalkTest {
     private File files;
     private Walk walk;
     private Fake jira;
+    private static final String ME = Walk.account("https://one-site.atlassian.net/", "QA@Example.com");
     private static final byte[] JPEG = {1, 2, 3}, CROP = {4, 5};
 
     /** Every call as one line; offline makes the next calls fail as no signal would; refuse makes raise refuse. */
@@ -45,7 +46,7 @@ public class WalkTest {
         @Override public void attach(String key, byte[] data, String name, String mime) throws Exception { gate("attach " + key + " " + name); }
         @Override public void putCapture(String key, JSONObject capture) throws Exception { gate("put " + key); props.add(capture); }
         @Override public void editWords(String key, String where, String text, String footer) throws Exception { gate("edit " + key + " " + text); }
-        @Override public void delete(String key) throws Exception { gate("delete " + key); }
+        @Override public void withdraw(String key, JSONObject capture) throws Exception { gate("withdraw " + key); props.add(capture); }
         @Override public JSONObject look(String key) throws java.io.IOException { gate("look " + key); return look; }
 
         int count(String prefix) { int n = 0; for (String c : calls) if (c.startsWith(prefix)) n++; return n; }
@@ -53,7 +54,7 @@ public class WalkTest {
 
     @Before public void setUp() throws Exception {
         files = Files.createTempDirectory("walk").toFile();
-        walk = new Walk(files);
+        walk = new Walk(files, ME);
         jira = new Fake();
         walk.start("HL", "u1204", "Unit 1204");
     }
@@ -130,16 +131,17 @@ public class WalkTest {
         assertFalse(walk.pending());
     }
 
-    @Test public void deleteAfterTheRaiseDeletesInJiraAtSend() throws Exception {
+    @Test public void removeAfterTheRaiseWithdrawsInJiraAtSendNeverDeletes() throws Exception {
         String keep = add("Kitchen", "Cracked tile by the sink").getString("id");
         String gone = add("Bath", "Not a defect after all").getString("id");
         walk.work(jira);
         walk.delete(gone);
         walk.work(jira);
-        assertEquals(0, jira.count("delete")); // still in the walk: nothing deleted yet
+        assertEquals(0, jira.count("withdraw")); // still in the walk: nothing withdrawn yet
         assertEquals(1, walk.send());
         Walk.Pass p = walk.work(jira);
-        assertEquals(1, jira.count("delete HL-2"));
+        assertEquals(1, jira.count("withdraw HL-2"));
+        assertEquals("withdrawn", jira.props.get(jira.props.size() - 1).getJSONObject("walk").getString("state"));
         assertEquals(1, jira.count("put HL-1"));
         assertEquals(0, jira.count("put HL-2"));
         assertEquals(List.of("1 item sent for Unit 1204."), p.finished);
@@ -188,7 +190,7 @@ public class WalkTest {
     @Test public void resumesAfterTheAppIsClosed() throws Exception {
         String id = add("Kitchen", "Cracked tile by the sink").getString("id");
         walk.severity(id, Walk.COSMETIC);
-        Walk again = new Walk(files); // a new process on the same files
+        Walk again = new Walk(files, ME); // a new process on the same files
         assertEquals("Unit 1204", again.current().getString("unitLabel"));
         assertEquals(1, again.count());
         assertEquals("cosmetic", again.rows().get(0).getString("severity"));
@@ -263,5 +265,44 @@ public class WalkTest {
         add("Kitchen", "Cracked tile by the sink");
         walk.endEmpty(); // has a row: stays on
         assertTrue(walk.on("u1205"));
+    }
+
+    @Test public void rowsBelongToTheAccountThatMadeThem() throws Exception {
+        add("Kitchen", "Cracked tile by the sink");
+        assertEquals(Walk.account("one-site.atlassian.net", "qa@example.com"), ME);
+        Walk other = new Walk(files, Walk.account("one-site.atlassian.net", "lead@example.com"));
+        assertNull(other.current());
+        assertEquals(0, other.waiting());
+        assertFalse(other.pending());
+        other.work(jira);
+        other.pollLooks(jira, System.currentTimeMillis());
+        assertTrue(jira.calls.isEmpty()); // never uploaded under another account
+        // Kept: the same account signs in again and they go.
+        Walk back = new Walk(files, ME);
+        assertEquals(1, back.waiting());
+        back.work(jira);
+        assertEquals(1, jira.count("raise"));
+    }
+
+    @Test public void discardAtSignOutRemovesOnlyThisAccountsRows() throws Exception {
+        add("Kitchen", "Cracked tile by the sink");
+        Walk other = new Walk(files, Walk.account("one-site.atlassian.net", "lead@example.com"));
+        other.start("HL", "u1205", "Unit 1205");
+        other.add("Bath", "Grout missing at the tub", 0.5, 0.5, true, false, null, "f", JPEG, null);
+        walk.discard();
+        assertEquals(0, walk.waiting());
+        assertNull(walk.current());
+        walk.work(jira);
+        assertTrue(jira.calls.isEmpty());
+        assertEquals(1, other.waiting());
+        assertNotNull(other.current());
+    }
+
+    @Test public void signedOutHasNoRows() throws Exception {
+        Walk none = new Walk(files, "");
+        assertEquals(0, none.waiting());
+        none.start("HL", "u1", "Unit 1");
+        try { none.add("Kitchen", "Cracked tile by the sink", 0.5, 0.5, true, false, null, "f", JPEG, null); org.junit.Assert.fail("added with no account"); }
+        catch (IllegalStateException expected) { }
     }
 }

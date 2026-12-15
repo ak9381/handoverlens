@@ -783,7 +783,7 @@ public class SelfCheck extends Instrumentation {
             Context c = getTargetContext();
             java.io.File dir = new java.io.File(c.getCacheDir(), "walk-sample");
             deleteAll(dir);
-            Walk w = new Walk(dir);
+            Walk w = new Walk(dir, Walk.account("sample.atlassian.net", "qa@example.com"));
             w.start("HL", "A-12-1204", "Unit 1204");
             String[][] rows = {
                     {"tile-crack", "Kitchen", "Cracked tile by the sink", "0.46", "0.52"},
@@ -812,7 +812,7 @@ public class SelfCheck extends Instrumentation {
                 @Override public void attach(String key, byte[] data, String name, String mime) { }
                 @Override public void putCapture(String key, JSONObject capture) { }
                 @Override public void editWords(String key, String where, String text, String footer) { }
-                @Override public void delete(String key) { }
+                @Override public void withdraw(String key, JSONObject capture) { }
                 @Override public JSONObject look(String key) { return looks.get(key); }
             };
             w.work(fake);

@@ -117,7 +117,7 @@ After the 15 Dec test, a hung Gemma call hands over to Mistral after 8 s, and a 
 
 A final walk is 30 to 80 items a unit. In a walk, each point and speak (or gallery pick) becomes a row on the phone at once, with no screen to check and no wait. The rows upload in the background, each gets its photo read as it lands, and at the end the inspector reviews them all and sends them in one go. Single capture (section 1 and 5) is unchanged.
 
-**The items are created as drafts during the walk.** The photo read only starts on an item that exists in Jira (section 1, step 2), so each row is raised as soon as it has words, and "Send N items" then confirms the walk: it writes the final words and severity, and deletes the rows taken out. Nothing new is needed on the server: it makes each draft a punch item held for QA triage as today (no trade sent), and reads the new fields below as nothing until it adds them.
+**The items are created as drafts during the walk.** The photo read only starts on an item that exists in Jira (section 1, step 2), so each row is raised as soon as it has words, and "Send N items" then confirms the walk: it writes the final words and severity, and withdraws the rows taken out (never a delete: on a site only project administrators may delete issues). Nothing new is needed on the server: it makes each draft a punch item held for QA triage as today (no trade sent), and reads the new fields below as nothing until it adds them.
 
 ### 9.1 Starting and ending
 
@@ -125,6 +125,7 @@ A final walk is 30 to 80 items a unit. In a walk, each point and speak (or galle
 - Picking another unit ends the walk: with rows in it the phone opens **Review the walk** first; with none it just ends.
 - **Send N items** ends the walk (N: the rows not deleted). The rows finish in the background, so the next walk can start at once, with or without signal.
 - The walk and its rows live in the app's private files (Android `files/walk/`, iPhone Application Support `walk/`), so it resumes after the app is closed or the phone restarts.
+- **Rows belong to the account that made them** (the site and email signed in, in lower case). Another account never sees, sends or reads them. Sign-out with rows still on the phone asks: **Keep for this account** (they upload when the same account signs in again) or **Discard** (they leave the phone, nothing is sent; drafts already raised stay in Jira as drafts for QA triage).
 
 ### 9.2 One row
 
@@ -152,7 +153,7 @@ Rows go through the phone's outbox (Android `Outbox`, iPhone `Outbox`, the same 
 3. **Attach the frame** as `capture.jpg`.
 4. **Poll the read** for this row on the schedule of section 3, in the background; the row shows it as it arrives (section 5's words).
 
-No signal: stop, keep everything, and try again 20 s later while the app is open, and on every return to the app. A refusal (4xx): the row keeps Jira's words and the next row is tried. shortcut: a create whose answer is lost on the way back can raise a second item on the retry; QA deletes it at triage. Upgrade to a JQL check on `walk.row` once that field is indexed.
+No signal: stop, keep everything, and try again 20 s later while the app is open, and on every return to the app. A refusal (4xx): the row keeps Jira's words and the next row is tried. shortcut: a create whose answer is lost on the way back can raise a second item on the retry; QA closes it at triage. Upgrade to a JQL check on `walk.row` once that field is indexed.
 
 ### 9.4 Review the walk
 
@@ -163,7 +164,7 @@ Every row: its photo with the ring and its number, the room, the words (tap to e
 For each row, in order, each step recorded on the row:
 
 1. Finish any upload still waiting (9.3).
-2. A deleted row with an item: `DELETE /rest/api/3/issue/{key}` (the server forgets the punch item on `avi:jira:deleted:issue`; a 404 counts as done). A deleted row never raised just leaves the phone.
+2. A removed row with an item is **withdrawn**, never deleted: `PUT /rest/api/3/issue/{key}/properties/handoverlens.capture` with the property as created plus `walk.state: "withdrawn"`, then `PUT /rest/api/3/issue/{key}` with `{"update":{"labels":[{"add":"handoverlens-withdrawn"}]}}` (the label edit is the issue event the server sees). Both are safe to repeat. A removed row never raised just leaves the phone.
 3. A kept row: `PUT /rest/api/3/issue/{key}/properties/handoverlens.capture` with the property as created plus the final `text`, `severity`, `urgent: true` when Urgent, and `walk.state: "sent"`. When the words changed after the item was raised, also `PUT /rest/api/3/issue/{key}` with the new `summary` and `description` (same format as section 1).
 4. The row leaves the phone.
 
@@ -175,8 +176,9 @@ For each row, in order, each step recorded on the row:
 |---|---|---|
 | `severity` | `cosmetic`, `standard` or `urgent` | ignored; for the severity and lane work (PunchWalk compare, R4) |
 | `walk.id`, `walk.row`, `walk.n` | which walk and row | ignored |
-| `walk.state` | `draft` until Send, then `sent` | ignored: a draft is a normal capture held for triage |
+| `walk.state` | `draft` until Send, then `sent`, or `withdrawn` for a row taken out in review | ignored: a draft is a normal capture held for triage; the server is to ignore or close a `withdrawn` one |
+| label `handoverlens-withdrawn` | on a withdrawn row's issue | not read yet; the same signal as `walk.state: "withdrawn"`, findable in JQL |
 | `urgent` | `true` when the inspector chose Urgent | read only when the punch item is made, so an Urgent chosen in review reaches the item when the server reads `severity`; until then QA sets urgent at triage as today |
 | `text` | the final words | read only when the punch item is made; the Jira summary and description carry edits made in review |
 
-Words: "Start a walk", "Review the walk: 6 items", "Added item 6 in Kitchen.", "Add the words", "Kept on this phone until there is signal.", "Send 6 items", "6 items sent for Unit 1204.", "End the walk of Unit 1204? Review its 6 items first."
+Words: "Start a walk", "Review the walk: 6 items", "Added item 6 in Kitchen.", "Add the words", "Kept on this phone until there is signal.", "Send 6 items", "6 items sent for Unit 1204.", "End the walk of Unit 1204? Review its 6 items first.", "Keep for this account", "Discard"

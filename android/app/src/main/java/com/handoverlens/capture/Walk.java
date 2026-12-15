@@ -10,7 +10,7 @@ import org.json.JSONObject;
 /**
  * Walk mode (docs/photo-look-contract.md, section 9): a final walk of one unit, where each capture becomes a row at
  * once and uploads in the background through the outbox (its own folder). Rows are raised in Jira as drafts as they
- * get words, so the photo read can start; "Send N items" writes the final words and severity and deletes the rows
+ * get words, so the photo read can start; "Send N items" writes the final words and severity and withdraws the rows
  * taken out. Everything lives in the app's files, so a walk resumes after the app is closed.
  *
  * The UI thread calls the synchronized edits; one background thread calls work() and pollLooks(), which do the
@@ -26,7 +26,8 @@ final class Walk {
         void attach(String key, byte[] data, String name, String mime) throws Exception;
         void putCapture(String key, JSONObject capture) throws Exception;
         void editWords(String key, String where, String text, String footer) throws Exception;
-        void delete(String key) throws Exception;
+        /** A row taken out after it was raised: walk.state "withdrawn" and the handoverlens-withdrawn label, never a delete (QA may not delete). */
+        void withdraw(String key, JSONObject capture) throws Exception;
         JSONObject look(String key) throws java.io.IOException;
     }
 
@@ -38,10 +39,40 @@ final class Walk {
 
     private final Outbox box;
     private final File head;
+    private final String account;
 
-    Walk(File filesDir) {
+    /**
+     * account: who is signed in (account(site, email)). Rows belong to the account that made them: another account
+     * never sees, sends or reads them, and they upload again once the same account signs back in.
+     */
+    Walk(File filesDir, String account) {
+        this.account = account == null ? "" : account;
         box = new Outbox(filesDir, "walk");
-        head = new File(new File(filesDir, "walk"), "current.walk"); // not .json: the outbox lists those as rows
+        // not .json: the outbox lists those as rows; one walk in progress per account
+        head = new File(new File(filesDir, "walk"), "current-" + Integer.toHexString(this.account.hashCode()) + ".walk");
+    }
+
+    /** The owner of rows: the site and the email, as typed at sign-in, in lower case. */
+    static String account(String site, String email) {
+        String s = site == null ? "" : site.trim().toLowerCase(java.util.Locale.ROOT).replaceFirst("^https?://", "").replaceAll("/+$", "");
+        return s + "|" + (email == null ? "" : email.trim().toLowerCase(java.util.Locale.ROOT));
+    }
+
+    /** This account's rows, sent or not; a row from before rows had an owner is nobody's and never goes. */
+    private synchronized List<JSONObject> mine() {
+        List<JSONObject> out = new ArrayList<>();
+        if (account.isEmpty() || account.equals("|")) return out;
+        for (JSONObject r : box.list()) if (account.equals(r.optString("account"))) out.add(r);
+        return out;
+    }
+
+    /** Rows of this account still on the phone (in the walk or waiting to finish). Sign-out asks about them. */
+    synchronized int waiting() { return mine().size(); }
+
+    /** Sign-out chose Discard: this account's rows and walk leave the phone; nothing is sent. */
+    synchronized void discard() {
+        for (JSONObject r : mine()) box.remove(r.optString("id"));
+        head.delete();
     }
 
     // ---------- the walk ----------
@@ -70,7 +101,7 @@ final class Walk {
         JSONObject cur = current();
         List<JSONObject> out = new ArrayList<>();
         if (cur == null) return out;
-        for (JSONObject r : box.list()) if (cur.optString("id").equals(r.optString("walk")) && !r.optBoolean("deleted")) out.add(r);
+        for (JSONObject r : mine()) if (cur.optString("id").equals(r.optString("walk")) && !r.optBoolean("deleted")) out.add(r);
         out.sort((a, b) -> Integer.compare(a.optInt("n"), b.optInt("n")));
         return out;
     }
@@ -87,7 +118,8 @@ final class Walk {
         int n = cur.optInt("next", 1);
         writeHead(cur.put("next", n + 1));
         String id = PhoneBlock.newId();
-        JSONObject r = new JSONObject().put("id", id).put("kind", "walk").put("walk", cur.getString("id")).put("n", n)
+        if (account.isEmpty() || account.equals("|")) throw new IllegalStateException("not signed in");
+        JSONObject r = new JSONObject().put("id", id).put("kind", "walk").put("account", account).put("walk", cur.getString("id")).put("n", n)
                 .put("project", cur.getString("project")).put("unitId", cur.getString("unitId")).put("unitLabel", cur.getString("unitLabel"))
                 .put("room", room).put("text", text == null ? "" : text.trim()).put("px", px).put("py", py).put("pointFound", pointFound)
                 .put("picked", picked).put("footer", footer).put("severity", STANDARD).put("at", System.currentTimeMillis());
@@ -113,7 +145,7 @@ final class Walk {
         return true;
     }
 
-    /** Taken out of the walk: a row never raised just leaves; one already in Jira is deleted there at Send. */
+    /** Taken out of the walk: a row never raised just leaves; one already in Jira is withdrawn there at Send. */
     synchronized boolean delete(String id) throws Exception {
         JSONObject r = row(id);
         if (r == null) return false;
@@ -136,7 +168,7 @@ final class Walk {
         if (cur == null) return 0;
         if (needsWords() > 0) return -1;
         int n = rows().size();
-        for (JSONObject r : box.list()) {
+        for (JSONObject r : mine()) {
             if (cur.optString("id").equals(r.optString("walk"))) box.update(r.put("send", true).put("total", n));
         }
         head.delete();
@@ -152,7 +184,7 @@ final class Walk {
 
     /** Anything left for the background: a row to raise, a picture to upload, a Send to finish. */
     synchronized boolean pending() {
-        for (JSONObject r : box.list()) {
+        for (JSONObject r : mine()) {
             if (!r.optString("error").isEmpty()) continue; // refused: tried again on the next capture, edit or return to the app
             if (r.optBoolean("send")) return true;
             if (r.optBoolean("deleted")) { if (r.optString("key").isEmpty()) return true; continue; }
@@ -172,12 +204,12 @@ final class Walk {
 
     /**
      * One pass, oldest row first: raise, crop, frame, and for a sent walk the final words and severity (or the
-     * delete). No signal stops the pass with everything kept; a refusal stays on its row and the next row is tried.
+     * withdrawal). No signal stops the pass with everything kept; a refusal stays on its row and the next row is tried.
      */
     Pass work(Jira j) {
         Pass p = new Pass();
         List<JSONObject> all;
-        synchronized (this) { all = box.list(); }
+        all = mine();
         all.sort((a, b) -> Long.compare(a.optLong("at"), b.optLong("at")));
         for (JSONObject snap : all) {
             String id = snap.optString("id");
@@ -185,7 +217,7 @@ final class Walk {
                 step(j, id, p);
             } catch (JiraClient.HttpError e) {
                 if (e.code == 401) { p.signIn = true; return p; }
-                if (e.code != 404 || !snap.optBoolean("deleted")) note(id, "Jira said " + e.code + ".");
+                note(id, "Jira said " + e.code + ".");
             } catch (java.io.IOException e) {
                 p.offline = true;
                 return p;
@@ -201,10 +233,8 @@ final class Walk {
         if (r == null) return;
         String key = r.optString("key");
         if (r.optBoolean("deleted")) {
-            if (!key.isEmpty() && !r.optBoolean("send")) return; // in Jira already: deleted there at Send
-            if (!key.isEmpty()) {
-                try { j.delete(key); } catch (JiraClient.HttpError e) { if (e.code != 404) throw e; }
-            }
+            if (!key.isEmpty() && !r.optBoolean("send")) return; // in Jira already: withdrawn there at Send
+            if (!key.isEmpty()) j.withdraw(key, capture(r, "withdrawn"));
             leave(r, p);
             return;
         }
@@ -249,7 +279,7 @@ final class Walk {
         synchronized (this) {
             box.remove(r.optString("id"));
             last = true;
-            for (JSONObject o : box.list()) if (walk.equals(o.optString("walk"))) { last = false; break; }
+            for (JSONObject o : mine()) if (walk.equals(o.optString("walk"))) { last = false; break; }
         }
         int n = r.optInt("total");
         if (last && r.optBoolean("send") && n > 0) p.finished.add(n + (n == 1 ? " item" : " items") + " sent for " + r.optString("unitLabel") + ".");
@@ -261,7 +291,7 @@ final class Walk {
      */
     boolean pollLooks(Jira j, long now) {
         List<JSONObject> all;
-        synchronized (this) { all = box.list(); }
+        all = mine();
         boolean more = false;
         for (JSONObject r : all) {
             String key = r.optString("key");
@@ -302,7 +332,7 @@ final class Walk {
     private interface Change { JSONObject apply(JSONObject r) throws Exception; }
 
     private synchronized JSONObject row(String id) {
-        for (JSONObject r : box.list()) if (id.equals(r.optString("id"))) return r;
+        for (JSONObject r : mine()) if (id.equals(r.optString("id"))) return r;
         return null;
     }
 

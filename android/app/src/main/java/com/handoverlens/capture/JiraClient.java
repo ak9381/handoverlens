@@ -88,11 +88,17 @@ final class JiraClient implements Walk.Jira {
         if (c.getResponseCode() >= 300) throw new HttpError(c.getResponseCode());
     }
 
-    /** A row deleted in the walk's review; SmartSnagFix forgets the punch item on Jira's deleted event. */
+    /**
+     * A row taken out in the walk's review, after it was raised: the property says withdrawn, then the label (the label
+     * edit is the issue event the server sees). No delete: on a site only admins may delete issues. Both are safe to repeat.
+     */
     @Override
-    public void delete(String issueKey) throws Exception {
-        if (!Waiting.ISSUE.matcher(issueKey).matches()) throw new IllegalArgumentException("not an item key");
-        HttpURLConnection c = open("/rest/api/3/issue/" + issueKey, "DELETE");
+    public void withdraw(String issueKey, JSONObject capture) throws Exception {
+        putCapture(issueKey, capture);
+        JSONObject body = new JSONObject().put("update", new JSONObject().put("labels", new JSONArray().put(new JSONObject().put("add", "handoverlens-withdrawn"))));
+        HttpURLConnection c = open("/rest/api/3/issue/" + issueKey, "PUT");
+        c.setRequestProperty("Content-Type", "application/json");
+        write(c, body.toString().getBytes(StandardCharsets.UTF_8));
         read(c);
         if (c.getResponseCode() >= 300) throw new HttpError(c.getResponseCode());
     }

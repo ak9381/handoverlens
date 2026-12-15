@@ -189,7 +189,7 @@ public class MainActivity extends Activity {
         camHandler = new Handler(camThread.getLooper());
         // The camera screen itself opens in onResume.
         zip = Public.savedZip(this);
-        walk = new Walk(getFilesDir());
+        walk = new Walk(getFilesDir(), Walk.account(secrets.site(), secrets.email()));
         // A crew member or a resident (no Jira seat) signed in before: their own screens, not the QA capture.
         String mode = getSharedPreferences(MODE_PREFS, MODE_PRIVATE).getString("mode", "qa");
         if (secrets.has() && !"qa".equals(mode)) { openPortal(mode); return; }
@@ -359,6 +359,7 @@ public class MainActivity extends Activity {
                 try {
                     String mode = detectMode(s, e, tk);
                     secrets.save(s, e, tk);
+                    walk = new Walk(getFilesDir(), Walk.account(s, e)); // this account's rows, if it kept any
                     getSharedPreferences(MODE_PREFS, MODE_PRIVATE).edit().putString("mode", mode).apply();
                     runOnUiThread(() -> { if ("qa".equals(mode)) { loadCatalog(); show(Screen.CAMERA); } else openPortal(mode); });
                 } catch (Exception ex) {
@@ -453,9 +454,26 @@ public class MainActivity extends Activity {
 
     /** Kept out of the way (a long press on the unit bar, then a confirm), so a gloved tap never signs out. */
     private void askSignOut() {
-        new AlertDialog.Builder(this).setMessage("Sign out of " + secrets.site() + "? You'll need your API token to sign in again.")
-                .setPositiveButton("Sign out", (d, i) -> { secrets.clear(); closeCamera(); showSignIn(null); })
-                .setNegativeButton("Cancel", null).show();
+        int left = walk.waiting();
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setNegativeButton("Cancel", null);
+        if (left == 0) {
+            b.setMessage("Sign out of " + secrets.site() + "? You'll need your API token to sign in again.")
+                    .setPositiveButton("Sign out", (d, i) -> signOut());
+        } else {
+            // Rows belong to this account: kept, they go when it signs in again; never under another account.
+            b.setMessage("Sign out of " + secrets.site() + "? " + items(left) + " from your walk " + (left == 1 ? "is" : "are") + " still on this phone. Keep them for this account, or discard them.")
+                    .setPositiveButton("Keep for this account", (d, i) -> signOut())
+                    .setNeutralButton("Discard", (d, i) -> { walk.discard(); walkThumbs.clear(); signOut(); });
+        }
+        b.show();
+    }
+
+    private void signOut() {
+        ui.removeCallbacks(walkTick);
+        secrets.clear();
+        walk = new Walk(getFilesDir(), ""); // signed out: no account, no rows
+        closeCamera();
+        showSignIn(null);
     }
 
     private void pickRoom(Units.Unit u) {
