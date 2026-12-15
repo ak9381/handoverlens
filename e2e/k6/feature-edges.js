@@ -703,7 +703,43 @@ async function vpPanelOpen() {
   }
 }
 
-const GROUPS = { vpPanelOpen, doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges, fixerNetworkEdges };
+/**
+ * A punch item deleted in Jira before SmartSnagFix listened (the preview's Jira loses HL-12): Sync now and Run setup
+ * again forget it once and say so; the tower, the lists, the bills and the VP stop showing it; a second press says nothing.
+ */
+async function deletedInJira() {
+  const { context, page } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
+  const before = JSON.stringify(await Promise.all(['getPlanView', 'getDashboard', 'getVpSummary', 'billStatement'].map((n) => call(page, n))));
+  const dropped = await page.evaluate(() => new Promise((resolve) => {
+    const req = indexedDB.open('handoverlens-mock', 1);
+    req.onsuccess = () => {
+      const db = req.result;
+      const get = db.transaction('kv').objectStore('kv').get('state-v3');
+      get.onsuccess = () => {
+        const v = get.result;
+        const n = v.jira.issues.length;
+        v.jira.issues = v.jira.issues.filter(([k]) => k !== 'HL-12');
+        const tx = db.transaction('kv', 'readwrite');
+        tx.objectStore('kv').put(v, 'state-v3');
+        tx.oncomplete = () => resolve(n - v.jira.issues.length);
+      };
+    };
+  }));
+  await page.goto(BASE + '?mock', { waitUntil: 'load' });
+  await page.locator('[data-testid="dashboard"]').waitFor();
+  const sync = await call(page, 'syncGraph');
+  ok(dropped === 1 && before.includes('"HL-12"') && sync.ok && sync.data.removedDeleted === 1, `Sync now forgets the one item deleted in Jira (${dropped} dropped, ${sync.ok ? sync.data.removedDeleted : JSON.stringify(sync).slice(0, 120)} removed)`);
+  const after = JSON.stringify(await Promise.all(['getPlanView', 'getDashboard', 'getVpSummary', 'billStatement'].map((n) => call(page, n))));
+  ok(!after.includes('"HL-12"'), 'the tower, the lists, the bills and the VP no longer show HL-12');
+  const again = await call(page, 'syncGraph');
+  const setup = await call(page, 'setupDemoDev', { phase: 'phone' });
+  ok(again.ok && !again.data.removedDeleted && setup.ok && !setup.data.steps.some((x) => x.label === 'Deleted in Jira'), 'a second Sync now and Run setup again remove nothing more and say nothing');
+  const e = await errs(page);
+  ok(e.length === 0, `deleted in Jira: no page errors (${e.join(' | ')})`);
+  await context.close();
+}
+
+const GROUPS = { deletedInJira, vpPanelOpen, doubleTaps, badInput, reloadMidFlow, backButton, widths, slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges, fixerNetworkEdges };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;
