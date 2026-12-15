@@ -37,7 +37,9 @@ import ResidentBriefCard, { preloadBrief } from './ResidentBrief';
 import Decide, { ReadingBar, REJECT_REASONS, rejectWhy, type DecideProps } from './Decide';
 import type { NearbyContractor } from '@app/core/nearby';
 import { findWorkOrder, TRADE_NAMES } from '@app/core/scope';
-import { ClipLink, FieldFixes, RecheckCard } from './Recheck';
+import { FieldFixes, RecheckCard } from './Recheck';
+import { ClipPlay, Ringed } from './Clip';
+import type { Spot } from './spot';
 import { ItemBeforeAfter } from './BeforeAfter';
 import { DamageCard, DamageLinks } from './Damage';
 import { DisputeDecide, DisputeLine } from './Dispute';
@@ -70,7 +72,7 @@ function Cite({ m }: { m?: Missing['citation'] }) {
  * A stored photo, or for seeded demo evidence a drawn illustration labelled as one (never passed off as a photo).
  * hint is the step name or defect text that picks the drawing.
  */
-function PhotoThumb({ photoKey, hint, big, mini, tile }: { photoKey?: string; hint?: string; big?: boolean; mini?: boolean; tile?: boolean }) {
+function PhotoThumb({ photoKey, hint, big, mini, tile, spot }: { photoKey?: string; hint?: string; big?: boolean; mini?: boolean; tile?: boolean; /** Where the person pointed on this photo: the ring is drawn there. */ spot?: Spot }) {
   // undefined while it loads; null when the store has no picture for the key (or the read failed).
   const [src, setSrc] = useState<string | null | undefined>();
   useEffect(() => {
@@ -91,12 +93,12 @@ function PhotoThumb({ photoKey, hint, big, mini, tile }: { photoKey?: string; hi
     // Rail cells carry no label of their own: one line under the rail says it once for all of them (SampleNote).
     return (
       <span className={`hl-illus${size}${sample ? ' ai' : ''}`} data-testid="illustration">
-        <img className={cls} src={sample ?? illustrationUrl(hint)} alt={`${sample ? 'AI-generated sample photo' : 'Illustration'}${hint ? `: ${hint}` : ''}`} />
+        <Ringed spot={sample ? spot : undefined}><img className={cls} src={sample ?? illustrationUrl(hint)} alt={`${sample ? 'AI-generated sample photo' : 'Illustration'}${hint ? `: ${hint}` : ''}`} /></Ringed>
         {sample && !tile && <span className="hl-illus-tag" aria-hidden="true">AI sample</span>}
       </span>
     );
   }
-  if (src) return <img className={cls} src={src} alt="Step evidence" />;
+  if (src) return <Ringed spot={spot}><img className={cls} src={src} alt="Step evidence" /></Ringed>;
   if (src === null) return none;
   return <span className={`${cls} hl-photo-wait`} role="img" aria-label="Loading photo" />;
 }
@@ -604,7 +606,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const beforeKey = snag.photoKey ?? firstShot?.record?.photoKey;
   const beforeAfter = (beforeKey || afterKey) && (
     <div className={`hl-beforeafter${done ? ' big' : ''}${done && afterDrawn ? ' drawn' : ''}`} data-testid="before-after">
-      {beforeKey && <figure><PhotoThumb photoKey={beforeKey} hint={firstShot ? firstShot.step?.name : snag.rawText} /><figcaption>{firstShot ? `Before, step ${firstShot.seq}` : 'Before'}</figcaption></figure>}
+      {beforeKey && <figure><PhotoThumb photoKey={beforeKey} hint={firstShot ? firstShot.step?.name : snag.rawText} spot={beforeKey === snag.photoKey ? raiseSpotOf(data) : undefined} /><figcaption>{firstShot ? `Before, step ${firstShot.seq}` : 'Before'}</figcaption></figure>}
       {afterKey && <figure><PhotoThumb photoKey={afterKey} hint={hintFor(afterKey)} /><figcaption>{!done ? 'Latest' : heroShot && heroShot !== lastShot ? `After, step ${heroShot.seq}` : 'After'}</figcaption></figure>}
     </div>
   );
@@ -624,10 +626,12 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
           <span>{unitLabel}, {snag.room}</span>
         </div>
       </section>
-      {!(done && proofFirst) && beforeAfter}
+      {/* With two or more photos the before-and-after slider above shows them: the small pair here would repeat it. */}
+      {!(done && proofFirst) && (data.phases ?? []).filter((p) => p.photoKey).length < 2 && beforeAfter}
       {/* The photo read sits under the photo; while triage waits, the triage box shows it instead. */}
+      {data.look && snag.triage !== 'pending' && <LookThread look={data.look} />}
       {data.look && snag.triage !== 'pending' && <LookCard look={data.look} />}
-      <ClipLink url={data.clipUrl} />
+      {data.clipUrl && <ClipPlay issueKey={snag.issueKey} url={data.clipUrl} />}
     </>
   );
 
@@ -727,7 +731,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
       {/* Both ends of a "damaged during the repair" link (R4); raising one sits in More and on the re-check. */}
       <DamageLinks data={data} />
       {/* The site walk: Rovo reads the raise photo and asks the follow-ups. QA only (walk-answers saves as QA). */}
-      {role === 'qa' && !done && snag.photoKey && !data.walk && <div className="hl-row"><AskWalk issueKey={snag.issueKey} /></div>}
+      {/* One job at a time: while a decision card is up (other than triage, which the walk feeds), Ask waits its turn. */}
+      {role === 'qa' && !done && snag.photoKey && !data.walk && (!card || waits?.decision === 'triage') && <div className="hl-row"><AskWalk issueKey={snag.issueKey} /></div>}
       {snag.triage === 'pending' && <TriageBox key={`${snag.room}|${snag.discipline}|${!!snag.urgent}|${data.look?.status ?? ''}${data.look?.round ?? ''}`} data={data} role={role} busy={busy} act={act} />}
       {!snag.woId && !done && <AssignBox data={data} role={role} busy={busy} act={act} />}
       {snag.lane === 'quick' && !done && <QuickFix data={data} role={role} busy={busy} act={act} />}
@@ -931,7 +936,8 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
   const stamp = shotOf?.record
     ? `${key}, step ${shotOf.seq}${shotOf.record.capturedAt ? `\n${shortTime(shotOf.record.capturedAt, tz)}` : ''}${shotOf.recordedByName ? `${shotOf.record.capturedAt ? ', ' : '\n'}${shotOf.recordedByName}` : ''}`
     : `${key}, ${snag.room || 'room not given'}\n${shortTime(snag.raisedAt, tz)}`;
-  const photo = p ? { ...p, stamp } : undefined;
+  const spot = w.decision === 'triage' ? raiseSpotOf(data) : undefined;
+  const photo = p ? { ...p, stamp, ...(spot ? { spot } : {}) } : undefined;
   const cite = cur?.step && data.procedure ? { code: procCode(data.procedure.title), step: cur.step.stepNo, href: data.procedure.url } : undefined;
   const limit = cur?.step?.limit;
   const reading = cur?.record?.reading !== undefined && limit ? { value: cur.record.reading, unit: limit.unit, limit: limit.value, op: limit.op } : undefined;
@@ -946,6 +952,8 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
     const needStep = !!data.comeback?.steps.length;
     props = {
       sentence: `Triage ${key}: check the trade and room.`,
+      // The photo read's questions and the person's answers sit under the raise photo.
+      ...(data.look ? { body: <LookThread look={data.look} /> } : {}),
       hazard: !!snag.urgent || isHazard(snag.rawText),
       who: snag.source === 'tenant' ? 'Reported by the owner' : snag.source === 'field' ? `Raised on the phone${raiser ? ` by ${raiser}` : ''}` : raiser ? `Raised by ${raiser}` : undefined,
       primary: {
@@ -1166,6 +1174,36 @@ function WalkCard({ walk }: { walk: NonNullable<SnagChain['walk']> }) {
   );
 }
 
+/** Where the person pointed on the raise photo, when the phone sent it (the raised phase carries it). */
+const raiseSpotOf = (data: SnagChain): Spot | undefined => data.phases?.find((p) => p.kind === 'raised')?.spot;
+
+/** One question and its answer on one line, cut short when long; a tap (or Enter) shows all of it, another folds it. */
+function QaLine({ q, a, testid }: { q: string; a: string; testid: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <button type="button" className={`hl-qa-line${open ? ' open' : ''}`} aria-expanded={open} data-testid={testid} onClick={() => setOpen(!open)}>
+      <span className="q">{q}</span> <b className="a">{a}</b>
+    </button>
+  );
+}
+
+/**
+ * The follow-up thread under the raise photo: each question the photo read asked and the person's answer, one line
+ * each. A tap opens a line to its full words. A question still open is the last line.
+ */
+function LookThread({ look }: { look: NonNullable<SnagChain['look']> }) {
+  const open = look.question && look.status === 'ready' ? look.question : null;
+  if (!look.answers.length && !open) return null;
+  return (
+    <ul className="hl-qa" data-testid="look-thread" aria-label="Questions at the photo">
+      {look.answers.map((x, i) => (
+        <li key={i}><QaLine q={x.q} a={x.a} testid={`look-qa-${i}`} /></li>
+      ))}
+      {open && <li className="asked" data-testid="look-question">Asked on the phone: {open}</li>}
+    </ul>
+  );
+}
+
 /** The phone capture's photo read (Gemma 4 on Workers AI): labelled a suggestion; QA confirms the trade at triage. */
 function LookCard({ look }: { look: NonNullable<SnagChain['look']> }) {
   const trade = lookTradeWords(look.trade);
@@ -1181,8 +1219,6 @@ function LookCard({ look }: { look: NonNullable<SnagChain['look']> }) {
         <>
           <p data-testid="look-seen">{look.seen}</p>
           {trade && <p className="sub" data-testid="look-trade">Suggests {trade}{look.hazard ? ', urgent' : ''}</p>}
-          {look.answers.length > 0 && <ul className="hl-walk-qa">{look.answers.map((x, i) => <li key={i}><span>{x.q}</span> <b>{x.a}</b></li>)}</ul>}
-          {look.question && look.status === 'ready' && <p className="sub" data-testid="look-question">Asked on the phone: {look.question}</p>}
           {look.status === 'pending' && <p className="sub">Reading the answer</p>}
         </>
       )}
@@ -1213,7 +1249,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
       <div className="hl-spread">
         <b>{back ? <><Icon name="repeat" size={14} /> Came back after {back.of}</> : snag.source === 'tenant' ? 'Owner report' : 'Raised in Jira'}: check it</b>
       </div>
-      {snag.photoKey && <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={snag.photoKey} /></div>}
+      {snag.photoKey && <div style={{ margin: '8px 0' }}><PhotoThumb photoKey={snag.photoKey} spot={raiseSpotOf(data)} /></div>}
       {role === 'qa' ? (
         <>
           {/* A comeback's one job comes first: which step failed. Then the brief, then trade and room. */}

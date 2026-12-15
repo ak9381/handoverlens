@@ -5,8 +5,9 @@ import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrat
 import { call } from './api';
 import { Icon } from './icons';
 import { Thumb } from './Decide';
+import { Ringed } from './Clip';
 
-export type RowPhoto = { key: string; hint: string };
+export type RowPhoto = { key: string; hint: string; /** Where the person pointed on the photo (0..1): the ring is drawn there. */ spot?: { x: number; y: number } };
 
 /** The decision a waiting row asks for, in one word: rows are grouped under it, in this order. */
 export const DECISIONS = ['Triage', 'Witness', 'Check', 'Sign', 'Approve plan', 'Who pays', 'Fix plan'] as const;
@@ -69,12 +70,12 @@ export default function RowThumb({ photo, size = 56, phoneOnly }: { photo?: RowP
   if (seeded) {
     return (
       <span className="hl-rowthumb" data-testid="row-thumb" title={seeded.alt}>
-        <Thumb src={seeded.src} alt={seeded.alt} size={size} />
+        <Ringed spot={seeded.sample ? photo!.spot : undefined} className="fill"><Thumb src={seeded.src} alt={seeded.alt} size={size} /></Ringed>
         {seeded.sample && <span className="hl-rowthumb-tag" aria-hidden="true">Sample</span>}
       </span>
     );
   }
-  if (photo && src) return <span className="hl-rowthumb" data-testid="row-thumb"><Thumb src={src} alt={`Photo: ${photo.hint}`} size={size} /></span>;
+  if (photo && src) return <span className="hl-rowthumb" data-testid="row-thumb"><Ringed spot={photo.spot} className="fill"><Thumb src={src} alt={`Photo: ${photo.hint}`} size={size} /></Ringed></span>;
   if (photo && src === undefined) return <span className="hl-rowthumb wait" data-testid="row-thumb" role="img" aria-label="Loading photo" />;
   return (
     <span className="hl-rowthumb none" data-testid="row-thumb-none" role="img" aria-label="No photo">

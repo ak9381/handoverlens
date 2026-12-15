@@ -373,7 +373,9 @@ export async function createMock() {
     phoneCapture: async (p) => {
       const [key] = await jira.createIssues('HL', 'Task', [{ summary: String(p?.text ?? '').slice(0, 80) || 'Phone capture', description: String(p?.text ?? '') }]);
       const extra = Object.fromEntries(['recheckOf', 'verdict', 'failedStep', 'urgent', 'hazard', 'pointFound', 'severity', 'walk'].filter((k) => p?.[k] !== undefined).map((k) => [k, p[k]]));
-      const clip = p?.clip ? (await jira.addAttachment(key, 'clip.mp4', new TextEncoder().encode('mock clip'), 'video/mp4')) : undefined;
+      // The preview's clip is a two second sample made from the AI sample photo (public/seed/clip-sample.mp4), so Play shows a picture.
+      const sampleClip = () => fetch('./seed/clip-sample.mp4').then(async (r) => (r.ok ? new Uint8Array(await r.arrayBuffer()) : undefined)).catch(() => undefined);
+      const clip = p?.clip ? (await jira.addAttachment(key, 'clip.mp4', (await sampleClip()) ?? new TextEncoder().encode('mock clip'), 'video/mp4')) : undefined;
       jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { unitId: p?.unitId, room: p?.room, trade: p?.trade ?? '', text: p?.text, pointX: p?.pointX, pointY: p?.pointY, ...extra }, ...(p?.dataUrl ? { photoDataUrl: p.dataUrl } : {}), ...(p?.cropDataUrl ? { cropDataUrl: p.cropDataUrl } : {}), ...(clip ? { clip: { id: clip.id, fileName: 'clip.mp4' } } : {}) });
       const made = await svc.ingestCapture(key, String(p?.as ?? me.accountId));
       // The photo read, as the capture trigger runs it once the picture lands (p.lookDelayMs, p.lookFail: its states).

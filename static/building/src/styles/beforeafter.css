@@ -48,3 +48,7 @@
 .hl-ba-dialog h3 { margin: 0 0 var(--hl-s-100); font-size: var(--hl-fs-title-s); }
 .hl-ba-dialog .hl-btn { margin-top: var(--hl-s-150); }
 .hl-ba-note { margin: 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+/* The item panel: the slider first; every photo in order opens on a tap. */
+.hl-ba-all > summary { display: inline-flex; align-items: center; min-height: 36px; color: var(--hl-link); font-size: var(--hl-fs-small); font-weight: 600; cursor: pointer; }
+.hl-ba-all[open] > summary { margin-bottom: var(--hl-s-050); }
+@media (max-width: 760px) { .hl-ba-all > summary { min-height: 44px; } }

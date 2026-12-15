@@ -10,6 +10,7 @@ import { MiniRail } from './viz';
 import { useSnagUrl } from './snagUrl';
 import { Icon } from './icons';
 import RowThumb, { overdueWords } from './Rows';
+import { ClipRow } from './Clip';
 import { ContextTower } from './TowerBoard';
 import { DONE_STATES } from '@app/core/state';
 import { QueueLaborAsks } from './LaborEvidence';
@@ -106,7 +107,8 @@ export default function ContractorQueue({ company }: { company?: string }) {
                   {items.filter((i) => i.unitId === u).map((i) => {
                     const go = sectionOf(i) === 'todo' || i.bucket === 'redo' ? goLabel(i.next) : null;
                     return (
-                      <button key={i.issueKey} className={`hl-qcard hl-qrow ${sectionOf(i)} ${open === i.issueKey ? 'active' : ''}`} data-testid={`qcard-${i.issueKey}`} onClick={() => setOpen(i.issueKey)}>
+                      <ClipRow key={i.issueKey} issueKey={i.issueKey} clip={i.clip}>
+                      <button className={`hl-qcard hl-qrow ${sectionOf(i)} ${open === i.issueKey ? 'active' : ''}`} data-testid={`qcard-${i.issueKey}`} onClick={() => setOpen(i.issueKey)}>
                         <span className="hl-qthumb"><RowThumb photo={i.photo} phoneOnly /></span>
                         <span className="hl-qhead">
                           <b>{unitLabel(u)}, {i.room}</b>
@@ -123,6 +125,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
                         </span>
                         {go && <span className="hl-qgo">{go}</span>}
                       </button>
+                      </ClipRow>
                     );
                   })}
                 </div>

@@ -206,12 +206,6 @@ export function RecheckCard({ data, role, busy, act }: Props) {
   );
 }
 
-/** The phone's short clip next to the raise photo: a link to its Jira attachment. */
-export function ClipLink({ url }: { url?: string }) {
-  if (!url) return null;
-  return <a className="hl-cliplink" href={url} target="_blank" rel="noreferrer" data-testid="clip-link"><Icon name="camera" size={12} />Watch the clip</a>;
-}
-
 /** QA's triage cases beside the decision: the same defect as another item, or the wrong unit or room. */
 export function FieldFixes({ data, role, busy, act }: Props) {
   const { snag } = data;

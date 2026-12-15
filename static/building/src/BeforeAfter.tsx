@@ -2,7 +2,7 @@
 // arrow keys) to show more of either. Photos line up by the pointed spot when both have one. Under it, the phase strip
 // steps through the item's photos in order (raise, each step, re-checks); a step with no photo is an empty stop.
 // The AI line above it is a suggestion only: QA or the owner decides, and the gate never reads it.
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
+import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import type { Phase, PhotoCompare, Spot } from '@app/core/compare';
 import { alignTarget, placement, verdictWords } from '@app/core/compare';
 import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrations';
@@ -121,7 +121,10 @@ export function CompareSlider({ before, after, read, testid = 'ba-slider' }: { b
 }
 
 /** The AI check above the slider: always labelled a suggestion; "cannot tell" is said as it is. */
-export function AiLine({ compare, onCheck, busy, error }: { compare?: PhotoCompare; onCheck?: () => void; busy?: boolean; error?: string | null }) {
+/** Who checked, in one sentence: said under the line, or behind the panel's photos fold (brief). */
+export const aiSource = (compare?: PhotoCompare) => (compare?.status !== 'ready' ? '' : compare.sample || compare.model.startsWith('sample') ? 'A stored sample with no model run, and the decision is yours.' : 'Gemma 4 compared the two photos, and the decision is yours.');
+
+export function AiLine({ compare, onCheck, busy, error, brief }: { compare?: PhotoCompare; onCheck?: () => void; busy?: boolean; error?: string | null; /** The label and the sentence only: the caller shows aiSource elsewhere. */ brief?: boolean }) {
   const sample = !!compare && (compare.sample || compare.model.startsWith('sample'));
   const body = !compare
     ? null
@@ -139,7 +142,7 @@ export function AiLine({ compare, onCheck, busy, error }: { compare?: PhotoCompa
     <div className="hl-ba-ai" data-testid="ba-ai" aria-live="polite">
       <span className="hl-ba-ai-label">{sample ? 'AI suggestion, sample' : 'AI suggestion'}</span>
       {body}
-      {compare?.status === 'ready' && <p className="sub">{sample ? 'A stored sample with no model run, and the decision is yours.' : 'Gemma 4 compared the two photos, and the decision is yours.'}</p>}
+      {!brief && compare?.status === 'ready' && <p className="sub">{aiSource(compare)}</p>}
       {error && <p className="sub hl-ba-ai-err" role="alert">{error}</p>}
       {onCheck && <button type="button" className="hl-link" disabled={busy} onClick={onCheck} data-testid="ba-ai-check">{compare?.status === 'ready' ? 'Check again with AI' : 'Check with AI'}</button>}
     </div>
@@ -153,7 +156,7 @@ const sideOf = (p: Phase): Side => ({ photoKey: p.photoKey, hint: p.hint, label:
  * ends there; the arrow keys on the strip (or a swipe on it) move both sides one phase. "Raise and final" jumps to the
  * first and the last photo. pick: the stop the pair ends at when it opens (default: the last photo).
  */
-export function PhaseJourney({ phases, read, pick, startEnds, onPair, testid = 'ba-journey' }: { phases: Phase[]; read?: PhotoReader; pick?: number; startEnds?: boolean; onPair?: (before: Phase, after: Phase) => void; testid?: string }) {
+export function PhaseJourney({ phases, read, pick, startEnds, onPair, testid = 'ba-journey', fold, more }: { phases: Phase[]; read?: PhotoReader; pick?: number; startEnds?: boolean; onPair?: (before: Phase, after: Phase) => void; testid?: string; /** The item panel: the slider alone at first sight; the strip of every photo opens on a tap. */ fold?: boolean; /** Shown with the strip (the panel's note on who checked). */ more?: ReactNode }) {
   const lastShot = phases.reduce((k, p, i) => (p.photoKey ? i : k), phases.length - 1);
   const firstShot = Math.max(0, phases.findIndex((p) => p.photoKey));
   const [end, setEnd] = useState(() => clamp(pick ?? lastShot, 1, Math.max(1, phases.length - 1)));
@@ -179,9 +182,8 @@ export function PhaseJourney({ phases, read, pick, startEnds, onPair, testid = '
     e.preventDefault();
     go((ends ? lastShot : end) + d, true);
   };
-  return (
-    <div className="hl-ba-journey" data-testid={testid} data-end={ends ? 'ends' : end}>
-      <CompareSlider key={`${before.id}|${after.id}`} before={sideOf(before)} after={sideOf(after)} read={read} />
+  const strip_ = (
+    <>
       <div className="hl-ba-row">
         <p className="hl-ba-pair" data-testid="ba-pair">{ends ? 'Raise and final photo' : `${end} of ${phases.length - 1}: ${after.label}`}</p>
         {firstShot !== lastShot && <button type="button" className="hl-link" aria-pressed={ends} onClick={() => {
@@ -222,6 +224,13 @@ export function PhaseJourney({ phases, read, pick, startEnds, onPair, testid = '
           );
         })}
       </ol>
+      {more}
+    </>
+  );
+  return (
+    <div className="hl-ba-journey" data-testid={testid} data-end={ends ? 'ends' : end}>
+      <CompareSlider key={`${before.id}|${after.id}`} before={sideOf(before)} after={sideOf(after)} read={read} />
+      {fold ? <details className="hl-ba-all" data-testid="ba-all"><summary>All {phases.filter((p) => p.photoKey).length} photos</summary>{strip_}</details> : strip_}
     </div>
   );
 }
@@ -275,9 +284,10 @@ export function ItemBeforeAfter({ data, role }: { data: ItemData; role?: string 
   const canAsk = team && (role === 'qa' || role === 'witness') && !!shown?.before.photoKey && !!shown.after.photoKey && !isSeedPhoto(shown.before.photoKey) && !isSeedPhoto(shown.after.photoKey);
   return (
     <section className="hl-card-box hl-ba-card" data-testid="ba-card" aria-label="Before and after">
-      <h3>Before and after</h3>
-      {team && <AiLine compare={compare} busy={busy} error={err} onCheck={canAsk ? () => run('qa', shown) : undefined} />}
-      <PhaseJourney phases={phases} startEnds={!!latest} onPair={(b, a) => { setPair({ before: b, after: a }); setErr(null); }} />
+      {/* The slider's own tags say before and after: the heading is for screen readers. */}
+      <h3 className="hl-sr">Before and after</h3>
+      {team && <AiLine brief compare={compare} busy={busy} error={err} onCheck={canAsk ? () => run('qa', shown) : undefined} />}
+      <PhaseJourney fold phases={phases} startEnds={!!latest} onPair={(b, a) => { setPair({ before: b, after: a }); setErr(null); }} more={team && aiSource(compare) ? <p className="hl-ba-note" data-testid="ba-ai-source">{aiSource(compare)}</p> : null} />
     </section>
   );
 }

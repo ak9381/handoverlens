@@ -1,0 +1,30 @@
+/* The "pointed here" ring on a photo, and Play for a phone clip. The ring is the before-and-after slider's ring, sized to its photo. */
+.hl-ringed { position: relative; display: inline-block; line-height: 0; max-width: 100%; }
+.hl-ringed.fill { display: block; width: 100%; }
+.hl-rowthumb .hl-ringed { height: 100%; }
+.hl-ring { position: absolute; width: clamp(16px, 34%, 44px); aspect-ratio: 1; transform: translate(-50%, -50%); border: 2px solid var(--hl-open); border-radius: 50%; box-sizing: border-box; outline: 2px solid rgb(255 255 255 / 0.85); pointer-events: none; }
+.hl-clipplay { display: inline-flex; align-items: center; gap: var(--hl-s-075); min-height: 36px; padding: 0 var(--hl-s-150); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-raised); color: var(--hl-text); font: inherit; font-weight: 600; cursor: pointer; }
+.hl-clipplay:hover { border-color: var(--hl-text); }
+.hl-clipplay:focus-visible { outline: 3px solid var(--hl-focus); outline-offset: 1px; }
+.hl-clipplay:disabled { opacity: 0.6; cursor: progress; }
+.hl-clip { display: grid; gap: var(--hl-s-050); justify-items: start; margin: var(--hl-s-050) 0; }
+.hl-clip video { display: block; width: 100%; max-width: 400px; max-height: 300px; background: #000; border-radius: var(--hl-r-sm); }
+.hl-clip-none { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+/* On a list row: the row keeps its own tap; Play sits at its right end, and the clip opens under the row. */
+.hl-cliprow { position: relative; }
+.hl-cliprow > button:first-child { padding-right: 56px; }
+/* The list's own rule styles every button in it as a row: Play is named more exactly so it stays a round button. */
+.hl-cliprow > button.hl-clipplay.row, .hl-dlist.hl-wait .hl-cliprow > button.hl-clipplay.row { position: absolute; top: 6px; right: 0; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; min-height: 0; margin: 0; padding: 0; border: 1px solid var(--hl-border-bold); border-radius: 50%; background: var(--hl-raised); }
+.hl-dlist.hl-wait .hl-cliprow > button.hl-clipplay.row:hover { background: var(--hl-raised); border-color: var(--hl-text); }
+.hl-dlist.hl-wait .hl-clip button { display: inline; width: auto; min-height: 0; margin: 0; padding: 0; color: var(--hl-link); }
+.hl-clip.row, .hl-cliplink.row, .hl-clip-none.row { margin: 0 var(--hl-s-150) var(--hl-s-100); }
+@media (max-width: 760px) { .hl-clipplay { min-height: 44px; } .hl-cliprow > button.hl-clipplay.row, .hl-dlist.hl-wait .hl-cliprow > button.hl-clipplay.row { width: 44px; height: 44px; top: auto; bottom: 8px; } }
+/* The follow-up thread under the raise photo: one line per question and answer, the full words on a tap. */
+.hl-qa { list-style: none; margin: var(--hl-s-100) 0; padding: 0; max-width: 480px; border-top: 1px solid var(--hl-border); }
+.hl-qa li { border-bottom: 1px solid var(--hl-border); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-qa-line { display: block; width: 100%; min-height: 32px; padding: 6px 0; border: 0; background: none; color: var(--hl-text); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hl-qa-line.open { white-space: normal; overflow-wrap: anywhere; }
+.hl-qa-line:focus-visible { outline: 3px solid var(--hl-focus); outline-offset: -2px; }
+.hl-qa .q { color: var(--hl-subtle); }
+.hl-qa .asked { padding: 6px 0; color: var(--hl-subtle); }
+@media (max-width: 760px) { .hl-qa-line { min-height: 44px; padding: 12px 0; } }

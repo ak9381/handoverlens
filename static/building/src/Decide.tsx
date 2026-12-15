@@ -1,5 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
 import { Icon } from './icons';
+import { Ringed } from './Clip';
 import { WhyDisabled } from './ui';
 
 /**
@@ -10,7 +11,7 @@ import { WhyDisabled } from './ui';
 export type DecideProps = {
   issueKey: string;
   sentence: string; // one sentence, no dash
-  photo?: { src: string; stamp: string; sample?: boolean; alt: string };
+  photo?: { src: string; stamp: string; sample?: boolean; alt: string; /** Where the person pointed on the photo. */ spot?: { x: number; y: number } };
   reading?: { value: number; unit: string; limit: number; op: '<=' | '>=' };
   cite?: { code: string; step: number; href?: string };
   who?: string; // "Ray Kim recorded it"
@@ -117,7 +118,7 @@ export default function Decide(p: DecideProps) {
       {p.photo && (
         <figure className="hl-decide-photo hl-stamped">
           {/* An empty src is a photo still loading: the 4:3 frame holds its place so nothing below moves. */}
-          {p.photo.src ? <img src={p.photo.src} alt={p.photo.alt} /> : <span className="hl-decide-wait" role="img" aria-label="Loading photo" />}
+          {p.photo.src ? <Ringed spot={p.photo.spot} className="fill"><img src={p.photo.src} alt={p.photo.alt} /></Ringed> : <span className="hl-decide-wait" role="img" aria-label="Loading photo" />}
           {p.photo.sample && <span className="hl-decide-sample">Sample</span>}
           <figcaption className="hl-stamp">{p.photo.stamp}</figcaption>
         </figure>

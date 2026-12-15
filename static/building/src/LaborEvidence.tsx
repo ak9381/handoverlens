@@ -336,7 +336,7 @@ export function LaborReview({ refreshKey, timeZone }: { refreshKey?: number; tim
   if (!waiting.length && !done) return null;
   return (
     <section className="hl-dcard wide hl-lab-review" data-testid="labor-review">
-      <h2><Icon name="crew" size={16} /> Crew evidence to review <span>{waiting.length}</span></h2>
+      <h2><Icon name="crew" size={16} /> Crew evidence to review{/* One row needs no count beside it. */}{waiting.length > 1 && <> <span>{waiting.length}</span></>}</h2>
       {done && <p className="hl-msg success" role="status" data-testid="labor-review-done">{done}</p>}
       <ul className="hl-lab-rows">
         {waiting.map((x) => <ReviewRow key={`${x.woId}|${x.day}`} d={x} timeZone={timeZone} onDone={(text) => { setDone(text); load(); }} />)}
