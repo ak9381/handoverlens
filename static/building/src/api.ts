@@ -55,6 +55,7 @@ async function sendCall<T>(name: string, payload: any): Promise<Result<T>> {
 // Forge bills KVS reads by size, so the tower page and the issue panel each read through one resolver (getHome,
 // getIssuePanel) that runs the parts on one cached store. A part a component asks for is answered from that call while
 // it is fresh: still running, or done less than ONE_CALL_FRESH_MS ago, with no write from this page since it started.
+// A part asked for again (a tab opened twice) is read on its own, as before.
 const ONE_CALL: Record<string, Record<string, string>> = {
   getHome: { whoami: 'whoami', getPlanView: 'plan', getDashboard: 'dashboard', getProcedureChanges: 'procedureChanges', musterToday: 'muster', agentActivity: 'activity', contractorScorecard: 'scorecards', graphStatus: 'graph' },
   // Not the scorecards: the panel's are its own work order's only, and the assign box shows every work order's.
@@ -63,7 +64,8 @@ const ONE_CALL: Record<string, Record<string, string>> = {
 const ONE_CALL_FRESH_MS = 2000;
 /** Counts write starts and ends: a one-call result read before or during a write answers no part after it. */
 let writes = 0;
-type Kept = { name: string; key: string; writes: number; done?: number; value: Promise<Result<any>> };
+/** used: the parts already handed out. Each goes out once (whoami any number of times): asking again reads again. */
+type Kept = { name: string; key: string; writes: number; done?: number; used: Set<string>; value: Promise<Result<any>> };
 const kept = new Map<string, Kept>();
 const fresh = (k: Kept) => k.writes === writes && (k.done === undefined || Date.now() - k.done < ONE_CALL_FRESH_MS);
 /** The last getHome answer, to tell whether a reread after a write already shows it. */
@@ -74,7 +76,7 @@ function oneCall(name: string, payload: any, force = false): Promise<Result<any>
   const key = name === 'getIssuePanel' ? String(payload?.issueKey ?? '').toUpperCase() : '';
   const had = kept.get(name + key);
   if (had && fresh(had) && !force) return had.value;
-  const k: Kept = { name, key, writes, value: sendCall(name, payload) };
+  const k: Kept = { name, key, writes, used: new Set(), value: sendCall(name, payload) };
   kept.set(name + key, k);
   void k.value.then((r) => {
     k.done = Date.now();
@@ -89,8 +91,9 @@ async function fromOneCall(name: string, payload: any): Promise<Result<unknown> 
   const keys = Object.keys(payload ?? {});
   const ask = keys.length === 0 ? '' : keys.length === 1 && keys[0] === 'issueKey' ? String(payload.issueKey).toUpperCase() : null;
   if (ask === null) return null;
-  const k = [...kept.values()].find((x) => fresh(x) && ONE_CALL[x.name][name] && (name === 'whoami' || x.key === ask));
+  const k = [...kept.values()].find((x) => fresh(x) && ONE_CALL[x.name][name] && (name === 'whoami' || (x.key === ask && !x.used.has(name))));
   if (!k) return null;
+  if (name !== 'whoami') k.used.add(name);
   const r = await k.value;
   const part = r.ok ? (r.data as Record<string, Result<unknown> | undefined>)[ONE_CALL[k.name][name]] : undefined;
   if (!part) return null;
@@ -166,10 +169,10 @@ if (typeof window !== 'undefined') {
 
 /**
  * Whether a getHome answer after a write shows it: the written item reads differently on the plan than before (as
- * listed, so through the trailing index), and no
- * waiting row the write answered is still listed. Unknown (no item, no earlier answer) counts as not shown.
+ * listed, so through the trailing index), and no waiting row the write answered is still listed. Unknown (no item, no
+ * earlier answer) counts as not shown, so the 5 s reread still runs.
  */
-export function homeShows(before: any, after: any, issueKey?: string): boolean {
+function homeShows(before: any, after: any, issueKey?: string): boolean {
   if (!before || !issueKey) return false;
   // The item's own stored fields only: waitingOn and rail come from reads by key, which do not trail the write.
   const item = (d: any) => {
