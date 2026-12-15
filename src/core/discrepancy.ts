@@ -90,12 +90,13 @@ function firstTimeDropped(input: VpInput): Found[] {
 
 /**
  * The rules over one project's stored data. waiting: decisions waiting on a reviewer and since when; headcount: crew
- * claimed on a step against the count someone else saw on site (ref: the pay app line that bills it, when one does).
+ * claimed on a step against the count someone else saw on site (ref: the pay app line that bills it, when one does;
+ * accepted: an engineer accepted that claim with a reason, so the check is done and the row goes).
  */
-export function discrepancies(i: { input: VpInput; waiting: { issueKey: string; what: string; since: string }[]; headcount: { issueKey: string; seq: number; claimed: number; seen: number; ref?: string }[] }): Discrepancy[] {
+export function discrepancies(i: { input: VpInput; waiting: { issueKey: string; what: string; since: string }[]; headcount: { issueKey: string; seq: number; claimed: number; seen: number; ref?: string; accepted?: boolean }[] }): Discrepancy[] {
   const now = Date.parse(i.input.now);
   const crew = i.headcount
-    .filter((h) => h.claimed > h.seen)
+    .filter((h) => h.claimed > h.seen && !h.accepted)
     .map((h) => ({ text: `${h.issueKey} step ${h.seq}: claimed ${h.claimed} crew, ${h.seen} seen on site`, sources: [h.issueKey, ...(h.ref ? [h.ref] : [])], ask: `Why did ${h.issueKey} step ${h.seq} claim ${h.claimed} crew when ${h.seen} were seen on site, and who checked it? Cite the decisions.` }));
   const waiting = i.waiting
     .filter((w) => now - Date.parse(w.since) > WAIT_DAYS * DAY)

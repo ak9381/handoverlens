@@ -99,6 +99,15 @@ describe('VP summary', () => {
     expect(d.map((x) => order.indexOf(x.rule))).toEqual([...d.map((x) => order.indexOf(x.rule))].sort((a, b) => a - b));
   });
 
+  it('live 15 Dec: once QA accepts HL-10 step 6 with a reason, crew above headcount no longer flags it (the human check clears it)', async () => {
+    const m = await seeded();
+    await m.svc.setActingRole(me, { role: 'qa' });
+    expect((await m.svc.reviewClaim(me, { issueKey: 'HL-10', seq: 6, decision: 'accept', reason: 'Extra hand to carry tiles' })).ok).toBe(true);
+    await m.svc.setActingRole(me, { role: 'approver' });
+    const d = data(await m.vp.getVpSummary(me, {})).discrepancies;
+    expect(d.map((x) => x.rule)).not.toContain('crew_above_headcount');
+  });
+
   it('every discrepancy has sources and an ask that names its keys', async () => {
     const m = await seeded();
     for (const x of data(await m.vp.getVpSummary(me, {})).discrepancies) {
