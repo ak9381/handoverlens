@@ -2,7 +2,7 @@
 // each click to its visible result. Run: k6 run e2e/k6/features.js (HL_ONLY=book runs one; see e2e/k6/README.md).
 import { browser } from 'k6/browser';
 import encoding from 'k6/encoding';
-import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, shiftSoFar, seedPhoto, pickPhoto } from './lib.js';
+import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, shiftSoFar, seedPhoto, pickPhoto, sideways, bannedMarks } from './lib.js';
 
 const OPENED = seedPhoto(open, 'opened-e');
 export const CSV_GOOD = 'unit,room,trade,description\n101,Bath,plumbing,"Grout cracked, two tiles loose by the tub"\n102,Kitchen,electrical,Outlet by the sink is dead\n201,Living,HVAC,No air from the vent\n999,Bath,plumbing,Leak under the sink\n';
@@ -21,6 +21,7 @@ const ACTIONS = [
   'walk-ask', 'walk-accept',
   'demo-progress-first', 'settings-import',
   'fixer-join', 'fixer-tab', 'fixer-approve', 'fixer-reply',
+  'ba-drag', 'ba-key', 'ba-stop', 'ba-ends', 'ba-replay-open',
 ];
 // Bringing the demo back reloads 27 seeded punch items behind a progress line: a batch job a person watches, held to
 // the 3 s first-screen budget rather than the 1 s tap budget.
@@ -918,7 +919,141 @@ export async function fixerNetwork() {
   }
 }
 
-const GROUPS = { book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp, walk, walkAccepted, fixer, fixerNetwork };
+/**
+ * Before and after (owner's ask, 15 Dec): on a phone, the slider follows a drag (mouse and touch) and the arrow keys,
+ * the handle moves the visible split, the phase strip steps through every photo (an empty dashed stop for a step with
+ * no photo), Raise and final jumps to the ends, the AI line says "AI suggestion" (and "Cannot tell" when it cannot),
+ * Watch the repair opens it at the end, and QA still presses Sign: the suggestion never signs. No sideways scroll and
+ * no layout shift at 390 px.
+ */
+async function beforeAfter() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&view=panel&issue=HL-10', '[data-testid="ba-card"]', { width: 390, height: 844, name: 'panel' });
+  try {
+    const card = '[data-testid="ba-card"]';
+    const frame = `${card} [data-testid="ba-slider"]`;
+    const handle = `${card} [data-testid="ba-slider-handle"]`;
+    await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: "start" }), card);
+    // The AI line: labelled a suggestion, and honest when it cannot tell.
+    ok(/AI suggestion/.test(await text(page, `${card} [data-testid="ba-ai"]`)), 'the AI line says AI suggestion');
+    ok((await page.locator(`${card} [data-testid="ba-ai-line"]`).getAttribute('data-verdict')) === 'cannot_tell' && /^Cannot tell:/.test(await text(page, `${card} [data-testid="ba-ai-line"]`)), 'HL-10 sample says Cannot tell, as it is');
+    ok((await count(page, `${card} [data-testid="ba-ai-check"]`)) === 0, 'no Check with AI on the AI sample photos (never sent to the model)');
+    ok((await page.locator(handle).getAttribute('role')) === 'slider' && (await page.locator(handle).getAttribute('aria-valuenow')) === '50', 'the handle is a slider at 50 to start');
+    // A mouse drag from the middle to a quarter: the split and the clip follow.
+    const box = await page.locator(frame).boundingBox();
+    const y = box.y + box.height / 2;
+    await timed('ba-drag', async () => {
+      await page.mouse.move(box.x + box.width / 2, y);
+      await page.mouse.down();
+      await page.mouse.move(box.x + box.width * 0.35, y, { steps: 4 });
+      await page.mouse.move(box.x + box.width * 0.25, y, { steps: 4 });
+      await page.mouse.up();
+    }, () => until(page, (s) => Number(document.querySelector(s).getAttribute('data-split')) <= 27, frame));
+    const split = Number(await page.locator(frame).getAttribute('data-split'));
+    ok(split >= 23 && split <= 27, `a drag to a quarter moves the split there (${split})`);
+    const clip = await page.evaluate((s) => getComputedStyle(document.querySelector(`${s} .hl-ba-clip`)).clipPath, frame);
+    ok(new RegExp(`${100 - split}%`).test(clip), `the before photo shows only left of the handle (${clip})`);
+    const hb = await page.locator(handle).boundingBox();
+    ok(Math.abs(hb.x + hb.width / 2 - (box.x + (box.width * split) / 100)) < 3, 'the handle sits on the split line');
+    // A touch drag (a finger is a pointer of type touch): pointer events, as a phone sends them.
+    await page.evaluate(([s, x0, x1, yy]) => {
+      const el = document.querySelector(s);
+      const ev = (type, x) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, pointerId: 7, pointerType: 'touch', clientX: x, clientY: yy, isPrimary: true }));
+      ev('pointerdown', x0);
+      ev('pointermove', (x0 + x1) / 2);
+      ev('pointermove', x1);
+      ev('pointerup', x1);
+    }, [frame, box.x + box.width * 0.25, box.x + box.width * 0.8, y]);
+    const touched = Number(await page.locator(frame).getAttribute('data-split'));
+    ok(touched >= 78 && touched <= 82, `a finger drag to four fifths moves the split (${touched})`);
+    // Keyboard: arrows move by 5, Home and End go to the ends, aria-valuenow follows.
+    await page.locator(handle).focus();
+    await timed('ba-key', () => page.keyboard.press('ArrowLeft'), () => until(page, (s) => document.querySelector(s).getAttribute('aria-valuenow') === String(Number(document.querySelector(s).closest('[data-split]').getAttribute('data-split'))), handle));
+    const afterLeft = Number(await page.locator(handle).getAttribute('aria-valuenow'));
+    ok(afterLeft === touched - 5, `ArrowLeft moves the handle 5 (${touched} to ${afterLeft})`);
+    await page.keyboard.press('Home');
+    ok((await page.locator(handle).getAttribute('aria-valuenow')) === '0' && /inset\(0(px)? 100%/.test(await page.evaluate((s) => document.querySelector(`${s} .hl-ba-clip`).style.clipPath, frame)), 'Home shows all after');
+    await page.keyboard.press('End');
+    ok((await page.locator(handle).getAttribute('aria-valuenow')) === '100', 'End shows all before');
+    ok(/100 percent before/.test(await page.locator(handle).getAttribute('aria-valuetext')), 'the handle says what it shows in words');
+    // Phases: it opens on raise and final; every stop steps through, both sides one phase at a time.
+    const journey = `${card} [data-testid="ba-journey"]`;
+    ok((await page.locator(journey).getAttribute('data-end')) === 'ends', 'the panel opens on raise and final, the pair the AI line is about');
+    const stops = await count(page, `${card} .hl-ba-stop`);
+    ok(stops === 9, `HL-10 has 9 stops: the raise photo and 8 steps (${stops})`);
+    await timed('ba-stop', () => page.locator(`${card} [data-testid="ba-stop-1"]`).click(), () => until(page, (s) => document.querySelector(s).getAttribute('data-end') === '1', journey));
+    ok(/^1 of 8: Step 1/.test(await text(page, `${card} [data-testid="ba-pair"]`)), 'the first stop pairs the raise photo with step 1');
+    ok(/^Raised$/.test(await text(page, `${card} .hl-ba-tag.before`)), 'the before side is the raise photo');
+    ok((await count(page, `${card} [data-testid="ba-ai-line"]`)) === 0, 'the AI line about raise and final hides on another pair');
+    let seen = 1;
+    for (let k = 2; k <= 8; k++) {
+      await page.keyboard.press('ArrowRight');
+      if (await until(page, ([s, n]) => document.querySelector(s).getAttribute('data-end') === String(n), [journey, k], 3000)) seen = k;
+    }
+    ok(seen === 8, `ArrowRight on the strip steps through every phase (${seen} of 8)`);
+    await page.keyboard.press('ArrowRight');
+    ok((await page.locator(journey).getAttribute('data-end')) === '8', 'past the last phase it stays there');
+    await page.keyboard.press('ArrowLeft');
+    ok((await page.locator(journey).getAttribute('data-end')) === '7', 'ArrowLeft steps back one phase');
+    ok(/^Step 6/.test(await text(page, `${card} .hl-ba-tag.before`)) && /^Step 7/.test(await text(page, `${card} .hl-ba-tag.after`)), 'both sides moved together');
+    await timed('ba-ends', () => page.locator(`${card} [data-testid="ba-ends"]`).click(), () => until(page, (s) => document.querySelector(s).getAttribute('data-end') === 'ends', journey));
+    ok(/Raise and final photo/.test(await text(page, `${card} [data-testid="ba-pair"]`)) && (await count(page, `${card} [data-testid="ba-ai-line"]`)) === 1, 'Raise and final jumps to the ends and the AI line comes back');
+    // 390 px: no sideways scroll, the slider full width, nothing shifted.
+    const side = await sideways(page);
+    ok(side.scroll <= 0, `no sideways scroll at 390 px (${side.scroll} ${side.wide.join(', ')})`);
+    const fb = await page.locator(frame).boundingBox();
+    const cb = await page.locator(card).boundingBox();
+    ok(fb.width >= cb.width - 40, `the slider is the card's full width (${Math.round(fb.width)} of ${Math.round(cb.width)})`);
+    const shift = await shiftSoFar(page);
+    ok(shift.total < 0.1, `no layout shift from the slider (${shift.total.toFixed(3)} ${shift.big})`);
+    ok((await bannedMarks(page)).length === 0, 'no dashes or middle dots on the screen');
+    // The suggestion never signs: the item waits on QA's own decisions (the claim, then Sign and close).
+    const before = await call(page, 'getSnagChain', { issueKey: 'HL-10' });
+    ok(before.ok && !['signed', 'closed'].includes(before.data.snag.state) && !before.data.snag.signedAt, 'with the AI line on screen HL-10 is still waiting, not signed');
+    await asRole(page, 'HL-10', 'qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra hand needed to carry tiles' });
+    // QA accepted the claim, so a different person (the witness) signs.
+    await page.goto(BASE + '?mock&role=witness&view=panel&issue=HL-10', { waitUntil: 'load' });
+    await page.locator('[data-testid="decide-sign"]').waitFor({ timeout: 10000 });
+    const still = await call(page, 'getSnagChain', { issueKey: 'HL-10' });
+    ok(still.ok && !still.data.snag.signedAt && (await count(page, '[data-testid="ba-ai-line"]')) === 1, 'Sign and close is still QA\'s press; the AI line did not sign');
+    await page.locator('[data-testid="decide-sign"]').click();
+    const after = await until(page, () => !document.querySelector('[data-testid="decide-sign"]'), null, 10000);
+    const done = await call(page, 'getSnagChain', { issueKey: 'HL-10' });
+    ok(after && done.ok && !!done.data.snag.signedAt, 'signed only after QA pressed Sign and close');
+    // Watch the repair: the last event offers the photos, the journey opens on the pair that ends there.
+    await page.locator('[data-testid="replay-open"]').first().click();
+    await page.locator('[data-testid="replay"]').waitFor();
+    // The replay reads its timeline first; then End goes to the last event (the sign-off).
+    await until(page, () => Number(document.querySelector('[data-testid="replay-slider"]')?.max) > 1);
+    await page.locator('[data-testid="replay-slider"]').focus();
+    await page.keyboard.press('End');
+    ok(await until(page, () => { const r = document.querySelector('[data-testid="replay-slider"]'); return r && r.value === r.max; }), 'End goes to the last event of the replay');
+    await timed('ba-replay-open', () => page.locator('[data-testid="replay-ba-open"]').click(), visible(page, '[data-testid="replay-ba"] [data-testid="ba-journey"]'));
+    ok((await count(page, '[data-testid="replay-ba"] .hl-ba-stop')) >= 2, 'Watch the repair: the journey over the replay has its stops');
+    ok((await errors()).length === 0, `no page errors (${(await errors()).join(' | ').slice(0, 200)})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** A comeback with steps still to record: each step with no photo is an empty dashed stop, named, never skipped. */
+async function beforeAfterGaps() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&view=panel&issue=HL-19', '[data-testid="ba-card"]', { width: 390, height: 844, name: 'panel' });
+  try {
+    const card = '[data-testid="ba-card"]';
+    ok((await page.locator(`${card} [data-testid="ba-ai-line"]`).getAttribute('data-verdict')) === 'still_there', 'the comeback sample says Still there');
+    ok((await page.locator(`${card} [data-testid="ba-slider"]`).getAttribute('data-aligned')) === 'true', 'both photos have a spot, so they are lined up by it');
+    const gaps = await page.evaluate((s) => [...document.querySelectorAll(`${s} .hl-ba-stop.gap`)].map((b) => b.getAttribute('aria-label')), card);
+    ok(gaps.length === 3 && gaps[0] === '7. No photo for step 6', `steps 6 to 8 are empty stops named for the step (${gaps.join(', ')})`);
+    ok((await page.evaluate((s) => getComputedStyle(document.querySelector(`${s} .hl-ba-stop.gap`)).borderStyle, card)) === 'dashed', 'an empty stop is dashed');
+    await page.locator(`${card} [data-testid="ba-stop-6"]`).click();
+    ok(/No photo for step 6/.test(await text(page, `${card} [data-testid="ba-after"] .hl-ba-none.gap`)), 'the empty stop shows its gap in the after half');
+    ok((await errors()).length === 0, 'no page errors');
+  } finally {
+    await context.close();
+  }
+}
+
+const GROUPS = { beforeAfter, beforeAfterGaps, book, csvRetry, brief, procedureStep, procedureTighten, hold, activity, demoBack, distilled, demoLoad, checkers, settingsImport, loop, vp, walk, walkAccepted, fixer, fixerNetwork };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

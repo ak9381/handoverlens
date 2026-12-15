@@ -1,0 +1,50 @@
+/* Before and after: the slider, the AI line and the phase strip. Tokens only; flat, no shadows. The frame keeps its
+   4:3 place while photos load, so nothing below moves. */
+.hl-ba { position: relative; width: 100%; aspect-ratio: 4 / 3; overflow: hidden; border-radius: var(--hl-r-sm); border: 1px solid var(--hl-photo-edge, var(--hl-border)); background: var(--hl-sunken); touch-action: pan-y; user-select: none; -webkit-user-select: none; cursor: ew-resize; }
+.hl-ba-layer, .hl-ba-clip { position: absolute; inset: 0; overflow: hidden; }
+.hl-ba-layer img { display: block; width: 100%; height: 100%; object-fit: cover; transform-origin: 0 0; pointer-events: none; }
+.hl-ba-none { display: grid; place-items: center; width: 100%; height: 100%; color: var(--hl-subtle); font-size: var(--hl-fs-small); text-align: center; }
+.hl-ba-none.gap { box-sizing: border-box; border: 2px dashed var(--hl-border-bold); background: var(--hl-surface); padding: var(--hl-s-200); }
+/* The pointed spot on the before photo: a steady ring, never a pulse. */
+.hl-ba-ring { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 3px solid var(--hl-open); border-radius: 50%; box-sizing: border-box; outline: 2px solid rgb(255 255 255 / 0.85); pointer-events: none; }
+.hl-ba-tag { position: absolute; top: var(--hl-s-100); max-width: calc(50% - var(--hl-s-200)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border-radius: var(--hl-r-xs); background: rgb(0 0 0 / 0.62); color: #fff; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); pointer-events: none; }
+.hl-ba-tag.before { left: var(--hl-s-100); }
+.hl-ba-tag.after { right: var(--hl-s-100); }
+.hl-ba-handle { position: absolute; top: 0; bottom: 0; width: 44px; margin-left: -22px; display: grid; place-items: center; cursor: ew-resize; outline: none; }
+.hl-ba-handle::before { content: ''; position: absolute; top: 0; bottom: 0; left: 21px; width: 2px; background: #fff; box-shadow: 0 0 0 1px rgb(0 0 0 / 0.35); }
+.hl-ba-grip { position: relative; width: 28px; height: 28px; border-radius: 50%; background: #fff; border: 1px solid rgb(0 0 0 / 0.35); }
+.hl-ba-grip::before, .hl-ba-grip::after { content: ''; position: absolute; top: 9px; border: 5px solid transparent; }
+.hl-ba-grip::before { left: 1px; border-right-color: var(--hl-ink, #222); }
+.hl-ba-grip::after { right: 1px; border-left-color: var(--hl-ink, #222); }
+.hl-ba-handle:focus-visible .hl-ba-grip { outline: 3px solid var(--hl-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .hl-ba-clip { transition: clip-path 90ms linear; }
+  .hl-ba-handle { transition: left 90ms linear; }
+  .hl-ba:active .hl-ba-clip, .hl-ba:active .hl-ba-handle { transition: none; }
+}
+
+.hl-ba-ai { display: grid; gap: var(--hl-s-050); margin: 0 0 var(--hl-s-100); }
+.hl-ba-ai p { margin: 0; }
+.hl-ba-ai .sub { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
+.hl-ba-ai-label { justify-self: start; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 700; color: var(--hl-rovo-text, var(--hl-text)); }
+.hl-ba-ai .hl-link { justify-self: start; }
+
+.hl-ba-journey { display: grid; gap: var(--hl-s-100); min-width: 0; }
+.hl-ba-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--hl-s-050) var(--hl-s-150); }
+.hl-ba-pair { margin: 0; min-width: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); overflow-wrap: anywhere; }
+/* The stops: numbered, on one line that scrolls inside itself on a narrow phone, never the page. */
+.hl-ba-stops { display: flex; gap: var(--hl-s-050); margin: 0; padding: 2px 0; list-style: none; overflow-x: auto; scrollbar-width: thin; }
+.hl-ba-stop { flex: none; min-width: 36px; height: 36px; padding: 0 var(--hl-s-075); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-surface); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; cursor: pointer; }
+.hl-ba-stop:hover { background: var(--hl-hover); }
+.hl-ba-stop.gap { border-style: dashed; color: var(--hl-subtle); }
+.hl-ba-stop.on { border-color: var(--hl-text); border-width: 2px; font-weight: 700; }
+.hl-ba-stop:focus-visible { outline: 3px solid var(--hl-focus); outline-offset: 1px; }
+.hl-ba-card { display: grid; gap: var(--hl-s-100); }
+.hl-ba-card > h3 { margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); }
+.hl-tfixed-ba { display: grid; gap: var(--hl-s-100); margin: var(--hl-s-100) 0; }
+/* Watch the repair: the journey over the replay, full width on a phone. */
+.hl-ba-dialog { width: min(640px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); padding: var(--hl-s-200); border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-surface); color: var(--hl-text); box-sizing: border-box; overflow: auto; }
+.hl-ba-dialog::backdrop { background: var(--hl-blanket, rgb(0 0 0 / 0.5)); }
+.hl-ba-dialog h3 { margin: 0 0 var(--hl-s-100); font-size: var(--hl-fs-title-s); }
+.hl-ba-dialog .hl-btn { margin-top: var(--hl-s-150); }
+.hl-ba-note { margin: 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }

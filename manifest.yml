@@ -747,8 +747,9 @@ modules:
       name: Photo read
       function: act-photo-read
       actionVerb: GET
-      description: Read only. The stored photo read of a phone capture (what was seen, the trade, a hazard, the open
-        question and the answers), made by Google's open Gemma 4 model. Rovo does not see the image. A suggestion only.
+      description: Read only. The stored photo read of a phone capture (seen, trade, hazard, question, answers) by
+        Google's open Gemma 4, and compareLine, the stored AI before and after check. Rovo does not see the image.
+        Suggestions only.
       inputs:
         issueKey:
           title: Issue key

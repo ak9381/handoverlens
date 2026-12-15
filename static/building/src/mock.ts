@@ -12,7 +12,7 @@ import { PropertySetup } from '@app/service/propertySetup';
 import { PropertyBook } from '@app/service/propertyBook';
 import { PREVIEW_JOIN_TYPE } from '@app/service/fixers';
 import { RoomScanDesk, SAMPLE_LAYOUT_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_ROOM_URL } from '@app/service/roomScan';
-import type { LookCall, PhotoLooker, RoomScanner, ScanPoll } from '@app/service/ports';
+import type { CompareCall, LookCall, PhotoLooker, RoomScanner, ScanPoll } from '@app/service/ports';
 import { PhotoLookDesk } from '@app/service/photoLook';
 import { ANSWER_PREFIX } from '@app/core/look';
 import { previewAhead, previewNow, setPreviewAhead } from './previewClock';
@@ -56,6 +56,16 @@ class SampleLooker implements PhotoLooker {
     return i.history?.length
       ? { seen: `${i.seen} The engineer says it is ${wet ? 'wet now' : 'dry'}.`, trade: 'mold-water', hazard: wet, question: null, confidence: 0.8, model: 'sample (preview, no model)' }
       : { seen: 'A brown stain on the ceiling where it meets the wall, with paint lifting.', trade: 'mold-water', hazard: false, question: 'Is it wet to the touch now?', confidence: 0.7, model: 'sample (preview, no model)' };
+  }
+  /** ?compare=still_there, cannot_tell or fail: the AI check's other answers, so each state can be seen. */
+  compareAs = new URLSearchParams(typeof location === 'undefined' ? '' : location.search).get('compare') ?? '';
+  async compare(_i: CompareCall) {
+    if (this.delayMs) await new Promise((r) => setTimeout(r, this.delayMs));
+    if (this.compareAs === 'fail') return { error: 'The photos could not be compared just now.', status: 502 };
+    const model = 'sample (preview, no model)';
+    if (this.compareAs === 'still_there') return { verdict: 'still_there' as const, sentence: 'The stain still shows at the same spot in the after photo.', confidence: 0.7, model };
+    if (this.compareAs === 'cannot_tell') return { verdict: 'cannot_tell' as const, sentence: 'The after photo is too far from the spot to tell.', confidence: 0.3, model };
+    return { verdict: 'looks_fixed' as const, sentence: 'The stain at the pointed spot is no longer visible.', confidence: 0.8, model };
   }
 }
 
@@ -184,10 +194,10 @@ export async function createMock() {
   // one person's preview.
   let perCall: MemoryStore = store;
   const cached = new Proxy(store, { get: (_t, prop) => Reflect.get(perCall, prop) }) as MemoryStore;
-  const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, graph });
+  const looker = new SampleLooker();
+  const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, graph, looker });
   jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store: cached, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
-  const looker = new SampleLooker();
   const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v) });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
   const as = q.get('as');

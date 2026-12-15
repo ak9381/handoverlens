@@ -193,6 +193,11 @@ export type SeedSnag = {
    * AI sample photo (static/building/public/seed/<photo>.jpg). Fictional, and labelled so on the Jira issue.
    */
   ownerReport?: { photo: OwnerPhoto };
+  /**
+   * A stored AI before and after check, labelled a sample (no model ran), so the demo shows one without a live call.
+   * The item gets its set's raise photo; spots are where the defect sits on the raise photo and the latest photo.
+   */
+  sampleCompare?: { verdict: 'looks_fixed' | 'still_there' | 'cannot_tell'; sentence: string; confidence: number; spots: { before?: { x: number; y: number }; after?: { x: number; y: number } } };
 };
 /** The owner's AI sample photos that ship with the UI, for seeded owner reports. */
 export const OWNER_PHOTOS = ['resident-vanity', 'resident-baseboard'] as const;
@@ -213,7 +218,9 @@ export const SEED_SNAGS: SeedSnag[] = [
   // Every step recorded, but step 6 claims 5 crew against an allowance of 2 and the headcount was 3 on site that day:
   // it waits on an engineer's check, and the bill check certifies at most what was seen. The membrane covers 40 sq ft,
   // and the witness measured 40 sq ft at the ponding test (WO-113's SOV line WP-02).
-  { unitId: 'A-14-1401', room: 'Hall bath', discipline: 'plumbing', rawText: 'Leak at the shower valve inside the wall, wall wet outside the bath', target: 'chain_complete', claim: { seq: 6, crew: 5, seen: 3 }, qty: [{ seq: 6, qty: 40 }, { seq: 7, measuredQty: 40 }], daysAgo: 13, pinX: 0.5, pinY: 0.5, photoSet: 'a' },
+  { unitId: 'A-14-1401', room: 'Hall bath', discipline: 'plumbing', rawText: 'Leak at the shower valve inside the wall, wall wet outside the bath', target: 'chain_complete', claim: { seq: 6, crew: 5, seen: 3 }, qty: [{ seq: 6, qty: 40 }, { seq: 7, measuredQty: 40 }], daysAgo: 13, pinX: 0.5, pinY: 0.5, photoSet: 'a',
+    // The last photo shows the finished floor, not the stained wall: the honest answer is that it cannot tell.
+    sampleCompare: { verdict: 'cannot_tell', sentence: 'The after photo shows the finished floor, not the stained wall, so it cannot tell.', confidence: 0.3, spots: { before: { x: 0.33, y: 0.55 } } } },
   { unitId: 'A-16-1602', room: 'Living', discipline: 'mechanical', rawText: 'AC drain line sweating where it enters the wall', target: 'raised', daysAgo: 1, pinX: 0.9, pinY: 0.2 },
   { unitId: 'A-02-0201', room: 'Living', discipline: 'structural', rawText: 'Honeycombing visible at the column base near the balcony door', target: 'raised', urgent: true, daysAgo: 10, pinX: 0.15, pinY: 0.15 },
   { unitId: 'A-19-1901', room: 'Master bath', discipline: 'plumbing', rawText: 'Water stain on the ceiling below the bathroom, growing', target: 'raised', daysAgo: 2, pinX: 0.5, pinY: 0.5 },
@@ -225,7 +232,8 @@ export const SEED_SNAGS: SeedSnag[] = [
   // got "Remove the tile around the water stain"). A slow drain with no leak has no matching procedure in the demo.
   { unitId: 'A-17-1701', room: 'Balcony', discipline: 'plumbing', rawText: 'Balcony drain leaking where it meets the slab, water stain on the tile by the door threshold', target: 'rca_confirmed', daysAgo: 7, pinX: 0.3, pinY: 0.5 },
   { unitId: 'A-20-2004', room: 'Master bedroom', discipline: 'electrical', rawText: 'Bedside switch on the wrong side of the bed per drawing', target: 'closed', daysAgo: 22, pinX: 0.7, pinY: 0.6, photoSet: 'm' },
-  { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint again, baseboard outside the bath swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13, photoSet: 'c', failedStep: { stepNo: 8, note: 'Grout at the shower wall joint cracked again; water behind the tile', sample: 'comeback-joint-1' } },
+  { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint again, baseboard outside the bath swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13, photoSet: 'c', failedStep: { stepNo: 8, note: 'Grout at the shower wall joint cracked again; water behind the tile', sample: 'comeback-joint-1' },
+    sampleCompare: { verdict: 'still_there', sentence: 'The wall at the stain is cut open and not closed yet, so the repair is not finished.', confidence: 0.75, spots: { before: { x: 0.6, y: 0.86 }, after: { x: 0.6, y: 0.66 } } } },
   { unitId: 'A-08-0801', room: 'Living', discipline: 'electrical', rawText: 'Outlet position clashes with the closet on the drawing', target: 'raised', daysAgo: 1, pinX: 0.85, pinY: 0.7 },
   // After the first 20 (fictional): two closed repairs, then four comebacks. With HL-19, three came back at the shower
   // wall joint (failed at step 8), and two decoys failed at other steps. The procedure change from comebacks reads these.

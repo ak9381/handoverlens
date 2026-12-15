@@ -13,6 +13,7 @@ import {
 } from './scan';
 import { publicRoute, type PublicEnv } from './public';
 import { addLook, checkLookInput, cropBox, CROP_PX, FRAME_PX, LOOK_MODELS, modelInput, readLook, replyText, underLookCap, type LookCount, type LookInput, type LookOut } from './look';
+import { checkCompareInput, compareModelInput, cropSpots, readCompare, type CompareInput, type CompareOut, type Spot } from './compare';
 
 export interface Env {
   FORGE_APP_ID: string;
@@ -180,7 +181,10 @@ async function pollScan(scanId: string, env: Env, fit: Fit): Promise<Response> {
 async function lookRoute(req: Request, env: Env, fit: Fit): Promise<Response> {
   const install = installOf(fit);
   if (!install) return json({ error: 'Unknown site.' }, 400);
-  const input = checkLookInput(await req.json().catch(() => null));
+  const body = (await req.json().catch(() => null)) as { mode?: unknown } | null;
+  // Before and after check: the same route, caps and models; two photos instead of one.
+  const compare = body?.mode === 'compare';
+  const input = compare ? checkCompareInput(body) : checkLookInput(body);
   if (typeof input === 'string') return json({ error: input }, 400);
   const today = new Date().toISOString().slice(0, 10);
   const siteKey = `looks:${install}`;
@@ -192,8 +196,39 @@ async function lookRoute(req: Request, env: Env, fit: Fit): Promise<Response> {
   // Counted before the model runs: a failing model still costs, and KV has no atomic add (a small overshoot is fine).
   await env.STATE.put(siteKey, JSON.stringify(addLook(site, today)), { expirationTtl: 2 * 86_400 });
   await env.STATE.put('looks', JSON.stringify(addLook(all, today)), { expirationTtl: 2 * 86_400 });
-  const r = await runLook(env, input.history?.length ? input : await prepareImages(env, input));
+  const r = compare ? await runCompare(env, await prepareCompare(env, input as CompareInput)) : await runLook(env, (input as LookInput).history?.length ? (input as LookInput) : await prepareImages(env, input as LookInput));
   return 'error' in r ? json(r, 502) : json(r);
+}
+
+/** One photo cut around a spot (the same square as the photo read), or as it came when Images is missing or fails. */
+async function cutAround(env: Env, dataUrl: string, spot: Spot | undefined): Promise<string> {
+  if (!env.IMAGES || !spot) return dataUrl;
+  try {
+    const bytes = b64(dataUrl);
+    const info = (await env.IMAGES.info(stream(bytes))) as { width?: number; height?: number };
+    if (!info.width || !info.height) return dataUrl;
+    const b = cropBox(info.width, info.height, spot);
+    const cut = await env.IMAGES.input(stream(bytes))
+      .transform({ trim: { left: b.left, top: b.top, right: b.right, bottom: b.bottom } })
+      .transform({ width: Math.min(CROP_PX, b.side) })
+      .output({ format: 'image/jpeg', quality: 85 });
+    return await toDataUrl(cut.response());
+  } catch (e) {
+    console.log(`compare: crop failed, photo as is (${String(e).slice(0, 120)})`);
+    return dataUrl;
+  }
+}
+
+/** Both photos cut around the pointed spot; a photo with no spot is cut at its center when the other has one. */
+async function prepareCompare(env: Env, i: CompareInput): Promise<CompareInput> {
+  const at = cropSpots(i);
+  const [before, after] = await Promise.all([cutAround(env, i.before, at.before), cutAround(env, i.after, at.after)]);
+  return { ...i, before, after };
+}
+
+/** Gemma first, Mistral if Gemma errors, times out or answers off the schema; the same budget as the photo read. */
+export function runCompare(env: Env, i: CompareInput, models: readonly string[] = LOOK_MODELS) {
+  return runModels<CompareOut>(env, models, (m) => compareModelInput(m, i), readCompare, 'compare', 'The photos could not be compared just now.');
 }
 
 const b64 = (s: string) => Uint8Array.from(atob(s.slice(s.indexOf(',') + 1)), (c) => c.charCodeAt(0));
@@ -228,7 +263,11 @@ async function prepareImages(env: Env, i: LookInput): Promise<LookInput> {
 }
 
 /** Gemma first, Mistral if Gemma errors, times out or answers off the schema; both inside one time budget. */
-export async function runLook(env: Env, i: LookInput, models: readonly string[] = LOOK_MODELS): Promise<(LookOut & { model: string; ms: number; usage?: unknown }) | { error: string; ms: number }> {
+export function runLook(env: Env, i: LookInput, models: readonly string[] = LOOK_MODELS) {
+  return runModels<LookOut>(env, models, (m) => modelInput(m, i), (t) => readLook(t, i.words), 'look', 'The photo could not be read just now.');
+}
+
+async function runModels<T>(env: Env, models: readonly string[], input: (model: string) => unknown, parse: (text: string) => T | undefined, tag: string, failed: string): Promise<(T & { model: string; ms: number; usage?: unknown }) | { error: string; ms: number }> {
   const t0 = Date.now();
   const budget = Number(env.LOOK_BUDGET_MS ?? '20000');
   for (const [n, model] of models.entries()) {
@@ -238,17 +277,17 @@ export async function runLook(env: Env, i: LookInput, models: readonly string[] 
     if (left < 1000) break;
     try {
       const r = await Promise.race([
-        env.AI.run(model as Parameters<Ai['run']>[0], modelInput(model, i) as never),
+        env.AI.run(model as Parameters<Ai['run']>[0], input(model) as never),
         new Promise<never>((_, no) => setTimeout(() => no(new Error('timeout')), Math.min(slice, left))),
       ]);
-      const out = readLook(replyText(r), i.words);
+      const out = parse(replyText(r));
       if (out) return { ...out, model, ms: Date.now() - t0, usage: (r as { usage?: unknown })?.usage };
-      console.log(`look: ${model} answered off the schema`);
+      console.log(`${tag}: ${model} answered off the schema`);
     } catch (e) {
-      console.log(`look: ${model} failed (${String(e).slice(0, 120)})`);
+      console.log(`${tag}: ${model} failed (${String(e).slice(0, 120)})`);
     }
   }
-  return { error: 'The photo could not be read just now.', ms: Date.now() - t0 };
+  return { error: failed, ms: Date.now() - t0 };
 }
 
 /** An issue property (the gate snapshot, the photo read), read as the user who asked (their Jira permissions apply); the system token only if no user. */

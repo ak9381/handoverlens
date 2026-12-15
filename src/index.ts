@@ -41,7 +41,9 @@ async function appPageUrl(projectKey: string) {
 const kvs = () => memoStore(new KvsStore());
 const service = (mode: 'user' | 'app' = 'user', store = kvs()) => new HandoverService({ store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, demoTools: process.env.HL_DEMO_TOOLS !== 'off', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
   // Approved fixers who ticked the consent box are published for the phone's public mode; a site turns it off with PUBLIC_DIRECTORY=off.
-  ...(process.env.PUBLIC_DIRECTORY === 'off' ? {} : { publicDirectory: new ForgePublicDirectory() }) });
+  ...(process.env.PUBLIC_DIRECTORY === 'off' ? {} : { publicDirectory: new ForgePublicDirectory() }),
+  // The AI before and after check uses the photo read's Worker route; PHOTO_LOOK=off turns both off.
+  ...(process.env.PHOTO_LOOK === 'off' ? {} : { looker: new ForgePhotoLooker() }) });
 // Only "Set up DemoDev" gets the Jira configuration port (manage-configuration scope); the service checks for a Jira admin.
 const setupService = () => new HandoverService({ store: kvs(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), jiraAdmin: new ForgeJiraAdmin(), graph: new ForgeGraph() });
 
@@ -70,6 +72,7 @@ resolver.define('proposeFromProcedure', async (req: Req) => service().proposeFro
 resolver.define('reviewPlan', async (req: Req) => service().reviewPlan(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('uploadPhoto', async (req: Req) => service().uploadPhoto(caller(req), req.payload));
 resolver.define('getPhoto', async (req: Req) => service().getPhoto(caller(req), req.payload));
+resolver.define('compareRepair', async (req: Req) => service().compareRepair(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('recordStage', async (req: Req) => service().recordStage(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('witnessStage', async (req: Req) => service().witnessStage(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('confirmCrew', async (req: Req) => service().confirmCrew(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));

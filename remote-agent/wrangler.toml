@@ -13,7 +13,8 @@ DAILY_SCANS_CAP = "20"
 DAILY_SCANS_TOTAL_CAP = "100"
 DAILY_SCAN_USD_CAP = "2"
 EST_USD_PER_SCAN = "0.04"
-# Photo read (/look): Gemma 4 on Workers AI, per site per day and all sites together. Past the cap the answer is 429
+# Photo read (/look) and the before and after check (/look, mode compare): Gemma 4 on Workers AI, one count for both,
+# per site per day and all sites together. Past the cap the answer is 429
 # and the item is saved without a photo read.
 DAILY_LOOKS_CAP = "200"
 DAILY_LOOKS_TOTAL_CAP = "2000"

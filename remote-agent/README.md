@@ -46,3 +46,28 @@ On Workers Free the same day fails after roughly 500 to 900 calls, for every sit
    500 calls (10,000 neurons at about 19 each), or move to Workers Paid.
 4. On Workers Paid, keep the caps. They bound the bill to well under $1 a day.
 5. Optional: add a budget alert for Workers AI in the dashboard.
+
+## The AI before and after check (15 Dec)
+
+`POST /look` with `mode: "compare"`, the raise photo (`before`) and the latest repair photo (`after`) as JPEG data
+URLs, the spot on each when known (`beforeSpot`, `afterSpot`, 0..1) and the defect words. The Worker cuts each photo
+around its spot with Cloudflare Images (a photo with no spot is cut at its center when the other has one), then asks
+Gemma 4, with Mistral Small 3.1 if Gemma fails, inside `LOOK_BUDGET_MS`. Answer:
+`{ verdict: "looks_fixed" | "still_there" | "cannot_tell", sentence, confidence, model, ms }`, one short sentence;
+under 0.4 confidence it says `cannot_tell`. It counts against the photo read's daily caps (`DAILY_LOOKS_CAP`,
+`DAILY_LOOKS_TOTAL_CAP`): one count per check. The Forge side stores it as the issue property `handoverlens.compare`.
+A suggestion only: nothing in the gate or the sign-off reads it.
+
+## Deploy (the account owner runs it)
+
+The Forge app works before this deploy: until the Worker has the compare mode, "Check with AI" answers that the photos
+could not be compared, and the panel and the seed's stored samples show as before.
+
+```sh
+cd remote-agent
+npx wrangler deploy
+curl -s https://handoverlens-auditor.<account>.workers.dev/healthz   # ok
+```
+
+No new secret, binding or variable: compare uses the `[ai]` and `[images]` bindings and the caps already in
+`wrangler.toml`. Tests run from the repository root: `npx vitest run tests/compareWorker.test.ts tests/lookWorker.test.ts`.

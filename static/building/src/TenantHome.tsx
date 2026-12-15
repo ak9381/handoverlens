@@ -12,6 +12,7 @@ import { ownerState } from './words';
 import { MiniRail, railKinds } from './viz';
 import { PlanThumb, pinOnImage } from './PlanImage';
 import { ReplayButton } from './Replay';
+import { AiLine, CompareSlider } from './BeforeAfter';
 
 const isOpen = (s: TenantSnag) => s.status.tone === 'open' || s.status.tone === 'fixing';
 // Open problems first, then anything else, then the fixed ones. The service already sorts each group newest first.
@@ -307,6 +308,13 @@ function IsItFixed({ s, rules, onAnswered }: { s: TenantSnag; rules?: TenantView
   return (
     <div className="hl-tfixed" data-testid={`tfixed-${s.ref}`}>
       <b>Is it fixed?</b>
+      {/* What you reported against the last repair photo: drag across. The AI line is a suggestion; you decide. */}
+      {s.beforeAfter && (
+        <div className="hl-tfixed-ba" data-testid={`tfixed-ba-${s.ref}`}>
+          <AiLine compare={s.beforeAfter.compare} />
+          <CompareSlider before={s.beforeAfter.before} after={s.beforeAfter.after} testid={`tfixed-slider-${s.ref}`} />
+        </div>
+      )}
       {no ? (
         <>
           <label className="hl-label" htmlFor={noteId}>What do you still see?</label>

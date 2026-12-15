@@ -119,7 +119,8 @@ const pressedButton = () => (pressed && performance.now() - pressed.at < 100 && 
 // raised item had no pin). So every list screen reads again a few times after this page writes (useAfterWrite), and
 // a waiting row the write just answered leaves the dashboard at once, until the server stops listing it too.
 export const WROTE_EVENT = 'hl-wrote';
-const NOT_ITEM_WRITES = new Set(['setActingRole', 'setPersonaView', 'uploadPhoto', 'previewWait', 'requestClose']);
+// compareRepair stores only the AI suggestion: the item itself does not change, so the page does not read again.
+const NOT_ITEM_WRITES = new Set(['setActingRole', 'setPersonaView', 'uploadPhoto', 'previewWait', 'requestClose', 'compareRepair']);
 const ANSWERS: Record<string, (p: { seq?: number }) => RegExp> = {
   signAndClose: () => /^Sign and close$/,
   triageSnag: () => /^Triage /,
