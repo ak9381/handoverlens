@@ -1579,16 +1579,23 @@ export class HandoverService {
     });
   }
 
-  /** The owner's "Is it fixed?" photos: no step names (an owner reads roles only), and the check if it is about them. */
-  private async ownerBeforeAfter(c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, audit: AuditEntry[]): Promise<{ beforeAfter?: OwnerBeforeAfter }> {
-    const pair = raiseAndFinal(phasesOf({ snag: c.snag, stages: stageStatuses(c), quickRecord: c.snag.lane === 'quick' ? latestRecords(c.records).get(1) : undefined, audit }));
-    if (!pair) return {};
-    const strip = (x: Phase, label: string): Phase => ({ id: x.id, kind: x.kind, label, photoKey: x.photoKey, ...(x.at ? { at: x.at } : {}), ...(x.hint && x.kind === 'raised' ? { hint: x.hint } : {}), ...(x.spot ? { spot: x.spot } : {}) });
-    const compare = await this.compareDesk().read(c.snag.issueKey);
-    const fits = compare?.status === 'ready' && compare.before === pair.before.photoKey && compare.after === pair.after.photoKey;
+  /**
+   * The owner's photos of one item: what was reported against the latest repair photo, with no step names (an owner
+   * reads roles only). With no reported photo, the first repair photo stands as the before; with one photo only, that
+   * photo alone. check: the stored AI check rides along when it is about these two photos ("Is it fixed?").
+   */
+  private async ownerBeforeAfter(c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, audit: AuditEntry[], check: boolean): Promise<{ beforeAfter?: OwnerBeforeAfter; photo?: Phase }> {
+    const shots = phasesOf({ snag: c.snag, stages: stageStatuses(c), quickRecord: c.snag.lane === 'quick' ? latestRecords(c.records).get(1) : undefined, audit }).filter((x) => x.photoKey);
     // A seeded sample photo needs the step's name to pick its picture; a stored photo never carries it to the owner.
-    const seedHint = pair.after.hint && pair.after.photoKey?.startsWith('seed/') ? { hint: pair.after.hint } : {};
-    return { beforeAfter: { before: strip(pair.before, 'Reported'), after: { ...strip(pair.after, 'After the repair'), ...seedHint }, ...(fits ? { compare } : {}) } };
+    const strip = (x: Phase, label: string): Phase => ({ id: x.id, kind: x.kind, label, photoKey: x.photoKey, ...(x.at ? { at: x.at } : {}), ...(x.hint && (x.kind === 'raised' || x.photoKey?.startsWith('seed/')) ? { hint: x.hint } : {}), ...(x.spot ? { spot: x.spot } : {}) });
+    const [before, after] = [shots[0], shots.at(-1)];
+    if (!before || !after) return {};
+    const beforeWords = before.kind === 'raised' ? 'Reported' : 'Before the repair';
+    if (before === after) return { photo: strip(before, before.kind === 'raised' ? 'Reported' : 'Repair photo') };
+    const done = DONE_STATES.includes(c.snag.state) || c.snag.state === 'signed';
+    const compare = check && before.kind === 'raised' ? await this.compareDesk().read(c.snag.issueKey) : undefined;
+    const fits = compare?.status === 'ready' && compare.before === before.photoKey && compare.after === after.photoKey;
+    return { beforeAfter: { before: strip(before, beforeWords), after: strip(after, done ? 'After the repair' : 'Latest repair photo'), ...(fits ? { compare } : {}) } };
   }
 
   /** handoverlens.look as the reader sees it in Jira; none when it is not there or Jira refuses. */
@@ -3860,9 +3867,9 @@ export class HandoverService {
           cover: coverFor(String(sn.discipline), sn.raisedAt, unit.handoverDate ?? s.possessionDate, s.warranty),
           // After closing the owner's step is the warranty "Is it fixed?" on each fixed item, not a punch list signature.
           canConfirm: canOwnerConfirm(sn, comebacks),
-          // "Is it fixed?": the raise photo against the last repair photo, roles only (no step names), and the stored
-          // AI check when it is about these two photos.
-          ...(canOwnerConfirm(sn, comebacks) ? await this.ownerBeforeAfter(c, audit) : {}),
+          // The owner's proof, on every item that has photos: what was reported against the latest repair photo, roles
+          // only (no step names). The stored AI check rides along only where "Is it fixed?" is asked.
+          ...(await this.ownerBeforeAfter(c, audit, canOwnerConfirm(sn, comebacks))),
           ...(sn.ownerConfirmedAt ? { confirmedAt: sn.ownerConfirmedAt } : {}),
           ...(comebacks.has(sn.issueKey) ? { cameBack: true } : {}),
         });
@@ -5077,7 +5084,7 @@ export type TenantAck = { unitId: string; at: string; name: string; openAtSignOf
 /** canConfirm: the owner can answer "Is it fixed?" (fixed, not answered, not reopened). cameBack: they said no and it was reopened. */
 /** The owner's raise against final: two photos, plain labels, and the AI check when it is about them. */
 export type OwnerBeforeAfter = { before: Phase; after: Phase; compare?: PhotoCompare };
-export type TenantSnag = { beforeAfter?: OwnerBeforeAfter; ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true };
+export type TenantSnag = { beforeAfter?: OwnerBeforeAfter; /** The item's one photo, when there is no second one to set it against. */ photo?: Phase; ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true };
 /** Fixed and proven, not yet answered, and not already reopened as a comeback. */
 export const canOwnerConfirm = (sn: Snag, comebacks: Set<string>) => DONE_STATES.includes(sn.state) && sn.state !== 'no_defect' && !sn.ownerConfirmedAt && !comebacks.has(sn.issueKey);
 /** Trades a state licenses (plumber, electrician, HVAC contractor): only a work order for that trade takes the work. */

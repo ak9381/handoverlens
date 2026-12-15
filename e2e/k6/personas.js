@@ -364,6 +364,33 @@ async function witness() {
 async function owner() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&persona=tenant&unit=A-05-0504', '[data-testid="tenant-home"]', { name: 'owner' });
   try {
+    // 16 Dec (beats the PlanRadar and Buildertrend homeowner portals, which are text lists): the owner's home leads
+    // with proof. Their unit plan with a pin per problem, then each problem's photos on one slider (before against
+    // after), the status in one sentence. The words and the history wait behind What happened.
+    await page.locator('[data-testid="tfixed-slider-HL-8"] [data-testid="ba-after"] img').waitFor();
+    const proof = await page.evaluate(() => {
+      const box = (s) => document.querySelector(s)?.getBoundingClientRect();
+      const card = document.querySelector('[data-testid="tsnag-HL-8"]');
+      const [plan, pin, slider, line] = [box('[data-testid="tenant-plan"] img'), box('[data-testid="tpin-HL-8"]'), box('[data-testid="tfixed-slider-HL-8"]'), box('[data-testid="tsnag-HL-8"] .hl-ps-signed')];
+      return {
+        planFirst: !!plan && !!slider && plan.bottom <= slider.top, pinOn: !!pin && !!plan && pin.left >= plan.left - 30 && pin.right <= plan.right + 30 && pin.top >= plan.top - 40 && pin.bottom <= plan.bottom + 10,
+        photosFirst: card.firstElementChild?.getAttribute('data-testid') === 'tproof-HL-8' && !!line && slider.bottom <= line.top,
+        imgs: card.querySelectorAll('[data-testid="tfixed-slider-HL-8"] img').length, tags: [...card.querySelectorAll('.hl-ba-tag')].map((t) => t.textContent).join(' / '),
+        sentence: card.querySelector('.hl-ps-signed')?.textContent.trim() ?? '', words: card.querySelectorAll('.desc, .hl-timeline, .hl-ps-meta').length, pinTap: Math.min(pin?.width ?? 0, pin?.height ?? 0),
+        firstScreen: !!slider && slider.top < innerHeight,
+      };
+    });
+    await chk(page, proof.planFirst && proof.pinOn, `owner: the unit plan with their pin leads the home (plan first ${proof.planFirst}, pin on it ${proof.pinOn})`);
+    await chk(page, proof.photosFirst && proof.imgs === 2 && proof.tags === 'Before the repair / After the repair' && proof.firstScreen, `owner: each item shows its before and after photos first, on a slider (${proof.imgs} photos, "${proof.tags}")`);
+    await chk(page, /^Repaired, and signed off by an independent checker on [A-Z][a-z]{2} \d{1,2}, \d{4}\.$/.test(proof.sentence) && proof.words === 0, `owner: the status is one sentence, and the words and history wait behind a tap ("${proof.sentence}", ${proof.words} text blocks shown)`);
+    await page.getByTestId('tfixed-slider-HL-8-handle').focus();
+    await page.keyboard.press('ArrowRight');
+    await chk(page, (await page.getByTestId('tfixed-slider-HL-8').getAttribute('data-split')) === '55', 'owner: the slider moves with the arrow keys (more of the before photo)');
+    await page.getByTestId('tmore-HL-8').click();
+    await chk(page, /TV outlet on the wrong wall/.test(await text(page, '[data-testid="tsnag-HL-8"] .desc')) && (await count(page, '[data-testid="tsnag-HL-8"] .hl-timeline li')) > 0, 'owner: What happened opens the words and the dated history');
+    await page.getByTestId('tmore-HL-8').click();
+    await page.getByTestId('tpin-HL-8').click();
+    await chk(page, await until(page, () => { const r = document.querySelector('[data-testid="tsnag-HL-8"]').getBoundingClientRect(); return r.top >= -2 && r.top < innerHeight / 2; }, null, 4000), 'owner: a tap on the pin brings that problem and its photos into view');
     await page.getByTestId('tenant-report-open').click();
     await page.locator('[data-testid="tenant-report"] .hl-chips button').first().click();
     await page.locator('#t-desc').fill('A crack runs across the floor tile in front of the closet');

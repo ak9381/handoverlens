@@ -1555,7 +1555,8 @@ if (!ONLY || ONLY === 'negative') {
   const refs = await page.locator('[data-testid^="tsnag-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
   check(refs.length === 1 && refs[0] === 'tsnag-HL-1', `tenant of A-03-0302 sees only that flat's snag (${refs.join(',')})`);
   await page.getByTestId('tsnag-HL-1').getByRole('button', { name: 'What happened' }).click();
-  await page.getByTestId('tsnag-HL-1').getByTestId('plan-thumb').waitFor();
+  // The plan leads the home now, with the item's pin on it (the small plan in the history is gone).
+  await page.getByTestId('tpin-HL-1').waitFor();
   check(!/AquaSeal|claim|crew|allowance/i.test(await page.getByTestId('tsnag-HL-1').innerText()), 'the owner sees where the item is on their own unit\'s plan, and no claims');
   await shot(page, '42-owner-plan-pin');
   await page.getByTestId('tenant-report-open').click();
