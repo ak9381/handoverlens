@@ -73,6 +73,10 @@ describe('Reset the demo on a site an older seed loaded', () => {
     for (const k of [...m.old.deleted, ...m.old.orphans]) expect(await m.store.getMeta(`twg:item:${k}`)).toBeUndefined();
     for (const x of await m.store.listSnags()) expect(await m.store.getMeta(`twg:item:${x.issueKey}`), x.issueKey).toBeDefined();
     expect(m.graph.objects.has(graphIds.item(m.old.comeback))).toBe(true);
+    // The seeded refused closes come back with the reset (the approvals answer reads them), on both sites alike.
+    const refusals = async (x: typeof m) => (await Promise.all((await x.store.listSnags()).map((sn) => x.store.listAudit(sn.issueKey)))).flat().filter((e) => e.action === 'close_refused' && (e.detail as { seeded?: boolean }).seeded).length;
+    expect(await refusals(m)).toBe(3);
+    expect(await refusals(fresh)).toBe(3);
     // No scan draft or leftover row of a gone item stays; the kept comeback's rows do.
     expect(await m.store.listMeta('scan:')).toEqual([]);
     expect(await m.store.getMeta(`triageDraft:${m.old.deleted[0]}`)).toBeUndefined();

@@ -5288,6 +5288,14 @@ export function seedChainAudit(sn: SeedSnag, chain: Pick<ReturnType<typeof build
     if (r.measuredBy) add(r.measuredAt, r.measuredBy, 'quantity_measured', { seq: r.seq, measuredQty: r.measuredQty });
     if (r.claimDecision) add(r.claimReviewedAt, r.claimReviewedBy, r.claimDecision === 'accepted' ? 'claim_accepted' : 'claim_sent_back', { seq: r.seq, recordKey: r.key });
   }
+  // A close asked for once that many steps were in, and refused with these steps missing (as requestClose records it).
+  const stepsOf = PROCEDURES.find((d) => d.discipline === (orig ?? sn).discipline)?.steps ?? [];
+  const bySeq = [...records].sort((a, b) => a.seq - b.seq);
+  for (const r of sn.refusedCloses ?? []) {
+    const last = bySeq[r.after - 1];
+    if (!last || bySeq.length < r.after) continue;
+    add(plus(last.recordedAt, 25), SEED_ACTORS.qa, 'close_refused', { missing: r.steps.length, steps: r.steps.map((no) => ({ no, ...(stepsOf[no - 1] ? { name: stepsOf[no - 1].name } : {}) })) });
+  }
   if (snag.signedAt) {
     add(snag.signedAt, snag.signedBy, 'signed');
     add(snag.signedAt, snag.signedBy, 'closed', { jiraMoved: true });

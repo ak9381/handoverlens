@@ -1269,6 +1269,22 @@ describe('graph-patterns', () => {
     expect(rec['atlassian:document'].content.text).toMatch(/Close refused for .+ on \d{4}-\d\d-\d\d: missing step \d+/);
     expect(rec['atlassian:document'].labels).toEqual(expect.arrayContaining(['refused:close']));
   });
+  // Live 16 Dec: after a reset the answer said "No refused steps recorded." The demo carries its refused closes as seeded
+  // history: the story item's two (6 of 8 left, then the claim at step 6) and HL-2's with 4 of 8 left.
+  it('"which steps get refused most" on a demo nobody touched: the seeded refused closes, step 6 first', async () => {
+    await freshSite();
+    await connect();
+    const r = await call('graph-patterns', { topic: 'approvals' });
+    const a: string[] = r.data.answer;
+    expect(a).not.toContain('No refused steps recorded.');
+    expect(a.find((l) => /^Step \d/.test(l))).toMatch(/^Step 6, .+ \(MS-WP-03, step 6\): refused 3 times \(HL-2, HL-10\)\.$/);
+    expect(a.filter((l) => /^Step \d/.test(l)).length).toBeGreaterThan(1);
+    const audit = await site.store.listAudit('HL-10');
+    expect(audit.filter((e) => e.action === 'close_refused').map((e) => e.detail)).toEqual([
+      expect.objectContaining({ seeded: true, missing: 6 }),
+      expect.objectContaining({ seeded: true, missing: 1, steps: [expect.objectContaining({ no: 6 })] }),
+    ]);
+  });
   // Topic money: the billing group only, checked in Jira for the caller from the context.
   it('"which contractors have money held and why": per pay app, totals and reasons, no rates', async () => {
     await freshSite();

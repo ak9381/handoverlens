@@ -204,6 +204,12 @@ export type SeedSnag = {
    * approver drafted the charge, priced from the repair's step claims. It waits for the billing engineer to issue.
    */
   causedBy?: { woId: string; note: string };
+  /**
+   * Closes someone asked for and the gate refused, as the app records them (close_refused with the missing steps):
+   * after: how many steps were recorded then; steps: the step numbers that were missing. Seeded history, so the
+   * approvals answer (which steps get refused most) has data after a reset.
+   */
+  refusedCloses?: { after: number; steps: number[] }[];
 };
 /** The owner's AI sample photos that ship with the UI, for seeded owner reports. */
 export const OWNER_PHOTOS = ['resident-vanity', 'resident-baseboard'] as const;
@@ -212,7 +218,7 @@ export type OwnerPhoto = (typeof OWNER_PHOTOS)[number];
 // Third entry is the wow snag, so on a fresh project it becomes HL-3.
 export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-03-0302', room: 'Bath', discipline: 'plumbing', rawText: 'Shower drain leaking, water stain at the bath door threshold', target: 'closed', daysAgo: 21, pinX: 0.3, pinY: 0.6, photoSet: 'f' },
-  { unitId: 'A-07-0701', room: 'Master bath', discipline: 'plumbing', rawText: 'Water stain on the ceiling below the bathroom of unit 0801', target: 'in_progress', recorded: 4, urgent: true, daysAgo: 12, pinX: 0.5, pinY: 0.4, photoSet: 'g' },
+  { unitId: 'A-07-0701', room: 'Master bath', discipline: 'plumbing', rawText: 'Water stain on the ceiling below the bathroom of unit 0801', target: 'in_progress', recorded: 4, urgent: true, daysAgo: 12, pinX: 0.5, pinY: 0.4, photoSet: 'g', refusedCloses: [{ after: 4, steps: [5, 6, 7, 8] }] },
   // HL-3's pin sits low in the master bath, so it never covers the room's name on the Type B drawing.
   { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Water seeping at the baseboard outside the shower. The tile in this corner looks recently reset.', target: 'in_progress', recorded: 2, wow: true, notice: true, daysAgo: 9, pinX: 0.35, pinY: 0.65, photoSet: 'd' },
   { unitId: 'A-12-1201', room: 'Master bedroom', discipline: 'electrical', rawText: 'Outlet in master bedroom is on the wrong wall, drawing rev C moved it', target: 'raised', daysAgo: 3, pinX: 0.8, pinY: 0.5 },
@@ -224,7 +230,9 @@ export const SEED_SNAGS: SeedSnag[] = [
   // Every step recorded, but step 6 claims 5 crew against an allowance of 2 and the headcount was 3 on site that day:
   // it waits on an engineer's check, and the bill check certifies at most what was seen. The membrane covers 40 sq ft,
   // and the witness measured 40 sq ft at the ponding test (WO-113's SOV line WP-02).
-  { unitId: 'A-14-1401', room: 'Hall bath', discipline: 'plumbing', rawText: 'Leak at the shower valve inside the wall, wall wet outside the bath', target: 'chain_complete', claim: { seq: 6, crew: 5, seen: 3 }, qty: [{ seq: 6, qty: 40 }, { seq: 7, measuredQty: 40 }], daysAgo: 13, pinX: 0.5, pinY: 0.5, photoSet: 'a',
+  { unitId: 'A-14-1401', room: 'Hall bath', discipline: 'plumbing', rawText: 'Leak at the shower valve inside the wall, wall wet outside the bath', target: 'chain_complete', claim: { seq: 6, crew: 5, seen: 3 },
+    // The story's two refused closes: early, with 6 of 8 steps left, then on the claim waiting at step 6.
+    refusedCloses: [{ after: 2, steps: [3, 4, 5, 6, 7, 8] }, { after: 8, steps: [6] }], qty: [{ seq: 6, qty: 40 }, { seq: 7, measuredQty: 40 }], daysAgo: 13, pinX: 0.5, pinY: 0.5, photoSet: 'a',
     // The last photo shows the finished floor, not the stained wall: the honest answer is that it cannot tell.
     sampleCompare: { verdict: 'cannot_tell', sentence: 'The after photo shows the finished floor, not the stained wall, so it cannot tell.', confidence: 0.3, spots: { before: { x: 0.33, y: 0.55 } } } },
   { unitId: 'A-16-1602', room: 'Living', discipline: 'mechanical', rawText: 'AC drain line sweating where it enters the wall', target: 'raised', daysAgo: 1, pinX: 0.9, pinY: 0.2 },
