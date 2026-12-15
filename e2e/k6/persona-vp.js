@@ -1,0 +1,162 @@
+// The VP's day in SmartSnagFix (one person over the projects), clicked as a person would: the landing on the tower,
+// the Rework lens (the reopen rate with its n, rework dollars by trade on the building), the trail of a comeback chain
+// (HL-14 came back as HL-19), Watch the repair of that chain, the 2 day waiting rule, the Money lens read only, the
+// gadget, and the vp-brief lines Rovo reads (the action's service call, as the mock's Rovo reaches it). Then 390 px.
+// The preview has no VP role: the VP is the site team's reader (role QA), as on a site where the VP view needs QA,
+// approver or a Jira admin. The preview's person is a Jira admin, which matters for the Money lens (see the FINDING).
+// Run: k6 run e2e/k6/persona-vp.js (HL_ONLY=day|phone). HL_SHOTS=<folder> keeps screenshots.
+import { browser } from 'k6/browser';
+import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, previewWait, seedPhoto, chk, finding, go, screenOk, runGroups, snap, dataUrl } from './lib.js';
+
+const ACTIONS = ['vp-rework-lens', 'vp-unit-open-cold', 'vp-unit-open', 'vp-trail-open', 'vp-replay-open', 'vp-ask', 'vp-money-lens'];
+const t = thresholds(ACTIONS);
+delete t.browser_web_vital_lcp;
+delete t.browser_web_vital_cls;
+t['action_ms{action:vp-replay-open}'] = ['max<1500'];
+t['action_ms{action:vp-unit-open-cold}'] = ['max<3000'];
+export const options = { scenarios: { vp: browserScenario({ maxDuration: '10m' }) }, thresholds: t };
+
+const CAPTURE = seedPhoto(open, 'damp-b');
+const HOUR = 3_600_000;
+const DAY = 24 * HOUR;
+const HEADLINE = '63% of closed items came back (5 of 8). Rework cost $1,100 in Plumbing.';
+const lensRow = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => `${b.textContent.trim().replace(/\d.*$/, '')}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join(' '));
+const tag1302 = '[data-testid="vp-tower"] [data-testid="money-tag-1302"], [data-testid="vp-tower"] [data-testid="money-cell-1302"]';
+
+async function day() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="dashboard"][data-view="tower"]', { name: 'vp-land' });
+  try {
+    // 1. The landing: the tower is the dashboard, Items pressed.
+    await page.waitForTimeout(800);
+    await chk(page, (await lensRow(page)) === 'Items* Money Rework List', `vp land: the tower opens with the lens row, Items pressed (${await lensRow(page)})`);
+    await chk(page, (await count(page, '[data-testid="tower-canvas"] canvas, [data-testid="flat-grid"]')) >= 1, 'vp land: the building is on screen');
+    await screenOk(page, errors, 'vp land', { shift: true });
+
+    // 2. The Rework lens: one sentence, then the building lit where repairs came back, then the numbers.
+    await timed('vp-rework-lens', () => page.getByTestId('dash-tab-vp').click(), visible(page, '[data-testid="vp-headline"]'));
+    const head = (await text(page, '[data-testid="vp-headline"]')).replace(/\s+/g, ' ').trim();
+    await chk(page, head === HEADLINE, `vp rework: the headline is the reopen rate with its n and rework dollars by trade ("${head}")`);
+    await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
+    const lit = await page.getByTestId('vp-tower').getAttribute('data-units');
+    const tagged = await until(page, (s) => /\$1,100/.test(document.querySelector(s)?.textContent ?? ''), tag1302, 15000);
+    await chk(page, lit === '5' && tagged, `vp rework: the building lights the 5 units where a repair came back, unit 1302 tagged $1,100 (${lit})`);
+    const sum = await call(page, 'getVpSummary', {});
+    await chk(page, sum.ok && sum.data.rework.reopened.text === '5 of 8' && sum.data.rework.byTrade[0].trade === 'Plumbing' && sum.data.rework.byTrade[0].sources.join() === 'HL-14,HL-19', `vp rework: the dollars come from HL-14 and HL-19, the service's own sources (${sum.ok ? sum.data.rework.byTrade.map((x) => x.sources.join(' ')).join('; ') : sum.error.message})`);
+    await screenOk(page, errors, 'vp rework', { shift: true });
+
+    // 3. The comeback chain: unit 1302 opens HL-19; its trail goes back to HL-14 with the money held.
+    // The first tap loads the item panel's code on the dev server (unbundled), a first-screen cost; a second tap is the tap.
+    await timed('vp-unit-open-cold', () => page.locator(tag1302).first().click(), visible(page, '.hl-drawer [data-testid="chain"]'));
+    await page.getByTestId('drawer-close').click();
+    await timed('vp-unit-open', () => page.locator(tag1302).first().click(), visible(page, '.hl-drawer [data-testid="chain"]'));
+    await chk(page, await until(page, () => /HL-19/.test(document.querySelector('.hl-drawer')?.textContent ?? '')), 'vp rework: unit 1302 opens HL-19, the return visit its dollars sit on');
+    // From a VP finding the item opens on its trail, thread first; Graph shows the chain.
+    await page.locator('.hl-drawer [data-testid="more"]').waitFor();
+    if (!(await until(page, () => !!document.querySelector('.hl-drawer [data-testid="trail-block"]'), null, 2000))) {
+      if ((await page.locator('.hl-drawer [data-testid="more"]').getAttribute('open')) === null) await page.locator('.hl-drawer [data-testid="more"] > summary').click();
+      await page.locator('.hl-drawer [data-testid="more-trail"] > summary').click();
+    }
+    // The drawer is narrow, so the graph reads as one card per visit (the wide panel draws nodes and edges).
+    await timed('vp-trail-open', () => page.locator('.hl-drawer [data-testid="trail-view-graph"]').click(), () => until(page, () => /HL-14 proven/.test(document.querySelector('.hl-drawer [data-testid="trail-block"]')?.innerText ?? '')));
+    const graph = (await text(page, '.hl-drawer [data-testid="trail-block"]')).replace(/\s+/g, ' ');
+    await chk(page, /HL-14 proven/.test(graph) && /HL-19 being fixed/.test(graph) && /Comeback of HL-14/.test(graph) && /failed: MS-WP-03 v1 step 8/.test(graph), `vp trail: HL-19 is a comeback of HL-14, failed at MS-WP-03 step 8 ("${graph.slice(0, 220)}")`);
+    await chk(page, /\$650 held/.test(graph) && /Total held on this chain: \$1,100/.test(graph), 'vp trail: the money held on each visit and on the whole chain ($1,100)');
+    await page.locator('.hl-drawer [data-testid="trail-block"] button', { hasText: 'HL-14' }).first().click();
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="thread"] > li.picked[data-item="HL-14"]')), 'vp trail: tapping HL-14 shows its rows in the thread');
+
+    // 4. Watch the repair of the chain: green at HL-14's sign-off, red when it came back as HL-19, amber at the end.
+    await timed('vp-replay-open', () => page.locator('.hl-drawer [data-testid="trail-block"] [data-testid="replay-open"]').first().click(), () => until(page, () => !!document.querySelector('[data-testid="replay-room"] canvas, [data-testid="replay-list"]'), null, 15000));
+    await until(page, () => /of HL-/.test(document.querySelector('#hl-replay-h')?.textContent ?? ''), null, 10000);
+    const rp = await call(page, 'getItemReplay', { issueKey: 'HL-19' });
+    const back = rp.ok ? rp.data.events.findIndex((e) => e.kind === 'came_back') : -1;
+    await until(page, () => Number(document.querySelector('[data-testid="replay-slider"]')?.max) > 1);
+    await page.locator('[data-testid="replay-slider"]').focus();
+    await page.keyboard.press('Home');
+    for (let k = 0; k < back; k++) await page.keyboard.press('ArrowRight');
+    const cap = await text(page, '[data-testid="replay-caption"] .text');
+    await chk(page, back > 0 && /Came back as HL-19/.test(cap) && (await page.getByTestId('replay').getAttribute('data-state')) === 'open', `vp replay: at event ${back} the repair came back as HL-19, red again ("${cap}")`);
+    await page.keyboard.press('End');
+    await chk(page, (await page.getByTestId('replay').getAttribute('data-state')) === 'fixing', 'vp replay: the chain ends with HL-19 being fixed');
+    await screenOk(page, errors, 'vp replay');
+    await page.keyboard.press('Escape');
+    await page.getByTestId('drawer-close').click().catch(() => undefined);
+
+    // 5. A finding the rules raised: Ask the agent writes the question (the preview's simulated reply).
+    await go(page, '?mock&role=qa&tab=vp');
+    await page.locator('[data-testid="vp-disc-comebacks_at_step"]').waitFor();
+    await timed('vp-ask', () => page.getByTestId('vp-ask-comebacks_at_step').click(), visible(page, '[data-testid="vp-disc-comebacks_at_step"] [data-testid="vp-agent-reply"]'));
+    await chk(page, /Why did MS-WP-03 step 8 come back on HL-19, HL-23 and HL-24/.test(await text(page, '[data-testid="vp-agent-reply"]')), 'vp ask: the agent is asked why step 8 keeps coming back, with the items named');
+
+    // 6. Rovo's vp-brief: the lines Rovo answers from match the screen, each with its sources.
+    const brief = await call(page, 'vpBrief', {});
+    const lines = brief.ok ? brief.data.lines : [];
+    const held = (await text(page, '[data-testid="vp-num-held"]')).replace(/\s+/g, ' ');
+    const has = (re) => lines.some((l) => re.test(l.text));
+    await chk(page, has(/^Comebacks: 5 \(63%\)$/) && has(/^Proven first time: 3 of 8$/), `vp brief: Rovo's lines say 5 comebacks (63%) and 3 of 8 proven first time, as the headline (${lines.slice(0, 4).map((l) => l.text).join(' | ')})`);
+    await chk(page, has(/^Held on pay apps: \$4,340/) && /\$4,340/.test(held), `vp brief: the held money matches the strip ($4,340; "${held}")`);
+    await chk(page, has(/^Out of line: MS-WP-03 step 8 came back 3 times in 90 days$/), 'vp brief: the comebacks rule is a line Rovo can cite');
+    await chk(page, lines.length > 0 && lines.every((l) => l.sources.length > 0 && !/[–—·]/.test(l.text)), `vp brief: every line has its sources and no dash or middle dot (${lines.length} lines)`);
+
+    // 7. The waiting rule: a decision left 2 days shows up; one left an hour does not.
+    const cap2 = await call(page, 'phoneCapture', { unitId: 'A-12-1203', room: 'Kitchen', text: 'Cabinet door hangs crooked', dataUrl: dataUrl(CAPTURE) });
+    const key = cap2.ok ? cap2.data.issueKey : 'none';
+    const waits = async () => {
+      await go(page, '?mock&role=qa&tab=vp');
+      await page.getByTestId('vp-discrepancies').waitFor();
+      return (await text(page, '[data-testid="vp-disc-waiting_review"]')).replace(/\s+/g, ' ');
+    };
+    await chk(page, !(await waits()).includes(`${key} `), `vp waiting: ${key}, an hour old, is not out of line yet`);
+    await previewWait(page, 2 * DAY + HOUR);
+    const after = await waits();
+    await chk(page, after.includes(`${key} report waits on QA triage`), `vp waiting: after 2 days the rule lists ${key} ("${after.slice(0, 160)}")`);
+    await screenOk(page, errors, 'vp numbers');
+
+    // 8. The Money lens: the VP reads the pay app on the building and has no Certify.
+    await timed('vp-money-lens', () => page.getByTestId('dash-tab-bills').click(), visible(page, '[data-testid="money-tower"]'));
+    const seen = await until(page, () => /\$2,060 is held at 2 units/.test(document.querySelector('[data-testid="money-headline"]')?.innerText ?? ''), null, 10000);
+    await chk(page, seen, `vp money: the VP sees the pay app's held money on the tower ("${(await text(page, '[data-testid="money-headline"]')).replace(/\s+/g, ' ')}")`);
+    const sheet = await call(page, 'runningBillSheet', { woId: 'WO-113', billNo: 'RA-1' });
+    const offered = (await count(page, '[data-testid="money-certify"]')) === 1;
+    await chk(page, sheet.ok && offered === sheet.data.canCertify, `vp money: the Certify button follows the server's canCertify (${sheet.ok && sheet.data.canCertify})`);
+    await finding(page, !offered, 'vp', 'the Money lens offers Certify to the VP (no VP role; the preview reader is QA and a Jira admin, and admins may certify)');
+    await screenOk(page, errors, 'vp money');
+  } finally {
+    await snap(page, 'vp-day-end');
+    await context.close();
+  }
+
+  // 9. The gadget on the VP's Jira dashboard: the numbers and findings, read only, no money decision, no 3D code.
+  const g = await openPage(browser, '?mock&role=qa&view=gadget', '[data-testid="vp-gadget"]', { name: 'vp-gadget' });
+  try {
+    await g.page.locator('[data-testid="vp-gadget"] [data-testid="vp-strip"]').waitFor();
+    await chk(g.page, /3 of 8/.test(await text(g.page, '[data-testid="vp-num-provenFirstTime"]')) && (await count(g.page, '[data-testid="vp-gadget"] [data-testid^="vp-disc-"]')) >= 3, 'vp gadget: the numbers and findings');
+    await chk(g.page, (await count(g.page, '[data-testid="money-certify"], [data-testid="ra-certify"], [data-testid^="decide-"]')) === 0, 'vp gadget: read only, no Certify and no decision');
+    const three = await g.page.evaluate(() => performance.getEntriesByType('resource').map((e) => e.name).filter((n) => /\/three\/|three\.module|Tower3D|Dollhouse/.test(n)));
+    await chk(g.page, three.length === 0, `vp gadget: no 3D code loaded (${three.slice(0, 2).join(', ')})`);
+    await screenOk(g.page, g.errors, 'vp gadget', { shift: true });
+  } finally {
+    await g.context.close();
+  }
+}
+
+/** 390 px: the Rework lens and the gadget on a phone. */
+async function phone() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=vp', '[data-testid="vp-headline"]', { width: 390, height: 844, name: 'vp-390' });
+  try {
+    await chk(page, (await text(page, '[data-testid="vp-headline"]')).replace(/\s+/g, ' ').trim() === HEADLINE, 'vp 390: the headline reads the same on a phone');
+    const top = await page.evaluate(() => document.querySelector('[data-testid="vp-headline"]').getBoundingClientRect().top);
+    await chk(page, top < 844, `vp 390: the headline is on the first screen (top ${Math.round(top)})`);
+    await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
+    await screenOk(page, errors, 'vp 390 rework', { shift: true });
+    await go(page, '?mock&role=qa&view=gadget');
+    await page.locator('[data-testid="vp-gadget"] [data-testid="vp-strip"]').waitFor();
+    await screenOk(page, errors, 'vp 390 gadget', { shift: true });
+  } finally {
+    await snap(page, 'vp-phone-end');
+    await context.close();
+  }
+}
+
+export default async function () {
+  await runGroups({ day, phone });
+}

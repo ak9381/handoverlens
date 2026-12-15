@@ -1,0 +1,211 @@
+// The costing engineer's day in SmartSnagFix (Megan Shaw: the approver and billing role), clicked as a person would:
+// the Money lens (the pay app on the building, four reasons in dollars), a tap on each held piece down to the missing
+// proof, the crew evidence trail, the Lines table and its CSV; then QA accepts HL-10's crew evidence and its claim (QA
+// is another person: service calls) and the bill moves only when both are accepted ($640 workers not seen plus $320
+// over the allowance); Certify takes the proven amount only; the back-charge ledger: no draft before the cure date,
+// drafted after, issued by the billing role, refused for anyone else. Then 390 px.
+// Run: k6 run e2e/k6/persona-costing.js (HL_ONLY=day|phone). HL_SHOTS=<folder> keeps screenshots.
+import { browser } from 'k6/browser';
+import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, previewWait, chk, finding, go, screenOk, runGroups, snap } from './lib.js';
+
+const ACTIONS = ['cost-piece', 'cost-trail', 'cost-lines', 'cost-csv', 'cost-certify', 'cost-notice', 'cost-draft', 'cost-issue'];
+const t = thresholds(ACTIONS);
+delete t.browser_web_vital_lcp;
+delete t.browser_web_vital_cls;
+export const options = { scenarios: { costing: browserScenario({ maxDuration: '10m' }) }, thresholds: t };
+
+const DAY = 86_400_000;
+const BILLS = '?mock&role=approver&tab=bills';
+const CERTIFY = '[data-testid="money-certify"]';
+const usd = (s) => Number(String(s).replace(/[^0-9.]/g, ''));
+const reasons = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="money-reasons"] button')].map((b) => [b.querySelector('span').innerText.trim(), b.querySelector('b').innerText.trim()]));
+const detail = async (page) => (await text(page, '[data-testid="money-detail"]')).replace(/\s+/g, ' ');
+const sheet = async (page, billNo = 'RA-1') => {
+  const r = await call(page, 'runningBillSheet', { woId: 'WO-113', billNo });
+  return r.ok ? r.data : undefined;
+};
+const laborDay = async (page) => {
+  const r = await call(page, 'laborEvidence', { woId: 'WO-113' });
+  return r.ok ? r.data.days.find((d) => d.issueKeys.includes('HL-10')) : undefined;
+};
+/** Opens the Money lens; true when it shows WO-113's pay app (the one with money held). */
+async function towerOn113(page) {
+  await go(page, BILLS);
+  await page.locator('[data-testid="money-tower"]').waitFor({ timeout: 20000 });
+  return until(page, () => /WO-113/.test(document.querySelector('[data-testid="money-tower"]')?.innerText ?? '') && !!document.querySelector('[data-testid="money-certify"], [data-testid="money-page"]'), null, 8000);
+}
+/** Lines: WO-113's Pay app #1 sheet, from the folded list when nothing on WO-113 is left to check. */
+async function linesSheet(page) {
+  await go(page, `${BILLS}&lines`);
+  await until(page, () => !!document.querySelector('[data-testid="bill-WO-113"], [data-testid="bill-wos-folded"]'));
+  if (!(await page.getByTestId('bill-WO-113').count())) await page.locator('[data-testid="bill-wos-folded"] button').click();
+  await page.getByTestId('bill-WO-113').waitFor();
+  if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
+  await page.getByTestId('ra-sheet').waitFor();
+  if (await page.getByTestId('ra-RA-1').count()) await page.getByTestId('ra-RA-1').click();
+}
+
+async function day() {
+  const { context, page, errors } = await openPage(browser, `${BILLS}&reset`, '[data-testid="money-tower"]', { name: 'cost-bills' });
+  try {
+    // 1. The Money lens: billed, proven and held in one sentence; four reasons with dollars; one decision.
+    await page.locator(CERTIFY).waitFor({ timeout: 20000 });
+    const head = (await text(page, '[data-testid="money-headline"]')).replace(/\s+/g, ' ');
+    await chk(page, /Pay app #1 bills \$2,754\. \$694 is proven and \$2,060 is held at 2 units/.test(head), `costing money: the headline says billed, proven and held ("${head}")`);
+    const rs = await reasons(page);
+    await chk(page, JSON.stringify(rs) === JSON.stringify([['Workers not seen', '$640'], ['Over allowance', '$320'], ['Came back', '$450'], ['Proof missing', '$650']]), `costing money: the four reasons, each in dollars (${JSON.stringify(rs)})`);
+    await chk(page, rs.reduce((n, r) => n + usd(r[1]), 0) === 2060, 'costing money: the reasons add up to the $2,060 held');
+    await chk(page, (await text(page, CERTIFY)).trim() === 'Certify $694', `costing money: Certify offers the proven amount only ("${(await text(page, CERTIFY)).trim()}")`);
+    await screenOk(page, errors, 'costing money', { shift: true });
+
+    // 2. Each held piece, down to what is missing.
+    await timed('cost-piece', () => page.getByTestId('money-piece-1302-proof_missing').click(), visible(page, '[data-testid="money-detail"]'));
+    await chk(page, /\$650 Proof missing, unit 1302/.test(await detail(page)) && /HL-19 step 6 has no proof yet/.test(await detail(page)), `costing piece: proof missing names HL-19 step 6 ("${(await detail(page)).slice(0, 120)}")`);
+    await chk(page, (await text(page, '[data-testid="money-slot"]')).replace(/\s+/g, ' ').trim() === 'Step 6 photo', 'costing piece: the missing proof is an empty slot named Step 6 photo');
+    await page.getByTestId('money-piece-1302-came_back').click();
+    await chk(page, /HL-14 came back as HL-19\. It is held until HL-19 is proven\./.test(await detail(page)), 'costing piece: came back names the item that holds it');
+    await page.getByTestId('money-piece-1401-over_allowance').click();
+    await chk(page, /\$320 Over allowance, unit 1401/.test(await detail(page)), `costing piece: over allowance on unit 1401 ("${(await detail(page)).slice(0, 120)}")`);
+    await page.getByTestId('money-piece-1401-not_seen').click();
+    await chk(page, /\$640 Workers not seen, unit 1401/.test(await detail(page)) && /waiting on QA's review/.test(await detail(page)), 'costing piece: workers not seen says the crew evidence waits on QA');
+    await chk(page, (await count(page, '[data-testid="money-review"]')) === 0, 'costing piece: the billing role reads the evidence and cannot review it');
+    // The labor trail: what the crew sent for the day.
+    await timed('cost-trail', () => page.getByTestId('money-trail').click(), () => until(page, () => document.querySelectorAll('[data-testid="money-detail"] [data-testid="labor-trail-photo"]').length > 0));
+    await page.getByTestId('money-piece-1401-proven').click();
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="money-detail"] [data-testid="row-thumb"] img')), 'costing piece: proven money shows the photo that proves it');
+    await page.getByTestId('money-detail-close').click();
+    await screenOk(page, errors, 'costing pieces');
+
+    // 3. Lines: the table for auditors, with its CSV.
+    await timed('cost-lines', () => page.getByTestId('bills-lines').click(), visible(page, '[data-testid="ra-lines"]'));
+    const lines = await count(page, '[data-testid^="ra-line-"]');
+    await chk(page, lines >= 3, `costing lines: the line table lists the pay app's lines (${lines})`);
+    await page.evaluate(() => {
+      const make = URL.createObjectURL.bind(URL);
+      URL.createObjectURL = (b) => {
+        if (b instanceof Blob && /csv/.test(b.type)) {
+          b.text().then((x) => (window.__csv = x));
+          URL.createObjectURL = make;
+        }
+        return make(b);
+      };
+    });
+    await timed('cost-csv', () => page.getByTestId('ra-csv').click(), () => until(page, () => typeof window.__csv === 'string'));
+    const csv = await page.evaluate(() => window.__csv ?? '');
+    const rows = csv.trim().split(/\r?\n/).map((r) => r.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map((c) => c.replace(/,$/, '').replace(/^"|"$/g, '')));
+    const col = (name) => rows[0].indexOf(name);
+    const sum = (name) => rows.slice(1).reduce((n, r) => n + Number(r[col(name)] || 0), 0);
+    const all = ((await sheet(page)) || { sheet: { lines: [] } }).sheet.lines.length;
+    await chk(page, rows.length === all + 1 && col('Certified amount') > 0 && col('Withheld amount') > 0, `costing csv: the download has a header and one row per line, folded ones too (${rows.length - 1} rows for ${all} lines, ${lines} shown)`);
+    await chk(page, sum('Certified amount') === 694 && sum('Withheld amount') === 2060, `costing csv: its amounts add up to the screen, $694 certifiable and $2,060 withheld (${sum('Certified amount')}, ${sum('Withheld amount')})`);
+    await screenOk(page, errors, 'costing lines');
+    await page.getByTestId('bills-lines').click();
+    await page.locator(CERTIFY).waitFor();
+
+    // 4. The back-charge ledger on HL-10 (before its repair is cured): who pays confirmed, then the notice, the cure period, the charge.
+    await asRole(page, 'HL-10', 'qa', 'draftPayer', {});
+    const payer = await asRole(page, 'HL-10', 'approver', 'reviewPayer', { decision: 'confirm' });
+    await chk(page, payer.ok, `costing ledger: who pays on HL-10 is confirmed (${payer.ok ? 'ok' : payer.error.message})`);
+    await go(page, '?mock&role=approver&view=panel&issue=HL-10');
+    await page.getByTestId('ledger').waitFor();
+    await chk(page, /^No notice to cure on record/.test(await text(page, '[data-testid="ledger-line"]')), 'costing ledger: no notice on record yet');
+    const early = await call(page, 'draftCharge', { issueKey: 'HL-10' });
+    await chk(page, !early.ok && /^No notice on record/.test(early.error.message), `costing ledger: no charge without a notice ("${early.ok ? 'drafted' : early.error.message}")`);
+    await timed('cost-notice', () => page.getByTestId('ledger-notice').click(), () => until(page, () => /has until/.test(document.querySelector('[data-testid="ledger-line"]')?.innerText ?? '')));
+    const steps = (await text(page, '.hl-ledger-steps')).replace(/\s+/g, ' ');
+    await chk(page, /Notice \w{3} \d+/.test(steps) && /Cure by \w{3} \d+/.test(steps), `costing ledger: the notice date and cure deadline show ("${steps}")`);
+    const before = await call(page, 'draftCharge', { issueKey: 'HL-10' });
+    await chk(page, !before.ok && /A charge can be drafted after that\.$/.test(before.error.message), `costing ledger: a draft before the cure deadline is refused ("${before.ok ? 'drafted' : before.error.message}")`);
+    await chk(page, (await count(page, '[data-testid="ledger-draft"]')) === 0, 'costing ledger: no Draft button inside the cure period');
+    await previewWait(page, 5 * DAY);
+    await previewWait(page, 4 * DAY);
+    await go(page, '?mock&role=approver&view=panel&issue=HL-10');
+    await page.getByTestId('ledger-draft').waitFor();
+    await timed('cost-draft', () => page.getByTestId('ledger-draft').click(), () => until(page, () => /^Charge drafted: \$/.test(document.querySelector('[data-testid="ledger-line"]')?.innerText ?? '')));
+    // Only the billing role issues (an approver, or a Jira admin: the preview's person is one, so QA is not tried on
+    // the server here). The contractor is refused, and QA's panel offers no Issue.
+    const byCrew = await asRole(page, 'HL-10', 'contractor', 'issueCharge', {});
+    await chk(page, !byCrew.ok && byCrew.error.code === 'FORBIDDEN_ROLE', `costing ledger: the contractor cannot issue the charge ("${byCrew.ok ? 'issued' : byCrew.error.message}")`);
+    await call(page, 'setActingRole', { role: 'approver' });
+    await go(page, '?mock&role=qa&view=panel&issue=HL-10');
+    await page.getByTestId('ledger').waitFor();
+    await chk(page, (await count(page, '[data-testid="ledger-issue"]')) === 0, 'costing ledger: QA\'s panel has no Issue the charge');
+    await go(page, '?mock&role=approver&view=panel&issue=HL-10');
+    await timed('cost-issue', () => page.getByTestId('ledger-issue').click(), () => until(page, () => /^Charge issued/.test(document.querySelector('[data-testid="ledger-line"]')?.innerText ?? '')));
+    await chk(page, /^Charge issued: \$[\d,]+(\.\d\d)? to AquaSeal Contractors\.$/.test(await text(page, '[data-testid="ledger-line"]')), `costing ledger: the billing role issues it ("${await text(page, '[data-testid="ledger-line"]')}")`);
+    await screenOk(page, errors, 'costing ledger');
+
+    // 5. Back on the money: QA (another person) accepts the crew evidence: the $640 moves to over allowance, still held.
+    await call(page, 'setActingRole', { role: 'approver' });
+    const d = await laborDay(page);
+    const ev = await asRole(page, 'HL-10', 'qa', 'reviewLaborEvidence', { woId: 'WO-113', day: d.day, evidenceId: d.evidence[0].id, decision: 'accept', count: 2, reason: 'The gate log names all five' });
+    await chk(page, ev.ok, `costing release: QA accepts the crew evidence (${ev.ok ? 'ok' : ev.error.message})`);
+    await call(page, 'setActingRole', { role: 'approver' });
+    const s1 = await sheet(page);
+    await chk(page, s1 && s1.money.byReason.not_seen === 0 && s1.money.byReason.over_allowance === 960 && s1.sheet.totals.hold === 2060, `costing release: with the evidence alone the $640 is still held, now over the allowance (${s1 ? JSON.stringify(s1.money.byReason) : '?'})`);
+    const first = await towerOn113(page);
+    let onTower = first;
+    if (onTower) await chk(page, (await text(page, CERTIFY)).trim() === 'Certify $694', `costing release: Certify still offers $694 ("${(await text(page, CERTIFY)).trim()}")`);
+    // Then the claim over the allowance: both accepted, $640 and $320 are proven.
+    const cl = await asRole(page, 'HL-10', 'qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra hand needed to carry the tiles up' });
+    await chk(page, cl.ok, `costing release: QA accepts the claim on step 6 (${cl.ok ? 'ok' : cl.error.message})`);
+    await call(page, 'setActingRole', { role: 'approver' });
+    const s2 = await sheet(page);
+    await chk(page, s2 && s2.money.byReason.proven === 1654 && s2.money.byReason.not_seen === 0 && s2.money.byReason.over_allowance === 0 && s2.sheet.totals.hold === 1100, `costing release: claim and evidence accepted, the $640 and $320 are proven, $1,100 held (${s2 ? JSON.stringify(s2.money.byReason) : '?'})`);
+    onTower = await towerOn113(page);
+    // Seen on every run once both are accepted, and on some runs with the evidence alone.
+    await finding(page, first && onTower, 'costing', `once QA accepts HL-10's crew evidence and claim, the Money lens opens WO-114 ("No pay application imported") with no switch back to WO-113, whose Pay app #1 still holds $1,100 (evidence alone: ${first ? 'WO-113' : 'WO-114'})`);
+    if (onTower) {
+      const rs2 = await reasons(page);
+      await chk(page, JSON.stringify(rs2) === JSON.stringify([['Came back', '$450'], ['Proof missing', '$650']]), `costing release: two reasons are left on the tower (${JSON.stringify(rs2)})`);
+    }
+    // The labor line's trail on Lines says who accepted what.
+    await linesSheet(page);
+    // Line 1 is certifiable in full now, so it sits under the folded lines.
+    if (!(await count(page, '[data-testid="ra-fold-1"]'))) await page.locator('[data-testid="ra-lines-folded"] button').click();
+    await page.locator('[data-testid="ra-fold-1"] summary').click();
+    await page.locator(`[data-testid="ra-trail-${d.day}"]`).click();
+    await chk(page, await until(page, () => /QA accepted 2 workers/.test(document.querySelector('[data-testid="ra-lines"] [data-testid="labor-trail-line"]')?.innerText ?? '')), `costing release: line 1's trail says QA accepted 2 workers ("${await text(page, '[data-testid="ra-lines"] [data-testid="labor-trail-line"]')}")`);
+
+    // 6. Certify: the proven amount only, once (on the tower when it shows WO-113, else on Lines).
+    const certify = onTower ? CERTIFY : '[data-testid="ra-certify"]';
+    if (onTower) {
+      await towerOn113(page);
+      await chk(page, (await text(page, CERTIFY)).trim() === 'Certify $1,654', `costing certify: Certify offers the new proven amount ("${(await text(page, CERTIFY)).trim()}")`);
+    } else await page.locator(certify).waitFor();
+    await timed('cost-certify', () => page.locator(certify).dblclick(), visible(page, onTower ? '[data-testid="money-page"]' : '[data-testid="ra-page"]'));
+    const done = await sheet(page);
+    await chk(page, done && done.status === 'certified' && done.sheet.totals.certified === 1654 && done.sheet.totals.hold === 1100 && done.sheet.overrides === 0, `costing certify: $1,654 certified, $1,100 still held, no override (${done ? JSON.stringify(done.sheet.totals) : '?'})`);
+    await chk(page, /Certified by .*/.test(await text(page, onTower ? '[data-testid="money-status"]' : '[data-testid="ra-status"]')) && (await count(page, certify)) === 0, 'costing certify: the pay app says who certified it, and Certify is gone');
+    const again = await call(page, 'certifyRunningBill', { woId: 'WO-113', billNo: 'RA-1' });
+    await chk(page, !again.ok, 'costing certify: a certified pay app cannot be certified twice');
+    await screenOk(page, errors, 'costing certify');
+
+  } finally {
+    await snap(page, 'costing-day-end');
+    await context.close();
+  }
+}
+
+/** 390 px: the Money lens as a strip with a bottom sheet, a held piece, the ledger. */
+async function phone() {
+  const { context, page, errors } = await openPage(browser, `${BILLS}&reset`, '[data-testid="money-tower"]', { width: 390, height: 844, name: 'cost-390' });
+  try {
+    await page.locator(CERTIFY).waitFor({ timeout: 20000 });
+    const inView = await page.evaluate(() => { const b = document.querySelector('[data-testid="money-certify"]').getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; });
+    await chk(page, inView, 'costing 390: Certify is on the first screen');
+    await page.getByTestId('money-piece-1302-proof_missing').click();
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="money-foot"] [data-testid="money-detail"] [data-testid="money-slot"]')), 'costing 390: a held piece opens in the bottom sheet');
+    await screenOk(page, errors, 'costing 390 money', { shift: true });
+    await go(page, '?mock&role=approver&view=panel&issue=HL-21');
+    await page.getByTestId('ledger').waitFor();
+    await screenOk(page, errors, 'costing 390 ledger');
+  } finally {
+    await snap(page, 'costing-phone-end');
+    await context.close();
+  }
+}
+
+export default async function () {
+  await runGroups({ day, phone });
+}
