@@ -22,9 +22,6 @@
 /* The follow-up thread under the raise photo: one line per question and answer, the full words on a tap. */
 .hl-qa { list-style: none; margin: var(--hl-s-100) 0; padding: 0; max-width: 480px; border-top: 1px solid var(--hl-border); }
 .hl-qa li { border-bottom: 1px solid var(--hl-border); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
-.hl-qa-line { display: block; width: 100%; min-height: 32px; padding: 6px 0; border: 0; background: none; color: var(--hl-text); font: inherit; text-align: left; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.hl-qa-line.open { white-space: normal; overflow-wrap: anywhere; }
-.hl-qa-line:focus-visible { outline: 3px solid var(--hl-focus); outline-offset: -2px; }
+.hl-qa-line { margin: 0; padding: 6px 0; color: var(--hl-text); overflow-wrap: anywhere; }
 .hl-qa .q { color: var(--hl-subtle); }
 .hl-qa .asked { padding: 6px 0; color: var(--hl-subtle); }
-@media (max-width: 760px) { .hl-qa-line { min-height: 44px; padding: 12px 0; } }

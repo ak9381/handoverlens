@@ -1182,18 +1182,18 @@ function WalkCard({ walk }: { walk: NonNullable<SnagChain['walk']> }) {
 const raiseSpotOf = (data: SnagChain): Spot | undefined => data.phases?.find((p) => p.kind === 'raised')?.spot;
 
 /** One question and its answer on one line, cut short when long; a tap (or Enter) shows all of it, another folds it. */
+// Full words, wrapped: an answer is never cut mid-sentence (live 16 Dec: "The AC closet ...").
 function QaLine({ q, a, testid }: { q: string; a: string; testid: string }) {
-  const [open, setOpen] = useState(false);
   return (
-    <button type="button" className={`hl-qa-line${open ? ' open' : ''}`} aria-expanded={open} data-testid={testid} onClick={() => setOpen(!open)}>
+    <p className="hl-qa-line" data-testid={testid}>
       <span className="q">{q}</span> <b className="a">{a}</b>
-    </button>
+    </p>
   );
 }
 
 /**
  * The follow-up thread under the raise photo: each question the photo read asked and the person's answer, one line
- * each. A tap opens a line to its full words. A question still open is the last line.
+ * each, in full. A question still open is the last line.
  */
 function LookThread({ look }: { look: NonNullable<SnagChain['look']> }) {
   const open = look.question && look.status === 'ready' ? look.question : null;

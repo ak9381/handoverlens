@@ -67,12 +67,8 @@ async function look() {
       return { h: Math.round(b.getBoundingClientRect().height), under: !!img && d.contains(b) && b.getBoundingClientRect().top >= img.getBoundingClientRect().bottom, n: document.querySelectorAll('[data-testid^="look-qa-"]').length };
     });
     ok(line.n === 1 && line.h <= 48 && line.under, `thread: one line for the question and answer, under the raise photo on the card (${JSON.stringify(line)})`);
-    // Details on tap, by keyboard: Enter opens the line to its full words, Enter again folds it.
-    await page.evaluate(() => document.querySelector('[data-testid="look-qa-0"]').focus());
-    await page.keyboard.press('Enter');
-    const opened = await page.getByTestId('look-qa-0').getAttribute('aria-expanded');
-    await page.keyboard.press('Enter');
-    ok(opened === 'true' && (await page.getByTestId('look-qa-0').getAttribute('aria-expanded')) === 'false', 'thread: Enter opens the line and Enter folds it again');
+    // Live 16 Dec: an answer showed cut with an ellipsis. Each line is its full words, with nothing to open.
+    ok((await page.getByTestId('look-qa-0').getAttribute('aria-expanded')) === null && !thread.includes('...') && !thread.includes('\u2026'), 'thread: the line is the whole question and answer, no ellipsis and nothing to open');
     ok(!/[\u2013\u2014\u00b7]/.test(thread), 'thread: no dashes or middle dots');
     const pre2 = await prefill(page);
     ok(pre2.trade === 'plumbing' && pre2.urgent === true, `look: the hazard the answer gave prefills urgent (${JSON.stringify(pre2)})`);
@@ -130,16 +126,14 @@ async function lookEdges() {
     await page.getByTestId('look-card').waitFor();
     const s = await sideways(page);
     ok(s.scroll <= 0, `edges: at 390 px the panel with the read does not scroll sideways (${s.scroll} ${s.wide.join(', ')})`);
-    // A long answer at 390 px: one line cut short, the whole of it on a tap, and still no sideways scroll.
+    // A long answer at 390 px: wrapped in full, never cut, and still no sideways scroll.
     const LONG = 'yes it is damp to the touch and the patch has spread about two feet along the wall since this morning';
     await call(page, 'lookAnswer', { issueKey: slow, answer: LONG });
     await page.goto(panelUrl(slow), { waitUntil: 'load' });
     await page.getByTestId('look-qa-0').waitFor();
-    const cut = await page.evaluate(() => { const b = document.querySelector('[data-testid="look-qa-0"]'); return { cut: b.scrollWidth > b.clientWidth, h: Math.round(b.getBoundingClientRect().height) }; });
-    await page.getByTestId('look-qa-0').click();
-    const whole = await page.evaluate(() => { const b = document.querySelector('[data-testid="look-qa-0"]'); return { cut: b.scrollWidth > b.clientWidth + 1, h: Math.round(b.getBoundingClientRect().height) }; });
-    ok(cut.cut && cut.h <= 48 && !whole.cut && whole.h > cut.h && (await text(page, '[data-testid="look-qa-0"]')).includes(LONG), `thread: at 390 px a long answer is one cut line (${cut.h} px), and a tap shows all of it (${whole.h} px)`);
-    ok((await sideways(page)).scroll <= 0, 'thread: the opened line does not scroll the panel sideways');
+    const whole = await page.evaluate(() => { const b = document.querySelector('[data-testid="look-qa-0"]'); const st = getComputedStyle(b); return { cut: b.scrollWidth > b.clientWidth + 1 || st.textOverflow === 'ellipsis', h: Math.round(b.getBoundingClientRect().height) }; });
+    ok(!whole.cut && whole.h > 30 && (await text(page, '[data-testid="look-qa-0"]')).includes(LONG), `thread: at 390 px a long answer wraps in full (${whole.h} px), not cut`);
+    ok((await sideways(page)).scroll <= 0, 'thread: the wrapped line does not scroll the panel sideways');
     // An item with no photo read has no thread.
     await page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-10', { waitUntil: 'load' });
     await page.getByTestId('chain').waitFor();
@@ -152,20 +146,28 @@ async function lookEdges() {
 }
 
 /**
- * Live 16 Dec: the demo had no photo-read thread or clip to show. HL-22 is seeded as a phone capture: its two questions
- * and answers under the photo, the read labelled a sample, and Play for the sample clip, which plays in the panel.
+ * Live 16 Dec: the demo had no photo-read thread or clip to show. HL-21 is seeded as a phone capture: its two questions
+ * and answers under the photo, the read labelled a sample, and Play for the sample clip, which plays in the panel. Its
+ * words, photo, steps and clip are one wet-area wall stain (live 16 Dec: a ceiling stain had a tub-wall clip and
+ * "retile" steps), and each answer shows in full (live: "The AC closet ...").
  */
 async function seededThread() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&view=panel&issue=HL-22', '[data-testid="chain"]', { name: 'panel' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&view=panel&issue=HL-21', '[data-testid="chain"]', { name: 'panel' });
   try {
     await page.locator('[data-testid="look-thread"]').waitFor();
     const lines = await page.evaluate(() => [...document.querySelectorAll('[data-testid="look-thread"] li')].map((l) => l.textContent.replace(/\s+/g, ' ').trim()));
-    ok(lines.length === 2 && /wet to the touch/.test(lines[0]) && /AC closet/.test(lines[1]), `seeded: HL-22 shows its two questions and answers under the photo (${lines.join(' | ')})`);
+    ok(lines.length === 2 && /wet to the touch/.test(lines[0]) && /where the tub meets the wall\.$/.test(lines[1]), `seeded: HL-21 shows its two questions and full answers under the photo (${lines.join(' | ')})`);
+    const cut = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="look-qa-"]')].some((b) => b.scrollWidth > b.clientWidth + 1));
+    ok(!cut, 'seeded: no answer is cut short');
+    const card = await text(page, '[data-testid="look-card"]');
+    ok(/wall beside the tub/.test(card) && !/ceiling/i.test(card + lines.join(' ')), `seeded: the photo read names the wall stain by the tub, no ceiling (${card.replace(/\s+/g, ' ').slice(0, 160)})`);
+    const steps = await page.evaluate(() => document.body.innerText);
+    ok(/retile/i.test(steps) && /tub/i.test(steps), 'seeded: the wet-area steps (retile) sit on a tub-wall item');
     ok(/Sample photo read: no model ran\./.test(await text(page, '[data-testid="look-card"]')), 'seeded: the read is labelled a sample');
-    const play = page.locator('[data-testid="clip-play-HL-22"]');
+    const play = page.locator('[data-testid="clip-play-HL-21"]');
     ok((await play.count()) === 1 && /Play the sample clip/.test(await play.innerText()), 'seeded: Play the sample clip sits in the panel');
     await play.click();
-    ok(await until(page, () => { const v = document.querySelector('[data-testid="clip-video-HL-22"] video'); return !!v && v.src.startsWith('blob:') && v.readyState >= 2; }, null, 8000), 'seeded: the sample clip plays in the panel');
+    ok(await until(page, () => { const v = document.querySelector('[data-testid="clip-video-HL-21"] video'); return !!v && v.src.startsWith('blob:') && v.readyState >= 2; }, null, 8000), 'seeded: the sample clip plays in the panel');
     const e = await errors();
     ok(e.length === 0, `seeded: no console errors (${e.join(' | ')})`);
   } finally {
