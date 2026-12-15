@@ -3601,7 +3601,9 @@ export class HandoverService {
       if (failed && 'ok' in failed) return failed;
       // Nobody covers this trade yet: accept anyway; it waits for a contractor.
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, discipline);
-      const next: Snag = { ...snag, triage: 'accepted', discipline, room, woId: wo?.woId ?? '', lane: snag.lane === 'proven' ? 'proven' : laneFor(discipline, snag.rawText), ...(p.urgent === true ? { urgent: true } : {}) };
+      // A lane QA chose (setLane, kept in the audit) is a decision and stays; laneFor only suggests when nobody chose.
+      const chosen = snag.lane && (await this.store.listAudit(snag.issueKey)).some((e) => e.action === 'lane_set');
+      const next: Snag = { ...snag, triage: 'accepted', discipline, room, woId: wo?.woId ?? '', lane: chosen || snag.lane === 'proven' ? snag.lane : laneFor(discipline, snag.rawText), ...(p.urgent === true ? { urgent: true } : {}) };
       await this.commit([
         { kind: 'snag', value: next },
         { kind: 'audit', value: await this.audit(snag.issueKey, v.actorId, 'triage_accepted', { discipline, woId: next.woId, ...(p.urgent === true ? { urgent: true } : {}) }) },

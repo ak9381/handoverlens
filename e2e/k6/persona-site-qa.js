@@ -124,7 +124,8 @@ async function day() {
     await timed('qa-triage', () => page.getByTestId('triage-accept').click(), () => until(page, () => !document.querySelector('[data-testid="triage"]')));
     const tc = await chainOf(page, key);
     await chk(page, tc && tc.snag.triage === 'accepted' && !!tc.snag.woId, `qa triage: accepted onto a work order (${tc ? `${tc.snag.triage} ${tc.snag.woId}` : '?'})`);
-    await finding(page, tc && tc.snag.lane === 'quick', 'site-qa', `Cosmetic suggests the quick fix on "Old water stain on the ceiling", QA confirms it, then Accept at triage puts it back on the full procedure with no word to QA (lane ${tc && tc.snag.lane})`);
+    // Was a FINDING (16 Dec): Accept re-ran the lane suggestion and undid QA's quick fix. QA's choice now survives.
+    await chk(page, tc && tc.snag.lane === 'quick', `qa triage: the quick fix QA confirmed survives Accept (lane ${tc && tc.snag.lane})`);
     const hz = await call(page, 'phoneCapture', { unitId: 'A-12-1204', room: 'Kitchen', text: 'Sparks from the outlet by the sink', dataUrl: dataUrl(PHOTO.capture) });
     const hk = hz.ok ? hz.data.issueKey : '';
     await go(page, `?mock&role=qa&view=panel&issue=${hk}`);

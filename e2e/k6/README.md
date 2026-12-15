@@ -243,8 +243,9 @@ run on the local preview (Chrome, k6 v2.4).
 12. **Accept at triage undoes the quick fix QA just chose.** Steps: a phone capture "Old water stain on the ceiling,
    dry, paint only"; QA sets Cosmetic, the panel suggests the quick fix, QA presses Use the quick fix, then Accept.
    Expected: the item stays on the quick fix, or the suggestion is not offered. Actual: it goes back to the full
-   procedure with no word to QA (`triageSnag` re-runs `laneFor`, and "water stain" is a full procedure sign). Check:
-   `persona-site-qa.js` day, "FINDING site-qa".
+   procedure with no word to QA (`triageSnag` re-runs `laneFor`, and "water stain" is a full procedure sign). Fixed on
+   live8-fixes: a lane QA chose (its `lane_set` audit row) survives Accept; `laneFor` only suggests when nobody chose.
+   Check: `persona-site-qa.js` day, "qa triage: the quick fix QA confirmed survives Accept".
 
 ## Not included
 

@@ -198,6 +198,23 @@ describe('severity at triage (service)', () => {
     const e = await svc.explainBlock(me, { issueKey: key });
     expect(e.ok && e.data.explanationText.split('\n').at(-1)).toBe('Severity: Cosmetic.');
   });
+  // k6 persona-site-qa (16 Dec): Accept at triage re-ran the suggestion ("water stain" reads full procedure) and put a
+  // quick fix QA had confirmed back on the full procedure. QA's choice survives the accept; with no choice, it suggests.
+  it('a lane QA chose survives Accept at triage; with no choice, triage still suggests', async () => {
+    const { svc, store, capture, as } = await setup();
+    await as('qa');
+    const { key } = await capture('Old water stain on the ceiling, dry, paint only');
+    await svc.setSeverity(me, { issueKey: key, severity: 'cosmetic' });
+    expect((await svc.setLane(me, { issueKey: key, lane: 'quick', reason: 'Cosmetic: QA chose the quick fix' })).ok).toBe(true);
+    const sn = (await store.getSnag(key))!;
+    const r = await svc.triageSnag(me, { issueKey: key, decision: 'accept', discipline: String(sn.discipline), room: sn.room });
+    expect(r.ok).toBe(true);
+    expect((await store.getSnag(key))!).toMatchObject({ triage: 'accepted', lane: 'quick' });
+    const { key: other } = await capture('Old water stain on the ceiling, dry, paint only');
+    const o = (await store.getSnag(other))!;
+    expect((await svc.triageSnag(me, { issueKey: other, decision: 'accept', discipline: String(o.discipline), room: o.room })).ok).toBe(true);
+    expect((await store.getSnag(other))!.lane).toBe('proven');
+  });
   it('the explanation names the severity and the quick-fix suggestion while it stands', async () => {
     const { svc, capture, as } = await setup();
     await as('qa');
