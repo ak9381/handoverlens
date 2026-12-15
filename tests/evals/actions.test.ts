@@ -90,7 +90,8 @@ describe('every action', () => {
         outs.push(stable(await call(key, await ACTIONS[key].sample())));
       }
       expect(new Set(outs).size).toBe(1);
-    });
+      // Three full demo seeds: about 0.5 s alone, but past the 5 s default when browser suites run beside it.
+    }, 20_000);
 
     it(`${key}: the caller comes from the context; an accountId in the inputs is ignored`, async () => {
       await freshSite();
