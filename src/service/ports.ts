@@ -334,4 +334,5 @@ export type Deps = {
   clockMs?: () => number;
 };
 
-export type Caller = { accountId: string };
+/** customer: the call came from the JSM portal or from someone with no Jira licence; such a caller never gets a role. */
+export type Caller = { accountId: string; customer?: boolean };

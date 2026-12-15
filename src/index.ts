@@ -22,6 +22,8 @@ import { PhotoLookDesk } from './service/photoLook';
 import { ForgePublicDirectory } from './forge/publicDirectory';
 import type { Result } from './core/types';
 import { activityEntry, recordActivity } from './core/activity';
+import { fail } from './core/types';
+import { isPortalCaller, mayCall } from './service/surfaces';
 
 // Resolvers and Rovo actions run as the user; the workflow validator has no user, so it runs as the app.
 /** The app's project page on this site: /jira/software/projects/{key}/apps/{appId}/{environmentId}. */
@@ -45,8 +47,13 @@ const setupService = () => new HandoverService({ store: kvs(), jira: new ForgeJi
 
 // ---------------- Custom UI resolver ----------------
 const resolver = new Resolver();
-type Req = { payload: any; context: { accountId?: string; extension?: { issue?: { key?: string } } } };
-const caller = (req: Req): Caller => ({ accountId: req.context.accountId ?? '' });
+type Req = { payload: any; context: { accountId?: string; moduleKey?: string; accountType?: string; extension?: { issue?: { key?: string } } } };
+// customer: a portal-side caller never gets a SmartSnagFix role, demo mode included (src/service/surfaces.ts).
+const caller = (req: Req): Caller => ({ accountId: req.context.accountId ?? '', ...(isPortalCaller(req.context) ? { customer: true } : {}) });
+// The portal module (customers, unlicensed people) may only reach the portal's own calls; every other name is refused.
+const defineAny = resolver.define.bind(resolver);
+resolver.define = ((name: string, fn: (req: Req) => unknown) =>
+  defineAny(name, async (req: Req) => (mayCall(name, req.context) ? fn(req) : fail('FORBIDDEN_ROLE', 'This is not available in the portal.')))) as typeof resolver.define;
 const issueKeyOf = (req: Req) => String(req.payload?.issueKey ?? req.context.extension?.issue?.key ?? '');
 
 resolver.define('getContextIssue', async (req: Req) => ({ ok: true, data: { issueKey: req.context.extension?.issue?.key ?? null } }));

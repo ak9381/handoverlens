@@ -455,7 +455,8 @@ export class HandoverService {
 
   // ---------- identity ----------
   async viewer(caller: Caller): Promise<Viewer | undefined> {
-    if (!caller?.accountId) return undefined;
+    // A portal customer or unlicensed person never holds a role, not even in demo mode (they use the portal calls).
+    if (!caller?.accountId || caller.customer) return undefined;
     // Every call starts here, so its three reads go together (the persona reads are only used in demo mode).
     const [s, persona, saved] = await Promise.all([this.store.getSettings(), this.store.getPersona(caller.accountId), this.store.getMeta<PersonaView>(`view:${caller.accountId}`)]);
     let role: Role | undefined;
@@ -522,7 +523,7 @@ export class HandoverService {
 
   async setActingRole(caller: Caller, p: { role: Role; issueKey?: string; company?: string }): Promise<Result<{ role: Role }>> {
     return this.safe(async () => {
-      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
+      if (!caller?.accountId || caller.customer) return fail('FORBIDDEN_ROLE', 'Unknown caller');
       const s = await this.store.getSettings();
       if (!s.demoMode) return fail('FORBIDDEN_ROLE', 'Role switching is only available in demo mode.');
       if (!ROLES.includes(p?.role)) return fail('VALIDATION', 'Role must be qa, contractor, approver or witness.');
@@ -3236,7 +3237,7 @@ export class HandoverService {
   // ---------- personas (views on top of roles) ----------
   async setPersonaView(caller: Caller, p: { persona: Persona; company?: string; unitId?: string }): Promise<Result<PersonaView>> {
     return this.safe(async () => {
-      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Unknown caller');
+      if (!caller?.accountId || caller.customer) return fail('FORBIDDEN_ROLE', 'Unknown caller');
       const s = await this.store.getSettings();
       if (!s.demoMode) return fail('FORBIDDEN_ROLE', 'Persona switching is only available in demo mode.');
       if (!PERSONAS.includes(p?.persona)) return fail('VALIDATION', 'Persona must be developer, contractor or tenant.');
