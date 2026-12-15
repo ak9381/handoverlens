@@ -26,7 +26,7 @@ import { cardFor, useScorecards } from './Scorecards';
 import { Icon } from './icons';
 import { provenTitle, sampleNote, signedLine, tidyName } from './words';
 import RoomScanCard from './RoomScan';
-import { TrailBlock, takeThreadRequest } from './Trail';
+import { TrailBlock, hasThreadRequest, takeThreadRequest } from './Trail';
 import { itemThread } from '@app/core/thread';
 import { isHazard } from '@app/core/hazard';
 import { ReplayButton } from './Replay';
@@ -354,7 +354,9 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   type Override = { name: string; payload: any; success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string }) };
   const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info' | 'warning'; text: string; override?: Override } | null>(null);
   // Opened from the VP view on its thread: More and the Trail open, on the Thread view.
-  const [threadFirst] = useState(() => takeThreadRequest(issueKey));
+  // Read on the first render, taken once the panel is on screen (a suspended first render runs this again).
+  const [threadFirst] = useState(() => hasThreadRequest(issueKey));
+  useEffect(() => void takeThreadRequest(issueKey), [issueKey]);
   const [trailOpen, setTrailOpen] = useState(threadFirst);
   // Who was told this item waits on them (the reviewer loop), shown under the band.
   const [notified, setNotified] = useState<{ names: string[]; at: string } | null>(null);
