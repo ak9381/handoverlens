@@ -48,7 +48,7 @@ const docKey = (id: string) => ({ type: 'atlassian:document', value: { entityId:
 const seqOf = (now: string) => Date.parse(now) || 0;
 
 function base(id: string, displayName: string, description: string, url: string, createdAt: string, now: string) {
-  return { schemaVersion: '1.0', id, updateSequenceNumber: seqOf(now), displayName, description, url, createdAt, lastUpdatedAt: now, permissions: WORKSPACE };
+  return { schemaVersion: '2.0', id, updateSequenceNumber: seqOf(now), displayName, description, url, createdAt, lastUpdatedAt: now, permissions: WORKSPACE };
 }
 
 function document(b: ReturnType<typeof base>, category: 'FOLDER' | 'PAGE' | 'DOCUMENT', text: string, labels: string[], extra: Record<string, unknown> = {}): GraphObject {
