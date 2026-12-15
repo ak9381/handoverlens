@@ -42,7 +42,7 @@ import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { ACTIVITY_MAX, listActivity, type ActivityEntry } from '../core/activity';
-import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
+import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SAMPLE_CLIP, SAMPLE_CLIP_URL, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedOwnerPhotoKey, seedPhotoKey } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
 import { FIXER_TRADES, fixerName, publicSearch, validZip, type PublicSearch } from '../core/fixer';
@@ -1501,7 +1501,7 @@ export class HandoverService {
         // The back-charge ledger row of this item (src/core/ledger.ts), when who pays charges a contractor.
         ...(c.payer?.payerWoId ? await this.ledger.itemRow(c.snag, v).then((ledger) => (ledger ? { ledger } : {})) : {}),
         // The phone's short clip: a link to the Jira attachment (Jira's own permissions decide who can open it).
-        ...(c.snag.clip ? { clipUrl: `${await this.deps.jira.siteUrl().catch(() => '')}/secure/attachment/${encodeURIComponent(c.snag.clip.attachmentId)}/${encodeURIComponent(c.snag.clip.fileName)}` } : {}),
+        ...(c.snag.clip ? { clipUrl: c.snag.clip.attachmentId === SAMPLE_CLIP.attachmentId ? SAMPLE_CLIP_URL : `${await this.deps.jira.siteUrl().catch(() => '')}/secure/attachment/${encodeURIComponent(c.snag.clip.attachmentId)}/${encodeURIComponent(c.snag.clip.fileName)}` } : {}),
         audit: auditList.sort((a, b) => a.at.localeCompare(b.at)),
         viewer: v ? { role: v.role, actorId: v.actorId, demoMode: v.demoMode, persona: v.persona, company: v.company, ownProperty: !!settings.property } : null,
         names,
@@ -1860,7 +1860,7 @@ export class HandoverService {
    * a data URL. The same guard as the item's panel. A clip over CLIP_INLINE_MAX is not sent (tooBig): the panel links
    * the attachment instead.
    */
-  async getClip(caller: Caller, p: { issueKey: string }): Promise<Result<{ dataUrl?: string; tooBig?: boolean }>> {
+  async getClip(caller: Caller, p: { issueKey: string }): Promise<Result<{ dataUrl?: string; tooBig?: boolean; sampleUrl?: string }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
@@ -1868,6 +1868,8 @@ export class HandoverService {
       if (!snag?.clip || v.persona === 'tenant') return fail('NOT_FOUND', 'No clip on this punch item.');
       const blocked = await this.guard(v, snag);
       if (blocked) return blocked;
+      // The demo's seeded clip is the UI's own sample file.
+      if (snag.clip.attachmentId === SAMPLE_CLIP.attachmentId) return ok({ sampleUrl: SAMPLE_CLIP_URL });
       const bytes = await this.deps.jira.readAttachment(snag.clip.attachmentId).catch(() => undefined);
       if (!bytes) return fail('NOT_FOUND', 'The clip could not be read from Jira.');
       if (bytes.length > CLIP_INLINE_MAX) return ok({ tooBig: true });
@@ -4693,6 +4695,11 @@ export class HandoverService {
       : null;
     // A reset writes the sample again; on other items a stale check names old photos, and the panel shows it only for its own pair.
     if (value) await this.deps.jira.setIssueProperty(key, COMPARE_PROPERTY, value).catch(() => undefined);
+    // The phone capture's photo read: every question answered, the last reading settled. A sample: no model ran.
+    if (sn.phone) {
+      const look: PhotoLook = { round: sn.phone.answers.length + 1, seen: sn.phone.seen, trade: sn.phone.trade, hazard: false, question: null, answers: sn.phone.answers, status: 'ready', model: 'sample', at: chain.snag.raisedAt, from: 'crop' };
+      await this.deps.jira.setIssueProperty(key, LOOK_PROPERTY, look).catch(() => undefined);
+    }
   }
 
   /**
@@ -5249,7 +5256,7 @@ function seedIssueText(sn: SeedSnag, wo: WorkOrder): { summary: string; descript
 
 /** The "raised" audit row of a seeded item: by the seed's QA, or by the owner for a seeded owner report. */
 function seedRaisedAudit(sn: SeedSnag, snag: Snag): AuditEntry {
-  const detail = { ...(sn.ownerReport ? { seeded: true, source: 'tenant', unitId: snag.unitId, room: snag.room } : { seeded: true }), ...(snag.comebackOf ? { comebackOf: snag.comebackOf } : {}) };
+  const detail = { ...(sn.ownerReport ? { seeded: true, source: 'tenant', unitId: snag.unitId, room: snag.room } : sn.phone ? { seeded: true, source: 'field', pointed: true } : { seeded: true }), ...(snag.comebackOf ? { comebackOf: snag.comebackOf } : {}) };
   return { key: `${snag.issueKey}#${snag.raisedAt}#seed`, issueKey: snag.issueKey, at: snag.raisedAt, actor: snag.raisedBy, action: 'raised', detail };
 }
 
@@ -5348,7 +5355,9 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
   const raisedAt = new Date(Math.min(t0, latest)).toISOString();
   const snag: Snag = { issueKey: key, unitId: sn.unitId, room: sn.room, discipline: sn.discipline, rawText: sn.rawText, state: 'raised', raisedBy: SEED_ACTORS.qa, raisedAt, woId: wo.woId, pinX: sn.pinX, pinY: sn.pinY, ...(comebackOf ? { comebackOf } : {}), ...(cameBackAs ? { cameBackAs } : {}), ...(sn.urgent ? { urgent: true } : {}), ...(sn.notice ? { stage: 'warranty' as const, noticeAt: raisedAt, source: 'tenant' as const, triage: 'accepted' as const } : {}) };
   // An owner's written notice comes with their own photo, from the item's own sample set.
-  if ((sn.notice || sn.sampleCompare) && sn.photoSet) snag.photoKey = seedPhotoKey(key, 'raised', sn.photoSet);
+  if ((sn.notice || sn.sampleCompare || sn.phone) && sn.photoSet) snag.photoKey = seedPhotoKey(key, 'raised', sn.photoSet);
+  // Captured on the phone, triaged by the seed's QA: the sample clip goes with it (the read is an issue property).
+  if (sn.phone) Object.assign(snag, { source: 'field', triage: 'accepted', clip: { ...SAMPLE_CLIP } });
   // An owner's report from their own home, as the owner app makes it: waiting for QA triage, with the owner's photo.
   if (sn.ownerReport) Object.assign(snag, { raisedBy: TENANT_ACTOR(sn.unitId), source: 'tenant', triage: 'pending', stage: 'warranty', lane: laneFor(sn.discipline, sn.rawText), photoKey: seedOwnerPhotoKey(key, sn.ownerReport.photo) });
   const order: SnagState[] = ['raised', 'rca_recorded', 'rca_confirmed', 'plan_approved', 'in_progress', 'chain_complete', 'signed', 'closed'];

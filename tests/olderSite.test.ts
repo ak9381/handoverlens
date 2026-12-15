@@ -77,6 +77,17 @@ describe('Reset the demo on a site an older seed loaded', () => {
     const refusals = async (x: typeof m) => (await Promise.all((await x.store.listSnags()).map((sn) => x.store.listAudit(sn.issueKey)))).flat().filter((e) => e.action === 'close_refused' && (e.detail as { seeded?: boolean }).seeded).length;
     expect(await refusals(m)).toBe(3);
     expect(await refusals(fresh)).toBe(3);
+    // The phone capture (HL-2): its photo read's questions and answers and the sample clip, on both sites alike.
+    for (const x of [m, fresh]) {
+      const key = (await x.store.getSettings()).seedKeys![SEED_SNAGS.findIndex((y) => y.phone)];
+      const c = await x.svc.getSnagChain(admin, { issueKey: key });
+      if (!c.ok) throw new Error(JSON.stringify(c));
+      expect(c.data.snag).toMatchObject({ source: 'field', triage: 'accepted', clip: { attachmentId: 'sample' } });
+      expect(c.data.look).toMatchObject({ status: 'ready', model: 'sample', question: null, round: 3 });
+      expect(c.data.look!.answers.map((a) => a.q)).toEqual(['Is the stain wet to the touch now?', 'Is any water dripping, or near the light fitting?']);
+      expect(c.data.clipUrl).toBe('./seed/clip-sample.mp4');
+      expect(await x.svc.getClip(admin, { issueKey: key })).toEqual({ ok: true, data: { sampleUrl: './seed/clip-sample.mp4' } });
+    }
     // No scan draft or leftover row of a gone item stays; the kept comeback's rows do.
     expect(await m.store.listMeta('scan:')).toEqual([]);
     expect(await m.store.getMeta(`triageDraft:${m.old.deleted[0]}`)).toBeUndefined();

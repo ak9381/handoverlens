@@ -156,7 +156,8 @@ const CEILING: Record<string, number> = {
 const CEILING_W: Record<string, number> = {
   'demo first load (Try the demo, all parts)': 304128,
   // 15 Dec wave 2: +3 KB, the back-charge ledger rows of the demo's 5 chargeable items written again (src/core/ledger.ts).
-  'demo reset (UI, batches of 5)': 266240,
+  // 16 Dec: +1 KB, the demo's three refused closes and the phone capture's triage line and sample clip (live 16 Dec fixes).
+  'demo reset (UI, batches of 5)': 267264,
   'tower dashboard load': 0,
   'VP page load': 0,
   'tower dashboard load (getHome, one call)': 0,

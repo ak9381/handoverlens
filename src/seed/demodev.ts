@@ -210,7 +210,15 @@ export type SeedSnag = {
    * approvals answer (which steps get refused most) has data after a reset.
    */
   refusedCloses?: { after: number; steps: number[] }[];
+  /**
+   * Captured on the phone: the photo read's questions and answers at the spot (handoverlens.look, a stored sample, no
+   * model ran) and the short point-and-speak clip (the UI's sample clip, no Jira attachment). Labelled sample.
+   */
+  phone?: { seen: string; trade: string; answers: { q: string; a: string }[] };
 };
+/** A seeded item's point-and-speak clip: the UI's own sample file, not a Jira attachment. */
+export const SAMPLE_CLIP = { attachmentId: 'sample', fileName: 'clip-sample.mp4' } as const;
+export const SAMPLE_CLIP_URL = './seed/clip-sample.mp4';
 /** The owner's AI sample photos that ship with the UI, for seeded owner reports. */
 export const OWNER_PHOTOS = ['resident-vanity', 'resident-baseboard'] as const;
 export type OwnerPhoto = (typeof OWNER_PHOTOS)[number];
@@ -218,7 +226,12 @@ export type OwnerPhoto = (typeof OWNER_PHOTOS)[number];
 // Third entry is the wow snag, so on a fresh project it becomes HL-3.
 export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-03-0302', room: 'Bath', discipline: 'plumbing', rawText: 'Shower drain leaking, water stain at the bath door threshold', target: 'closed', daysAgo: 21, pinX: 0.3, pinY: 0.6, photoSet: 'f' },
-  { unitId: 'A-07-0701', room: 'Master bath', discipline: 'plumbing', rawText: 'Water stain on the ceiling below the bathroom of unit 0801', target: 'in_progress', recorded: 4, urgent: true, daysAgo: 12, pinX: 0.5, pinY: 0.4, photoSet: 'g', refusedCloses: [{ after: 4, steps: [5, 6, 7, 8] }] },
+  { unitId: 'A-07-0701', room: 'Master bath', discipline: 'plumbing', rawText: 'Water stain on the ceiling below the bathroom of unit 0801', target: 'in_progress', recorded: 4, urgent: true, daysAgo: 12, pinX: 0.5, pinY: 0.4, photoSet: 'g', refusedCloses: [{ after: 4, steps: [5, 6, 7, 8] }],
+    // Captured on the phone (fictional): the photo read asked twice at the spot, and the engineer's clip.
+    phone: { seen: 'A brown water stain on the ceiling near the light, with the paint starting to bubble.', trade: 'plumber', answers: [
+      { q: 'Is the stain wet to the touch now?', a: 'Yes, damp, and it grows after the shower upstairs runs.' },
+      { q: 'Is any water dripping, or near the light fitting?', a: 'No drips, and the light is a foot away and dry.' },
+    ] } },
   // HL-3's pin sits low in the master bath, so it never covers the room's name on the Type B drawing.
   { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Water seeping at the baseboard outside the shower. The tile in this corner looks recently reset.', target: 'in_progress', recorded: 2, wow: true, notice: true, daysAgo: 9, pinX: 0.35, pinY: 0.65, photoSet: 'd' },
   { unitId: 'A-12-1201', room: 'Master bedroom', discipline: 'electrical', rawText: 'Outlet in master bedroom is on the wrong wall, drawing rev C moved it', target: 'raised', daysAgo: 3, pinX: 0.8, pinY: 0.5 },

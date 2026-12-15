@@ -1222,7 +1222,7 @@ function LookCard({ look }: { look: NonNullable<SnagChain['look']> }) {
           {look.status === 'pending' && <p className="sub">Reading the answer</p>}
         </>
       )}
-      <p className="sub hl-look-src">{look.model.startsWith('sample') ? 'Sample photo read in the preview: no model ran.' : "Read by Google's Gemma 4 at the spot the engineer pointed at. Rovo does not see the photo."}</p>
+      <p className="sub hl-look-src">{look.model.startsWith('sample') ? `Sample photo read${/preview/.test(look.model) ? ' in the preview' : ''}: no model ran.` : "Read by Google's Gemma 4 at the spot the engineer pointed at. Rovo does not see the photo."}</p>
     </div>
   );
 }

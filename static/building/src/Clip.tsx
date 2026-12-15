@@ -42,7 +42,7 @@ export function Ringed({ spot, children, className = '' }: { spot?: Spot; childr
   );
 }
 
-type Got = { dataUrl?: string; tooBig?: boolean };
+type Got = { dataUrl?: string; tooBig?: boolean; sampleUrl?: string };
 
 /**
  * The clip as a blob: URL the page can play. The live app's content policy already plays blob: video (the room scan
@@ -74,7 +74,9 @@ export function ClipPlay({ issueKey, url, row }: { issueKey: string; url?: strin
   const play = async () => {
     setState('busy');
     const r = await call<Got>('getClip', { issueKey });
-    const url = r.ok && r.data.dataUrl ? blobUrl(r.data.dataUrl) : null;
+    // The demo's sample clip ships with the UI: read as a blob, like a clip from Jira.
+    const sample = r.ok && r.data.sampleUrl ? await fetch(r.data.sampleUrl).then((x) => (x.ok ? x.blob() : null)).catch(() => null) : null;
+    const url = sample ? URL.createObjectURL(new Blob([sample], { type: 'video/mp4' })) : r.ok && r.data.dataUrl ? blobUrl(r.data.dataUrl) : null;
     if (url) setSrc(url);
     setState(url ? 'idle' : 'failed');
   };
@@ -95,7 +97,7 @@ export function ClipPlay({ issueKey, url, row }: { issueKey: string; url?: strin
   return (
     <button type="button" className={`hl-clipplay${row ? ' row' : ''}`} disabled={state === 'busy'} onClick={play} data-testid={`clip-play-${issueKey}`} aria-label={`Play the clip for ${issueKey}`} title="Play the clip">
       <Icon name="play" size={row ? 14 : 16} />
-      {!row && <span>Play the clip</span>}
+      {!row && <span>{url?.startsWith('./seed/') ? 'Play the sample clip' : 'Play the clip'}</span>}
     </button>
   );
 }
