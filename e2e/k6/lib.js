@@ -168,3 +168,76 @@ export async function snap(page, name) {
     // A closed page or a canvas that will not draw: the check itself still says what failed.
   }
 }
+
+// ---------- Shared by the persona day-in-the-life files (persona-*.js) ----------
+
+/** A check that leaves a screenshot in HL_SHOTS when it fails. */
+export async function chk(page, cond, msg) {
+  ok(cond, msg);
+  if (!cond) await snap(page, `fail-${msg}`);
+  return !!cond;
+}
+/**
+ * A bug the journey found and cannot get past without changing app code: a check named "FINDING <who>: <what>", so the
+ * summary lists it apart, with a screenshot (finding-<who>.png) kept whether HL_SHOTS is set or not (HL_FINDINGS folder).
+ */
+export async function finding(page, cond, who, what) {
+  ok(cond, `FINDING ${who}: ${what}`);
+  if (!cond) {
+    const dir = __ENV.HL_FINDINGS || __ENV.HL_SHOTS;
+    if (dir) {
+      try {
+        await page.screenshot({ path: `${dir}/finding-${`${who}-${what}`.replace(/[^a-z0-9-]+/gi, '-').slice(0, 90)}.png`, fullPage: true });
+      } catch {
+        // A closed page: the check still names the finding.
+      }
+    }
+  }
+  return !!cond;
+}
+export const go = (page, query) => page.goto(BASE + query, { waitUntil: 'load' });
+/** The punch item as the service returns it (getSnagChain), or undefined. */
+export const chainOf = async (page, key) => {
+  const r = await call(page, 'getSnagChain', { issueKey: key });
+  return r.ok ? r.data : undefined;
+};
+export const dataUrl = (p) => `data:image/jpeg;base64,${p.buffer}`;
+/** The preview's own clock (it can run ahead of this machine's), for a photo's capture time. */
+export const previewNow = (page) => page.evaluate(async () => (await import(performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/src\/previewClock\.ts(\?|$)/.test(u)) ?? '/src/previewClock.ts')).previewNow());
+/**
+ * The end of every screen in a persona journey: no dash or middle dot in the words, no console errors, no sideways
+ * scroll, and (main screens, shift: true) layout shift under Google's 0.1.
+ */
+export async function screenOk(page, errors, who, { shift = false } = {}) {
+  const marks = await bannedMarks(page);
+  await chk(page, marks.length === 0, `${who}: no dash or middle dot in the visible words (${marks.join(' | ')})`);
+  const e = (await errors()) ?? [];
+  await chk(page, e.length === 0, `${who}: no console errors (${e.join(' | ').slice(0, 300)})`);
+  const side = await sideways(page);
+  await chk(page, side.scroll <= 0, `${who}: no sideways scroll (${side.scroll} px ${side.wide.join(', ')})`);
+  if (shift) {
+    const s = await shiftSoFar(page);
+    await chk(page, s.total < 0.1, `${who}: the screen does not jump (layout shift ${s.total.toFixed(3)}${s.big ? `: ${s.big}` : ''})`);
+  }
+}
+/** Every resolver call this page made so far, by name (the mock keeps window.__hlCalls). */
+export const callsMade = (page) => page.evaluate(() => window.__hlCalls ?? []);
+/** The server's own surface rule (src/service/surfaces.ts), loaded in the page: may this call run from this context? */
+export const surfaceRule = (page, name, ctx) =>
+  page.evaluate(async ([n, c]) => {
+    const root = performance.getEntriesByType('resource').map((e) => e.name).find((u) => /\/@fs\/.*\/src\//.test(u));
+    if (!root) return { may: undefined, portalCalls: [] };
+    const m = await import(root.replace(/\/src\/.*$/, '/src/service/surfaces.ts'));
+    return { may: m.mayCall(n, c), portalCalls: [...m.PORTAL_CALLS] };
+  }, [name, ctx]);
+/** Runs a journey group and turns a throw into one failed check that names it, so the next group still runs. */
+export async function runGroups(groups) {
+  for (const [name, fn] of Object.entries(groups)) {
+    if (__ENV.HL_ONLY && !__ENV.HL_ONLY.split(',').includes(name)) continue;
+    try {
+      await fn();
+    } catch (e) {
+      ok(false, `${name} finished without an error (${String(e && e.message ? e.message : e).slice(0, 300)})`);
+    }
+  }
+}
