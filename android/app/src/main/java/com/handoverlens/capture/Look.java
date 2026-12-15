@@ -112,14 +112,6 @@ final class Look {
         return reading;
     }
 
-    /**
-     * Call 911 on the card: the person's own words have a fire or gas sign (HAZARD_SIGNS, as the server's isHazard),
-     * or the read says danger now and its own sentence has one.
-     */
-    static boolean calls911(JSONObject look, String words) {
-        return look != null && (Public.fireOrGas(words) || look.optBoolean("hazard") && Public.fireOrGas(look.optString("seen")));
-    }
-
     /** The answer comment: ADF, starting with exactly "SmartSnagFix answer: ", at most 600 characters of the words. */
     static JSONObject answerBody(String words) throws Exception {
         String w = words == null ? "" : words.replaceAll("\\s+", " ").trim();

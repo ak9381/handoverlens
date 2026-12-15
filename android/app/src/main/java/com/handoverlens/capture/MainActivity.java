@@ -161,8 +161,6 @@ public class MainActivity extends Activity {
     private long lookStarted;
     private int lookGen, answeredRound;
     private TextView lookCard;
-    private Button look911;
-    private String lookWords = "";
 
     @Override
     protected void onCreate(Bundle b) {
@@ -285,7 +283,6 @@ public class MainActivity extends Activity {
         note = null;
         talk = null;
         lookCard = null;
-        look911 = null;
         handleBack(ownBack());
         lightBars(s != Screen.CAMERA);
         if (s == Screen.CAMERA) showCamera();
@@ -553,13 +550,7 @@ public class MainActivity extends Activity {
                 FrameLayout.LayoutParams ll = new FrameLayout.LayoutParams(-1, -2, Gravity.TOP);
                 ll.topMargin = dp(80);
                 ll.leftMargin = ll.rightMargin = dp(16);
-                // The card, and under it the red Call 911 that paintLook shows for a fire or gas hazard.
-                LinearLayout card = new LinearLayout(this);
-                card.setOrientation(LinearLayout.VERTICAL);
-                card.addView(lookCard());
-                look911 = Public.call911(this, card, 72);
-                over.addView(card, ll);
-                paintLook();
+                over.addView(lookCard(), ll);
             }
         }
         frame.addView(over, new FrameLayout.LayoutParams(-1, -1));
@@ -1312,7 +1303,6 @@ public class MainActivity extends Activity {
         if (sentHazard) {
             TextView d = text(col, "Make it safe now. Call your site lead.", 18, REFUSED);
             d.setTypeface(Typeface.DEFAULT_BOLD);
-            if (Public.fireOrGas(noteText)) Public.call911(this, col, 72);
         }
         Button ask = button(col, "Ask SmartSnagFix", false, 64);
         ask.setTextSize(20);
@@ -1336,7 +1326,6 @@ public class MainActivity extends Activity {
     /** A new capture's read: polled in the background from now, shown on the camera. */
     void startLook(String key) {
         lookKey = key;
-        lookWords = noteText;
         looks.remove(key);
         answeredRound = 0;
         lookStarted = SystemClock.uptimeMillis();
@@ -1395,7 +1384,6 @@ public class MainActivity extends Activity {
         if (safe >= 0) shown.setSpan(new android.text.style.StyleSpan(Typeface.BOLD), safe, safe + "Make it safe first.".length(), 0);
         lookCard.setText(shown);
         lookCard.setContentDescription(body.replace("\n", ". ") + (ask ? "" : " Opens " + lookKey + " in the browser."));
-        if (look911 != null) look911.setVisibility(Look.calls911(l, lookWords) ? View.VISIBLE : View.GONE);
     }
 
     /** The phone's own speech screen asks the question; the words go back as the answer comment. */
@@ -1740,7 +1728,6 @@ public class MainActivity extends Activity {
             TextView lk = text(mid, Look.card(r.key, look, now), 15, look.optBoolean("hazard") ? REFUSED : SUBTLE);
             lk.setMaxLines(4);
             lk.setContentDescription(Look.LABEL + ". " + Look.card(r.key, look, now));
-            if (Look.calls911(look, r.words)) Public.call911(this, mid, 56);
         }
 
         if (r.recheckable()) {
@@ -1929,7 +1916,6 @@ public class MainActivity extends Activity {
             TextView s = text(col, read.safety, 20, REFUSED);
             s.setTypeface(Typeface.DEFAULT_BOLD);
             s.setAccessibilityLiveRegion(View.ACCESSIBILITY_LIVE_REGION_POLITE);
-            if (Public.calls911(read.hazard) || Public.fireOrGas(noteText, read.seen)) Public.call911(this, col, 72);
         }
         if (bmp != null) {
             PinImageView photo = new PinImageView(this);

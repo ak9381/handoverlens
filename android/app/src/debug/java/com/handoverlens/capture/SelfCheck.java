@@ -243,25 +243,12 @@ public class SelfCheck extends Instrumentation {
                     && Public.safetyLine("none").isEmpty() && Public.safetyLine(null).isEmpty() && Public.safetyLine("lava").isEmpty(), "safety lines from the table");
             for (String h : new String[]{"none", "fire", "gas", "electric", "water", "structure"}) {
                 boolean says911 = Public.safetyLine(h).contains("911");
-                run++; check(says911 == Public.calls911(h) && says911 == (h.equals("fire") || h.equals("gas")), "911 only for fire and gas: " + h);
+                run++; check(says911 == (h.equals("fire") || h.equals("gas")), "911 only for fire and gas: " + h);
             }
-            // Call 911: HAZARD_SIGNS of src/core/hazard.ts (cases as in tests/hazard.test.ts), only on a shown hazard, and dial only.
-            for (String said : new String[]{"Sparks from the outlet", "burning smell in the hall", "it smells of gas", "gas leak at the stove", "smoke coming from the panel", "scorched wires"})
-                { run++; check(Public.fireOrGas(said), "911 for: " + said); }
-            for (String said : new String[]{"smoke alarm chirping", "smoke detector missing", "water stain on the ceiling", "cracked tile", "", null})
-                { run++; check(!Public.fireOrGas(said), "no 911 for: " + said); }
-            run++; check(Look.calls911(new JSONObject().put("hazard", true).put("seen", "A scorched outlet with sparks."), "")
-                    && Look.calls911(new JSONObject().put("hazard", true).put("seen", "An outlet."), "it is sparking")
-                    && Look.calls911(new JSONObject().put("hazard", false).put("seen", "The photo is dark."), "sparks at the outlet")
-                    && !Look.calls911(new JSONObject().put("hazard", false).put("seen", "Sparks at the outlet."), "a cracked cover")
-                    && !Look.calls911(new JSONObject().put("hazard", true).put("seen", "Water near the light."), "leak")
-                    && !Look.calls911(null, "sparks"), "QA card: 911 for fire or gas words, or a read hazard that names fire or gas");
             JSONObject r1 = new JSONObject().put("round", 1).put("status", "ready").put("question", "Q?");
             run++; check(Look.stale(r1, 1) && !Look.stale(r1, 0) && !Look.stale(new JSONObject().put("round", 2).put("status", "pending"), 1), "after an answer, the answered round is stale and polling goes on");
             run++; check("A plumber job near 78701".equals(Public.subject("plumber", "78701")) && "An electrician job near 78701".equals(Public.subject("electrician", "78701"))
                     && "an HVAC".equals(Public.an("HVAC")) && "a roofer".equals(Public.an("roofer")), "a or an before the trade");
-            android.content.Intent d911 = Public.dial("911");
-            run++; check(android.content.Intent.ACTION_DIAL.equals(d911.getAction()) && "tel:911".equals(String.valueOf(d911.getData())), "Call 911 opens the dialer with 911, never calls");
             // The mark on the look photo: about 1/14 of the width across, as the iPhone (radius width / 28).
             run++; check(Public.markRadius(768) == 768 / 28f, "mark ring radius matches the iPhone");
             Public.Read rd = new Public.Read("A stain.", "plumber", "plumber", "water", "", null);
@@ -792,7 +779,6 @@ public class SelfCheck extends Instrumentation {
                         case "home-pin": screen = "PIN"; setOn(a, "bmp", photo); setOn(a, "px", 0.55); setOn(a, "py", 0.4); break;
                         case "home-words": screen = "WORDS"; setOn(a, "bmp", photo); setOn(a, "room", "Kitchen"); setOn(a, "said", "Water under the kitchen sink, the cabinet floor is wet"); setOn(a, "danger", Boolean.FALSE); break;
                         case "home-ask": screen = "ASK"; setOn(a, "asking", reqs.get(0)); break;
-                        case "home-done-fire": setOn(a, "done911", true); // then as home-done, with the Call 911 button
                         case "home-done": screen = "DONE"; setOn(a, "bmp", photo); setOn(a, "px", 0.55); setOn(a, "py", 0.4); setOn(a, "doneText", "Your report is sent. The site team will look at it."); setOn(a, "doneWarn", "Make it safe first. Turn off the water or power if you can, and call the site office."); break;
                         default: break;
                     }
