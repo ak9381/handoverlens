@@ -194,3 +194,18 @@ describe('4. the door code once per unit per day', () => {
     expect(!tomorrow.ok && tomorrow.error.message).toMatch(/door code/i);
   });
 });
+
+describe('5. the back-charge on the crew\'s own job (k6 persona finding, 16 Dec)', () => {
+  it('the portal names the notice to cure and the cure date, and whose charge it is', async () => {
+    const m = await demo();
+    m.jira.links.set('DCP-21', 'HL-21');
+    // HL-21 was repaired by AquaSeal and back-charged to Finecraft: AquaSeal's crew reads whose notice it is.
+    const v = await m.svc.portalView({ accountId: CREW }, { requestKey: 'DCP-21' });
+    expect(v.ok && v.data.charge).toMatch(/^Finecraft Interiors: Notice to cure [A-Z][a-z]{2} \d+\. Cure by [A-Z][a-z]{2} \d+\.( .+)?$/);
+    // The charged company's own crew reads it without its name.
+    const sn = (await m.store.getSnag('HL-21'))!;
+    await m.store.putSnag({ ...sn, woId: 'WO-111' });
+    const own = await m.svc.portalView({ accountId: CREW }, { requestKey: 'DCP-21' });
+    expect(own.ok && own.data.charge).toMatch(/^Notice to cure [A-Z][a-z]{2} \d+\. Cure by [A-Z][a-z]{2} \d+\./);
+  });
+});

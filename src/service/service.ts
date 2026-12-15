@@ -63,7 +63,7 @@ import { GraphDesk, type GraphSyncStatus } from './graphSync';
 import { BILLING_GROUP } from '../core/graphMap';
 import { chainCard, laborLine, laborLinesOf } from '../core/phoneBlock';
 import type { LaborAsk } from '../core/laborEvidence';
-import type { JobMoney } from '../core/crewMoney';
+import { chargeNotice, type JobMoney } from '../core/crewMoney';
 
 /** role is 'tenant' for the tenant persona: no staff role, so every role check refuses. */
 export type RecordStatus = 'verified' | 'witness_pending' | 'headcount_pending' | 'rejected';
@@ -2636,10 +2636,20 @@ export class HandoverService {
         // A comeback: the crew sees which item it came back from and the step QA marked failed, not just "no plan yet".
         ...(c.snag.comebackOf ? { cameBackFrom: { of: c.snag.comebackOf, ...(await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps').then((m) => (m?.[c.snag.issueKey] ? { stepNo: Number(m[c.snag.issueKey].stepId.split('#')[1]) } : {}))) } } : {}),
         rules: rulesSummary(this.rulesOf(settings)),
+        ...(await this.portalCharge(c, pc.v)),
         ...(c.payer ? { payer: { payer: c.payer.payer, explanation: c.payer.explanation, status: c.payer.status, ...(c.payer.dispute ? { dispute: { reason: c.payer.dispute.reason, decision: c.payer.dispute.decision, decisionReason: c.payer.dispute.decisionReason, to: c.payer.dispute.to } } : {}) } } : {}),
         ...(await this.doorView(c.snag.unitId, pc.v.demoMode, pc.v.accountId)),
       });
     });
+  }
+
+  /**
+   * The back-charge on this job: notice, cure date and status (src/core/ledger.ts), no amount. The charged company is
+   * named when it is not the crew's own (who pays already names it on the same screen).
+   */
+  private async portalCharge(c: Chain, v: Viewer): Promise<{ charge?: string }> {
+    const row = c.payer?.payerWoId ? await this.ledger.itemRow(c.snag, v) : undefined;
+    return row ? { charge: `${row.contractor === v.company ? '' : `${row.contractor}: `}${chargeNotice(row)}` } : {};
   }
 
   /** The evidence requests on the days this item was worked (its work order's snapshot), for the crew's portal. */
@@ -5078,6 +5088,8 @@ export type PortalView = {
   demoDoorCode?: string;
   /** This crew member entered the unit's door code today: the step does not ask again. */
   doorToday?: boolean;
+  /** The back-charge on this job against the crew's own company: "Notice to cure Nov 10. Cure by Nov 17." */
+  charge?: string;
 };
 /** place: the property it was made for, or the demo (placeOf). source: the punch item in view when Rovo scanned (an Automation test runs it on one). */
 export type ScanDraft = { trade?: string; defect: string; room?: string; at: string; place?: string; source?: string };

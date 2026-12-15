@@ -7,7 +7,7 @@
 // Steps another person takes (the witness, QA's review) are service calls as that person, said so where they happen.
 // Run: k6 run e2e/k6/persona-contractor.js (HL_ONLY=day|phone|security). HL_SHOTS=<folder> keeps screenshots.
 import { browser } from 'k6/browser';
-import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, previewWait, pickPhoto, seedPhoto, chk, finding, go, chainOf, screenOk, callsMade, surfaceRule, runGroups, snap } from './lib.js';
+import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, previewWait, pickPhoto, seedPhoto, chk, go, chainOf, screenOk, callsMade, surfaceRule, runGroups, snap } from './lib.js';
 
 const ACTIONS = ['crew-open-job', 'crew-step-photo', 'crew-record-step', 'crew-handover', 'crew-evidence-send', 'crew-replay-open', 'crew-phone-record'];
 const t = thresholds(ACTIONS);
@@ -202,7 +202,8 @@ async function day() {
     const sc = await call(page, 'contractorScorecard', {});
     const charge = sc.ok ? (sc.data.cards.find((x) => x.charges && x.charges.length) || {}).charges : undefined;
     await chk(page, !!charge && charge[0].noticeDay === '2026-11-10' && charge[0].cureBy === '2026-11-17', `contractor record: the service holds their notice day and cure deadline (${charge ? `${charge[0].noticeDay} ${charge[0].cureBy}` : sc.ok ? 'no charge' : sc.error.message})`);
-    await finding(page, /Notice \w{3} \d+|Cure by|has until|notice to cure/i.test(rec), 'contractor', 'the back-charge notice date and cure deadline are not on the contractor\'s screen (portal HL-21 shows only who pays)');
+    const notice = (await text(page, '[data-testid="portal-charge"]')).trim();
+    await chk(page, /Notice to cure \w{3} \d+\. Cure by \w{3} \d+\./.test(notice), `contractor record: the back-charge notice date and cure deadline are on the portal in one sentence ("${notice}")`);
     await screenOk(page, errors, 'contractor record');
 
     // 7. Watch the repair on the portal: HL-3's phases, before and after, photos read through portalPhoto only.

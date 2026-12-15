@@ -640,6 +640,7 @@ details.hl-card-box summary { cursor: pointer; }
 /* Money on the crew's jobs and steps: one plain line with the lock, the same mark as a held item. */
 .hl-qmoney { display: flex; align-items: center; gap: 4px; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-fixing-text); font-variant-numeric: tabular-nums; text-wrap: pretty; }
 .hl-step-money { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+.hl-portal-charge { display: flex; align-items: center; gap: 6px; margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); color: var(--hl-fixing-text); font-variant-numeric: tabular-nums; }
 .hl-step-money.held { color: var(--hl-fixing-text); font-weight: 600; }
 
 /* Portal step: thumb-sized, one step per screen. */
