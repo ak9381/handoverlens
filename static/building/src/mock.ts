@@ -362,7 +362,7 @@ export async function createMock() {
     // as the phones send them. p.as: the event's user (default the signed-in person).
     phoneCapture: async (p) => {
       const [key] = await jira.createIssues('HL', 'Task', [{ summary: String(p?.text ?? '').slice(0, 80) || 'Phone capture', description: String(p?.text ?? '') }]);
-      const extra = Object.fromEntries(['recheckOf', 'verdict', 'failedStep', 'urgent', 'hazard', 'pointFound'].filter((k) => p?.[k] !== undefined).map((k) => [k, p[k]]));
+      const extra = Object.fromEntries(['recheckOf', 'verdict', 'failedStep', 'urgent', 'hazard', 'pointFound', 'severity', 'walk'].filter((k) => p?.[k] !== undefined).map((k) => [k, p[k]]));
       const clip = p?.clip ? (await jira.addAttachment(key, 'clip.mp4', new TextEncoder().encode('mock clip'), 'video/mp4')) : undefined;
       jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { unitId: p?.unitId, room: p?.room, trade: p?.trade ?? '', text: p?.text, pointX: p?.pointX, pointY: p?.pointY, ...extra }, ...(p?.dataUrl ? { photoDataUrl: p.dataUrl } : {}), ...(p?.cropDataUrl ? { cropDataUrl: p.cropDataUrl } : {}), ...(clip ? { clip: { id: clip.id, fileName: 'clip.mp4' } } : {}) });
       const made = await svc.ingestCapture(key, String(p?.as ?? me.accountId));
@@ -372,6 +372,19 @@ export async function createMock() {
       const read = looks.onCapture(key);
       if (!looker.delayMs) await read;
       return made;
+    },
+    // Mock only: the phone walk's Send or a row taken out in its review (docs/photo-look-contract.md 9.5): the capture
+    // property is written again (walk.state, the final words and severity) and a label edit fires the issue event.
+    phoneWalk: async (p) => {
+      const key = String(p?.issueKey ?? '');
+      const cap = jira.captures.get(key);
+      const prev = cap?.capture as { walk?: Record<string, unknown> } | undefined;
+      if (!cap || !prev?.walk) return { ok: false, error: { code: 'NOT_FOUND', message: `${key} is not a walk row` } };
+      const state = p?.state === 'withdrawn' ? 'withdrawn' : 'sent';
+      const extra = Object.fromEntries(['text', 'severity', 'urgent'].filter((k) => p?.[k] !== undefined).map((k) => [k, p[k]]));
+      cap.capture = { ...prev, ...extra, walk: { ...prev.walk, state } };
+      cap.labels = [...new Set([...cap.labels, state === 'withdrawn' ? 'handoverlens-withdrawn' : 'handoverlens-sent'])];
+      return svc.ingestCapture(key, String(p?.as ?? me.accountId));
     },
     // Mock only: the phone posts "SmartSnagFix answer: ..." as a comment, and the comment trigger runs the next round.
     lookAnswer: async (p) => {

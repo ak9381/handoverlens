@@ -6,11 +6,11 @@
 // Steps another person or another channel takes (the phone app's capture, the Rovo action that sends a fixer job, the
 // witness of the crew's hold points) are service calls, the way those channels reach the preview; each is said so.
 // Run: k6 run e2e/k6/personas.js (HL_ONLY=qa runs one: admin, qa, crew, approver, witness, owner, vp, fixer, public,
-// judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed). HL_SHOTS=/some/folder keeps the screenshots.
+// judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed, severity, walkDrafts, ledger). HL_SHOTS=/some/folder keeps the screenshots.
 import { browser } from 'k6/browser';
 import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, pickPhoto, seedPhoto, sideways, bannedMarks, snap } from './lib.js';
 
-const ACTIONS = ['qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'fixer-done', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send', 'labor-reject', 'labor-send', 'labor-accept', 'labor-trail-open'];
+const ACTIONS = ['qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'fixer-done', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send', 'labor-reject', 'labor-send', 'labor-accept', 'labor-trail-open', 'qa-severity', 'approver-cure-notice', 'approver-issue-charge'];
 const t = thresholds(ACTIONS);
 // Reloads, role switches and the demo load are part of these journeys on purpose; the vitals budgets belong to journeys.js.
 delete t.browser_web_vital_lcp;
@@ -950,7 +950,139 @@ async function oldSeed() {
   }
 }
 
-const GROUPS = { admin, qa, crew, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed };
+
+/** Wave 2: QA sets Cosmetic at triage and sees the quick-fix suggestion (never applied on its own); then 390 px. */
+async function severity() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="building"]', { name: 'severity' });
+  try {
+    const cap = await call(page, 'phoneCapture', { unitId: 'A-12-1204', room: 'Kitchen', text: 'Old water stain on the ceiling, dry, paint only', dataUrl: dataUrl(PHOTO.capture) });
+    const key = cap.ok ? cap.data.issueKey : '';
+    await chk(page, cap.ok && cap.data.triage === 'pending', `severity: the phone capture waits for triage (${cap.ok ? key : cap.error.message})`);
+    await go(page, `?mock&role=qa&view=panel&issue=${key}`);
+    await page.locator('[data-testid="triage"] [data-testid="severity"]').waitFor();
+    await timed('qa-severity', () => page.locator('[data-testid="triage"] [data-testid="severity-cosmetic"]').click(), visible(page, '[data-testid="quickfix-suggest"]'));
+    const c1 = await chain(page, key);
+    await chk(page, c1 && c1.snag.severity === 'cosmetic' && c1.snag.lane === 'proven', `severity: Cosmetic is saved and the lane is still the full procedure (${c1 ? `${c1.snag.severity} ${c1.snag.lane}` : '?'})`);
+    await chk(page, (await page.locator('[data-testid="severity-cosmetic"]').getAttribute('aria-pressed')) === 'true', 'severity: the Cosmetic segment shows as picked');
+    await chk(page, /^Cosmetic: a quick fix may do\./.test(await text(page, '[data-testid="quickfix-suggest"]')), 'severity: one short sentence suggests the quick fix');
+    await page.getByTestId('quickfix-use').click();
+    await chk(page, await until(page, () => !document.querySelector('[data-testid="quickfix-suggest"]')), 'severity: the suggestion goes once QA confirms it');
+    const c2 = await chain(page, key);
+    await chk(page, c2 && c2.snag.lane === 'quick', `severity: QA's confirmation moves it to the quick fix (${c2 ? c2.snag.lane : '?'})`);
+    // A hazard stays Urgent: the other two segments are not offered.
+    const hz = await call(page, 'phoneCapture', { unitId: 'A-12-1204', room: 'Kitchen', text: 'Sparks from the outlet by the sink', dataUrl: dataUrl(PHOTO.capture) });
+    await go(page, `?mock&role=qa&view=panel&issue=${hz.ok ? hz.data.issueKey : ''}`);
+    await page.locator('[data-testid="triage"] [data-testid="severity"]').waitFor();
+    await chk(page, (await page.locator('[data-testid="severity-cosmetic"]').isDisabled()) && !(await page.locator('[data-testid="severity-urgent"]').isDisabled()), 'severity: a hazard offers Urgent only');
+    const refused = await call(page, 'setSeverity', { issueKey: hz.ok ? hz.data.issueKey : '', severity: 'cosmetic' });
+    await chk(page, !refused.ok && /stays Urgent/.test(refused.error.message), `severity: the server refuses Cosmetic on a hazard ("${refused.ok ? 'saved' : refused.error.message}")`);
+    // The tower filter: Cosmetic leaves only the cosmetic item's unit coloured.
+    await go(page, '?mock&role=qa');
+    await page.getByTestId('severity-filter').waitFor();
+    await page.getByTestId('sevf-cosmetic').click();
+    await chk(page, (await page.getByTestId('sevf-cosmetic').getAttribute('aria-pressed')) === 'true', 'severity: the tower filter shows Cosmetic picked');
+    await clean(page, errors, 'severity');
+    // 390 px: the triage card with the three choices fits a phone.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go(page, `?mock&role=qa&view=panel&issue=${hz.ok ? hz.data.issueKey : ''}`);
+    await page.locator('[data-testid="severity"]').waitFor();
+    const side = await sideways(page);
+    await chk(page, side.scroll <= 0, `severity: no sideways scroll at 390 px (${side.scroll} px ${side.wide.join(', ')})`);
+    const h = await page.evaluate(() => document.querySelector('[data-testid="severity-urgent"]').getBoundingClientRect().height);
+    await chk(page, h >= 44, `severity: each choice is a 44 px target at 390 px (${h})`);
+    await clean(page, errors, 'severity 390');
+  } finally {
+    await snap(page, 'severity-end');
+    await context.close();
+  }
+}
+
+/** Wave 2: phone walk rows wait out of triage until Send; a row taken out in the review disappears quietly. */
+async function walkDrafts() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="building"]', { name: 'walkDrafts' });
+  try {
+    const walk = (row, n) => ({ id: 'walkk6test01', row, n, state: 'draft' });
+    const queue = async () => { const q = await call(page, 'triageQueue', {}); return q.ok ? q.data.items.map((i) => i.issueKey) : []; };
+    const a = await call(page, 'phoneCapture', { unitId: 'A-12-1204', room: 'Kitchen', text: 'Cabinet door rubs on the frame', walk: walk('rowk6aaaa01', 1), severity: 'standard', dataUrl: dataUrl(PHOTO.capture) });
+    const b = await call(page, 'phoneCapture', { unitId: 'A-12-1204', room: 'Living', text: 'Not a defect after all, sorry', walk: walk('rowk6bbbb02', 2), severity: 'standard', dataUrl: dataUrl(PHOTO.capture) });
+    const ka = a.ok ? a.data.issueKey : '';
+    const kb = b.ok ? b.data.issueKey : '';
+    await chk(page, a.ok && a.data.walk === 'draft' && b.ok && b.data.walk === 'draft', 'walk: two rows raised as drafts during the walk');
+    let q = await queue();
+    await chk(page, !q.includes(ka) && !q.includes(kb), `walk: no draft is in the triage queue (${q.join(', ')})`);
+    await chk(page, !(await chain(page, ka)), 'walk: a draft is not a punch item yet');
+    // Send: the kept row with the review's words and Cosmetic; the other taken out.
+    const sent = await call(page, 'phoneWalk', { issueKey: ka, state: 'sent', text: 'Cabinet door rubs on the frame, top hinge loose', severity: 'cosmetic' });
+    const gone = await call(page, 'phoneWalk', { issueKey: kb, state: 'withdrawn' });
+    await chk(page, sent.ok && sent.data.triage === 'pending' && gone.ok && gone.data.walk === 'withdrawn', 'walk: Send brings the kept row in and the removed one is withdrawn');
+    q = await queue();
+    await chk(page, q.includes(ka) && !q.includes(kb), `walk: the sent row is in triage, the withdrawn one is not (${q.join(', ')})`);
+    const c = await chain(page, ka);
+    await chk(page, c && c.snag.rawText === 'Cabinet door rubs on the frame' && c.snag.reviewedText === 'Cabinet door rubs on the frame, top hinge loose' && c.snag.severity === 'cosmetic', 'walk: the first words stay frozen, the review words sit beside them, Cosmetic carried');
+    await chk(page, !(await chain(page, kb)), 'walk: the withdrawn row never became a punch item');
+    await go(page, `?mock&role=qa&view=panel&issue=${ka}`);
+    await page.getByTestId('triage').waitFor();
+    await chk(page, (await count(page, '[data-testid="reviewed-words"]')) >= 1, 'walk: QA sees the words edited in the walk review beside the reported words');
+    await chk(page, (await page.locator('[data-testid="severity-cosmetic"]').getAttribute('aria-pressed')) === 'true', 'walk: the phone\'s Cosmetic shows picked at triage');
+    await go(page, `?mock&role=qa&view=panel&issue=${kb}`);
+    await page.locator('[data-testid="bring-in"], [data-testid="not-item"], .hl-empty, [role="alert"]').first().waitFor({ timeout: 10000 }).catch(() => {});
+    await chk(page, (await count(page, '[data-testid="triage"]')) === 0, 'walk: the withdrawn row has no triage card');
+    await clean(page, errors, 'walk');
+  } finally {
+    await snap(page, 'walk-drafts-end');
+    await context.close();
+  }
+}
+
+/** Wave 2: the back-charge ledger: the seeded charge at the rule price, a notice, a refusal before the cure date, issue. */
+async function ledger() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=approver&view=panel&issue=HL-21', '[data-testid="ledger"]', { name: 'ledger' });
+  try {
+    const line = await text(page, '[data-testid="ledger-line"]');
+    await chk(page, /^Charge drafted: \$[\d,]+(\.\d\d)? to Finecraft Interiors\.$/.test(line), `ledger: HL-21 shows the drafted charge at the rule price ("${line}")`);
+    const steps = await text(page, '.hl-ledger-steps');
+    await chk(page, /Notice \w{3} \d+/.test(steps) && /Cure by \w{3} \d+/.test(steps), `ledger: the notice date and cure deadline show ("${steps.replace(/\n/g, ' ')}")`);
+    const sc = await call(page, 'contractorScorecard', { contractor: 'Finecraft' });
+    const cl = sc.ok ? (sc.data.cards.find((c) => c.chargeLine) || {}).chargeLine : '';
+    await chk(page, /^Finecraft Interiors: 1 back-charge drafted, \$[\d,]+(\.\d\d)?, noticed and past cure\.$/.test(cl || ''), `ledger: the scorecard's Rovo line ("${cl}")`);
+    // A fresh charge on HL-10: who pays confirmed, no notice on record, then the notice and a refusal before the cure date.
+    await asRole(page, 'HL-10', 'qa', 'draftPayer', {});
+    await asRole(page, 'HL-10', 'approver', 'reviewPayer', { decision: 'confirm' });
+    await go(page, '?mock&role=approver&view=panel&issue=HL-10');
+    await page.getByTestId('ledger').waitFor();
+    await chk(page, /^No notice to cure on record/.test(await text(page, '[data-testid="ledger-line"]')), 'ledger: HL-10 has no notice on record yet');
+    const early = await call(page, 'draftCharge', { issueKey: 'HL-10' });
+    await chk(page, !early.ok && /^No notice on record/.test(early.error.message), `ledger: no charge without a notice ("${early.ok ? 'drafted' : early.error.message}")`);
+    await timed('approver-cure-notice', () => page.getByTestId('ledger-notice').click(), () => until(page, () => /has until/.test(document.querySelector('[data-testid="ledger-line"]')?.innerText ?? '')));
+    const before = await call(page, 'draftCharge', { issueKey: 'HL-10' });
+    await chk(page, !before.ok && /A charge can be drafted after that\.$/.test(before.error.message), `ledger: drafting before the cure deadline is refused ("${before.ok ? 'drafted' : before.error.message}")`);
+    const issueEarly = await call(page, 'issueCharge', { issueKey: 'HL-10' });
+    await chk(page, !issueEarly.ok, 'ledger: nothing can be issued before a charge is drafted');
+    await chk(page, (await count(page, '[data-testid="ledger-draft"]')) === 0, 'ledger: no Draft button inside the cure period');
+    await previewWait(page, 5 * DAY);
+    await previewWait(page, 4 * DAY);
+    await go(page, '?mock&role=approver&view=panel&issue=HL-10');
+    await page.getByTestId('ledger-draft').waitFor();
+    await page.getByTestId('ledger-draft').click();
+    await chk(page, await until(page, () => /^Charge drafted: \$/.test(document.querySelector('[data-testid="ledger-line"]')?.innerText ?? '')), 'ledger: after the cure date the charge is drafted at the rule price');
+    // The billing engineer issues HL-21's charge.
+    await go(page, '?mock&role=approver&view=panel&issue=HL-21');
+    await timed('approver-issue-charge', () => page.getByTestId('ledger-issue').click(), () => until(page, () => /^Charge issued/.test(document.querySelector('[data-testid="ledger-line"]')?.innerText ?? '')));
+    await chk(page, /^Charge issued: \$/.test(await text(page, '[data-testid="ledger-line"]')), 'ledger: the billing engineer issues the drafted charge');
+    await clean(page, errors, 'ledger');
+    await page.setViewportSize({ width: 390, height: 844 });
+    await go(page, '?mock&role=approver&view=panel&issue=HL-21');
+    await page.getByTestId('ledger').waitFor();
+    const side = await sideways(page);
+    await chk(page, side.scroll <= 0, `ledger: no sideways scroll at 390 px (${side.scroll} px ${side.wide.join(', ')})`);
+    await clean(page, errors, 'ledger 390');
+  } finally {
+    await snap(page, 'ledger-end');
+    await context.close();
+  }
+}
+
+const GROUPS = { admin, qa, crew, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed, severity, walkDrafts, ledger };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && !__ENV.HL_ONLY.split(',').includes(name)) continue;

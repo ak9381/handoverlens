@@ -9,10 +9,11 @@ type Unit<S extends Snag> = { openSnags: number; fixingSnags: number; verifiedSn
 const RANK: Record<Bucket, number> = { open: 3, fixing: 2, verified: 1 };
 
 /** Each unit without its turned-down owner reports, with its counts and worst state worked out again. */
-export function countedUnits<S extends Snag, U extends Unit<S>>(units: U[]): U[] {
+/** keep: a further filter (the severity filter); the units stay, with only the kept items counted. */
+export function countedUnits<S extends Snag, U extends Unit<S>>(units: U[], keep?: (s: U["snags"][number]) => boolean): U[] {
   return units.map((u) => {
-    if (!u.snags.some((s) => s.triage === 'rejected')) return u;
-    const snags = u.snags.filter((s) => s.triage !== 'rejected');
+    if (!u.snags.some((s) => s.triage === 'rejected' || (keep && !keep(s)))) return u;
+    const snags = u.snags.filter((s) => s.triage !== 'rejected' && (!keep || keep(s)));
     const n = (b: Bucket) => snags.filter((s) => s.bucket === b).length;
     const worst = snags.reduce<U['worst']>((w, s) => (w === 'none' || RANK[s.bucket] > RANK[w as Bucket] ? s.bucket : w), 'none');
     return { ...u, snags, openSnags: n('open'), fixingSnags: n('fixing'), verifiedSnags: n('verified'), worst };

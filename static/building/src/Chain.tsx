@@ -4,6 +4,8 @@ import { CAUSE_CLASSES, DISCIPLINES, ROLES } from '@app/core/types';
 import { lookDiscipline, lookTradeWords } from '@app/core/look';
 import { dueWords, fmtDate } from '@app/core/rera';
 import { holdBefore, laneReason } from '@app/core/gate';
+import { SeverityPick } from './Severity';
+import { LedgerLine } from './Ledger';
 import { statusBucket } from '@app/core/state';
 import { formatLimit, readingWords } from '@app/core/procedure';
 import { numbersOnlyRedo } from '@app/core/claim';
@@ -570,6 +572,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     ),
     snag.source === 'tenant' && <div key="owner"><span className="hl-loz information">Reported by owner</span></div>,
     noticeDone && <div key="notice">{noticeDone}</div>,
+    (role === 'qa' || role === 'approver') && snag.triage !== 'pending' && !done && <SeverityPick key="severity" snag={snag} busy={busy} act={act} recorded={data.stages.some((st) => !!st.record) || !!data.quickRecord} />,
     (role === 'qa' || role === 'approver') && snag.state === 'raised' && !data.quickRecord && <div key="switch"><LaneSwitch to={snag.lane === 'quick' ? 'proven' : 'quick'} busy={busy} act={act} /></div>,
     // A rare admin action: it sits with the dates it records, behind the Details tap.
     data.due.stage === 'warranty' && !done && (snag.source === 'tenant' || snag.noticeAt) && (role === 'qa' || role === 'approver') && <NoticeBox key="notice-box" data={data} role={role} busy={busy} act={act} />,
@@ -614,6 +617,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
         <div className="hl-reported">
           <span className="hl-reported-label">Reported</span>
           <blockquote className="raw">{snag.rawText}</blockquote>
+          {snag.reviewedText && <><span className="hl-reported-label">Edited in the walk review</span><blockquote className="raw" data-testid="reviewed-words">{snag.reviewedText}</blockquote></>}
         </div>
         <div className="sub hl-facts-line" data-testid="meta">
           <span>{unitLabel}, {snag.room}</span>
@@ -787,6 +791,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
           ) : (
             <p style={{ margin: '6px 0' }}>No draft yet.</p>
           )}
+          {data.ledger && <LedgerLine row={data.ledger} role={role} busy={busy} act={act} />}
           <DisputeLine data={data} role={role} busy={busy} act={act} />
           {data.payer?.status === 'draft' && role === 'approver' && !(data.payer.dispute && !data.payer.dispute.decision) && (
             <button className="hl-btn primary" disabled={busy} onClick={() => act('reviewPayer', { decision: 'confirm' }, 'Who pays confirmed.')}>Confirm who pays</button>
@@ -956,6 +961,7 @@ function DecisionCard({ data, role, w, act, goTo, sign }: { data: SnagChain; rol
         <>
           <span className="hl-reported-label">Reported</span>
           <blockquote className="raw">{snag.rawText}</blockquote>
+          {snag.reviewedText && <><span className="hl-reported-label">Edited in the walk review</span><blockquote className="raw" data-testid="reviewed-words">{snag.reviewedText}</blockquote></>}
         </>
       ),
     };
@@ -1246,6 +1252,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
               <input type="checkbox" checked={urgent} onChange={(e) => setUrgent(e.target.checked)} /> Urgent{walk?.urgent ? ' (the walk said wet or a live hazard)' : !walk && look?.hazard ? ' (the photo read saw a hazard)' : ''}
             </label>
           )}
+          <SeverityPick snag={snag} busy={busy} act={act} />
           {/* Accept on its own; "Not a defect" sits with the reason it needs, so the reason never reads as Accept's. */}
           <div className="hl-tri-actions">
             <button className="hl-btn primary" data-testid="triage-accept" disabled={busy || !room || !stepReady} onClick={() => act('triageSnag', { decision: 'accept', discipline, room, ...(suggested ? { urgent } : {}), ...(needStep ? { failedStep, failedReason } : {}) }, 'Accepted as a punch item and sent to the contractor.')}>Accept</button>

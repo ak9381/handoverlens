@@ -77,3 +77,13 @@ Who supplies, buys, approves and recovers materials differs per company, so the 
   decision card: uphold the draft, or change the cause (the rule table works out who pays again). A reason either way,
   a trail row, and a public comment on the contractor's portal request. An approver who recorded the cause cannot
   decide it, and a plain Confirm who pays is refused while a dispute is open.
+- **Phone walk drafts and severity.** A row of a phone walk is held out of QA triage until the inspector sends the
+  walk (docs/photo-look-contract.md section 9); its first words stay the frozen raw text and words edited in the review
+  sit beside them. A row taken out in the review never becomes a punch item (one tombstone line). Severity (Cosmetic,
+  Standard, Urgent) comes from the phone or QA at triage; Urgent and hazards keep today's urgent handling. Cosmetic
+  suggests the quick fix, which QA confirms. The tower and the unit list filter by severity; Rovo's explanation names it.
+- **Back-charge ledger.** Who pays, step 8: one row per item whose confirmed cause charges a contractor's work order,
+  priced from the repair's step claims at the work order's rates. The notice date is the assignment or a recorded
+  notice to cure; the cure deadline is 5 working days after it (AIA A201 practice, a rule pack value you can change).
+  No charge is drafted without a notice on record and a passed cure date; the billing engineer issues it. Shown on the
+  who-pays card and the contractor record, with a line for Rovo. Demo: HL-21, charged to Finecraft Interiors.

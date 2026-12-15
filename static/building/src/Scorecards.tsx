@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import type { Scorecards } from '@app/service/service';
 import type { Scorecard } from '@app/core/scorecard';
 import { call } from './api';
+import './styles/ledger.css';
 
 /** Cards the caller may see, or null (none yet, or not allowed: owners and witnesses get nothing). A null key skips the call. */
 export function useScorecards(refreshKey?: unknown): Scorecards | null {
@@ -33,6 +34,16 @@ export function ContractorRecord({ id, cards, d, onOpenSnag }: { id: string; car
       {cards.map((c) => (
         <div key={c.discipline}>
           <b>{c.trade}</b>, {c.line}, {c.detail}{c.withheld !== undefined && d.ratesNote ? ` (${d.ratesNote.toLowerCase()})` : ''}
+          {c.chargeLine && (
+            <div className="hl-score-ledger" data-testid="score-ledger">
+              <b>Back-charges</b>: {c.chargeLine.slice(c.contractor.length + 2)}
+              {(c.charges ?? []).filter((r) => r.status !== 'cured').map((r) => (
+                <div key={r.issueKey}>
+                  <button className="hl-link" onClick={() => onOpenSnag(r.issueKey, r.unitId)}>{r.issueKey}</button>{r.line.slice(r.issueKey.length)}
+                </div>
+              ))}
+            </div>
+          )}
           {c.comebacks.map((x) => (
             <div key={x.issueKey}>
               <button className="hl-link" onClick={() => onOpenSnag(x.issueKey, x.unitId)}>{x.issueKey}</button> came back after{' '}
