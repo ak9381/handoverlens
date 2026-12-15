@@ -229,7 +229,9 @@ run on the local preview (Chrome, k6 v2.4).
    Finecraft Interiors (`?mock&view=portal&request=DCP-21&snag=HL-21&role=contractor&company=Finecraft%20Interiors`).
    Expected: the notice date and "Cure by" on their record (the service has them: `contractorScorecard` returns
    noticeDay 2026-11-10 and cureBy 2026-11-17). Actual: the portal says only who pays ("back-charged to the work order
-   that caused the damage"). Check: `persona-contractor.js` day, "FINDING contractor".
+   that caused the damage"). Fixed 16 Dec (compete-money-b): the portal says "Notice to cure Nov 10. Cure by Nov 17."
+   with the charge status, naming the charged company when it is not the crew's own; now a normal check in
+   `persona-contractor.js` day ("contractor record: the back-charge notice date and cure deadline are on the portal").
 10. **The VP is offered Certify on the Money lens.** The preview has no VP role: the VP reads as QA, and the preview's
    person is a Jira admin, whom the server lets certify. Expected: the VP reads the money and has no Certify. Actual:
    "Certify $694" (the button follows the server's `canCertify`, which is true). A VP role, or no Certify for anyone
@@ -238,8 +240,9 @@ run on the local preview (Chrome, k6 v2.4).
    claim on step 6, then the approver opens Money. Expected: WO-113's Pay app #1, which still holds $1,100 (came back
    $450, proof missing $650), with Certify $1,654. Actual: "No pay application imported for WO-114 yet." and no work
    order switch (`MoneyTower.tsx`: `billOrder` puts WO-114 first and `woClear` hides WO-113 from the switch). Seen on
-   every run after both are accepted, on some runs after the evidence alone. Lines still reaches it. Check:
-   `persona-costing.js` day, "FINDING costing".
+   every run after both are accepted, on some runs after the evidence alone. Lines still reaches it. Fixed 16 Dec
+   (compete-money-b): the lens skips a work order with no pay app and keeps every one with a pay app on the switch;
+   now a normal check in `persona-costing.js` day ("costing release: ... still opens WO-113").
 12. **Accept at triage undoes the quick fix QA just chose.** Steps: a phone capture "Old water stain on the ceiling,
    dry, paint only"; QA sets Cosmetic, the panel suggests the quick fix, QA presses Use the quick fix, then Accept.
    Expected: the item stays on the quick fix, or the suggestion is not offered. Actual: it goes back to the full

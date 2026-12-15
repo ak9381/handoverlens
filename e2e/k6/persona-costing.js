@@ -6,7 +6,7 @@
 // drafted after, issued by the billing role, refused for anyone else. Then 390 px.
 // Run: k6 run e2e/k6/persona-costing.js (HL_ONLY=day|phone). HL_SHOTS=<folder> keeps screenshots.
 import { browser } from 'k6/browser';
-import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, previewWait, chk, finding, go, screenOk, runGroups, snap } from './lib.js';
+import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, previewWait, chk, go, screenOk, runGroups, snap } from './lib.js';
 
 const ACTIONS = ['cost-piece', 'cost-trail', 'cost-lines', 'cost-csv', 'cost-certify', 'cost-notice', 'cost-draft', 'cost-issue'];
 const t = thresholds(ACTIONS);
@@ -154,7 +154,7 @@ async function day() {
     await chk(page, s2 && s2.money.byReason.proven === 1654 && s2.money.byReason.not_seen === 0 && s2.money.byReason.over_allowance === 0 && s2.sheet.totals.hold === 1100, `costing release: claim and evidence accepted, the $640 and $320 are proven, $1,100 held (${s2 ? JSON.stringify(s2.money.byReason) : '?'})`);
     onTower = await towerOn113(page);
     // Seen on every run once both are accepted, and on some runs with the evidence alone.
-    await finding(page, first && onTower, 'costing', `once QA accepts HL-10's crew evidence and claim, the Money lens opens WO-114 ("No pay application imported") with no switch back to WO-113, whose Pay app #1 still holds $1,100 (evidence alone: ${first ? 'WO-113' : 'WO-114'})`);
+    await chk(page, first && onTower, `costing release: once QA accepts HL-10's crew evidence and claim, the Money lens still opens WO-113, whose Pay app #1 holds $1,100, never a work order with no pay app (evidence alone: ${first ? 'WO-113' : 'other'}, both: ${onTower ? 'WO-113' : 'other'})`);
     if (onTower) {
       const rs2 = await reasons(page);
       await chk(page, JSON.stringify(rs2) === JSON.stringify([['Came back', '$450'], ['Proof missing', '$650']]), `costing release: two reasons are left on the tower (${JSON.stringify(rs2)})`);

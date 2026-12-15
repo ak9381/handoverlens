@@ -12,7 +12,7 @@ import type { MoneyPiece, MoneyReason } from '@app/core/moneyMap';
 import { fmtDate } from '@app/core/rera';
 import type { Role } from '@app/core/types';
 import { call } from './api';
-import BillCheck, { billOrder, woClear } from './BillCheck';
+import BillCheck, { billOrder } from './BillCheck';
 import { Icon } from './icons';
 import { LaborTrail } from './LaborEvidence';
 import RowThumb, { usePhone } from './Rows';
@@ -133,15 +133,22 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
     call<BillStatements>('billStatement', {}).then((r) => (r.ok ? setSt(r.data) : setErr(r.error.message)));
   }, [refreshKey, tick]);
   const wos = useMemo(() => billOrder(st?.statements ?? []), [st]);
-  const woId = woPick ?? wos[0]?.woId ?? null;
+  // Work orders found to have no pay application: the lens never lands on one while another has money to show.
+  const [noBills, setNoBills] = useState<Set<string>>(() => new Set());
+  const woId = woPick ?? wos.find((w) => !noBills.has(w.woId))?.woId ?? wos[0]?.woId ?? null;
   const statement = wos.find((s) => s.woId === woId);
-  // Work orders with nothing to check stay on Lines: the switch only offers the ones that need a look.
-  const offered = wos.filter((w) => !woClear(w) || w.woId === woId);
+  // Every work order with a pay application stays one switch away, cleared or not (a cleared one can still hold money).
+  const offered = wos.filter((w) => !noBills.has(w.woId) || w.woId === woId);
   useEffect(() => {
     if (!st) return;
     if (!woId) return setLoaded(true);
     call<RunningBillList>('runningBills', { woId }).then((r) => {
       if (!r.ok) return setLoaded(true);
+      // No pay application here: on to the next work order, unless the person picked this one.
+      if (!r.data.bills.length && !woPick && wos.some((w) => w.woId !== woId && !noBills.has(w.woId))) {
+        setNoBills((n) => new Set(n).add(woId));
+        return;
+      }
       setList(r.data);
       // The pay application that still needs the decision leads, as on the line table.
       const first = r.data.bills.find((b) => b.status !== 'certified')?.billNo ?? r.data.bills[r.data.bills.length - 1]?.billNo ?? null;
