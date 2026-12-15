@@ -356,6 +356,17 @@ describe('bill-statement', () => {
     await freshSite();
     expect(stable(await call('bill-statement', { woId: 'WO-113', billNo: '1', certified: 99999, amount: 0, rate: 1 }))).toBe(plain);
   });
+  it('owner 15 Dec: says why labor is withheld for workers not seen and what evidence is waiting; nothing in it accepts or releases', async () => {
+    await freshSite();
+    const r = await call('bill-statement', { woId: 'WO-113' });
+    const day = r.data.statements[0].labour.days.find((d: { notSeen: number }) => d.notSeen > 0);
+    expect(day).toMatchObject({ notSeen: 2, notSeenAmount: 640 });
+    expect(day.evidenceLine).toMatch(/^2 workers not seen on site on \w+ \d+; the contractor's evidence is waiting on QA's review\.$/);
+    // The agent has read-only actions here: none of its actions reviews crew evidence.
+    const manifest = parse(readFileSync('manifest.yml', 'utf8'));
+    const actions = manifest.modules.action.map((a: { key: string; function: string }) => a.function);
+    expect(actions.some((f: string) => /labor|evidence/i.test(f))).toBe(false);
+  });
   it('a contractor sees only their own company', async () => {
     const { svc } = await freshSite();
     await svc.setActingRole({ accountId: ADMIN }, { role: 'contractor', company: 'AquaSeal Contractors' });

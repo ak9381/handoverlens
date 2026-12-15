@@ -91,6 +91,11 @@ export class VpDesk {
     const waiting: { issueKey: string; what: string; since: string }[] = [];
     const headcount: { issueKey: string; seq: number; claimed: number; seen: number; ref?: string; accepted?: boolean }[] = [];
     const overdue = new Set<string>();
+    // Workers QA accepted on crew evidence, per work order and site day: the only thing that clears crew above headcount.
+    const evidenced = new Map<string, number>();
+    for (const w of new Set(chains.map((c) => c.snag.woId).filter(Boolean))) {
+      for (const m of await this.h.store.listMusters(w)) evidenced.set(`${w}#${m.day}`, (m.evidence ?? []).reduce((n, e) => n + (e.status === 'accepted' ? e.review?.accepted ?? 0 : 0), 0));
+    }
     for (const c of chains) {
       const sn = c.snag;
       const statuses = stageStatuses(c);
@@ -110,7 +115,9 @@ export class VpDesk {
           // The pay app line that bills this step; a line billed for the whole item (no step) when there is none.
           const held = lines.filter((l) => l.issueKey === sn.issueKey && l.hold > 0);
           const line = held.find((l) => l.seq === st.seq) ?? held.find((l) => l.seq === undefined);
-          headcount.push({ issueKey: sn.issueKey, seq: st.seq, claimed: r.crew, seen: r.witnessCrew, ...(line ? { ref: lineRef(line) } : {}), ...(r.claimDecision === 'accepted' ? { accepted: true } : {}) });
+          // An engineer accepting the claim over the allowance does not answer who was on site; accepted crew evidence does.
+          const shown = evidenced.get(`${sn.woId}#${siteDay(r.recordedAt, rules.timeZone)}`) ?? 0;
+          headcount.push({ issueKey: sn.issueKey, seq: st.seq, claimed: r.crew, seen: r.witnessCrew, ...(line ? { ref: lineRef(line) } : {}), ...(shown >= r.crew - r.witnessCrew ? { accepted: true } : {}) });
         }
       }
       if (sn.state === 'chain_complete') waiting.push({ issueKey: sn.issueKey, what: 'sign-off waits on QA', since: c.records.map((r) => r.recordedAt).sort().pop() ?? sn.raisedAt });

@@ -14,7 +14,9 @@ const MAX_SAID = 500;
 export type StepBlock = { kind: 'step'; id: string; step: number; photo?: string; taken?: string; crew?: number; hours?: number; materialQty?: number; materialUnit?: string; qty?: number; reading?: number; door?: string; said?: string; /** `picked gallery` (docs/contractor-phone-contract.md section 6). */ picked?: boolean };
 export type PhotoBlock = { kind: 'photo'; id: string; photo: string; taken?: string };
 export type AnswerBlock = { kind: 'answer'; id: string; fixed: boolean; photo?: string; said?: string };
-export type PhoneBlock = StepBlock | PhotoBlock | AnswerBlock;
+/** Crew evidence for one labor day (docs/contractor-phone-contract.md section 3): up to 3 crew photos and a sign-in sheet. */
+export type CrewBlock = { kind: 'crew'; id: string; day: string; photos: { photo: string; taken?: string }[]; sheet?: { photo: string; taken?: string }; names: string[]; note?: string };
+export type PhoneBlock = StepBlock | PhotoBlock | AnswerBlock | CrewBlock;
 
 /** A value on one SSF1 line: no field separator, no line break, at most 200 characters. */
 export const field = (s: unknown) => String(s ?? '').replace(/[;\r\n]+/g, ',').replace(/\s+/g, ' ').trim().slice(0, 200);
@@ -24,6 +26,11 @@ const unescape = (s: string) => s.replace(/\\([^\\])/g, '$1');
 
 /** The photo's file name for a block id: one id, one file. */
 export const photoName = (id: string) => `ssf-${id}.jpg`;
+/** A crew block's files: the first crew photo is photoName(id), then ssf-{id}-2.jpg, ssf-{id}-3.jpg, and ssf-{id}-sheet.jpg. */
+export const crewPhotoName = (id: string, n: number) => (n <= 1 ? photoName(id) : `ssf-${id}-${n}.jpg`);
+export const sheetName = (id: string) => `ssf-${id}-sheet.jpg`;
+const DAY = /^\d{4}-\d{2}-\d{2}$/;
+const shortDate = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' });
 
 /** The comment the phone posts: a plain sentence for people reading the portal, the SSF1 line, and the words said. */
 export function formatBlock(b: PhoneBlock): string {
@@ -42,11 +49,24 @@ export function formatBlock(b: PhoneBlock): string {
   } else if (b.kind === 'photo') {
     f.push(`photo ${b.photo}`);
     if (b.taken) f.push(`taken ${b.taken}`);
+  } else if (b.kind === 'crew') {
+    f.push(`day ${b.day}`);
+    b.photos.forEach((p, i) => {
+      const n = i ? String(i + 1) : '';
+      f.push(`photo${n} ${p.photo}`);
+      if (p.taken) f.push(`taken${n} ${p.taken}`);
+    });
+    if (b.sheet) {
+      f.push(`sheet ${b.sheet.photo}`);
+      if (b.sheet.taken) f.push(`sheettaken ${b.sheet.taken}`);
+    }
+    f.push(`names ${b.names.map(field).map((n) => n.replace(/,/g, ' ')).join(', ')}`);
+    if (b.note) f.push(`note ${field(b.note)}`);
   } else {
     f.push(`fixed ${b.fixed ? 'yes' : 'no'}`);
     if (b.photo) f.push(`photo ${b.photo}`);
   }
-  const lead = b.kind === 'step' ? `Step ${b.step} sent from the SmartSnagFix phone app.` : b.kind === 'photo' ? 'Photo from the SmartSnagFix phone app.' : b.fixed ? 'The owner says it is fixed.' : 'The owner says it is not fixed.';
+  const lead = b.kind === 'step' ? `Step ${b.step} sent from the SmartSnagFix phone app.` : b.kind === 'crew' ? `Crew evidence for ${shortDate(b.day)} sent from the SmartSnagFix phone app.` : b.kind === 'photo' ? 'Photo from the SmartSnagFix phone app.' : b.fixed ? 'The owner says it is fixed.' : 'The owner says it is not fixed.';
   const said = 'said' in b && b.said ? `\nSaid: ${String(b.said).replace(/\s+/g, ' ').trim().slice(0, MAX_SAID)}` : '';
   return `${lead}\n${f.join('; ')}${said}`;
 }
@@ -78,6 +98,7 @@ export function parseBlock(text: string): PhoneBlock | string | undefined {
   const taken = kv.get('taken');
   if (taken !== undefined && Number.isNaN(Date.parse(taken))) return 'The photo time is not readable.';
   if (kind === 'photo') return photo ? { kind, id, photo, ...(taken ? { taken } : {}) } : 'The message has no photo.';
+  if (kind === 'crew') return crewBlock(id, kv);
   if (kind === 'answer') {
     const fixed = kv.get('fixed');
     if (fixed !== 'yes' && fixed !== 'no') return 'Say yes or no.';
@@ -108,6 +129,31 @@ export function parseBlock(text: string): PhoneBlock | string | undefined {
   return b;
 }
 
+/** The crew evidence line's fields, checked for shape: the day, each photo's file name and time, the names. */
+function crewBlock(id: string, kv: Map<string, string>): CrewBlock | string {
+  const day = kv.get('day') ?? '';
+  if (!DAY.test(day) || Number.isNaN(Date.parse(day))) return 'The day is missing.';
+  const photos: CrewBlock['photos'] = [];
+  for (let n = 1; n <= 3; n++) {
+    const sfx = n === 1 ? '' : String(n);
+    const photo = kv.get(`photo${sfx}`);
+    if (photo === undefined) continue;
+    if (photo !== crewPhotoName(id, n)) return 'The photo name does not match the message.';
+    const taken = kv.get(`taken${sfx}`);
+    if (taken !== undefined && Number.isNaN(Date.parse(taken))) return 'The photo time is not readable.';
+    photos.push({ photo, ...(taken ? { taken } : {}) });
+  }
+  if (!photos.length) return 'The message has no photo of the crew.';
+  const sheetFile = kv.get('sheet');
+  if (sheetFile !== undefined && sheetFile !== sheetName(id)) return 'The sign-in sheet photo name does not match the message.';
+  const sheetTaken = kv.get('sheettaken');
+  if (sheetTaken !== undefined && Number.isNaN(Date.parse(sheetTaken))) return 'The photo time is not readable.';
+  const names = (kv.get('names') ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+  if (!names.length) return 'The message names no workers.';
+  const note = kv.get('note');
+  return { kind: 'crew', id, day, photos, ...(sheetFile ? { sheet: { photo: sheetFile, ...(sheetTaken ? { taken: sheetTaken } : {}) } } : {}), names, ...(note ? { note } : {}) };
+}
+
 // ---------- the job card (SmartSnagFix writes, the phone reads) ----------
 
 export type CardState = 'done' | 'waiting' | 'next' | 'redo' | 'numbers' | 'locked';
@@ -134,8 +180,19 @@ export function jobCard(job: CardJob, steps: CardStep[]): string {
   return [CARD_HEAD, head.join('; '), ...rows].join('\n');
 }
 
+/** One evidence request on the card: a day the bill withholds labor for workers not seen on site. */
+export type CardLabor = { day: string; notSeen: number; withheld?: number; currency: string; state: 'open' | 'waiting' | 'rejected'; reason?: string };
+export const LABOR_LINE = `${SSF} labor;`;
+export function laborLine(a: CardLabor): string {
+  const f = [`${SSF} labor`, `day ${a.day}`, `notseen ${a.notSeen}`, ...(a.withheld !== undefined ? [`withheld ${num(a.withheld)}`, `currency ${field(a.currency)}`] : []), `state ${a.state}`];
+  if (a.state === 'rejected' && a.reason) f.push(`reason ${field(a.reason)}`);
+  return f.join('; ');
+}
+/** The labor lines a stored card carries, kept when the card is written again from the chain alone. */
+export const laborLinesOf = (card: string | undefined) => String(card ?? '').split('\n').filter((l) => l.startsWith(LABOR_LINE));
+
 /** The card back from a description (the phone does the same in Java). Undefined: no card. */
-export function readCard(text: string): { job: Record<string, string>; steps: Record<string, string>[] } | undefined {
+export function readCard(text: string): { job: Record<string, string>; steps: Record<string, string>[]; labor: Record<string, string>[] } | undefined {
   const lines = String(text ?? '').split(/\r?\n/).map((l) => unescape(l).trim());
   const kvs = (l: string) => {
     const m: Record<string, string> = {};
@@ -147,7 +204,7 @@ export function readCard(text: string): { job: Record<string, string>; steps: Re
   };
   const job = lines.find((l) => l.startsWith(`${SSF} job;`));
   if (!job) return undefined;
-  return { job: kvs(job), steps: lines.filter((l) => l.startsWith(`${SSF} card;`)).map(kvs) };
+  return { job: kvs(job), steps: lines.filter((l) => l.startsWith(`${SSF} card;`)).map(kvs), labor: lines.filter((l) => l.startsWith(LABOR_LINE)).map(kvs) };
 }
 
 /** The card for one chain: the steps the plan has now, each with the state the contractor sees. */

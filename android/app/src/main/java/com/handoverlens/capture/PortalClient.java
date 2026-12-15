@@ -133,6 +133,13 @@ final class PortalClient {
 
     /** The photo as a temporary file, then attached with the comment that carries the SSF1 line (one comment). */
     void attachWithComment(String serviceDeskId, String key, byte[] jpeg, String fileName, String comment) throws Exception {
+        java.util.Map<String, byte[]> one = new java.util.LinkedHashMap<>();
+        one.put(fileName, jpeg);
+        attachWithComment(serviceDeskId, key, one, comment);
+    }
+
+    /** Every photo (file name to JPEG) as temporary files in one call, then all attached with the one comment. */
+    void attachWithComment(String serviceDeskId, String key, java.util.Map<String, byte[]> files, String comment) throws Exception {
         if (!ID.matcher(serviceDeskId).matches() || !KEY.matcher(key).matches()) throw new IllegalArgumentException("not a request");
         String boundary = "ssf" + System.currentTimeMillis();
         HttpURLConnection c = open("/rest/servicedeskapi/servicedesk/" + serviceDeskId + "/attachTemporaryFile", "POST");
@@ -140,16 +147,23 @@ final class PortalClient {
         c.setRequestProperty("X-ExperimentalApi", "opt-in");
         c.setRequestProperty("Content-Type", "multipart/form-data; boundary=" + boundary);
         ByteArrayOutputStream b = new ByteArrayOutputStream();
-        b.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + fileName + "\"\r\nContent-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
-        b.write(jpeg);
-        b.write(("\r\n--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
+        for (java.util.Map.Entry<String, byte[]> f : files.entrySet()) {
+            b.write(("--" + boundary + "\r\nContent-Disposition: form-data; name=\"file\"; filename=\"" + f.getKey() + "\"\r\nContent-Type: image/jpeg\r\n\r\n").getBytes(StandardCharsets.UTF_8));
+            b.write(f.getValue());
+            b.write("\r\n".getBytes(StandardCharsets.UTF_8));
+        }
+        b.write(("--" + boundary + "--\r\n").getBytes(StandardCharsets.UTF_8));
         write(c, b.toByteArray());
         String res = read(c);
         if (c.getResponseCode() >= 300) throw new JiraClient.HttpError(c.getResponseCode());
         JSONArray tmp = new JSONObject(res).optJSONArray("temporaryAttachments");
-        String tid = tmp == null || tmp.length() == 0 ? null : tmp.getJSONObject(0).optString("temporaryAttachmentId", null);
-        if (tid == null) throw new java.io.IOException("The photo was not taken by the portal");
-        JSONObject body = new JSONObject().put("temporaryAttachmentIds", new JSONArray().put(tid)).put("public", true)
+        JSONArray ids = new JSONArray();
+        for (int i = 0; tmp != null && i < tmp.length(); i++) {
+            String tid = tmp.getJSONObject(i).optString("temporaryAttachmentId", null);
+            if (tid != null) ids.put(tid);
+        }
+        if (ids.length() != files.size()) throw new java.io.IOException("The photo was not taken by the portal");
+        JSONObject body = new JSONObject().put("temporaryAttachmentIds", ids).put("public", true)
                 .put("additionalComment", new JSONObject().put("body", comment));
         HttpURLConnection a = open("/rest/servicedeskapi/request/" + key + "/attachment", "POST");
         a.setRequestProperty("Content-Type", "application/json");

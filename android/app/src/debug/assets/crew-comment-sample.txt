@@ -1,0 +1,2 @@
+Crew evidence for Nov 25 sent from the SmartSnagFix phone app.
+SSF1 crew; id c0ffee12ab; day 2026-11-25; photo ssf-c0ffee12ab.jpg; taken 2026-11-25T16:00:00Z; photo2 ssf-c0ffee12ab-2.jpg; sheet ssf-c0ffee12ab-sheet.jpg; sheettaken 2026-11-25T12:30:00Z; names Ana Ruiz, Ben Cole, Joe Kim; note Ben and Joe came at 11, after the gate count

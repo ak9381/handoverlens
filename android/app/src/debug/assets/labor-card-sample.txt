@@ -1,0 +1,13 @@
+Record each repair step for HL-10 here: a photo, and the reading where a step is a test. The approving engineer approved the plan; a witness checks the hold points.
+
+Phone job card, kept by SmartSnagFix. Do not edit these lines:
+SSF1 job; item HL-10; unit Unit 1401; room Hall bath; next 0; total 8; due 2026-12-18; door yes; lane proven; open yes
+SSF1 card; step 1; state done; kind inspect; name Photograph stain and record moisture reading; photo Photo of the stain with a moisture meter reading in the frame
+SSF1 card; step 2; state done; kind work; name Remove the tile around the water stain; photo Photo of the opened area; crew 2
+SSF1 card; step 3; state done; kind inspect; name Open up and photograph the leak source; photo Photo of the source: joint, drain or pipe
+SSF1 card; step 4; state done; kind work; name Repair the source: joint, drain or pipe; photo Photo of the repaired joint before covering
+SSF1 card; step 5; state done; kind test; name Pressure test at 100 psi, held 15 min; photo Gauge photo at 100 psi at the start and again after 15 min, record the drop; reading psi drop, max, 1.5; witness yes
+SSF1 card; step 6; state waiting; kind work; name Apply membrane, two coats, 4 in up the wall; photo Photo of both coats with the upturn visible; crew 2; material Membrane, 1.5, gal; qty Membrane area, sq ft
+SSF1 card; step 7; state done; kind test; name Ponding test; photo Photo of the marked water level at start and after 24 h; qty Membrane area, sq ft; reading in, max, 0.08; witness yes
+SSF1 card; step 8; state done; kind work; name Lay the mortar bed, retile, grout, photograph the finished area; photo Photo of the finished area; crew 2; material Thinset, 1, bag
+SSF1 labor; day 2026-11-25; notseen 2; withheld 640; currency USD; state rejected; reason Blurry

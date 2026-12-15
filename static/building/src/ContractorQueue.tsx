@@ -12,6 +12,7 @@ import { Icon } from './icons';
 import RowThumb, { overdueWords } from './Rows';
 import { ContextTower } from './TowerBoard';
 import { DONE_STATES } from '@app/core/state';
+import { QueueLaborAsks } from './LaborEvidence';
 
 const SECTIONS: { key: QueueItem['bucket']; title: string; empty: string }[] = [
   { key: 'redo', title: 'Needs redo', empty: 'Nothing sent back. Good.' },
@@ -141,6 +142,8 @@ export default function ContractorQueue({ company }: { company?: string }) {
             {shown.tower && !open && <ContextTower role="contractor" onOpenUnit={(u) => { const next = u.snags.find((s) => !DONE_STATES.includes(s.state)) ?? u.snags[0]; if (next) setOpen(next.issueKey); }} />}
           </section>
         )}
+        {/* Under the jobs: it loads after them and never pushes them down. */}
+        <QueueLaborAsks />
       </div>
       {open && (
         <aside className="hl-drawer hl-cq-drawer" aria-label="Fix chain">

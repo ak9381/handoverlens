@@ -19,7 +19,8 @@ HL_ONLY=badInput k6 run e2e/k6/feature-edges.js # one edge group (deletedInJira,
                                                # fixerNetworkEdges)
 HL_ONLY=look k6 run e2e/k6/photo-look.js       # the photo read (look, lookEdges)
 HL_ONLY=qa,crew k6 run e2e/k6/personas.js      # every persona end to end (admin, qa, crew, approver, witness, owner,
-                                               # vp, fixer, public, judge, phone, tipBack, lists, refusalKept);
+                                               # vp, fixer, public, judge, phone, tipBack, lists, refusalKept,
+                                               # labor, laborEdges: crew evidence for workers not seen on site);
                                                # HL_SHOTS=<folder> keeps screenshots
 # Live walk fixes (15 Dec): personas.js tipBack (start tip after older runs and a reset), lists (?indexlag=1500 plays
 # Forge storage's lagging list indexes: pins, waiting rows, triage and owner cards catch up), refusalKept (red refusal

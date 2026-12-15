@@ -6,11 +6,11 @@
 // Steps another person or another channel takes (the phone app's capture, the Rovo action that sends a fixer job, the
 // witness of the crew's hold points) are service calls, the way those channels reach the preview; each is said so.
 // Run: k6 run e2e/k6/personas.js (HL_ONLY=qa runs one: admin, qa, crew, approver, witness, owner, vp, fixer, public,
-// judge, phone, tipBack, lists, refusalKept). HL_SHOTS=/some/folder keeps the screenshots.
+// judge, phone, tipBack, lists, refusalKept, labor, laborEdges). HL_SHOTS=/some/folder keeps the screenshots.
 import { browser } from 'k6/browser';
 import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, pickPhoto, seedPhoto, sideways, bannedMarks, snap } from './lib.js';
 
-const ACTIONS = ['qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'fixer-done', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send'];
+const ACTIONS = ['qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'fixer-done', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send', 'labor-reject', 'labor-send', 'labor-accept', 'labor-trail-open'];
 const t = thresholds(ACTIONS);
 // Reloads, role switches and the demo load are part of these journeys on purpose; the vitals budgets belong to journeys.js.
 delete t.browser_web_vital_lcp;
@@ -203,10 +203,11 @@ async function qa() {
     await page.getByTestId('decide-claim').waitFor();
     await page.locator('#claim-reason-6').fill('Extra hand needed to carry the tiles up');
     await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted/.test(document.body.innerText)));
-    // Live 15 Dec: the accepted claim still showed as crew above headcount on the VP view.
+    // Owner 15 Dec: accepting the claim over the allowance does not say who was on site; only QA's review of the crew
+    // evidence clears crew above headcount (the labor journey below checks it clears).
     await go(page, '?mock&role=qa&tab=vp');
     await page.locator('[data-testid="vp-disc-comebacks_at_step"]').waitFor();
-    await chk(page, (await count(page, '[data-testid="vp-disc-crew_above_headcount"]')) === 0, 'qa: once accepted, HL-10 step 6 no longer shows as crew above headcount on the VP view');
+    await chk(page, (await count(page, '[data-testid="vp-disc-crew_above_headcount"]')) === 1, 'qa: an accepted claim alone leaves HL-10 step 6 as crew above headcount on the VP view');
     await go(page, '?mock&role=witness&view=panel&issue=HL-10');
     await page.getByTestId('decide-sign').waitFor();
     await chk(page, /^Every step is proven\. Sign and close HL-10\.$/.test(await text(page, '[data-testid="decide"] h3')), 'qa: the fully proven item waits on the sign-off card');
@@ -719,7 +720,166 @@ async function refusalKept() {
   }
 }
 
-const GROUPS = { admin, qa, crew, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone, tipBack, lists, refusalKept };
+const PORTAL10 = '?mock&view=portal&request=DCP-10&snag=HL-10&role=contractor&company=AquaSeal%20Contractors';
+const CREW_PHOTO = { a: seedPhoto(open, 'muster-e'), b: seedPhoto(open, 'muster2-e'), sheet: seedPhoto(open, 'tiles-e') };
+/** HL-10's labor day with workers not seen on site, from the service (QA sees every work order). */
+/** QA's Site tab in its list view, where crew evidence waits for review. */
+async function toSite(page) {
+  await go(page, '?mock&role=qa&tab=site');
+  await page.waitForTimeout(1500);
+  const list = page.locator('[data-testid="view-list"][aria-pressed="false"]');
+  if (await list.count()) await list.click();
+  await page.getByTestId('labor-review').waitFor();
+}
+async function laborDay(page) {
+  const r = await call(page, 'laborEvidence', { woId: 'WO-113' });
+  return r.ok ? r.data.days.find((d) => d.issueKeys.includes('HL-10')) : undefined;
+}
+
+/**
+ * 15. Crew evidence, "show the workers" (owner 15 Dec): HL-10's day withholds $640 for 2 workers not seen on site and
+ * the crew's evidence waits on QA. QA rejects it with a reason (a blank reason is refused); the crew reads why on the
+ * portal and sends new photos, names and a gate log; QA accepts; the approver reads the trail on the bill and
+ * certifies Pay app #1 with the released amount; the VP's crew above headcount row is gone.
+ */
+async function labor() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="building"]', { name: 'labor' });
+  try {
+    const d0 = await laborDay(page);
+    await chk(page, d0 && d0.state === 'waiting' && d0.notSeen === 2 && d0.withheld === 640, `labor: the demo's HL-10 day asks about 2 workers, $640, evidence waiting (${d0 ? `${d0.state} ${d0.notSeen} ${d0.withheld}` : 'no day'})`);
+    // The engineer accepts the claim over the allowance on the panel's card (as QA does in the qa journey).
+    const claim = await asRole(page, 'HL-10', 'qa', 'reviewClaim', { seq: 6, decision: 'accept', reason: 'Extra hand needed to carry the tiles up' });
+    await chk(page, claim.ok, `labor: the claim on step 6 is accepted (${claim.ok ? 'ok' : claim.error.message})`);
+
+    // QA, the Site tab: the waiting evidence; Reject with no reason is refused, then with a reason.
+    await toSite(page);
+    const row = `[data-testid="labor-review-WO-113-${d0.day}"]`;
+    await page.locator(row).waitFor();
+    await page.locator(row).click();
+    await page.getByTestId('labor-reject').waitFor();
+    await chk(page, (await count(page, '[data-testid="labor-ev-photo"]')) >= 2, 'labor qa: the crew photos show before the decision');
+    await page.getByTestId('labor-reject').click();
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="labor-review-error"]')?.innerText.trim()), `labor qa: Reject with no reason says why it can't ("${await text(page, '[data-testid="labor-review-error"]')}")`);
+    await chk(page, (await laborDay(page)).state === 'waiting', 'labor qa: a blank reason changes nothing');
+    await page.getByTestId('labor-review-reason').fill('The second photo has no date and only 3 people show');
+    await timed('labor-reject', () => page.getByTestId('labor-reject').click(), () => until(page, () => !!document.querySelector('[data-testid="labor-review-done"]')));
+    const d1 = await laborDay(page);
+    await chk(page, d1.state === 'rejected' && d1.withheld === 640, `labor qa: rejected, the money stays withheld (${d1.state}, $${d1.withheld})`);
+    await clean(page, errors, 'labor qa');
+
+    // The crew, on the portal: the reason, then new evidence.
+    await go(page, PORTAL10);
+    const ask = `[data-testid="labor-ask-${d0.day}"]`;
+    await page.locator(ask).waitFor();
+    const said = await text(page, ask);
+    await chk(page, /2 workers not seen on site on \w+ \d+\. Show who worked\./.test(said) && /\$640/.test(said), `labor crew: the ask reads in the owner's words with the amount ("${said.replace(/\s+/g, ' ')}")`);
+    await chk(page, /only 3 people show/.test(await text(page, '[data-testid="labor-reason"]')), 'labor crew: QA\'s reason shows on the portal');
+    await page.locator(ask).click();
+    await page.getByTestId('labor-form').waitFor();
+    await pickPhoto(page, '[data-testid="labor-photo-file"]', CREW_PHOTO.a);
+    await until(page, () => document.querySelectorAll('[data-testid="labor-form"] img').length >= 1);
+    await pickPhoto(page, '[data-testid="labor-photo-file"]', CREW_PHOTO.b);
+    await until(page, () => document.querySelectorAll('[data-testid="labor-form"] img').length >= 2);
+    await pickPhoto(page, '[data-testid="labor-sheet-file"]', CREW_PHOTO.sheet);
+    await page.getByTestId('labor-names').fill('Luis Ortega, Sam Patel, Ana Ruiz, Ben Cole, Joe Kim');
+    await page.getByTestId('labor-note').fill('Ben and Joe came at 11 to carry tile, after the gate count');
+    await timed('labor-send', () => page.getByTestId('labor-send').click(), visible(page, '[data-testid="labor-sent"]'));
+    const d2 = await laborDay(page);
+    const sent = d2.evidence[d2.evidence.length - 1];
+    await chk(page, d2.state === 'waiting' && sent.photos.length === 2 && !!sent.sheet && sent.names.length === 5, `labor crew: sent with 2 photos, the gate log and 5 names, waiting on QA (${d2.state})`);
+    // The sample photos carry no capture date: marked, never refused.
+    await chk(page, sent.photos.every((p) => p.mark), `labor crew: photos with no capture date are marked (${sent.photos.map((p) => p.mark).join(', ')})`);
+    await clean(page, errors, 'labor crew');
+
+    // QA accepts 2.
+    await toSite(page);
+    await page.locator(row).waitFor();
+    await page.locator(row).click();
+    await page.getByTestId('labor-accept').waitFor();
+    await page.getByTestId('labor-accept-count').fill('2');
+    await page.getByTestId('labor-review-reason').fill('The gate log names all five');
+    await timed('labor-accept', () => page.getByTestId('labor-accept').click(), () => until(page, () => !!document.querySelector('[data-testid="labor-review-done"]')));
+    const d3 = await laborDay(page);
+    await chk(page, d3.state === 'clear' && d3.notSeen === 0 && d3.seen === 5, `labor qa: accepted, the day's headcount is 5 and nobody is withheld as not seen (${d3.state}, seen ${d3.seen})`);
+    await clean(page, errors, 'labor qa accept');
+
+    // The approver: the trail on the bill's labor day, then Pay app #1 certified with the released amount.
+    await go(page, '?mock&role=approver&tab=bills');
+    await page.getByTestId('ra-totals').waitFor({ state: 'attached' }).catch(() => undefined);
+    // With nothing left withheld on its step claims, WO-113 folds under "work orders with nothing to check".
+    await until(page, () => !!document.querySelector('[data-testid="bill-WO-113"], [data-testid="bill-wos-folded"]'));
+    if (!(await page.getByTestId('bill-WO-113').count())) await page.locator('[data-testid="bill-wos-folded"] button').click();
+    await page.getByTestId('bill-WO-113').waitFor();
+    if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
+    const trail = `[data-testid="labor-trail-${d0.day}"]`;
+    // The labor days may sit behind the step claims line: open it when the trail is not on screen yet.
+    const claims = page.locator('[data-testid="bill-claims"] button').first();
+    await claims.waitFor();
+    if ((await claims.getAttribute('aria-expanded')) !== 'true') await claims.click();
+    await page.locator(trail).waitFor();
+    await timed('labor-trail-open', () => page.locator(trail).click(), visible(page, '[data-testid="labor-trail-photo"]'));
+    const line = await text(page, '[data-testid="labor-trail-line"]');
+    await chk(page, /QA accepted 2 workers/.test(line), `labor approver: the trail says QA accepted 2 workers ("${line}")`);
+    await chk(page, (await count(page, '[data-testid="labor-trail-photo"]')) >= 4, 'labor approver: both submissions show their photos');
+    const sheet = await call(page, 'runningBillSheet', { woId: 'WO-113', billNo: 'RA-1' });
+    const l1 = sheet.ok ? sheet.data.sheet.lines[0] : undefined;
+    await chk(page, l1 && l1.certified === 5 && !l1.reasons.join(' ').includes('not seen'), `labor approver: Pay app #1 line 1 is certifiable for all 5 person-days (${l1 ? `${l1.certified}, ${l1.reasons.join('; ')}` : 'no sheet'})`);
+    await page.getByTestId('ra-sheet').waitFor();
+    await page.getByTestId('ra-RA-1').click();
+    await page.getByTestId('ra-certify').waitFor();
+    await page.getByTestId('ra-certify').click();
+    await page.locator('[data-testid="ra-page"]').waitFor();
+    const done = await call(page, 'runningBillSheet', { woId: 'WO-113', billNo: 'RA-1' });
+    await chk(page, done.ok && done.data.status === 'certified' && done.data.sheet.lines[0].certifiedAmount === 1600, `labor approver: certified with labor line 1 at $1,600 (${done.ok ? done.data.sheet.lines[0].certifiedAmount : done.error.message})`);
+    await clean(page, errors, 'labor approver');
+
+    await go(page, '?mock&role=qa&tab=vp');
+    await page.locator('[data-testid="vp-disc-comebacks_at_step"]').waitFor();
+    await chk(page, (await count(page, '[data-testid="vp-disc-crew_above_headcount"]')) === 0, 'labor: once QA accepts the crew evidence, crew above headcount is gone from the VP view');
+  } finally {
+    await snap(page, 'labor-end');
+    await context.close();
+  }
+}
+
+/** 16. Crew evidence edges: a double tap on Accept accepts once, a second accept is refused, the contractor can't review. */
+async function laborEdges() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="building"]', { name: 'labor-edges' });
+  try {
+    const d = await laborDay(page);
+    const ev = d.evidence[0].id;
+    // The contractor tries to review their own evidence: refused by the server.
+    const asCrew = await asRole(page, 'HL-10', 'contractor', 'reviewLaborEvidence', { woId: 'WO-113', day: d.day, evidenceId: ev, decision: 'accept' });
+    await chk(page, !asCrew.ok && asCrew.error.code === 'FORBIDDEN_ROLE', `labor edges: a contractor can't review crew evidence (${asCrew.ok ? 'accepted' : asCrew.error.message})`);
+    const asApprover = await asRole(page, 'HL-10', 'approver', 'reviewLaborEvidence', { woId: 'WO-113', day: d.day, evidenceId: ev, decision: 'reject', reason: 'No' });
+    await chk(page, !asApprover.ok && asApprover.error.code === 'FORBIDDEN_ROLE', `labor edges: the billing engineer can't review it either (${asApprover.ok ? 'decided' : asApprover.error.message})`);
+    const blank = await asRole(page, 'HL-10', 'qa', 'reviewLaborEvidence', { woId: 'WO-113', day: d.day, evidenceId: ev, decision: 'reject', reason: '   ' });
+    await chk(page, !blank.ok && blank.error.code === 'VALIDATION', `labor edges: reject without a reason is refused (${blank.ok ? 'rejected' : blank.error.message})`);
+    // QA double taps Accept on the Site tab: one acceptance.
+    await toSite(page);
+    const row = `[data-testid="labor-review-WO-113-${d.day}"]`;
+    await page.locator(row).waitFor();
+    await page.locator(row).click();
+    await page.getByTestId('labor-accept').waitFor();
+    await page.getByTestId('labor-accept').dblclick();
+    await until(page, () => !!document.querySelector('[data-testid="labor-review-done"]'));
+    const after = await laborDay(page);
+    await chk(page, after.evidence.filter((e) => e.status === 'accepted').length === 1 && after.seen === 5, `labor edges: a double tap accepts once (seen ${after.seen})`);
+    const again = await call(page, 'reviewLaborEvidence', { woId: 'WO-113', day: d.day, evidenceId: ev, decision: 'accept' });
+    await chk(page, !again.ok && again.error.code === 'INVALID_STATE', `labor edges: accepting twice is refused (${again.ok ? 'accepted again' : again.error.message})`);
+    // Nothing left to show: the crew's portal asks no more.
+    await go(page, PORTAL10);
+    await page.getByTestId('portal-step').waitFor({ state: 'attached' }).catch(() => undefined);
+    await page.waitForTimeout(500);
+    await chk(page, (await count(page, `[data-testid="labor-ask-${d.day}"]`)) === 0, 'labor edges: once accepted, the portal no longer asks about that day');
+    await clean(page, errors, 'labor edges');
+  } finally {
+    await snap(page, 'labor-edges-end');
+    await context.close();
+  }
+}
+
+const GROUPS = { admin, qa, crew, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone, tipBack, lists, refusalKept, labor, laborEdges };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && !__ENV.HL_ONLY.split(',').includes(name)) continue;

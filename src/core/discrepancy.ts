@@ -91,7 +91,7 @@ function firstTimeDropped(input: VpInput): Found[] {
 /**
  * The rules over one project's stored data. waiting: decisions waiting on a reviewer and since when; headcount: crew
  * claimed on a step against the count someone else saw on site (ref: the pay app line that bills it, when one does;
- * accepted: an engineer accepted that claim with a reason, so the check is done and the row goes).
+ * accepted: QA accepted the contractor's crew evidence for that day, so the check is done and the row goes).
  */
 export function discrepancies(i: { input: VpInput; waiting: { issueKey: string; what: string; since: string }[]; headcount: { issueKey: string; seq: number; claimed: number; seen: number; ref?: string; accepted?: boolean }[] }): Discrepancy[] {
   const now = Date.parse(i.input.now);

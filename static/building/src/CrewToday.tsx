@@ -13,6 +13,7 @@ import { preparePhoto } from './photo';
 import { Stepper } from './ui';
 import { Icon } from './icons';
 import { musterChanged } from './words';
+import { LaborReview } from './LaborEvidence';
 
 /** "Sam Lee" gives "SL", "Ana" gives "AN". */
 const initials = (name: string) => {
@@ -164,7 +165,9 @@ export default function CrewToday({ refreshKey, onSaved, timeZone, initial }: { 
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const saving = useRef(false);
-  if (!d || !d.on) return null;
+  // Crew evidence waiting on QA sits under the headcount; it asks the server itself who may review.
+  const review = <LaborReview refreshKey={refreshKey + tick} timeZone={timeZone} />;
+  if (!d || !d.on) return review;
   const live = new Set(d.rows.map((r) => r.woId));
   const pending = [...rows.current].filter(([wo, x]) => live.has(wo) && x.changed);
   const saveAll = async () => {
@@ -182,6 +185,7 @@ export default function CrewToday({ refreshKey, onSaved, timeZone, initial }: { 
   const state = !d.rows.length ? 'no crew on site today' : counted === d.rows.length ? 'every crew counted' : counted ? `${counted} of ${d.rows.length} counted` : 'not counted yet';
   // The rows stay mounted while folded: a count typed and then folded away is still there for Save.
   return (
+    <>
     <section className={`hl-dcard wide hl-crew${open ? ' open' : ''}`} data-testid="crew-today">
       <h2>
         <Icon name="crew" size={16} /> Daily headcount, {fmtDate(`${d.day}T12:00:00Z`)}: <small className="hl-crew-state">{state}</small>
@@ -199,5 +203,7 @@ export default function CrewToday({ refreshKey, onSaved, timeZone, initial }: { 
       )}
       </div>
     </section>
+    {review}
+    </>
   );
 }

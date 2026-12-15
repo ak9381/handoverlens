@@ -15,6 +15,7 @@ import { Icon } from './icons';
 import { DoorField, useDoorCode } from './DoorField';
 import { clockTime, dayTime, zoneOf } from './clock';
 import { ReadingBar } from './Decide';
+import { LaborAsks } from './LaborEvidence';
 import { citeShort, closeRefusal, moreSummary, nudgeReading, readingStep, recordedLine } from './portalMath';
 
 type OwnerView = { issueKey: string; room: string; label: string; detail: string; canConfirm: boolean; confirmed: boolean; comeback?: string };
@@ -389,6 +390,7 @@ function ContractorStep() {
           return r.ok;
         }} />
       )}
+      {v.laborAsks && <LaborAsks asks={v.laborAsks} timeZone={zone} onSent={load} send={(_a, body) => call('portalLaborEvidence', { requestKey: requestParam(), ...body })} />}
       {v.waitingOnWitness.length > 0 && <div className="hl-helper">{quick ? 'QA or a witness checks it next.' : `Waiting on the witness for step ${v.waitingOnWitness.join(', ')}.`}</div>}
       {/* Save stays in reach at the bottom, with the reason it is disabled right above it; the two ways out sit under it. */}
       <div className="hl-psave">
