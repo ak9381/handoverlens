@@ -666,6 +666,25 @@ public class SelfCheck extends Instrumentation {
         boolean badId;
         try { box.add(Outbox.item("../x", "step", "DCP-1", "14", step, "x"), null); badId = false; } catch (IllegalArgumentException e) { badId = true; }
         run++; check(badId, "an id that is not letters and digits is refused");
+
+        // Crew evidence (section 11): the labor line on the card, the crew comment byte for byte, the words, the mark.
+        PhoneBlock.Card lc = PhoneBlock.readCard(asset(c, "labor-card-sample.txt"));
+        java.util.Map<String, String> lab = lc == null || lc.labor.size() != 1 ? null : lc.labor.get(0);
+        run++; check(lab != null && "2026-11-25".equals(lab.get("day")) && "2".equals(lab.get("notseen")) && "rejected".equals(lab.get("state")) && "Blurry".equals(lab.get("reason")), "one labor line, rejected, with the reason");
+        String crewBody = PhoneBlock.crew("c0ffee12ab", "2026-11-25", new String[]{"2026-11-25T16:00:00Z", null}, true, "2026-11-25T12:30:00Z", PhoneBlock.names("Ana Ruiz, Ben Cole, Joe Kim"), "Ben and Joe came at 11; after the gate count");
+        run++; check((crewBody + "\n").equals(asset(c, "crew-comment-sample.txt")), "crew comment byte for byte: " + crewBody);
+        run++; check("2 workers not seen on site on Nov 25. Show who worked.".equals(PhoneBlock.askText(2, "2026-11-25")) && "1 worker not seen on site on Nov 25. Show who worked.".equals(PhoneBlock.askText(1, "2026-11-25"))
+                && "$640 withheld.".equals(PhoneBlock.withheldText("640", "USD")), "ask and amount words");
+        run++; check(PhoneBlock.markText("2026-11-25T16:00:00Z", "2026-11-25", java.time.ZoneOffset.UTC) == null && "Taken on another day, so it is marked.".equals(PhoneBlock.markText("2026-12-15T10:00:00Z", "2026-11-25", java.time.ZoneOffset.UTC))
+                && "No capture date, so it is marked.".equals(PhoneBlock.markText(null, "2026-11-25", java.time.ZoneOffset.UTC)), "crew photo mark");
+        java.util.Map<String, byte[]> files = new java.util.LinkedHashMap<>();
+        files.put("ssf-c0ffee12ab.jpg", new byte[]{1});
+        files.put("ssf-c0ffee12ab-2.jpg", new byte[]{2});
+        files.put("ssf-c0ffee12ab-sheet.jpg", new byte[]{3});
+        box.addFiles(Outbox.item("c0ffee12ab", "crew", "DCP-10", "14", crewBody, "Crew evidence"), files);
+        run++; check(box.size() == 1 && box.list().get(0).getJSONArray("files").length() == 3 && box.file("ssf-c0ffee12ab-sheet.jpg")[0] == 3, "outbox keeps every crew photo");
+        box.remove("c0ffee12ab");
+        run++; check(box.size() == 0 && box.file("ssf-c0ffee12ab-2.jpg") == null, "sent: every crew photo gone from the outbox");
         return run;
     }
 
@@ -761,7 +780,7 @@ public class SelfCheck extends Instrumentation {
 
     /**
      * Crew and resident screens with sample data (no network, nothing sent; Send is never pressed):
-     * -e screen crew-jobs | crew-job | crew-step | crew-claim | crew-claim-over | crew-sent | home | home-pin | home-words | home-ask | home-done.
+     * -e screen crew-jobs | crew-job | crew-step | crew-claim | crew-claim-over | crew-sent | crew-labor | crew-evidence | home | home-pin | home-words | home-ask | home-done.
      */
     private void showPortal(String which) {
         Bundle out = new Bundle();
@@ -813,6 +832,18 @@ public class SelfCheck extends Instrumentation {
                             setOn(a, "qty", 40.0);
                             break;
                         case "crew-claim-picked": screen = "CLAIM"; setOn(a, "bmp", photo); setOn(a, "jpeg", new byte[]{1}); setOn(a, "fromGallery", true); setOn(a, "takenAt", "2026-12-01T16:05:00Z"); break;
+                        case "crew-labor": case "crew-evidence": {
+                            PhoneBlock.Card lc = PhoneBlock.readCard(asset(c, "labor-card-sample.txt"));
+                            ((java.util.Map<String, PhoneBlock.Card>) field(a, "cards")).put("DCP-1", lc);
+                            if (which.equals("crew-labor")) { screen = "JOB"; break; }
+                            screen = "EVIDENCE";
+                            setOn(a, "labor", lc.labor.get(0));
+                            java.io.ByteArrayOutputStream jb = new java.io.ByteArrayOutputStream();
+                            photo.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, jb);
+                            ((List<Object[]>) field(a, "crewShots")).add(new Object[]{jb.toByteArray(), photo, "2026-12-15T10:00:00Z"});
+                            setOn(a, "workerNames", "Ana Ruiz, Ben Cole, Joe Kim");
+                            break;
+                        }
                         case "crew-sent": screen = "SENT"; setOn(a, "bmp", photo); setOn(a, "seq", 5); setOn(a, "sentText", PhoneBlock.sentWords(5, cards.get("DCP-1").step(5), false)); break;
                         case "home-pin": screen = "PIN"; setOn(a, "bmp", photo); setOn(a, "px", 0.47); setOn(a, "py", 0.64); break;
                         case "home-words": screen = "WORDS"; setOn(a, "bmp", photo); setOn(a, "room", "Kitchen"); setOn(a, "said", "Water under the kitchen sink, the cabinet floor is wet"); setOn(a, "danger", Boolean.FALSE); break;

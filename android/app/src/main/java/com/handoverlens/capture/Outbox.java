@@ -5,7 +5,10 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import org.json.JSONArray;
 import org.json.JSONObject;
 
 /**
@@ -21,7 +24,7 @@ final class Outbox {
         dir.mkdirs();
     }
 
-    /** kind: step, answer, photo or report. label: what the phone says about it ("Step 4, Unit 1204, Master bath"). */
+    /** kind: step, answer, photo, report or crew. label: what the phone says about it ("Step 4, Unit 1204, Master bath"). */
     static JSONObject item(String id, String kind, String requestKey, String serviceDeskId, String comment, String label) throws Exception {
         return new JSONObject().put("id", id).put("kind", kind).put("requestKey", requestKey == null ? "" : requestKey).put("serviceDeskId", serviceDeskId == null ? "" : serviceDeskId)
                 .put("comment", comment == null ? "" : comment).put("label", label).put("at", System.currentTimeMillis());
@@ -33,6 +36,28 @@ final class Outbox {
         if (jpeg != null) Files.write(new File(dir, id + ".jpg").toPath(), jpeg);
         item.put("photo", jpeg != null);
         Files.write(new File(dir, id + ".json").toPath(), item.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /**
+     * Crew evidence: several photos on one item, by the file name the portal gets (ssf-{id}.jpg, ssf-{id}-2.jpg,
+     * ssf-{id}-3.jpg, ssf-{id}-sheet.jpg). They go in one call pair and leave together.
+     */
+    synchronized void addFiles(JSONObject item, Map<String, byte[]> files) throws Exception {
+        String id = item.getString("id");
+        if (!id.matches("[a-z0-9]{8,32}")) throw new IllegalArgumentException("bad id");
+        JSONArray names = new JSONArray();
+        for (Map.Entry<String, byte[]> f : files.entrySet()) {
+            if (!f.getKey().matches("ssf-" + id + "(-[23]|-sheet)?\\.jpg")) throw new IllegalArgumentException("bad file name");
+            Files.write(new File(dir, f.getKey()).toPath(), f.getValue());
+            names.put(f.getKey());
+        }
+        item.put("photo", false).put("files", names);
+        Files.write(new File(dir, id + ".json").toPath(), item.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    /** One of an item's files by its name, or null. */
+    synchronized byte[] file(String name) {
+        try { return Files.readAllBytes(new File(dir, new File(name).getName()).toPath()); } catch (Exception e) { return null; }
     }
 
     synchronized List<JSONObject> list() {
@@ -57,6 +82,8 @@ final class Outbox {
     synchronized void remove(String id) {
         new File(dir, id + ".json").delete();
         new File(dir, id + ".jpg").delete();
+        File[] fs = dir.listFiles((d, n) -> n.startsWith("ssf-" + id + ".") || n.startsWith("ssf-" + id + "-"));
+        if (fs != null) for (File f : fs) f.delete();
     }
 
     int size() { return list().size(); }
@@ -88,7 +115,8 @@ final class Outbox {
 
     private void keepPhoto(JSONObject it) {
         try {
-            byte[] jpeg = it.optBoolean("photo") ? photo(it.getString("id")) : null;
+            JSONArray files = it.optJSONArray("files");
+            byte[] jpeg = it.optBoolean("photo") ? photo(it.getString("id")) : files != null && files.length() > 0 ? file(files.getString(0)) : null;
             String key = it.optString("requestKey");
             if (jpeg == null || !PortalClient.KEY.matcher(key).matches()) return;
             File f = lastPhoto(key);
@@ -110,7 +138,16 @@ final class Outbox {
             if (jpeg != null) p.attachWithComment(it.getString("serviceDeskId"), it.getString("requestKey"), jpeg, PhoneBlock.photoName(id), PhoneBlock.picked(PhoneBlock.photo(id, it.optString("taken", null)), it.optString("picked", null), false));
             return;
         }
-        if (jpeg != null) p.attachWithComment(it.getString("serviceDeskId"), it.getString("requestKey"), jpeg, PhoneBlock.photoName(id), it.getString("comment"));
+        JSONArray names = it.optJSONArray("files");
+        if (names != null) {
+            Map<String, byte[]> files = new LinkedHashMap<>();
+            for (int i = 0; i < names.length(); i++) {
+                byte[] b = file(names.getString(i));
+                if (b == null) throw new IllegalStateException("photo missing");
+                files.put(names.getString(i), b);
+            }
+            p.attachWithComment(it.getString("serviceDeskId"), it.getString("requestKey"), files, it.getString("comment"));
+        } else if (jpeg != null) p.attachWithComment(it.getString("serviceDeskId"), it.getString("requestKey"), jpeg, PhoneBlock.photoName(id), it.getString("comment"));
         else p.comment(it.getString("requestKey"), it.getString("comment"));
     }
 }

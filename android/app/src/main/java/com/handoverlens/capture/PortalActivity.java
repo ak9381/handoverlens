@@ -38,14 +38,15 @@ import org.json.JSONObject;
 
 /**
  * The phone for people with no Jira seat (docs/contractor-phone-contract.md). Sign-in decides the mode:
- * crew: My jobs, the job's steps, one step per screen (photo, reading, "Say materials and labor"), sent.
+ * crew: My jobs, the job's steps, one step per screen (photo, reading, "Say materials and labor"), sent; and
+ * "Show who worked" on a labor day the bill withholds for workers not seen on site (crew photos, names, sign-in sheet).
  * home: My home (Is it fixed?, My requests), Report a problem (photo, mark, room, words, dangerous?), sent.
  * Everything goes out as a comment on the person's own portal request, through the outbox, so nothing is lost offline.
  */
 public class PortalActivity extends Activity {
     static final String EXTRA_MODE = "mode", EXTRA_SAMPLE = "sample";
     private static final int CAMERA = 31, CAM_PERM = 32, MIC_PERM = 33, PICK = 34;
-    enum Screen { JOBS, JOB, STEP, CLAIM, SENT, HOME, PIN, WORDS, ASK, DONE }
+    enum Screen { JOBS, JOB, STEP, CLAIM, SENT, EVIDENCE, HOME, PIN, WORDS, ASK, DONE }
     private static final int GROUND = MainActivity.GROUND, PAPER = MainActivity.PAPER, RAISED = MainActivity.RAISED, INK = MainActivity.INK,
             SUBTLE = MainActivity.SUBTLE, RULE = MainActivity.RULE_BOLD, REFUSED = MainActivity.REFUSED;
     static final String[] ROOMS = {"Kitchen", "Bath", "Master bath", "Bedroom", "Living room", "Hall", "Laundry", "Balcony", "Garage", "Other"};
@@ -67,6 +68,12 @@ public class PortalActivity extends Activity {
     private Integer crew;
     private Double hours, material, qty, reading;
     private String heard = "", door = "", materialFrom, sentText;
+    // crew evidence: the card's labor line asked about; each photo is {jpeg, bitmap, taken (null: no time)}
+    private Map<String, String> labor;
+    private final List<Object[]> crewShots = new ArrayList<>();
+    private Object[] sheetShot;
+    private boolean toSheet;
+    private String workerNames = "", crewNote = "";
 
     // home
     private List<PortalClient.Req> requests = new ArrayList<>();
@@ -153,6 +160,7 @@ public class PortalActivity extends Activity {
         if (screen == Screen.JOB || screen == Screen.SENT) show(Screen.JOBS);
         else if (screen == Screen.STEP) show(Screen.JOB);
         else if (screen == Screen.CLAIM) show(Screen.STEP);
+        else if (screen == Screen.EVIDENCE) show(Screen.JOB);
         else if (screen == Screen.WORDS && asking == null) show(Screen.PIN);
         else show(crewMode ? Screen.JOBS : Screen.HOME);
     }
@@ -218,6 +226,7 @@ public class PortalActivity extends Activity {
         else if (s == Screen.STEP) showStep();
         else if (s == Screen.CLAIM) showClaim();
         else if (s == Screen.SENT) showSent();
+        else if (s == Screen.EVIDENCE) showEvidence();
         else if (s == Screen.HOME) showHome();
         else if (s == Screen.PIN) showPin();
         else if (s == Screen.WORDS) showWords();
@@ -343,10 +352,145 @@ public class PortalActivity extends Activity {
             lp.topMargin = dp(6);
             col.addView(r, lp);
         }
+        for (Map<String, String> l : c.labor) laborRow(col, l);
         if (c.next() > 0) {
             Button go = button(bottom, "Record step " + c.next(), true);
             go.setOnClickListener(v -> startStep(c.next()));
         } else text(bottom, PhoneBlock.nextWords(c), 16, SUBTLE);
+    }
+
+    /** A labor day with workers not seen on site: the ask, the money withheld, where it stands. Tappable while it may be sent. */
+    private void laborRow(LinearLayout col, Map<String, String> l) {
+        String state = l.get("state");
+        boolean tap = PhoneBlock.canShow(state);
+        LinearLayout r = column(dp(12));
+        r.setMinimumHeight(dp(64));
+        r.setBackground(box(RAISED, tap ? INK : RULE));
+        String ask = PhoneBlock.askText(PhoneBlock.intOf(l.get("notseen")), l.getOrDefault("day", ""));
+        TextView a = text(r, ask, 17, INK);
+        a.setTypeface(Typeface.DEFAULT_BOLD);
+        String held = PhoneBlock.withheldText(l.get("withheld"), l.get("currency"));
+        if (held != null) text(r, held, 16, INK);
+        String st = PhoneBlock.laborState(state, l.get("reason"));
+        if (st != null) text(r, st, 16, "rejected".equals(state) ? REFUSED : SUBTLE);
+        r.setContentDescription(ask + (held == null ? "" : " " + held) + (st == null ? "" : " " + st) + (tap ? " Opens Show who worked." : ""));
+        r.setFocusable(true);
+        if (tap) r.setOnClickListener(v -> startEvidence(l));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, -2);
+        lp.topMargin = dp(16);
+        col.addView(r, lp);
+    }
+
+    private void startEvidence(Map<String, String> l) {
+        labor = l;
+        crewShots.clear();
+        sheetShot = null;
+        workerNames = "";
+        crewNote = "";
+        show(Screen.EVIDENCE);
+    }
+
+    // ----- crew: show who worked -----
+    private void showEvidence() {
+        String day = labor.getOrDefault("day", "");
+        LinearLayout bottom = column(0);
+        LinearLayout col = page("Show who worked", bottom);
+        text(col, PhoneBlock.askText(PhoneBlock.intOf(labor.get("notseen")), day), 18, INK);
+        String held = PhoneBlock.withheldText(labor.get("withheld"), labor.get("currency"));
+        if (held != null) text(col, held, 16, SUBTLE);
+        if ("rejected".equals(labor.get("state"))) text(col, PhoneBlock.laborState("rejected", labor.get("reason")), 16, REFUSED);
+        label(col, "Photos of the crew at work that day");
+        for (int i = 0; i < crewShots.size(); i++) shotView(col, crewShots.get(i), "Crew photo " + (i + 1), PhoneBlock.markText((String) crewShots.get(i)[2], day, java.time.ZoneId.systemDefault()));
+        if (crewShots.size() < PhoneBlock.CREW_PHOTOS_MAX) {
+            Button take = button(col, "Take photo", false);
+            take.setContentDescription("Take a photo of the crew at work on " + PhoneBlock.shortDay(day));
+            take.setOnClickListener(v -> { toSheet = false; camera(Screen.EVIDENCE); });
+            Button pick = galleryButton(col, Screen.EVIDENCE, "Choose a photo of the crew at work from the gallery");
+            pick.setOnClickListener(v -> { toSheet = false; gallery(Screen.EVIDENCE); });
+        }
+        EditText names = field(col, "Names of the workers", workerNames);
+        names.setHint("For example: Ana Ruiz, Ben Cole");
+        names.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_WORDS);
+        onText(names, t -> workerNames = t);
+        label(col, "Sign-in sheet or gate log (optional)");
+        if (sheetShot != null) shotView(col, sheetShot, "The sign-in sheet or gate log photo", null);
+        Button sheet = button(col, sheetShot == null ? "Take photo" : "Retake photo", false);
+        sheet.setContentDescription("Take a photo of the sign-in sheet or gate log");
+        sheet.setOnClickListener(v -> { toSheet = true; camera(Screen.EVIDENCE); });
+        Button sheetPick = galleryButton(col, Screen.EVIDENCE, "Choose a photo of the sign-in sheet or gate log from the gallery");
+        sheetPick.setOnClickListener(v -> { toSheet = true; gallery(Screen.EVIDENCE); });
+        EditText note = field(col, "Note (optional)", crewNote);
+        note.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(PhoneBlock.NOTE_MAX)});
+        note.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        note.setMaxLines(3);
+        onText(note, t -> crewNote = t);
+        statusView = text(col, "", 16, REFUSED);
+        Button send = button(bottom, "Send", true);
+        send.setContentDescription("Send the crew evidence for " + PhoneBlock.shortDay(day));
+        send.setOnClickListener(v -> sendEvidence());
+    }
+
+    private void label(LinearLayout col, String s) {
+        TextView l = text(col, s, 16, INK);
+        l.setTypeface(Typeface.DEFAULT_BOLD);
+        l.setAccessibilityHeading(true);
+    }
+
+    /** A photo on the evidence screen, with its mark line in the refused color when the server will mark it. */
+    private void shotView(LinearLayout col, Object[] shot, String spoken, String mark) {
+        ImageView img = new ImageView(this);
+        img.setImageBitmap((Bitmap) shot[1]);
+        img.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        img.setContentDescription(spoken + (mark == null ? "" : ". " + mark));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-1, dp(140));
+        lp.topMargin = dp(8);
+        col.addView(img, lp);
+        if (mark != null) text(col, mark, 15, REFUSED).setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    }
+
+    private void onText(EditText e, java.util.function.Consumer<String> to) {
+        e.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int a, int b, int c) { }
+            public void onTextChanged(CharSequence s, int a, int b, int c) { to.accept(s.toString()); }
+            public void afterTextChanged(android.text.Editable x) { }
+        });
+    }
+
+    /** One comment with every photo, through the outbox: the photos and the words stay on the phone until the portal has them. */
+    private void sendEvidence() {
+        if (crewShots.isEmpty()) { setStatus("Add at least one photo of the crew at work that day."); return; }
+        List<String> names = PhoneBlock.names(workerNames);
+        if (names.isEmpty()) { setStatus("Name the workers who were on site that day."); return; }
+        String id = PhoneBlock.newId();
+        String day = labor.getOrDefault("day", "");
+        String[] taken = new String[crewShots.size()];
+        Map<String, byte[]> files = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < taken.length; i++) {
+            taken[i] = (String) crewShots.get(i)[2];
+            files.put(PhoneBlock.crewPhotoName(id, i + 1), (byte[]) crewShots.get(i)[0]);
+        }
+        if (sheetShot != null) files.put(PhoneBlock.sheetName(id), (byte[]) sheetShot[0]);
+        String body = PhoneBlock.crew(id, day, taken, sheetShot != null, sheetShot == null ? null : (String) sheetShot[2], names, crewNote);
+        final PhoneBlock.Card c = cards.get(job.key);
+        final PortalClient.Req j = job;
+        bmp = (Bitmap) crewShots.get(0)[1];
+        px = py = -1;
+        asking = null;
+        setStatus("Sending");
+        io.execute(() -> {
+            boolean queued = true;
+            try {
+                outbox.addFiles(Outbox.item(id, "crew", j.key, j.serviceDeskId, body, "Crew evidence for " + PhoneBlock.shortDay(day) + ", " + (c == null ? j.key : c.place())), files);
+                if (!sample) outbox.sendAll(client());
+                queued = outbox.list().stream().anyMatch(x -> id.equals(x.optString("id")));
+            } catch (Exception ignored) { }
+            final boolean q = queued;
+            runOnUiThread(() -> {
+                doneText = q ? "Kept on this phone. It sends when there is signal." : "Sent. The site engineer reviews it.";
+                doneWarn = null;
+                show(Screen.DONE);
+            });
+        });
     }
 
     private void startStep(int n) {
@@ -784,8 +928,8 @@ public class PortalActivity extends Activity {
             img.setContentDescription("The photo you sent");
             col.addView(img, new LinearLayout.LayoutParams(-1, dp(260)));
         }
-        Button back = button(bottom, "My home", true);
-        back.setOnClickListener(v -> { asking = null; show(Screen.HOME); refresh(); });
+        Button back = button(bottom, crewMode ? "My jobs" : "My home", true);
+        back.setOnClickListener(v -> { asking = null; show(crewMode ? Screen.JOBS : Screen.HOME); refresh(); });
     }
 
     // ---------- camera ----------
@@ -834,12 +978,7 @@ public class PortalActivity extends Activity {
                 Object[] p = Shot.picked(getContentResolver(), u);
                 runOnUiThread(() -> {
                     if (p == null) { setStatus("That photo could not be read. Choose another or take one."); return; }
-                    jpeg = (byte[]) p[0];
-                    bmp = BitmapFactory.decodeByteArray(jpeg, 0, jpeg.length);
-                    takenAt = (String) p[1];
-                    fromGallery = true;
-                    if (afterCamera == Screen.PIN) { px = py = -1; }
-                    show(afterCamera);
+                    landed((byte[]) p[0], (String) p[1], true);
                 });
             });
             return;
@@ -853,14 +992,27 @@ public class PortalActivity extends Activity {
             final byte[] r = ready1;
             runOnUiThread(() -> {
                 if (r == null) { setStatus("The photo did not come back from the camera. Take it again."); return; }
-                jpeg = r;
-                bmp = BitmapFactory.decodeByteArray(r, 0, r.length);
-                takenAt = at;
-                fromGallery = false;
-                if (afterCamera == Screen.PIN) { px = py = -1; }
-                show(afterCamera);
+                landed(r, at, false);
             });
         });
+    }
+
+    /** A ready photo (camera or gallery) goes to the screen that asked for it; on crew evidence, to its slot. */
+    private void landed(byte[] r, String at, boolean gallery) {
+        Bitmap b = BitmapFactory.decodeByteArray(r, 0, r.length);
+        if (afterCamera == Screen.EVIDENCE) {
+            Object[] shot = {r, b, at};
+            if (toSheet) sheetShot = shot;
+            else if (crewShots.size() < PhoneBlock.CREW_PHOTOS_MAX) crewShots.add(shot);
+            show(Screen.EVIDENCE);
+            return;
+        }
+        jpeg = r;
+        bmp = b;
+        takenAt = at;
+        fromGallery = gallery;
+        if (afterCamera == Screen.PIN) { px = py = -1; }
+        show(afterCamera);
     }
 
     @Override

@@ -23,7 +23,11 @@ final class PhoneBlock {
 
     static String photoName(String id) { return "ssf-" + id + ".jpg"; }
 
-    static String field(String s) { return s == null ? "" : s.replaceAll("[;\\r\\n]+", ",").replaceAll("\\s+", " ").trim(); }
+    /** A value on one SSF1 line: no field separator, no line break, at most 200 characters (field in phoneBlock.ts). */
+    static String field(String s) {
+        String v = s == null ? "" : s.replaceAll("[;\\r\\n]+", ",").replaceAll("\\s+", " ").trim();
+        return v.length() > 200 ? v.substring(0, 200) : v;
+    }
 
     static String num(double v) {
         double r = Math.round(v * 1000) / 1000.0;
@@ -65,6 +69,91 @@ final class PhoneBlock {
         return l[0] + " " + words + "\n" + l[1] + (mark ? "; picked gallery" : "") + (l.length > 2 ? "\n" + l[2] : "");
     }
 
+    // ---------- crew evidence: "show the workers" (section 11) ----------
+
+    static final int CREW_PHOTOS_MAX = 3, NOTE_MAX = 300, NAMES_MAX = 50;
+    static String crewPhotoName(String id, int n) { return n <= 1 ? photoName(id) : "ssf-" + id + "-" + n + ".jpg"; }
+    static String sheetName(String id) { return "ssf-" + id + "-sheet.jpg"; }
+
+    /** "Nov 25" for a site day; the day as is when it is not a date. */
+    static String shortDay(String day) {
+        try { return java.time.LocalDate.parse(day).format(java.time.format.DateTimeFormatter.ofPattern("MMM d", Locale.US)); }
+        catch (Exception e) { return day == null ? "" : day; }
+    }
+
+    /**
+     * Crew evidence for one labor day, as formatBlock writes a crew block. taken[i] is crew photo i+1's time (null: none);
+     * sheet: a sign-in sheet or gate log photo was added. names as names() gives them; note null or blank: none.
+     */
+    static String crew(String id, String day, String[] taken, boolean sheet, String sheetTaken, List<String> names, String note) {
+        StringBuilder f = new StringBuilder(SSF + " crew; id " + id + "; day " + day);
+        for (int i = 0; i < taken.length; i++) {
+            String n = i == 0 ? "" : String.valueOf(i + 1);
+            f.append("; photo").append(n).append(' ').append(crewPhotoName(id, i + 1));
+            if (taken[i] != null && !taken[i].isEmpty()) f.append("; taken").append(n).append(' ').append(taken[i]);
+        }
+        if (sheet) {
+            f.append("; sheet ").append(sheetName(id));
+            if (sheetTaken != null && !sheetTaken.isEmpty()) f.append("; sheettaken ").append(sheetTaken);
+        }
+        List<String> nm = new ArrayList<>();
+        for (String x : names) nm.add(field(x).replace(',', ' '));
+        f.append("; names ").append(String.join(", ", nm));
+        if (note != null && !note.trim().isEmpty()) f.append("; note ").append(field(note));
+        return "Crew evidence for " + shortDay(day) + " sent from the SmartSnagFix phone app.\n" + f;
+    }
+
+    /** The names typed in one field: split on commas and line breaks, at most 40 letters each, no repeats, at most 50 (evidenceNames). */
+    static List<String> names(String raw) {
+        List<String> out = new ArrayList<>();
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        for (String x : (raw == null ? "" : raw).split("[,\\n]")) {
+            String n = x.trim().replaceAll("\\s+", " ");
+            if (n.length() > 40) n = n.substring(0, 40);
+            if (!n.isEmpty() && seen.add(lower(n))) out.add(n);
+        }
+        return out.size() > NAMES_MAX ? out.subList(0, NAMES_MAX) : out;
+    }
+
+    /** The ask on a labor line: "2 workers not seen on site on Nov 25. Show who worked." */
+    static String askText(int notSeen, String day) {
+        return notSeen + (notSeen == 1 ? " worker" : " workers") + " not seen on site on " + shortDay(day) + ". Show who worked.";
+    }
+
+    /** "$640 withheld." in the line's currency (money in src/core/bill.ts: cents only when there are any); null without an amount. */
+    static String withheldText(String withheld, String currency) {
+        Double v = dbl(withheld);
+        if (v == null) return null;
+        boolean whole = Math.round(v * 100) % 100 == 0;
+        String cur = currency == null || currency.isEmpty() ? "USD" : currency;
+        try {
+            java.text.NumberFormat f = java.text.NumberFormat.getCurrencyInstance(Locale.US);
+            f.setCurrency(java.util.Currency.getInstance(cur));
+            f.setMinimumFractionDigits(whole ? 0 : 2);
+            f.setMaximumFractionDigits(whole ? 0 : 2);
+            return f.format(v) + " withheld.";
+        } catch (Exception e) {
+            return cur + " " + String.format(Locale.US, whole ? "%.0f" : "%.2f", v) + " withheld.";
+        }
+    }
+
+    /** The state line under the ask: waiting is being reviewed, rejected says why; open says nothing. */
+    static String laborState(String state, String reason) {
+        if ("waiting".equals(state)) return "Sent. The site engineer reviews it.";
+        if ("rejected".equals(state)) return reason == null || reason.isEmpty() ? "Not accepted." : "Not accepted: " + reason;
+        return null;
+    }
+
+    /** The crew may send evidence on an open or rejected line, never while one waits. */
+    static boolean canShow(String state) { return "open".equals(state) || "rejected".equals(state); }
+
+    /** The server marks a crew photo whose capture date (this phone's zone here) is not the day, or that has none. */
+    static String markText(String taken, String day, java.time.ZoneId zone) {
+        if (taken == null || taken.isEmpty()) return "No capture date, so it is marked.";
+        try { return java.time.Instant.parse(taken).atZone(zone).toLocalDate().toString().equals(day) ? null : "Taken on another day, so it is marked."; }
+        catch (Exception e) { return "No capture date, so it is marked."; }
+    }
+
     private static String saidLine(String said) {
         if (said == null || said.trim().isEmpty()) return "";
         String s = said.replaceAll("\\s+", " ").trim();
@@ -76,7 +165,9 @@ final class PhoneBlock {
     static final class Card {
         final Map<String, String> job;
         final List<Map<String, String>> steps;
-        Card(Map<String, String> job, List<Map<String, String>> steps) { this.job = job; this.steps = steps; }
+        /** One per "SSF1 labor" line: a day the bill withholds labor for workers not seen on site. */
+        final List<Map<String, String>> labor;
+        Card(Map<String, String> job, List<Map<String, String>> steps, List<Map<String, String>> labor) { this.job = job; this.steps = steps; this.labor = labor; }
         String item() { return job.getOrDefault("item", ""); }
         String place() { return job.getOrDefault("unit", "") + ", " + job.getOrDefault("room", ""); }
         int next() { return intOf(job.get("next")); }
@@ -106,13 +197,14 @@ final class PhoneBlock {
     static Card readCard(String description) {
         if (description == null) return null;
         Map<String, String> job = null;
-        List<Map<String, String>> steps = new ArrayList<>();
+        List<Map<String, String>> steps = new ArrayList<>(), labor = new ArrayList<>();
         for (String raw : description.split("\\r?\\n")) {
             String l = unescape(raw).trim();
             if (l.startsWith(SSF + " job;")) job = kvs(l);
             else if (l.startsWith(SSF + " card;")) steps.add(kvs(l));
+            else if (l.startsWith(SSF + " labor;")) labor.add(kvs(l));
         }
-        return job == null ? null : new Card(job, steps);
+        return job == null ? null : new Card(job, steps, labor);
     }
 
     /** "Membrane, 1.5, gal": {name, max, unit}; the name may hold commas, so the last two parts are the numbers. */
