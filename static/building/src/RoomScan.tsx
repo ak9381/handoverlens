@@ -15,6 +15,18 @@ const RoomViewer = lazy(() => import('./RoomViewer'));
 const FRAMES = 24;
 const POLL_MS = 4000;
 const POLL_FOR_MS = 3 * 60_000;
+const POLL_MAX_MS = 30_000;
+/** Resolves at once on a shown tab, else when the tab is shown again. */
+const whenShown = () =>
+  new Promise<void>((done) => {
+    if (!document.hidden) return done();
+    const on = () => {
+      if (document.hidden) return;
+      document.removeEventListener('visibilitychange', on);
+      done();
+    };
+    document.addEventListener('visibilitychange', on);
+  });
 /** A still of the sample room (the dollhouse as the viewer draws it), so the folded card shows the room without loading 3D. */
 const SAMPLE_THUMB = 'seed/sample-room-thumb.jpg';
 
@@ -64,16 +76,25 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
   const poll = useCallback(async () => {
     setBusy({ label: 'Building 3D, about a minute' });
     const until = Date.now() + POLL_FOR_MS;
-    while (live.current && Date.now() < until) {
-      await new Promise((r) => setTimeout(r, POLL_MS));
+    let late = true;
+    // Backs off (4 s, 8 s, 16 s, then every 30 s) and waits while the tab is hidden: each check is a billed read.
+    for (let wait = POLL_MS; live.current; wait = Math.min(wait * 2, POLL_MAX_MS)) {
+      await new Promise((r) => setTimeout(r, wait));
+      await whenShown();
+      if (!live.current) return;
       const r = await call<{ state: 'running' } | { state: 'done'; scan: RoomScan }>('roomScanStatus', { issueKey });
       if (!r.ok) {
         setErr(r.error.message);
+        late = false;
         break;
       }
-      if (r.data.state === 'done') break;
+      if (r.data.state === 'done') {
+        late = false;
+        break;
+      }
+      if (Date.now() >= until) break;
     }
-    if (live.current && Date.now() >= until) setErr('The room is still building, so open this punch item again in a minute.');
+    if (live.current && late) setErr('The room is still building, so open this punch item again in a minute.');
     setBusy(null);
     await load();
   }, [issueKey, load]);

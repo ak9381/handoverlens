@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { Role } from '@app/core/types';
+import type { Result, Role } from '@app/core/types';
 import { TOWER, typeFor } from '@app/core/layout';
 import type { PlanUnit, PlanView } from '@app/service/service';
 import { call, loadDemoInParts, useAfterWrite } from './api';
@@ -94,7 +94,9 @@ export default function Building() {
   const rotation = useRef({ target: -0.55, idleSince: performance.now() });
 
   const load = useCallback(async () => {
-    const [v, w] = await Promise.all([call<PlanView>('getPlanView', {}), call<any>('whoami')]);
+    // One call for the whole tower page (KVS reads are billed by size): the lists under it take their parts from it.
+    const h = await call<{ plan: Result<PlanView>; whoami: Result<any> }>('getHome');
+    const [v, w] = h.ok ? [h.data.plan, h.data.whoami] : [h, h];
     if (v.ok) {
       setView(v.data);
       setErr(null);
@@ -105,7 +107,7 @@ export default function Building() {
       setDemo(!!w.data.demoMode && !w.data.ownProperty);
     }
   }, []);
-  useAfterWrite(load);
+  useAfterWrite(load, 'getHome');
   useEffect(() => {
     load();
     // The dashboard is the tower: its code loads beside the data, not after it.
