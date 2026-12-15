@@ -40,6 +40,14 @@ HL_ONLY=lands k6 run e2e/k6/money.js           # Bills as the tower with money o
 # 9 photos folds the strip), tower-dashboard.js opensOnTower (the red unit turned to the camera, the lens row),
 # redesign-calm.js calmSidebar (the unit finder: a search box, results on demand) and lenses (Items, Money, Rework,
 # List at 390 and 1440, three lists behind List, every ?tab= link).
+# Persona days (16 Dec): one file per persona, a whole day end to end at 1440 px, then a 390 px pass.
+HL_ONLY=day k6 run e2e/k6/persona-contractor.js # day, security, phone
+HL_ONLY=day k6 run e2e/k6/persona-vp.js         # day, phone
+HL_ONLY=day k6 run e2e/k6/persona-costing.js    # day, phone
+HL_ONLY=day k6 run e2e/k6/persona-site-qa.js    # day, warranty, phone
+HL_ONLY=day k6 run e2e/k6/persona-resident.js   # day, phone
+HL_ONLY=fixer k6 run e2e/k6/persona-public.js   # fixer (1440), phone (390)
+HL_FINDINGS=<folder> ...                       # keeps a screenshot of each FINDING (HL_SHOTS does too)
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```
@@ -143,6 +151,25 @@ suites run.
 - `lib.js`: opening a page, the timed action helper, in-page error and layout shift capture, the budgets.
 - `run.sh`: what `npm run e2e:k6` runs.
 
+## Persona days (`persona-*.js`)
+
+One file per persona, each a whole day from the first screen to the final state, clicked as that person would, with
+the click to result budget of `journeys.js` on every timed action (1 s; 1.5 s to open Watch the repair; 3 s for a first
+load). Every screen ends with no console errors, no en or em dash or middle dot in the visible words and no sideways
+scroll; the main screens also hold layout shift under 0.1. Each file has a 390 px pass. Steps another person or another
+channel takes (the witness, QA's review, the phone app's capture, Rovo's actions) are service calls as that person,
+said so in the code. A check named `FINDING <who>: ...` is a bug the journey met and could not get past without
+changing app code; it fails until the app is fixed, and leaves a screenshot.
+
+| Persona (file) | What the day proves | Which competitor it beats, and why (research/PUNCHWALK-COMPARE.md, INDUSTRY.md) |
+|---|---|---|
+| Contractor crew (`persona-contractor.js`) | The queue and the job; each step on a camera photo, with door code, reading, crew and material; a close on an after photo alone refused with the 6 missing steps named; a crew count over the allowance waits on the witness, then the engineer; "show the workers" after a headcount gap: QA's rejection reason on the portal, new gallery photos, names and gate log sent again, $640 held until accepted; Watch the repair on the portal with its before and after strip, photos through `portalPhoto` only; the server's surface rule refuses every staff resolver from the portal. | **PunchWalk**: the trade fixes off the app, nothing records the steps. **Procore**: only the Final Approver closes, with no step-level evidence required, and subs find it hard to onboard; here the crew works from one portal link with no Jira seat. |
+| VP (`persona-vp.js`) | The tower as the landing; the Rework lens: "63% of closed items came back (5 of 8). Rework cost $1,100 in Plumbing." with the units lit on the building; HL-19's trail back to HL-14 with the money held per visit; Watch the repair turning red at the comeback; Ask the agent; Rovo's vp-brief lines match the screen, each with sources; the 2 day waiting rule; the gadget read only with no 3D code. | **Autodesk Build**: root cause reaches cost only through exports; here the rework dollars sit on the building per trade. **Fieldwire** and **PlanRadar**: reviewers call the reports thin. **PunchWalk**: no portfolio view and no 3D building. |
+| Costing engineer, approver and billing (`persona-costing.js`) | The Money lens: billed, proven and held in one sentence, four reasons in dollars that add up; a tap on each held piece down to the missing proof (an empty "Step 6 photo" slot); the crew evidence trail; Lines and a CSV whose amounts add up to the screen; the $640 releases only after QA accepts both the crew evidence and the claim; Certify takes the proven amount only, once; the back-charge ledger: no charge without a notice, none before the cure deadline, drafted after, issued by the billing role, the contractor refused. | **Procore**: back-charges are a "Notification of Backcharge" correspondence with no native tie to the punch item, and Procore Pay ties waivers to payment, not to punch proof. **PunchWalk**: no who-pays at all. |
+| Site engineer and QA (`persona-site-qa.js`) | Tower, unit, daily headcount with a photo; raise from a photo pinned on the unit's plan; phone walk rows kept out of triage until Send, a withdrawn row gone; severity at triage (Cosmetic suggests the quick fix and stays picked after Details and a reload; a hazard stays Urgent, the server refuses lowering it); crew evidence rejected (a reason required) and accepted; approving your own step refused; the sign-off closes HL-10; the handover record in Confluence; a re-check Not fixed with the AI line labelled "AI suggestion" that never undoes QA's call; the before and after slider dragged, the phase strip stepped, an empty "No photo for step 6" stop. | **PunchWalk**: its AI re-walk has no rule that the signer is a different person, and no step proof to step through. **Fieldwire** and **PlanRadar**: a fast pin on a plan, but nothing proves the fix before it closes. |
+| Resident (`persona-resident.js`) | Home with the warranty in one line; a report with a room, words, "dangerous now" and a photo, then its status and what happened; "Is it fixed?" as a simple raise against final slider with the AI line a suggestion, then Yes kept with its date; Not fixed on another repair reopens it as a comeback the site team sees; Watch the repair with roles and never names; another home's repair refused; the unit's door code never on the owner's screen or in their data. | **PunchWalk**: a PDF report and a share page per item, but no owner answer that reopens the repair. |
+| The public: an independent fixer (`persona-public.js`) | Join as a fixer with the consent to be shown nearby; a person checks the license; a homeowner's job with the photo of the problem and no name or unit; price and date; the pick; Done refused without a photo of the finished work, then Done hands the item to QA, once, and the fixer never closes it; every call the fixer's screens make is a portal call. The no sign-in public mode is phone only, so it is a note, not a check. | **Procore** and **Buildertrend**: subs and trades "won't adopt it" and a no-login link is now sold as a feature; here the fixer never needs an account. **PunchWalk**: routes items by Slack, email or a link, and nothing comes back after the fix. |
+
 ## What is measured, and the budgets
 
 - `action_ms{action:...}`: from the click to the result on screen, per key action. Budget **1 s** each. The service runs
@@ -197,6 +224,27 @@ run on the local preview (Chrome, k6 v2.4).
 8. **No public door in the preview.** The no sign-in "Get help with a problem at home" (photo, read, fixers near the
    ZIP) lives only in the phone app and the Worker's `/public/` routes, so the web preview cannot walk it. Check:
    `personas.js` public, "FINDING public".
+
+9. **The contractor never sees the back-charge notice or the cure deadline.** Steps: open HL-21's portal request as
+   Finecraft Interiors (`?mock&view=portal&request=DCP-21&snag=HL-21&role=contractor&company=Finecraft%20Interiors`).
+   Expected: the notice date and "Cure by" on their record (the service has them: `contractorScorecard` returns
+   noticeDay 2026-11-10 and cureBy 2026-11-17). Actual: the portal says only who pays ("back-charged to the work order
+   that caused the damage"). Check: `persona-contractor.js` day, "FINDING contractor".
+10. **The VP is offered Certify on the Money lens.** The preview has no VP role: the VP reads as QA, and the preview's
+   person is a Jira admin, whom the server lets certify. Expected: the VP reads the money and has no Certify. Actual:
+   "Certify $694" (the button follows the server's `canCertify`, which is true). A VP role, or no Certify for anyone
+   not acting as the approver, would settle it. Check: `persona-vp.js` day, "FINDING vp".
+11. **The Money lens loses WO-113 once its step claims are clear.** Steps: QA accepts HL-10's crew evidence and its
+   claim on step 6, then the approver opens Money. Expected: WO-113's Pay app #1, which still holds $1,100 (came back
+   $450, proof missing $650), with Certify $1,654. Actual: "No pay application imported for WO-114 yet." and no work
+   order switch (`MoneyTower.tsx`: `billOrder` puts WO-114 first and `woClear` hides WO-113 from the switch). Seen on
+   every run after both are accepted, on some runs after the evidence alone. Lines still reaches it. Check:
+   `persona-costing.js` day, "FINDING costing".
+12. **Accept at triage undoes the quick fix QA just chose.** Steps: a phone capture "Old water stain on the ceiling,
+   dry, paint only"; QA sets Cosmetic, the panel suggests the quick fix, QA presses Use the quick fix, then Accept.
+   Expected: the item stays on the quick fix, or the suggestion is not offered. Actual: it goes back to the full
+   procedure with no word to QA (`triageSnag` re-runs `laneFor`, and "water stain" is a full procedure sign). Check:
+   `persona-site-qa.js` day, "FINDING site-qa".
 
 ## Not included
 
