@@ -114,6 +114,11 @@ describe('Reset the demo on a site an older seed loaded', () => {
     const graph = await m.svc.graphStatus(admin);
     expect(n).toBe(26);
     expect(graph.ok && graph.data).toMatchObject({ items: 26, pending: 0 });
+    // Live 16 Dec (967b951): setup said "27 punch items loaded" beside a graph line of 25. Setup says the count here now.
+    const setup = await m.svc.getSetup(admin);
+    expect(setup.ok && setup.data.items).toBe(26);
+    // The kept comeback is a punch item the app shows, with its graph record (no item is left out of the graph).
+    expect(shown.ok && shown.data.units.flatMap((u) => u.snags).some((x) => (x as { issueKey?: string }).issueKey === m.old.comeback)).toBe(true);
     for (const x of await m.store.listSnags()) expect(m.graph.objects.has(graphIds.item(x.issueKey)), x.issueKey).toBe(true);
     for (const k of keys.slice(0, 2)) expect(m.graph.objects.has(graphIds.item(k))).toBe(false);
     expect(await m.store.getSnag(m.old.comeback)).toBeDefined();

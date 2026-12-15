@@ -19,16 +19,16 @@ const STORY = [
 const STORY_INDEX = SEED_SNAGS.findIndex((x) => x.claim?.seen !== undefined);
 
 /** The setup checklist in this page's own words; the server sends which lines are done. */
-const CHECKS: Record<string, { label: string; done: (st: any) => string; todo: (st: any) => string }> = {
+const CHECKS: Record<string, { label: string; done: (st: any, items?: number) => string; todo: (st: any) => string }> = {
   project: { label: 'Jira project', done: (st) => `${st.projectKey} is in place.`, todo: () => 'Set up the demo makes it.' },
   company: { label: 'Gate on Done', done: () => 'Jira can refuse Done until the repair is proven.', todo: () => 'Needs a company-managed project. The panel still holds the item.' },
   issuetype: { label: 'Work type', done: (st) => `Punch items use the ${st.issueTypeName || 'Task'} work type.`, todo: (st) => `The project has no ${st.issueTypeName || 'Task'} work type yet.` },
   space: { label: 'Confluence space', done: () => 'The space for the repair procedures is ready.', todo: () => 'Install SmartSnagFix in Confluence too.' },
   procedures: { label: 'Repair procedures', done: () => 'The procedure pages are in place.', todo: () => 'Set up the demo adds two pages.' },
-  seed: { label: 'Demo data', done: () => `${SEED_SNAGS.length} punch items loaded.`, todo: (st) => (st.seededAt || st.seedDraft ? 'Not finished: some punch items have no fix chain yet. Press Run setup again to finish.' : 'Not loaded yet.') },
+  seed: { label: 'Demo data', done: (_st, items = SEED_SNAGS.length) => `${items} punch ${items === 1 ? 'item' : 'items'} here now.`, todo: (st) => (st.seededAt || st.seedDraft ? 'Not finished: some punch items have no fix chain yet. Press Run setup again to finish.' : 'Not loaded yet.') },
 };
 
-type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools?: boolean; demoToolsAllowed?: boolean };
+type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools?: boolean; demoToolsAllowed?: boolean; items?: number };
 
 export default function Admin() {
   const [s, setS] = useState<Setup | null>(null);
@@ -174,7 +174,7 @@ export default function Admin() {
                 <span className="mark" aria-hidden="true" />
                 <b>{mine?.label ?? c.label}</b>
                 <span className="hl-sr">{c.ok ? ', ready. ' : ', not ready. '}</span>
-                <span className="hint">{mine ? (c.ok ? mine.done(st) : mine.todo(st)) : c.hint}</span>
+                <span className="hint">{mine ? (c.ok ? mine.done(st, s.items) : mine.todo(st)) : c.hint}</span>
               </li>
             );
           })}

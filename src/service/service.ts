@@ -4197,19 +4197,20 @@ export class HandoverService {
   }
 
   // ---------- setup and seed ----------
-  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean; demoToolsAllowed: boolean }>> {
+  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean; demoToolsAllowed: boolean; items: number }>> {
     return this.safe(async () => {
       // The admin check and the settings read together; nothing is shown before the check passes.
       const [denied, s] = await Promise.all([this.requireAdmin(caller), this.store.getSettings()]);
       if (denied) return denied;
       // The project, the space, the procedures and the demo checked side by side (one round trip, not four).
-      const [project, space, procs, unfinished] = await Promise.all([
+      const [project, space, procs, snags] = await Promise.all([
         s.projectKey ? this.deps.jira.checkProject(s.projectKey).catch(() => ({ ok: false, issueTypes: [] as string[] })) : { ok: false, issueTypes: [] as string[] },
         s.spaceKey ? this.deps.confluence.spaceId(s.spaceKey).then((id) => !!id, () => false) : false,
         this.store.listProcedureCache(),
-        // Ready only when every demo item has its fix chain: issues alone are not a demo.
-        this.demoUnfinished(s),
+        this.store.listSnags(),
       ]);
+      // Ready only when every demo item has its fix chain: issues alone are not a demo.
+      const unfinished = await this.demoUnfinished(s, snags);
       const checks: { id: string; label: string; ok: boolean; hint: string }[] = [];
       checks.push({ id: 'project', label: 'Jira project', ok: project.ok, hint: project.ok ? `${s.projectKey} found` : 'Create a company-managed Jira project (key HL) and enter its key.' });
       checks.push({ id: 'company', label: 'Company-managed (validator)', ok: (project as { style?: string }).style === 'classic', hint: (project as { style?: string }).style === 'classic' ? 'Validator can be attached to the Done transition.' : 'Team-managed projects cannot use the validator. The panel gate still works.' });
@@ -4219,7 +4220,8 @@ export class HandoverService {
       checks.push({ id: 'seed', label: 'Demo data', ok: !!s.seededAt && !unfinished, hint: unfinished ? `Not finished: ${UNFINISHED_HINT}` : s.seededAt ? `Loaded ${fmtDate(s.seededAt, this.rulesOf(s))}. The refused punch item is ${s.wowIssueKey}.` : 'Press Try the demo.' });
       // Per site (Settings.demoTools, set in Setup); the environment variable can only switch it off everywhere.
       const allowed = this.deps.demoTools !== false;
-      return ok({ settings: s, checks, demoTools: allowed && s.demoTools === true, demoToolsAllowed: allowed });
+      // items: the punch items here now (after deletes in Jira), the same items the tower and Teamwork Graph count.
+      return ok({ settings: s, checks, demoTools: allowed && s.demoTools === true, demoToolsAllowed: allowed, items: snags.length });
     });
   }
 
