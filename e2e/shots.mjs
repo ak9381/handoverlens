@@ -756,6 +756,10 @@ if (!ONLY || ONLY === 'loop') {
   await page.goto(BASE + '?mock&persona=developer&role=qa&floor=12&flat=A-12-1202');
   await page.waitForTimeout(6000);
   await page.locator('[data-flat="A-12-1202"]').click();
+  // The unit opens in 3D; raising on the drawing is on its Flat plan.
+  // Software WebGL compiles the unit model on the first frame: wait for it to settle before the next tap.
+  await page.waitForFunction(() => document.querySelector('[data-testid="replay-room"]')?.dataset.view === 'unit', null, { timeout: 20000 }).catch(() => {});
+  await page.getByTestId('unit-flat-plan').click();
   const planImg = page.getByTestId('plan-image');
   await planImg.waitFor();
   check(/ILLUSTRATION/.test(decodeURIComponent((await planImg.getAttribute('src')) ?? '')) && (await page.getByTestId('pin-HL-5').isVisible()), 'a Type A unit walks on the drawn plan (labelled Illustration), with its punch item pinned on it');
@@ -927,8 +931,23 @@ if (!ONLY || ONLY === 'views') {
   check(await page.locator('[data-flat="A-12-1204"]').isVisible(), 'floor slice shows per-flat card for 1204');
   await shot(page, '03-floor-slice');
   await page.locator('[data-flat="A-12-1204"]').click();
+  await page.locator('[data-testid="unit-view"] [data-testid="unit-pin-HL-3"]').waitFor({ state: 'attached' });
+  // The camera flies in from above the building, then settles on the whole unit.
+  await page.waitForFunction(() => document.querySelector('[data-testid="replay-room"]')?.dataset.view === 'unit', null, { timeout: 15000 }).catch(() => {});
   await page.waitForTimeout(800);
-  check(await page.getByTestId('flat-plan').isVisible(), 'tapping a flat card opens the plan');
+  check((await page.getByTestId('flat-plan').count()) === 0 && (await page.locator('[data-testid="unit-view"] canvas').count()) === 1, 'tapping a unit card flies into the whole unit in 3D, its items pinned');
+  await shot(page, '04a-unit-3d');
+  await page.evaluate(() => document.querySelector('[data-testid="unit-pin-HL-3"]').click());
+  await page.getByTestId('unit-card-HL-3').waitFor();
+  await page.waitForFunction(() => document.querySelector('[data-testid="replay-room"]')?.dataset.view === 'item').catch(() => {});
+  check(await page.getByTestId('unit-card-HL-3').isVisible(), 'a pin in 3D flies to the item and shows its card');
+  await shot(page, '04b-unit-item');
+  // Software WebGL compiles the unit model on the first frame: wait for it to settle before the next tap.
+  await page.waitForFunction(() => document.querySelector('[data-testid="replay-room"]')?.dataset.view === 'unit', null, { timeout: 20000 }).catch(() => {});
+  await page.getByTestId('unit-flat-plan').click();
+  await page.getByTestId('flat-plan').waitFor();
+  await page.waitForTimeout(800);
+  check(await page.getByTestId('flat-plan').isVisible(), 'Flat plan opens the 2D plan with tap to raise');
   await shot(page, '04-flat-plan');
   await page.getByTestId('pin-HL-3').click();
   await page.waitForTimeout(1200);
@@ -1072,13 +1091,23 @@ if (!ONLY || ONLY === 'views') {
   page = await open('?mock&reset&grid', { wait: 2500 });
   check(await page.getByTestId('flat-grid').isVisible(), 'flat grid fallback renders');
   await shot(page, '08-grid-fallback');
-  // The unit plan by keyboard: Enter on a unit opens it, the raise button opens the raise card, Escape closes the
-  // card first and then the plan, and focus goes back to where it came from each time.
+  // The unit by keyboard: Enter on a unit opens it in 3D, Escape closes it back to the unit. Then Flat plan: its
+  // raise button opens the raise card, Escape closes the card first and then the plan, focus back each time.
   const focused = () => page.evaluate(() => document.activeElement?.getAttribute('data-testid') ?? document.activeElement?.tagName);
   await page.getByTestId('cell-A-12-1204').focus();
   await page.keyboard.press('Enter');
+  await page.locator('[data-testid="unit-view"] [data-testid="replay"]').waitFor();
+  await page.waitForFunction(() => !!document.activeElement?.closest('[data-testid="unit-view"]'), null, { timeout: 5000 }).catch(() => {});
+  check(await page.evaluate(() => !!document.activeElement?.closest('[data-testid="unit-view"]')), 'unit: Enter on a unit opens it in 3D and focus moves into it');
+  await page.keyboard.press('Escape');
+  await page.waitForTimeout(300);
+  check((await page.getByTestId('unit-view').count()) === 0 && (await focused()) === 'cell-A-12-1204', 'unit: Escape closes it and focus returns to the unit');
+  await page.keyboard.press('Enter');
+  await page.getByTestId('unit-flat-plan').waitFor();
+  await page.getByTestId('unit-flat-plan').focus();
+  await page.keyboard.press('Enter');
   await page.getByTestId('flat-plan').waitFor();
-  check((await focused()) === 'flat-plan' && (await page.getByTestId('plan-raise').isVisible()), 'plan: opening a unit moves focus into the plan, which has a Raise a punch item button');
+  check((await focused()) === 'flat-plan' && (await page.getByTestId('plan-raise').isVisible()), 'plan: Flat plan moves focus into the plan, which has a Raise a punch item button');
   await page.getByTestId('plan-raise').focus();
   await page.keyboard.press('Enter');
   await page.getByTestId('new-snag').waitFor();
@@ -1426,13 +1455,16 @@ if (!ONLY || ONLY === 'dark') {
   await page.context().close();
   // The global page: tower, sidebar and unit table.
   page = await open('?mock&reset&tower&theme=dark', { wait: 6000 });
-  const side = { unit: await contrast(page, 'table.hl-flats .hl-unit'), head: await contrast(page, 'table.hl-flats th'), status: await contrast(page, 'table.hl-flats .hl-tag') };
+  const side = { unit: await contrast(page, 'table.hl-flats .hl-unit'), head: await contrast(page, 'table.hl-flats th'), status: await contrast(page, 'table.hl-flats .hl-unit-tone') };
   check((await isDark(page)) && (await page.getByTestId('tower-canvas').isVisible()) && readable(side), `dark: the tower renders and the unit table is readable (${JSON.stringify(side)})`);
   await shot(page, 'd01-tower-dark');
   await page.context().close();
   // The unit plan with a punch item open beside it.
   page = await open('?mock&reset&floor=12&flat=A-12-1204&theme=dark', { wait: 6000 });
   await page.locator('[data-flat="A-12-1204"]').click();
+  // Software WebGL compiles the unit model on the first frame: wait for it to settle before the next tap.
+  await page.waitForFunction(() => document.querySelector('[data-testid="replay-room"]')?.dataset.view === 'unit', null, { timeout: 20000 }).catch(() => {});
+  await page.getByTestId('unit-flat-plan').click();
   await page.getByTestId('flat-plan').waitFor();
   await page.waitForTimeout(600);
   // Unit 1204 is Type B, which has its own drawing: the room names are drawn on it, so the text checked is the title

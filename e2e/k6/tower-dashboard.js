@@ -4,6 +4,9 @@
 // Journeys: opens on the tower, colors match the rule for the seeded units, the hover line, click opens the unit, List,
 // witness, contractor and owner. Edges: reduced motion grid, 390 px, keyboard focus on units, no layout shift, and the
 // open budget (1.5 s at 1440, 3 s with a 4x slower CPU).
+// The tower is the landing on every new visit; a unit card on a floor slice flies into the whole unit in 3D with its
+// items pinned, picking one moves the camera to it and shows its card, Flat plan keeps tap to raise; one dot rule in
+// the side list and on the tags; no room name labels and no site around the tower.
 // Run: k6 run e2e/k6/tower-dashboard.js (HL_ONLY=<name> runs one). HL_URL points at the preview.
 import { browser } from 'k6/browser';
 import { Trend } from 'k6/metrics';
@@ -299,8 +302,152 @@ async function openBudget() {
   }
 }
 
+const SLICE = '?mock&reset&floor=12&flat=A-12-1204';
+const ROOM = '[data-testid="unit-view"] [data-testid="replay-room"]';
+/** The items the unit's model should pin: every punch item but a turned-down owner report. */
+async function itemsOf(page, unitId) {
+  const plan = await call(page, 'getPlanView', {});
+  return plan.data.units.find((u) => u.unitId === unitId).snags.filter((x) => x.triage !== 'rejected').map((x) => x.issueKey).sort();
+}
+const pinsShown = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="unit-view"] [data-testid^="unit-pin-"]')].map((b) => b.dataset.testid.slice(9)).sort());
+
+/** 7. A new visit opens on the tower even when List was picked in an earlier visit (it is kept for that visit only). */
+async function landingIsTower() {
+  const { context, page } = await openPage(browser, HOME, READY, { name: 'site' });
+  try {
+    ok(await towerUp(page), 'landing: the app opens on the 3D tower');
+    await page.locator('[data-testid="view-list"]').click();
+    await page.locator('[data-testid="approvals"]').waitFor({ timeout: 10000 });
+    // A second tab is a new visit: its own session, the same browser storage.
+    const again = await context.newPage();
+    await again.goto(BASE + '?mock', { waitUntil: 'load' });
+    ok(await again.locator(READY).waitFor({ timeout: 15000 }).then(() => true, () => false), 'landing: a new visit opens on the tower, not on the lists picked before');
+    ok((await count(again, '[data-testid="approvals"], table.hl-flats')) === 0, 'landing: no ticket list or unit table on the landing tower');
+    ok(await again.locator('[data-testid="mode-tower"]').isVisible(), 'landing: the Tower tab stays one tap away');
+  } finally {
+    await context.close();
+  }
+}
+
+/** 8. On the floor slice, a unit card flies into the whole unit in 3D with its items pinned; Flat plan keeps tap to raise. */
+async function sliceOpensUnit3D() {
+  const { context, page } = await openPage(browser, SLICE, '[data-flat="A-12-1204"]', { name: 'slice' });
+  try {
+    await page.evaluate(() => document.querySelector('[data-flat="A-12-1204"]').click());
+    ok(await page.locator(ROOM).waitFor({ timeout: 15000 }).then(() => true, () => false), 'slice: tapping unit 1204 opens the unit view, not the flat plan');
+    ok((await count(page, '[data-testid="flat-plan"]')) === 0 && (await count(page, `${ROOM} canvas`)) === 1, 'slice: the unit view is a 3D canvas');
+    const items = await itemsOf(page, 'A-12-1204');
+    await until(page, (n) => document.querySelectorAll('[data-testid="unit-view"] [data-testid^="unit-pin-"]').length >= n, items.length, 15000);
+    const pins = await pinsShown(page);
+    ok(items.length > 0 && JSON.stringify(pins) === JSON.stringify(items), `slice: every item of 1204 is pinned in its room (${pins.join(', ')}; items ${items.join(', ')})`);
+    ok(await until(page, () => document.querySelector('[data-testid="replay-room"]').dataset.view === 'unit', null, 8000), 'slice: the camera flies in and settles on the whole unit');
+    ok((await count(page, '.hl-roomlabel')) === 0 && (await count(page, '[data-testid="unit-view"] .hl-u3d-tag:not(.hl-u3d-pin)')) === 0, 'slice: no room name labels on the unit model');
+    await page.locator('[data-testid="unit-flat-plan"]').click();
+    await page.locator('[data-testid="flat-plan"]').waitFor({ timeout: 10000 });
+    ok((await page.locator('[data-testid="plan-raise"]').isVisible()) && (await count(page, '[data-testid="unit-view"]')) === 0, 'slice: Flat plan shows the 2D plan with Raise a punch item');
+    await page.locator('[data-testid="plan-3d"]').click();
+    ok(await page.locator(ROOM).waitFor({ timeout: 10000 }).then(() => true, () => false), 'slice: 3D view on the flat plan goes back to the unit model');
+    const e = await errs(page);
+    ok(e.length === 0, `slice to unit: no page errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/** 9. Picking an item on the unit model moves the camera to its pin and shows its card; the card opens the punch item. */
+async function itemZooms() {
+  const { context, page } = await openPage(browser, SLICE, '[data-flat="A-12-1204"]', { name: 'item' });
+  try {
+    await page.evaluate(() => document.querySelector('[data-flat="A-12-1204"]').click());
+    await page.locator(ROOM).waitFor({ timeout: 15000 });
+    await until(page, () => (document.querySelector('[data-testid="replay-room"]') || {}).dataset?.view === 'unit' && !!window.__hlUnit3d, null, 10000);
+    const before = await page.evaluate(() => window.__hlUnit3d.target());
+    await page.evaluate(() => document.querySelector('[data-testid="unit-pin-HL-3"]').click());
+    ok(await until(page, () => { const r = document.querySelector('[data-testid="replay-room"]').dataset; return r.view === 'item' && r.selected === 'HL-3'; }, null, 8000), 'item: the camera flies to HL-3');
+    const after = await page.evaluate(() => window.__hlUnit3d.target());
+    const room = await page.evaluate(() => window.__hlUnit3d.roomOf('HL-3'));
+    const moved = Math.hypot(after.x - before.x, after.z - before.z);
+    const inRoom = room && after.x >= room.x0 - 0.6 && after.x <= room.x1 + 0.6 && after.z >= room.z0 - 0.6 && after.z <= room.z1 + 0.6;
+    ok(moved > 0.5 && inRoom, `item: the camera now looks into HL-3's room (moved ${moved.toFixed(2)} m to ${after.x.toFixed(2)}, ${after.z.toFixed(2)})`);
+    ok(await page.locator('[data-testid="unit-card-HL-3"]').waitFor({ timeout: 5000 }).then(() => true, () => false), 'item: its card shows under the model');
+    const card = (await text(page, '[data-testid="unit-card-HL-3"]')).replace(/\s+/g, ' ');
+    ok(/Master bath:/.test(card) && /HL-3/.test(card), `item: the card names the room and the item ("${card.slice(0, 90)}")`);
+    await page.locator('[data-testid="unit-card-open"]').click();
+    ok(await page.locator('[data-testid="gate"]').waitFor({ timeout: 10000 }).then(() => true, () => false), 'item: Open punch item opens its fix chain');
+  } finally {
+    await context.close();
+  }
+}
+
+/** 10. 390 px: the unit view is full screen, the model and its pins on it, no sideways scroll. */
+async function unitPhone() {
+  const { context, page } = await openPage(browser, SLICE, '[data-flat="A-12-1204"]', { width: 390, height: 844, name: 'unit-390' });
+  try {
+    await page.evaluate(() => document.querySelector('[data-flat="A-12-1204"]').click());
+    await page.locator(ROOM).waitFor({ timeout: 15000 });
+    await until(page, () => document.querySelectorAll('[data-testid="unit-view"] [data-testid^="unit-pin-"]').length > 0, null, 15000);
+    const box = await page.evaluate(() => { const r = document.querySelector('[data-testid="unit-view"]').getBoundingClientRect(); return { l: r.left, t: r.top, w: r.width, h: r.height }; });
+    ok(box.l <= 0.5 && box.t <= 0.5 && box.w >= 389 && box.h >= 843, `390px: the unit view fills the screen (${JSON.stringify(box)})`);
+    const top = await page.evaluate(() => { const r = document.querySelector('[data-testid="unit-view"]').getBoundingClientRect(); return document.elementFromPoint(r.left + 20, r.top + 10)?.closest('[data-testid="unit-view"]') !== null; });
+    ok(top, '390px: nothing of the app sits over the unit view');
+    const side = await sideways(page);
+    ok(side.scroll <= 0, `390px: no sideways scroll in the unit view (${side.scroll}px)`);
+    await page.evaluate(() => document.querySelector('[data-testid="unit-pin-HL-3"]').click());
+    ok(await page.locator('[data-testid="unit-card-HL-3"]').waitFor({ timeout: 8000 }).then(() => true, () => false), '390px: picking a pin shows its card');
+  } finally {
+    await context.close();
+  }
+}
+
+/** 11. One dot rule everywhere: the side list, the unit tags on the slice and the tower colors all follow the legend. */
+async function dotRule() {
+  const { context, page } = await openPage(browser, SLICE, '[data-flat="A-12-1204"]', { name: 'dots' });
+  try {
+    await until(page, () => document.querySelectorAll('.hl-mini[data-flat]').length === 4, null, 10000);
+    const plan = await call(page, 'getPlanView', {});
+    const want = Object.fromEntries(plan.data.units.filter((u) => u.floor === 12).map((u) => [u.unitId, rule(u.snags)]));
+    const seen = await page.evaluate(() => ({
+      tags: Object.fromEntries([...document.querySelectorAll('.hl-mini[data-flat]')].map((m) => [m.dataset.flat, (m.querySelector('.hl-dot').className.match(/tone-(\w+)/) || [])[1]])),
+      rows: Object.fromEntries([...document.querySelectorAll('table.hl-flats tbody tr')].filter((r) => r.querySelector('.hl-unit-tone')).map((r) => [r.querySelector('.hl-unit').textContent.trim(), r.querySelector('.hl-unit-tone').dataset.tone])),
+      words: [...document.querySelectorAll('table.hl-flats tbody .hl-unit-tone')].map((t) => t.textContent.trim()),
+    }));
+    const bad = Object.entries(want).filter(([id, t]) => seen.tags[id] !== t || seen.rows[id.slice(-4)] !== t).map(([id, t]) => `${id} rule ${t}, tag ${seen.tags[id]}, list ${seen.rows[id.slice(-4)]}`);
+    ok(Object.keys(want).length === 4 && bad.length === 0, `floor 12: the list and the unit tags follow the legend rule (${bad.join('; ') || 'all agree'})`);
+    ok(want['A-12-1201'] === 'some' && seen.rows['1201'] === 'some', `1201 has one open item: Some open (yellow) in the list and on its tag (${seen.rows['1201']})`);
+    ok(seen.words.every((w) => /^(Many open|Some open|All fixed|No issues)$/.test(w)), `the list says the legend's words (${[...new Set(seen.words)].join(', ')})`);
+    ok((await count(page, '.hl-roomlabel')) === 0, 'floor slice: no room name labels');
+  } finally {
+    await context.close();
+  }
+}
+
+/** 12. The tower stands alone: no neighbour blocks, trees, roads or ground disc in the scene, a plain backdrop. */
+async function towerAlone() {
+  const { context, page } = await openPage(browser, HOME, READY, { name: 'alone' });
+  try {
+    await towerUp(page);
+    ok(await until(page, () => !!window.__hlTower3d, null, 10000), 'the tower scene is up');
+    const far = await page.evaluate(() => {
+      const out = [];
+      window.__hlTower3d.updateMatrixWorld(true);
+      window.__hlTower3d.traverse((o) => {
+        if (!o.isMesh || !o.geometry) return;
+        const e = o.matrixWorld.elements;
+        const p = o.geometry.parameters || {};
+        const r = (o.geometry.boundingSphere || (o.geometry.computeBoundingSphere(), o.geometry.boundingSphere)).radius * Math.max(...o.scale.toArray());
+        // A tree crown (r 1.6), a ground disc, a road strip or a block off the tower's plate is context.
+        if (Math.hypot(e[12], e[14]) > 30 || r > 60 || (o.geometry.type === 'SphereGeometry' && p.radius > 1) || o.geometry.type === 'CircleGeometry') out.push(`${o.geometry.type}@${e[12].toFixed(0)},${e[14].toFixed(0)}`);
+      });
+      return out;
+    });
+    ok(far.length === 0, `no context buildings, trees, roads or ground in the tower scene (${far.slice(0, 5).join(', ') || 'none'})`);
+  } finally {
+    await context.close();
+  }
+}
+
 export default async function () {
-  for (const [name, fn] of Object.entries({ opensOnTower, colorsMatchRule, hoverAndOpen, listToggle, rolesFirst, reducedMotionGrid, narrow, keyboard, noShift, openBudget })) {
+  for (const [name, fn] of Object.entries({ opensOnTower, colorsMatchRule, hoverAndOpen, listToggle, rolesFirst, reducedMotionGrid, narrow, keyboard, noShift, openBudget, landingIsTower, sliceOpensUnit3D, itemZooms, unitPhone, dotRule, towerAlone })) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;
     try {
       await fn();

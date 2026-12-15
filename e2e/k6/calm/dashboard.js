@@ -101,8 +101,8 @@ async function calmSidebar() {
     await a.page.waitForTimeout(800);
     ok(first === 1 && again === 1 && (await count(a.page, '[data-testid="start-here"]')) === 0, `sidebar: the tip shows on each visit until an item is opened (${first}, ${again}), then not again`);
     // The unit list: search plus the units with work; a search shows every unit that matches.
-    const states = await a.page.evaluate(() => [...document.querySelectorAll('table.hl-flats tbody tr:not(.note) .hl-tag')].map((t) => t.textContent.trim()));
-    ok(states.length > 0 && states.every((t) => /^(Open|Being fixed)$/.test(t)), `sidebar: the unit list shows only units with open or being fixed items (${states.length} rows)`);
+    const states = await a.page.evaluate(() => [...document.querySelectorAll('table.hl-flats tbody tr:not(.note) .hl-unit-tone')].map((t) => t.textContent.trim()));
+    ok(states.length > 0 && states.every((t) => /^(Many open|Some open)$/.test(t)), `sidebar: the unit list shows only units with work left, in the tower's words (${states.length} rows)`);
     await a.page.evaluate(() => document.querySelector('[data-testid="find-unit"]')?.focus());
     await a.page.keyboard.type('19');
     await a.page.waitForTimeout(300);
