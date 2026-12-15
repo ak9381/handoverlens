@@ -102,6 +102,11 @@ export class GraphDesk {
     ]);
   }
 
+  /** The issue keys of every item record SmartSnagFix put in the graph. */
+  async itemKeys(): Promise<string[]> {
+    return (await this.h.store.listMeta(ITEM_PREFIX)).map((m) => m.key.slice(ITEM_PREFIX.length));
+  }
+
   /** The daily trigger: items whose push failed earlier. */
   async retryPending(): Promise<void> {
     const pending = (await this.h.store.getMeta<string[]>(PENDING_KEY)) ?? [];

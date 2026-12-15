@@ -4140,9 +4140,13 @@ export class HandoverService {
       // Its snapshots are computed once, when the last batch seeds the bills.
       if (first) await this.seedBoqBill(false, false);
       // The sample site store goes back to its opening stock; a demo from before the Materials policy gets its page.
+      // A site loaded by an older seed, or with a switch turned off since, gets the demo's switches back: daily headcounts
+      // (the crew evidence and the bill's not-seen rule hang off them) and door codes, as a fresh seed sets them.
       if (first) {
         const policy = await this.materials.demoPolicy(s, true);
-        if (policy.materialsPolicy) await this.store.putSettings({ ...(await this.store.getSettings()), ...policy });
+        const flags = s.crewMusters === false || !s.doorCodes;
+        if (flags) await this.doorSecret();
+        if (policy.materialsPolicy || flags) await this.store.putSettings({ ...(await this.store.getSettings()), ...policy, ...(flags ? { crewMusters: undefined, doorCodes: true } : {}) });
       }
       // The pages go back to their seeded text, so procedure changes approved since are forgotten with them.
       if (first) await this.store.putMeta('procedureChanges', []);
@@ -4273,12 +4277,21 @@ export class HandoverService {
   /** Catch-up for items deleted while nothing listened: every stored punch item checked against Jira, in bulk. */
   private async sweepDeleted(): Promise<number> {
     const keys = (await this.store.listSnags()).map((x) => x.issueKey);
-    if (!keys.length) return 0;
-    const missing = await this.deps.jira.missingIssues(keys).catch(() => [] as string[]);
+    // Graph records with no punch item: forgotten by an older version that left the record in the graph.
+    const known = new Set(keys);
+    const orphans = (await this.graph.itemKeys()).filter((k) => !known.has(k));
+    if (!keys.length && !orphans.length) return 0;
+    const missing = new Set(await this.deps.jira.missingIssues([...keys, ...orphans]).catch(() => [] as string[]));
+    const gone = keys.filter((k) => missing.has(k));
     // Every item missing at once looks like Jira not answering for this project (a permission or outage), not deletes.
-    if (missing.length === keys.length && keys.length > 3) return 0;
+    if (gone.length === keys.length && keys.length > 3) return 0;
     let n = 0;
-    for (const k of missing) if (await this.forgetDeleted(k)) n++;
+    for (const k of gone) if (await this.forgetDeleted(k)) n++;
+    // A record that is no punch item leaves the graph either way; it counts as removed when Jira no longer has it.
+    for (const k of orphans) {
+      await this.graph.removeItem(k);
+      if (missing.has(k)) n++;
+    }
     return n;
   }
 
