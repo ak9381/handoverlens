@@ -10,16 +10,13 @@ import type { LabourDay } from '@app/core/muster';
 import type { Result } from '@app/core/types';
 import { exifCapturedAt } from '@app/core/exif';
 import { money } from '@app/core/bill';
-import { READS, call, useAfterWrite } from './api';
+import { call, useAfterWrite } from './api';
 import { preparePhoto } from './photo';
 import { dayTime } from './clock';
 import { Icon } from './icons';
 import { Thumb } from './Decide';
 import './styles/labor.css';
 
-// The list only reads. api.ts keeps the set of reads (a call outside it counts as a write, and every list on the page
-// reads again); it is added here because api.ts was being edited elsewhere. It belongs in that list.
-READS.add('laborEvidence');
 
 const workers = (n: number) => `${n} ${n === 1 ? 'worker' : 'workers'}`;
 
