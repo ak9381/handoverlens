@@ -3,10 +3,10 @@
 // the portal, and the person picks. The agent drafts and lists; a person confirms every send and every pick.
 import { fail, ok, type Result } from '../core/types';
 import { FIXER_TRADES, fixerTrade, fixerTradeKey, publicSearch, validZip, type PublicSearch } from '../core/fixer';
-import { FICTIONAL_FIXERS, fixerForm, fixerLicenseUrl, FIXERS_PER_JOB, JOBS_PER_DAY, nearestFixers, pickOffer, replyTo, type Fixer, type FixerJob, type FixerStatus, type OfferStatus } from '../core/fixerNetwork';
+import { FICTIONAL_FIXERS, finishOffer, fixerForm, fixerLicenseUrl, FIXERS_PER_JOB, JOBS_PER_DAY, nearestFixers, pickOffer, replyTo, type Fixer, type FixerJob, type FixerStatus, type OfferStatus } from '../core/fixerNetwork';
 import { DEMO_FIXERS } from '../seed/fixers';
 import { publishedFixers } from '../core/publicDirectory';
-import { sha256Hex } from '../core/photo';
+import { photoSha, sha256Hex } from '../core/photo';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
@@ -16,6 +16,10 @@ export type FixerHost = {
   now: () => string;
   viewer: (c: Caller) => Promise<Viewer | undefined>;
   safe: <T>(fn: () => Promise<Result<T>>) => Promise<Result<T>>;
+  /** The caller's own punch item (an owner's in their unit, the site team's as the gate allows) and its photo. */
+  itemFor: (c: Caller, issueKey: string) => Promise<{ issueKey: string; photoKey?: string } | Result<never>>;
+  /** The picked fixer finished: the item's trail says so and QA is told to check and sign. Never closes anything. */
+  handToQa: (issueKey: string, actor: string, detail: { fixer: string; photoKey: string }) => Promise<void>;
 };
 
 export type FixerRow = { id: string; name: string; trades: string[]; tradeKeys: string[]; baseZip: string; radiusMiles: number; licence: string; licenceState: string; licenseUrl: string; contact: string; status: FixerStatus; publish?: true; fictional?: true; joinRequestKey?: string };
@@ -24,7 +28,7 @@ export type SentJob = { sent: true; jobId: string; trade: string; zip: string; s
 export type NoFixers = { sent: false; message: string; publicSearch?: PublicSearch };
 export type FixerPortalView =
   | { kind: 'join'; requestKey: string; trades: string[]; fixer?: FixerRow }
-  | { kind: 'job'; requestKey: string; fixer: string; trade: string; zip: string; area: string; defect: string; answers: string; photoRead: string; status: OfferStatus; price?: number; earliest?: string; demoReply?: true };
+  | { kind: 'job'; requestKey: string; fixer: string; trade: string; zip: string; area: string; defect: string; answers: string; photoRead: string; status: OfferStatus; price?: number; earliest?: string; demoReply?: true; issueKey?: string; photo?: true; finishedPhoto?: true; doneAt?: string };
 
 /** In the demo with no help center, a join request raised in the local preview uses this type (mock only). */
 export const PREVIEW_JOIN_TYPE = 'fixer-join';
@@ -119,7 +123,7 @@ export class FixerDesk {
       const j = await this.jobFor(caller, key, s);
       if (j) {
         const { job, offer } = j;
-        return ok({ kind: 'job', requestKey: key, fixer: j.fixer.name, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, area: job.area, defect: job.defect, answers: job.answers, photoRead: job.photoRead, status: offer.status, ...(offer.price !== undefined ? { price: offer.price } : {}), ...(offer.earliest ? { earliest: offer.earliest } : {}), ...(j.demo ? { demoReply: true as const } : {}) });
+        return ok({ kind: 'job', requestKey: key, fixer: j.fixer.name, trade: fixerTrade(job.trade) ?? job.trade, zip: job.zip, area: job.area, defect: job.defect, answers: job.answers, photoRead: job.photoRead, status: offer.status, ...(offer.price !== undefined ? { price: offer.price } : {}), ...(offer.earliest ? { earliest: offer.earliest } : {}), ...(j.demo ? { demoReply: true as const } : {}), ...(job.issueKey ? { issueKey: job.issueKey } : {}), ...(job.photoKey ? { photo: true as const } : {}), ...(offer.finishedPhotoKey ? { finishedPhoto: true as const } : {}), ...(offer.doneAt ? { doneAt: offer.doneAt } : {}) });
       }
       if (await this.joinRequest(caller, key, s)) {
         const f = await this.h.store.getMeta<Fixer>(`fixer:f-${key}`);
@@ -165,6 +169,47 @@ export class FixerDesk {
     });
   }
 
+  /** A photo on the fixer's own job: the item's photo of the defect, or their photo of the finished work. */
+  fixerJobPhoto(caller: Caller, p: { requestKey?: string; which?: string }): Promise<Result<{ dataUrl?: string }>> {
+    return this.h.safe(async () => {
+      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Sign in to the portal first.');
+      const j = await this.jobFor(caller, clean(p?.requestKey, 40).toUpperCase(), await this.h.store.getSettings());
+      if (!j) return fail('NOT_FOUND', 'Not your job request.');
+      const key = p?.which === 'finished' ? j.offer.finishedPhotoKey : j.job.photoKey;
+      if (!key) return fail('NOT_FOUND', 'No photo on this job.');
+      return ok({ dataUrl: await this.h.store.getPhoto(key) });
+    });
+  }
+
+  /**
+   * The picked fixer's Done: a photo of the finished work is required; it is kept with the item's photos and the item
+   * goes to QA, who checks and signs. The fixer never closes or signs. A second tap answers with the job as it is.
+   */
+  fixerJobDone(caller: Caller, p: { requestKey?: string; dataUrl?: unknown }): Promise<Result<FixerPortalView>> {
+    return this.h.safe(async () => {
+      if (!caller?.accountId) return fail('FORBIDDEN_ROLE', 'Sign in to the portal first.');
+      const key = clean(p?.requestKey, 40).toUpperCase();
+      const j = await this.jobFor(caller, key, await this.h.store.getSettings());
+      if (!j) return fail('NOT_FOUND', 'Not your job request.');
+      if (j.offer.status === 'done') return this.fixerPortalView(caller, { requestKey: key });
+      const dataUrl = typeof p?.dataUrl === 'string' ? p.dataUrl : '';
+      if (dataUrl.length > 230_000) return fail('VALIDATION', 'Photo is too large after compression (max about 170 KB).');
+      const sha = dataUrl ? await photoSha(dataUrl) : undefined;
+      if (dataUrl && !sha) return fail('VALIDATION', 'Photo must be a JPEG, PNG or WebP image.');
+      const photoKey = sha ? `${j.job.issueKey ?? j.job.jobId}/${sha.slice(0, 16)}` : undefined;
+      const at = this.h.now();
+      const r = finishOffer(j.offer, photoKey, at);
+      if (!r.ok) return fail(j.offer.status === 'chosen' ? 'VALIDATION' : 'INVALID_STATE', r.problem);
+      // Two taps at once: only the first records; the second answers with the job.
+      if (!(await this.h.store.claimMeta(`fixerdone:${key}`, at))) return this.fixerPortalView(caller, { requestKey: key });
+      await this.h.store.putPhoto(photoKey!, dataUrl);
+      const said = `${j.fixer.name} finished the work and added a photo of it.${j.job.issueKey ? ` QA checks ${j.job.issueKey} and signs.` : ''}`;
+      await this.h.store.putMeta(`fixerjob:${j.job.jobId}`, { ...j.job, offers: j.job.offers.map((o) => (o.fixerId === r.offer.fixerId ? r.offer : o)), trail: [...j.job.trail, { at, text: said }] });
+      if (j.job.issueKey) await this.h.handToQa(j.job.issueKey, caller.accountId, { fixer: j.fixer.name, photoKey: photoKey! }).catch(() => undefined);
+      return this.fixerPortalView(caller, { requestKey: key });
+    });
+  }
+
   // ---------- the person, through Rovo ----------
   /**
    * Sends one job to the nearest approved fixers of the trade (Rovo confirms first). The same words on the same day give
@@ -184,6 +229,9 @@ export class FixerDesk {
       if (defect.length < 3) return fail('VALIDATION', 'defect is required: a few words for what the photo shows.');
       // A street address stays with the person until they pick a fixer.
       if (/\b\d{2,6}\s+[A-Za-z0-9 .]+\b(street|st|avenue|ave|road|rd|lane|ln|drive|dr|boulevard|blvd|court|ct|way)\b/i.test(`${area} ${answers} ${defect}`)) return fail('VALIDATION', 'Leave the street address out. Say the room or area instead; the fixer you pick gets in touch.');
+      // From the person's own punch item: the fixers see its photo, and the finished work goes back to its QA.
+      const item = p?.issueKey ? await this.h.itemFor(caller, clean(p.issueKey, 20).toUpperCase()) : undefined;
+      if (item && 'ok' in item) return item;
       const s = await this.h.store.getSettings();
       const near = nearestFixers(await this.all(s), trade, zip);
       const links = publicSearch(trade, zip);
@@ -224,7 +272,7 @@ export class FixerDesk {
         if (requestKey) await this.h.store.putMeta(`fixerreq:${requestKey}`, { jobId, fixerId: fixer.id });
         offers.push({ fixerId: fixer.id, name: fixer.name, ...(miles !== undefined ? { miles } : {}), ...(requestKey ? { requestKey } : {}), status: 'sent' });
       }
-      const job: FixerJob = { jobId, by: caller.accountId, trade, zip, area, defect, answers, photoRead, at, offers, trail: [{ at, text: `Sent to ${offers.map((o) => o.name).join(', ')}.` }] };
+      const job: FixerJob = { jobId, by: caller.accountId, trade, zip, area, defect, answers, photoRead, ...(item ? { issueKey: item.issueKey, ...(item.photoKey ? { photoKey: item.photoKey } : {}) } : {}), at, offers, trail: [{ at, text: `Sent to ${offers.map((o) => o.name).join(', ')}.` }] };
       await this.h.store.putMeta(`fixerjob:${jobId}`, job);
       return ok(this.sentView(job, false));
     });

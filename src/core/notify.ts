@@ -11,7 +11,7 @@ const STAGE_DONE = new Set([...RECORDED, 'stage_witnessed']);
 export function waitingOn(e: AuditEntry, stateAfter: string, claimFlag?: 'over'): { role: Role; waitingOn: WaitingOn } | undefined {
   const d = (e.detail ?? {}) as { source?: string; comebackOf?: string; claimFlag?: string; headcountMismatch?: boolean };
   if (e.action === 'raised') return d.comebackOf || d.source === 'tenant' || d.source === 'field' ? { role: 'qa', waitingOn: 'triage' } : undefined;
-  if (e.action === 'quick_fix_recorded') return { role: 'qa', waitingOn: 'check' };
+  if (e.action === 'quick_fix_recorded' || e.action === 'fixer_done') return { role: 'qa', waitingOn: 'check' };
   if (!STAGE_DONE.has(e.action)) return undefined;
   if (e.action === 'stage_witness_pending') return { role: 'witness', waitingOn: 'witness' };
   // An over-allowance claim (or a witness who counted fewer crew) waits on the costing engineer, before any headcount.
@@ -34,7 +34,7 @@ export function pickReviewers(role: Role, roleMap: Record<string, Role>, exclude
 }
 
 export const ROLE_WORDS: Record<Role, string> = { qa: 'QA', approver: 'approver', witness: 'witness', contractor: 'contractor' };
-const WAIT_WORDS: Record<WaitingOn, string> = { witness: 'witness check', headcount: 'headcount check', claim: 'check of the claim', sign: 'sign off', triage: 'triage', check: 'check of the quick fix' };
+const WAIT_WORDS: Record<WaitingOn, string> = { witness: 'witness check', headcount: 'headcount check', claim: 'check of the claim', sign: 'sign off', triage: 'triage', check: 'check of the fix' };
 
 /** The comment's one paragraph after the mentions. mentioned: how many people the comment mentions. */
 export function notifyText(p: { actorName: string; company?: string; issueKey: string; place: string; what: string; evidence?: string; waitingOn: WaitingOn; role: Role; mentioned: number; more: number; demo?: boolean }): string {

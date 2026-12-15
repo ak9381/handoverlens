@@ -8,7 +8,7 @@ import { ROLE_WORDS } from './notify';
 /** The app's own rows (a reviewer notified) are written with this actor. */
 export const APP_ACTOR = 'smartsnagfix';
 
-type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string };
+type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; fixer?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string };
 
 const stepNo = (stepId?: string) => (stepId ? stepId.split('#')[1] : undefined);
 const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]}, step ${stepNo(stepId)}` : undefined);
@@ -44,6 +44,7 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'stage_rejected': return `Recorded ${step}${onPhone(d)}, outside the procedure`;
     case 'quick_fix_recorded': return `Recorded the quick fix${onPhone(d)}`;
     case 'quick_fix_rejected': return 'Rejected the quick fix';
+    case 'fixer_done': return `${d.fixer ?? 'The fixer'} finished the work and added a photo; QA checks and signs`;
     case 'reviewer_notified': {
       const who = ROLE_WORDS[d.role ?? 'qa'];
       return d.accountIds?.length ? `Notified ${d.accountIds.map(nameOf).join(', ')} (${who})` : `No one else to notify (${who})`;

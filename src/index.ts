@@ -121,6 +121,8 @@ resolver.define('needAccess', async (req: Req) => service().needAccess(caller(re
 resolver.define('fixerPortalView', async (req: Req) => service('app').fixerPortalView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('fixerJoinSave', async (req: Req) => service('app').fixerJoinSave(caller(req), { ...(req.payload ?? {}), requestKey: portalRequestKey(req) }));
 resolver.define('fixerJobReply', async (req: Req) => service('app').fixerJobReply(caller(req), { ...(req.payload ?? {}), requestKey: portalRequestKey(req) }));
+resolver.define('fixerJobPhoto', async (req: Req) => service('app').fixerJobPhoto(caller(req), { which: String(req.payload?.which ?? ''), requestKey: portalRequestKey(req) }));
+resolver.define('fixerJobDone', async (req: Req) => service('app').fixerJobDone(caller(req), { dataUrl: req.payload?.dataUrl, requestKey: portalRequestKey(req) }));
 resolver.define('listFixers', async (req: Req) => service().listFixers(caller(req)));
 resolver.define('decideFixer', async (req: Req) => service().decideFixer(caller(req), { fixerId: String(req.payload?.fixerId ?? ''), decision: String(req.payload?.decision ?? '') }));
 resolver.define('ownerView', async (req: Req) => service('app').ownerView(caller(req), { requestKey: portalRequestKey(req) }));
@@ -295,7 +297,7 @@ export const actGraphPatterns = async (p: ActionPayload, ctx: ActionContext) =>
 export const actProposeProcedureChange = async (p: ActionPayload, ctx: ActionContext) =>
   out('propose-procedure-change', p, ctx, await service().proposeProcedureChange(actionCaller(ctx), { kind: p.kind, procedureId: p.procedureId, stepName: p.stepName, evidence: p.evidence, limit: p.limit, to: p.to, comebackKeys: p.comebackKeys, reading: p.reading }));
 // Fixer network: send one job to the nearest approved fixers (CREATE, confirmed), read their replies, record the pick.
-export const actSendFixerRequest = async (p: ActionPayload, ctx: ActionContext) => out('send-fixer-request', p, ctx, await service().sendFixerRequest(actionCaller(ctx), { trade: p.trade, zip: p.zip, defect: p.defect, area: p.area, answers: p.answers, photoRead: p.photoRead }));
+export const actSendFixerRequest = async (p: ActionPayload, ctx: ActionContext) => out('send-fixer-request', p, ctx, await service().sendFixerRequest(actionCaller(ctx), { trade: p.trade, zip: p.zip, defect: p.defect, area: p.area, answers: p.answers, photoRead: p.photoRead, issueKey: p.issueKey }));
 export const actFixerReplies = async (p: ActionPayload, ctx: ActionContext) => out('fixer-replies', p, ctx, await service().fixerReplies(actionCaller(ctx), { jobId: p.jobId ? String(p.jobId) : undefined }));
 export const actPickFixer = async (p: ActionPayload, ctx: ActionContext) => out('pick-fixer', p, ctx, await service().pickFixer(actionCaller(ctx), { jobId: p.jobId ? String(p.jobId) : undefined, fixer: String(p.fixer ?? '') }));
 export const actWalkAnswers = async (p: ActionPayload, ctx: ActionContext) =>

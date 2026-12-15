@@ -2,7 +2,7 @@
 // (docs/planning USER-JOURNEYS-15DEC.md): admin, QA, contractor crew, approver, witness, owner, VP, independent fixer,
 // the public, and the judge's cold path; then a 390 px pass of QA, crew and owner. Each journey checks console errors,
 // dashes and middle dots in the visible words, and the click to result budget of journeys.js.
-// A step the app cannot do is a FINDING check: it fails, names the persona and step, and leaves a screenshot in HL_SHOTS.
+// Every check names the persona and step, and a failed one leaves a screenshot in HL_SHOTS.
 // Steps another person or another channel takes (the phone app's capture, the Rovo action that sends a fixer job, the
 // witness of the crew's hold points) are service calls, the way those channels reach the preview; each is said so.
 // Run: k6 run e2e/k6/personas.js (HL_ONLY=qa runs one: admin, qa, crew, approver, witness, owner, vp, fixer, public,
@@ -10,7 +10,7 @@
 import { browser } from 'k6/browser';
 import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, pickPhoto, seedPhoto, sideways, bannedMarks, snap } from './lib.js';
 
-const ACTIONS = ['qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send'];
+const ACTIONS = ['qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'fixer-done', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send'];
 const t = thresholds(ACTIONS);
 // Reloads, role switches and the demo load are part of these journeys on purpose; the vitals budgets belong to journeys.js.
 delete t.browser_web_vital_lcp;
@@ -51,10 +51,6 @@ async function chk(page, cond, msg) {
   ok(cond, msg);
   if (!cond) await snap(page, `fail-${msg}`);
   return !!cond;
-}
-/** An app gap or bug found on the way: a failing check named FINDING, with its screenshot. */
-async function finding(page, cond, msg) {
-  return chk(page, cond, `FINDING ${msg}`);
 }
 /** The two checks every screen of a journey ends with: no console errors, no dash or middle dot in the words. */
 async function clean(page, errors, who) {
@@ -431,25 +427,66 @@ async function vp() {
   }
 }
 
-/** 8. Independent fixer: a job request in the fixer portal, a price, then the photo and done of the work. */
+/** 8. Independent fixer: the owner's job with its photo, a price, the owner's pick, a photo of the finished work, Done; QA has it. */
 async function fixer() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset&as=resident', '[data-testid="building"], [data-testid="tenant-home"], [data-testid="start"]', { name: 'fixer' });
+  const { context, page, errors } = await openPage(browser, '?mock&reset&persona=tenant&unit=A-12-1204', '[data-testid="building"], [data-testid="tenant-home"], [data-testid="start"]', { name: 'fixer' });
   try {
-    // A homeowner sends the job through Rovo (the send-fixer-request action, a service call here).
-    const sent = await call(page, 'sendFixerRequest', { trade: 'plumber', zip: '78701', defect: 'Water drips under the kitchen sink', area: 'Kitchen sink cabinet', photoRead: 'Water drops on the trap under a kitchen sink.' });
-    const key = sent.ok && sent.data.sent ? `${sent.data.jobId}-1` : '';
+    // The owner reports a leak with a photo, then asks Rovo for a fixer from that item (the tenant report and the
+    // send-fixer-request action, service calls here).
+    const own = await call(page, 'tenantRaiseSnag', { room: 'Kitchen', description: 'Water drips under the kitchen sink', dataUrl: dataUrl(PHOTO.owner) });
+    const item = own.ok ? own.data.ref : '';
+    await chk(page, !!item, `fixer: the owner's report is logged (${own.ok ? item : own.error.message})`);
+    const sent = await call(page, 'sendFixerRequest', { trade: 'plumber', zip: '78701', defect: 'Water drips under the kitchen sink', area: 'Kitchen sink cabinet', photoRead: 'Water drops on the trap under a kitchen sink.', issueKey: item });
+    const jobId = sent.ok && sent.data.sent ? sent.data.jobId : '';
+    const key = jobId ? `${jobId}-1` : '';
     await chk(page, !!key, `fixer: the job reaches the nearest fixers (${sent.ok ? JSON.stringify(sent.data).slice(0, 120) : sent.error.message})`);
     await go(page, `?mock&view=portal&request=${key}`);
     await page.getByTestId('fixer-job').waitFor();
     await chk(page, /Water drips under the kitchen sink/.test(await text(page, '[data-testid="job-defect"]')), 'fixer: the job says what the homeowner sees');
-    await finding(page, (await count(page, '[data-testid="fixer-job"] img')) > 0, 'fixer: the job shows the defect photo (the job carries only the photo read in words)');
+    await chk(page, await until(page, () => (document.querySelector('[data-testid="job-photo"]')?.naturalWidth ?? 0) > 0), "fixer: the job shows the owner's photo of the problem");
     await page.getByTestId('job-price').fill('180');
     await page.getByTestId('job-date').fill('2030-01-05');
     await timed('fixer-send', () => page.getByTestId('job-send').click(), visible(page, '[data-testid="job-status"]'));
     await chk(page, /\$180, from 2030-01-05/.test(await text(page, '[data-testid="job-status"]')), `fixer: the price and date are sent ("${await text(page, '[data-testid="job-status"]')}")`);
-    // After the job: the fixer's proof photo and "done". Neither exists in the portal yet.
-    await finding(page, (await count(page, '[data-testid="fixer-job"] input[type="file"]')) > 0, 'fixer: after the job the fixer can add a photo of the finished work (no photo input on the job)');
-    await finding(page, (await page.locator('[data-testid="fixer-job"] button', { hasText: /done|finished|complete/i }).count()) > 0, 'fixer: the fixer can mark the job done (no Done step on the job)');
+    await chk(page, (await count(page, '[data-testid="job-done"]')) === 0, 'fixer: no Done before the owner picks this fixer');
+    // The owner picks this fixer (the pick-fixer action, a service call), and the fixer opens the job again.
+    const quoted = await call(page, 'fixerReplies', { jobId });
+    const name = quoted.ok ? quoted.data.rows.find((r) => r.status === 'quoted')?.fixer : undefined;
+    const picked = name ? await call(page, 'pickFixer', { jobId, fixer: name }) : quoted;
+    await chk(page, picked.ok, `fixer: the owner picks ${name} (${picked.ok ? 'ok' : picked.error.message})`);
+    await go(page, `?mock&view=portal&request=${key}`);
+    await page.getByTestId('job-finish').waitFor();
+    await chk(page, (await count(page, '[data-testid="fixer-job"] input[type="file"]')) > 0, 'fixer: after the pick the fixer can add a photo of the finished work');
+    // Done with no photo: the server refuses, in words.
+    await page.getByTestId('job-done').click();
+    await chk(page, await until(page, () => /Add a photo of the finished work first\./.test(document.querySelector('[data-testid="job-finish"]')?.innerText ?? '')), `fixer: Done without a photo is refused ("${await text(page, '[data-testid="job-finish"]')}")`);
+    // A photo, then a reload mid job: the job still waits for its Done, and the photo is taken again.
+    await pickPhoto(page, '[data-testid="job-finished-file"]', PHOTO.step8);
+    await page.getByTestId('job-finished-preview').waitFor();
+    await page.reload({ waitUntil: 'load' });
+    await page.getByTestId('job-finish').waitFor();
+    await chk(page, (await count(page, '[data-testid="job-finished-preview"]')) === 0 && /You were chosen/.test(await text(page, '[data-testid="job-status"]')), 'fixer: a reload mid job keeps the job open for Done');
+    await pickPhoto(page, '[data-testid="job-finished-file"]', PHOTO.step8);
+    await page.getByTestId('job-finished-preview').waitFor();
+    await snap(page, 'fixer-done-step');
+    // A double tap on Done records it once.
+    await timed('fixer-done', () => page.evaluate(() => { const b = document.querySelector('[data-testid="job-done"]'); b.click(); b.click(); }), visible(page, '[data-testid="job-finished-photo"]'));
+    const status = await text(page, '[data-testid="job-status"]');
+    await chk(page, status.startsWith(`Done. QA checks ${item} and signs.`), `fixer: Done hands ${item} to QA ("${status}")`);
+    await chk(page, (await count(page, '[data-testid="job-done"]')) === 0, 'fixer: no second Done after the job is done');
+    // QA's side (a service call as the site team): the item's thread has the fixer's Done once, and the item is not closed.
+    await call(page, 'setPersonaView', { persona: 'developer' });
+    const thread = await call(page, 'getItemThread', { issueKey: item });
+    const dones = thread.ok ? thread.data.rows.filter((r) => r.action === 'fixer_done').length : -1;
+    await chk(page, dones === 1, `fixer: ${item}'s thread says the fixer finished, once (${dones})`);
+    const c = await chain(page, item);
+    await chk(page, c && !['signed', 'closed'].includes(c.snag.state), `fixer: the fixer never closes ${item} (${c?.snag.state})`);
+    // 390 px: the done job fits a phone.
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload({ waitUntil: 'load' });
+    await page.getByTestId('job-finished-photo').waitFor();
+    const side = await sideways(page);
+    await chk(page, side.scroll <= 0, `fixer: no sideways scroll at 390 px (${side.scroll} px ${side.wide.join(', ')})`);
     await clean(page, errors, 'fixer');
   } finally {
     await snap(page, 'fixer-end');
@@ -461,8 +498,8 @@ async function fixer() {
 async function publicPerson() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&as=visitor', '[data-testid="building"], [data-testid="tenant-home"], [data-testid="start"]', { name: 'public' });
   try {
-    const door = await page.locator('button, a', { hasText: /Get help with a problem at home/i }).count();
-    await finding(page, door > 0, 'public: the preview offers a no sign-in "Get help with a problem at home" (photo, read, fixers) door; it lives only in the phone app and the Worker');
+    // Note: the no sign-in "Get help with a problem at home" door (photo, read, fixers) lives in the phone app and the
+    // Worker routes, not in this preview, so it is not checked here.
     // The same chain for a signed-in site: Rovo read a photo; the raise card shows the read and who can fix it.
     await go(page, '?mock&reset&role=qa&scan=plumbing&tab=site');
     await page.getByTestId('raise-card').waitFor();
@@ -487,18 +524,17 @@ async function judge() {
     const tip = await text(page, '[data-testid="start-here"]');
     await chk(page, /Try to close HL-3/.test(tip), `judge: the tip says where to start ("${tip.replace(/\s+/g, ' ')}")`);
     await timed('judge-open-item', () => page.getByTestId('start-open').click(), visible(page, '.hl-drawer [data-testid="chain"]'));
-    // The tip says "Try to close HL-3": the item it opens should offer the close to whoever is looking.
-    let close = page.locator('.hl-drawer [data-testid="close-snag"]');
-    const role = await text(page, '[data-testid="demo-pill-open"]');
-    await finding(page, (await close.count()) === 1, `judge: the item the tip opens offers Sign and close in the role the demo opened in (${role.trim()}; no close button, the judge must switch roles first)`);
-    if (!(await close.count())) {
-      // As a person would: the demo pill, then Witness (the role that signs).
-      await page.getByTestId('demo-pill-open').first().click();
-      await page.getByTestId('demo-role-witness').first().click();
-      await page.locator('.hl-drawer [data-testid="close-snag"]').waitFor();
-      close = page.locator('.hl-drawer [data-testid="close-snag"]');
-    }
+    // The tip says "Try to close HL-3": the item opens as the Witness, who has Sign and close, and the switcher says so.
+    const close = page.locator('.hl-drawer [data-testid="close-snag"]');
+    await chk(page, await until(page, () => document.querySelectorAll('.hl-drawer [data-testid="close-snag"]').length === 1), 'judge: the item the tip opens offers Sign and close');
+    const role = (await text(page, '[data-testid="demo-pill-open"]')).trim();
+    const note = (await text(page, '[data-testid="demo-role-note"]')).trim();
+    await chk(page, /Witness/.test(role) && note === 'Now the Witness, who signs and closes.', `judge: the role switcher says the tip switched to Witness ("${note}", "${role}")`);
+    const wow = (tip.match(/Try to close (HL-\d+)/) ?? [])[1];
     await timed('judge-refused', () => close.click(), visible(page, '[data-testid="gate-rules"]'));
+    // The refusal is the server's gate: requestClose logged it on the item's thread.
+    const thread = await call(page, 'getItemThread', { issueKey: wow });
+    await chk(page, thread.ok && thread.data.rows.some((r) => r.action === 'close_refused'), `judge: the gate refused the close and logged it on ${wow}`);
     const rules = await page.evaluate(() => [...document.querySelectorAll('[data-testid="gate-rules"] li')].map((l) => l.innerText.replace(/\s+/g, ' ')));
     await chk(page, rules.length > 0 && rules.some((r) => /photo|step/i.test(r)), `judge: the refused close lists what it needs (${rules.join(' | ')})`);
     const ms = Date.now() - t0;

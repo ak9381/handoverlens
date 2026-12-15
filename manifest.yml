@@ -790,6 +790,11 @@ modules:
           type: string
           required: false
           description: Your one sentence read of the photo, a suggestion. 300 characters max.
+        issueKey:
+          title: Punch item
+          type: string
+          required: false
+          description: The key of the person's own punch item, when they ask from one. The fixers then see its photo.
     - key: fixer-replies
       name: List fixer replies
       function: act-fixer-replies

@@ -1,10 +1,11 @@
 // The fixer's screens in the help center: the "Join as a fixer" form, and a job request to reply to with a price and
 // an earliest date, or a decline. Phone first, one job per screen. No street address is ever shown here.
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import type { FixerPortalView } from '@app/service/fixers';
 import { call } from './api';
 import { CONSENT_LINE } from '@app/core/publicDirectory';
 import { ErrorMsg } from './ui';
+import { preparePhoto } from './photo';
 
 const requestParam = () => new URLSearchParams(location.search).get('request') ?? undefined;
 const TRADE_WORDS: Record<string, string> = { roofer: 'Roofer', plumber: 'Plumber', electrician: 'Electrician', hvac: 'HVAC', 'general-contractor': 'General contractor', 'drywall-painter': 'Drywall and paint', 'mold-water': 'Water damage and mold', 'structural-engineer': 'Structural engineer' };
@@ -78,7 +79,64 @@ function JoinForm({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'join' 
   );
 }
 
-const STATUS_WORDS: Record<string, string> = { quoted: 'You sent your price.', declined: 'You declined this job.', chosen: 'You were chosen. The person will contact you with the address.', not_chosen: 'You were not chosen: The person picked another fixer.' };
+const STATUS_WORDS: Record<string, string> = { quoted: 'You sent your price.', declined: 'You declined this job.', chosen: 'You were chosen. The person will contact you with the address.', not_chosen: 'You were not chosen: The person picked another fixer.', done: 'Done. Your photo of the finished work is saved.' };
+
+/** One stored photo on the fixer's own job, read through the job (the fixer has no access to the item itself). */
+function JobPhoto({ which, alt, testId }: { which: 'defect' | 'finished'; alt: string; testId: string }) {
+  const [src, setSrc] = useState<string | null>(null);
+  useEffect(() => {
+    let live = true;
+    call<{ dataUrl?: string }>('fixerJobPhoto', { requestKey: requestParam(), which }).then((r) => live && r.ok && r.data.dataUrl && setSrc(r.data.dataUrl));
+    return () => {
+      live = false;
+    };
+  }, [which]);
+  return (
+    <figure className="hl-fixer-photo">
+      {src ? <img className="hl-photo big" src={src} alt={alt} data-testid={testId} /> : <span className="hl-photo big" aria-hidden="true" />}
+      <figcaption className="hl-fixer-note">{alt}</figcaption>
+    </figure>
+  );
+}
+
+/** After the pick: a photo of the finished work, then Done. The item goes to QA, who checks and signs. */
+function FinishJob({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'job' }>; onChange: (v: FixerPortalView) => void }) {
+  const [photo, setPhoto] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const file = useRef<HTMLInputElement>(null);
+  const pick = async (f?: File) => {
+    if (!f) return;
+    setErr(null);
+    try {
+      setPhoto((await preparePhoto(f)).dataUrl);
+    } catch {
+      setErr('That file is not a photo this phone can read. Take another.');
+    }
+  };
+  const done = async () => {
+    if (busy) return;
+    setBusy(true);
+    setErr(null);
+    // No photo: the server refuses and says why, so the rule lives in one place.
+    const r = await call<FixerPortalView>('fixerJobDone', { requestKey: requestParam(), ...(photo ? { dataUrl: photo } : {}) });
+    setBusy(false);
+    if (!r.ok) return setErr(r.error.message);
+    onChange(r.data);
+  };
+  return (
+    <div className="hl-fixer-finish" data-testid="job-finish">
+      <input ref={file} type="file" accept="image/*" capture="environment" hidden data-testid="job-finished-file" onChange={async (e) => { await pick(e.target.files?.[0]); e.target.value = ''; }} />
+      {photo && <img className="hl-photo big" src={photo} alt="Your photo of the finished work" data-testid="job-finished-preview" />}
+      <div className="hl-portal-ask">
+        <button type="button" className={`hl-btn big${photo ? '' : ' primary'}`} disabled={busy} data-testid="job-finished-add" onClick={() => file.current?.click()}>{photo ? 'Take another photo' : 'Add a photo of the finished work'}</button>
+        <button type="button" className={`hl-btn big${photo ? ' primary' : ''}`} disabled={busy} data-testid="job-done" onClick={done}>{busy ? 'Sending...' : 'Done'}</button>
+      </div>
+      <p className="hl-fixer-note">{v.issueKey ? `QA checks ${v.issueKey} and signs. You do not close it.` : 'The person sees your photo.'}</p>
+      {err && <ErrorMsg message={err} />}
+    </div>
+  );
+}
 
 function JobReply({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'job' }>; onChange: (v: FixerPortalView) => void }) {
   const [price, setPrice] = useState('');
@@ -106,7 +164,10 @@ function JobReply({ v, onChange }: { v: Extract<FixerPortalView, { kind: 'job' }
         {v.answers && <><dt>Their answers</dt><dd className="hl-fixer-answers">{v.answers}</dd></>}
         {v.photoRead && <><dt>Photo read (a suggestion)</dt><dd>{v.photoRead}</dd></>}
       </dl>
-      {v.status !== 'sent' && <p className="hl-portal-lead" role="status" data-testid="job-status">{STATUS_WORDS[v.status]}{v.price !== undefined ? ` $${v.price}, from ${v.earliest}.` : ''}</p>}
+      {v.photo && <JobPhoto which="defect" alt="The problem, from the person's report" testId="job-photo" />}
+      {v.status !== 'sent' && <p className="hl-portal-lead" role="status" data-testid="job-status">{v.status === 'done' && v.issueKey ? `Done. QA checks ${v.issueKey} and signs.` : STATUS_WORDS[v.status]}{v.price !== undefined ? ` $${v.price}, from ${v.earliest}.` : ''}</p>}
+      {v.status === 'chosen' && <FinishJob v={v} onChange={onChange} />}
+      {v.finishedPhoto && <JobPhoto which="finished" alt="Your photo of the finished work" testId="job-finished-photo" />}
       {v.status === 'sent' && (
         <div className="hl-portal-fields">
           <div className="hl-fixer-two">
