@@ -1,5 +1,6 @@
-// Forge KVS reads are billed by size (0.1 GB free per app per month; an empty read counts as 1 KB). This test counts
-// every store read the real handlers make against the DemoDev seed and fails when an operation reads more than today.
+// Forge KVS reads and writes are billed by size (0.1 GB free each per app per month; an empty read counts as 1 KB). This
+// test counts every store read and write the real handlers make against the DemoDev seed and fails when an operation
+// reads or writes more than today.
 // KVS_BUDGET_OUT=<file> writes the full measurement as JSON (used for the budget write-up).
 import { describe, expect, it, vi } from 'vitest';
 import { readFileSync, writeFileSync } from 'node:fs';
@@ -15,8 +16,18 @@ vi.mock('../src/forge/photoLooker', () => ({ ForgePhotoLooker: class { async loo
 
 const EMPTY = 1024;
 const READ = /^(get|list|find|claim)/;
-type Tally = { calls: number; bytes: number; memo: number; by: Record<string, { calls: number; bytes: number }>; error?: string };
-const zero = (): Tally => ({ calls: 0, bytes: 0, memo: 0, by: {} });
+type Tally = { calls: number; bytes: number; memo: number; by: Record<string, { calls: number; bytes: number }>; writes: number; wbytes: number; wby: Record<string, { calls: number; bytes: number }>; error?: string };
+const zero = (): Tally => ({ calls: 0, bytes: 0, memo: 0, by: {}, writes: 0, wbytes: 0, wby: {} });
+const NOT_STORE = new Set(['snapshot', 'restore']);
+/**
+ * Bytes a write sends. The pricing page does not say how writes are measured; assumed here: the value's size (a key
+ * argument before it is not counted) and 1 KB per deleted key, like an empty read.
+ */
+function writeSize(prop: string, args: unknown[]): number {
+  if (prop.startsWith('delete') || prop === 'removeSnag' || prop === 'clearChain') return EMPTY * (Array.isArray(args[0]) ? args[0].length : 1);
+  const vals = typeof args[0] === 'string' && args.length > 1 ? args.slice(1) : args;
+  return vals.reduce<number>((n, v) => n + (typeof v === 'string' ? v.length : JSON.stringify(v ?? null).length), 0);
+}
 let tally = zero();
 /** memo: what the same journey would read if each invocation kept what it read until its next write. */
 let seen = new Set<string>();
@@ -28,7 +39,16 @@ function counting(store: MemoryStore): MemoryStore {
     get(t, prop, recv) {
       const v = Reflect.get(t, prop, recv);
       if (typeof v !== 'function' || typeof prop !== 'string') return v;
-      if (!READ.test(prop)) return (...args: unknown[]) => { seen = new Set(); return v.apply(t, args); };
+      if (!READ.test(prop)) {
+        if (NOT_STORE.has(prop)) return v.bind(t);
+        return (...args: unknown[]) => {
+          seen = new Set();
+          const bytes = writeSize(prop, args);
+          const m = (tally.wby[prop] ??= { calls: 0, bytes: 0 });
+          m.calls++; m.bytes += bytes; tally.writes++; tally.wbytes += bytes;
+          return v.apply(t, args);
+        };
+      }
       return async (...args: unknown[]) => {
         const out = await v.apply(t, args);
         // The Forge store adds reads the in-memory one does not: listSnags is one query per state (9), listUnits and
@@ -110,6 +130,22 @@ const CEILING: Record<string, number> = {
   'demo reset (UI, batches of 5)': 1491968,
 };
 
+/** Write ceilings (bytes written; $1.09/GB, 20x the read price): today's plus 10%. Reads-only screens stay at 0. */
+const CEILING_W: Record<string, number> = {
+  'demo first load (Try the demo, all parts)': 466944,
+  'demo reset (UI, batches of 5)': 473088,
+  'tower dashboard load': 0,
+  'VP page load': 0,
+  'Teamwork Graph sync': 3072,
+  'issue panel open': 0,
+  'phone capture (create+photo update events)': 69632,
+  'unit open (3D)': 0,
+  'daily scheduled job': 0,
+  'issue updated event': 1024,
+  'comment trigger (phone answer)': 0,
+  'comment trigger (plain comment)': 0,
+};
+
 async function measure(job: () => Promise<unknown>) {
   await freshSite();
   site.store = counting(site.store);
@@ -121,8 +157,9 @@ async function measure(job: () => Promise<unknown>) {
 
 describe('KVS read budget', () => {
   it('measures every journey, resolver, Rovo action and trigger', async () => {
-    const rows: { op: string; error?: string; calls: number; bytes: number; memo: number; top: string }[] = [];
-    const add = (op: string, t: Tally) => rows.push({ op, ...(t.error ? { error: t.error } : {}), calls: t.calls, bytes: t.bytes, memo: t.memo, top: Object.entries(t.by).sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 3).map(([k, v]) => `${k} x${v.calls} ${Math.round(v.bytes / 1024)}K`).join(', ') });
+    const rows: { op: string; error?: string; calls: number; bytes: number; memo: number; top: string; writes: number; wbytes: number; wtop: string }[] = [];
+    const add = (op: string, t: Tally) => rows.push({ op, ...(t.error ? { error: t.error } : {}), calls: t.calls, bytes: t.bytes, memo: t.memo, top: Object.entries(t.by).sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 3).map(([k, v]) => `${k} x${v.calls} ${Math.round(v.bytes / 1024)}K`).join(', '),
+      writes: t.writes, wbytes: t.wbytes, wtop: Object.entries(t.wby).sort((a, b) => b[1].bytes - a[1].bytes).slice(0, 3).map(([k, v]) => `${k} x${v.calls} ${Math.round(v.bytes / 1024)}K`).join(', ') });
     for (const [op, run] of Object.entries(JOURNEYS)) add(op, await measure(run));
     for (const r of rows) expect(r.error, r.op).toBeUndefined();
     // The full sweep (every resolver and Rovo action, about a minute) runs only when writing the measurement.
@@ -133,7 +170,9 @@ describe('KVS read budget', () => {
     }
     rows.sort((a, b) => b.bytes - a.bytes);
     if (process.env.KVS_BUDGET_OUT) writeFileSync(process.env.KVS_BUDGET_OUT, JSON.stringify(rows, null, 1));
+    expect(Object.keys(CEILING_W).filter((op) => !rows.some((r) => r.op === op))).toEqual([]);
     expect(Object.keys(CEILING).filter((op) => !rows.some((r) => r.op === op))).toEqual([]);
     for (const r of rows) if (CEILING[r.op] !== undefined) expect(r.bytes, r.op).toBeLessThanOrEqual(CEILING[r.op]);
+    for (const r of rows) if (CEILING_W[r.op] !== undefined) expect(r.wbytes, `${r.op} (writes)`).toBeLessThanOrEqual(CEILING_W[r.op]);
   }, 600_000);
 });
