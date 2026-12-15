@@ -8,7 +8,7 @@ import { comebackRate } from './scorecard';
 import { money } from './bill';
 import { siteDay } from './muster';
 import { statusBucket } from './state';
-import type { CauseBucket, Cited, HeldLine, Opened, Rollup, StepGroup, Trail, TrailItem, VpNumbers } from './vpTypes';
+import type { CauseBucket, Cited, HeldLine, Opened, Rollup, StepGroup, Trail, TrailItem, VpNumbers, Rework } from './vpTypes';
 
 export type ItemFacts = {
   snag: Snag;
@@ -24,7 +24,7 @@ export type ItemFacts = {
   total: number;
 };
 /** weekFrom, weekTo: site days (YYYY-MM-DD). overdue: the keys the due rules found late. */
-export type VpInput = { facts: ItemFacts[]; wos: WorkOrder[]; lines: HeldLine[]; overdue: Set<string>; now: string; weekFrom: string; weekTo: string; currency: string; timeZone?: string };
+export type VpInput = { facts: ItemFacts[]; wos: WorkOrder[]; lines: HeldLine[]; overdue: Set<string>; now: string; weekFrom: string; weekTo: string; currency: string; timeZone?: string; /** Back-charge ledger prices by item (src/core/ledger.ts), for a return visit with no pay app line yet. */ rulePrices?: Record<string, number> };
 
 export const VP_NOTE =
   "Counted from punch items, causes, steps, decisions and pay app lines stored in SmartSnagFix. A comeback counts against the contractor who fixed the first visit. Under five closed items the rate is a count. Money held is the hold on pay app lines; on a bill not yet certified it is SmartSnagFix's recommendation.";
@@ -196,6 +196,61 @@ export function rollups(input: VpInput): Rollup[] {
       payers: [...payers.values()],
     };
   });
+}
+
+export const REWORK_BASIS = 'Rework dollars are the pay app lines billed on first visits that came back and on their return visits. A return visit with no pay app line yet counts at its back-charge rule price.';
+
+/**
+ * The VP headline. Reopen rate: closed items that came back, out of all closed items (each counted once, however many
+ * times it came back). Rework dollars per trade: what was billed on a first visit that came back and on its return
+ * visit, under the trade of the work order that billed it; a return visit not billed yet counts at the ledger's rule
+ * price under the trade that fixes it. Nothing is estimated: an item with neither adds no dollars.
+ */
+export function rework(input: VpInput): Rework {
+  const live = input.facts.filter((f) => isLive(f.snag));
+  const byKey = new Map(live.map((f) => [f.snag.issueKey, f]));
+  const closed = live.filter((f) => isClosed(f.snag));
+  const comebacks = live.filter((f) => f.snag.comebackOf && byKey.has(f.snag.comebackOf));
+  const firsts = new Set(comebacks.map((f) => f.snag.comebackOf!));
+  const reopened = closed.filter((f) => firsts.has(f.snag.issueKey)).map((f) => f.snag.issueKey);
+  const tradeOf = new Map(input.wos.map((w) => [w.woId, w.trade]));
+  const rows = new Map<string, { n: number; sources: string[]; units: Set<string> }>();
+  const onUnit = new Map<string, { n: number; sources: string[] }>();
+  const add = (trade: string | undefined, n: number, source: string, unitId: string | undefined) => {
+    if (!trade || !(n > 0)) return;
+    const r = rows.get(trade) ?? { n: 0, sources: [], units: new Set<string>() };
+    r.n += n;
+    if (!r.sources.includes(source)) r.sources.push(source);
+    if (unitId) r.units.add(unitId);
+    rows.set(trade, r);
+    if (!unitId) return;
+    const u = onUnit.get(unitId) ?? { n: 0, sources: [] };
+    u.n += n;
+    if (!u.sources.includes(source)) u.sources.push(source);
+    onUnit.set(unitId, u);
+  };
+  const billed = new Set<string>();
+  for (const l of input.lines) {
+    if (!l.issueKey || !(firsts.has(l.issueKey) || comebacks.some((f) => f.snag.issueKey === l.issueKey))) continue;
+    billed.add(l.issueKey);
+    add(tradeOf.get(l.woId), l.amount, l.issueKey, byKey.get(l.issueKey)?.snag.unitId);
+  }
+  for (const f of comebacks) {
+    const price = input.rulePrices?.[f.snag.issueKey];
+    if (!billed.has(f.snag.issueKey) && price) add(tradeOf.get(f.snag.woId), price, f.snag.issueKey, f.snag.unitId);
+  }
+  const byTrade = [...rows.entries()].map(([trade, r]) => ({ trade, n: sum([r.n]), text: money(sum([r.n]), input.currency), sources: r.sources, units: [...r.units] })).sort((a, b) => b.n - a.n || a.trade.localeCompare(b.trade));
+  const total = sum(byTrade.map((r) => r.n));
+  return {
+    reopened: cited(reopened, closed.length ? `${reopened.length} of ${closed.length}` : 'none closed'),
+    closed: closed.length,
+    rate: closed.length ? comebackRate(reopened.length, closed.length) : 'none closed',
+    total: { n: total, text: money(total, input.currency), sources: uniq(byTrade.flatMap((r) => r.sources)) },
+    byTrade,
+    byUnit: [...onUnit.entries()].map(([unitId, u]) => ({ unitId, n: sum([u.n]), text: money(sum([u.n]), input.currency), sources: u.sources })).sort((a, b) => b.n - a.n || a.unitId.localeCompare(b.unitId)),
+    units: uniq(comebacks.flatMap((f) => [f.snag.unitId, byKey.get(f.snag.comebackOf!)?.snag.unitId])),
+    basis: REWORK_BASIS,
+  };
 }
 
 /** The VP's strip: one project's numbers, each with the punch items (or pay app lines) behind it. */

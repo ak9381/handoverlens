@@ -24,7 +24,7 @@ describe('1. the portal module reaches only the portal calls', () => {
     expect(!role.ok && role.error?.code).toBe('FORBIDDEN_ROLE');
     expect(await site.store.getPersona(CREW)).toBeUndefined();
     const before = await site.store.getSnag('HL-3');
-    for (const name of ['signAndClose', 'reviewPlan', 'witnessStage', 'reviewPayer', 'getSnagChain', 'getPhoto', 'setPersonaView', 'resetDemo', 'videoStory']) {
+    for (const name of ['signAndClose', 'reviewPlan', 'witnessStage', 'reviewPayer', 'getSnagChain', 'getPhoto', 'getClip', 'setPersonaView', 'resetDemo', 'videoStory']) {
       const r = await invoke(name, { issueKey: 'HL-3', role: 'witness', photoKey: 'HL-3/x' }, CREW, portal);
       expect([name, r.ok, r.error?.code]).toEqual([name, false, 'FORBIDDEN_ROLE']);
     }

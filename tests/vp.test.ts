@@ -6,6 +6,7 @@ import type { HandoverService } from '../src/service/service';
 import { sheetTotalsLine } from '../src/core/runningBill';
 import { SEED_ACTORS, SEED_NAMES } from '../src/seed/demodev';
 import type { ThreadRow } from '../src/core/vpTypes';
+import { rework } from '../src/core/trail';
 import { makeService } from './helpers';
 import { bigProject } from './bigProject';
 
@@ -73,6 +74,29 @@ describe('VP summary', () => {
     expect(s.numbers.backCharges.sources).toEqual(['HL-1', 'HL-14', 'HL-16', 'HL-21', 'HL-22']);
     expect(s.note).toMatch(/^Counted from punch items/);
     expect(JSON.stringify(s)).not.toMatch(/[–—]|NaN/);
+  });
+
+  it('headline: reopen rate with its n, rework dollars per trade from pay app lines, the units behind them', async () => {
+    const m = await seeded();
+    const r = data(await m.vp.getVpSummary(me, {})).rework;
+    // Five of the eight closed items came back (each once, though three items came back after HL-16 and its chain).
+    expect(r.reopened).toEqual({ n: 5, text: '5 of 8', sources: ['HL-9', 'HL-14', 'HL-16', 'HL-21', 'HL-22'] });
+    expect([r.closed, r.rate]).toEqual([8, '63%']);
+    // HL-14's first visit ($450) and its return visit HL-19 ($650) on WO-113's pay app: $1,100 under that work order's trade.
+    expect(r.byTrade).toEqual([{ trade: 'Plumbing', n: 1100, text: '$1,100', sources: ['HL-14', 'HL-19'], units: ['A-13-1302'] }]);
+    expect(r.byUnit).toEqual([{ unitId: 'A-13-1302', n: 1100, text: '$1,100', sources: ['HL-14', 'HL-19'] }]);
+    expect(r.total).toMatchObject({ n: 1100, text: '$1,100' });
+    expect(r.units).toContain('A-13-1302');
+    expect(r.basis).toMatch(/pay app lines/);
+  });
+
+  it('headline: under five closed the rate is a count, nothing closed says so, and a return visit with no pay app line counts at the rule price', () => {
+    const sn = (issueKey: string, state: string, extra: object = {}) => ({ snag: { issueKey, unitId: 'A-02-0201', room: 'Bath', state, woId: 'WO-1', triage: 'accepted', ...extra }, records: [], stepName: () => undefined, proven: 0, total: 0 }) as never;
+    const base = { wos: [{ woId: 'WO-1', trade: 'Tiling', contractorName: 'T', discipline: 'architectural' }] as never, lines: [], overdue: new Set<string>(), now: '', weekFrom: '', weekTo: '', currency: 'USD' };
+    expect(rework({ ...base, facts: [sn('X-1', 'raised')] })).toMatchObject({ rate: 'none closed', closed: 0, byTrade: [], total: { n: 0 } });
+    const r = rework({ ...base, facts: [sn('X-1', 'closed'), sn('X-2', 'closed'), sn('X-3', 'raised', { comebackOf: 'X-1' }), sn('X-4', 'raised', { comebackOf: 'X-1' })], rulePrices: { 'X-3': 300 } });
+    expect([r.rate, r.reopened.text, r.reopened.sources]).toEqual(['1 of 2', '1 of 2', ['X-1']]);
+    expect(r.byTrade).toEqual([{ trade: 'Tiling', n: 300, text: '$300', sources: ['X-3'], units: ['A-02-0201'] }]);
   });
 
   it('projects: one option, the Settings project key with its name', async () => {

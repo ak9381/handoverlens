@@ -11,7 +11,13 @@ export type CauseBucket = { cause: CauseClass | 'waiting' | 'not_recorded'; keys
 export type Rollup = { contractor: string; trade: string; woIds: string[]; items: Cited; closed: Cited; provenFirstTime: Cited; comebacks: Cited; byStep: StepGroup[]; causes: CauseBucket[]; held: Cited & { recommended: boolean }; payers: { kind: PayerDraft['payerKind']; status: PayerDraft['status']; keys: string[] }[] };
 export type Discrepancy = { rule: 'comebacks_at_step' | 'held_grew' | 'first_time_dropped' | 'crew_above_headcount' | 'waiting_review'; text: string; sources: string[]; ask: string };
 export type VpNumbers = { open: Cited; overdue: Cited; provenThisWeek: Cited; provenFirstTime: Cited; comebacks: Cited; held: Cited & { recommended: boolean }; backCharges: Cited };
-export type VpSummary = { asOf: string; week: { from: string; to: string }; currency: string; numbers: VpNumbers; contractors: Rollup[]; discrepancies: Discrepancy[]; note: string };
+/**
+ * The VP headline: the share of closed items that came back, and what the rework cost per trade. units: the units a
+ * comeback sits in (the tower lights them). basis says in words where the dollars come from.
+ */
+export type ReworkTrade = { trade: string; n: number; text: string; sources: string[]; units: string[] };
+export type Rework = { reopened: Cited; closed: number; rate: string; total: Cited; byTrade: ReworkTrade[]; /** Rework dollars on each unit, for the tower: the unit's blocks are this long. */ byUnit: { unitId: string; n: number; text: string; sources: string[] }[]; units: string[]; basis: string };
+export type VpSummary = { asOf: string; week: { from: string; to: string }; currency: string; numbers: VpNumbers; rework: Rework; contractors: Rollup[]; discrepancies: Discrepancy[]; note: string };
 export type ThreadRow = { key: string; at: string; actor: string; role?: Role | 'owner' | 'app'; action: string; words: string; evidence: { photoKey?: string; reading?: string; crew?: string; cite?: string; ownerWords?: string; /** A re-check: the proof photo it was compared with, and when that was signed or recorded. */ beforeKey?: string; beforeAt?: string; beforeHint?: string }; reason?: string; seq?: number; demo?: boolean };
 export type WaitingOn = 'witness' | 'headcount' | 'claim' | 'sign' | 'triage' | 'check';
 export type NotifyPlan = { role: Role; waitingOn: WaitingOn; mention: string[]; more: number; text: string; /** Demo mode: the signed-in person is mentioned anyway, marked "Demo" (owner decision 14 Dec). */ demo?: boolean };

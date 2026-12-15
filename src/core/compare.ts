@@ -55,7 +55,7 @@ type PhaseInput = {
  * Where the defect is on the raise photo: only a phone capture stores the fingertip there (pinX and pinY are then
  * fractions of the photo). A pin on the plan or in a room is not a spot on the photo.
  */
-export function raiseSpot(s: PhaseInput['snag']): Spot | undefined {
+export function raiseSpot(s: Pick<PhaseInput['snag'], 'source' | 'pinOnPlan' | 'pinX' | 'pinY'>): Spot | undefined {
   if (s.source !== 'field' || s.pinOnPlan || typeof s.pinX !== 'number' || typeof s.pinY !== 'number') return undefined;
   return { x: s.pinX, y: s.pinY };
 }

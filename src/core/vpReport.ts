@@ -50,6 +50,7 @@ export function vpReportPage(s: VpSummary, meta: { projectName: string; writtenB
     `<p><strong>${esc(meta.projectName)}</strong>, week of ${esc(s.week.from)} to ${esc(s.week.to)}, written by ${esc(meta.writtenBy)} on ${esc(s.asOf.slice(0, 10))}</p>`,
     '<h2>Numbers</h2>',
     `<table><tbody><tr><th>Number</th><th>Value</th><th>Items</th></tr>${numbers}</tbody></table>`,
+    `<p>Reopen rate: ${esc(s.rework.reopened.text)} closed items came back${s.rework.reopened.sources.length ? ` (${esc(s.rework.reopened.sources.join(', '))})` : ''}. Rework: ${esc(s.rework.byTrade.length ? s.rework.byTrade.map((t) => `${t.text} ${t.trade}`).join(', ') : 'no rework dollars on record')}. ${esc(s.rework.basis)}</p>`,
     '<h2>Out of line, found by rules</h2>',
     s.discrepancies.length
       ? `<table><tbody><tr><th>Rule</th><th>What the rule found</th><th>Items</th></tr>${s.discrepancies.map((d) => `<tr><td>${esc(RULE_LABELS[d.rule])}</td><td>${esc(d.text)}</td><td>${esc(d.sources.join(', '))}</td></tr>`).join('')}</tbody></table>`

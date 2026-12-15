@@ -39,6 +39,33 @@ describe('two trigger runs for one capture (live 15 Dec: HL-62 got its triage no
   });
 });
 
+describe('what a phone capture shows on lists and the record (wave 2B)', () => {
+  it('the waiting row carries the spot and the clip flag; getClip returns the clip as the app read it', async () => {
+    const { svc, jira, key } = await seeded(true);
+    const clip = await jira.addAttachment(key, 'clip.mp4', new TextEncoder().encode('clip bytes'), 'video/mp4');
+    jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { ...cap, trade: '' }, photoDataUrl: jpeg('phone'), clip: { id: clip.id, fileName: 'clip.mp4' } });
+    expect((await svc.ingestCapture(key, 'qa-phone')).ok).toBe(true);
+    const d = await svc.getDashboard({ accountId: 'akash' });
+    const row = d.ok ? d.data.approvals.find((a) => a.issueKey === key) : undefined;
+    expect(row).toMatchObject({ clip: true, photo: { spot: { x: 0.4, y: 0.7 } } });
+    // A seeded item raised on the plan has a pin on the plan, not a spot on its photo, and no clip.
+    const other = d.ok ? d.data.approvals.find((a) => a.issueKey === 'HL-10') : undefined;
+    expect(other?.photo?.spot).toBeUndefined();
+    expect(other?.clip).toBeUndefined();
+    const got = await svc.getClip({ accountId: 'akash' }, { issueKey: key });
+    expect(got.ok && got.data.dataUrl).toBe(`data:video/mp4;base64,${btoa('clip bytes')}`);
+    expect(await svc.getClip({ accountId: 'akash' }, { issueKey: 'HL-10' })).toMatchObject({ ok: false, error: { code: 'NOT_FOUND' } });
+  });
+
+  it('a clip too large to send in one answer is not sent: the panel links the attachment instead', async () => {
+    const { svc, jira, key } = await seeded(true);
+    const clip = await jira.addAttachment(key, 'clip.mp4', new Uint8Array(3_500_001), 'video/mp4');
+    jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { ...cap, trade: '' }, photoDataUrl: jpeg('phone'), clip: { id: clip.id, fileName: 'clip.mp4' } });
+    expect((await svc.ingestCapture(key, 'qa-phone')).ok).toBe(true);
+    expect(await svc.getClip({ accountId: 'akash' }, { issueKey: key })).toEqual({ ok: true, data: { tooBig: true } });
+  });
+});
+
 describe('phone capture ingest', () => {
   it('a photo picked from the gallery is marked on the item with its own time; a camera photo is not', async () => {
     const { svc, store, jira, key } = await seeded(true);

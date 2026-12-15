@@ -16,6 +16,15 @@ describe('handover record certificate', () => {
     expect(html).toContain('<strong>Proven and closed, Dec 9, 2026.</strong> 2 of 2 steps proven. Signed by Paula Nash, who recorded none of them, Dec 9, 2026, 3:30 PM.');
     expect(html).not.toMatch(/T\d\d:\d\d:\d\dZ/);
   });
+  it('a phone capture: the questions asked at the photo and the answers are on the record; an item with none has no such section', () => {
+    const html = buildHandoverReport({ ...base, records: [], photoRead: { seen: 'A brown stain on the ceiling.', answers: [{ q: 'Is it wet to the touch now?', a: 'yes, damp <now>' }] } });
+    expect(html).toContain('<h2>Questions at the photo</h2>');
+    expect(html).toContain('<tr><th>Is it wet to the touch now?</th><td>yes, damp &lt;now&gt;</td></tr>');
+    expect(html).toContain('Photo read, a suggestion: A brown stain on the ceiling.');
+    expect(buildHandoverReport({ ...base, records: [] })).not.toContain('Questions at the photo');
+    expect(buildHandoverReport({ ...base, records: [], photoRead: { seen: '', answers: [] } })).not.toContain('Questions at the photo');
+  });
+
   it('never claims the signer recorded none when they recorded one', () => {
     const html = buildHandoverReport({ ...base, snag: { ...base.snag, signedBy: 'priya', signedAt: '2026-12-09T21:30:00Z' }, records: [rec(1, 'ravi'), rec(2, 'priya')] });
     expect(html).toContain('2 of 2 steps proven. Signed by Paula Nash, Dec 9');

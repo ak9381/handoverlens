@@ -72,6 +72,7 @@ resolver.define('proposeFromProcedure', async (req: Req) => service().proposeFro
 resolver.define('reviewPlan', async (req: Req) => service().reviewPlan(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('uploadPhoto', async (req: Req) => service().uploadPhoto(caller(req), req.payload));
 resolver.define('getPhoto', async (req: Req) => service().getPhoto(caller(req), req.payload));
+resolver.define('getClip', async (req: Req) => service().getClip(caller(req), { issueKey: String(req.payload?.issueKey ?? '') }));
 resolver.define('compareRepair', async (req: Req) => service().compareRepair(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('recordStage', async (req: Req) => service().recordStage(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('witnessStage', async (req: Req) => service().witnessStage(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));

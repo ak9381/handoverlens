@@ -8,11 +8,12 @@ import { siteDay } from '../core/muster';
 import { money } from '../core/bill';
 import { dueFor } from '../core/rera';
 import { personOf } from '../core/sod';
-import { itemTrail, lineRef, rollups, vpNumbers, VP_NOTE, type ItemFacts, type VpInput } from '../core/trail';
+import { itemTrail, lineRef, rework, rollups, vpNumbers, VP_NOTE, type ItemFacts, type VpInput } from '../core/trail';
 import { discrepancies } from '../core/discrepancy';
 import { heldText, NUMBER_LABELS, vpReportPage, vpReportTitle } from '../core/vpReport';
 import type { HeldLine, ProjectOption, ThreadRow, Trail, TrailItem, VpSummary } from '../core/vpTypes';
 import type { RulesPack } from '../core/rules';
+import type { LedgerEntry } from '../core/ledger';
 import type { BillingDesk } from './billing';
 import { ratesNote } from './billing';
 import type { Caller, Deps, Settings, Store } from './ports';
@@ -132,11 +133,14 @@ export class VpDesk {
     const lines = await this.h.billing.heldLines(wos, s);
     const g = await this.gather(snags, wos, s, lines);
     const projects = this.projectOf(s);
+    // The ledger's rule price per item ('ledger:' rows, src/service/ledger.ts): a return visit not billed yet counts at it.
+    const rulePrices = Object.fromEntries((await this.h.store.listMeta<LedgerEntry>('ledger:')).filter((m) => m.value?.amount).map((m) => [m.value.issueKey, m.value.amount!]));
     return {
       asOf: g.input.now,
       week: { from: g.input.weekFrom, to: g.input.weekTo },
       currency: g.input.currency,
       numbers: vpNumbers(g.input),
+      rework: rework({ ...g.input, rulePrices }),
       contractors: rollups(g.input),
       discrepancies: discrepancies(g),
       note: VP_NOTE,

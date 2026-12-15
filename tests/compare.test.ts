@@ -182,6 +182,22 @@ describe('a repair photo runs the check once; it is a suggestion only', () => {
     expect(s.beforeAfter!.after.hint).toBeUndefined();
   });
 
+  it('the handover record of a phone capture carries the questions asked at the photo and the answers; another item has no such section', async () => {
+    const ctx = await setup();
+    await ctx.as('qa');
+    // HL-8 as a phone capture with a photo read on it (handoverlens.look), as the capture trigger leaves it.
+    await ctx.store.putSnag({ ...(await ctx.store.getSnag('HL-8'))!, source: 'field' });
+    await ctx.jira.setIssueProperty('HL-8', 'handoverlens.look', { round: 2, seen: 'A brown stain on the ceiling.', trade: 'mold-water', hazard: true, question: null, answers: [{ q: 'Is it wet to the touch now?', a: 'yes, damp to the touch' }], status: 'ready', model: 'sample', at: '2026-12-15T10:00:00Z' });
+    const r = await ctx.svc.createHandoverReport(me, { issueKey: 'HL-8' });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    const body = ctx.confluence.pages.get(r.data.pageId)!.body;
+    expect(body).toContain('<h2>Questions at the photo</h2>');
+    expect(body).toContain('<tr><th>Is it wet to the touch now?</th><td>yes, damp to the touch</td></tr>');
+    const other = await ctx.svc.createHandoverReport(me, { issueKey: 'HL-1' });
+    if (!other.ok) throw new Error(JSON.stringify(other));
+    expect(ctx.confluence.pages.get(other.data.pageId)!.body).not.toContain('Questions at the photo');
+  });
+
   it('the handover record shows both photos side by side with the AI line', async () => {
     const ctx = await setup();
     const { raise } = await ctx.recheckedHl8();

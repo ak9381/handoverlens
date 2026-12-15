@@ -51,6 +51,8 @@ export function buildHandoverReport(input: {
    * when there is one. urls absent: the photos were not attached, so only the line shows.
    */
   beforeAfter?: { urls?: { before: string; after: string }; line?: string };
+  /** A phone capture's photo read: what the model saw, and each follow-up question with the person's answer. */
+  photoRead?: { seen: string; answers: { q: string; a: string }[] };
 }): string {
   const { snag, rca, plan, procedure, payer, workorder, name } = input;
   const rules = input.rules ?? rulesFor();
@@ -95,6 +97,10 @@ export function buildHandoverReport(input: {
       ['Raised by / at', `${name(snag.raisedBy)}, ${when(snag.raisedAt, rules)}`],
       ['Signed by / at', snag.signedBy ? `${name(snag.signedBy)}, ${when(snag.signedAt, rules)}` : 'not signed'],
     ]),
+    // The follow-up questions asked at the photo and the person's answers, as they stand on the item.
+    ...(input.photoRead && (input.photoRead.seen || input.photoRead.answers.length)
+      ? [`<h2>Questions at the photo</h2>`, input.photoRead.seen ? `<p>Photo read, a suggestion: ${esc(input.photoRead.seen)}</p>` : '', input.photoRead.answers.length ? table(input.photoRead.answers.map((x) => [x.q, x.a])) : '']
+      : []),
     `<h2>Root cause</h2>`,
     table([
       ['Class', rca?.causeClass ?? ''],

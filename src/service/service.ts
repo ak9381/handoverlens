@@ -54,7 +54,8 @@ import type { AtomicOp, Caller, Deps, Settings } from './ports';
 import { PropertyBook } from './propertyBook';
 import { checkTriageChange, residentBrief, TRIAGE_FIELDS, type ResidentBrief, type TriageChange, type TriageField } from '../core/residentBrief';
 import { checkWalk, type Walk, type WalkSaved } from '../core/walk';
-import { COMPARE_PROPERTY, compareLine, phasesOf, raiseAndFinal, type Phase, type PhotoCompare } from '../core/compare';
+import { bytesToBase64 } from '../core/roomScan';
+import { COMPARE_PROPERTY, compareLine, phasesOf, raiseAndFinal, raiseSpot, type Phase, type PhotoCompare } from '../core/compare';
 import { CompareDesk } from './compare';
 import { LOOK_PROPERTY, LOOK_SOURCE_NOTE, lookDiscipline, lookLine, lookSettled, lookTradeWords, type PhotoLook } from '../core/look';
 import { buildReplay, chainKeys, replayState, type Replay, type ReplayItem } from '../core/replay';
@@ -1854,6 +1855,26 @@ export class HandoverService {
     });
   }
 
+  /**
+   * The phone's point-and-speak clip of one item, to play in place: the Jira attachment read as the app and returned as
+   * a data URL. The same guard as the item's panel. A clip over CLIP_INLINE_MAX is not sent (tooBig): the panel links
+   * the attachment instead.
+   */
+  async getClip(caller: Caller, p: { issueKey: string }): Promise<Result<{ dataUrl?: string; tooBig?: boolean }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role.');
+      const snag = await this.store.getSnag(String(p?.issueKey ?? '').trim().toUpperCase());
+      if (!snag?.clip || v.persona === 'tenant') return fail('NOT_FOUND', 'No clip on this punch item.');
+      const blocked = await this.guard(v, snag);
+      if (blocked) return blocked;
+      const bytes = await this.deps.jira.readAttachment(snag.clip.attachmentId).catch(() => undefined);
+      if (!bytes) return fail('NOT_FOUND', 'The clip could not be read from Jira.');
+      if (bytes.length > CLIP_INLINE_MAX) return ok({ tooBig: true });
+      return ok({ dataUrl: `data:video/mp4;base64,${bytesToBase64(bytes)}` });
+    });
+  }
+
   private async mayReadPhoto(caller: Caller, v: Viewer, key: string): Promise<boolean> {
     const crew = /^(labor|muster)\/([^/]+)\//.exec(key);
     if (crew) {
@@ -3440,7 +3461,10 @@ export class HandoverService {
       const pair = raiseAndFinal(phasesOf({ snag: c.snag, stages: stageStatuses(c), quickRecord: c.snag.lane === 'quick' ? latestRecords(c.records).get(1) : undefined, audit }));
       const cmp = pair ? await this.compareDesk().read(c.snag.issueKey) : undefined;
       const line = cmp && pair && cmp.before === pair.before.photoKey && cmp.after === pair.after.photoKey ? compareLine(c.snag.issueKey, cmp) : undefined;
-      const report = (urls?: { before: string; after: string }) => buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel, ...(urls || line ? { beforeAfter: { ...(urls ? { urls } : {}), ...(line ? { line } : {}) } } : {}) });
+      // A phone capture's follow-up questions and answers (handoverlens.look) go on the record with the item.
+      const look = c.snag.source === 'field' ? await this.readLook(c.snag.issueKey) : undefined;
+      const photoRead = look && (look.seen || look.answers?.length) ? { photoRead: { seen: look.seen ?? '', answers: look.answers ?? [] } } : {};
+      const report = (urls?: { before: string; after: string }) => buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel, ...photoRead, ...(urls || line ? { beforeAfter: { ...(urls ? { urls } : {}), ...(line ? { line } : {}) } } : {}) });
       const body = report();
       let title = reportTitle(c.snag, unitLabel);
       const existing = await this.findRecordPage(spaceKey, c.snag, unitLabel);
@@ -5038,14 +5062,23 @@ export function rulesSummary(r: RulesPack): RulesSummary {
   const { id, label, dueDays, dueLabel, coverYears, coverLabel, handoverWord, clocks, footer, locale, timeZone } = r;
   return { id, label, dueDays, dueLabel, coverYears, coverLabel, handoverWord, clocks, footer, locale, timeZone };
 }
+/** The most a clip may weigh to be played in place: base64 adds a third, and a Forge resolver answers with 5 MB at most. */
+export const CLIP_INLINE_MAX = 3_500_000;
 /** A list row's photo: the raise photo, else the latest recorded step photo. The hint picks a seeded sample. */
-export type RowPhoto = { key: string; hint: string };
-export function rowPhoto(sn: Pick<Snag, 'photoKey' | 'rawText'>, stages: { record?: { photoKey?: string }; step?: { name: string } }[] = []): { photo?: RowPhoto } {
-  if (sn.photoKey) return { photo: { key: sn.photoKey, hint: sn.rawText } };
+export type RowPhoto = { key: string; hint: string; /** Where the person pointed on the raise photo (0..1 of the photo): rows draw the ring there. */ spot?: { x: number; y: number } };
+/** clip: the item has the phone's point-and-speak clip (rows show Play). */
+export function rowPhoto(sn: Pick<Snag, 'photoKey' | 'rawText' | 'source' | 'pinOnPlan' | 'pinX' | 'pinY' | 'clip'>, stages: { record?: { photoKey?: string }; step?: { name: string } }[] = []): { photo?: RowPhoto; clip?: true } {
+  const clip = sn.clip ? { clip: true as const } : {};
+  const spot = raiseSpot(sn);
+  if (sn.photoKey) return { photo: { key: sn.photoKey, hint: sn.rawText, ...(spot ? { spot } : {}) }, ...clip };
+  if (sn.clip) {
+    const last = [...stages].reverse().find((x) => x.record?.photoKey);
+    return { ...(last ? { photo: { key: last.record!.photoKey!, hint: last.step?.name ?? sn.rawText } } : {}), ...clip };
+  }
   const last = [...stages].reverse().find((x) => x.record?.photoKey);
   return last ? { photo: { key: last.record!.photoKey!, hint: last.step?.name ?? sn.rawText } } : {};
 }
-export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; /** Photographed, held only by a claim check: the panel counts these as photographed too. */ stagesHeld: number; stagesTotal: number; rail: RailCell[]; citation?: string; source: 'qa' | 'tenant' | 'field'; photo?: RowPhoto; /** Dangerous now: first in the queue, marked red. */ urgent?: boolean };
+export type QueueItem = { issueKey: string; unitId: string; room: string; discipline: string; rawText: string; woId: string; state: SnagState; stateLabel: string; bucket: 'redo' | 'todo' | 'waiting' | 'done'; next: string; dueAt: string; overdue: boolean; daysLeft: number; stagesDone: number; /** Photographed, held only by a claim check: the panel counts these as photographed too. */ stagesHeld: number; stagesTotal: number; rail: RailCell[]; citation?: string; source: 'qa' | 'tenant' | 'field'; photo?: RowPhoto; clip?: true; /** Dangerous now: first in the queue, marked red. */ urgent?: boolean };
 export type ContractorQueue = { company: string; companies: string[]; items: QueueItem[] };
 /** A plan step as a list row draws it: the same five looks as the proof rail's cells. */
 export type RailCell = 'done' | 'wait' | 'rejected' | 'next' | 'locked';
@@ -5055,7 +5088,7 @@ export function railOf(stages: { status: string }[]): RailCell[] {
   const next = stages.findIndex((s) => s.status === 'open' || s.status === 'rejected');
   return stages.map((s, i) => (s.status === 'verified' ? 'done' : s.status === 'rejected' ? 'rejected' : s.status === 'open' ? (i === next ? 'next' : 'locked') : s.status === 'locked' ? 'locked' : 'wait'));
 }
-export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean; /** One cell per plan step. Absent with no plan. */ rail?: RailCell[]; source?: 'qa' | 'tenant' | 'field'; photo?: RowPhoto };
+export type Approval = { issueKey: string; unitId: string; room: string; role: Role; what: string; since: string; /** The item itself is proven (for example only who pays is left). */ proven?: boolean; /** One cell per plan step. Absent with no plan. */ rail?: RailCell[]; source?: 'qa' | 'tenant' | 'field'; photo?: RowPhoto; clip?: true };
 type Tally = { open: number; fixing: number; verified: number; overdue: number; total: number };
 export type Dashboard = {
   projectName: string; tower: string; flatsTotal: number; possessionDate?: string; liabilityEnds?: string; fixDays: number; rules: RulesSummary;
