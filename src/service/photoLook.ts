@@ -14,7 +14,7 @@ import type { Jira, LookCall, PhotoLooker } from './ports';
  * and Forge's timeoutSeconds does not apply to it, so a slow read ends as status 'error' (retried once on the item's
  * next event) instead of being killed while 'pending'.
  */
-type Deps = { jira: Jira; looker: PhotoLooker; now?: () => string; log?: (line: string) => void; claim?: (key: string, value: unknown) => Promise<boolean>; deadlineMs?: number };
+type Deps = { jira: Jira; looker: PhotoLooker; now?: () => string; log?: (line: string) => void; claim?: (key: string, value: unknown) => Promise<boolean>; deadlineMs?: number; /** Told once per finished round (ready or error): the Agent activity row. Never blocks the read. */ done?: (issueKey: string, look: PhotoLook) => Promise<unknown> };
 type Cap = { text?: string; room?: string; pointX?: number; pointY?: number; recheckOf?: unknown };
 
 const isReply = (r: LookReply | { error: string; status?: number }): r is LookReply => !('error' in r);
@@ -54,8 +54,9 @@ export class PhotoLookDesk {
       clearTimeout(timer);
     }
   }
-  private write(issueKey: string, l: PhotoLook) {
-    return this.deps.jira.setIssueProperty(issueKey, LOOK_PROPERTY, l);
+  private async write(issueKey: string, l: PhotoLook) {
+    await this.deps.jira.setIssueProperty(issueKey, LOOK_PROPERTY, l);
+    if (l.status !== 'pending') await this.deps.done?.(issueKey, l).catch(() => undefined);
   }
 
   /**

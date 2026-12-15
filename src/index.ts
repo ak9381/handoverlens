@@ -21,7 +21,7 @@ import { ForgePhotoLooker } from './forge/photoLooker';
 import { PhotoLookDesk } from './service/photoLook';
 import { ForgePublicDirectory } from './forge/publicDirectory';
 import type { Result } from './core/types';
-import { activityEntry, recordActivity } from './core/activity';
+import { activityEntry, activityKey, lookActivity, recordActivity } from './core/activity';
 import { fail } from './core/types';
 import { isPortalCaller, mayCall } from './service/surfaces';
 
@@ -280,19 +280,20 @@ function actionIssueKey(p: ActionPayload): string {
 }
 /**
  * Every action result passes here: it is returned as-is (doc 06) and recorded for the Agent activity view. The caller
- * is the context's accountId. Recording never changes what Rovo gets back.
+ * is the context's accountId. Recording never changes what Rovo gets back. t0: Date.now() as the first argument, read
+ * before the awaited call beside it, so the row says how long the action took.
  */
-async function out<T>(action: string, p: ActionPayload, ctx: ActionContext, r: Result<T>): Promise<Result<T>> {
+async function out<T>(t0: number, action: string, p: ActionPayload, ctx: ActionContext, r: Result<T>): Promise<Result<T>> {
   const key = actionIssueKey(p);
-  await recordActivity(new KvsStore(), activityEntry(action, KEY_RE.test(key) ? key : undefined, actionCaller(ctx).accountId, r, new Date().toISOString())).catch(() => undefined);
+  await recordActivity(new KvsStore(), activityEntry(action, KEY_RE.test(key) ? key : undefined, actionCaller(ctx).accountId, r, new Date().toISOString(), Date.now() - t0)).catch(() => undefined);
   return r;
 }
 
-export const actGetSnag = async (p: ActionPayload, ctx: ActionContext) => out('get-snag', p, ctx, await service().getSnagChain(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
-export const actFindProcedure = async (p: ActionPayload, ctx: ActionContext) => out('find-procedure', p, ctx, await service().findProcedureFor(actionCaller(ctx), { query: String(p.query ?? ''), discipline: p.discipline ? String(p.discipline) : undefined }));
-export const actGetProcedure = async (p: ActionPayload, ctx: ActionContext) => out('get-procedure', p, ctx, await service().getProcedureFor(actionCaller(ctx), { pageId: String(p.pageId ?? '') }));
+export const actGetSnag = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'get-snag', p, ctx, await service().getSnagChain(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actFindProcedure = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'find-procedure', p, ctx, await service().findProcedureFor(actionCaller(ctx), { query: String(p.query ?? ''), discipline: p.discipline ? String(p.discipline) : undefined }));
+export const actGetProcedure = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'get-procedure', p, ctx, await service().getProcedureFor(actionCaller(ctx), { pageId: String(p.pageId ?? '') }));
 export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
-  out('save-proposal', p, ctx,
+  out(Date.now(), 'save-proposal', p, ctx,
     await service().saveProposal(actionCaller(ctx), {
       issueKey: actionIssueKey(p),
       pageId: String(p.pageId ?? ''),
@@ -304,70 +305,72 @@ export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
 export const actFindContractors = async (p: ActionPayload, ctx: ActionContext) => {
   const r = await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined, zip: p.zip ? String(p.zip) : undefined, ...(KEY_RE.test(actionIssueKey(p)) ? { issueKey: actionIssueKey(p) } : {}) });
   // A caller with no SmartSnagFix role gets links only, and leaves nothing in this site's storage (no activity row).
-  return r.ok && r.data.publicOnly ? r : out('find-contractors', p, ctx, r);
+  return r.ok && r.data.publicOnly ? r : out(Date.now(), 'find-contractors', p, ctx, r);
 };
 // Drafts only (the lines, cited, and who supplies them). It never writes to Jira; a person sends it from the panel.
-export const actDraftMaterialRequest = async (p: ActionPayload, ctx: ActionContext) => out('draft-material-request', p, ctx, await service().draftMaterialRequest(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actDraftMaterialRequest = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'draft-material-request', p, ctx, await service().draftMaterialRequest(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 // Read only, both: Rovo explains the materials on a punch item and reads the company's policy. It decides nothing.
-export const actExplainMaterials = async (p: ActionPayload, ctx: ActionContext) => out('explain-materials', p, ctx, await service().explainMaterials(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
-export const actMaterialsPolicy = async (p: ActionPayload, ctx: ActionContext) => out('materials-policy', p, ctx, await service().getMaterialsPolicy(actionCaller(ctx)));
-export const actDraftLocalRules = async (p: ActionPayload, ctx: ActionContext) => out('draft-local-rules', p, ctx, await service().draftLocalRules(actionCaller(ctx), { country: String(p.country ?? '') }));
+export const actExplainMaterials = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'explain-materials', p, ctx, await service().explainMaterials(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actMaterialsPolicy = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'materials-policy', p, ctx, await service().getMaterialsPolicy(actionCaller(ctx)));
+export const actDraftLocalRules = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'draft-local-rules', p, ctx, await service().draftLocalRules(actionCaller(ctx), { country: String(p.country ?? '') }));
 // Rovo read a drawing: a draft of unit types and rooms. Admin only, from the context's accountId; nothing is applied.
 export const actProposeLayouts = async (p: ActionPayload, ctx: ActionContext) =>
-  out('propose-layouts', p, ctx, await property().proposeLayouts(actionCaller(ctx), { types: String(p.types ?? ''), notes: p.notes === undefined ? undefined : String(p.notes) }));
+  out(Date.now(), 'propose-layouts', p, ctx, await property().proposeLayouts(actionCaller(ctx), { types: String(p.types ?? ''), notes: p.notes === undefined ? undefined : String(p.notes) }));
 // Read only, as the asking user: pages they cannot read are left out. The caller comes from the context, never an input.
-export const actReadPropertyBook = async (p: ActionPayload, ctx: ActionContext) => out('read-property-book', p, ctx, await book().readBook(actionCaller(ctx), { unit: p.unit, room: p.room }));
+export const actReadPropertyBook = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'read-property-book', p, ctx, await book().readBook(actionCaller(ctx), { unit: p.unit, room: p.room }));
 // Resident requests: the brief is read only; a proposal is a draft QA accepts field by field (never the proposer).
 // Optional key, as list-claims: only the model's explicit input picks one request. Blank lists the triage queue.
 export const actResidentBrief = async (p: ActionPayload, ctx: ActionContext) =>
-  out<unknown>('resident-brief', p, ctx, String(p.issueKey ?? '').trim() ? await service().residentBrief(actionCaller(ctx), { issueKey: actionIssueKey(p) }) : await service().triageQueue(actionCaller(ctx)));
+  out<unknown>(Date.now(), 'resident-brief', p, ctx, String(p.issueKey ?? '').trim() ? await service().residentBrief(actionCaller(ctx), { issueKey: actionIssueKey(p) }) : await service().triageQueue(actionCaller(ctx)));
 export const actProposeTriageChange = async (p: ActionPayload, ctx: ActionContext) =>
-  out('propose-triage-change', p, ctx, await service().proposeTriageChange(actionCaller(ctx), { issueKey: actionIssueKey(p), field: p.field, value: p.value, reason: p.reason }));
+  out(Date.now(), 'propose-triage-change', p, ctx, await service().proposeTriageChange(actionCaller(ctx), { issueKey: actionIssueKey(p), field: p.field, value: p.value, reason: p.reason }));
 // Procedure change from comebacks: rules group the comebacks (read only); a proposal is a draft a different approver signs.
-export const actComebackPatterns = async (p: ActionPayload, ctx: ActionContext) => out('comeback-patterns', p, ctx, await service().comebackPatterns(actionCaller(ctx), { procedure: String(p.procedure ?? '') }));
+export const actComebackPatterns = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'comeback-patterns', p, ctx, await service().comebackPatterns(actionCaller(ctx), { procedure: String(p.procedure ?? '') }));
 // Read only: comebacks per contractor and trade across every building, from the same records SmartSnagFix pushes to Teamwork Graph.
 export const actGraphPatterns = async (p: ActionPayload, ctx: ActionContext) =>
-  out('graph-patterns', p, ctx, await service().graphPatterns(actionCaller(ctx), { trade: p.trade ? String(p.trade) : undefined, contractor: p.contractor ? String(p.contractor) : undefined, topic: p.topic ? String(p.topic) : undefined }));
+  out(Date.now(), 'graph-patterns', p, ctx, await service().graphPatterns(actionCaller(ctx), { trade: p.trade ? String(p.trade) : undefined, contractor: p.contractor ? String(p.contractor) : undefined, topic: p.topic ? String(p.topic) : undefined }));
 export const actProposeProcedureChange = async (p: ActionPayload, ctx: ActionContext) =>
-  out('propose-procedure-change', p, ctx, await service().proposeProcedureChange(actionCaller(ctx), { kind: p.kind, procedureId: p.procedureId, stepName: p.stepName, evidence: p.evidence, limit: p.limit, to: p.to, comebackKeys: p.comebackKeys, reading: p.reading }));
+  out(Date.now(), 'propose-procedure-change', p, ctx, await service().proposeProcedureChange(actionCaller(ctx), { kind: p.kind, procedureId: p.procedureId, stepName: p.stepName, evidence: p.evidence, limit: p.limit, to: p.to, comebackKeys: p.comebackKeys, reading: p.reading }));
 // Fixer network: send one job to the nearest approved fixers (CREATE, confirmed), read their replies, record the pick.
-export const actSendFixerRequest = async (p: ActionPayload, ctx: ActionContext) => out('send-fixer-request', p, ctx, await service().sendFixerRequest(actionCaller(ctx), { trade: p.trade, zip: p.zip, defect: p.defect, area: p.area, answers: p.answers, photoRead: p.photoRead, issueKey: p.issueKey }));
-export const actFixerReplies = async (p: ActionPayload, ctx: ActionContext) => out('fixer-replies', p, ctx, await service().fixerReplies(actionCaller(ctx), { jobId: p.jobId ? String(p.jobId) : undefined }));
-export const actPickFixer = async (p: ActionPayload, ctx: ActionContext) => out('pick-fixer', p, ctx, await service().pickFixer(actionCaller(ctx), { jobId: p.jobId ? String(p.jobId) : undefined, fixer: String(p.fixer ?? '') }));
+export const actSendFixerRequest = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'send-fixer-request', p, ctx, await service().sendFixerRequest(actionCaller(ctx), { trade: p.trade, zip: p.zip, defect: p.defect, area: p.area, answers: p.answers, photoRead: p.photoRead, issueKey: p.issueKey }));
+export const actFixerReplies = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'fixer-replies', p, ctx, await service().fixerReplies(actionCaller(ctx), { jobId: p.jobId ? String(p.jobId) : undefined }));
+export const actPickFixer = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'pick-fixer', p, ctx, await service().pickFixer(actionCaller(ctx), { jobId: p.jobId ? String(p.jobId) : undefined, fixer: String(p.fixer ?? '') }));
 export const actWalkAnswers = async (p: ActionPayload, ctx: ActionContext) =>
-  out('walk-answers', p, ctx, await service().walkAnswers(actionCaller(ctx), { issueKey: actionIssueKey(p), spot: p.spot, extent: p.extent, wetOrHazard: p.wetOrHazard, trade: p.trade, sameAs: p.sameAs, photoRead: p.photoRead, qa: p.qa }));
+  out(Date.now(), 'walk-answers', p, ctx, await service().walkAnswers(actionCaller(ctx), { issueKey: actionIssueKey(p), spot: p.spot, extent: p.extent, wetOrHazard: p.wetOrHazard, trade: p.trade, sameAs: p.sameAs, photoRead: p.photoRead, qa: p.qa }));
 // Read only: the VP's numbers and what is out of line, each line with its items. The caller's role comes from the context.
-export const actVpBrief = async (p: ActionPayload, ctx: ActionContext) => out('vp-brief', p, ctx, await service().vpBrief(actionCaller(ctx), { contractor: p.contractor ? String(p.contractor) : undefined }));
+export const actVpBrief = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'vp-brief', p, ctx, await service().vpBrief(actionCaller(ctx), { contractor: p.contractor ? String(p.contractor) : undefined }));
 // Read only: one item's decisions from its audit log; who may read it comes from the caller's role and company.
 // Read only: the phone capture's stored photo read (Gemma on Workers AI), for Rovo to explain. Rovo never sees the image.
-export const actPhotoRead = async (p: ActionPayload, ctx: ActionContext) => out('photo-read', p, ctx, await service().photoRead(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
-export const actItemThread = async (p: ActionPayload, ctx: ActionContext) => out('item-thread', p, ctx, await service().getItemThread(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
-export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out('explain-block', p, ctx, await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actPhotoRead = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'photo-read', p, ctx, await service().photoRead(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actItemThread = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'item-thread', p, ctx, await service().getItemThread(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+export const actExplainBlock = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'explain-block', p, ctx, await service().explainBlock(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 // Optional key: only the model's explicit input picks one item. Blank lists every item waiting on an engineer.
 export const actListClaims = async (p: ActionPayload, ctx: ActionContext) =>
-  out('list-claims', p, ctx, await service().listClaims(actionCaller(ctx), { issueKey: String(p.issueKey ?? '').trim() ? actionIssueKey(p) : undefined }));
+  out(Date.now(), 'list-claims', p, ctx, await service().listClaims(actionCaller(ctx), { issueKey: String(p.issueKey ?? '').trim() ? actionIssueKey(p) : undefined }));
 // Read only; who may see which work order comes from the caller's role and company, never from the inputs.
 // With a bill number and a work order: a summary of that running bill's certification sheet (still read only).
 // A work order with a BOQ also gets its BOQ cards (done, labour billed, seen and justified, certifiable and hold).
 export const actBillStatement = async (p: ActionPayload, ctx: ActionContext) => {
   const woId = String(p.woId ?? '').trim();
   const billNo = String(p.billNo ?? '').trim();
-  if (woId && billNo) return out('bill-statement', p, ctx, await service().certificationSummary(actionCaller(ctx), { woId, billNo }));
-  return out('bill-statement', p, ctx, await service().billStatement(actionCaller(ctx), { woId: woId || undefined, contractor: String(p.contractor ?? '').trim() || undefined }));
+  if (woId && billNo) return out(Date.now(), 'bill-statement', p, ctx, await service().certificationSummary(actionCaller(ctx), { woId, billNo }));
+  return out(Date.now(), 'bill-statement', p, ctx, await service().billStatement(actionCaller(ctx), { woId: woId || undefined, contractor: String(p.contractor ?? '').trim() || undefined }));
 };
 // Read only; the caller's role and company decide which contractors show, never the inputs.
 export const actContractorScorecard = async (p: ActionPayload, ctx: ActionContext) =>
-  out('contractor-scorecard', p, ctx, await service().contractorScorecard(actionCaller(ctx), { contractor: String(p.contractor ?? '').trim() || undefined, woId: String(p.woId ?? '').trim() || undefined }));
-export const actDraftPayer = async (p: ActionPayload, ctx: ActionContext) => out('draft-payer', p, ctx, await service().draftPayerFor(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
+  out(Date.now(), 'contractor-scorecard', p, ctx, await service().contractorScorecard(actionCaller(ctx), { contractor: String(p.contractor ?? '').trim() || undefined, woId: String(p.woId ?? '').trim() || undefined }));
+export const actDraftPayer = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'draft-payer', p, ctx, await service().draftPayerFor(actionCaller(ctx), { issueKey: actionIssueKey(p) }));
 export const actCreateHandoverReport = async (p: ActionPayload, ctx: ActionContext) =>
-  out('create-handover-report', p, ctx, await service().createHandoverReport(actionCaller(ctx), { issueKey: actionIssueKey(p), spaceKey: p.spaceKey ? String(p.spaceKey) : undefined }));
+  out(Date.now(), 'create-handover-report', p, ctx, await service().createHandoverReport(actionCaller(ctx), { issueKey: actionIssueKey(p), spaceKey: p.spaceKey ? String(p.spaceKey) : undefined }));
 
 // ---------- Android capture app: issues labelled handoverlens-capture become punch items ----------
 type IssueEvent = { eventType?: string; issue?: { key?: string; fields?: { labels?: string[]; status?: { statusCategory?: { key?: string } } } }; atlassianId?: string; changelog?: { items?: { field?: string; fieldId?: string }[] }; comment?: { id?: string | number } };
 // The photo read (Gemma on Workers AI through the chain-auditor remote). The owner can turn it off: PHOTO_LOOK=off.
 // deadlineMs: the trigger runs at most 25 s (timeoutSeconds does not apply to product events); 3 s is kept for the write.
 const LOOK_DEADLINE_MS = 22_000;
-const lookDesk = (startedMs = Date.now()) => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker(), claim: (k, v) => new KvsStore().claimMeta(k, v), deadlineMs: startedMs + LOOK_DEADLINE_MS }));
+const lookDesk = (startedMs = Date.now()) => (process.env.PHOTO_LOOK === 'off' ? undefined : new PhotoLookDesk({ jira: new ForgeJira('app'), looker: new ForgePhotoLooker(), claim: (k, v) => new KvsStore().claimMeta(k, v), deadlineMs: startedMs + LOOK_DEADLINE_MS,
+  // shortcut: one write and no read, so the trigger stays inside its time and its KVS budget; the next Rovo action's row trims the list. Upgrade if photo reads outnumber ACTIVITY_MAX between Rovo calls.
+  done: (k, l) => new KvsStore().putMeta(activityKey(l.at), lookActivity(k, l)) }));
 export const captureCreated = async (event: IssueEvent) => {
   const startedMs = Date.now();
   const key = String(event?.issue?.key ?? '');

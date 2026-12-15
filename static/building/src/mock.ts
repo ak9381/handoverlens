@@ -14,11 +14,11 @@ import { PREVIEW_JOIN_TYPE } from '@app/service/fixers';
 import { RoomScanDesk, SAMPLE_LAYOUT_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_ROOM_URL } from '@app/service/roomScan';
 import type { CompareCall, LookCall, PhotoLooker, RoomScanner, ScanPoll } from '@app/service/ports';
 import { PhotoLookDesk } from '@app/service/photoLook';
-import { ANSWER_PREFIX } from '@app/core/look';
+import { ANSWER_PREFIX, LOOK_PROPERTY, type PhotoLook } from '@app/core/look';
 import { previewAhead, previewNow, setPreviewAhead } from './previewClock';
 import { PROCEDURES } from '@app/seed/demodev';
 import { samplePhotoUrl } from '@app/seed/illustrations';
-import { activityEntry, recordActivity } from '@app/core/activity';
+import { activityEntry, activityKey, lookActivity, recordActivity } from '@app/core/activity';
 import { READS } from './api';
 
 /**
@@ -201,7 +201,7 @@ export async function createMock() {
   const svc = new PhoneDesk({ store: cached, jira, confluence, jiraAdmin: new FakeJiraAdmin(), people, now, graph, looker });
   jira.validator = (k) => svc.validateClose(k);
   const rooms = new RoomScanDesk({ store: cached, jira, confluence, now, scanner: q.has('scanvideo') ? new SampleScanner() : undefined });
-  const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v) });
+  const looks = new PhotoLookDesk({ jira, looker, now, log: () => undefined, claim: (k, v) => store.claimMeta(k, v), done: (k, l) => store.putMeta(activityKey(l.at), lookActivity(k, l)) });
   // ?as=sam plays a second person in the browser (tests of a real property, where no demo override exists).
   const as = q.get('as');
   const me = { accountId: as && /^[a-z][a-z0-9-]{1,30}$/.test(as) ? as : 'local-demo-user' };
@@ -225,7 +225,15 @@ export async function createMock() {
       ['list-claims', undefined, () => svc.listClaims(me, {})],
       ['draft-payer', 'HL-1', () => svc.draftPayerFor(me, { issueKey: 'HL-1' })],
     ];
-    for (const [action, key, run] of samples) await recordActivity(store, activityEntry(action, key, me.accountId, await run(), now()));
+    for (const [action, key, run] of samples) {
+      const t0 = performance.now();
+      await recordActivity(store, activityEntry(action, key, me.accountId, await run(), now(), performance.now() - t0));
+    }
+    // The seeded phone capture's photo read, as the capture trigger records it (a stored sample: no model ran, so no cost).
+    for (const sn of await store.listSnags()) {
+      const l = sn.source === 'field' ? ((await jira.getIssueProperty(sn.issueKey, LOOK_PROPERTY)) as PhotoLook | undefined) : undefined;
+      if (l && l.status !== 'pending') await store.putMeta(activityKey(l.at), lookActivity(sn.issueKey, l));
+    }
     // HL-10 (the leak the video films) shows the generated sample room, pinned at its damp patch.
     if (await store.getSnag('HL-10')) await rooms.seedSampleScan('HL-10', SAMPLE_ROOM_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_LAYOUT_URL);
     // ?oldseed: the demo as older seeds left a site (one-atlas-armd), for Reset the demo to bring back.
@@ -288,8 +296,9 @@ export async function createMock() {
   const slowSetup = Math.min(5000, Math.max(40, Number(q.get('slowsetup')) || 40));
   const SETUP_CALLS = new Set(['setupDemoDev', 'setupWorkspace', 'resetDemo', 'clearProperty']);
   const logged = async (action: string, issueKey: string | undefined, pending: Promise<any>) => {
+    const t0 = performance.now();
     const r = await pending;
-    await recordActivity(cached, activityEntry(action, issueKey ? String(issueKey).toUpperCase() : undefined, me.accountId, r, now()));
+    await recordActivity(cached, activityEntry(action, issueKey ? String(issueKey).toUpperCase() : undefined, me.accountId, r, now(), performance.now() - t0));
     // The row is a write even when the action only reads (READS skips the save after the call): keep it over a reload.
     await persist();
     return r;

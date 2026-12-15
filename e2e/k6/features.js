@@ -439,7 +439,7 @@ export async function hold() {
   }
 }
 
-const rowsNow = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="activity-row"]')].map((r) => `${r.getAttribute('data-kind')}|${r.querySelector('code')?.textContent}|${r.querySelector('.item')?.innerText.replace(/\s+/g, ' ').trim()}`));
+const rowsNow = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="activity-row"]')].map((r) => `${r.getAttribute('data-kind')}|${r.querySelector('.did')?.textContent}|${r.querySelector('.item')?.innerText.replace(/\s+/g, ' ').trim()}`));
 /** 6. Agent activity: the calls the agent made, newest first, with citation and checkpoint chips; a new call lands on top. */
 export async function activity() {
   const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
@@ -458,7 +458,7 @@ export async function activity() {
     await page.getByTestId('activity-row').first().waitFor();
     await page.evaluate(() => document.querySelectorAll('[data-testid="activity-row"] details:not([open]) > summary').forEach((x) => x.click()));
     const after = await rowsNow(page);
-    ok(after.length === before.length + 1 && /^ok\|explain-block\|HL-3/.test(after[0]) && after[1] === before[0], `activity: the new call is the first row, the rest move down (now ${after.slice(0, 3).join(' ; ')}, before ${before.slice(0, 3).join(' ; ')})`);
+    ok(after.length === before.length + 1 && /^ok\|Checked if it can close\.\|HL-3/.test(after[0]) && after[1] === before[0], `activity: the new call is the first row, the rest move down (now ${after.slice(0, 3).join(' ; ')}, before ${before.slice(0, 3).join(' ; ')})`);
     const errs = await errors();
     ok(errs.length === 0, `activity: no console errors (${errs.join(' | ')})`);
   } finally {

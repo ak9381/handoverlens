@@ -194,24 +194,23 @@
    says so, and its z-index sits above anything in a card that makes its own layer (chips, the Certify bar). */
 .hl-dash-tabs { z-index: 4; background: var(--hl-bg); box-shadow: none; border-bottom: 1px solid var(--hl-border); isolation: isolate; }
 
-/* ---------- Agent activity: one ruled row per Rovo action call ---------- */
-/* Result, what came back, the item and the page it cited, the human step after, who asked and when. Stacks on a phone. */
+/* ---------- Agent activity: one ruled row per agent call or photo read ---------- */
+/* One line: the item, what the agent did and what came of it, the time and the cost. Who asked, the page it cited and
+   the human step after are on a tap. On a phone the time and cost drop under the line. */
 .hl-activity-note { margin: 0 0 var(--hl-s-100); color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-activity .hl-empty { display: flex; align-items: center; gap: var(--hl-s-075); }
 .hl-activity-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hl-border); container-type: inline-size; }
-/* One ruled row: the result word, the action, who and when. A tap opens what came back, the item, the page and the checkpoint. */
-.hl-activity-list li { padding: var(--hl-s-100) 0; border-bottom: 1px solid var(--hl-border); }
-.hl-activity-more > summary { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--hl-s-050) var(--hl-s-150); min-height: 36px; list-style: none; cursor: pointer; }
+.hl-activity-list li { padding: var(--hl-s-075) 0; border-bottom: 1px solid var(--hl-border); }
+.hl-activity-more > summary { display: grid; grid-template-columns: 5.5em minmax(0, 1fr) auto; align-items: center; gap: var(--hl-s-050) var(--hl-s-150); min-height: 36px; list-style: none; cursor: pointer; }
 .hl-activity-more > summary::-webkit-details-marker { display: none; }
 .hl-activity-more > summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
-.hl-activity-more > summary:hover .act { text-decoration: underline; text-underline-offset: 2px; }
-.hl-activity-list .kind { justify-self: start; }
-/* An answer is the usual case: its word stays, without a fill. Only a refusal or an error carries the red chip. */
-.hl-activity-list li.ok .kind { padding-left: 0; padding-right: 0; background: none; color: var(--hl-subtle); font-weight: 400; }
-.hl-activity-list .act { font-family: var(--hl-mono); font-size: var(--hl-fs-caption); min-width: 0; overflow-wrap: anywhere; }
-.hl-activity-list .who { color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; text-align: right; }
-.hl-activity-body { display: grid; gap: var(--hl-s-075); padding: var(--hl-s-100) 0 var(--hl-s-050); }
-.hl-activity-list .what { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; min-width: 0; overflow-wrap: anywhere; }
+.hl-activity-more > summary:hover .did { text-decoration: underline; text-underline-offset: 2px; }
+.hl-activity-list .key { font-family: var(--hl-mono); font-size: var(--hl-fs-small); font-weight: 600; white-space: nowrap; }
+.hl-activity-list .line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+.hl-activity-more[open] .line { white-space: normal; }
+.hl-activity-list .out.open { color: var(--hl-open-text); }
+.hl-activity-list .meter, .hl-activity-list .who { color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.hl-activity-body { display: grid; gap: var(--hl-s-075); padding: var(--hl-s-050) 0 var(--hl-s-050) calc(5.5em + var(--hl-s-150)); }
 .hl-activity-list .item { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-075); min-width: 0; }
 .hl-activity-list .item:empty { display: none; }
 .hl-activity-list .item .hl-cite-tag { max-width: 100%; text-decoration: none; }
@@ -219,9 +218,12 @@
 .hl-activity-list .item .hl-cite-tag .hl-ic { flex: none; }
 .hl-activity-list .item a.hl-cite-tag:hover { text-decoration: underline; text-underline-offset: 2px; }
 .hl-activity-list .check { justify-self: start; }
-@container (max-width: 420px) {
-  .hl-activity-more > summary { grid-template-columns: auto minmax(0, 1fr); }
-  .hl-activity-list .who { grid-column: 1 / -1; text-align: left; }
+@container (max-width: 520px) {
+  .hl-activity-more > summary { grid-template-columns: 4.5em minmax(0, 1fr); }
+  .hl-activity-list .line { white-space: normal; }
+  .hl-activity-list .meter { grid-column: 2; }
+  .hl-activity-body { padding-left: calc(4.5em + var(--hl-s-150)); }
+}
 }
 
 /* ---------- Distill (15 Dec): the work first, one chart ---------- */
