@@ -255,7 +255,7 @@ function ContractorStep() {
   const quick = v.total === 1;
   const zone = zoneOf(v.rules);
   const over = !!step && ((step.crewMax !== undefined && crew !== '' && Number(crew) > step.crewMax) || (!!step.material && mat !== '' && Number(Number(mat).toFixed(2)) > step.material.max));
-  const needDoor = !!v.doorCodes && !numbersOnly && door.code.trim().length < 6;
+  const needDoor = !!v.doorCodes && !v.doorToday && !numbersOnly && door.code.trim().length < 6;
   const why = !step
     ? undefined
     : !photo && !numbersOnly
@@ -271,7 +271,7 @@ function ContractorStep() {
             : undefined;
   // Door code, crew and material fold under one line. The fold opens itself when one of them is still needed
   // (the site's door code, a material amount) or over its allowance, so Record never waits on a hidden field.
-  const hasMore = !!step && ((!!v.doorCodes && !numbersOnly) || step.crewMax !== undefined || !!step.material);
+  const hasMore = !!step && ((!!v.doorCodes && !v.doorToday && !numbersOnly) || step.crewMax !== undefined || !!step.material);
   // Not the crew: it starts at the allowance, and an emptied crew field is one the user already has open.
   const mustOpen = !!step && (needDoor || (!!step.material && mat === '') || over);
   const stamp = photo && capturedAt ? clockTime(capturedAt, zone) : null;
@@ -354,10 +354,10 @@ function ContractorStep() {
           {step.kind === 'test' && !numbersOnly && <ReadingField value={reading} onChange={setReading} limit={step.limit} />}
           {hasMore && (
             <details className="hl-pmore" data-testid="portal-more" open={more || mustOpen} onToggle={(e) => setMore(e.currentTarget.open)}>
-              <summary>{moreSummary({ door: !!v.doorCodes && !numbersOnly, crew, crewMax: step.crewMax, material: step.material?.name })}</summary>
+              <summary>{moreSummary({ door: !!v.doorCodes && !v.doorToday && !numbersOnly, crew, crewMax: step.crewMax, material: step.material?.name })}</summary>
               <div className="hl-portal-fields">
                 {/* The photo is the step's one job: the door code comes after it, not in front of it. */}
-                {v.doorCodes && !numbersOnly && <DoorField door={door} demoCode={v.demoDoorCode} idPrefix="p-" />}
+                {v.doorCodes && !v.doorToday && !numbersOnly && <DoorField door={door} demoCode={v.demoDoorCode} idPrefix="p-" />}
                 {step.crewMax !== undefined && (
                   <div className="hl-field">
                     <label htmlFor="p-crew">Crew on this step</label>

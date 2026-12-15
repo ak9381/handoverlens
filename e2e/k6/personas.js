@@ -10,7 +10,7 @@
 import { browser } from 'k6/browser';
 import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, pickPhoto, seedPhoto, sideways, bannedMarks, snap } from './lib.js';
 
-const ACTIONS = ['crew-pay-step', 'qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'fixer-done', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send', 'labor-reject', 'labor-send', 'labor-accept', 'labor-trail-open', 'qa-severity', 'approver-cure-notice', 'approver-issue-charge'];
+const ACTIONS = ['crew-pay-step', 'crew-pay-record', 'qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'fixer-done', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send', 'labor-reject', 'labor-send', 'labor-accept', 'labor-trail-open', 'qa-severity', 'approver-cure-notice', 'approver-issue-charge'];
 const t = thresholds(ACTIONS);
 // Reloads, role switches and the demo load are part of these journeys on purpose; the vitals budgets belong to journeys.js.
 delete t.browser_web_vital_lcp;
@@ -1131,11 +1131,27 @@ async function crewPay() {
     await page.getByTestId('step-money').waitFor();
     const s3 = (await text(page, '[data-testid="step-money"]')).trim();
     await chk(page, s3 === 'No money on this step.', `crewPay: a step with no line says so (${s3})`);
+    // The door code: entered once on step 3, then not asked again for this unit today.
+    await chk(page, (await count(page, '[data-testid="door-code"]')) === 1, 'crewPay: the first step of the day asks for the door code');
+    const r3 = await recordStep(page, 3, PHOTO.step3, { name: 'crew-pay-record' });
+    await chk(page, /Step 3 recorded/.test(r3), `crewPay: step 3 recorded with the code (${r3})`);
+    await page.getByTestId('door-today').waitFor({ timeout: 10000 });
+    await chk(page, (await count(page, '[data-testid="door-code"]')) === 0 && /Door code checked today for this unit\./.test(await text(page, '[data-testid="door-today"]')), 'crewPay: the next step does not ask for the code again today');
+    const r4 = await recordStep(page, 4, PHOTO.step4);
+    await chk(page, /Step 4 recorded/.test(r4), `crewPay: step 4 recorded with no code typed (${r4})`);
     // The portal step says the money too.
     await go(page, '?mock&view=portal&request=DCP-19&snag=HL-19&role=contractor&company=AquaSeal%20Contractors');
     await page.getByTestId('portal-step-money').waitFor({ timeout: 10000 });
     const p19 = (await text(page, '[data-testid="portal-step-money"]')).trim();
     await chk(page, p19 === '$650 of Pay app #1 waits for this photo and the sign-off.', `crewPay: the portal step says the same dollars (${p19})`);
+    // The next day the code is asked again.
+    await go(page, `?mock${CREW}`);
+    await page.getByTestId('contractor-queue').waitFor();
+    await previewWait(page, 25 * HOUR);
+    await go(page, `?mock${CREW}`);
+    await page.getByTestId('qcard-HL-3').click();
+    await page.getByTestId('record-form').waitFor();
+    await chk(page, (await count(page, '[data-testid="door-today"]')) === 0, 'crewPay: the next day the door code is asked again');
     await clean(page, errors, 'crewPay');
   } finally {
     await snap(page, 'crew-pay-end');

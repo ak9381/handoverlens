@@ -1,5 +1,6 @@
 // The door code for a visit: the contractor enters the code from the sheet inside the unit's door on the first step;
-// it is kept for the session and sent with each step, and the server checks it against the unit.
+// it is kept for the session and sent with each step, and the server checks it against the unit. Once a code is right,
+// the server keeps it for that person and unit until the site day ends (today), so a later step does not ask at all.
 import { useState } from 'react';
 
 /** The door code for this visit: entered once, kept for the session, sent with each step. */
@@ -15,6 +16,8 @@ export function useDoorCode(unitId: string) {
   const [code, setCode] = useState(read);
   const [kept, setKept] = useState(() => read() !== '');
   const keep = (v: string) => {
+    // Nothing typed (the server kept today's code): nothing to keep here.
+    if (!v.trim()) return;
     doorCache.set(unitId, v);
     try {
       sessionStorage.setItem(`hl-door-${unitId}`, v);
@@ -36,7 +39,8 @@ export function useDoorCode(unitId: string) {
 }
 
 /** The door code field: shown on the first step of a visit; afterwards one line with a Change link. */
-export function DoorField({ door, demoCode, idPrefix = '' }: { door: ReturnType<typeof useDoorCode>; demoCode?: string; idPrefix?: string }) {
+export function DoorField({ door, demoCode, idPrefix = '', today }: { door: ReturnType<typeof useDoorCode>; demoCode?: string; idPrefix?: string; today?: boolean }) {
+  if (today) return <div className="hl-helper" data-testid={`${idPrefix}door-today`}>Door code checked today for this unit.</div>;
   if (door.kept) {
     return (
       <div className="hl-helper" data-testid={`${idPrefix}door-kept`}>

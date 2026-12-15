@@ -1840,7 +1840,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
   }, [nextStage.seq, allow?.crewMax]);
   // A claim sent back keeps its photo, room and reading: the contractor enters the numbers only.
   const redo = nextStage.status === 'rejected' ? numbersOnlyRedo(nextStage.record, nextStage.step, snag.room) : undefined;
-  const needsDoor = !!data.doorCodes && !redo && door.code.trim().length < 6;
+  const needsDoor = !!data.doorCodes && !data.doorToday && !redo && door.code.trim().length < 6;
   const needs = (allow?.crewMax !== undefined && crew === '') || (!!allow?.material && mat === '');
   const over = (allow?.crewMax !== undefined && crew !== '' && Number(crew) > allow.crewMax) || (!!allow?.material && mat !== '' && Number(Number(mat).toFixed(2)) > allow.material.max);
   // The server refuses a step until the hold or cure time before it has run; say so up front, with the clock time.
@@ -1885,7 +1885,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
         </>
       )}
       <div className="hl-record-fields">
-        {!redo && data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} />}
+        {!redo && data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} today={data.doorToday} />}
         {!redo && photo && (
           <div className="hl-field">
             <label htmlFor="pr">Photo taken in</label>
@@ -2053,7 +2053,7 @@ function QuickFix({ data, role, busy, act }: TabProps) {
   const file = useRef<HTMLInputElement>(null);
   const [reason, setReason] = useState('');
   const door = useDoorCode(snag.unitId);
-  const needsDoor = !!data.doorCodes && door.code.trim().length < 6;
+  const needsDoor = !!data.doorCodes && !data.doorToday && door.code.trim().length < 6;
   const r = data.quickRecord;
   if (snag.state === 'chain_complete') {
     // The contractor already sees the photo and the status; a third "waiting" box adds nothing.
@@ -2080,7 +2080,7 @@ function QuickFix({ data, role, busy, act }: TabProps) {
       {r?.witnessDecision === 'rejected' && <div className="hl-msg warning">Sent back: {r.note}</div>}
       {role === 'contractor' ? (
         <>
-          {data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} idPrefix="quick-" />}
+          {data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} idPrefix="quick-" today={data.doorToday} />}
           <input ref={file} type="file" accept="image/*" capture="environment" hidden data-testid="quick-file" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
           <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
           {photo && <img className="hl-photo big" src={photo.preview} alt="After" />}

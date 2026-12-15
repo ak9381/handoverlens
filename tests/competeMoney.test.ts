@@ -151,3 +151,46 @@ describe('3. the claim check in one tap', () => {
     expect((await m.svc.reviewClaim(me, { issueKey: 'HL-10', seq: 6, decision: 'send_back', reason: 'Not justified' })).ok).toBe(true);
   });
 });
+
+describe('4. the door code once per unit per day', () => {
+  async function codeOf(m: Awaited<ReturnType<typeof demo>>, unitId: string) {
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const sheet = await m.svc.doorCodes(me);
+    if (!sheet.ok) throw new Error('sheet');
+    return sheet.data.codes.find((c) => c.unitId === unitId)!.code;
+  }
+
+  it('after a right code the same person is not asked again for that unit that day; the record still says door checked', async () => {
+    const m = await demo();
+    const code = await codeOf(m, 'A-12-1204');
+    await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
+    const view0 = await m.svc.getIssuePanel(me, { issueKey: 'HL-3' });
+    expect(view0.ok && view0.data.chain.ok && view0.data.chain.data.doorToday).toBeUndefined();
+    expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 3, photoKey: await photo(m.svc, me, 'HL-3', 'a'), doorCode: code })).ok).toBe(true);
+    const view = await m.svc.getIssuePanel(me, { issueKey: 'HL-3' });
+    expect(view.ok && view.data.chain.ok && view.data.chain.data.doorToday).toBe(true);
+    const r = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 4, photoKey: await photo(m.svc, me, 'HL-3', 'b'), doorCode: '' });
+    expect(r.ok, JSON.stringify(r)).toBe(true);
+    expect((await m.store.listRecords('HL-3')).find((x) => x.seq === 4 && !x.superseded)?.doorCheck).toBe('ok');
+    // A wrong code typed is still refused.
+    const wrong = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 5, photoKey: await photo(m.svc, me, 'HL-3', 'c'), doorCode: 'ZZZZZZ' });
+    expect(!wrong.ok && wrong.error.message).toMatch(/doesn't match/);
+  });
+
+  it('never across accounts, never another unit, and not the next day', async () => {
+    const m = await demo();
+    const code = await codeOf(m, 'A-12-1204');
+    await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
+    expect((await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 3, photoKey: await photo(m.svc, me, 'HL-3', 'a'), doorCode: code })).ok).toBe(true);
+    const mate = { accountId: 'crew-mate' };
+    await m.svc.setActingRole(mate, { role: 'contractor', issueKey: 'HL-3' });
+    const theirs = await m.svc.recordStage(mate, { issueKey: 'HL-3', seq: 4, photoKey: await photo(m.svc, mate, 'HL-3', 'b'), doorCode: '' });
+    expect(!theirs.ok && theirs.error.message).toMatch(/door code/i);
+    // Another unit (HL-19 is in 1302) still asks.
+    const other = await m.svc.recordStage(me, { issueKey: 'HL-19', seq: 6, photoKey: await photo(m.svc, me, 'HL-19', 'x'), doorCode: '' });
+    expect(!other.ok && other.error.message).toMatch(/door code/i);
+    m.wait(24 * 3600_000);
+    const tomorrow = await m.svc.recordStage(me, { issueKey: 'HL-3', seq: 4, photoKey: await photo(m.svc, me, 'HL-3', 'c'), doorCode: '' });
+    expect(!tomorrow.ok && tomorrow.error.message).toMatch(/door code/i);
+  });
+});

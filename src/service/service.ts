@@ -71,6 +71,8 @@ export type Viewer = { accountId: string; role: Role | 'tenant'; actorId: string
 
 export const DEFAULT_COMPANY = 'AquaSeal Contractors';
 export const DEFAULT_TENANT_UNIT = 'A-12-1204';
+/** The site day a crew member last entered a unit's door code correctly (doorProblem). */
+const doorTodayKey = (accountId: string, unitId: string) => `doorToday:${accountId}:${unitId}`;
 const TENANT_ACTOR = (unitId: string) => `tenant:${unitId}`;
 /** The words at the top of a crew's repair request; the phone's job card follows them. */
 const portalIntro = (snag: Pick<Snag, 'issueKey' | 'lane'>) =>
@@ -1469,7 +1471,7 @@ export class HandoverService {
         c.payer?.payerWoId ? this.ledger.itemRow(c.snag, v) : undefined,
         c.snag.clip ? this.deps.jira.siteUrl().catch(() => '') : '',
         c.snag.comebackOf && v?.persona !== 'tenant' ? this.comebackView(c.snag, v) : undefined,
-        this.doorView(c.snag.unitId, !!v?.demoMode),
+        this.doorView(c.snag.unitId, !!v?.demoMode, v?.role === 'contractor' ? v.accountId : undefined),
         dev ? this.store.getMeta<WalkSaved>(`walk:${key}`) : undefined,
         dev && c.snag.source === 'field' ? this.readLook(key) : undefined,
         dev ? this.compareDesk().read(key) : undefined,
@@ -1961,7 +1963,7 @@ export class HandoverService {
         const time = this.captureOf(photo, p.capturedAt, opts.channel);
         const late = captureTimeProblem(time.capturedAt, c.snag.recheckAt ?? c.snag.raisedAt, this.now(), c.snag.recheckAt ? 'the re-check' : undefined);
         if (late) return fail('VALIDATION', late);
-        const door = await this.doorProblem(c.snag.unitId, p.doorCode);
+        const door = await this.doorProblem(c.snag.unitId, p.doorCode, v.accountId);
         if (door) return fail('VALIDATION', door);
         const reading = p.reading === undefined || p.reading === null || (p.reading as unknown) === '' ? undefined : Number(p.reading);
         if (step?.kind === 'test' && (reading === undefined || Number.isNaN(reading))) return fail('VALIDATION', `Stage ${seq} is a test: enter the reading${step.limit ? ` (${step.limit.unit})` : ''}.`);
@@ -2024,7 +2026,7 @@ export class HandoverService {
     const time = this.captureOf(photo, p.capturedAt, opts.channel);
     const late = captureTimeProblem(time.capturedAt, c.snag.recheckAt ?? c.snag.raisedAt, now, c.snag.recheckAt ? 'the re-check' : undefined);
     if (late) return fail('VALIDATION', late);
-    const door = await this.doorProblem(c.snag.unitId, p.doorCode);
+    const door = await this.doorProblem(c.snag.unitId, p.doorCode, v.accountId);
     if (door) return fail('VALIDATION', door);
     const attempt = c.records.filter((r) => r.seq === 1).length + 1;
     const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: now, pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(time.capturedAt)).toISOString(), capturedSource: time.capturedSource, receivedAt: now, ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}), ...(p.picked ? { picked: true } : {}) };
@@ -2604,7 +2606,7 @@ export class HandoverService {
         return ok<PortalView>({
           issueKey: pc.key, unitId: c.snag.unitId, room: c.snag.room, company: pc.v.company!, done: done ? 1 : 0, total: 1, waitingOnWitness: done && c.snag.state === 'chain_complete' ? [1] : [],
           next: done ? null : { seq: 1, name: 'After photo', kind: 'work', evidence: rec?.witnessDecision === 'rejected' ? `Sent back: ${rec.note ?? ''}` : 'A clear photo of the fixed area', limit: null, retry: rec?.witnessDecision === 'rejected' },
-          planApproved: true, rules: rulesSummary(this.rulesOf(settings)), ...(await this.doorView(c.snag.unitId, pc.v.demoMode)),
+          planApproved: true, rules: rulesSummary(this.rulesOf(settings)), ...(await this.doorView(c.snag.unitId, pc.v.demoMode, pc.v.accountId)),
         });
       }
       const stages = stageStatuses(c);
@@ -2635,7 +2637,7 @@ export class HandoverService {
         ...(c.snag.comebackOf ? { cameBackFrom: { of: c.snag.comebackOf, ...(await this.store.getMeta<Record<string, ComebackStep>>('comebackSteps').then((m) => (m?.[c.snag.issueKey] ? { stepNo: Number(m[c.snag.issueKey].stepId.split('#')[1]) } : {}))) } } : {}),
         rules: rulesSummary(this.rulesOf(settings)),
         ...(c.payer ? { payer: { payer: c.payer.payer, explanation: c.payer.explanation, status: c.payer.status, ...(c.payer.dispute ? { dispute: { reason: c.payer.dispute.reason, decision: c.payer.dispute.decision, decisionReason: c.payer.dispute.decisionReason, to: c.payer.dispute.to } } : {}) } } : {}),
-        ...(await this.doorView(c.snag.unitId, pc.v.demoMode)),
+        ...(await this.doorView(c.snag.unitId, pc.v.demoMode, pc.v.accountId)),
       });
     });
   }
@@ -2854,13 +2856,27 @@ export class HandoverService {
     return doorCode(await this.doorSecret(), (await this.store.getSettings()).projectKey ?? '', unitId);
   }
 
-  /** undefined: door codes are off. null: the code matches the unit. A string: why it is refused. */
-  private async doorProblem(unitId: string, entered: unknown): Promise<string | null | undefined> {
-    if (!(await this.store.getSettings()).doorCodes) return undefined;
+  /**
+   * undefined: door codes are off. null: the code matches the unit. A string: why it is refused. A correct code is
+   * kept for this account and unit until the site day ends, so the same crew member is not asked again that day; a
+   * code typed that is wrong is refused whatever is kept. Another account never shares it.
+   */
+  private async doorProblem(unitId: string, entered: unknown, accountId?: string): Promise<string | null | undefined> {
+    const s = await this.store.getSettings();
+    if (!s.doorCodes) return undefined;
     const code = cleanDoorCode(entered);
-    if (!code) return 'Enter the door code from this unit\'s door.';
+    const key = accountId ? doorTodayKey(accountId, unitId) : undefined;
+    const today = siteDay(this.now(), this.rulesOf(s).timeZone);
+    if (!code) return key && (await this.store.getMeta<string>(key)) === today ? null : 'Enter the door code from this unit\'s door.';
     if (code !== (await this.doorCodeOf(unitId))) return "That door code doesn't match this unit. Use the code on this unit's door.";
+    if (key && (await this.store.getMeta<string>(key)) !== today) await this.store.putMeta(key, today);
     return null;
+  }
+
+  /** The door code was entered by this account for this unit today (doorProblem keeps it). */
+  private async doorToday(unitId: string, accountId: string): Promise<boolean> {
+    const s = await this.store.getSettings();
+    return !!s.doorCodes && (await this.store.getMeta<string>(doorTodayKey(accountId, unitId))) === siteDay(this.now(), this.rulesOf(s).timeZone);
   }
 
   /** The printable sheet: every unit's door code. The builder's staff only; a contractor never gets codes. */
@@ -2886,10 +2902,11 @@ export class HandoverService {
   }
 
   /** Door codes on, and in the demo the code itself: one person plays every role, so the code on the door is shown. Never on a real property. */
-  private async doorView(unitId: string, demoMode: boolean): Promise<{ doorCodes: boolean; demoDoorCode?: string }> {
+  /** crew: the contractor's account, for "door code checked today" (doorToday). */
+  private async doorView(unitId: string, demoMode: boolean, crew?: string): Promise<{ doorCodes: boolean; demoDoorCode?: string; doorToday?: boolean }> {
     const s = await this.store.getSettings();
     if (!s.doorCodes) return { doorCodes: false };
-    return { doorCodes: true, ...(demoMode && !s.property ? { demoDoorCode: await this.doorCodeOf(unitId) } : {}) };
+    return { doorCodes: true, ...(demoMode && !s.property ? { demoDoorCode: await this.doorCodeOf(unitId) } : {}), ...(crew && (await this.doorToday(unitId, crew)) ? { doorToday: true } : {}) };
   }
 
 
@@ -5059,6 +5076,8 @@ export type PortalView = {
   cameBackFrom?: { of: string; stepNo?: number };
   doorCodes?: boolean;
   demoDoorCode?: string;
+  /** This crew member entered the unit's door code today: the step does not ask again. */
+  doorToday?: boolean;
 };
 /** place: the property it was made for, or the demo (placeOf). source: the punch item in view when Rovo scanned (an Automation test runs it on one). */
 export type ScanDraft = { trade?: string; defect: string; room?: string; at: string; place?: string; source?: string };
@@ -5188,6 +5207,8 @@ export type SnagChain = {
   /** Steps need the unit's door code. demoDoorCode: demo mode only, the code printed on the door. */
   doorCodes?: boolean;
   demoDoorCode?: string;
+  /** This crew member entered the unit's door code today: the step does not ask again. */
+  doorToday?: boolean;
   /** A comeback (site staff only): the item it came back after, the steps of the version that item pinned, QA's mark. */
   comeback?: ComebackView;
   /** A closed item an owner reported again: the comeback's key, so the proven card says it came back. */
