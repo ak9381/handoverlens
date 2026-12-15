@@ -318,9 +318,10 @@ export default function Replay({ onClose, actions, card, onItem, ...src }: Sourc
             )}
             <span className="text">{d ? caption || (d.focus ? 'Nothing is recorded on this punch item yet.' : d.items?.length ? (plan ? 'Tap a marker to watch its repair.' : 'Pick a punch item to watch its repair.') : 'No punch items in this unit yet.') : ''}</span>
           </p>
-          {baHere && (
-            <div className="hl-row hl-replay-ba">
-              <button type="button" className="hl-btn" onClick={() => { setPlaying(false); setBa(true); }} data-testid="replay-ba-open">Before and after</button>
+          {/* The row keeps its place for the whole replay, so the button showing at the end moves nothing. */}
+          {shots >= 2 && (
+            <div className="hl-row hl-replay-ba" style={baHere ? undefined : { visibility: 'hidden' }} aria-hidden={baHere ? undefined : true}>
+              <button type="button" className="hl-btn" tabIndex={baHere ? undefined : -1} onClick={() => { setPlaying(false); setBa(true); }} data-testid="replay-ba-open">Before and after</button>
             </div>
           )}
           {ba && d && <BeforeAfterDialog events={d.events} i={i} onClose={() => setBa(false)} />}

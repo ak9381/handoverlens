@@ -131,7 +131,7 @@ export function AiLine({ compare, onCheck, busy, error }: { compare?: PhotoCompa
         ? <p data-testid="ba-ai-error">The AI check could not run. Compare the photos yourself.</p>
         : (
           <p data-testid="ba-ai-line" data-verdict={compare.verdict}>
-            <b>{compare.verdict === 'cannot_tell' ? 'Cannot tell' : verdictWords(compare.verdict)}.</b> {compare.sentence}
+            <b>{compare.verdict === 'cannot_tell' ? 'Cannot tell' : verdictWords(compare.verdict)}:</b> {compare.sentence}
           </p>
         );
   if (!body && !onCheck) return null;
@@ -139,7 +139,7 @@ export function AiLine({ compare, onCheck, busy, error }: { compare?: PhotoCompa
     <div className="hl-ba-ai" data-testid="ba-ai" aria-live="polite">
       <span className="hl-ba-ai-label">{sample ? 'AI suggestion, sample' : 'AI suggestion'}</span>
       {body}
-      {compare?.status === 'ready' && <p className="sub">{sample ? 'A stored sample: no model ran. You decide.' : 'Gemma 4 compared the two photos. You decide.'}</p>}
+      {compare?.status === 'ready' && <p className="sub">{sample ? 'A stored sample with no model run, and the decision is yours.' : 'Gemma 4 compared the two photos, and the decision is yours.'}</p>}
       {error && <p className="sub hl-ba-ai-err" role="alert">{error}</p>}
       {onCheck && <button type="button" className="hl-link" disabled={busy} onClick={onCheck} data-testid="ba-ai-check">{compare?.status === 'ready' ? 'Check again with AI' : 'Check with AI'}</button>}
     </div>
