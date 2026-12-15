@@ -261,13 +261,15 @@ export const SEED_SNAGS: SeedSnag[] = [
   // After the first 20 (fictional): two closed repairs, then four comebacks. With HL-19, three came back at the shower
   // wall joint (failed at step 8), and two decoys failed at other steps. The procedure change from comebacks reads these.
   // The back-charge example (fictional): Finecraft's tile setter left the tub edge open; AquaSeal repaired the leak.
-  { unitId: 'A-10-1003', room: 'Bath', discipline: 'plumbing', rawText: 'Water stain on the wall beside the tub, the grout line at the tub edge is open', target: 'closed', daysAgo: 35, pinX: 0.3, pinY: 0.5, photoSet: 'i', causedBy: { woId: 'WO-111', note: 'The tile setter left the grout open at the tub edge; water got behind the tile.' } },
-  { unitId: 'A-04-0402', room: 'Bath', discipline: 'plumbing', rawText: 'Ceiling stain in the bath, damp to the touch', target: 'closed', daysAgo: 33, pinX: 0.5, pinY: 0.3, photoSet: 'j',
-    // Captured on the phone (fictional): the photo read asked twice at the spot, and the engineer's clip.
-    phone: { seen: 'A brown stain on the bath ceiling, darker and damp at the middle.', trade: 'plumber', answers: [
-      { q: 'Is the stain wet to the touch now?', a: 'Yes, damp in the middle, dry at the edges.' },
-      { q: 'What is above the ceiling there: a bathroom, a pipe or an AC unit?', a: 'The AC closet of the unit is right above the bath.' },
+  // Captured on the phone (fictional): the photo read asked twice at the spot, and the engineer's clip. A wet-area wall
+  // stain, so its words, its photos (set i), MS-WP-03's steps (open the wall, membrane, ponding, retile) and the clip of
+  // a stained wall by a tub all agree (live 16 Dec: a ceiling stain got "Lay the mortar bed, retile" and a tub-wall clip).
+  { unitId: 'A-10-1003', room: 'Bath', discipline: 'plumbing', rawText: 'Water stain on the wall beside the tub, the grout line at the tub edge is open', target: 'closed', daysAgo: 35, pinX: 0.3, pinY: 0.5, photoSet: 'i', causedBy: { woId: 'WO-111', note: 'The tile setter left the grout open at the tub edge; water got behind the tile.' },
+    phone: { seen: 'A dark stain low on the wall beside the tub, damp by the grout line at the tub edge.', trade: 'plumber', answers: [
+      { q: 'Is the stain wet to the touch now?', a: 'Yes, damp low by the tub and dry higher up.' },
+      { q: 'Is the grout or caulk along the tub edge open anywhere?', a: 'Yes, there is a gap in the grout at the corner where the tub meets the wall.' },
     ] } },
+  { unitId: 'A-04-0402', room: 'Bath', discipline: 'plumbing', rawText: 'Ceiling stain in the bath, damp to the touch', target: 'closed', daysAgo: 33, pinX: 0.5, pinY: 0.3, photoSet: 'j' },
   { unitId: 'A-10-1003', room: 'Bath', discipline: 'plumbing', rawText: 'Water behind the tub again, the grout along the tub edge has cracked and the wall outside is stained', target: 'raised', daysAgo: 6, pinX: 0.35, pinY: 0.55, comebackOf: 20, failedStep: { stepNo: 8, note: 'Grout at the tub to wall joint cracked; water got behind the tile', sample: 'comeback-joint-2' } },
   { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint, paint peeling at the baseboard outside the shower', target: 'raised', daysAgo: 4, pinX: 0.55, pinY: 0.45, comebackOf: 15, failedStep: { stepNo: 8, note: 'Grout at the shower wall joint opened up; the membrane below it was dry', sample: 'comeback-joint-3' } },
   { unitId: 'A-04-0402', room: 'Bath', discipline: 'plumbing', rawText: 'The ceiling stain in the bath came back, now around the AC vent', target: 'raised', daysAgo: 5, pinX: 0.5, pinY: 0.2, comebackOf: 21, failedStep: { stepNo: 3, note: 'The wrong source was opened: the stain comes from the AC drain pan above, not the plumbing', sample: 'comeback-decoy-1' } },

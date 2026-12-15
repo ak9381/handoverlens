@@ -33,3 +33,32 @@ describe('seeded words trip the hazard rule only where the seed means it', () =>
     expect(hazards.filter((h) => !h.startsWith('electrical'))).toEqual([]);
   });
 });
+
+// Live 16 Dec (HL-49, a fresh HL-22): the seeded phone capture was a ceiling stain, but its step 8 read "Lay the mortar
+// bed, retile, grout" and its clip showed a stained wall beside a tub. The capture is one wet-area wall stain now.
+describe('the seeded phone capture: words, photos, steps and clip agree', () => {
+  const caps = SEED_SNAGS.filter((s) => s.phone);
+  it('there is one, a tub-wall stain that MS-WP-03 covers, with nothing about a ceiling', () => {
+    expect(caps).toHaveLength(1);
+    const [c] = caps;
+    const words = [c.rawText, c.phone!.seen, ...c.phone!.answers.flatMap((x) => [x.q, x.a])].join(' ');
+    expect(words).not.toMatch(/ceiling/i);
+    // The clip (clip-sample.mp4) is a damp wall beside a tub: the words say so.
+    expect(c.rawText).toMatch(/wall beside the tub/);
+    expect(c.phone!.seen).toMatch(/wall beside the tub/);
+    const proc = PROCEDURES.find((p) => p.discipline === c.discipline)!;
+    expect(proc.procedureId).toBe('MS-WP-03');
+    expect(scoreProcedure(`${c.rawText} ${c.room}`, proc, c.discipline)).toBeGreaterThan(0);
+    // Step 8 retiles: the item is tile in a wet area, and the answers end in a full stop (no cut sentence).
+    expect(proc.steps[7].name).toMatch(/retile/);
+    expect(c.rawText).toMatch(/tub|shower/);
+    for (const x of c.phone!.answers) expect(x.a).toMatch(/[.?]$/);
+  });
+  it('its photos are set i, the tub wall: the stain at raise, the wall opened at the valve, and the retiled tub', () => {
+    const [c] = caps;
+    expect(c.photoSet).toBe('i');
+    expect(seedSampleUrl(seedPhotoKey('HL-21', 'raised', c.photoSet), c.rawText)).toBe('./seed/damp-i.jpg');
+    expect(seedSampleUrl(seedPhotoKey('HL-21', 3, c.photoSet), 'Open up and photograph the leak source')).toBe('./seed/pipe-i.jpg');
+    expect(seedSampleUrl(seedPhotoKey('HL-21', 8, c.photoSet), 'Lay the mortar bed, retile, grout, photograph the finished area')).toBe('./seed/tiles-i.jpg');
+  });
+});
