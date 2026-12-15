@@ -175,6 +175,8 @@ Every step, answer and report is written to the phone first (the comment, the re
 the photo file), then sent. It leaves the phone only after the portal accepted it. Without signal it stays, and the
 lists say "1 item is kept on this phone until there is signal." A report keeps the request key it was given before its
 photo is sent, so a retry never raises a second request. The outbox is sent again on every list refresh.
+The QA app's walk rows use the same outbox in a folder of their own, so a crew or resident never sends them
+(photo-look-contract.md, section 9).
 
 ## 8. Screens and words (one decision per screen)
 

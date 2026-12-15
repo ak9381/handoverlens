@@ -112,3 +112,71 @@ After the 15 Dec test, a hung Gemma call hands over to Mistral after 8 s, and a 
 - Per site, 200 reads a day; all sites together, 2,000 (Worker `DAILY_LOOKS_CAP`, `DAILY_LOOKS_TOTAL_CAP`). Past a cap the round ends `error` with "Today's photo reads are used up. Try again tomorrow."
 - A site owner can turn the read off with the Forge variable `PHOTO_LOOK=off`: then no `handoverlens.look` is ever written.
 - What leaves Atlassian: the crop, a small copy of the frame, the words and the room name in round 1; the answers as text later. The Worker keeps nothing about the photo. Cloudflare states zero data retention for Gemma 4. See the privacy page.
+
+## 9. Walk mode (a final walk of one unit)
+
+A final walk is 30 to 80 items a unit. In a walk, each point and speak (or gallery pick) becomes a row on the phone at once, with no screen to check and no wait. The rows upload in the background, each gets its photo read as it lands, and at the end the inspector reviews them all and sends them in one go. Single capture (section 1 and 5) is unchanged.
+
+**The items are created as drafts during the walk.** The photo read only starts on an item that exists in Jira (section 1, step 2), so each row is raised as soon as it has words, and "Send N items" then confirms the walk: it writes the final words and severity, and deletes the rows taken out. Nothing new is needed on the server: it makes each draft a punch item held for QA triage as today (no trade sent), and reads the new fields below as nothing until it adds them.
+
+### 9.1 Starting and ending
+
+- **Start a walk** on the camera, for the unit in the bar. One walk at a time, one unit a walk. The room carries over from capture to capture and can be changed as today.
+- Picking another unit ends the walk: with rows in it the phone opens **Review the walk** first; with none it just ends.
+- **Send N items** ends the walk (N: the rows not deleted). The rows finish in the background, so the next walk can start at once, with or without signal.
+- The walk and its rows live in the app's private files (Android `files/walk/`, iPhone Application Support `walk/`), so it resumes after the app is closed or the phone restarts.
+
+### 9.2 One row
+
+| Field | From |
+|---|---|
+| `id` | new for each row, 8 to 32 lower-case letters and digits |
+| `n` | the row's number in the walk, 1 up, never reused |
+| room | the room in the bar when it was captured |
+| words | what was said during the clip (a gallery pick: none yet) |
+| `pointX`, `pointY` | where the finger pointed; with no finger found, or a gallery photo, the middle (`0.5`, `0.5`) and `pointFound: false` |
+| photo | the frame (or the picked photo, made ready as in contractor-phone-contract section 6) and its `crop.jpg` |
+| severity | `standard` until changed |
+
+A row with fewer than 5 characters of words waits on the phone (the server refuses fewer) and says **Add the words**; it is raised once it has them. No clip goes in a walk: 80 clips would not fit a site's signal.
+
+### 9.3 Upload (the outbox)
+
+Rows go through the phone's outbox (Android `Outbox`, iPhone `Outbox`, the same files as the crew outbox but in their own folder), oldest first. Each step is recorded on the row as it succeeds, so a retry never repeats one:
+
+1. **Create the issue** as in section 1, with the description's last line `Captured on the SmartSnagFix Capture app in a walk of <Unit>.` (plus the gallery line for a picked photo) and two more fields in `handoverlens.capture`:
+   ```json
+   { "severity": "standard", "walk": { "id": "<walk id>", "row": "<row id>", "n": 6, "state": "draft" } }
+   ```
+2. **Attach `crop.jpg`** (a refusal here only means the server cuts its own square).
+3. **Attach the frame** as `capture.jpg`.
+4. **Poll the read** for this row on the schedule of section 3, in the background; the row shows it as it arrives (section 5's words).
+
+No signal: stop, keep everything, and try again 20 s later while the app is open, and on every return to the app. A refusal (4xx): the row keeps Jira's words and the next row is tried. shortcut: a create whose answer is lost on the way back can raise a second item on the retry; QA deletes it at triage. Upgrade to a JQL check on `walk.row` once that field is indexed.
+
+### 9.4 Review the walk
+
+Every row: its photo with the ring and its number, the room, the words (tap to edit), the photo read line, and three choices: **Cosmetic**, **Standard**, **Urgent**. **Delete** takes a row out. A row whose read says `hazard: true` shows "Make it safe first.", is set to Urgent and stays Urgent, as today's hazard does. The one action at the bottom: **Send N items**. Back returns to the camera, still in the walk.
+
+### 9.5 Send N items
+
+For each row, in order, each step recorded on the row:
+
+1. Finish any upload still waiting (9.3).
+2. A deleted row with an item: `DELETE /rest/api/3/issue/{key}` (the server forgets the punch item on `avi:jira:deleted:issue`; a 404 counts as done). A deleted row never raised just leaves the phone.
+3. A kept row: `PUT /rest/api/3/issue/{key}/properties/handoverlens.capture` with the property as created plus the final `text`, `severity`, `urgent: true` when Urgent, and `walk.state: "sent"`. When the words changed after the item was raised, also `PUT /rest/api/3/issue/{key}` with the new `summary` and `description` (same format as section 1).
+4. The row leaves the phone.
+
+**Send happens once**: a row leaves only when all its steps are done, and every step is safe to repeat after a lost answer.
+
+### 9.6 What the server reads (today and later)
+
+| Field | In `handoverlens.capture` | Today |
+|---|---|---|
+| `severity` | `cosmetic`, `standard` or `urgent` | ignored; for the severity and lane work (PunchWalk compare, R4) |
+| `walk.id`, `walk.row`, `walk.n` | which walk and row | ignored |
+| `walk.state` | `draft` until Send, then `sent` | ignored: a draft is a normal capture held for triage |
+| `urgent` | `true` when the inspector chose Urgent | read only when the punch item is made, so an Urgent chosen in review reaches the item when the server reads `severity`; until then QA sets urgent at triage as today |
+| `text` | the final words | read only when the punch item is made; the Jira summary and description carry edits made in review |
+
+Words: "Start a walk", "Review the walk: 6 items", "Added item 6 in Kitchen.", "Add the words", "Kept on this phone until there is signal.", "Send 6 items", "6 items sent for Unit 1204.", "End the walk of Unit 1204? Review its 6 items first."
