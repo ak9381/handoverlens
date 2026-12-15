@@ -174,7 +174,7 @@ export function evidenceLine(d: Pick<LabourDay, 'day' | 'notSeen' | 'evidence'>)
   const accepted = acc.length ? `QA accepted ${workers(acc.reduce((n, e) => n + (e.review?.accepted ?? 0), 0))} on the crew evidence (${acc.map((e) => e.review?.reason).join('; ')}).` : '';
   if (!d.notSeen) return accepted;
   const now = !last || last.status === 'accepted'
-    ? `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; no evidence from the contractor yet, so it stays withheld.`
+    ? `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; no evidence from the contractor yet (photos of the crew at work that day and the workers' names), so it stays withheld.`
     : last.status === 'waiting'
       ? `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; the contractor's evidence is waiting on QA's review.`
       : `${workers(d.notSeen)} not seen on site on ${shortDay(d.day)}; QA rejected the evidence: ${last.review?.reason}. It stays withheld until the contractor sends more.`;

@@ -4,7 +4,7 @@
 // Pure, no Forge imports.
 import type { BillRow } from './bill';
 import { COUNTRY_CODE_MESSAGE, hasCountryCode, normalisePhone } from './phone';
-import { evidenceViews, type EvidenceView, type LaborEvidence } from './laborEvidence';
+import { evidenceLine, evidenceViews, type EvidenceView, type LaborEvidence } from './laborEvidence';
 
 /** An earlier count. evidenceIds and reason: that count came from an accepted crew evidence review (src/core/laborEvidence.ts). */
 export type MusterEdit = { headcount: number; names?: string[]; by: string; at: string; evidenceIds?: string[]; reason?: string };
@@ -115,6 +115,8 @@ export type LabourDay = {
   notSeenAmount?: number;
   /** The contractor's crew evidence for the day and QA's reviews, oldest first. */
   evidence?: EvidenceView[];
+  /** The evidence trail in one sentence (what is missing, waiting, rejected or accepted), for the bill and Rovo. */
+  evidenceLine?: string;
 };
 
 /**
@@ -143,7 +145,9 @@ export function labourDays(rows: BillRow[], musters: Muster[]): LabourDay[] {
       const photo = photoOn.get(day);
       const named = namedOn.get(day);
       const evidence = evidenceOn.get(day);
-      return { day, steps, claimed, ...allowed, seen, ...(named ? { named } : {}), certified, notSeen: claimed - onSite, overAllowance: onSite - certified, noMuster: false, ...(photo ? { musterPhoto: photo } : {}), ...(evidence ? { evidence } : {}) };
+      const notSeen = claimed - onSite;
+      const line = notSeen || evidence ? evidenceLine({ day, notSeen, evidence }) : '';
+      return { day, steps, claimed, ...allowed, seen, ...(named ? { named } : {}), certified, notSeen, overAllowance: onSite - certified, noMuster: false, ...(photo ? { musterPhoto: photo } : {}), ...(evidence ? { evidence } : {}), ...(line ? { evidenceLine: line } : {}) };
     });
 }
 
