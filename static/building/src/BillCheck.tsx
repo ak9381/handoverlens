@@ -24,6 +24,7 @@ import { BoqCards, FoldLine, heldWords } from './BoqCards';
 import { Icon, type IconName } from './icons';
 import { IconCount, ProgressBar, ReasonChip, ReasonChips } from './viz';
 import RowThumb from './Rows';
+import { LaborTrail } from './LaborEvidence';
 
 const num = (n?: number) => (n === undefined ? '' : String(Number(n.toFixed(2))));
 const qty = (claimed?: number, allowed?: number, accepted?: number) => (claimed === undefined ? '' : `${num(claimed)} / ${allowed === undefined ? '-' : num(allowed)} / ${num(accepted)}`);
@@ -116,7 +117,8 @@ function HBar({ k, parts, max, v }: { k: string; parts: { n: number; cls: string
 /** Why some of a day's person-days are not certified, one reason per chip. */
 const dayReasons = (d: LabourDay) => (d.noMuster ? ['no headcount that day, not certifiable'] : [d.notSeen ? `${d.notSeen} not seen on site` : '', d.overAllowance ? `${d.overAllowance} over allowance not accepted` : ''].filter(Boolean));
 
-function Day({ d, max, currency }: { d: LabourDay; max: number; currency: string }) {
+function Day({ d, max, currency, zone }: { d: LabourDay; max: number; currency: string; zone?: string }) {
+  const trail = d.evidence?.length ? <LaborTrail d={d} timeZone={zone} /> : null;
   const steps = d.steps.map((x) => `${x.issueKey} step ${x.seq}`).join(', ');
   // A day with nothing withheld has nothing to compare: one line, no bars.
   if (!dayException(d)) {
@@ -128,7 +130,7 @@ function Day({ d, max, currency }: { d: LabourDay; max: number; currency: string
           <small className="hl-day-counts">{d.claimed} claimed, {d.seen ?? 0} seen on site{d.allowed !== undefined ? `, ${d.allowed} allowed` : ''}</small>
           <Money x={d} currency={currency} words />
         </div>
-        {d.musterPhoto && <div className="hl-day-foot"><MusterPhoto photoKey={d.musterPhoto} day={d.day} /></div>}
+        {(d.musterPhoto || trail) && <div className="hl-day-foot">{d.musterPhoto && <MusterPhoto photoKey={d.musterPhoto} day={d.day} />}{trail}</div>}
       </li>
     );
   }
@@ -144,22 +146,25 @@ function Day({ d, max, currency }: { d: LabourDay; max: number; currency: string
         <HBar k="Seen on site" max={max} v={d.noMuster ? 'none' : String(d.seen ?? 0)} parts={[{ n: d.seen ?? 0, cls: 'seen' }]} />
         {d.allowed !== undefined && <HBar k="Allowed" max={max} v={String(d.allowed)} parts={[{ n: d.allowed, cls: 'allow' }]} />}
       </div>
-      {(dayReasons(d).length > 0 || d.musterPhoto) && (
+      {(dayReasons(d).length > 0 || d.musterPhoto || trail) && (
         <div className="hl-day-foot">
           <ReasonChips reasons={dayReasons(d)} />
           {d.musterPhoto && <MusterPhoto photoKey={d.musterPhoto} day={d.day} />}
+          {trail}
         </div>
       )}
     </li>
   );
 }
 
-function Days({ s }: { s: BillStatement }) {
+function Days({ s, zone }: { s: BillStatement; zone?: string }) {
   const [all, setAll] = useState(false);
   if (!s.labour) return null;
   const list = s.labour.days;
   // Days that need a look always come first; the days with nothing withheld follow when asked for.
-  const days = [...list.filter(dayException), ...(all ? list.filter((d) => !dayException(d)) : [])];
+  // A day with crew evidence keeps its trail in view after QA's accept clears what was withheld.
+  const quiet = (d: LabourDay) => !dayException(d) && !d.evidence?.length;
+  const days = [...list.filter(dayException), ...list.filter((d) => !dayException(d) && (all || !quiet(d)))];
   // What is held comes first, in one sentence: how much, on which days, and why when it is one day.
   const held = list.filter(dayException);
   const heldMoney = held.reduce((t, d) => t + (d.withheldAmount ?? 0), 0);
@@ -176,10 +181,10 @@ function Days({ s }: { s: BillStatement }) {
       {held.length > 0 && <p className="hl-bill-lead" data-testid={`bill-held-${s.woId}`}>{heldLine}</p>}
       {days.length > 0 && (
         <ul className="hl-days" data-testid={`bill-days-${s.woId}`}>
-          {days.map((d) => <Day key={d.day} d={d} max={max} currency={s.currency} />)}
+          {days.map((d) => <Day key={d.day} d={d} max={max} currency={s.currency} zone={zone} />)}
         </ul>
       )}
-      <Folded n={list.filter((d) => !dayException(d)).length} what="day" open={all} onToggle={() => setAll(!all)} testid={`bill-days-folded-${s.woId}`} />
+      <Folded n={list.filter(quiet).length} what="day" open={all} onToggle={() => setAll(!all)} testid={`bill-days-folded-${s.woId}`} />
     </>
   );
 }
@@ -384,7 +389,7 @@ export default function BillCheck({ refreshKey, rules }: { refreshKey: number; r
                   <button className="hl-link" onClick={() => download(`bill-check-${shown.woId}.csv`, billCsv(shown))} data-testid="bill-csv">Download CSV</button>
                 </div>
                 <p className="hl-bill-relate" data-testid="bill-relate">{raShown ? `They feed ${payApp(raShown)} above: crew and material claimed on each step, at your rates.` : 'Crew and material claimed on each step, at your rates.'}</p>
-                <Days key={`d-${shown.woId}`} s={shown} />
+                <Days key={`d-${shown.woId}`} s={shown} zone={rules?.timeZone} />
                 <Table key={`t-${shown.woId}`} s={shown} onDecided={onDecided} />
               </div>
             )}

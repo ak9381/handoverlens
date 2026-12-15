@@ -70,7 +70,7 @@ Said: three guys two and a half hours one and three quarter gallons forty square
 | `step` | `id` (required), `step` (1 to 200), `photo`, `taken` (ISO time the camera returned the photo, or a gallery photo's own EXIF time; left out when a gallery photo has none), `crew` (whole people), `hours`, `material` (number, then the step's unit), `qty`, `reading` (test steps), `door` (the unit's door code when the card says `door yes`), `picked gallery` (section 6) |
 | `photo` | `id`, `photo`, `taken`: the resident's report photo, sent right after the report request is made |
 | `answer` | `id`, `fixed yes` or `fixed no`, `photo` (with No), then `Said:` (what is still wrong) |
-| `crew` | `id`, `day` (YYYY-MM-DD, the day on the card's `SSF1 labor` line), `photo` (`ssf-{id}.jpg`), `taken`, then up to two more crew photos `photo2 ssf-{id}-2.jpg`, `taken2`, `photo3 ssf-{id}-3.jpg`, `taken3`; optional `sheet ssf-{id}-sheet.jpg` and `sheettaken` (a sign-in sheet or gate log); `names` (the workers, separated by `, `; a comma inside a name becomes a space); optional `note` (at most 300 characters). Section 11. |
+| `crew` | `id`, `day` (YYYY-MM-DD, the day on the card's `SSF1 labor` line), `photo` (`ssf-{id}.jpg`), `taken`, then up to two more crew photos `photo2 ssf-{id}-2.jpg`, `taken2`, `photo3 ssf-{id}-3.jpg`, `taken3`; optional `sheet ssf-{id}-sheet.jpg` and `sheettaken` (a sign-in sheet or gate log); `names` (the workers, separated by `, `; a comma inside a name becomes a space); optional `note` (at most 200 characters on the line, as every value). Section 11. |
 
 Rules the server enforces (the phone shows its reply, never decides):
 
@@ -234,7 +234,7 @@ review raises that day's headcount (at most to the crew claimed), and the bill r
 rejected request) and `crew-comment-sample.txt` (the comment byte for byte).
 
 - The ask, from each `SSF1 labor` line: `2 workers not seen on site on Nov 25. Show who worked.` (`1 worker` for one).
-  With `withheld`: `$640 withheld.` under it. `state waiting`: `Sent. The site engineer reviews it.` and no button.
+  With `withheld`: `$640 withheld.` under it. `state waiting`: `Your evidence is with the site engineer for review.` and no button.
   `state rejected`: `Not accepted: <reason>` in the refused color, and the button again (they may send more).
 - What they send: one to three photos of the crew at work (camera or gallery, each made ready as in section 6),
   the workers' names (required, at most the crew claimed that day, 50 at most), an optional photo of the sign-in sheet
@@ -243,7 +243,7 @@ rejected request) and `crew-comment-sample.txt` (the comment byte for byte).
   phone shows `Taken on another day, so it is marked.` or `No capture date, so it is marked.` under such a photo.
   A camera photo taken today for an earlier day is marked: that is the rule, and the screen says so before Send.
 - The server's reply on the request: `Crew evidence for Nov 25 saved. The site engineer reviews it.` (plus `2 photos
-  were not taken that day, so it is marked.`) or `Crew evidence for Nov 25 not saved: <why>`. Sending again while one
+  were not dated that day, so they are marked.`) or `Crew evidence for Nov 25 not saved: <why>`. Sending again while one
   is waiting is refused.
 - Who reviews: the site engineer (QA) only, never the contractor, never someone who recorded a step with crew that
   day, never the sender. Reject needs a reason, which the card's `reason` carries back to the crew. The phone never
@@ -253,4 +253,4 @@ rejected request) and `crew-comment-sample.txt` (the comment byte for byte).
 | --- | --- | --- |
 | Job | under the steps, one row per `SSF1 labor` line: the ask sentence, the amount, the state line | tap the row (open or rejected only) |
 | Show who worked | the ask, `Photos of the crew at work that day` (up to 3 thumbnails, each with its mark line), `Take photo` with `Choose from gallery` under it, `Names of the workers` (one field, commas between), `Sign-in sheet or gate log (optional)` photo, `Note (optional)` | `Send` |
-| Sent | `Sent. The site engineer reviews it.`; offline: `Kept on this phone. It sends when there is signal.` | `My jobs` |
+| Sent | `Your evidence is with the site engineer for review.`; offline: `Kept on this phone. It sends when there is signal.` | `My jobs` |

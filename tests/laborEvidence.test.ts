@@ -291,7 +291,7 @@ describe('crew evidence (service, the demo)', () => {
     const commentId = m.jira.phonePost(CREW, 'DCP-10', text, { fileName: `ssf-${id}.jpg`, bytes: bytes('one') });
     const out = await m.svc.phoneComment({ issueKey: 'DCP-10', commentId, atlassianId: CREW });
     expect(out.done).toBe('recorded');
-    expect(out.reply).toMatch(/^Crew evidence for \w+ \d+ saved\. The site engineer reviews it\. 2 photos were not taken that day, so it is marked\. \(ref crew0001\)$/);
+    expect(out.reply).toMatch(/^Crew evidence for \w+ \d+ saved\. The site engineer reviews it\. 2 photos were not dated that day, so they are marked\. \(ref crew0001\)$/);
     const latest = story((await m.list()).days).evidence.at(-1)!;
     expect(latest).toMatchObject({ channel: 'phone', status: 'waiting', names: ['Ana Ruiz', 'Ben Cole'] });
     expect(readCard(m.jira.descriptions.get('DCP-10') ?? '')?.labor[0]).toMatchObject({ state: 'waiting' });

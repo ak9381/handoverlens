@@ -608,7 +608,7 @@ export class BillingDesk {
     const marked = [...stored, ...(sheet ? [sheet] : [])].filter((x) => x.mark).length;
     await this.store.addAudit(await this.h.audit(`muster:${wo.woId}`, v.actorId, 'labor_evidence_sent', { day, evidenceId, photos: stored.length, sheet: !!sheet, names: check.names.length, marked, channel }));
     await this.refreshSnapshot(wo, s);
-    return ok({ evidenceId, day, marked, text: 'Sent. The site engineer reviews it.' });
+    return ok({ evidenceId, day, marked, text: 'Your evidence is with the site engineer for review.' });
   }
 
   /** Crew evidence from the Jira app's contractor view (the portal and the phone check the person their own way). */

@@ -139,7 +139,7 @@ final class PhoneBlock {
 
     /** The state line under the ask: waiting is being reviewed, rejected says why; open says nothing. */
     static String laborState(String state, String reason) {
-        if ("waiting".equals(state)) return "Sent. The site engineer reviews it.";
+        if ("waiting".equals(state)) return "Your evidence is with the site engineer for review.";
         if ("rejected".equals(state)) return reason == null || reason.isEmpty() ? "Not accepted." : "Not accepted: " + reason;
         return null;
     }

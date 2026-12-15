@@ -1,0 +1,72 @@
+/* Crew evidence ("show the workers"): the contractor's ask cards and form, QA's review, the bill's trail. */
+
+/* A photo with its mark under it. */
+.hl-lab-photos { display: flex; flex-wrap: wrap; gap: var(--hl-s-100); }
+.hl-lab-photo { display: grid; gap: var(--hl-s-025); margin: 0; justify-items: start; align-content: start; }
+.hl-lab-pic { position: relative; display: inline-flex; }
+.hl-lab-photo .hl-thumb { width: 56px; height: 56px; }
+.hl-lab-photo.big .hl-thumb { width: 152px; height: 114px; }
+.hl-lab-mark { margin: 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-fixing-text); }
+.hl-lab-sample { font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); color: var(--hl-subtle); }
+
+/* The contractor's ask: icon, one sentence, the amount, where it stands. */
+.hl-lab-asks { display: grid; gap: var(--hl-s-100); }
+.hl-lab-ask, .hl-lab-rowhead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--hl-s-100) var(--hl-s-150); align-items: center; width: 100%; padding: var(--hl-s-150); border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-surface); color: var(--hl-text); font: inherit; text-align: left; }
+button.hl-lab-ask, .hl-lab-rowhead { cursor: pointer; }
+button.hl-lab-ask:hover, .hl-lab-rowhead:hover { border-color: var(--hl-border-bold); }
+.hl-lab-ask > .hl-ic { align-self: start; margin-top: 2px; color: var(--hl-subtle); }
+.hl-lab-ask-text { display: grid; gap: var(--hl-s-025); min-width: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; }
+.hl-lab-ask-text b { font-weight: 600; text-wrap: pretty; }
+.hl-lab-ask-text > span { color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-lab-ask-text .wait { display: inline-flex; align-items: center; gap: var(--hl-s-050); color: var(--hl-fixing-text); }
+.hl-lab-ask-text .refused { color: var(--hl-open-text); }
+.hl-lab-go { min-height: 36px; white-space: nowrap; }
+.hl-cq-list > .hl-lab-asks { margin-top: var(--hl-s-200); }
+
+/* The form: one screen, the whole phone. */
+.hl-lab-dialog { width: min(520px, 100vw); max-width: 100vw; max-height: 100dvh; padding: 0; border: 1px solid var(--hl-border); border-radius: var(--hl-r-md); background: var(--hl-surface); color: var(--hl-text); }
+.hl-lab-dialog::backdrop { background: var(--hl-blanket); }
+.hl-lab-form { display: grid; gap: var(--hl-s-200); padding: var(--hl-s-300); }
+.hl-lab-form h2 { display: flex; align-items: center; gap: var(--hl-s-100); margin: 0; font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 600; }
+.hl-lab-form h2 .hl-ic { color: var(--hl-verified); }
+.hl-lab-lead { margin: 0; color: var(--hl-subtle); }
+.hl-lab-set { display: grid; gap: var(--hl-s-100); min-width: 0; margin: 0; padding: 0; border: 0; justify-items: start; }
+.hl-lab-set legend { padding: 0; margin-bottom: var(--hl-s-050); font-size: var(--hl-fs-caption); font-weight: 600; color: var(--hl-subtle); }
+.hl-lab-form .hl-field { margin: 0; }
+.hl-lab-pick, .hl-lab-acts { display: flex; flex-wrap: wrap; gap: var(--hl-s-100); }
+.hl-lab-form .hl-btn.big { min-height: 48px; padding: 0 var(--hl-s-300); font-size: var(--hl-fs-body); }
+.hl-lab-form .hl-msg { margin: 0; }
+.hl-lab-drop { position: absolute; top: 4px; right: 4px; display: grid; place-items: center; width: 28px; height: 28px; padding: 0; border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-pill); background: var(--hl-raised); color: var(--hl-text); cursor: pointer; }
+/* The cross stays 28 px to the eye; the tap area is 44. */
+.hl-lab-drop::after { content: ''; position: absolute; inset: -8px; }
+@media (max-width: 600px) {
+  .hl-lab-dialog { width: 100vw; height: 100dvh; margin: 0; border: 0; border-radius: 0; }
+  .hl-lab-form { padding: var(--hl-s-200); }
+  .hl-lab-pick .hl-btn, .hl-lab-acts .hl-btn { flex: 1 1 100%; }
+  .hl-lab-ask { grid-template-columns: auto minmax(0, 1fr); }
+  .hl-lab-go { grid-column: 2; justify-self: start; min-height: 44px; }
+}
+
+/* QA's review, under the daily headcount. */
+.hl-lab-rows { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hl-s-100); }
+.hl-lab-rowhead .hl-lab-photo { align-self: center; }
+.hl-lab-panel { display: grid; gap: var(--hl-s-150); padding: var(--hl-s-150) 0 var(--hl-s-100); }
+.hl-lab-fact { display: flex; gap: var(--hl-s-100); margin: 0; max-width: 68ch; text-wrap: pretty; }
+.hl-lab-fact .hl-ic { flex: none; margin-top: 2px; color: var(--hl-subtle); }
+.hl-lab-panel > .hl-helper, .hl-lab-panel .hl-msg { margin: 0; }
+.hl-lab-decide { display: grid; grid-template-columns: minmax(0, 200px) minmax(0, 420px); gap: var(--hl-s-150) var(--hl-s-200); align-items: start; }
+.hl-lab-decide .hl-field { margin: 0; }
+.hl-lab-acts .hl-btn { min-height: 44px; min-width: 120px; }
+@media (max-width: 600px) { .hl-lab-decide { grid-template-columns: minmax(0, 1fr); } }
+
+/* The trail on the bill's labor day. */
+.hl-lab-trail { display: grid; gap: var(--hl-s-100); flex-basis: 100%; min-width: 0; }
+.hl-lab-trail > .hl-link { justify-self: start; align-items: flex-start; text-align: left; font-weight: 500; }
+.hl-lab-trail > .hl-link .hl-ic { flex: none; margin-top: 3px; }
+.hl-lab-subs { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--hl-s-150); }
+.hl-lab-subs li { display: grid; gap: var(--hl-s-050); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
+.hl-lab-subs p { margin: 0; max-width: 68ch; text-wrap: pretty; color: var(--hl-subtle); }
+.hl-lab-subs .hl-lab-verdict { color: var(--hl-text); }
+.hl-lab-subs .hl-lab-verdict.rejected { color: var(--hl-open-text); }
+.hl-lab-subs .hl-lab-verdict.accepted { color: var(--hl-verified-text); }
+.hl-lab-subs .hl-lab-verdict.waiting { color: var(--hl-fixing-text); }

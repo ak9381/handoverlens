@@ -486,7 +486,7 @@ public class PortalActivity extends Activity {
             } catch (Exception ignored) { }
             final boolean q = queued;
             runOnUiThread(() -> {
-                doneText = q ? "Kept on this phone. It sends when there is signal." : "Sent. The site engineer reviews it.";
+                doneText = q ? "Kept on this phone. It sends when there is signal." : "Your evidence is with the site engineer for review.";
                 doneWarn = null;
                 show(Screen.DONE);
             });

@@ -146,7 +146,7 @@ export class PhoneDesk extends WhatsAppDesk {
     }
     const r = await this.billing.submitEvidenceFor(pc.v, wo, { day: b.day, photos, ...(sheet ? { sheet } : {}), names: b.names, note: b.note }, 'phone');
     if (!r.ok) return no(`${r.error.message[0].toLowerCase()}${r.error.message.slice(1)}`);
-    return { ok: true, text: `Crew evidence for ${shortDay(b.day)} saved. The site engineer reviews it.${r.data.marked ? ` ${r.data.marked === 1 ? '1 photo was' : `${r.data.marked} photos were`} not taken that day, so it is marked.` : ''}` };
+    return { ok: true, text: `Crew evidence for ${shortDay(b.day)} saved. The site engineer reviews it.${r.data.marked ? ` ${r.data.marked === 1 ? '1 photo was not dated that day, so it is marked.' : `${r.data.marked} photos were not dated that day, so they are marked.`}` : ''}` };
   }
 
   /** The resident's own request: only its reporter answers, as in the portal (ownerConfirm). */
