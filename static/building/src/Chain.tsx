@@ -36,6 +36,7 @@ import Decide, { ReadingBar, REJECT_REASONS, rejectWhy, type DecideProps } from 
 import type { NearbyContractor } from '@app/core/nearby';
 import { findWorkOrder, TRADE_NAMES } from '@app/core/scope';
 import { ClipLink, FieldFixes, RecheckCard } from './Recheck';
+import { ItemBeforeAfter } from './BeforeAfter';
 import { DamageCard, DamageLinks } from './Damage';
 import { DisputeDecide, DisputeLine } from './Dispute';
 
@@ -714,6 +715,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
 
       {/* Keyed on the fields a proposal can change, so an accepted change resets the pickers below. */}
       {data.comeback?.marked && <ComebackMark data={data} role={role} busy={busy} act={act} />}
+      {/* The item's photos in order on one slider (raise, each step, re-checks), and the AI check as a suggestion. */}
+      <ItemBeforeAfter data={data} role={role} />
       {/* Re-check a Proven or Ready to sign item (QA or a witness), and QA's triage cases: same as, wrong place. */}
       {!contractor && <RecheckCard data={data} role={role} busy={busy} act={act} />}
       {!contractor && <FieldFixes data={data} role={role} busy={busy} act={act} />}

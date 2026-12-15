@@ -12,6 +12,8 @@ import { dayTime } from './clock';
 import { Icon } from './icons';
 import { Skeleton, StatusGlyph } from './ui';
 import { webglAvailable } from './webgl';
+import { PhaseJourney } from './BeforeAfter';
+import type { Phase } from '@app/core/compare';
 import './styles/replay.css';
 
 const Replay3D = lazy(() => import('./Replay3D'));
@@ -116,6 +118,40 @@ function Photo({ ev }: { ev: ReplayEvent | undefined }) {
   );
 }
 
+/**
+ * The chain's photos in order as phases (raise, steps, re-checks, a comeback's raise), for the before and after slider.
+ * An owner's events carry no step names, so their labels stay roles and numbers.
+ */
+export function replayPhases(events: ReplayEvent[]): { phases: Phase[]; at: number[] } {
+  const phases: Phase[] = [];
+  const at: number[] = [];
+  events.forEach((e, k) => {
+    // A recorded step with no photo is an empty stop: the gap shows, it is never skipped.
+    if (!e.photoKey && e.kind !== 'step_recorded') return;
+    const label = !e.photoKey ? `No photo for ${e.issueKey} step ${e.stepNo}` : e.stepNo ? `${e.issueKey} step ${e.stepNo}${e.name ? `: ${e.name}` : ''}` : e.kind === 'came_back' ? `${e.issueKey} came back` : e.kind === 'rechecked' ? `${e.issueKey} re-check` : `${e.issueKey} reported`;
+    phases.push({ id: `ev-${k}`, kind: e.kind === 'rechecked' ? 'recheck' : e.stepNo ? 'step' : 'raised', label, ...(e.photoKey ? { photoKey: e.photoKey } : {}), at: e.at, ...(e.name ? { hint: e.name } : {}), ...(e.stepNo ? { stepNo: e.stepNo } : {}) });
+    at.push(k);
+  });
+  return { phases, at };
+}
+
+/** The before and after journey over the replay, opened on the pair that ends at the event on screen. */
+function BeforeAfterDialog({ events, i, onClose }: { events: ReplayEvent[]; i: number; onClose: () => void }) {
+  const dlg = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    dlg.current?.showModal?.();
+  }, []);
+  const { phases, at } = replayPhases(events);
+  const upTo = at.filter((k) => k <= i).length - 1;
+  return (
+    <dialog ref={dlg} className="hl-ba-dialog" onClose={onClose} aria-labelledby="hl-ba-h" data-testid="replay-ba">
+      <h3 id="hl-ba-h">Before and after</h3>
+      <PhaseJourney phases={phases} pick={Math.max(1, upTo)} />
+      <button type="button" className="hl-btn" onClick={() => dlg.current?.close()} autoFocus>Close</button>
+    </dialog>
+  );
+}
+
 /** The unit view's extras: buttons beside Close, a card under the caption, and which item is picked. */
 export type ReplayExtras = { actions?: ReactNode; card?: ReactNode; onItem?: (issueKey: string | undefined) => void };
 
@@ -207,6 +243,10 @@ export default function Replay({ onClose, actions, card, onItem, ...src }: Sourc
   const photoEv = d?.events.slice(0, i + 1).reverse().find((e) => e.photoKey);
   const modelPhoto = usePhoto(plan ? photoEv : undefined);
   const [big, setBig] = useState(false);
+  const [ba, setBa] = useState(false);
+  // The comeback and the end of the story (signed, or the last event) offer the photos side by side.
+  const shots = d ? d.events.filter((e) => e.photoKey).length : 0;
+  const baHere = !!ev && shots >= 2 && (ev.kind === 'came_back' || ev.kind === 'signed' || i === n - 1);
   const spot = d && ev ? d.spots.find((s) => s.issueKey === ev.issueKey) ?? d.spots[0] : undefined;
   const caption = ev ? `${dayTime(ev.at, d?.timeZone)}. ${ev.label}` : '';
   // A tapped item on this chain jumps the replay to where that item starts (a comeback to "Came back as").
@@ -278,6 +318,12 @@ export default function Replay({ onClose, actions, card, onItem, ...src }: Sourc
             )}
             <span className="text">{d ? caption || (d.focus ? 'Nothing is recorded on this punch item yet.' : d.items?.length ? (plan ? 'Tap a marker to watch its repair.' : 'Pick a punch item to watch its repair.') : 'No punch items in this unit yet.') : ''}</span>
           </p>
+          {baHere && (
+            <div className="hl-row hl-replay-ba">
+              <button type="button" className="hl-btn" onClick={() => { setPlaying(false); setBa(true); }} data-testid="replay-ba-open">Before and after</button>
+            </div>
+          )}
+          {ba && d && <BeforeAfterDialog events={d.events} i={i} onClose={() => setBa(false)} />}
           {card}
           <div className="hl-replay-controls">
             <button type="button" className="hl-btn" onClick={toggle} disabled={n < 2} aria-pressed={reduced ? undefined : playing} data-testid="replay-play">{playWord}</button>

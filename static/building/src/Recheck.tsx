@@ -12,6 +12,7 @@ import { Icon } from './icons';
 import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrations';
 import './styles/recheck.css';
 import { DamageCard } from './Damage';
+import { CompareSlider } from './BeforeAfter';
 
 type Act = (name: string, p: any, success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string })) => Promise<any>;
 type Props = { data: SnagChain; role?: Role; busy: boolean; act: Act };
@@ -67,6 +68,9 @@ export function RecheckCard({ data, role, busy, act }: Props) {
   // A comeback already open is where the next re-check goes.
   if (!(done || snag.state === 'chain_complete') || data.cameBackAs) return null;
   const before = lastProof(data);
+  // The slider's before half is what was reported (the raise photo); with none, the last proof photo stands in.
+  const raisePhase = data.phases?.[0]?.photoKey ? data.phases[0] : undefined;
+  const raise = raisePhase ? { photoKey: raisePhase.photoKey, hint: raisePhase.hint, label: 'Reported', spot: raisePhase.spot } : { photoKey: before.photoKey, hint: before.hint, label: before.caption, spot: undefined };
   const steps = snag.lane === 'quick' ? [] : data.stages.filter((s) => s.record);
   const reset = () => { setScreen('closed'); setShot(null); setWords(''); setStep(''); setErr(null); };
 
@@ -92,7 +96,11 @@ export function RecheckCard({ data, role, busy, act }: Props) {
       };
     });
     setSending(false);
-    if (out) reset();
+    if (out) {
+      reset();
+      // The AI before and after check of the re-check photo: a suggestion, run once on the server; never awaited here.
+      void call('compareRepair', { issueKey: snag.issueKey, trigger: 'recheck' });
+    }
   };
 
   // The repair was fine but broke something next to it (R4): a linked item; this one stays as it is.
@@ -120,12 +128,18 @@ export function RecheckCard({ data, role, busy, act }: Props) {
       <h3 ref={head} tabIndex={-1} className="hl-recheck-title">{title}</h3>
       {screen === 'photo' && (
         <>
-          <div className="hl-recheck-pair">
-            <Snap photoKey={before.photoKey} hint={before.hint} caption={before.caption} testid="recheck-before" />
-            {shot
-              ? <figure className="hl-snap" data-testid="recheck-new"><img src={shot.dataUrl} alt="New photo of the same spot" /><figcaption>New photo</figcaption></figure>
-              : <span className="hl-snap hl-snap-slot" aria-hidden="true"><span className="hl-snap-none" /><span className="hl-snap-cap">New photo</span></span>}
-          </div>
+          {!shot && (
+            <div className="hl-recheck-pair">
+              <Snap photoKey={before.photoKey} hint={before.hint} caption={before.caption} testid="recheck-before" />
+              <span className="hl-snap hl-snap-slot" aria-hidden="true"><span className="hl-snap-none" /><span className="hl-snap-cap">New photo</span></span>
+            </div>
+          )}
+          {/* With the new photo: the raise photo (its pointed ring) against it on the slider, to drag across. */}
+          {shot && (
+            <div data-testid="recheck-new">
+              <CompareSlider before={{ photoKey: raise.photoKey, hint: raise.hint, label: raise.label, ...(raise.spot ? { spot: raise.spot } : {}) }} after={{ src: shot.dataUrl, label: 'New photo' }} testid="recheck-slider" />
+            </div>
+          )}
           <input ref={fileIn} type="file" accept="image/*" capture="environment" hidden data-testid="recheck-file" onChange={async (e) => {
             const f = e.target.files?.[0];
             e.target.value = '';
