@@ -132,6 +132,18 @@ describe('graph sync', () => {
     expect(await store.getMeta('twg:pending')).toEqual([]);
   });
 
+  it('a pending item leaves the retry list once a later push (Sync now or a gate change) sends it', async () => {
+    // Production 15 Dec: Sync now pushed all 31 items but the line still said "31 waiting to retry".
+    const { svc, store, graph } = await site();
+    await svc.seedDemo({ accountId: ADMIN }, {});
+    const key = (await store.listSnags())[0].issueKey;
+    graph.failNext = 2;
+    await svc.publishGate(key);
+    expect(await store.getMeta('twg:pending')).toEqual([key]);
+    await svc.publishGate(key);
+    expect(await store.getMeta('twg:pending')).toEqual([]);
+  });
+
   it('a rejected item is not counted as in the graph', async () => {
     const { svc, store, graph } = await site();
     await svc.seedDemo({ accountId: ADMIN }, {});

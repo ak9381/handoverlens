@@ -126,10 +126,11 @@ export class GraphDesk {
         } else failed.push(f.issueKey);
       }
     }
-    if (failed.length) {
-      const pending = (await this.h.store.getMeta<string[]>(PENDING_KEY)) ?? [];
-      await this.h.store.putMeta(PENDING_KEY, [...new Set([...pending, ...failed])].slice(0, 1000));
-    }
+    // Items that went in leave the retry list; items that failed join it.
+    const pending = (await this.h.store.getMeta<string[]>(PENDING_KEY)) ?? [];
+    const sentNow = new Set(facts.map((f) => f.issueKey).filter((k) => !failed.includes(k)));
+    const next = [...new Set([...pending.filter((k) => !sentNow.has(k)), ...failed])].slice(0, 1000);
+    if (next.length !== pending.length || failed.length) await this.h.store.putMeta(PENDING_KEY, next);
     await this.h.store.putMeta(SYNC_KEY, { at: now, ...(lastError ? { error: lastError.slice(0, 300) } : {}) });
     return { pushed, failed: failed.length };
   }
