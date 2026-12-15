@@ -723,6 +723,14 @@ async function refusalKept() {
 const PORTAL10 = '?mock&view=portal&request=DCP-10&snag=HL-10&role=contractor&company=AquaSeal%20Contractors';
 const CREW_PHOTO = { a: seedPhoto(open, 'muster-e'), b: seedPhoto(open, 'muster2-e'), sheet: seedPhoto(open, 'tiles-e') };
 /** HL-10's labor day with workers not seen on site, from the service (QA sees every work order). */
+/** QA's Site tab in its list view, where crew evidence waits for review. */
+async function toSite(page) {
+  await go(page, '?mock&role=qa&tab=site');
+  await page.waitForTimeout(1500);
+  const list = page.locator('[data-testid="view-list"][aria-pressed="false"]');
+  if (await list.count()) await list.click();
+  await page.getByTestId('labor-review').waitFor();
+}
 async function laborDay(page) {
   const r = await call(page, 'laborEvidence', { woId: 'WO-113' });
   return r.ok ? r.data.days.find((d) => d.issueKeys.includes('HL-10')) : undefined;
@@ -744,7 +752,7 @@ async function labor() {
     await chk(page, claim.ok, `labor: the claim on step 6 is accepted (${claim.ok ? 'ok' : claim.error.message})`);
 
     // QA, the Site tab: the waiting evidence; Reject with no reason is refused, then with a reason.
-    await go(page, '?mock&role=qa');
+    await toSite(page);
     const row = `[data-testid="labor-review-WO-113-${d0.day}"]`;
     await page.locator(row).waitFor();
     await page.locator(row).click();
@@ -784,7 +792,7 @@ async function labor() {
     await clean(page, errors, 'labor crew');
 
     // QA accepts 2.
-    await go(page, '?mock&role=qa');
+    await toSite(page);
     await page.locator(row).waitFor();
     await page.locator(row).click();
     await page.getByTestId('labor-accept').waitFor();
@@ -797,14 +805,17 @@ async function labor() {
 
     // The approver: the trail on the bill's labor day, then Pay app #1 certified with the released amount.
     await go(page, '?mock&role=approver&tab=bills');
+    await page.getByTestId('ra-totals').waitFor({ state: 'attached' }).catch(() => undefined);
+    // With nothing left withheld on its step claims, WO-113 folds under "work orders with nothing to check".
+    await until(page, () => !!document.querySelector('[data-testid="bill-WO-113"], [data-testid="bill-wos-folded"]'));
+    if (!(await page.getByTestId('bill-WO-113').count())) await page.locator('[data-testid="bill-wos-folded"] button').click();
     await page.getByTestId('bill-WO-113').waitFor();
     if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
     const trail = `[data-testid="labor-trail-${d0.day}"]`;
     // The labor days may sit behind the step claims line: open it when the trail is not on screen yet.
-    if (!(await page.locator(trail).count())) {
-      const claims = page.locator('[data-testid="bill-claims-toggle"], [data-testid="bill-days-all"]');
-      if (await claims.count()) await claims.first().click();
-    }
+    const claims = page.locator('[data-testid="bill-claims"] button').first();
+    await claims.waitFor();
+    if ((await claims.getAttribute('aria-expanded')) !== 'true') await claims.click();
     await page.locator(trail).waitFor();
     await timed('labor-trail-open', () => page.locator(trail).click(), visible(page, '[data-testid="labor-trail-photo"]'));
     const line = await text(page, '[data-testid="labor-trail-line"]');
@@ -845,7 +856,7 @@ async function laborEdges() {
     const blank = await asRole(page, 'HL-10', 'qa', 'reviewLaborEvidence', { woId: 'WO-113', day: d.day, evidenceId: ev, decision: 'reject', reason: '   ' });
     await chk(page, !blank.ok && blank.error.code === 'VALIDATION', `labor edges: reject without a reason is refused (${blank.ok ? 'rejected' : blank.error.message})`);
     // QA double taps Accept on the Site tab: one acceptance.
-    await go(page, '?mock&role=qa');
+    await toSite(page);
     const row = `[data-testid="labor-review-WO-113-${d.day}"]`;
     await page.locator(row).waitFor();
     await page.locator(row).click();
