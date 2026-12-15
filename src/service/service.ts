@@ -105,6 +105,9 @@ export type TriageQueue = { items: { issueKey: string; unitLabel: string; room: 
 /** One punch item's stored chain, as loadChain reads it. */
 type Chain = NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>;
 
+/** Punch items per Teamwork Graph push in Sync now (each loads a chain and its audit). */
+const GRAPH_SYNC_BATCH = 20;
+
 export class HandoverService {
   constructor(protected deps: Deps) {}
 
@@ -397,22 +400,51 @@ export class HandoverService {
     });
   }
 
-  /** Admin: push every punch item again (after connecting, or to fix a failed push). */
-  async syncGraph(caller: Caller): Promise<Result<{ pushed: number; failed: number; status: GraphSyncStatus; removedDeleted?: number }>> {
+  /**
+   * Admin: push every punch item again (after connecting, or to fix a failed push). Forge stops a call at 25 s, so it
+   * pushes batches until the time budget is used and returns next (the index to send as from); the page calls again.
+   */
+  async syncGraph(caller: Caller, p: { from?: number } = {}): Promise<Result<{ pushed: number; failed: number; status: GraphSyncStatus; removedDeleted?: number; next?: number; total?: number }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
       if (!(await this.graph.status()).connected) return fail('INVALID_STATE', 'Not connected to Teamwork Graph yet. In Atlassian Administration open Connected apps, SmartSnagFix, Connections, and connect it.');
-      // Items deleted in Jira leave the graph instead of being pushed again.
-      const removedDeleted = await this.sweepDeleted();
-      const r = await this.graph.syncKeys();
-      return ok({ ...r, status: await this.graph.status(), ...(removedDeleted ? { removedDeleted } : {}) });
+      const from = Math.max(0, Math.floor(Number(p?.from ?? 0)) || 0);
+      // Items deleted in Jira leave the graph instead of being pushed again (once, on the first call).
+      const removedDeleted = from === 0 ? await this.sweepDeleted() : 0;
+      const r = await this.syncGraphFrom(from);
+      return ok({ pushed: r.pushed, failed: r.failed, status: await this.graph.status(), ...(removedDeleted ? { removedDeleted } : {}), ...(r.next !== undefined ? { next: r.next, total: r.keys.length } : {}) });
     });
   }
 
-  /** The connector's first push when a site admin connects it (no caller: Atlassian Administration calls the app). */
+  /** Pushes items from index from (in issue order) in batches while the time budget lasts; next: where to carry on. */
+  private async syncGraphFrom(from: number): Promise<{ pushed: number; failed: number; next?: number; keys: string[] }> {
+    if (from === 0) await this.graph.syncBillingGroup();
+    const keys = (await this.store.listSnags()).map((x) => x.issueKey).sort((a, b) => Number(a.split('-')[1]) - Number(b.split('-')[1]) || a.localeCompare(b));
+    const clock = this.deps.clockMs ?? Date.now;
+    const started = clock();
+    const budget = this.deps.itemBudgetMs ?? 8_000;
+    let at = from;
+    let pushed = 0;
+    let failed = 0;
+    let slowest = 0;
+    while (at < keys.length && (at === from || clock() - started + slowest <= budget)) {
+      const t0 = clock();
+      const part = keys.slice(at, at + GRAPH_SYNC_BATCH);
+      const r = await this.graph.syncKeys(part);
+      pushed += r.pushed;
+      failed += r.failed;
+      at += part.length;
+      slowest = Math.max(slowest, clock() - t0);
+    }
+    return { pushed, failed, keys, ...(at < keys.length ? { next: at } : {}) };
+  }
+
+  /** The connector's first push when a site admin connects it (no caller): what fits in one call, the rest left for the daily retry. */
   async syncGraphAsApp() {
-    return this.graph.syncKeys();
+    const r = await this.syncGraphFrom(0);
+    if (r.next !== undefined) await this.graph.queue(r.keys.slice(r.next));
+    return r;
   }
 
   /**

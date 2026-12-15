@@ -218,6 +218,13 @@ export class GraphDesk {
     return want.length ? this.syncKeys(want) : { pushed: 0, failed: 0 };
   }
 
+  /** Items left for the daily retry (a first push that ran out of time). */
+  async queue(keys: string[]): Promise<void> {
+    if (!keys.length) return;
+    const pending = (await this.h.store.getMeta<string[]>(PENDING_KEY)) ?? [];
+    await this.h.store.putMeta(PENDING_KEY, [...new Set([...pending, ...keys])]);
+  }
+
   /** The daily trigger: items whose push failed earlier. */
   async retryPending(): Promise<void> {
     // Billing group changes in Jira reach the graph once a day.

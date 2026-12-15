@@ -125,7 +125,7 @@ resolver.define('getIssuePanel', async (req: Req) => {
   return panel.ok ? { ...panel, data: { ...panel.data, roomScan } } : panel;
 });
 resolver.define('graphStatus', async (req: Req) => service().graphStatus(caller(req)));
-resolver.define('syncGraph', async (req: Req) => service().syncGraph(caller(req)));
+resolver.define('syncGraph', async (req: Req) => service().syncGraph(caller(req), { from: req.payload?.from }));
 resolver.define('setGraphMoney', async (req: Req) => service().setGraphMoney(caller(req), { on: (req.payload as { on?: unknown })?.on === true }));
 resolver.define('agentActivity', async (req: Req) => service().agentActivity(caller(req)));
 resolver.define('createFlatReport', async (req: Req) => service().createFlatReport(caller(req), req.payload));
@@ -408,7 +408,7 @@ export const twgConnectionChange = async (req: ConnectionChange) => {
     if (req?.action === 'DELETED') await store.deleteMeta(CONNECTION_KEY);
     else if (req?.connectionId) {
       await store.putMeta(CONNECTION_KEY, { connectionId: String(req.connectionId), name: String(req.name ?? '').slice(0, 100), at: new Date().toISOString() });
-      // First push of everything already stored, as the app (the trigger has no user).
+      // First push, as the app (the trigger has no user): what fits in one call; the daily job pushes the rest.
       if (req.action === 'CREATED') await service('app').syncGraphAsApp().catch(() => undefined);
     }
     return { success: true, message: `Connection ${String(req?.action ?? '').toLowerCase()} handled.` };
