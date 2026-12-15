@@ -89,7 +89,7 @@ export class VpDesk {
     };
     const facts: ItemFacts[] = [];
     const waiting: { issueKey: string; what: string; since: string }[] = [];
-    const headcount: { issueKey: string; seq: number; claimed: number; seen: number; ref?: string }[] = [];
+    const headcount: { issueKey: string; seq: number; claimed: number; seen: number; ref?: string; accepted?: boolean }[] = [];
     const overdue = new Set<string>();
     for (const c of chains) {
       const sn = c.snag;
@@ -110,7 +110,7 @@ export class VpDesk {
           // The pay app line that bills this step; a line billed for the whole item (no step) when there is none.
           const held = lines.filter((l) => l.issueKey === sn.issueKey && l.hold > 0);
           const line = held.find((l) => l.seq === st.seq) ?? held.find((l) => l.seq === undefined);
-          headcount.push({ issueKey: sn.issueKey, seq: st.seq, claimed: r.crew, seen: r.witnessCrew, ...(line ? { ref: lineRef(line) } : {}) });
+          headcount.push({ issueKey: sn.issueKey, seq: st.seq, claimed: r.crew, seen: r.witnessCrew, ...(line ? { ref: lineRef(line) } : {}), ...(r.claimDecision === 'accepted' ? { accepted: true } : {}) });
         }
       }
       if (sn.state === 'chain_complete') waiting.push({ issueKey: sn.issueKey, what: 'sign-off waits on QA', since: c.records.map((r) => r.recordedAt).sort().pop() ?? sn.raisedAt });

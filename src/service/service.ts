@@ -97,6 +97,9 @@ export const GATE_PROPERTY = 'handoverlens.gate';
 
 export type TriageQueue = { items: { issueKey: string; unitLabel: string; room: string; trade: string; urgent: boolean; waitingSince: string; link: string; /** field: a phone capture. */ source: 'tenant' | 'field' }[]; total: number; message?: 'No owner reports are waiting for QA triage.' };
 
+/** One punch item's stored chain, as loadChain reads it. */
+type Chain = NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>;
+
 export class HandoverService {
   constructor(protected deps: Deps) {}
 
@@ -121,24 +124,33 @@ export class HandoverService {
    */
   private async commit(ops: AtomicOp[]) {
     await this.store.atomically(ops);
+    await this.afterCommit(ops);
+  }
+
+  /**
+   * What follows a saved chain change. Every part is output only and swallows its own errors, and none reads what
+   * another writes, so they run side by side on one read of the chain (live 15 Dec: sign and close took 8 to 10 s).
+   */
+  private async afterCommit(ops: AtomicOp[]) {
     const key = ops.find((o) => o.kind === 'snag')?.value.issueKey ?? (ops[0]?.value as { issueKey?: string } | undefined)?.issueKey;
-    if (key) {
-      await this.publishGate(key);
-      await this.tellOwner(key).catch(() => undefined);
-      await this.refreshJobCard(key).catch(() => undefined);
-    }
     // The review loop: an event that waits on a decision tells its reviewer (never throws, never undoes the commit).
     const entry = ops.find((o) => o.kind === 'audit')?.value as AuditEntry | undefined;
     const snag = ops.find((o) => o.kind === 'snag')?.value as Snag | undefined;
-    if (entry && snag) await this.loop.afterEvent(entry, snag);
+    const chain = key ? await this.loadChain(key).catch(() => undefined) : undefined;
+    await Promise.all([
+      key && this.publishGate(key, chain),
+      key && this.tellOwner(key).catch(() => undefined),
+      key && this.refreshJobCard(key, undefined, chain).catch(() => undefined),
+      entry && snag && this.loop.afterEvent(entry, snag, chain),
+    ]);
   }
 
   /**
    * The phone's job card in the crew's repair request description (src/core/phoneBlock.ts): rewritten only when it
    * changes, so a chain write that leaves the steps alone costs one storage read.
    */
-  protected async refreshJobCard(issueKey: string, requestKey?: string): Promise<void> {
-    const c = await this.loadChain(issueKey);
+  protected async refreshJobCard(issueKey: string, requestKey?: string, chain?: Chain): Promise<void> {
+    const c = chain ?? (await this.loadChain(issueKey));
     const req = requestKey ?? c?.snag.portalRequestKey;
     if (!c || !req) return;
     const s = await this.store.getSettings();
@@ -278,45 +290,60 @@ export class HandoverService {
   }
 
   /** Gate result, missing steps with citations, who it waits on, chain version and time. No notes, names or who pays. */
-  async publishGate(issueKey: string): Promise<void> {
-    // What the status property below can reuse instead of reading it again.
-    const known: Parameters<RecheckDesk['publishStatus']>[1] = {};
-    let chain: Awaited<ReturnType<HandoverService['loadChain']>>;
+  async publishGate(issueKey: string, loaded?: Chain): Promise<void> {
+    let c: Chain | undefined;
     try {
-      const c = (chain = await this.loadChain(issueKey));
-      if (!c) return;
-      known.snag = c.snag;
-      // The bill check reads each item's part and its work order's snapshot, so they follow every write to the chain.
-      await this.billing.chainChanged(c).catch(() => undefined);
-      const g = evaluateGate(c, { now: this.now() });
-      known.audit = await this.store.listAudit(issueKey);
-      const chainVersion = known.audit.length;
-      const settings = (known.settings = await this.store.getSettings());
-      await this.deps.jira.setIssueProperty(issueKey, GATE_PROPERTY, {
-        allowed: g.allowed,
-        headline: g.explanationText.split('\n')[0],
-        missing: g.missing.map((m) => ({ code: m.code, step: m.seq ?? null, name: m.name ?? null, why: m.why, citation: m.citation ? { page: m.citation.pageTitle, step: m.citation.stepNo, url: m.citation.url } : null })),
-        waitingOn: c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stageStatuses(c)),
-        // Claims over the allowance, with the reviewer as a role only. No names and no engineer's note: anyone who can
-        // browse the issue reads this property (other contractors, outside agents). list-claims shows the note by role.
-        claims: claimLines(c).map((l) => ({
-          step: l.seq,
-          claimed: l.claimed,
-          status: l.status,
-          by: l.reviewedBy ? reviewerRole(l.reviewedBy, settings) : null,
-          citation: l.citation ? { page: l.citation.pageTitle, step: l.citation.stepNo, url: l.citation.url } : null,
-        })),
-        chainVersion,
-        updatedAt: this.now(),
-      });
+      c = loaded ?? (await this.loadChain(issueKey));
     } catch {
-      /* the snapshot is a convenience for outside agents; a failed write never blocks the chain */
+      return;
     }
-    // My reports on the phones (handoverlens.status): its own try, queued for the daily nudge when Jira refuses it.
-    if (known.snag) await this.recheck.publishStatus(issueKey, known).catch(() => undefined);
-    // Teamwork Graph: the item's proof record follows every chain write (a demo build pushes its items in one go after).
-    if (chain && this.graphBatch) this.graphBatch.add(issueKey);
-    else if (chain) await this.graph.chainChanged(chain).catch(() => undefined);
+    if (!c) return;
+    const chain = c;
+    // The bill check reads each item's part and its work order's snapshot, so they follow every write to the chain.
+    // The bill, the two issue properties and the graph push read only the chain and write apart, so they run together.
+    const props = async () => {
+      // What the status property below can reuse instead of reading it again.
+      const known: Parameters<RecheckDesk['publishStatus']>[1] = { snag: chain.snag };
+      try {
+        [known.audit, known.settings] = await Promise.all([this.store.listAudit(issueKey), this.store.getSettings()]);
+      } catch {
+        /* the status property reads what it lacks itself */
+      }
+      const gate = async () => {
+        const settings = known.settings;
+        if (!known.audit || !settings) return;
+        const g = evaluateGate(chain, { now: this.now() });
+        await this.deps.jira.setIssueProperty(issueKey, GATE_PROPERTY, {
+          allowed: g.allowed,
+          headline: g.explanationText.split('\n')[0],
+          missing: g.missing.map((m) => ({ code: m.code, step: m.seq ?? null, name: m.name ?? null, why: m.why, citation: m.citation ? { page: m.citation.pageTitle, step: m.citation.stepNo, url: m.citation.url } : null })),
+          waitingOn: chain.snag.triage === 'pending' || !chain.snag.woId || chain.snag.lane === 'quick' ? waitFor(chain.snag, !!chain.plan) : waitingOnDetailed(chain.snag.state, !!chain.plan, stageStatuses(chain)),
+          // Claims over the allowance, with the reviewer as a role only. No names and no engineer's note: anyone who can
+          // browse the issue reads this property (other contractors, outside agents). list-claims shows the note by role.
+          claims: claimLines(chain).map((l) => ({
+            step: l.seq,
+            claimed: l.claimed,
+            status: l.status,
+            by: l.reviewedBy ? reviewerRole(l.reviewedBy, settings) : null,
+            citation: l.citation ? { page: l.citation.pageTitle, step: l.citation.stepNo, url: l.citation.url } : null,
+          })),
+          chainVersion: known.audit.length,
+          updatedAt: this.now(),
+        });
+      };
+      await Promise.all([
+        // The snapshot is a convenience for outside agents; a failed write never blocks the chain.
+        gate().catch(() => undefined),
+        // My reports on the phones (handoverlens.status): its own try, queued for the daily nudge when Jira refuses it.
+        this.recheck.publishStatus(issueKey, known).catch(() => undefined),
+      ]);
+    };
+    await Promise.all([
+      this.billing.chainChanged(chain).catch(() => undefined),
+      props(),
+      // Teamwork Graph: the item's proof record follows every chain write (a demo build pushes its items in one go after).
+      this.graphBatch ? this.graphBatch.add(issueKey) : this.graph.chainChanged(chain).catch(() => undefined),
+    ]);
   }
 
   /** Set while a demo build publishes many items: their graph records go up together, in batches, at the end. */
@@ -377,26 +404,15 @@ export class HandoverService {
   // ---------- identity ----------
   async viewer(caller: Caller): Promise<Viewer | undefined> {
     if (!caller?.accountId) return undefined;
-    const s = await this.store.getSettings();
+    // Every call starts here, so its three reads go together (the persona reads are only used in demo mode).
+    const [s, persona, saved] = await Promise.all([this.store.getSettings(), this.store.getPersona(caller.accountId), this.store.getMeta<PersonaView>(`view:${caller.accountId}`)]);
     let role: Role | undefined;
-    if (s.demoMode) role = (await this.store.getPersona(caller.accountId)) ?? 'qa';
+    if (s.demoMode) role = persona ?? 'qa';
     else role = s.roleMap?.[caller.accountId];
     if (!role) return undefined;
-    const view = await this.personaView(caller.accountId, role, s);
+    const view = personaView(caller.accountId, role, s, saved);
     if (view.persona === 'tenant') return { accountId: caller.accountId, role: 'tenant', actorId: TENANT_ACTOR(view.unitId!), demoMode: s.demoMode, ownProperty: !!s.property, ...view };
     return { accountId: caller.accountId, role, actorId: actorId(caller.accountId, role, s.demoMode), demoMode: s.demoMode, ownProperty: !!s.property, ...view };
-  }
-
-  /** Persona view for an account. Demo mode: whatever was picked. Otherwise contractors get the contractor view. */
-  private async personaView(accountId: string, role: Role, s: Settings): Promise<PersonaView> {
-    if (s.demoMode) {
-      const saved = await this.store.getMeta<PersonaView>(`view:${accountId}`);
-      if (saved?.persona === 'tenant') return { persona: 'tenant', unitId: saved.unitId || DEFAULT_TENANT_UNIT };
-      if (role === 'contractor') return { persona: 'contractor', company: saved?.company || DEFAULT_COMPANY };
-      return { persona: 'developer' };
-    }
-    if (role === 'contractor') return { persona: 'contractor', company: s.companyMap?.[accountId] };
-    return { persona: 'developer' };
   }
 
   /** Read/act guard for one snag. Tenants never see internal chains; contractors only see their company's work. */
@@ -504,11 +520,12 @@ export class HandoverService {
   private async loadProcedure(pageId: string, live = false): Promise<{ procedure?: Procedure; source: 'live' | 'cache'; error?: string }> {
     if (live && !pageId.startsWith('local-')) {
       try {
+        // Only pages in the procedures space set in admin count as the company's own procedure (read beside the page).
+        const space = this.store.getSettings().then((s) => (s.spaceKey ? this.deps.confluence.spaceId(s.spaceKey) : undefined));
+        space.catch(() => undefined);
         const page = await this.deps.confluence.getPage(pageId);
         if (page) {
-          // Only pages in the procedures space set in admin count as the company's own procedure.
-          const s = await this.store.getSettings();
-          const allowed = s.spaceKey ? await this.deps.confluence.spaceId(s.spaceKey) : undefined;
+          const allowed = await space;
           if (!allowed || page.spaceId !== allowed) return { source: 'live', error: 'that page is not in the procedures space set in SmartSnagFix setup' };
           const parsed = parseProcedurePage(page.body, { pageId: page.pageId, title: page.title, version: page.version, url: page.url });
           if (!parsed.ok) return { source: 'live', error: parsed.error };
@@ -551,11 +568,9 @@ export class HandoverService {
         const pages = spaceKey ? await this.deps.confluence.listProcedurePages(spaceKey) : [];
         for (const page of pages.slice(0, 25)) {
           const parsed = parseProcedurePage(page.body, { pageId: page.pageId, title: page.title, version: page.version, url: page.url });
-          if (parsed.ok) {
-            procs.push(parsed.procedure);
-            await this.store.putProcedureCache(parsed.procedure);
-          }
+          if (parsed.ok) procs.push(parsed.procedure);
         }
+        await Promise.all(procs.map((pr) => this.store.putProcedureCache(pr)));
         if (pages.length === 0) throw new Error('no pages');
       } catch {
         source = 'cache';
@@ -1285,14 +1300,15 @@ export class HandoverService {
 
   // ---------- chain ----------
   protected async loadChain(issueKey: string) {
-    const snag = await this.store.getSnag(issueKey);
-    if (!snag) return undefined;
-    const [rca, plan, records, payer] = await Promise.all([
+    // One round trip: the item and its parts are read together (a missing item costs four empty reads).
+    const [snag, rca, plan, records, payer] = await Promise.all([
+      this.store.getSnag(issueKey),
       this.store.getRca(issueKey),
       this.store.getPlan(issueKey),
       this.store.listRecords(issueKey),
       this.store.getPayer(issueKey),
     ]);
+    if (!snag) return undefined;
     const procedure = plan ? await this.pinnedProcedure(plan.pageId, plan.pageVersion) : undefined;
     return { snag, rca, plan, records, payer, procedure };
   }
@@ -2695,9 +2711,9 @@ export class HandoverService {
       autoPlan: (c, sn) => this.autoPlan(c, sn),
       nameOf: (a, v) => this.nameOf(a, v),
       words: async (unitId, room, discipline, woId, raw) => {
-        const s = await this.store.getSettings();
-        const unit = unitWords(await this.store.getUnit(unitId), unitId, s.property);
-        const wo = (await this.store.listWorkOrders()).find((w) => w.woId === woId);
+        const [s, u, wos] = await Promise.all([this.store.getSettings(), this.store.getUnit(unitId), this.store.listWorkOrders()]);
+        const unit = unitWords(u, unitId, s.property);
+        const wo = wos.find((w) => w.woId === woId);
         return { summary: snagSummary(unit, room, raw), description: snagDescription(unit, room, discipline, wo, raw) };
       },
       tellRecheck: (p) => this.loop.tellRecheck(p),
@@ -2967,16 +2983,13 @@ export class HandoverService {
       if (!canDo(c.snag.state, 'sign')) return fail('INVALID_STATE', `The punch item is ${STATE_LABEL[c.snag.state]}.`);
       const now = this.now();
       const signed: Snag = { ...c.snag, state: 'signed', signedBy: v.actorId, signedAt: now };
-      await this.commit([
+      const signedOps: AtomicOp[] = [
         { kind: 'snag', value: signed },
         { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'signed') },
-      ]);
-      let jiraMoved = false;
-      try {
-        jiraMoved = await this.deps.jira.transition(c.snag.issueKey, 'done');
-      } catch {
-        jiraMoved = false;
-      }
+      ];
+      await this.store.atomically(signedOps);
+      // The Jira move only needs the saved signature (its validator reads storage), so it runs beside the outputs.
+      const [jiraMoved] = await Promise.all([this.deps.jira.transition(c.snag.issueKey, 'done').catch(() => false), this.afterCommit(signedOps)]);
       const closed: Snag = { ...signed, state: 'closed' };
       await this.commit([
         { kind: 'snag', value: closed },
@@ -3078,12 +3091,12 @@ export class HandoverService {
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
       if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', 'The owner view shows your unit only.');
       if (c.snag.state !== 'closed') return fail('INVALID_STATE', 'The handover record is written once the punch item is closed.');
-      const settings = await this.store.getSettings();
+      const [settings, wos, audit, unit] = await Promise.all([this.store.getSettings(), this.store.listWorkOrders(), this.store.listAudit(c.snag.issueKey), this.store.getUnit(c.snag.unitId)]);
       const spaceKey = p.spaceKey || settings.spaceKey;
       if (!spaceKey) return fail('VALIDATION', 'Set a Confluence space key on the setup page.');
-      const wo = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId);
-      const demoOverrides = (await this.store.listAudit(c.snag.issueKey)).filter((a) => a.action === 'demo_override').length;
-      const unitLabel = unitWords(await this.store.getUnit(c.snag.unitId), c.snag.unitId, settings.property);
+      const wo = wos.find((w) => w.woId === c.snag.woId);
+      const demoOverrides = audit.filter((a) => a.action === 'demo_override').length;
+      const unitLabel = unitWords(unit, c.snag.unitId, settings.property);
       const body = buildHandoverReport({ ...c, workorder: wo, name: (a) => this.nameOf(a, v), rules: this.rulesOf(settings), demoOverrides, unitLabel });
       let title = reportTitle(c.snag, unitLabel);
       const existing = await this.findRecordPage(spaceKey, c.snag, unitLabel);
@@ -3101,7 +3114,13 @@ export class HandoverService {
 
   /** The punch item's handover record: today's title first, then the " · " title used before 14 Dec 2026. */
   private async findRecordPage(spaceKey: string, snag: Snag, unit: string) {
-    return (await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(snag, unit))) ?? (await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(snag, unit, ' · ')));
+    // Both titles at once: a new close finds neither, and that is the common case.
+    const before = this.deps.confluence.findPageByTitle(spaceKey, reportTitle(snag, unit, ' · ')).then((page) => ({ page }), (e: unknown) => ({ e }));
+    const now = await this.deps.confluence.findPageByTitle(spaceKey, reportTitle(snag, unit));
+    if (now) return now;
+    const b = await before;
+    if ('e' in b) throw b.e;
+    return b.page;
   }
 
   // ---------- personas (views on top of roles) ----------
@@ -4613,6 +4632,16 @@ export function forViewer(w: WorkOrder, v: Viewer | undefined, seeAll: boolean):
   if (own || (seeAll && v?.persona === 'developer')) return rest;
   const { labourRate: _l, materialRates: _m, boq: _b, retentionPct: _r, ...shown } = rest;
   return shown;
+}
+/** Persona view for an account. Demo mode: whatever was picked (saved). Otherwise contractors get the contractor view. */
+function personaView(accountId: string, role: Role, s: Settings, saved: PersonaView | undefined): PersonaView {
+  if (s.demoMode) {
+    if (saved?.persona === 'tenant') return { persona: 'tenant', unitId: saved.unitId || DEFAULT_TENANT_UNIT };
+    if (role === 'contractor') return { persona: 'contractor', company: saved?.company || DEFAULT_COMPANY };
+    return { persona: 'developer' };
+  }
+  if (role === 'contractor') return { persona: 'contractor', company: s.companyMap?.[accountId] };
+  return { persona: 'developer' };
 }
 const wosFor = (wos: WorkOrder[], woId: string) => wos.find((w) => w.woId === woId)?.contractorName;
 

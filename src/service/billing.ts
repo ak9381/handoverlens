@@ -154,16 +154,15 @@ export class BillingDesk {
 
   /** After every write to a chain: the item's part, then the snapshot of its work order (and of one it left). */
   async chainChanged(c: Chain): Promise<void> {
-    const s = await this.store.getSettings();
-    const before = await this.store.getBillPart(c.snag.issueKey);
+    const [s, before, wos] = await Promise.all([this.store.getSettings(), this.store.getBillPart(c.snag.issueKey), this.store.listWorkOrders()]);
     const part = c.snag.woId ? this.partOf(c, s) : undefined;
-    if (part) await this.store.putBillPart(part);
-    else if (before) await this.store.deleteBillPart(c.snag.issueKey);
-    // A comeback holds the item it came back after, on that item's own work order: note it and refresh that one too.
-    const firstWo = c.snag.comebackOf ? await this.noteComeback(c.snag.issueKey, c.snag.comebackOf, DONE_STATES.includes(c.snag.state)) : undefined;
+    // The part and the comeback note touch different keys; both are saved before a snapshot reads them.
+    const [, firstWo] = await Promise.all([
+      part ? this.store.putBillPart(part) : before ? this.store.deleteBillPart(c.snag.issueKey) : undefined,
+      // A comeback holds the item it came back after, on that item's own work order: note it and refresh that one too.
+      c.snag.comebackOf ? this.noteComeback(c.snag.issueKey, c.snag.comebackOf, DONE_STATES.includes(c.snag.state)) : undefined,
+    ]);
     const ids = [...new Set([before?.woId, part?.woId, firstWo].filter((x): x is string => !!x))];
-    if (!ids.length) return;
-    const wos = await this.store.listWorkOrders();
     for (const id of ids) {
       const wo = wos.find((w) => w.woId === id);
       if (wo) await this.refreshSnapshot(wo, s);
@@ -180,9 +179,10 @@ export class BillingDesk {
 
   /** Recomputes a work order's snapshot from its stored parts (one built from the chains when there is none yet). */
   async refreshSnapshot(wo: WorkOrder, s: Settings): Promise<BillSnapshot> {
-    const snap = await this.store.getBillSnapshot<BillSnapshot>(wo.woId);
+    // Read together: the inputs are only wasted when the snapshot is from an older version (then rebuilt).
+    const [snap, data] = await Promise.all([this.store.getBillSnapshot<BillSnapshot>(wo.woId), this.loadData(wo, s)]);
     if (snap?.v !== SNAPSHOT_VERSION) return (await this.rebuild([wo], s))[0].snap;
-    return this.saveSnapshot(await this.loadData(wo, s));
+    return this.saveSnapshot(data);
   }
 
   /** Every work order's snapshot again (musters turned on or off, the demo seeded or reset). */
@@ -695,9 +695,9 @@ export class BillingDesk {
       if (p?.importedAt !== undefined && String(p.importedAt) !== bill.importedAt) return fail('CONFLICT', CHANGED);
       // The running account goes in order: each bill builds on every lower-numbered one, certified first.
       const num = (b: RaBill) => Number(canonBillNo(b.billNo)?.slice(3) ?? 0);
-      const waiting = (await this.store.listRunningBills(wo.woId)).filter((b) => b.status !== 'certified' && num(b) < num(bill)).sort((a, b) => num(a) - num(b))[0];
+      const [bills, s] = await Promise.all([this.store.listRunningBills(wo.woId), this.store.getSettings()]);
+      const waiting = bills.filter((b) => b.status !== 'certified' && num(b) < num(bill)).sort((a, b) => num(a) - num(b))[0];
       if (waiting) return fail('INVALID_STATE', `Certify ${billLabel(waiting.billNo)} first.`);
-      const s = await this.store.getSettings();
       // The proof again from every chain on this work order: a part a failed earlier write left stale is never certified.
       const [{ data }] = await this.rebuild([wo], s);
       const live = this.liveSheetFrom(data, bill);
@@ -709,8 +709,8 @@ export class BillingDesk {
       // Read again just before the write: imported again or certified meanwhile, this sheet is not what is stored.
       if (billMark(await this.store.getRunningBill(bill.key)) !== billMark(bill)) return fail('CONFLICT', CHANGED);
       await this.store.putRunningBill(certified);
-      await this.store.addAudit(await this.h.audit(`bill:${wo.woId}`, v.actorId, 'running_bill_certified', { billNo: bill.billNo, certified: sheet.totals.certified, hold: sheet.totals.hold, overrides: sheet.overrides }));
-      const page = await this.writePage(certified, v);
+      const entry = await this.h.audit(`bill:${wo.woId}`, v.actorId, 'running_bill_certified', { billNo: bill.billNo, certified: sheet.totals.certified, hold: sheet.totals.hold, overrides: sheet.overrides });
+      const [, page] = await Promise.all([this.store.addAudit(entry), this.writePage(certified, v)]);
       await this.refreshSnapshot(wo, s);
       return ok({ sheet, ...page });
     });
@@ -723,9 +723,14 @@ export class BillingDesk {
     if (!bill.sheet) return { pageError: 'Certify the bill first.' };
     try {
       const title = certPageTitle(bill.sheet);
-      const body = certPage(bill.sheet, this.h.nameOf(bill.certifiedBy, v).replace(/^You \((\w+)\)$/, 'the $1'), this.dayOf(await this.store.getSettings())(bill.certifiedAt ?? this.h.now()), bill.sample ? 'Fictional sample bill (DemoDev demo data).' : undefined);
+      const body = certPage(bill.sheet, this.h.nameOf(bill.certifiedBy, v).replace(/^You \((\w+)\)$/, 'the $1'), this.dayOf(s)(bill.certifiedAt ?? this.h.now()), bill.sample ? 'Fictional sample bill (DemoDev demo data).' : undefined);
       // A page written before 14 Dec 2026 has the " · " title: update it in place under the new title.
-      const existing = (await this.h.deps.confluence.findPageByTitle(s.spaceKey, title)) ?? (await this.h.deps.confluence.findPageByTitle(s.spaceKey, certPageTitle(bill.sheet, ' · ')));
+      // Both titles at once: a first certification finds neither.
+      const older = this.h.deps.confluence.findPageByTitle(s.spaceKey, certPageTitle(bill.sheet, ' · ')).then((page) => ({ page }), (e: unknown) => ({ e }));
+      const current = await this.h.deps.confluence.findPageByTitle(s.spaceKey, title);
+      const o = current ? undefined : await older;
+      if (o && 'e' in o) throw o.e;
+      const existing = current ?? o?.page;
       let url: string;
       if (existing) {
         await this.h.deps.confluence.updatePage(existing.pageId, title, body);

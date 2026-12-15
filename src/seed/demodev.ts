@@ -206,7 +206,7 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-12-1204', room: 'Master bath', discipline: 'plumbing', rawText: 'Water seeping at the baseboard outside the shower. The tile in this corner looks recently reset.', target: 'in_progress', recorded: 2, wow: true, notice: true, daysAgo: 9, pinX: 0.35, pinY: 0.65, photoSet: 'd' },
   { unitId: 'A-12-1201', room: 'Master bedroom', discipline: 'electrical', rawText: 'Outlet in master bedroom is on the wrong wall, drawing rev C moved it', target: 'raised', daysAgo: 3, pinX: 0.8, pinY: 0.5 },
   { unitId: 'A-12-1202', room: 'Living', discipline: 'architectural', rawText: 'Hairline crack in the drywall above the entry door', target: 'raised', daysAgo: 2, pinX: 0.6, pinY: 0.85 },
-  { unitId: 'A-15-1503', room: 'Bath', discipline: 'plumbing', rawText: 'Shower floor ponding near the drain, water stands after use', target: 'rca_recorded', daysAgo: 6, pinX: 0.4, pinY: 0.6 },
+  { unitId: 'A-15-1503', room: 'Bath', discipline: 'plumbing', rawText: 'Shower pan leaking at the drain, water stain on the floor tile outside the shower', target: 'rca_recorded', daysAgo: 6, pinX: 0.4, pinY: 0.6 },
   { unitId: 'A-18-1804', room: 'Bedroom 2', discipline: 'electrical', rawText: 'Switch box fixed at the wrong height, drawing says 48 in', target: 'plan_approved', daysAgo: 5, pinX: 0.2, pinY: 0.3 },
   { unitId: 'A-05-0504', room: 'Living', discipline: 'electrical', rawText: 'TV outlet on the wrong wall, drawing rev B moved it', target: 'closed', daysAgo: 25, pinX: 0.1, pinY: 0.5, photoSet: 'k' },
   { unitId: 'A-09-0903', room: 'Kitchen', discipline: 'electrical', rawText: 'Cooktop outlet needs relocation per kitchen drawing rev D', target: 'closed', daysAgo: 19, pinX: 0.7, pinY: 0.3, photoSet: 'l' },
@@ -221,7 +221,9 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint, wall wet outside the bath', target: 'closed', daysAgo: 30, pinX: 0.4, pinY: 0.4, photoSet: 'b' },
   { unitId: 'A-11-1103', room: 'Bedroom 1', discipline: 'electrical', rawText: 'Light box not per the drawing, off center by 24 in', target: 'in_progress', recorded: 3, daysAgo: 8, pinX: 0.5, pinY: 0.5, photoSet: 'n' },
   { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Bathroom leak at the floor drain', target: 'closed', daysAgo: 28, pinX: 0.6, pinY: 0.7, photoSet: 'h' },
-  { unitId: 'A-17-1701', room: 'Balcony', discipline: 'plumbing', rawText: 'Balcony drain slow, water stands near the door threshold', target: 'rca_confirmed', daysAgo: 7, pinX: 0.3, pinY: 0.5 },
+  // Every plumbing item here gets MS-WP-03, a leak repair, so its words name a leak (live 15 Dec: "Balcony drain slow"
+  // got "Remove the tile around the water stain"). A slow drain with no leak has no matching procedure in the demo.
+  { unitId: 'A-17-1701', room: 'Balcony', discipline: 'plumbing', rawText: 'Balcony drain leaking at the outlet, water stain on the tile by the door threshold', target: 'rca_confirmed', daysAgo: 7, pinX: 0.3, pinY: 0.5 },
   { unitId: 'A-20-2004', room: 'Master bedroom', discipline: 'electrical', rawText: 'Bedside switch on the wrong side of the bed per drawing', target: 'closed', daysAgo: 22, pinX: 0.7, pinY: 0.6, photoSet: 'm' },
   { unitId: 'A-13-1302', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint again, baseboard outside the bath swelling', target: 'in_progress', recorded: 5, daysAgo: 11, pinX: 0.5, pinY: 0.6, comebackOf: 13, photoSet: 'c', failedStep: { stepNo: 8, note: 'Grout at the shower wall joint cracked again; water behind the tile', sample: 'comeback-joint-1' } },
   { unitId: 'A-08-0801', room: 'Living', discipline: 'electrical', rawText: 'Outlet position clashes with the closet on the drawing', target: 'raised', daysAgo: 1, pinX: 0.85, pinY: 0.7 },

@@ -71,6 +71,10 @@ describe('discrepancy rules', () => {
     expect(d).toMatchObject({ rule: 'crew_above_headcount', text: 'HL-10 step 6: claimed 5 crew, 3 seen on site', sources: ['HL-10', 'WO-113 Pay app #1 line 1'] });
   });
 
+  it('a crew claim an engineer accepted with a reason is checked: no crew above headcount row', () => {
+    expect(rules(run([], { headcount: [{ issueKey: 'HL-10', seq: 6, claimed: 5, seen: 3, accepted: true }] }))).toEqual([]);
+  });
+
   it('waiting on a reviewer fires only after WAIT_DAYS', () => {
     expect(run([], { waiting: [{ issueKey: 'HL-10', what: 'claim on step 6 waits on the costing engineer', since: daysAgo(WAIT_DAYS - 0.5) }] })).toEqual([]);
     const [d] = run([], { waiting: [{ issueKey: 'HL-10', what: 'claim on step 6 waits on the costing engineer', since: daysAgo(WAIT_DAYS + 0.5) }] });

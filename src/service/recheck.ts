@@ -71,11 +71,10 @@ export class RecheckDesk {
    * issue that already exists (the phone's capture issue becomes the comeback, so no second issue is made).
    */
   async openComeback(sn: Snag, p: { actor: string; raw: string; why: string; source: 'tenant' | 'field'; issueKey?: string; photo?: Photo; failedSeq?: number; note?: string; urgent?: boolean; accountId?: string }): Promise<{ issueKey: string; marked: boolean }> {
-    const s = await this.h.store.getSettings();
-    const now = this.h.now();
     const raw = p.raw.slice(0, 2000);
-    const issueKey = p.issueKey ?? (await this.h.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', [{ ...(await this.h.words(sn.unitId, sn.room, String(sn.discipline), sn.woId, raw)), description: `${raw}\n\n${p.why} The full procedure applies.` }]))[0];
-    const unit = await this.h.store.getUnit(sn.unitId);
+    const [s, unit, words] = await Promise.all([this.h.store.getSettings(), this.h.store.getUnit(sn.unitId), p.issueKey ? undefined : this.h.words(sn.unitId, sn.room, String(sn.discipline), sn.woId, raw)]);
+    const now = this.h.now();
+    const issueKey = p.issueKey ?? (await this.h.deps.jira.createIssues(s.projectKey!, s.issueTypeName || 'Task', [{ ...words!, description: `${raw}\n\n${p.why} The full procedure applies.` }]))[0];
     const handover = unit?.handoverDate ?? s.possessionDate;
     const owner = p.source === 'tenant';
     const back: Snag = {
@@ -97,7 +96,8 @@ export class RecheckDesk {
     const mark = stepId && p.note ? await this.h.failedStepOf(back, { failedStep: stepId, failedReason: p.note.replace(/\s+/g, ' ').trim().slice(0, 200) }, p.actor, now) : undefined;
     const marked = !!mark && !('ok' in mark);
     if (marked) back.triage = 'accepted';
-    await this.h.deps.jira.linkIssues(sn.issueKey, issueKey).catch(() => undefined);
+    // The Jira link is output only: it goes beside the save.
+    const linked = this.h.deps.jira.linkIssues(sn.issueKey, issueKey).catch(() => undefined);
     await this.h.commit([
       { kind: 'snag', value: back },
       // The back-link on the original, so its panel reads the comeback without scanning every item.
@@ -105,6 +105,7 @@ export class RecheckDesk {
       { kind: 'audit', value: await this.h.audit(issueKey, p.actor, 'raised', { source: p.source, comebackOf: sn.issueKey, ...(p.source === 'field' ? { recheck: true, unitId: sn.unitId, room: sn.room } : {}) }) },
       ...(marked ? [{ kind: 'audit' as const, value: await this.h.audit(issueKey, p.actor, 'comeback_step_marked', { stepId: (mark as ComebackStep).stepId, reason: (mark as ComebackStep).note, comebackOf: sn.issueKey }) }] : []),
     ]);
+    await linked;
     if (marked) {
       await this.h.store.putMeta('comebackSteps', { ...((await this.h.store.getMeta<Record<string, ComebackStep>>('comebackSteps')) ?? {}), [issueKey]: mark as ComebackStep });
       await this.h.autoPlan({ accountId: p.accountId ?? personOf(p.actor) }, back);

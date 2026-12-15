@@ -36,8 +36,7 @@ export class GraphDesk {
   }
 
   private async ctx(): Promise<Ctx> {
-    const [units, wos, steps, procs, s] = await Promise.all([this.h.store.listUnits(), this.h.store.listWorkOrders(), this.h.store.getMeta<Record<string, ComebackStep>>('comebackSteps'), this.h.store.listProcedureCache(), this.h.store.getSettings()]);
-    const site = await this.h.deps.jira.siteUrl().catch(() => '');
+    const [units, wos, steps, procs, s, site] = await Promise.all([this.h.store.listUnits(), this.h.store.listWorkOrders(), this.h.store.getMeta<Record<string, ComebackStep>>('comebackSteps'), this.h.store.listProcedureCache(), this.h.store.getSettings(), this.h.deps.jira.siteUrl().catch(() => '')]);
     const home = (s.projectKey && (await this.h.deps.appPageUrl?.(s.projectKey).catch(() => undefined))) || site || 'https://www.atlassian.com';
     return { units: new Map(units.map((u) => [u.unitId, u])), wos, steps: steps ?? {}, procs, s, site, home };
   }
@@ -80,9 +79,10 @@ export class GraphDesk {
 
   /** After a chain write (publishGate). One push for the item and its parents. */
   async chainChanged(c: Chain): Promise<void> {
-    if (!(await this.connection())) return;
+    const conn = await this.connection();
+    if (!conn) return;
     const x = await this.ctx();
-    await this.push([this.fact(c, x)], x);
+    await this.push([this.fact(c, x)], x, conn);
   }
 
   /** Push these items (the demo seed, Sync now, the daily retry), in batches of 100 objects. */
@@ -100,11 +100,14 @@ export class GraphDesk {
     await this.syncKeys(pending.slice(0, RETRY_MAX));
   }
 
-  private async push(facts: ItemFact[], x: Ctx): Promise<{ pushed: number; failed: number }> {
-    const conn = await this.connection();
+  /** known: the connection the caller just read (a chain write), so it is not read again. */
+  private async push(facts: ItemFact[], x: Ctx, known?: GraphConnection): Promise<{ pushed: number; failed: number }> {
+    const conn = known ?? (await this.connection());
     if (!conn || !facts.length) return { pushed: 0, failed: 0 };
     const now = this.h.now();
-    const woItems: WoItem[] = (await this.h.store.listSnags()).map((s) => ({ issueKey: s.issueKey, woId: s.woId, done: DONE_STATES.includes(s.state), ...(s.comebackOf ? { comebackOf: s.comebackOf } : {}) }));
+    // The retry list is read with the items, so the bookkeeping after the push is one round of writes.
+    const [all, pendingBefore] = await Promise.all([this.h.store.listSnags(), this.h.store.getMeta<string[]>(PENDING_KEY)]);
+    const woItems: WoItem[] = all.map((s) => ({ issueKey: s.issueKey, woId: s.woId, done: DONE_STATES.includes(s.state), ...(s.comebackOf ? { comebackOf: s.comebackOf } : {}) }));
     const units = new Map([...x.units].map(([id, u]) => [id, { unit: u, label: unitWords(u, id, x.s.property) }]));
     // Small batches of items keep each item with its parents in one call (parents are pushed again: upsert).
     let pushed = 0;
@@ -119,19 +122,19 @@ export class GraphDesk {
         if ('error' in r) { sent = false; lastError = r.error; break; }
         for (const j of r.rejected) { rejected.add(j.id); lastError = `${j.id}: ${j.why}`; }
       }
-      for (const f of group) {
-        if (sent && !rejected.has(graphIds.item(f.issueKey))) {
-          await this.h.store.putMeta(`${ITEM_PREFIX}${f.issueKey}`, { at: now, ...(f.contractor ? { contractor: f.contractor } : {}), building: f.building });
-          pushed++;
-        } else failed.push(f.issueKey);
-      }
+      const went = group.filter((f) => sent && !rejected.has(graphIds.item(f.issueKey)));
+      for (const f of group) if (!went.includes(f)) failed.push(f.issueKey);
+      await Promise.all(went.map((f) => this.h.store.putMeta(`${ITEM_PREFIX}${f.issueKey}`, { at: now, ...(f.contractor ? { contractor: f.contractor } : {}), building: f.building })));
+      pushed += went.length;
     }
     // Items that went in leave the retry list; items that failed join it.
-    const pending = (await this.h.store.getMeta<string[]>(PENDING_KEY)) ?? [];
+    const pending = pendingBefore ?? [];
     const sentNow = new Set(facts.map((f) => f.issueKey).filter((k) => !failed.includes(k)));
     const next = [...new Set([...pending.filter((k) => !sentNow.has(k)), ...failed])].slice(0, 1000);
-    if (next.length !== pending.length || failed.length) await this.h.store.putMeta(PENDING_KEY, next);
-    await this.h.store.putMeta(SYNC_KEY, { at: now, ...(lastError ? { error: lastError.slice(0, 300) } : {}) });
+    await Promise.all([
+      next.length !== pending.length || failed.length ? this.h.store.putMeta(PENDING_KEY, next) : undefined,
+      this.h.store.putMeta(SYNC_KEY, { at: now, ...(lastError ? { error: lastError.slice(0, 300) } : {}) }),
+    ]);
     return { pushed, failed: failed.length };
   }
 
