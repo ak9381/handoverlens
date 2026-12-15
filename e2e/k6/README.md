@@ -24,6 +24,9 @@ HL_ONLY=qa,crew k6 run e2e/k6/personas.js      # every persona end to end (admin
                                                # HL_SHOTS=<folder> keeps screenshots
 HL_ONLY=lands k6 run e2e/k6/money.js           # Bills as the tower with money on it (lands, heldPiece, lines, phone,
                                                # fallbacks, certify). The line table tests open Bills with &lines.
+# Wave 2 (15 Dec): personas.js severity (QA sets Cosmetic at triage, the quick-fix suggestion, a hazard stays Urgent,
+# the tower filter, 390 px), walkDrafts (a walk draft is out of triage until Send, a withdrawn row disappears), ledger
+# (HL-21's charge at the rule price, a notice to cure, refused before the cure date, issued by the billing engineer).
 # Live walk fixes (15 Dec): personas.js tipBack (start tip after older runs and a reset), lists (?indexlag=1500 plays
 # Forge storage's lagging list indexes: pins, waiting rows, triage and owner cards catch up), refusalKept (red refusal
 # kept across relayout); tower-dashboard.js returnVisitTower, itemReplacesPlan, planTapPicksRoom; feature-edges.js

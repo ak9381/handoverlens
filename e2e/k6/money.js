@@ -101,7 +101,7 @@ async function heldPiece() {
     ok(/Came back, unit 1302/.test((await text(page, '[data-testid="money-detail"]')).replace(/\s+/g, ' ')), 'piece: a tap on unit 1302 on the tower opens its first held piece');
     await page.getByTestId('money-piece-1302-proof_missing').click();
     await timed('money-open-item', () => page.getByTestId('money-open').click(), visible(page, '.hl-drawer [data-testid="chain"], .hl-drawer .hl-drawer-body > *'));
-    ok(/HL-19/.test(await text(page, '.hl-drawer')), 'piece: Open HL-19 opens the punch item that owes the proof');
+    ok(await until(page, () => /HL-19/.test(document.querySelector('.hl-drawer')?.textContent || '')), 'piece: Open HL-19 opens the punch item that owes the proof');
     const side = await sideways(page);
     ok(side.scroll <= 0, `piece: no sideways scroll with the item open (${JSON.stringify(side)})`);
     const e = await errors();

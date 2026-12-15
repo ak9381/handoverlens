@@ -12,6 +12,7 @@ import { BUCKET_LABEL } from './colors';
 import { ErrorMsg, Skeleton, StatusGlyph } from './ui';
 import TowerBoard, { CanvasWait, FloorRail, ToneLegend, UnitGrid, preload3D } from './TowerBoard';
 import { toneOf } from './tone';
+import { SeverityFilter, severityKeep, type SeverityFilterValue } from './Severity';
 import { TONE_LABEL } from '@app/core/unitTone';
 import { Icon } from './icons';
 import { webglAvailable } from './webgl';
@@ -135,7 +136,9 @@ export default function Building() {
   const projectName = view?.property?.name ?? TOWER.project;
   const isHomes = view?.property?.kind === 'home' || view?.property?.kind === 'homes';
   // Counted like the dashboard: a turned-down owner report is in no tile and colours no unit. The plan still lists it.
-  const allUnits = useMemo(() => countedUnits(view?.units ?? []), [view]);
+  // Severity filter (Severity.tsx): the tower, the unit list and their counts show only items of that severity.
+  const [sev, setSev] = useState<SeverityFilterValue>('all');
+  const allUnits = useMemo(() => countedUnits(view?.units ?? [], severityKeep(sev)), [view, sev]);
   const stats = unitStats(allUnits);
   const units = allUnits.filter((u) => u.tower === bId);
   const byId = useMemo(() => new Map(units.map((u) => [u.unitId, u])), [units]);
@@ -351,6 +354,7 @@ export default function Building() {
             ))}
           </div>
         )}
+        {mode !== 'overview' && !noUnitList && <SeverityFilter value={sev} onChange={setSev} />}
         {/* One tower: no tower picker (a select that cannot change is noise). */}
         {!noUnitList && (
         <div className="hl-side-section" role="group" aria-labelledby="hl-find-label">
@@ -410,9 +414,10 @@ export default function Building() {
             {!planOpen && unit && <button className="hl-btn primary" onClick={() => setPlanOpen(true)}>Open rooms</button>}
           </div>
         )}
-        {mode === 'overview' && <Dashboard view={dashView} onView={pickView} title={projectName} units={units} can3d={isDemo && !grid} tower={
+        {mode === 'overview' && <Dashboard view={dashView} onView={pickView} title={projectName} units={units} can3d={isDemo && !grid} tower={<>
+          <SeverityFilter value={sev} onChange={setSev} />
           <TowerBoard units={units} role={role} flat={grid || reducedMotion() || !isDemo} homes={isHomes} floor={dashFloor} onFloor={setDashFloor} hover={hover} onHover={setHover} onOpenUnit={openUnit} onSlow={() => !unitView && setGrid(true)} dragState={dragState} rotation={rotation} paused={!!unitView} />
-        } refreshKey={dashKey} role={role} onRaised={load} onTab={setDashTab} onRaiseFromTower={raiseFromTower} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
+        </>} refreshKey={dashKey} role={role} onRaised={load} onTab={setDashTab} onRaiseFromTower={raiseFromTower} onOpenSnag={openSnagFrom} onOpenFlat={(id) => { setMode('tower'); const u = byId.get(id); if (u) pickUnit(id, u.floor); }} />}
         {mode === 'tower' && (<>
         {!grid && isDemo ? (
           <Suspense fallback={<CanvasWait />}>

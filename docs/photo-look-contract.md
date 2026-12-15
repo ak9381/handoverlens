@@ -117,7 +117,7 @@ After the 15 Dec test, a hung Gemma call hands over to Mistral after 8 s, and a 
 
 A final walk is 30 to 80 items a unit. In a walk, each point and speak (or gallery pick) becomes a row on the phone at once, with no screen to check and no wait. The rows upload in the background, each gets its photo read as it lands, and at the end the inspector reviews them all and sends them in one go. Single capture (section 1 and 5) is unchanged.
 
-**The items are created as drafts during the walk.** The photo read only starts on an item that exists in Jira (section 1, step 2), so each row is raised as soon as it has words, and "Send N items" then confirms the walk: it writes the final words and severity, and withdraws the rows taken out (never a delete: on a site only project administrators may delete issues). Nothing new is needed on the server: it makes each draft a punch item held for QA triage as today (no trade sent), and reads the new fields below as nothing until it adds them.
+**The items are created as drafts during the walk.** The photo read only starts on an item that exists in Jira (section 1, step 2), so each row is raised as soon as it has words, and "Send N items" then confirms the walk: it writes the final words and severity, and withdraws the rows taken out (never a delete: on a site only project administrators may delete issues). The server keeps a draft out of QA triage until Send (it is not a punch item yet; its first words are kept), makes a sent row a punch item held for triage with its severity, and never makes a withdrawn one (section 9.6).
 
 ### 9.1 Starting and ending
 
@@ -165,8 +165,9 @@ For each row, in order, each step recorded on the row:
 
 1. Finish any upload still waiting (9.3).
 2. A removed row with an item is **withdrawn**, never deleted: `PUT /rest/api/3/issue/{key}/properties/handoverlens.capture` with the property as created plus `walk.state: "withdrawn"`, then `PUT /rest/api/3/issue/{key}` with `{"update":{"labels":[{"add":"handoverlens-withdrawn"}]}}` (the label edit is the issue event the server sees). Both are safe to repeat. A removed row never raised just leaves the phone.
-3. A kept row: `PUT /rest/api/3/issue/{key}/properties/handoverlens.capture` with the property as created plus the final `text`, `severity`, `urgent: true` when Urgent, and `walk.state: "sent"`. When the words changed after the item was raised, also `PUT /rest/api/3/issue/{key}` with the new `summary` and `description` (same format as section 1).
-4. The row leaves the phone.
+3. A kept row: `PUT /rest/api/3/issue/{key}/properties/handoverlens.capture` with the property as created plus the final `text`, `severity`, `urgent: true` when Urgent, and `walk.state: "sent"`. When the words changed after the item was raised, also `PUT /rest/api/3/issue/{key}` with the new `summary` and `description` (same format as section 1). Both recorded on the row as done.
+4. `PUT /rest/api/3/issue/{key}` with `{"update":{"labels":[{"add":"handoverlens-sent"}]}}`: a property write fires no issue event, so this label edit is the event the server sees. Safe to repeat.
+5. The row leaves the phone.
 
 **Send happens once**: a row leaves only when all its steps are done, and every step is safe to repeat after a lost answer.
 
@@ -174,11 +175,12 @@ For each row, in order, each step recorded on the row:
 
 | Field | In `handoverlens.capture` | Today |
 |---|---|---|
-| `severity` | `cosmetic`, `standard` or `urgent` | ignored; for the severity and lane work (PunchWalk compare, R4) |
-| `walk.id`, `walk.row`, `walk.n` | which walk and row | ignored |
-| `walk.state` | `draft` until Send, then `sent`, or `withdrawn` for a row taken out in review | ignored: a draft is a normal capture held for triage; the server is to ignore or close a `withdrawn` one |
-| label `handoverlens-withdrawn` | on a withdrawn row's issue | not read yet; the same signal as `walk.state: "withdrawn"`, findable in JQL |
-| `urgent` | `true` when the inspector chose Urgent | read only when the punch item is made, so an Urgent chosen in review reaches the item when the server reads `severity`; until then QA sets urgent at triage as today |
-| `text` | the final words | read only when the punch item is made; the Jira summary and description carry edits made in review |
+| `severity` | `cosmetic`, `standard` or `urgent` | read: the item's severity (from the phone). `urgent` keeps today's urgent handling. QA can change it at triage; once QA set it, a later phone write does not undo it. Cosmetic suggests the quick-fix lane, which QA confirms |
+| `walk.id`, `walk.row`, `walk.n` | which walk and row | read: kept on the item |
+| `walk.state` | `draft` until Send, then `sent`, or `withdrawn` for a row taken out in review | read: a `draft` is held out of triage (not a punch item yet; its first words are kept as the frozen raw text). `sent` makes the punch item, held for triage. `withdrawn` never makes one (one tombstone audit line); an item already made from that row is forgotten like a deleted item |
+| label `handoverlens-withdrawn` | on a withdrawn row's issue | read: the same signal as `walk.state: "withdrawn"`, findable in JQL |
+| label `handoverlens-sent` | on a sent row's issue | the issue event that makes the server read the property again |
+| `urgent` | `true` when the inspector chose Urgent | read with `severity` |
+| `text` | the final words | read: the item's raw text stays the words first said (the draft's); words edited in review are kept beside it as the reviewer's words |
 
 Words: "Start a walk", "Review the walk: 6 items", "Added item 6 in Kitchen.", "Add the words", "Kept on this phone until there is signal.", "Send 6 items", "6 items sent for Unit 1204.", "End the walk of Unit 1204? Review its 6 items first.", "Keep for this account", "Discard"

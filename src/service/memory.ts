@@ -194,7 +194,8 @@ export class FakeJira implements Jira {
       .map(([id, a]) => ({ id, fileName: a.fileName, size: base64ToBytes(a.base64).length, mimeType: a.mimeType, ...(a.author ? { author: a.author } : {}) }));
   }
   async getIssueProperty(key: string, prop: string) {
-    const v = this.properties.get(`${key}/${prop}`);
+    // The phone's capture property lives with the capture (tests and the preview set it there).
+    const v = this.properties.get(`${key}/${prop}`) ?? (prop === 'handoverlens.capture' ? this.captures.get(key)?.capture : undefined);
     return v === undefined ? undefined : JSON.parse(JSON.stringify(v));
   }
   async readAttachment(id: string) {

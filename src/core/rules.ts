@@ -15,6 +15,19 @@ export const BEFORE_HANDOVER_DAYS = 30;
 /** Default service target for a warranty claim with no formal notice yet: the builder's own promise, not law. */
 export const SERVICE_TARGET_DAYS = 30;
 
+/**
+ * Notice to cure before a back-charge (src/core/ledger.ts): the working days a contractor has, after written notice, to
+ * start correcting its work before the builder may correct it and charge the cost. AIA A201 family practice: the A401
+ * subcontract gives 5 working days after written notice (CCD Magazine, Spring 2019, and courts expect strict compliance,
+ * Duane Morris via Mondaq, Dec 2025). Our default, not law: configurable, set it to the number in your own subcontract.
+ */
+export type CureRule = { workingDays: number; source: string; configurable: true };
+export const CURE_NOTICE: CureRule = {
+  workingDays: 5,
+  source: 'AIA A201 practice (A401 subcontract: 5 working days after written notice to start correcting). A default you can change to match your subcontract.',
+  configurable: true,
+};
+
 export type RulesPack = {
   /** 'custom': read from an approved Local rules page in Confluence. 'IN-RERA': kept data only, never offered. */
   id: RulesPackId | 'IN-RERA' | 'custom';
@@ -32,6 +45,8 @@ export type RulesPack = {
   footer: string;
   locale: string;
   timeZone: string;
+  /** Notice to cure before a back-charge. Absent (a custom or older pack): CURE_NOTICE. */
+  cure?: CureRule;
 };
 
 export const RULES: Record<RulesPackId, RulesPack> = {
@@ -59,6 +74,7 @@ export const RULES: Record<RulesPackId, RulesPack> = {
       'Information only, not legal advice. Texas Residential Construction Liability Act (Prop. Code §27.004): after receiving an owner\'s written claim, the builder may inspect within 35 days (up to three inspections) and may make a written settlement offer within 60 days; the owner answers the offer within 25 days; accepted repairs are finished within 60 days after the builder receives the written acceptance. The owner gives this notice at least 60 days before suing. Limit to sue: 10 years from substantial completion (Civ. Prac. & Rem. Code §16.009). Dates count from the day the claim is received.',
     locale: 'en-US',
     timeZone: 'America/Chicago',
+    cure: CURE_NOTICE,
   },
   'US-CA': {
     id: 'US-CA',
@@ -80,6 +96,7 @@ export const RULES: Record<RulesPackId, RulesPack> = {
       'Information only, not legal advice. California SB 800: the builder acknowledges an owner\'s claim within 14 days (Civ. Code §913), inspects within 14 days of acknowledging (§916) and makes a written repair offer within 30 days of the inspection (§917); repairs start within 14 days of acceptance, with every effort to finish within 120 days (§921). A builder may use its own process instead, chosen in the sales contract (§914). Limit to sue: 10 years (§941), shorter for some items (§896).',
     locale: 'en-US',
     timeZone: 'America/Los_Angeles',
+    cure: CURE_NOTICE,
   },
 };
 

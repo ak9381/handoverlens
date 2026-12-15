@@ -28,6 +28,8 @@ final class Walk {
         void editWords(String key, String where, String text, String footer) throws Exception;
         /** A row taken out after it was raised: walk.state "withdrawn" and the handoverlens-withdrawn label, never a delete (QA may not delete). */
         void withdraw(String key, JSONObject capture) throws Exception;
+        /** After a kept row's property says sent: the handoverlens-sent label, the issue event the server sees (a property write fires none). */
+        void markSent(String key) throws Exception;
         JSONObject look(String key) throws java.io.IOException;
     }
 
@@ -265,10 +267,14 @@ final class Walk {
         }
         r = fresh(id);
         if (r == null || !r.optBoolean("send") || r.optBoolean("deleted")) return;
-        // Send: both calls are safe to repeat, and the row leaves only after both.
-        j.putCapture(key, capture(r, "sent"));
-        String text = r.getString("text");
-        if (!text.equals(r.optString("raisedText"))) j.editWords(key, where, text, r.optString("footer", null));
+        // Send: every call is safe to repeat, and the row leaves only after all of them.
+        if (!r.optBoolean("propSent")) {
+            j.putCapture(key, capture(r, "sent"));
+            String text = r.getString("text");
+            if (!text.equals(r.optString("raisedText"))) j.editWords(key, where, text, r.optString("footer", null));
+            change(id, x -> x.put("propSent", true));
+        }
+        j.markSent(key);
         leave(r, p);
     }
 

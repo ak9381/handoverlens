@@ -198,6 +198,12 @@ export type SeedSnag = {
    * The item gets its set's raise photo; spots are where the defect sits on the raise photo and the latest photo.
    */
   sampleCompare?: { verdict: 'looks_fixed' | 'still_there' | 'cannot_tell'; sentence: string; confidence: number; spots: { before?: { x: number; y: number }; after?: { x: number; y: number } } };
+  /**
+   * The back-charge example (who pays, step 8): another trade's work order caused it. The builder recorded a notice to
+   * cure to that contractor when the cause was confirmed; it never cured, so once the 5 working days passed the
+   * approver drafted the charge, priced from the repair's step claims. It waits for the billing engineer to issue.
+   */
+  causedBy?: { woId: string; note: string };
 };
 /** The owner's AI sample photos that ship with the UI, for seeded owner reports. */
 export const OWNER_PHOTOS = ['resident-vanity', 'resident-baseboard'] as const;
@@ -237,7 +243,8 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-08-0801', room: 'Living', discipline: 'electrical', rawText: 'Outlet position clashes with the closet on the drawing', target: 'raised', daysAgo: 1, pinX: 0.85, pinY: 0.7 },
   // After the first 20 (fictional): two closed repairs, then four comebacks. With HL-19, three came back at the shower
   // wall joint (failed at step 8), and two decoys failed at other steps. The procedure change from comebacks reads these.
-  { unitId: 'A-10-1003', room: 'Bath', discipline: 'plumbing', rawText: 'Water stain on the wall beside the tub, the grout line at the tub edge is open', target: 'closed', daysAgo: 35, pinX: 0.3, pinY: 0.5, photoSet: 'i' },
+  // The back-charge example (fictional): Finecraft's tile setter left the tub edge open; AquaSeal repaired the leak.
+  { unitId: 'A-10-1003', room: 'Bath', discipline: 'plumbing', rawText: 'Water stain on the wall beside the tub, the grout line at the tub edge is open', target: 'closed', daysAgo: 35, pinX: 0.3, pinY: 0.5, photoSet: 'i', causedBy: { woId: 'WO-111', note: 'The tile setter left the grout open at the tub edge; water got behind the tile.' } },
   { unitId: 'A-04-0402', room: 'Bath', discipline: 'plumbing', rawText: 'Ceiling stain in the bath, damp to the touch', target: 'closed', daysAgo: 33, pinX: 0.5, pinY: 0.3, photoSet: 'j' },
   { unitId: 'A-10-1003', room: 'Bath', discipline: 'plumbing', rawText: 'Water behind the tub again, the grout along the tub edge has cracked and the wall outside is stained', target: 'raised', daysAgo: 6, pinX: 0.35, pinY: 0.55, comebackOf: 20, failedStep: { stepNo: 8, note: 'Grout at the tub to wall joint cracked; water got behind the tile', sample: 'comeback-joint-2' } },
   { unitId: 'A-06-0602', room: 'Bath', discipline: 'plumbing', rawText: 'Seepage at the shower wall joint, paint peeling at the baseboard outside the shower', target: 'raised', daysAgo: 4, pinX: 0.55, pinY: 0.45, comebackOf: 15, failedStep: { stepNo: 8, note: 'Grout at the shower wall joint opened up; the membrane below it was dry', sample: 'comeback-joint-3' } },

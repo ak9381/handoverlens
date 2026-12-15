@@ -140,6 +140,11 @@ resolver.define('portalDispute', async (req: Req) => service('app').portalDisput
 resolver.define('portalNeedAccess', async (req: Req) => service('app').portalNeedAccess(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('portalDisputePayer', async (req: Req) => service('app').portalDisputePayer(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('setLane', async (req: Req) => service().setLane(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+// Severity (QA or the approver) and the back-charge ledger. Issuing a charge is the billing engineer's, checked in the service.
+resolver.define('setSeverity', async (req: Req) => service().setSeverity(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('recordCureNotice', async (req: Req) => service().recordCureNotice(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('draftCharge', async (req: Req) => service().draftCharge(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('issueCharge', async (req: Req) => service().issueCharge(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('suggestChecker', async (req: Req) => service().suggestChecker(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('disputeItem', async (req: Req) => service().disputeItem(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('needAccess', async (req: Req) => service().needAccess(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));

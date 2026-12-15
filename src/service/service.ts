@@ -25,6 +25,10 @@ import { RecheckDesk } from './recheck';
 import { WalkDesk } from './qaWalk';
 import { DisputeDesk } from './dispute';
 import { isHazard } from '../core/hazard';
+import { parseSeverity, parseWalk, severityOf, suggestsQuickFix, SEVERITY_WORDS, WITHDRAWN_LABEL, CAPTURE_PROPERTY, type Severity } from '../core/severity';
+import { LedgerDesk } from './ledger';
+import { CHARGEABLE, repairAmount, type LedgerEntry } from '../core/ledger';
+import { billRows } from '../core/bill';
 import { VpDesk } from './vp';
 import { FixerDesk } from './fixers';
 import { appendStepToPage, replaceStepInPage, parseProcedurePage, readingPasses, renderProcedurePage, scoreProcedure } from '../core/procedure';
@@ -152,6 +156,8 @@ export class HandoverService {
       key && this.tellOwner(key).catch(() => undefined),
       key && this.refreshJobCard(key, undefined, chain).catch(() => undefined),
       entry && snag && this.loop.afterEvent(entry, snag, chain),
+      // The back-charge ledger follows who pays, and the contractor assigned (a notice on record).
+      key && ops.some((o) => o.kind === 'payer' || (o.kind === 'audit' && o.value.action === 'contractor_assigned')) && this.ledger.sync(key, chain),
     ]);
   }
 
@@ -1217,6 +1223,7 @@ export class HandoverService {
               source: s.source ?? 'qa',
               triage: s.triage,
               ...(s.urgent || isHazard(s.rawText) ? { urgent: true as const } : {}),
+              ...(s.severity ? { severity: severityOf(s) } : {}),
               ...(s.comebackOf ? { comeback: true as const } : {}),
               ...(rails.get(s.issueKey)?.length ? { rail: rails.get(s.issueKey) } : {}),
             })),
@@ -1490,6 +1497,8 @@ export class HandoverService {
         unitLabel: unitWords(unit, c.snag.unitId, settings.property),
         ...(unit && planRefs(settings)[unit.typeId] ? { drawing: { typeId: unit.typeId, at: planRefs(settings)[unit.typeId].at, ...(planRefs(settings)[unit.typeId].illustration ? { illustration: true } : {}) } } : {}),
         payer: c.payer,
+        // The back-charge ledger row of this item (src/core/ledger.ts), when who pays charges a contractor.
+        ...(c.payer?.payerWoId ? await this.ledger.itemRow(c.snag, v).then((ledger) => (ledger ? { ledger } : {})) : {}),
         // The phone's short clip: a link to the Jira attachment (Jira's own permissions decide who can open it).
         ...(c.snag.clip ? { clipUrl: `${await this.deps.jira.siteUrl().catch(() => '')}/secure/attachment/${encodeURIComponent(c.snag.clip.attachmentId)}/${encodeURIComponent(c.snag.clip.fileName)}` } : {}),
         audit: auditList.sort((a, b) => a.at.localeCompare(b.at)),
@@ -2248,16 +2257,31 @@ export class HandoverService {
    * This turns it into a punch item: checked against the tower and work orders, the photo fingerprinted from the
    * attachment bytes. Someone without a SmartSnagFix role (outside demo mode) gets it queued for QA triage instead.
    */
-  async ingestCapture(issueKey: string, accountId: string): Promise<Result<{ issueKey: string; woId: string; triage?: 'pending' }>> {
+  async ingestCapture(issueKey: string, accountId: string): Promise<Result<{ issueKey: string; woId: string; triage?: 'pending'; walk?: 'draft' | 'withdrawn' }>> {
     return this.safe(async () => {
       const s = await this.store.getSettings();
       if (!s.projectKey || !issueKey.startsWith(`${s.projectKey}-`)) return fail('NOT_FOUND', 'Not a SmartSnagFix project issue.');
-      if (await this.store.getSnag(issueKey)) return fail('INVALID_STATE', 'Already a punch item.');
+      const made = await this.store.getSnag(issueKey);
+      if (made) {
+        // A later write on a phone capture not yet triaged, or a walk row: the review's words, its severity, a withdrawal.
+        if (made.source === 'field' && !DONE_STATES.includes(made.state) && (made.walk || made.triage === 'pending')) await this.captureChanged(made);
+        return fail('INVALID_STATE', 'Already a punch item.');
+      }
       const cap = await this.deps.jira.readCapture(issueKey);
       if (!cap || !cap.labels.includes('handoverlens-capture')) return fail('NOT_FOUND', 'Not a phone capture.');
       // A re-check of an item already claimed as done (recheckOf and verdict): the same capture trigger, its own rules.
       if ((cap.capture as { recheckOf?: unknown } | undefined)?.recheckOf) return this.recheck.fromCapture(issueKey, accountId, cap).then((r) => (r.ok ? ok({ issueKey: r.data.issueKey, woId: '' }) : r));
-      const c = (cap.capture ?? {}) as { unitId?: string; room?: string; trade?: string; text?: string; pointX?: number; pointY?: number; urgent?: unknown; hazard?: unknown; pointFound?: unknown; picked?: unknown; capturedAt?: unknown };
+      const c = (cap.capture ?? {}) as { unitId?: string; room?: string; trade?: string; text?: string; pointX?: number; pointY?: number; urgent?: unknown; hazard?: unknown; pointFound?: unknown; picked?: unknown; capturedAt?: unknown; severity?: unknown; walk?: unknown };
+      // A walk row (docs/photo-look-contract.md section 9). Taken out in the review: never a punch item, one tombstone
+      // line; the capture claim keeps any later event from making it one.
+      const walk = parseWalk(c.walk);
+      if (walk?.state === 'withdrawn' || cap.labels.includes(WITHDRAWN_LABEL)) {
+        if (await this.store.claimMeta(`capture:${issueKey}`, { at: this.now(), withdrawn: true })) {
+          await this.store.deleteMeta(`walkDraft:${issueKey}`);
+          await this.store.addAudit(await this.audit(issueKey, actorId(accountId, 'qa', s.demoMode), 'walk_withdrawn', { source: 'field', ...(walk ? { walk: walk.id, n: walk.n } : {}) }));
+        }
+        return ok({ issueKey, woId: '', walk: 'withdrawn' as const });
+      }
       const unit = await this.store.getUnit(String(c.unitId ?? ''));
       if (!unit || !unit.rooms.includes(String(c.room))) return fail('VALIDATION', 'Unknown unit or room.');
       // The phone no longer asks for a trade: none sent means a draft trade from the words and QA confirms it at triage.
@@ -2265,17 +2289,28 @@ export class HandoverService {
       if (!noTrade && !DISCIPLINES.includes(c.trade as Discipline)) return fail('VALIDATION', 'That trade is not known.');
       const raw = String(c.text ?? '').trim();
       if (raw.length < 5 || raw.length > 2000) return fail('VALIDATION', 'Describe the problem in 5 to 2000 characters.');
+      // A draft waits on the phone's walk until Send, out of triage. Its first words are kept: raw input is frozen.
+      if (walk?.state === 'draft') {
+        await this.store.claimMeta(`walkDraft:${issueKey}`, { text: raw, at: this.now() });
+        return ok({ issueKey, woId: '', walk: 'draft' as const });
+      }
+      const first = walk ? (await this.store.getMeta<{ text: string }>(`walkDraft:${issueKey}`))?.text : undefined;
       const trade: string = noTrade ? guessDiscipline(raw) : String(c.trade);
       const wo = findWorkOrder(await this.store.listWorkOrders(), unit, trade);
       const role = s.demoMode ? 'qa' : s.roleMap?.[accountId];
       const now = this.now();
       const handover = unit.handoverDate ?? s.possessionDate;
-      const snag: Snag = { issueKey, unitId: unit.unitId, room: String(c.room), discipline: trade, rawText: raw, state: 'raised', raisedBy: actorId(accountId, 'qa', s.demoMode), raisedAt: now, woId: wo?.woId ?? '', source: 'field', lane: laneFor(trade, raw), stage: handover && now >= handover ? 'warranty' : 'before_handover' };
+      const snag: Snag = { issueKey, unitId: unit.unitId, room: String(c.room), discipline: trade, rawText: first ?? raw, state: 'raised', raisedBy: actorId(accountId, 'qa', s.demoMode), raisedAt: now, woId: wo?.woId ?? '', source: 'field', lane: laneFor(trade, raw), stage: handover && now >= handover ? 'warranty' : 'before_handover' };
+      // The inspector's edits in the walk review are their own words beside the frozen raw text.
+      if (first && first !== raw) snag.reviewedText = raw;
+      if (walk) snag.walk = { id: walk.id, row: walk.row, n: walk.n };
+      const severity = parseSeverity(c.severity);
+      if (severity) Object.assign(snag, { severity, severityFrom: 'phone' as const });
       if (role !== 'qa' || noTrade) snag.triage = 'pending';
       if (typeof c.pointX === 'number') snag.pinX = clamp01(c.pointX);
       if (typeof c.pointY === 'number') snag.pinY = clamp01(c.pointY);
       // "Dangerous now?" on the phone: the person's answer, or the words (sparks, gas, water at an outlet).
-      if (c.hazard === true || c.urgent === true || isHazard(raw)) snag.urgent = true;
+      if (c.hazard === true || c.urgent === true || severity === 'urgent' || isHazard(raw)) snag.urgent = true;
       // The raise photo is the image attachment only; the phone's short clip stays an attachment, kept as evidence.
       if (cap.clip) snag.clip = { attachmentId: cap.clip.id, fileName: cap.clip.fileName };
       // A photo picked from the gallery (docs/photo-look-contract.md): QA sees that, and its own time when it had one.
@@ -2304,9 +2339,55 @@ export class HandoverService {
         if (!(await this.store.getSnag(issueKey))) await this.store.deleteMeta(`capture:${issueKey}`);
         throw e;
       });
+      if (first) await this.store.deleteMeta(`walkDraft:${issueKey}`);
       await this.portalForQuick(snag, wo?.contractorName);
       await this.autoPlan({ accountId }, snag);
       return ok({ issueKey, woId: snag.woId, ...(snag.triage ? { triage: 'pending' as const } : {}) });
+    });
+  }
+
+  /**
+   * The capture property written again on an item already made (the phone walk's Send, or an older phone's draft that
+   * became an item): withdrawn forgets it like a deleted item (one tombstone line); otherwise a later severity (unless QA
+   * set one) and the review's words, kept as reviewedText beside the frozen raw text. Reads the property only.
+   */
+  private async captureChanged(sn: Snag): Promise<void> {
+    const c = (await this.deps.jira.getIssueProperty(sn.issueKey, CAPTURE_PROPERTY).catch(() => undefined)) as { text?: unknown; severity?: unknown; urgent?: unknown; walk?: unknown } | undefined;
+    if (!c || typeof c !== 'object') return;
+    const walk = parseWalk(c.walk);
+    if (walk?.state === 'withdrawn') {
+      await this.forgetDeleted(sn.issueKey, 'phone', 'walk_withdrawn');
+      return;
+    }
+    const next: Snag = { ...sn };
+    const severity = parseSeverity(c.severity);
+    if (severity && sn.severityFrom !== 'qa') Object.assign(next, { severity, severityFrom: 'phone' as const });
+    if (severity === 'urgent' || c.urgent === true) next.urgent = true;
+    const words = typeof c.text === 'string' ? c.text.trim() : '';
+    if (words.length >= 5 && words.length <= 2000 && words !== sn.rawText) next.reviewedText = words;
+    if (walk && !sn.walk) next.walk = { id: walk.id, row: walk.row, n: walk.n };
+    const changed = (['severity', 'urgent', 'reviewedText', 'walk'] as const).filter((k) => JSON.stringify(next[k]) !== JSON.stringify(sn[k]));
+    if (!changed.length) return;
+    await this.commit([{ kind: 'snag', value: next }, { kind: 'audit', value: await this.audit(sn.issueKey, sn.raisedBy, 'capture_updated', { source: 'field', ...(changed.includes('severity') ? { severity: next.severity } : {}), ...(changed.includes('reviewedText') ? { words: true } : {}) }) }]);
+  }
+
+  /**
+   * QA (or the approver) sets how bad an item is: Cosmetic, Standard or Urgent. Urgent and hazards keep today's urgent
+   * handling, and an urgent item stays Urgent. Cosmetic only suggests the quick fix; QA confirms it with the lane switch.
+   */
+  async setSeverity(caller: Caller, p: { issueKey: string; severity: unknown }): Promise<Result<{ severity: Severity; urgent: boolean; suggestQuickFix: boolean }>> {
+    return this.safe(async () => {
+      const v = await this.viewer(caller);
+      if (!v || v.persona !== 'developer' || (v.role !== 'qa' && v.role !== 'approver')) return fail('FORBIDDEN_ROLE', 'QA sets the severity. Switch to QA.');
+      const severity = parseSeverity(p?.severity);
+      if (!severity) return fail('VALIDATION', 'Pick Cosmetic, Standard or Urgent.');
+      const sn = await this.store.getSnag(String(p?.issueKey ?? '').trim().toUpperCase());
+      if (!sn) return fail('NOT_FOUND', 'Unknown punch item');
+      if (DONE_STATES.includes(sn.state)) return fail('INVALID_STATE', `${sn.issueKey} is already closed.`);
+      if (severity !== 'urgent' && severityOf(sn) === 'urgent') return fail('VALIDATION', 'Make it safe first. An urgent item or a hazard stays Urgent.');
+      const next: Snag = { ...sn, severity, severityFrom: 'qa', ...(severity === 'urgent' ? { urgent: true } : {}) };
+      if (sn.severity !== severity || sn.severityFrom !== 'qa') await this.commit([{ kind: 'snag', value: next }, { kind: 'audit', value: await this.audit(sn.issueKey, v.actorId, 'severity_set', { severity }) }]);
+      return ok({ severity, urgent: !!next.urgent, suggestQuickFix: suggestsQuickFix(next) && !(await this.store.listRecords(sn.issueKey)).length });
     });
   }
 
@@ -2353,7 +2434,12 @@ export class HandoverService {
       if (s.seedKeys?.includes(key)) return fail('INVALID_STATE', 'This demo item is still being built. Open SmartSnagFix setup and press Reset the demo.');
       const issue = await this.deps.jira.readCapture(key);
       if (!issue) return fail('NOT_FOUND', `SmartSnagFix could not read ${key}.`);
-      if (issue.labels.includes('handoverlens-capture')) return this.ingestCapture(key, caller.accountId);
+      if (issue.labels.includes('handoverlens-capture')) {
+        const r = await this.ingestCapture(key, caller.accountId);
+        // A phone walk row: it comes in on Send (or never, when taken out in the review).
+        if (r.ok && r.data.walk) return fail('INVALID_STATE', r.data.walk === 'draft' ? `${key} is a row of a phone walk not sent yet. It comes in when the inspector sends the walk.` : `${key} was taken out of its phone walk, so it is not a punch item.`);
+        return r;
+      }
       const words = [issue.summary, issue.text].map((x) => String(x ?? '').trim()).filter(Boolean).join('\n').slice(0, 2000);
       if (words.length < 5) return fail('VALIDATION', 'Describe the problem in the issue first.');
       const { unit } = matchUnit((await this.store.listUnits()).filter((u) => u.typeId !== 'common'), words);
@@ -2871,6 +2957,7 @@ export class HandoverService {
       audit: (k, a, act, d) => this.audit(k, a, act, d),
       laborChanged: (asks, before) => this.laborCards(asks, before),
       woChanged: (woId) => this.graph.workOrderChanged(woId).catch(() => undefined),
+      ledger: (woIds, snags, s) => this.ledger.rowsFor(woIds, snags, s),
     });
   }
   billStatement(caller: Caller, p: Parameters<BillingDesk['billStatement']>[1]) { return this.billing.billStatement(caller, p); }
@@ -2992,6 +3079,24 @@ export class HandoverService {
     });
   }
   disputePayer(caller: Caller, p: { issueKey: string; reason: string }) { return this.disputes.disputePayer(caller, p); }
+
+  // ---------- back-charge ledger (src/service/ledger.ts) ----------
+  protected get ledger(): LedgerDesk {
+    return new LedgerDesk({
+      deps: this.deps,
+      store: this.store,
+      now: () => this.now(),
+      viewer: (c) => this.viewer(c),
+      safe: (fn) => this.safe(fn),
+      loadChain: (k) => this.loadChain(k),
+      commit: (ops) => this.commit(ops),
+      audit: (k, a, act, d) => this.audit(k, a, act, d),
+      rules: (s) => this.rulesOf(s),
+    });
+  }
+  recordCureNotice(caller: Caller, p: { issueKey: string }) { return this.ledger.recordNotice(caller, p); }
+  draftCharge(caller: Caller, p: { issueKey: string }) { return this.ledger.draftCharge(caller, p); }
+  issueCharge(caller: Caller, p: { issueKey: string }) { return this.ledger.issueCharge(caller, p); }
   decideDispute(caller: Caller, p: Parameters<DisputeDesk['decideDispute']>[1]) { return this.disputes.decideDispute(caller, p); }
   /** The contractor portal's Dispute on who pays: the person is checked as for every portal action. */
   async portalDisputePayer(caller: Caller, p: { requestKey: string; reason: string }) {
@@ -3162,7 +3267,7 @@ export class HandoverService {
     });
   }
 
-  async explainBlock(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult & { nextStep: string }>> {
+  async explainBlock(caller: Caller, p: { issueKey: string }): Promise<Result<GateResult & { nextStep: string; severity?: Severity }>> {
     return this.safe(async () => {
       const key = String(p?.issueKey ?? '').trim().toUpperCase();
       const c = await this.loadChain(key);
@@ -3172,7 +3277,11 @@ export class HandoverService {
       // Who acts next, in the panel's own words, so Rovo names the contractor that records a step and never guesses a role.
       const wait = c.snag.triage === 'pending' || !c.snag.woId || c.snag.lane === 'quick' ? waitFor(c.snag, !!c.plan) : waitingOnDetailed(c.snag.state, !!c.plan, stageStatuses(c));
       const contractor = (await this.store.listWorkOrders()).find((w) => w.woId === c.snag.woId)?.contractorName;
-      return ok({ ...evaluateGate(c, { now: this.now() }), nextStep: nextStepWords(wait, contractor) });
+      const g = evaluateGate(c, { now: this.now() });
+      // Severity, when a person set one, closes the explanation (Rovo relays the lines as given).
+      const sev = c.snag.severity ? severityOf(c.snag) : undefined;
+      const sevLine = sev ? `\nSeverity: ${SEVERITY_WORDS[sev]}.${suggestsQuickFix(c.snag) && !c.records.length ? ' A quick fix may do instead of the full procedure; QA decides.' : ''}` : '';
+      return ok({ ...g, explanationText: g.explanationText + sevLine, nextStep: nextStepWords(wait, contractor), ...(sev ? { severity: sev } : {}) });
     });
   }
 
@@ -4453,7 +4562,7 @@ export class HandoverService {
    * chain, bill part, comeback links, waiting and retry rows and Teamwork Graph record go; one audit line stays as a
    * tombstone. A key that is no punch item does nothing, so a second delivery is a no-op. Returns whether it removed one.
    */
-  async forgetDeleted(issueKey: string, by = 'jira'): Promise<boolean> {
+  async forgetDeleted(issueKey: string, by = 'jira', action: 'deleted_in_jira' | 'walk_withdrawn' = 'deleted_in_jira'): Promise<boolean> {
     const sn = await this.store.getSnag(issueKey);
     if (!sn) return false;
     const [part, steps, gone, linked] = await Promise.all([
@@ -4467,7 +4576,7 @@ export class HandoverService {
     if (unlinked.length) await this.store.atomically(unlinked.map((value) => ({ kind: 'snag' as const, value })));
     await this.store.removeSnag(issueKey);
     // Rows keyed by the item (recheck.ts, loop.ts, roomScan.ts, graphSync.ts, the capture claim, the walk and triage drafts).
-    const exact = ['capture:', 'appEdit:', 'statusRetry:', 'recheckCapture:', 'waiting:', 'waitRetry:', 'triageDraft:', 'walk:', 'roomscan:', 'roomscan-job:', 'roomscan-phone:'].map((p) => p + issueKey);
+    const exact = ['capture:', 'appEdit:', 'statusRetry:', 'recheckCapture:', 'waiting:', 'waitRetry:', 'triageDraft:', 'walk:', 'walkDraft:', 'ledger:', 'roomscan:', 'roomscan-job:', 'roomscan-phone:'].map((p) => p + issueKey);
     const prefixed = (await Promise.all([`notice:${issueKey}:`, `notifyRetry:${issueKey}#`, `look:${issueKey}:`].map((p) => this.store.listMeta(p)))).flat().map((m) => m.key);
     await Promise.all([
       ...[...exact, ...prefixed].map((k) => this.store.deleteMeta(k)),
@@ -4480,7 +4589,7 @@ export class HandoverService {
     await this.graph.removeItem(issueKey);
     // The linked items' records drop the link in the graph too.
     if (unlinked.length) await this.graph.syncKeys(unlinked.map((x) => x.issueKey)).catch(() => undefined);
-    await this.store.addAudit(await this.audit(issueKey, by, 'deleted_in_jira', { unitId: sn.unitId, room: sn.room, woId: sn.woId || undefined, state: sn.state }));
+    await this.store.addAudit(await this.audit(issueKey, by, action, { unitId: sn.unitId, room: sn.room, woId: sn.woId || undefined, state: sn.state }));
     return true;
   }
 
@@ -4490,7 +4599,7 @@ export class HandoverService {
    * key is a Jira issue that may never have been a punch item.
    */
   private async clearLeftovers(): Promise<void> {
-    const prefixes = ['scan:', 'appEdit:', 'statusRetry:', 'waiting:', 'waitRetry:', 'triageDraft:', 'walk:', 'roomscan:', 'roomscan-job:', 'roomscan-phone:', 'notice:', 'notifyRetry:', 'look:'];
+    const prefixes = ['scan:', 'appEdit:', 'statusRetry:', 'waiting:', 'waitRetry:', 'triageDraft:', 'walk:', 'walkDraft:', 'ledger:', 'roomscan:', 'roomscan-job:', 'roomscan-phone:', 'notice:', 'notifyRetry:', 'look:'];
     const [rows, snags] = await Promise.all([Promise.all(prefixes.map((p) => this.store.listMeta(p).then((r) => r.map((m) => ({ p, key: m.key }))))), this.store.listSnags()]);
     const here = new Set(snags.map((x) => x.issueKey));
     // The item key after the prefix, up to a ':' or '#' that starts the rest (notice:HL-3:..., notifyRetry:HL-3#...).
@@ -4543,6 +4652,7 @@ export class HandoverService {
     if (chain.payer) ops.push({ kind: 'payer', value: chain.payer });
     for (const a of seedChainAudit(sn, chain)) ops.push({ kind: 'audit', value: a });
     await this.store.atomically(ops);
+    await (chain.ledger ? this.store.putMeta(`ledger:${key}`, chain.ledger) : this.store.deleteMeta(`ledger:${key}`));
     const text = seedIssueText(sn, wo);
     await this.store.putMeta(`appEdit:${key}`, this.now());
     await this.deps.jira.updateIssue(key, text.summary, text.description).catch(() => undefined);
@@ -4788,6 +4898,7 @@ export class HandoverService {
         for (const a of seedChainAudit(sn, chain)) ops.push({ kind: 'audit', value: a });
         await this.store.atomically(ops);
         await this.seedCompare(sn, chain);
+        if (chain.ledger) await this.store.putMeta(`ledger:${key}`, chain.ledger);
         if (chain.snag.state === 'closed') transitions.push(this.deps.jira.transition(key, 'done').catch(() => false));
         else if (['plan_approved', 'in_progress', 'chain_complete'].includes(chain.snag.state)) transitions.push(this.deps.jira.transition(key, 'indeterminate').catch(() => false));
       }
@@ -4844,7 +4955,7 @@ export type ClaimsList = {
   note: string;
 };
 
-export type PlanSnag = { issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string; /** Needs someone today (or a hazard): one open turns the unit red on the dashboard tower. */ urgent?: true; /** The owner said an earlier fix did not hold: open until proven again. */ comeback?: true; /** One cell per plan step, for the row's small rail. Absent with no plan. */ rail?: RailCell[] };
+export type PlanSnag = { /** Set when a person picked one (src/core/severity.ts); filters count none as Standard. */ severity?: Severity; issueKey: string; room: string; state: SnagState; stateLabel: string; bucket: 'open' | 'fixing' | 'verified'; discipline: string; rawText: string; woId: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; waitingOn: string; source: 'qa' | 'tenant' | 'field'; triage?: string; /** Needs someone today (or a hazard): one open turns the unit red on the dashboard tower. */ urgent?: true; /** The owner said an earlier fix did not hold: open until proven again. */ comeback?: true; /** One cell per plan step, for the row's small rail. Absent with no plan. */ rail?: RailCell[] };
 
 export type SetupStep = { label: string; ok: boolean; detail: string };
 /** How to finish a demo load that stopped part way: the start button runs it again and picks up where it stopped. */
@@ -4974,7 +5085,7 @@ export type PlanView = { tower: string; property?: import('../core/property').Pr
 export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources; /** A procedure change added this step after this many comebacks. */ addedAfter?: number; /** A procedure change tightened one of this step's limits, from what to what, after this many comebacks. */ tightened?: { kind: import('../core/comebacks').LimitKind; from: string; to: string; after: number } };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;
-  stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; ownProperty?: boolean } | null;
+  stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; /** The back-charge ledger row (site team and contractors only). */ ledger?: import('../core/ledger').LedgerRow; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; ownProperty?: boolean } | null;
   names: Record<string, string>; stateLabel: string; waitingOn: string; due: import('../core/rera').Due; rules: RulesSummary;
   /** Quick fix lane: the latest after photo record. */
   quickRecord?: StageRecord;
@@ -5113,8 +5224,8 @@ function seedRaisedAudit(sn: SeedSnag, snag: Snag): AuditEntry {
  * The audit entries a seeded chain's stored records imply, with the same actors and times, so a fresh demo reads as a
  * full decision thread. Nothing here is made up beyond what the records say happened.
  */
-export function seedChainAudit(sn: SeedSnag, chain: Pick<ReturnType<typeof buildSeedChain>, 'snag' | 'rca' | 'plan' | 'records' | 'payer'>): AuditEntry[] {
-  const { snag, rca, plan, records, payer } = chain;
+export function seedChainAudit(sn: SeedSnag, chain: Pick<ReturnType<typeof buildSeedChain>, 'snag' | 'rca' | 'plan' | 'records' | 'payer'> & { ledger?: LedgerEntry }): AuditEntry[] {
+  const { snag, rca, plan, records, payer, ledger } = chain;
   const key = snag.issueKey;
   const out: AuditEntry[] = [seedRaisedAudit(sn, snag)];
   const add = (at: string | undefined, actor: string | undefined, action: string, detail?: unknown) => {
@@ -5152,6 +5263,8 @@ export function seedChainAudit(sn: SeedSnag, chain: Pick<ReturnType<typeof build
     add(payer.draftedAt, 'agent', 'payer_drafted', { basis: payer.basis });
     if (payer.status === 'confirmed') add(payer.confirmedAt, payer.confirmedBy, 'payer_confirmed');
   }
+  if (ledger?.noticeHow === 'notice') add(ledger.noticeAt, SEED_ACTORS.approver, 'cure_noticed', { woId: ledger.woId });
+  if (ledger?.charge) add(ledger.charge.draftedAt, ledger.charge.draftedBy, 'charge_drafted', { woId: ledger.woId, amount: ledger.charge.amount });
   return out.sort((a, b) => a.at.localeCompare(b.at) || a.key.localeCompare(b.key));
 }
 
@@ -5206,7 +5319,7 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
   let payer: PayerDraft | undefined;
   if (!procedure) return { snag, rca, plan, records, payer };
 
-  const causeClass: CauseClass = sn.discipline === 'electrical' ? 'design' : 'workmanship';
+  const causeClass: CauseClass = sn.causedBy ? 'other_trade' : sn.discipline === 'electrical' ? 'design' : 'workmanship';
   if (reach('raised') && order.indexOf(target) >= 0) {
     plan = {
       issueKey: key,
@@ -5228,7 +5341,8 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
     issueKey: key,
     method: sn.discipline === 'electrical' ? 'drawing check against rev' : 'moisture reading and opening up',
     causeClass,
-    note: sn.discipline === 'electrical' ? 'Point installed to an earlier drawing revision.' : 'Joint or membrane failure at the wet area, found on inspection.',
+    ...(sn.causedBy ? { causedByWo: sn.causedBy.woId } : {}),
+    note: sn.causedBy?.note ?? (sn.discipline === 'electrical' ? 'Point installed to an earlier drawing revision.' : 'Joint or membrane failure at the wet area, found on inspection.'),
     status: 'recorded',
     recordedBy: SEED_ACTORS.contractor,
     recordedAt: at(),
@@ -5310,10 +5424,30 @@ export function buildSeedChain(sn: SeedSnag, key: string, wo: WorkOrder, procedu
   if (t < waitUntil) t = waitUntil;
   snag.signedBy = SEED_ACTORS.witness;
   snag.signedAt = at();
-  const d = draftPayer({ issueKey: key, causeClass, snagWoId: wo.woId, snagContractor: wo.contractorName, now: at(0.5) });
+  const causedByContractor = sn.causedBy ? WORK_ORDERS.find((w) => w.woId === sn.causedBy!.woId)?.contractorName : undefined;
+  const d = draftPayer({ issueKey: key, causeClass, snagWoId: wo.woId, snagContractor: wo.contractorName, ...(sn.causedBy ? { causedByWo: sn.causedBy.woId, causedByContractor } : {}), now: at(0.5) });
   if (d.ok) payer = { ...d.draft, status: 'confirmed', confirmedBy: SEED_ACTORS.approver, confirmedAt: at(0.5) };
-  return { snag, rca, plan, records, payer };
+  return { snag, rca, plan, records, payer, ledger: seedLedger(snag, rca, plan, records, procedure, wo, payer, causedByContractor, nowMs) };
 }
+
+/**
+ * The seeded ledger row of a closed item whose who pays charges a work order. Its own contractor was told at the raise
+ * (and cured it); the back-charge example was noticed at the cause and drafted 10 days after, once the cure period ran out.
+ */
+function seedLedger(snag: Snag, rca: Rca, plan: FixPlan | undefined, records: StageRecord[], procedure: Procedure, wo: WorkOrder, payer: PayerDraft | undefined, causedByContractor: string | undefined, nowMs: number): LedgerEntry | undefined {
+  if (!payer?.payerWoId || !CHARGEABLE.includes(payer.payerKind)) return undefined;
+  const price = repairAmount(billRows({ snag, rca, plan, records, procedure }, () => 'engineer'), wo);
+  const other = payer.payerKind === 'back_charge';
+  const noticeAt = other ? rca.confirmedAt! : snag.raisedAt;
+  const entry: LedgerEntry = {
+    issueKey: snag.issueKey, unitId: snag.unitId, room: snag.room, woId: payer.payerWoId, contractor: other ? causedByContractor ?? payer.payerWoId : wo.contractorName,
+    basis: payer.basis, payerKind: payer.payerKind, noticeAt, noticeHow: other ? 'notice' : 'assigned',
+    ...(price.amount !== undefined ? { amount: price.amount } : {}), ...(price.note ? { amountNote: price.note } : {}), currency: 'USD',
+  };
+  if (other && price.amount !== undefined) entry.charge = { amount: price.amount, draftedBy: SEED_ACTORS.approver, draftedAt: new Date(Math.min(nowMs - 2 * DAY_MS, Date.parse(noticeAt) + 10 * DAY_MS)).toISOString() };
+  return entry;
+}
+const DAY_MS = 86_400_000;
 
 export { roomsFor };
 
