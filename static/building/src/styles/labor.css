@@ -70,3 +70,8 @@ button.hl-lab-ask:hover, .hl-lab-rowhead:hover { border-color: var(--hl-border-b
 .hl-lab-subs .hl-lab-verdict.rejected { color: var(--hl-open-text); }
 .hl-lab-subs .hl-lab-verdict.accepted { color: var(--hl-verified-text); }
 .hl-lab-subs .hl-lab-verdict.waiting { color: var(--hl-fixing-text); }
+
+/* Desktop Site tab: the review follows the crew counters (dash.css orders them last), so it never pushes them down as it loads. */
+@media (min-width: 761px) {
+  #dash-panel:has(> .hl-crew) > .hl-lab-review { order: 3; }
+}

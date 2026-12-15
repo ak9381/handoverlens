@@ -84,7 +84,6 @@ export default function ContractorQueue({ company }: { company?: string }) {
     <div className="hl-cq" data-testid="contractor-queue">
       <div className="hl-cq-list">
         <h1 className="hl-cq-title">{company || q.company || 'No company'}</h1>
-        <QueueLaborAsks />
         {q.items.length === 0 && <p className="hl-cq-empty">No punch items for this company yet. New ones show here as soon as the site team assigns them.</p>}
         {SECTIONS.filter((s) => count(s.key) > 0).map((s) => {
           // Crews work unit by unit: group the list by unit, overdue units first.
@@ -143,6 +142,8 @@ export default function ContractorQueue({ company }: { company?: string }) {
             {shown.tower && !open && <ContextTower role="contractor" onOpenUnit={(u) => { const next = u.snags.find((s) => !DONE_STATES.includes(s.state)) ?? u.snags[0]; if (next) setOpen(next.issueKey); }} />}
           </section>
         )}
+        {/* Under the jobs: it loads after them and never pushes them down. */}
+        <QueueLaborAsks />
       </div>
       {open && (
         <aside className="hl-drawer hl-cq-drawer" aria-label="Fix chain">

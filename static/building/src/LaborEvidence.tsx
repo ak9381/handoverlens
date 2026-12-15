@@ -291,7 +291,8 @@ function ReviewRow({ d, timeZone, onDone }: { d: LaborDayView; timeZone?: string
         <EvPhoto p={ev.photos[0]} alt="Crew at work" testid="labor-review-thumb" bare />
         <span className="hl-lab-ask-text">
           <b>{d.contractor} says {d.claimed} worked on {shortDay(d.day)}. You counted {d.seen}.</b>
-          <span>{d.withheld !== undefined ? `${money(d.withheld, d.currency)} withheld, ` : ''}{d.woId}</span>
+          {/* The Site tab carries no money (owner): QA decides who was on site, the bill prices it. */}
+          <span>{d.woId}</span>
         </span>
         <Icon name={open ? 'caretDown' : 'chevron'} size={16} />
       </button>
