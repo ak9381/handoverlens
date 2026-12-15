@@ -837,11 +837,11 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   check((await page.getByTestId('dash-tab-site').getAttribute('aria-selected')) === 'true' && (await page.getByTestId('crew-today').isVisible()), 'switching the demo pill to QA opens the Site tab');
   await demoRole(page, 'approver');
   check((await page.getByTestId('dash-tab-bills').getAttribute('aria-selected')) === 'true', 'switching back to Approver opens the Bills tab');
-  await page.goto(BASE + '?mock&tab=overview');
+  await page.goto(BASE + '?mock&tab=overview&lines');
   await page.getByTestId('kpis').waitFor();
   check((await page.getByTestId('dash-tab-overview').getAttribute('aria-selected')) === 'true', 'a deep link (?tab=overview) opens that tab');
   // A reload is a new visit: the tower first (owner's rule, 15 Dec); List then opens on the tab picked before.
-  await page.goto(BASE + '?mock');
+  await page.goto(BASE + '?mock&lines');
   await showList(page, 400);
   await page.getByTestId('kpis').waitFor();
   check((await page.getByTestId('dash-tab-overview').getAttribute('aria-selected')) === 'true', 'after a reload the tower comes first, and List opens the tab picked before');

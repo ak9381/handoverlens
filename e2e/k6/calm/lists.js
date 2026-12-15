@@ -18,7 +18,8 @@ const BEFORE = {
 const BUDGET = {
   // +1 control on each list screen since 15 Dec: the List switch (the dashboard opens on the tower; List shows these lists).
   vp: { 390: [35, 18], 1440: [62, 71] },
-  bills: { 390: [25, 26], 1440: [52, 74] },
+  // 26 at 390: the line table now sits under the Bills tab's Lines switch, one more control (the switch back to the tower).
+  bills: { 390: [26, 26], 1440: [52, 74] },
   agent: { 390: [16, 7], 1440: [43, 55] },
   // 57 at 390: the calm dashboard behind the Settings drawer has one more control (Search units beside Raise).
   'settings-contractors': { 390: [58, 60], 1440: [84, 108] },

@@ -60,7 +60,8 @@ export async function siteManager() {
 
 /** The bill check (approver): the Bills tab, the exceptions first, the folded rows on demand. */
 export async function billCheck() {
-  const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'bills' });
+  // &lines: the line table under the Bills tab's Lines switch (the tower with the money on it is e2e/k6/money.js).
+  const { context, page, errors } = await openPage(browser, '?mock&reset&lines', '[data-testid="dashboard"]', { list: true, name: 'bills' });
   try {
     await timed('tab-bills', () => page.getByTestId('dash-tab-bills').click(), visible(page, '[data-testid="ra-totals"]'));
     const totals = await text(page, '[data-testid="ra-totals"]');

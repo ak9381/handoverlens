@@ -239,7 +239,7 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
     <section className="hl-money" data-testid="money-tower" aria-busy={!loaded || undefined}>
       <header className="hl-money-head">
         <h2 data-testid="money-headline">
-          {s && mm ? <>{payApp(s.billNo)} bills {m(mm.billed)}. <b className="proven">{m(ok)} is proven</b>{mm.hold > 0 ? <> and <b className="held">{m(mm.hold)} is held at {plural(heldUnits, 'unit')}</b> until the proof arrives.</> : '.'}</>
+          {s && mm ? <>{payApp(s.billNo)} bills {m(mm.billed)}. <b className="proven">{m(ok)} is {sheet?.status === 'certified' ? 'certified' : 'proven'}</b>{mm.hold > 0 ? <> and <b className="held">{m(mm.hold)} is held at {plural(heldUnits, 'unit')}</b> until the proof arrives.</> : '.'}</>
             : loaded ? (err ?? (woId ? `No pay application imported for ${woId} yet.` : 'No pay application to check yet.')) : <span className="hl-sr">Working out the bills</span>}
         </h2>
         <div className="hl-money-switch">
@@ -274,6 +274,8 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
         </div>
 
         <div className="hl-money-side">
+          {/* While the bill loads the reasons keep their place, so nothing under them moves when they arrive. */}
+          {!loaded && <ul className="hl-money-reasons wait" aria-hidden="true" />}
           {mm && mm.hold > 0 && (
             <ul className="hl-money-reasons" data-testid="money-reasons" aria-label={`Why ${m(mm.hold)} is held`}>
               {HELD.filter((r) => mm.byReason[r] > 0).map((r) => {

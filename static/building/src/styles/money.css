@@ -44,6 +44,7 @@
 .hl-money-side { display: flex; flex-direction: column; gap: var(--hl-s-200); min-width: 0; }
 /* Why the money is held: the reasons side by side, each with its dollars. */
 .hl-money-reasons { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 0; margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--hl-text); border-bottom: 1px solid var(--hl-border); }
+.hl-money-reasons.wait { min-height: 58px; border-color: var(--hl-border); }
 .hl-money-reasons button { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 0 var(--hl-s-100); width: 100%; min-height: 56px; padding: var(--hl-s-100) var(--hl-s-100) var(--hl-s-100) 0; border: 0; background: none; color: var(--hl-text); font: inherit; text-align: left; cursor: pointer; }
 .hl-money-reasons button:hover, .hl-money-reasons button[aria-pressed='true'] { background: var(--hl-hover); }
 .hl-money-reasons b { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-weight: 700; color: var(--m-text); font-variant-numeric: tabular-nums; }
@@ -97,6 +98,7 @@
   .hl-money-body { display: flex; flex-direction: column; align-items: stretch; gap: var(--hl-s-200); }
   .hl-money-side { display: contents; }
   .hl-money-reasons { order: -1; }
+  .hl-money-reasons.wait { min-height: 106px; }
   .hl-money-reasons button { min-height: 52px; padding-top: var(--hl-s-050); padding-bottom: var(--hl-s-050); }
   .hl-money-board { height: 230px; }
   /* The tower as a strip: floors with no money are thin, a floor with money is tall enough to read its unit and dollars. */
