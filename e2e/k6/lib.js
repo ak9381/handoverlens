@@ -142,3 +142,21 @@ export const sideways = (page) =>
     }).slice(0, 3).map((e) => `${e.getAttribute('data-testid') || e.className || e.tagName} right ${Math.round(e.getBoundingClientRect().right)}`);
     return { scroll: document.scrollingElement.scrollWidth - vw, wide };
   });
+/** En and em dashes and the middle dot: never in visible words (owner's rule). */
+export const BANNED_MARKS = /[–—·]/;
+/** Each place a banned mark shows in the page's visible text, with a few words around it. */
+export const bannedMarks = (page) =>
+  page.evaluate((src) => {
+    const re = new RegExp(src, 'g');
+    const t = document.body.innerText;
+    return [...t.matchAll(re)].slice(0, 5).map((m) => t.slice(Math.max(0, m.index - 30), m.index + 30).replace(/\s+/g, ' '));
+  }, BANNED_MARKS.source);
+/** A full page screenshot to HL_SHOTS (a folder), when set; never throws. */
+export async function snap(page, name) {
+  if (!__ENV.HL_SHOTS) return;
+  try {
+    await page.screenshot({ path: `${__ENV.HL_SHOTS}/${name.replace(/[^a-z0-9-]+/gi, '-').slice(0, 80)}.png`, fullPage: true });
+  } catch {
+    // A closed page or a canvas that will not draw: the check itself still says what failed.
+  }
+}

@@ -672,6 +672,7 @@ details.hl-card-box summary { cursor: pointer; }
 .hl-demo-pill.inline .hl-demo-menu { top: calc(100% + 6px); }
 .hl-demo-toggle { border: 1px dashed var(--hl-border-bold); background: var(--hl-raised); color: var(--hl-subtle); border-radius: var(--hl-r-pill); padding: 5px 12px; font-weight: 600; cursor: pointer; font-size: var(--hl-fs-caption); }
 .hl-demo-toggle[aria-expanded='true'] { color: var(--hl-text); }
+.hl-demo-why { margin-right: 8px; font-size: var(--hl-fs-caption); color: var(--hl-text); font-weight: 600; }
 .hl-demo-menu { position: absolute; right: 0; width: min(300px, calc(100vw - 24px)); background: var(--hl-raised); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-md); padding: 12px; display: grid; gap: 10px; }
 .hl-demo-pill.top .hl-demo-menu { top: calc(100% + 6px); }
 .hl-demo-pill.bottom .hl-demo-menu { bottom: calc(100% + 6px); }

@@ -624,10 +624,11 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   // The job card's colour: red for the moment a close is refused, green once proven, calm blue when every step is in
   // and only the signature is left (still held: the tag keeps its lock), amber until then. No defect has no colour.
   const jobState = done ? 'ok' : refused ? 'refused' : snag.state === 'chain_complete' && gate.missing.every((m) => m.code === 'SIGNER_CONFLICT') ? 'ready' : 'held';
-  const tryClose = () => {
-    setRefusal((n) => n + 1);
-    // In Jira the refused request is logged in the item's history; in mock mode the gate already said no.
-    if (isForge) void call('requestClose', { issueKey });
+  // The gate decides: the refused band shows only once the server's requestClose says no (and logs the refusal).
+  const tryClose = async () => {
+    const r = await call<GateResult>('requestClose', { issueKey });
+    if (r.ok && !r.data.allowed) setRefusal((n) => n + 1);
+    else await load();
   };
   const head = (
     <div className="hl-job-head">

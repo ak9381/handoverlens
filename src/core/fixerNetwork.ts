@@ -26,8 +26,9 @@ export type Fixer = {
   decidedAt?: string;
 };
 
-export type OfferStatus = 'sent' | 'quoted' | 'declined' | 'chosen' | 'not_chosen';
-export type Offer = { fixerId: string; name: string; miles?: number; requestKey?: string; status: OfferStatus; price?: number; earliest?: string; repliedAt?: string; demoReply?: true };
+export type OfferStatus = 'sent' | 'quoted' | 'declined' | 'chosen' | 'not_chosen' | 'done';
+/** done: the chosen fixer finished and added a photo of the work (finishedPhotoKey). The fixer never closes or signs. */
+export type Offer = { fixerId: string; name: string; miles?: number; requestKey?: string; status: OfferStatus; price?: number; earliest?: string; repliedAt?: string; demoReply?: true; finishedPhotoKey?: string; doneAt?: string };
 export type FixerJob = {
   jobId: string;
   by: string;
@@ -37,6 +38,9 @@ export type FixerJob = {
   defect: string;
   answers: string;
   photoRead: string;
+  /** Sent from the person's own punch item: that item, and its photo the fixers see. */
+  issueKey?: string;
+  photoKey?: string;
   at: string;
   offers: Offer[];
   pickedFixerId?: string;
@@ -101,4 +105,12 @@ export function pickOffer(job: FixerJob, fixerId: string, at: string): { ok: tru
   if (o.status !== 'quoted') return { ok: false, problem: `${o.name} has not sent a price for this job.` };
   const offers = job.offers.map((x): Offer => (x.fixerId === fixerId ? { ...x, status: 'chosen' } : x.status === 'sent' || x.status === 'quoted' ? { ...x, status: 'not_chosen' } : x));
   return { ok: true, job: { ...job, offers, pickedFixerId: fixerId, trail: [...job.trail, { at, text: `You picked ${o.name}.` }] } };
+}
+
+/** The chosen fixer's Done: only after the person picked them, only with a photo of the finished work, once. */
+export function finishOffer(o: Offer, finishedPhotoKey: string | undefined, at: string): { ok: true; offer: Offer } | { ok: false; problem: string } {
+  if (o.status === 'done') return { ok: false, problem: 'You marked this job done already.' };
+  if (o.status !== 'chosen') return { ok: false, problem: 'Done comes after the person picks you for this job.' };
+  if (!finishedPhotoKey) return { ok: false, problem: 'Add a photo of the finished work first.' };
+  return { ok: true, offer: { ...o, status: 'done', finishedPhotoKey, doneAt: at } };
 }

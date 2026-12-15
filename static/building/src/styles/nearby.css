@@ -113,5 +113,8 @@
 .hl-fixer-job { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: var(--hl-s-100) var(--hl-s-200); margin: var(--hl-s-200) 0; font-size: var(--hl-fs-body); }
 .hl-fixer-job dt { color: var(--hl-subtle); font-size: var(--hl-fs-small); }
 .hl-fixer-job dd { margin: 0; overflow-wrap: anywhere; }
+.hl-fixer-photo { margin: 0 0 var(--hl-s-200); }
+.hl-fixer-finish { display: grid; gap: var(--hl-s-150); justify-items: start; margin-top: var(--hl-s-200); }
+.hl-fixer-photo .hl-photo.big { margin: 0 0 var(--hl-s-050); }
 .hl-fixer-answers { white-space: pre-line; }
 @media (max-width: 420px) { .hl-fixer-job { grid-template-columns: minmax(0, 1fr); } .hl-fixer-job dd { margin-bottom: var(--hl-s-100); } }

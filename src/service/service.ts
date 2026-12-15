@@ -2855,13 +2855,28 @@ export class HandoverService {
 
   // ---------- fixer network (src/service/fixers.ts) ----------
   protected get fixers(): FixerDesk {
-    return new FixerDesk({ deps: this.deps, store: this.store, now: () => this.now(), viewer: (c) => this.viewer(c), safe: (fn) => this.safe(fn) });
+    return new FixerDesk({ deps: this.deps, store: this.store, now: () => this.now(), viewer: (c) => this.viewer(c), safe: (fn) => this.safe(fn), itemFor: (c, k) => this.fixerItem(c, k), handToQa: (k, a, d) => this.fixerDone(k, a, d) });
+  }
+  /** An owner sends a job from an item in their own unit; the site team from an item the gate lets them see. */
+  private async fixerItem(caller: Caller, issueKey: string): Promise<{ issueKey: string; photoKey?: string } | Result<never>> {
+    const v = await this.viewer(caller);
+    const snag = await this.store.getSnag(issueKey);
+    const mine = !!v && !!snag && (v.persona === 'tenant' ? snag.unitId === v.unitId : !(await this.guard(v, snag)));
+    if (!mine) return fail('NOT_FOUND', `${issueKey || 'That'} is not one of your punch items.`);
+    return { issueKey: snag!.issueKey, ...(snag!.photoKey ? { photoKey: snag!.photoKey } : {}) };
+  }
+  /** The fixer's Done on the item's trail; the review loop tells QA it waits on their check (src/core/notify.ts). */
+  private async fixerDone(issueKey: string, actor: string, detail: { fixer: string; photoKey: string }): Promise<void> {
+    const snag = await this.store.getSnag(issueKey);
+    if (snag) await this.commit([{ kind: 'audit', value: await this.audit(issueKey, actor, 'fixer_done', detail) }, { kind: 'snag', value: snag }]);
   }
   listFixers(caller: Caller) { return this.fixers.listFixers(caller); }
   decideFixer(caller: Caller, p: { fixerId: string; decision: string }) { return this.fixers.decideFixer(caller, p); }
   fixerPortalView(caller: Caller, p: { requestKey: string }) { return this.fixers.fixerPortalView(caller, p); }
   fixerJoinSave(caller: Caller, p: Record<string, unknown> & { requestKey?: string }) { return this.fixers.fixerJoinSave(caller, p); }
   fixerJobReply(caller: Caller, p: { requestKey?: string; decline?: boolean; price?: unknown; earliest?: unknown }) { return this.fixers.fixerJobReply(caller, p); }
+  fixerJobPhoto(caller: Caller, p: { requestKey?: string; which?: string }) { return this.fixers.fixerJobPhoto(caller, p); }
+  fixerJobDone(caller: Caller, p: { requestKey?: string; dataUrl?: unknown }) { return this.fixers.fixerJobDone(caller, p); }
   sendFixerRequest(caller: Caller, p: Record<string, unknown>) { return this.fixers.sendFixerRequest(caller, p); }
   fixerReplies(caller: Caller, p: { jobId?: string }) { return this.fixers.fixerReplies(caller, p); }
   pickFixer(caller: Caller, p: { jobId?: string; fixer?: string }) { return this.fixers.pickFixer(caller, p); }

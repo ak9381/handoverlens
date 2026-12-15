@@ -1,8 +1,8 @@
 // Fixer network: ranking, offer states, and the join, approve, send, reply and pick path through the service.
 import { describe, expect, it } from 'vitest';
-import { fixerForm, nearestFixers, pickOffer, replyTo, type Fixer, type FixerJob, type Offer } from '../src/core/fixerNetwork';
+import { finishOffer, fixerForm, nearestFixers, pickOffer, replyTo, type Fixer, type FixerJob, type Offer } from '../src/core/fixerNetwork';
 import { DEMO_FIXERS } from '../src/seed/fixers';
-import { makeService } from './helpers';
+import { jpeg, makeService } from './helpers';
 import type { Result } from '../src/core/types';
 
 const data = <T>(r: Result<T>): T => (r.ok ? r.data : expect.fail(r.error.message));
@@ -52,6 +52,63 @@ describe('ranking and offer states (pure)', () => {
     expect(r.ok && r.job.offers.map((o) => o.status)).toEqual(['chosen', 'not_chosen', 'declined']);
     expect(r.ok && r.job.trail.at(-1)?.text).toBe('You picked A.');
     expect(r.ok && pickOffer(r.job, 'a', 'T3')).toMatchObject({ ok: false, problem: 'You already picked a fixer for this job.' });
+  });
+});
+
+describe('done (pure)', () => {
+  it('only the chosen fixer, only with a photo of the finished work, once', () => {
+    const o: Offer = { fixerId: 'a', name: 'A', status: 'chosen', price: 1, earliest: '2030-01-05' };
+    expect(finishOffer(o, 'HL-9/abc', 'T')).toMatchObject({ ok: true, offer: { status: 'done', finishedPhotoKey: 'HL-9/abc', doneAt: 'T' } });
+    expect(finishOffer(o, undefined, 'T')).toMatchObject({ ok: false, problem: 'Add a photo of the finished work first.' });
+    for (const status of ['sent', 'quoted', 'declined', 'not_chosen'] as const) expect(finishOffer({ ...o, status }, 'HL-9/abc', 'T')).toMatchObject({ ok: false, problem: 'Done comes after the person picks you for this job.' });
+    expect(finishOffer({ ...o, status: 'done' }, 'HL-9/abc', 'T')).toMatchObject({ ok: false, problem: 'You marked this job done already.' });
+  });
+});
+
+describe('the defect photo, the finished photo and Done (service)', () => {
+  const OWNER = { accountId: 'owner-1' };
+  const STRANGER = { accountId: 'stranger-1' };
+  async function job() {
+    const m = makeService();
+    await m.svc.seedDemo({ accountId: 'akash' });
+    await m.store.putSettings({ ...(await m.store.getSettings()), roleMap: { qa2: 'qa' } });
+    await m.svc.setPersonaView(OWNER, { persona: 'tenant', unitId: 'A-13-1302' });
+    const raised = await m.svc.tenantRaiseSnag(OWNER, { room: 'Kitchen', description: 'Water drips under the kitchen sink', dataUrl: jpeg('defect') });
+    const issueKey = data(raised).ref;
+    const sent = data(await m.svc.sendFixerRequest(OWNER, { trade: 'plumber', zip: '78701', defect: 'Water drips under the kitchen sink', issueKey }));
+    const key = sent.sent ? `${sent.jobId}-1` : '';
+    return { m, issueKey, key, jobId: sent.sent ? sent.jobId : '' };
+  }
+
+  it('a job from the owner\'s own item carries its photo; another person\'s item is refused', async () => {
+    const { m, issueKey, key } = await job();
+    const v = data(await m.svc.fixerPortalView(OWNER, { requestKey: key }));
+    expect(v).toMatchObject({ kind: 'job', issueKey, photo: true });
+    expect(data(await m.svc.fixerJobPhoto(OWNER, { requestKey: key, which: 'defect' })).dataUrl).toBe(jpeg('defect'));
+    expect(code(await m.svc.fixerJobPhoto(OWNER, { requestKey: key, which: 'finished' }))).toBe('NOT_FOUND');
+    await m.svc.setPersonaView(STRANGER, { persona: 'tenant', unitId: 'A-03-0302' });
+    expect(code(await m.svc.sendFixerRequest(STRANGER, { trade: 'plumber', zip: '78701', defect: 'not mine', issueKey }))).toBe('NOT_FOUND');
+  });
+
+  it('Done: refused before the pick and without a photo; then the photo is kept, QA is told, a second tap changes nothing', async () => {
+    const { m, issueKey, key, jobId } = await job();
+    expect(code(await m.svc.fixerJobDone(OWNER, { requestKey: key, dataUrl: jpeg('finished') }))).toBe('INVALID_STATE');
+    await m.svc.fixerJobReply(OWNER, { requestKey: key, price: 180, earliest: '2030-01-05' });
+    const picked = data(await m.svc.fixerReplies(OWNER, { jobId })).rows.find((r) => r.status === 'quoted')!.fixer;
+    data(await m.svc.pickFixer(OWNER, { jobId, fixer: picked }));
+    expect(await m.svc.fixerJobDone(OWNER, { requestKey: key })).toMatchObject({ ok: false, error: { code: 'VALIDATION', message: 'Add a photo of the finished work first.' } });
+    expect(code(await m.svc.fixerJobDone(OWNER, { requestKey: key, dataUrl: 'data:text/plain;base64,aGk=' }))).toBe('VALIDATION');
+    expect(code(await m.svc.fixerJobDone(STRANGER, { requestKey: 'FJ-99-1', dataUrl: jpeg('finished') }))).toBe('NOT_FOUND');
+    const done = data(await m.svc.fixerJobDone(OWNER, { requestKey: key, dataUrl: jpeg('finished') }));
+    expect(done).toMatchObject({ status: 'done', finishedPhoto: true });
+    expect(data(await m.svc.fixerJobPhoto(OWNER, { requestKey: key, which: 'finished' })).dataUrl).toBe(jpeg('finished'));
+    const audits = (await m.store.listAudit(issueKey)).filter((a) => a.action === 'fixer_done');
+    expect(audits).toHaveLength(1);
+    expect(m.jira.issueComments.filter((c) => c.issueKey === issueKey).at(-1)).toMatchObject({ mentions: ['qa2'], text: expect.stringContaining('It waits on your check of the fix.') });
+    // The fixer never closes or signs: the item is where it was.
+    expect((await m.store.getSnag(issueKey))!.state).toBe('raised');
+    expect(data(await m.svc.fixerJobDone(OWNER, { requestKey: key, dataUrl: jpeg('again') }))).toMatchObject({ status: 'done' });
+    expect((await m.store.listAudit(issueKey)).filter((a) => a.action === 'fixer_done')).toHaveLength(1);
   });
 });
 

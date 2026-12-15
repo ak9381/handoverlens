@@ -18,6 +18,8 @@ HL_ONLY=badInput k6 run e2e/k6/feature-edges.js # one edge group (doubleTaps, ba
                                                # slowPhone, layoutShift, vpEdges, walkEdges, walkDoneEdge, fixerEdges,
                                                # fixerNetworkEdges)
 HL_ONLY=look k6 run e2e/k6/photo-look.js       # the photo read (look, lookEdges)
+HL_ONLY=qa,crew k6 run e2e/k6/personas.js      # every persona end to end (admin, qa, crew, approver, witness, owner,
+                                               # vp, fixer, public, judge, phone); HL_SHOTS=<folder> keeps screenshots
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```
@@ -101,6 +103,23 @@ suites run.
   HL-14 to HL-19 comeback turning red again, open from the VP trail, the crew portal read only, the owner reading roles
   and never names. Edges: reduced motion, the keyboard alone, no WebGL (the list), 390 px, no layout shift, opening in
   1.5 s at 1440 px and 3 s at 4x CPU, three.js loaded only once a replay opens, the canvas gone after Close.
+- `personas.js`: every persona end to end, each to its final state (docs/planning USER-JOURNEYS-15DEC.md), from deep
+  links and data-testid only, so it holds whichever tab the app lands on.
+  - Admin: the setup page, the demo set up, the Teamwork Graph line, Reset the demo puts HL-3 back.
+  - QA: tower, Unit 1204, raise from a photo on the plan; a phone capture's photo read with its follow-up round, triage,
+    both items in AquaSeal's queue; a re-check Not fixed makes a comeback; approving a step you recorded is refused;
+    the claim check and the sign-off close HL-10.
+  - Crew: queue, HL-3, an after photo alone is refused with the missing steps named, steps 3 to 8 with photos, readings,
+    crew and material, then HL-3 waits on QA to sign.
+  - Approver: approve HL-17's plan on its card; Bills, certify Pay app #1, the unproven amount stays withheld.
+  - Witness: a different person witnesses HL-2's pressure test on its card, the reading against its limit.
+  - Owner: report with a room, words and a photo; its status; Not fixed reopens HL-8; Watch the repair; Yes on HL-18.
+  - VP: the numbers, HL-19's trail back to HL-14, Watch the repair of the comeback, the 2 day waiting rule.
+  - Fixer: a job request, price and date sent. Public: the Rovo scan draft and who can fix it.
+  - Judge: fresh site, Try the demo, the tip, HL-3, the refused close, under 3 minutes. Then 390 px: QA raise, crew
+    step, owner report, with no sideways scroll.
+  Every journey ends with no console errors and no dash or middle dot in the visible words. Steps another channel
+  takes (the phone app's capture, Rovo's send-fixer-request, the witness of the crew's hold points) are service calls.
 - `lib.js`: opening a page, the timed action helper, in-page error and layout shift capture, the budgets.
 - `run.sh`: what `npm run e2e:k6` runs.
 
@@ -147,6 +166,17 @@ run on the local preview (Chrome, k6 v2.4).
    activity, reload. Expected: the row stays. Actual: it is gone; the mock saves its state only after calls that
    write (`READS` in `mock.ts`), and the row is written during a read. Jira is not affected (the row is stored in the
    same call). Check: `feature-edges.js` reloadMidFlow, "an agent call ... is still in Agent activity after a reload".
+6. **The judge's tip opens HL-3 with no way to close it.** Steps: `?mock&fresh&reset`, Try the demo, Open HL-3 on the
+   tip "Try to close HL-3 and watch Jira refuse it". Expected: a Sign and close button that refuses. Actual: the demo
+   acts as QA, and QA's panel has no close button; the judge must open the demo pill and pick Witness first.
+   Check: `personas.js` judge, "FINDING judge: the item the tip opens offers Sign and close".
+7. **A fixer job has no photo, and no photo or done after the work.** Steps: a homeowner sends a plumber job (Rovo's
+   send-fixer-request), the fixer opens it in the portal (`?mock&view=portal&request=FJ-1-1`). Expected: the defect
+   photo on the job; after the price, a photo of the finished work and Done. Actual: the photo read in words only, and
+   the job ends at the price (roadmap gap G15). Checks: `personas.js` fixer, three FINDING checks.
+8. **No public door in the preview.** The no sign-in "Get help with a problem at home" (photo, read, fixers near the
+   ZIP) lives only in the phone app and the Worker's `/public/` routes, so the web preview cannot walk it. Check:
+   `personas.js` public, "FINDING public".
 
 ## Not included
 
