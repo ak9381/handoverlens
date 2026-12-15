@@ -2,6 +2,7 @@
 // an ask, the one tap claim check, and the door code once per unit per day.
 import { describe, expect, it } from 'vitest';
 import { heldSentence, jobLine, stepLine, type CrewPiece } from '../src/core/crewMoney';
+import { itemThread } from '../src/core/thread';
 import { makeService, photo } from './helpers';
 
 const me = { accountId: 'akash' };
@@ -68,5 +69,55 @@ describe('1. each crew step shows the dollars on the open pay app', () => {
     expect(none.ok && none.data.job).toBeUndefined();
     await m.store.putSettings({ ...(await m.store.getSettings()), demoMode: false });
     expect((await m.svc.portalMoney({ accountId: 'stranger' }, { requestKey: 'DCP-19' })).ok).toBe(false);
+  });
+});
+
+describe('2. held money ends in an ask for the proof', () => {
+  it('the billing engineer asks AquaSeal for the step 6 photo once a day: a crew comment, the item thread, "Asked" on the piece, no money moved', async () => {
+    const m = await demo();
+    await m.svc.setActingRole(me, { role: 'approver' });
+    const before = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
+    const r = await m.svc.askForProof(me, { woId: 'WO-113', billNo: 'RA-1', issueKey: 'HL-19', seq: 6 });
+    expect(r.ok && r.data).toMatchObject({ askedOn: '2026-12-06', sent: true });
+    const said = m.jira.issueComments.filter((c) => c.issueKey === 'HL-19');
+    expect(said).toHaveLength(1);
+    expect(said[0].text).toBe('AquaSeal Contractors: $650 of Pay app #1 waits for the step 6 photo on HL-19, Unit 1302, Bath. Record step 6 with its photo in SmartSnagFix. The site team checks it before any money moves.');
+    // Again the same day: nothing sent twice.
+    const again = await m.svc.askForProof(me, { woId: 'WO-113', billNo: 'RA-1', issueKey: 'HL-19', seq: 6 });
+    expect(again.ok && again.data).toEqual({ askedOn: '2026-12-06', sent: false });
+    expect(m.jira.issueComments.filter((c) => c.issueKey === 'HL-19')).toHaveLength(1);
+    const after = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
+    if (!after.ok || !before.ok) throw new Error('sheet');
+    expect(after.data.sheet.totals).toEqual(before.data.sheet.totals);
+    expect(after.data.money.units.flatMap((u) => u.pieces).find((p) => p.issueKey === 'HL-19')?.askedOn).toBe('2026-12-06');
+    const audit = await m.store.listAudit('HL-19');
+    expect(audit.filter((a) => a.action === 'proof_asked')).toHaveLength(1);
+    expect(JSON.stringify(itemThread(audit, [], () => 'Ray', () => undefined))).toContain('Asked AquaSeal Contractors for the step 6 photo; no money moved');
+    // The next day it can be asked again.
+    m.wait(24 * 3600_000);
+    const next = await m.svc.askForProof(me, { woId: 'WO-113', billNo: 'RA-1', issueKey: 'HL-19', seq: 6 });
+    expect(next.ok && next.data.sent).toBe(true);
+  });
+
+  it('QA can ask; a contractor or owner cannot; the piece comes from the sheet, never the payload', async () => {
+    const m = await demo();
+    await m.svc.setActingRole(me, { role: 'qa' });
+    expect((await m.svc.askForProof(me, { woId: 'WO-113', billNo: 'RA-1', issueKey: 'HL-19', seq: 6 })).ok).toBe(true);
+    const wrong = await m.svc.askForProof(me, { woId: 'WO-113', billNo: 'RA-1', issueKey: 'HL-19', seq: 7 });
+    expect(!wrong.ok && wrong.error.code).toBe('INVALID_STATE');
+    const notHeldForPhoto = await m.svc.askForProof(me, { woId: 'WO-113', billNo: 'RA-1', issueKey: 'HL-10', seq: 6 });
+    expect(notHeldForPhoto.ok).toBe(false);
+    await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-19' });
+    expect((await m.svc.askForProof(me, { woId: 'WO-113', billNo: 'RA-1', issueKey: 'HL-19', seq: 6 })).ok).toBe(false);
+  });
+
+  it('a crew with a portal request gets it there', async () => {
+    const m = await demo();
+    const sn = (await m.store.getSnag('HL-19'))!;
+    await m.store.putSnag({ ...sn, portalRequestKey: 'DCP-19' });
+    await m.svc.setActingRole(me, { role: 'approver' });
+    const r = await m.svc.askForProof(me, { woId: 'WO-113', billNo: 'RA-1', issueKey: 'HL-19', seq: 6 });
+    expect(r.ok && r.data.channel).toBe('portal');
+    expect(m.jira.comments.filter((c) => c.key === 'DCP-19')).toHaveLength(1);
   });
 });

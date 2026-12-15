@@ -114,6 +114,7 @@ resolver.define('importRunningBill', async (req: Req) => service().importRunning
 resolver.define('runningBills', async (req: Req) => service().runningBills(caller(req), req.payload ?? {}));
 resolver.define('runningBillSheet', async (req: Req) => service().runningBillSheet(caller(req), req.payload ?? {}));
 resolver.define('crewMoney', async (req: Req) => service().crewMoney(caller(req)));
+resolver.define('askForProof', async (req: Req) => service().askForProof(caller(req), req.payload ?? {}));
 resolver.define('portalMoney', async (req: Req) => service('app').portalMoney(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('certifyRunningBill', async (req: Req) => service().certifyRunningBill(caller(req), req.payload ?? {}));
 resolver.define('writeCertificationPage', async (req: Req) => service().writeCertificationPage(caller(req), req.payload ?? {}));

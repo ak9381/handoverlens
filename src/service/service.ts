@@ -3277,6 +3277,7 @@ export class HandoverService {
   runningBills(caller: Caller, p: { woId: string }) { return this.billing.runningBills(caller, p); }
   runningBillSheet(caller: Caller, p: { woId: string; billNo: string }) { return this.billing.runningBillSheet(caller, p); }
   crewMoney(caller: Caller) { return this.billing.crewMoney(caller); }
+  askForProof(caller: Caller, p: Parameters<BillingDesk['askForProof']>[1]) { return this.billing.askForProof(caller, p); }
   /** The portal step: what this job holds on its work order's open pay application. The person is checked first. */
   async portalMoney(caller: Caller, p: { requestKey: string }): Promise<Result<{ job?: JobMoney }>> {
     return this.safe(async () => {

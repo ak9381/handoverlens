@@ -214,6 +214,20 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
     setTick((t) => t + 1);
   };
 
+  // Held money ends in an action: ask the contractor for the missing step photo (once a day; no money moves).
+  const ask = async (p: MoneyPiece) => {
+    if (!s || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setMsg(null);
+    const r = await call<{ askedOn: string; sent: boolean }>('askForProof', { woId: s.woId, billNo: s.billNo, issueKey: p.issueKey, seq: p.seq });
+    busyRef.current = false;
+    setBusy(false);
+    if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
+    setMsg({ kind: 'success', text: r.data.sent ? `Asked ${s.contractor} for the step ${p.seq} photo. No money moved.` : `${s.contractor} was already asked today.` });
+    setTick((t) => t + 1);
+  };
+  const canAsk = (role === 'qa' || role === 'approver') && picked?.reason === 'proof_missing' && !!picked.piece.issueKey && !!picked.piece.seq;
   const day = picked?.reason === 'not_seen' && picked.piece.day ? statement?.labour?.days.find((d) => d.day === picked.piece.day) : undefined;
   const opens = picked ? picked.piece.opens ?? picked.piece.issueKey : undefined;
   const detail = picked && pickedBar && (
@@ -224,9 +238,11 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
       <div className="hl-money-detail-body">
         <b>{m(picked.amount)} <span>{REASON[picked.reason].label}{pickedBar.flat ? `, unit ${pickedBar.flat}` : ''}</span></b>
         <p data-testid="money-detail-words">{words(picked, m, !!day?.evidence?.length)}</p>
+        {picked.piece.askedOn && <p className="hl-money-asked" data-testid="money-asked">Asked {shortDay(picked.piece.askedOn)}</p>}
         {day && <LaborTrail d={day} timeZone={rules?.timeZone} testid="money-trail" />}
         <div className="hl-money-detail-acts">
           {picked.reason === 'not_seen' && picked.piece.evidence === 'waiting' && role === 'qa' && onReview && <button type="button" className="hl-btn" data-testid="money-review" onClick={onReview}>Review crew evidence</button>}
+          {canAsk && <button type="button" className="hl-btn" data-testid="money-ask" disabled={busy} onClick={() => ask(picked.piece)}>{picked.piece.askedOn ? 'Ask again' : `Ask ${s?.contractor.split(' ')[0] ?? 'the contractor'} for the step ${picked.piece.seq} photo`}</button>}
           {opens && pickedBar.unitId && <button type="button" className="hl-btn" data-testid="money-open" onClick={() => onOpenSnag(opens, pickedBar.unitId!)}>Open {opens}</button>}
           <button type="button" className="hl-btn subtle" data-testid="money-detail-close" onClick={() => setPick(null)}>Close</button>
         </div>

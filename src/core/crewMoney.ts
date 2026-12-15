@@ -4,7 +4,7 @@ import { money } from './bill';
 import type { MoneyMap, MoneyPiece } from './moneyMap';
 
 /** One held piece as the crew sees it. lump: a lump sum paid once the whole item is proven, not this step alone. */
-export type CrewPiece = Pick<MoneyPiece, 'reason' | 'amount' | 'seq' | 'opens' | 'evidence' | 'day'> & { lump?: boolean };
+export type CrewPiece = Pick<MoneyPiece, 'reason' | 'amount' | 'seq' | 'opens' | 'evidence' | 'day' | 'askedOn'> & { lump?: boolean };
 /** label: the pay application the pieces are on ("Pay app #1"). pieces: held only, the biggest first. */
 export type JobMoney = { label: string; currency: string; held: number; pieces: CrewPiece[] };
 /** By punch item key. */
@@ -26,6 +26,7 @@ export function jobsMoney(map: MoneyMap, label: string, currency = 'USD'): Recor
       ...(p.opens ? { opens: p.opens } : {}),
       ...(p.evidence ? { evidence: p.evidence } : {}),
       ...(p.day ? { day: p.day } : {}),
+      ...(p.askedOn ? { askedOn: p.askedOn } : {}),
       ...(p.stepsDone !== undefined ? { lump: true } : {}),
     });
   }
@@ -67,3 +68,7 @@ export function stepLine(j: JobMoney | undefined, seq: number): string {
   ].filter(Boolean).join(' ');
 }
 
+/** The ask the contractor reads (a portal or Jira comment). No money moves with it. */
+export function proofAskText(p: { company: string; issueKey: string; place: string; seq: number; amount: number; label: string; currency?: string }): string {
+  return `${p.company}: ${money(p.amount, p.currency)} of ${p.label} waits for the step ${p.seq} photo on ${p.issueKey}, ${p.place}. Record step ${p.seq} with its photo in SmartSnagFix. The site team checks it before any money moves.`;
+}
