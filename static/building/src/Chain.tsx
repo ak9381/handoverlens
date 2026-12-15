@@ -163,7 +163,7 @@ function gateFor(data: SnagChain, role: Role | undefined) {
   const goStep = goSeq !== undefined ? stages.find((s) => s.seq === goSeq) : undefined;
   const goName = goStep?.step?.name && goStep.stepId !== 'QUICK#1' ? goStep.step.name.toLowerCase() : '';
   // Your turn: the button says what. Someone else's turn: say who, in words.
-  const mine = role && ({ contractor: 'contractor', qa: 'QA', approver: 'approver', witness: 'witness' } as Record<Role, Who>)[role] === who;
+  const mine = role && ({ contractor: 'contractor', qa: 'QA', approver: 'approver', witness: 'witness', vp: 'VP' } as Record<Role, Who>)[role] === who;
   const next = go ? (goName ? `Next: ${goName}` : '') : mine ? (what ? `Next: ${what}` : '') : what ? `Waiting on ${whoName}: ${what}` : `Waiting on ${whoName}`;
   const goCite = goSeq !== undefined ? gate.missing.find((m) => m.seq === goSeq && m.citation)?.citation : undefined;
   return { go, next, cite: !gate.allowed ? goCite ?? (goSeq === undefined ? first?.citation : undefined) : undefined };

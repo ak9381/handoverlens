@@ -5,7 +5,7 @@ import type { Role } from '@app/core/types';
 import { call } from './api';
 import { Icon } from './icons';
 
-export const ROLE_LABEL: Record<Role, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness' };
+export const ROLE_LABEL: Record<Role, string> = { qa: 'QA', contractor: 'Contractor', approver: 'Approver', witness: 'Witness', vp: 'VP' };
 const EVENT = 'hl-demo-role';
 const NOTE_EVENT = 'hl-demo-role-note';
 

@@ -60,7 +60,7 @@ export class VpDesk {
   private async vpViewer(caller: Caller): Promise<Viewer | Result<never>> {
     const v = await this.h.viewer(caller);
     if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', FORBIDDEN_VP);
-    if (v.role !== 'qa' && v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', FORBIDDEN_VP);
+    if (v.role !== 'qa' && v.role !== 'approver' && v.role !== 'vp' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', FORBIDDEN_VP);
     return v;
   }
 

@@ -3,7 +3,7 @@
 import type {
   AuditEntry, CauseClass, Discipline, FixPlan, GateResult, MaterialRate, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
 } from '../core/types';
-import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
+import { CAUSE_CLASSES, DEMO_ROLES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
 import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, orderTenantHistory, TENANT_HISTORY_STAGE, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
 import { musterKey, siteDay } from '../core/muster';
@@ -119,7 +119,18 @@ const GRAPH_SYNC_BATCH = 20;
 const SEED_GROUP = 5;
 
 export class HandoverService {
-  constructor(protected deps: Deps) {}
+  constructor(protected deps: Deps) {
+    // The demo's read-only VP is never taken for a Jira admin (an admin may certify, set rates and change setup), even
+    // when the person playing it is one. Real roles and real admins are untouched: this only reads in demo mode.
+    const jira = deps.jira;
+    const isAdmin = async (accountId: string) => !(await this.demoVp(accountId)) && jira.isAdmin(accountId);
+    // A proxy, not a copy: every other call and field is the same Jira object's own.
+    this.deps = { ...deps, jira: new Proxy(jira, { get: (t, k) => { if (k === 'isAdmin') return isAdmin; const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v; } }) };
+  }
+
+  private async demoVp(accountId: string): Promise<boolean> {
+    return (await this.store.getPersona(accountId)) === 'vp' && !!(await this.store.getSettings()).demoMode;
+  }
 
   /** The active rules: an approved Local rules page if there is one, else the chosen shipped pack. */
   private rulesOf(s: Settings): RulesPack {
@@ -528,7 +539,7 @@ export class HandoverService {
   /** QA, the approver or a Jira admin, in the developer view: sees the money on every work order (forViewer). */
   private async moneyViewer(caller: Caller, v: Viewer | undefined): Promise<boolean> {
     if (!v || v.persona !== 'developer') return false;
-    return v.role === 'qa' || v.role === 'approver' || (await this.deps.jira.isAdmin(caller.accountId));
+    return v.role === 'qa' || v.role === 'approver' || v.role === 'vp' || (await this.deps.jira.isAdmin(caller.accountId));
   }
 
   /** ownProperty: a builder's own property is set up (not the DemoDev demo), so the UI hides every demo aid. */
@@ -570,7 +581,7 @@ export class HandoverService {
       if (!caller?.accountId || caller.customer) return fail('FORBIDDEN_ROLE', 'Unknown caller');
       const s = await this.store.getSettings();
       if (!s.demoMode) return fail('FORBIDDEN_ROLE', 'Role switching is only available in demo mode.');
-      if (!ROLES.includes(p?.role)) return fail('VALIDATION', 'Role must be qa, contractor, approver or witness.');
+      if (!DEMO_ROLES.includes(p?.role)) return fail('VALIDATION', 'Role must be qa, contractor, approver, witness or vp.');
       await this.store.setPersona(caller.accountId, p.role);
       // Keep the persona view in step with the role: contractor role means the contractor view.
       const saved = (await this.store.getMeta<PersonaView>(`view:${caller.accountId}`)) ?? { persona: 'developer' as Persona };

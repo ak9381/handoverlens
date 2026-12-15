@@ -33,7 +33,7 @@ export function pickReviewers(role: Role, roleMap: Record<string, Role>, exclude
   return { mention: all.slice(0, max), more: Math.max(0, all.length - max) };
 }
 
-export const ROLE_WORDS: Record<Role, string> = { qa: 'QA', approver: 'approver', witness: 'witness', contractor: 'contractor' };
+export const ROLE_WORDS: Record<Role, string> = { qa: 'QA', approver: 'approver', witness: 'witness', contractor: 'contractor', vp: 'VP' };
 const WAIT_WORDS: Record<WaitingOn, string> = { witness: 'witness check', headcount: 'headcount check', claim: 'check of the claim', sign: 'sign off', triage: 'triage', check: 'check of the fix' };
 
 /** The comment's one paragraph after the mentions. mentioned: how many people the comment mentions. */
