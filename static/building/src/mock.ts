@@ -171,6 +171,9 @@ async function clear(): Promise<void> {
 
 export async function createMock() {
   const store = new MemoryStore();
+  // As on Forge, a snag field the manifest's snag entity does not declare is refused (live 16 Dec: severity was not saved).
+  const manifest = (await import('../../../manifest.yml?raw')).default;
+  store.snagFields = new Set([...manifest.split('- name: snag\n')[1].split('indexes:')[0].matchAll(/^ {10}(\w+):$/gm)].map((m) => m[1]));
   const jira = new FakeJira('HL');
   const confluence = new FakeConfluence();
   // ?noconfluence: a Jira-only site (no Confluence, or SmartSnagFix not connected to it).

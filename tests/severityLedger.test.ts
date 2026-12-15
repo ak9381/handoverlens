@@ -1,6 +1,8 @@
 // Wave 2: phone walk drafts and severity (docs/photo-look-contract.md section 9), severity at triage, and the
 // back-charge ledger (who pays, step 8): the rules in src/core/severity.ts and src/core/ledger.ts, then the service.
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
 import { jpeg, makeService } from './helpers';
 import { addWorkingDays, chargeLine, draftRefusal, ledgerRow, ledgerStatus, repairAmount, type LedgerEntry } from '../src/core/ledger';
 import { parseWalk, severityOf, suggestsQuickFix } from '../src/core/severity';
@@ -222,6 +224,21 @@ describe('severity at triage (service)', () => {
     const v = await svc.getPlanView(me, {});
     const sn = v.ok && v.data.units.flatMap((u) => u.snags).find((s) => s.issueKey === 'HL-5');
     expect(sn && sn.severity).toBe('cosmetic');
+  });
+  // Live 16 Dec (HL-55, the owner report): Cosmetic did not stay because the snag entity did not declare severity, and
+  // Forge refuses an attribute the manifest leaves out. Every field these flows write must be declared.
+  it('severity, the walk review words and the damage links are declared on the snag entity', async () => {
+    const { svc, store, capture, write, as } = await setup();
+    await as('qa');
+    const owner = (await store.listSnags()).find((x) => x.source === 'tenant' && x.triage === 'pending')!;
+    expect(await svc.setSeverity(me, { issueKey: owner.issueKey, severity: 'cosmetic' })).toMatchObject({ ok: true, data: { suggestQuickFix: true } });
+    const { key } = await capture('Cabinet door rubs on the frame', WALK(1));
+    await write(key, { text: 'Cabinet door rubs on the frame, top hinge loose', severity: 'cosmetic', walk: { state: 'sent' } }, 'handoverlens-sent');
+    expect((await svc.raiseDamage(me, { issueKey: 'HL-8', room: 'Living', discipline: 'plumbing', words: 'Drilled into the pipe behind the new outlet', dataUrl: jpeg('damage') })).ok).toBe(true);
+    const attrs = new Set(Object.keys(parse(readFileSync('manifest.yml', 'utf8')).app.storage.entities.find((e: { name: string }) => e.name === 'snag').attributes));
+    const keys = new Set((await store.listSnags()).flatMap((x) => Object.keys(x)));
+    for (const k of ['severity', 'severityFrom', 'reviewedText', 'walk', 'causedBy', 'damaged']) expect(keys.has(k), k).toBe(true);
+    expect([...keys].filter((k) => !attrs.has(k))).toEqual([]);
   });
 });
 

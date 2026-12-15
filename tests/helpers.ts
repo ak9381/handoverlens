@@ -6,6 +6,11 @@ import type { Procedure } from '../src/core/types';
 import { doorCode } from '../src/core/proof';
 import { holdBefore } from '../src/core/gate';
 import type { PhotoLooker, PublicDirectory } from '../src/service/ports';
+import { readFileSync } from 'node:fs';
+import { parse } from 'yaml';
+
+/** The snag entity's attributes in manifest.yml: the test store refuses any other field, as Forge does. */
+export const SNAG_FIELDS = new Set(Object.keys(parse(readFileSync('manifest.yml', 'utf8')).app.storage.entities.find((e: { name: string }) => e.name === 'snag').attributes));
 
 export function procedure(id: 'MS-WP-03' | 'MS-EL-02'): Procedure {
   const def = PROCEDURES.find((p) => p.procedureId === id)!;
@@ -18,6 +23,7 @@ export function procedure(id: 'MS-WP-03' | 'MS-EL-02'): Procedure {
 export function makeService(opts: { waitHolds?: boolean; publicDirectory?: PublicDirectory; looker?: PhotoLooker } = {}) {
   let t = Date.parse('2026-12-06T06:00:00.000Z');
   const store = new MemoryStore();
+  store.snagFields = SNAG_FIELDS;
   const jira = new FakeJira('HL');
   const confluence = new FakeConfluence();
   const jiraAdmin = new FakeJiraAdmin();

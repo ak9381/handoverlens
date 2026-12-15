@@ -104,6 +104,18 @@ app:
             type: boolean
           photoTakenAt:
             type: string
+          causedBy:
+            type: any
+          damaged:
+            type: any
+          severity:
+            type: string
+          severityFrom:
+            type: string
+          reviewedText:
+            type: string
+          walk:
+            type: any
         indexes:
           - name: by-unit
             partition:

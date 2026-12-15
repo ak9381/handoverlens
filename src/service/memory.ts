@@ -41,7 +41,13 @@ export class MemoryStore implements Store {
   async getPersona(a: string) { return this.personas.get(a); }
   async setPersona(a: string, r: Role) { this.personas.set(a, r); }
   async getSnag(k: string) { return clone(this.snags.get(k)); }
-  async putSnag(s: Snag) { this.snags.set(s.issueKey, clone(s)); }
+  /** The snag entity's declared attributes (manifest.yml), set by the preview and tests: Forge refuses any other field. */
+  snagFields?: Set<string>;
+  async putSnag(s: Snag) {
+    const extra = this.snagFields ? Object.keys(s).filter((k) => (s as Record<string, unknown>)[k] !== undefined && !this.snagFields!.has(k)) : [];
+    if (extra.length) throw new Error(`The snag entity does not declare ${extra.join(', ')} (manifest.yml)`);
+    this.snags.set(s.issueKey, clone(s));
+  }
   async listSnags() { return [...this.snags.values()].map(clone); }
   async getRca(k: string) { return clone(this.rcas.get(k)); }
   async putRca(r: Rca) { this.rcas.set(r.issueKey, clone(r)); }

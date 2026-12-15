@@ -956,6 +956,22 @@ async function oldSeed() {
 async function severity() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa', '[data-testid="building"]', { name: 'severity' });
   try {
+    // Live 16 Dec (HL-55): the owner report's Cosmetic was not saved (the snag entity did not declare severity), so the
+    // suggestion never showed and Details showed nothing picked. The same sequence: Cosmetic, the suggestion, Details, reload.
+    const q = await call(page, 'triageQueue', {});
+    const own = q.ok ? q.data.items.find((i) => i.room === 'Hall bath' && /0704/.test(i.unitLabel)) : undefined;
+    await chk(page, !!own, `severity: the owner report waits for triage (${q.ok ? q.data.items.map((i) => i.issueKey).join(' ') : q.error.message})`);
+    await go(page, `?mock&role=qa&view=panel&issue=${own ? own.issueKey : ''}`);
+    await page.locator('[data-testid="triage"] [data-testid="severity-cosmetic"]').click();
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="quickfix-suggest"]')), 'severity: the owner report shows the quick-fix suggestion after Cosmetic');
+    const o1 = await chain(page, own ? own.issueKey : '');
+    await chk(page, o1 && o1.snag.severity === 'cosmetic' && o1.snag.lane === 'proven', `severity: the owner report's Cosmetic is saved, still the full procedure (${o1 ? `${o1.snag.severity} ${o1.snag.lane}` : '?'})`);
+    await page.locator('[data-testid="details"] summary').first().click();
+    await chk(page, (await page.locator('[data-testid="severity-cosmetic"]').getAttribute('aria-pressed')) === 'true', 'severity: Cosmetic stays picked after Details opens');
+    await go(page, `?mock&role=qa&view=panel&issue=${own ? own.issueKey : ''}`);
+    await page.locator('[data-testid="triage"] [data-testid="severity"]').waitFor();
+    await chk(page, (await page.locator('[data-testid="severity-cosmetic"]').getAttribute('aria-pressed')) === 'true' && (await page.locator('[data-testid="quickfix-suggest"]').count()) === 1, 'severity: after a reload Cosmetic is picked and the suggestion shows');
+    await chk(page, (await chain(page, own ? own.issueKey : '')).snag.lane === 'proven', 'severity: nothing moved the owner report to the quick fix on its own');
     const cap = await call(page, 'phoneCapture', { unitId: 'A-12-1204', room: 'Kitchen', text: 'Old water stain on the ceiling, dry, paint only', dataUrl: dataUrl(PHOTO.capture) });
     const key = cap.ok ? cap.data.issueKey : '';
     await chk(page, cap.ok && cap.data.triage === 'pending', `severity: the phone capture waits for triage (${cap.ok ? key : cap.error.message})`);
