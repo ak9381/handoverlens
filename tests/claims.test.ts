@@ -117,17 +117,24 @@ describe('the seeded variance and the close gate', () => {
     expect(await m.jira.transition(VARIANCE, 'done')).toBe(false);
   });
 
-  it('blocks close until an engineer accepts it with a reason', async () => {
+  it('blocks close until an engineer accepts it: one tap, the reason can follow; send back needs one', async () => {
     const m = makeService();
     await m.svc.seedDemo(me, {});
     await m.svc.setActingRole(me, { role: 'witness' });
     const early = await m.svc.signAndClose(me, { issueKey: VARIANCE });
     expect(!early.ok && early.error.code).toBe('GATE_BLOCKED');
     await m.svc.setActingRole(me, { role: 'qa' });
-    const noReason = await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: '' });
+    const noReason = await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'send_back', reason: '' });
     expect(!noReason.ok && noReason.error.code).toBe('VALIDATION');
-    const ok = await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Extra hand needed to carry tiles' });
+    const ok = await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: '' });
     expect(ok.ok).toBe(true);
+    expect(await latest(m, VARIANCE, 6)).toMatchObject({ claimDecision: 'accepted', claimReviewedBy: 'akash:qa' });
+    expect((await latest(m, VARIANCE, 6)).claimNote).toBeUndefined();
+    // The reason after the tap: only the engineer who accepted, once.
+    const other = { accountId: 'qa-3' };
+    await m.svc.setActingRole(other, { role: 'qa' });
+    expect((await m.svc.reviewClaim(other, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Someone else' })).ok).toBe(false);
+    expect((await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Extra hand needed to carry tiles' })).ok).toBe(true);
     const rec = await latest(m, VARIANCE, 6);
     expect(rec).toMatchObject({ claimDecision: 'accepted', claimNote: 'Extra hand needed to carry tiles', claimReviewedBy: 'akash:qa' });
     expect(rec.claimReviewedAt).toBeTruthy();

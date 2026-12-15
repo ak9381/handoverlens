@@ -56,6 +56,7 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'quantity_measured': return `Measured ${step}: ${d.measuredQty}`;
     case 'claim_accepted': return `Accepted the claim on ${step}`;
     case 'claim_sent_back': return `Sent the claim on ${step} back`;
+    case 'claim_reason_added': return `Gave the reason for accepting the claim on ${step}`;
     case 'close_refused': return `Close refused: ${d.missing ?? 'some'} step${d.missing === 1 ? '' : 's'} missing`;
     case 'signed': return 'Signed';
     case 'closed': return 'Closed';

@@ -121,3 +121,33 @@ describe('2. held money ends in an ask for the proof', () => {
     expect(m.jira.comments.filter((c) => c.key === 'DCP-19')).toHaveLength(1);
   });
 });
+
+describe('3. the claim check in one tap', () => {
+  it('Accept is one tap and still never releases crew not seen on site', async () => {
+    const m = await demo();
+    await m.svc.setActingRole(me, { role: 'approver' });
+    const before = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
+    await m.svc.setActingRole(me, { role: 'qa' });
+    expect((await m.svc.reviewClaim(me, { issueKey: 'HL-10', seq: 6, decision: 'accept', reason: '' })).ok).toBe(true);
+    await m.svc.setActingRole(me, { role: 'approver' });
+    const after = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
+    if (!after.ok || !before.ok) throw new Error('sheet');
+    // The over-allowance worker is now accepted; the 2 workers nobody counted stay withheld until evidence is reviewed.
+    expect(before.data.money.byReason.not_seen).toBe(640);
+    expect(after.data.money.byReason.not_seen).toBe(640);
+  });
+
+  it('Send back asks for the reason and refuses without one; the recorder can never check their own claim', async () => {
+    const m = await demo();
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const none = await m.svc.reviewClaim(me, { issueKey: 'HL-10', seq: 6, decision: 'send_back', reason: ' ' });
+    expect(!none.ok && none.error.code).toBe('VALIDATION');
+    // The same person who recorded the step (as the crew) is refused as QA, with or without a reason.
+    const rec = (await m.store.listRecords('HL-10')).filter((r) => r.seq === 6 && !r.superseded).at(-1)!;
+    await m.store.putRecord({ ...rec, recordedBy: 'akash:contractor' });
+    const own = await m.svc.reviewClaim(me, { issueKey: 'HL-10', seq: 6, decision: 'accept', reason: '' });
+    expect(!own.ok && own.error.code).toBe('SOD_VIOLATION');
+    await m.store.putRecord(rec);
+    expect((await m.svc.reviewClaim(me, { issueKey: 'HL-10', seq: 6, decision: 'send_back', reason: 'Not justified' })).ok).toBe(true);
+  });
+});

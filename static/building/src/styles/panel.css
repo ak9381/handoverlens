@@ -292,6 +292,13 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-handover { margin: 0 0 12px; }
 .hl-chain > .hl-msg { margin: 0 0 12px; }
 .hl-msg-override { margin-top: 8px; }
+/* The reason after a one-tap accept: optional, under the message, chips first. */
+.hl-claim-note { display: grid; gap: 8px; margin-top: 8px; }
+.hl-claim-note label { font-weight: 600; }
+.hl-claim-note .hl-chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
+.hl-claim-note .hl-btn { justify-self: start; }
+.hl-claim-back { display: grid; gap: 8px; }
+.hl-claim-back .hl-input, .hl-claim-note .hl-input { max-width: 480px; }
 /* A step waiting on the hold before it: held ochre, a clock, the time it opens. Not an .hl-msg: nothing has failed. */
 .hl-hold-wait { display: flex; align-items: flex-start; gap: 8px; margin: 0 0 12px; padding: 8px 12px; background: var(--hl-fixing-soft); color: var(--hl-fixing-text); border: 1px solid var(--hl-fixing-edge); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); text-wrap: pretty; }
 .hl-hold-wait .hl-ic { flex: none; margin-top: 2px; }

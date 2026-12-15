@@ -2892,9 +2892,11 @@ export class HandoverService {
     return { doorCodes: true, ...(demoMode && !s.property ? { demoDoorCode: await this.doorCodeOf(unitId) } : {}) };
   }
 
+
   /**
    * Claimed vs proven: an engineer (QA or approver) who did not record the step accepts a claim over the allowance
-   * with a reason, or sends it back so the contractor records the step again.
+   * (one tap; a reason is optional and can follow), or sends it back with a reason so the contractor records it again.
+   * Accepting a claim changes the step's claim only: crew not seen on site stays withheld until crew evidence is reviewed.
    */
   async reviewClaim(caller: Caller, p: { issueKey: string; seq: number; decision: 'accept' | 'send_back'; reason: string; demoOverride?: boolean }): Promise<Result<{ status: string; state: SnagState }>> {
     return this.safe(async () => {
@@ -2912,18 +2914,26 @@ export class HandoverService {
         const demo = await this.demoDutyCheck(v, [rec.recordedBy], 'check a claim you made', c.snag.issueKey, p.demoOverride);
         if (demo) return demo;
       }
+      const reason = String(p?.reason ?? '').trim();
+      // One tap accepts; the reason can follow. Only the engineer who accepted adds it, once, and it changes nothing else.
+      if (p?.decision === 'accept' && rec?.claimDecision === 'accepted' && rec.claimReviewedBy === v.actorId && !rec.claimNote && reason.length >= 3) {
+        await this.commit([
+          { kind: 'record', value: { ...rec, claimNote: reason.slice(0, 500) } },
+          { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'claim_reason_added', { seq, reason: reason.slice(0, 200) }) },
+        ]);
+        return ok({ status: 'verified', state: c.snag.state });
+      }
       if (!canDo(c.snag.state, 'reviewClaim')) return fail('INVALID_STATE', 'Nothing to check here.');
       if (!rec || !claimPending(rec)) return fail('INVALID_STATE', `Step ${p?.seq} has no claim waiting for a check.`);
       if (p.decision !== 'accept' && p.decision !== 'send_back') return fail('VALIDATION', 'Decision must be accept or send back.');
-      const reason = String(p.reason ?? '').trim();
-      if (reason.length < 3) return fail('VALIDATION', p.decision === 'accept' ? 'Say why the extra is fine, for the record.' : 'Say why, so the contractor knows what to fix.');
+      if (p.decision === 'send_back' && reason.length < 3) return fail('VALIDATION', 'Say why, so the contractor knows what to fix.');
       const now = this.now();
       const updated: StageRecord = {
         ...rec,
         claimDecision: p.decision === 'accept' ? 'accepted' : 'sent_back',
         claimReviewedBy: v.actorId,
         claimReviewedAt: now,
-        claimNote: reason.slice(0, 500),
+        ...(reason ? { claimNote: reason.slice(0, 500) } : {}),
         ...(p.decision === 'send_back' ? { pass: false } : {}),
       };
       const records = c.records.map((r) => (r.key === rec.key ? updated : r));

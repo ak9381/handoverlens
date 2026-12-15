@@ -1085,15 +1085,26 @@ if (!ONLY || ONLY === 'views') {
   // The claim card has no box of its own any more, so the picture keeps a little air around it.
   const cardBox = await card.boundingBox();
   await shot(page, '11b-claim-card', { clip: { x: Math.max(0, cardBox.x - 16), y: Math.max(0, cardBox.y - 12), width: Math.min(760, cardBox.width + 32), height: cardBox.height + 24 } });
-  const accept = card.getByRole('button', { name: 'Accept with reason' });
-  const wasDisabled = (await accept.isDisabled()) && /Add a reason/.test(cardText);
-  await card.getByRole('button', { name: 'Extra area opened' }).click();
-  check(wasDisabled && (await card.getByPlaceholder('Reason').inputValue()) === 'Extra area opened' && !(await accept.isDisabled()), 'accept needs a reason; one tap on a reason chip fills it');
-  await card.getByPlaceholder('Reason').fill('Extra hand needed to carry tiles');
-  await card.getByRole('button', { name: 'Accept' }).click();
+  // One tap: Accept is live at once; Send back asks for its reason first (competitor review 16 Dec, the claim check).
+  const accept = card.getByRole('button', { name: 'Accept', exact: true });
+  check(!(await accept.isDisabled()) && (await card.getByRole('button', { name: 'Send back' }).isEnabled()) && (await card.locator('input').count()) === 0, 'the claim check is one tap: Accept and Send back are live, no reason box before the tap');
+  await card.getByRole('button', { name: 'Send back' }).click();
+  const sendBack = card.getByRole('button', { name: 'Send back' });
+  check((await sendBack.isDisabled()) && (await card.locator('#claim-reason-6').count()) === 1, 'Send back asks for the reason first and stays off until there is one');
+  await card.getByRole('button', { name: 'Not justified' }).click();
+  check(!(await sendBack.isDisabled()), 'a reason chip fills the reason and Send back turns on');
+  await shot(page, '11c-claim-send-back');
+  await card.getByRole('button', { name: 'Cancel' }).click();
+  await card.getByRole('button', { name: 'Accept', exact: true }).click();
   await page.waitForTimeout(700);
   await override(page);
-  check((await page.getByTestId('claim-6').count()) === 0 && /can close/.test(await page.getByTestId('gate').innerText()), 'accepting with a reason clears the claim and the gate opens');
+  await page.getByTestId('claim-note').waitFor({ timeout: 5000 }).catch(() => {});
+  check((await page.getByTestId('claim-note').count()) === 1, 'after Accept the reason is offered, and it is optional');
+  await shot(page, '11d-claim-accepted-reason');
+  await page.getByTestId('claim-note').getByRole('button', { name: 'Extra area opened' }).click();
+  await page.waitForTimeout(500);
+  check(/accepted: Extra area opened/.test(await page.locator('.hl-msg').first().innerText()), 'one tap on a reason chip saves it on the record');
+  check((await page.getByTestId('claim-6').count()) === 0 && /can close/.test(await page.getByTestId('gate').innerText()), 'accepting clears the claim and the gate opens');
   await page.context().close();
 
   // Proof that's hard to fake: no capture time is refused; an over-allowance crew claim waits for a headcount on site.
