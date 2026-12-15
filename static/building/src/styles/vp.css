@@ -14,7 +14,16 @@
 .hl-vp-strip button.hl-kpi { font: inherit; color: inherit; text-align: left; cursor: pointer; transition: background-color var(--hl-dur-1) var(--hl-ease); }
 .hl-vp-strip button.hl-kpi:hover { background: color-mix(in srgb, var(--hl-surface), var(--hl-text) 5%); }
 .hl-vp-strip button.hl-kpi[aria-expanded='true'] { background: color-mix(in srgb, var(--hl-surface), var(--hl-accent) 8%); box-shadow: inset 0 0 0 2px var(--hl-accent); }
-.hl-vp-strip .hl-kpi b { overflow-wrap: anywhere; }
+/* A number never breaks inside itself: "5 (56%)" may drop its share to a second line at the space, and a narrow strip
+   (the punch panel open beside it) takes a smaller size instead of breaking "$4,180". */
+.hl-vp-strip { container-type: inline-size; }
+.hl-vp-strip .hl-kpi b { overflow-wrap: normal; word-break: keep-all; }
+@media (min-width: 761px) {
+  @container (max-width: 720px) {
+    .hl-kpis.strip.hl-vp-strip .hl-kpi { padding: var(--hl-s-150); }
+    .hl-kpis.strip.hl-vp-strip .hl-kpi b { font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); }
+  }
+}
 .hl-vp-strip .mono, .hl-vp .mono, .hl-rollup .mono { font-family: var(--hl-mono); font-variant-numeric: tabular-nums; }
 .hl-kpis.strip.hl-vp-strip .hl-kpi b.mono { font-family: var(--hl-font); }
 .hl-vp-open { margin: calc(-1 * var(--hl-s-150)) 0 0; display: flex; flex-wrap: wrap; gap: var(--hl-s-050) var(--hl-s-100); align-items: baseline; font-size: var(--hl-fs-small); }

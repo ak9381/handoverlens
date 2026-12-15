@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FLAT_TYPES, parseUnitId, FLAT_SLOTS, TOWER, type FlatType } from '@app/core/layout';
 import { DISCIPLINES, type Discipline } from '@app/core/types';
 import { roomAt } from '@app/core/property';
+import { demoPlanBoxes } from '@app/seed/demoPlan';
 import { guessDiscipline, TRADE_NAMES } from '@app/core/scope';
 import { laneFor } from '@app/core/gate';
 import { statusWord } from '@app/core/state';
@@ -324,9 +325,9 @@ export default function FlatPlan({ unit, view, role, selectedSnag, onPickSnag, o
                       const box = e.currentTarget.getBoundingClientRect();
                       const x = (e.clientX - box.left) / box.width;
                       const y = (e.clientY - box.top) / box.height;
-                      // The room whose box is under the tap, when the rooms were placed on this plan.
-                      const layout = view.property?.layouts.find((l) => l.id === unit.typeId);
-                      startAt({ room: roomAt(layout?.boxes, x, y) ?? (draft?.onPlan ? draft.room : ''), x, y, onPlan: true });
+                      // The room whose box is under the tap: the rooms placed on this plan, or the demo drawing's own rooms.
+                      const boxes = view.property?.layouts.find((l) => l.id === unit.typeId)?.boxes ?? (onImage.illustration ? demoPlanBoxes(unit.typeId as 'A' | 'B') : undefined);
+                      startAt({ room: roomAt(boxes, x, y) ?? (draft?.onPlan ? draft.room : ''), x, y, onPlan: true });
                     }}
                   />
                   {(() => {
