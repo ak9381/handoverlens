@@ -6,7 +6,7 @@
 // Steps another person or another channel takes (the phone app's capture, the Rovo action that sends a fixer job, the
 // witness of the crew's hold points) are service calls, the way those channels reach the preview; each is said so.
 // Run: k6 run e2e/k6/personas.js (HL_ONLY=qa runs one: admin, qa, crew, approver, witness, owner, vp, fixer, public,
-// judge, phone, tipBack, lists, refusalKept, labor, laborEdges). HL_SHOTS=/some/folder keeps the screenshots.
+// judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed). HL_SHOTS=/some/folder keeps the screenshots.
 import { browser } from 'k6/browser';
 import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, pickPhoto, seedPhoto, sideways, bannedMarks, snap } from './lib.js';
 
@@ -534,7 +534,7 @@ async function judge() {
     await chk(page, await until(page, () => document.querySelectorAll('.hl-drawer [data-testid="close-snag"]').length === 1), 'judge: the item the tip opens offers Sign and close');
     const role = (await text(page, '[data-testid="demo-pill-open"]')).trim();
     const note = (await text(page, '[data-testid="demo-role-note"]')).trim();
-    await chk(page, /Witness/.test(role) && note === 'Now the Witness, who signs and closes.', `judge: the role switcher says the tip switched to Witness ("${note}", "${role}")`);
+    await chk(page, /Witness/.test(role) && note === 'You are the Witness, who signs and closes.', `judge: the role switcher says the tip switched to Witness ("${note}", "${role}")`);
     const wow = (tip.match(/Try to close (HL-\d+)/) ?? [])[1];
     await timed('judge-refused', () => close.click(), visible(page, '[data-testid="gate-rules"]'));
     // The refusal is the server's gate: requestClose logged it on the item's thread.
@@ -879,7 +879,69 @@ async function laborEdges() {
   }
 }
 
-const GROUPS = { admin, qa, crew, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone, tipBack, lists, refusalKept, labor, laborEdges };
+/**
+ * 17. A site an older seed loaded (one-atlas-armd, 15 Dec; ?mock&oldseed): headcounts off, musters with no crew
+ * evidence, 3 items deleted in Jira while nothing listened and 2 graph records of forgotten items. Reset the demo says
+ * how many it removed and the graph line counts the 27; the tip's Open HL-3 says who you are even as the Witness
+ * already; switching to QA in the pill brings the headcount and the waiting evidence; Pay app #1's labor line has the trail.
+ */
+async function oldSeed() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&oldseed&view=admin', '[data-testid="admin"]', { name: 'oldseed' });
+  try {
+    const before = (await text(page, '[data-testid="graph-counts"]')).trim();
+    await chk(page, /^In Teamwork Graph: 32 items/.test(before), `oldseed: before the reset the graph still counts the deleted and forgotten items ("${before}")`);
+    await page.getByTestId('reset-btn').click();
+    await page.getByTestId('reset-confirm').waitFor();
+    await timed('admin-reset', () => page.getByTestId('reset-yes').click(), () => until(page, () => /The demo is reset/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 20000));
+    const said = (await text(page, '[data-testid="setup-demodev"] .hl-msg')).trim();
+    await chk(page, said === 'Removed 5 items deleted in Jira. The demo is reset: HL-3 is back to steps 1 and 2 recorded.', `oldseed: the reset says how many items deleted in Jira it removed ("${said}")`);
+    await chk(page, await until(page, () => /^In Teamwork Graph: 27 items/.test(document.querySelector('[data-testid="graph-counts"]')?.innerText ?? '')), `oldseed: the graph line counts the 27 punch items ("${await text(page, '[data-testid="graph-counts"]')}")`);
+    await clean(page, errors, 'oldseed admin');
+
+    // The tip, with the role already the Witness: the line beside the switcher still says who you are.
+    await go(page, '?mock&role=witness');
+    await page.getByTestId('start-open').waitFor();
+    await page.getByTestId('start-open').click();
+    await page.locator('.hl-drawer [data-testid="chain"]').waitFor();
+    await chk(page, await until(page, () => document.querySelector('[data-testid="demo-role-note"]')?.innerText.trim() === 'You are the Witness, who signs and closes.'), `oldseed: Open HL-3 as the Witness says so beside the switcher ("${await text(page, '[data-testid="demo-role-note"]')}")`);
+
+    // The Site tab as the Witness, then QA from the pill: the headcount and the evidence come without a reload.
+    await go(page, '?mock&role=witness&tab=site');
+    const list = page.locator('[data-testid="view-list"][aria-pressed="false"]');
+    await page.locator('[data-testid="view-list"]').waitFor();
+    if (await list.count()) await list.click();
+    await page.getByTestId('approvals').waitFor();
+    await page.getByTestId('demo-pill-open').click();
+    await page.getByTestId('demo-role-qa').click();
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="crew-today"]'), null, 10000), 'oldseed: QA from the pill sees the daily headcount');
+    const d0 = await laborDay(page);
+    await chk(page, d0 && d0.state === 'waiting' && d0.notSeen === 2 && d0.evidence.length === 1, `oldseed: HL-10's day has the crew evidence waiting (${d0 ? `${d0.state} ${d0.notSeen} ${d0.evidence.length}` : 'no day'})`);
+    await chk(page, await until(page, () => !!document.querySelector('[data-testid="labor-review"]'), null, 10000) && (await count(page, `[data-testid="labor-review-WO-113-${d0 && d0.day}"]`)) === 1, 'oldseed: the evidence waits on QA on the Site tab');
+    await clean(page, errors, 'oldseed site');
+
+    // The billing engineer: Pay app #1's labor line opens to the crew's photos and names.
+    await go(page, '?mock&role=approver&tab=bills');
+    await until(page, () => !!document.querySelector('[data-testid="bill-WO-113"], [data-testid="bill-wos-folded"]'));
+    if (!(await page.getByTestId('bill-WO-113').count())) await page.locator('[data-testid="bill-wos-folded"] button').click();
+    await page.getByTestId('bill-WO-113').waitFor();
+    if ((await page.getByTestId('bill-WO-113').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('bill-WO-113').click();
+    await page.getByTestId('ra-sheet').waitFor();
+    if (await page.getByTestId('ra-RA-1').count()) await page.getByTestId('ra-RA-1').click();
+    const trail = `[data-testid="ra-trail-${d0 && d0.day}"]`;
+    await page.locator('[data-testid="ra-fold-1"] summary').click();
+    await page.locator(trail).waitFor();
+    await page.locator(trail).click();
+    await chk(page, await until(page, () => document.querySelectorAll('[data-testid="ra-lines"] [data-testid="labor-trail-photo"]').length >= 2), 'oldseed: Pay app #1 line 1 shows the crew evidence photos');
+    const line = await page.evaluate(() => document.querySelector('[data-testid="ra-lines"] [data-testid="labor-trail-line"]')?.innerText ?? '');
+    await chk(page, /QA/.test(line), `oldseed: the trail says it waits on QA ("${line}")`);
+    await clean(page, errors, 'oldseed bills');
+  } finally {
+    await snap(page, 'oldseed-end');
+    await context.close();
+  }
+}
+
+const GROUPS = { admin, qa, crew, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && !__ENV.HL_ONLY.split(',').includes(name)) continue;

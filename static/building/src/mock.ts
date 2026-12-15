@@ -6,6 +6,7 @@ import { formatBlock, photoName } from '@app/core/phoneBlock';
 import { doorCode } from '@app/core/proof';
 import { FakeConfluence, FakeGraph, FakeJira, FakeJiraAdmin, FakePeople, MemoryStore } from '@app/service/memory';
 import { CONNECTION_KEY } from '@app/service/graphSync';
+import { makeOlderSite } from '@app/service/olderSite';
 import { memoStore } from '@app/service/memoStore';
 import { PropertySetup } from '@app/service/propertySetup';
 import { PropertyBook } from '@app/service/propertyBook';
@@ -214,6 +215,8 @@ export async function createMock() {
     for (const [action, key, run] of samples) await recordActivity(store, activityEntry(action, key, me.accountId, await run(), now()));
     // HL-10 (the leak the video films) shows the generated sample room, pinned at its damp patch.
     if (await store.getSnag('HL-10')) await rooms.seedSampleScan('HL-10', SAMPLE_ROOM_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_LAYOUT_URL);
+    // ?oldseed: the demo as older seeds left a site (one-atlas-armd), for Reset the demo to bring back.
+    if (q.has('oldseed')) await makeOlderSite(svc, store, jira, me);
   } else {
     // ?fresh: an empty site, as a judge or builder first sees it.
     await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL', spaceKey: 'DD', demoMode: true });
