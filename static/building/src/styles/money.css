@@ -27,6 +27,7 @@
 .hl-money i.held, .hl-money i.back, .hl-money .held > i, .hl-money .back > i { background: repeating-linear-gradient(135deg, var(--m) 0 3px, var(--m-soft) 3px 6px); }
 
 /* The dollar tag on a unit of the 3D tower. */
+.hl-mtags { display: inline-flex; gap: var(--hl-s-050); }
 .hl-mtag { display: inline-flex; align-items: baseline; gap: var(--hl-s-075); padding: 2px var(--hl-s-100); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-xs); background: var(--hl-raised); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; cursor: pointer; }
 .hl-mtag b { font-size: var(--hl-fs-small); font-weight: 700; }
 .hl-mtag.on, .hl-mtag:hover { border-color: var(--hl-text); box-shadow: inset 0 0 0 1px var(--hl-text); }

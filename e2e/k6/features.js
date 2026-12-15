@@ -665,6 +665,11 @@ export async function vp() {
     // Rework on the building: the five units where a repair came back are lit, 1302 with its dollars; a tap opens the item.
     const lit = await page.getByTestId('vp-tower').getAttribute('data-units');
     ok(lit === '5' && (await until(page, () => /\$1,100/.test(document.querySelector('[data-testid="vp-tower"] [data-testid="money-tag-1302"], [data-testid="vp-tower"] [data-testid="money-cell-1302"]')?.textContent ?? ''), null, 15000)), `vp tower: 5 units lit, unit 1302 tagged $1,100 (${lit})`);
+    // Live 16 Dec: 1003's tag sat on 0903's (lit units on floors one above the other). They share one row now: no tag
+    // covers another, and both units keep their own tag.
+    const tags = await page.evaluate(() => [...document.querySelectorAll('[data-testid="vp-tower"] .hl-mtag')].map((b) => { const r = b.getBoundingClientRect(); return { f: b.dataset.testid.slice(10), l: r.left, r: r.right, t: r.top, b: r.bottom }; }));
+    const over = tags.flatMap((a, i) => tags.slice(i + 1).filter((b) => a.l < b.r && a.r > b.l && a.t < b.b && a.b > b.t).map((b) => `${a.f}/${b.f}`));
+    ok(['1003', '0903'].every((f) => tags.some((x) => x.f === f)) && over.length === 0, `vp tower: 1003 and 0903 each tagged and no tag covers another (${tags.map((x) => x.f).join(' ')}; overlaps ${over.join(' ') || 'none'})`);
     ok((await count(page, '[data-testid="vp-view"] .hl-kpis.strip')) === 1 && (await count(page, '[data-testid="vp-view"] svg.chart, [data-testid="vp-view"] canvas.chart')) === 0, 'vp headline: no chart card was added');
     ok(/Rework dollars are the pay app lines billed/.test(await page.evaluate(() => document.querySelector('.hl-vp-how .hl-score-note').textContent)), 'vp headline: the basis of the dollars is behind How this is counted');
     await page.locator('[data-testid="vp-tower"] [data-testid="money-tag-1302"], [data-testid="vp-tower"] [data-testid="money-cell-1302"]').first().click();

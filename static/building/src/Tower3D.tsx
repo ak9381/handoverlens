@@ -186,7 +186,13 @@ function hatch(color: string): THREE.CanvasTexture {
 }
 
 /** A unit's pay app dollars pushed out of its side face: block length is dollars, on one scale for the tower. */
-function MoneyBlocks({ unitId, flat, floor, slot, paint, max, picked, onPick }: { unitId: string; flat: string; floor: number; slot: (typeof FLAT_SLOTS)[number]; paint: MoneyPaint; max: number; picked: boolean; onPick: () => void }) {
+/** A money tag: the unit's number and dollars, a button that opens the unit. */
+type MoneyTag = { flat: string; paint: MoneyPaint; picked: boolean; onPick: () => void };
+/**
+ * tags: the tags drawn above this unit's blocks. Units lit on floors one above the other share one row of tags, at the
+ * top of the stack (live 16 Dec: 1003's tag sat on 0903's), so the lower units pass none.
+ */
+function MoneyBlocks({ floor, slot, paint, max, tags, onPick }: { floor: number; slot: (typeof FLAT_SLOTS)[number]; paint: MoneyPaint; max: number; tags: MoneyTag[]; onPick: () => void }) {
   const S = useScene();
   const f = flatWorld(slot);
   const dir = f.x + f.w / 2 >= 0 ? 1 : -1;
@@ -212,10 +218,12 @@ function MoneyBlocks({ unitId, flat, floor, slot, paint, max, picked, onPick }: 
   return (
     <group>
       {blocks}
-      {connected && (
+      {connected && tags.length > 0 && (
         // Above the far end of the blocks, so the tag never covers the dollars it names from either side of the tower.
         <Html position={[x - dir * 1.5, y + h / 2 + 0.3, z]} zIndexRange={[20, 10]} style={{ transform: 'translate(-50%, calc(-100% - 6px))' }}>
-          <button type="button" className={`hl-mtag${picked ? ' on' : ''}`} data-testid={`money-tag-${flat}`} aria-label={paint.line} onClick={onPick}>{flat} <b>{paint.tag}</b></button>
+          <span className="hl-mtags">
+            {tags.map((g) => <button key={g.flat} type="button" className={`hl-mtag${g.picked ? ' on' : ''}`} data-testid={`money-tag-${g.flat}`} aria-label={g.paint.line} onClick={g.onPick}>{g.flat} <b>{g.paint.tag}</b></button>)}
+          </span>
         </Html>
       )}
     </group>
@@ -411,6 +419,16 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
     return [f.x + f.w / 2, floorBase(hovered.floor) + TOWER.floorHeight, f.z + f.d / 2] as [number, number, number];
   }, [hovered]);
   const floors = Array.from({ length: TOWER.floors }, (_, i) => i + 1);
+  // The tags of a stack of lit units (same slot, floors one above the other), top first, on its top unit only.
+  const stackTags = (floor: number, suffix: string): MoneyTag[] => {
+    if (!money || money.units[unitIdFor(floor + 1, suffix)]) return [];
+    const out: MoneyTag[] = [];
+    for (let f = floor; f >= 1 && money.units[unitIdFor(f, suffix)]; f--) {
+      const id = unitIdFor(f, suffix);
+      out.push({ flat: byId.get(id)?.flat ?? id.slice(-4), paint: money.units[id], picked: money.picked === id, onPick: () => onPickUnit(id, f) });
+    }
+    return out;
+  };
   return (
     <group ref={group}>
       {/* A soft contact shadow so the tower stands: drawn once, it turns with the tower, so it costs no frame after. */}
@@ -437,7 +455,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
               const unitId = unitIdFor(floor, slot.suffix);
               const paid = money?.units[unitId];
               return (<group key={unitId}>
-                {paid && <MoneyBlocks unitId={unitId} flat={byId.get(unitId)?.flat ?? unitId.slice(-4)} floor={floor} slot={slot} paint={paid} max={money!.max} picked={money!.picked === unitId} onPick={() => onPickUnit(unitId, floor)} />}
+                {paid && <MoneyBlocks floor={floor} slot={slot} paint={paid} max={money!.max} tags={stackTags(floor, slot.suffix)} onPick={() => onPickUnit(unitId, floor)} />}
                 <FlatMesh key={unitId} paint={money ? (paid ? moneyColor(moneyKind(paid), S) : S.clear) : undefined} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} tapped={tapped} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
               </group>);
             })}
