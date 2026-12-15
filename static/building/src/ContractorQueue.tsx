@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import type { ContractorQueue as Queue, QueueItem } from '@app/service/service';
 import { fmtDate } from '@app/core/rera';
 import { statusWord } from '@app/core/state';
-import { call } from './api';
+import { call, useAfterWrite } from './api';
 import Chain from './Chain';
 import { ErrorMsg, HoldTag, Skeleton } from './ui';
 import { MiniRail } from './viz';
@@ -74,6 +74,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
   useEffect(() => {
     load();
   }, [load]);
+  useAfterWrite(load);
 
   if (err) return <div className="hl-page"><ErrorMsg message={err} /></div>;
   if (!q) return <QueueSkeleton />;

@@ -11,6 +11,12 @@
   .hl-app.overview .hl-dash-title { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   .hl-app.overview .hl-dash-head { position: absolute; top: var(--hl-s-300); right: 28px; z-index: 3; height: 44px; align-items: center; pointer-events: none; }
   .hl-app.overview .hl-dash-tabs { margin-top: 0; }
+  /* Too narrow for the tabs and the head on one row (a narrow window, or the punch panel open beside the dashboard):
+     the head goes above the tabs instead of over them. */
+  .hl-main:has(> .hl-drawer) .hl-dash-head { position: static; height: auto; justify-content: flex-end; margin-top: var(--hl-s-150); }
+}
+@media (min-width: 761px) and (max-width: 1239px) {
+  .hl-app.overview .hl-dash-head { position: static; height: auto; justify-content: flex-end; margin-top: var(--hl-s-150); }
 }
 .hl-dash-count { font-variant-numeric: tabular-nums; }
 /* Claims to check on the Bills tab: a count, so ink like the Site count, not an amber fill. */

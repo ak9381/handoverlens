@@ -7,7 +7,7 @@ import type { Dashboard as Data, MusterToday } from '@app/service/service';
 import type { Role } from '@app/core/types';
 import { fmtDate } from '@app/core/rera';
 import { zoneOf } from './clock';
-import { call } from './api';
+import { call, useAfterWrite } from './api';
 import { HoldTag, Skeleton, StatusGlyph, type StatusShape } from './ui';
 import RaiseCard from './RaiseCard';
 import BillCheck from './BillCheck';
@@ -398,6 +398,7 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
   useEffect(() => {
     load();
   }, [load, refreshKey]);
+  useAfterWrite(load);
   // The tower needs no dashboard data: it is up at once. A witness's decisions come first, so they wait for the data
   // (nothing then moves down under the tower when it arrives).
   if (view === 'tower' && tower && onView && (role !== 'witness' || d)) {

@@ -1,35 +1,45 @@
 // Demo sites only: a card at the top of the sidebar that tells a first-time visitor (a judge) where to click, in one
 // sentence and two buttons, in the README's order: first the item Jira refuses (wow, HL-3), then the claim (story, HL-10). It names them by the keys
-// this site gave them. It shows on every visit until the person opens their first punch item, from here or from
-// anywhere else, or dismisses it; then it goes away for good (in this browser).
+// this site gave them. It shows on every visit until the person uses it (opens an item from it, or hides it). Opening an
+// item anywhere else hides it for this visit only. A used tip stays away in this browser for a day, or until the demo
+// is reset (the setup page clears it), so a browser that ran the demo before still shows it to the next judge.
 import { useEffect, useState } from 'react';
 import { Icon } from './icons';
 
-const KEY = 'hl-start-dismissed';
-const dismissed = () => {
+const KEY = 'hl-start-used:';
+const DAY_MS = 24 * 60 * 60 * 1000;
+const usedBefore = (wow?: string) => {
   try {
-    return localStorage.getItem(KEY) === '1';
+    const at = Number(localStorage.getItem(KEY + wow));
+    return !!wow && at > 0 && Date.now() - at < DAY_MS;
   } catch {
     return false;
   }
 };
+/** The demo was reset: the tip shows again (the setup page calls it; same origin as the dashboard). */
+export function startTipAgain() {
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith(KEY)) localStorage.removeItem(k);
+  } catch {
+    // Storage off: nothing was kept.
+  }
+}
 
 export default function StartHere({ story, wow, opened, onOpen }: { story?: string; wow?: string; opened?: string | null; onOpen: (issueKey: string) => void }) {
-  const [hidden, setHidden] = useState(dismissed);
+  const [hidden, setHidden] = useState(() => usedBefore(wow));
   const first = wow ?? story;
   const then = story && story !== first ? story : undefined;
   const hide = () => {
     setHidden(true);
     try {
-      localStorage.setItem(KEY, '1');
+      localStorage.setItem(KEY + wow, String(Date.now()));
     } catch {
       // Storage off in this browser: it simply shows again next time.
     }
   };
-  // Opened from here, the table, the tower or a link: once any item is open, the tip has done its job.
+  // Opened from the table, the tower or a link: the tip steps aside for this visit.
   useEffect(() => {
-    if (opened && !hidden) hide();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    if (opened) setHidden(true);
   }, [opened]);
   if (hidden || !first) return null;
   return (

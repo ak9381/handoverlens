@@ -180,7 +180,7 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides, clai
   return (
     <>
     <ul className="hl-ra-lines" data-testid="ra-lines">
-      {lines.filter((l) => all || !lineFull(l) || editing.includes(l.no)).map((l) => {
+      {lines.filter((l) => all || !lineFull(l) || editing.includes(l.no)).map((l, i) => {
         const o = overrides[l.no];
         const where = [l.issueKey && `${l.issueKey}${l.seq ? ` step ${l.seq}` : ''}`, l.day && fmtDate(`${l.day}T12:00:00Z`), l.kind && (KIND_LABEL[l.kind] ?? l.kind)].filter(Boolean).join(', ');
         const held = l.difference > 0 || !!l.override;
@@ -193,7 +193,8 @@ function Lines({ lines, currency, edit, certified, overrides, setOverrides, clai
             <details className="hl-ra-line-more" data-testid={`ra-fold-${l.no}`} open={editing.includes(l.no) || undefined}>
             <summary aria-label={`Line ${l.no}, ${l.description}`}>
             <div className="hl-ra-line-top" aria-hidden="true">
-              <span className="hl-ra-no">{l.no}</span>
+              {/* Counted as shown (folded lines leave no gap); the bill's own line number is in the title and the screen reader line. */}
+              <span className="hl-ra-no" title={`Bill line ${l.no}`}>{i + 1}</span>
               <span className="hl-ra-what" title={`${l.description}${where ? `, ${where}` : ''}`}><b>{l.description}</b><small>{where}</small></span>
               <span className="hl-ra-amts">
                 <b className="ok">{m(l.certifiedAmount)}<small> {okWord}</small></b>
@@ -425,7 +426,7 @@ export default function RunningBill({ woId, refreshKey, onChanged, onShown, onRe
             {sheet.canCertify && <button className="hl-btn primary big" disabled={busy} onClick={certify} data-testid="ra-certify">Certify {payApp(s.billNo)}</button>}
             <span className="hl-ra-bar-text">
               <span className="hl-ra-note hl-ra-status" data-testid="ra-status">
-                {sheet.status === 'certified' ? <><Icon name="lock" size={14} /> Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt, rules)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : <>Not certified <small title={`Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt, rules)}`}>, imported by {sheet.importedBy}, {fmtDate(sheet.importedAt, rules)}</small></>}
+                {sheet.status === 'certified' ? <><Icon name="lock" size={14} /> Certified by {sheet.certifiedBy} on {fmtDate(sheet.certifiedAt, rules)}. Read only.{' '}{sheet.pageUrl ? <a href={sheet.pageUrl} target="_blank" rel="noreferrer" data-testid="ra-page">Confluence page</a> : <button className="hl-btn subtle" onClick={writePage}>Write the Confluence page</button>}</> : <>Not certified,<small title={`Imported by ${sheet.importedBy} on ${fmtDate(sheet.importedAt, rules)}`}>imported by {sheet.importedBy}, {fmtDate(sheet.importedAt, rules)}</small></>}
                 <span aria-hidden="true"> </span><button className="hl-link" data-testid="ra-csv" onClick={() => download(`${s.billNo}-certification-${s.woId}.csv`, sheetCsv(s))}>Download CSV</button>
               </span>
               {sheet.canCertify && <small className="hl-ra-note" title="SmartSnagFix recommends; you certify. A line certified above the recommendation needs a reason.">You certify, and an override needs a reason.</small>}

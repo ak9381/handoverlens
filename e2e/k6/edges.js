@@ -80,7 +80,7 @@ async function doubleClicks() {
   ok(!(await call(page, 'getSnagChain', { issueKey: twin })).ok, `double click on Raise punch item raises one item (${key}; ${twin} should not exist)`);
 
   // Site: a double click on the crew Save saves once (no "edited" on a first save).
-  await page.goto(BASE + '?mock', { waitUntil: 'load' });
+  await page.goto(BASE + '?mock&tab=site', { waitUntil: 'load' });
   await page.getByTestId('crew-today-open').click();
   await page.getByTestId('muster-WO-113-count').waitFor();
   // Two fills: the row counts as touched whatever the pre-filled number was.

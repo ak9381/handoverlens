@@ -64,13 +64,13 @@ export async function openPage(browser, query, readySel, { width = 1440, height 
   await page.goto(BASE + query, { waitUntil: 'load' });
   await page.locator(readySel).first().waitFor({ state: 'visible' });
   readyMs.add(Date.now() - t0, { screen: name });
-  // The dashboard opens on the tower; a test of the lists opens them with List, as a person does. The choice is
-  // remembered, so later loads in this context open on the lists too.
+  // The dashboard opens on the tower on every visit; a test of the lists opens them with List, as a person does. A
+  // later load opens on the tower again: a test that needs the lists after it links a tab (?tab=site) or calls showList.
   if (list) await showList(page);
   return { context, page, errors };
 }
 
-/** Opens the dashboard's lists from the tower with the List switch (once per context: the choice is remembered). */
+/** Opens the dashboard's lists from the tower with the List switch (each load opens on the tower again). */
 export async function showList(page) {
   const sw = page.locator('[data-testid="view-list"][aria-pressed="false"]');
   if (!(await sw.waitFor({ timeout: 5000 }).then(() => true, () => false))) return;

@@ -2,7 +2,7 @@ import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } fro
 import type { Role } from '@app/core/types';
 import { TOWER, typeFor } from '@app/core/layout';
 import type { PlanUnit, PlanView } from '@app/service/service';
-import { call, loadDemoInParts } from './api';
+import { call, loadDemoInParts, useAfterWrite } from './api';
 import Chain from './Chain';
 import Dashboard, { type DashTab } from './Dashboard';
 import FlatPlan, { SnagLines } from './FlatPlan';
@@ -32,17 +32,8 @@ const DEV_ROLES: Role[] = ['qa', 'approver', 'witness'];
 type Filter = 'all' | 'open' | 'fixing' | 'verified';
 /** The canvas hint is shown until the first drag, once per browser. */
 const HINT_KEY = 'hl-hint-seen';
-/** The dashboard opens on the tower; List shows the lists. Remembered for this visit only: a new visit opens on the tower. */
+/** The dashboard opens on the tower on every visit (the owner's rule); List shows the lists; ?tab= links to a list. */
 export type DashView = 'tower' | 'list';
-const VIEW_KEY = 'hl-dash-view';
-function savedView(person: string): DashView | null {
-  try {
-    const v = sessionStorage.getItem(`${VIEW_KEY}:${person}`);
-    return v === 'tower' || v === 'list' ? v : null;
-  } catch {
-    return null;
-  }
-}
 const reducedMotion = () => typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
 const hintSeenBefore = () => {
   try {
@@ -66,9 +57,10 @@ export default function Building() {
   const [planOpen, setPlanOpen] = useState(false);
   const [snag, setSnag] = useState<string | null>(null);
   useSnagUrl(snag, setSnag);
+  // A punch item opened from a unit's plan or model takes that window's place; closing the item goes back to it.
+  const [backTo, setBackTo] = useState<{ unitId: string; model?: boolean; item?: string } | null>(null);
   const [filter, setFilter] = useState<Filter>('all');
   const [role, setRole] = useState<Role | null>(null);
-  const [person, setPerson] = useState('');
   // A link to a dashboard tab (?tab=bills) is a link to the lists.
   const [dashView, setDashView] = useState<DashView>(() => (new URLSearchParams(location.search).has('tab') ? 'list' : 'tower'));
   const [dashFloor, setDashFloor] = useState<number | null>(null);
@@ -76,6 +68,8 @@ export default function Building() {
   const [unitView, setUnitView] = useState<string | null>(null);
   // The punch item picked on that model: its card shows under the caption.
   const [unitItem, setUnitItem] = useState<string | undefined>();
+  // Back from a punch item opened on the model: the model opens on that item again.
+  const [unitFocus, setUnitFocus] = useState<string | undefined>();
   const unitViewFrom = useRef<HTMLElement | null>(null);
   const [demo, setDemo] = useState(false);
   const [grid, setGrid] = useState(() => !webglAvailable() || new URLSearchParams(location.search).has('grid'));
@@ -107,16 +101,11 @@ export default function Building() {
     } else setErr(v.error.message);
     if (w.ok) {
       setRole(w.data.role);
-      const who = String(w.data.accountId ?? '');
-      setPerson(who);
-      if (!new URLSearchParams(location.search).has('tab')) {
-        const saved = savedView(who);
-        if (saved) setDashView(saved);
-      }
       // A builder's own property never shows demo aids, even with demo mode on.
       setDemo(!!w.data.demoMode && !w.data.ownProperty);
     }
   }, []);
+  useAfterWrite(load);
   useEffect(() => {
     load();
     // The dashboard is the tower: its code loads beside the data, not after it.
@@ -176,6 +165,7 @@ export default function Building() {
   function openUnit(id: string) {
     unitViewFrom.current = document.activeElement as HTMLElement | null;
     setUnitItem(undefined);
+    setUnitFocus(undefined);
     setUnitView(id);
   }
   const closeUnit = () => {
@@ -184,14 +174,7 @@ export default function Building() {
     // Back to the unit it was opened from (a grid cell or the tower's unit key), for the keyboard.
     setTimeout(() => unitViewFrom.current?.focus?.(), 0);
   };
-  const pickView = (v: DashView) => {
-    setDashView(v);
-    try {
-      sessionStorage.setItem(`${VIEW_KEY}:${person}`, v);
-    } catch {
-      // Storage off: the choice holds until the page reloads.
-    }
-  };
+  const pickView = setDashView;
   /** The flat plan: tap a room or a spot to raise a punch item. */
   function openFlat(id: string) {
     const u = byId.get(id);
@@ -218,7 +201,27 @@ export default function Building() {
     await load();
     setDashKey((k) => k + 1);
   };
+  const openFromUnit = (issueKey: string, from: { unitId: string; model?: boolean; item?: string }) => {
+    setBackTo(from);
+    setPlanOpen(false);
+    setUnitView(null);
+    setUnitItem(undefined);
+    setSnag(issueKey);
+  };
+  // The item closed (its Back button, Escape or the browser's back): the unit's plan or model comes back.
+  useEffect(() => {
+    if (snag || !backTo) return;
+    setUnitId(backTo.unitId);
+    if (backTo.model) {
+      setUnitItem(backTo.item);
+      setUnitFocus(backTo.item);
+      setUnitView(backTo.unitId);
+    } else setPlanOpen(true);
+    setBackTo(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [snag]);
   const openSnagFrom = async (issueKey: string, id: string, asRole?: Role) => {
+    setBackTo(null);
     if (asRole && demo && asRole !== role) await changeRole(asRole);
     const u = byId.get(id);
     if (u) setFloor(u.floor);
@@ -451,6 +454,7 @@ export default function Building() {
                 <Suspense fallback={<CanvasWait />}>
                   <UnitView
                     unitId={unitView}
+                    focusIssueKey={unitFocus}
                     role={role ?? undefined}
                     onClose={closeUnit}
                     onItem={setUnitItem}
@@ -461,7 +465,7 @@ export default function Building() {
                     card={picked && (
                       <div className="hl-plan-snag hl-unit-card" data-testid={`unit-card-${picked.issueKey}`}>
                         <SnagLines s={picked} view={view} />
-                        <button type="button" className="hl-btn primary" data-testid="unit-card-open" onClick={() => setSnag(picked.issueKey)}>Open punch item</button>
+                        <button type="button" className="hl-btn primary" data-testid="unit-card-open" onClick={() => openFromUnit(picked.issueKey, { unitId: unitView, model: true, item: picked.issueKey })}>Open punch item</button>
                       </div>
                     )}
                   />
@@ -478,7 +482,7 @@ export default function Building() {
               view={view}
               role={role ?? undefined}
               selectedSnag={snag}
-              onPickSnag={setSnag}
+              onPickSnag={(k) => openFromUnit(k, { unitId: unit.unitId })}
               onClose={() => { setPlanOpen(false); setSnag(null); }}
               onCreated={async () => { await refresh(); }}
               onActAsQa={demo ? async () => { await changeRole('qa'); } : undefined}
@@ -489,7 +493,7 @@ export default function Building() {
           <aside className="hl-drawer" aria-label="Fix chain">
             <div className="hl-spread hl-drawer-head">
               <span className="hl-label">Punch item</span>
-              <button className="hl-btn subtle" onClick={() => setSnag(null)}>Close</button>
+              <button className="hl-btn subtle" data-testid="drawer-close" onClick={() => setSnag(null)}>{backTo ? <><Icon name="chevron" size={14} className="hl-back-chev" />Back to {((f) => (/^\d/.test(f) ? `unit ${f}` : f))(byId.get(backTo.unitId)?.flat ?? 'the unit')}</> : 'Close'}</button>
             </div>
             <div className="hl-drawer-body">
               <Chain key={`${snag}-${role}`} issueKey={snag} onChanged={refresh} roles={DEV_ROLES} hideRoles />

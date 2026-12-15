@@ -19,7 +19,12 @@ HL_ONLY=badInput k6 run e2e/k6/feature-edges.js # one edge group (doubleTaps, ba
                                                # fixerNetworkEdges)
 HL_ONLY=look k6 run e2e/k6/photo-look.js       # the photo read (look, lookEdges)
 HL_ONLY=qa,crew k6 run e2e/k6/personas.js      # every persona end to end (admin, qa, crew, approver, witness, owner,
-                                               # vp, fixer, public, judge, phone); HL_SHOTS=<folder> keeps screenshots
+                                               # vp, fixer, public, judge, phone, tipBack, lists, refusalKept);
+                                               # HL_SHOTS=<folder> keeps screenshots
+# Live walk fixes (15 Dec): personas.js tipBack (start tip after older runs and a reset), lists (?indexlag=1500 plays
+# Forge storage's lagging list indexes: pins, waiting rows, triage and owner cards catch up), refusalKept (red refusal
+# kept across relayout); tower-dashboard.js returnVisitTower, itemReplacesPlan, planTapPicksRoom; feature-edges.js
+# vpPanelOpen (tabs and VP numbers with the panel open); journeys.js billCheck (line numbers, status comma).
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```
