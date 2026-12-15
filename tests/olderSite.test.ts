@@ -86,6 +86,28 @@ describe('Reset the demo on a site an older seed loaded', () => {
     expect(removed).toEqual([]);
   });
 
+  // Live 16 Dec: Teamwork Graph read 26 after Reset where 28 was expected. The site had lost its first two demo items in
+  // Jira (HL-28 and HL-29 there: Rovo counted 12 approved plans and 7 signed, a fresh demo has 14 and 8, and 107
+  // decisions is 124 less their 12 and 5). Reset keeps a deleted demo item forgotten, and the kept comeback of the
+  // first one stays, so 26 is every punch item the app shows: the graph count and the app agree.
+  it('demo items deleted in Jira: the graph count after Reset is the count of punch items the app shows', async () => {
+    const m = await site(true);
+    const keys = (await m.store.getSettings()).seedKeys!;
+    for (const k of keys.slice(0, 2)) {
+      m.jira.issues.delete(k);
+      expect(await m.svc.forgetDeleted(k)).toBe(true);
+    }
+    expect(await resetInBatches(m.run)).toBeNull();
+    const shown = await m.svc.getPlanView(admin, {});
+    const n = shown.ok ? shown.data.units.flatMap((u) => u.snags).length : -1;
+    const graph = await m.svc.graphStatus(admin);
+    expect(n).toBe(26);
+    expect(graph.ok && graph.data).toMatchObject({ items: 26, pending: 0 });
+    for (const x of await m.store.listSnags()) expect(m.graph.objects.has(graphIds.item(x.issueKey)), x.issueKey).toBe(true);
+    for (const k of keys.slice(0, 2)) expect(m.graph.objects.has(graphIds.item(k))).toBe(false);
+    expect(await m.store.getSnag(m.old.comeback)).toBeDefined();
+  });
+
   it('Sync now also takes graph records of forgotten items out, and counts only what Jira no longer has', async () => {
     const m = await site(false);
     await m.store.putMeta('twg:item:HL-901', { at: '2026-12-01T00:00:00.000Z' });
