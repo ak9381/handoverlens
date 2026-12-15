@@ -142,6 +142,7 @@ export class GraphDesk {
         return await this.h.deps.graph!.setObjects(connectionId, objects);
       } catch (e) {
         last = e instanceof Error ? e.message : String(e);
+        console.warn(`twg push attempt ${attempt + 1} failed: ${last.slice(0, 400)}`);
       }
     }
     return { error: last };

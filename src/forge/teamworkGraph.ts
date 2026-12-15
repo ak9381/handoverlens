@@ -30,7 +30,11 @@ export class ForgeGraph implements GraphSink {
       headers: { 'Content-Type': 'application/json', 'Atl-Connection-Id': connectionId },
       body: JSON.stringify({ entities: objects }),
     });
-    if (!r.ok) throw new Error(`Teamwork Graph refused the push (HTTP ${r.status}).`);
+    if (!r.ok) {
+      const why = (await r.text().catch(() => '')).slice(0, 400);
+      console.warn(`twg push refused: HTTP ${r.status} ${why}`);
+      throw new Error(`Teamwork Graph refused the push (HTTP ${r.status}). ${why}`.trim());
+    }
     const text = await r.text();
     const b = (text ? JSON.parse(text) : {}) as { rejected?: Rejected[] };
     return {
