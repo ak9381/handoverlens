@@ -177,10 +177,9 @@ export class MaterialsDesk {
     }
     const steps = new Map(c.procedure.steps.map((st) => [st.stepId, st]));
     const planned = c.plan.stages.filter((st) => !st.removed).map((st) => steps.get(st.stepId)).filter((st): st is Step => !!st);
-    const [wos, s] = await Promise.all([this.store.listWorkOrders(), this.store.getSettings()]);
+    const [wos, s, pinned] = await Promise.all([this.store.listWorkOrders(), this.store.getSettings(), this.store.getMaterialsPolicy()]);
     const wo = wos.find((w) => w.woId === c.snag.woId);
     const lines = materialLines(planned, c.procedure, wo?.boq);
-    const pinned = s.materialsPolicy;
     const policy = pinned?.policy;
     return {
       v, c: c as Ctx['c'], s, key, wo, pinned, policy, lines,
@@ -671,10 +670,10 @@ export class MaterialsDesk {
     if (!c || !req?.slips?.length || !c.plan || !c.procedure) return;
     const steps = new Map(c.procedure.steps.map((st) => [st.stepId, st]));
     const planned = c.plan.stages.filter((st) => !st.removed).map((st) => steps.get(st.stepId)).filter((st): st is Step => !!st);
-    const [wos, s] = await Promise.all([this.store.listWorkOrders(), this.store.getSettings()]);
+    const [wos, pinned] = await Promise.all([this.store.listWorkOrders(), this.store.getMaterialsPolicy()]);
     const wo = wos.find((w) => w.woId === c.snag.woId);
-    const policy = s.materialsPolicy?.policy;
-    const lines = reconcile({ lines: materialLines(planned, c.procedure, wo?.boq), request: req, used: this.used(c), policy, pinned: s.materialsPolicy, rate: (name, unit) => rateOf(policy, wo, name, unit)?.rate });
+    const policy = pinned?.policy;
+    const lines = reconcile({ lines: materialLines(planned, c.procedure, wo?.boq), request: req, used: this.used(c), policy, pinned, rate: (name, unit) => rateOf(policy, wo, name, unit)?.rate });
     await this.h.commit([
       { kind: 'snag', value: { ...c.snag, materialsRequest: { ...req, recon: { at: this.h.now(), lines } } } },
       { kind: 'audit', value: await this.h.audit(issueKey, actor, 'materials_reconciled', { excess: lines.filter((l) => l.excess > 0).map((l) => `${l.name} ${l.excess} ${l.unit}`) }) },
@@ -745,8 +744,7 @@ export class MaterialsDesk {
     return this.h.safe<PolicyView>(async () => {
       const v = await this.h.viewer(caller);
       if (!v || v.persona !== 'developer' || v.role === 'contractor' || v.role === 'tenant') return fail('FORBIDDEN_ROLE', 'The Materials policy is for the builder\'s site team.');
-      const s = await this.store.getSettings();
-      const pinned = s.materialsPolicy;
+      const [s, pinned] = await Promise.all([this.store.getSettings(), this.store.getMaterialsPolicy()]);
       const d = s.materialsPolicyDraft;
       const [live, draftPage] = await Promise.all([
         pinned && !pinned.pageId.startsWith('local-') ? this.h.deps.confluence.getPage(pinned.pageId).catch(() => undefined) : undefined,
@@ -837,7 +835,7 @@ export class MaterialsDesk {
   async demoPolicy(s: Settings, resetStock = false): Promise<Pick<Settings, 'materialsPolicy'>> {
     if (resetStock) await this.store.putMeta(STOCK_KEY, { items: {}, moves: [] } satisfies Ledger);
     await this.openingStock();
-    if (s.materialsPolicy) return {};
+    if (await this.store.getMaterialsPolicy()) return {};
     const body = renderPolicyPage(DEMO_POLICY, 'Approved', 'Sample policy for the fictional DemoDev demo. Every name, limit and rate is made up.');
     let page: { pageId: string; url: string; version: number; body: string } = { pageId: 'local-materials-policy', url: '', version: 1, body };
     if (s.spaceKey) {

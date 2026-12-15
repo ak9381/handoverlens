@@ -100,6 +100,10 @@ app:
             type: any
           reopenedInJira:
             type: any
+          photoPicked:
+            type: boolean
+          photoTakenAt:
+            type: string
         indexes:
           - name: by-unit
             partition:
@@ -255,6 +259,8 @@ app:
             type: string
           areaTag:
             type: string
+          picked:
+            type: boolean
         indexes:
           - name: by-issue
             partition:

@@ -25,7 +25,7 @@ async function site(policy?: (d: PolicyDraft) => void) {
   const ctx = makeService();
   await ctx.svc.seedDemo(admin, {});
   const s = await ctx.store.getSettings();
-  let pinned = s.materialsPolicy;
+  let pinned = await ctx.store.getMaterialsPolicy();
   if (policy && pinned) {
     const d = structuredClone(DEMO_POLICY);
     policy(d);
@@ -76,7 +76,7 @@ async function overIssued(ctx: Ctx, secondIssuer = priya) {
 describe('the Materials policy page (service)', () => {
   it('the demo seed writes the DemoDev page next to the procedures and pins its version', async () => {
     const { store, confluence } = await site();
-    const pinned = (await store.getSettings()).materialsPolicy!;
+    const pinned = (await store.getMaterialsPolicy())!;
     const page = confluence.pages.get(pinned.pageId)!;
     expect(page).toMatchObject({ title: DEMO_POLICY_TITLE, label: 'materials-policy', space: 'DD' });
     expect(pinned).toMatchObject({ version: 1, title: DEMO_POLICY_TITLE, seeded: true });
@@ -88,22 +88,22 @@ describe('the Materials policy page (service)', () => {
     const ctx = makeService();
     await ctx.store.putSettings({ ...(await ctx.store.getSettings()), spaceKey: undefined });
     await ctx.svc.seedDemo(admin, {});
-    expect((await ctx.store.getSettings()).materialsPolicy).toMatchObject({ pageId: 'local-materials-policy', version: 1 });
+    expect((await ctx.store.getMaterialsPolicy())).toMatchObject({ pageId: 'local-materials-policy', version: 1 });
   });
 
   it('loading the demo again keeps a policy a person approved', async () => {
     const ctx = await site();
     const s = await ctx.store.getSettings();
-    await ctx.store.putSettings({ ...s, demoMode: true, materialsPolicy: { ...s.materialsPolicy!, version: 7, seeded: undefined } });
+    await ctx.store.putSettings({ ...s, demoMode: true, materialsPolicy: { ...(await ctx.store.getMaterialsPolicy())!, version: 7, seeded: undefined } });
     await ctx.svc.seedDemo(admin, {});
-    expect((await ctx.store.getSettings()).materialsPolicy?.version).toBe(7);
+    expect((await ctx.store.getMaterialsPolicy())?.version).toBe(7);
   });
 
   it('a person puts the company page up; the one who did cannot approve it; the approver pins the version', async () => {
     const ctx = await site();
     const { svc, store, confluence } = ctx;
     const s = await store.getSettings();
-    const pageId = s.materialsPolicy!.pageId;
+    const pageId = (await store.getMaterialsPolicy())!.pageId;
     await store.putSettings({ ...s, materialsPolicy: undefined });
     expect(must(await svc.getMaterialsPolicy(priya))).toMatchObject({ canDraft: true, canApprove: false });
     expect(must(await svc.getMaterialsPolicy(priya)).note).toContain('no approved Materials policy');
@@ -114,11 +114,12 @@ describe('the Materials policy page (service)', () => {
     expect(confluence.pages.get(pageId)!.version).toBe(2);
     expect(code(await svc.approveMaterialsPolicy(priya))).toBe('FORBIDDEN_ROLE');
     expect(code(await svc.approveMaterialsPolicy(omar))).toBe('SOD_VIOLATION');
-    expect((await store.getSettings()).materialsPolicy).toBeUndefined();
+    expect((await store.getMaterialsPolicy())).toBeUndefined();
     expect(must(await svc.approveMaterialsPolicy(meera))).toEqual({ cite: 'Materials policy v2', version: 2 });
     const after = await store.getSettings();
-    expect(after.materialsPolicy).toMatchObject({ pageId, version: 2, by: 'meera' });
-    expect(after.materialsPolicy!.policy.wastage).toEqual([{ material: 'Membrane', pct: 15 }]);
+    const pinnedNow = await store.getMaterialsPolicy();
+    expect(pinnedNow).toMatchObject({ pageId, version: 2, by: 'meera' });
+    expect(pinnedNow!.policy.wastage).toEqual([{ material: 'Membrane', pct: 15 }]);
     expect(after.materialsPolicyDraft).toBeUndefined();
     // A later edit does not apply until a person approves it.
     await confluence.updatePage(pageId, DEMO_POLICY_TITLE, renderPolicyPage(DEMO_POLICY, 'Draft', 'Ours'));
@@ -130,19 +131,19 @@ describe('the Materials policy page (service)', () => {
   it('a page that cannot be read cleanly is not approved, and says what to fix', async () => {
     const { svc, store, confluence } = await site();
     const s = await store.getSettings();
-    await confluence.updatePage(s.materialsPolicy!.pageId, DEMO_POLICY_TITLE, renderPolicyPage({ ...DEMO_POLICY, approvals: [['material request', '500', 'Finance head', 'none']] }, 'Draft', 'Ours'));
+    await confluence.updatePage((await store.getMaterialsPolicy())!.pageId, DEMO_POLICY_TITLE, renderPolicyPage({ ...DEMO_POLICY, approvals: [['material request', '500', 'Finance head', 'none']] }, 'Draft', 'Ours'));
     const d = must(await svc.draftMaterialsPolicy(priya));
     expect(d.problems.join(' ')).toContain('"Finance head" is not a SmartSnagFix role');
     const r = await svc.approveMaterialsPolicy(meera);
     expect(code(r)).toBe('VALIDATION');
     expect(message(r)).toContain('fix these on the page first');
-    expect((await store.getSettings()).materialsPolicy?.version).toBe(1);
+    expect((await store.getMaterialsPolicy())?.version).toBe(1);
   });
 
   it('with no page a first draft is written with the label, and a contractor or an owner never sees the policy', async () => {
     const { svc, store, confluence } = await site();
     const s = await store.getSettings();
-    confluence.pages.delete(s.materialsPolicy!.pageId);
+    confluence.pages.delete((await store.getMaterialsPolicy())!.pageId);
     await store.putSettings({ ...s, materialsPolicy: undefined });
     expect(must(await svc.getMaterialsPolicy(priya)).starter?.supply).toHaveLength(4);
     const d = must(await svc.draftMaterialsPolicy(priya));
@@ -469,7 +470,7 @@ describe('issue slip, crew receipt, returns and the site store', () => {
     expect(must(await svc.getStock(admin)).items.find((i) => i.name === 'Membrane')).toMatchObject({ received: 17 });
     must(await svc.resetDemo(admin));
     expect(must(await svc.getStock(admin)).items.map((i) => `${i.name} ${i.onHand}`)).toEqual(['Membrane 12', 'Thinset 20']);
-    expect((await ctx.store.getSettings()).materialsPolicy?.version).toBe(1);
+    expect((await ctx.store.getMaterialsPolicy())?.version).toBe(1);
   });
 
   it('an issue is refused when the counted store holds less', async () => {
@@ -677,9 +678,9 @@ describe('a property of the builder', () => {
   it('the demo sample policy does not follow a builder to their own property, and its first draft asks for the company rules', async () => {
     const ctx = makeService();
     await ctx.svc.seedDemo(admin, {});
-    expect((await ctx.store.getSettings()).materialsPolicy?.seeded).toBe(true);
+    expect((await ctx.store.getMaterialsPolicy())?.seeded).toBe(true);
     must(await propertySetup(ctx).createProperty(admin, { spec }));
-    expect((await ctx.store.getSettings()).materialsPolicy).toBeUndefined();
+    expect((await ctx.store.getMaterialsPolicy())).toBeUndefined();
     await ctx.svc.setActingRole(admin, { role: 'qa' });
     const d = must(await ctx.svc.draftMaterialsPolicy(admin));
     expect(d).toMatchObject({ title: 'Maple Court Materials policy', created: true });
@@ -691,8 +692,8 @@ describe('a property of the builder', () => {
     const ctx = makeService();
     await ctx.svc.seedDemo(admin, {});
     const s = await ctx.store.getSettings();
-    await ctx.store.putSettings({ ...s, materialsPolicy: { ...s.materialsPolicy!, seeded: undefined, version: 4 } });
+    await ctx.store.putSettings({ ...s, materialsPolicy: { ...(await ctx.store.getMaterialsPolicy())!, seeded: undefined, version: 4 } });
     must(await propertySetup(ctx).createProperty(admin, { spec }));
-    expect((await ctx.store.getSettings()).materialsPolicy?.version).toBe(4);
+    expect((await ctx.store.getMaterialsPolicy())?.version).toBe(4);
   });
 });

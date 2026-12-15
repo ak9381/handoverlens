@@ -4,13 +4,14 @@
 import { webTrigger, type WebTriggerRequest, type WebTriggerResponse } from '@forge/api';
 import { WhatsAppDesk } from '../service/whatsapp';
 import { KvsStore } from './kvsStore';
+import { memoStore } from '../service/memoStore';
 import { ForgeJira } from './jira';
 import { ForgeConfluence } from './confluence';
 
 export const WHATSAPP_TRIGGER = 'hl-whatsapp';
 
 export const whatsappDesk = (mode: 'user' | 'app') =>
-  new WhatsAppDesk({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), webhookUrl: () => webTrigger.getUrl(WHATSAPP_TRIGGER) });
+  new WhatsAppDesk({ store: memoStore(new KvsStore()), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), webhookUrl: () => webTrigger.getUrl(WHATSAPP_TRIGGER) });
 
 export async function whatsappHook(req: WebTriggerRequest): Promise<WebTriggerResponse> {
   const res = await whatsappDesk('app').whatsappWebhook({ method: req.method, body: req.body, headers: req.headers });

@@ -40,6 +40,19 @@ describe('two trigger runs for one capture (live 15 Dec: HL-62 got its triage no
 });
 
 describe('phone capture ingest', () => {
+  it('a photo picked from the gallery is marked on the item with its own time; a camera photo is not', async () => {
+    const { svc, store, jira, key } = await seeded(true);
+    jira.captures.set(key, { labels: ['handoverlens-capture'], capture: { ...cap, picked: true, capturedAt: '2026-12-14T15:30:00Z' }, photoDataUrl: jpeg('gallery') });
+    expect((await svc.ingestCapture(key, 'qa-phone')).ok).toBe(true);
+    expect(await store.getSnag(key)).toMatchObject({ photoPicked: true, photoTakenAt: '2026-12-14T15:30:00.000Z' });
+    const chain = await svc.getSnagChain({ accountId: 'qa-phone' }, { issueKey: key });
+    expect(chain.ok && chain.data.snag.photoPicked).toBe(true);
+    const other = await seeded(true);
+    other.jira.captures.set(other.key, { labels: ['handoverlens-capture'], capture: cap, photoDataUrl: jpeg('camera') });
+    await other.svc.ingestCapture(other.key, 'qa-phone');
+    expect(await other.store.getSnag(other.key)).not.toHaveProperty('photoPicked');
+  });
+
   it('turns a labelled capture into a routed punch item with the photo fingerprinted from the attachment', async () => {
     const { svc, jira, store, key } = await seeded(true);
     jira.captures.set(key, { labels: ['handoverlens-capture'], capture: cap, photoDataUrl: jpeg('phone') });

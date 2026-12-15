@@ -33,6 +33,7 @@ async function all<T>(entity: string, index: string, partition?: unknown[]): Pro
 }
 
 const PHOTO_CHUNK = 200_000;
+const POLICY_KEY = 'settings:materialsPolicy';
 const PARTS_MARK = 'hl-parts:';
 export const photoStorageKey = (key: string) => `photo:${key}`.replace(/[^a-zA-Z0-9:._\s#-]/g, '#');
 
@@ -52,10 +53,22 @@ const keyOf = (op: AtomicOp): string => {
 
 export class KvsStore implements Store {
   async getSettings(): Promise<Settings> {
-    return (await kvs.get<Settings>('settings')) ?? { demoMode: true, issueTypeName: 'Task' };
+    const raw = await kvs.get<Settings>('settings');
+    if (!raw) return { demoMode: true, issueTypeName: 'Task' };
+    if (!raw.materialsPolicy) return raw;
+    // A value from before the policy had its own key: moved there once (it is most of the value's size, and every call reads the settings).
+    const { materialsPolicy, ...rest } = raw;
+    await kvs.set(POLICY_KEY, materialsPolicy);
+    await kvs.set('settings', clean(rest));
+    return rest;
+  }
+  async getMaterialsPolicy() {
+    return ((await kvs.get<Settings['materialsPolicy']>(POLICY_KEY)) ?? (await kvs.get<Settings>('settings'))?.materialsPolicy) ?? undefined;
   }
   async putSettings(s: Settings) {
-    await kvs.set('settings', clean(s));
+    const { materialsPolicy, ...rest } = s;
+    if ('materialsPolicy' in s) await (materialsPolicy ? kvs.set(POLICY_KEY, materialsPolicy) : kvs.delete(POLICY_KEY));
+    await kvs.set('settings', clean(rest));
   }
   async getPersona(accountId: string) {
     return (await kvs.get<Role>(`persona:${accountId}`)) ?? undefined;

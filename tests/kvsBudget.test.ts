@@ -75,6 +75,8 @@ type Act = (p: Record<string, unknown>, c: typeof ctx) => Promise<unknown>;
 /** The journeys judges and the site take. Each runs on a fresh seed. */
 const JOURNEYS: Record<string, () => Promise<unknown>> = {
   'tower dashboard load': async () => { for (const n of ['whoami', 'getPlanView', 'getDashboard', 'getProcedureChanges', 'musterToday', 'agentActivity', 'contractorScorecard', 'graphStatus']) await resolve(n); },
+  'tower dashboard load (getHome, one call)': async () => { await resolve('getHome'); },
+  'issue panel open (getIssuePanel, one call)': async () => { await resolve('getContextIssue'); await resolve('getIssuePanel'); },
   'VP page load': async () => { for (const n of ['whoami', 'getVpSummary']) await resolve(n); },
   'issue panel open': async () => { for (const n of ['getContextIssue', 'whoami', 'getSnagChain', 'getItemTrail', 'waitingFor', 'getMaterials', 'getRoomScan', 'contractorScorecard']) await resolve(n); },
   'unit open (3D)': async () => { const u = (await site.store.listUnits())[0]; tally = zero(); await resolve('getUnit', { unitId: u.unitId }); await resolve('getUnitItems', { unitId: u.unitId }); },
@@ -100,6 +102,8 @@ const JOURNEYS: Record<string, () => Promise<unknown>> = {
     await app.captureCreated({ issue: { key: 'HL-3' }, comment: { id: 902 }, atlassianId: ADMIN });
   },
   'issue updated event': async () => { await app.captureCreated({ issue: { key: 'HL-3', fields: { status: { statusCategory: { key: 'indeterminate' } } } }, atlassianId: ADMIN, changelog: { items: [{ field: 'summary' }] } }); },
+  // Every issue on the site fires the trigger: one in another project reads the settings and stops.
+  'issue event in another project': async () => { await app.captureCreated({ issue: { key: 'OPS-7' }, atlassianId: ADMIN }); },
   'daily scheduled job': async () => { await app.dailyNudge(); },
   'Teamwork Graph sync': async () => { await site.store.putMeta(CONNECTION_KEY, { connectionId: 'c1', name: 'x', at: '2026-12-15' }); tally = zero(); await resolve('syncGraph'); },
   'demo first load (Try the demo, all parts)': async () => {
@@ -113,36 +117,41 @@ const JOURNEYS: Record<string, () => Promise<unknown>> = {
   'demo reset (UI, batches of 5)': async () => { const e = await resetInBatches(run); if (e) throw new Error(e); },
 };
 
-/** Ceilings: today's bytes (15 Dec) plus 10%. Lower one when a fix lands; never raise one without a reason. */
+/** Ceilings: the bytes after the KVS budget fixes (15 Dec) plus 10%. Lower one when a fix lands; never raise one without a reason. */
 const CEILING: Record<string, number> = {
-  'tower dashboard load': 440320,
-  'VP page load': 284672,
-  'issue panel open': 208896,
-  'unit open (3D)': 38912,
-  'phone capture (create+photo update events)': 57344,
+  'demo first load (Try the demo, all parts)': 609280,
+  'demo reset (UI, batches of 5)': 535552,
+  'tower dashboard load': 317440,
+  'VP page load': 222208,
+  'tower dashboard load (getHome, one call)': 182272,
+  'Teamwork Graph sync': 176128,
+  'issue panel open': 141312,
+  'issue panel open (getIssuePanel, one call)': 62464,
+  'unit open (3D)': 34816,
+  'phone capture (create+photo update events)': 19456,
+  'daily scheduled job': 19456,
+  'issue updated event': 3072,
   'comment trigger (phone answer)': 2048,
-  // Fires on every comment on the site: it must read nothing unless the comment is ours.
+  'issue event in another project': 1024,
   'comment trigger (plain comment)': 0,
-  'issue updated event': 9216,
-  'daily scheduled job': 38912,
-  'Teamwork Graph sync': 247808,
-  'demo first load (Try the demo, all parts)': 1655808,
-  'demo reset (UI, batches of 5)': 1491968,
 };
 
 /** Write ceilings (bytes written; $1.09/GB, 20x the read price): today's plus 10%. Reads-only screens stay at 0. */
 const CEILING_W: Record<string, number> = {
-  'demo first load (Try the demo, all parts)': 466944,
-  'demo reset (UI, batches of 5)': 473088,
+  'demo first load (Try the demo, all parts)': 304128,
+  'demo reset (UI, batches of 5)': 263168,
   'tower dashboard load': 0,
   'VP page load': 0,
+  'tower dashboard load (getHome, one call)': 0,
   'Teamwork Graph sync': 3072,
   'issue panel open': 0,
-  'phone capture (create+photo update events)': 69632,
+  'issue panel open (getIssuePanel, one call)': 0,
   'unit open (3D)': 0,
+  'phone capture (create+photo update events)': 68608,
   'daily scheduled job': 0,
   'issue updated event': 1024,
   'comment trigger (phone answer)': 0,
+  'issue event in another project': 0,
   'comment trigger (plain comment)': 0,
 };
 

@@ -38,6 +38,11 @@ export type BillSnapshot = { v: number; woId: string; at: string; statement: Bil
 // 2: bill parts carry comebackOf, so a first visit's lump sum is held while its comeback is open.
 // 3: comebacks on any work order (the comeback index), so one QA routed elsewhere still holds the first visit.
 export const SNAPSHOT_VERSION = 3;
+/** Equal apart from one field (a time stamp): what decides whether a value is written again. */
+const sameBut = <T extends object>(a: T, b: T, field: keyof T) => canon({ ...a, [field]: null }) === canon({ ...b, [field]: null });
+/** Key order and empty attributes (dropped by the Forge store on write) do not count. */
+const canon = (v: unknown): string => JSON.stringify(v, (_k, x) => (x && typeof x === 'object' && !Array.isArray(x) ? Object.fromEntries(Object.entries(x).filter(([, y]) => y !== undefined && y !== null && y !== '').sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0))) : x));
+const samePart = (p: BillPart, before?: BillPart) => !!before && sameBut(p, before, 'at');
 /**
  * Comebacks by the item they came back after, wherever QA routed them: done once the comeback is proven or found to be
  * no defect. Kept up to date on every chain write and rebuilt from every item on a recalculation.
@@ -153,15 +158,17 @@ export class BillingDesk {
   }
 
   /** After every write to a chain: the item's part, then the snapshot of its work order (and of one it left). */
-  async chainChanged(c: Chain): Promise<void> {
+  async chainChanged(c: Chain, o: { snapshots?: boolean } = {}): Promise<void> {
     const [s, before, wos] = await Promise.all([this.store.getSettings(), this.store.getBillPart(c.snag.issueKey), this.store.listWorkOrders()]);
     const part = c.snag.woId ? this.partOf(c, s) : undefined;
     // The part and the comeback note touch different keys; both are saved before a snapshot reads them.
     const [, firstWo] = await Promise.all([
-      part ? this.store.putBillPart(part) : before ? this.store.deleteBillPart(c.snag.issueKey) : undefined,
+      part ? (samePart(part, before) ? undefined : this.store.putBillPart(part)) : before ? this.store.deleteBillPart(c.snag.issueKey) : undefined,
       // A comeback holds the item it came back after, on that item's own work order: note it and refresh that one too.
       c.snag.comebackOf ? this.noteComeback(c.snag.issueKey, c.snag.comebackOf, DONE_STATES.includes(c.snag.state)) : undefined,
     ]);
+    // A demo build computes every snapshot once at its end (refreshAll).
+    if (o.snapshots === false) return;
     const ids = [...new Set([before?.woId, part?.woId, firstWo].filter((x): x is string => !!x))];
     for (const id of ids) {
       const wo = wos.find((w) => w.woId === id);
@@ -173,7 +180,8 @@ export class BillingDesk {
   private async noteComeback(issueKey: string, of: string, done: boolean): Promise<string | undefined> {
     const index = (await this.store.getMeta<ComebackIndex>(COMEBACKS)) ?? {};
     const list = (index[of] ?? []).filter((x) => x.issueKey !== issueKey);
-    await this.store.putMeta(COMEBACKS, { ...index, [of]: [...list, { issueKey, done }] });
+    const next = { ...index, [of]: [...list, { issueKey, done }] };
+    if (JSON.stringify(next) !== JSON.stringify(index)) await this.store.putMeta(COMEBACKS, next);
     return (await this.store.getBillPart(of))?.woId ?? (await this.store.getSnag(of))?.woId;
   }
 
@@ -211,6 +219,9 @@ export class BillingDesk {
 
   private async saveSnapshot(d: WoData): Promise<BillSnapshot> {
     const snap: BillSnapshot = { v: SNAPSHOT_VERSION, woId: d.wo.woId, at: this.h.now(), statement: this.statementFrom(d, {}), ...(d.wo.boq?.length ? { boq: this.boqStatusFrom(d, {}) } : {}) };
+    // KVS writes are billed by size: the same sums are not written again (the stored one keeps its time).
+    const prev = await this.store.getBillSnapshot<BillSnapshot>(d.wo.woId);
+    if (prev && sameBut(prev, snap, 'at')) return prev;
     await this.store.putBillSnapshot(d.wo.woId, snap);
     return snap;
   }
@@ -226,7 +237,7 @@ export class BillingDesk {
     // The comeback index again from every item, so a missed write never holds (or frees) a first visit for good.
     const index: ComebackIndex = {};
     for (const sn of all) if (sn.comebackOf) (index[sn.comebackOf] ??= []).push({ issueKey: sn.issueKey, done: DONE_STATES.includes(sn.state) });
-    await this.store.putMeta(COMEBACKS, index);
+    if (JSON.stringify(index) !== JSON.stringify((await this.store.getMeta<ComebackIndex>(COMEBACKS)) ?? null)) await this.store.putMeta(COMEBACKS, index);
     const parts: BillPart[] = [];
     // Ten chains at a time: fast, without a burst of hundreds of reads at once.
     for (let i = 0; i < snags.length; i += 10) {
@@ -236,7 +247,10 @@ export class BillingDesk {
       }));
       for (const p of batch) if (p) parts.push(p);
     }
-    for (let i = 0; i < parts.length; i += 10) await Promise.all(parts.slice(i, i + 10).map((p) => this.store.putBillPart(p)));
+    // Only parts that changed are written again (the ones stored are read first, by work order).
+    const stored = new Map((await Promise.all([...new Set(parts.map((p) => p.woId))].map((w) => this.store.listBillParts(w)))).flat().map((p) => [p.issueKey, p]));
+    const changed = parts.filter((p) => !samePart(p, stored.get(p.issueKey)));
+    for (let i = 0; i < changed.length; i += 10) await Promise.all(changed.slice(i, i + 10).map((p) => this.store.putBillPart(p)));
     const out: { snap: BillSnapshot; data: WoData }[] = [];
     for (const wo of wos) {
       const mine = parts.filter((p) => p.woId === wo.woId);

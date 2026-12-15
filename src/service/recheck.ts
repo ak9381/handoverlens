@@ -42,7 +42,7 @@ export type RecheckHost = {
 };
 
 export type Verdict = 'not_fixed' | 'still_fixed';
-export type RecheckInput = { issueKey: string; verdict: Verdict; photoKey?: string; capturedAt?: string; note?: string; failedStep?: unknown; urgent?: unknown };
+export type RecheckInput = { issueKey: string; verdict: Verdict; photoKey?: string; capturedAt?: string; note?: string; failedStep?: unknown; urgent?: unknown; /** The phone's photo was picked from the gallery. */ picked?: boolean };
 /** Who was told, so the panel never claims a notice nobody got. */
 export type Told = { contractor: boolean; signer: boolean };
 export type RecheckResult = { verdict: Verdict; branch: 'comeback' | 'reopened' | 'passed'; comeback?: string; seq?: number; told?: Told };
@@ -147,7 +147,7 @@ export class RecheckDesk {
     if (sn.photoKey?.endsWith(`/${p.photo.sha.slice(0, 16)}`) || audit.some((a) => (a.detail as { sha?: string } | undefined)?.sha === p.photo.sha)) return fail('VALIDATION', 'This photo was already sent for this item. Take a new one.');
     const before = this.lastProof(c);
     const urgent = p.urgent === true;
-    const evidence = { photoKey: p.photo.photoKey, sha: p.photo.sha, ...(before ? { beforeKey: before.photoKey, beforeAt: before.at, beforeHint: before.hint.slice(0, 200) } : {}), ...(note ? { reason: note.slice(0, 1000) } : {}), ...(urgent ? { urgent } : {}), ...(opts.captureKey ? { capture: opts.captureKey } : {}) };
+    const evidence = { photoKey: p.photo.photoKey, sha: p.photo.sha, ...(before ? { beforeKey: before.photoKey, beforeAt: before.at, beforeHint: before.hint.slice(0, 200) } : {}), ...(note ? { reason: note.slice(0, 1000) } : {}), ...(urgent ? { urgent } : {}), ...(opts.captureKey ? { capture: opts.captureKey } : {}), ...(p.picked ? { picked: true } : {}) };
     const done = DONE_STATES.includes(sn.state) || sn.state === 'signed';
     const cleared: Partial<Snag> = sn.reopenedInJira ? { reopenedInJira: undefined } : {};
 
@@ -227,7 +227,7 @@ export class RecheckDesk {
    */
   async fromCapture(captureKey: string, accountId: string, cap: { capture?: unknown; photoDataUrl?: string }): Promise<Result<RecheckResult & { issueKey: string }>> {
     return this.h.safe(async () => {
-      const c0 = (cap.capture ?? {}) as { recheckOf?: unknown; verdict?: unknown; unitId?: unknown; room?: unknown; text?: unknown; failedStep?: unknown; urgent?: unknown; hazard?: unknown };
+      const c0 = (cap.capture ?? {}) as { recheckOf?: unknown; verdict?: unknown; unitId?: unknown; room?: unknown; text?: unknown; failedStep?: unknown; urgent?: unknown; hazard?: unknown; picked?: unknown };
       if (await this.h.store.getMeta(CAPTURE_DONE + captureKey)) return fail('INVALID_STATE', 'Already a re-check.');
       const s = await this.h.store.getSettings();
       const role = s.demoMode ? 'qa' : s.roleMap?.[accountId];
@@ -252,7 +252,7 @@ export class RecheckDesk {
       const verdict = c0.verdict === 'still_fixed' ? 'still_fixed' : c0.verdict === 'not_fixed' ? 'not_fixed' : (c0.verdict as Verdict);
       const done = DONE_STATES.includes(c.snag.state) || c.snag.state === 'signed';
       const becomes = verdict === 'not_fixed' && done;
-      const r = await this.core(actor, c, { issueKey: key, verdict, note: String(c0.text ?? ''), failedStep: c0.failedStep, urgent: c0.hazard === true || c0.urgent === true, photo }, { accountId, ...(becomes ? { captureKey } : {}) });
+      const r = await this.core(actor, c, { issueKey: key, verdict, note: String(c0.text ?? ''), failedStep: c0.failedStep, urgent: c0.hazard === true || c0.urgent === true, photo, ...(c0.picked === true ? { picked: true } : {}) }, { accountId, ...(becomes ? { captureKey } : {}) });
       if (!r.ok) return r;
       await this.h.store.putMeta(CAPTURE_DONE + captureKey, key);
       if (!becomes) {

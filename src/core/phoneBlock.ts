@@ -11,7 +11,7 @@ export const SSF = 'SSF1';
 const ID = /^[a-z0-9]{8,32}$/;
 const MAX_SAID = 500;
 
-export type StepBlock = { kind: 'step'; id: string; step: number; photo?: string; taken?: string; crew?: number; hours?: number; materialQty?: number; materialUnit?: string; qty?: number; reading?: number; door?: string; said?: string };
+export type StepBlock = { kind: 'step'; id: string; step: number; photo?: string; taken?: string; crew?: number; hours?: number; materialQty?: number; materialUnit?: string; qty?: number; reading?: number; door?: string; said?: string; /** `picked gallery` (docs/contractor-phone-contract.md section 6). */ picked?: boolean };
 export type PhotoBlock = { kind: 'photo'; id: string; photo: string; taken?: string };
 export type AnswerBlock = { kind: 'answer'; id: string; fixed: boolean; photo?: string; said?: string };
 export type PhoneBlock = StepBlock | PhotoBlock | AnswerBlock;
@@ -38,6 +38,7 @@ export function formatBlock(b: PhoneBlock): string {
     if (b.qty !== undefined) f.push(`qty ${num(b.qty)}`);
     if (b.reading !== undefined) f.push(`reading ${num(b.reading)}`);
     if (b.door) f.push(`door ${field(b.door)}`);
+    if (b.picked) f.push('picked gallery');
   } else if (b.kind === 'photo') {
     f.push(`photo ${b.photo}`);
     if (b.taken) f.push(`taken ${b.taken}`);
@@ -102,6 +103,7 @@ export function parseBlock(text: string): PhoneBlock | string | undefined {
   }
   const door = kv.get('door');
   if (door) b.door = door;
+  if (kv.get('picked') === 'gallery') b.picked = true;
   if (said) b.said = said;
   return b;
 }

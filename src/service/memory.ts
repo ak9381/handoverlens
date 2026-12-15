@@ -29,8 +29,15 @@ export class MemoryStore implements Store {
   billParts = new Map<string, BillPart>();
   billSnaps = new Map<string, unknown>();
 
-  async getSettings() { return clone(this.settings); }
-  async putSettings(s: Settings) { this.settings = clone(s); }
+  /** The pinned Materials policy, kept apart as the Forge store does (a test may still set it inside settings). */
+  policy: Settings['materialsPolicy'];
+  async getSettings() { const { materialsPolicy: _p, ...rest } = this.settings; return clone(rest) as Settings; }
+  async getMaterialsPolicy() { return clone(this.policy ?? this.settings.materialsPolicy); }
+  async putSettings(s: Settings) {
+    const { materialsPolicy, ...rest } = clone(s);
+    this.policy = 'materialsPolicy' in s ? materialsPolicy : this.policy ?? this.settings.materialsPolicy;
+    this.settings = rest as Settings;
+  }
   async getPersona(a: string) { return this.personas.get(a); }
   async setPersona(a: string, r: Role) { this.personas.set(a, r); }
   async getSnag(k: string) { return clone(this.snags.get(k)); }
@@ -84,13 +91,14 @@ export class MemoryStore implements Store {
   /** Mock-mode persistence: a plain JSON snapshot of everything. */
   snapshot() {
     return {
-      settings: this.settings, personas: [...this.personas], snags: [...this.snags], rcas: [...this.rcas], plans: [...this.plans],
+      settings: this.settings, policy: this.policy, personas: [...this.personas], snags: [...this.snags], rcas: [...this.rcas], plans: [...this.plans],
       records: [...this.records], payers: [...this.payers], audits: this.audits, procs: [...this.procs], units: [...this.units],
       wos: [...this.wos], photos: [...this.photos], meta: [...this.meta], musters: [...this.musters], bills: [...this.bills], billParts: [...this.billParts], billSnaps: [...this.billSnaps],
     };
   }
   restore(d: ReturnType<MemoryStore['snapshot']>) {
     this.settings = d.settings;
+    this.policy = (d as { policy?: Settings['materialsPolicy'] }).policy;
     this.personas = new Map(d.personas);
     this.snags = new Map(d.snags);
     this.rcas = new Map(d.rcas);

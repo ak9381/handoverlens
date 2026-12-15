@@ -3,6 +3,7 @@ import Resolver from '@forge/resolver';
 import { getAppContext } from '@forge/api';
 import { HandoverService } from './service/service';
 import { KvsStore } from './forge/kvsStore';
+import { memoStore } from './service/memoStore';
 import { ForgeJira, ForgeJiraAdmin } from './forge/jira';
 import { ForgeConfluence } from './forge/confluence';
 import { PropertySetup } from './service/propertySetup';
@@ -34,11 +35,13 @@ async function appPageUrl(projectKey: string) {
     return undefined;
   }
 }
-const service = (mode: 'user' | 'app' = 'user') => new HandoverService({ store: new KvsStore(), jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, demoTools: process.env.HL_DEMO_TOOLS === 'on', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
+// One read cache per invocation (src/service/memoStore.ts): Forge bills KVS reads by size.
+const kvs = () => memoStore(new KvsStore());
+const service = (mode: 'user' | 'app' = 'user', store = kvs()) => new HandoverService({ store, jira: new ForgeJira(mode), confluence: new ForgeConfluence(mode), appPageUrl, demoTools: process.env.HL_DEMO_TOOLS === 'on', graph: new ForgeGraph(), ...(mode === 'user' ? { people: new ForgePeople() } : {}),
   // Approved fixers who ticked the consent box are published for the phone's public mode; a site turns it off with PUBLIC_DIRECTORY=off.
   ...(process.env.PUBLIC_DIRECTORY === 'off' ? {} : { publicDirectory: new ForgePublicDirectory() }) });
 // Only "Set up DemoDev" gets the Jira configuration port (manage-configuration scope); the service checks for a Jira admin.
-const setupService = () => new HandoverService({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), jiraAdmin: new ForgeJiraAdmin(), graph: new ForgeGraph() });
+const setupService = () => new HandoverService({ store: kvs(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), jiraAdmin: new ForgeJiraAdmin(), graph: new ForgeGraph() });
 
 // ---------------- Custom UI resolver ----------------
 const resolver = new Resolver();
@@ -102,6 +105,14 @@ resolver.define('saveBoqItems', async (req: Req) => service().saveBoqItems(calle
 resolver.define('boqStatus', async (req: Req) => service().boqStatus(caller(req), req.payload ?? {}));
 resolver.define('recalcBills', async (req: Req) => service().recalcBills(caller(req), req.payload ?? {}));
 resolver.define('getDashboard', async (req: Req) => service().getDashboard(caller(req)));
+// One call each for the tower page and the issue panel (KVS reads are billed by size); the single calls above stay.
+resolver.define('getHome', async (req: Req) => service().getHome(caller(req), req.payload ?? {}));
+resolver.define('getIssuePanel', async (req: Req) => {
+  const store = kvs();
+  const issueKey = issueKeyOf(req);
+  const [panel, roomScan] = await Promise.all([service('user', store).getIssuePanel(caller(req), { issueKey }), roomScanDesk(store).getRoomScan(caller(req), { issueKey })]);
+  return panel.ok ? { ...panel, data: { ...panel.data, roomScan } } : panel;
+});
 resolver.define('graphStatus', async (req: Req) => service().graphStatus(caller(req)));
 resolver.define('syncGraph', async (req: Req) => service().syncGraph(caller(req)));
 resolver.define('agentActivity', async (req: Req) => service().agentActivity(caller(req)));
@@ -160,13 +171,13 @@ resolver.define('resetDemo', async (req: Req) => service().resetDemo(caller(req)
 resolver.define('videoStory', async (req: Req) => service().videoStory(caller(req), req.payload ?? {}));
 // Your own property: each call checks for a Jira admin on the server. The UI runs them in order with a progress bar.
 const property = () => {
-  const ps = new PropertySetup({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user') });
+  const ps = new PropertySetup({ store: kvs(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user') });
   ps.publish = () => service().publishUnits();
   return ps;
 };
 // The property book: Confluence pages written and read as the user (writes and Apply check for a Jira admin).
 const book = () => {
-  const b = new PropertyBook({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user') });
+  const b = new PropertyBook({ store: kvs(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user') });
   b.publish = () => service().publishUnits();
   return b;
 };
@@ -207,16 +218,16 @@ resolver.define('whatsappSetup', async (req: Req) => whatsappDesk('user').whatsa
 resolver.define('whatsappGenerateSecret', async (req: Req) => whatsappDesk('user').whatsappGenerateSecret(caller(req)));
 // Room in 3D (step 1): big uploads arrive in parts (Forge's invoke request limit is 500 KB); the service checks the
 // caller's role and the punch item on every call. The 3D file is attached to the work item as the user.
-const roomScan = () => new RoomScanDesk({ store: new KvsStore(), jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), // Video → 3D uses a paid outside model (fal), so it is off unless the site turns it on: forge variables set ROOM_SCAN_VIDEO on
+const roomScanDesk = (store = kvs()) => new RoomScanDesk({ store, jira: new ForgeJira('user'), confluence: new ForgeConfluence('user'), // Video → 3D uses a paid outside model (fal), so it is off unless the site turns it on: forge variables set ROOM_SCAN_VIDEO on
   scanner: process.env.ROOM_SCAN_VIDEO === 'on' ? new ForgeRoomScanner() : undefined });
-resolver.define('getRoomScan', async (req: Req) => roomScan().getRoomScan(caller(req), { issueKey: issueKeyOf(req) }));
-resolver.define('roomScanPart', async (req: Req) => roomScan().roomScanPart(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
-resolver.define('startRoomScan', async (req: Req) => roomScan().startRoomScan(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
-resolver.define('roomScanStatus', async (req: Req) => roomScan().roomScanStatus(caller(req), { issueKey: issueKeyOf(req) }));
-resolver.define('saveRoomScanFile', async (req: Req) => roomScan().saveRoomScanFile(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
-resolver.define('getRoomScanModel', async (req: Req) => roomScan().getRoomScanModel(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
-resolver.define('getRoomScanLayout', async (req: Req) => roomScan().getRoomScanLayout(caller(req), { issueKey: issueKeyOf(req) }));
-resolver.define('setRoomScanPin', async (req: Req) => roomScan().setRoomScanPin(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('getRoomScan', async (req: Req) => roomScanDesk().getRoomScan(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('roomScanPart', async (req: Req) => roomScanDesk().roomScanPart(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('startRoomScan', async (req: Req) => roomScanDesk().startRoomScan(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('roomScanStatus', async (req: Req) => roomScanDesk().roomScanStatus(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('saveRoomScanFile', async (req: Req) => roomScanDesk().saveRoomScanFile(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('getRoomScanModel', async (req: Req) => roomScanDesk().getRoomScanModel(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
+resolver.define('getRoomScanLayout', async (req: Req) => roomScanDesk().getRoomScanLayout(caller(req), { issueKey: issueKeyOf(req) }));
+resolver.define('setRoomScanPin', async (req: Req) => roomScanDesk().setRoomScanPin(caller(req), { ...req.payload, issueKey: issueKeyOf(req) }));
 resolver.define('getVpSummary', async (req: Req) => service().getVpSummary(caller(req), { project: req.payload?.project ? String(req.payload.project) : undefined }));
 resolver.define('getItemTrail', async (req: Req) => service().getItemTrail(caller(req), { issueKey: issueKeyOf(req) }));
 resolver.define('getItemReplay', async (req: Req) => service().getItemReplay(caller(req), { issueKey: issueKeyOf(req) }));
@@ -340,14 +351,17 @@ export const captureCreated = async (event: IssueEvent) => {
     await commentEvent(key, String(event.comment.id), event.atlassianId ? String(event.atlassianId) : undefined);
     return;
   }
-  const svc = service('app');
+  const store = kvs();
+  const svc = service('app', store);
   // Portal issues: maybe a homeowner's "Report a problem in my home" request. Event payloads don't always carry labels.
-  const s = await new KvsStore().getSettings();
+  const s = await store.getSettings();
   if (s.portal && key.startsWith(`${s.portal.projectKey}-`)) {
     const owner = await svc.ingestOwnerReport(key);
     console.log(`owner report ${key}: ${owner.ok ? (owner.data.issueKey ?? 'asked for the unit') : owner.error.code}`);
     return;
   }
+  // Every issue on the site fires this: one outside the SmartSnagFix project is not ours (no more reads, no photo read).
+  if (!s.projectKey || !key.startsWith(`${s.projectKey}-`)) return;
   const made = await svc.ingestCapture(key, String(event.atlassianId ?? ''));
   console.log(`capture ${key}: ${made.ok ? 'ingested' : made.error.code + ' ' + made.error.message}`);
   // Already a punch item (the photo upload is an issue update): pick up the photo if it wasn't there yet.
@@ -385,7 +399,7 @@ export const twgConnectionChange = async (req: ConnectionChange) => {
 async function commentEvent(key: string, id: string, atlassianId?: string) {
   const jira = new ForgeJira('app');
   const look = lookDesk();
-  const phone = new PhoneDesk({ store: new KvsStore(), jira, confluence: new ForgeConfluence('app'), appPageUrl });
+  const phone = new PhoneDesk({ store: kvs(), jira, confluence: new ForgeConfluence('app'), appPageUrl });
   const route = await routeComment({ jira, look: look ? (k, c) => look.onComment(k, c) : undefined, phone: async (ev) => {
     const r = await phone.phoneComment(ev);
     // Only the outcome reaches the log: never the words, a photo or an account.

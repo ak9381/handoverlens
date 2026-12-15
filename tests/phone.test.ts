@@ -63,6 +63,11 @@ describe('the SSF1 block', () => {
     const b: PhoneBlock = { kind: 'step', id: 'abc12345', step: 6, photo: 'ssf-abc12345.jpg', taken: '2026-12-15T10:00:00.000Z', crew: 3, hours: 2.5, materialQty: 1.75, materialUnit: 'gal', qty: 40, reading: 0.5, door: '4821', said: 'three guys two and a half hours' };
     expect(parseBlock(formatBlock(b))).toEqual(b);
   });
+  it('reads "picked gallery" on a step line', () => {
+    expect(parseBlock('SSF1 step; id abc12345; step 2; photo ssf-abc12345.jpg; picked gallery')).toMatchObject({ step: 2, picked: true });
+    expect(parseBlock('SSF1 step; id abc12345; step 2; picked camera')).not.toHaveProperty('picked');
+    expect(formatBlock({ kind: 'step', id: 'abc12345', step: 2, picked: true })).toContain('; picked gallery');
+  });
   it('reads a line Jira escaped, and refuses a broken one in words', () => {
     expect(parseBlock('x\nSSF1 step; id abc12345; step 2; crew 2\\; extra')).toMatchObject({ step: 2, crew: 2 });
     expect(parseBlock('hello')).toBeUndefined();
@@ -76,6 +81,14 @@ describe('the SSF1 block', () => {
 });
 
 describe('crew steps from the phone', () => {
+  it('a gallery photo marked "picked gallery" is kept on the stage record and shown in the chain', async () => {
+    const ctx = await crewWorld();
+    const { out } = await send(ctx, CREW, 'DCP-1', { kind: 'step', step: 3, taken: taken(ctx), door: await door(ctx, 'HL-3'), picked: true });
+    expect(out.done).toBe('recorded');
+    expect((await ctx.store.listRecords('HL-3')).find((r) => r.seq === 3)).toMatchObject({ picked: true, channel: 'phone' });
+    const chain = await ctx.desk.getSnagChain(ADMIN, { issueKey: 'HL-3' });
+    expect(chain.ok && chain.data.stages.find((x) => x.seq === 3)?.record?.picked).toBe(true);
+  });
   it('records a step through the portal path, marked as the phone, and replies with the reference', async () => {
     const ctx = await crewWorld();
     const { id, out } = await send(ctx, CREW, 'DCP-1', { kind: 'step', step: 3, taken: taken(ctx), door: await door(ctx, 'HL-3'), said: 'opened it up, the drain joint' });

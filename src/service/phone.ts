@@ -108,7 +108,7 @@ export class PhoneDesk extends WhatsAppDesk {
       dataUrl = got;
     }
     const r = await this.portalRecordFor(pc, {
-      seq: b.step, dataUrl, reading: b.reading, crew: b.crew, materialQty: b.materialQty, qty: b.qty, capturedAt: b.taken, doorCode: b.door, hours: b.hours,
+      seq: b.step, dataUrl, reading: b.reading, crew: b.crew, materialQty: b.materialQty, qty: b.qty, capturedAt: b.taken, doorCode: b.door, hours: b.hours, ...(b.picked ? { picked: true } : {}),
       ...(b.said ? { note: `Said on the phone: ${b.said}` } : {}),
     }, { channel: 'phone' });
     if (!r.ok) return no(`${r.error.message[0].toLowerCase()}${r.error.message.slice(1)}`);
@@ -155,7 +155,10 @@ export class PhoneDesk extends WhatsAppDesk {
     // cover it on a normal day. Upgrade to a queue retry if photos go missing in the trail.
     for (let i = 0; i < 4 && typeof sn === 'string'; i++) {
       sn = await this.ownerItem(requestKey, author);
-      if (typeof sn === 'string' && i < 3 && !sn.startsWith('only')) await this.pause(1500);
+      if (typeof sn === 'string' && i < 3 && !sn.startsWith('only')) {
+        await this.pause(1500);
+        this.store.fresh?.();
+      }
       else break;
     }
     if (typeof sn === 'string') return { ok: false, text: `Not saved: ${sn}` };

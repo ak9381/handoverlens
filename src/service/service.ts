@@ -339,7 +339,7 @@ export class HandoverService {
       ]);
     };
     await Promise.all([
-      this.billing.chainChanged(chain).catch(() => undefined),
+      this.billing.chainChanged(chain, { snapshots: !this.billBatch }).catch(() => undefined),
       props(),
       // Teamwork Graph: the item's proof record follows every chain write (a demo build pushes its items in one go after).
       this.graphBatch ? this.graphBatch.add(issueKey) : this.graph.chainChanged(chain).catch(() => undefined),
@@ -348,6 +348,8 @@ export class HandoverService {
 
   /** Set while a demo build publishes many items: their graph records go up together, in batches, at the end. */
   private graphBatch?: Set<string>;
+  /** Set while a demo build writes its items: bill parts are kept, and every snapshot is computed once at its end. */
+  private billBatch = false;
   protected get graph(): GraphDesk {
     return new GraphDesk({ deps: this.deps, store: this.store, now: () => this.now(), loadChain: (k) => this.loadChain(k) });
   }
@@ -1706,7 +1708,7 @@ export class HandoverService {
   }
 
   /** opts.channel comes only from trusted server code (the WhatsApp webtrigger, the phone comment trigger), never from a resolver payload. */
-  protected async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; qty?: number | string; capturedAt?: string; doorCode?: string; hours?: number }, opts: { channel?: 'whatsapp' | 'phone' } = {}): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
+  protected async recordStageFor(v: Viewer, p: { issueKey: string; seq: number; photoKey?: string; pinRoom?: string; reading?: number; note?: string; crew?: number; materialQty?: number; qty?: number | string; capturedAt?: string; doorCode?: string; hours?: number; picked?: boolean }, opts: { channel?: 'whatsapp' | 'phone' } = {}): Promise<Result<{ status: RecordStatus; missing?: GateResult['missing']; claim?: string }>> {
     {
       const c = await this.loadChain(String(p?.issueKey));
       if (!c) return fail('NOT_FOUND', 'Unknown punch item');
@@ -1728,12 +1730,12 @@ export class HandoverService {
       // A claim sent back is a correction of the numbers: the photo, room and reading of that attempt stay, so the
       // evidence can't be swapped for a photo taken after later steps (the order check keeps the first attempt's time).
       const redo = st.status === 'rejected' ? numbersOnlyRedo(st.record, step, c.snag.room) : undefined;
-      let evidence: Pick<StageRecord, 'photoKey' | 'photoSha' | 'pinRoom' | 'reading' | 'readingUnit' | 'note' | 'capturedAt' | 'capturedSource' | 'receivedAt' | 'doorCheck' | 'witnessCrew' | 'headcountBy' | 'headcountAt' | 'channel'>;
+      let evidence: Pick<StageRecord, 'photoKey' | 'photoSha' | 'pinRoom' | 'reading' | 'readingUnit' | 'note' | 'capturedAt' | 'capturedSource' | 'receivedAt' | 'doorCheck' | 'witnessCrew' | 'headcountBy' | 'headcountAt' | 'channel' | 'picked'>;
       if (redo) {
         if (p.photoKey && p.photoKey !== redo.photoKey) return fail('VALIDATION', numbersOnlyMessage(step));
         // The photo, its times, the door check and any headcount on site stay with the evidence they belong to.
-        const { photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, capturedSource, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel } = redo;
-        evidence = Object.fromEntries(Object.entries({ photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, capturedSource, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel }).filter(([, x]) => x !== undefined)) as typeof evidence;
+        const { photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, capturedSource, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel, picked } = redo;
+        evidence = Object.fromEntries(Object.entries({ photoKey, photoSha, pinRoom, reading, readingUnit, note, capturedAt, capturedSource, receivedAt, doorCheck, witnessCrew, headcountBy, headcountAt, channel, picked }).filter(([, x]) => x !== undefined)) as typeof evidence;
       } else {
         const photo = await this.storedPhoto(c.snag.issueKey, String(p.photoKey ?? ''));
         if (!photo) return fail('VALIDATION', 'Each stage needs a photo uploaded for this punch item.');
@@ -1746,7 +1748,7 @@ export class HandoverService {
         if (door) return fail('VALIDATION', door);
         const reading = p.reading === undefined || p.reading === null || (p.reading as unknown) === '' ? undefined : Number(p.reading);
         if (step?.kind === 'test' && (reading === undefined || Number.isNaN(reading))) return fail('VALIDATION', `Stage ${seq} is a test: enter the reading${step.limit ? ` (${step.limit.unit})` : ''}.`);
-        evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(time.capturedAt)).toISOString(), capturedSource: time.capturedSource, receivedAt: this.now(), ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}) };
+        evidence = { photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: p.pinRoom || c.snag.room, ...(reading !== undefined ? { reading, readingUnit: step?.limit?.unit } : {}), ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(time.capturedAt)).toISOString(), capturedSource: time.capturedSource, receivedAt: this.now(), ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}), ...(p.picked ? { picked: true } : {}) };
       }
       const { pinRoom, reading } = evidence;
       // Over the allowance keeps the photo; the claim waits for an engineer instead. A corrected claim always does.
@@ -1795,7 +1797,7 @@ export class HandoverService {
   }
 
   /** Quick fix lane: the contractor's after photo. A different person verifies it (signAndClose) or rejects it. */
-  private async recordQuickFix(v: Viewer, c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, p: { photoKey: string; note?: string; capturedAt?: string; doorCode?: string }, opts: { channel?: 'whatsapp' | 'phone' } = {}): Promise<Result<{ status: RecordStatus }>> {
+  private async recordQuickFix(v: Viewer, c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, p: { photoKey: string; note?: string; capturedAt?: string; doorCode?: string; picked?: boolean }, opts: { channel?: 'whatsapp' | 'phone' } = {}): Promise<Result<{ status: RecordStatus }>> {
     if (!['raised', 'in_progress'].includes(c.snag.state)) return fail('INVALID_STATE', `${c.snag.issueKey} is ${STATE_LABEL[c.snag.state]}.`);
     const photo = await this.storedPhoto(c.snag.issueKey, p.photoKey);
     if (!photo) return fail('VALIDATION', 'Take an after photo first.');
@@ -1808,7 +1810,7 @@ export class HandoverService {
     const door = await this.doorProblem(c.snag.unitId, p.doorCode);
     if (door) return fail('VALIDATION', door);
     const attempt = c.records.filter((r) => r.seq === 1).length + 1;
-    const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: now, pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(time.capturedAt)).toISOString(), capturedSource: time.capturedSource, receivedAt: now, ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}) };
+    const rec: StageRecord = { key: `${c.snag.issueKey}#1#${attempt}`, issueKey: c.snag.issueKey, seq: 1, attempt, stepId: QUICK_STEP, photoKey: photo.photoKey, photoSha: photo.sha, pinRoom: c.snag.room, recordedBy: v.actorId, recordedAt: now, pass: true, ...(p.note ? { note: String(p.note).slice(0, 500) } : {}), capturedAt: new Date(String(time.capturedAt)).toISOString(), capturedSource: time.capturedSource, receivedAt: now, ...(door === null ? { doorCheck: 'ok' as const } : {}), ...(opts.channel ? { channel: opts.channel } : {}), ...(p.picked ? { picked: true } : {}) };
     const ops: AtomicOp[] = c.records.filter((r) => r.seq === 1 && !r.superseded).map((old) => ({ kind: 'record' as const, value: { ...old, superseded: true } }));
     ops.push({ kind: 'record', value: rec }, { kind: 'snag', value: { ...c.snag, state: 'chain_complete' } }, { kind: 'audit', value: await this.audit(c.snag.issueKey, v.actorId, 'quick_fix_recorded', opts.channel === 'phone' ? { channel: 'phone' } : undefined) });
     await this.commit(ops);
@@ -2084,7 +2086,7 @@ export class HandoverService {
       if (!cap || !cap.labels.includes('handoverlens-capture')) return fail('NOT_FOUND', 'Not a phone capture.');
       // A re-check of an item already claimed as done (recheckOf and verdict): the same capture trigger, its own rules.
       if ((cap.capture as { recheckOf?: unknown } | undefined)?.recheckOf) return this.recheck.fromCapture(issueKey, accountId, cap).then((r) => (r.ok ? ok({ issueKey: r.data.issueKey, woId: '' }) : r));
-      const c = (cap.capture ?? {}) as { unitId?: string; room?: string; trade?: string; text?: string; pointX?: number; pointY?: number; urgent?: unknown; hazard?: unknown; pointFound?: unknown };
+      const c = (cap.capture ?? {}) as { unitId?: string; room?: string; trade?: string; text?: string; pointX?: number; pointY?: number; urgent?: unknown; hazard?: unknown; pointFound?: unknown; picked?: unknown; capturedAt?: unknown };
       const unit = await this.store.getUnit(String(c.unitId ?? ''));
       if (!unit || !unit.rooms.includes(String(c.room))) return fail('VALIDATION', 'Unknown unit or room.');
       // The phone no longer asks for a trade: none sent means a draft trade from the words and QA confirms it at triage.
@@ -2105,6 +2107,12 @@ export class HandoverService {
       if (c.hazard === true || c.urgent === true || isHazard(raw)) snag.urgent = true;
       // The raise photo is the image attachment only; the phone's short clip stays an attachment, kept as evidence.
       if (cap.clip) snag.clip = { attachmentId: cap.clip.id, fileName: cap.clip.fileName };
+      // A photo picked from the gallery (docs/photo-look-contract.md): QA sees that, and its own time when it had one.
+      if (c.picked === true) {
+        snag.photoPicked = true;
+        const taken = typeof c.capturedAt === 'string' ? Date.parse(c.capturedAt) : NaN;
+        if (!Number.isNaN(taken)) snag.photoTakenAt = new Date(taken).toISOString();
+      }
       const sha = cap.photoDataUrl ? await photoSha(cap.photoDataUrl) : undefined;
       if (sha && cap.photoDataUrl) {
         snag.photoKey = `${issueKey}/${sha.slice(0, 16)}`;
@@ -2113,7 +2121,10 @@ export class HandoverService {
       // Two trigger runs (issue created, then updated by the photo upload) can both get here: one makes the punch item.
       // The other waits for it, so its photo check after this finds the item (the photo may have landed after the read).
       if (!(await this.store.claimMeta(`capture:${issueKey}`, { at: now }))) {
-        for (let i = 0; i < 10 && !(await this.store.getSnag(issueKey)); i++) await new Promise((r) => setTimeout(r, 500));
+        for (let i = 0; i < 10 && !(await this.store.getSnag(issueKey)); i++) {
+          await new Promise((r) => setTimeout(r, 500));
+          this.store.fresh?.();
+        }
         return fail('INVALID_STATE', 'Already a punch item.');
       }
       const raised = await this.audit(issueKey, snag.raisedBy, 'raised', { source: 'field', unitId: unit.unitId, room: snag.room, woId: snag.woId, photo: !!sha, ...(cap.clip ? { clip: true } : {}), ...(c.pointFound === true ? { pointed: true } : {}), ...(snag.urgent ? { urgent: true } : {}) });
@@ -2213,16 +2224,17 @@ export class HandoverService {
     await this.graph.retryPending().catch(() => undefined);
     const s = await this.store.getSettings();
     const today = this.now().slice(0, 10);
+    // Only open items with a request to comment on can be nudged: none (a quiet site), and the units are never read.
+    const open = (await this.store.listSnags()).filter((sn) => !DONE_STATES.includes(sn.state) && sn.triage !== 'pending' && sn.nudgedOn !== today && (sn.portalRequestKey || sn.ownerRequestKey));
+    if (!open.length) return { nudged: 0 };
     const units = new Map((await this.store.listUnits()).map((u) => [u.unitId, u]));
     let nudged = 0;
-    for (const sn of await this.store.listSnags()) {
-      if (DONE_STATES.includes(sn.state) || sn.triage === 'pending' || sn.nudgedOn === today) continue;
+    for (const sn of open) {
       const due = dueFor(externalView(sn), this.now(), units.get(sn.unitId)?.handoverDate ?? s.possessionDate, this.rulesOf(s), s.serviceTargetDays);
       if (!due.overdue) continue;
       const late = -due.daysLeft;
       if (sn.portalRequestKey) await this.deps.jira.commentOnRequest(sn.portalRequestKey, `Overdue by ${late} day${late === 1 ? '' : 's'}. ${sn.issueKey} is waiting on your next step.`).catch(() => undefined);
       if (sn.ownerRequestKey) await this.deps.jira.commentOnRequest(sn.ownerRequestKey, `This is taking longer than we aimed for. We've reminded the repair team.`).catch(() => undefined);
-      if (!sn.portalRequestKey && !sn.ownerRequestKey) continue;
       await this.store.atomically([{ kind: 'snag', value: { ...sn, nudgedOn: today } }]);
       nudged++;
     }
@@ -2357,7 +2369,7 @@ export class HandoverService {
    * The portal's record path after the person is checked: the portal screen and the phone (a request comment, see
    * src/service/phone.ts) both come through here, so both get the same photo, claim and gate rules.
    */
-  protected async portalRecordFor(pc: { v: Viewer; key: string }, p: { seq: number; dataUrl?: string; reading?: number; crew?: number; materialQty?: number; qty?: number; capturedAt?: string; doorCode?: string; hours?: number; note?: string }, opts: { channel?: 'phone' } = {}): Promise<Awaited<ReturnType<HandoverService['recordStageFor']>>> {
+  protected async portalRecordFor(pc: { v: Viewer; key: string }, p: { seq: number; dataUrl?: string; reading?: number; crew?: number; materialQty?: number; qty?: number; capturedAt?: string; doorCode?: string; hours?: number; note?: string; picked?: boolean }, opts: { channel?: 'phone' } = {}): Promise<Awaited<ReturnType<HandoverService['recordStageFor']>>> {
     const dataUrl = String(p?.dataUrl ?? '');
     const claim = { issueKey: pc.key, seq: Number(p.seq), crew: p.crew, materialQty: p.materialQty, qty: p.qty, ...(p.hours !== undefined ? { hours: p.hours } : {}) };
     // A claim sent back takes the numbers only: the step keeps its first photo and a new one is refused.
@@ -2371,7 +2383,7 @@ export class HandoverService {
     if (!sha) return fail('VALIDATION', 'Take a photo of this step.');
     const photoKey = `${pc.key}/${sha.slice(0, 16)}`;
     await this.store.putPhoto(photoKey, dataUrl);
-    return this.recordStageFor(pc.v, { ...claim, photoKey, reading: p.reading, capturedAt: p.capturedAt, doorCode: p.doorCode, ...(p.note ? { note: p.note } : {}) }, opts);
+    return this.recordStageFor(pc.v, { ...claim, photoKey, reading: p.reading, capturedAt: p.capturedAt, doorCode: p.doorCode, ...(p.note ? { note: p.note } : {}), ...(p.picked ? { picked: true } : {}) }, opts);
   }
   private portalRecordResult(r: Awaited<ReturnType<HandoverService['recordStageFor']>>): Result<{ status: RecordStatus; claim?: string }> {
     return r.ok ? ok({ status: r.data.status, ...(r.data.claim ? { claim: r.data.claim } : {}) }) : r;
@@ -3615,6 +3627,33 @@ export class HandoverService {
     });
   }
 
+  /**
+   * The tower page in one call (KVS reads are billed by size): what whoami, getPlanView, getDashboard,
+   * getProcedureChanges, musterToday, agentActivity, contractorScorecard and graphStatus return, each as its own result,
+   * run side by side on one store so the items, settings and work orders are read once.
+   */
+  async getHome(caller: Caller, p: { tower?: string; floor?: number } = {}) {
+    const [whoami, plan, dashboard, procedureChanges, muster, activity, scorecards, graph] = await Promise.all([
+      this.whoami(caller), this.getPlanView(caller, p), this.getDashboard(caller), this.getProcedureChanges(caller), this.musterToday(caller),
+      this.agentActivity(caller), this.contractorScorecard(caller), this.graphStatus(caller),
+    ]);
+    return ok({ whoami, plan, dashboard, procedureChanges, muster, activity, scorecards, graph });
+  }
+
+  /**
+   * The issue panel in one call: the chain, the trail, who it waits for, the materials, and the scorecard of the
+   * item's own contractor and trade only (its work orders' stored bill snapshots, not every work order's).
+   */
+  async getIssuePanel(caller: Caller, p: { issueKey: string }) {
+    const issueKey = String(p?.issueKey ?? '').toUpperCase();
+    const [whoami, chain, trail, waiting, materials] = await Promise.all([
+      this.whoami(caller), this.getSnagChain(caller, { issueKey }), this.getItemTrail(caller, { issueKey }), this.waitingFor(caller, { issueKey }), this.getMaterials(caller, { issueKey }),
+    ]);
+    const woId = chain.ok ? chain.data.snag.woId : '';
+    const scorecards = woId ? await this.contractorScorecard(caller, { woId }) : undefined;
+    return ok({ whoami, chain, trail, waiting, materials, ...(scorecards ? { scorecards } : {}) });
+  }
+
   async getDashboard(caller: Caller): Promise<Result<Dashboard>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
@@ -3687,11 +3726,15 @@ export class HandoverService {
       // A person-facing name for each unit ("Unit 201", "Building B, Unit 304"), so no stored id with a made-up tower
       // letter reaches the screen. The demo tower keeps "Unit 1901".
       const unitById = new Map(units.map((u) => [u.unitId, u]));
+      // Two listings instead of two reads per unit (KVS reads are billed by size; a missing key costs 1 KB each).
+      const [acks, reports] = await Promise.all([this.store.listMeta<TenantAck>('ack:'), this.store.listMeta<{ url: string; title: string; at: string }>('flatreport:')]);
+      const ackOf = new Map(acks.map((x) => [x.key.slice('ack:'.length), x.value]));
+      const reportOf = new Map(reports.map((x) => [x.key.slice('flatreport:'.length), x.value]));
       for (const f of flatList) {
         const u = unitById.get(f.unitId);
         f.label = unitWords(u, f.unitId, s.property);
-        f.ack = await this.store.getMeta<TenantAck>(`ack:${f.unitId}`);
-        f.report = await this.store.getMeta<{ url: string; title: string; at: string }>(`flatreport:${f.unitId}`);
+        f.ack = ackOf.get(f.unitId);
+        f.report = reportOf.get(f.unitId);
       }
       return ok({
         projectName: s.property?.name ?? 'DemoDev Skyline',
@@ -4038,7 +4081,8 @@ export class HandoverService {
       // Work orders back to the demo's too, rates included (a site seeded before rates existed has none).
       if (first) await this.store.putWorkOrders(WORK_ORDERS);
       // The BOQ rides on the work orders; its two-part RA-2 goes back with them, in the first batch.
-      if (first) await this.seedBoqBill();
+      // Its snapshots are computed once, when the last batch seeds the bills.
+      if (first) await this.seedBoqBill(false, false);
       // The sample site store goes back to its opening stock; a demo from before the Materials policy gets its page.
       if (first) {
         const policy = await this.materials.demoPolicy(s, true);
@@ -4074,7 +4118,8 @@ export class HandoverService {
       }
       await Promise.all(transitions);
       this.graphBatch = new Set();
-      await Promise.all(built.map((k) => this.publishGate(k)));
+      this.billBatch = true;
+      await Promise.all(built.map((k) => this.publishGate(k))).finally(() => (this.billBatch = false));
       await this.graphFlush();
       if (add) {
         // Headcounts for the new items' work days, counted over every seeded item; bills and other days stay as they are.
@@ -4219,11 +4264,11 @@ export class HandoverService {
   }
 
   /** AquaSeal's fictional RA-2 for WO-113 (BOQ part and labour part for WP-02), from the day after RA-1 to date. */
-  private async seedBoqBill(onlyIfMissing = false): Promise<void> {
+  private async seedBoqBill(onlyIfMissing = false, refresh = true): Promise<void> {
     if (onlyIfMissing && (await this.store.getRunningBill('WO-113#RA-2'))) return;
     const { ra2 } = await this.raPeriods((await this.store.getSettings()).seedKeys ?? []);
     await this.billing.seedBoqBill(DEMO_RA2_CSV, 'WO-113', ra2.from, ra2.to, SEED_ACTORS.approver);
-    await this.billing.refreshAll();
+    if (refresh) await this.billing.refreshAll();
   }
 
   /** The demo's crew musters for every seeded day, AquaSeal's RA-1 and RA-2 on periods that do not overlap (all fictional). */
@@ -4378,7 +4423,8 @@ export class HandoverService {
       }
       await Promise.all(transitions);
       this.graphBatch = new Set();
-      await Promise.all(keys.map((k) => this.publishGate(k)));
+      this.billBatch = true;
+      await Promise.all(keys.map((k) => this.publishGate(k))).finally(() => (this.billBatch = false));
       await this.seedBilling(keys);
       await this.seedComebackSteps(keys);
       await this.graphFlush();

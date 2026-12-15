@@ -73,7 +73,10 @@ export type LayoutDraft = { types: import('../core/property').DraftType[]; notes
 export type PlanImageRef = { key: string; chunks: number; at: string; illustration?: boolean };
 
 export interface Store {
+  /** The settings without the pinned Materials policy (read on its own: it is most of the value's size). */
   getSettings(): Promise<Settings>;
+  /** The pinned Materials policy. A putSettings whose value has a materialsPolicy key (even undefined) sets or clears it. */
+  getMaterialsPolicy(): Promise<Settings['materialsPolicy']>;
   putSettings(s: Settings): Promise<void>;
   getPersona(accountId: string): Promise<Role | undefined>;
   setPersona(accountId: string, role: Role): Promise<void>;
@@ -147,6 +150,9 @@ export interface Store {
 
   /** Remove everything stored for one punch item except the snag itself (cause, plan, stage records, who pays, audit). Reset only. */
   clearChain(issueKey: string): Promise<void>;
+
+  /** A cached store (memoStore) forgets what it read: call it before reading again in a wait for another invocation's write. */
+  fresh?(): void;
 
   /** Write the given records atomically where the backend supports it (kvs.transact, max 25 ops). */
   atomically(ops: AtomicOp[]): Promise<void>;

@@ -77,3 +77,27 @@ describe('meta values', () => {
     expect((await store.listMeta('activity:')).map((r) => r.key)).toEqual(['activity:1', 'activity:2', 'activity:3', 'activity:5', 'activity:7']);
   });
 });
+
+// Every call reads the settings; the pinned Materials policy was most of that value, so it has its own key.
+describe('settings and the Materials policy', () => {
+  const policy = { pageId: 'p1', url: '', title: 'Materials policy', version: 3, policy: { supply: [] }, by: 'meera', at: '2026-12-15' } as never;
+  it('moves a policy stored inside an older settings value to its own key, once, on read', async () => {
+    data.clear();
+    data.set('settings', { demoMode: true, projectKey: 'HL', materialsPolicy: policy });
+    const store = new KvsStore();
+    expect(await store.getMaterialsPolicy()).toEqual(policy);
+    expect(await store.getSettings()).toEqual({ demoMode: true, projectKey: 'HL' });
+    expect(data.get('settings')).toEqual({ demoMode: true, projectKey: 'HL' });
+    expect(await store.getMaterialsPolicy()).toEqual(policy);
+  });
+  it('a settings write without the key keeps the policy; with the key set or cleared it changes', async () => {
+    data.clear();
+    const store = new KvsStore();
+    await store.putSettings({ demoMode: true, projectKey: 'HL', materialsPolicy: policy } as never);
+    expect(data.get('settings')).toEqual({ demoMode: true, projectKey: 'HL' });
+    await store.putSettings({ ...(await store.getSettings()), spaceKey: 'DD' });
+    expect(await store.getMaterialsPolicy()).toEqual(policy);
+    await store.putSettings({ ...(await store.getSettings()), materialsPolicy: undefined });
+    expect(await store.getMaterialsPolicy()).toBeUndefined();
+  });
+});

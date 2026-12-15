@@ -184,6 +184,9 @@ export type Snag = {
   clip?: { attachmentId: string; fileName: string };
   /** Someone moved this done item out of Done in plain Jira: QA is asked to re-check it. Cleared by a re-check. */
   reopenedInJira?: { by: string; at: string };
+  /** The phone's raise photo was picked from the gallery (capture property picked), with its own EXIF time when it had one. */
+  photoPicked?: boolean;
+  photoTakenAt?: string;
   /** Damaged during the repair of another item (R4): that item and its work order, the cause draft's other trade. */
   causedBy?: { issueKey: string; woId: string };
   /** The other way: items raised as damaged during this item's repair, written when each is raised. */
@@ -266,6 +269,8 @@ export type StageRecord = {
   capturedAt?: string;
   /** Where capturedAt came from: the photo's own EXIF time (read on the server), the app's stamp, or the WhatsApp message time. */
   capturedSource?: 'exif' | 'app' | 'whatsapp';
+  /** The phone marked the photo "picked gallery": chosen from the gallery with no EXIF time, or one from before the step opened. QA sees it. */
+  picked?: boolean;
   /** When the server received the photo (its own clock, never the client's). */
   receivedAt?: string;
   /** The contractor entered this unit's door code with the step (door codes on). */
