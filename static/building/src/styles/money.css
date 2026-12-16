@@ -121,3 +121,5 @@
   .hl-money-decide .hl-btn.big { width: 100%; justify-content: center; min-height: 52px; }
   .hl-money-detail-acts .hl-btn { min-height: 44px; }
 }
+/* 17 Dec: the ask past its due day (PROOF_ASK in src/core/rules.ts) reads red, with the clock, so color is not the only signal. */
+.hl-money-detail-body .hl-money-asked.late { color: var(--hl-open-text); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }

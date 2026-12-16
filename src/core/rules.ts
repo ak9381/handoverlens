@@ -28,6 +28,18 @@ export const CURE_NOTICE: CureRule = {
   configurable: true,
 };
 
+/**
+ * Asking a contractor for a missing step photo on a pay application (src/service/billing.ts askForProof): the photo is
+ * due this many working days after the ask, and the ask turns red once that day has passed. Our default, not law, and
+ * no money moves with it: change it to match how your site works.
+ */
+export type ProofAskRule = { workingDays: number; source: string; configurable: true };
+export const PROOF_ASK: ProofAskRule = {
+  workingDays: 2,
+  source: 'SmartSnagFix default: the step photo is due 2 working days after the billing engineer or QA asks for it.',
+  configurable: true,
+};
+
 export type RulesPack = {
   /** 'custom': read from an approved Local rules page in Confluence. 'IN-RERA': kept data only, never offered. */
   id: RulesPackId | 'IN-RERA' | 'custom';

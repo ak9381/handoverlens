@@ -1,6 +1,8 @@
 // The 17 Dec competitor review: the claim check shows what Accept releases and keeps a reason when money moves.
 import { describe, expect, it } from 'vitest';
 import { overAllowance } from '../src/core/claim';
+import { askDueDay, askLine, heldSentence } from '../src/core/crewMoney';
+import { PROOF_ASK } from '../src/core/rules';
 import { makeService } from './helpers';
 
 const me = { accountId: 'akash' };
@@ -53,5 +55,41 @@ describe('1. the claim check: dollars on Accept, a reason above the allowance', 
     expect(overAllowance(step, { crew: 2, materialQty: 10 } as never)).toBe(false);
     expect(overAllowance(step, { crew: 2, materialQty: 10.5 } as never)).toBe(true);
     expect(overAllowance(undefined, { crew: 9 } as never)).toBe(false);
+  });
+});
+
+describe('5. the ask has a name and a due date, and no money moves', () => {
+  it('the due day is PROOF_ASK working days after the ask (weekends skipped)', () => {
+    expect(PROOF_ASK.workingDays).toBe(2);
+    expect(askDueDay('2026-12-16')).toBe('2026-12-18');
+    expect(askDueDay('2026-12-18')).toBe('2026-12-22');
+    expect(askDueDay('2026-12-16', 5)).toBe('2026-12-23');
+    expect(askLine({ askedOn: '2026-12-16', askDue: '2026-12-18', askedBy: 'Lee Park' }, 'AquaSeal')).toBe('Lee Park asked AquaSeal Dec 16. Due Dec 18.');
+    expect(askLine({ askedOn: '2026-12-16', askDue: '2026-12-18', askLate: true }, 'AquaSeal')).toBe('Asked AquaSeal Dec 16. Late: was due Dec 18.');
+    expect(heldSentence({ reason: 'proof_missing', amount: 650, seq: 6, askDue: '2026-12-18' })).toBe('$650 waits for the step 6 photo, due Dec 18');
+  });
+
+  it('the held piece names who asked and the due day, turns late after it, and the sheet totals never move', async () => {
+    const m = await demo();
+    await m.svc.setActingRole(me, { role: 'approver' });
+    const before = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
+    const r = await m.svc.askForProof(me, { woId: 'WO-113', billNo: 'RA-1', issueKey: 'HL-19', seq: 6 });
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    const piece = async () => {
+      const s = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
+      if (!s.ok || !before.ok) throw new Error('sheet');
+      expect(s.data.sheet.totals).toEqual(before.data.sheet.totals);
+      return s.data.money.units.flatMap((u) => u.pieces).find((p) => p.issueKey === 'HL-19' && p.reason === 'proof_missing')!;
+    };
+    const p = await piece();
+    expect(p).toMatchObject({ askedOn: r.data.askedOn, askDue: askDueDay(r.data.askedOn) });
+    expect(p.askedBy).toBeTruthy();
+    expect(p.askLate).toBeUndefined();
+    m.wait(6 * 24 * 3600_000);
+    expect((await piece()).askLate).toBe(true);
+    // The crew's job carries the due day too.
+    await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-19' });
+    const crew = await m.svc.crewMoney(me);
+    expect(crew.ok && crew.data.jobs['HL-19'].pieces.find((x) => x.reason === 'proof_missing')?.askDue).toBe(askDueDay(r.data.askedOn));
   });
 });

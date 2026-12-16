@@ -19,7 +19,7 @@ import { billPart, type BillPart } from '../core/billPart';
 import type { RulesPack } from '../core/rules';
 import type { HeldLine } from '../core/vpTypes';
 import { moneyMap, type MoneyMap } from '../core/moneyMap';
-import { jobsMoney, proofAskText, type CrewMoney } from '../core/crewMoney';
+import { askDueDay, jobsMoney, proofAskText, type CrewMoney } from '../core/crewMoney';
 import { unitWords } from '../core/property';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
@@ -883,13 +883,13 @@ export class BillingDesk {
         canCertify,
         ...(bill.sample ? { sample: true } : {}),
         note: SHEET_NOTE,
-        money: await this.moneyOf(data, bill, sheet),
+        money: await this.moneyOf(data, bill, sheet, v),
       });
     });
   }
 
   /** The sheet's dollars by unit and reason. Only reads: the amounts are the sheet's own. */
-  private async moneyOf(d: WoData, bill: RaBill, sheet: CertSheet): Promise<MoneyMap> {
+  private async moneyOf(d: WoData, bill: RaBill, sheet: CertSheet, v?: Viewer): Promise<MoneyMap> {
     const range = { ...(bill.from ? { from: bill.from } : {}), ...(bill.to ? { to: bill.to } : {}) };
     // Every date: a schedule of values line is measured to date, so its day may sit before this bill's period.
     const st = this.statementFrom(d, {});
@@ -903,10 +903,14 @@ export class BillingDesk {
     }
     const mm = moneyMap(sheet, { days: st.labour?.days ?? [], rows: st.rows, items, where });
     // The day each missing step photo was last asked for (askForProof): shown on the piece, never an amount.
+    // Who asked, and the day the photo is due by the PROOF_ASK rule (src/core/rules.ts): red once it has passed.
     const asks = await this.store.getMeta<ProofAsks>(proofAsksKey(bill));
+    const today = asks ? siteDay(this.h.now(), this.h.rules(await this.store.getSettings()).timeZone) : '';
     for (const p of asks ? mm.units.flatMap((u) => u.pieces) : []) {
       const a = p.reason === 'proof_missing' && p.issueKey && p.seq ? asks![`${p.issueKey}#${p.seq}`] : undefined;
-      if (a) p.askedOn = a.day;
+      if (!a) continue;
+      const due = askDueDay(a.day);
+      Object.assign(p, { askedOn: a.day, askDue: due, ...(today > due ? { askLate: true } : {}), ...(a.by ? { askedBy: this.h.nameOf(a.by, v) } : {}) });
     }
     return mm;
   }

@@ -2,10 +2,11 @@
 // re-reads the sheet the bill rules produced (src/core/moneyMap.ts). No amount is worked out here. Pure, no Forge imports.
 import { money } from './bill';
 import type { MoneyMap, MoneyPiece } from './moneyMap';
-import { shortDay, type LedgerStatus } from './ledger';
+import { addWorkingDays, shortDay, type LedgerStatus } from './ledger';
+import { PROOF_ASK } from './rules';
 
 /** One held piece as the crew sees it. lump: a lump sum paid once the whole item is proven, not this step alone. */
-export type CrewPiece = Pick<MoneyPiece, 'reason' | 'amount' | 'seq' | 'opens' | 'evidence' | 'day' | 'askedOn'> & { lump?: boolean };
+export type CrewPiece = Pick<MoneyPiece, 'reason' | 'amount' | 'seq' | 'opens' | 'evidence' | 'day' | 'askedOn' | 'askDue' | 'askLate'> & { lump?: boolean };
 /** label: the pay application the pieces are on ("Pay app #1"). pieces: held only, the biggest first. */
 export type JobMoney = { label: string; currency: string; held: number; pieces: CrewPiece[] };
 /** By punch item key. */
@@ -28,6 +29,7 @@ export function jobsMoney(map: MoneyMap, label: string, currency = 'USD'): Recor
       ...(p.evidence ? { evidence: p.evidence } : {}),
       ...(p.day ? { day: p.day } : {}),
       ...(p.askedOn ? { askedOn: p.askedOn } : {}),
+      ...(p.askDue ? { askDue: p.askDue, ...(p.askLate ? { askLate: true } : {}) } : {}),
       ...(p.stepsDone !== undefined ? { lump: true } : {}),
     });
   }
@@ -39,7 +41,7 @@ export function jobsMoney(map: MoneyMap, label: string, currency = 'USD'): Recor
 export function heldSentence(p: CrewPiece, currency = 'USD'): string {
   const m = money(p.amount, currency);
   switch (p.reason) {
-    case 'proof_missing': return p.seq ? `${m} waits for the step ${p.seq} photo` : `${m} waits for proof of the work`;
+    case 'proof_missing': return p.seq ? `${m} waits for the step ${p.seq} photo${p.askDue ? `, due ${shortDay(p.askDue)}` : ''}` : `${m} waits for proof of the work`;
     case 'not_seen': return p.evidence === 'waiting' ? `${m} waits for QA to check your crew photos` : `${m} waits for photos of the crew not seen`;
     case 'over_allowance': return `${m} is over the step's allowance`;
     case 'came_back': return `${m} waits for ${p.opens ?? 'the comeback'} to be proven`;
@@ -72,6 +74,16 @@ export function stepLine(j: JobMoney | undefined, seq: number): string {
 /** The ask the contractor reads (a portal or Jira comment). No money moves with it. */
 export function proofAskText(p: { company: string; issueKey: string; place: string; seq: number; amount: number; label: string; currency?: string }): string {
   return `${p.company}: ${money(p.amount, p.currency)} of ${p.label} waits for the step ${p.seq} photo on ${p.issueKey}, ${p.place}. Record step ${p.seq} with its photo in SmartSnagFix. The site team checks it before any money moves.`;
+}
+
+/** The day a photo asked for on `day` is due: PROOF_ASK working days later (src/core/rules.ts). */
+export const askDueDay = (day: string, workingDays = PROOF_ASK.workingDays): string => addWorkingDays(day, workingDays);
+
+/** The ask in one line for the billing engineer: "Lee Park asked AquaSeal Dec 16. Due Dec 18." Late says so first. */
+export function askLine(p: { askedOn: string; askDue?: string; askLate?: boolean; askedBy?: string }, company: string): string {
+  const who = p.askedBy ? `${p.askedBy} asked` : 'Asked';
+  const due = p.askDue ? ` ${p.askLate ? 'Late: was due' : 'Due'} ${shortDay(p.askDue)}.` : '';
+  return `${who} ${company} ${shortDay(p.askedOn)}.${due}`;
 }
 
 /** The back-charge on the crew's own job, in one line: "Notice to cure Nov 10. Cure by Nov 17. The charge is issued." */
