@@ -260,6 +260,8 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
   // list. The witness keeps the locked close (pressing it is the refused close) unless the card itself offers the close.
   const quiet = !!carded && !isRefused;
   const closeHere = signs && !(quiet && cardKind === 'sign');
+  // "Every step needs proof first" only while a step has no proof; with every step in, the band's title says what is left.
+  const stepsLeft = !gate.allowed && !isRefused && data.stages.some((s) => s.status === 'locked' || s.status === 'open' || s.status === 'rejected');
   return (
     <section className={`hl-gate ${held ? (isRefused ? 'refused' : 'held') : closed && data.cameBackAs ? 'back' : 'ok'}`} aria-live="polite" data-testid="gate">
       <div className="hl-gate-top">
@@ -301,7 +303,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
               className={`hl-btn ${gate.allowed && !go && !carded ? 'primary' : ''}`}
               disabled={gate.allowed && busy}
               aria-disabled={!gate.allowed || undefined}
-              aria-describedby={!gate.allowed && !isRefused ? whyId : undefined}
+              aria-describedby={stepsLeft ? whyId : undefined}
               data-testid="close-snag"
               title={!gate.allowed ? title : undefined}
               onClick={gate.allowed ? onSign : onRefused}
@@ -316,7 +318,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
           {role !== 'contractor' && !quiet && !(!data.plan && snag.lane !== 'quick' && !closed) && <button className="hl-btn" data-testid="gate-ask" onClick={onAsk}>Ask SmartSnagFix</button>}
           {/* The reason a locked close gives sits on its own line under the buttons. Once refused, the rule list above says it. */}
           {/* The locked close's reason is the band's own line above it: it names the steps left. */}
-          {closeHere && !gate.allowed && !isRefused && <span className="hl-sr" id={whyId}>Every step needs proof first.</span>}
+          {closeHere && stepsLeft && <span className="hl-sr" id={whyId}>Every step needs proof first.</span>}
         </div>
       )}
       {children}

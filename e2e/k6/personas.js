@@ -202,6 +202,15 @@ async function qa() {
     const c2 = await chain(page, 'HL-2');
     await chk(page, c2 && c2.stages.find((s) => s.seq === 5).status === 'witness_pending', 'qa: the refused step still waits for a different witness');
 
+    // Compete review B 17 Dec: the locked close says "Every step needs proof first" only while a step has no proof.
+    await go(page, '?mock&role=witness&view=panel&issue=HL-10');
+    await page.getByTestId('gate').waitFor();
+    const said10 = await page.evaluate(() => /Every step needs proof first/.test(document.body.innerText));
+    await go(page, '?mock&role=witness&view=panel&issue=HL-3');
+    await page.getByTestId('close-snag').waitFor();
+    const said3 = await page.evaluate(() => document.querySelector(`#${document.querySelector('[data-testid="close-snag"]').getAttribute('aria-describedby')}`)?.textContent ?? '');
+    await chk(page, !said10 && said3 === 'Every step needs proof first.', `qa: every step of HL-10 has proof, so its close does not say proof first; HL-3's does (${said10}; "${said3}")`);
+
     // HL-10: QA checks the claim on the card; then the sign-off closes the fully proven item.
     await go(page, '?mock&role=qa&view=panel&issue=HL-10');
     await page.getByTestId('decide-claim').waitFor();
@@ -224,6 +233,8 @@ async function qa() {
     await go(page, '?mock&role=witness&view=panel&issue=HL-10');
     await page.getByTestId('decide-sign').waitFor();
     await chk(page, /^Every step is proven\. Sign and close HL-10\.$/.test(await text(page, '[data-testid="decide"] h3')), 'qa: the fully proven item waits on the sign-off card');
+    // Compete review B 17 Dec: with every step proven nothing says "Every step needs proof first" (seen or read aloud).
+    await chk(page, !(await page.evaluate(() => /Every step needs proof first/.test(document.body.innerText))), 'qa: a ready item never says every step needs proof first');
     await timed('qa-sign', () => page.getByTestId('decide-sign').click(), visible(page, '[data-testid="closed-sentence"]'));
     const c10 = await chain(page, 'HL-10');
     await chk(page, c10 && (c10.snag.state === 'closed' || c10.snag.state === 'signed'), `qa: the sign-off closes HL-10 (${c10 ? c10.snag.state : '?'}; "${await msgText(page)}")`);
