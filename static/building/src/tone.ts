@@ -37,6 +37,18 @@ export function turnToFace(unitId: string): number | undefined {
 }
 
 /**
+ * The corner turn (as turnToFace) that shows the most of these units: a corner view shows the outside walls of three
+ * units a floor and hides only the one diagonally across the plate. lead's corner wins a tie.
+ */
+export function turnToShow(unitIds: string[], lead?: string): number | undefined {
+  const across = (a: string, b: string) => FLAT_SLOTS.findIndex((s) => s.suffix === a) + FLAT_SLOTS.findIndex((s) => s.suffix === b) === 3;
+  const corners = [...new Set([lead?.slice(-2), ...FLAT_SLOTS.map((s) => s.suffix)].filter((c): c is string => !!c && FLAT_SLOTS.some((s) => s.suffix === c)))];
+  const seen = (c: string) => unitIds.filter((id) => !across(c, id.slice(-2))).length;
+  const best = corners.reduce<string | undefined>((b, c) => (b === undefined || seen(c) > seen(b) ? c : b), undefined);
+  return best === undefined ? undefined : turnToFace(best);
+}
+
+/**
  * The turn that brings a side of the tower to face the camera with the blocks out to the left and right: 'front' holds
  * units 01 and 02. Here, not in Tower3D, so the money lens can use it without loading three.js.
  */

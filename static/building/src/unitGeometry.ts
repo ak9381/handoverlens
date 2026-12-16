@@ -216,10 +216,17 @@ const ITEM_EL = THREE.MathUtils.degToRad(32);
 /** The nearest a camera may stand to a wall's face: the near plane (0.1) and a little more, so no wall fills the view. */
 const WALL_CLEAR = 0.35;
 
-/** The camera points that must be on screen for a goal, and the fit: as close as the points allow with a margin. */
-export function fitView(fov: number, aspect: number, aim: THREE.Vector3, dir: THREE.Vector3, pts: THREE.Vector3[], margin: number): { pos: THREE.Vector3; target: THREE.Vector3 } {
+/** Where the points may reach on screen, in normalized device units from the centre: left, right, bottom, top. */
+export type FitBox = { l: number; r: number; b: number; t: number };
+
+/**
+ * The camera points that must be on screen for a goal, and the fit: as close as the points allow with a margin. A box
+ * margin keeps one side clear (the tower's money tags stand in columns beside the drawing); far: the farthest stand.
+ */
+export function fitView(fov: number, aspect: number, aim: THREE.Vector3, dir: THREE.Vector3, pts: THREE.Vector3[], margin: number | FitBox, far = 80): { pos: THREE.Vector3; target: THREE.Vector3 } {
+  const m = typeof margin === 'number' ? { l: margin, r: margin, b: margin, t: margin } : margin;
   // A stage not laid out yet (0 wide or high) would fit to nothing: fit a square stage until it has a size.
-  const cam = new THREE.PerspectiveCamera(fov, Number.isFinite(aspect) && aspect > 0.05 && aspect < 20 ? aspect : 1, 0.1, 300);
+  const cam = new THREE.PerspectiveCamera(fov, Number.isFinite(aspect) && aspect > 0.05 && aspect < 20 ? aspect : 1, 0.1, Math.max(300, far * 2));
   const target = aim.clone();
   const v = new THREE.Vector3();
   const box = (d: number) => {
@@ -238,11 +245,12 @@ export function fitView(fov: number, aspect: number, aim: THREE.Vector3, dir: TH
     return b;
   };
   const search = () => {
-    let [lo, hi] = [1, 80];
+    let [lo, hi] = [1, far];
     for (let i = 0; i < 26; i++) {
       const mid = (lo + hi) / 2;
       const b = box(mid);
-      if (!b.behind && Math.max(-b.x0, b.x1) <= margin && Math.max(-b.y0, b.y1) <= margin) hi = mid;
+      // Fits when the points span no more than the box, wherever they sit: the aim moves them into it after.
+      if (!b.behind && b.x1 - b.x0 <= m.l + m.r && b.y1 - b.y0 <= m.b + m.t && (typeof margin !== 'number' || (Math.max(-b.x0, b.x1) <= margin && Math.max(-b.y0, b.y1) <= margin))) hi = mid;
       else lo = mid;
     }
     return hi;
@@ -254,7 +262,7 @@ export function fitView(fov: number, aspect: number, aim: THREE.Vector3, dir: TH
     const halfH = d * Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
     const right = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 0);
     const up = new THREE.Vector3().setFromMatrixColumn(cam.matrixWorld, 1);
-    target.addScaledVector(right, ((b.x0 + b.x1) / 2) * halfH * cam.aspect).addScaledVector(up, ((b.y0 + b.y1) / 2) * halfH);
+    target.addScaledVector(right, ((b.x0 + b.x1) / 2 - (m.r - m.l) / 2) * halfH * cam.aspect).addScaledVector(up, ((b.y0 + b.y1) / 2 - (m.t - m.b) / 2) * halfH);
   }
   return { pos: target.clone().addScaledVector(dir, search()), target };
 }

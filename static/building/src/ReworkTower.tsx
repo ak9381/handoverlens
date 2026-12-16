@@ -4,7 +4,7 @@ import { Suspense, lazy, useMemo, useRef, useState } from 'react';
 import type { PlanUnit } from '@app/service/service';
 import { MoneyGrid } from './MoneyTower';
 import { CanvasWait, preload3D } from './TowerBoard';
-import { turnToFace } from './tone';
+import { turnToShow } from './tone';
 import type { MoneyLens } from './Tower3D';
 import type { Summary } from './VpView';
 
@@ -20,13 +20,12 @@ export default function ReworkTower({ s, units, can3d, onKey }: { s: Summary; un
   const [slow, setSlow] = useState(false);
   const dragState = useRef({ moved: false });
   const worst = s.rework.byUnit[0]?.unitId ?? s.rework.units[0];
-  const rotation = useRef({ target: (worst ? turnToFace(worst) : undefined) ?? -0.55, idleSince: performance.now() });
+  // The corner that shows every lit unit's outside wall where one does (a corner hides only the unit across from it).
+  const rotation = useRef({ target: turnToShow(s.rework.units, worst) ?? -0.55, idleSince: performance.now() });
   const flatOf = useMemo(() => new Map(units.map((u) => [u.unitId, u.flat])), [units]);
   const lens = useMemo<MoneyLens>(() => {
     const paid = new Map(s.rework.byUnit.map((u) => [u.unitId, u]));
     return {
-      // The VP reads the tower in its frame: the camera fits the lit floors, the tags stand beside them.
-      aside: true,
       max: Math.max(1, ...s.rework.byUnit.map((u) => u.n)),
       // A unit that came back with nothing billed yet is lit with a short block and says so.
       units: Object.fromEntries(s.rework.units.map((id) => {
