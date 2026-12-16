@@ -28,6 +28,7 @@ html[data-color-mode='dark'] { --hl-tone-clear: #E6E6E6; --hl-tone-clear-edge: #
 .hl-viewtoggle { display: inline-flex; align-items: center; gap: var(--hl-s-050); min-height: 36px; padding: 0 var(--hl-s-150); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-raised); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-small); font-weight: 600; cursor: pointer; pointer-events: auto; transition: background-color var(--hl-dur-1) var(--hl-ease); }
 .hl-viewtoggle:hover { background: var(--hl-hover); }
 /* Items, Money, Rework and List as one row: joined buttons, one pressed. */
+.hl-dash-tabs.lens { min-height: 44px; align-items: center; }
 .hl-lenses { display: inline-flex; flex: none; pointer-events: auto; }
 .hl-lenses .hl-viewtoggle { border-radius: 0; }
 .hl-lenses .hl-viewtoggle + .hl-viewtoggle { margin-left: -1px; }
@@ -35,8 +36,6 @@ html[data-color-mode='dark'] { --hl-tone-clear: #E6E6E6; --hl-tone-clear-edge: #
 .hl-lenses .hl-viewtoggle:last-child { border-radius: 0 var(--hl-r-sm) var(--hl-r-sm) 0; }
 .hl-lenses .hl-viewtoggle[aria-pressed='true'] { position: relative; z-index: 1; }
 .hl-lenses .hl-dash-count { color: var(--hl-text); }
-.hl-dash-tabs.lens { min-height: 44px; align-items: center; }
-.hl-dash-lens { margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 600; }
 /* On a phone the pressed lens button is right above: its name is not said twice. */
 @media (max-width: 760px) { .hl-dash-tabs.lens { display: none; } .hl-lenses .hl-viewtoggle { min-height: 44px; } .hl-dash.tower .hl-dash-bar { flex-wrap: wrap; } }
 .hl-viewtoggle[aria-pressed='true'] { background: var(--hl-text); border-color: var(--hl-text); color: var(--hl-on-ink); }

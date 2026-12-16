@@ -499,8 +499,9 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
           <div className="hl-dash-sub">rules: {d.rules.label}</div>
           {tower && lenses(claimsToCheck)}
         </header>
-        {/* A lens has no tabs: its name holds the row, so the head beside it and the page under it keep their place. */}
-        {!isListTab(tab) ? <div className="hl-dash-tabs lens"><h2 className="hl-dash-lens">{LENS_NAME[tab]}</h2></div> : <div className="hl-dash-tabs" role="tablist" aria-label="Lists" ref={tabRow} onKeyDown={(e) => {
+        {/* A lens has no tabs: the empty row keeps the head beside it and the page under it in place. Its name is for
+            screen readers only: the pressed lens button already says it, and a small heading read as an eyebrow (live 17 Dec). */}
+        {!isListTab(tab) ? <div className="hl-dash-tabs lens"><h2 className="hl-sr">{LENS_NAME[tab]}</h2></div> : <div className="hl-dash-tabs" role="tablist" aria-label="Lists" ref={tabRow} onKeyDown={(e) => {
           // Arrow keys move along the tabs (one tab stop for the row), as a tab list does.
           const i = tabs.findIndex((t) => t.id === tab);
           const to = e.key === 'ArrowRight' ? i + 1 : e.key === 'ArrowLeft' ? i - 1 : e.key === 'Home' ? 0 : e.key === 'End' ? tabs.length - 1 : null;

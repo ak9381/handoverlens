@@ -272,7 +272,7 @@
 .hl-rowthumb.none { align-content: center; gap: 2px; background: none; border: 1px dashed var(--hl-border-bold); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; text-align: center; }
 .hl-rowthumb.count { background: var(--hl-neutral-soft); color: var(--hl-text); font-size: var(--hl-fs-title); line-height: var(--hl-lh-title); font-variant-numeric: tabular-nums; }
 /* An AI sample photo says so on the photo itself, as the stamp does on the panel. */
-.hl-rowthumb-tag { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 2px; background: var(--hl-stamp); color: var(--hl-on-stamp); font-size: 9px; line-height: 13px; font-weight: 600; text-align: center; letter-spacing: 0.02em; }
+.hl-rowthumb-tag { position: absolute; left: 0; right: 0; bottom: 1px; color: var(--hl-on-stamp); text-shadow: 0 0 2px rgb(0 0 0 / 0.9), 0 1px 3px rgb(0 0 0 / 0.8); font-size: 9px; line-height: 13px; font-weight: 600; text-align: center; }
 @media (max-width: 760px) { .hl-rowthumb { --hl-rowthumb: 64px; } }
 
 /* Waiting on your team: the count per decision as one ruled strip; each cell jumps to its group. */

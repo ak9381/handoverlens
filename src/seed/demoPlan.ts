@@ -96,9 +96,9 @@ function svg(typeId: string, sample = false): string {
     if (r.h >= 2) g += `<text x="${px(r.x + r.w) - 20}" y="${top + big}" ${font} font-size="${big - 8}" fill="#6b7076" text-anchor="end">${feetLabel(r.w, r.h)}</text>`;
   }
   // On a builder's own property the drawing is a stand-in for theirs: say sample, never DemoDev.
-  const [tag, words] = sample ? ['SAMPLE DRAWING', `${t.label} plan, not your building, sizes in feet`] : ['ILLUSTRATION', `DemoDev ${t.label} plan, fictional, sizes in feet`];
-  g += `<text x="${M}" y="${H - FOOT / 2 + 4}" ${font} font-size="28" font-weight="700" fill="#5b6066">${tag}</text>`;
-  g += `<text x="${M + (sample ? 300 : 220)}" y="${H - FOOT / 2 + 4}" ${font} font-size="28" fill="#5b6066">${words}</text>`;
+  // One plain sentence, no all-caps label before it (the owner's AI-slop rules: no eyebrows).
+  const words = sample ? `Sample drawing of a ${t.label} plan, not your building, sizes in feet.` : `Illustration of the DemoDev ${t.label} plan, fictional, sizes in feet.`;
+  g += `<text x="${M}" y="${H - FOOT / 2 + 4}" ${font} font-size="28" fill="#5b6066">${words}</text>`;
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${W} ${H}" width="${W}" height="${H}">${g}</svg>`;
 }
 

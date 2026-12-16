@@ -294,6 +294,8 @@ table.hl-flats tr { cursor: pointer; }
 .hl-chain .raw { margin: 12px 0; padding: 10px 12px; background: var(--hl-neutral-soft); border-radius: var(--hl-r-md); font-size: var(--hl-fs-body); }
 .hl-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .hl-spread { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+/* An honesty or source label ("Sample 3D room"): plain words beside what it labels, never a pill. */
+.hl-honest { flex: none; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; color: var(--hl-subtle); }
 .hl-loz { display: inline-flex; align-items: center; flex: none; white-space: nowrap; min-height: 20px; border-radius: var(--hl-r-pill); padding: 2px 8px; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; }
 .hl-loz.default { background: var(--hl-neutral-soft); color: var(--hl-subtle); }
 .hl-loz.information { background: var(--hl-info-soft); color: var(--hl-info-text); }
@@ -602,7 +604,8 @@ details.hl-card-box summary { cursor: pointer; }
 
 /* Seeded demo evidence: a drawn illustration, always labelled as one. */
 .hl-illus { position: relative; display: inline-block; line-height: 0; }
-.hl-illus-tag { position: absolute; right: 4px; bottom: 4px; line-height: 1; font-size: var(--hl-fs-micro); font-weight: 600; padding: 2px 4px; border-radius: var(--hl-r-xs); background: var(--hl-stamp); color: var(--hl-on-stamp); font-family: var(--hl-mono); pointer-events: none; }
+/* Honesty labels on a photo are plain words, not a pill: white text held off the photo by a shadow alone. */
+.hl-illus-tag { position: absolute; right: 4px; bottom: 4px; line-height: 1; font-size: var(--hl-fs-micro); font-weight: 600; color: var(--hl-on-stamp); text-shadow: 0 0 2px rgb(0 0 0 / 0.9), 0 1px 3px rgb(0 0 0 / 0.8); pointer-events: none; }
 .hl-beforeafter .hl-illus .hl-photo { display: block; }
 .hl-illus.big { display: block; margin-top: 10px; }
 .hl-illus.big { max-width: 400px; }
@@ -947,7 +950,7 @@ span.hl-ra-note { margin-left: 8px; }
 .hl-illus.big .hl-illus-tag { display: none; }
 /* AI sample photos carry no baked-in label, so their tag always shows, even big. */
 .hl-illus.ai.big .hl-illus-tag, .hl-illus.ai.mini .hl-illus-tag { display: block; }
-.hl-illus.ai.mini .hl-illus-tag { right: 1px; bottom: 1px; font-size: var(--hl-fs-micro); padding: 1px 2px; }
+.hl-illus.ai.mini .hl-illus-tag { right: 1px; bottom: 1px; font-size: var(--hl-fs-micro); }
 @media (max-width: 760px) {
   .hl-step-list.hl-strip { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
   .hl-tile-name { font-size: var(--hl-fs-micro); }
@@ -1147,7 +1150,7 @@ a.hl-cite-tag, .hl-cite-tag a { color: var(--hl-link); }
 .hl-decide-photo { position: relative; display: block; width: 100%; max-width: 480px; margin: 0; overflow: hidden; }
 .hl-decide-photo img { display: block; width: 100%; height: auto; aspect-ratio: 4 / 3; object-fit: cover; background: var(--hl-sunken); outline: 1px solid var(--hl-photo-edge); outline-offset: -1px; }
 .hl-decide-photo .hl-decide-wait { display: block; width: 100%; aspect-ratio: 4 / 3; background: var(--hl-sunken); }
-.hl-decide-sample { position: absolute; left: 0; top: 0; padding: 2px 8px; font-family: var(--hl-mono); font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; color: var(--hl-on-stamp); background: var(--hl-stamp); }
+.hl-decide-sample { position: absolute; left: 6px; top: 4px; font-size: var(--hl-fs-micro); line-height: var(--hl-lh-micro); font-weight: 600; color: var(--hl-on-stamp); text-shadow: 0 0 2px rgb(0 0 0 / 0.9), 0 1px 3px rgb(0 0 0 / 0.8); }
 .hl-decide-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100) var(--hl-s-150); font-size: var(--hl-fs-small); color: var(--hl-subtle); }
 .hl-decide-who { text-wrap: pretty; }
 .hl-decide-actions { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); }

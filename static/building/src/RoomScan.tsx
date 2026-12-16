@@ -197,7 +197,8 @@ export default function RoomScanCard({ issueKey }: { issueKey: string }) {
       {pickers}
       <div className="hl-spread">
         <b className="hl-row" style={{ gap: 6 }}><Icon name="cube" /> Room in 3D</b>
-        {scan && <span className={`hl-loz ${scan.source === 'sample' ? 'default' : 'information'}`} data-testid="room3d-chip">{SOURCE_LABEL[scan.source]}</span>}
+        {/* Where the room came from is an honesty label: plain words, not a pill. */}
+        {scan && <span className="hl-honest" data-testid="room3d-chip">{SOURCE_LABEL[scan.source]}</span>}
       </div>
 
       {busy ? (

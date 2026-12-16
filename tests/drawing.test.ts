@@ -176,13 +176,15 @@ describe('plan image: the walk screen', () => {
     await svc.seedDemo(admin);
     const view = await svc.getPlanView(admin);
     expect(view.ok && view.data.plans).toEqual({ A: { at: '', illustration: true }, B: { at: '', illustration: true } });
-    expect(decodeURIComponent(demoPlanUrl())).toMatch(/ILLUSTRATION[\s\S]*Type A plan, fictional/);
+    expect(decodeURIComponent(demoPlanUrl())).toMatch(/>Illustration of the DemoDev Type A plan, fictional/);
+    // No all-caps label in the drawing (the owner's AI-slop rules: no eyebrows).
+    expect(decodeURIComponent(demoPlanUrl())).not.toMatch(/>[A-Z]{2,}[A-Z ]*</);
     const b = decodeURIComponent(demoPlanUrl('B'));
     expect(b).toMatch(/Type B plan, fictional, sizes in feet/);
     // On a builder's own property the same drawing says it is a sample, never DemoDev.
     const own = decodeURIComponent(demoPlanUrl('A', true));
-    expect(own).toMatch(/SAMPLE DRAWING[\s\S]*Type A plan, not your building/);
-    expect(own).not.toMatch(/DemoDev|ILLUSTRATION/);
+    expect(own).toMatch(/>Sample drawing of a Type A plan, not your building/);
+    expect(own).not.toMatch(/DemoDev|Illustration/);
     // The hall bath is a real hall bath (5 x 10 ft), smaller than the master bath (9 x 10 ft); doors are drawn.
     expect(b).toContain('>Hall bath<');
     expect(b).toContain('>5 x 10 ft<');

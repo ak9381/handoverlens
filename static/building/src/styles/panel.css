@@ -199,7 +199,7 @@
 .hl-chain .hl-step-detail .hl-stamped .hl-photo.big { display: block; width: 100%; max-width: none; height: auto; max-height: none; aspect-ratio: 4 / 3; object-fit: cover; margin: 0; border-radius: 0; outline: 0; }
 .hl-chain .hl-step-detail .hl-stamp { border-radius: 0; padding: 4px 12px; }
 /* A sample photo's label sits top left, clear of the stamp. */
-.hl-chain .hl-step-detail .hl-illus.ai.big .hl-illus-tag { left: 8px; top: 8px; right: auto; bottom: auto; padding: 2px 6px; line-height: var(--hl-lh-micro); }
+.hl-chain .hl-step-detail .hl-illus.ai.big .hl-illus-tag { left: 8px; top: 8px; right: auto; bottom: auto; line-height: var(--hl-lh-micro); }
 /* A drawing keeps the label drawn into its corner, so its stamp sits under the picture, not over that label. */
 .hl-chain .hl-step-detail .hl-stamped:has(.hl-illus:not(.ai)) .hl-stamp { position: static; background: #22314f; }
 
@@ -310,8 +310,9 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-chain .hl-agent .who { flex-wrap: wrap; gap: 4px 8px; margin-bottom: 8px; font-weight: 400; }
 .hl-chain .hl-agent .who b { font-weight: 600; }
 .hl-agent-from { color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
-.hl-agent-label { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border-radius: var(--hl-r-xs); background: var(--hl-neutral-soft); color: var(--hl-text); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-weight: 600; white-space: nowrap; }
-.hl-agent-label.rovo { background: var(--hl-rovo-soft); color: var(--hl-rovo-text); }
+/* Who wrote a line (Rovo, a rule, the photo read): plain words in the line's own type, never a pill. */
+.hl-agent-label { display: inline-flex; align-items: center; gap: 4px; color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-weight: 600; }
+.hl-agent-label.rovo { color: var(--hl-rovo-text); }
 .hl-agent.rovo { border-color: color-mix(in srgb, var(--hl-rovo-text) 40%, transparent); }
 .hl-plan-marks { flex-wrap: nowrap; gap: 6px; }
 
