@@ -12,7 +12,7 @@ import { Icon } from './icons';
 import { Skeleton } from './ui';
 import Rollup from './Rollup';
 import { requestThread } from './Trail';
-import { citedLabel, isIssueKey, projectsLine } from './vpMath';
+import { causeOf, citedLabel, isIssueKey, projectsLine } from './vpMath';
 
 // The rework tower brings the 3D code with it: loaded only where it is drawn, so the VP gadget stays light.
 const ReworkTower = lazy(() => import('./ReworkTower'));
@@ -108,9 +108,41 @@ export function VpHeadline({ s }: { s: Summary }) {
   const r = s.rework;
   return (
     <p className="hl-vp-headline" data-testid="vp-headline">
-      <b data-testid="vp-reopen">{r.rate}</b> {r.closed ? <>of closed items came back{/%$/.test(r.rate) ? ` (${r.reopened.text})` : ''}.</> : <>so no reopen rate yet.</>}
+      <b data-testid="vp-reopen">{r.rate}</b> {r.closed ? <>{/%$/.test(r.rate) ? <>of closed items came back ({r.reopened.text}).</> : <>closed items came back so far.</>}</> : <>so no reopen rate yet.</>}
       {r.byTrade.length > 0 && <> Rework cost {r.byTrade.map((t, i) => <Fragment key={t.trade}>{i > 0 && (i === r.byTrade.length - 1 ? ' and ' : ', ')}<b data-testid={`vp-rework-${t.trade}`}>{t.text}</b> in {t.trade}</Fragment>)}.</>}
     </p>
+  );
+}
+
+/** The cause line and its one action: Ask Rovo why (in Jira it opens Rovo chat with the question; here it shows it to copy). */
+function VpCause({ s }: { s: Summary }) {
+  const c = causeOf(s);
+  const [shown, setShown] = useState<'mock' | 'unavailable' | null>(null);
+  const [copied, setCopied] = useState(false);
+  if (!c) return null;
+  const ask = async () => {
+    const r = await askAgent(c.ask);
+    setShown(r === 'opened' ? null : r);
+  };
+  const copy = async () => {
+    try {
+      await navigator.clipboard.writeText(c.ask);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  };
+  return (
+    <div className="hl-vp-cause" data-testid="vp-cause">
+      <p>{c.text} <button type="button" className="hl-link" onClick={ask} data-testid="vp-cause-ask">Ask Rovo why</button></p>
+      {shown && (
+        <div className="hl-agent rules hl-vp-reply" role="status" data-testid="vp-cause-reply">
+          <p>{shown === 'mock' ? 'In Jira this opens Rovo chat with the question written. Copy it:' : 'Rovo is not on for this site. Ask the SmartSnagFix agent:'}</p>
+          <q data-testid="vp-cause-prompt">{c.ask}</q>
+          <button type="button" className="hl-btn subtle" onClick={copy} data-testid="vp-cause-copy">{copied ? 'Copied' : 'Copy the question'}</button>
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -279,6 +311,7 @@ export default function VpView({ refreshKey, role, units = [], can3d = false, on
       ) : (
         <>
           <VpHeadline s={s} />
+          <VpCause s={s} />
           {s.rework.units.length > 0 && units.length > 0 && (
             // The board's own frame holds its place while the code arrives, so nothing under it moves.
             <Suspense fallback={<div className="hl-money-board hl-vp-tower" aria-busy="true" />}>

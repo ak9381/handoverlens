@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { overAllowance } from '../src/core/claim';
 import { askDueDay, askLine, heldSentence } from '../src/core/crewMoney';
 import { PROOF_ASK } from '../src/core/rules';
+import { causeOf } from '../static/building/src/vpMath';
 import { makeService } from './helpers';
 
 const me = { accountId: 'akash' };
@@ -105,5 +106,26 @@ describe('2. the owner sees the next visit while the repair is open', () => {
     expect(tv.data.snags.find((s) => s.ref === 'HL-3')?.nextVisit).toBe('Fri Dec 18, 9 to 11 am');
     // Nothing else carries one.
     expect(tv.data.snags.filter((s) => s.nextVisit)).toHaveLength(1);
+  });
+});
+
+describe('3. the VP: the cause under the sentence, the small sample said as a count', () => {
+  const g = (stepNo: number, keys: string[]) => ({ procedureId: 'MS-WP-03', stepNo, stepName: 'Lay the mortar bed, retile, grout', keys });
+  const base = (byStep: ReturnType<typeof g>[], n: number) => ({ contractors: [{ byStep }] as never, numbers: { comebacks: { n, text: '', sources: [] } } as never, discrepancies: [] });
+  it('names the step most comebacks failed at, with the Rovo question; "most" only above half', () => {
+    const c = causeOf(base([g(3, ['HL-25']), g(8, ['HL-19', 'HL-23', 'HL-24'])], 5));
+    expect(c?.text).toBe('Most comebacks fail at step 8 of MS-WP-03, lay the mortar bed, retile, grout (3 of 5).');
+    expect(c?.ask).toMatch(/^Why did MS-WP-03 step 8 come back on HL-19, HL-23, HL-24/);
+    expect(causeOf(base([g(8, ['HL-19', 'HL-23'])], 5))?.text).toBe('2 of 5 comebacks fail at step 8 of MS-WP-03, lay the mortar bed, retile, grout.');
+    expect(causeOf(base([g(8, ['HL-19'])], 5))).toBeNull();
+  });
+
+  it('the seeded VP sentence says 5 of 8 (under 10 closed), with the cause and the question for Rovo', async () => {
+    const m = await demo();
+    await m.svc.setActingRole(me, { role: 'vp' as never });
+    const r = await m.svc.getVpSummary(me, {});
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    expect(r.data.rework.rate).toBe('5 of 8');
+    expect(causeOf(r.data)?.ask).toBe('Why did MS-WP-03 step 8 come back on HL-19, HL-23 and HL-24, and who decided what on each? Cite the decisions.');
   });
 });

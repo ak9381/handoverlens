@@ -189,3 +189,8 @@ button.hl-vp-row[aria-expanded='true'] .chev { transform: rotate(90deg); }
 .hl-vp-more { display: flex; }
 .hl-vp-list { display: grid; gap: var(--hl-s-300); min-width: 0; }
 .hl-vp-list[hidden] { display: none; }
+/* 17 Dec: the cause under the headline, one line, and the Rovo question to copy in the preview. */
+.hl-vp-cause { margin: var(--hl-s-100) 0 var(--hl-s-200); max-width: 72ch; }
+.hl-vp-cause p { margin: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); text-wrap: pretty; }
+.hl-vp-cause .hl-vp-reply { margin-top: var(--hl-s-100); }
+.hl-vp-cause .hl-vp-reply q { display: block; margin: var(--hl-s-050) 0; }

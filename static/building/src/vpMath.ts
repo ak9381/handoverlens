@@ -1,6 +1,6 @@
 // Pure helpers for the VP view, the trail graph and the decision thread: no React, so tests/uiVp.test.ts runs them
 // without a browser. Every number comes from the service; these only place and word it.
-import type { Cited, ThreadRow, TrailItem } from '../../../src/core/vpTypes';
+import type { Cited, ThreadRow, TrailItem, VpSummary } from '../../../src/core/vpTypes';
 import { dayKey } from './clock';
 
 /** "3 of 8 proven first time: HL-1, HL-8, HL-18". */
@@ -97,3 +97,20 @@ export function vpTabPath(localId: string | undefined): string | undefined {
   const m = /extension\/([^/]+)\/([^/]+)\//.exec(localId ?? '');
   return m ? `/jira/apps/${m[1]}/${m[2]}?tab=vp&list=1` : undefined;
 }
+
+/**
+ * The cause under the headline: the procedure step most comebacks failed at (two or more), with the question for Rovo.
+ * Counted from the contractors' own comeback groups; nothing is inferred. "Most" only when it is more than half.
+ */
+export function causeOf(s: Pick<VpSummary, 'contractors' | 'numbers' | 'discrepancies'>): { text: string; ask: string } | null {
+  const groups = s.contractors.flatMap((c) => c.byStep).sort((a, b) => b.keys.length - a.keys.length);
+  const g = groups[0];
+  const n = s.numbers.comebacks.n;
+  if (!g || g.keys.length < 2 || !n) return null;
+  const share = `${g.keys.length} of ${n}`;
+  const step = `step ${g.stepNo} of ${g.procedureId}, ${g.stepName[0].toLowerCase()}${g.stepName.slice(1)}`;
+  const text = g.keys.length * 2 > n ? `Most comebacks fail at ${step} (${share}).` : `${share} comebacks fail at ${step}.`;
+  const rule = s.discrepancies.find((d) => d.rule === 'comebacks_at_step' && d.sources.join() === g.keys.join());
+  return { text, ask: rule?.ask ?? `Why did ${g.procedureId} step ${g.stepNo} come back on ${g.keys.join(', ')}? Cite the decisions.` };
+}
+

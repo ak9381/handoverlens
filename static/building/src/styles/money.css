@@ -123,3 +123,5 @@
 }
 /* 17 Dec: the ask past its due day (PROOF_ASK in src/core/rules.ts) reads red, with the clock, so color is not the only signal. */
 .hl-money-detail-body .hl-money-asked.late { color: var(--hl-open-text); font-weight: 600; display: inline-flex; align-items: center; gap: 4px; }
+/* The VP's rework tower: a stack's tags in a column beside its blocks. */
+.hl-mtags.aside { flex-direction: column; align-items: flex-start; }
