@@ -774,7 +774,7 @@ if (!ONLY || ONLY === 'loop') {
   await page.getByTestId('unit-flat-plan').click();
   const planImg = page.getByTestId('plan-image');
   await planImg.waitFor();
-  check(/ILLUSTRATION/.test(decodeURIComponent((await planImg.getAttribute('src')) ?? '')) && (await page.getByTestId('pin-HL-5').isVisible()), 'a Type A unit walks on the drawn plan (labelled Illustration), with its punch item pinned on it');
+  check(/>Illustration of the DemoDev Type A plan/.test(decodeURIComponent((await planImg.getAttribute('src')) ?? '')) && (await page.getByTestId('pin-HL-5').isVisible()), 'a Type A unit walks on the drawn plan (labelled Illustration), with its punch item pinned on it');
   const pbox = await planImg.boundingBox();
   await page.mouse.click(pbox.x + pbox.width * 0.25, pbox.y + pbox.height * 0.75);
   await page.getByTestId('plan-rooms').waitFor();
@@ -1293,7 +1293,7 @@ if (!ONLY || ONLY === 'views') {
   page = await open('?mock&reset&persona=tenant&unit=A-12-1204', { wait: 2500 });
   const coverLine = (await text(page, '[data-testid="tenant-cover"] summary')).replace(/\s+/g, ' ');
   const home = await page.getByTestId('tenant-home').innerText();
-  check(/^Warranty: systems covered to [A-Z][a-z]{2} \d{1,2}, \d{4} ?All dates$/.test(coverLine) && !(await page.getByTestId('tenant-warranty').isVisible()) && !/Your home|\b1 open\b/.test(home) && /\bWork in progress, step 3 of 8\b/.test(home) && !/You reported this/.test(home), `owner: warranty is one line naming the open problem's cover; no "Your home", no "1 open"; "Work in progress, step 3 of 8" by the rail; report date behind What happened (${coverLine})`);
+  check(/^Warranty: systems covered to [A-Z][a-z]{2} \d{1,2}, \d{4} ?All dates$/.test(coverLine) && !(await page.getByTestId('tenant-warranty').isVisible()) && !/Your home|\b1 open\b/.test(home) && /\b2 of 8 steps done\b/.test(home) && !/You reported this/.test(home), `owner: warranty is one line naming the open problem's cover; no "Your home", no "1 open"; "2 of 8 steps done" by the rail; report date behind What happened (${coverLine})`);
   await page.getByTestId('tenant-cover').locator('summary').click();
   const cover = (await text(page, '[data-testid="tenant-cover"]')).replace(/\s+/g, ' ');
   check(/^Warranty/.test(cover) && /Systems Plumbing, Electrical, HVAC 2 years, to [A-Z][a-z]{2} \d{1,2}, \d{4}/.test(cover) && /Counted from closing on [A-Z][a-z]{2} \d{1,2}, \d{4}\. Limit to sue ends [A-Z][a-z]{2} \d{1,2}, \d{4}\./.test(cover) && /From the Texas, USA rules pack, for information only\./.test(cover) && !/six years/i.test(cover), `owner: the warranty by class and the limit to sue come from the rules pack, in its words (${cover.slice(0, 110)})`);

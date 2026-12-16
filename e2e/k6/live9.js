@@ -87,7 +87,7 @@ async function ownerPair() {
   try {
     const s = '[data-testid="tfixed-slider-HL-3"]';
     const tags = await page.evaluate((x) => [...document.querySelectorAll(`${x} .hl-ba-tag`)].map((e) => e.textContent), s);
-    ok(tags.join('|') === 'Reported|Work in progress, step 2 of 8', `owner 1204: the pair says Reported and work in progress (${tags.join(', ')})`);
+    ok(tags.join('|') === 'Reported|Work in progress', `owner 1204: the pair says Reported and work in progress (${tags.join(', ')})`);
     ok((await count(page, `${s} .hl-ba-ring`)) === 1 && Number(await page.locator(s).getAttribute('data-split')) > 60, `owner 1204: the leak is ringed and the slider opens on it (split ${await page.locator(s).getAttribute('data-split')})`);
   } finally {
     await context.close();

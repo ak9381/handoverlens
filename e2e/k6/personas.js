@@ -97,7 +97,7 @@ async function admin() {
     await page.getByTestId('reset-confirm').waitFor();
     await timed('admin-reset', () => page.getByTestId('reset-yes').click(), () => until(page, () => /The demo is reset/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 20000));
     const said = await text(page, '[data-testid="setup-demodev"] .hl-msg');
-    await chk(page, /^The demo is reset: HL-3 is back to steps 1 and 2 recorded\.$/.test(said.trim()), `admin: the reset says what it did ("${said}")`);
+    await chk(page, /^The demo is reset: HL-3 is back to steps 1 and 2 recorded\. To film "Is it fixed\?", switch the demo to the owner of Unit 0504\.$/.test(said.trim()), `admin: the reset says what it did ("${said}")`);
     const c = await chain(page, 'HL-3');
     await chk(page, c && c.stages.find((s) => s.seq === 3).status === 'open' && c.stages.filter((s) => s.status === 'verified').length === 2, 'admin: HL-3 is back to steps 1 and 2 recorded');
     await clean(page, errors, 'admin');
@@ -939,7 +939,7 @@ async function oldSeed() {
     await page.getByTestId('reset-confirm').waitFor();
     await timed('admin-reset', () => page.getByTestId('reset-yes').click(), () => until(page, () => /The demo is reset/.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? ''), null, 20000));
     const said = (await text(page, '[data-testid="setup-demodev"] .hl-msg')).trim();
-    await chk(page, said === 'Removed 5 items deleted in Jira. The demo is reset: HL-3 is back to steps 1 and 2 recorded.', `oldseed: the reset says how many items deleted in Jira it removed ("${said}")`);
+    await chk(page, said === 'Removed 5 items deleted in Jira. The demo is reset: HL-3 is back to steps 1 and 2 recorded. To film "Is it fixed?", switch the demo to the owner of Unit 0504.', `oldseed: the reset says how many items deleted in Jira it removed ("${said}")`);
     await chk(page, await until(page, () => /^In Teamwork Graph: 28 items/.test(document.querySelector('[data-testid="graph-counts"]')?.innerText ?? '')), `oldseed: the graph line counts the 27 demo items and the kept comeback ("${await text(page, '[data-testid="graph-counts"]')}")`);
     await chk(page, (await count(page, '.hl-adm-wait')) === 0, `oldseed: nothing waits to retry ("${await text(page, '[data-testid="graph-line"]')}")`);
     await chk(page, await until(page, () => /28 punch items here now\./.test(document.querySelector('[data-testid="setup-demodev"]')?.innerText ?? '')), `oldseed: after the reset the Demo data line says 28 items here now, as the graph line does ("${await demoDataLine(page)}")`);

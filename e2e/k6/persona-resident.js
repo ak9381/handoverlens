@@ -159,7 +159,7 @@ async function phone() {
     await go(page, '?mock&persona=tenant&unit=A-12-1204');
     await page.getByTestId('tsnag-HL-3').waitFor();
     const wip = (await text(page, '[data-testid="tstep-HL-3"]')).replace(/\s+/g, ' ').trim();
-    await chk(page, /Work in progress, step 3 of 8/.test(wip), `owner 390: the open repair reads "Work in progress, step 3 of 8" ("${wip}")`);
+    await chk(page, /^2 of 8 steps done$/.test(wip.trim()), `owner 390: the open repair reads "2 of 8 steps done", as its bars show ("${wip}")`);
     const top = await page.evaluate(() => Math.round(document.querySelector('[data-testid="tstep-HL-3"]').getBoundingClientRect().bottom));
     await chk(page, top < 844 - 80, `owner 390: the step line is on the first screen, above the Report bar (${top})`);
   } finally {

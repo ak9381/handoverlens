@@ -40,11 +40,11 @@ async function day() {
     const head = (await text(page, '[data-testid="vp-headline"]')).replace(/\s+/g, ' ').trim();
     await chk(page, head === HEADLINE, `vp rework: the headline is the reopen rate with its n and rework dollars by trade ("${head}")`);
     // Compete review 17 Dec (beats the Buildots and Procore dashboards): the cause is one line under the sentence, and
-    // Ask Rovo why carries the question (in the preview, shown to copy).
+    // Ask Rovo now carries the question (in the preview, shown to copy).
     const cause = (await text(page, '[data-testid="vp-cause"]')).replace(/\s+/g, ' ').trim();
-    await chk(page, /^Most comebacks fail at step 8 of MS-WP-03, .+ \(3 of 5\)\. Ask Rovo why$/.test(cause), `vp rework: the cause line names step 8 of MS-WP-03, 3 of 5 ("${cause}")`);
+    await chk(page, /^Most comebacks fail at step 8 of MS-WP-03, .+ \(3 of 5\)\. Ask Rovo now: why does step 8 come back\?$/.test(cause), `vp rework: the cause line names step 8 of MS-WP-03, 3 of 5 ("${cause}")`);
     await page.getByTestId('vp-cause-ask').click();
-    await chk(page, await until(page, () => /^Why did MS-WP-03 step 8 come back on HL-19, HL-23 and HL-24/.test(document.querySelector('[data-testid="vp-cause-prompt"]')?.textContent?.replace(/^\W+/, '') ?? '')), 'vp rework: Ask Rovo why shows the question, ready to copy');
+    await chk(page, await until(page, () => /^Why did MS-WP-03 step 8 come back on HL-19, HL-23 and HL-24/.test(document.querySelector('[data-testid="vp-cause-prompt"]')?.textContent?.replace(/^\W+/, '') ?? '')), 'vp rework: Ask Rovo now shows the question, ready to copy');
     await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
     const lit = await page.getByTestId('vp-tower').getAttribute('data-units');
     const tagged = await until(page, (s) => /\$1,100/.test(document.querySelector(s)?.textContent ?? ''), tag1302, 15000);

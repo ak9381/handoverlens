@@ -56,7 +56,7 @@ HL_FINDINGS=<folder> ...                       # keeps a screenshot of each FIND
 # openPage keeps the fold open for a journey (lib.js REST_OPEN), and { folded: true } opens it as a first visit does.
 # Compete pass 2 (17 Dec): personas.js and persona-site-qa.js (Accept reads "Accept 5 crew, releases $320" and waits for a
 # reason chip or note above the allowance; the held band is plain, the refused card still red); persona-resident.js
-# phone ("Is it fixed?" ends above the Report bar at 390 x 844, "Work in progress, step 3 of 8"); persona-vp.js (the
+# phone ("Is it fixed?" ends above the Report bar at 390 x 844, "2 of 8 steps done"); persona-vp.js (the
 # cause line and Ask Rovo why; "5 of 8 so far"); persona-contractor.js (HL-10's $640 on its own row while Waiting is
 # folded, one filled button on HL-2); money.js (the ask names who asked and the due day, PROOF_ASK in rules.ts).
 HL_DEBUG=1 ...                                 # print each timed action as it runs
@@ -268,3 +268,10 @@ run on the local preview (Chrome, k6 v2.4).
   phone is simulated with CPU throttling instead.
 - **An HTTP load script.** There is no backend in mock mode: the only server is Vite serving static files to one
   developer. Loading it would measure Vite, not SmartSnagFix. Load on the real app belongs to Forge's own limits.
+# Live 17 Dec, f05e856 (live10.js; also ?mock&oldseed&demogone=2, the live site's shape): towerTags (VP Rework and Money,
+# overview and zoomed: no tag over a lit unit or its red pixels, a leader from every tag to its unit, every lit unit in the
+# frame tagged, the camera fits the lit units), ownerSteps ("N of 8 steps done" = the bars, one count on the page, slider
+# labels clear of the handle, Unit 0504 asks "Is it fixed?", the reset message names it), rings (each seeded ring inside
+# the defect measured on its photo, HL-21 and the live site's re-created phone capture), eyebrows (no all-caps label, lens
+# heading or honesty pill), askRovo ("Ask Rovo now: why does step 8 come back?").
+HL_ONLY=towerTags k6 run e2e/k6/live10.js       # towerTags, ownerSteps, rings, eyebrows, askRovo
