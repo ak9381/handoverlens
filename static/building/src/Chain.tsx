@@ -20,6 +20,7 @@ import { clockTime, dayTime, shortTime, zoneOf } from './clock';
 import { previewNow } from './previewClock';
 import { DemoPill, ROLE_LABEL, actAs, useDemoRole } from './DemoPill';
 import { DoorField, useDoorCode } from './DoorField';
+import { StepMoney, useCrewMoney } from './CrewMoney';
 import ContractorActions from './ContractorActions';
 import { illustrationUrl, isSeedPhoto, seedSampleUrl } from '@app/seed/illustrations';
 import { PlanThumb, pinOnImage } from './PlanImage';
@@ -353,7 +354,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const [notIn, setNotIn] = useState(false);
   const [parked, setParked] = useState(false);
   type Override = { name: string; payload: any; success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string }) };
-  const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info' | 'warning'; text: string; override?: Override } | null>(null);
+  // claimNote: the step whose claim was just accepted in one tap; the optional reason is asked under the message.
+  const [msg, setMsg] = useState<{ kind: 'error' | 'success' | 'info' | 'warning'; text: string; override?: Override; claimNote?: number } | null>(null);
   // Opened from the VP view on its thread: More and the Trail open, on the Thread view.
   // Read on the first render, taken once the panel is on screen (a suspended first render runs this again).
   const [threadFirst] = useState(() => hasThreadRequest(issueKey));
@@ -404,7 +406,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
     load();
   }, [load]);
 
-  const act = async (name: string, payload: any, success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string })) => {
+  const act = async (name: string, payload: any, success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string; claimNote?: number })) => {
     setBusy(true);
     setMsg(null);
     setMsgAtTop(false);
@@ -694,6 +696,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const msgBlock = msg && (
         <div className={`hl-msg ${msg.kind}`} role="status">
           {msg.text}
+          {msg.claimNote !== undefined && <ClaimNote issueKey={snag.issueKey} seq={msg.claimNote} onDone={(text) => setMsg({ kind: 'success', text })} />}
           {msg.override && (
             <div className="hl-msg-override">
               <button className="hl-btn" data-testid="demo-override" disabled={busy} onClick={() => (msgAtTop ? cardAct : act)(msg.override!.name, { ...msg.override!.payload, demoOverride: true }, msg.override!.success)}>
@@ -1318,7 +1321,7 @@ function TriageBox({ data, role, busy, act }: TabProps) {
   );
 }
 
-type TabProps = { data: SnagChain; role?: Role; busy: boolean; act: (name: string, p: any, success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string })) => Promise<any> };
+type TabProps = { data: SnagChain; role?: Role; busy: boolean; act: (name: string, p: any, success?: string | ((d: any) => { kind: 'success' | 'error' | 'warning'; text: string; claimNote?: number })) => Promise<any> };
 
 function usePhoto(issueKey: string) {
   const [photo, setPhoto] = useState<{ photoKey: string; sha: string; preview: string; capturedAt: string } | null>(null);
@@ -1511,7 +1514,6 @@ function PlanTab({ data, role, busy, act, proposedByMe, onAgent }: TabProps & { 
 const claimLine = (reason?: string) => reason ?? '';
 
 const num = (n: number) => String(Number(n.toFixed(2)));
-const CLAIM_REASONS = ['Extra area opened', 'Access delay', 'Not justified'];
 
 
 /** Claimed against allowed, one row per quantity over the procedure's allowance. Plain arithmetic, nothing read from the photo. */
@@ -1553,9 +1555,17 @@ function ClaimBars({ row, stage }: { row: ReturnType<typeof claimRows>[number]; 
   );
 }
 
-/** One flagged claim for the engineer: the three bars, a reason, accept or send back. The step photo is the stage's. */
+/** Accepted: the reason may follow the tap (src/service/service.ts reviewClaim). Sent back: the reason is asked first. */
+const ACCEPT_REASONS = ['Extra area opened', 'Access delay'];
+const SEND_BACK_REASONS = ['Not justified', 'Count does not match', 'Photo does not show it'];
+
+/**
+ * One flagged claim for the engineer: the bars (claimed, seen, allowed), then one tap. Accept goes at once and the
+ * reason may follow; Send back asks for the reason first. The server decides who may check it (never the recorder).
+ */
 function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why }: { stage: SnagChain['stages'][number]; busy: boolean; act: TabProps['act']; onCard?: boolean; why?: string }) {
   const [reason, setReason] = useState('');
+  const [back, setBack] = useState(false);
   // On the decision card the claim keeps its own busy flag, so a double tap sends one decision.
   const [sending, setSending] = useState(false);
   const busy = chainBusy || sending || !!why;
@@ -1570,23 +1580,60 @@ function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why }: { sta
   const short = reason.trim().length < 3;
   const rows = claimRows(stage);
   const reasonId = `claim-reason-${stage.seq}`;
+  const accept = () => act('reviewClaim', { seq: stage.seq, decision: 'accept', reason: '' }, () => ({ kind: 'success', text: `Claim on step ${stage.seq} accepted.`, claimNote: stage.seq }));
   return (
     <section className="hl-card-box hl-claim" data-testid={`claim-${stage.seq}`} aria-label={`Step ${stage.seq} claim`}>
       {rows.length ? rows.map((row) => <ClaimBars key={row.unit} row={row} stage={stage} />) : <b>{claimLine(stage.record?.claimReason)}</b>}
-      <div className="hl-chips hl-claim-reasons" role="group" aria-label="Quick reasons">
-        {CLAIM_REASONS.map((r) => (
-          <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>
-        ))}
-      </div>
-      <label className="hl-sr" htmlFor={reasonId}>Reason</label>
-      <input id={reasonId} className="hl-input" placeholder="Reason" value={reason} onChange={(e) => setReason(e.target.value)} aria-describedby={short ? `${reasonId}-why` : undefined} />
-      {short && <div className="hl-why" id={`${reasonId}-why`}>Add a reason</div>}
-      <div className="hl-claim-actions">
-        <button className="hl-btn primary" data-testid={onCard ? 'decide-claim' : undefined} disabled={busy || short} onClick={() => act('reviewClaim', { seq: stage.seq, decision: 'accept', reason }, `Claim on step ${stage.seq} accepted.`)}>Accept with reason</button>
-        <button className="hl-btn" data-testid={onCard ? 'decide-claim-back' : undefined} disabled={busy || short} onClick={() => act('reviewClaim', { seq: stage.seq, decision: 'send_back', reason }, `Step ${stage.seq} sent back to the contractor.`)}>Send back</button>
-        {why && <WhyDisabled why={why} />}
-      </div>
+      {back ? (
+        <form className="hl-claim-back" onSubmit={(e) => { e.preventDefault(); if (!short && !busy) void act('reviewClaim', { seq: stage.seq, decision: 'send_back', reason }, `Step ${stage.seq} sent back to the contractor.`); }}>
+          <div className="hl-chips hl-claim-reasons" role="group" aria-label="Why send it back">
+            {SEND_BACK_REASONS.map((r) => (
+              <button key={r} type="button" aria-pressed={reason === r} onClick={() => setReason(r)}>{r}</button>
+            ))}
+          </div>
+          <label className="hl-sr" htmlFor={reasonId}>Reason</label>
+          <input id={reasonId} className="hl-input" placeholder="Reason the contractor reads" value={reason} onChange={(e) => setReason(e.target.value)} aria-describedby={short ? `${reasonId}-why` : undefined} autoFocus />
+          <div className="hl-claim-actions">
+            <button type="submit" className="hl-btn primary" data-testid={onCard ? 'decide-claim-back-send' : `claim-back-send-${stage.seq}`} disabled={busy || short}>Send back</button>
+            <button type="button" className="hl-btn subtle" onClick={() => { setBack(false); setReason(''); }}>Cancel</button>
+            {short && <span className="hl-why" id={`${reasonId}-why`}>Pick or type a reason</span>}
+          </div>
+        </form>
+      ) : (
+        <div className="hl-claim-actions">
+          <button className="hl-btn primary" data-testid={onCard ? 'decide-claim' : `claim-accept-${stage.seq}`} disabled={busy} onClick={accept}>Accept</button>
+          <button className="hl-btn" data-testid={onCard ? 'decide-claim-back' : `claim-back-${stage.seq}`} disabled={busy} onClick={() => setBack(true)}>Send back</button>
+          {why && <WhyDisabled why={why} />}
+        </div>
+      )}
     </section>
+  );
+}
+
+/** After a one-tap accept: the reason, if the engineer wants one on the record. Saved once; skipping it is fine. */
+function ClaimNote({ issueKey, seq, onDone }: { issueKey: string; seq: number; onDone: (text: string) => void }) {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const id = `claim-note-${seq}`;
+  const save = async (text: string) => {
+    if (busy || text.trim().length < 3) return;
+    setBusy(true);
+    const r = await call<{ status: string }>('reviewClaim', { issueKey, seq, decision: 'accept', reason: text.trim() });
+    setBusy(false);
+    if (!r.ok) return setErr(r.error.message);
+    onDone(`Claim on step ${seq} accepted: ${text.trim()}.`);
+  };
+  return (
+    <form className="hl-claim-note" data-testid="claim-note" onSubmit={(e) => { e.preventDefault(); void save(note); }}>
+      <label htmlFor={id}>Reason (optional)</label>
+      <div className="hl-chips hl-claim-reasons" role="group" aria-label="Quick reasons">
+        {ACCEPT_REASONS.map((r) => <button key={r} type="button" disabled={busy} onClick={() => save(r)}>{r}</button>)}
+      </div>
+      <input id={id} className="hl-input" value={note} maxLength={300} onChange={(e) => { setNote(e.target.value); setErr(null); }} />
+      <button type="submit" className="hl-btn" data-testid="claim-note-save" disabled={busy || note.trim().length < 3}>Save reason</button>
+      {err && <ErrorMsg message={err} />}
+    </form>
   );
 }
 
@@ -1785,6 +1832,8 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
   const [crew, setCrew] = useState('');
   const [mat, setMat] = useState('');
   const door = useDoorCode(snag.unitId);
+  // What this step releases on the open pay app (the bill rules' own amount), read once the form is on screen.
+  const jobs = useCrewMoney(nextStage.seq);
   const rooms = data.unit?.rooms ?? [snag.room];
   const allow = nextStage.step;
   // The crew starts at the allowance, so the usual case is one tap less. Still editable.
@@ -1793,7 +1842,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
   }, [nextStage.seq, allow?.crewMax]);
   // A claim sent back keeps its photo, room and reading: the contractor enters the numbers only.
   const redo = nextStage.status === 'rejected' ? numbersOnlyRedo(nextStage.record, nextStage.step, snag.room) : undefined;
-  const needsDoor = !!data.doorCodes && !redo && door.code.trim().length < 6;
+  const needsDoor = !!data.doorCodes && !data.doorToday && !redo && door.code.trim().length < 6;
   const needs = (allow?.crewMax !== undefined && crew === '') || (!!allow?.material && mat === '');
   const over = (allow?.crewMax !== undefined && crew !== '' && Number(crew) > allow.crewMax) || (!!allow?.material && mat !== '' && Number(Number(mat).toFixed(2)) > allow.material.max);
   // The server refuses a step until the hold or cure time before it has run; say so up front, with the clock time.
@@ -1817,6 +1866,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
           <span><b>Opens at {clockTime(new Date(Date.parse(now) + hold.leftMs).toISOString(), zoneOf(data.rules))}.</b> Step {hold.seq}'s {hold.period} hold runs first.</span>
         </p>
       )}
+      <StepMoney job={jobs ? jobs[snag.issueKey] ?? null : undefined} seq={nextStage.seq} />
       {nextStage.record?.claimDecision === 'sent_back' && <div className="hl-msg warning">Claim sent back: {nextStage.record.claimNote}</div>}
       {redo ? (
         <div className="hl-kept" data-testid="kept-photo">
@@ -1837,7 +1887,7 @@ function RecordForm({ data, busy, act, nextStage }: StepProps & { nextStage: Sta
         </>
       )}
       <div className="hl-record-fields">
-        {!redo && data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} />}
+        {!redo && data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} today={data.doorToday} />}
         {!redo && photo && (
           <div className="hl-field">
             <label htmlFor="pr">Photo taken in</label>
@@ -2005,7 +2055,7 @@ function QuickFix({ data, role, busy, act }: TabProps) {
   const file = useRef<HTMLInputElement>(null);
   const [reason, setReason] = useState('');
   const door = useDoorCode(snag.unitId);
-  const needsDoor = !!data.doorCodes && door.code.trim().length < 6;
+  const needsDoor = !!data.doorCodes && !data.doorToday && door.code.trim().length < 6;
   const r = data.quickRecord;
   if (snag.state === 'chain_complete') {
     // The contractor already sees the photo and the status; a third "waiting" box adds nothing.
@@ -2032,7 +2082,7 @@ function QuickFix({ data, role, busy, act }: TabProps) {
       {r?.witnessDecision === 'rejected' && <div className="hl-msg warning">Sent back: {r.note}</div>}
       {role === 'contractor' ? (
         <>
-          {data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} idPrefix="quick-" />}
+          {data.doorCodes && <DoorField door={door} demoCode={data.demoDoorCode} idPrefix="quick-" today={data.doorToday} />}
           <input ref={file} type="file" accept="image/*" capture="environment" hidden data-testid="quick-file" onChange={(e) => { onFile(e.target.files?.[0]); e.target.value = ''; }} />
           <button type="button" className={`hl-btn big hl-camera-btn ${photo ? '' : 'primary'}`} onClick={() => file.current?.click()}><Icon name="camera" size={20} /> {photo ? 'Retake photo' : 'Take photo'}</button>
           {photo && <img className="hl-photo big" src={photo.preview} alt="After" />}

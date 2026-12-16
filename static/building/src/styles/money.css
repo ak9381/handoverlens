@@ -73,6 +73,7 @@
 .hl-money-detail-body > b span { color: var(--hl-text); font-size: var(--hl-fs-small); font-weight: 600; }
 .hl-money-detail-body p { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); text-wrap: pretty; }
 .hl-money-detail-acts { display: flex; flex-wrap: wrap; gap: var(--hl-s-100); margin-top: var(--hl-s-050); }
+.hl-money-detail-body .hl-money-asked { color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
 
 /* The one decision, always in reach: it sticks to the foot of the screen. */
 .hl-money-foot { position: sticky; bottom: 0; z-index: 3; display: grid; gap: var(--hl-s-100); margin-top: var(--hl-s-200); padding: var(--hl-s-150) 0; border-top: 1px solid var(--hl-border-bold); background: var(--hl-bg); }

@@ -10,7 +10,7 @@
 import { browser } from 'k6/browser';
 import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, shiftSoFar, sideways } from './lib.js';
 
-const ACTIONS = ['money-piece', 'money-open-item', 'money-lines', 'money-tower-back', 'money-certify', 'money-payapp', 'money-unit'];
+const ACTIONS = ['money-ask', 'money-piece', 'money-open-item', 'money-lines', 'money-tower-back', 'money-certify', 'money-payapp', 'money-unit'];
 export const options = { scenarios: { money: browserScenario({ maxDuration: '8m' }) }, thresholds: thresholds(ACTIONS) };
 
 const BILLS = '?mock&reset&role=approver&tab=bills';
@@ -233,7 +233,52 @@ async function certify() {
   }
 }
 
-const ALL = { lands, heldPiece, lines, phone, fallbacks, certify };
+/**
+ * 7. Held money ends in an action (competitor review 16 Dec; Procore Pay has no link from a pay app to the missing
+ * proof): the held piece asks AquaSeal for the step 6 photo, once a day, on the item's thread; no money moves.
+ */
+async function askProof() {
+  const { context, page, errors } = await openBills();
+  try {
+    await page.getByTestId('money-piece-1302-proof_missing').click();
+    await page.getByTestId('money-ask').waitFor();
+    ok((await text(page, '[data-testid="money-ask"]')).trim() === 'Ask AquaSeal for the step 6 photo', 'ask: the held piece offers to ask AquaSeal for the step 6 photo');
+    ok((await count(page, '[data-testid="money-asked"]')) === 0, 'ask: nobody was asked yet');
+    // A double tap sends one ask.
+    await timed('money-ask', () => page.evaluate(() => { const b = document.querySelector('[data-testid="money-ask"]'); b.click(); b.click(); }), visible(page, '[data-testid="money-asked"]'));
+    const asked = (await text(page, '[data-testid="money-asked"]')).trim();
+    ok(/^Asked [A-Z][a-z]{2} \d{1,2}$/.test(asked), `ask: the piece says when it was asked (${asked})`);
+    ok(/Asked AquaSeal Contractors for the step 6 photo\. No money moved\./.test(await text(page, '[data-testid="money-msg"]')), 'ask: the answer says who was asked and that no money moved');
+    ok(/\$694 is proven and \$2,060 is held/.test(await text(page, '[data-testid="money-headline"]')) && (await text(page, CERTIFY)).trim() === 'Certify $694', 'ask: the amounts do not move');
+    const thread = await call(page, 'getItemThread', { issueKey: 'HL-19' });
+    const rows = thread.ok ? JSON.stringify(thread.data).match(/Asked AquaSeal Contractors for the step 6 photo/g) ?? [] : [];
+    ok(rows.length === 1, `ask: the item's thread records it once (${rows.length})`);
+    // The same day again: nothing is sent twice.
+    await page.getByTestId('money-ask').click();
+    ok(await until(page, () => /already asked today/.test(document.querySelector('[data-testid="money-msg"]')?.textContent || '')), 'ask: asking again the same day sends nothing');
+    // Only the missing photo is asked for: a crew evidence hold keeps its own review path.
+    await page.getByTestId('money-piece-1401-not_seen').click();
+    ok((await count(page, '[data-testid="money-ask"]')) === 0, 'ask: a workers-not-seen hold has no photo ask');
+    const crew = await call(page, 'setActingRole', { role: 'contractor', issueKey: 'HL-19' }).then(() => call(page, 'askForProof', { woId: 'WO-113', billNo: 'RA-1', issueKey: 'HL-19', seq: 6 }));
+    ok(!crew.ok, 'ask: a contractor cannot send the ask');
+    const e = await errors();
+    ok(e.length === 0, `ask: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+  // QA asks from the same piece.
+  const q = await openPage(browser, '?mock&reset&role=qa&tab=bills', TOWER, { name: 'bills' });
+  try {
+    await q.page.getByTestId('money-piece-1302-proof_missing').waitFor({ timeout: 20000 });
+    await q.page.getByTestId('money-piece-1302-proof_missing').click();
+    await q.page.getByTestId('money-ask').click();
+    ok(await q.page.getByTestId('money-asked').waitFor({ timeout: 10000 }).then(() => true, () => false), 'ask: QA can ask for the photo too');
+  } finally {
+    await q.context.close();
+  }
+}
+
+const ALL = { lands, heldPiece, lines, phone, fallbacks, certify, askProof };
 export default async function () {
   for (const [name, fn] of Object.entries(ALL)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

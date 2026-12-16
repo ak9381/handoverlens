@@ -13,6 +13,8 @@ import ContractorActions from './ContractorActions';
 import { PortalPayer } from './Dispute';
 import { Icon } from './icons';
 import { DoorField, useDoorCode } from './DoorField';
+import { StepMoney } from './CrewMoney';
+import type { JobMoney } from '@app/core/crewMoney';
 import { clockTime, dayTime, zoneOf } from './clock';
 import { ReadingBar } from './Decide';
 import { LaborAsks } from './LaborEvidence';
@@ -179,10 +181,15 @@ function ContractorStep() {
   const file = useRef<HTMLInputElement>(null);
   const takeBtn = useRef<HTMLButtonElement>(null);
   const door = useDoorCode(`portal-${requestParam() ?? ''}`);
+  // What this job holds on its open pay app: null when nothing, undefined until read (or when the read failed).
+  const [job, setJob] = useState<JobMoney | null | undefined>(undefined);
   const load = async () => {
-    const r = await call<PortalView>('portalView', { requestKey: new URLSearchParams(location.search).get('request') ?? undefined });
+    const requestKey = new URLSearchParams(location.search).get('request') ?? undefined;
+    const r = await call<PortalView>('portalView', { requestKey });
     if (r.ok) setV(r.data);
     else setErr(r.error.message);
+    // After the step: the money line never holds the step screen up.
+    if (r.ok) call<{ job?: JobMoney }>('portalMoney', { requestKey }).then((m) => setJob(m.ok ? m.data.job ?? null : undefined));
   };
   useEffect(() => {
     load();
@@ -248,7 +255,7 @@ function ContractorStep() {
   const quick = v.total === 1;
   const zone = zoneOf(v.rules);
   const over = !!step && ((step.crewMax !== undefined && crew !== '' && Number(crew) > step.crewMax) || (!!step.material && mat !== '' && Number(Number(mat).toFixed(2)) > step.material.max));
-  const needDoor = !!v.doorCodes && !numbersOnly && door.code.trim().length < 6;
+  const needDoor = !!v.doorCodes && !v.doorToday && !numbersOnly && door.code.trim().length < 6;
   const why = !step
     ? undefined
     : !photo && !numbersOnly
@@ -264,7 +271,7 @@ function ContractorStep() {
             : undefined;
   // Door code, crew and material fold under one line. The fold opens itself when one of them is still needed
   // (the site's door code, a material amount) or over its allowance, so Record never waits on a hidden field.
-  const hasMore = !!step && ((!!v.doorCodes && !numbersOnly) || step.crewMax !== undefined || !!step.material);
+  const hasMore = !!step && ((!!v.doorCodes && !v.doorToday && !numbersOnly) || step.crewMax !== undefined || !!step.material);
   // Not the crew: it starts at the allowance, and an emptied crew field is one the user already has open.
   const mustOpen = !!step && (needDoor || (!!step.material && mat === '') || over);
   const stamp = photo && capturedAt ? clockTime(capturedAt, zone) : null;
@@ -325,6 +332,7 @@ function ContractorStep() {
           <h2 id="p-step">{step.retry ? 'Again: ' : ''}{step.name}</h2>
           {step.citation && <small className="hl-cite-tag" title={step.citation}><Icon name="doc" size={12} /><span>{citeShort(step.citation)}</span></small>}
           {step.evidence && <div className="hl-helper hl-evidence"><Icon name="camera" size={14} /> <span>{step.evidence}</span></div>}
+          <StepMoney job={job} seq={step.seq} testid="portal-step-money" />
           {step.sentBack !== undefined && <div className="hl-msg warning">Claim sent back: {step.sentBack}</div>}
           {numbersOnly ? (
             <div data-testid="portal-kept-photo" className="hl-portal-kept">
@@ -346,10 +354,10 @@ function ContractorStep() {
           {step.kind === 'test' && !numbersOnly && <ReadingField value={reading} onChange={setReading} limit={step.limit} />}
           {hasMore && (
             <details className="hl-pmore" data-testid="portal-more" open={more || mustOpen} onToggle={(e) => setMore(e.currentTarget.open)}>
-              <summary>{moreSummary({ door: !!v.doorCodes && !numbersOnly, crew, crewMax: step.crewMax, material: step.material?.name })}</summary>
+              <summary>{moreSummary({ door: !!v.doorCodes && !v.doorToday && !numbersOnly, crew, crewMax: step.crewMax, material: step.material?.name })}</summary>
               <div className="hl-portal-fields">
                 {/* The photo is the step's one job: the door code comes after it, not in front of it. */}
-                {v.doorCodes && !numbersOnly && <DoorField door={door} demoCode={v.demoDoorCode} idPrefix="p-" />}
+                {v.doorCodes && !v.doorToday && !numbersOnly && <DoorField door={door} demoCode={v.demoDoorCode} idPrefix="p-" />}
                 {step.crewMax !== undefined && (
                   <div className="hl-field">
                     <label htmlFor="p-crew">Crew on this step</label>
@@ -390,6 +398,7 @@ function ContractorStep() {
           return r.ok;
         }} />
       )}
+      {v.charge && <p className="hl-portal-charge" data-testid="portal-charge"><Icon name="clock" size={14} /> <span>{v.charge}</span></p>}
       {v.laborAsks && <LaborAsks asks={v.laborAsks} timeZone={zone} onSent={load} send={(_a, body) => call('portalLaborEvidence', { requestKey: requestParam(), ...body })} />}
       {v.waitingOnWitness.length > 0 && <div className="hl-helper">{quick ? 'QA or a witness checks it next.' : `Waiting on the witness for step ${v.waitingOnWitness.join(', ')}.`}</div>}
       {/* Save stays in reach at the bottom, with the reason it is disabled right above it; the two ways out sit under it. */}

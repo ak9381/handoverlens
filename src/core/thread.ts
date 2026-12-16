@@ -8,7 +8,7 @@ import { ROLE_WORDS } from './notify';
 /** The app's own rows (a reviewer notified) are written with this actor. */
 export const APP_ACTOR = 'smartsnagfix';
 
-type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; fixer?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string; severity?: string; amount?: number };
+type Detail = { seq?: number; stepId?: string; source?: string; comebackOf?: string; reason?: string; from?: string; to?: string; causeClass?: string; method?: string; procedureId?: string; steps?: number; role?: Role; accountIds?: string[]; crewSeen?: number; measuredQty?: number; missing?: number; what?: string; basis?: string; question?: string; recheck?: boolean; pointed?: boolean; comeback?: string; fixer?: string; photoKey?: string; beforeKey?: string; beforeAt?: string; beforeHint?: string; of?: string; words?: string; woId?: string; when?: string; lane?: string; channel?: string; severity?: string; amount?: number; company?: string };
 
 const stepNo = (stepId?: string) => (stepId ? stepId.split('#')[1] : undefined);
 const citeOf = (stepId?: string) => (stepId?.includes('#') ? `${stepId.split('#')[0]}, step ${stepNo(stepId)}` : undefined);
@@ -56,6 +56,7 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'quantity_measured': return `Measured ${step}: ${d.measuredQty}`;
     case 'claim_accepted': return `Accepted the claim on ${step}`;
     case 'claim_sent_back': return `Sent the claim on ${step} back`;
+    case 'claim_reason_added': return `Gave the reason for accepting the claim on ${step}`;
     case 'close_refused': return `Close refused: ${d.missing ?? 'some'} step${d.missing === 1 ? '' : 's'} missing`;
     case 'signed': return 'Signed';
     case 'closed': return 'Closed';
@@ -70,6 +71,7 @@ function words(e: AuditEntry, d: Detail, nameOf: (a: string) => string): string 
     case 'walk_confirmed': return 'Confirmed the walk answers, as passed by the Rovo agent';
     case 'contractor_disputed': return 'Sent back to the site team to re-route';
     case 'contractor_assigned': return d.woId ? `Assigned to ${d.woId}` : 'Assigned to a contractor';
+    case 'proof_asked': return `Asked ${d.company ?? 'the contractor'} for the step ${d.seq} photo; no money moved`;
     case 'access_requested': return d.when ? `Asked for access: ${d.when}` : 'Asked for access';
     case 'lane_set': return d.lane === 'quick' ? 'Moved to a quick fix' : 'Moved to the full procedure';
     case 'severity_set': return `Set the severity: ${sentence(String(d.severity ?? ''))}`;

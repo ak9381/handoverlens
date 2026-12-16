@@ -19,6 +19,8 @@ import { billPart, type BillPart } from '../core/billPart';
 import type { RulesPack } from '../core/rules';
 import type { HeldLine } from '../core/vpTypes';
 import { moneyMap, type MoneyMap } from '../core/moneyMap';
+import { jobsMoney, proofAskText, type CrewMoney } from '../core/crewMoney';
+import { unitWords } from '../core/property';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
 
@@ -134,6 +136,9 @@ export function parseRates(p: { labourRate?: unknown; materialRates?: unknown; c
 const withoutCrew = ({ crew: _crew, roster: _roster, ...w }: WorkOrder): WorkOrder => w;
 
 /** What a running bill write is conditional on: its status, when it was imported and when certified. */
+/** The step photos asked for on one pay application, by `${issueKey}#${seq}`: the site day and who asked. */
+type ProofAsks = Record<string, { day: string; by: string }>;
+const proofAsksKey = (bill: RaBill) => `proofAsks:${bill.key}`;
 const billMark = (b: RaBill | undefined) => (b ? `${b.status}|${b.importedAt}|${b.certifiedAt ?? ''}|${b.lines.length}` : 'none');
 const CHANGED = 'This bill changed, reload.';
 
@@ -895,7 +900,82 @@ export class BillingDesk {
       const sn = await this.store.getSnag(k);
       if (sn) where[k] = { unitId: sn.unitId, room: sn.room };
     }
-    return moneyMap(sheet, { days: st.labour?.days ?? [], rows: st.rows, items, where });
+    const mm = moneyMap(sheet, { days: st.labour?.days ?? [], rows: st.rows, items, where });
+    // The day each missing step photo was last asked for (askForProof): shown on the piece, never an amount.
+    const asks = await this.store.getMeta<ProofAsks>(proofAsksKey(bill));
+    for (const p of asks ? mm.units.flatMap((u) => u.pieces) : []) {
+      const a = p.reason === 'proof_missing' && p.issueKey && p.seq ? asks![`${p.issueKey}#${p.seq}`] : undefined;
+      if (a) p.askedOn = a.day;
+    }
+    return mm;
+  }
+
+  /**
+   * What the crew's jobs hold on each work order's open pay application (the lowest number not certified yet): the
+   * sheet's own held pieces by punch item, as the money map reads them. Read only; the caller checks the person.
+   */
+  async crewMoneyFor(wos: WorkOrder[], s: Settings): Promise<CrewMoney> {
+    const jobs: CrewMoney['jobs'] = {};
+    const num = (b: RaBill) => Number(canonBillNo(b.billNo)?.slice(3) ?? 0);
+    for (const wo of wos) {
+      const d = await this.dataFor(wo, s);
+      const open = d.bills.filter((b) => b.status !== 'certified').sort((a, b) => num(a) - num(b))[0];
+      if (!open) continue;
+      const sheet = this.liveSheetFrom(d, open);
+      Object.assign(jobs, jobsMoney(await this.moneyOf(d, open, sheet), billLabel(open.billNo), sheet.currency));
+    }
+    return { jobs };
+  }
+
+  /** The contractor's queue: what each of their jobs holds on the open pay application. Their own work orders only. */
+  async crewMoney(caller: Caller): Promise<Result<CrewMoney>> {
+    return this.h.safe(async () => {
+      const v = await this.h.viewer(caller);
+      if (!v || v.persona !== 'contractor') return fail('FORBIDDEN_ROLE', 'Switch persona to Contractor to see what your jobs hold.');
+      if (!v.company) return ok({ jobs: {} });
+      return ok(await this.crewMoneyFor(await this.visibleWorkOrders(v), await this.store.getSettings()));
+    });
+  }
+
+  /**
+   * Held money ends in an action: the billing engineer or QA asks the contractor for a missing step photo on a pay
+   * application. The piece is read from the sheet here (never from the payload), the ask goes out once per site day
+   * (the crew's portal request, else a Jira comment to the crew) and lands on the item's thread. No money moves.
+   */
+  async askForProof(caller: Caller, p: { woId?: unknown; billNo?: unknown; issueKey?: unknown; seq?: unknown }): Promise<Result<{ askedOn: string; sent: boolean; channel?: 'portal' | 'jira' }>> {
+    return this.h.safe(async () => {
+      const v = await this.h.viewer(caller);
+      if (!v || v.persona !== 'developer' || v.role === 'contractor') return fail('FORBIDDEN_ROLE', 'The billing engineer or QA asks the contractor for proof.');
+      if (v.role !== 'qa' && v.role !== 'approver' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', 'The billing engineer (an approver) or QA asks for proof. Switch to QA or Approver.');
+      const wo = await this.seeWorkOrder(v, p?.woId);
+      if ('ok' in wo) return wo;
+      const bill = await this.findBill(wo.woId, p?.billNo);
+      if (!bill) return fail('NOT_FOUND', `No pay application ${String(p?.billNo ?? '')} on ${wo.woId}.`);
+      const issueKey = String(p?.issueKey ?? '').trim().toUpperCase();
+      const seq = Number(p?.seq);
+      const s = await this.store.getSettings();
+      const d = await this.dataFor(wo, s);
+      const sheet = await this.sheetOf(bill, async () => d);
+      const piece = (await this.moneyOf(d, bill, sheet)).units.flatMap((u) => u.pieces).find((x) => x.reason === 'proof_missing' && x.issueKey === issueKey && x.seq === seq);
+      if (!piece) return fail('INVALID_STATE', `${billLabel(bill.billNo)} holds nothing on ${issueKey || 'that item'} for a step ${Number.isFinite(seq) ? seq : ''} photo.`);
+      const today = siteDay(this.h.now(), this.h.rules(s).timeZone);
+      const key = proofAsksKey(bill);
+      const asks = (await this.store.getMeta<ProofAsks>(key)) ?? {};
+      const at = `${issueKey}#${seq}`;
+      if (asks[at]?.day === today) return ok({ askedOn: today, sent: false });
+      const sn = await this.store.getSnag(issueKey);
+      if (!sn) return fail('NOT_FOUND', `${issueKey} is not a SmartSnagFix punch item.`);
+      const place = `${unitWords(await this.store.getUnit(sn.unitId), sn.unitId, s.property)}, ${sn.room}`;
+      const text = proofAskText({ company: wo.contractorName, issueKey, place, seq, amount: piece.amount, label: billLabel(bill.billNo), currency: sheet.currency });
+      // The crew's own channel: their portal request (JSM emails it), else a Jira comment that mentions the crew.
+      const crew = Object.entries({ ...(s.companyMap ?? {}), ...(s.portalCompanyMap ?? {}) }).filter(([, co]) => co === wo.contractorName).map(([id]) => id);
+      const channel = sn.portalRequestKey ? 'portal' : 'jira';
+      if (sn.portalRequestKey) await this.h.deps.jira.commentOnRequest(sn.portalRequestKey, text);
+      else await this.h.deps.jira.commentOnIssue(issueKey, text, crew);
+      await this.store.putMeta(key, { ...asks, [at]: { day: today, by: v.actorId } });
+      await this.store.addAudit(await this.h.audit(issueKey, v.actorId, 'proof_asked', { seq, woId: wo.woId, company: wo.contractorName, amount: piece.amount, channel }));
+      return ok({ askedOn: today, sent: true, channel });
+    });
   }
 
   /**

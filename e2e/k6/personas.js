@@ -10,7 +10,7 @@
 import { browser } from 'k6/browser';
 import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, asRole, previewWait, pickPhoto, seedPhoto, sideways, bannedMarks, snap } from './lib.js';
 
-const ACTIONS = ['qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'fixer-done', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send', 'labor-reject', 'labor-send', 'labor-accept', 'labor-trail-open', 'qa-severity', 'approver-cure-notice', 'approver-issue-charge'];
+const ACTIONS = ['crew-pay-step', 'crew-pay-record', 'qa-unit-open', 'qa-raise', 'qa-look-open', 'qa-triage', 'qa-recheck-send', 'qa-claim-accept', 'qa-sign', 'crew-open-item', 'crew-record', 'crew-handover', 'approver-plan', 'approver-certify', 'witness-approve', 'owner-report-send', 'owner-not-fixed', 'owner-replay-open', 'vp-trail-open', 'vp-replay-open', 'fixer-send', 'fixer-done', 'public-scan-open', 'judge-open-item', 'judge-refused', 'phone-raise', 'phone-record', 'phone-report-send', 'labor-reject', 'labor-send', 'labor-accept', 'labor-trail-open', 'qa-severity', 'approver-cure-notice', 'approver-issue-charge'];
 const t = thresholds(ACTIONS);
 // Reloads, role switches and the demo load are part of these journeys on purpose; the vitals budgets belong to journeys.js.
 delete t.browser_web_vital_lcp;
@@ -205,8 +205,13 @@ async function qa() {
     // HL-10: QA checks the claim on the card; then the sign-off closes the fully proven item.
     await go(page, '?mock&role=qa&view=panel&issue=HL-10');
     await page.getByTestId('decide-claim').waitFor();
-    await page.locator('#claim-reason-6').fill('Extra hand needed to carry the tiles up');
+    // One tap (competitor review 16 Dec): Accept is live with no reason typed; the reason is offered after, optional.
+    await chk(page, !(await page.getByTestId('decide-claim').isDisabled()) && (await count(page, '#claim-reason-6')) === 0, 'qa: the claim check is one tap, no reason box before Accept');
     await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted/.test(document.body.innerText)));
+    await chk(page, (await count(page, '[data-testid="claim-note"]')) === 1, 'qa: after Accept the reason is offered, optional');
+    await page.locator('[data-testid="claim-note"] input').fill('Extra hand needed to carry the tiles up');
+    await page.getByTestId('claim-note-save').click();
+    await chk(page, await until(page, () => /accepted: Extra hand needed/.test(document.body.innerText)), 'qa: the reason after the tap is saved on the record');
     // Owner 15 Dec: accepting the claim over the allowance does not say who was on site; only QA's review of the crew
     // evidence clears crew above headcount (the labor journey below checks it clears).
     await go(page, '?mock&role=qa&tab=vp');
@@ -232,7 +237,8 @@ async function recordStep(page, seq, photo, { reading, name } = {}) {
   await pickPhoto(page, '#sp', photo);
   await page.getByTestId('photo-stamp').waitFor();
   const useCode = page.getByTestId('door-demo-use');
-  if ((await useCode.count()) && !(await count(page, '[data-testid="door-kept"]'))) await useCode.click();
+  // The server keeps today's code for this unit: the field can turn into "checked today" as the item reloads.
+  if ((await useCode.count()) && !(await count(page, '[data-testid="door-kept"]'))) await useCode.click({ timeout: 3000 }).catch(() => {});
   if (reading !== undefined) await page.locator('#rd').fill(String(reading));
   if (await page.locator('#mat').count()) await page.locator('#mat').fill('1');
   const btn = form.getByRole('button', { name: `Record step ${seq}` });
@@ -1130,7 +1136,62 @@ async function setupFirstPaint() {
   }
 }
 
-const GROUPS = { setupFirstPaint, admin, qa, crew, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed, severity, walkDrafts, ledger };
+/**
+ * Competitor review 16 Dec (beats Procore and Buildertrend, where a sub never sees why pay is held; and the door code
+ * friction on the step screen): held money sits on its job, the step says what it releases on the open pay app, the
+ * portal step says it too, and the door code is asked once per unit per day for the same person.
+ */
+async function crewPay() {
+  const { context, page, errors } = await openPage(browser, `?mock&reset${CREW}`, '[data-testid="contractor-queue"]', { name: 'crew' });
+  try {
+    await page.getByTestId('qmoney-HL-19').waitFor({ timeout: 15000 });
+    const q19 = (await text(page, '[data-testid="qmoney-HL-19"]')).trim();
+    await chk(page, q19 === '$650 waits for the step 6 photo.', `crewPay: held money sits on its job (${q19})`);
+    await page.getByTestId('queue-waiting-show').click();
+    const q10 = (await text(page, '[data-testid="qmoney-HL-10"]')).trim();
+    await chk(page, q10 === '$640 waits for QA to check your crew photos, and $320 more.', `crewPay: the claim job says what its crew money waits for (${q10})`);
+    // The same dollars as the bill rules: the three WO-113 jobs hold exactly Pay app #1's withheld total.
+    const jobs = await call(page, 'crewMoney');
+    const held = jobs.ok ? ['HL-10', 'HL-14', 'HL-19'].reduce((n, k) => n + (jobs.data.jobs[k]?.held ?? 0), 0) : -1;
+    await chk(page, held === 2060, `crewPay: the jobs hold Pay app #1's $2,060, no more and no less (${held})`);
+    await chk(page, (await count(page, '[data-testid="qmoney-HL-3"]')) === 0, 'crewPay: a job with nothing held shows no money line');
+    await timed('crew-pay-step', () => page.getByTestId('qcard-HL-19').click(), visible(page, '[data-testid="step-money"]'));
+    const s19 = (await text(page, '[data-testid="step-money"]')).trim();
+    await chk(page, s19 === '$650 of Pay app #1 waits for this photo and the sign-off.', `crewPay: the step says what its photo is worth on the open pay app (${s19})`);
+    await page.getByTestId('back-to-queue').click();
+    await page.getByTestId('qcard-HL-3').click();
+    await page.getByTestId('step-money').waitFor();
+    const s3 = (await text(page, '[data-testid="step-money"]')).trim();
+    await chk(page, s3 === 'No money on this step.', `crewPay: a step with no line says so (${s3})`);
+    // The door code: entered once on step 3, then not asked again for this unit today.
+    await chk(page, (await count(page, '[data-testid="door-code"]')) === 1, 'crewPay: the first step of the day asks for the door code');
+    const r3 = await recordStep(page, 3, PHOTO.step3, { name: 'crew-pay-record' });
+    await chk(page, /Step 3 recorded/.test(r3), `crewPay: step 3 recorded with the code (${r3})`);
+    await page.getByTestId('door-today').waitFor({ timeout: 10000 });
+    await chk(page, (await count(page, '[data-testid="door-code"]')) === 0 && /Door code checked today for this unit\./.test(await text(page, '[data-testid="door-today"]')), 'crewPay: the next step does not ask for the code again today');
+    const r4 = await recordStep(page, 4, PHOTO.step4);
+    await chk(page, /Step 4 recorded/.test(r4), `crewPay: step 4 recorded with no code typed (${r4})`);
+    // The portal step says the money too.
+    await go(page, '?mock&view=portal&request=DCP-19&snag=HL-19&role=contractor&company=AquaSeal%20Contractors');
+    await page.getByTestId('portal-step-money').waitFor({ timeout: 10000 });
+    const p19 = (await text(page, '[data-testid="portal-step-money"]')).trim();
+    await chk(page, p19 === '$650 of Pay app #1 waits for this photo and the sign-off.', `crewPay: the portal step says the same dollars (${p19})`);
+    // The next day the code is asked again.
+    await go(page, `?mock${CREW}`);
+    await page.getByTestId('contractor-queue').waitFor();
+    await previewWait(page, 25 * HOUR);
+    await go(page, `?mock${CREW}`);
+    await page.getByTestId('qcard-HL-3').click();
+    await page.getByTestId('record-form').waitFor();
+    await chk(page, (await count(page, '[data-testid="door-today"]')) === 0, 'crewPay: the next day the door code is asked again');
+    await clean(page, errors, 'crewPay');
+  } finally {
+    await snap(page, 'crew-pay-end');
+    await context.close();
+  }
+}
+
+const GROUPS = { setupFirstPaint, admin, qa, crew, crewPay, approver, witness, owner, vp, fixer, public: publicPerson, judge, phone, tipBack, lists, refusalKept, labor, laborEdges, oldSeed, severity, walkDrafts, ledger };
 export default async function () {
   for (const [name, fn] of Object.entries(GROUPS)) {
     if (__ENV.HL_ONLY && !__ENV.HL_ONLY.split(',').includes(name)) continue;

@@ -133,15 +133,27 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
     call<BillStatements>('billStatement', {}).then((r) => (r.ok ? setSt(r.data) : setErr(r.error.message)));
   }, [refreshKey, tick]);
   const wos = useMemo(() => billOrder(st?.statements ?? []), [st]);
-  const woId = woPick ?? wos[0]?.woId ?? null;
+  // Work orders found to have no pay application: the lens never lands on one while another has money to show.
+  const [noBills, setNoBills] = useState<Set<string>>(() => new Set());
+  const woId = woPick ?? wos.find((w) => !noBills.has(w.woId))?.woId ?? wos[0]?.woId ?? null;
   const statement = wos.find((s) => s.woId === woId);
-  // Work orders with nothing to check stay on Lines: the switch only offers the ones that need a look.
-  const offered = wos.filter((w) => !woClear(w) || w.woId === woId);
+  // Work orders seen to have a pay application: one stays on the switch once its step claims are clear (it can still hold money).
+  const [hasBills, setHasBills] = useState<Set<string>>(() => new Set());
+  // The switch offers the work orders that need a look and every one known to have a pay application; on a work order
+  // with none, every other one that may have one.
+  const bare = !!list && list.woId === woId && !list.bills.length;
+  const offered = wos.filter((w) => w.woId === woId || hasBills.has(w.woId) || ((bare || !woClear(w)) && !noBills.has(w.woId)));
   useEffect(() => {
     if (!st) return;
     if (!woId) return setLoaded(true);
     call<RunningBillList>('runningBills', { woId }).then((r) => {
       if (!r.ok) return setLoaded(true);
+      // No pay application here: on to the next work order, unless the person picked this one.
+      if (!r.data.bills.length && !woPick && wos.some((w) => w.woId !== woId && !noBills.has(w.woId))) {
+        setNoBills((n) => new Set(n).add(woId));
+        return;
+      }
+      if (r.data.bills.length) setHasBills((h) => (h.has(woId) ? h : new Set(h).add(woId)));
       setList(r.data);
       // The pay application that still needs the decision leads, as on the line table.
       const first = r.data.bills.find((b) => b.status !== 'certified')?.billNo ?? r.data.bills[r.data.bills.length - 1]?.billNo ?? null;
@@ -214,6 +226,20 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
     setTick((t) => t + 1);
   };
 
+  // Held money ends in an action: ask the contractor for the missing step photo (once a day; no money moves).
+  const ask = async (p: MoneyPiece) => {
+    if (!s || busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    setMsg(null);
+    const r = await call<{ askedOn: string; sent: boolean }>('askForProof', { woId: s.woId, billNo: s.billNo, issueKey: p.issueKey, seq: p.seq });
+    busyRef.current = false;
+    setBusy(false);
+    if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
+    setMsg({ kind: 'success', text: r.data.sent ? `Asked ${s.contractor} for the step ${p.seq} photo. No money moved.` : `${s.contractor} was already asked today.` });
+    setTick((t) => t + 1);
+  };
+  const canAsk = (role === 'qa' || role === 'approver') && picked?.reason === 'proof_missing' && !!picked.piece.issueKey && !!picked.piece.seq;
   const day = picked?.reason === 'not_seen' && picked.piece.day ? statement?.labour?.days.find((d) => d.day === picked.piece.day) : undefined;
   const opens = picked ? picked.piece.opens ?? picked.piece.issueKey : undefined;
   const detail = picked && pickedBar && (
@@ -224,9 +250,11 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
       <div className="hl-money-detail-body">
         <b>{m(picked.amount)} <span>{REASON[picked.reason].label}{pickedBar.flat ? `, unit ${pickedBar.flat}` : ''}</span></b>
         <p data-testid="money-detail-words">{words(picked, m, !!day?.evidence?.length)}</p>
+        {picked.piece.askedOn && <p className="hl-money-asked" data-testid="money-asked">Asked {shortDay(picked.piece.askedOn)}</p>}
         {day && <LaborTrail d={day} timeZone={rules?.timeZone} testid="money-trail" />}
         <div className="hl-money-detail-acts">
           {picked.reason === 'not_seen' && picked.piece.evidence === 'waiting' && role === 'qa' && onReview && <button type="button" className="hl-btn" data-testid="money-review" onClick={onReview}>Review crew evidence</button>}
+          {canAsk && <button type="button" className="hl-btn" data-testid="money-ask" disabled={busy} onClick={() => ask(picked.piece)}>{picked.piece.askedOn ? 'Ask again' : `Ask ${s?.contractor.split(' ')[0] ?? 'the contractor'} for the step ${picked.piece.seq} photo`}</button>}
           {opens && pickedBar.unitId && <button type="button" className="hl-btn" data-testid="money-open" onClick={() => onOpenSnag(opens, pickedBar.unitId!)}>Open {opens}</button>}
           <button type="button" className="hl-btn subtle" data-testid="money-detail-close" onClick={() => setPick(null)}>Close</button>
         </div>
