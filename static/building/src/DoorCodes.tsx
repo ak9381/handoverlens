@@ -4,6 +4,16 @@ import { useEffect, useState } from 'react';
 import { call } from './api';
 import { Why } from './viz';
 import { ErrorMsg, Spinner } from './ui';
+import { doorQrText, qrModules, qrPath } from '@app/core/qr';
+
+/** The door sign's QR code: the code with its prefix, read by Scan the code on the crew's step (DoorField.tsx). */
+function DoorQr({ code, label }: { code: string; label: string }) {
+  return (
+    <svg className="hl-door-qr" viewBox="-2 -2 25 25" role="img" aria-label={`QR code for ${label}'s door code`} data-testid={`door-qr-${code}`} shapeRendering="crispEdges">
+      <path d={qrPath(qrModules(doorQrText(code)))} />
+    </svg>
+  );
+}
 
 type Sheet = { on: boolean; codes: { unitId: string; label: string; code: string }[] };
 
@@ -36,7 +46,7 @@ export default function DoorCodes({ onClose }: { onClose: () => void }) {
           <button className="hl-btn subtle" onClick={onClose}>Close</button>
         </div>
         <div className="hl-hint hl-noprint">
-          Print it and put each code inside its unit's door. <Why>When door codes are on, the contractor enters the code with each step, and the step shows "door checked". Off: steps need no code.</Why>
+          Print it and put each sign inside its unit's door: the crew scans the QR code or types the code. <Why>When door codes are on, the contractor enters the code with each step, and the step shows "door checked". Off: steps need no code.</Why>
         </div>
         {err && <ErrorMsg message={err} />}
         {!sheet ? (
@@ -53,6 +63,7 @@ export default function DoorCodes({ onClose }: { onClose: () => void }) {
               {sheet.codes.map((c) => (
                 <div key={c.unitId} className="hl-door-card" data-testid={`door-${c.unitId}`}>
                   <span>{c.label}</span>
+                  <DoorQr code={c.code} label={c.label} />
                   <b>{c.code}</b>
                 </div>
               ))}

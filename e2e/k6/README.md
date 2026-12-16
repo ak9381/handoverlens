@@ -41,7 +41,7 @@ HL_ONLY=lands k6 run e2e/k6/money.js           # Bills as the tower with money o
 # redesign-calm.js calmSidebar (the unit finder: a search box, results on demand) and lenses (Items, Money, Rework,
 # List at 390 and 1440, three lists behind List, every ?tab= link).
 # Persona days (16 Dec): one file per persona, a whole day end to end at 1440 px, then a 390 px pass.
-HL_ONLY=day k6 run e2e/k6/persona-contractor.js # day, security, phone
+HL_ONLY=day k6 run e2e/k6/persona-contractor.js # day, security, phone, door (QR door sign, Scan the code, 390 px fit)
 HL_ONLY=day k6 run e2e/k6/persona-vp.js         # day, phone
 HL_ONLY=day k6 run e2e/k6/persona-costing.js    # day, phone
 HL_ONLY=day k6 run e2e/k6/persona-site-qa.js    # day, warranty, phone

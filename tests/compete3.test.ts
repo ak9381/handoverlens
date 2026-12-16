@@ -6,6 +6,8 @@ import { money } from '../src/core/bill';
 import { makeService } from './helpers';
 import { gateAtClose, VP_SMALL_N, type ItemFacts } from '../src/core/trail';
 import { gateLine, proofWords } from '../static/building/src/vpMath';
+import { execFileSync } from 'node:child_process';
+import { doorFromQr, doorQrText, qrModules } from '../src/core/qr';
 
 const me = { accountId: 'akash' };
 const usd = (n: number) => money(n, 'USD');
@@ -101,5 +103,40 @@ describe('3. one demo clock and a late ask', () => {
     expect(s.data.money.certified).toBe(694);
     const v = await m.svc.getVpSummary(me, {});
     expect(v.ok && v.data.timeZone).toBeTruthy();
+  });
+});
+
+describe('5. the door sign QR code', () => {
+  const qrencode = (() => {
+    try {
+      execFileSync('qrencode', ['-V'], { stdio: 'ignore' });
+      return true;
+    } catch {
+      return false;
+    }
+  })();
+
+  // The qrencode tool (libqrencode) is the reference where it is installed: one of our eight masks is its matrix bit for bit.
+  it.skipIf(!qrencode)('matches libqrencode module for module (version 1, level M)', () => {
+    for (const t of [doorQrText('K7Q2XM'), doorQrText('ABCDEF'), doorQrText('Z9Z9Z9'), 'HELLO WORLD']) {
+      const ref = execFileSync('qrencode', ['-t', 'ASCII', '-l', 'M', '-v', '1', '-m', '0', t]).toString().split('\n').filter(Boolean).map((l) => Array.from({ length: 21 }, (_, x) => l[x * 2] === '#'));
+      expect([0, 1, 2, 3, 4, 5, 6, 7].some((m) => JSON.stringify(qrModules(t, m)) === JSON.stringify(ref)), t).toBe(true);
+    }
+  });
+
+  it('a 21 x 21 code with its three finders; too long or outside the alphanumeric set is refused', () => {
+    const m = qrModules(doorQrText('HNTX2C'));
+    expect(m).toHaveLength(21);
+    for (const [x, y] of [[0, 0], [14, 0], [0, 14]]) expect([m[y][x], m[y + 1][x + 1], m[y + 3][x + 3], m[y][x + 6]]).toEqual([true, false, true, true]);
+    expect(() => qrModules('x'.repeat(5))).toThrow();
+    expect(() => qrModules('A'.repeat(21))).toThrow();
+  });
+
+  it('reads only a door sign: the prefix and 6 characters', () => {
+    expect(doorFromQr('SSF-DOOR:HNTX2C')).toBe('HNTX2C');
+    expect(doorFromQr(' ssf-door:hntx2c ')).toBe('HNTX2C');
+    expect(doorFromQr('HNTX2C')).toBeUndefined();
+    expect(doorFromQr('https://example.com')).toBeUndefined();
+    expect(doorFromQr('SSF-DOOR:HNTX2C7')).toBeUndefined();
   });
 });
