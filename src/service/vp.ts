@@ -15,6 +15,7 @@ import type { HeldLine, ProjectOption, ThreadRow, Trail, TrailItem, VpSummary } 
 import type { RulesPack } from '../core/rules';
 import type { LedgerEntry } from '../core/ledger';
 import type { BillingDesk } from './billing';
+import { retainageLine, type WoRetention } from '../core/retention';
 import { ratesNote } from './billing';
 import type { Caller, Deps, Settings, Store } from './ports';
 import type { Viewer } from './service';
@@ -43,7 +44,17 @@ const DAY = 86_400_000;
 const FORBIDDEN_VP = 'The VP view is for the site team. Ask a Jira admin to add you in SmartSnagFix setup.';
 const BANNED_WORDS = /\b(best|worst|recommend|keep|stop)\b/i;
 
-export type VpSummaryView = VpSummary & { projectName: string; projects: ProjectOption[]; ratesNote?: string };
+/** Retainage held across work orders: the total, what the billing engineer can release now, one line per work order. Read only. */
+export type VpRetainage = { n: number; text: string; releasable: number; releasableText: string; lines: string[]; sources: string[] };
+export type VpSummaryView = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; ratesNote?: string };
+
+export function retainageSummary(rs: WoRetention[], currency: string): VpRetainage {
+  const n = Number(rs.reduce((t, r) => t + r.held, 0).toFixed(2));
+  const releasable = Number(rs.reduce((t, r) => t + r.releasable, 0).toFixed(2));
+  // The items holding a floor: what the VP can open to see why the money is not released yet.
+  const sources = [...new Set(rs.flatMap((r) => r.floors.flatMap((f) => f.blockers.map((b) => b.issueKey))))];
+  return { n, text: money(n, currency), releasable, releasableText: money(releasable, currency), lines: rs.map(retainageLine), sources };
+}
 export type VpBrief = { lines: { text: string; sources: string[] }[]; note: string; ratesNote?: string };
 
 /** Monday to Sunday of the site week that holds this day (YYYY-MM-DD). */
@@ -132,7 +143,7 @@ export class VpDesk {
 
   private async summary(s: Settings): Promise<VpSummaryView> {
     const [snags, wos] = await Promise.all([this.h.store.listSnags(), this.h.store.listWorkOrders()]);
-    const lines = await this.h.billing.heldLines(wos, s);
+    const { lines, retainage } = await this.h.billing.moneyAll(wos, s);
     const g = await this.gather(snags, wos, s, lines);
     const projects = this.projectOf(s);
     // The ledger's rule price per item ('ledger:' rows, src/service/ledger.ts): a return visit not billed yet counts at it.
@@ -148,6 +159,7 @@ export class VpDesk {
       note: VP_NOTE,
       projectName: projects[0]?.name ?? 'DemoDev Skyline',
       projects,
+      ...(retainage.length ? { retainage: retainageSummary(retainage, g.input.currency) } : {}),
       ...ratesNote(s),
     };
   }

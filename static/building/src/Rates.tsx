@@ -25,13 +25,15 @@ function materialsOf(w: Wo) {
   return [...all.values()];
 }
 
-function summary(w: Wo, currency: string): string {
+function summary(w: Wo, currency: string, def?: number): string {
   const labour = w.labourRate !== undefined ? `Labor ${money(w.labourRate, currency)} per person-day` : 'Labor: no rate';
   const mats = materialsOf(w).map((m) => {
     const r = w.materialRates.find((x) => key(x) === key(m));
     return r ? `${m.name} ${money(r.rate, currency)}/${m.unit}` : `${m.name}: no rate`;
   });
-  return [labour, ...mats, ...(w.retentionPct ? [`Retainage ${w.retentionPct}%`] : [])].join(', ');
+  // Blank: the rule pack's default applies (Texas: 10%); 0 is the customer's choice of none.
+  const ret = w.retentionPct !== undefined ? (w.retentionPct ? [`Retainage ${w.retentionPct}%`] : ['No retainage']) : def ? [`Retainage ${def}% (default)`] : [];
+  return [labour, ...mats, ...ret].join(', ');
 }
 
 /** A rate is a plain number, or blank for no rate. The server checks again. */
@@ -52,7 +54,7 @@ export default function Rates() {
     load();
   }, []);
   if (!d || !d.workorders.length) return null;
-  const open = (w: Wo) => { setMsg(null); setEdit({ woId: w.woId, labour: w.labourRate === undefined ? '' : String(w.labourRate), retention: w.retentionPct ? String(w.retentionPct) : '', mats: Object.fromEntries(materialsOf(w).map((m) => [key(m), String(w.materialRates.find((x) => key(x) === key(m))?.rate ?? '')])) }); };
+  const open = (w: Wo) => { setMsg(null); setEdit({ woId: w.woId, labour: w.labourRate === undefined ? '' : String(w.labourRate), retention: w.retentionPct !== undefined ? String(w.retentionPct) : '', mats: Object.fromEntries(materialsOf(w).map((m) => [key(m), String(w.materialRates.find((x) => key(x) === key(m))?.rate ?? '')])) }); };
   const invalid = !!edit && (badNumber(edit.labour) || badNumber(edit.retention) || Object.values(edit.mats).some(badNumber));
   const save = async (w: Wo) => {
     if (!edit) return;
@@ -95,7 +97,7 @@ export default function Rates() {
                 <div className="hl-rate-fields">
                   {field(`rl-${w.woId}`, 'Labor per person-day', edit.labour, (v) => setEdit({ ...edit, labour: v }), { testId: 'rate-labour' })}
                   {materialsOf(w).map((m, i) => field(`rm-${w.woId}-${i}`, `${m.name} per ${m.unit}`, edit.mats[key(m)] ?? '', (v) => setEdit({ ...edit, mats: { ...edit.mats, [key(m)]: v } })))}
-                  {field(`rr-${w.woId}`, 'Retainage % on each pay application (optional)', edit.retention, (v) => setEdit({ ...edit, retention: v }), { testId: 'rate-retention', placeholder: '0' })}
+                  {field(`rr-${w.woId}`, 'Retainage % on each pay application (optional)', edit.retention, (v) => setEdit({ ...edit, retention: v }), { testId: 'rate-retention', placeholder: d.retainageDefault !== undefined ? `${d.retainageDefault} (default)` : '0' })}
                 </div>
                 <div className="hl-set-actions">
                   <button type="button" className="hl-btn primary" data-testid="rate-save" disabled={invalid} onClick={() => save(w)}>Save rates</button>
@@ -105,7 +107,7 @@ export default function Rates() {
               </div>
             ) : (
               <>
-                <span className="hl-rate-sum">{summary(w, d.currency)}</span>
+                <span className="hl-rate-sum">{summary(w, d.currency, d.retainageDefault)}</span>
                 {d.canEdit && <button type="button" className="hl-btn subtle" data-testid={`rates-edit-${w.woId}`} aria-label={`Edit rates for ${w.contractor}, ${w.trade}`} onClick={() => open(w)}>Edit rates</button>}
               </>
             )}

@@ -7,6 +7,7 @@ import { stageStatuses } from '../core/gate';
 import { tradeName } from '../core/scope';
 import { unitWords } from '../core/property';
 import type { ComebackStep } from '../core/comebacks';
+import { retainageLine, type WoRetention } from '../core/retention';
 import { approvalLines, batches, BILLING_GROUP, crossBuilding, graphIds, graphObjects, moneyLines, moneyObject, workOrderObject, type CrewDecision, type Decision, type GraphObject, type ItemFact, type MoneyFact, type WoItem } from '../core/graphMap';
 import { billLabel } from '../core/runningBill';
 import type { HeldLine } from '../core/vpTypes';
@@ -38,6 +39,8 @@ export type GraphHost = {
   names: (actors: string[], s: Settings) => Promise<Record<string, string>>;
   /** The pay app lines of these work orders as the bill check sees them (BillingDesk.heldLines). */
   heldLines?: (wos: WorkOrder[], s: Settings) => Promise<HeldLine[]>;
+  /** Held lines and retainage per floor from one read of each work order (the money topic). */
+  moneyAll?: (wos: WorkOrder[], s: Settings) => Promise<{ lines: HeldLine[]; retainage: WoRetention[] }>;
 };
 
 type Ctx = { units: Map<string, Unit>; wos: WorkOrder[]; steps: Record<string, ComebackStep>; procs: Procedure[]; s: Settings; site: string; home: string };
@@ -145,13 +148,13 @@ export class GraphDesk {
   }
 
   /** QA's crew evidence reviews per work order, and (setting on) each pay app's money status. */
-  private async woExtras(wos: WorkOrder[], x: Ctx): Promise<{ crew: Map<string, CrewDecision[]>; money: MoneyFact[] }> {
+  private async woExtras(wos: WorkOrder[], x: Ctx): Promise<{ crew: Map<string, CrewDecision[]>; money: MoneyFact[]; retainage: WoRetention[] }> {
     const musters = await Promise.all(wos.map((w) => this.h.store.listMusters(w.woId)));
     const evs = musters.map((ms) => ms.flatMap((m) => (m.evidence ?? []).map((e) => ({ day: m.day, e }))));
     const names = await this.h.names([...new Set(evs.flat().flatMap(({ e }) => (e.review?.by ? [e.review.by] : [])))], x.s);
     const crew = new Map(wos.map((w, i) => [w.woId, evs[i].map(({ day, e }): CrewDecision => ({ day, status: e.status, by: e.review?.by ? names[e.review.by] ?? 'QA' : '', at: e.review?.at ?? e.at }))]));
-    if (!x.s.graphMoney || !this.h.heldLines) return { crew, money: [] };
-    const [lines, bills] = await Promise.all([this.h.heldLines(wos, x.s), Promise.all(wos.map((w) => this.h.store.listRunningBills(w.woId)))]);
+    if (!x.s.graphMoney || !this.h.heldLines) return { crew, money: [], retainage: [] };
+    const [{ lines, retainage }, bills] = await Promise.all([this.h.moneyAll ? this.h.moneyAll(wos, x.s) : this.h.heldLines(wos, x.s).then((l) => ({ lines: l, retainage: [] as WoRetention[] })), Promise.all(wos.map((w) => this.h.store.listRunningBills(w.woId)))]);
     const certifiers = await this.h.names([...new Set(bills.flat().flatMap((b) => (b.certifiedBy ? [b.certifiedBy] : [])))], x.s);
     const money = wos.flatMap((w, i) => bills[i].map((b): MoneyFact => ({
       woId: w.woId, contractor: w.contractorName, trade: w.trade, tower: w.tower, billNo: b.billNo, label: billLabel(b.billNo), certified: b.status === 'certified',
@@ -161,7 +164,7 @@ export class GraphDesk {
       // Days in the pay app's period whose crew evidence waits for QA.
       evidenceWaiting: new Set(evs[i].filter(({ day, e }) => e.status === 'waiting' && (!b.from || day >= b.from) && (!b.to || day <= b.to)).map(({ day }) => day)).size,
     })));
-    return { crew, money };
+    return { crew, money, retainage };
   }
 
   private async noteMoney(money: MoneyFact[], rejected: string[]): Promise<void> {
@@ -318,8 +321,10 @@ export class GraphDesk {
     if (topic === 'money') {
       const ctx = await this.ctx();
       const wos = ctx.wos.filter((w) => !filter.contractor || w.contractorName.toLowerCase().includes(filter.contractor.trim().toLowerCase()));
-      const { money } = await this.woExtras(wos, { ...ctx, s: { ...ctx.s, graphMoney: true } });
-      return { topic, answer: [...moneyLines(money, filter), inTeamworkGraph], inTeamworkGraph, rule: 'Withheld money per pay app as the bill check found it, no rates or unit prices. The billing engineer certifies.' };
+      const { money, retainage } = await this.woExtras(wos, { ...ctx, s: { ...ctx.s, graphMoney: true } });
+      const t = filter.trade?.trim().toLowerCase();
+      const retained = retainage.filter((r) => !t || r.trade.toLowerCase().includes(t)).map(retainageLine);
+      return { topic, answer: [...moneyLines(money, filter), ...retained, inTeamworkGraph], inTeamworkGraph, rule: 'Withheld money per pay app as the bill check found it, and retainage per floor from certified pay apps, no rates or unit prices. The billing engineer certifies and releases.' };
     }
     const { facts } = await this.facts();
     const buildings = [...new Set(facts.map((f) => f.building))].length;

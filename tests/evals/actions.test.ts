@@ -1296,6 +1296,28 @@ describe('graph-patterns', () => {
     expect(a.join('\n')).not.toMatch(/per person-day|your rate|rate is|@|[\u00b7\u2013\u2014]/);
     expect(a.at(-1)).toBe(r.data.inTeamworkGraph);
   });
+  // Retainage per floor (beats Procore Pay, whose retention release is not tied to punch proof): the billing group
+  // reads what each floor holds, what can be released and which item holds the rest. Amounts only, never a rate.
+  it('"how much retainage is held and what can be released": per work order and floor, with the item that holds it', async () => {
+    await freshSite();
+    site.jira.groups = new Map([['smartsnagfix-billing', new Set([ADMIN])]]);
+    const r = await call('graph-patterns', { topic: 'money' });
+    const a: string[] = r.data.answer;
+    const line = a.find((l) => /retainage/.test(l));
+    expect(line).toMatch(/^VoltLine Electric, WO-122: retainage \$180 held \(10% of certified work\)\. Floor 20: \$135 can be released, every item proven\. Floor 11: \$45 held, HL-\d+ is open\.$/);
+    expect(a.indexOf(line!)).toBeLessThan(a.length - 1);
+    expect(r.data.rule).toMatch(/retainage per floor/);
+    expect(a.join('\n')).not.toMatch(/per person-day|your rate|rate is|@|[\u00b7\u2013\u2014]/);
+    // Filtered to another trade: no retainage line.
+    const plumbing = await call('graph-patterns', { topic: 'money', trade: 'Plumbing' });
+    expect(plumbing.data.answer.some((l: string) => /retainage/.test(l))).toBe(false);
+  });
+  it('retainage for someone outside the billing group: the same refusal, no retainage figure', async () => {
+    await freshSite();
+    site.jira.groups = new Map([['smartsnagfix-billing', new Set(['someone-else'])]]);
+    const r = await call('graph-patterns', { topic: 'money' });
+    expect(JSON.stringify(r.data)).not.toMatch(/retainage|\$/);
+  });
   it('money for someone outside the billing group: one plain refusal line and no figures', async () => {
     await freshSite();
     site.jira.groups = new Map([['smartsnagfix-billing', new Set(['someone-else'])]]);

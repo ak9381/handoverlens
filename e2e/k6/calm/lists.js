@@ -55,7 +55,10 @@ async function calmVp() {
       await page.getByTestId('vp-list').click();
       await page.getByTestId('vp-strip').waitFor();
       ok(/[?&]list\b/.test(await page.evaluate(() => location.search)), `${w}px vp: the open list is kept in the address`);
-      ok((await count(page, '[data-testid="vp-strip"] [data-testid^="vp-num-"]')) === 5, `${w}px vp: the five numbers are on screen`);
+      ok((await count(page, '[data-testid="vp-strip"] [data-testid^="vp-num-"]:not([data-testid="vp-num-retainage"])')) === 5, `${w}px vp: the five numbers are on screen`);
+      // 17 Dec: the demo's retainage (VoltLine's certified Pay app #1) sits beside them, read only.
+      const kept = (await text(page, '[data-testid="vp-num-retainage"]')).replace(/\s+/g, ' ').trim();
+      ok(kept === '$180 retainage, $135 can be released', `${w}px vp: retainage held and what can be released (${kept})`);
       ok((await count(page, '[data-testid="vp-discrepancies"] li .text')) === (await count(page, '[data-testid^="vp-disc-"]')), `${w}px vp: one sentence per out of line row`);
       const asks = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="vp-ask-"]')].map((b) => b.className));
       ok(asks.length >= 3 && asks.every((c) => /hl-link/.test(c) && !/hl-btn/.test(c)), `${w}px vp: one small text link per row to ask the agent, not a button (${asks.join(' | ')})`);

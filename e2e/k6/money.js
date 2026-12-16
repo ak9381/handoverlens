@@ -10,7 +10,7 @@
 import { browser } from 'k6/browser';
 import { BASE, REST_OPEN, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, shiftSoFar, sideways } from './lib.js';
 
-const ACTIONS = ['money-ask', 'money-piece', 'money-open-item', 'money-lines', 'money-tower-back', 'money-certify', 'money-payapp', 'money-unit'];
+const ACTIONS = ['money-retain-release', 'money-ask', 'money-piece', 'money-open-item', 'money-lines', 'money-tower-back', 'money-certify', 'money-payapp', 'money-unit'];
 export const options = { scenarios: { money: browserScenario({ maxDuration: '8m' }) }, thresholds: thresholds(ACTIONS) };
 
 const BILLS = '?mock&reset&role=approver&tab=bills';
@@ -150,8 +150,16 @@ async function phone() {
     ok(shift.total < 0.02, `phone: the page does not move while it loads (layout shift ${shift.total.toFixed(4)}${shift.big ? `: ${shift.big}` : ''})`);
     await page.getByTestId('money-piece-1302-proof_missing').click();
     await page.getByTestId('money-detail').waitFor();
-    const inSheet = await page.evaluate(() => !!document.querySelector('[data-testid="money-foot"] [data-testid="money-detail"] [data-testid="money-slot"]'));
-    ok(inSheet && (await inView(page, '[data-testid="money-slot"]', false)) && (await inView(page, CERTIFY, false)), 'phone: the tapped piece opens in the bottom sheet with its empty proof slot');
+    await page.waitForTimeout(600);
+    // Competitor re-score 17 Dec B, item 7: the piece sits under the unit bars, never over them, and the bottom bar keeps the decision.
+    const under = await page.evaluate(() => {
+      const d = document.querySelector('[data-testid="money-detail"]').getBoundingClientRect();
+      const bars = [...document.querySelectorAll('[data-testid^="money-unit-"]')].map((u) => u.getBoundingClientRect());
+      const foot = document.querySelector('[data-testid="money-foot"]').getBoundingClientRect();
+      return { below: bars.every((b) => d.top >= b.bottom - 1), inFoot: !!document.querySelector('[data-testid="money-foot"] [data-testid="money-detail"]'), overFoot: d.bottom > foot.top + 1 && d.top < foot.bottom };
+    });
+    ok(under.below && !under.inFoot, `phone: the tapped piece opens under the unit bars, not over them (${JSON.stringify(under)})`);
+    ok((await inView(page, '[data-testid="money-slot"]', false)) && (await inView(page, CERTIFY, false)) && !under.overFoot, `phone: the empty proof slot is scrolled into view above the bottom bar, Certify still in view (${JSON.stringify(under)})`);
     const taps = await page.evaluate(() => [...document.querySelectorAll('.hl-money-seg, [data-testid="money-certify"], [data-testid="money-open"], [data-testid="bills-lines"]')].map((b) => Math.round(b.getBoundingClientRect().height)));
     ok(taps.every((h) => h >= 44), `phone: every control is at least 44 px tall (${taps})`);
     const e = await errors();
@@ -279,7 +287,124 @@ async function askProof() {
   }
 }
 
-const ALL = { lands, heldPiece, lines, phone, fallbacks, certify, askProof };
+/**
+ * 8. Retainage by floor (beats Procore Pay, which releases retention on the pay app with no tie to punch proof): the
+ * demo's VoltLine Pay app #1 (certified) holds 10% on floor 20 (every item proven: one Release button) and floor 11
+ * (an item still open, named, a tap away). The band sits on those floors of the tower. Release works once.
+ */
+async function retainage() {
+  const { context, page, errors } = await openBills();
+  try {
+    await page.getByTestId('retainage').waitFor({ timeout: 15000 });
+    const head = (await text(page, '[data-testid="retainage"] h3')).replace(/\s+/g, ' ').trim();
+    ok(head === 'Retainage$180' || head === 'Retainage $180', `retainage: the section totals the $180 held (${head})`);
+    const rel = (await text(page, '[data-testid="retain-release-20"]')).trim();
+    ok(rel === 'Release $135 on floor 20', `retainage: the releasable floor offers one decision, Release $135 on floor 20 (${rel})`);
+    ok((await page.evaluate(() => getComputedStyle(document.querySelector('[data-testid="retain-A-20"] > i')).backgroundImage)) === 'none', 'retainage: the releasable floor is solid green, not hatched');
+    const blk = (await text(page, '[data-testid="retain-blockers-11"]')).replace(/\s+/g, ' ').trim();
+    ok(/^Held: HL-\d+ is open\.$/.test(blk), `retainage: the held floor names the item that holds it (${blk})`);
+    ok((await count(page, '[data-testid="retain-release-11"]')) === 0, 'retainage: a held floor has no Release button');
+    ok((await count(page, '.hl-money .hl-btn.primary')) === 1, 'retainage: Certify stays the one primary button');
+    const band = await until(page, () => document.querySelector('[data-testid="tower-canvas"]')?.dataset.retain || document.querySelector('[data-testid="money-grid-retain-20"]')?.className, null, 15000);
+    const drawn = await page.evaluate(() => document.querySelector('[data-testid="tower-canvas"]')?.dataset.retain ?? JSON.stringify({ 20: document.querySelector('[data-testid="money-grid-retain-20"]')?.className, 11: document.querySelector('[data-testid="money-grid-retain-11"]')?.className }));
+    ok(!!band && /"20":"(release|hl-mgrid-floor retain release)"/.test(drawn) && /"11":"(held|hl-mgrid-floor retain held)"/.test(drawn), `retainage: the tower carries the band on floor 20 (release) and floor 11 (held) (${drawn})`);
+    ok(/Indicative, not legal advice\./.test(await text(page, '[data-testid="retainage"]')) && /statutes\.capitol\.texas\.gov/.test(await page.getByTestId('retain-source').getAttribute('href')), 'retainage: the note says indicative, not legal advice, and links the Texas statute');
+    // A tap on the blocker opens the item.
+    const key = /HL-\d+/.exec(blk)[0];
+    await page.getByTestId(`retain-open-${key}`).click();
+    ok(await until(page, (k) => location.search.includes(k) || !!document.querySelector('[data-testid="drawer"], .hl-drawer'), key, 8000), `retainage: tapping ${key} opens the item`);
+    const e = await errors();
+    ok(e.length === 0, `retainage: no console errors (${e.join(' | ')})`);
+  } finally {
+    await context.close();
+  }
+  const r = await openBills();
+  try {
+    await r.page.getByTestId('retain-release-20').waitFor({ timeout: 15000 });
+    // A double click releases once.
+    await timed('money-retain-release', () => r.page.getByTestId('retain-release-20').dblclick(), visible(r.page, '[data-testid="retain-msg"]'));
+    const msg = (await text(r.page, '[data-testid="retain-msg"]')).trim();
+    ok(/^\$135 released on floor 20\./.test(msg), `release: it says $135 released on floor 20 (${msg})`);
+    ok(await until(r.page, () => !document.querySelector('[data-testid="retain-release-20"]')), 'release: the floor leaves the list, no Release button left');
+    const v = await call(r.page, 'retainage', {});
+    const wo = v.ok && v.data.workorders.find((w) => w.woId === 'WO-122');
+    ok(wo && wo.released === 135 && wo.held === 45, `release: the server recorded $135 released once, $45 still held (${wo ? JSON.stringify([wo.released, wo.held]) : '?'})`);
+    const again = await call(r.page, 'releaseRetainage', { woId: 'WO-122', floor: 'A-20' });
+    ok(again.ok && again.data.already && again.data.amount === 0, 'release: asking again moves nothing');
+    const held = await call(r.page, 'releaseRetainage', { woId: 'WO-122', floor: 'A-11' });
+    ok(!held.ok && /stays held: HL-\d+ is open/.test(held.error.message), `release: the held floor is refused with its blocker (${held.ok ? 'ok' : held.error.message})`);
+    await call(r.page, 'setActingRole', { role: 'contractor', issueKey: 'HL-3' });
+    const crew = await call(r.page, 'releaseRetainage', { woId: 'WO-122', floor: 'A-20' });
+    ok(!crew.ok && crew.error.code === 'FORBIDDEN_ROLE', 'release: a contractor is refused');
+  } finally {
+    await r.context.close();
+  }
+  const ph = await openBills({ width: 390, height: 844, name: 'bills-390' });
+  try {
+    await ph.page.getByTestId('retain-release-20').waitFor({ timeout: 15000 });
+    const b = await ph.page.evaluate(() => { const e = document.querySelector('[data-testid="retain-release-20"]').getBoundingClientRect(); return { h: Math.round(e.height), right: Math.round(e.right), w: innerWidth }; });
+    ok(b.h >= 44 && b.right <= b.w, `retainage 390: the Release button is at least 44 px tall and inside the screen (${JSON.stringify(b)})`);
+    const side = await sideways(ph.page);
+    ok(side.scroll <= 0, `retainage 390: no sideways scroll (${JSON.stringify(side)})`);
+  } finally {
+    await ph.context.close();
+  }
+}
+
+/**
+ * 9. Tags off the tower (competitor re-score 17 Dec B item 7; live 17 Dec): with a held piece open the floor's own unit
+ * chips are not drawn over the money lens, the tags never overlap, and after Close no tag points at a unit hidden
+ * behind the tower.
+ */
+async function tags() {
+  const { context, page } = await openBills();
+  try {
+    if ((await page.getByTestId('money-board').getAttribute('data-view')) !== '3d') { ok(true, 'tags: the grid has no 3D tags (software WebGL)'); return; }
+    const free = () => page.evaluate(() => {
+      const shown = [...document.querySelectorAll('.hl-mtag')].filter((t) => t.style.display !== 'none').map((t) => t.getBoundingClientRect());
+      const hit = (a, b) => a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom;
+      const layer = JSON.parse(document.querySelector('[data-testid="money-tags"]').dataset.boxes || '{}');
+      const behindShown = (layer.behind || []).filter((id) => { const t = [...document.querySelectorAll('.hl-mtag')].find((x) => x.dataset.testid?.endsWith(id.slice(-4))); return t && t.style.display !== 'none'; });
+      return { n: shown.length, overlap: shown.some((a, i) => shown.some((b, j) => j > i && hit(a, b))), minis: document.querySelectorAll('[data-testid="money-board"] .hl-mini').length, behindShown, behind: layer.behind || [] };
+    });
+    await page.getByTestId('money-piece-1302-proof_missing').click();
+    await page.getByTestId('money-detail').waitFor();
+    await page.waitForTimeout(1500);
+    const open = await free();
+    ok(open.minis === 0 && !open.overlap, `tags: with the piece open no floor chips sit on the tower and no tags overlap (${JSON.stringify(open)})`);
+    await page.getByTestId('money-detail-close').click();
+    await page.waitForTimeout(1500);
+    const closed = await free();
+    ok(closed.minis === 0 && !closed.overlap && closed.behindShown.length === 0, `tags: after Close no tag overlaps and none points at a unit behind the tower (${JSON.stringify(closed)})`);
+  } finally {
+    await context.close();
+  }
+}
+
+/**
+ * 10. After Certify, what frees each held dollar (competitor re-score 17 Dec B item 8): one line per held piece, who
+ * owes it and the due day when the contractor was asked.
+ */
+async function owed() {
+  const { context, page } = await openBills();
+  try {
+    await page.getByTestId('money-piece-1302-proof_missing').click();
+    await page.getByTestId('money-ask').click();
+    await page.getByTestId('money-asked').waitFor();
+    ok((await count(page, '[data-testid="money-owed"]')) === 0, 'owed: nothing is listed before the pay app is certified');
+    await page.locator(CERTIFY).click();
+    await page.getByTestId('money-owed').waitFor({ timeout: 15000 });
+    const lines = await page.evaluate(() => [...document.querySelectorAll('[data-testid="money-owed"] li')].map((l) => l.innerText.replace(/\s+/g, ' ').trim()));
+    ok(lines.length === 4, `owed: one line per held piece (${lines.length})`);
+    ok(lines.some((l) => /^\$650: HL-19 step 6 photo, AquaSeal, due [A-Z][a-z]{2} \d{1,2}\.$/.test(l)), `owed: the step photo line names AquaSeal and the ask's due day (${lines.join(' | ')})`);
+    ok(lines.some((l) => /^\$450: HL-19 proven, AquaSeal\.$/.test(l)) && lines.some((l) => /^\$640: crew evidence for [A-Z][a-z]{2} \d{1,2}, QA reviews it\.$/.test(l)) && lines.some((l) => /^\$320: HL-10 step 6 over the allowance/.test(l)), `owed: came back, crew evidence and over allowance each say who frees them (${lines.join(' | ')})`);
+    ok(lines.reduce((n, l) => n + usd(l.split(':')[0]), 0) === 2060, 'owed: the lines sum to the $2,060 still held');
+  } finally {
+    await context.close();
+  }
+}
+
+const ALL = { lands, heldPiece, lines, phone, fallbacks, certify, askProof, retainage, tags, owed };
 export default async function () {
   for (const [name, fn] of Object.entries(ALL)) {
     if (__ENV.HL_ONLY && __ENV.HL_ONLY !== name) continue;

@@ -8,7 +8,7 @@
 import { browser } from 'k6/browser';
 import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, previewWait, chk, go, screenOk, runGroups, snap } from './lib.js';
 
-const ACTIONS = ['cost-piece', 'cost-trail', 'cost-lines', 'cost-csv', 'cost-certify', 'cost-notice', 'cost-draft', 'cost-issue'];
+const ACTIONS = ['cost-retain', 'cost-piece', 'cost-trail', 'cost-lines', 'cost-csv', 'cost-certify', 'cost-notice', 'cost-draft', 'cost-issue'];
 const t = thresholds(ACTIONS);
 delete t.browser_web_vital_lcp;
 delete t.browser_web_vital_cls;
@@ -94,9 +94,13 @@ async function day() {
     const csv = await page.evaluate(() => window.__csv ?? '');
     const rows = csv.trim().split(/\r?\n/).map((r) => r.match(/("([^"]|"")*"|[^,]*)(,|$)/g).map((c) => c.replace(/,$/, '').replace(/^"|"$/g, '')));
     const col = (name) => rows[0].indexOf(name);
-    const sum = (name) => rows.slice(1).reduce((n, r) => n + Number(r[col(name)] || 0), 0);
+    // The two rows under the lines: retainage held from the certified amount and the net (the Texas pack's 10%).
+    const tail = rows.filter((r) => r[col('Line')] === 'Retainage' || r[col('Line')] === 'Net');
+    const body = rows.filter((r, i) => i > 0 && !tail.includes(r));
+    const sum = (name) => body.reduce((n, r) => n + Number(r[col(name)] || 0), 0);
     const all = ((await sheet(page)) || { sheet: { lines: [] } }).sheet.lines.length;
-    await chk(page, rows.length === all + 1 && col('Certified amount') > 0 && col('Withheld amount') > 0, `costing csv: the download has a header and one row per line, folded ones too (${rows.length - 1} rows for ${all} lines, ${lines} shown)`);
+    await chk(page, tail.length === 2 && Number(tail[0][col('Certified amount')]) === 69.4 && Number(tail[1][col('Certified amount')]) === 624.6, `costing csv: retainage 10% of $694 ($69.40) and the net ($624.60) close the CSV (${JSON.stringify(tail.map((r) => r[col('Certified amount')]))})`);
+    await chk(page, body.length === all && col('Certified amount') > 0 && col('Withheld amount') > 0, `costing csv: the download has a header and one row per line, folded ones too (${rows.length - 1} rows for ${all} lines, ${lines} shown)`);
     await chk(page, sum('Certified amount') === 694 && sum('Withheld amount') === 2060, `costing csv: its amounts add up to the screen, $694 certifiable and $2,060 withheld (${sum('Certified amount')}, ${sum('Withheld amount')})`);
     await screenOk(page, errors, 'costing lines');
     await page.getByTestId('bills-lines').click();
@@ -195,7 +199,11 @@ async function phone() {
     const inView = await page.evaluate(() => { const b = document.querySelector('[data-testid="money-certify"]').getBoundingClientRect(); return b.top >= 0 && b.bottom <= innerHeight; });
     await chk(page, inView, 'costing 390: Certify is on the first screen');
     await page.getByTestId('money-piece-1302-proof_missing').click();
-    await chk(page, await until(page, () => !!document.querySelector('[data-testid="money-foot"] [data-testid="money-detail"] [data-testid="money-slot"]')), 'costing 390: a held piece opens in the bottom sheet');
+    await chk(page, await until(page, () => { const d = document.querySelector('[data-testid="money-detail"] [data-testid="money-slot"]'); const bars = [...document.querySelectorAll('[data-testid^="money-unit-"]')]; return !!d && bars.every((b) => d.getBoundingClientRect().top >= b.getBoundingClientRect().bottom - 1); }), 'costing 390: a held piece opens under the unit bars, not over them');
+    // Retainage on a phone: the releasable floor's one button and the held floor's blocker, nothing off the screen.
+    await page.evaluate(() => document.querySelector('[data-testid="retain-release-20"]').scrollIntoView({ block: 'center' }));
+    const r = await page.evaluate(() => { const b = document.querySelector('[data-testid="retain-release-20"]').getBoundingClientRect(); return { h: Math.round(b.height), right: Math.round(b.right), w: innerWidth, blk: document.querySelector('[data-testid="retain-blockers-11"]')?.innerText.trim() }; });
+    await chk(page, r.h >= 44 && r.right <= r.w && /^Held: HL-\d+ is open\.$/.test(r.blk ?? ''), `costing 390: Release $135 on floor 20 is a full tap target and floor 11 names its blocker (${JSON.stringify(r)})`);
     await screenOk(page, errors, 'costing 390 money', { shift: true });
     await go(page, '?mock&role=approver&view=panel&issue=HL-21');
     await page.getByTestId('ledger').waitFor();
@@ -206,6 +214,35 @@ async function phone() {
   }
 }
 
+/**
+ * Retainage by floor (beats Procore Pay, whose retention release has no tie to punch proof): Megan sees VoltLine's $180
+ * held on WO-122, releases floor 20 ($135, every item proven) once, and floor 11 stays held by the item she can open.
+ * QA reads it (who may release is the server's check; the preview's person is a Jira admin, so tests/retention.test.ts
+ * covers the refusal).
+ */
+async function retainage() {
+  const { context, page, errors } = await openPage(browser, `${BILLS}&reset`, '[data-testid="money-tower"]', { name: 'cost-retain' });
+  try {
+    await page.getByTestId('retainage').waitFor({ timeout: 20000 });
+    await chk(page, (await text(page, '[data-testid="retain-release-20"]')).trim() === 'Release $135 on floor 20', 'costing retainage: the releasable floor shows Release $135 on floor 20');
+    const blk = (await text(page, '[data-testid="retain-blockers-11"]')).replace(/\s+/g, ' ').trim();
+    await chk(page, /^Held: HL-\d+ is open\.$/.test(blk), `costing retainage: floor 11 names the item that holds its $45 (${blk})`);
+    await timed('cost-retain', () => page.getByTestId('retain-release-20').click(), visible(page, '[data-testid="retain-msg"]'));
+    await chk(page, /^\$135 released on floor 20\./.test((await text(page, '[data-testid="retain-msg"]')).trim()), 'costing retainage: $135 released on floor 20');
+    const again = await call(page, 'releaseRetainage', { woId: 'WO-122', floor: 'A-20' });
+    await chk(page, again.ok && again.data.already && again.data.amount === 0, 'costing retainage: a second release moves nothing');
+    const audit = await call(page, 'retainage', {});
+    await chk(page, audit.ok && audit.data.workorders[0].released === 135 && audit.data.workorders[0].held === 45, 'costing retainage: $135 released once, $45 still held');
+    await call(page, 'setActingRole', { role: 'qa' });
+    const qa = await call(page, 'retainage', {});
+    await chk(page, qa.ok && qa.data.workorders.length === 1, 'costing retainage: QA reads the same retainage');
+    await screenOk(page, errors, 'costing retainage');
+  } finally {
+    await snap(page, 'costing-retain-end');
+    await context.close();
+  }
+}
+
 export default async function () {
-  await runGroups({ day, phone });
+  await runGroups({ day, phone, retainage });
 }

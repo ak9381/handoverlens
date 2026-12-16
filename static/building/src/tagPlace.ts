@@ -84,3 +84,30 @@ export function rowTags(tags: TagAt[], frame: { width: number; height: number },
   });
   return out;
 }
+
+/**
+ * True when the straight line from the camera to a point crosses the tower's box first (both in the tower's own frame,
+ * centred on its axis, ground at 0): the point is hidden behind the tower. top: the tower's height as drawn (a picked
+ * floor lifts the ones above it away).
+ */
+export function behindTower(cam: { x: number; y: number; z: number }, end: { x: number; y: number; z: number }, box: { w: number; d: number; top: number }): boolean {
+  let t0 = 0;
+  let t1 = 0.98;
+  const lo = [-box.w / 2, 0, -box.d / 2];
+  const hi = [box.w / 2, box.top, box.d / 2];
+  const a = [cam.x, cam.y, cam.z];
+  const d = [end.x - cam.x, end.y - cam.y, end.z - cam.z];
+  for (let i = 0; i < 3; i++) {
+    if (Math.abs(d[i]) < 1e-9) {
+      if (a[i] < lo[i] || a[i] > hi[i]) return false;
+      continue;
+    }
+    let ta = (lo[i] - a[i]) / d[i];
+    let tb = (hi[i] - a[i]) / d[i];
+    if (ta > tb) [ta, tb] = [tb, ta];
+    t0 = Math.max(t0, ta);
+    t1 = Math.min(t1, tb);
+    if (t0 > t1) return false;
+  }
+  return true;
+}

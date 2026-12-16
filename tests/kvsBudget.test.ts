@@ -77,6 +77,7 @@ const JOURNEYS: Record<string, () => Promise<unknown>> = {
   'tower dashboard load': async () => { for (const n of ['whoami', 'getPlanView', 'getDashboard', 'getProcedureChanges', 'musterToday', 'agentActivity', 'contractorScorecard', 'graphStatus']) await resolve(n); },
   'tower dashboard load (getHome, one call)': async () => { await resolve('getHome'); },
   'issue panel open (getIssuePanel, one call)': async () => { await resolve('getContextIssue'); await resolve('getIssuePanel'); },
+  'Money lens retainage': async () => { await resolve('retainage'); },
   'VP page load': async () => { for (const n of ['whoami', 'getVpSummary']) await resolve(n); },
   'issue panel open': async () => { for (const n of ['getContextIssue', 'whoami', 'getSnagChain', 'getItemTrail', 'waitingFor', 'getMaterials', 'getRoomScan', 'contractorScorecard']) await resolve(n); },
   'unit open (3D)': async () => { const u = (await site.store.listUnits())[0]; tally = zero(); await resolve('getUnit', { unitId: u.unitId }); await resolve('getUnitItems', { unitId: u.unitId }); },
@@ -128,8 +129,12 @@ const JOURNEYS: Record<string, () => Promise<unknown>> = {
 const CEILING: Record<string, number> = {
   // 17 Dec: +16 KB and +8 KB, Agent activity's sample Rovo calls run on the seed so their rows say what is true there
   // (four single-item reads and the procedure search), and the reset reads the old rows to clear them.
-  'demo first load (Try the demo, all parts)': 626688,
-  'demo reset (UI, batches of 5)': 544768,
+  // 17 Dec (retainage): +2.5 KB and +3.6 KB, the demo's certified VoltLine Pay app #1 (its frozen sheet) is read back
+  // while the seed refreshes the bills, and the retainage release rows are listed to clear them.
+  'demo first load (Try the demo, all parts)': 632832,
+  'demo reset (UI, batches of 5)': 552960,
+  // New 17 Dec: the Money lens's retainage, every work order's stored inputs once and the release rows.
+  'Money lens retainage': 78848,
   'tower dashboard load': 317440,
   'VP page load': 222208,
   'tower dashboard load (getHome, one call)': 182272,
@@ -157,10 +162,13 @@ const CEILING: Record<string, number> = {
 /** Write ceilings (bytes written; $1.09/GB, 20x the read price): today's plus 10%. Reads-only screens stay at 0. */
 const CEILING_W: Record<string, number> = {
   // 17 Dec: +7 KB each, Agent activity's six sample rows (and the refused sample proposal's audit line) written again.
-  'demo first load (Try the demo, all parts)': 311296,
+  // 17 Dec (retainage): +2 KB, the demo's certified VoltLine Pay app #1 with its frozen sheet.
+  'demo first load (Try the demo, all parts)': 315392,
   // 15 Dec wave 2: +3 KB, the back-charge ledger rows of the demo's 5 chargeable items written again (src/core/ledger.ts).
   // 16 Dec: +1 KB, the demo's three refused closes and the phone capture's triage line and sample clip (live 16 Dec fixes).
-  'demo reset (UI, batches of 5)': 275456,
+  // 17 Dec (retainage): +1 KB, the certified VoltLine Pay app #1 written again.
+  'demo reset (UI, batches of 5)': 278528,
+  'Money lens retainage': 0,
   'tower dashboard load': 0,
   'VP page load': 0,
   'tower dashboard load (getHome, one call)': 0,

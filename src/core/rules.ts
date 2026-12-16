@@ -40,6 +40,46 @@ export const PROOF_ASK: ProofAskRule = {
   configurable: true,
 };
 
+/**
+ * Retainage (retention) held from each certified pay application (src/core/retention.ts). pct: the default percentage
+ * when a work order sets none; absent means no default is claimed and the billing engineer sets it per work order.
+ * Release floor by floor once every punch item there is proven is the contract's term, never the statute's: the statute
+ * only says how long the owner must keep its own reserve. Indicative, not legal advice.
+ */
+export type RetainageRule = { pct?: number; daysAfterCompletion?: number; source: string; url?: string; note: string; configurable: true };
+
+/**
+ * Texas, checked 17 Dec 2026 against the official text (statutes.capitol.texas.gov, Property Code ch. 53 as amended by
+ * HB 2237, in force 1 Jan 2022). §53.101(a): "During the progress of work under an original contract for which a
+ * mechanic's lien may be claimed and for 30 days after the work under the contract is completed, the owner shall
+ * reserve: (1) 10 percent of the contract price of the work to the owner; or (2) 10 percent of the value of the work,
+ * measured by the proportion that the work done bears to the work to be done". §53.102: the reserve secures the people
+ * who did the labor and furnished the material. §53.105: an owner who does not reserve is liable up to what it should
+ * have kept. §53.001: completion excludes "warranty work or replacement or repair of the work", so punch repairs do not
+ * move the completion date. The statute binds the owner on the original contract and sets no cap for private work; the
+ * builder's own retainage to a trade is set in the subcontract. Prompt pay (ch. 28) has no retainage release clock for
+ * private work: §28.002 gives the owner 35 days to pay a request and the contractor 7 days to pay its trades after it is
+ * paid. Residential projects (§53.001) are not excluded from §53.101.
+ */
+export const TX_RETAINAGE: RetainageRule = {
+  pct: 10,
+  daysAfterCompletion: 30,
+  source: 'Tex. Prop. Code §53.101 (owner reserves 10% until 30 days after completion); §53.102, §53.105; §28.002',
+  url: 'https://statutes.capitol.texas.gov/Docs/PR/htm/PR.53.htm',
+  note: 'Indicative, not legal advice. Texas law has the owner reserve 10% until 30 days after completion, the default here. Your subcontract sets the number and the release; change it per work order in Rates.',
+  configurable: true,
+};
+
+/**
+ * California: not checked against the statute text, so no default is claimed (pct absent). The billing engineer sets
+ * the percentage per work order. Civil Code §8800 to §8822 covers private works payment and retention.
+ */
+export const CA_RETAINAGE: RetainageRule = {
+  source: 'Cal. Civ. Code §8800 to §8822 (private works payment and retention), not checked here',
+  note: 'Indicative, not legal advice. No default percentage: set the retainage from your subcontract per work order in Rates.',
+  configurable: true,
+};
+
 export type RulesPack = {
   /** 'custom': read from an approved Local rules page in Confluence. 'IN-RERA': kept data only, never offered. */
   id: RulesPackId | 'IN-RERA' | 'custom';
@@ -59,6 +99,8 @@ export type RulesPack = {
   timeZone: string;
   /** Notice to cure before a back-charge. Absent (a custom or older pack): CURE_NOTICE. */
   cure?: CureRule;
+  /** Retainage on pay applications. Absent (a custom or older pack): no default percentage. */
+  retainage?: RetainageRule;
 };
 
 export const RULES: Record<RulesPackId, RulesPack> = {
@@ -87,6 +129,7 @@ export const RULES: Record<RulesPackId, RulesPack> = {
     locale: 'en-US',
     timeZone: 'America/Chicago',
     cure: CURE_NOTICE,
+    retainage: TX_RETAINAGE,
   },
   'US-CA': {
     id: 'US-CA',
@@ -109,6 +152,7 @@ export const RULES: Record<RulesPackId, RulesPack> = {
     locale: 'en-US',
     timeZone: 'America/Los_Angeles',
     cure: CURE_NOTICE,
+    retainage: CA_RETAINAGE,
   },
 };
 

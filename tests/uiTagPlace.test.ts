@@ -1,7 +1,7 @@
 // The money lens's tags beside the 3D tower (live 17 Dec: "1302 $1,100" sat on the red unit; 1003 and 0903 floated with
 // no unit): every tag stands outside the drawing, inside the frame, never on another tag.
 import { describe, expect, it } from 'vitest';
-import { placeTags, rowCount, rowTags, type TagAt } from '../static/building/src/tagPlace';
+import { behindTower, placeTags, rowCount, rowTags, type TagAt } from '../static/building/src/tagPlace';
 
 const frame = { width: 780, height: 360 };
 const overlap = (a: { x: number; y: number; w: number; h: number }, b: { x: number; y: number; w: number; h: number }) => a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h;
@@ -58,5 +58,24 @@ describe('tags in rows above the drawing (a narrow frame)', () => {
     expect(rowCount(wide.map((t) => t.w), narrow.width)).toBe(2);
     const out = rowTags(wide, narrow, 150);
     for (let i = 0; i < out.length; i++) for (let j = i + 1; j < out.length; j++) expect(overlap({ ...out[i], w: 98, h: 24 }, { ...out[j], w: 98, h: 24 })).toBe(false);
+  });
+});
+
+// Live 17 Dec: after closing a piece, "1302 $1,100" pointed into the grey tower with its unit's blocks out of sight.
+describe('a unit behind the tower shows no tag', () => {
+  const box = { w: 40, d: 30, top: 60 };
+  it('a block end on the far side of the tower is hidden; on the near side it is not', () => {
+    const cam = { x: 100, y: 40, z: 100 };
+    expect(behindTower(cam, { x: -25, y: 30, z: 0 }, box)).toBe(true);
+    expect(behindTower(cam, { x: 25, y: 30, z: 0 }, box)).toBe(false);
+  });
+  it('seen from above the roof, a point on a lower floor beside the tower is not hidden', () => {
+    expect(behindTower({ x: -40, y: 200, z: 5 }, { x: -25, y: 10, z: 0 }, box)).toBe(false);
+    expect(behindTower({ x: 30, y: 200, z: 5 }, { x: -25, y: 10, z: 0 }, box)).toBe(true);
+  });
+  it('a lower top (floors lifted away) lets the camera see over it', () => {
+    const cam = { x: 100, y: 40, z: 0 };
+    expect(behindTower(cam, { x: -25, y: 39, z: 0 }, box)).toBe(true);
+    expect(behindTower(cam, { x: -25, y: 39, z: 0 }, { ...box, top: 20 })).toBe(false);
   });
 });

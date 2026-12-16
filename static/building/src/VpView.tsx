@@ -4,6 +4,7 @@
 // counted by the service (getVpSummary); nothing here counts.
 import { Fragment, Suspense, lazy, useCallback, useEffect, useId, useState } from 'react';
 import type { Cited, Discrepancy, ProjectOption, Rollup as RollupData, VpSummary } from '@app/core/vpTypes';
+import type { VpRetainage } from '@app/service/vp';
 import type { Role } from '@app/core/types';
 import type { PlanUnit } from '@app/service/service';
 import { askAgent, call } from './api';
@@ -17,7 +18,7 @@ import { causeOf, citedLabel, isIssueKey, projectsLine } from './vpMath';
 // The rework tower brings the 3D code with it: loaded only where it is drawn, so the VP gadget stays light.
 const ReworkTower = lazy(() => import('./ReworkTower'));
 
-export type Summary = VpSummary & { projectName: string; projects: ProjectOption[]; ratesNote?: string };
+export type Summary = VpSummary & { projectName: string; projects: ProjectOption[]; retainage?: VpRetainage; ratesNote?: string };
 export const REFUSED = 'The VP view is for the site team. Ask a Jira admin to add you in SmartSnagFix setup.';
 export const EMPTY = 'No punch items yet. Numbers appear when QA raises the first one.';
 
@@ -64,9 +65,9 @@ const NUMS: { key: NumKey; label: string }[] = [
 
 /** The one ruled strip. A cell with items behind it opens them under the strip. Overdue is red only when not zero. */
 export function VpStrip({ s, onKey }: { s: Summary; onKey: (k: string) => void }) {
-  const [open, setOpen] = useState<NumKey | null>(null);
+  const [open, setOpen] = useState<NumKey | 'retainage' | null>(null);
   const id = useId();
-  const shown = open ? NUMS.find((n) => n.key === open)! : null;
+  const shown = open && open !== 'retainage' ? NUMS.find((n) => n.key === open)! : null;
   return (
     <>
       <div className="hl-kpis strip hl-vp-strip" data-testid="vp-strip">
@@ -88,8 +89,20 @@ export function VpStrip({ s, onKey }: { s: Summary; onKey: (k: string) => void }
             <div key={key} className={`hl-kpi ${tone}`} data-testid={`vp-num-${key}`}>{body}</div>
           );
         })}
+        {/* Retainage from certified pay apps, read only: the billing engineer releases it on the Money lens. */}
+        {s.retainage && (
+          <button type="button" className="hl-kpi" aria-expanded={open === 'retainage'} aria-controls={id} onClick={() => setOpen(open === 'retainage' ? null : 'retainage')} data-testid="vp-num-retainage" title={s.retainage.lines.join(' ')}>
+            <b className="mono">{s.retainage.text}</b>
+            <span>retainage, {s.retainage.releasableText} can be released</span>
+          </button>
+        )}
       </div>
-      <p id={id} className="hl-vp-open" hidden={!shown} data-testid="vp-num-items">
+      {open === 'retainage' && s.retainage && (
+        <p id={id} className="hl-vp-open" data-testid="vp-retainage">
+          {s.retainage.lines.join(' ')} {s.retainage.sources.length > 0 && <Keys keys={s.retainage.sources} onKey={onKey} />}
+        </p>
+      )}
+      <p id={open === 'retainage' ? undefined : id} className="hl-vp-open" hidden={!shown} data-testid="vp-num-items">
         {shown && (
           <>
             <span>{citedLabel({ ...s.numbers[shown.key], sources: [] }, shown.label)}:</span> <Keys keys={s.numbers[shown.key].sources} onKey={onKey} />
