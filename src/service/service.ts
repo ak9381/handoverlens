@@ -24,6 +24,7 @@ import { LoopDesk } from './loop';
 import { RecheckDesk } from './recheck';
 import { WalkDesk } from './qaWalk';
 import { DisputeDesk } from './dispute';
+import { SendListDesk } from './sendList';
 import { isHazard } from '../core/hazard';
 import { parseSeverity, parseWalk, severityOf, suggestsQuickFix, SEVERITY_WORDS, WITHDRAWN_LABEL, CAPTURE_PROPERTY, type Severity } from '../core/severity';
 import { LedgerDesk } from './ledger';
@@ -2579,11 +2580,17 @@ export class HandoverService {
   /** A quick fix needs no plan: its portal request goes to the contractor as soon as it is routed. */
   private async portalForQuick(snag: Snag, contractor: string | undefined): Promise<void> {
     if (snag.lane !== 'quick' || !snag.woId || snag.triage === 'pending') return;
+    await this.ensurePortalRequest(snag, contractor);
+  }
+
+  /** The item's repair request, raised and saved on the item when it has none (quick fixes, a contractor's list). */
+  private async ensurePortalRequest(snag: Snag, contractor: string | undefined): Promise<string | undefined> {
     const key = await this.raisePortalFor(snag, contractor);
     if (key && key !== snag.portalRequestKey) {
       const cur = await this.store.getSnag(snag.issueKey);
       if (cur) await this.store.atomically([{ kind: 'snag', value: { ...cur, portalRequestKey: key } }]);
     }
+    return key;
   }
 
   private async raisePortalFor(snag: Snag, contractor: string | undefined): Promise<string | undefined> {
@@ -3193,6 +3200,26 @@ export class HandoverService {
     });
   }
   disputePayer(caller: Caller, p: { issueKey: string; reason: string }) { return this.disputes.disputePayer(caller, p); }
+
+  // ---------- a contractor's list as one message (src/service/sendList.ts) ----------
+  protected get sendList(): SendListDesk {
+    return new SendListDesk({
+      deps: this.deps,
+      store: this.store,
+      now: () => this.now(),
+      viewer: (c) => this.viewer(c),
+      safe: (fn) => this.safe(fn),
+      loadChain: (k) => this.loadChain(k),
+      nameOf: (a, v) => this.nameOf(a, v),
+      rules: (s) => this.rulesOf(s),
+      audit: (k, a, act, d) => this.audit(k, a, act, d),
+      portalRequest: (sn, contractor) => this.ensurePortalRequest(sn, contractor),
+      held: (wos, s) => this.billing.crewMoneyFor(wos, s),
+    });
+  }
+  getContractorList(caller: Caller, p: { company?: unknown }) { return this.sendList.getContractorList(caller, p); }
+  sendContractorList(caller: Caller, p: { company?: unknown; sig?: unknown }) { return this.sendList.sendContractorList(caller, p); }
+  portalListView(caller: Caller, p: { requestKey?: unknown }) { return this.sendList.portalListView(caller, p); }
 
   // ---------- back-charge ledger (src/service/ledger.ts) ----------
   protected get ledger(): LedgerDesk {

@@ -273,6 +273,12 @@ export async function openVpTab() {
   if (path) await router.open(path);
 }
 
+/** A full URL from inside Jira or the portal (Forge's router opens it). */
+export async function openUrl(url: string) {
+  const { router } = await import('@forge/bridge');
+  await router.open(url);
+}
+
 export async function openIssue(issueKey: string, siteUrl?: string) {
   if (isForge) {
     const { router } = await import('@forge/bridge');

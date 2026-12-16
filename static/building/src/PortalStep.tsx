@@ -6,7 +6,10 @@ import type { FixerPortalView } from '@app/service/fixers';
 import FixerPortal from './FixerPortal';
 import { ReplayButton } from './Replay';
 import { formatLimit } from '@app/core/limit';
-import { call } from './api';
+import { call, isForge, openUrl } from './api';
+import type { ContractorListView } from '@app/service/sendList';
+import { dueWords, heldWords } from '@app/core/sendList';
+import './styles/sendlist.css';
 import { preparePhoto } from './photo';
 import { ErrorMsg, HoldTag, Skeleton, Spinner, Stepper, WhyDisabled } from './ui';
 import ContractorActions from './ContractorActions';
@@ -27,12 +30,14 @@ const requestParam = () => new URLSearchParams(location.search).get('request') ?
 export default function PortalStep() {
   const [owner, setOwner] = useState<OwnerView | null | undefined>(undefined);
   const [fixer, setFixer] = useState<FixerPortalView | null | undefined>(undefined);
+  const [list, setList] = useState<CrewList | null>(null);
   useEffect(() => {
     call<OwnerView>('ownerView', { requestKey: requestParam() }).then(async (r) => {
-      // Not an owner's report: maybe a fixer's own request (joining, or a job to price).
+      // Not an owner's report: maybe a fixer's own request (joining, or a job to price), or a contractor's list.
       if (!r.ok) {
-        const f = await call<FixerPortalView>('fixerPortalView', { requestKey: requestParam() });
+        const [f, l] = await Promise.all([call<FixerPortalView>('fixerPortalView', { requestKey: requestParam() }), call<CrewList>('portalListView', { requestKey: requestParam() })]);
         setFixer(f.ok ? f.data : null);
+        setList(l.ok ? l.data : null);
       }
       setOwner(r.ok ? r.data : null);
     });
@@ -40,7 +45,37 @@ export default function PortalStep() {
   if (owner === undefined) return <Spinner />;
   if (owner) return <OwnerScreen v={owner} onChange={setOwner} />;
   if (fixer) return <FixerPortal v={fixer} onChange={setFixer} />;
+  if (list) return <CrewListScreen v={list} />;
   return <ContractorStep />;
+}
+
+type CrewList = Pick<ContractorListView, 'company' | 'day' | 'items' | 'sent'>;
+
+const upper = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
+/** The contractor's list request: every open item, each row opening that item's own step screen in the portal. */
+function CrewListScreen({ v }: { v: CrewList }) {
+  // In the preview the portal is this page, so a row opens the item's request here.
+  const href = (i: CrewList['items'][number]) => (isForge ? i.link : i.requestKey ? `?mock&view=portal&request=${i.requestKey}` : undefined);
+  return (
+    <div className="hl-portal" data-testid="crew-list">
+      <h1 className="hl-portal-title">{v.company}: {v.items.length} open {v.items.length === 1 ? 'item' : 'items'}</h1>
+      {v.sent && <p className="hl-portal-lead" data-testid="crew-list-sent">{v.sent}</p>}
+      <ul className="hl-plist">
+        {v.items.map((i) => (
+          <li key={i.issueKey} data-testid={`crew-list-${i.issueKey}`}>
+            <a href={href(i)} onClick={isForge && i.link ? (e) => { e.preventDefault(); void openUrl(i.link!); } : undefined}>
+              <span className="hl-plist-where"><HoldTag issueKey={i.issueKey} /> {i.unit}, {i.room}</span>
+              <span className="hl-plist-what">{i.wrong}</span>
+              <span className="hl-plist-next">{i.next}</span>
+              {i.due && <span className={`hl-plist-due${i.due < v.day ? ' late' : ''}`}>{upper(dueWords(i.due, v.day))}</span>}
+              {!!i.held && <span className="hl-plist-due held">{heldWords(i)}</span>}
+            </a>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function OwnerScreen({ v, onChange }: { v: OwnerView; onChange: (v: OwnerView) => void }) {

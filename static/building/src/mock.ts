@@ -103,13 +103,16 @@ async function sampleJpeg(shade: number, step: number): Promise<Uint8Array> {
   return Uint8Array.from(bin, (ch) => ch.charCodeAt(0));
 }
 
+/** The contractor portal (DCP) as Set up DemoDev makes it on a site with Jira Service Management. */
+const PREVIEW_PORTAL = { projectKey: 'DCP', serviceDeskId: '14', requestTypeId: '320', ownerRequestTypeId: '321', url: 'https://demodev.example.atlassian.net/servicedesk/customer/portal/14' };
+
 /** The phone app's part, played in the preview: attach and comment as the crew, then the comment trigger runs. */
 async function phoneSteps(svc: PhoneDesk, store: MemoryStore, jira: FakeJira) {
   const crew = 'aquaseal-crew-phone';
   const s = await store.getSettings();
   const sn = await store.getSnag('HL-3');
   if (!sn) return;
-  await store.putSettings({ ...s, portal: s.portal ?? { projectKey: 'DCP', serviceDeskId: '14', requestTypeId: '320', ownerRequestTypeId: '321', url: 'https://demodev.example.atlassian.net/servicedesk/customer/portal/14' }, portalCompanyMap: { ...(s.portalCompanyMap ?? {}), [crew]: 'AquaSeal Contractors' } });
+  await store.putSettings({ ...s, portal: s.portal ?? PREVIEW_PORTAL, portalCompanyMap: { ...(s.portalCompanyMap ?? {}), [crew]: 'AquaSeal Contractors' } });
   const key = sn.portalRequestKey ?? 'DCP-1';
   await jira.linkIssues(key, 'HL-3');
   await store.putSnag({ ...sn, portalRequestKey: key });
@@ -250,6 +253,8 @@ export async function createMock() {
   // ?phonestep (mock only): the AquaSeal crew sends HL-3 steps 3 to 6 from the phone app, as comments on its repair
   // request, through the same trigger the site runs. The panel's proof line and the bill check then show phone steps.
   if (q.has('phonestep') && !(await store.listRecords('HL-3')).some((r) => r.channel === 'phone')) await phoneSteps(svc, store, jira);
+  // ?portal (mock only): the site has the contractor portal, so a contractor's list can be sent and opened there.
+  if (q.has('portal') && !(await store.getSettings()).portal) await store.putSettings({ ...(await store.getSettings()), portal: PREVIEW_PORTAL });
   // ?demotools: Demo tools turned on in Setup for this load only (a later load without it shows none).
   const st = await store.getSettings();
   if (!!st.demoTools !== q.has('demotools')) await store.putSettings({ ...st, demoTools: q.has('demotools') || undefined });

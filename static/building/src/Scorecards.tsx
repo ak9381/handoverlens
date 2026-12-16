@@ -1,9 +1,11 @@
 // Contractor records, counted from stored punch items and claims: the record that opens under a contractor's bar on
-// the Overview, and the one-line record shown when QA picks a contractor on a punch item. Read only.
+// the Overview, and the one-line record shown when QA picks a contractor on a punch item. The record ends with
+// "Send AquaSeal their list" (SendList.tsx).
 import { useEffect, useState } from 'react';
 import type { Scorecards } from '@app/service/service';
 import type { Scorecard } from '@app/core/scorecard';
 import { call } from './api';
+import { SendList } from './SendList';
 import './styles/ledger.css';
 
 /** Cards the caller may see, or null (none yet, or not allowed: owners and witnesses get nothing). A null key skips the call. */
@@ -52,6 +54,7 @@ export function ContractorRecord({ id, cards, d, onOpenSnag }: { id: string; car
           ))}
         </div>
       ))}
+      {cards[0] && <SendList company={cards[0].contractor} />}
     </div>
   );
 }

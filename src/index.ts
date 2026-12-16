@@ -116,6 +116,8 @@ resolver.define('runningBills', async (req: Req) => service().runningBills(calle
 resolver.define('runningBillSheet', async (req: Req) => service().runningBillSheet(caller(req), req.payload ?? {}));
 resolver.define('crewMoney', async (req: Req) => service().crewMoney(caller(req)));
 resolver.define('askForProof', async (req: Req) => service().askForProof(caller(req), req.payload ?? {}));
+resolver.define('getContractorList', async (req: Req) => service().getContractorList(caller(req), req.payload ?? {}));
+resolver.define('sendContractorList', async (req: Req) => service().sendContractorList(caller(req), req.payload ?? {}));
 resolver.define('portalMoney', async (req: Req) => service('app').portalMoney(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('certifyRunningBill', async (req: Req) => service().certifyRunningBill(caller(req), req.payload ?? {}));
 resolver.define('writeCertificationPage', async (req: Req) => service().writeCertificationPage(caller(req), req.payload ?? {}));
@@ -141,6 +143,7 @@ resolver.define('createFlatReport', async (req: Req) => service().createFlatRepo
 // company against the work order first, then reads the request's link with the app's rights.
 const portalRequestKey = (req: Req) => String((req.context as { extension?: { request?: { key?: string } } }).extension?.request?.key ?? req.payload?.requestKey ?? '');
 resolver.define('portalView', async (req: Req) => service('app').portalView(caller(req), { requestKey: portalRequestKey(req) }));
+resolver.define('portalListView', async (req: Req) => service('app').portalListView(caller(req), { requestKey: portalRequestKey(req) }));
 resolver.define('portalDispute', async (req: Req) => service('app').portalDispute(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('portalNeedAccess', async (req: Req) => service('app').portalNeedAccess(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));
 resolver.define('portalDisputePayer', async (req: Req) => service('app').portalDisputePayer(caller(req), { ...req.payload, requestKey: portalRequestKey(req) }));

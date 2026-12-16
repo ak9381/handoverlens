@@ -151,8 +151,9 @@ export class FakeJira implements Jira {
   attachments = new Map<string, { issueKey: string; fileName: string; mimeType: string; base64: string; author?: string }>();
   /** Who the app's own uploads are from (Jira records the calling user). */
   uploader = 'local-demo-user';
-  snapshot() { return { counter: this.counter, issues: [...this.issues], attachments: [...this.attachments], properties: [...this.properties] }; }
-  restore(d: ReturnType<FakeJira['snapshot']>) { this.counter = d.counter; this.issues = new Map(d.issues); this.attachments = new Map(d.attachments ?? []); this.properties = new Map(d.properties ?? []); }
+  // Portal requests and their links are kept too, so a request the app raised still opens after a reload (mock mode).
+  snapshot() { return { counter: this.counter, issues: [...this.issues], attachments: [...this.attachments], properties: [...this.properties], links: [...this.links], portalRequests: [...this.portalRequests], participants: [...this.participants] }; }
+  restore(d: Partial<ReturnType<FakeJira['snapshot']>> & Pick<ReturnType<FakeJira['snapshot']>, 'counter' | 'issues'>) { this.counter = d.counter; this.issues = new Map(d.issues); this.attachments = new Map(d.attachments ?? []); this.properties = new Map(d.properties ?? []); this.links = new Map(d.links ?? []); this.portalRequests = [...(d.portalRequests ?? [])]; this.participants = new Map(d.participants ?? []); }
   async setWaitingProperty(key: string, value: WaitingProp | null) {
     if (value) this.properties.set(`${key}/${WAITING_PROP}`, clone(value));
     else this.properties.delete(`${key}/${WAITING_PROP}`);

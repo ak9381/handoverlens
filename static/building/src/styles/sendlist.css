@@ -1,0 +1,21 @@
+/* A contractor's list as one message: the message as the crew will read it, one Send, the CSV, the last send. */
+.hl-sendlist { display: grid; gap: var(--hl-s-100); margin-top: var(--hl-s-100); color: var(--hl-text); }
+.hl-sendlist > .hl-btn { justify-self: start; }
+.hl-sendlist-to { margin: 0 0 var(--hl-s-075); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); }
+.hl-sendlist-msg { max-width: 72ch; max-height: 22rem; overflow: auto; margin: 0; padding: var(--hl-s-150); border-radius: var(--hl-r-md); background: var(--hl-sunken); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); white-space: pre-wrap; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.hl-sendlist-note { margin: var(--hl-s-075) 0 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+.hl-sendlist-acts { display: flex; flex-wrap: wrap; align-items: center; gap: var(--hl-s-100); margin-top: var(--hl-s-150); }
+.hl-sendlist-done { margin: 0; font-weight: 600; color: var(--hl-verified-text); }
+.hl-sendlist-sent { margin: 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+/* The crew's list in the portal: one row per item, its link the whole row. */
+.hl-plist { margin: var(--hl-s-150) 0 0; padding: 0; list-style: none; border-top: 1px solid var(--hl-border); }
+.hl-plist li { border-bottom: 1px solid var(--hl-border); }
+.hl-plist a { display: grid; gap: 2px; padding: var(--hl-s-150) 0; color: var(--hl-text); text-decoration: none; min-height: 44px; }
+.hl-plist a:hover .hl-plist-what { text-decoration: underline; }
+.hl-plist-where { font-weight: 600; }
+.hl-plist-next, .hl-plist-due { font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); font-variant-numeric: tabular-nums; }
+.hl-plist-due.held { color: var(--hl-fixing-text); }
+.hl-plist-due.late { color: var(--hl-open-text); font-weight: 600; }
+@media (max-width: 600px) {
+  .hl-sendlist-acts .hl-btn { min-height: 44px; }
+}
