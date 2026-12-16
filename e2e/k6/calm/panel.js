@@ -44,7 +44,7 @@ async function claimOnce() {
     try {
       withinBudget('HL-10 as QA', w, counts, HL10_BUDGET, HL10_BEFORE);
       ok((await drawn(page, '[data-testid="decide"] [data-testid="claim-6"]')) === 1 && (await drawn(page, '[data-testid="claim-6"]')) === 1, `${w}px HL-10: the claim (bars, reason, Accept, Send back) sits once, on the decision card`);
-      ok((await drawn(page, 'button')) > 0 && (await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /^Accept with (a )?reason$/.test(b.textContent.trim()) && b.getClientRects().length).length)) === 1, `${w}px HL-10: one Accept on screen`);
+      ok((await drawn(page, 'button')) > 0 && (await page.evaluate(() => [...document.querySelectorAll('button')].filter((b) => /^Accept$/.test(b.textContent.trim()) && b.getClientRects().length).length)) === 1, `${w}px HL-10: one Accept on screen`);
       ok((await drawn(page, '[data-testid="decide-claim"]')) === 1 && (await drawn(page, '[data-testid="decide-claim-back"]')) === 1, `${w}px HL-10: the card's buttons keep their test ids`);
       ok((await drawn(page, '[data-testid="step-detail"] [data-testid="photo-stamp"]')) === 0 && (await count(page, '[data-testid="decide"] img')) === 1, `${w}px HL-10: the step photo shows once, on the card`);
       ok((await drawn(page, '[data-testid="gate-go"]')) === 0 && !(await page.evaluate(() => [...document.querySelectorAll('[data-testid="gate"] button')].some((b) => /Ask SmartSnagFix/.test(b.textContent) && b.getClientRects().length))), `${w}px HL-10: under the card the band carries no second button and no Ask`);
