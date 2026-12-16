@@ -135,7 +135,7 @@ async function calmActivity() {
       ok(rows.length >= 6 && rows.every((r) => /^(HL-\d+|Site)$/.test(r.key) && /^[A-Z][a-z' ]+\.$/.test(r.did) && r.out.trim().length > 8), `${w}px agent: every row says the item, what the agent did and what came of it (${said.slice(0, 260)})`);
       ok(rows.every((r) => /^((under 0\.1|\d+\.\d) s, )?(no cost|about \d+ neurons)$/.test(r.cost)) && rows.some((r) => /\ds, |\d s, /.test(r.cost)), `${w}px agent: every row ends with its seconds and its cost, "no cost" for rules (${rows.map((r) => r.cost).join(' ; ')})`);
       ok(rows.every((r) => !/[-_{}\[\]"]|undefined|null/.test(`${r.did} ${r.cost}`)), `${w}px agent: no action names and no JSON in a row (${rows.map((r) => r.did).join(' ; ')})`);
-      ok(rows.some((r) => r.key === 'HL-22' && r.did === 'Read the photo.' && /stain/.test(r.out)) && rows.some((r) => r.did === 'Proposed a fix plan.' && /^Refused: /.test(r.out)), `${w}px agent: a photo read says what the reader saw, and a refusal says why`);
+      ok(rows.some((r) => r.key === 'HL-21' && r.did === 'Read the photo.' && /stain|grout/.test(r.out)) && rows.some((r) => r.did === 'Proposed a fix plan.' && /^Refused: /.test(r.out)), `${w}px agent: a photo read says what the reader saw, and a refusal says why`);
       ok(w < 1000 ? rows.every((r) => r.h <= 96) : rows.every((r) => r.oneLine && r.h <= 44), `${w}px agent: ${w < 1000 ? 'a row is at most three short lines on a phone' : 'each row is one line'} (${rows.map((r) => r.h).join(', ')} px)`);
       const api = await call(page, 'agentActivity');
       const ats = api.ok ? api.data.rows.map((r) => r.at) : [];

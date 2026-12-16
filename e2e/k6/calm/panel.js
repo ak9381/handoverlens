@@ -56,10 +56,10 @@ async function claimOnce() {
       // A tap on the step's tile still shows its photo there.
       await page.locator('[data-testid="step-row-6"] button').click();
       ok(await until(page, () => !!document.querySelector('[data-testid="step-detail"] [data-testid="photo-stamp"]')), `${w}px HL-10: tapping step 6 shows its photo in the step`);
-      // Accept from the card, with a chip for the reason.
-      await page.locator('[data-testid="claim-6"] button', { hasText: 'Extra area opened' }).click();
+      // Accept from the card in one tap; the reason is optional and asked after (compete review 16 Dec).
       await page.getByTestId('decide-claim').click();
       if (await until(page, () => !!document.querySelector('[data-testid="demo-override"]'), null, 3000)) await page.getByTestId('demo-override').click();
+      if (await until(page, () => !!document.querySelector('[data-testid="claim-note"]'), null, 3000)) await page.locator('[data-testid="claim-note"] button', { hasText: 'Extra area opened' }).click();
       ok(await until(page, () => !document.querySelector('[data-testid="claim-6"]')), `${w}px HL-10: Accept on the card clears the claim`);
       await noShift(page, `${w}px HL-10`);
       const e = await errs(page);
