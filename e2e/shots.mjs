@@ -931,7 +931,8 @@ if (!ONLY || ONLY === 'views' || ONLY === 'bill') {
   await page.getByTestId('ra-cumulative-show').click();
   const wp = (await text(page, '[data-testid="ra-cum-WP-02"]')).replace(/\s+/g, ' ');
   // RA-1 certified 3 person-days on the membrane day, so RA-2's labour for it is held as already certified on RA-1.
-  check(/^Previous certified \$1,014; This bill \$260; To date \$1,274$/.test(cum) && /120 sq ft/.test(wp) && /Previous 0 sq ft \$0; This bill 40 sq ft \$260; To date 40 sq ft \$260; Balance 80 sq ft/.test(wp) && (await page.getByTestId('ra-cum-WP-02').locator('.hl-seg i').count()) === 2, `RA-2 chains on RA-1: previous, this bill, to date, and WP-02 balance 80 of 120 sq ft (${cum}; ${wp})`);
+  // Retainage is the Texas pack's 10% default (src/core/rules.ts TX_RETAINAGE): 10% of the $260 this bill certifies.
+  check(/^Previous certified \$1,014; This bill \$260; To date \$1,274; Retainage 10% \$26; Net this bill \$234$/.test(cum) && /120 sq ft/.test(wp) && /Previous 0 sq ft \$0; This bill 40 sq ft \$260; To date 40 sq ft \$260; Balance 80 sq ft/.test(wp) && (await page.getByTestId('ra-cum-WP-02').locator('.hl-seg i').count()) === 2, `RA-2 chains on RA-1: previous, this bill, to date, and WP-02 balance 80 of 120 sq ft (${cum}; ${wp})`);
   // The BOQ card beside it reloads after the certification: one bill, one answer ($260, not the $420 from before RA-1).
   if ((await page.getByTestId('boq-fold-show').getAttribute('aria-expanded')) !== 'true') await page.getByTestId('boq-fold-show').click();
   await page.waitForFunction(() => /\$260/.test(document.querySelector('[data-testid="boq-amounts-WP-02"]')?.textContent ?? ''), null, { timeout: 8000 }).catch(() => {});

@@ -49,7 +49,7 @@ import { FIXER_TRADES, fixerName, publicSearch, validZip, type PublicSearch } fr
 import { boxCenter, unitWords } from '../core/property';
 import { IMPORT_BATCH, parsePunchCsv } from '../core/punchCsv';
 import { scorecards } from '../core/scorecard';
-import { DEMO_RA1_CSV, DEMO_RA2_CSV } from '../seed/runningBill';
+import { DEMO_RA1_CSV, DEMO_RA2_CSV, DEMO_VOLT_RA1_CSV } from '../seed/runningBill';
 import type { AtomicOp, Caller, Deps, Settings } from './ports';
 import { PropertyBook } from './propertyBook';
 import { checkTriageChange, residentBrief, TRIAGE_FIELDS, type ResidentBrief, type TriageChange, type TriageField } from '../core/residentBrief';
@@ -387,7 +387,7 @@ export class HandoverService {
   /** Set while a demo build writes its items: bill parts are kept, and every snapshot is computed once at its end. */
   private billBatch = false;
   protected get graph(): GraphDesk {
-    return new GraphDesk({ deps: this.deps, store: this.store, now: () => this.now(), loadChain: (k) => this.loadChain(k), names: (a, s) => this.graphNames(a, s), heldLines: (w, s) => this.billing.heldLines(w, s) });
+    return new GraphDesk({ deps: this.deps, store: this.store, now: () => this.now(), loadChain: (k) => this.loadChain(k), names: (a, s) => this.graphNames(a, s), heldLines: (w, s) => this.billing.heldLines(w, s), moneyAll: (w, s) => this.billing.moneyAll(w, s) });
   }
 
   /**
@@ -3355,6 +3355,8 @@ export class HandoverService {
   runningBillSheet(caller: Caller, p: { woId: string; billNo: string }) { return this.billing.runningBillSheet(caller, p); }
   crewMoney(caller: Caller) { return this.billing.crewMoney(caller); }
   askForProof(caller: Caller, p: Parameters<BillingDesk['askForProof']>[1]) { return this.billing.askForProof(caller, p); }
+  retainage(caller: Caller) { return this.billing.retainage(caller); }
+  releaseRetainage(caller: Caller, p: Parameters<BillingDesk['releaseRetainage']>[1]) { return this.billing.releaseRetainage(caller, p); }
   /** The portal step: what this job holds on its work order's open pay application. The person is checked first. */
   async portalMoney(caller: Caller, p: { requestKey: string }): Promise<Result<{ job?: JobMoney }>> {
     return this.safe(async () => {
@@ -4955,12 +4957,27 @@ export class HandoverService {
     const variance = keys[SEED_SNAGS.findIndex((sn) => sn.claim?.seen !== undefined)];
     const rec = (await this.store.listRecords(variance)).find((r) => r.seq === 6);
     const s = await this.store.getSettings();
-    if (!rec || !variance) return this.billing.refreshAll();
     const dayOf = this.billing.dayOf(s);
+    if (!rec || !variance) return this.seedVoltBill(keys, dayOf).then(() => this.billing.refreshAll());
     const ra = await this.raPeriods(keys, rec.recordedAt);
     await this.billing.seedRunningBill(ra1Csv(keys, dayOf(rec.recordedAt)), 'WO-113', ra.ra1.from, ra.ra1.to, SEED_ACTORS.approver);
     await this.billing.seedBoqBill(DEMO_RA2_CSV, 'WO-113', ra.ra2.from, ra.ra2.to, SEED_ACTORS.approver);
+    await this.seedVoltBill(keys, dayOf);
     await this.billing.refreshAll();
+  }
+
+  /**
+   * VoltLine's fictional Pay app #1 on WO-122, certified 12 days ago by the demo's approver: retainage held on floor 20
+   * (every item proven: it can be released) and floor 11 (an item still open: held). See DEMO_VOLT_RA1_CSV.
+   */
+  private async seedVoltBill(keys: string[], dayOf: (iso: string) => string): Promise<void> {
+    const at = (unitId: string) => keys[SEED_SNAGS.findIndex((sn) => sn.unitId === unitId && sn.comebackOf === undefined)];
+    const [hl20, hl11] = [at('A-20-2004'), at('A-11-1103')];
+    if (!hl20 || !hl11) return;
+    const certifiedAt = new Date(Date.parse(this.now()) - 12 * 24 * HOUR).toISOString();
+    const to = dayOf(certifiedAt);
+    const from = dayOf(new Date(Date.parse(certifiedAt) - 30 * 24 * HOUR).toISOString());
+    await this.billing.seedCertifiedBill(DEMO_VOLT_RA1_CSV.replace(/\{HL20\}/g, hl20).replace(/\{HL11\}/g, hl11), 'WO-122', from, to, SEED_ACTORS.approver, certifiedAt, 'VoltLine pay app 1 (fictional sample).csv');
   }
 
   /** Jira issues for the seed items from `from` to the end of the seed, in seed order. */
@@ -5139,6 +5156,7 @@ function ra1Csv(keys: string[], day: string): string {
   return DEMO_RA1_CSV.replace(/\{DAY\}/g, day).replace(/\{HL10\}/g, variance).replace(/\{HL14\}/g, keys[comeback.comebackOf!]).replace(/\{HL19\}/g, keys[SEED_SNAGS.indexOf(comeback)]);
 }
 const CLAIMS_NOTE = 'An engineer (QA or approver) who did not record the step accepts each claim with a reason or sends it back. SmartSnagFix only shows them.';
+export type { RetainageView } from './billing';
 export type { BillStatements, RatesView, Scorecards, MusterToday, MusterRow, RunningBillList, RunningBillSheet, BoqView, BoqStatus } from './billing';
 export { parseRates } from './billing';
 export type ClaimView = Omit<ClaimLine, 'seq' | 'recordedAt' | 'reviewedBy'> & { step: number; reviewedBy?: string; statusText: string };

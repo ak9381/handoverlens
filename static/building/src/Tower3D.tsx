@@ -9,7 +9,7 @@ import { bucketColor, toneColor, useScene, type Bucket, type Palette } from './c
 import { lineOf, toneOf } from './tone';
 import { unitCount } from './words';
 import { fitView } from './unitGeometry';
-import { placeTags, rowCount, rowTags, type TagAt } from './tagPlace';
+import { behindTower, placeTags, rowCount, rowTags, type TagAt } from './tagPlace';
 
 export type TowerProps = {
   units: PlanUnit[];
@@ -35,7 +35,8 @@ export type MoneyKind = 'proven' | 'held' | 'back';
 export type MoneyPaint = { tag: string; line: string; parts: { amount: number; kind: MoneyKind }[] };
 /** max: the largest unit total, the scale every block is drawn to. picked: the unit whose piece is open. */
 /** The camera fits the lit units, and each tag stands in a column beside the drawing with a leader to its unit. */
-export type MoneyLens = { units: Record<string, MoneyPaint>; max: number; picked?: string | null };
+/** floors: retainage per floor ("release": every item there proven; "held": an item still holds it), drawn as a band. */
+export type MoneyLens = { units: Record<string, MoneyPaint>; max: number; picked?: string | null; floors?: Record<number, 'release' | 'held'> };
 /** A unit is as bad as its worst dollar: came back, then held, then proven. */
 export const moneyKind = (p: MoneyPaint): MoneyKind => (p.parts.some((x) => x.kind === 'back') ? 'back' : p.parts.some((x) => x.kind === 'held') ? 'held' : 'proven');
 const moneyColor = (k: MoneyKind, S: Palette) => (k === 'back' ? S.open : k === 'held' ? S.fixing : S.verified);
@@ -189,7 +190,8 @@ const blockLens = (paint: MoneyPaint, max: number) => paint.parts.map((p) => Mat
 const sideOf = (slot: (typeof FLAT_SLOTS)[number]) => { const f = flatWorld(slot); return f.x + f.w / 2 >= 0 ? 1 : -1; };
 
 /** Where a unit's tag leader ends and the box its unit and blocks fill, in its floor's frame (read by MoneyRig). */
-export type MoneyAnchor = { end: [number, number, number]; box: [number, number, number, number, number, number] };
+/** unit: the unit's own corners at mid height, where a leader ends when its blocks are hidden behind the tower. */
+export type MoneyAnchor = { end: [number, number, number]; box: [number, number, number, number, number, number]; unit: [number, number, number][] };
 
 /** A unit's pay app dollars pushed out of its side face: block length is dollars, on one scale for the tower. */
 function MoneyBlocks({ floor, slot, paint, max, onPick, anchor }: { floor: number; slot: (typeof FLAT_SLOTS)[number]; paint: MoneyPaint; max: number; onPick: () => void; anchor: (o: THREE.Object3D | null, a: MoneyAnchor) => void }) {
@@ -216,7 +218,7 @@ function MoneyBlocks({ floor, slot, paint, max, onPick, anchor }: { floor: numbe
     );
   });
   // The leader ends just inside the block's outer end, on the face toward the camera's side of the plate.
-  const a: MoneyAnchor = { end: [x - dir * 0.3, y, z], box: [Math.min(f.x, x), Math.max(f.x + f.w, x), y - h / 2 - 0.15, y + h / 2 + 0.15, f.z, f.z + f.d] };
+  const a: MoneyAnchor = { end: [x - dir * 0.3, y, z], box: [Math.min(f.x, x), Math.max(f.x + f.w, x), y - h / 2 - 0.15, y + h / 2 + 0.15, f.z, f.z + f.d], unit: [[f.x, y, f.z], [f.x + f.w, y, f.z], [f.x, y, f.z + f.d], [f.x + f.w, y, f.z + f.d]] };
   return <group ref={(o) => anchor(o, a)}>{blocks}</group>;
 }
 
@@ -314,6 +316,7 @@ function MoneyRig({ money, selectedFloor, group, anchors, dom }: { money: MoneyL
     // Each unit's leader end on screen; a unit off the frame or behind the camera shows no tag.
     const at: (TagAt & { id: string })[] = [];
     const boxes: Record<string, number[]> = {};
+    const hiddenIds: string[] = [];
     for (const [id, { o, a }] of anchors) {
       if (!dom.tags.get(id) || !money.units[id] || !o.parent) continue;
       const [bx0, bx1, by0, by1, bz0, bz1] = a.box;
@@ -323,7 +326,17 @@ function MoneyRig({ money, selectedFloor, group, anchors, dom }: { money: MoneyL
         bb = [Math.min(bb[0], px), Math.min(bb[1], py), Math.max(bb[2], px), Math.max(bb[3], py)];
       }
       boxes[id] = bb.map(Math.round);
-      const p = o.localToWorld(V.set(...a.end)).project(camera);
+      // A unit whose blocks stand on the far side of the tower shows no tag: its leader would end inside the grey
+      // tower with no color in sight (live 17 Dec: "1302 $1,100" after closing the piece).
+      // When its blocks are hidden, the leader ends on a corner of the unit that is in sight; no corner in sight: no tag.
+      const camLocal = g.worldToLocal(camera.position.clone());
+      const tower = { w: PLATE.w, d: PLATE.d, top: selectedFloor ? floorBase(selectedFloor) + TOWER.floorHeight : TOP };
+      const seen = [a.end, ...a.unit].find((pt) => !behindTower(camLocal, g.worldToLocal(o.localToWorld(V.set(...pt)).clone()), tower));
+      if (!seen) {
+        hiddenIds.push(id);
+        continue;
+      }
+      const p = o.localToWorld(V.set(...seen)).project(camera);
       const [ex, ey] = sx(p);
       if (p.z < 1 && ex >= 0 && ex <= W && ey >= 0 && ey <= H) at.push({ id, x: ex, y: ey, side: side.get(id) ?? 1, ...sizeOf(id) });
     }
@@ -351,13 +364,25 @@ function MoneyRig({ money, selectedFloor, group, anchors, dom }: { money: MoneyL
     }
     // The lit units' screen boxes, for the e2e checks (a tag never over one): written only when they change.
     const layer = dom.layer.current;
-    const json = JSON.stringify({ shown: at.map((t) => t.id), boxes });
+    const json = JSON.stringify({ shown: at.map((t) => t.id), behind: hiddenIds, boxes });
     if (layer && layer.dataset.boxes !== json) layer.dataset.boxes = json;
   });
   return null;
 }
 
-function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number; units: Map<string, PlanUnit>; selectedUnit: string | null; onOpenPlan: (u: string) => void }) {
+/** A floor's retainage as a band around its slab: green when it can be released, hatched amber while an item holds it. */
+function RetainBand({ floor, kind }: { floor: number; kind: 'release' | 'held' }) {
+  const S = useScene();
+  const solid = kind === 'release' ? S.verified : S.fixing;
+  return (
+    <mesh position={[0, floorBase(floor) + 0.12, 0]}>
+      <boxGeometry args={[PLATE.w + 1.2, 0.55, PLATE.d + 1.2]} />
+      {kind === 'release' ? <meshBasicMaterial color={solid} /> : <meshBasicMaterial map={hatch(solid)} />}
+    </mesh>
+  );
+}
+
+function SlicedFloor({ floor, units, selectedUnit, onOpenPlan, tags = true }: { floor: number; units: Map<string, PlanUnit>; selectedUnit: string | null; onOpenPlan: (u: string) => void; tags?: boolean }) {
   const S = useScene();
   const y = floorBase(floor) + 0.2;
   const wallH = 1.25;
@@ -424,7 +449,7 @@ function SlicedFloor({ floor, units, selectedUnit, onOpenPlan }: { floor: number
                   </group>
                 );
               })}
-            {connected && <Html position={[fw.x + fw.w / 2, y + 6.5, fw.z + fw.d / 2]} center zIndexRange={[20, 10]}>
+            {connected && tags && <Html position={[fw.x + fw.w / 2, y + 6.5, fw.z + fw.d / 2]} center zIndexRange={[20, 10]}>
               <div className={`hl-mini${selectedUnit === unitId ? ' selected' : ''}`} data-flat={unitId} onClick={() => onOpenPlan(unitId)} style={selectedUnit === unitId ? { outline: '2px solid var(--hl-text)' } : undefined}>
                 <span className={`hl-dot tone-${tone}`} />
                 <b>{unit?.flat ?? unitId.slice(-4)}</b>
@@ -586,7 +611,9 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
                 <FlatMesh key={unitId} paint={money ? (paid ? moneyColor(moneyKind(paid), S) : S.clear) : undefined} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} tapped={tapped} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
               </group>);
             })}
-            {selectedFloor === floor && <SlicedFloor floor={floor} units={byId} selectedUnit={selectedUnit} onOpenPlan={onOpenPlan} />}
+            {money?.floors?.[floor] && selectedFloor === null && <RetainBand floor={floor} kind={money.floors[floor]} />}
+            {/* The money lens labels its units with tags beside the tower: the floor's own unit tags stay off it. */}
+            {selectedFloor === floor && <SlicedFloor floor={floor} units={byId} selectedUnit={selectedUnit} onOpenPlan={onOpenPlan} tags={!money} />}
           </FloorGroup>
         );
       })}
@@ -611,9 +638,9 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
   );
 }
 
-/** The lowest and highest floor with a lit unit ("A-13-1302" is floor 13). */
+/** The lowest and highest floor with a lit unit ("A-13-1302" is floor 13) or a retainage band. */
 export function litFloors(m: MoneyLens): { lo: number; hi: number } | undefined {
-  const fl = Object.keys(m.units).map((id) => Number(id.split('-')[1])).filter((n) => Number.isFinite(n) && n > 0);
+  const fl = [...Object.keys(m.units).map((id) => Number(id.split('-')[1])), ...Object.keys(m.floors ?? {}).map(Number)].filter((n) => Number.isFinite(n) && n > 0);
   return fl.length ? { lo: Math.min(...fl), hi: Math.max(...fl) } : undefined;
 }
 
@@ -662,7 +689,7 @@ export default function Tower3D(props: TowerProps) {
     };
   }, [props.dragState, props.rotation]);
   return (
-    <div ref={wrap} className="hl-canvas" data-testid="tower-canvas" data-colors={drawn}>
+    <div ref={wrap} className="hl-canvas" data-testid="tower-canvas" data-colors={drawn} data-retain={money?.floors ? JSON.stringify(money.floors) : undefined}>
       <Canvas shadows frameloop={props.paused ? 'never' : 'always'} dpr={[1, 1.75]} camera={{ fov: 34, near: 1, far: 900, position: [98, 54, 98] }} gl={{ antialias: true, preserveDrawingBuffer: true, alpha: true }} onCreated={({ scene }) => void ((window as unknown as { __hlTower3d?: THREE.Scene }).__hlTower3d = scene)} onPointerMissed={() => props.onHover(null)}>
         <fog attach="fog" args={[S.sky, 160, 420]} />
         <hemisphereLight args={[S.hemiSky, S.hemiGround, S.hemi]} />

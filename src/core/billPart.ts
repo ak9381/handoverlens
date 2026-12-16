@@ -11,6 +11,8 @@ export type BillPart = {
   issueKey: string;
   woId: string;
   state: SnagState;
+  /** The item's unit ("A-12-1204"): its floor gates retainage release (src/core/retention.ts). Parts saved before 17 Dec have none. */
+  unitId?: string;
   /** Counts on the bill check and the BOQ: the proven lane, triaged, with a plan. */
   billable: boolean;
   /** Every crew or material claim on the item's steps (all dates; the reader picks a period). */
@@ -58,6 +60,7 @@ export function billPart(c: GateInput & { plan?: FixPlan | null }, reviewer: (ac
     issueKey: sn.issueKey,
     woId: sn.woId,
     state: sn.state,
+    unitId: sn.unitId,
     billable,
     rows: billable ? billRows(c, reviewer, {}, dayOf) : [],
     qty,

@@ -496,6 +496,8 @@ app:
             type: any
           comebackOf:
             type: string
+          unitId:
+            type: string
           at:
             type: string
         indexes:
@@ -936,7 +938,7 @@ modules:
           title: Topic
           type: string
           required: false
-          description: comebacks (blank), approvals (who approved, refused or signed), or money (money withheld per pay app).
+          description: comebacks (blank), approvals (who approved, refused or signed), or money (money withheld per pay app, retainage per floor).
     - key: propose-procedure-change
       name: Propose a procedure change
       function: act-procedure-change

@@ -650,13 +650,20 @@ export function sheetCsv(s: CertSheet): string {
     l.proven, l.certifiable, l.difference, l.reasons.join('; '), l.certified, l.certifiedAmount, l.holdAmount, l.override?.reason, s.currency,
     kindWord(l.part), l.boqCode, l.noRate,
   ])];
+  // Retainage held from this pay app and what is left to pay, as two rows under the lines (the same columns).
+  const c = s.cumulative;
+  if (c?.retentionPct) {
+    const row = (line: string, description: string, amount: number) => [billLabel(s.billNo), s.woId, s.contractor, line, description, '', '', '', '', '', '', '', '', '', '', '', '', '', amount, '', '', s.currency, '', '', ''];
+    rows.push(row('Retainage', `Retainage ${trimNum(c.retentionPct)}% held from the certified amount`, c.retention), row('Net', 'Net this pay app after retainage', c.net));
+  }
   return rows.map((r) => r.map(csvField).join(',')).join('\r\n') + '\r\n';
 }
 
 /** One line for Rovo: the totals and the biggest holds with their reasons. Read only. */
 export function sheetSummary(s: CertSheet, status: string): string {
   const holds = s.lines.filter((l) => l.holdAmount > 0).slice(0, 5).map((l) => `line ${l.no} ${l.description}: hold ${money(l.holdAmount, s.currency)} (${l.reasons.join('; ') || 'override'})`);
-  return `${billLabel(s.billNo)} for ${s.contractor} ${s.woId} (${status}): ${sheetTotalsLine(s)}.${holds.length ? ` ${holds.join('. ')}.` : ' Nothing held.'}`;
+  const ret = s.cumulative?.retentionPct ? ` Retainage ${trimNum(s.cumulative.retentionPct)}% ${money(s.cumulative.retention, s.currency)}, net ${money(s.cumulative.net, s.currency)}.` : '';
+  return `${billLabel(s.billNo)} for ${s.contractor} ${s.woId} (${status}): ${sheetTotalsLine(s)}.${holds.length ? ` ${holds.join('. ')}.` : ' Nothing held.'}${ret}`;
 }
 
 const esc = (t: unknown) => String(t ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');

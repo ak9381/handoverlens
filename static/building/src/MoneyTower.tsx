@@ -5,10 +5,11 @@
 // The amounts are the sheet's own (src/core/moneyMap.ts only re-reads what the bill rules produced); nothing is worked
 // out here. Certify is the same server call as on the line table, with the same checks. The table is one tap away.
 import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import type { BillStatements, PlanUnit, RunningBillList, RunningBillSheet } from '@app/service/service';
+import type { BillStatements, PlanUnit, RetainageView, RunningBillList, RunningBillSheet } from '@app/service/service';
+import { blockerWords, floorWords, type RetainFloor } from '@app/core/retention';
 import { money } from '@app/core/bill';
 import { shortDay } from '@app/core/laborEvidence';
-import { askLine } from '@app/core/crewMoney';
+import { askLine, owedLine } from '@app/core/crewMoney';
 import type { MoneyPiece, MoneyReason } from '@app/core/moneyMap';
 import { fmtDate } from '@app/core/rera';
 import type { Role } from '@app/core/types';
@@ -71,6 +72,7 @@ const slotWords = (s: Seg) => (s.reason === 'came_back' ? `${s.piece.opens} proo
 
 /** Floors as rows, units as cells: the same colors and dollars as the 3D tower, for reduced motion, no WebGL and Grid view. */
 export function MoneyGrid({ units, lens, onPick }: { units: PlanUnit[]; lens: MoneyLens; onPick: (unitId: string) => void }) {
+  const band = (f: number) => lens.floors?.[f];
   const floors = [...new Set(units.map((u) => u.floor))].sort((a, b) => b - a);
   const cols = Math.max(1, ...floors.map((f) => units.filter((u) => u.floor === f).length));
   return (
@@ -78,7 +80,7 @@ export function MoneyGrid({ units, lens, onPick }: { units: PlanUnit[]; lens: Mo
     <div className="hl-mgrid" data-testid="money-grid" style={{ gridTemplateColumns: `24px repeat(${cols}, minmax(0, 1fr))`, gridTemplateRows: floors.map((f) => (units.some((u) => u.floor === f && lens.units[u.unitId]) ? 'var(--hl-paid-row, 1.5fr)' : '1fr')).join(' ') }}>
       {floors.map((f) => (
         <div key={f} style={{ display: 'contents' }}>
-          <span className="hl-mgrid-floor" aria-hidden="true">{f === 0 ? 'C' : f}</span>
+          <span className={`hl-mgrid-floor${band(f) ? ` retain ${band(f)}` : ''}`} aria-hidden="true" data-testid={band(f) ? `money-grid-retain-${f}` : undefined}>{f === 0 ? 'C' : f}</span>
           {units.filter((u) => u.floor === f).sort((a, b) => a.flat.localeCompare(b.flat)).map((u) => {
             const paid = lens.units[u.unitId];
             if (!paid) return <span key={u.unitId} className="hl-mgrid-cell" title={`Unit ${u.flat}`}>{u.flat}</span>;
@@ -126,12 +128,16 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
   const busyRef = useRef(false);
   const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
   const [tick, setTick] = useState(0);
+  const [kept, setKept] = useState<RetainageView | null>(null);
+  const detailRef = useRef<HTMLDivElement>(null);
   const dragState = useRef({ moved: false });
   const rotation = useRef({ target: MONEY_TURN.front as number, idleSince: performance.now() });
   const phone = usePhone();
 
   useEffect(() => {
     call<BillStatements>('billStatement', {}).then((r) => (r.ok ? setSt(r.data) : setErr(r.error.message)));
+    // Retainage is on every floor of the building, whichever work order the lens shows.
+    call<RetainageView>('retainage', {}).then((r) => setKept(r.ok ? r.data : null));
   }, [refreshKey, tick]);
   const wos = useMemo(() => billOrder(st?.statements ?? []), [st]);
   // Work orders found to have no pay application: the lens never lands on one while another has money to show.
@@ -187,13 +193,14 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
   const lens: MoneyLens = useMemo(() => ({
     max: scale,
     picked: pick?.unit || null,
+    floors: retainFloors(kept),
     units: Object.fromEntries(bars.filter((b) => b.unitId).map((b): [string, MoneyPaint] => {
       const held = b.segs.filter((x) => x.reason !== 'proven').reduce((n, x) => n + x.amount, 0);
       const proven = b.total - held;
       return [b.unitId!, { tag: m(b.total), line: `Unit ${b.flat}: ${m(proven)} proven, ${m(held)} held.`, parts: b.segs.map((x) => ({ amount: x.amount, kind: REASON[x.reason].kind })) }];
     })),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }), [bars, scale, pick?.unit, s?.currency]);
+  }), [bars, scale, pick?.unit, s?.currency, kept]);
   // The tower turns the side that holds more of the bill toward you (units 01 and 02 share one face, 03 and 04 the other).
   const front = bars.reduce((n, b) => n + (b.unitId ? (/0[12]$/.test(b.unitId) ? b.total : -b.total) : 0), 0) >= 0;
   useEffect(() => {
@@ -240,6 +247,9 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
     setMsg({ kind: 'success', text: r.data.sent ? `Asked ${s.contractor} for the step ${p.seq} photo. No money moved.` : `${s.contractor} was already asked today.` });
     setTick((t) => t + 1);
   };
+  useEffect(() => {
+    if (phone && pick) detailRef.current?.scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+  }, [phone, pick?.unit, pick?.reason]);
   const canAsk = (role === 'qa' || role === 'approver') && picked?.reason === 'proof_missing' && !!picked.piece.issueKey && !!picked.piece.seq;
   const day = picked?.reason === 'not_seen' && picked.piece.day ? statement?.labour?.days.find((d) => d.day === picked.piece.day) : undefined;
   const opens = picked ? picked.piece.opens ?? picked.piece.issueKey : undefined;
@@ -299,6 +309,7 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
             <span><i className="proven" aria-hidden="true" />Proven</span>
             <span><i className="held" aria-hidden="true" />Held until proof</span>
             <span><i className="back" aria-hidden="true" />Held, came back</span>
+            {lens.floors && <span data-testid="money-key-retain"><i className="band" aria-hidden="true" />Retainage on the floor</span>}
             {can3d && !reduced() && <button type="button" className="hl-link" data-testid="money-grid-toggle" onClick={() => setGrid(!grid)}>{grid ? '3D view' : 'Grid view'}</button>}
           </div>
         </div>
@@ -336,12 +347,14 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
               </div>
             </section>
           ))}
-          {!phone && detail}
+          {/* The tapped piece sits under the unit bars (on a phone too), never over them. */}
+          {detail && <div ref={detailRef} className="hl-money-detail-wrap">{detail}</div>}
+          {certified && mm && mm.hold > 0 && s && <Owed mm={mm} company={s.contractor.split(' ')[0]} currency={s.currency} />}
+          {loaded && kept && <Retainage view={kept} onOpenSnag={onOpenSnag} onDone={() => setTick((t) => t + 1)} />}
         </div>
       </div>
 
       <footer className={`hl-money-foot${sheet ? '' : ' wait'}`} data-testid="money-foot">
-        {phone && detail}
         {msg && <div className={`hl-msg ${msg.kind}`} role="status" data-testid="money-msg">{msg.text}</div>}
         <div className="hl-money-decide">
           {sheet?.canCertify && s && <button type="button" className="hl-btn primary big" disabled={busy} data-testid="money-certify" aria-label={`Certify ${m(ok)} on ${payApp(s.billNo)}`} onClick={certify}>Certify {m(ok)}</button>}
@@ -354,6 +367,77 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
         </div>
       </footer>
       {sheet && <span className="hl-sr" data-testid="money-note">{billWords(sheet.note)}</span>}
+    </section>
+  );
+}
+
+/** The lens's floors: green where retainage can be released, amber where an item holds it (held wins on a shared floor). */
+function retainFloors(v: RetainageView | null): MoneyLens['floors'] {
+  const out: NonNullable<MoneyLens['floors']> = {};
+  for (const f of (v?.workorders ?? []).flatMap((w) => w.floors)) {
+    if (f.state === 'released') continue;
+    out[f.level] = out[f.level] === 'held' || f.state === 'held' ? 'held' : 'release';
+  }
+  return Object.keys(out).length ? out : undefined;
+}
+
+/** After Certify: what frees each held dollar, who owes it and when it is due. One line per held piece. */
+function Owed({ mm, company, currency }: { mm: NonNullable<RunningBillSheet['money']>; company: string; currency: string }) {
+  const held = mm.units.flatMap((u) => u.pieces).filter((p) => p.reason !== 'proven' && p.amount > 0);
+  return (
+    <section className="hl-money-owed" data-testid="money-owed" aria-label="What frees the held money">
+      <h3>Still held</h3>
+      <ul>{held.map((p, i) => <li key={i} data-testid={`money-owed-${p.issueKey ?? `line-${p.lineNo}`}`} className={p.askLate ? 'late' : undefined}>{owedLine(p, company, currency)}</li>)}</ul>
+    </section>
+  );
+}
+
+/**
+ * Retainage by floor: a floor whose items are all proven shows the one decision, release its dollars (the billing
+ * engineer; the server checks the role and the floor again). A held floor names the items that hold it, each a tap
+ * away. Indicative, not legal advice: the note and the statute link come from the rule pack.
+ */
+function Retainage({ view, onOpenSnag, onDone }: { view: RetainageView; onOpenSnag: (issueKey: string, unitId: string) => void; onDone: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ kind: string; text: string } | null>(null);
+  const rows = view.workorders.flatMap((w) => w.floors.filter((f) => f.state !== 'released').map((f) => ({ w, f })));
+  const total = view.workorders.reduce((n, w) => n + w.held, 0);
+  if (!view.workorders.length) return null;
+  const cur = view.workorders[0].currency;
+  const m = (n: number) => money(n, cur);
+  const release = async (woId: string, f: RetainFloor) => {
+    if (busy) return;
+    setBusy(true);
+    setMsg(null);
+    const r = await call<{ amount: number; already: boolean }>('releaseRetainage', { woId, floor: f.floor });
+    setBusy(false);
+    if (!r.ok) return setMsg({ kind: 'error', text: r.error.message });
+    setMsg({ kind: 'success', text: r.data.already ? `${floorWords(f.floor)} was already released.` : `${m(r.data.amount)} released on ${floorWords(f.floor)}. Recorded with the proven items.` });
+    onDone();
+  };
+  return (
+    <section className="hl-money-retain" data-testid="retainage" aria-label="Retainage by floor">
+      <h3>Retainage<span>{m(total)}</span></h3>
+      <ul>
+        {rows.map(({ w, f }) => (
+          <li key={`${w.woId}-${f.floor}`} className={f.state === 'releasable' ? 'proven' : 'held'} data-testid={`retain-${f.floor}`}>
+            <i aria-hidden="true" />
+            <div>
+              <b>{floorWords(f.floor).replace(/^f/, 'F')}<span>{w.contractor.split(' ')[0]}, {w.woId}</span><em>{m(f.held)}</em></b>
+              {f.state === 'releasable'
+                ? (view.canRelease
+                  ? <button type="button" className="hl-btn hl-retain-btn" disabled={busy} data-testid={`retain-release-${f.level}`} onClick={() => release(w.woId, f)}>Release {m(f.held)} on {floorWords(f.floor)}</button>
+                  : <p>Every item proven. The billing engineer releases it.</p>)
+                : <p data-testid={`retain-blockers-${f.level}`}>Held: {f.blockers.map((b, i) => (
+                  <span key={b.issueKey}>{i ? '; ' : ''}<button type="button" className="hl-link" data-testid={`retain-open-${b.issueKey}`} onClick={() => onOpenSnag(b.issueKey, b.unitId ?? '')}>{b.issueKey}</button>{blockerWords([b]).slice(b.issueKey.length)}</span>
+                ))}.</p>}
+            </div>
+          </li>
+        ))}
+        {!rows.length && <li className="proven"><i aria-hidden="true" /><div><p>Every floor's retainage is released.</p></div></li>}
+      </ul>
+      {msg && <div className={`hl-msg ${msg.kind}`} role="status" data-testid="retain-msg">{msg.text}</div>}
+      <p className="hl-money-retain-note">{view.note} {view.url && <a href={view.url} target="_blank" rel="noreferrer" data-testid="retain-source">{view.source?.split(/[;(]/)[0].trim()}</a>}</p>
     </section>
   );
 }

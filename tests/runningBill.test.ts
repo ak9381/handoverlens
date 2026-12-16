@@ -417,7 +417,7 @@ describe('running bill (service)', () => {
     expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1', overrides: [{ no: 1, quantity: 3, reason: 'Third man signed in late at the gate' }] })).ok).toBe(true);
     const r = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-2' });
     if (!r.ok) throw new Error(JSON.stringify(r));
-    expect(cumulativeLine(r.data.sheet.cumulative!, 'USD')).toBe('Previous certified $1,014; This bill $260; To date $1,274');
+    expect(cumulativeLine(r.data.sheet.cumulative!, 'USD')).toBe('Previous certified $1,014; This bill $260; To date $1,274; Retainage 10% $26; Net this bill $234');
     expect(r.data.sheet.lines.find((l) => l.part === 'labour')?.reasons.slice(0, 2)).toEqual(['3 person-days already certified on Pay app #1', '3 person-days not seen on site']);
   });
 
@@ -483,11 +483,11 @@ describe('cumulative running bill', () => {
     expect(cumulativeLine(cumulative(sheetWith('RA-1', 40, 260), [], [item]), 'USD')).toBe('Previous certified $0; This bill $260; To date $260');
   });
 
-  it('the demo: RA-1 and RA-2 chain, retention is the customer\'s (default 0), and a certified sheet keeps its cumulative', async () => {
+  it('the demo: RA-1 and RA-2 chain, retention is the customer\'s (default: the Texas pack\'s 10%), and a certified sheet keeps its cumulative', async () => {
     const m = await seeded();
     await m.svc.setActingRole(me, { role: 'approver' });
     const before = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-2' });
-    expect(before.ok && before.data.sheet.cumulative).toMatchObject({ previousBills: [], previousAmount: 0, thisAmount: 420, toDateAmount: 420, retentionPct: 0, retention: 0, net: 420 });
+    expect(before.ok && before.data.sheet.cumulative).toMatchObject({ previousBills: [], previousAmount: 0, thisAmount: 420, toDateAmount: 420, retentionPct: 10, retention: 42, net: 378 });
     expect(before.ok && before.data.sheet.cumulative?.lines).toEqual([expect.objectContaining({ code: 'WP-02', contractQty: 120, previousQty: 0, thisQty: 40, toDateQty: 40, balanceQty: 80 })]);
     expect((await m.svc.certifyRunningBill(me, { woId: 'WO-113', billNo: 'RA-1' })).ok).toBe(true);
     expect((await m.svc.saveRates(me, { woId: 'WO-113', labourRate: 320, materialRates: [{ name: 'Membrane', unit: 'gal', rate: 45 }, { name: 'Thinset', unit: 'bag', rate: 30 }], retentionPct: 5 })).ok).toBe(true);

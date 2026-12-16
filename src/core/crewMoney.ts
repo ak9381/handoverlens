@@ -95,3 +95,25 @@ export function chargeNotice(r: { noticeDay?: string; noticeHow?: 'assigned' | '
     status[r.status] ?? '',
   ].filter(Boolean).join(' ');
 }
+
+/**
+ * After Certify, what frees each held dollar, one line per held piece: who owes what, and the day it is due when the
+ * contractor was asked (the PROOF_ASK due day): "$650: HL-19 step 6 photo, AquaSeal, due Dec 18." Read only.
+ */
+export function owedLine(p: MoneyPiece, company: string, currency?: string): string {
+  const m = money(p.amount, currency);
+  const due = p.askDue ? `, ${p.askLate ? 'late, was due' : 'due'} ${shortDay(p.askDue)}` : p.reason === 'proof_missing' ? ', not asked yet' : '';
+  const item = p.issueKey ? `${p.issueKey} ` : '';
+  switch (p.reason) {
+    case 'proof_missing':
+      return `${m}: ${item}${p.seq ? `step ${p.seq} photo` : 'proof'}, ${company}${due}.`;
+    case 'not_seen':
+      return p.evidence === 'waiting' ? `${m}: crew evidence${p.day ? ` for ${shortDay(p.day)}` : ''}, QA reviews it.` : `${m}: crew evidence${p.day ? ` for ${shortDay(p.day)}` : ''}, ${company}.`;
+    case 'over_allowance':
+      return `${m}: ${item}${p.seq ? `step ${p.seq} ` : ''}over the allowance, an engineer accepts it or sends it back.`;
+    case 'came_back':
+      return `${m}: ${p.opens ?? 'the comeback'} proven, ${company}.`;
+    default:
+      return `${m}: line ${p.lineNo}, the reason is on Lines.`;
+  }
+}

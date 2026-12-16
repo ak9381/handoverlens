@@ -111,12 +111,10 @@
   .hl-money-reasons { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hl-money-seg { min-width: 84px; min-height: 44px; }
   .hl-money-bar { width: 100% !important; }
-  /* The bottom sheet: what the tapped piece is missing, then the one decision. */
+  /* The bottom bar: the one decision. What a tapped piece is missing sits under the unit bars. */
   .hl-money { padding-bottom: 96px; }
   .hl-money-foot.wait { display: none; }
-  .hl-money:has(.hl-money-foot .hl-money-detail) { padding-bottom: 320px; }
   .hl-money-foot { position: fixed; left: 0; right: 0; bottom: 0; max-height: 70vh; overflow: auto; margin: 0; padding: var(--hl-s-150) 12px calc(var(--hl-s-150) + env(safe-area-inset-bottom, 0px)); border: 1px solid var(--hl-border-bold); border-bottom: 0; border-radius: var(--hl-r-sheet) var(--hl-r-sheet) 0 0; background: var(--hl-surface); }
-  .hl-money-foot .hl-money-detail { padding: 0 0 var(--hl-s-150); border: 0; border-bottom: 1px solid var(--hl-border); background: none; }
   .hl-money-decide .hl-btn.big { width: 100%; justify-content: center; min-height: 52px; }
   .hl-money-detail-acts .hl-btn { min-height: 44px; }
 }
@@ -129,3 +127,28 @@
 .hl-mtag-layer svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .hl-mtag-layer line { stroke: var(--hl-text); stroke-width: 1; }
 .hl-mtag-layer .hl-mtag { position: absolute; top: 0; left: 0; pointer-events: auto; will-change: transform; }
+
+/* 17 Dec, retainage by floor (src/core/retention.ts): a band on the floor's slab, green when it can be released,
+   hatched ochre while an item holds it. The release is a plain button: Certify stays the one primary button. */
+.hl-money-key i.band { height: 6px; background: linear-gradient(90deg, var(--hl-verified) 0 50%, var(--hl-fixing) 50% 100%); }
+.hl-mgrid-floor.retain { color: var(--hl-text); font-weight: 700; box-shadow: inset 0 -4px 0 var(--hl-verified); }
+.hl-mgrid-floor.retain.held { box-shadow: none; background: linear-gradient(transparent calc(100% - 4px), var(--hl-fixing) 0); }
+.hl-money-retain, .hl-money-owed { display: grid; gap: var(--hl-s-100); padding-top: var(--hl-s-150); border-top: 1px solid var(--hl-text); }
+.hl-money-retain h3, .hl-money-owed h3 { display: flex; align-items: baseline; gap: var(--hl-s-100); margin: 0; font-size: var(--hl-fs-title-s); line-height: var(--hl-lh-title-s); font-weight: 700; font-variant-numeric: tabular-nums; }
+.hl-money-retain h3 span { margin-left: auto; font-size: var(--hl-fs-small); font-weight: 600; color: var(--hl-subtle); }
+.hl-money-retain ul, .hl-money-owed ul { display: grid; gap: var(--hl-s-100); margin: 0; padding: 0; list-style: none; }
+.hl-money-retain li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: var(--hl-s-100); align-items: start; }
+.hl-money-retain li > i { width: 14px; height: 14px; margin-top: 4px; background: var(--m); }
+.hl-money-retain li > div { display: grid; gap: var(--hl-s-050); justify-items: start; min-width: 0; }
+.hl-money-retain li b { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--hl-s-100); font-size: var(--hl-fs-body); font-weight: 700; }
+.hl-money-retain li b span { font-size: var(--hl-fs-small); font-weight: 400; color: var(--hl-subtle); }
+.hl-money-retain li b em { font-style: normal; color: var(--m-text); font-variant-numeric: tabular-nums; }
+.hl-money-retain li p, .hl-money-owed li { margin: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); font-variant-numeric: tabular-nums; }
+.hl-money-retain .hl-retain-btn { border-color: var(--hl-verified); color: var(--hl-verified-text); font-weight: 700; }
+.hl-money-retain .hl-link { min-height: 0; padding: 0; font: inherit; font-weight: 600; }
+.hl-money-retain-note { margin: 0; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); color: var(--hl-subtle); }
+.hl-money-owed li.late { color: var(--hl-open-text); font-weight: 600; }
+@media (max-width: 760px) {
+  .hl-money-retain .hl-retain-btn { min-height: 44px; width: 100%; justify-content: center; }
+  .hl-money-retain .hl-link { min-height: 44px; }
+}

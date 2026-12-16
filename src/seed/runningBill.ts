@@ -21,3 +21,15 @@ export const DEMO_RA2_CSV = [
   'Labor,WP-02,Membrane crew,6,person-day,$320.00,"$1,920.00"',
   'Total,,,,,,"$2,700.00"',
 ].join('\n');
+
+// A fictional pay application (Pay app #1) from the fictional VoltLine Electric for work order WO-122 (DemoDev demo
+// data, made-up amounts), certified on an earlier day. {HL20} is the bedside switch moved on floor 20 (proven, nothing
+// came back): a lump sum. {HL11} is the light box on floor 11, still being fixed: its first step was verified, so that
+// step's lump sum was certified while the item stays open. The work order's retainage (the Texas pack's 10% default)
+// is held on both floors.
+export const DEMO_VOLT_RA1_CSV = [
+  'Sr,Description of work,Qty,Unit,Rate,Amount,Punch item,Step',
+  '1,"Bedside switch moved per drawing, unit 2004 (lump sum)",1,item,"$1,350.00","$1,350.00",{HL20},',
+  '2,"Light box recentered, unit 1103, step 1 (lump sum)",1,item,$450.00,$450.00,{HL11},1',
+  'Total,,,,,"$1,800.00",,',
+].join('\n');

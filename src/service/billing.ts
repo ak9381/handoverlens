@@ -19,6 +19,7 @@ import { billPart, type BillPart } from '../core/billPart';
 import type { RulesPack } from '../core/rules';
 import type { HeldLine } from '../core/vpTypes';
 import { moneyMap, type MoneyMap } from '../core/moneyMap';
+import { releaseCheck, retainageLine, retainagePct, woRetention, type RetainItem, type RetainRelease, type WoRetention } from '../core/retention';
 import { askDueDay, jobsMoney, proofAskText, type CrewMoney } from '../core/crewMoney';
 import { unitWords } from '../core/property';
 import type { Caller, Deps, Settings, Store } from './ports';
@@ -58,7 +59,8 @@ export type BillSnapshot = { v: number; woId: string; at: string; statement: Bil
 /** Bump when the snapshot's shape or its sums change: an older snapshot is then rebuilt from the chains. */
 // 2: bill parts carry comebackOf, so a first visit's lump sum is held while its comeback is open.
 // 3: comebacks on any work order (the comeback index), so one QA routed elsewhere still holds the first visit.
-export const SNAPSHOT_VERSION = 3;
+// 4 (17 Dec): parts carry their unit, so retainage finds each item's floor; older parts are built again from the chains.
+export const SNAPSHOT_VERSION = 4;
 /** Equal apart from one field (a time stamp): what decides whether a value is written again. */
 const sameBut = <T extends object>(a: T, b: T, field: keyof T) => canon({ ...a, [field]: null }) === canon({ ...b, [field]: null });
 /** Key order and empty attributes (dropped by the Forge store on write) do not count. */
@@ -78,10 +80,13 @@ const ranged = (r: { from?: string; to?: string }) => !!(r.from || r.to);
 export type BillStatements = { statements: BillStatement[]; note: string; ratesNote?: string; musters: boolean; boq?: BoqStatus[] };
 export type BoqView = { woId: string; contractor: string; currency: string; items: BoqItem[]; tolerance: number; canEdit: boolean; procedures: { procedureId: string; quantities: { name: string; unit: string }[] }[]; ratesNote?: string };
 export type BoqStatus = { woId: string; contractor: string; currency: string; tolerance: number; billNo?: string; billStatus?: RaBill['status']; from?: string; to?: string; cards: BoqCard[]; note: string; ratesNote?: string };
-export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; retentionPct?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
+export type RatesView = { currency: string; canEdit: boolean; ratesNote?: string; /** The rule pack's default retainage, when it claims one. */ retainageDefault?: number; workorders: { woId: string; contractor: string; trade: string; labourRate?: number; retentionPct?: number; materialRates: MaterialRate[]; materials: { name: string; unit: string }[] }[] };
 export type Scorecards = { cards: Scorecard[]; currency: string; note: string; ratesNote?: string };
 export type MusterRow = { woId: string; contractor: string; trade: string; work: string; /** The roster's names to tick (never the phones). */ roster: string[]; /** Pre-fill for the count: today's saved count, else the last count before today, else the crew claimed today, else 0. */ suggest: number; muster?: { headcount: number; names?: string[]; recordedAt: string; by: string; edits: number; photo: boolean; /** The crew photo's stored key, for the card's thumbnail (QA only gets rows). */ photoKey?: string } };
 export type MusterToday = { day: string; on: boolean; rows: MusterRow[] };
+export type RetainageView = { workorders: (WoRetention & { line: string })[]; canRelease: boolean; note: string; source?: string; url?: string; ratesNote?: string };
+const RELEASES = 'retainage:';
+const RETAIN_NOTE = 'Indicative, not legal advice. Retainage is held from each certified pay application at the percentage on the work order. The billing engineer releases a floor once every punch item there is proven.';
 export type RunningBillList = { woId: string; canImport: boolean; nextBillNo: string; bills: { billNo: string; status: RaBill['status']; importedAt: string; certifiedAt?: string; certifiedBy?: string; from?: string; to?: string; lines: number; sample?: boolean }[] };
 export type RunningBillSheet = { sheet: CertSheet; status: RaBill['status']; fileName?: string; importedAt: string; importedBy: string; certifiedBy?: string; certifiedAt?: string; pageUrl?: string; canCertify: boolean; sample?: boolean; note: string; /** The sheet by unit and reason, for the tower (src/core/moneyMap.ts). Read only. */ money: MoneyMap };
 
@@ -130,7 +135,8 @@ export function parseRates(p: { labourRate?: unknown; materialRates?: unknown; c
   if (cur && !/^[A-Z]{3}$/.test(cur)) return { error: 'Currency is a three-letter code, for example USD.' };
   const ret = rateOf(p.retentionPct);
   if (ret === 'bad' || (ret !== undefined && ret > RETENTION_MAX)) return { error: `Retainage is a percentage from 0 to ${RETENTION_MAX}.` };
-  return { ...(labourRate !== undefined ? { labourRate } : {}), materialRates, ...(cur ? { currency: cur } : {}), ...(ret ? { retentionPct: ret } : {}) };
+  // Blank: the rule pack's default applies. 0 is a choice: no retainage on this work order.
+  return { ...(labourRate !== undefined ? { labourRate } : {}), materialRates, ...(cur ? { currency: cur } : {}), ...(ret !== undefined ? { retentionPct: ret } : {}) };
 }
 
 const withoutCrew = ({ crew: _crew, roster: _roster, ...w }: WorkOrder): WorkOrder => w;
@@ -411,11 +417,12 @@ export class BillingDesk {
         contractor: w.contractorName,
         trade: w.trade,
         ...(w.labourRate !== undefined ? { labourRate: w.labourRate } : {}),
-        ...(w.retentionPct ? { retentionPct: w.retentionPct } : {}),
+        ...(w.retentionPct !== undefined ? { retentionPct: w.retentionPct } : {}),
         materialRates: w.materialRates ?? [],
         materials: materialsOf(String(w.discipline)),
       }));
-      return ok({ currency: settings.currency ?? 'USD', canEdit, workorders, ...ratesNote(settings) });
+      const def = this.h.rules(settings).retainage?.pct;
+      return ok({ currency: settings.currency ?? 'USD', canEdit, workorders, ...(def !== undefined ? { retainageDefault: def } : {}), ...ratesNote(settings) });
     });
   }
 
@@ -435,7 +442,7 @@ export class BillingDesk {
       const s = await this.store.getSettings();
       const currency = rates.currency ?? s.currency ?? 'USD';
       const { labourRate: _l, materialRates: _m, retentionPct: _r, ...rest } = wo;
-      const next: WorkOrder = { ...rest, ...(rates.labourRate !== undefined ? { labourRate: rates.labourRate } : {}), ...(rates.materialRates.length ? { materialRates: rates.materialRates } : {}), ...(rates.retentionPct ? { retentionPct: rates.retentionPct } : {}) };
+      const next: WorkOrder = { ...rest, ...(rates.labourRate !== undefined ? { labourRate: rates.labourRate } : {}), ...(rates.materialRates.length ? { materialRates: rates.materialRates } : {}), ...(rates.retentionPct !== undefined ? { retentionPct: rates.retentionPct } : {}) };
       await this.store.putWorkOrders([next]);
       if (rates.currency && rates.currency !== s.currency) await this.store.putSettings({ ...s, currency: rates.currency });
       await this.refreshSnapshot(next, { ...s, currency });
@@ -770,11 +777,11 @@ export class BillingDesk {
    * Every line of these work orders' pay applications with its hold, in bill and line order: the VP's money held. A
    * bill not yet certified holds what SmartSnagFix recommends (certified: false).
    */
-  async heldLines(wos: WorkOrder[], settings: Settings): Promise<HeldLine[]> {
+  async heldLines(wos: WorkOrder[], settings: Settings, loaded?: WoData[]): Promise<HeldLine[]> {
     const out: HeldLine[] = [];
     const num = (b: RaBill) => Number(canonBillNo(b.billNo)?.slice(3) ?? 0);
     // Every work order's stored inputs side by side (one round trip, not one per work order).
-    const all = await Promise.all(wos.map((wo) => this.dataFor(wo, settings)));
+    const all = loaded ?? (await Promise.all(wos.map((wo) => this.dataFor(wo, settings))));
     for (const [i, wo] of wos.entries()) {
       const d = all[i];
       for (const bill of [...d.bills].sort((a, b) => num(a) - num(b))) {
@@ -784,6 +791,73 @@ export class BillingDesk {
       }
     }
     return out;
+  }
+
+  /** The VP's money: held lines and retainage from one read of each work order's inputs. */
+  async moneyAll(wos: WorkOrder[], settings: Settings): Promise<{ lines: HeldLine[]; retainage: WoRetention[] }> {
+    const all = await Promise.all(wos.map((wo) => this.dataFor(wo, settings)));
+    const [lines, retainage] = await Promise.all([this.heldLines(wos, settings, all), this.retentionFor(wos, settings, all)]);
+    return { lines, retainage };
+  }
+
+  /**
+   * Retainage to date per work order and floor (src/core/retention.ts): certified pay applications only, less what the
+   * billing engineer released. Work orders that never retained anything are left out. Read only.
+   */
+  async retentionFor(wos: WorkOrder[], settings: Settings, loaded?: WoData[]): Promise<WoRetention[]> {
+    const [all, rows] = await Promise.all([loaded ?? Promise.all(wos.map((wo) => this.dataFor(wo, settings))), this.store.listMeta<RetainRelease[]>(RELEASES)]);
+    const releases = new Map(rows.map((r) => [r.key.slice(RELEASES.length), r.value ?? []]));
+    return all.map((d) => this.retentionOf(d, releases.get(d.wo.woId) ?? [])).filter((r) => r.retained > 0);
+  }
+
+  private retentionOf(d: WoData, releases: RetainRelease[]): WoRetention {
+    const num = (b: RaBill) => Number(canonBillNo(b.billNo)?.slice(3) ?? 0);
+    const sheets = d.bills.filter((b) => b.status === 'certified' && b.sheet).sort((a, b) => num(a) - num(b)).map((b) => b.sheet!);
+    const items: RetainItem[] = d.parts.map((p) => ({ issueKey: p.issueKey, ...(p.unitId ? { unitId: p.unitId } : {}), state: p.state, ...(d.comebacks[p.issueKey]?.length ? { comebacks: d.comebacks[p.issueKey] } : {}) }));
+    return woRetention({ woId: d.wo.woId, contractor: d.wo.contractorName, trade: d.wo.trade }, sheets, items, releases, sheets[0]?.currency ?? d.s.currency ?? 'USD');
+  }
+
+  /** The Money lens's retainage: every work order the caller sees, by floor, and whether this person may release. */
+  async retainage(caller: Caller): Promise<Result<RetainageView>> {
+    return this.h.safe(async () => {
+      const v = await this.billViewer(caller, 'Retainage');
+      if ('ok' in v) return v;
+      const s = await this.store.getSettings();
+      const [wos, canRelease] = await Promise.all([this.visibleWorkOrders(v), v.persona === 'developer' && v.role !== 'contractor' && (v.role === 'approver' || this.h.deps.jira.isAdmin(caller.accountId))]);
+      const rule = this.h.rules(s).retainage;
+      const list = await this.retentionFor(wos, s);
+      return ok({ workorders: list.map((r) => ({ ...r, line: retainageLine(r) })), canRelease: !!canRelease, note: rule?.note ?? RETAIN_NOTE, ...(rule ? { source: rule.source, ...(rule.url ? { url: rule.url } : {}) } : {}), ...ratesNote(s) });
+    });
+  }
+
+  /**
+   * The billing engineer releases one floor's retainage on one work order: only when every punch item of that work
+   * order on the floor is proven and none came back, worked out here again (never from the payload). Once released,
+   * asking again moves nothing (already: true). No payment is made here: the release is recorded and audited.
+   */
+  async releaseRetainage(caller: Caller, p: { woId?: unknown; floor?: unknown }): Promise<Result<{ woId: string; floor: string; amount: number; already: boolean; items: string[] }>> {
+    return this.h.safe(async () => {
+      const v = await this.billingEngineer(caller, 'release retainage on');
+      if ('ok' in v) return v;
+      const wo = await this.seeWorkOrder(v, p?.woId);
+      if ('ok' in wo) return wo;
+      const floor = String(p?.floor ?? '').trim().toUpperCase();
+      if (!/^[A-Z0-9]{1,8}-\d{1,3}$/.test(floor)) return fail('VALIDATION', 'The floor looks like A-12.');
+      const s = await this.store.getSettings();
+      const key = `${RELEASES}${wo.woId}`;
+      const [d, before] = await Promise.all([this.dataFor(wo, s), this.store.getMeta<RetainRelease[]>(key)]);
+      const check = releaseCheck(this.retentionOf(d, before ?? []), floor);
+      if (!check.ok) return fail(check.code, check.message);
+      if (check.already) return ok({ woId: wo.woId, floor, amount: 0, already: true, items: check.items });
+      // Read again just before the write: a release made meanwhile is never made twice.
+      const now = await this.store.getMeta<RetainRelease[]>(key);
+      if (JSON.stringify(now ?? []) !== JSON.stringify(before ?? [])) return fail('CONFLICT', 'Retainage on this floor changed, reload.');
+      const release: RetainRelease = { floor, amount: check.amount, by: v.actorId, at: this.h.now(), items: check.items };
+      await this.store.putMeta(key, [...(before ?? []), release]);
+      await this.store.addAudit(await this.h.audit(`bill:${wo.woId}`, v.actorId, 'retainage_released', { floor, amount: check.amount, items: check.items }));
+      await this.h.woChanged?.(wo.woId);
+      return ok({ woId: wo.woId, floor, amount: check.amount, already: false, items: check.items });
+    });
   }
 
   private liveSheetFrom(d: WoData, bill: RaBill): CertSheet {
@@ -798,7 +872,7 @@ export class BillingDesk {
 
   /** Previous certified, this bill and to date (per BOQ item and in total), and the customer's retention. */
   private withCumulative(d: WoData, sheet: CertSheet): CertSheet {
-    return { ...sheet, cumulative: cumulative(sheet, previousSheets(d.bills, sheet.billNo), d.wo.boq ?? [], d.wo.retentionPct ?? 0) };
+    return { ...sheet, cumulative: cumulative(sheet, previousSheets(d.bills, sheet.billNo), d.wo.boq ?? [], retainagePct(d.wo.retentionPct, this.h.rules(d.s).retainage?.pct)) };
   }
 
   /**
@@ -1208,6 +1282,26 @@ export class BillingDesk {
     const { lines } = linesFromCsv(rows, guessMapping(rows[0]));
     const s = await this.store.getSettings();
     await this.store.putRunningBill({ key: raKey(woId, 'RA-1'), woId, billNo: 'RA-1', from, to, fileName: 'AquaSeal pay app 1 (fictional sample).csv', currency: s.currency ?? 'USD', lines, importedBy: by, importedAt: this.h.now(), status: 'imported', sample: true });
+  }
+
+  /**
+   * A demo pay application certified on an earlier day (fictional sample): imported, checked against the proof and
+   * frozen with who and when, as certifyRunningBill does. It was certified before any of its items came back, so the
+   * sheet is built without the comebacks (a comeback raised later never changes a frozen sheet). Every earlier
+   * retainage release is cleared, so the demo always opens with one floor to release.
+   */
+  async seedCertifiedBill(csv: string, woId: string, from: string, to: string, by: string, certifiedAt: string, fileName: string): Promise<void> {
+    const rows = parseCsv(csv);
+    const { lines } = linesFromCsv(rows, guessMapping(rows[0]));
+    const s = await this.store.getSettings();
+    const wo = (await this.store.listWorkOrders()).find((w) => w.woId === woId);
+    const old = await this.store.listMeta(RELEASES);
+    await Promise.all(old.map((r) => this.store.deleteMeta(r.key)));
+    if (!wo) return;
+    const bill: RaBill = { key: raKey(woId, 'RA-1'), woId, billNo: 'RA-1', from, to, fileName, currency: s.currency ?? 'USD', lines, importedBy: by, importedAt: certifiedAt, status: 'imported', sample: true };
+    const d = await this.loadData(wo, s);
+    const sheet = this.liveSheetFrom({ ...d, bills: [], comebacks: {} }, bill);
+    await this.store.putRunningBill({ ...bill, status: 'certified', certifiedBy: by, certifiedAt, sheet });
   }
 
   /** The demo's fictional RA-2 for WO-113: a BOQ part and a labour part for WP-02 (imported, not certified). */
