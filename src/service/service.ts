@@ -1613,8 +1613,9 @@ export class HandoverService {
     const done = DONE_STATES.includes(c.snag.state) || c.snag.state === 'signed';
     const compare = check && before.kind === 'raised' ? await this.compareDesk().read(c.snag.issueKey) : undefined;
     const fits = compare?.status === 'ready' && compare.before === before.photoKey && compare.after === after.photoKey;
-    // A repair under way says so: an opened wall is a step on the way, not the result (live 17 Dec, unit 1204).
-    const afterWords = done ? 'After the repair' : after.kind === 'step' && after.stepNo ? `Work in progress, step ${after.stepNo} of ${stages.length}` : 'Latest repair photo';
+    // A repair under way says so: an opened wall is a step on the way, not the result (live 17 Dec, unit 1204). The step
+    // count is said once, under the card beside its bars (the slider said step 2 and the card step 3 for one repair).
+    const afterWords = done ? 'After the repair' : after.kind === 'step' ? 'Work in progress' : 'Latest repair photo';
     return { beforeAfter: { before: strip(before, beforeWords), after: strip(after, afterWords), ...(fits ? { compare } : {}) } };
   }
 

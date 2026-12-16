@@ -264,7 +264,9 @@ export const SEED_SNAGS: SeedSnag[] = [
   // Captured on the phone (fictional): the photo read asked twice at the spot, and the engineer's clip. A wet-area wall
   // stain, so its words, its photos (set i), MS-WP-03's steps (open the wall, membrane, ponding, retile) and the clip of
   // a stained wall by a tub all agree (live 16 Dec: a ceiling stain got "Lay the mortar bed, retile" and a tub-wall clip).
-  { unitId: 'A-10-1003', room: 'Bath', discipline: 'plumbing', rawText: 'Water stain on the wall beside the tub, the grout line at the tub edge is open', target: 'closed', daysAgo: 35, pinX: 0.3, pinY: 0.5, photoSet: 'i', causedBy: { woId: 'WO-111', note: 'The tile setter left the grout open at the tub edge; water got behind the tile.' },
+  // A phone capture's pin is where the finger pointed on its raise photo (damp-i.jpg): the stain on the wall right of the
+  // tub, by the meter (live 17 Dec: 0.3, 0.5 ringed the inside of the tub). tests/seedFit.test.ts holds it to the stain.
+  { unitId: 'A-10-1003', room: 'Bath', discipline: 'plumbing', rawText: 'Water stain on the wall beside the tub, the grout line at the tub edge is open', target: 'closed', daysAgo: 35, pinX: 0.63, pinY: 0.57, photoSet: 'i', causedBy: { woId: 'WO-111', note: 'The tile setter left the grout open at the tub edge; water got behind the tile.' },
     phone: { seen: 'A dark stain low on the wall beside the tub, damp by the grout line at the tub edge.', trade: 'plumber', answers: [
       { q: 'Is the stain wet to the touch now?', a: 'Yes, damp low by the tub and dry higher up.' },
       { q: 'Is the grout or caulk along the tub edge open anywhere?', a: 'Yes, there is a gap in the grout at the corner where the tub meets the wall.' },
@@ -278,6 +280,12 @@ export const SEED_SNAGS: SeedSnag[] = [
   // with a photo. It waits for QA triage, so the resident brief has a request to read.
   { unitId: 'A-07-0704', room: 'Hall bath', discipline: 'plumbing', rawText: 'Water on the floor in front of the vanity in the hall bath every morning. The bottom of the cabinet is swollen and peeling.', target: 'raised', daysAgo: 1, pinX: 0.62, pinY: 0.78, ownerReport: { photo: 'resident-vanity' } },
 ];
+
+/**
+ * The owner unit whose closed repair waits for the owner's "Is it fixed?" on a fresh site and on an older one (the TV
+ * outlet moved per drawing rev B, proven, no comeback). The setup tip and the README name it for the video.
+ */
+export const OWNER_CONFIRM_UNIT = 'A-05-0504';
 
 /** The video's punch item (HL-10 on a fresh site): the one with a crew claim the daily headcount does not back. */
 export const STORY_SEED_INDEX = SEED_SNAGS.findIndex((x) => x.claim?.seen !== undefined);

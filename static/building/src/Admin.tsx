@@ -7,7 +7,7 @@ import GraphLine from './GraphLine';
 import MaterialsPolicyCard from './MaterialsPolicyCard';
 import { RULES, rulesFor } from '@app/core/rules';
 import type { Result } from '@app/core/types';
-import { SEED_SNAGS } from '@app/seed/demodev';
+import { OWNER_CONFIRM_UNIT, SEED_SNAGS } from '@app/seed/demodev';
 
 /** The video story's buttons: each puts the one item the demo video follows into a known state. */
 const STORY = [
@@ -80,7 +80,7 @@ export default function Admin() {
     // The Teamwork Graph line reads its count again: items deleted in Jira left the graph with the reset.
     setGraphKey((k) => k + 1);
     const gone = removed ? `Removed ${removed} ${removed === 1 ? 'item' : 'items'} deleted in Jira. ` : '';
-    setMsg(e ? { kind: 'error', text: `${gone}${e}` } : { kind: 'success', text: `${gone}The demo is reset: ${s?.settings.wowIssueKey ?? 'the first demo item'} is back to steps 1 and 2 recorded.` });
+    setMsg(e ? { kind: 'error', text: `${gone}${e}` } : { kind: 'success', text: `${gone}The demo is reset: ${s?.settings.wowIssueKey ?? 'the first demo item'} is back to steps 1 and 2 recorded. To film "Is it fixed?", switch the demo to the owner of Unit ${OWNER_CONFIRM_UNIT.slice(-4)}.` });
     load();
   };
   const [storyMsg, setStoryMsg] = useState<{ kind: string; text: string } | null>(null);

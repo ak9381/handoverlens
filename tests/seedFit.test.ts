@@ -95,6 +95,48 @@ describe('the demo story photos say what they show', () => {
     const ba = v.data.snags.find((x) => x.beforeAfter)?.beforeAfter;
     expect(ba?.before).toMatchObject({ label: 'Reported', spot: { x: 0.58, y: 0.5 } });
     expect(ba?.before.photoKey && seedRaiseSpot(ba.before.photoKey)).toEqual({ x: 0.58, y: 0.5 });
-    expect(ba?.after.label).toBe('Work in progress, step 2 of 8');
+    // The step count is said once, under the card (2 of 8 steps done); the slider says what the photo is.
+    expect(ba?.after.label).toBe('Work in progress');
+  });
+});
+
+// Live 17 Dec (HL-48, a fresh HL-21): the Before photo's red ring circled the inside of the tub, not the stain on the wall.
+// Each seeded photo that carries a ring has its defect measured here by eye, as fractions of the photo (x0..x1, y0..y1);
+// every ring the seed draws must land inside its photo's box. A ring on a photo with no box fails: measure it first.
+describe('every seeded ring sits on the defect in its photo', () => {
+  const DEFECT: Record<string, [number, number, number, number]> = {
+    './seed/damp.jpg': [0.12, 0.5, 0.25, 0.85], // the stain on the wall left of the tub
+    './seed/tiles.jpg': [0.05, 0.5, 0.2, 0.9], // the same wall, repainted: where the stain was
+    './seed/damp-c.jpg': [0.47, 0.75, 0.72, 0.93], // the stain along the baseboard
+    './seed/gauge-c.jpg': [0.48, 0.77, 0.4, 0.88], // the wall cut open at the stain
+    './seed/damp-d.jpg': [0.48, 0.68, 0.38, 0.6], // the stain at the column base by the shower
+    './seed/damp-i.jpg': [0.55, 0.72, 0.4, 0.77], // the stain on the wall right of the tub, by the meter
+  };
+  const wp = PROCEDURES.find((p) => p.procedureId === 'MS-WP-03')!;
+  const rings: [string, string, { x: number; y: number }][] = [];
+  SEED_SNAGS.forEach((s, i) => {
+    if (!s.photoSet) return;
+    const raise = seedSampleUrl(seedPhotoKey(`HL-${i + 1}`, 'raised', s.photoSet), s.rawText)!;
+    // A phone capture's pin is a point on its raise photo (core/compare.ts raiseSpot).
+    if (s.phone) rings.push([`${s.unitId} phone pin`, raise, { x: s.pinX ?? -1, y: s.pinY ?? -1 }]);
+    const set = seedRaiseSpot(seedPhotoKey(`HL-${i + 1}`, 'raised', s.photoSet));
+    if (set) rings.push([`${s.unitId} set ${s.photoSet} raise spot`, raise, set]);
+    const spots = s.sampleCompare?.spots;
+    if (spots?.before) rings.push([`${s.unitId} sample before`, raise, spots.before]);
+    if (spots?.after) {
+      // The sample's after photo is the item's last recorded step.
+      const last = s.recorded ?? wp.steps.length;
+      rings.push([`${s.unitId} sample after`, seedSampleUrl(seedPhotoKey(`HL-${i + 1}`, last, s.photoSet), wp.steps[last - 1].name)!, spots.after]);
+    }
+  });
+  it('the seed draws rings', () => expect(rings.length).toBeGreaterThanOrEqual(6));
+  it.each(rings)('%s on %s', (_, photo, p) => {
+    const box = DEFECT[photo];
+    expect(box, `no measured defect box for ${photo}`).toBeDefined();
+    const [x0, x1, y0, y1] = box;
+    expect(p.x).toBeGreaterThanOrEqual(x0);
+    expect(p.x).toBeLessThanOrEqual(x1);
+    expect(p.y).toBeGreaterThanOrEqual(y0);
+    expect(p.y).toBeLessThanOrEqual(y1);
   });
 });

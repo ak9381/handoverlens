@@ -212,3 +212,16 @@ describe('Reset the demo on a site an older seed loaded', () => {
     expect([after.crewMusters, after.doorCodes]).toEqual([before.crewMusters, before.doorCodes]);
   });
 });
+
+// Live 17 Dec: neither owner unit the check opened (1204, 1401) could show "Is it fixed?" (both are being fixed). The
+// unit the setup tip names has a proven repair waiting for its owner, on a fresh site and on one an older seed left.
+import { OWNER_CONFIRM_UNIT } from '../src/seed/demodev';
+describe('an owner can answer "Is it fixed?" on the unit the demo names', () => {
+  it.each([false, true])('older site: %s', async (older) => {
+    const m = await site(older);
+    expect((await m.svc.setPersonaView(admin, { persona: 'tenant', unitId: OWNER_CONFIRM_UNIT })).ok).toBe(true);
+    const v = await m.svc.tenantView(admin);
+    if (!v.ok) throw new Error(JSON.stringify(v));
+    expect(v.data.snags.filter((x) => x.canConfirm).length).toBeGreaterThanOrEqual(1);
+  });
+});

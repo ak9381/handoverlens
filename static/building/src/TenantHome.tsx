@@ -222,8 +222,8 @@ function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; rules?: 
       ) : s.cameBack ? null : (
         <>
           {p.total ? (
-            // While it is being fixed the newest photo can look worse than the report: say it is work in progress.
-            <p className="detail hl-ps-rail" data-testid={`tstep-${s.ref}`}><MiniRail kinds={railKinds(p.done ?? 0, p.total)} label={p.lead} /><span aria-hidden="true">{(p.done ?? 0) < p.total ? `Work in progress, step ${(p.done ?? 0) + 1} of ${p.total}` : `${p.done} of ${p.total} done`}</span></p>
+            // The steps proven so far, as the bars beside it show: the one place the owner reads the step count.
+            <p className="detail hl-ps-rail" data-testid={`tstep-${s.ref}`}><MiniRail kinds={railKinds(p.done ?? 0, p.total)} label={p.lead} /><span aria-hidden="true">{p.done ?? 0} of {p.total} steps done</span></p>
           ) : (
             p.lead && <p className="detail">{p.lead}</p>
           )}
