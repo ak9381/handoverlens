@@ -180,8 +180,11 @@ async function day() {
     // 8. HL-10: QA checks the claim on its card; the sign-off (the witness, who recorded no step) closes it.
     await go(page, '?mock&role=qa&view=panel&issue=HL-10');
     await page.getByTestId('decide-claim').waitFor();
-    await page.locator('#claim-reason-6').fill('Extra hand needed to carry the tiles up');
+    // One tap (competitor review 16 Dec): Accept first, the reason after, optional.
     await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted/.test(document.body.innerText)));
+    await page.locator('[data-testid="claim-note"] input').fill('Extra hand needed to carry the tiles up');
+    await page.getByTestId('claim-note-save').click();
+    await chk(page, await until(page, () => /accepted: Extra hand needed/.test(document.body.innerText)), 'site-qa claim: the reason after the one tap Accept is saved');
     await go(page, '?mock&role=witness&view=panel&issue=HL-10');
     await page.getByTestId('decide-sign').waitFor();
     await chk(page, /^Every step is proven\. Sign and close HL-10\.$/.test(await text(page, '[data-testid="decide"] h3')), 'qa sign-off: the proven item waits on the sign-off card');

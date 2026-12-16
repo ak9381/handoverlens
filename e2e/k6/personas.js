@@ -234,7 +234,8 @@ async function recordStep(page, seq, photo, { reading, name } = {}) {
   await pickPhoto(page, '#sp', photo);
   await page.getByTestId('photo-stamp').waitFor();
   const useCode = page.getByTestId('door-demo-use');
-  if ((await useCode.count()) && !(await count(page, '[data-testid="door-kept"]'))) await useCode.click();
+  // The server keeps today's code for this unit: the field can turn into "checked today" as the item reloads.
+  if ((await useCode.count()) && !(await count(page, '[data-testid="door-kept"]'))) await useCode.click({ timeout: 3000 }).catch(() => {});
   if (reading !== undefined) await page.locator('#rd').fill(String(reading));
   if (await page.locator('#mat').count()) await page.locator('#mat').fill('1');
   const btn = form.getByRole('button', { name: `Record step ${seq}` });

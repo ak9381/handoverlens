@@ -57,7 +57,8 @@ async function recordStep(page, seq, photo, { reading, crewOver = false, name } 
     await page.getByTestId('photo-stamp').waitFor();
   }
   const useCode = page.getByTestId('door-demo-use');
-  if ((await useCode.count()) && !(await count(page, '[data-testid="door-kept"]'))) await useCode.click();
+  // The server keeps today's code for this unit: the field can turn into "checked today" as the item reloads.
+  if ((await useCode.count()) && !(await count(page, '[data-testid="door-kept"]'))) await useCode.click({ timeout: 3000 }).catch(() => {});
   if (reading !== undefined) await page.locator('#rd').fill(String(reading));
   if (await page.locator('#mat').count()) await page.locator('#mat').fill('1');
   let over = false;
@@ -201,9 +202,11 @@ async function day() {
     await chk(page, /Who pays/.test(rec) && /back-charged/.test(rec), `contractor record: HL-21 says the fix is back-charged to them ("${rec.slice(0, 200)}")`);
     const sc = await call(page, 'contractorScorecard', {});
     const charge = sc.ok ? (sc.data.cards.find((x) => x.charges && x.charges.length) || {}).charges : undefined;
-    await chk(page, !!charge && charge[0].noticeDay === '2026-11-10' && charge[0].cureBy === '2026-11-17', `contractor record: the service holds their notice day and cure deadline (${charge ? `${charge[0].noticeDay} ${charge[0].cureBy}` : sc.ok ? 'no charge' : sc.error.message})`);
+    await chk(page, !!charge && /^\d{4}-\d{2}-\d{2}$/.test(charge[0].noticeDay) && charge[0].cureBy > charge[0].noticeDay, `contractor record: the service holds their notice day and cure deadline (${charge ? `${charge[0].noticeDay} ${charge[0].cureBy}` : sc.ok ? 'no charge' : sc.error.message})`);
     const notice = (await text(page, '[data-testid="portal-charge"]')).trim();
-    await chk(page, /Notice to cure \w{3} \d+\. Cure by \w{3} \d+\./.test(notice), `contractor record: the back-charge notice date and cure deadline are on the portal in one sentence ("${notice}")`);
+    // The seed's dates move with the preview's day, so the portal is checked against the service's own dates.
+    const md = (d) => (d ? `${['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][Number(d.slice(5, 7)) - 1]} ${Number(d.slice(8, 10))}` : '?');
+    await chk(page, !!charge && notice.includes(`Notice to cure ${md(charge[0].noticeDay)}. Cure by ${md(charge[0].cureBy)}.`), `contractor record: the back-charge notice date and cure deadline are on the portal in one sentence ("${notice}")`);
     await screenOk(page, errors, 'contractor record');
 
     // 7. Watch the repair on the portal: HL-3's phases, before and after, photos read through portalPhoto only.
