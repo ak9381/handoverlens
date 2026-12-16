@@ -43,7 +43,7 @@ import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
 import { ACTIVITY_MAX, ACTIVITY_KEY, ACTIVITY_PREFIX, LOOK_ACTION, activityEntry, activityKey, groupRepeats, listActivity, lookActivity, type ActivityEntry } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SAMPLE_CLIP, SAMPLE_CLIP_URL, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
-import { seedOwnerPhotoKey, seedPhotoKey } from '../seed/illustrations';
+import { seedOwnerPhotoKey, seedPhotoKey, seedRaiseSpot } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
 import { FIXER_TRADES, fixerName, publicSearch, validZip, type PublicSearch } from '../core/fixer';
 import { boxCenter, unitWords } from '../core/property';
@@ -1588,9 +1588,14 @@ export class HandoverService {
    * photo alone. check: the stored AI check rides along when it is about these two photos ("Is it fixed?").
    */
   private async ownerBeforeAfter(c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, audit: AuditEntry[], check: boolean): Promise<{ beforeAfter?: OwnerBeforeAfter; photo?: Phase }> {
-    const shots = phasesOf({ snag: c.snag, stages: stageStatuses(c), quickRecord: c.snag.lane === 'quick' ? latestRecords(c.records).get(1) : undefined, audit }).filter((x) => x.photoKey);
+    const stages = stageStatuses(c);
+    const shots = phasesOf({ snag: c.snag, stages, quickRecord: c.snag.lane === 'quick' ? latestRecords(c.records).get(1) : undefined, audit }).filter((x) => x.photoKey);
     // A seeded sample photo needs the step's name to pick its picture; a stored photo never carries it to the owner.
-    const strip = (x: Phase, label: string): Phase => ({ id: x.id, kind: x.kind, label, photoKey: x.photoKey, ...(x.at ? { at: x.at } : {}), ...(x.hint && (x.kind === 'raised' || x.photoKey?.startsWith('seed/')) ? { hint: x.hint } : {}), ...(x.spot ? { spot: x.spot } : {}) });
+    // A seeded raise photo whose stain is small in the frame carries where it is, so the slider rings it.
+    const strip = (x: Phase, label: string): Phase => {
+      const spot = x.spot ?? (x.kind === 'raised' ? seedRaiseSpot(x.photoKey) : undefined);
+      return { id: x.id, kind: x.kind, label, photoKey: x.photoKey, ...(x.at ? { at: x.at } : {}), ...(x.hint && (x.kind === 'raised' || x.photoKey?.startsWith('seed/')) ? { hint: x.hint } : {}), ...(spot ? { spot } : {}) };
+    };
     const [before, after] = [shots[0], shots.at(-1)];
     if (!before || !after) return {};
     const beforeWords = before.kind === 'raised' ? 'Reported' : 'Before the repair';
@@ -1598,7 +1603,9 @@ export class HandoverService {
     const done = DONE_STATES.includes(c.snag.state) || c.snag.state === 'signed';
     const compare = check && before.kind === 'raised' ? await this.compareDesk().read(c.snag.issueKey) : undefined;
     const fits = compare?.status === 'ready' && compare.before === before.photoKey && compare.after === after.photoKey;
-    return { beforeAfter: { before: strip(before, beforeWords), after: strip(after, done ? 'After the repair' : 'Latest repair photo'), ...(fits ? { compare } : {}) } };
+    // A repair under way says so: an opened wall is a step on the way, not the result (live 17 Dec, unit 1204).
+    const afterWords = done ? 'After the repair' : after.kind === 'step' && after.stepNo ? `Work in progress, step ${after.stepNo} of ${stages.length}` : 'Latest repair photo';
+    return { beforeAfter: { before: strip(before, beforeWords), after: strip(after, afterWords), ...(fits ? { compare } : {}) } };
   }
 
   /** handoverlens.look as the reader sees it in Jira; none when it is not there or Jira refuses. */

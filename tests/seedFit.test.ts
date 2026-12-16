@@ -62,3 +62,39 @@ describe('the seeded phone capture: words, photos, steps and clip agree', () => 
     expect(seedSampleUrl(seedPhotoKey('HL-21', 8, c.photoSet), 'Lay the mortar bed, retile, grout, photograph the finished area')).toBe('./seed/tiles-i.jpg');
   });
 });
+
+// 17 Dec competitor re-score: the story item's sample AI line said "Cannot tell" (its last photo was the finished floor),
+// and the owner of 1204 saw a clean shower as "Reported" beside a torn-open wall as "Latest repair photo".
+import { HandoverService } from '../src/service/service';
+import { FakeConfluence, FakeJira, FakeJiraAdmin, MemoryStore } from '../src/service/memory';
+import { seedRaiseSpot } from '../src/seed/illustrations';
+
+describe('the demo story photos say what they show', () => {
+  const site = async () => {
+    const svc = new HandoverService({ store: new MemoryStore(), jira: new FakeJira('HL'), confluence: new FakeConfluence(), jiraAdmin: new FakeJiraAdmin(), now: () => '2026-12-15T15:00:00.000Z' });
+    const me = { accountId: 'akash' };
+    expect((await svc.seedDemo(me, {})).ok).toBe(true);
+    return { svc, me };
+  };
+
+  it("HL-10's sample pair is the tub wall stained, then the same wall finished: the sample reads Looks fixed about that wall", () => {
+    const i = SEED_SNAGS.findIndex((s) => s.claim?.seen !== undefined);
+    const s = SEED_SNAGS[i];
+    expect(s.sampleCompare).toMatchObject({ verdict: 'looks_fixed' });
+    expect(s.sampleCompare!.sentence).toMatch(/wall beside the tub/);
+    // Raise: the stained wall (damp.jpg). Step 8, "photograph the finished area": the same wall, dry (tiles.jpg).
+    expect(seedSampleUrl(seedPhotoKey('HL-10', 'raised', s.photoSet), s.rawText)).toBe('./seed/damp.jpg');
+    expect(seedSampleUrl(seedPhotoKey('HL-10', 8, s.photoSet), PROCEDURES.find((p) => p.procedureId === 'MS-WP-03')!.steps[7].name)).toBe('./seed/tiles.jpg');
+  });
+
+  it("1204's owner sees the leak ringed as Reported, and the opened wall labelled as work in progress", async () => {
+    const { svc, me } = await site();
+    expect((await svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-12-1204' })).ok).toBe(true);
+    const v = await svc.tenantView(me);
+    if (!v.ok) throw new Error(JSON.stringify(v));
+    const ba = v.data.snags.find((x) => x.beforeAfter)?.beforeAfter;
+    expect(ba?.before).toMatchObject({ label: 'Reported', spot: { x: 0.58, y: 0.5 } });
+    expect(ba?.before.photoKey && seedRaiseSpot(ba.before.photoKey)).toEqual({ x: 0.58, y: 0.5 });
+    expect(ba?.after.label).toBe('Work in progress, step 2 of 8');
+  });
+});

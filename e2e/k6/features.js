@@ -960,7 +960,8 @@ async function beforeAfter() {
     await page.evaluate((s) => document.querySelector(s).scrollIntoView({ block: "start" }), card);
     // The AI line: labelled a suggestion, and honest when it cannot tell.
     ok(/AI suggestion/.test(await text(page, `${card} [data-testid="ba-ai"]`)), 'the AI line says AI suggestion');
-    ok((await page.locator(`${card} [data-testid="ba-ai-line"]`).getAttribute('data-verdict')) === 'cannot_tell' && /^Cannot tell:/.test(await text(page, `${card} [data-testid="ba-ai-line"]`)), 'HL-10 sample says Cannot tell, as it is');
+    // Live 17 Dec: the story item's sample pair is the same tub wall, so the line fits the story (labelled a sample).
+    ok((await page.locator(`${card} [data-testid="ba-ai-line"]`).getAttribute('data-verdict')) === 'looks_fixed' && /^Looks fixed:.*wall beside the tub/.test(await text(page, `${card} [data-testid="ba-ai-line"]`)), `HL-10 sample says Looks fixed about the wall it shows ("${await text(page, `${card} [data-testid="ba-ai-line"]`)}")`);
     ok((await count(page, `${card} [data-testid="ba-ai-check"]`)) === 0, 'no Check with AI on the AI sample photos (never sent to the model)');
     ok((await page.locator(handle).getAttribute('role')) === 'slider' && (await page.locator(handle).getAttribute('aria-valuenow')) === '50', 'the handle is a slider at 50 to start');
     // A mouse drag from the middle to a quarter: the split and the clip follow.

@@ -56,7 +56,8 @@ function Layer({ side, to, which, read, ring }: { side: Side; to?: Spot; which: 
  * Page Up and Page Down too). split: how much of the frame shows the before photo, 0..100.
  */
 export function CompareSlider({ before, after, read, testid = 'ba-slider' }: { before: Side; after: Side; read?: PhotoReader; testid?: string }) {
-  const [split, setSplit] = useState(50);
+  // A ringed spot on the before photo alone opens the slider on it, so the defect shows first.
+  const [split, setSplit] = useState(() => (before.spot && !after.spot ? clamp(Math.round(before.spot.x * 100) + 15, 50, 85) : 50));
   const sample = [before, after].some((x) => !x.src && isSeedPhoto(x.photoKey));
   const frame = useRef<HTMLDivElement>(null);
   const dragging = useRef(false);

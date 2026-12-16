@@ -241,8 +241,8 @@ export const SEED_SNAGS: SeedSnag[] = [
   { unitId: 'A-14-1401', room: 'Hall bath', discipline: 'plumbing', rawText: 'Leak at the shower valve inside the wall, wall wet outside the bath', target: 'chain_complete', claim: { seq: 6, crew: 5, seen: 3 },
     // The story's two refused closes: early, with 6 of 8 steps left, then on the claim waiting at step 6.
     refusedCloses: [{ after: 2, steps: [3, 4, 5, 6, 7, 8] }, { after: 8, steps: [6] }], qty: [{ seq: 6, qty: 40 }, { seq: 7, measuredQty: 40 }], daysAgo: 13, pinX: 0.5, pinY: 0.5, photoSet: 'a',
-    // The last photo shows the finished floor, not the stained wall: the honest answer is that it cannot tell.
-    sampleCompare: { verdict: 'cannot_tell', sentence: 'The after photo shows the finished floor, not the stained wall, so it cannot tell.', confidence: 0.3, spots: { before: { x: 0.33, y: 0.55 } } } },
+    // The last photo (step 8, the finished area) is the same tub wall, dry and repainted: the sample reads it so.
+    sampleCompare: { verdict: 'looks_fixed', sentence: 'The wall beside the tub is dry and evenly painted where the stain was, and the tub edge is sealed.', confidence: 0.8, spots: { before: { x: 0.33, y: 0.55 }, after: { x: 0.3, y: 0.55 } } } },
   { unitId: 'A-16-1602', room: 'Living', discipline: 'mechanical', rawText: 'AC drain line sweating where it enters the wall', target: 'raised', daysAgo: 1, pinX: 0.9, pinY: 0.2 },
   { unitId: 'A-02-0201', room: 'Living', discipline: 'structural', rawText: 'Honeycombing visible at the column base near the balcony door', target: 'raised', urgent: true, daysAgo: 10, pinX: 0.15, pinY: 0.15 },
   { unitId: 'A-19-1901', room: 'Master bath', discipline: 'plumbing', rawText: 'Water stain on the ceiling below the bathroom, growing', target: 'raised', daysAgo: 2, pinX: 0.5, pinY: 0.5 },

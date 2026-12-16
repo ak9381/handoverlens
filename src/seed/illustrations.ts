@@ -442,6 +442,17 @@ export function seedSampleUrl(photoKey: string | undefined, hint?: string): stri
   return samplePhotoUrl(raised ? 'stain' : hint, seedPhotoSet(photoKey));
 }
 
+/**
+ * Where the defect sits in a set's raise photo (0..1 of its width and height), for sets whose stain is small in the
+ * frame: the owner's slider rings it and opens on it, so "Reported" shows the leak (live 17 Dec: set d's stain at the
+ * column base sat under the after photo, and the owner saw a clean shower).
+ */
+const RAISE_SPOT: Partial<Record<PhotoSet, { x: number; y: number }>> = { d: { x: 0.58, y: 0.5 } };
+export function seedRaiseSpot(photoKey?: string): { x: number; y: number } | undefined {
+  const set = seedPhotoSet(photoKey);
+  return set && photoKey?.split('/')[2] === 'raised' ? RAISE_SPOT[set] : undefined;
+}
+
 /** The photo set a seeded key names, or undefined (no set, or not a seeded key). */
 export function seedPhotoSet(photoKey?: string): PhotoSet | undefined {
   if (!photoKey || !isSeedPhoto(photoKey)) return undefined;

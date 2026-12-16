@@ -85,16 +85,16 @@ describe('lining two photos up by their spots', () => {
 describe('the seed shows a stored sample, labelled, with no live call', () => {
   it('HL-10 and the comeback HL-19 carry a sample check on their raise and latest photo; the panel and Rovo show it', async () => {
     const { svc, as, prop, looker } = await setup();
-    expect(prop('HL-10')).toMatchObject({ status: 'ready', verdict: 'cannot_tell', sample: true, before: 'seed/HL-10/raised/a', after: 'seed/HL-10/8/a' });
+    expect(prop('HL-10')).toMatchObject({ status: 'ready', verdict: 'looks_fixed', sample: true, before: 'seed/HL-10/raised/a', after: 'seed/HL-10/8/a' });
     expect(prop('HL-19')).toMatchObject({ status: 'ready', verdict: 'still_there', sample: true, spots: { before: { x: 0.6, y: 0.86 }, after: { x: 0.6, y: 0.66 } } });
     await as('qa');
     const c = await svc.getSnagChain(me, { issueKey: 'HL-10' });
     if (!c.ok) throw new Error(JSON.stringify(c));
-    expect(c.data.compare).toMatchObject({ verdict: 'cannot_tell', sample: true });
+    expect(c.data.compare).toMatchObject({ verdict: 'looks_fixed', sample: true });
     expect(c.data.phases[0]).toMatchObject({ kind: 'raised', photoKey: 'seed/HL-10/raised/a' });
     expect(c.data.phases).toHaveLength(9);
     const read = await svc.photoRead(me, { issueKey: 'HL-10' });
-    expect(read.ok && read.data.compareLine).toMatch(/^Sample AI suggestion \(no model ran\) on HL-10, raise photo against the latest repair photo: The AI cannot tell/);
+    expect(read.ok && read.data.compareLine).toMatch(/^Sample AI suggestion \(no model ran\) on HL-10, raise photo against the latest repair photo: Looks fixed. The wall beside the tub is dry/);
     // The demo's sample photos are never sent to the model; a press on the stored pair gets the stored sample back.
     const again = await svc.compareRepair(me, { issueKey: 'HL-10', trigger: 'qa' });
     expect(again.ok && again.data.sample).toBe(true);
