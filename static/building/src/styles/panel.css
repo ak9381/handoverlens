@@ -457,3 +457,8 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
 .hl-chain:has(> .hl-demo-pill.inline) > .hl-lead { padding-right: 190px; }
 .hl-chain:has(> .hl-demo-pill.inline):has(> .hl-lead) .hl-job-head, .hl-chain:has(> .hl-demo-pill.inline):has(> .hl-lead) .hl-gate-top { padding-right: 0; }
 @media (max-width: 520px) { .hl-chain:has(> .hl-demo-pill.inline) > .hl-lead { padding-right: 0; } }
+/* A phone in a gloved hand: the line and the toggle take the least room, so the crew's record form and its save bar stay on the first screen. */
+@media (max-width: 520px) {
+  .hl-lead { min-height: 0; margin-bottom: var(--hl-s-050); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
+  .hl-chain > .hl-rest-toggle { margin: 0; min-height: 32px; }
+}

@@ -59,14 +59,16 @@ async function day() {
     await screenOk(page, errors, 'owner report');
 
     // 4. Is it fixed? on HL-10: what they reported against the last repair photo, one drag; then Yes.
+    // 16 Dec: the photos lead the card (tproof); the AI line about them stays with the question (tfixed-ba).
     const ba = '[data-testid="tfixed-ba-HL-10"]';
+    const proof = '[data-testid="tproof-HL-10"]';
     await page.locator(ba).waitFor();
-    const tags = await page.evaluate((s) => [...document.querySelectorAll(`${s} .hl-ba-tag`)].map((x) => x.innerText.trim()), ba);
+    const tags = await page.evaluate((s) => [...document.querySelectorAll(`${s} .hl-ba-tag`)].map((x) => x.innerText.trim()), proof);
     await chk(page, tags.join('|') === 'Reported|After the repair', `owner fixed: the slider is what they reported against the repair (${tags.join(', ')})`);
-    await chk(page, (await count(page, `${ba} .hl-ba-stop`)) === 0, 'owner fixed: a simple slider, no strip of repair steps (an owner reads no step names)');
+    await chk(page, (await count(page, `${proof} .hl-ba-stop`)) === 0, 'owner fixed: a simple slider, no strip of repair steps (an owner reads no step names)');
     const aiOwner = (await text(page, `${ba} [data-testid="ba-ai"]`)).replace(/\s+/g, ' ');
     await chk(page, /^AI suggestion/.test(aiOwner), `owner fixed: the AI line is labelled a suggestion ("${aiOwner.slice(0, 120)}")`);
-    const frame = `${ba} [data-testid="tfixed-slider-HL-10"]`;
+    const frame = `${proof} [data-testid="tfixed-slider-HL-10"]`;
     await page.evaluate((f) => document.querySelector(f).scrollIntoView({ block: 'center' }), frame);
     const box = await page.locator(frame).boundingBox();
     const y = box.y + box.height / 2;
