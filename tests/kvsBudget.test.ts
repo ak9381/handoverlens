@@ -176,7 +176,9 @@ const CEILING_W: Record<string, number> = {
   'phone capture (create+photo update events)': 68608,
   'daily scheduled job': 0,
   'issue updated event': 1024,
-  'comment trigger (phone answer)': 0,
+  // 16 Dec: the photo read's follow-up round writes its Agent activity row (about 130 bytes, no read): what the model
+  // saw, its seconds and its neurons. Round 1's row rides inside the phone capture's ceiling above.
+  'comment trigger (phone answer)': 1024,
   'issue event in another project': 0,
   'comment trigger (plain comment)': 0,
 };

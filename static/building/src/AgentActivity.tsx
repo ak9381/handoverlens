@@ -1,15 +1,54 @@
-// Agent activity (a Dashboard tab): every call the SmartSnagFix agent made in Rovo, newest first. Each row says what
-// came back, on which punch item, the page it cited, and the human step that followed (an engineer approves or not).
+// Agent activity (a Dashboard tab): every call the SmartSnagFix agent made in Rovo and every photo the photo reader
+// read, newest first. One line each: the item, what the agent did, what came of it, how long it took and what it cost.
+// Who asked, the page it cited and the human step that followed are on a tap.
 import { useEffect, useState } from 'react';
 import type { ActivityRow } from '@app/service/service';
 import { call } from './api';
 import { Icon, type IconName } from './icons';
 import { HoldTag, Skeleton } from './ui';
 
-const KIND: Record<ActivityRow['kind'], { tone: string; icon: IconName; word: string }> = {
-  ok: { tone: 'none', icon: 'chat', word: 'Answered' },
-  refused: { tone: 'open', icon: 'x', word: 'Refused' },
-  error: { tone: 'open', icon: 'warning', word: 'Error' },
+/** What the agent did, in plain words, per action. An action not listed here reads "Answered a question". */
+const DID: Record<string, string> = {
+  'explain-block': 'Checked if it can close',
+  'save-proposal': 'Proposed a fix plan',
+  'draft-payer': 'Checked who pays',
+  'find-procedure': 'Looked for the procedure',
+  'get-procedure': 'Read the procedure',
+  'get-snag': 'Read the item',
+  'find-contractors': 'Looked for contractors',
+  'list-claims': 'Listed the claims to check',
+  'bill-statement': 'Read the bill',
+  'contractor-scorecard': 'Read the contractor records',
+  'draft-local-rules': 'Drafted the local rules',
+  'propose-layouts': 'Drafted the unit layouts',
+  'read-property-book': 'Read the property book',
+  'draft-material-request': 'Drafted a material request',
+  'explain-materials': 'Explained the materials',
+  'materials-policy': 'Read the materials policy',
+  'create-handover-report': 'Wrote the handover record',
+  'send-fixer-request': 'Asked fixers for a price',
+  'fixer-replies': 'Read the fixer replies',
+  'pick-fixer': 'Recorded the fixer picked',
+  'comeback-patterns': 'Looked for comeback patterns',
+  'graph-patterns': 'Looked for patterns in the decisions',
+  'item-thread': 'Read the decision thread',
+  'photo-read': 'Read the stored photo reading',
+  'photo-look': 'Read the photo',
+  'resident-brief': 'Read the resident requests',
+  'propose-procedure-change': 'Proposed a procedure change',
+  'propose-triage-change': 'Proposed a triage change',
+  'vp-brief': 'Wrote the weekly brief',
+  'walk-answers': 'Saved the site walk answers',
+};
+/** "1.4 s"; a call under a tenth of a second says so. Rows kept from before calls were timed have no time. */
+export const took = (ms: number | undefined) => (ms === undefined ? '' : ms < 100 ? 'under 0.1 s' : `${(ms / 1000).toFixed(1)} s`);
+/** Rules cost nothing; a photo read costs Workers AI neurons (an estimate per call, remote-agent/README.md). */
+export const cost = (neurons: number | undefined) => (neurons ? `about ${neurons} neurons` : 'no cost');
+/** The outcome leads with the word when the answer was a no or a failure; the summary is the server's own sentence. */
+const KIND: Record<ActivityRow['kind'], { tone: string; word: string }> = {
+  ok: { tone: '', word: '' },
+  refused: { tone: 'open', word: 'Refused: ' },
+  error: { tone: 'open', word: 'Failed: ' },
 };
 const CHECK: Record<NonNullable<ActivityRow['checkpoint']>['state'], { tone: string; icon: IconName }> = {
   approved: { tone: 'verified', icon: 'check' },
@@ -35,23 +74,24 @@ export default function AgentActivity({ refreshKey, onOpenSnag }: { refreshKey: 
   return (
     <section className="hl-dcard hl-activity" data-testid="agent-activity">
       <h2>Agent activity <span>{d.rows.length}</span></h2>
-      <p className="hl-activity-note">Each call the SmartSnagFix agent made in Rovo, newest first. The last {d.max} are kept.</p>
+      <p className="hl-activity-note">What the agent and the photo reader did, newest first. The last {d.max} are kept.</p>
       {d.rows.length === 0 && <p className="hl-empty"><Icon name="chat" size={14} /> Nothing yet. When someone asks the SmartSnagFix agent in Rovo, each call shows here.</p>}
       <ul className="hl-activity-list">
         {d.rows.map((r, i) => {
           const k = KIND[r.kind];
           const c = r.checkpoint ? CHECK[r.checkpoint.state] : undefined;
+          const did = DID[r.action] ?? 'Answered a question';
           return (
             <li key={`${r.at}-${i}`} className={r.kind} data-testid="activity-row" data-kind={r.kind}>
-              {/* The action and who and when at sight; what came back, the item, the page and the checkpoint on a tap. */}
+              {/* One line: the item, what the agent did, what came of it, the time and the cost. The rest on a tap. */}
               <details className="hl-activity-more">
                 <summary>
-                  <span className={`hl-tag ${k.tone} kind`}><Icon name={k.icon} size={12} />{k.word}</span>
-                  <code className="act">{r.action}</code>
-                  <span className="who">{r.byName}, {when(r.at)}</span>
+                  <span className="key">{r.issueKey ?? 'Site'}</span>
+                  <span className="line"><b className="did">{did}.</b> <span className={`out ${k.tone}`} data-testid="activity-outcome">{k.word}{r.summary}</span></span>
+                  <span className="meter" data-testid="activity-cost">{[took(r.ms), cost(r.neurons)].filter(Boolean).join(', ')}</span>
                 </summary>
                 <div className="hl-activity-body">
-                  <span className="what">{r.summary}</span>
+                  <span className="who">{r.byName}, {when(r.at)}</span>
                   <span className="item">
                     {r.issueKey && r.unitId ? (
                       <button type="button" className="hl-link" onClick={() => onOpenSnag(r.issueKey!, r.unitId!)} aria-label={`Open ${r.issueKey}`}><HoldTag issueKey={r.issueKey} /></button>

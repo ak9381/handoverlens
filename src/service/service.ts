@@ -3,7 +3,7 @@
 import type {
   AuditEntry, CauseClass, Discipline, FixPlan, GateResult, MaterialRate, PayerDraft, Persona, PersonaView, Procedure, Rca, Result, Role, Snag, SnagState, StageRecord, Step, Unit, WorkOrder,
 } from '../core/types';
-import { CAUSE_CLASSES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
+import { CAUSE_CLASSES, DEMO_ROLES, DISCIPLINES, PERSONAS, ROLES, fail, ok } from '../core/types';
 import { coverFor, dueFor, dueWords, externalView, fmtDate, liabilityEnds, orderTenantHistory, TENANT_HISTORY_STAGE, tenantHistoryWords, tenantStatus, type TenantStatus } from '../core/rera';
 import { RULES, rulesFor, type RulesPack } from '../core/rules';
 import { musterKey, siteDay } from '../core/muster';
@@ -41,7 +41,7 @@ import { photoBytes, photoSha, sha256Hex } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
-import { ACTIVITY_MAX, listActivity, type ActivityEntry } from '../core/activity';
+import { ACTIVITY_MAX, LOOK_ACTION, listActivity, type ActivityEntry } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SAMPLE_CLIP, SAMPLE_CLIP_URL, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedOwnerPhotoKey, seedPhotoKey } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
@@ -122,7 +122,18 @@ const GRAPH_SYNC_BATCH = 20;
 const SEED_GROUP = 5;
 
 export class HandoverService {
-  constructor(protected deps: Deps) {}
+  constructor(protected deps: Deps) {
+    // The demo's read-only VP is never taken for a Jira admin (an admin may certify, set rates and change setup), even
+    // when the person playing it is one. Real roles and real admins are untouched: this only reads in demo mode.
+    const jira = deps.jira;
+    const isAdmin = async (accountId: string) => !(await this.demoVp(accountId)) && jira.isAdmin(accountId);
+    // A proxy, not a copy: every other call and field is the same Jira object's own.
+    this.deps = { ...deps, jira: new Proxy(jira, { get: (t, k) => { if (k === 'isAdmin') return isAdmin; const v = Reflect.get(t, k); return typeof v === 'function' ? v.bind(t) : v; } }) };
+  }
+
+  private async demoVp(accountId: string): Promise<boolean> {
+    return (await this.store.getPersona(accountId)) === 'vp' && !!(await this.store.getSettings()).demoMode;
+  }
 
   /** The active rules: an approved Local rules page if there is one, else the chosen shipped pack. */
   private rulesOf(s: Settings): RulesPack {
@@ -531,7 +542,7 @@ export class HandoverService {
   /** QA, the approver or a Jira admin, in the developer view: sees the money on every work order (forViewer). */
   private async moneyViewer(caller: Caller, v: Viewer | undefined): Promise<boolean> {
     if (!v || v.persona !== 'developer') return false;
-    return v.role === 'qa' || v.role === 'approver' || (await this.deps.jira.isAdmin(caller.accountId));
+    return v.role === 'qa' || v.role === 'approver' || v.role === 'vp' || (await this.deps.jira.isAdmin(caller.accountId));
   }
 
   /** ownProperty: a builder's own property is set up (not the DemoDev demo), so the UI hides every demo aid. */
@@ -573,7 +584,7 @@ export class HandoverService {
       if (!caller?.accountId || caller.customer) return fail('FORBIDDEN_ROLE', 'Unknown caller');
       const s = await this.store.getSettings();
       if (!s.demoMode) return fail('FORBIDDEN_ROLE', 'Role switching is only available in demo mode.');
-      if (!ROLES.includes(p?.role)) return fail('VALIDATION', 'Role must be qa, contractor, approver or witness.');
+      if (!DEMO_ROLES.includes(p?.role)) return fail('VALIDATION', 'Role must be qa, contractor, approver, witness or vp.');
       await this.store.setPersona(caller.accountId, p.role);
       // Keep the persona view in step with the role: contractor role means the contractor view.
       const saved = (await this.store.getMeta<PersonaView>(`view:${caller.accountId}`)) ?? { persona: 'developer' as Persona };
@@ -1571,16 +1582,23 @@ export class HandoverService {
     });
   }
 
-  /** The owner's "Is it fixed?" photos: no step names (an owner reads roles only), and the check if it is about them. */
-  private async ownerBeforeAfter(c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, audit: AuditEntry[]): Promise<{ beforeAfter?: OwnerBeforeAfter }> {
-    const pair = raiseAndFinal(phasesOf({ snag: c.snag, stages: stageStatuses(c), quickRecord: c.snag.lane === 'quick' ? latestRecords(c.records).get(1) : undefined, audit }));
-    if (!pair) return {};
-    const strip = (x: Phase, label: string): Phase => ({ id: x.id, kind: x.kind, label, photoKey: x.photoKey, ...(x.at ? { at: x.at } : {}), ...(x.hint && x.kind === 'raised' ? { hint: x.hint } : {}), ...(x.spot ? { spot: x.spot } : {}) });
-    const compare = await this.compareDesk().read(c.snag.issueKey);
-    const fits = compare?.status === 'ready' && compare.before === pair.before.photoKey && compare.after === pair.after.photoKey;
+  /**
+   * The owner's photos of one item: what was reported against the latest repair photo, with no step names (an owner
+   * reads roles only). With no reported photo, the first repair photo stands as the before; with one photo only, that
+   * photo alone. check: the stored AI check rides along when it is about these two photos ("Is it fixed?").
+   */
+  private async ownerBeforeAfter(c: NonNullable<Awaited<ReturnType<HandoverService['loadChain']>>>, audit: AuditEntry[], check: boolean): Promise<{ beforeAfter?: OwnerBeforeAfter; photo?: Phase }> {
+    const shots = phasesOf({ snag: c.snag, stages: stageStatuses(c), quickRecord: c.snag.lane === 'quick' ? latestRecords(c.records).get(1) : undefined, audit }).filter((x) => x.photoKey);
     // A seeded sample photo needs the step's name to pick its picture; a stored photo never carries it to the owner.
-    const seedHint = pair.after.hint && pair.after.photoKey?.startsWith('seed/') ? { hint: pair.after.hint } : {};
-    return { beforeAfter: { before: strip(pair.before, 'Reported'), after: { ...strip(pair.after, 'After the repair'), ...seedHint }, ...(fits ? { compare } : {}) } };
+    const strip = (x: Phase, label: string): Phase => ({ id: x.id, kind: x.kind, label, photoKey: x.photoKey, ...(x.at ? { at: x.at } : {}), ...(x.hint && (x.kind === 'raised' || x.photoKey?.startsWith('seed/')) ? { hint: x.hint } : {}), ...(x.spot ? { spot: x.spot } : {}) });
+    const [before, after] = [shots[0], shots.at(-1)];
+    if (!before || !after) return {};
+    const beforeWords = before.kind === 'raised' ? 'Reported' : 'Before the repair';
+    if (before === after) return { photo: strip(before, before.kind === 'raised' ? 'Reported' : 'Repair photo') };
+    const done = DONE_STATES.includes(c.snag.state) || c.snag.state === 'signed';
+    const compare = check && before.kind === 'raised' ? await this.compareDesk().read(c.snag.issueKey) : undefined;
+    const fits = compare?.status === 'ready' && compare.before === before.photoKey && compare.after === after.photoKey;
+    return { beforeAfter: { before: strip(before, beforeWords), after: strip(after, done ? 'After the repair' : 'Latest repair photo'), ...(fits ? { compare } : {}) } };
   }
 
   /** handoverlens.look as the reader sees it in Jira; none when it is not there or Jira refuses. */
@@ -3903,9 +3921,9 @@ export class HandoverService {
           cover: coverFor(String(sn.discipline), sn.raisedAt, unit.handoverDate ?? s.possessionDate, s.warranty),
           // After closing the owner's step is the warranty "Is it fixed?" on each fixed item, not a punch list signature.
           canConfirm: canOwnerConfirm(sn, comebacks),
-          // "Is it fixed?": the raise photo against the last repair photo, roles only (no step names), and the stored
-          // AI check when it is about these two photos.
-          ...(canOwnerConfirm(sn, comebacks) ? await this.ownerBeforeAfter(c, audit) : {}),
+          // The owner's proof, on every item that has photos: what was reported against the latest repair photo, roles
+          // only (no step names). The stored AI check rides along only where "Is it fixed?" is asked.
+          ...(await this.ownerBeforeAfter(c, audit, canOwnerConfirm(sn, comebacks))),
           ...(sn.ownerConfirmedAt ? { confirmedAt: sn.ownerConfirmedAt } : {}),
           ...(comebacks.has(sn.issueKey) ? { cameBack: true } : {}),
         });
@@ -4070,7 +4088,7 @@ export class HandoverService {
       const rows = list.map((e): ActivityRow => {
         const it = e.issueKey ? items.get(e.issueKey) : undefined;
         const checkpoint = e.kind !== 'ok' || !it ? undefined : e.action === 'save-proposal' ? planCheckpoint(it.plan, (a) => this.nameOf(a, v)) : e.action === 'draft-payer' ? payerCheckpoint(it.payer, (a) => this.nameOf(a, v)) : undefined;
-        return { ...e, byName: this.nameOf(e.by, v), ...(it?.snag ? { unitId: it.snag.unitId } : {}), ...(checkpoint ? { checkpoint } : {}) };
+        return { ...e, byName: e.action === LOOK_ACTION ? 'The photo reader' : this.nameOf(e.by, v), ...(it?.snag ? { unitId: it.snag.unitId } : {}), ...(checkpoint ? { checkpoint } : {}) };
       });
       return ok({ rows, max: ACTIVITY_MAX });
     });
@@ -5126,7 +5144,7 @@ export type TenantAck = { unitId: string; at: string; name: string; openAtSignOf
 /** canConfirm: the owner can answer "Is it fixed?" (fixed, not answered, not reopened). cameBack: they said no and it was reopened. */
 /** The owner's raise against final: two photos, plain labels, and the AI check when it is about them. */
 export type OwnerBeforeAfter = { before: Phase; after: Phase; compare?: PhotoCompare };
-export type TenantSnag = { beforeAfter?: OwnerBeforeAfter; ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true };
+export type TenantSnag = { beforeAfter?: OwnerBeforeAfter; /** The item's one photo, when there is no second one to set it against. */ photo?: Phase; ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true };
 /** Fixed and proven, not yet answered, and not already reopened as a comeback. */
 export const canOwnerConfirm = (sn: Snag, comebacks: Set<string>) => DONE_STATES.includes(sn.state) && sn.state !== 'no_defect' && !sn.ownerConfirmedAt && !comebacks.has(sn.issueKey);
 /** Trades a state licenses (plumber, electrician, HVAC contractor): only a work order for that trade takes the work. */

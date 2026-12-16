@@ -31,7 +31,7 @@ const LENS_NAME: Partial<Record<DashTab, string>> = { bills: 'Money', vp: 'Rewor
 const isListTab = (t: DashTab) => !LENS_NAME[t];
 const TAB_KEY = 'hl-dash-tab';
 /** The tab a role opens on: the approver certifies bills; QA and witnesses work the site. */
-export const tabFor = (role?: Role | null): DashTab => (role === 'approver' ? 'bills' : 'site');
+export const tabFor = (role?: Role | null): DashTab => (role === 'approver' ? 'bills' : role === 'vp' ? 'vp' : 'site');
 /** Fired by the demo pill when the role is switched there: the dashboard opens that role's tab. */
 export const TAB_EVENT = 'hl-demo-tab';
 const isTab = (x: unknown): x is DashTab => x === 'site' || x === 'bills' || x === 'overview' || x === 'vp' || x === 'agent';
@@ -412,9 +412,21 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
     el.scrollTo?.(0, 0);
     if (el.getBoundingClientRect().top < 0) el.scrollIntoView();
   }, [tab]);
+  // The VP reads: the Rework lens is their landing, on load and when the demo's switch picks the role.
+  useEffect(() => {
+    // A link to another lens or list (?tab=bills) is kept.
+    if (role !== 'vp' || new URLSearchParams(location.search).has('tab')) return;
+    setTab('vp');
+    onView?.('list');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role]);
   // Demo: switching the role in the pill opens that role's tab.
   useEffect(() => {
-    const h = (e: Event) => setTab(tabFor((e as CustomEvent<Role>).detail));
+    const h = (e: Event) => {
+      const r = (e as CustomEvent<Role>).detail;
+      setTab(tabFor(r));
+      if (r === 'vp') onView?.('list');
+    };
     window.addEventListener(TAB_EVENT, h);
     return () => window.removeEventListener(TAB_EVENT, h);
   }, []);

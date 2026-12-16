@@ -8,7 +8,7 @@
 // sheet, no sideways scroll, no layout shift, QA cannot certify, Pay app #2, a double click certifies once.
 // Run: k6 run e2e/k6/money.js (HL_ONLY=<name> runs one). HL_URL points at the preview.
 import { browser } from 'k6/browser';
-import { BASE, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, shiftSoFar, sideways } from './lib.js';
+import { BASE, REST_OPEN, browserScenario, thresholds, openPage, timed, visible, text, count, ok, until, call, shiftSoFar, sideways } from './lib.js';
 
 const ACTIONS = ['money-ask', 'money-piece', 'money-open-item', 'money-lines', 'money-tower-back', 'money-certify', 'money-payapp', 'money-unit'];
 export const options = { scenarios: { money: browserScenario({ maxDuration: '8m' }) }, thresholds: thresholds(ACTIONS) };
@@ -164,6 +164,7 @@ async function phone() {
 /** 5. Reduced motion gets the grid with the same colors and dollars; Grid view is one tap for everyone else. */
 async function fallbacks() {
   const context = await browser.newContext({ viewport: { width: 1440, height: 900 }, reducedMotion: 'reduce' });
+  await context.addInitScript(REST_OPEN);
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   try {

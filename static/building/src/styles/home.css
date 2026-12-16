@@ -148,3 +148,20 @@
 .hl-warranty li { display: flex; flex-wrap: wrap; gap: 0 var(--hl-s-100); }
 .hl-warranty li span:first-of-type { color: var(--hl-subtle); }
 .hl-warranty li span:last-child { margin-left: auto; font-variant-numeric: tabular-nums; }
+
+/* ---------- Proof first (16 Dec): the unit plan with a pin per problem, then each problem's photos ---------- */
+/* The plan is the owner's map: one pin per problem in its status color. A tap on a pin brings its photos into view. */
+.hl-home-plan { margin: 0 0 var(--hl-s-200); }
+/* The frame hugs the drawing (no letterbox), so a pin's place on the frame is its place on the plan at every width. */
+.hl-home-plan .hl-planimg img { width: auto; max-width: 100%; max-height: 260px; }
+/* The pin is small on the drawing; its tap area is 44 px. */
+.hl-home-plan button.hl-pin::after { content: ''; position: absolute; inset: -9px; }
+.hl-home-plan button.hl-pin:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 3px; }
+.hl-home-plan figcaption { margin-top: var(--hl-s-050); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
+.hl-tcard.snag { scroll-margin-top: var(--hl-s-200); }
+/* The photos lead the card, edge to edge inside its padding; the words follow. */
+.hl-tproof { margin: 0 0 var(--hl-s-150); }
+.hl-tproof .hl-ba-note { margin: var(--hl-s-050) 0 0; }
+.hl-tproof-one { margin: 0; }
+.hl-tproof-one img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--hl-r-sm); border: 1px solid var(--hl-border); }
+.hl-tproof-one figcaption { margin-top: var(--hl-s-050); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }

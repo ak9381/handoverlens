@@ -15,6 +15,7 @@ import { measuresQty } from '@app/core/boq';
 import type { SnagChain } from '@app/service/service';
 import { askAgent, call, isForge } from './api';
 import { preparePhoto } from './photo';
+import { NextStep, RestToggle, keepRest, restWasOpen } from './NextStep';
 import { ErrorMsg, HoldTag, Skeleton, StageLozenge, StateLozenge, Stepper, WhyDisabled, waitingFixture, type WaitingFor } from './ui';
 import { clockTime, dayTime, shortTime, zoneOf } from './clock';
 import { previewNow } from './previewClock';
@@ -164,7 +165,7 @@ function gateFor(data: SnagChain, role: Role | undefined) {
   const goStep = goSeq !== undefined ? stages.find((s) => s.seq === goSeq) : undefined;
   const goName = goStep?.step?.name && goStep.stepId !== 'QUICK#1' ? goStep.step.name.toLowerCase() : '';
   // Your turn: the button says what. Someone else's turn: say who, in words.
-  const mine = role && ({ contractor: 'contractor', qa: 'QA', approver: 'approver', witness: 'witness' } as Record<Role, Who>)[role] === who;
+  const mine = role && ({ contractor: 'contractor', qa: 'QA', approver: 'approver', witness: 'witness', vp: 'VP' } as Record<Role, Who>)[role] === who;
   const next = go ? (goName ? `Next: ${goName}` : '') : mine ? (what ? `Next: ${what}` : '') : what ? `Waiting on ${whoName}: ${what}` : `Waiting on ${whoName}`;
   const goCite = goSeq !== undefined ? gate.missing.find((m) => m.seq === goSeq && m.citation)?.citation : undefined;
   return { go, next, cite: !gate.allowed ? goCite ?? (goSeq === undefined ? first?.citation : undefined) : undefined };
@@ -376,6 +377,9 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const [refusal, setRefusal] = useState(() => refusedBefore(issueKey));
   // Materials sit in More until they wait on the viewer ("Needs you"); then above it, and they stay there for this item.
   const [matTop, setMatTop] = useState(false);
+  // The panel leads with the next step and the one action; the rest is one tap away (open from the start on the VP's thread link).
+  const [rest, setRest] = useState(() => threadFirst || restWasOpen());
+  const showRest = (open: boolean) => { keepRest(open); setRest(open); };
   useEffect(() => keepRefused(issueKey, refusal), [issueKey, refusal]);
 
   const load = useCallback(async () => {
@@ -552,6 +556,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const showMore = moreOpen ?? (!plan || plan.status !== 'approved');
   const goTo = (to: GateGo['to']) => {
     if (to === 'cause' || to === 'plan' || to === 'history') setMoreOpen(true);
+    setRest(true);
     // After React has opened the section: bring it into view and put the cursor in its first field.
     requestAnimationFrame(() => {
       const sel = to === 'claim' ? '.hl-claim' : to === 'crew' ? '[data-testid^="crew-"]' : to === 'step' ? '.hl-step-detail .hl-step-inline' : `[data-testid="more-${to}"]`;
@@ -712,6 +717,7 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   // item needs before its steps (triage, a contractor, the quick fix).
   const between = (
     <>
+      <RestToggle open={rest} onToggle={() => showRest(!rest)} />
       {notified && !done && <p className="hl-notified" data-testid="notified"><Icon name="witness" size={14} />{notified.names.join(' and ')} {notified.names.length > 1 || /^You\b/.test(notified.names[0]) ? 'were' : 'was'} notified {clockTime(notified.at, zoneOf(data.rules))}</p>}
       {sameSigner && <p className="hl-demo-caveat" data-testid="demo-caveat">Demo: one Jira user played both people. Outside demo mode Jira refuses that.</p>}
       {snag.state === 'closed' && <div className="hl-row hl-handover"><HandoverLink issueKey={issueKey} /></div>}
@@ -763,8 +769,9 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   return (
     // Any click in the panel, other than another try at closing, takes the refused band back to held.
     <ZoneCtx.Provider value={zoneOf(data.rules)}>
-    <div className="hl-chain" data-testid="chain" onClickCapture={(e) => { if (refusal && !(e.target as Element).closest('[data-testid="close-snag"], [data-testid="gate-ask"]')) setRefusal(0); }}>
+    <div className="hl-chain" data-testid="chain" data-rest={rest ? 'open' : 'closed'} data-card={card ? '' : undefined} onClickCapture={(e) => { if (refusal && !(e.target as Element).closest('[data-testid="close-snag"], [data-testid="gate-ask"]')) setRefusal(0); if (!rest && (e.target as Element).closest('[data-testid="steps"]')) setRest(true); }}>
       {viewer?.demoMode && !viewer.ownProperty && roles.length > 1 && !hideRoles && <DemoPill corner="inline" label={`acting as ${role ? ROLE_LABEL[role] : 'owner'}`} roles={roles} role={role} onRole={setRole} />}
+      <NextStep done={done} noDefect={snag.state === 'no_defect'} waits={waits} waitingOn={data.waitingOn} role={role} contractor={workorder?.contractorName} carded={!!card} />
       {card}
       {cardMsg && msgBlock}
       {strip ? (

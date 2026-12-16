@@ -154,7 +154,8 @@ export class BillingDesk {
     const v = await this.h.viewer(caller);
     if (!v) return fail('FORBIDDEN_ROLE', 'You have no SmartSnagFix role. Ask a Jira admin to add you in SmartSnagFix setup.');
     if (v.persona === 'tenant') return fail('FORBIDDEN_ROLE', `${what} is for the site team only.`);
-    const staff = v.role === 'qa' || v.role === 'approver';
+    // The demo's VP reads the money; every write here asks for an approver or a Jira admin, and the VP is neither.
+    const staff = v.role === 'qa' || v.role === 'approver' || v.role === 'vp';
     if (!staff && v.persona !== 'contractor' && !(await this.h.deps.jira.isAdmin(caller.accountId))) return fail('FORBIDDEN_ROLE', `An engineer (QA or approver) or a Jira admin sees ${what.toLowerCase()}. Switch to QA.`);
     return v;
   }

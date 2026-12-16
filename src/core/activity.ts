@@ -13,6 +13,10 @@ export type ActivityEntry = {
   kind: ActivityKind;
   summary: string;
   citations: ActivityCitation[];
+  /** How long the call took, when it was timed. */
+  ms?: number;
+  /** Workers AI neurons the call cost (an estimate, remote-agent/README.md); absent when rules answered, at no cost. */
+  neurons?: number;
 };
 
 /** Rows kept per site (one storage value each, newest first). */
@@ -22,10 +26,28 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 /** The server said no on purpose (a rule, a role, bad input); anything else is an error. */
 const REFUSALS: ErrorCode[] = ['FORBIDDEN_ROLE', 'SOD_VIOLATION', 'INVALID_STATE', 'GATE_BLOCKED', 'NOT_FOUND', 'VALIDATION', 'CONFLICT'];
 
-export function activityEntry(action: string, issueKey: string | undefined, by: string, r: Result<unknown>, at: string): ActivityEntry {
-  const base = { at, action: clip(action, 40), ...(issueKey ? { issueKey: clip(issueKey, 20) } : {}), by: clip(by, 128) };
+export function activityEntry(action: string, issueKey: string | undefined, by: string, r: Result<unknown>, at: string, ms?: number): ActivityEntry {
+  const base = { at, action: clip(action, 40), ...(issueKey ? { issueKey: clip(issueKey, 20) } : {}), by: clip(by, 128), ...(ms !== undefined && ms >= 0 ? { ms: Math.round(ms) } : {}) };
   if (!r.ok) return { ...base, kind: REFUSALS.includes(r.error.code) ? 'refused' : 'error', summary: clip(String(r.error.message ?? ''), 200), citations: [] };
   return { ...base, kind: 'ok', summary: clip(summarize(action, r.data as Data), 200), citations: citationsIn(r.data) };
+}
+
+/** The action name of a photo read the trigger ran (the Rovo action that reads the stored one is photo-read). */
+export const LOOK_ACTION = 'photo-look';
+/** Neurons per Gemma call, as estimated in remote-agent/README.md: a round with the photo, and a text-only round. */
+const LOOK_NEURONS = { photo: 19, text: 11 };
+type LookDone = { round: number; seen: string; status: string; model: string; at: string; modelMs?: number; error?: string };
+/**
+ * One photo read round as an activity row: what the model saw, its time and its estimated neurons. The demo's sample
+ * reader names no Workers AI model, so its rows cost nothing.
+ */
+export function lookActivity(issueKey: string, l: LookDone): ActivityEntry {
+  const ran = l.model.startsWith('@cf/');
+  return {
+    at: l.at, action: LOOK_ACTION, issueKey: clip(issueKey, 20), by: '', kind: l.status === 'ready' ? 'ok' : 'error',
+    summary: clip(l.status === 'ready' ? l.seen : l.error ?? 'The photo could not be read', 200), citations: [],
+    ...(typeof l.modelMs === 'number' ? { ms: Math.round(l.modelMs) } : {}), ...(ran ? { neurons: l.round > 1 ? LOOK_NEURONS.text : LOOK_NEURONS.photo } : {}),
+  };
 }
 
 // Results are each action's own JSON; only the fields read here are typed.

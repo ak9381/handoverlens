@@ -21,6 +21,8 @@ const check = (cond, msg) => {
 };
 async function open(q, { w = 760, h = 1000, wait = 2500 } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+  // The item panel opens folded; these journeys run as a person who opened "Photos, steps and history" once.
+  await ctx.addInitScript(() => { try { sessionStorage.setItem('hl-rest', '1'); } catch { /* storage off */ } });
   const page = await ctx.newPage();
   page.setDefaultTimeout(10000);
   page.on('pageerror', (e) => errors.push(`${q}: ${e.message}`));

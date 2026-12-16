@@ -1,9 +1,9 @@
 // Calm pass, lists slice: the VP tab (long source lists fold, one small Ask link per row), the Bills tab (a pay app line
 // shows amount, state and one bar; the claim, reasons and Override open on a tap), Settings Contractors (rates fold per
-// contractor), Agent activity (action and who and when; the rest on a tap), and the thread in words, not log codes.
+// contractor), Agent activity (one line in plain words per call: item, what it did, outcome, seconds, cost; the rest on a tap), and the thread in words, not log codes.
 // Each screen: counts at first sight within budget at 390 and 1440 px, every new fold reached by the keyboard and
 // showing what it holds, no layout shift.
-import { ok, count, text } from '../lib.js';
+import { ok, count, text, call, until } from '../lib.js';
 import { WIDTHS, openScreen, withinBudget, foldOpens, noShift } from './kit.js';
 
 // [controls, text blocks] at first sight. BEFORE: 9dbd012 (production 5.16.0), whole page, measured with
@@ -23,7 +23,8 @@ const BUDGET = {
   // blocks), and nothing else was added (the tower's key is said in the headline, the lens name is the pressed button).
   vp: { 390: [35, 21], 1440: [36, 28] },
   bills: { 390: [22, 25], 1440: [26, 29] },
-  agent: { 390: [15, 6], 1440: [20, 10] },
+  // 16 Dec: +1 control, the sixth row (the seeded phone capture's photo read is listed with the agent's calls).
+  agent: { 390: [16, 6], 1440: [21, 10] },
   'settings-contractors': { 390: [58, 55], 1440: [63, 59] },
 };
 
@@ -36,6 +37,24 @@ async function calmVp() {
     const { context, page, errors, counts } = await openScreen('vp', w);
     try {
       withinBudget('vp', w, counts, BUDGET.vp, BEFORE.vp);
+      // 16 Dec (beats the Buildots and Procore dashboards): the lens is one sentence and the tower with the rework
+      // dollars. The stat cells, the rules list and the contractor table wait behind Rework list.
+      await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
+      ok((await count(page, '[data-testid="vp-strip"], [data-testid="vp-discrepancies"], [data-testid^="vp-row-"], [data-testid="vp-write-report"]')) === 0, `${w}px vp: no stat cells, rules list or table on the lens`);
+      // The 3D tower draws its dollar tags a moment after its frame.
+      await until(page, () => /\$1,100/.test(document.querySelector('[data-testid="vp-tower"]')?.textContent ?? ''), null, 15000);
+      const lens = await page.evaluate(() => {
+        const r = (s) => document.querySelector(s)?.getBoundingClientRect();
+        const [h, t, l] = [r('[data-testid="vp-headline"]'), r('[data-testid="vp-tower"]'), r('[data-testid="vp-list"]')];
+        const scroller = [...document.querySelectorAll('*')].filter((e) => e.scrollHeight > e.clientHeight + 4 && /auto|scroll/.test(getComputedStyle(e).overflowY)).map((e) => e.scrollHeight - e.clientHeight);
+        return { order: !!h && !!t && !!l && h.bottom <= t.top + 1 && t.bottom <= l.top + 1, bottom: Math.round(l?.bottom ?? 9999), vh: innerHeight, extra: Math.max(0, document.scrollingElement.scrollHeight - innerHeight, ...scroller), money: /\$1,100/.test(document.querySelector('[data-testid="vp-tower"]')?.textContent ?? '') };
+      });
+      ok(lens.order && lens.money, `${w}px vp: the sentence, then the tower with the rework dollars, then Rework list`);
+      ok(lens.bottom <= lens.vh && lens.extra <= lens.vh * 0.1, `${w}px vp: the lens fits about one screen (ends at ${lens.bottom} of ${lens.vh} px, ${lens.extra} px to scroll)`);
+      ok((await page.getByTestId('vp-list').getAttribute('aria-pressed')) === 'false', `${w}px vp: Rework list is a toggle, off at first`);
+      await page.getByTestId('vp-list').click();
+      await page.getByTestId('vp-strip').waitFor();
+      ok(/[?&]list\b/.test(await page.evaluate(() => location.search)), `${w}px vp: the open list is kept in the address`);
       ok((await count(page, '[data-testid="vp-strip"] [data-testid^="vp-num-"]')) === 5, `${w}px vp: the five numbers are on screen`);
       ok((await count(page, '[data-testid="vp-discrepancies"] li .text')) === (await count(page, '[data-testid^="vp-disc-"]')), `${w}px vp: one sentence per out of line row`);
       const asks = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="vp-ask-"]')].map((b) => b.className));
@@ -96,20 +115,36 @@ async function calmRates() {
   }
 }
 
-/** Agent activity: a row shows the action and who and when; a tap opens what came back, the item, page and checkpoint. */
+/**
+ * Agent activity (16 Dec, beats PunchWalk's "How this walk was processed"): each row is one line in plain words, the
+ * item, what the agent did, what came of it, the seconds and the cost (Workers AI neurons, or "no cost" when rules
+ * answered); newest first; no action names, no JSON. A tap opens who asked, the item, the page and the checkpoint.
+ */
 async function calmActivity() {
   for (const w of WIDTHS) {
     const { context, page, errors, counts } = await openScreen('agent', w);
     try {
       await page.locator('[data-testid="activity-row"]').first().waitFor();
       withinBudget('agent', w, counts, BUDGET.agent, BEFORE.agent);
-      const first = await drawnText(page, '[data-testid="activity-row"]:first-of-type');
-      ok(/[a-z]+-[a-z]+/.test(first) && /\d{1,2}:\d{2}/.test(first), `${w}px agent: the first row shows the action and who and when (${first.replace(/\s+/g, ' ').slice(0, 100)})`);
+      const rows = await page.evaluate(() => [...document.querySelectorAll('[data-testid="activity-row"]')].map((r) => {
+        const sum = r.querySelector('summary');
+        const tops = [...sum.children].map((c) => Math.round(c.getBoundingClientRect().top));
+        return { key: sum.querySelector('.key').textContent, did: sum.querySelector('.did').textContent, out: sum.querySelector('[data-testid="activity-outcome"]').textContent, cost: sum.querySelector('[data-testid="activity-cost"]').textContent, words: sum.innerText.replace(/\s+/g, ' ').trim(), h: Math.round(sum.getBoundingClientRect().height), oneLine: Math.max(...tops) - Math.min(...tops) < 12, at: r.querySelector('.who')?.textContent ?? '' };
+      }));
+      const said = rows.map((r) => r.words).join(' ; ');
+      ok(rows.length >= 6 && rows.every((r) => /^(HL-\d+|Site)$/.test(r.key) && /^[A-Z][a-z' ]+\.$/.test(r.did) && r.out.trim().length > 8), `${w}px agent: every row says the item, what the agent did and what came of it (${said.slice(0, 260)})`);
+      ok(rows.every((r) => /^((under 0\.1|\d+\.\d) s, )?(no cost|about \d+ neurons)$/.test(r.cost)) && rows.some((r) => /\ds, |\d s, /.test(r.cost)), `${w}px agent: every row ends with its seconds and its cost, "no cost" for rules (${rows.map((r) => r.cost).join(' ; ')})`);
+      ok(rows.every((r) => !/[-_{}\[\]"]|undefined|null/.test(`${r.did} ${r.cost}`)), `${w}px agent: no action names and no JSON in a row (${rows.map((r) => r.did).join(' ; ')})`);
+      ok(rows.some((r) => r.key === 'HL-22' && r.did === 'Read the photo.' && /stain/.test(r.out)) && rows.some((r) => r.did === 'Proposed a fix plan.' && /^Refused: /.test(r.out)), `${w}px agent: a photo read says what the reader saw, and a refusal says why`);
+      ok(w < 1000 ? rows.every((r) => r.h <= 96) : rows.every((r) => r.oneLine && r.h <= 44), `${w}px agent: ${w < 1000 ? 'a row is at most three short lines on a phone' : 'each row is one line'} (${rows.map((r) => r.h).join(', ')} px)`);
+      const api = await call(page, 'agentActivity');
+      const ats = api.ok ? api.data.rows.map((r) => r.at) : [];
+      ok(api.ok && ats.every((t, i) => !i || t <= ats[i - 1]) && api.data.rows.map((r) => r.issueKey ?? 'Site').join() === rows.map((r) => r.key).join(), `${w}px agent: newest first, in the service's own order (${rows.map((r) => r.key).join(', ')})`);
       ok((await count(page, '[data-testid="activity-row"] details[open]')) === 0 && (await count(page, '[data-testid="activity-row"] .hl-activity-body')) > 0, `${w}px agent: summaries and tags are folded at first sight`);
       const withCheck = await page.evaluate(() => [...document.querySelectorAll('[data-testid="activity-row"]')].findIndex((r) => r.querySelector('[data-testid="activity-checkpoint"]')));
       const sel = `[data-testid="activity-row"]:nth-of-type(${withCheck + 1})`;
       await foldOpens(page, `${w}px agent row`, `${sel} summary`, `${sel} [data-testid="activity-checkpoint"]`);
-      ok(/^Confirmed by/.test(await text(page, `${sel} [data-testid="activity-checkpoint"]`)) && (await count(page, `${sel} .what`)) === 1, `${w}px agent: the open row shows what came back and its checkpoint`);
+      ok(/^Confirmed by/.test(await text(page, `${sel} [data-testid="activity-checkpoint"]`)) && /^.+, [A-Z][a-z]{2} \d{1,2}, \d{1,2}:\d{2}/.test(await text(page, `${sel} .hl-activity-body .who`)), `${w}px agent: the open row shows who asked and when, and its checkpoint`);
       await noShift(page, `${w}px agent`);
       const e = await errors();
       ok(e.length === 0, `${w}px agent: no console errors (${e.join(' | ')})`);
@@ -123,6 +158,7 @@ async function calmActivity() {
 async function calmThreadWords() {
   const { context, page, errors } = await openScreen('vp', 1440);
   try {
+    await page.getByTestId('vp-list').click();
     await page.locator('[data-testid="vp-disc-comebacks_at_step"] [data-testid="vp-key-HL-19"]').click();
     await page.locator('.hl-drawer [data-testid="thread"] > li').first().waitFor();
     const rows = await page.evaluate(() => [...document.querySelectorAll('.hl-drawer [data-testid="thread"] > li')].map((l) => ({ action: l.dataset.action, words: l.querySelector('.what')?.textContent ?? '' })));

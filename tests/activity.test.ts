@@ -1,6 +1,6 @@
 // Agent activity: one row per Rovo action call, kept bounded, listed newest first with the human step that followed.
 import { describe, expect, it } from 'vitest';
-import { ACTIVITY_MAX, activityEntry, listActivity, recordActivity, type ActivityEntry } from '../src/core/activity';
+import { ACTIVITY_MAX, activityEntry, listActivity, lookActivity, recordActivity, type ActivityEntry } from '../src/core/activity';
 import { MemoryStore } from '../src/service/memory';
 import { ADMIN, ctxOf, freshSite, site } from './evals/harness';
 import * as app from '../src/index';
@@ -33,11 +33,34 @@ describe('one activity row', () => {
   });
 });
 
+describe('seconds and cost', () => {
+  it('a timed action keeps its milliseconds and costs nothing (rules answered)', () => {
+    const e = activityEntry('explain-block', 'HL-3', 'akash', { ok: true, data: { allowed: true } }, AT, 412.6);
+    expect(e.ms).toBe(413);
+    expect(e.neurons).toBeUndefined();
+    expect(activityEntry('get-snag', 'HL-3', 'akash', { ok: true, data: {} }, AT).ms).toBeUndefined();
+  });
+
+  it('a photo read is a row with what the model saw, its time and its estimated neurons', () => {
+    const look = { round: 1, seen: 'A brown stain on the ceiling.', status: 'ready', model: '@cf/google/gemma-4-26b-a4b-it', at: AT, modelMs: 2140 };
+    expect(lookActivity('HL-22', look)).toMatchObject({ action: 'photo-look', issueKey: 'HL-22', kind: 'ok', summary: 'A brown stain on the ceiling.', ms: 2140, neurons: 19 });
+    // A follow-up round carries text only, so it costs less.
+    expect(lookActivity('HL-22', { ...look, round: 2 }).neurons).toBe(11);
+    expect(lookActivity('HL-22', { ...look, status: 'error', error: 'The photo could not be read just now.' })).toMatchObject({ kind: 'error', summary: 'The photo could not be read just now.' });
+  });
+
+  it("the demo's sample reader names no Workers AI model, so its row costs nothing", () => {
+    expect(lookActivity('HL-22', { round: 1, seen: 'A stain.', status: 'ready', model: 'sample (preview, no model)', at: AT }).neurons).toBeUndefined();
+  });
+});
+
 describe('every Rovo action call is recorded', () => {
   it('records the action, the item, the caller from the context (not the inputs) and the citations', async () => {
     await freshSite();
     await app.actExplainBlock({ issueKey: 'HL-3', accountId: 'mallory' }, ctxOf(ADMIN));
     const [row] = await listActivity(site.store);
+    // Timed from before the action ran, so the row can say how long it took.
+    expect(row.ms).toBeGreaterThanOrEqual(0);
     expect(row).toMatchObject({ action: 'explain-block', issueKey: 'HL-3', by: ADMIN, kind: 'ok' });
     expect(row.citations.length).toBeGreaterThan(0);
   });

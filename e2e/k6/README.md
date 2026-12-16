@@ -48,6 +48,12 @@ HL_ONLY=day k6 run e2e/k6/persona-site-qa.js    # day, warranty, phone
 HL_ONLY=day k6 run e2e/k6/persona-resident.js   # day, phone
 HL_ONLY=fixer k6 run e2e/k6/persona-public.js   # fixer (1440), phone (390)
 HL_FINDINGS=<folder> ...                       # keeps a screenshot of each FINDING (HL_SHOTS does too)
+# Compete pass A (16 Dec): redesign-calm.js oneScreen (every panel state at 1440 x 900 ends inside the screen and leads
+# with the next step and who owes it; the fold opens by the keyboard), calmVp (the Rework lens is the sentence and the
+# tower, about one screen at 390; the numbers behind Rework list, ?list), calmActivity (one plain line per call: item,
+# what the agent did, outcome, seconds, cost); personas.js owner (the plan with pins, then before and after photos on a
+# slider, before the status sentence); persona-vp.js runs as the read-only VP role (role=vp). The panel opens folded:
+# openPage keeps the fold open for a journey (lib.js REST_OPEN), and { folded: true } opens it as a first visit does.
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```

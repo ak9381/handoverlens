@@ -1,5 +1,7 @@
 // Tenant (flat owner) view: one flat, plain words, no internal notes, names or who-pays.
 // Demo-mode persona inside the app; a real tenant portal (JSM or external) is post-hackathon.
+// The proof leads: the unit plan with a pin per problem, then each problem's photos (what was reported against the
+// latest repair photo, on one slider) with its status in one sentence. The words and the history are behind a tap.
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { TenantView, TenantSnag } from '@app/service/service';
 import { fmtDate } from '@app/core/rera';
@@ -10,9 +12,9 @@ import { Icon } from './icons';
 import { ErrorMsg, Skeleton, StatusGlyph } from './ui';
 import { ownerState } from './words';
 import { MiniRail, railKinds } from './viz';
-import { PlanThumb, pinOnImage } from './PlanImage';
+import { pinOnImage, usePlanImage } from './PlanImage';
 import { ReplayButton } from './Replay';
-import { AiLine, CompareSlider } from './BeforeAfter';
+import { AiLine, CompareSlider, usePhotoUrl } from './BeforeAfter';
 
 const isOpen = (s: TenantSnag) => s.status.tone === 'open' || s.status.tone === 'fixing';
 // Open problems first, then anything else, then the fixed ones. The service already sorts each group newest first.
@@ -134,6 +136,7 @@ export default function TenantHome() {
           />
         )}
 
+        {v.drawing && <UnitPins drawing={v.drawing} snags={snags} />}
         <div className="hl-home-sect">
           <h2 className="hl-tenant-h">Your problems</h2>
           {/* Up to three cards are counted at a glance; the count earns its place from four. */}
@@ -145,7 +148,7 @@ export default function TenantHome() {
             <p>No problems reported. If something is wrong at home, tell us.</p>
           </div>
         )}
-        {snags.map((s) => <TenantSnagCard key={s.ref} s={s} drawing={v.drawing} rules={v.rules} ask={v.ownerStep === 'warranty'} onAnswered={load} />)}
+        {snags.map((s) => <TenantSnagCard key={s.ref} s={s} rules={v.rules} ask={v.ownerStep === 'warranty'} onAnswered={load} />)}
 
         {/* Before closing the owner signs the punch list; after closing (the US way) they answer "Is it fixed?" on each item. */}
         {(v.ownerStep === 'punch_list' || v.ack) && <SignOff v={v} onDone={load} />}
@@ -155,8 +158,41 @@ export default function TenantHome() {
   );
 }
 
+/** The unit plan with a pin for every problem, in its status color. A tap on a pin brings that problem's photos into view. */
+function UnitPins({ drawing, snags }: { drawing: NonNullable<TenantView['drawing']>; snags: TenantSnag[] }) {
+  const src = usePlanImage(drawing.typeId, drawing);
+  const pins = snags.flatMap((s) => {
+    const at = pinOnImage(s, drawing.illustration, drawing.typeId);
+    return at ? [{ s, at }] : [];
+  });
+  if (!src || !pins.length) return null;
+  return (
+    <figure className="hl-home-plan" data-testid="tenant-plan">
+      <span className="hl-planimg">
+        <img src={src} alt="Plan of your home" />
+        {pins.map(({ s, at }) => (
+          <button key={s.ref} type="button" className={`hl-pin ${s.cameBack ? 'open' : s.status.tone}`} style={{ left: `${at.x * 100}%`, top: `${at.y * 100}%` }} aria-label={`${s.room}: show the photos`} data-testid={`tpin-${s.ref}`} onClick={() => document.getElementById(`tsnag-${s.ref}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })} />
+        ))}
+      </span>
+      {drawing.illustration && <figcaption>Plan (illustration)</figcaption>}
+    </figure>
+  );
+}
+
+/** A problem's one photo, when there is no second one to set it against. */
+function OnePhoto({ photo }: { photo: NonNullable<TenantSnag['photo']> }) {
+  const { url, sample } = usePhotoUrl(photo.photoKey, photo.hint);
+  if (!url) return null;
+  return (
+    <figure className="hl-tproof-one">
+      <img src={url} alt={photo.label} />
+      <figcaption>{photo.label}{sample ? ', AI sample' : ''}</figcaption>
+    </figure>
+  );
+}
+
 /** rules: dates are the property's calendar days (its rules pack's zone), not the reader's. */
-function TenantSnagCard({ s, drawing, rules, ask, onAnswered }: { s: TenantSnag; drawing?: TenantView['drawing']; rules?: TenantView['rules']; ask?: boolean; onAnswered?: () => void }) {
+function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; rules?: TenantView['rules']; ask?: boolean; onAnswered?: () => void }) {
   const [openHist, setOpenHist] = useState(false);
   const histId = useId();
   // The chip says the state word staff see; the service's plain sentence under it says what that means here.
@@ -164,13 +200,21 @@ function TenantSnagCard({ s, drawing, rules, ask, onAnswered }: { s: TenantSnag;
   const chip = s.cameBack ? { word: 'Reopened', shape: 'open' as const, tone: 'open' } : ownerState(s.status);
   const proven = s.status.tone === 'verified' && !s.cameBack;
   const p = partsOf(s.status.detail);
+  const shown = !!s.beforeAfter || !!s.photo;
   return (
-    <article className={`hl-tcard snag ${s.status.tone}`} data-testid={`tsnag-${s.ref}`}>
+    <article id={`tsnag-${s.ref}`} className={`hl-tcard snag ${s.status.tone}`} data-testid={`tsnag-${s.ref}`}>
+      {/* The proof first: what was reported against the latest repair photo. Drag across. */}
+      {s.beforeAfter ? (
+        <div className="hl-tproof" data-testid={`tproof-${s.ref}`}><CompareSlider before={s.beforeAfter.before} after={s.beforeAfter.after} testid={`tfixed-slider-${s.ref}`} /></div>
+      ) : s.photo ? (
+        <div className="hl-tproof" data-testid={`tproof-${s.ref}`}><OnePhoto photo={s.photo} /></div>
+      ) : null}
       <div className="hl-ps-head">
         <h3 className="room">{s.room}</h3>
         <span className={`hl-tag ${chip.tone}`}><StatusGlyph shape={chip.shape} />{chip.word}</span>
       </div>
-      <p className="desc">{s.description}</p>
+      {/* With no photo the words say which problem this is; with photos they wait behind the tap. */}
+      {!shown && <p className="desc">{s.description}</p>}
       {proven ? (
         // One plain line: the sign-off and, once given, the owner's own answer. The chip above carries the check.
         <p className="detail hl-ps-signed">{s.status.detail}{s.confirmedAt && <span data-testid={`tfixed-done-${s.ref}`}> You said it is fixed on {fmtDate(s.confirmedAt, rules)}.</span>}</p>
@@ -181,16 +225,19 @@ function TenantSnagCard({ s, drawing, rules, ask, onAnswered }: { s: TenantSnag;
           ) : (
             p.lead && <p className="detail">{p.lead}</p>
           )}
-          {p.due && <p className={`detail hl-ps-due${s.overdue ? ' late' : ''}`}><Icon name="clock" size={16} /><span>{p.due}</span></p>}
+          {/* A late repair says so at sight; a date still ahead waits with the history. */}
+          {p.due && s.overdue && <p className="detail hl-ps-due late"><Icon name="clock" size={16} /><span>{p.due}</span></p>}
         </>
       )}
       {ask && <IsItFixed s={s} rules={rules} onAnswered={onAnswered} />}
       <div className="hl-ps-foot">
-        <button className="hl-btn subtle hl-ps-more" onClick={() => setOpenHist(!openHist)} aria-expanded={openHist} aria-controls={histId}>{openHist ? 'Hide history' : 'What happened'}<Icon name="chevron" size={14} /></button>
+        <button className="hl-btn subtle hl-ps-more" onClick={() => setOpenHist(!openHist)} aria-expanded={openHist} aria-controls={histId} data-testid={`tmore-${s.ref}`}>{openHist ? 'Hide history' : 'What happened'}</button>
       </div>
       <div id={histId} hidden={!openHist}>
         {openHist && (
           <>
+            {shown && <p className="desc">{s.description}</p>}
+            {p.due && !s.overdue && !proven && !s.cameBack && <p className="detail hl-ps-due"><Icon name="clock" size={16} /><span>{p.due}</span></p>}
             <p className="hl-ps-meta">{s.reportedBy === 'you' ? 'You reported this' : 'Found at inspection'}, {fmtDate(s.reportedAt, rules)}{s.cover ? `, ${coverWords(s.cover)}` : ''}</p>
             <ol className="hl-timeline">
               {historyDays(s.history, rules).map((d, i) => (
@@ -202,7 +249,6 @@ function TenantSnagCard({ s, drawing, rules, ask, onAnswered }: { s: TenantSnag;
                 </li>
               ))}
             </ol>
-            {drawing && <PlanThumb typeId={drawing.typeId} plan={drawing} pin={pinOnImage(s, drawing.illustration, drawing.typeId)} label={s.room} tone={s.status.tone} />}
             <ReplayButton issueKey={s.ref} />
           </>
         )}
@@ -308,11 +354,10 @@ function IsItFixed({ s, rules, onAnswered }: { s: TenantSnag; rules?: TenantView
   return (
     <div className="hl-tfixed" data-testid={`tfixed-${s.ref}`}>
       <b>Is it fixed?</b>
-      {/* What you reported against the last repair photo: drag across. The AI line is a suggestion; you decide. */}
-      {s.beforeAfter && (
+      {/* The photos are at the top of the card. The AI line about them is a suggestion; you decide. */}
+      {s.beforeAfter?.compare && (
         <div className="hl-tfixed-ba" data-testid={`tfixed-ba-${s.ref}`}>
           <AiLine compare={s.beforeAfter.compare} />
-          <CompareSlider before={s.beforeAfter.before} after={s.beforeAfter.after} testid={`tfixed-slider-${s.ref}`} />
         </div>
       )}
       {no ? (

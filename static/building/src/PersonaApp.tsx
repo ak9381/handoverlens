@@ -13,8 +13,8 @@ import { TAB_EVENT } from './Dashboard';
 export type Who = { role: string | null; demoMode: boolean; ownProperty?: boolean; persona?: Persona; company?: string; unitId?: string };
 
 const PERSONA_LABEL: Record<Persona, string> = { developer: 'Builder', contractor: 'Contractor', tenant: 'Owner' };
-/** Roles the developer's people play. The contractor role lives in the Contractor view. */
-const DEV_ROLES: Role[] = ['qa', 'approver', 'witness'];
+/** Roles the developer's people play. The contractor role lives in the Contractor view. The VP only reads. */
+const DEV_ROLES: Role[] = ['qa', 'approver', 'witness', 'vp'];
 const flatLabel = (unitId?: string, flat = unitId?.split('-').pop() ?? '') => (/^\d/.test(flat) ? `Unit ${flat}` : flat || 'a unit');
 
 export default function PersonaApp() {

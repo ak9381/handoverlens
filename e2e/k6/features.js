@@ -17,7 +17,7 @@ const ACTIONS = [
   'tab-agent',
   'claim-open', 'override-open',
   'loop-trail-open', 'loop-thread', 'loop-witness',
-  'vp-tab', 'vp-num-open', 'vp-key-thread', 'vp-ask', 'vp-rollup', 'trail-open', 'trail-pick', 'vp-gadget', 'vp-report',
+  'vp-tab', 'vp-list', 'vp-num-open', 'vp-key-thread', 'vp-ask', 'vp-rollup', 'trail-open', 'trail-pick', 'vp-gadget', 'vp-report',
   'walk-ask', 'walk-accept',
   'demo-progress-first', 'settings-import',
   'fixer-join', 'fixer-tab', 'fixer-approve', 'fixer-reply',
@@ -439,7 +439,7 @@ export async function hold() {
   }
 }
 
-const rowsNow = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="activity-row"]')].map((r) => `${r.getAttribute('data-kind')}|${r.querySelector('code')?.textContent}|${r.querySelector('.item')?.innerText.replace(/\s+/g, ' ').trim()}`));
+const rowsNow = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="activity-row"]')].map((r) => `${r.getAttribute('data-kind')}|${r.querySelector('.did')?.textContent}|${r.querySelector('.item')?.innerText.replace(/\s+/g, ' ').trim()}`));
 /** 6. Agent activity: the calls the agent made, newest first, with citation and checkpoint chips; a new call lands on top. */
 export async function activity() {
   const { context, page, errors } = await openPage(browser, '?mock&reset', '[data-testid="dashboard"]', { list: true, name: 'site' });
@@ -458,7 +458,7 @@ export async function activity() {
     await page.getByTestId('activity-row').first().waitFor();
     await page.evaluate(() => document.querySelectorAll('[data-testid="activity-row"] details:not([open]) > summary').forEach((x) => x.click()));
     const after = await rowsNow(page);
-    ok(after.length === before.length + 1 && /^ok\|explain-block\|HL-3/.test(after[0]) && after[1] === before[0], `activity: the new call is the first row, the rest move down (now ${after.slice(0, 3).join(' ; ')}, before ${before.slice(0, 3).join(' ; ')})`);
+    ok(after.length === before.length + 1 && /^ok\|Checked if it can close\.\|HL-3/.test(after[0]) && after[1] === before[0], `activity: the new call is the first row, the rest move down (now ${after.slice(0, 3).join(' ; ')}, before ${before.slice(0, 3).join(' ; ')})`);
     const errs = await errors();
     ok(errs.length === 0, `activity: no console errors (${errs.join(' | ')})`);
   } finally {
@@ -650,9 +650,12 @@ export async function checkers() {
 export async function vp() {
   const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=site', '[data-testid="dashboard"]', { name: 'site' });
   try {
-    await timed('vp-tab', () => page.getByTestId('dash-tab-vp').click(), visible(page, '[data-testid="vp-strip"]'));
+    await timed('vp-tab', () => page.getByTestId('dash-tab-vp').click(), visible(page, '[data-testid="vp-headline"]'));
+    // 16 Dec: the lens is the sentence and the tower. The numbers, the rules and the rows open with Rework list.
+    ok((await count(page, '[data-testid="vp-strip"], [data-testid="vp-discrepancies"]')) === 0, 'vp: the lens opens without the stat cells or the rules list');
+    await timed('vp-list', () => page.getByTestId('vp-list').click(), visible(page, '[data-testid="vp-strip"]'));
     const opts = await page.evaluate(() => [...document.querySelectorAll('[data-testid="vp-project"] option')].map((o) => o.textContent));
-    ok(opts.length === 1 && /^DemoDev Skyline/.test(opts[0]) && /1 project set up/.test(await text(page, '.hl-vp-head')), `vp: the project select shows DemoDev Skyline and "1 project set up" (${opts.join(', ')})`);
+    ok(opts.length === 1 && /^DemoDev Skyline/.test(opts[0]) && /1 project set up/.test(await page.evaluate(() => document.querySelector('.hl-vp-how .hl-score-note').textContent)), `vp: the project select shows DemoDev Skyline, and "1 project set up" is behind How this is counted (${opts.join(', ')})`);
     // The headline (wave 2B): the reopen rate with its n and the rework dollars per trade, one sentence, the first thing on the page.
     const head = (await text(page, '[data-testid="vp-headline"]')).replace(/\s+/g, ' ').trim();
     const api = await call(page, 'getVpSummary', {});

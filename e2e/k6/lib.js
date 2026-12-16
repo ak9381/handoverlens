@@ -51,9 +51,17 @@ function inPage() {
   }).observe({ type: 'layout-shift', buffered: true });
 }
 
+/**
+ * The item panel opens folded (16 Dec): the next step, the one action and the job card, with the rest behind "Photos,
+ * steps and history". The tab remembers the fold once a person opens it (sessionStorage hl-rest), so the journeys here
+ * run as that person and still reach every part of the panel. `folded: true` opens it as a first visit does.
+ */
+export const REST_OPEN = "try { sessionStorage.setItem('hl-rest', '1'); } catch (e) {}";
+
 /** Opens a query on the preview in a fresh context and waits for the first usable element. */
-export async function openPage(browser, query, readySel, { width = 1440, height = 900, name = 'open', list = false } = {}) {
+export async function openPage(browser, query, readySel, { width = 1440, height = 900, name = 'open', list = false, folded = false } = {}) {
   const context = await browser.newContext({ viewport: { width, height } });
+  if (!folded) await context.addInitScript(REST_OPEN);
   const page = await context.newPage();
   page.setDefaultTimeout(10000);
   // Page errors, console errors and layout shifts, collected in the page from its first line. k6 runs an init script

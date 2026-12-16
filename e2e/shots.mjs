@@ -22,8 +22,11 @@ const check = (cond, msg) => {
   else failed++;
 };
 
-async function open(q, { w = 1440, h = 900, wait = 2500, list = false } = {}) {
+async function open(q, { w = 1440, h = 900, wait = 2500, list = false, folded = false } = {}) {
   const ctx = await browser.newContext({ viewport: { width: w, height: h } });
+  // The item panel opens folded; a tab that opened "Photos, steps and history" once keeps it open. The journeys here
+  // run as that person (folded: true opens the panel as a first visit does).
+  if (!folded) await ctx.addInitScript(() => { try { sessionStorage.setItem('hl-rest', '1'); } catch { /* storage off */ } });
   const page = await ctx.newPage();
   page.setDefaultTimeout(8000);
   page.on('pageerror', (e) => errors.push(`${q}: ${e.message}`));
@@ -1563,7 +1566,8 @@ if (!ONLY || ONLY === 'negative') {
   const refs = await page.locator('[data-testid^="tsnag-"]').evaluateAll((els) => els.map((e) => e.getAttribute('data-testid')));
   check(refs.length === 1 && refs[0] === 'tsnag-HL-1', `tenant of A-03-0302 sees only that flat's snag (${refs.join(',')})`);
   await page.getByTestId('tsnag-HL-1').getByRole('button', { name: 'What happened' }).click();
-  await page.getByTestId('tsnag-HL-1').getByTestId('plan-thumb').waitFor();
+  // The plan leads the home now, with the item's pin on it (the small plan in the history is gone).
+  await page.getByTestId('tpin-HL-1').waitFor();
   check(!/AquaSeal|claim|crew|allowance/i.test(await page.getByTestId('tsnag-HL-1').innerText()), 'the owner sees where the item is on their own unit\'s plan, and no claims');
   await shot(page, '42-owner-plan-pin');
   await page.getByTestId('tenant-report-open').click();

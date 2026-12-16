@@ -229,8 +229,12 @@ export async function moduleContext(): Promise<{ kind: ModuleKind; issueKey?: st
       /* theme optional */
     }
     // The VP tab opened from the gadget arrives as ?tab=vp on the host page; the dashboard reads the tab from this frame.
-    const hostTab = new URLSearchParams(String(ctx?.extension?.location ?? '').split('?')[1] ?? '').get('tab');
-    if (hostTab && !new URLSearchParams(location.search).has('tab')) history.replaceState(history.state, '', `${location.pathname}${location.search ? `${location.search}&` : '?'}tab=${encodeURIComponent(hostTab)}`);
+    // list rides with it: the gadget's Ask lands on the Rework lens with its rules list open.
+    const host = new URLSearchParams(String(ctx?.extension?.location ?? '').split('?')[1] ?? '');
+    for (const k of ['tab', 'list']) {
+      const v = host.get(k);
+      if (v && !new URLSearchParams(location.search).has(k)) history.replaceState(history.state, '', `${location.pathname}${location.search ? `${location.search}&` : '?'}${k}=${encodeURIComponent(v)}`);
+    }
     const key: string = ctx?.moduleKey ?? '';
     const issueKey = ctx?.extension?.issue?.key;
     return { kind: key === 'hl-chain' || key === 'hl-context' ? 'panel' : key === 'hl-admin' ? 'admin' : key === 'hl-portal-step' ? 'portal' : key === 'hl-vp-gadget' ? 'gadget' : 'building', issueKey, siteUrl: ctx?.siteUrl };
@@ -260,6 +264,7 @@ export async function openVpTab() {
     const q = new URLSearchParams(location.search);
     for (const k of ['view', 'rovo', 'issue']) q.delete(k);
     q.set('tab', 'vp');
+    q.set('list', '1');
     location.search = q.toString().replace(/=(&|$)/g, '$1');
     return;
   }

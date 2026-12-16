@@ -75,6 +75,8 @@ async function oneOpenCount() {
     await page.locator('[data-testid="kpi-open"]').waitFor();
     const overview = await num(page, '[data-testid="kpi-open"]');
     await page.getByTestId('dash-tab-vp').click();
+    // The Rework lens keeps its numbers behind Rework list.
+    await page.getByTestId('vp-list').click();
     await page.locator('[data-testid="vp-num-open"]').waitFor();
     const vp = await num(page, '[data-testid="vp-num-open"] b');
     // The working tower (a floor or a unit picked, or ?tower) keeps the three status counts.
@@ -132,7 +134,7 @@ async function calmSidebar() {
     await a.page.waitForTimeout(800);
     ok(first === 1 && again === 1 && (await count(a.page, '[data-testid="start-here"]')) === 0, `sidebar: the tip shows on each visit until an item is opened (${first}, ${again}), then not again`);
     await a.page.getByTestId('dash-tab-vp').click();
-    await a.page.locator('[data-testid="vp-num-open"]').waitFor();
+    await a.page.locator('[data-testid="vp-headline"]').waitFor();
     ok((await count(a.page, '[data-testid="find-unit"]')) === 0 && (await count(a.page, 'table.hl-flats')) === 0, 'sidebar: Rework has no unit finder beside it');
   } finally {
     await a.context.close();

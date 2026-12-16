@@ -1,7 +1,11 @@
 // Shared contracts (doc 06). Pure TypeScript, no Forge imports.
 
-export type Role = 'qa' | 'contractor' | 'approver' | 'witness';
+/** vp: the demo's read-only reader (the Rework and Money lenses). It is in no allow list, so every role-gated action refuses it. */
+export type Role = 'qa' | 'contractor' | 'approver' | 'witness' | 'vp';
+/** The roles a site assigns and the server's checks name. */
 export const ROLES: Role[] = ['qa', 'contractor', 'approver', 'witness'];
+/** The roles the demo's switch offers: the site's own, and the read-only VP. */
+export const DEMO_ROLES: Role[] = [...ROLES, 'vp'];
 
 export type SnagState =
   | 'raised'

@@ -105,8 +105,8 @@ describe('VP view words and bars', () => {
 });
 
 describe('the gadget opens the VP tab when Rovo is off', () => {
-  it('the global page path from the module localId, with the VP tab', () => {
-    expect(vpTabPath('ari:cloud:ecosystem::extension/73a636f3-6033-49a2-9506-a71d123cc880/0d1f2e3c-aaaa-bbbb-cccc-1234567890ab/static/hl-vp-gadget')).toBe('/jira/apps/73a636f3-6033-49a2-9506-a71d123cc880/0d1f2e3c-aaaa-bbbb-cccc-1234567890ab?tab=vp');
+  it('the global page path from the module localId, with the VP tab and its rules list open', () => {
+    expect(vpTabPath('ari:cloud:ecosystem::extension/73a636f3-6033-49a2-9506-a71d123cc880/0d1f2e3c-aaaa-bbbb-cccc-1234567890ab/static/hl-vp-gadget')).toBe('/jira/apps/73a636f3-6033-49a2-9506-a71d123cc880/0d1f2e3c-aaaa-bbbb-cccc-1234567890ab?tab=vp&list=1');
   });
   it('no path from a localId it cannot read', () => {
     expect(vpTabPath(undefined)).toBeUndefined();
