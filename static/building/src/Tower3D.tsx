@@ -33,7 +33,8 @@ export type MoneyKind = 'proven' | 'held' | 'back';
 /** One unit's dollars on the pay app: its tag ("$1,654"), its hover line, and its parts in order (proven first). */
 export type MoneyPaint = { tag: string; line: string; parts: { amount: number; kind: MoneyKind }[] };
 /** max: the largest unit total, the scale every block is drawn to. picked: the unit whose piece is open. */
-export type MoneyLens = { units: Record<string, MoneyPaint>; max: number; picked?: string | null };
+/** aside (the VP's rework tower): the camera fits the lit floors, and the tags sit beyond the blocks, never over a unit. */
+export type MoneyLens = { units: Record<string, MoneyPaint>; max: number; picked?: string | null; aside?: boolean };
 /** A unit is as bad as its worst dollar: came back, then held, then proven. */
 export const moneyKind = (p: MoneyPaint): MoneyKind => (p.parts.some((x) => x.kind === 'back') ? 'back' : p.parts.some((x) => x.kind === 'held') ? 'held' : 'proven');
 const moneyColor = (k: MoneyKind, S: Palette) => (k === 'back' ? S.open : k === 'held' ? S.fixing : S.verified);
@@ -56,17 +57,40 @@ function flatWorld(slot: (typeof FLAT_SLOTS)[number]) {
   return { x: slot.x - PLATE.w / 2, z: slot.z - PLATE.d / 2, w: t.w, d: t.d };
 }
 
-function CameraRig({ selectedFloor, close }: { selectedFloor: number | null; close?: boolean }) {
+/**
+ * Where the camera stands to fit floors lo to hi with the blocks and tags either side: the vertical span or the width
+ * (the plate's diagonal, the longest blocks and the tags both ways), whichever needs the camera further back.
+ */
+export function fitView(lo: number, hi: number, aspect: number, fovDeg = 34): { look: [number, number, number]; pos: [number, number, number] } {
+  // Three floors below: the tags of the low units sit lower on screen than their blocks (the leader runs toward you).
+  const y0 = floorBase(lo) - 3 * TOWER.floorHeight;
+  const y1 = floorBase(hi + 1) + TOWER.floorHeight;
+  const tall = y1 - y0;
+  const wide = Math.hypot(PLATE.w, PLATE.d) + 2 * (BLOCK_MAX + 14);
+  const half = Math.tan((fovDeg * Math.PI) / 360);
+  // 1.5: the near corner of the plate and the blocks toward the camera draw larger than the span at the centre.
+  const dist = (1.5 * Math.max(tall / 2, wide / 2 / Math.max(aspect, 0.3))) / half;
+  const cy = (y0 + y1) / 2;
+  const d = new THREE.Vector3(1, 0.32, 1).normalize().multiplyScalar(dist);
+  return { look: [0, cy, 0], pos: [d.x, cy + d.y, d.z] };
+}
+
+function CameraRig({ selectedFloor, close, fit }: { selectedFloor: number | null; close?: boolean; fit?: { lo: number; hi: number } }) {
   const { camera, size } = useThree();
   const look = useRef(new THREE.Vector3(0, TOP * 0.48, 0));
   useFrame((_, dt) => {
     // The money lens sits in a narrow panel beside its bars: the tower keeps its full size there.
     const narrow = size.width < 700 && !close ? 1.25 : 1;
-    const targetPos = selectedFloor
+    const f = !selectedFloor && fit ? fitView(fit.lo, fit.hi, size.width / Math.max(size.height, 1)) : undefined;
+    const targetPos = f
+      ? new THREE.Vector3(...f.pos)
+      : selectedFloor
       ? new THREE.Vector3(30 * narrow, floorBase(selectedFloor) + 40 * narrow, 36 * narrow)
       : new THREE.Vector3(98 * narrow, TOP * 0.78, 98 * narrow);
-    const targetLook = selectedFloor ? new THREE.Vector3(0, floorBase(selectedFloor) + 1, 0) : new THREE.Vector3(0, TOP * 0.44, 0);
-    const k = 1 - Math.pow(0.0015, dt);
+    const targetLook = f ? new THREE.Vector3(...f.look) : selectedFloor ? new THREE.Vector3(0, floorBase(selectedFloor) + 1, 0) : new THREE.Vector3(0, TOP * 0.44, 0);
+    // A fitted view stands where it fits: no fly-in, and a resize (a drawer opening) refits at once, so its tags are
+    // still and tappable from the first frame.
+    const k = f ? 1 : 1 - Math.pow(0.0015, dt);
     camera.position.lerp(targetPos, k);
     look.current.lerp(targetLook, k);
     camera.lookAt(look.current);
@@ -192,7 +216,7 @@ type MoneyTag = { flat: string; paint: MoneyPaint; picked: boolean; onPick: () =
  * tags: the tags drawn above this unit's blocks. Units lit on floors one above the other share one row of tags, at the
  * top of the stack (live 16 Dec: 1003's tag sat on 0903's), so the lower units pass none.
  */
-function MoneyBlocks({ floor, slot, paint, max, tags, onPick }: { floor: number; slot: (typeof FLAT_SLOTS)[number]; paint: MoneyPaint; max: number; tags: MoneyTag[]; onPick: () => void }) {
+function MoneyBlocks({ floor, slot, paint, max, tags, onPick, aside }: { floor: number; slot: (typeof FLAT_SLOTS)[number]; paint: MoneyPaint; max: number; tags: MoneyTag[]; onPick: () => void; aside?: boolean }) {
   const S = useScene();
   const f = flatWorld(slot);
   const dir = f.x + f.w / 2 >= 0 ? 1 : -1;
@@ -224,7 +248,21 @@ function MoneyBlocks({ floor, slot, paint, max, tags, onPick }: { floor: number;
   return (
     <group>
       {blocks}
-      {connected && tags.length > 0 && (
+      {connected && tags.length > 0 && aside && (
+        // Beyond the longest block on this side, at the block's height, with a leader to it: the tag covers no unit.
+        <>
+          <mesh position={[(x + (f.x + f.w / 2 + dir * (f.w / 2 + BLOCK_MAX + 9))) / 2, y, z]}>
+            <boxGeometry args={[Math.abs(f.x + f.w / 2 + dir * (f.w / 2 + BLOCK_MAX + 9) - x), 0.08, 0.08]} />
+            <meshBasicMaterial color={S.select} />
+          </mesh>
+          <Html position={[f.x + f.w / 2 + dir * (f.w / 2 + BLOCK_MAX + 9), y, z]} center zIndexRange={[20, 10]}>
+            <span className="hl-mtags aside">
+              {tags.map((g) => <button key={g.flat} type="button" className={`hl-mtag${g.picked ? ' on' : ''}`} data-testid={`money-tag-${g.flat}`} aria-label={g.paint.line} onClick={g.onPick}>{g.flat} <b>{g.paint.tag}</b></button>)}
+            </span>
+          </Html>
+        </>
+      )}
+      {connected && tags.length > 0 && !aside && (
         // Above the far end of the blocks, so the tag never covers the dollars it names from either side of the tower.
         <Html position={[x - dir * 1.5, y + h / 2 + 0.3, z]} zIndexRange={[20, 10]} calculatePosition={inFrame} style={{ transform: 'translate(-50%, calc(-100% - 6px))' }}>
           <span className="hl-mtags" ref={tagsEl}>
@@ -405,6 +443,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
   const S = useScene();
   const group = useRef<THREE.Group>(null);
   const tapped = useRef<string | null>(null);
+  const turned = useRef(false);
   // On a phone the line sits centred above the unit, so it never runs off the screen or under the floor rail.
   const narrow = useThree((t) => t.size.width < 600);
   const byId = useMemo(() => new Map(units.map((u) => [u.unitId, u])), [units]);
@@ -413,6 +452,11 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
     const r = rotation.current;
     // The money lens keeps the side with the dollars toward you: no idle turn.
     if (selectedFloor === null && !money && performance.now() - r.idleSince > 5000) r.target += dt * 0.06;
+    // The fitted rework tower opens already turned, as its camera does (CameraRig).
+    if (money?.aside && !turned.current) {
+      group.current.rotation.y = r.target;
+      turned.current = true;
+    }
     group.current.rotation.y += (r.target - group.current.rotation.y) * (1 - Math.pow(0.004, dt));
   });
   const hovered = hoverUnit
@@ -461,7 +505,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
               const unitId = unitIdFor(floor, slot.suffix);
               const paid = money?.units[unitId];
               return (<group key={unitId}>
-                {paid && <MoneyBlocks floor={floor} slot={slot} paint={paid} max={money!.max} tags={stackTags(floor, slot.suffix)} onPick={() => onPickUnit(unitId, floor)} />}
+                {paid && <MoneyBlocks floor={floor} slot={slot} paint={paid} max={money!.max} tags={stackTags(floor, slot.suffix)} onPick={() => onPickUnit(unitId, floor)} aside={money!.aside} />}
                 <FlatMesh key={unitId} paint={money ? (paid ? moneyColor(moneyKind(paid), S) : S.clear) : undefined} unit={byId.get(unitId)} unitId={unitId} floor={floor} slot={slot} mode={mode(floor)} hovered={hoverUnit === unitId} selected={selectedUnit === unitId} tapped={tapped} onHover={onHover} onPickUnit={onPickUnit} onOpenPlan={onOpenPlan} dragState={dragState} />
               </group>);
             })}
@@ -487,6 +531,12 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
       )}
     </group>
   );
+}
+
+/** The lowest and highest floor with a lit unit ("A-13-1302" is floor 13). */
+export function litFloors(m: MoneyLens): { lo: number; hi: number } | undefined {
+  const fl = Object.keys(m.units).map((id) => Number(id.split('-')[1])).filter((n) => Number.isFinite(n) && n > 0);
+  return fl.length ? { lo: Math.min(...fl), hi: Math.max(...fl) } : undefined;
 }
 
 export default function Tower3D(props: TowerProps) {
@@ -536,7 +586,7 @@ export default function Tower3D(props: TowerProps) {
         <hemisphereLight args={[S.hemiSky, S.hemiGround, S.hemi]} />
         <directionalLight position={[60, 110, 40]} intensity={S.sun} castShadow shadow-mapSize={[2048, 2048]} shadow-camera-left={-80} shadow-camera-right={80} shadow-camera-top={90} shadow-camera-bottom={-40} shadow-bias={-0.0004} />
         <directionalLight position={[-50, 40, -30]} intensity={S.fill} />
-        <CameraRig selectedFloor={props.selectedFloor} close={!!props.money} />
+        <CameraRig selectedFloor={props.selectedFloor} close={!!props.money} fit={props.money?.aside ? litFloors(props.money) : undefined} />
         <FpsWatch onSlow={props.onSlow} />
         {/* The tower alone on a plain gray backdrop: no site, no neighbours (its contact shadow turns with it). */}
         <color attach="background" args={[S.sky]} />

@@ -81,7 +81,7 @@ describe('VP summary', () => {
     const r = data(await m.vp.getVpSummary(me, {})).rework;
     // Five of the eight closed items came back (each once, though three items came back after HL-16 and its chain).
     expect(r.reopened).toEqual({ n: 5, text: '5 of 8', sources: ['HL-9', 'HL-14', 'HL-16', 'HL-21', 'HL-22'] });
-    expect([r.closed, r.rate]).toEqual([8, '63%']);
+    expect([r.closed, r.rate]).toEqual([8, '5 of 8']);
     // HL-14's first visit ($450) and its return visit HL-19 ($650) on WO-113's pay app: $1,100 under that work order's trade.
     expect(r.byTrade).toEqual([{ trade: 'Plumbing', n: 1100, text: '$1,100', sources: ['HL-14', 'HL-19'], units: ['A-13-1302'] }]);
     expect(r.byUnit).toEqual([{ unitId: 'A-13-1302', n: 1100, text: '$1,100', sources: ['HL-14', 'HL-19'] }]);

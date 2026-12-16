@@ -33,6 +33,10 @@ export type MoneyPiece = {
   photoHint?: string;
   /** Proof missing: the site day the contractor was last asked for the step photo (src/service/billing.ts askForProof). */
   askedOn?: string;
+  /** Who asked (a name), the day the photo is due (PROOF_ASK working days after the ask), and whether that day passed. */
+  askedBy?: string;
+  askDue?: string;
+  askLate?: boolean;
 };
 export type MoneyUnit = { unitId?: string; proven: number; held: number; pieces: MoneyPiece[] };
 /** evidenceWaiting: the part of not_seen whose crew evidence waits on QA's review (still held; a share of it, never added to it). */

@@ -115,6 +115,8 @@ export default function TenantHome() {
           <div>
             <h1 className="hl-serif-title big">{/^\d/.test(v.unit.flat) ? `Unit ${v.unit.flat}` : v.unit.flat}</h1>
           </div>
+          {/* On a phone the plan is a strip beside the unit name, so the photos and the question fit the first screen. */}
+          {v.drawing && <UnitPins drawing={v.drawing} snags={snags} />}
           {!reporting && (
             <div className="hl-home-bar">
               <button ref={openBtn} className="hl-btn primary hl-tenant-cta" data-testid="tenant-report-open" onClick={() => { setMsg(null); setTapped(true); setReporting(true); }}><Icon name="plus" size={18} />Report a problem</button>
@@ -136,7 +138,6 @@ export default function TenantHome() {
           />
         )}
 
-        {v.drawing && <UnitPins drawing={v.drawing} snags={snags} />}
         <div className="hl-home-sect">
           <h2 className="hl-tenant-h">Your problems</h2>
           {/* Up to three cards are counted at a glance; the count earns its place from four. */}
@@ -221,12 +222,14 @@ function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; rules?: 
       ) : s.cameBack ? null : (
         <>
           {p.total ? (
-            <p className="detail hl-ps-rail"><MiniRail kinds={railKinds(p.done ?? 0, p.total)} label={p.lead} /><span aria-hidden="true">{p.done} of {p.total} done</span></p>
+            // While it is being fixed the newest photo can look worse than the report: say it is work in progress.
+            <p className="detail hl-ps-rail" data-testid={`tstep-${s.ref}`}><MiniRail kinds={railKinds(p.done ?? 0, p.total)} label={p.lead} /><span aria-hidden="true">{(p.done ?? 0) < p.total ? `Work in progress, step ${(p.done ?? 0) + 1} of ${p.total}` : `${p.done} of ${p.total} done`}</span></p>
           ) : (
             p.lead && <p className="detail">{p.lead}</p>
           )}
           {/* A late repair says so at sight; a date still ahead waits with the history. */}
           {p.due && s.overdue && <p className="detail hl-ps-due late"><Icon name="clock" size={16} /><span>{p.due}</span></p>}
+          {s.nextVisit && <p className="detail hl-ps-due" data-testid={`tvisit-${s.ref}`}><Icon name="clock" size={16} /><span>Next visit: {s.nextVisit}</span></p>}
         </>
       )}
       {ask && <IsItFixed s={s} rules={rules} onAnswered={onAnswered} />}

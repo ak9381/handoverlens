@@ -214,7 +214,7 @@ function Form({ a, send, timeZone, onClose, onSent }: { a: Ask; send: Sender; ti
 }
 
 /** One card per day with workers not seen on site: the ask, the amount, where it stands. A tap opens the form. */
-export function LaborAsks({ asks, send, onSent, timeZone }: { asks: Ask[]; send: Sender; onSent: () => void; timeZone?: string }) {
+export function LaborAsks({ asks, send, onSent, timeZone, noMoney }: { asks: Ask[]; send: Sender; onSent: () => void; timeZone?: string; /** The job's money line already says the dollars. */ noMoney?: boolean }) {
   const [open, setOpen] = useState<string | null>(null);
   const list = asks.filter((a) => a.state !== 'clear');
   if (!list.length) return null;
@@ -229,7 +229,7 @@ export function LaborAsks({ asks, send, onSent, timeZone }: { asks: Ask[]; send:
             <Icon name="crew" size={20} />
             <span className="hl-lab-ask-text">
               <b>{a.text}</b>
-              {(a.withheld !== undefined || many) && <span>{a.withheld !== undefined ? `${money(a.withheld, a.currency)} withheld.` : ''}{many ? ` ${a.woId}` : ''}</span>}
+              {((a.withheld !== undefined && !noMoney) || many) && <span>{a.withheld !== undefined && !noMoney ? `${money(a.withheld, a.currency)} withheld.` : ''}{many ? ` ${a.woId}` : ''}</span>}
               {a.state === 'waiting' && <span className="wait"><Icon name="clock" size={14} /> Your evidence is with the site engineer for review.</span>}
               {a.state === 'rejected' && <span className="refused" data-testid="labor-reason">Not accepted: {a.reason}</span>}
             </span>
@@ -247,15 +247,19 @@ export function LaborAsks({ asks, send, onSent, timeZone }: { asks: Ask[]; send:
   );
 }
 
-/** The Jira app's contractor view: the same cards for every work order of the company. */
-export function QueueLaborAsks() {
+/** The Jira app's contractor view: the company's crew evidence days (null until read, or when it may not send). */
+export function useQueueLaborAsks(refresh?: unknown): { days: LaborDayView[] | null; reload: () => void } {
   const [d, setD] = useState<LaborEvidenceList | null>(null);
   const load = useCallback(() => {
     call<LaborEvidenceList>('laborEvidence').then((r) => setD(r.ok ? r.data : null));
   }, []);
-  useEffect(load, [load]);
-  if (!d?.canSend) return null;
-  return <LaborAsks asks={d.days} send={(a, body) => call<Sent>('submitLaborEvidence', { woId: a.woId, ...body })} onSent={load} />;
+  useEffect(load, [load, refresh]);
+  return { days: d?.canSend ? d.days : null, reload: load };
+}
+
+/** Crew evidence cards in the Jira app's queue: on their own job, or (no job in the queue) under the jobs. */
+export function QueueLaborAsks({ asks, onSent, noMoney }: { asks: LaborDayView[]; onSent: () => void; noMoney?: boolean }) {
+  return <LaborAsks asks={asks} noMoney={noMoney} send={(a, body) => call<Sent>('submitLaborEvidence', { woId: a.woId, ...body })} onSent={onSent} />;
 }
 
 // ---------- QA: the review ----------

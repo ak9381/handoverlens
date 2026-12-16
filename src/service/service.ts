@@ -15,7 +15,7 @@ import { evaluateGate, holdBefore, shortGateMessage, stageStatuses, latestRecord
 import { actorId, canApprovePlan, canConfirmRca, canWitness, personOf, roleOf, sameActor } from '../core/sod';
 import { afterStageChange, canDo, nextState, statusBucket, waitingOn, STATE_LABEL, DONE_STATES } from '../core/state';
 import { draftPayer } from '../core/payer';
-import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, witnessHeadcount } from '../core/claim';
+import { checkClaim, claimPending, numbersOnlyMessage, numbersOnlyRedo, overAllowance, witnessHeadcount } from '../core/claim';
 import { boqCodeFor, checkArea, checkMeasured, checkQty } from '../core/boq';
 import { claimLines, type ClaimLine } from '../core/claimLines';
 import { MaterialsDesk } from './materialsDesk';
@@ -1492,7 +1492,16 @@ export class HandoverService {
         const x = learned.filter((l) => l.tighten?.stepId === stepId).at(-1);
         return x?.tighten ? { tightened: { kind: x.tighten.kind, from: x.tighten.fromText, to: x.tighten.toText, after: x.comebacks.length } } : {};
       };
-      const stages = stageStatuses(c).map((s) => ({
+      const statuses = stageStatuses(c);
+      // What accepting a waiting claim releases on the open pay app: the bill rules' own over-allowance pieces for this
+      // item (src/core/moneyMap.ts). Read only for the engineers who see money, and only while a claim waits.
+      const wo = seeAll && c.snag.woId && statuses.some((s) => s.status === 'claim_pending') ? wos.find((w) => w.woId === c.snag.woId) : undefined;
+      const job = wo ? (await this.billing.crewMoneyFor([wo], settings)).jobs[key] : undefined;
+      const release = (seq: number) => {
+        const n = (job?.pieces ?? []).filter((p) => p.reason === 'over_allowance' && (p.seq === undefined || p.seq === seq)).reduce((a, p) => a + p.amount, 0);
+        return job && n > 0 ? { claimRelease: { amount: Number(n.toFixed(2)), currency: job.currency, label: job.label } } : {};
+      };
+      const stages = statuses.map((s) => ({
         ...(addedAfter(s.stepId) ? { addedAfter: addedAfter(s.stepId) } : {}),
         ...tightened(s.stepId),
         seq: s.seq,
@@ -1503,6 +1512,7 @@ export class HandoverService {
         recordedByName: this.nameOf(s.record?.recordedBy, v),
         witnessByName: this.nameOf(s.record?.witnessBy, v),
         ...(s.record && crewOf(s.record) ? { crew: crewOf(s.record) } : {}),
+        ...(s.status === 'claim_pending' ? release(s.seq) : {}),
       }));
       const names: Record<string, string> = {};
       for (const a of [c.snag.raisedBy, c.snag.signedBy, c.rca?.recordedBy, c.rca?.confirmedBy, c.plan?.proposedBy, c.plan?.approvedBy, c.payer?.confirmedBy, ...auditList.map((x) => x.actor)]) {
@@ -2946,8 +2956,9 @@ export class HandoverService {
 
 
   /**
-   * Claimed vs proven: an engineer (QA or approver) who did not record the step accepts a claim over the allowance
-   * (one tap; a reason is optional and can follow), or sends it back with a reason so the contractor records it again.
+   * Claimed vs proven: an engineer (QA or approver) who did not record the step accepts a flagged claim, or sends it
+   * back with a reason so the contractor records it again. Above the allowance the accept needs a reason (it moves
+   * money); a claim flagged only by a different witness count is one tap, and its reason can follow.
    * Accepting a claim changes the step's claim only: crew not seen on site stays withheld until crew evidence is reviewed.
    */
   async reviewClaim(caller: Caller, p: { issueKey: string; seq: number; decision: 'accept' | 'send_back'; reason: string; demoOverride?: boolean }): Promise<Result<{ status: string; state: SnagState }>> {
@@ -2979,6 +2990,9 @@ export class HandoverService {
       if (!rec || !claimPending(rec)) return fail('INVALID_STATE', `Step ${p?.seq} has no claim waiting for a check.`);
       if (p.decision !== 'accept' && p.decision !== 'send_back') return fail('VALIDATION', 'Decision must be accept or send back.');
       if (p.decision === 'send_back' && reason.length < 3) return fail('VALIDATION', 'Say why, so the contractor knows what to fix.');
+      // Above the allowance, accepting moves money: the reason comes with the tap, never after it.
+      const step = stageStatuses(c).find((s) => s.seq === seq)?.step;
+      if (p.decision === 'accept' && reason.length < 3 && overAllowance(step, rec)) return fail('VALIDATION', 'Pick a reason first: the claim is above the allowance, so accepting it moves money.');
       const now = this.now();
       const updated: StageRecord = {
         ...rec,
@@ -3933,6 +3947,8 @@ export class HandoverService {
           ...(await this.ownerBeforeAfter(c, audit, canOwnerConfirm(sn, comebacks))),
           ...(sn.ownerConfirmedAt ? { confirmedAt: sn.ownerConfirmedAt } : {}),
           ...(comebacks.has(sn.issueKey) ? { cameBack: true } : {}),
+          // The crew's next visit, when they asked for access (needAccess, the same words the owner got on the portal).
+          ...(sn.accessRequest && !DONE_STATES.includes(sn.state) ? { nextVisit: sn.accessRequest.replace(/\s*\(asked [^)]*\)$/, '') } : {}),
         });
       }
       const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
@@ -5200,7 +5216,7 @@ export type TenantAck = { unitId: string; at: string; name: string; openAtSignOf
 /** canConfirm: the owner can answer "Is it fixed?" (fixed, not answered, not reopened). cameBack: they said no and it was reopened. */
 /** The owner's raise against final: two photos, plain labels, and the AI check when it is about them. */
 export type OwnerBeforeAfter = { before: Phase; after: Phase; compare?: PhotoCompare };
-export type TenantSnag = { beforeAfter?: OwnerBeforeAfter; /** The item's one photo, when there is no second one to set it against. */ photo?: Phase; ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true };
+export type TenantSnag = { beforeAfter?: OwnerBeforeAfter; /** The item's one photo, when there is no second one to set it against. */ photo?: Phase; ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true; /** The crew's suggested visit (their access request), while the repair is open. */ nextVisit?: string };
 /** Fixed and proven, not yet answered, and not already reopened as a comeback. */
 export const canOwnerConfirm = (sn: Snag, comebacks: Set<string>) => DONE_STATES.includes(sn.state) && sn.state !== 'no_defect' && !sn.ownerConfirmedAt && !comebacks.has(sn.issueKey);
 /** Trades a state licenses (plumber, electrician, HVAC contractor): only a work order for that trade takes the work. */
@@ -5276,7 +5292,7 @@ export function waitFor(s: Snag, hasPlan: boolean): string {
 }
 export type PlanUnit = { unitId: string; tower: string; floor: number; flat: string; typeId: string; rooms: string[]; openSnags: number; fixingSnags: number; verifiedSnags: number; worst: 'none' | 'open' | 'fixing' | 'verified'; waitingOn: string; snags: PlanSnag[] };
 export type PlanView = { tower: string; property?: import('../core/property').Property; projectKey?: string; seeded: boolean; /** The demo stopped loading part way: the start screen finishes it. */ demoUnfinished?: boolean; wowIssueKey?: string; /** The demo's video item (HL-10 on a fresh site): the judges' start line opens it. */ storyIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; plans: Record<string, { at: string; illustration?: boolean }>; stats: { open: number; fixing: number; verified: number } };
-export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources; /** A procedure change added this step after this many comebacks. */ addedAfter?: number; /** A procedure change tightened one of this step's limits, from what to what, after this many comebacks. */ tightened?: { kind: import('../core/comebacks').LimitKind; from: string; to: string; after: number } };
+export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources; /** A procedure change added this step after this many comebacks. */ addedAfter?: number; /** A procedure change tightened one of this step's limits, from what to what, after this many comebacks. */ tightened?: { kind: import('../core/comebacks').LimitKind; from: string; to: string; after: number }; /** A claim waiting on an engineer: what accepting it releases on the open pay app (engineers who see money only). */ claimRelease?: { amount: number; currency: string; label: string } };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;
   stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; /** The back-charge ledger row (site team and contractors only). */ ledger?: import('../core/ledger').LedgerRow; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; ownProperty?: boolean } | null;

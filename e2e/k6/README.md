@@ -54,6 +54,11 @@ HL_FINDINGS=<folder> ...                       # keeps a screenshot of each FIND
 # what the agent did, outcome, seconds, cost); personas.js owner (the plan with pins, then before and after photos on a
 # slider, before the status sentence); persona-vp.js runs as the read-only VP role (role=vp). The panel opens folded:
 # openPage keeps the fold open for a journey (lib.js REST_OPEN), and { folded: true } opens it as a first visit does.
+# Compete pass 2 (17 Dec): personas.js and persona-site-qa.js (Accept reads "Accept 5 crew, releases $320" and waits for a
+# reason chip or note above the allowance; the held band is plain, the refused card still red); persona-resident.js
+# phone ("Is it fixed?" ends above the Report bar at 390 x 844, "Work in progress, step 3 of 8"); persona-vp.js (the
+# cause line and Ask Rovo why; "5 of 8 so far"); persona-contractor.js (HL-10's $640 on its own row while Waiting is
+# folded, one filled button on HL-2); money.js (the ask names who asked and the due day, PROOF_ASK in rules.ts).
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```

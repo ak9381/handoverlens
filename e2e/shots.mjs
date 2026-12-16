@@ -639,7 +639,8 @@ if (!ONLY || ONLY === 'loop') {
   await page.waitForTimeout(600);
   check(new RegExp(`already used on ${ref} step 1\\. Take a new one\\.`).test(await page.locator('.hl-drawer').innerText()), 'a photo already used on another punch item is refused, naming the item and step');
   await closeDrawer(page);
-  check(await waitFor(page, '[data-testid="queue-waiting-show"]') && /^Waiting on the site team: \d+ Show$/.test((await page.getByTestId('queue-waiting-show').innerText()).replace(/\s+/g, ' ')) && (await page.locator('[data-testid="queue-waiting"] [data-testid^="qcard-"]').count()) === 0, 'queue: waiting on the site team is one line, folded');
+  // Folded, except a job that holds money (compete review 17 Dec): held money is never folded away.
+  check(await waitFor(page, '[data-testid="queue-waiting-show"]') && /^Waiting on the site team: \d+ Show$/.test((await page.getByTestId('queue-waiting-show').innerText()).replace(/\s+/g, ' ')) && (await page.locator('[data-testid="queue-waiting"] [data-testid^="qcard-"]:not(:has([data-testid^="qmoney-"]))').count()) === 0, 'queue: waiting on the site team is one line, folded (only jobs holding money stay out)');
   await page.getByTestId('queue-waiting-show').click();
   check(await waitFor(page, `[data-testid="queue-waiting"] [data-testid="qcard-${ref}"]`), 'after recording, the snag waits on the site team (Show opens the rows)');
   const queueText = await page.getByTestId('contractor-queue').innerText();
@@ -1088,9 +1089,9 @@ if (!ONLY || ONLY === 'views') {
   // The claim card has no box of its own any more, so the picture keeps a little air around it.
   const cardBox = await card.boundingBox();
   await shot(page, '11b-claim-card', { clip: { x: Math.max(0, cardBox.x - 16), y: Math.max(0, cardBox.y - 12), width: Math.min(760, cardBox.width + 32), height: cardBox.height + 24 } });
-  // One tap: Accept is live at once; Send back asks for its reason first (competitor review 16 Dec, the claim check).
-  const accept = card.getByRole('button', { name: 'Accept', exact: true });
-  check(!(await accept.isDisabled()) && (await card.getByRole('button', { name: 'Send back' }).isEnabled()) && (await card.locator('input').count()) === 0, 'the claim check is one tap: Accept and Send back are live, no reason box before the tap');
+  // Compete review 17 Dec: Accept names its dollars and, above the allowance, waits for a reason; Send back asks for its own.
+  const accept = card.getByRole('button', { name: /^Accept \d+ crew/ });
+  check((await accept.isDisabled()) && /releases \$\d/.test(await accept.innerText()) && (await card.getByRole('button', { name: 'Send back' }).isEnabled()), `the claim check: Accept says what it releases and waits for a reason above the allowance ("${await accept.innerText()}")`);
   await card.getByRole('button', { name: 'Send back' }).click();
   const sendBack = card.getByRole('button', { name: 'Send back' });
   check((await sendBack.isDisabled()) && (await card.locator('#claim-reason-6').count()) === 1, 'Send back asks for the reason first and stays off until there is one');
@@ -1098,15 +1099,14 @@ if (!ONLY || ONLY === 'views') {
   check(!(await sendBack.isDisabled()), 'a reason chip fills the reason and Send back turns on');
   await shot(page, '11c-claim-send-back');
   await card.getByRole('button', { name: 'Cancel' }).click();
-  await card.getByRole('button', { name: 'Accept', exact: true }).click();
+  await card.getByRole('button', { name: 'Extra area opened' }).click();
+  check(!(await accept.isDisabled()), 'one tap on a reason chip turns Accept on');
+  await shot(page, '11d-claim-accepted-reason');
+  await accept.click();
   await page.waitForTimeout(700);
   await override(page);
-  await page.getByTestId('claim-note').waitFor({ timeout: 5000 }).catch(() => {});
-  check((await page.getByTestId('claim-note').count()) === 1, 'after Accept the reason is offered, and it is optional');
-  await shot(page, '11d-claim-accepted-reason');
-  await page.getByTestId('claim-note').getByRole('button', { name: 'Extra area opened' }).click();
   await page.waitForTimeout(500);
-  check(/accepted: Extra area opened/.test(await page.locator('.hl-msg').first().innerText()), 'one tap on a reason chip saves it on the record');
+  check(/accepted: Extra area opened/.test(await page.locator('.hl-msg').first().innerText()), 'the reason chip is saved on the record with the accept');
   check((await page.getByTestId('claim-6').count()) === 0 && /can close/.test(await page.getByTestId('gate').innerText()), 'accepting clears the claim and the gate opens');
   await page.context().close();
 
@@ -1185,7 +1185,7 @@ if (!ONLY || ONLY === 'views') {
   // The stage opens on the next step to record: an empty frame that says what it needs and who records it.
   const stageEmpty = await text(page, '.hl-stage-empty');
   const stageBox = await page.locator('.hl-stage-empty').boundingBox();
-  check(stageEmpty.trim() === 'Needs a photo.' && !!stageBox && stageBox.height <= 56 && (await page.locator('.hl-who-row').count()) === 0 && /Waiting on AquaSeal Contractors: step 3$/m.test(await text(page, '.hl-gate-next')), `a step with no photo yet is one line, "Needs a photo."; the band names who records it (${stageEmpty.replace(/\s+/g, ' ')})`);
+  check(stageEmpty.trim() === 'Needs a photo.' && !!stageBox && stageBox.height <= 56 && (await page.locator('.hl-who-row').count()) === 0 && /^AquaSeal Contractors owes the next step: record step 3\.$/.test(await text(page, '[data-testid="next-step"]')) && (await page.locator('.hl-gate-next').count()) === 0, `a step with no photo yet is one line, "Needs a photo."; the first line names who records it, once (${stageEmpty.replace(/\s+/g, ' ')})`);
   check((await page.locator('[data-testid="step-detail"] .hl-cite-tag').count()) === 0 && (await page.locator('[data-testid="step-detail"] .hl-loz').count()) === 0 && (await page.locator('[data-testid="details"] [data-testid="lane"]').count()) === 1 && !/AquaSeal/.test(await text(page, '[data-testid="meta"]')), 'the stage repeats no citation or status; the lane sits in Details and the meta line says only where');
   const heldRatios = await bandContrast(page);
   check(readable(heldRatios), `held band: every line is readable, 4.5 to 1 or better (${JSON.stringify(heldRatios)})`);
@@ -1293,7 +1293,7 @@ if (!ONLY || ONLY === 'views') {
   page = await open('?mock&reset&persona=tenant&unit=A-12-1204', { wait: 2500 });
   const coverLine = (await text(page, '[data-testid="tenant-cover"] summary')).replace(/\s+/g, ' ');
   const home = await page.getByTestId('tenant-home').innerText();
-  check(/^Warranty: systems covered to [A-Z][a-z]{2} \d{1,2}, \d{4} ?All dates$/.test(coverLine) && !(await page.getByTestId('tenant-warranty').isVisible()) && !/Your home|\b1 open\b/.test(home) && /\b2 of 8 done\b/.test(home) && !/You reported this/.test(home), `owner: warranty is one line naming the open problem's cover; no "Your home", no "1 open"; "2 of 8 done" by the rail; report date behind What happened (${coverLine})`);
+  check(/^Warranty: systems covered to [A-Z][a-z]{2} \d{1,2}, \d{4} ?All dates$/.test(coverLine) && !(await page.getByTestId('tenant-warranty').isVisible()) && !/Your home|\b1 open\b/.test(home) && /\bWork in progress, step 3 of 8\b/.test(home) && !/You reported this/.test(home), `owner: warranty is one line naming the open problem's cover; no "Your home", no "1 open"; "Work in progress, step 3 of 8" by the rail; report date behind What happened (${coverLine})`);
   await page.getByTestId('tenant-cover').locator('summary').click();
   const cover = (await text(page, '[data-testid="tenant-cover"]')).replace(/\s+/g, ' ');
   check(/^Warranty/.test(cover) && /Systems Plumbing, Electrical, HVAC 2 years, to [A-Z][a-z]{2} \d{1,2}, \d{4}/.test(cover) && /Counted from closing on [A-Z][a-z]{2} \d{1,2}, \d{4}\. Limit to sue ends [A-Z][a-z]{2} \d{1,2}, \d{4}\./.test(cover) && /From the Texas, USA rules pack, for information only\./.test(cover) && !/six years/i.test(cover), `owner: the warranty by class and the limit to sue come from the rules pack, in its words (${cover.slice(0, 110)})`);
@@ -1773,7 +1773,7 @@ if (!ONLY || ONLY === 'wave2b') {
   await page.getByTestId('dash-tab-vp').click();
   await page.getByTestId('vp-headline').waitFor();
   await page.waitForTimeout(3000);
-  check(/63% of closed items came back \(5 of 8\)\. Rework cost \$1,100 in Plumbing\./.test((await page.getByTestId('vp-headline').innerText()).replace(/\s+/g, ' ')), 'wave 2B: the VP headline reads the reopen rate and the rework dollars by trade');
+  check(/5 of 8 closed items came back so far\. Rework cost \$1,100 in Plumbing\./.test((await page.getByTestId('vp-headline').innerText()).replace(/\s+/g, ' ')), 'wave 2B: the VP headline reads the reopen rate and the rework dollars by trade');
   await shot(page, '72-rework-lens');
   // A phone capture with a pointed spot, a clip and one answered question.
   // The phone sends a JPEG data URL: the demo's own AI sample (set e), with "AI sample" written into the picture as

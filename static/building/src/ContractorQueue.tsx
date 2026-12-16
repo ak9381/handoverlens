@@ -14,7 +14,7 @@ import RowThumb, { overdueWords } from './Rows';
 import { ClipRow } from './Clip';
 import { ContextTower } from './TowerBoard';
 import { DONE_STATES } from '@app/core/state';
-import { QueueLaborAsks } from './LaborEvidence';
+import { QueueLaborAsks, useQueueLaborAsks } from './LaborEvidence';
 import { JobMoneyLine, useCrewMoney } from './CrewMoney';
 
 const SECTIONS: { key: QueueItem['bucket']; title: string; empty: string }[] = [
@@ -81,10 +81,22 @@ export default function ContractorQueue({ company }: { company?: string }) {
   useAfterWrite(load);
   // Held money sits on its job: read after the queue (it never holds the list up), again whenever the queue reloads.
   const jobs = useCrewMoney(q);
+  // Crew evidence asks sit on their job too (the first job of that day in this queue), not in a box under the list.
+  const labor = useQueueLaborAsks(q);
 
   if (err) return <div className="hl-page"><ErrorMsg message={err} /></div>;
   if (!q) return <QueueSkeleton />;
   const count = (b: QueueItem['bucket']) => q.items.filter((i) => sectionOf(i) === b).length;
+  const keys = new Set(q.items.map((i) => i.issueKey));
+  const openAsks = (labor.days ?? []).filter((a) => a.state !== 'clear');
+  const askJob = (a: (typeof openAsks)[number]) => a.issueKeys.find((k) => keys.has(k));
+  const asksOn = (k: string) => openAsks.filter((a) => askJob(a) === k);
+  // Held money is never folded away: a job that holds money shows in its section even while the section is folded.
+  const holds = (i: QueueItem) => !!jobs?.[i.issueKey] || asksOn(i.issueKey).length > 0;
+  // One filled button: the most overdue job the crew can act on (urgent first). The rest stay outlined.
+  const lead = q.items
+    .filter((i) => (sectionOf(i) === 'todo' || i.bucket === 'redo') && goLabel(i.next))
+    .sort((a, b) => Number(!!b.urgent) - Number(!!a.urgent) || a.daysLeft - b.daysLeft)[0]?.issueKey;
   return (
     <div className="hl-cq" data-testid="contractor-queue">
       <div className="hl-cq-list">
@@ -106,9 +118,9 @@ export default function ContractorQueue({ company }: { company?: string }) {
               ) : (
                 <h2>{s.title} <span>{items.length}</span></h2>
               )}
-              {(!fold || shown[s.key]) && units.map((u) => (
+              {units.filter((u) => !fold || shown[s.key] || items.some((i) => i.unitId === u && holds(i))).map((u) => (
                 <div key={u} className="hl-cq-group">
-                  {items.filter((i) => i.unitId === u).map((i) => {
+                  {items.filter((i) => i.unitId === u && (!fold || shown[s.key] || holds(i))).map((i) => {
                     const go = sectionOf(i) === 'todo' || i.bucket === 'redo' ? goLabel(i.next) : null;
                     return (
                       <ClipRow key={i.issueKey} issueKey={i.issueKey} clip={i.clip}>
@@ -128,8 +140,12 @@ export default function ContractorQueue({ company }: { company?: string }) {
                           {i.stagesTotal > 0 && <MiniRail kinds={i.rail} label={`${i.stagesDone} of ${i.stagesTotal} steps proven${i.stagesHeld ? `, ${i.stagesHeld} photographed and waiting on a claim check` : ''}`} />}
                           {!i.stagesTotal && <span>{statusWord(i.state)}</span>}
                         </span>
-                        {go && <span className="hl-qgo">{go}</span>}
+                        {go && <span className={`hl-qgo${i.issueKey === lead ? ' primary' : ''}`} data-testid={i.issueKey === lead ? 'queue-lead' : undefined}>{go}</span>}
                       </button>
+                      {/* The crew's evidence ask on its own job; while QA has it, the job's money line says so. */}
+                      {asksOn(i.issueKey).filter((a) => !(jobs?.[i.issueKey] && a.state === 'waiting')).length > 0 && (
+                        <QueueLaborAsks asks={asksOn(i.issueKey).filter((a) => !(jobs?.[i.issueKey] && a.state === 'waiting'))} noMoney={!!jobs?.[i.issueKey]} onSent={labor.reload} />
+                      )}
                       </ClipRow>
                     );
                   })}
@@ -151,7 +167,7 @@ export default function ContractorQueue({ company }: { company?: string }) {
           </section>
         )}
         {/* Under the jobs: it loads after them and never pushes them down. */}
-        <QueueLaborAsks />
+        {openAsks.some((a) => !askJob(a)) && <QueueLaborAsks asks={openAsks.filter((a) => !askJob(a))} onSent={labor.reload} />}
       </div>
       {open && (
         <aside className="hl-drawer hl-cq-drawer" aria-label="Fix chain">

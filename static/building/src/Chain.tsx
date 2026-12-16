@@ -10,6 +10,7 @@ import { LedgerLine } from './Ledger';
 import { statusBucket } from '@app/core/state';
 import { formatLimit, readingWords } from '@app/core/limit';
 import { numbersOnlyRedo } from '@app/core/claim';
+import { money } from '@app/core/bill';
 import { crewLine, proofFacts } from '@app/core/proof';
 import { measuresQty } from '@app/core/boq';
 import type { SnagChain } from '@app/service/service';
@@ -282,9 +283,10 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
           ))}
         </ul>
       )}
-      {!closed && !quiet && ((next && !isRefused) || cite) && (
+      {!closed && !quiet && ((next && !isRefused && !/^Waiting on /.test(next)) || cite) && (
         <div className="hl-gate-wait">
-          {next && !isRefused && <p className="hl-gate-next">{next}</p>}
+          {/* "Waiting on ..." is the panel's first line already (NextStep): the band does not say it twice. */}
+          {next && !isRefused && !/^Waiting on /.test(next) && <p className="hl-gate-next">{next}</p>}
           {cite && <span className="hl-gate-cite">{isRefused && <span className="hl-gate-cite-label">Procedure</span>}<Cite m={cite} /></span>}
         </div>
       )}
@@ -313,7 +315,8 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
           {/* With no plan, Ask would propose one: the box under the band already offers that, once. */}
           {role !== 'contractor' && !quiet && !(!data.plan && snag.lane !== 'quick' && !closed) && <button className="hl-btn" data-testid="gate-ask" onClick={onAsk}>Ask SmartSnagFix</button>}
           {/* The reason a locked close gives sits on its own line under the buttons. Once refused, the rule list above says it. */}
-          {closeHere && !gate.allowed && !isRefused && <span className="hl-why hl-gate-why" id={whyId}>Every step needs proof first.</span>}
+          {/* The locked close's reason is the band's own line above it: it names the steps left. */}
+          {closeHere && !gate.allowed && !isRefused && <span className="hl-sr" id={whyId}>Every step needs proof first.</span>}
         </div>
       )}
       {children}
@@ -1570,12 +1573,12 @@ const SEND_BACK_REASONS = ['Not justified', 'Count does not match', 'Photo does 
  * One flagged claim for the engineer: the bars (claimed, seen, allowed), then one tap. Accept goes at once and the
  * reason may follow; Send back asks for the reason first. The server decides who may check it (never the recorder).
  */
-function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why }: { stage: SnagChain['stages'][number]; busy: boolean; act: TabProps['act']; onCard?: boolean; why?: string }) {
+function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why: blockedWhy }: { stage: SnagChain['stages'][number]; busy: boolean; act: TabProps['act']; onCard?: boolean; why?: string }) {
   const [reason, setReason] = useState('');
   const [back, setBack] = useState(false);
   // On the decision card the claim keeps its own busy flag, so a double tap sends one decision.
   const [sending, setSending] = useState(false);
-  const busy = chainBusy || sending || !!why;
+  const busy = chainBusy || sending || !!blockedWhy;
   const act: TabProps['act'] = async (...a) => {
     setSending(true);
     try {
@@ -1587,7 +1590,15 @@ function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why }: { sta
   const short = reason.trim().length < 3;
   const rows = claimRows(stage);
   const reasonId = `claim-reason-${stage.seq}`;
-  const accept = () => act('reviewClaim', { seq: stage.seq, decision: 'accept', reason: '' }, () => ({ kind: 'success', text: `Claim on step ${stage.seq} accepted.`, claimNote: stage.seq }));
+  // Above the allowance the reason comes first (the server refuses an accept without one): a chip or a short note.
+  const over = rows.some((r) => r.claimed > r.allowed);
+  const [why, setWhy] = useState('');
+  const needWhy = over && why.trim().length < 3;
+  const rel = stage.claimRelease;
+  const acceptLabel = `Accept ${rows[0] ? `${num(rows[0].claimed)} ${rows[0].unit}` : 'the claim'}${rel ? `, releases ${money(rel.amount, rel.currency)}` : ''}`;
+  const accept = () => (over
+    ? act('reviewClaim', { seq: stage.seq, decision: 'accept', reason: why.trim() }, `Claim on step ${stage.seq} accepted: ${why.trim()}.${rel ? ` ${money(rel.amount, rel.currency)} moves to proven on ${rel.label}.` : ''}`)
+    : act('reviewClaim', { seq: stage.seq, decision: 'accept', reason: '' }, () => ({ kind: 'success', text: `Claim on step ${stage.seq} accepted.`, claimNote: stage.seq })));
   return (
     <section className="hl-card-box hl-claim" data-testid={`claim-${stage.seq}`} aria-label={`Step ${stage.seq} claim`}>
       {rows.length ? rows.map((row) => <ClaimBars key={row.unit} row={row} stage={stage} />) : <b>{claimLine(stage.record?.claimReason)}</b>}
@@ -1607,11 +1618,23 @@ function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why }: { sta
           </div>
         </form>
       ) : (
-        <div className="hl-claim-actions">
-          <button className="hl-btn primary" data-testid={onCard ? 'decide-claim' : `claim-accept-${stage.seq}`} disabled={busy} onClick={accept}>Accept</button>
-          <button className="hl-btn" data-testid={onCard ? 'decide-claim-back' : `claim-back-${stage.seq}`} disabled={busy} onClick={() => setBack(true)}>Send back</button>
-          {why && <WhyDisabled why={why} />}
-        </div>
+        <>
+          {over && (
+            <div className="hl-claim-why" data-testid={onCard ? 'decide-claim-why' : `claim-why-${stage.seq}`}>
+              <div className="hl-chips hl-claim-reasons" role="group" aria-label="Why accept above the allowance">
+                {ACCEPT_REASONS.map((r) => <button key={r} type="button" aria-pressed={why === r} disabled={busy} onClick={() => setWhy(why === r ? '' : r)}>{r}</button>)}
+              </div>
+              <label className="hl-sr" htmlFor={`${reasonId}-ok`}>Other reason</label>
+              <input id={`${reasonId}-ok`} className="hl-input" placeholder="Or type a reason" maxLength={300} value={ACCEPT_REASONS.includes(why) ? '' : why} onChange={(e) => setWhy(e.target.value)} />
+            </div>
+          )}
+          <div className="hl-claim-actions">
+            <button className="hl-btn primary" data-testid={onCard ? 'decide-claim' : `claim-accept-${stage.seq}`} disabled={busy || needWhy} aria-describedby={needWhy ? `${reasonId}-okwhy` : undefined} onClick={accept}>{acceptLabel}</button>
+            <button className="hl-btn" data-testid={onCard ? 'decide-claim-back' : `claim-back-${stage.seq}`} disabled={busy} onClick={() => setBack(true)}>Send back</button>
+            {blockedWhy && <WhyDisabled why={blockedWhy} />}
+            {!blockedWhy && needWhy && <span className="hl-why" id={`${reasonId}-okwhy`}>Pick a reason: it is above the allowance</span>}
+          </div>
+        </>
       )}
     </section>
   );

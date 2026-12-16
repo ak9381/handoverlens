@@ -25,6 +25,8 @@ export default function ReworkTower({ s, units, can3d, onKey }: { s: Summary; un
   const lens = useMemo<MoneyLens>(() => {
     const paid = new Map(s.rework.byUnit.map((u) => [u.unitId, u]));
     return {
+      // The VP reads the tower in its frame: the camera fits the lit floors, the tags stand beside them.
+      aside: true,
       max: Math.max(1, ...s.rework.byUnit.map((u) => u.n)),
       // A unit that came back with nothing billed yet is lit with a short block and says so.
       units: Object.fromEntries(s.rework.units.map((id) => {

@@ -8,6 +8,7 @@ import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import type { BillStatements, PlanUnit, RunningBillList, RunningBillSheet } from '@app/service/service';
 import { money } from '@app/core/bill';
 import { shortDay } from '@app/core/laborEvidence';
+import { askLine } from '@app/core/crewMoney';
 import type { MoneyPiece, MoneyReason } from '@app/core/moneyMap';
 import { fmtDate } from '@app/core/rera';
 import type { Role } from '@app/core/types';
@@ -250,7 +251,7 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
       <div className="hl-money-detail-body">
         <b>{m(picked.amount)} <span>{REASON[picked.reason].label}{pickedBar.flat ? `, unit ${pickedBar.flat}` : ''}</span></b>
         <p data-testid="money-detail-words">{words(picked, m, !!day?.evidence?.length)}</p>
-        {picked.piece.askedOn && <p className="hl-money-asked" data-testid="money-asked">Asked {shortDay(picked.piece.askedOn)}</p>}
+        {picked.piece.askedOn && <p className={`hl-money-asked${picked.piece.askLate ? ' late' : ''}`} data-testid="money-asked">{picked.piece.askLate && <Icon name="clock" size={14} />}{askLine({ ...picked.piece, askedOn: picked.piece.askedOn }, s?.contractor.split(' ')[0] ?? 'the contractor')}</p>}
         {day && <LaborTrail d={day} timeZone={rules?.timeZone} testid="money-trail" />}
         <div className="hl-money-detail-acts">
           {picked.reason === 'not_seen' && picked.piece.evidence === 'waiting' && role === 'qa' && onReview && <button type="button" className="hl-btn" data-testid="money-review" onClick={onReview}>Review crew evidence</button>}

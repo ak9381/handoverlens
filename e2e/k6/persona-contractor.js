@@ -91,6 +91,15 @@ async function day() {
     const cards = await count(page, '[data-testid^="qcard-"]');
     await chk(page, cards >= 2 && (await count(page, '[data-testid="qcard-HL-3"]')) === 1, `contractor queue: AquaSeal's jobs are listed, HL-3 among them (${cards})`);
     await screenOk(page, errors, 'contractor queue', { shift: true });
+    // Compete review 17 Dec (beats Fieldwire's same-weight task list): held money sits on its own job, even in the folded
+    // Waiting section (HL-10's $640 for the crew not seen), with no box under the list; one filled button, on the most
+    // overdue job.
+    await until(page, () => !!document.querySelector('[data-testid="qmoney-HL-10"]'), null, 10000);
+    const m10 = (await text(page, '[data-testid="qmoney-HL-10"]')).replace(/\s+/g, ' ').trim();
+    await chk(page, /\$640/.test(m10) && (await count(page, '[data-testid="queue-waiting"] [data-testid="qcard-HL-10"]')) === 1, `contractor queue: HL-10 shows its held $640 on its own row while Waiting is folded ("${m10}")`);
+    await chk(page, (await count(page, '.hl-cq-list > .hl-lab-asks')) === 0, 'contractor queue: no crew evidence box under the list; the ask is on its job');
+    const lead = await page.evaluate(() => [...document.querySelectorAll('.hl-qgo.primary')].map((b) => b.closest('[data-testid^="qcard-"]')?.dataset.testid));
+    await chk(page, lead.length === 1 && lead[0] === 'qcard-HL-2', `contractor queue: one filled button, on HL-2, the most overdue job (${lead.join(', ')})`);
     await timed('crew-open-job', () => page.getByTestId('qcard-HL-3').click(), visible(page, '[data-testid="record-form"]'));
     await chk(page, (await page.locator('#sp').getAttribute('capture')) === 'environment', 'contractor job: the step photo opens the camera (capture="environment"), not a file pick');
 

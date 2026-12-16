@@ -198,6 +198,9 @@ export function rollups(input: VpInput): Rollup[] {
   });
 }
 
+/** Fewer closed items than this and the VP's reopen rate is a count ("5 of 8 so far"), never a percent. */
+export const VP_SMALL_N = 10;
+
 export const REWORK_BASIS = 'Rework dollars are the pay app lines billed on first visits that came back and on their return visits. A return visit with no pay app line yet counts at its back-charge rule price.';
 
 /**
@@ -244,7 +247,8 @@ export function rework(input: VpInput): Rework {
   return {
     reopened: cited(reopened, closed.length ? `${reopened.length} of ${closed.length}` : 'none closed'),
     closed: closed.length,
-    rate: closed.length ? comebackRate(reopened.length, closed.length) : 'none closed',
+    // Under VP_SMALL_N closed items a percent overstates what is known: the VP reads "5 of 8" (said "so far").
+    rate: !closed.length ? 'none closed' : closed.length < VP_SMALL_N ? `${reopened.length} of ${closed.length}` : comebackRate(reopened.length, closed.length),
     total: { n: total, text: money(total, input.currency), sources: uniq(byTrade.flatMap((r) => r.sources)) },
     byTrade,
     byUnit: [...onUnit.entries()].map(([unitId, u]) => ({ unitId, n: sum([u.n]), text: money(sum([u.n]), input.currency), sources: u.sources })).sort((a, b) => b.n - a.n || a.unitId.localeCompare(b.unitId)),
