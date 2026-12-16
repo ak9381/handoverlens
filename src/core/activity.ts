@@ -17,12 +17,25 @@ export type ActivityEntry = {
   ms?: number;
   /** Workers AI neurons the call cost (an estimate, remote-agent/README.md); absent when rules answered, at no cost. */
   neurons?: number;
+  /** A row Reset the demo wrote: its time is a sample, said so on the row. */
+  sample?: boolean;
 };
 
 /** Rows kept per site (one storage value each, newest first). */
 export const ACTIVITY_MAX = 200;
 const MAX_CITES = 3;
-const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
+/**
+ * At most n characters, never cut inside a word: whole sentences when one ends in reach, else whole words and an
+ * ellipsis. A single word longer than n (a URL) is cut.
+ */
+export function clip(s: string, n: number): string {
+  if (s.length <= n) return s;
+  const head = s.slice(0, n);
+  const end = Math.max(head.lastIndexOf('. '), head.lastIndexOf('? '), head.lastIndexOf('! '));
+  if (end > n / 3) return head.slice(0, end + 1);
+  const space = s.slice(0, n).lastIndexOf(' ');
+  return space > 0 ? `${s.slice(0, space).replace(/[\s,;:]+$/, '')}…` : `${s.slice(0, n - 1)}…`;
+}
 /** The server said no on purpose (a rule, a role, bad input); anything else is an error. */
 const REFUSALS: ErrorCode[] = ['FORBIDDEN_ROLE', 'SOD_VIOLATION', 'INVALID_STATE', 'GATE_BLOCKED', 'NOT_FOUND', 'VALIDATION', 'CONFLICT'];
 
@@ -36,7 +49,13 @@ export function activityEntry(action: string, issueKey: string | undefined, by: 
 export const LOOK_ACTION = 'photo-look';
 /** Neurons per Gemma call, as estimated in remote-agent/README.md: a round with the photo, and a text-only round. */
 const LOOK_NEURONS = { photo: 19, text: 11 };
-type LookDone = { round: number; seen: string; status: string; model: string; at: string; modelMs?: number; error?: string };
+type LookDone = { round: number; seen: string; status: string; model: string; at: string; startedAt?: string; modelMs?: number; error?: string };
+/** The model's own time when the Worker sent it, else the round's time from start to finish (an error, the sample reader). */
+function lookMs(l: LookDone): number | undefined {
+  if (typeof l.modelMs === 'number') return Math.round(l.modelMs);
+  const ms = l.startedAt ? Date.parse(l.at) - Date.parse(l.startedAt) : NaN;
+  return Number.isFinite(ms) && ms >= 0 ? ms : undefined;
+}
 /**
  * One photo read round as an activity row: what the model saw, its time and its estimated neurons. The demo's sample
  * reader names no Workers AI model, so its rows cost nothing.
@@ -46,7 +65,7 @@ export function lookActivity(issueKey: string, l: LookDone): ActivityEntry {
   return {
     at: l.at, action: LOOK_ACTION, issueKey: clip(issueKey, 20), by: '', kind: l.status === 'ready' ? 'ok' : 'error',
     summary: clip(l.status === 'ready' ? l.seen : l.error ?? 'The photo could not be read', 200), citations: [],
-    ...(typeof l.modelMs === 'number' ? { ms: Math.round(l.modelMs) } : {}), ...(ran ? { neurons: l.round > 1 ? LOOK_NEURONS.text : LOOK_NEURONS.photo } : {}),
+    ...(lookMs(l) !== undefined ? { ms: lookMs(l) } : {}), ...(ran ? { neurons: l.round > 1 ? LOOK_NEURONS.text : LOOK_NEURONS.photo } : {}),
   };
 }
 
@@ -71,7 +90,8 @@ function summarize(action: string, d: Data): string {
     case 'get-snag':
       return `Read ${d.snag?.issueKey ?? 'the punch item'}`;
     case 'find-contractors':
-      return d.matched ? `Matched ${d.procedure?.title ?? 'a procedure'}; ${plural(n(d.contractors), 'contractor')} on work orders` : 'No matching procedure';
+      // Not matched: no company procedure, so no contractor on a work order; the nearby fixers are what it gave instead.
+      return d.matched ? `Matched ${d.procedure?.title ?? 'a procedure'}; ${plural(n(d.contractors), 'contractor')} on work orders` : n(d.nearby) ? `No contractor on a work order for this; listed ${plural(n(d.nearby), 'nearby fixer')}` : 'No contractor on a work order for this';
     case 'list-claims':
       return d.items ? `${plural(Number(d.total) || 0, 'item')} with a claim waiting` : `${plural(n(d.claims), 'claim')} on ${d.issueKey ?? 'the item'}`;
     case 'bill-statement':
@@ -166,4 +186,20 @@ export async function listActivity(store: ActivityStore): Promise<ActivityEntry[
   const legacy = (await store.getMeta<ActivityEntry[]>(ACTIVITY_KEY)) ?? [];
   if (!legacy.length) return rows.slice(0, ACTIVITY_MAX);
   return [...rows, ...legacy].sort((a, b) => (a.at < b.at ? 1 : a.at > b.at ? -1 : 0)).slice(0, ACTIVITY_MAX);
+}
+
+/**
+ * Identical calls in a row (the same action on the same item with the same outcome) as one row: the newest, with how
+ * many times and the oldest call's time. Rows in between that differ keep them apart.
+ */
+export function groupRepeats<T extends ActivityEntry>(rows: T[]): (T & { times?: number; since?: string })[] {
+  const out: (T & { times?: number; since?: string })[] = [];
+  for (const r of rows) {
+    const last = out[out.length - 1];
+    if (last && last.action === r.action && last.issueKey === r.issueKey && last.kind === r.kind && last.summary === r.summary) {
+      last.times = (last.times ?? 1) + 1;
+      last.since = r.at;
+    } else out.push({ ...r });
+  }
+  return out;
 }

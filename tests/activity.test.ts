@@ -1,6 +1,6 @@
 // Agent activity: one row per Rovo action call, kept bounded, listed newest first with the human step that followed.
 import { describe, expect, it } from 'vitest';
-import { ACTIVITY_MAX, activityEntry, listActivity, lookActivity, recordActivity, type ActivityEntry } from '../src/core/activity';
+import { ACTIVITY_MAX, activityEntry, clip, groupRepeats, listActivity, lookActivity, recordActivity, type ActivityEntry } from '../src/core/activity';
 import { MemoryStore } from '../src/service/memory';
 import { ADMIN, ctxOf, freshSite, site } from './evals/harness';
 import * as app from '../src/index';
@@ -128,5 +128,34 @@ describe('the Agent activity view', () => {
     const { svc } = await freshSite();
     await svc.setActingRole({ accountId: ADMIN }, { role: 'contractor', company: 'AquaSeal Contractors' });
     expect((await svc.agentActivity({ accountId: ADMIN })).ok).toBe(false);
+  });
+});
+
+// Live 17 Dec (one-atlas-armd): rows with no seconds, a refusal cut mid-word, and one contractor lookup listed 10 times.
+describe('live 17 Dec: activity rows', () => {
+  it('long text ends at a sentence, or a whole word with an ellipsis, never inside a word', () => {
+    const long = 'HL-54 is not a SmartSnagFix punch item yet, so Jira refuses Done. To bring it in, open the SmartSnagFix panel on the work item and press Bring it in, then try again.';
+    expect(clip(long, 120)).toBe('HL-54 is not a SmartSnagFix punch item yet, so Jira refuses Done.');
+    const words = 'one two three four five six seven eight nine ten eleven twelve';
+    const c = clip(words, 30);
+    expect(c.endsWith('…') && words.startsWith(c.slice(0, -1)) && words[c.length - 1] === ' ').toBe(true);
+    expect(clip('short', 30)).toBe('short');
+  });
+
+  it('a photo read with no model time takes its round time from start to finish', () => {
+    expect(lookActivity('HL-21', { round: 1, seen: 'A stain.', status: 'ready', model: 'sample', at: '2026-12-15T10:00:03.400Z', startedAt: '2026-12-15T10:00:00.000Z' }).ms).toBe(3400);
+    expect(lookActivity('HL-21', { round: 1, seen: '', status: 'error', model: '', at: AT, error: 'x' }).ms).toBeUndefined();
+  });
+
+  it('a contractor lookup with no company procedure says no contractor, not no procedure', () => {
+    expect(activityEntry('find-contractors', undefined, 'a', { ok: true, data: { matched: false, contractors: [] } }, AT).summary).toBe('No contractor on a work order for this');
+    expect(activityEntry('find-contractors', undefined, 'a', { ok: true, data: { matched: false, contractors: [], nearby: [1, 2, 3] } }, AT).summary).toBe('No contractor on a work order for this; listed 3 nearby fixers');
+  });
+
+  it('identical calls in a row are one row with how many times; a different call in between keeps them apart', () => {
+    const row = (action: string, at: string, summary = 'No contractor on a work order for this'): ActivityEntry => ({ at, action, by: 'a', kind: 'ok', summary, citations: [] });
+    const rows = [row('find-contractors', '2026-12-17T10:09:00Z'), ...Array.from({ length: 9 }, (_, i) => row('find-contractors', `2026-12-17T10:0${8 - i}:00Z`)), row('explain-block', '2026-12-17T09:00:00Z', 'x'), row('find-contractors', '2026-12-17T08:00:00Z')];
+    const g = groupRepeats(rows);
+    expect(g.map((r) => [r.action, r.times, r.since])).toEqual([['find-contractors', 10, '2026-12-17T10:00:00Z'], ['explain-block', undefined, undefined], ['find-contractors', undefined, undefined]]);
   });
 });

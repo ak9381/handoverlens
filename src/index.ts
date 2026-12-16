@@ -312,9 +312,10 @@ export const actSaveProposal = async (p: ActionPayload, ctx: ActionContext) =>
     }),
   );
 export const actFindContractors = async (p: ActionPayload, ctx: ActionContext) => {
+  const t0 = Date.now();
   const r = await service().findContractors(actionCaller(ctx), { trade: String(p.trade ?? ''), defect: String(p.defect ?? ''), room: p.room ? String(p.room) : undefined, zip: p.zip ? String(p.zip) : undefined, ...(KEY_RE.test(actionIssueKey(p)) ? { issueKey: actionIssueKey(p) } : {}) });
   // A caller with no SmartSnagFix role gets links only, and leaves nothing in this site's storage (no activity row).
-  return r.ok && r.data.publicOnly ? r : out(Date.now(), 'find-contractors', p, ctx, r);
+  return r.ok && r.data.publicOnly ? r : out(t0, 'find-contractors', p, ctx, r);
 };
 // Drafts only (the lines, cited, and who supplies them). It never writes to Jira; a person sends it from the panel.
 export const actDraftMaterialRequest = async (p: ActionPayload, ctx: ActionContext) => out(Date.now(), 'draft-material-request', p, ctx, await service().draftMaterialRequest(actionCaller(ctx), { issueKey: actionIssueKey(p) }));

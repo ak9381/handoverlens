@@ -215,29 +215,13 @@ export async function createMock() {
   } else if (!q.has('fresh')) {
     if (!q.has('nograph')) await store.putMeta(CONNECTION_KEY, { connectionId: 'preview', at: now() });
     await svc.seedDemo(me, {});
-    // Agent activity: sample rows from real calls on the seed, the way the Rovo actions make them (read only or refused,
-    // so the demo items do not change).
-    const procs = (await store.getSettings()).procedurePageIds ?? {};
-    const samples: [string, string | undefined, () => Promise<any>][] = [
-      ['find-procedure', 'HL-3', () => svc.findProcedureFor(me, { query: 'water seeping at the baseboard outside the shower', discipline: 'plumbing' })],
-      ['explain-block', 'HL-3', () => svc.explainBlock(me, { issueKey: 'HL-3' })],
-      ['save-proposal', 'HL-3', () => svc.saveProposal(me, { issueKey: 'HL-3', pageId: procs['MS-WP-03'] ?? '', stepIds: '1,8', causeClass: 'workmanship', causeNote: 'Sealant only.' }, 'agent')],
-      ['list-claims', undefined, () => svc.listClaims(me, {})],
-      ['draft-payer', 'HL-1', () => svc.draftPayerFor(me, { issueKey: 'HL-1' })],
-    ];
-    for (const [action, key, run] of samples) {
-      const t0 = performance.now();
-      await recordActivity(store, activityEntry(action, key, me.accountId, await run(), now(), performance.now() - t0));
-    }
-    // The seeded phone capture's photo read, as the capture trigger records it (a stored sample: no model ran, so no cost).
-    for (const sn of await store.listSnags()) {
-      const l = sn.source === 'field' ? ((await jira.getIssueProperty(sn.issueKey, LOOK_PROPERTY)) as PhotoLook | undefined) : undefined;
-      if (l && l.status !== 'pending') await store.putMeta(activityKey(l.at), lookActivity(sn.issueKey, l));
-    }
+    // Agent activity: the demo's sample Rovo calls and the seeded photo read, as Reset the demo writes them on a site.
+    await svc.seedActivity(me, (await store.getSettings()).seedKeys ?? []);
     // HL-10 (the leak the video films) shows the generated sample room, pinned at its damp patch.
     if (await store.getSnag('HL-10')) await rooms.seedSampleScan('HL-10', SAMPLE_ROOM_URL, SAMPLE_ROOM_BYTES, SAMPLE_ROOM_PIN, SAMPLE_LAYOUT_URL);
     // ?oldseed: the demo as older seeds left a site (one-atlas-armd), for Reset the demo to bring back.
-    if (q.has('oldseed')) await makeOlderSite(svc, store, jira, me);
+    // &demogone=2: and as one-atlas-armd is now (17 Dec), with its first 2 demo items deleted in Jira and forgotten.
+    if (q.has('oldseed')) await makeOlderSite(svc, store, jira, me, { demoGone: Number(q.get('demogone') ?? 0) });
   } else {
     // ?fresh: an empty site, as a judge or builder first sees it.
     await store.putSettings({ ...(await store.getSettings()), projectKey: 'HL', spaceKey: 'DD', demoMode: true });

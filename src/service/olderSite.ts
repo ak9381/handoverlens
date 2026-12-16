@@ -7,9 +7,14 @@
 import type { HandoverService } from './service';
 import type { FakeJira } from './memory';
 import type { Store } from './ports';
+import { activityKey } from '../core/activity';
 
-/** The fresh demo already loaded in svc. Returns the keys deleted in Jira, the graph records that point at nothing and the comeback. */
-export async function makeOlderSite(svc: HandoverService, store: Store, jira: FakeJira, caller: { accountId: string }): Promise<{ deleted: string[]; orphans: string[]; comeback: string }> {
+/**
+ * The fresh demo already loaded in svc. Returns the keys deleted in Jira, the graph records that point at nothing and the
+ * comeback. demoGone: as the site is on 17 Dec, its first demo items deleted in Jira and forgotten (25 of 27 left), with
+ * Agent activity rows left behind for them and for test issues that were never punch items.
+ */
+export async function makeOlderSite(svc: HandoverService, store: Store, jira: FakeJira, caller: { accountId: string }, opts: { demoGone?: number } = {}): Promise<{ deleted: string[]; orphans: string[]; comeback: string; demoGone: string[] }> {
   const s = await store.getSettings();
   const keys = s.seedKeys!;
   // The 20-item seed: the 7 items added since were never there, nor anything pointing at them.
@@ -50,5 +55,18 @@ export async function makeOlderSite(svc: HandoverService, store: Store, jira: Fa
   // An Automation test asked Rovo to scan the photo on a test item, since deleted: the draft and a triage draft stay.
   await store.putMeta(`scan:${caller.accountId}`, { defect: 'crack in the wall by the window', at: new Date(Date.parse((svc as unknown as { now: () => string }).now()) - 60 * 60_000).toISOString(), place: 'demo', source: deleted[0] });
   await store.putMeta(`triageDraft:${deleted[0]}`, [{ field: 'trade', to: 'drywall', status: 'pending' }]);
-  return { deleted, orphans, comeback };
+  // 17 Dec: the first demo items deleted in Jira (HL-28 and HL-29 there), heard and forgotten. Rovo had been asked about them and about test
+  // issues that were never punch items: the refusals stayed in Agent activity, with no time on them (older rows).
+  const live = (await store.getSettings()).seedKeys!;
+  const gone = opts.demoGone ? live.slice(0, opts.demoGone) : [];
+  for (const k of gone) {
+    jira.issues.delete(k);
+    await svc.forgetDeleted(k);
+  }
+  if (opts.demoGone) {
+    const at = (min: number) => new Date(Date.parse('2026-12-16T18:00:00.000Z') + min * 60_000).toISOString();
+    for (const [i, k] of [...gone, ...deleted].entries()) await store.putMeta(activityKey(at(i + 1)), { at: at(i + 1), action: 'explain-block', issueKey: k, by: caller.accountId, kind: 'refused', summary: `${k} is not a SmartSnagFix punch item yet, so Jira refuses Done. To bring it in, open the SmartSnagFix panel on the work item.`, citations: [] });
+    for (let i = 0; i < 10; i++) await store.putMeta(activityKey(at(-i)), { at: at(-i), action: 'find-contractors', by: caller.accountId, kind: 'ok', summary: 'No matching procedure', citations: [] });
+  }
+  return { deleted, orphans, comeback, demoGone: gone };
 }

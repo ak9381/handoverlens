@@ -41,7 +41,7 @@ import { photoBytes, photoSha, sha256Hex } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
-import { ACTIVITY_MAX, LOOK_ACTION, listActivity, type ActivityEntry } from '../core/activity';
+import { ACTIVITY_MAX, ACTIVITY_KEY, ACTIVITY_PREFIX, LOOK_ACTION, activityEntry, activityKey, groupRepeats, listActivity, lookActivity, type ActivityEntry } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SAMPLE_CLIP, SAMPLE_CLIP_URL, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedOwnerPhotoKey, seedPhotoKey } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
@@ -4085,7 +4085,8 @@ export class HandoverService {
       const list = await listActivity(this.store);
       const keys = [...new Set(list.flatMap((e) => (e.issueKey ? [e.issueKey] : [])))];
       const items = new Map(await Promise.all(keys.map(async (k) => [k, { snag: await this.store.getSnag(k), plan: await this.store.getPlan(k), payer: await this.store.getPayer(k) }] as const)));
-      const rows = list.map((e): ActivityRow => {
+      // A row about a key that is no punch item (deleted in Jira, or never brought in) is not shown; Reset and the delete clear them.
+      const rows = groupRepeats(list.filter((e) => !e.issueKey || !!items.get(e.issueKey)?.snag)).map((e): ActivityRow => {
         const it = e.issueKey ? items.get(e.issueKey) : undefined;
         const checkpoint = e.kind !== 'ok' || !it ? undefined : e.action === 'save-proposal' ? planCheckpoint(it.plan, (a) => this.nameOf(a, v)) : e.action === 'draft-payer' ? payerCheckpoint(it.payer, (a) => this.nameOf(a, v)) : undefined;
         return { ...e, byName: e.action === LOOK_ACTION ? 'The photo reader' : this.nameOf(e.by, v), ...(it?.snag ? { unitId: it.snag.unitId } : {}), ...(checkpoint ? { checkpoint } : {}) };
@@ -4269,7 +4270,7 @@ export class HandoverService {
   }
 
   // ---------- setup and seed ----------
-  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean; demoToolsAllowed: boolean; items: number }>> {
+  async getSetup(caller: Caller): Promise<Result<{ settings: Settings; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools: boolean; demoToolsAllowed: boolean; items: number; demoItems: number }>> {
     return this.safe(async () => {
       // The admin check and the settings read together; nothing is shown before the check passes.
       const [denied, s] = await Promise.all([this.requireAdmin(caller), this.store.getSettings()]);
@@ -4293,7 +4294,9 @@ export class HandoverService {
       // Per site (Settings.demoTools, set in Setup); the environment variable can only switch it off everywhere.
       const allowed = this.deps.demoTools !== false;
       // items: the punch items here now (after deletes in Jira), the same items the tower and Teamwork Graph count.
-      return ok({ settings: s, checks, demoTools: allowed && s.demoTools === true, demoToolsAllowed: allowed, items: snags.length });
+      // demoItems: the demo's own items among them, what Reset the demo puts back.
+      const here = new Set(snags.map((x) => x.issueKey));
+      return ok({ settings: s, checks, demoTools: allowed && s.demoTools === true, demoToolsAllowed: allowed, items: snags.length, demoItems: (s.seedKeys ?? []).filter((k) => here.has(k)).length });
     });
   }
 
@@ -4539,7 +4542,7 @@ export class HandoverService {
    * Puts the seeded punch items back to their starting state (stages, causes, plans, who pays, audit) and rewrites
    * the procedure pages, so a judge or a recording can start over. Items people added stay. Admin only.
    */
-  async resetDemo(caller: Caller, p: { from?: number; count?: number; add?: boolean } = {}): Promise<Result<{ reset: number; wowIssueKey?: string; next?: number; total: number; removedDeleted?: number }>> {
+  async resetDemo(caller: Caller, p: { from?: number; count?: number; add?: boolean } = {}): Promise<Result<{ reset: number; wowIssueKey?: string; next?: number; total: number; done: number; removedDeleted?: number }>> {
     return this.safe(async () => {
       const denied = await this.requireAdmin(caller);
       if (denied) return denied;
@@ -4587,6 +4590,8 @@ export class HandoverService {
       // Items deleted in Jira before this listened are forgotten first (once per reset); a deleted demo item is skipped.
       const removedDeleted = first ? await this.sweepDeleted() : 0;
       if (first) await this.clearLeftovers();
+      // A reset demo is a new run: Agent activity starts over, and the last part writes the demo's sample calls again.
+      if (first) await this.clearActivity();
       const gone = new Set((await this.store.getMeta<string[]>(JIRA_DELETED)) ?? []);
       const nowMs = Date.parse(this.now());
       const transitions: Promise<unknown>[] = [];
@@ -4639,12 +4644,16 @@ export class HandoverService {
         await this.store.putSettings({ ...(await this.store.getSettings()), seedKeys: keys, seededAt: this.now() });
         // The bills and the demo's property book side by side: the book only writes Confluence and its own settings field.
         // (A site with no Confluence space has no book to write.)
-        await Promise.all([this.seedBilling(keys).then(() => this.seedComebackSteps(keys)), new PropertyBook(this.deps).writeDemoBook(caller)]);
+        // Agent activity's sample calls read single items only, so they run beside the bills too.
+        await Promise.all([this.seedBilling(keys).then(() => this.seedComebackSteps(keys)), new PropertyBook(this.deps).writeDemoBook(caller), this.seedActivity(caller, keys.filter((k) => !gone.has(k)))]);
         // Every punch item ends in Teamwork Graph: one whose record went missing (or whose push never landed) goes up now.
         await this.graph.syncMissing(keys.filter((k) => !gone.has(k))).catch(() => undefined);
       }
       const next = to < keys.length ? Math.max(to, from) : !add && !finish ? keys.length : undefined;
-      return ok({ reset: Math.max(0, to - from), wowIssueKey: s.wowIssueKey, total: keys.length, ...(next !== undefined ? { next } : {}), ...(removedDeleted ? { removedDeleted } : {}) });
+      // total and done count the demo items here now (one deleted in Jira stays forgotten); next is a place in the seed's keys.
+      const here = keys.filter((k) => !gone.has(k));
+      const done = keys.slice(0, next ?? keys.length).filter((k) => !gone.has(k)).length;
+      return ok({ reset: Math.max(0, to - from), wowIssueKey: s.wowIssueKey, total: here.length, done, ...(next !== undefined ? { next } : {}), ...(removedDeleted ? { removedDeleted } : {}) });
     });
   }
 
@@ -4696,6 +4705,8 @@ export class HandoverService {
     const prefixed = (await Promise.all([`notice:${issueKey}:`, `notifyRetry:${issueKey}#`, `look:${issueKey}:`].map((p) => this.store.listMeta(p)))).flat().map((m) => m.key);
     await Promise.all([
       ...[...exact, ...prefixed].map((k) => this.store.deleteMeta(k)),
+      // Its Agent activity rows: a key that is no punch item is never shown there.
+      this.store.listMeta<ActivityEntry>(ACTIVITY_PREFIX).then((rows) => Promise.all(rows.filter((r) => r.value.issueKey === issueKey).map((r) => this.store.deleteMeta(r.key)))),
       steps?.[issueKey] ? this.store.putMeta('comebackSteps', Object.fromEntries(Object.entries(steps).filter(([k]) => k !== issueKey))) : undefined,
       // A demo item stays forgotten: Reset and Run setup again skip it (the demo keeps its list of keys).
       (this.store.getSettings().then((s) => s.seedKeys?.includes(issueKey) && !gone?.includes(issueKey) ? this.store.putMeta(JIRA_DELETED, [...(gone ?? []), issueKey].slice(-500)) : undefined)),
@@ -4726,6 +4737,42 @@ export class HandoverService {
       else if (!here.has(itemOf(p, key)) && !(await this.store.getSnag(itemOf(p, key)))) drop.push(key);
     }
     await Promise.all(drop.map((k) => this.store.deleteMeta(k)));
+  }
+
+  /** Every Agent activity row, the older single value too. */
+  private async clearActivity(): Promise<void> {
+    const rows = await this.store.listMeta(ACTIVITY_PREFIX);
+    await Promise.all([...rows.map((r) => this.store.deleteMeta(r.key)), this.store.deleteMeta(ACTIVITY_KEY)]);
+  }
+
+  /**
+   * The demo's Agent activity, as Reset leaves it (and the preview's first load): the sample Rovo calls run on the seed
+   * (read only, or refused, so no demo item changes) and the seeded phone capture's photo read. Their times are samples,
+   * typical of a Rovo action and a Gemma read, and each row says so. keys: the demo items here now.
+   */
+  async seedActivity(caller: Caller, keys: string[]): Promise<void> {
+    const s = await this.store.getSettings();
+    const wow = s.wowIssueKey && keys.includes(s.wowIssueKey) ? s.wowIssueKey : undefined;
+    const pageId = s.procedurePageIds?.['MS-WP-03'] ?? '';
+    const calls: [string, string | undefined, number, () => Promise<Result<unknown>>][] = [
+      ['find-procedure', wow, 2300, () => this.findProcedureFor(caller, { query: 'water seeping at the baseboard outside the shower', discipline: 'plumbing' })],
+      ['explain-block', wow, 1100, () => this.explainBlock(caller, { issueKey: wow! })],
+      ['save-proposal', wow, 1700, () => this.saveProposal(caller, { issueKey: wow!, pageId, stepIds: '1,8', causeClass: 'workmanship', causeNote: 'Sealant only.' }, 'agent')],
+      ['list-claims', wow, 1400, () => this.listClaims(caller, { issueKey: wow! })],
+      ['draft-payer', keys[0], 1300, () => this.draftPayerFor(caller, { issueKey: keys[0] })],
+    ];
+    const asked = calls.filter((c) => c[1] !== undefined);
+    // The calls side by side; the rows dated in order after, so the list keeps it (newest first: who pays on top).
+    const results = await Promise.all(asked.map((c) => c[3]()));
+    const rows: ActivityEntry[] = asked.map(([action, key, ms], i) => ({ ...activityEntry(action, key, caller.accountId, results[i], this.now(), ms), sample: true }));
+    // The seeded phone capture's photo read, read from the seed's own list (no store query).
+    const phone = SEED_SNAGS.flatMap((sn, i) => (sn.phone && s.seedKeys?.[i] && keys.includes(s.seedKeys[i]) ? [s.seedKeys[i]] : []));
+    for (const k of phone) {
+      const l = (await this.deps.jira.getIssueProperty(k, LOOK_PROPERTY).catch(() => undefined)) as PhotoLook | undefined;
+      const row = l && l.status !== 'pending' ? lookActivity(k, l) : undefined;
+      if (row) rows.push(row.ms === undefined ? { ...row, ms: 3200, sample: true } : row);
+    }
+    await Promise.all(rows.map((e) => this.store.putMeta(activityKey(e.at), e)));
   }
 
   /** Catch-up for items deleted while nothing listened: every stored punch item checked against Jira, in bulk. */
@@ -5604,7 +5651,8 @@ const DAY_MS = 86_400_000;
 export { roomsFor };
 
 export type ActivityCheckpoint = { state: 'waiting' | 'approved' | 'rejected'; text: string };
-export type ActivityRow = ActivityEntry & { byName: string; unitId?: string; checkpoint?: ActivityCheckpoint };
+/** times: identical calls in a row shown once (groupRepeats), since: the oldest of them. */
+export type ActivityRow = ActivityEntry & { byName: string; unitId?: string; checkpoint?: ActivityCheckpoint; times?: number; since?: string };
 function planCheckpoint(plan: FixPlan | undefined, name: (a: string | undefined) => string): ActivityCheckpoint | undefined {
   if (!plan) return undefined;
   if (plan.status === 'approved') return { state: 'approved', text: `Approved by ${name(plan.approvedBy) || 'an engineer'}` };

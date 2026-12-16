@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import { ContactShadows, Edges, Html } from '@react-three/drei';
 import * as THREE from 'three';
@@ -8,6 +8,7 @@ import type { Role } from '@app/core/types';
 import { bucketColor, toneColor, useScene, type Bucket, type Palette } from './colors';
 import { lineOf, toneOf } from './tone';
 import { unitCount } from './words';
+import { keepInFrame } from './pinSpread';
 
 export type TowerProps = {
   units: PlanUnit[];
@@ -184,6 +185,7 @@ function hatch(color: string): THREE.CanvasTexture {
 }
 
 /** A unit's pay app dollars pushed out of its side face: block length is dollars, on one scale for the tower. */
+const TAG_AT = new THREE.Vector3();
 /** A money tag: the unit's number and dollars, a button that opens the unit. */
 type MoneyTag = { flat: string; paint: MoneyPaint; picked: boolean; onPick: () => void };
 /**
@@ -198,6 +200,12 @@ function MoneyBlocks({ floor, slot, paint, max, tags, onPick }: { floor: number;
   const y = floorBase(floor) + 0.21 + h / 2;
   const z = f.z + f.d / 2;
   const connected = useThree((st) => !!st.events.connected);
+  // The tags stay whole inside the frame however close the camera comes (drei's own projection, then kept in).
+  const tagsEl = useRef<HTMLSpanElement>(null);
+  const inFrame = useCallback((o: THREE.Object3D, cam: THREE.Camera, size: { width: number; height: number }) => {
+    const p = TAG_AT.setFromMatrixPosition(o.matrixWorld).project(cam);
+    return keepInFrame((p.x + 1) * size.width / 2, (1 - p.y) * size.height / 2, tagsEl.current?.offsetWidth ?? 0, tagsEl.current?.offsetHeight ?? 0, size);
+  }, []);
   let x = dir > 0 ? f.x + f.w : f.x;
   const blocks = paint.parts.map((p, i) => {
     const len = Math.max(0.6, (p.amount / Math.max(max, 1)) * BLOCK_MAX);
@@ -218,8 +226,8 @@ function MoneyBlocks({ floor, slot, paint, max, tags, onPick }: { floor: number;
       {blocks}
       {connected && tags.length > 0 && (
         // Above the far end of the blocks, so the tag never covers the dollars it names from either side of the tower.
-        <Html position={[x - dir * 1.5, y + h / 2 + 0.3, z]} zIndexRange={[20, 10]} style={{ transform: 'translate(-50%, calc(-100% - 6px))' }}>
-          <span className="hl-mtags">
+        <Html position={[x - dir * 1.5, y + h / 2 + 0.3, z]} zIndexRange={[20, 10]} calculatePosition={inFrame} style={{ transform: 'translate(-50%, calc(-100% - 6px))' }}>
+          <span className="hl-mtags" ref={tagsEl}>
             {tags.map((g) => <button key={g.flat} type="button" className={`hl-mtag${g.picked ? ' on' : ''}`} data-testid={`money-tag-${g.flat}`} aria-label={g.paint.line} onClick={g.onPick}>{g.flat} <b>{g.paint.tag}</b></button>)}
           </span>
         </Html>

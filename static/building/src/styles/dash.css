@@ -206,8 +206,7 @@
 .hl-activity-more > summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
 .hl-activity-more > summary:hover .did { text-decoration: underline; text-underline-offset: 2px; }
 .hl-activity-list .key { font-family: var(--hl-mono); font-size: var(--hl-fs-small); font-weight: 600; white-space: nowrap; }
-.hl-activity-list .line { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
-.hl-activity-more[open] .line { white-space: normal; }
+.hl-activity-list .line { min-width: 0; font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
 .hl-activity-list .out.open { color: var(--hl-open-text); }
 .hl-activity-list .meter, .hl-activity-list .who { color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .hl-activity-body { display: grid; gap: var(--hl-s-075); padding: var(--hl-s-050) 0 var(--hl-s-050) calc(5.5em + var(--hl-s-150)); }
@@ -220,7 +219,6 @@
 .hl-activity-list .check { justify-self: start; }
 @container (max-width: 520px) {
   .hl-activity-more > summary { grid-template-columns: 4.5em minmax(0, 1fr); }
-  .hl-activity-list .line { white-space: normal; }
   .hl-activity-list .meter { grid-column: 2; }
   .hl-activity-body { padding-left: calc(4.5em + var(--hl-s-150)); }
 }

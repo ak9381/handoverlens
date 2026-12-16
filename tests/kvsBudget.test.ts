@@ -126,8 +126,10 @@ const JOURNEYS: Record<string, () => Promise<unknown>> = {
 
 /** Ceilings: the bytes after the KVS budget fixes (15 Dec) plus 10%. Lower one when a fix lands; never raise one without a reason. */
 const CEILING: Record<string, number> = {
-  'demo first load (Try the demo, all parts)': 609280,
-  'demo reset (UI, batches of 5)': 535552,
+  // 17 Dec: +16 KB and +8 KB, Agent activity's sample Rovo calls run on the seed so their rows say what is true there
+  // (four single-item reads and the procedure search), and the reset reads the old rows to clear them.
+  'demo first load (Try the demo, all parts)': 626688,
+  'demo reset (UI, batches of 5)': 544768,
   'tower dashboard load': 317440,
   'VP page load': 222208,
   'tower dashboard load (getHome, one call)': 182272,
@@ -154,10 +156,11 @@ const CEILING: Record<string, number> = {
 
 /** Write ceilings (bytes written; $1.09/GB, 20x the read price): today's plus 10%. Reads-only screens stay at 0. */
 const CEILING_W: Record<string, number> = {
-  'demo first load (Try the demo, all parts)': 304128,
+  // 17 Dec: +7 KB each, Agent activity's six sample rows (and the refused sample proposal's audit line) written again.
+  'demo first load (Try the demo, all parts)': 311296,
   // 15 Dec wave 2: +3 KB, the back-charge ledger rows of the demo's 5 chargeable items written again (src/core/ledger.ts).
   // 16 Dec: +1 KB, the demo's three refused closes and the phone capture's triage line and sample clip (live 16 Dec fixes).
-  'demo reset (UI, batches of 5)': 267264,
+  'demo reset (UI, batches of 5)': 275456,
   'tower dashboard load': 0,
   'VP page load': 0,
   'tower dashboard load (getHome, one call)': 0,

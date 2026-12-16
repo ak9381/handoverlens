@@ -247,7 +247,7 @@ function gateRules(data: SnagChain): GateRule[] {
 function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, closed, head, children, carded, cardKind }: { carded?: boolean; cardKind?: string; data: SnagChain; role?: Role; busy: boolean; onGo: (to: GateGo['to']) => void; onAsk: () => void; onSign: () => void; onRefused: () => void; refused: boolean; closed?: string; head: React.ReactNode; children?: React.ReactNode }) {
   const { gate, snag } = data;
   const full = snag.lane !== 'quick' && data.plan?.status === 'approved' && data.stages.length > 0;
-  // A closed item says who signed and, for a full repair, what was proven; "who recorded no step" only when true.
+  // A closed item says who signed and, for a full repair, what was proven; "who did none of the work" only when true.
   const sealed = closed && full ? proofFacts(data.stages, snag.signedBy) : null;
   const title = closed ?? gate.explanationText.split('\n')[0];
   const { go, next, cite } = gateFor(data, role);

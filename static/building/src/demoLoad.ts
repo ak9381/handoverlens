@@ -43,8 +43,9 @@ export async function resetInBatches(run: Run, onProgress?: (done: number, total
       return r.error.message;
     }
     if (r.data.removedDeleted) onRemoved?.(r.data.removedDeleted);
+    // The demo items here now: one deleted in Jira is not counted (done is how many of them are back so far).
     const total = r.data.total ?? 27;
-    onProgress?.(Math.min(total, r.data.next ?? total), total);
+    onProgress?.(r.data.done ?? Math.min(total, r.data.next ?? total), total);
     if (r.data.next === undefined) {
       resumeAt = null;
       return null;

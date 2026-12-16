@@ -124,6 +124,45 @@ describe('Reset the demo on a site an older seed loaded', () => {
     expect(await m.store.getSnag(m.old.comeback)).toBeDefined();
   });
 
+  // Live 17 Dec (87cbe9b): the confirm and progress said 27 where 25 demo items were left; Agent activity showed no
+  // seconds, rows for HL-54 and HL-58 to HL-60 that are no punch items, and one contractor lookup 10 times.
+  it('the live site now: Reset counts the demo items here, and Agent activity starts over with timed sample rows', async () => {
+    const m = await site(false);
+    const old = await makeOlderSite(m.svc, m.store, m.jira, admin, { demoGone: 2 });
+    expect(old.demoGone).toHaveLength(2);
+    const setup = await m.svc.getSetup(admin);
+    expect(setup.ok && setup.data.demoItems).toBe(25);
+    // Before: the refusals for keys that are no punch item are not shown; the 10 identical lookups are one row.
+    const before = await m.svc.agentActivity(admin);
+    if (!before.ok) throw new Error(JSON.stringify(before));
+    expect(before.data.rows.filter((r) => r.issueKey && old.demoGone.includes(r.issueKey))).toEqual([]);
+    expect(before.data.rows.filter((r) => r.action === 'find-contractors').map((r) => r.times)).toEqual([10]);
+    const seen: [number, number][] = [];
+    expect(await resetInBatches(m.run, (d, t) => seen.push([d, t]))).toBeNull();
+    expect(seen.every(([, t]) => t === 25) && seen.at(-1)![0] === 25).toBe(true);
+    const after = await m.svc.agentActivity(admin);
+    if (!after.ok) throw new Error(JSON.stringify(after));
+    const snags = new Set((await m.store.listSnags()).map((x) => x.issueKey));
+    expect(after.data.rows.length).toBeGreaterThanOrEqual(5);
+    for (const r of after.data.rows) {
+      expect(r.ms, r.action).toBeGreaterThan(0);
+      expect(r.sample, r.action).toBe(true);
+      if (r.issueKey) expect(snags.has(r.issueKey), r.issueKey).toBe(true);
+    }
+    expect(after.data.rows.some((r) => r.kind === 'refused')).toBe(true);
+    // Every stored row is about a punch item (or none): the old ones were cleared, not only hidden.
+    for (const { value } of await m.store.listMeta<{ issueKey?: string }>('activity:')) if (value.issueKey) expect(snags.has(value.issueKey), value.issueKey).toBe(true);
+  });
+
+  it('a work item deleted in Jira takes its Agent activity rows with it', async () => {
+    const m = await site(false);
+    const [k] = (await m.store.getSettings()).seedKeys!;
+    await m.store.putMeta('activity:0001', { at: '2026-12-16T10:00:00.000Z', action: 'get-snag', issueKey: k, by: 'a', kind: 'ok', summary: 'x', citations: [] });
+    m.jira.issues.delete(k);
+    expect(await m.svc.forgetDeleted(k)).toBe(true);
+    expect(await m.store.getMeta('activity:0001')).toBeUndefined();
+  });
+
   it('Sync now also takes graph records of forgotten items out, and counts only what Jira no longer has', async () => {
     const m = await site(false);
     await m.store.putMeta('twg:item:HL-901', { at: '2026-12-01T00:00:00.000Z' });

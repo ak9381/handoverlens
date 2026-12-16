@@ -28,7 +28,7 @@ const CHECKS: Record<string, { label: string; done: (st: any, items?: number) =>
   seed: { label: 'Demo data', done: (_st, items = SEED_SNAGS.length) => `${items} punch ${items === 1 ? 'item' : 'items'} here now.`, todo: (st) => (st.seededAt || st.seedDraft ? 'Not finished: some punch items have no fix chain yet. Press Run setup again to finish.' : 'Not loaded yet.') },
 };
 
-type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools?: boolean; demoToolsAllowed?: boolean; items?: number };
+type Setup = { settings: any; checks: { id: string; label: string; ok: boolean; hint: string }[]; demoTools?: boolean; demoToolsAllowed?: boolean; items?: number; demoItems?: number };
 
 export default function Admin() {
   const [s, setS] = useState<Setup | null>(null);
@@ -153,7 +153,7 @@ export default function Admin() {
         ) : <Skeleton width={300} height={36} />}
         {resetAsk && (
           <div className="hl-set-confirm" role="group" aria-label="Reset the demo" data-testid="reset-confirm">
-            <p>Reset the demo? The {SEED_SNAGS.length} demo punch items go back to their starting state. Steps, photos and sign-offs recorded on them since are removed.</p>
+            <p data-testid="reset-ask">Reset the demo? The {s?.demoItems || SEED_SNAGS.length} demo punch items go back to their starting state. Steps, photos and sign-offs recorded on them since are removed.</p>
             <div className="hl-row">
               <button type="button" className="hl-btn danger" data-testid="reset-yes" autoFocus onClick={reset}>Reset the demo</button>
               <button type="button" className="hl-btn" onClick={() => setResetAsk(false)}>Keep it as it is</button>

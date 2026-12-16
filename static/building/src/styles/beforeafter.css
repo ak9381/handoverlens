@@ -7,7 +7,8 @@
 .hl-ba-none.gap { box-sizing: border-box; border: 2px dashed var(--hl-border-bold); background: var(--hl-surface); padding: var(--hl-s-200); }
 /* The pointed spot on the before photo: a steady ring, never a pulse. */
 .hl-ba-ring { position: absolute; width: 44px; height: 44px; margin: -22px 0 0 -22px; border: 3px solid var(--hl-open); border-radius: 50%; box-sizing: border-box; outline: 2px solid rgb(255 255 255 / 0.85); pointer-events: none; }
-.hl-ba-tag { position: absolute; top: var(--hl-s-100); max-width: calc(50% - var(--hl-s-200)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding: 2px 6px; border-radius: var(--hl-r-xs); background: rgb(0 0 0 / 0.62); color: #fff; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); pointer-events: none; }
+/* A long step name wraps under itself, never cut. */
+.hl-ba-tag { position: absolute; top: var(--hl-s-100); max-width: calc(50% - var(--hl-s-200)); box-sizing: border-box; padding: 2px 6px; border-radius: var(--hl-r-xs); background: rgb(0 0 0 / 0.62); color: #fff; font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); pointer-events: none; }
 .hl-ba-tag.before { left: var(--hl-s-100); }
 .hl-ba-tag.after { right: var(--hl-s-100); }
 .hl-ba-handle { position: absolute; top: 0; bottom: 0; width: 44px; margin-left: -22px; display: grid; place-items: center; cursor: ew-resize; outline: none; }
@@ -31,7 +32,7 @@
 
 .hl-ba-journey { display: grid; gap: var(--hl-s-100); min-width: 0; }
 .hl-ba-row { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--hl-s-050) var(--hl-s-150); }
-.hl-ba-pair { margin: 0; min-width: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); overflow-wrap: anywhere; }
+.hl-ba-pair { margin: 0; min-width: 0; font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); color: var(--hl-subtle); overflow-wrap: break-word; }
 /* The stops: numbered, on one line that scrolls inside itself on a narrow phone, never the page. */
 .hl-ba-stops { display: flex; gap: var(--hl-s-050); margin: 0; padding: 2px 0; list-style: none; overflow-x: auto; scrollbar-width: thin; }
 .hl-ba-stop { flex: none; min-width: 36px; height: 36px; padding: 0 var(--hl-s-075); border: 1px solid var(--hl-border-bold); border-radius: var(--hl-r-sm); background: var(--hl-surface); color: var(--hl-text); font: inherit; font-size: var(--hl-fs-small); font-variant-numeric: tabular-nums; cursor: pointer; }

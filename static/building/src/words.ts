@@ -54,7 +54,7 @@ export function provenTitle(signedAt?: string, locale = 'en-US', timeZone?: stri
  * and for a full repair how many steps were proven.
  */
 export function signedLine(name: string, recordedNone: boolean, steps?: { proven: number; of: number }): string {
-  return `Signed by ${name}${recordedNone ? ', who recorded no step' : ''}.${steps ? ` ${steps.proven} of ${steps.of} steps proven.` : ''}`;
+  return `Signed by ${name}${recordedNone ? ', who did none of the work' : ''}.${steps ? ` ${steps.proven} of ${steps.of} steps proven.` : ''}`;
 }
 
 /** A crew count card has something new to save: no count yet, or a number, a name, a new person or a photo changed. */

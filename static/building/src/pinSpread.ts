@@ -36,3 +36,12 @@ export function spreadPins(pins: PinAt[], gap: number, rounds = 16): { x: number
   }
   return out;
 }
+
+/**
+ * A tag drawn centred above its screen point (x, y), w by h px with a 6 px gap, moved just enough to stay whole inside
+ * the frame: the money lens's unit tags after the camera zooms to a floor (live 17 Dec: "02 $1,100" cut at the edge).
+ */
+export function keepInFrame(x: number, y: number, w: number, h: number, frame: { width: number; height: number }, pad = 4): [number, number] {
+  const fit = (v: number, lo: number, hi: number) => (lo > hi ? (lo + hi) / 2 : clamp(v, lo, hi));
+  return [fit(x, w / 2 + pad, frame.width - w / 2 - pad), fit(y, h + 6 + pad, frame.height + 6 - pad)];
+}

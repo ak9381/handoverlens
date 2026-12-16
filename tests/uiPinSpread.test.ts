@@ -26,3 +26,17 @@ describe('pins on a plan never pile up', () => {
     expect(dist(out[0], out[1])).toBeGreaterThan(0.2);
   });
 });
+
+import { keepInFrame } from '../static/building/src/pinSpread';
+describe('a money tag stays whole inside the frame', () => {
+  const frame = { width: 400, height: 300 };
+  it('moves a tag past the left or right edge, or above the top, just inside', () => {
+    expect(keepInFrame(10, 100, 80, 20, frame)).toEqual([44, 100]);
+    expect(keepInFrame(390, 100, 80, 20, frame)).toEqual([356, 100]);
+    expect(keepInFrame(200, 5, 80, 20, frame)).toEqual([200, 30]);
+  });
+  it('leaves a tag already inside where it is, and centres one wider than the frame', () => {
+    expect(keepInFrame(200, 150, 80, 20, frame)).toEqual([200, 150]);
+    expect(keepInFrame(10, 150, 500, 20, frame)[0]).toBe(200);
+  });
+});
