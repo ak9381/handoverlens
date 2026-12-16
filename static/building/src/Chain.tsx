@@ -14,7 +14,7 @@ import { money } from '@app/core/bill';
 import { crewLine, proofFacts } from '@app/core/proof';
 import { measuresQty } from '@app/core/boq';
 import type { SnagChain } from '@app/service/service';
-import { askAgent, call, isForge } from './api';
+import { askAgent, call, isForge, openAgentTab } from './api';
 import { preparePhoto } from './photo';
 import { NextStep, RestToggle, keepRest, restWasOpen } from './NextStep';
 import { ErrorMsg, HoldTag, Skeleton, StageLozenge, StateLozenge, Stepper, WhyDisabled, waitingFixture, type WaitingFor } from './ui';
@@ -724,6 +724,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const between = (
     <>
       <RestToggle open={rest} onToggle={() => showRest(!rest)} />
+      {/* One tap to what the agent and the photo reader did, with their time and cost (site staff only). */}
+      {!contractor && role && <button type="button" className="hl-link hl-activity-link" data-testid="panel-activity" onClick={() => void openAgentTab()}>Agent activity</button>}
       {notified && !done && <p className="hl-notified" data-testid="notified"><Icon name="witness" size={14} />{notified.names.join(' and ')} {notified.names.length > 1 || /^You\b/.test(notified.names[0]) ? 'were' : 'was'} notified {clockTime(notified.at, zoneOf(data.rules))}</p>}
       {sameSigner && <p className="hl-demo-caveat" data-testid="demo-caveat">Demo: one Jira user played both people. Outside demo mode Jira refuses that.</p>}
       {snag.state === 'closed' && <div className="hl-row hl-handover"><HandoverLink issueKey={issueKey} /></div>}
@@ -1630,13 +1632,14 @@ function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why: blocked
               </div>
               <label className="hl-sr" htmlFor={`${reasonId}-ok`}>Other reason</label>
               <input id={`${reasonId}-ok`} className="hl-input" placeholder="Or type a reason" maxLength={300} value={ACCEPT_REASONS.includes(why) ? '' : why} onChange={(e) => setWhy(e.target.value)} />
+              {/* Beside the reason box, so the long Accept keeps its own row and the card stays one screen. */}
+              {!blockedWhy && needWhy && <span className="hl-why" id={`${reasonId}-okwhy`}>Pick a reason: it is above the allowance</span>}
             </div>
           )}
           <div className="hl-claim-actions">
             <button className="hl-btn primary" data-testid={onCard ? 'decide-claim' : `claim-accept-${stage.seq}`} disabled={busy || needWhy} aria-describedby={needWhy ? `${reasonId}-okwhy` : undefined} onClick={accept}>{acceptLabel}</button>
             <button className="hl-btn" data-testid={onCard ? 'decide-claim-back' : `claim-back-${stage.seq}`} disabled={busy} onClick={() => setBack(true)}>{labels.sendBack}</button>
             {blockedWhy && <WhyDisabled why={blockedWhy} />}
-            {!blockedWhy && needWhy && <span className="hl-why" id={`${reasonId}-okwhy`}>Pick a reason: it is above the allowance</span>}
           </div>
         </>
       )}

@@ -259,17 +259,21 @@ export async function askAgent(prompt: string): Promise<'opened' | 'mock' | 'una
 }
 
 /** The VP tab of the SmartSnagFix page (the gadget's Ask when Rovo is off). Mock: the same preview on the VP tab. */
-export async function openVpTab() {
+export const openVpTab = () => openAppTab('vp', true);
+/** Agent activity on the SmartSnagFix page, one tap from the item panel. */
+export const openAgentTab = () => openAppTab('agent', false);
+
+async function openAppTab(tab: 'vp' | 'agent', list: boolean) {
   if (!isForge) {
     const q = new URLSearchParams(location.search);
-    for (const k of ['view', 'rovo', 'issue']) q.delete(k);
-    q.set('tab', 'vp');
-    q.set('list', '1');
+    for (const k of ['view', 'rovo', 'issue', 'snag', 'list']) q.delete(k);
+    q.set('tab', tab);
+    if (list) q.set('list', '1');
     location.search = q.toString().replace(/=(&|$)/g, '$1');
     return;
   }
   const { router, view } = await import('@forge/bridge');
-  const path = vpTabPath(((await view.getContext()) as { localId?: string })?.localId);
+  const path = vpTabPath(((await view.getContext()) as { localId?: string })?.localId, `tab=${tab}${list ? '&list=1' : ''}`);
   if (path) await router.open(path);
 }
 

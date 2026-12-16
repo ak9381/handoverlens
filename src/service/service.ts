@@ -41,7 +41,7 @@ import { photoBytes, photoSha, sha256Hex } from '../core/photo';
 import { planRefs, readPlanImage } from './planImage';
 import { captureTimeProblem, exifCapturedAt } from '../core/exif';
 import { cleanDoorCode, doorCode, headcountPending, needsHeadcount, sampleForHeadcount, sampledForHeadcount, type CrewSources } from '../core/proof';
-import { ACTIVITY_MAX, ACTIVITY_KEY, ACTIVITY_PREFIX, LOOK_ACTION, activityEntry, activityKey, groupRepeats, listActivity, lookActivity, type ActivityEntry } from '../core/activity';
+import { ACTIVITY_MAX, ACTIVITY_KEY, ACTIVITY_PREFIX, LOOK_ACTION, activityEntry, activityKey, activityTotals, groupRepeats, listActivity, lookActivity, type ActivityEntry, type ActivityTotals } from '../core/activity';
 import { DEMO_DIRECTORY, DEMO_HOME_ZIP, PROCEDURES, SAMPLE_CLIP, SAMPLE_CLIP_URL, SEED_ACTORS, SEED_NAMES, SEED_SNAGS, STORY_SEED_INDEX, WORK_ORDERS, type SeedSnag } from '../seed/demodev';
 import { seedOwnerPhotoKey, seedPhotoKey, seedRaiseSpot } from '../seed/illustrations';
 import { rankNearby, splitHandedBack, type NearbyContractor } from '../core/nearby';
@@ -4105,7 +4105,7 @@ export class HandoverService {
    * human step that followed when there is one (a plan approved or sent back, who pays confirmed). Reads the bounded
    * rows, then the punch items they name (at most ACTIVITY_MAX).
    */
-  async agentActivity(caller: Caller): Promise<Result<{ rows: ActivityRow[]; max: number }>> {
+  async agentActivity(caller: Caller): Promise<Result<{ rows: ActivityRow[]; max: number; totals: ActivityTotals }>> {
     return this.safe(async () => {
       const v = await this.viewer(caller);
       if (!v || v.persona !== 'developer') return fail('FORBIDDEN_ROLE', 'Agent activity is for the site team.');
@@ -4113,12 +4113,14 @@ export class HandoverService {
       const keys = [...new Set(list.flatMap((e) => (e.issueKey ? [e.issueKey] : [])))];
       const items = new Map(await Promise.all(keys.map(async (k) => [k, { snag: await this.store.getSnag(k), plan: await this.store.getPlan(k), payer: await this.store.getPayer(k) }] as const)));
       // A row about a key that is no punch item (deleted in Jira, or never brought in) is not shown; Reset and the delete clear them.
-      const rows = groupRepeats(list.filter((e) => !e.issueKey || !!items.get(e.issueKey)?.snag)).map((e): ActivityRow => {
+      const kept = list.filter((e) => !e.issueKey || !!items.get(e.issueKey)?.snag);
+      const totals = activityTotals(kept, (k) => items.get(k)?.snag, lookDiscipline);
+      const rows = groupRepeats(kept).map((e): ActivityRow => {
         const it = e.issueKey ? items.get(e.issueKey) : undefined;
         const checkpoint = e.kind !== 'ok' || !it ? undefined : e.action === 'save-proposal' ? planCheckpoint(it.plan, (a) => this.nameOf(a, v)) : e.action === 'draft-payer' ? payerCheckpoint(it.payer, (a) => this.nameOf(a, v)) : undefined;
         return { ...e, byName: e.action === LOOK_ACTION ? 'The photo reader' : this.nameOf(e.by, v), ...(it?.snag ? { unitId: it.snag.unitId } : {}), ...(checkpoint ? { checkpoint } : {}) };
       });
-      return ok({ rows, max: ACTIVITY_MAX });
+      return ok({ rows, max: ACTIVITY_MAX, totals });
     });
   }
 

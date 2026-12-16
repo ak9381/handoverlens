@@ -59,6 +59,14 @@ HL_FINDINGS=<folder> ...                       # keeps a screenshot of each FIND
 # phone ("Is it fixed?" ends above the Report bar at 390 x 844, "2 of 8 steps done"); persona-vp.js (the
 # cause line and Ask Rovo why; "5 of 8 so far"); persona-contractor.js (HL-10's $640 on its own row while Waiting is
 # folded, one filled button on HL-2); money.js (the ask names who asked and the due day, PROOF_ASK in rules.ts).
+# Compete pass B (17 Dec): personas.js and persona-site-qa.js (Accept reads "Accept: pays 3 seen, $320 over allowance;
+# $640 stays held until crew evidence", Send back "Send back: $960 stays held"; the locked close says proof first only
+# while a step has no proof); features.js vp (the gate at close split from each item's history, step 8's one-photo
+# proof, "as of" in the site's zone) and procedureStep (after the change: "4 closed before MS-WP-03 was tightened");
+# recheck.js (a closed card that came back is in the comeback colour); money.js and personas.js crewPay (the seeded
+# ask is late and red); persona-resident.js phone (the target date under the step bar, the slider at 50%);
+# persona-contractor.js door (QR door sign read by BarcodeDetector, Scan the code, hint above the save bar at 390);
+# features.js activity and calm/lists.js calmActivity (one tap from the panel, the period's totals and QA's kept trades).
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```

@@ -3,6 +3,7 @@
 // Who asked, the page it cited and the human step that followed are on a tap.
 import { useEffect, useState } from 'react';
 import type { ActivityRow } from '@app/service/service';
+import { costWords, totalsLine, type ActivityTotals } from '@app/core/activity';
 import { call } from './api';
 import { Icon, type IconName } from './icons';
 import { HoldTag, Skeleton } from './ui';
@@ -43,7 +44,7 @@ const DID: Record<string, string> = {
 /** "1.4 s"; a call under a tenth of a second says so. Rows kept from before calls were timed have no time. */
 export const took = (ms: number | undefined) => (ms === undefined ? '' : ms < 100 ? 'under 0.1 s' : `${(ms / 1000).toFixed(1)} s`);
 /** Rules cost nothing; a photo read costs Workers AI neurons (an estimate per call, remote-agent/README.md). */
-export const cost = (neurons: number | undefined) => (neurons ? `about ${neurons} neurons` : 'no cost');
+export const cost = costWords;
 /** The outcome leads with the word when the answer was a no or a failure; the summary is the server's own sentence. */
 const KIND: Record<ActivityRow['kind'], { tone: string; word: string }> = {
   ok: { tone: '', word: '' },
@@ -67,17 +68,20 @@ export const times = (n: number | undefined, since: string | undefined, now = ne
 const when = (at: string) => new Date(at).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 
 export default function AgentActivity({ refreshKey, onOpenSnag }: { refreshKey: number; onOpenSnag: (issueKey: string, unitId: string) => void }) {
-  const [d, setD] = useState<{ rows: ActivityRow[]; max: number } | null>(null);
+  const [d, setD] = useState<{ rows: ActivityRow[]; max: number; totals?: ActivityTotals } | null>(null);
   const [err, setErr] = useState<string | null>(null);
   useEffect(() => {
-    call<{ rows: ActivityRow[]; max: number }>('agentActivity').then((r) => (r.ok ? (setD(r.data), setErr(null)) : setErr(r.error.message)));
+    call<{ rows: ActivityRow[]; max: number; totals?: ActivityTotals }>('agentActivity').then((r) => (r.ok ? (setD(r.data), setErr(null)) : setErr(r.error.message)));
   }, [refreshKey]);
   if (err) return <p className="hl-err-inline" role="alert"><Icon name="warning" size={14} /> {err}</p>;
   if (!d) return <Skeleton height={20} width="80%" />;
   return (
     <section className="hl-dcard hl-activity" data-testid="agent-activity">
       <h2>Agent activity <span>{d.rows.length}</span></h2>
-      <p className="hl-activity-note">What the agent and the photo reader did, newest first. The last {d.max} are kept.</p>
+      {/* The period's totals take the note's place (one block, the calm budget): the kept count is in its tooltip. */}
+      {d.totals && d.totals.calls > 0
+        ? <p className="hl-activity-total" data-testid="activity-total" title={`Newest first. The last ${d.max} are kept.`}>{totalsLine(d.totals)}</p>
+        : <p className="hl-activity-note">What the agent and the photo reader did, newest first. The last {d.max} are kept.</p>}
       {d.rows.length === 0 && <p className="hl-empty"><Icon name="chat" size={14} /> Nothing yet. When someone asks the SmartSnagFix agent in Rovo, each call shows here.</p>}
       <ul className="hl-activity-list">
         {d.rows.map((r, i) => {

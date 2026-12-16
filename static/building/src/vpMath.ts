@@ -93,9 +93,9 @@ export function groupThread(rows: ThreadRow[], timeZone?: string): ThreadGroup[]
 }
 
 /** The SmartSnagFix global page on its Rework lens with the rules list open, from a module's localId (ari:cloud:ecosystem::extension/{app}/{env}/static/{key}). */
-export function vpTabPath(localId: string | undefined): string | undefined {
+export function vpTabPath(localId: string | undefined, query = 'tab=vp&list=1'): string | undefined {
   const m = /extension\/([^/]+)\/([^/]+)\//.exec(localId ?? '');
-  return m ? `/jira/apps/${m[1]}/${m[2]}?tab=vp&list=1` : undefined;
+  return m ? `/jira/apps/${m[1]}/${m[2]}?${query}` : undefined;
 }
 
 /**

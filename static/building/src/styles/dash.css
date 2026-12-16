@@ -197,6 +197,7 @@
 /* ---------- Agent activity: one ruled row per agent call or photo read ---------- */
 /* One line: the item, what the agent did and what came of it, the time and the cost. Who asked, the page it cited and
    the human step after are on a tap. On a phone the time and cost drop under the line. */
+.hl-activity-total { margin: 0 0 var(--hl-s-050); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-variant-numeric: tabular-nums; text-wrap: pretty; }
 .hl-activity-note { margin: 0 0 var(--hl-s-100); color: var(--hl-subtle); font-size: var(--hl-fs-small); line-height: var(--hl-lh-small); }
 .hl-activity .hl-empty { display: flex; align-items: center; gap: var(--hl-s-075); }
 .hl-activity-list { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--hl-border); container-type: inline-size; }

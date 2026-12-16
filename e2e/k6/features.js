@@ -463,6 +463,13 @@ export async function activity() {
     await page.evaluate(() => document.querySelectorAll('[data-testid="activity-row"] details:not([open]) > summary').forEach((x) => x.click()));
     const after = await rowsNow(page);
     ok(after.length === before.length + 1 && /^ok\|Checked if it can close\.\|HL-3/.test(after[0]) && after[1] === before[0], `activity: the new call is the first row, the rest move down (now ${after.slice(0, 3).join(' ; ')}, before ${before.slice(0, 3).join(' ; ')})`);
+    // Compete review B 17 Dec: Agent activity is one tap from the item panel (the VP read it three taps deep).
+    await page.goto(BASE + '?mock&role=qa&view=panel&issue=HL-21', { waitUntil: 'load' });
+    await page.getByTestId('panel-activity').waitFor();
+    await timed('panel-activity', () => page.getByTestId('panel-activity').click(), visible(page, '[data-testid="activity-total"]'));
+    ok(/calls since/.test(await text(page, '[data-testid="activity-total"]')) && (await count(page, '[data-testid="activity-row"]')) >= 5, `activity: one tap from the item panel opens Agent activity with its top line (${(await text(page, '[data-testid="activity-total"]')).trim()})`);
+    const crew = await page.goto(BASE + '?mock&role=contractor&company=AquaSeal%20Contractors&view=panel&issue=HL-3', { waitUntil: 'load' }).then(() => page.locator('[data-testid="chain"]').waitFor()).then(() => count(page, '[data-testid="panel-activity"]'));
+    ok(crew === 0, 'activity: the crew has no Agent activity link');
     const errs = await errors();
     ok(errs.length === 0, `activity: no console errors (${errs.join(' | ')})`);
   } finally {

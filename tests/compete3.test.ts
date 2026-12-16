@@ -8,6 +8,9 @@ import { gateAtClose, VP_SMALL_N, type ItemFacts } from '../src/core/trail';
 import { gateLine, proofWords } from '../static/building/src/vpMath';
 import { execFileSync } from 'node:child_process';
 import { doorFromQr, doorQrText, qrModules } from '../src/core/qr';
+import { activityTotals, lookActivity, totalsLine, type ActivityEntry } from '../src/core/activity';
+import { lookDiscipline } from '../src/core/look';
+
 
 const me = { accountId: 'akash' };
 const usd = (n: number) => money(n, 'USD');
@@ -138,5 +141,40 @@ describe('5. the door sign QR code', () => {
     expect(doorFromQr('HNTX2C')).toBeUndefined();
     expect(doorFromQr('https://example.com')).toBeUndefined();
     expect(doorFromQr('SSF-DOOR:HNTX2C7')).toBeUndefined();
+  });
+});
+
+describe('7. Agent activity top line', () => {
+  const row = (o: Partial<ActivityEntry>): ActivityEntry => ({ at: '2026-12-15T10:00:00Z', action: 'explain-block', by: 'a', kind: 'ok', summary: 's', citations: [], ...o });
+
+  it('totals the kept rows, and counts a kept trade once per item, after triage only', () => {
+    const rows = [
+      row({ at: '2026-12-16T10:00:00Z', action: 'photo-look', issueKey: 'HL-1', trade: 'plumber', ms: 3000, neurons: 19 }),
+      row({ at: '2026-12-16T09:00:00Z', action: 'photo-look', issueKey: 'HL-1', trade: 'electrician', ms: 2000, neurons: 11 }),
+      row({ at: '2026-12-15T10:00:00Z', action: 'photo-look', issueKey: 'HL-2', trade: 'electrician', ms: 1000 }),
+      row({ at: '2026-12-14T10:00:00Z', action: 'photo-look', issueKey: 'HL-3', trade: 'plumber' }),
+      row({ at: '2026-12-13T10:00:00Z', ms: 1500, sample: true }),
+    ];
+    const items: Record<string, { discipline: string; triage: string }> = { 'HL-1': { discipline: 'plumbing', triage: 'accepted' }, 'HL-2': { discipline: 'plumbing', triage: 'accepted' }, 'HL-3': { discipline: 'plumbing', triage: 'pending' } };
+    const t = activityTotals(rows, (k) => items[k], lookDiscipline);
+    expect(t).toEqual({ calls: 5, ms: 7500, neurons: 30, samples: 1, since: '2026-12-13T10:00:00Z', trade: { kept: 1, of: 2 } });
+    expect(totalsLine(t)).toBe('5 calls since Dec 13, 7.5 s in all, about 30 neurons (1 of them samples). QA kept the suggested trade 1 of 2.');
+    expect(totalsLine({ calls: 0, ms: 0, neurons: 0, samples: 0, trade: { kept: 0, of: 0 } })).toBe('');
+  });
+
+  it("a photo read row keeps the reader's trade only when the read is ready", () => {
+    expect(lookActivity('HL-1', { round: 1, seen: 'A stain', status: 'ready', model: 'sample', at: '2026-12-16T10:00:00Z', trade: 'plumber' }).trade).toBe('plumber');
+    expect(lookActivity('HL-1', { round: 1, seen: '', status: 'error', model: 'sample', at: '2026-12-16T10:00:00Z', trade: 'plumber' }).trade).toBeUndefined();
+  });
+
+  it('the demo: six sample calls and the seeded phone capture QA routed to the suggested trade', async () => {
+    const m = await demo();
+    // The rows Reset writes (the sample Rovo calls and the seeded phone capture's photo read).
+    await m.svc.seedActivity(me, (await m.store.getSettings()).seedKeys ?? []);
+    await m.svc.setActingRole(me, { role: 'qa' });
+    const r = await m.svc.agentActivity(me);
+    if (!r.ok) throw new Error(JSON.stringify(r));
+    expect(r.data.totals.samples).toBe(r.data.totals.calls);
+    expect(r.data.totals.trade).toEqual({ kept: 1, of: 1 });
   });
 });
