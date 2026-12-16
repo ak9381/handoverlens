@@ -4761,12 +4761,14 @@ export class HandoverService {
     const s = await this.store.getSettings();
     const wow = s.wowIssueKey && keys.includes(s.wowIssueKey) ? s.wowIssueKey : undefined;
     const pageId = s.procedurePageIds?.['MS-WP-03'] ?? '';
+    // Who pays is asked on a closed item, where it is confirmed: the call only reads (on an open one it saves a draft).
+    const paid = SEED_SNAGS.map((sn, i) => (sn.target === 'closed' ? s.seedKeys?.[i] : undefined)).find((k) => k && keys.includes(k));
     const calls: [string, string | undefined, number, () => Promise<Result<unknown>>][] = [
       ['find-procedure', wow, 2300, () => this.findProcedureFor(caller, { query: 'water seeping at the baseboard outside the shower', discipline: 'plumbing' })],
       ['explain-block', wow, 1100, () => this.explainBlock(caller, { issueKey: wow! })],
       ['save-proposal', wow, 1700, () => this.saveProposal(caller, { issueKey: wow!, pageId, stepIds: '1,8', causeClass: 'workmanship', causeNote: 'Sealant only.' }, 'agent')],
       ['list-claims', wow, 1400, () => this.listClaims(caller, { issueKey: wow! })],
-      ['draft-payer', keys[0], 1300, () => this.draftPayerFor(caller, { issueKey: keys[0] })],
+      ['draft-payer', paid, 1300, () => this.draftPayerFor(caller, { issueKey: paid! })],
     ];
     const asked = calls.filter((c) => c[1] !== undefined);
     // The calls side by side; the rows dated in order after, so the list keeps it (newest first: who pays on top).

@@ -150,6 +150,8 @@ describe('Reset the demo on a site an older seed loaded', () => {
       if (r.issueKey) expect(snags.has(r.issueKey), r.issueKey).toBe(true);
     }
     expect(after.data.rows.some((r) => r.kind === 'refused')).toBe(true);
+    // The sample calls only read: who pays is asked where it is already confirmed, so no draft is saved on a demo item.
+    expect(after.data.rows.find((r) => r.action === 'draft-payer')?.summary).toMatch(/^Who pays, already confirmed/);
     // Every stored row is about a punch item (or none): the old ones were cleared, not only hidden.
     for (const { value } of await m.store.listMeta<{ issueKey?: string }>('activity:')) if (value.issueKey) expect(snags.has(value.issueKey), value.issueKey).toBe(true);
   });
