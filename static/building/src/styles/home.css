@@ -177,3 +177,9 @@
   .hl-home-head > .hl-home-plan figcaption { display: none; }
   .hl-home-head .hl-serif-title.big { font-size: var(--hl-fs-title); }
 }
+@media (max-width: 760px) {
+  /* A wider, shorter slider on a phone so "Is it fixed?" and both answers stay above the Report bar (17 Dec). */
+  .hl-tproof .hl-ba { aspect-ratio: 16 / 10; }
+  .hl-home-head > .hl-home-plan .hl-planimg img { max-height: 64px; }
+  .hl-home-sect { margin-top: var(--hl-s-150); }
+}

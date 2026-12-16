@@ -87,7 +87,9 @@ function CameraRig({ selectedFloor, close, fit }: { selectedFloor: number | null
       ? new THREE.Vector3(30 * narrow, floorBase(selectedFloor) + 40 * narrow, 36 * narrow)
       : new THREE.Vector3(98 * narrow, TOP * 0.78, 98 * narrow);
     const targetLook = f ? new THREE.Vector3(...f.look) : selectedFloor ? new THREE.Vector3(0, floorBase(selectedFloor) + 1, 0) : new THREE.Vector3(0, TOP * 0.44, 0);
-    const k = 1 - Math.pow(0.0015, dt);
+    // A fitted view stands where it fits: no fly-in, and a resize (a drawer opening) refits at once, so its tags are
+    // still and tappable from the first frame.
+    const k = f ? 1 : 1 - Math.pow(0.0015, dt);
     camera.position.lerp(targetPos, k);
     look.current.lerp(targetLook, k);
     camera.lookAt(look.current);
@@ -433,6 +435,7 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
   const S = useScene();
   const group = useRef<THREE.Group>(null);
   const tapped = useRef<string | null>(null);
+  const turned = useRef(false);
   // On a phone the line sits centred above the unit, so it never runs off the screen or under the floor rail.
   const narrow = useThree((t) => t.size.width < 600);
   const byId = useMemo(() => new Map(units.map((u) => [u.unitId, u])), [units]);
@@ -441,6 +444,11 @@ function Tower({ units, selectedFloor, selectedUnit, hoverUnit, onHover, onPickU
     const r = rotation.current;
     // The money lens keeps the side with the dollars toward you: no idle turn.
     if (selectedFloor === null && !money && performance.now() - r.idleSince > 5000) r.target += dt * 0.06;
+    // The fitted rework tower opens already turned, as its camera does (CameraRig).
+    if (money?.aside && !turned.current) {
+      group.current.rotation.y = r.target;
+      turned.current = true;
+    }
     group.current.rotation.y += (r.target - group.current.rotation.y) * (1 - Math.pow(0.004, dt));
   });
   const hovered = hoverUnit
