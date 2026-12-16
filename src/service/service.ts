@@ -3940,6 +3940,8 @@ export class HandoverService {
           ...(await this.ownerBeforeAfter(c, audit, canOwnerConfirm(sn, comebacks))),
           ...(sn.ownerConfirmedAt ? { confirmedAt: sn.ownerConfirmedAt } : {}),
           ...(comebacks.has(sn.issueKey) ? { cameBack: true } : {}),
+          // The crew's next visit, when they asked for access (needAccess, the same words the owner got on the portal).
+          ...(sn.accessRequest && !DONE_STATES.includes(sn.state) ? { nextVisit: sn.accessRequest.replace(/\s*\(asked [^)]*\)$/, '') } : {}),
         });
       }
       const ack = await this.store.getMeta<TenantAck>(`ack:${unit.unitId}`);
@@ -5158,7 +5160,7 @@ export type TenantAck = { unitId: string; at: string; name: string; openAtSignOf
 /** canConfirm: the owner can answer "Is it fixed?" (fixed, not answered, not reopened). cameBack: they said no and it was reopened. */
 /** The owner's raise against final: two photos, plain labels, and the AI check when it is about them. */
 export type OwnerBeforeAfter = { before: Phase; after: Phase; compare?: PhotoCompare };
-export type TenantSnag = { beforeAfter?: OwnerBeforeAfter; /** The item's one photo, when there is no second one to set it against. */ photo?: Phase; ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true };
+export type TenantSnag = { beforeAfter?: OwnerBeforeAfter; /** The item's one photo, when there is no second one to set it against. */ photo?: Phase; ref: string; room: string; description: string; reportedBy: 'you' | 'inspection'; reportedAt: string; status: TenantStatus; dueAt: string; overdue: boolean; fixedAt?: string; pinX?: number; pinY?: number; pinOnPlan?: boolean; history: { at: string; text: string; /** A repair step's number in the plan. */ step?: number }[]; cover: ReturnType<typeof coverFor>; canConfirm: boolean; confirmedAt?: string; cameBack?: true; /** The crew's suggested visit (their access request), while the repair is open. */ nextVisit?: string };
 /** Fixed and proven, not yet answered, and not already reopened as a comeback. */
 export const canOwnerConfirm = (sn: Snag, comebacks: Set<string>) => DONE_STATES.includes(sn.state) && sn.state !== 'no_defect' && !sn.ownerConfirmedAt && !comebacks.has(sn.issueKey);
 /** Trades a state licenses (plumber, electrician, HVAC contractor): only a work order for that trade takes the work. */

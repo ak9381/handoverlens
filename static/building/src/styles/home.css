@@ -165,3 +165,15 @@
 .hl-tproof-one { margin: 0; }
 .hl-tproof-one img { display: block; width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: var(--hl-r-sm); border: 1px solid var(--hl-border); }
 .hl-tproof-one figcaption { margin-top: var(--hl-s-050); color: var(--hl-subtle); font-size: var(--hl-fs-caption); line-height: var(--hl-lh-caption); }
+
+/* 17 Dec: the plan sits in the head. On a wide screen it takes its own row under the unit name, as before; on a phone
+   it is a strip beside the name, so the photos and "Is it fixed?" are on the first screen above the Report bar. */
+.hl-home-head { flex-wrap: wrap; }
+.hl-home-head > .hl-home-plan { order: 3; flex: 1 0 100%; margin: var(--hl-s-100) 0 0; }
+@media (max-width: 760px) {
+  .hl-home-head { flex-wrap: nowrap; align-items: center; margin-bottom: var(--hl-s-100); }
+  .hl-home-head > .hl-home-plan { order: 0; flex: 0 0 auto; margin: 0; }
+  .hl-home-head > .hl-home-plan .hl-planimg img { max-height: 76px; }
+  .hl-home-head > .hl-home-plan figcaption { display: none; }
+  .hl-home-head .hl-serif-title.big { font-size: var(--hl-fs-title); }
+}

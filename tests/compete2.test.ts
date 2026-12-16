@@ -93,3 +93,17 @@ describe('5. the ask has a name and a due date, and no money moves', () => {
     expect(crew.ok && crew.data.jobs['HL-19'].pieces.find((x) => x.reason === 'proof_missing')?.askDue).toBe(askDueDay(r.data.askedOn));
   });
 });
+
+describe('2. the owner sees the next visit while the repair is open', () => {
+  it('the crew access request is the next visit on the owner card, without the internal asked-on date', async () => {
+    const m = await demo();
+    await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
+    expect((await m.svc.needAccess(me, { issueKey: 'HL-3', when: 'Fri Dec 18, 9 to 11 am' })).ok).toBe(true);
+    await m.svc.setPersonaView(me, { persona: 'tenant', unitId: 'A-12-1204' });
+    const tv = await m.svc.tenantView(me);
+    if (!tv.ok) throw new Error(JSON.stringify(tv));
+    expect(tv.data.snags.find((s) => s.ref === 'HL-3')?.nextVisit).toBe('Fri Dec 18, 9 to 11 am');
+    // Nothing else carries one.
+    expect(tv.data.snags.filter((s) => s.nextVisit)).toHaveLength(1);
+  });
+});
