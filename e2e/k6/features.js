@@ -659,8 +659,8 @@ export async function vp() {
     // The headline (wave 2B): the reopen rate with its n and the rework dollars per trade, one sentence, the first thing on the page.
     const head = (await text(page, '[data-testid="vp-headline"]')).replace(/\s+/g, ' ').trim();
     const api = await call(page, 'getVpSummary', {});
-    ok(head === '63% of closed items came back (5 of 8). Rework cost $1,100 in Plumbing.', `vp headline: the reopen rate with its n and the rework dollars by trade (${head})`);
-    ok(api.ok && api.data.rework.rate === '63%' && api.data.rework.reopened.text === '5 of 8' && api.data.rework.byTrade.map((t) => `${t.text} ${t.trade}`).join() === '$1,100 Plumbing', `vp headline: the numbers are the service's own (${api.ok ? JSON.stringify([api.data.rework.rate, api.data.rework.reopened.text, api.data.rework.total.text]) : api.error.message})`);
+    ok(head === '5 of 8 closed items came back so far. Rework cost $1,100 in Plumbing.', `vp headline: under 10 closed the reopen rate is a count, said "so far", with the rework dollars by trade (${head})`);
+    ok(api.ok && api.data.rework.rate === '5 of 8' && api.data.rework.reopened.text === '5 of 8' && api.data.rework.byTrade.map((t) => `${t.text} ${t.trade}`).join() === '$1,100 Plumbing', `vp headline: the numbers are the service's own (${api.ok ? JSON.stringify([api.data.rework.rate, api.data.rework.reopened.text, api.data.rework.total.text]) : api.error.message})`);
     // The rework tower's code arrives after the numbers (the gadget never loads it); its frame holds the place.
     await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
     const order = await page.evaluate(() => { const h = document.querySelector('[data-testid="vp-headline"]').getBoundingClientRect(); const t = document.querySelector('[data-testid="vp-tower"]').getBoundingClientRect(); const s = document.querySelector('[data-testid="vp-strip"]').getBoundingClientRect(); return h.bottom <= t.top + 1 && t.bottom <= s.top + 1 && h.top < innerHeight; });

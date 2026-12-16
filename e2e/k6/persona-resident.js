@@ -132,6 +132,14 @@ async function phone() {
     await go(page, HOME);
     await page.getByTestId('tenant-home').waitFor();
     await screenOk(page, errors, 'owner 390 home', { shift: true });
+    // Compete review 17 Dec (beats the Buildertrend portal on a phone): "Is it fixed?" and both answers are on the first
+    // screen, above the Report bar, with no scroll.
+    const fold = await page.evaluate(() => {
+      const q = document.querySelector('[data-testid="tfixed-HL-10"]')?.getBoundingClientRect();
+      const bar = document.querySelector('.hl-home-bar')?.getBoundingClientRect();
+      return { y: scrollY, bottom: Math.round(q?.bottom ?? 9999), bar: Math.round(bar?.top ?? innerHeight), vh: innerHeight };
+    });
+    await chk(page, fold.y === 0 && fold.bottom <= fold.bar && fold.bottom <= fold.vh, `owner 390: "Is it fixed?" with Yes and No ends above the Report bar on the first screen (bottom ${fold.bottom}, bar ${fold.bar}, ${fold.vh} high)`);
     await page.getByTestId('tenant-report-open').click();
     await page.locator('[data-testid="tenant-report"] .hl-chips button').first().click();
     await page.locator('#t-desc').fill('Paint is peeling off the ceiling above the bed');
@@ -147,6 +155,13 @@ async function phone() {
     const tall = await page.evaluate(() => ['tfixed-yes-HL-10', 'tfixed-no-HL-10', 'tenant-report-open'].map((id) => Math.round(document.querySelector(`[data-testid="${id}"]`)?.getBoundingClientRect().height ?? 0)));
     await chk(page, tall.every((h) => h >= 44), `owner 390: Yes, No and Report a problem are 44 px targets (${tall.join(', ')})`);
     await screenOk(page, errors, 'owner 390 fixed');
+    // A repair in progress says so, with its step: the torn-open wall is work under way, not worse than before.
+    await go(page, '?mock&persona=tenant&unit=A-12-1204');
+    await page.getByTestId('tsnag-HL-3').waitFor();
+    const wip = (await text(page, '[data-testid="tstep-HL-3"]')).replace(/\s+/g, ' ').trim();
+    await chk(page, /Work in progress, step 3 of 8/.test(wip), `owner 390: the open repair reads "Work in progress, step 3 of 8" ("${wip}")`);
+    const top = await page.evaluate(() => Math.round(document.querySelector('[data-testid="tstep-HL-3"]').getBoundingClientRect().bottom));
+    await chk(page, top < 844 - 80, `owner 390: the step line is on the first screen, above the Report bar (${top})`);
   } finally {
     await snap(page, 'resident-phone-end');
     await context.close();

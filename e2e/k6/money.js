@@ -248,7 +248,7 @@ async function askProof() {
     // A double tap sends one ask.
     await timed('money-ask', () => page.evaluate(() => { const b = document.querySelector('[data-testid="money-ask"]'); b.click(); b.click(); }), visible(page, '[data-testid="money-asked"]'));
     const asked = (await text(page, '[data-testid="money-asked"]')).trim();
-    ok(/^Asked [A-Z][a-z]{2} \d{1,2}$/.test(asked), `ask: the piece says when it was asked (${asked})`);
+    ok(/^[A-Z][a-z]+ [A-Z][a-z]+ \(\w+\) asked AquaSeal [A-Z][a-z]{2} \d{1,2}\. Due [A-Z][a-z]{2} \d{1,2}\.$/.test(asked) && (await count(page, '[data-testid="money-asked"].late')) === 0, `ask: the piece says who asked, when, and the due day by the rule (${asked})`);
     ok(/Asked AquaSeal Contractors for the step 6 photo\. No money moved\./.test(await text(page, '[data-testid="money-msg"]')), 'ask: the answer says who was asked and that no money moved');
     ok(/\$694 is proven and \$2,060 is held/.test(await text(page, '[data-testid="money-headline"]')) && (await text(page, CERTIFY)).trim() === 'Certify $694', 'ask: the amounts do not move');
     const thread = await call(page, 'getItemThread', { issueKey: 'HL-19' });

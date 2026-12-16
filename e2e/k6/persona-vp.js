@@ -20,7 +20,7 @@ export const options = { scenarios: { vp: browserScenario({ maxDuration: '10m' }
 const CAPTURE = seedPhoto(open, 'damp-b');
 const HOUR = 3_600_000;
 const DAY = 24 * HOUR;
-const HEADLINE = '63% of closed items came back (5 of 8). Rework cost $1,100 in Plumbing.';
+const HEADLINE = '5 of 8 closed items came back so far. Rework cost $1,100 in Plumbing.';
 const lensRow = (page) => page.evaluate(() => [...document.querySelectorAll('[data-testid="lenses"] button')].map((b) => `${b.textContent.trim().replace(/\d.*$/, '')}${b.getAttribute('aria-pressed') === 'true' ? '*' : ''}`).join(' '));
 const tag1302 = '[data-testid="vp-tower"] [data-testid="money-tag-1302"], [data-testid="vp-tower"] [data-testid="money-cell-1302"]';
 
@@ -39,6 +39,12 @@ async function day() {
     await timed('vp-rework-lens', () => page.getByTestId('dash-tab-vp').click(), visible(page, '[data-testid="vp-headline"]'));
     const head = (await text(page, '[data-testid="vp-headline"]')).replace(/\s+/g, ' ').trim();
     await chk(page, head === HEADLINE, `vp rework: the headline is the reopen rate with its n and rework dollars by trade ("${head}")`);
+    // Compete review 17 Dec (beats the Buildots and Procore dashboards): the cause is one line under the sentence, and
+    // Ask Rovo why carries the question (in the preview, shown to copy).
+    const cause = (await text(page, '[data-testid="vp-cause"]')).replace(/\s+/g, ' ').trim();
+    await chk(page, /^Most comebacks fail at step 8 of MS-WP-03, .+ \(3 of 5\)\. Ask Rovo why$/.test(cause), `vp rework: the cause line names step 8 of MS-WP-03, 3 of 5 ("${cause}")`);
+    await page.getByTestId('vp-cause-ask').click();
+    await chk(page, await until(page, () => /^Why did MS-WP-03 step 8 come back on HL-19, HL-23 and HL-24/.test(document.querySelector('[data-testid="vp-cause-prompt"]')?.textContent?.replace(/^\W+/, '') ?? '')), 'vp rework: Ask Rovo why shows the question, ready to copy');
     await page.locator('[data-testid="vp-tower"]').waitFor({ timeout: 15000 });
     const lit = await page.getByTestId('vp-tower').getAttribute('data-units');
     const tagged = await until(page, (s) => /\$1,100/.test(document.querySelector(s)?.textContent ?? ''), tag1302, 15000);

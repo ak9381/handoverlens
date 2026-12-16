@@ -181,11 +181,12 @@ async function day() {
     // 8. HL-10: QA checks the claim on its card; the sign-off (the witness, who recorded no step) closes it.
     await go(page, '?mock&role=qa&view=panel&issue=HL-10');
     await page.getByTestId('decide-claim').waitFor();
-    // One tap (competitor review 16 Dec): Accept first, the reason after, optional.
-    await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted/.test(document.body.innerText)));
-    await page.locator('[data-testid="claim-note"] input').fill('Extra hand needed to carry the tiles up');
-    await page.getByTestId('claim-note-save').click();
-    await chk(page, await until(page, () => /accepted: Extra hand needed/.test(document.body.innerText)), 'site-qa claim: the reason after the one tap Accept is saved');
+    // Compete review 17 Dec: above the allowance the reason comes first (a chip or a note), and Accept names its dollars.
+    const label = (await text(page, '[data-testid="decide-claim"]')).trim();
+    await chk(page, /^Accept 5 crew, releases \$\d[\d,]*$/.test(label) && (await page.getByTestId('decide-claim').isDisabled()), `site-qa claim: Accept says what it releases and waits for a reason ("${label}")`);
+    await page.locator('[data-testid="decide-claim-why"] input').fill('Extra hand needed to carry the tiles up');
+    await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted: Extra hand needed/.test(document.body.innerText)));
+    await chk(page, (await count(page, '[data-testid="claim-note"]')) === 0, 'site-qa claim: the typed reason is saved with the accept, no box after');
     await go(page, '?mock&role=witness&view=panel&issue=HL-10');
     await page.getByTestId('decide-sign').waitFor();
     await chk(page, /^Every step is proven\. Sign and close HL-10\.$/.test(await text(page, '[data-testid="decide"] h3')), 'qa sign-off: the proven item waits on the sign-off card');
@@ -305,6 +306,21 @@ async function phone() {
     const s = await shiftSoFar(page);
     await chk(page, s.total < 0.1, `qa 390: the panel does not jump as the photos load (${s.total.toFixed(3)} ${s.big})`);
     await screenOk(page, errors, 'qa 390 before and after');
+    // Compete review 17 Dec (Procore's item page has no box): the held band is plain, the gate sentence one line beside
+    // the tag, "Waiting on" said once (the first line); the refused close keeps its red card for the wow moment.
+    await go(page, '?mock&role=witness&view=panel&issue=HL-3');
+    await page.locator('[data-testid="gate"]').waitFor();
+    const held = await page.evaluate(() => {
+      const card = document.querySelector('.hl-jobcard');
+      const cs = getComputedStyle(card);
+      const h3 = getComputedStyle(document.querySelector('[data-testid="gate"] h3'));
+      return { state: card.dataset.state, bg: cs.backgroundColor, h3: parseFloat(h3.fontSize), next: document.querySelectorAll('.hl-gate-next').length, why: [...document.querySelectorAll('.hl-gate-why')].filter((e) => e.getClientRects().length).length };
+    });
+    await chk(page, held.state === 'held' && /rgba\(0, 0, 0, 0\)|transparent/.test(held.bg) && held.h3 <= 16 && held.next === 0 && held.why === 0, `qa 390 HL-3: the held band has no fill, one plain line, no repeated "Waiting on" (${JSON.stringify(held)})`);
+    await page.evaluate(() => document.querySelector('[data-testid="close-snag"]').click());
+    await page.locator('[data-testid="gate-rules"]').waitFor();
+    const red = await page.evaluate(() => ({ state: document.querySelector('.hl-jobcard').dataset.state, bg: getComputedStyle(document.querySelector('.hl-jobcard')).backgroundColor }));
+    await chk(page, red.state === 'refused' && !/rgba\(0, 0, 0, 0\)|transparent/.test(red.bg), `qa 390 HL-3: the refused close is still the red card (${JSON.stringify(red)})`);
   } finally {
     await snap(page, 'site-qa-phone-end');
     await context.close();

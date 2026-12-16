@@ -205,13 +205,14 @@ async function qa() {
     // HL-10: QA checks the claim on the card; then the sign-off closes the fully proven item.
     await go(page, '?mock&role=qa&view=panel&issue=HL-10');
     await page.getByTestId('decide-claim').waitFor();
-    // One tap (competitor review 16 Dec): Accept is live with no reason typed; the reason is offered after, optional.
-    await chk(page, !(await page.getByTestId('decide-claim').isDisabled()) && (await count(page, '#claim-reason-6')) === 0, 'qa: the claim check is one tap, no reason box before Accept');
-    await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted/.test(document.body.innerText)));
-    await chk(page, (await count(page, '[data-testid="claim-note"]')) === 1, 'qa: after Accept the reason is offered, optional');
-    await page.locator('[data-testid="claim-note"] input').fill('Extra hand needed to carry the tiles up');
-    await page.getByTestId('claim-note-save').click();
-    await chk(page, await until(page, () => /accepted: Extra hand needed/.test(document.body.innerText)), 'qa: the reason after the tap is saved on the record');
+    // Compete review 17 Dec: Accept names its dollars, and above the allowance a reason chip comes first (two taps).
+    const acceptText = (await text(page, '[data-testid="decide-claim"]')).trim();
+    await chk(page, /^Accept 5 crew, releases \$320$/.test(acceptText) && (await page.getByTestId('decide-claim').isDisabled()), `qa: Accept names the crew and the dollars it releases, and waits for a reason above the allowance ("${acceptText}")`);
+    await page.locator('[data-testid="decide-claim-why"] button', { hasText: 'Extra area opened' }).click();
+    await chk(page, !(await page.getByTestId('decide-claim').isDisabled()), 'qa: one reason chip turns Accept on');
+    await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted: Extra area opened/.test(document.body.innerText)));
+    await chk(page, /\$320 moves to proven on Pay app #1/.test(await page.evaluate(() => document.body.innerText)), 'qa: the answer says the $320 moved to proven');
+    await chk(page, (await count(page, '[data-testid="claim-note"]')) === 0, 'qa: no second reason box after an accept that already has one');
     // Owner 15 Dec: accepting the claim over the allowance does not say who was on site; only QA's review of the crew
     // evidence clears crew above headcount (the labor journey below checks it clears).
     await go(page, '?mock&role=qa&tab=vp&list');
