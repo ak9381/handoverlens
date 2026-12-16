@@ -12,7 +12,7 @@ import { Icon } from './icons';
 import { Skeleton } from './ui';
 import Rollup from './Rollup';
 import { requestThread } from './Trail';
-import { causeOf, citedLabel, isIssueKey, projectsLine } from './vpMath';
+import { causeOf, citedLabel, gateLine, isIssueKey, projectsLine } from './vpMath';
 
 // The rework tower brings the 3D code with it: loaded only where it is drawn, so the VP gadget stays light.
 const ReworkTower = lazy(() => import('./ReworkTower'));
@@ -106,9 +106,12 @@ export function VpStrip({ s, onKey }: { s: Summary; onKey: (k: string) => void }
  */
 export function VpHeadline({ s }: { s: Summary }) {
   const r = s.rework;
+  // Did the gate check every step when these closed? Read from each item's history, so a comeback never reads as the gate failing unseen.
+  const split = r.reopened.n ? gateLine(r.gate, (iso) => dayDate(iso)) : null;
   return (
     <p className="hl-vp-headline" data-testid="vp-headline">
       <b data-testid="vp-reopen">{r.rate}</b> {r.closed ? <>{/%$/.test(r.rate) ? <>of closed items came back ({r.reopened.text}).</> : <>closed items came back so far.</>}</> : <>so no reopen rate yet.</>}
+      {split && <> <span data-testid="vp-gate-split">{split}</span></>}
       {r.byTrade.length > 0 && <> Rework cost {r.byTrade.map((t, i) => <Fragment key={t.trade}>{i > 0 && (i === r.byTrade.length - 1 ? ' and ' : ', ')}<b data-testid={`vp-rework-${t.trade}`}>{t.text}</b> in {t.trade}</Fragment>)}.</>}
     </p>
   );
@@ -134,7 +137,7 @@ function VpCause({ s }: { s: Summary }) {
   };
   return (
     <div className="hl-vp-cause" data-testid="vp-cause">
-      <p>{c.text} <button type="button" className="hl-link" onClick={ask} data-testid="vp-cause-ask">{c.button}</button></p>
+      <p>{c.text}{c.proof && <> <span data-testid="vp-cause-proof">{c.proof}</span></>} <button type="button" className="hl-link" onClick={ask} data-testid="vp-cause-ask">{c.button}</button></p>
       {shown && (
         <div className="hl-agent rules hl-vp-reply" role="status" data-testid="vp-cause-reply">
           <p>{shown === 'mock' ? 'In Jira this opens Rovo chat and asks this question at once. Copy it:' : 'Rovo is not on for this site. Ask the SmartSnagFix agent:'}</p>

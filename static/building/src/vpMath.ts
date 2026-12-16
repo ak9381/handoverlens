@@ -106,7 +106,7 @@ export function vpTabPath(localId: string | undefined): string | undefined {
  * The cause line, the question for Rovo, and the button's words. Forge's rovo.open sends its prompt to the agent at once
  * (no draft to edit first), so the button says it asks now (live 17 Dec: "Ask Rovo why" sent before the VP expected).
  */
-export function causeOf(s: Pick<VpSummary, 'contractors' | 'numbers' | 'discrepancies'>): { text: string; ask: string; button: string } | null {
+export function causeOf(s: Pick<VpSummary, 'contractors' | 'numbers' | 'discrepancies'>): { text: string; ask: string; button: string; proof?: string } | null {
   const groups = s.contractors.flatMap((c) => c.byStep).sort((a, b) => b.keys.length - a.keys.length);
   const g = groups[0];
   const n = s.numbers.comebacks.n;
@@ -115,6 +115,29 @@ export function causeOf(s: Pick<VpSummary, 'contractors' | 'numbers' | 'discrepa
   const step = `step ${g.stepNo} of ${g.procedureId}, ${g.stepName[0].toLowerCase()}${g.stepName.slice(1)}`;
   const text = g.keys.length * 2 > n ? `Most comebacks fail at ${step} (${share}).` : `${share} comebacks fail at ${step}.`;
   const rule = s.discrepancies.find((d) => d.rule === 'comebacks_at_step' && d.sources.join() === g.keys.join());
-  return { text, ask: rule?.ask ?? `Why did ${g.procedureId} step ${g.stepNo} come back on ${g.keys.join(', ')}? Cite the decisions.`, button: `Ask Rovo now: why does step ${g.stepNo} come back?` };
+  return { text, ask: rule?.ask ?? `Why did ${g.procedureId} step ${g.stepNo} come back on ${g.keys.join(', ')}? Cite the decisions.`, button: `Ask Rovo now: why does step ${g.stepNo} come back?`, ...(g.evidence ? { proof: proofWords(g.evidence, !!g.photoOnly) } : {}) };
 }
 
+
+/** "Its only proof is a photo of the finished area.": the proof the failed step asks for, in the procedure's own words. */
+export function proofWords(evidence: string, only = false): string {
+  const e = evidence.trim().replace(/\.$/, '');
+  const lc = `${e[0].toLowerCase()}${e.slice(1)}`;
+  const article = /^\w+s\b/.test(lc) ? '' : /^[aeiou]/.test(lc) ? 'an ' : 'a ';
+  return `Its ${only ? 'only ' : ''}proof is ${article}${lc}.`;
+}
+
+/**
+ * What the gate checked when the comebacks closed, from each item's own history (src/core/trail.ts gateAtClose):
+ * "All 5 were closed with every step proven." or "4 closed before every step needed proof and 1 with every step proven."
+ */
+export function gateLine(g: VpSummary['rework']['gate'] | undefined, day: (iso: string) => string): string | null {
+  if (!g) return null;
+  const n = g.weak.length + g.full.length + g.changed.reduce((a, c) => a + c.keys.length, 0);
+  if (!n) return null;
+  const changed = g.changed.map((c) => `${c.keys.length} closed before ${c.procedureId} was tightened on ${day(c.on)}`);
+  if (g.full.length === n) return n === 1 ? 'It was closed with every step proven.' : `All ${n} were closed with every step proven.`;
+  if (g.weak.length === n) return n === 1 ? 'It was closed before every step needed proof.' : `All ${n} were closed before every step needed proof.`;
+  const parts = [g.weak.length ? `${g.weak.length} closed before every step needed proof` : '', ...changed, g.full.length ? `${g.full.length} with every step proven` : ''].filter(Boolean);
+  return `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}.`;
+}

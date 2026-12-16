@@ -68,6 +68,9 @@ async function proven() {
     const bc = await chain(page, back);
     ok(bc && bc.snag.comebackOf === 'HL-8' && bc.snag.triage === 'accepted', `proven: the comeback is routed with step 4 marked (${bc ? bc.snag.triage : '?'})`);
     ok((await count(page, '[data-testid="came-back"]')) === 1 && /Came back as HL-\d+/.test(await text(page, '[data-testid="came-back"]')), 'proven: the Proven card says Came back as HL-x');
+    // Compete review B 17 Dec: a closed item that came back is never the proven green; the card takes the comeback colour.
+    const tone = await page.evaluate(() => { const j = document.querySelector('.hl-jobcard'); const c = document.querySelector('[data-testid="came-back"]'); return j && c ? `${j.dataset.state} ${getComputedStyle(c).color}` : ''; });
+    ok(/^back rgb\((1[2-9]\d|2\d\d), \d{1,2}, \d{1,2}\)$/.test(tone), `proven: the closed card that came back is in the comeback colour, not green (${tone})`);
     ok((await count(page, '[data-testid="recheck-open"]')) === 0, 'proven: no second Re-check on an item that came back');
     // The trail: the re-check row shows the proof and the new photo side by side.
     await page.getByTestId('more').locator('summary').first().click();

@@ -40,6 +40,10 @@
 }
 .hl-jobcard[data-state='refused'] { --jc-soft: var(--hl-open-soft); --jc-edge: var(--hl-open); transition-duration: var(--hl-dur-2); animation: hl-jc-refuse 320ms var(--hl-ease); }
 .hl-jobcard[data-state='ok'] { --jc-soft: var(--hl-verified-soft); --jc-edge: var(--hl-verified); }
+/* Closed, then came back: the comeback colour, with Came back as HL-x in its text colour. */
+.hl-jobcard[data-state='back'] { --jc-soft: var(--hl-open-soft); --jc-edge: var(--hl-open); }
+.hl-jobcard[data-state='back'] .hl-cameback { color: var(--hl-open-text); }
+.hl-jobcard[data-state='back'] .hl-holdtag.big { background: var(--hl-raised); border-color: var(--hl-open); color: var(--hl-open-text); }
 /* Ready to sign: every step is in, a different person signs next. Calm information blue, not the amber of work left. */
 .hl-jobcard[data-state='ready'] { --jc-soft: var(--hl-info-soft); --jc-edge: var(--hl-info-text); }
 .hl-jobcard.neutral { --jc-soft: var(--hl-surface); --jc-edge: var(--hl-border); --jc-box: var(--hl-neutral-soft); }

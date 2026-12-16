@@ -4,6 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { claimLabels } from '../src/core/claim';
 import { money } from '../src/core/bill';
 import { makeService } from './helpers';
+import { gateAtClose, VP_SMALL_N, type ItemFacts } from '../src/core/trail';
+import { gateLine, proofWords } from '../static/building/src/vpMath';
 
 const me = { accountId: 'akash' };
 const usd = (n: number) => money(n, 'USD');
@@ -42,5 +44,45 @@ describe('1. the claim buttons say what they pay and hold', () => {
     if (!before.ok || !after.ok) throw new Error('sheet');
     expect(Number((after.data.money.certified - before.data.money.certified).toFixed(2))).toBe(rel.amount);
     expect(after.data.money.byReason.not_seen).toBeGreaterThanOrEqual(rel.held!);
+  });
+});
+
+describe('2. the comeback headline says what the gate checked when each item closed', () => {
+  const fact = (issueKey: string, o: { lane?: 'quick' | 'proven'; proven?: number; total?: number; plan?: boolean; signedAt?: string } = {}) =>
+    ({ snag: { issueKey, lane: o.lane ?? 'proven', signedAt: o.signedAt ?? '2026-11-20T10:00:00Z' }, ...(o.plan === false ? {} : { plan: { procedureId: 'MS-WP-03' } }), records: [], stepName: () => undefined, proven: o.proven ?? 8, total: o.total ?? 8 }) as unknown as ItemFacts;
+
+  it('weak: a quick fix, no plan or a step left unproven; changed: proven, then the procedure was tightened; full otherwise', () => {
+    const g = gateAtClose([fact('HL-1', { lane: 'quick' }), fact('HL-2', { proven: 6 }), fact('HL-3', { plan: false }), fact('HL-4'), fact('HL-5', { signedAt: '2026-12-10T10:00:00Z' })], [{ procedureId: 'MS-WP-03', decidedAt: '2026-12-01T09:00:00Z' }, { procedureId: 'MS-EL-02', decidedAt: '2026-12-02T09:00:00Z' }]);
+    expect(g.weak).toEqual(['HL-1', 'HL-2', 'HL-3']);
+    expect(g.changed).toEqual([{ keys: ['HL-4'], procedureId: 'MS-WP-03', on: '2026-12-01T09:00:00Z' }]);
+    expect(g.full).toEqual(['HL-5']);
+  });
+
+  it('the sentence', () => {
+    const day = () => 'Dec 1, 2026';
+    expect(gateLine({ weak: [], changed: [], full: ['a', 'b'] }, day)).toBe('All 2 were closed with every step proven.');
+    expect(gateLine({ weak: ['a'], changed: [], full: [] }, day)).toBe('It was closed before every step needed proof.');
+    expect(gateLine({ weak: ['a', 'b', 'c', 'd'], changed: [], full: ['e'] }, day)).toBe('4 closed before every step needed proof and 1 with every step proven.');
+    expect(gateLine({ weak: ['a'], changed: [{ keys: ['b', 'c'], procedureId: 'MS-WP-03', on: 'x' }], full: ['d'] }, day)).toBe('1 closed before every step needed proof, 2 closed before MS-WP-03 was tightened on Dec 1, 2026 and 1 with every step proven.');
+    expect(gateLine({ weak: [], changed: [], full: [] }, day)).toBeNull();
+  });
+
+  it("the failed step's proof in the procedure's words", () => {
+    expect(proofWords('Photo of the finished area', true)).toBe('Its only proof is a photo of the finished area.');
+    expect(proofWords('Photos of the backer rod.')).toBe('Its proof is photos of the backer rod.');
+    expect(proofWords('Image of the gauge')).toBe('Its proof is an image of the gauge.');
+  });
+
+  it('the reopen rate stays a count, said so far, until 30 closed items', async () => {
+    expect(VP_SMALL_N).toBe(30);
+    const m = await demo();
+    await m.svc.setActingRole(me, { role: 'vp' });
+    const s = await m.svc.getVpSummary(me, {});
+    if (!s.ok) throw new Error(JSON.stringify(s));
+    expect(s.data.rework.rate).toBe('5 of 8');
+    // The demo's five comebacks all passed the gate with every step proven: the weak point is step 8's one photo.
+    expect(s.data.rework.gate).toEqual({ weak: [], changed: [], full: ['HL-9', 'HL-14', 'HL-16', 'HL-21', 'HL-22'] });
+    const step8 = s.data.contractors.flatMap((c) => c.byStep).find((g) => g.procedureId === 'MS-WP-03' && g.stepNo === 8)!;
+    expect(step8).toMatchObject({ evidence: 'Photo of the finished area', photoOnly: true });
   });
 });

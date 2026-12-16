@@ -2,7 +2,7 @@
 // HandoverService delegates here (as it does to BillingDesk). Every surface (VP tab, gadget, page, Rovo) reads these
 // results; nothing in the UI counts. Read only, except the weekly page a person asks for.
 import { fail, ok, type Procedure, type Result, type Snag, type WorkOrder } from '../core/types';
-import type { ComebackStep } from '../core/comebacks';
+import type { ComebackStep, ProcedureChange } from '../core/comebacks';
 import { stageStatuses, type GateInput } from '../core/gate';
 import { siteDay } from '../core/muster';
 import { money } from '../core/bill';
@@ -86,7 +86,7 @@ export class VpDesk {
     }
     const stepName = (procedureId: string, version: string, stepId: string) => {
       const step = (procs.get(`${procedureId}|${version}`) ?? procs.get(procedureId))?.steps.find((x) => x.stepId === stepId);
-      return step ? { stepNo: step.stepNo, name: step.name } : undefined;
+      return step ? { stepNo: step.stepNo, name: step.name, evidence: step.evidence, ...(!step.witness && !step.limit ? { photoOnly: true } : {}) } : undefined;
     };
     const facts: ItemFacts[] = [];
     const waiting: { issueKey: string; what: string; since: string }[] = [];
@@ -126,7 +126,8 @@ export class VpDesk {
       if (sn.state === 'chain_complete') waiting.push({ issueKey: sn.issueKey, what: 'sign-off waits on QA', since: c.records.map((r) => r.recordedAt).sort().pop() ?? sn.raisedAt });
     }
     const week = weekOf(siteDay(now, rules.timeZone));
-    const input: VpInput = { facts, wos, lines, overdue, now, weekFrom: week.from, weekTo: week.to, currency: s.currency ?? 'USD', timeZone: rules.timeZone };
+    const changes = ((await this.h.store.getMeta<ProcedureChange[]>('procedureChanges')) ?? []).filter((c) => c.status === 'approved' && c.decidedAt).map((c) => ({ procedureId: c.procedureId, decidedAt: c.decidedAt! }));
+    const input: VpInput = { facts, wos, lines, overdue, now, weekFrom: week.from, weekTo: week.to, currency: s.currency ?? 'USD', timeZone: rules.timeZone, changes };
     return { input, waiting, headcount };
   }
 

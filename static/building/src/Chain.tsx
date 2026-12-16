@@ -261,7 +261,7 @@ function GateBox({ data, role, busy, onGo, onAsk, onSign, onRefused, refused, cl
   const quiet = !!carded && !isRefused;
   const closeHere = signs && !(quiet && cardKind === 'sign');
   return (
-    <section className={`hl-gate ${held ? (isRefused ? 'refused' : 'held') : 'ok'}`} aria-live="polite" data-testid="gate">
+    <section className={`hl-gate ${held ? (isRefused ? 'refused' : 'held') : closed && data.cameBackAs ? 'back' : 'ok'}`} aria-live="polite" data-testid="gate">
       <div className="hl-gate-top">
         {head}
         {!(quiet && snag.triage === 'pending') && <h3>{title}</h3>}
@@ -664,7 +664,8 @@ export default function Chain({ issueKey, onChanged, roles = ROLES, hideRoles, i
   const cardSeq = card && cardSt ? (stages.find((s) => s.seq === waits?.step && s.status === cardSt) ?? stages.find((s) => s.status === cardSt))?.seq : undefined;
   // The job card's colour: red for the moment a close is refused, green once proven, calm blue when every step is in
   // and only the signature is left (still held: the tag keeps its lock), amber until then. No defect has no colour.
-  const jobState = done ? 'ok' : refused ? 'refused' : snag.state === 'chain_complete' && gate.missing.every((m) => m.code === 'SIGNER_CONFLICT') ? 'ready' : 'held';
+  // Closed, then came back: the comeback colour, never the proven green (compete review B 17 Dec).
+  const jobState = done ? (snag.cameBackAs ? 'back' : 'ok') : refused ? 'refused' : snag.state === 'chain_complete' && gate.missing.every((m) => m.code === 'SIGNER_CONFLICT') ? 'ready' : 'held';
   // The gate decides: the refused band shows only once the server's requestClose says no (and logs the refusal).
   const tryClose = async () => {
     const r = await call<GateResult>('requestClose', { issueKey });
@@ -1721,7 +1722,7 @@ const TILE_ICON = { done: 'check', wait: 'clock', rejected: 'x', next: 'camera',
  * later steps a lock. Tapping a tile opens its detail under the strip (photo, reading, crew, proof, citation), and the
  * step that needs the viewer opens there by itself: record, witness, confirm the crew or check the claim.
  */
-function StepList({ data, role, busy, act, nextStage, done, state, neutral, band, between, gateShown, cardSeq, cardClaim }: StepProps & { done: boolean; state: 'held' | 'ready' | 'refused' | 'ok'; neutral?: boolean; band: React.ReactNode; between: React.ReactNode; gateShown: boolean; cardSeq?: number; cardClaim?: boolean }) {
+function StepList({ data, role, busy, act, nextStage, done, state, neutral, band, between, gateShown, cardSeq, cardClaim }: StepProps & { done: boolean; state: 'held' | 'ready' | 'refused' | 'ok' | 'back'; neutral?: boolean; band: React.ReactNode; between: React.ReactNode; gateShown: boolean; cardSeq?: number; cardClaim?: boolean }) {
   const { stages } = data;
   const inline = (s: StageRow) => {
     if (done) return null;
