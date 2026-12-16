@@ -469,3 +469,11 @@ html[data-color-mode='dark'] .hl-chain .hl-illus:not(.ai) img { filter: brightne
   .hl-lead { min-height: 0; margin-bottom: var(--hl-s-050); font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); }
   .hl-chain > .hl-rest-toggle { margin: 0; min-height: 32px; }
 }
+
+/* ---------- 17 Dec: the held band is plain (Procore's item page has no box). The tag keeps the amber; the refused
+   band keeps its red fill for the wow moment, the proven and ready bands keep theirs. ---------- */
+.hl-jobcard[data-state='held'] { --jc-soft: transparent; --jc-edge: transparent; --jc-box: var(--hl-neutral-soft); padding-left: 0; padding-right: 0; }
+.hl-jobcard[data-state='held'] .hl-gate h3 { font-size: var(--hl-fs-body); line-height: var(--hl-lh-body); font-weight: 400; color: var(--hl-text); }
+.hl-jobcard[data-state='held'] .hl-job-head .hl-tag, .hl-jobcard[data-state='held'] .hl-job-head .hl-loz { background: transparent; }
+/* Accepting above the allowance: a reason chip or a short note, then the Accept that names its dollars. */
+.hl-claim-why { display: grid; gap: 8px; margin: 10px 0 8px; max-width: 420px; }

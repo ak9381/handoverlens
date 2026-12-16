@@ -72,6 +72,18 @@ export function numbersOnlyMessage(step: Step | undefined): string {
   return `The engineer sent back the numbers only. Enter the ${what} again.`;
 }
 
+/**
+ * The claim is above the procedure step's allowance (crew or material). Accepting it moves money, so the engineer
+ * gives a reason first (src/service/service.ts reviewClaim); a claim flagged only because a witness counted differently
+ * keeps the one-tap accept.
+ */
+export function overAllowance(step: Step | undefined, rec: StageRecord | undefined): boolean {
+  if (!step || !rec) return false;
+  const crew = rec.crew !== undefined && step.crewMax !== undefined && rec.crew > step.crewMax;
+  const mat = rec.materialQty !== undefined && !!step.material && round2(rec.materialQty) > round2(step.material.max);
+  return crew || mat;
+}
+
 /** A flagged claim still waiting for the engineer (accepted or sent back clears it). */
 export const claimPending = (r: StageRecord | undefined): boolean => !!r && r.claimFlag === 'over' && !r.claimDecision;
 

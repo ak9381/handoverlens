@@ -117,7 +117,7 @@ describe('the seeded variance and the close gate', () => {
     expect(await m.jira.transition(VARIANCE, 'done')).toBe(false);
   });
 
-  it('blocks close until an engineer accepts it: one tap, the reason can follow; send back needs one', async () => {
+  it('blocks close until an engineer accepts it: above the allowance the reason comes with Accept; send back needs one', async () => {
     const m = makeService();
     await m.svc.seedDemo(me, {});
     await m.svc.setActingRole(me, { role: 'witness' });
@@ -126,18 +126,18 @@ describe('the seeded variance and the close gate', () => {
     await m.svc.setActingRole(me, { role: 'qa' });
     const noReason = await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'send_back', reason: '' });
     expect(!noReason.ok && noReason.error.code).toBe('VALIDATION');
-    const ok = await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: '' });
-    expect(ok.ok).toBe(true);
-    expect(await latest(m, VARIANCE, 6)).toMatchObject({ claimDecision: 'accepted', claimReviewedBy: 'akash:qa' });
-    expect((await latest(m, VARIANCE, 6)).claimNote).toBeUndefined();
-    // The reason after the tap: only the engineer who accepted, once.
-    const other = { accountId: 'qa-3' };
-    await m.svc.setActingRole(other, { role: 'qa' });
-    expect((await m.svc.reviewClaim(other, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Someone else' })).ok).toBe(false);
+    // Above the allowance, Accept moves money: no reason, no accept (17 Dec).
+    const bare = await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: '' });
+    expect(!bare.ok && bare.error.code).toBe('VALIDATION');
+    expect((await latest(m, VARIANCE, 6)).claimDecision).toBeUndefined();
     expect((await m.svc.reviewClaim(me, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Extra hand needed to carry tiles' })).ok).toBe(true);
     const rec = await latest(m, VARIANCE, 6);
     expect(rec).toMatchObject({ claimDecision: 'accepted', claimNote: 'Extra hand needed to carry tiles', claimReviewedBy: 'akash:qa' });
     expect(rec.claimReviewedAt).toBeTruthy();
+    // Someone else can't add to it afterwards.
+    const other = { accountId: 'qa-3' };
+    await m.svc.setActingRole(other, { role: 'qa' });
+    expect((await m.svc.reviewClaim(other, { issueKey: VARIANCE, seq: 6, decision: 'accept', reason: 'Someone else' })).ok).toBe(false);
     const g = await m.svc.explainBlock(me, { issueKey: VARIANCE });
     expect(g.ok && g.data.allowed).toBe(true);
     expect((await m.store.getSnag(VARIANCE))?.state).toBe('chain_complete');

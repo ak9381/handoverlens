@@ -123,12 +123,12 @@ describe('2. held money ends in an ask for the proof', () => {
 });
 
 describe('3. the claim check in one tap', () => {
-  it('Accept is one tap and still never releases crew not seen on site', async () => {
+  it('Accept (with its reason, above the allowance) still never releases crew not seen on site', async () => {
     const m = await demo();
     await m.svc.setActingRole(me, { role: 'approver' });
     const before = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
     await m.svc.setActingRole(me, { role: 'qa' });
-    expect((await m.svc.reviewClaim(me, { issueKey: 'HL-10', seq: 6, decision: 'accept', reason: '' })).ok).toBe(true);
+    expect((await m.svc.reviewClaim(me, { issueKey: 'HL-10', seq: 6, decision: 'accept', reason: 'Extra area opened' })).ok).toBe(true);
     await m.svc.setActingRole(me, { role: 'approver' });
     const after = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
     if (!after.ok || !before.ok) throw new Error('sheet');
