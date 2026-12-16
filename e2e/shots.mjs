@@ -1091,7 +1091,7 @@ if (!ONLY || ONLY === 'views') {
   await shot(page, '11b-claim-card', { clip: { x: Math.max(0, cardBox.x - 16), y: Math.max(0, cardBox.y - 12), width: Math.min(760, cardBox.width + 32), height: cardBox.height + 24 } });
   // Compete review 17 Dec: Accept names its dollars and, above the allowance, waits for a reason; Send back asks for its own.
   const accept = card.getByRole('button', { name: /^Accept \d+ crew/ });
-  check((await accept.isDisabled()) && /releases \$\d/.test(await accept.innerText()) && (await card.getByRole('button', { name: 'Send back' }).isEnabled()), `the claim check: Accept says what it releases and waits for a reason above the allowance ("${await accept.innerText()}")`);
+  check((await accept.isDisabled()) && /^Accept: pays .*stays held/.test(await accept.innerText()) && (await card.getByRole('button', { name: 'Send back' }).isEnabled()), `the claim check: Accept says what it releases and waits for a reason above the allowance ("${await accept.innerText()}")`);
   await card.getByRole('button', { name: 'Send back' }).click();
   const sendBack = card.getByRole('button', { name: 'Send back' });
   check((await sendBack.isDisabled()) && (await card.locator('#claim-reason-6').count()) === 1, 'Send back asks for the reason first and stays off until there is one');

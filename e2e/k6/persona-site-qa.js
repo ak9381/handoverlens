@@ -183,7 +183,7 @@ async function day() {
     await page.getByTestId('decide-claim').waitFor();
     // Compete review 17 Dec: above the allowance the reason comes first (a chip or a note), and Accept names its dollars.
     const label = (await text(page, '[data-testid="decide-claim"]')).trim();
-    await chk(page, /^Accept 5 crew, releases \$\d[\d,]*$/.test(label) && (await page.getByTestId('decide-claim').isDisabled()), `site-qa claim: Accept says what it releases and waits for a reason ("${label}")`);
+    await chk(page, /^Accept: pays \d+ seen, \$\d[\d,]* over allowance; \$\d[\d,]* stays held until crew evidence$/.test(label) && (await page.getByTestId('decide-claim').isDisabled()), `site-qa claim: Accept says what it pays and holds, and waits for a reason ("${label}")`);
     await page.locator('[data-testid="decide-claim-why"] input').fill('Extra hand needed to carry the tiles up');
     await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted: Extra hand needed/.test(document.body.innerText)));
     await chk(page, (await count(page, '[data-testid="claim-note"]')) === 0, 'site-qa claim: the typed reason is saved with the accept, no box after');

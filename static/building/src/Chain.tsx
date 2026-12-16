@@ -9,7 +9,7 @@ import { suggestsQuickFix } from '@app/core/severity';
 import { LedgerLine } from './Ledger';
 import { statusBucket } from '@app/core/state';
 import { formatLimit, readingWords } from '@app/core/limit';
-import { numbersOnlyRedo } from '@app/core/claim';
+import { claimLabels, numbersOnlyRedo } from '@app/core/claim';
 import { money } from '@app/core/bill';
 import { crewLine, proofFacts } from '@app/core/proof';
 import { measuresQty } from '@app/core/boq';
@@ -1595,9 +1595,10 @@ function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why: blocked
   const [why, setWhy] = useState('');
   const needWhy = over && why.trim().length < 3;
   const rel = stage.claimRelease;
-  const acceptLabel = `Accept ${rows[0] ? `${num(rows[0].claimed)} ${rows[0].unit}` : 'the claim'}${rel ? `, releases ${money(rel.amount, rel.currency)}` : ''}`;
+  const labels = claimLabels(rows[0], rel, (n) => money(n, rel?.currency));
+  const acceptLabel = labels.accept;
   const accept = () => (over
-    ? act('reviewClaim', { seq: stage.seq, decision: 'accept', reason: why.trim() }, `Claim on step ${stage.seq} accepted: ${why.trim()}.${rel ? ` ${money(rel.amount, rel.currency)} moves to proven on ${rel.label}.` : ''}`)
+    ? act('reviewClaim', { seq: stage.seq, decision: 'accept', reason: why.trim() }, `Claim on step ${stage.seq} accepted: ${why.trim()}.${rel && rel.amount > 0 ? ` ${money(rel.amount, rel.currency)} moves to proven on ${rel.label}.` : ''}${rel?.held ? ` ${money(rel.held, rel.currency)} stays held until crew evidence.` : ''}`)
     : act('reviewClaim', { seq: stage.seq, decision: 'accept', reason: '' }, () => ({ kind: 'success', text: `Claim on step ${stage.seq} accepted.`, claimNote: stage.seq })));
   return (
     <section className="hl-card-box hl-claim" data-testid={`claim-${stage.seq}`} aria-label={`Step ${stage.seq} claim`}>
@@ -1630,7 +1631,7 @@ function ClaimCard({ stage, busy: chainBusy, act: chainAct, onCard, why: blocked
           )}
           <div className="hl-claim-actions">
             <button className="hl-btn primary" data-testid={onCard ? 'decide-claim' : `claim-accept-${stage.seq}`} disabled={busy || needWhy} aria-describedby={needWhy ? `${reasonId}-okwhy` : undefined} onClick={accept}>{acceptLabel}</button>
-            <button className="hl-btn" data-testid={onCard ? 'decide-claim-back' : `claim-back-${stage.seq}`} disabled={busy} onClick={() => setBack(true)}>Send back</button>
+            <button className="hl-btn" data-testid={onCard ? 'decide-claim-back' : `claim-back-${stage.seq}`} disabled={busy} onClick={() => setBack(true)}>{labels.sendBack}</button>
             {blockedWhy && <WhyDisabled why={blockedWhy} />}
             {!blockedWhy && needWhy && <span className="hl-why" id={`${reasonId}-okwhy`}>Pick a reason: it is above the allowance</span>}
           </div>

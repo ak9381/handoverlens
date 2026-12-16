@@ -1497,9 +1497,12 @@ export class HandoverService {
       // item (src/core/moneyMap.ts). Read only for the engineers who see money, and only while a claim waits.
       const wo = seeAll && c.snag.woId && statuses.some((s) => s.status === 'claim_pending') ? wos.find((w) => w.woId === c.snag.woId) : undefined;
       const job = wo ? (await this.billing.crewMoneyFor([wo], settings)).jobs[key] : undefined;
+      const sum = (seq: number, reason: string) => Number((job?.pieces ?? []).filter((p) => p.reason === reason && (p.seq === undefined || p.seq === seq)).reduce((a, p) => a + p.amount, 0).toFixed(2));
+      // held: crew not seen on site; it stays held after Accept until QA accepts crew evidence (holdpoint-labor-evidence-15dec).
       const release = (seq: number) => {
-        const n = (job?.pieces ?? []).filter((p) => p.reason === 'over_allowance' && (p.seq === undefined || p.seq === seq)).reduce((a, p) => a + p.amount, 0);
-        return job && n > 0 ? { claimRelease: { amount: Number(n.toFixed(2)), currency: job.currency, label: job.label } } : {};
+        const n = sum(seq, 'over_allowance');
+        const held = sum(seq, 'not_seen');
+        return job && (n > 0 || held > 0) ? { claimRelease: { amount: n, currency: job.currency, label: job.label, ...(held > 0 ? { held } : {}) } } : {};
       };
       const stages = statuses.map((s) => ({
         ...(addedAfter(s.stepId) ? { addedAfter: addedAfter(s.stepId) } : {}),
@@ -5293,7 +5296,7 @@ export function waitFor(s: Snag, hasPlan: boolean): string {
 }
 export type PlanUnit = { unitId: string; tower: string; floor: number; flat: string; typeId: string; rooms: string[]; openSnags: number; fixingSnags: number; verifiedSnags: number; worst: 'none' | 'open' | 'fixing' | 'verified'; waitingOn: string; snags: PlanSnag[] };
 export type PlanView = { tower: string; property?: import('../core/property').Property; projectKey?: string; seeded: boolean; /** The demo stopped loading part way: the start screen finishes it. */ demoUnfinished?: boolean; wowIssueKey?: string; /** The demo's video item (HL-10 on a fresh site): the judges' start line opens it. */ storyIssueKey?: string; workorders: WorkOrder[]; units: PlanUnit[]; plans: Record<string, { at: string; illustration?: boolean }>; stats: { open: number; fixing: number; verified: number } };
-export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources; /** A procedure change added this step after this many comebacks. */ addedAfter?: number; /** A procedure change tightened one of this step's limits, from what to what, after this many comebacks. */ tightened?: { kind: import('../core/comebacks').LimitKind; from: string; to: string; after: number }; /** A claim waiting on an engineer: what accepting it releases on the open pay app (engineers who see money only). */ claimRelease?: { amount: number; currency: string; label: string } };
+export type ChainStage = { seq: number; stepId: string; status: string; step?: import('../core/types').Step; record?: StageRecord; recordedByName: string; witnessByName: string; /** The crew by source (claim, muster, confirmation); site staff and contractors only. */ crew?: CrewSources; /** A procedure change added this step after this many comebacks. */ addedAfter?: number; /** A procedure change tightened one of this step's limits, from what to what, after this many comebacks. */ tightened?: { kind: import('../core/comebacks').LimitKind; from: string; to: string; after: number }; /** A claim waiting on an engineer: what accepting it releases on the open pay app (engineers who see money only). */ claimRelease?: { amount: number; currency: string; label: string; /** Crew not seen on site: stays held after Accept, until crew evidence is accepted. */ held?: number } };
 export type SnagChain = {
   snag: Snag; unit?: Unit; workorder?: WorkOrder; workorders: WorkOrder[]; rca?: Rca; plan?: FixPlan; procedure?: Procedure; pageChanged: boolean;
   stages: ChainStage[]; gate: GateResult; payer?: PayerDraft; /** The back-charge ledger row (site team and contractors only). */ ledger?: import('../core/ledger').LedgerRow; audit: AuditEntry[]; viewer: { role: Role | 'tenant'; actorId: string; demoMode: boolean; persona: Persona; company?: string; ownProperty?: boolean } | null;

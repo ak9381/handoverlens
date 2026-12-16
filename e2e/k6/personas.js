@@ -207,11 +207,14 @@ async function qa() {
     await page.getByTestId('decide-claim').waitFor();
     // Compete review 17 Dec: Accept names its dollars, and above the allowance a reason chip comes first (two taps).
     const acceptText = (await text(page, '[data-testid="decide-claim"]')).trim();
-    await chk(page, /^Accept 5 crew, releases \$320$/.test(acceptText) && (await page.getByTestId('decide-claim').isDisabled()), `qa: Accept names the crew and the dollars it releases, and waits for a reason above the allowance ("${acceptText}")`);
+    // Compete review B 17 Dec: Accept says exactly what it pays and what stays held (beats Procore's bare Approve).
+    await chk(page, /^Accept: pays 3 seen, \$320 over allowance; \$640 stays held until crew evidence$/.test(acceptText) && (await page.getByTestId('decide-claim').isDisabled()), `qa: Accept says what it pays and what stays held, and waits for a reason above the allowance ("${acceptText}")`);
+    const backText = (await text(page, '[data-testid="decide-claim-back"]')).trim();
+    await chk(page, /^Send back: \$960 stays held$/.test(backText), `qa: Send back says what stays held ("${backText}")`);
     await page.locator('[data-testid="decide-claim-why"] button', { hasText: 'Extra area opened' }).click();
     await chk(page, !(await page.getByTestId('decide-claim').isDisabled()), 'qa: one reason chip turns Accept on');
     await timed('qa-claim-accept', () => page.getByTestId('decide-claim').click(), () => until(page, () => /Claim on step 6 accepted: Extra area opened/.test(document.body.innerText)));
-    await chk(page, /\$320 moves to proven on Pay app #1/.test(await page.evaluate(() => document.body.innerText)), 'qa: the answer says the $320 moved to proven');
+    await chk(page, /\$320 moves to proven on Pay app #1\. \$640 stays held until crew evidence\./.test(await page.evaluate(() => document.body.innerText)), 'qa: the answer says the $320 moved to proven and the $640 stays held');
     await chk(page, (await count(page, '[data-testid="claim-note"]')) === 0, 'qa: no second reason box after an accept that already has one');
     // Owner 15 Dec: accepting the claim over the allowance does not say who was on site; only QA's review of the crew
     // evidence clears crew above headcount (the labor journey below checks it clears).
