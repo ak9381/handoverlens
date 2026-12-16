@@ -5,7 +5,7 @@ End-to-end tests with [Grafana k6](https://k6.io) and its browser module, agains
 outside Jira, so these tests measure the UI as a person feels it, not the Forge round trip.
 
 ```bash
-npm run e2e:k6                                 # all five scripts; starts the dev server on :5173 if it is not up
+npm run e2e:k6                                 # every script in run.sh; starts the dev server on :5173 if it is not up
 HL_ONLY=owner k6 run e2e/k6/journeys.js        # one journey (siteManager, billCheck, contractor, owner)
 HL_ONLY=photos k6 run e2e/k6/edges.js          # one edge group (doubleClicks, words, photos, backForwardReload,
                                                # widths, slowPhone, layoutShift)
@@ -41,7 +41,7 @@ HL_ONLY=lands k6 run e2e/k6/money.js           # Bills as the tower with money o
 # redesign-calm.js calmSidebar (the unit finder: a search box, results on demand) and lenses (Items, Money, Rework,
 # List at 390 and 1440, three lists behind List, every ?tab= link).
 # Persona days (16 Dec): one file per persona, a whole day end to end at 1440 px, then a 390 px pass.
-HL_ONLY=day k6 run e2e/k6/persona-contractor.js # day, security, phone
+HL_ONLY=day k6 run e2e/k6/persona-contractor.js # day, security, list, phone
 HL_ONLY=day k6 run e2e/k6/persona-vp.js         # day, phone
 HL_ONLY=day k6 run e2e/k6/persona-costing.js    # day, phone
 HL_ONLY=day k6 run e2e/k6/persona-site-qa.js    # day, warranty, phone
@@ -275,3 +275,7 @@ run on the local preview (Chrome, k6 v2.4).
 # the defect measured on its photo, HL-21 and the live site's re-created phone capture), eyebrows (no all-caps label, lens
 # heading or honesty pill), askRovo ("Ask Rovo now: why does step 8 come back?").
 HL_ONLY=towerTags k6 run e2e/k6/live10.js       # towerTags, ownerSteps, rings, eyebrows, askRovo
+# Send a contractor their list (17 Dec): sendlist.js send (the Overview record's "Send AquaSeal their list (4 items)",
+# the exact message, the send, each item's thread, the crew's list in the portal and every item's link), edges (the same
+# list twice a day is blocked, a changed list goes, a stale preview is refused) and phone (390 px); persona-contractor.js
+# list (the list arrives in the portal). The preview runs with ?portal (the site has the DCP portal).

@@ -5,7 +5,8 @@
 // notice and cure deadline on their record; Watch the repair on the portal with its before and after phases (photos
 // read through portalPhoto only); and the portal never reaching a staff call. Then the same day at 390 px.
 // Steps another person takes (the witness, QA's review) are service calls as that person, said so where they happen.
-// Run: k6 run e2e/k6/persona-contractor.js (HL_ONLY=day|phone|security). HL_SHOTS=<folder> keeps screenshots.
+// Then the list QA sends them, read in the portal (list).
+// Run: k6 run e2e/k6/persona-contractor.js (HL_ONLY=day|phone|security|list). HL_SHOTS=<folder> keeps screenshots.
 import { browser } from 'k6/browser';
 import { browserScenario, thresholds, openPage, timed, visible, text, count, until, call, asRole, previewWait, pickPhoto, seedPhoto, chk, go, chainOf, screenOk, callsMade, surfaceRule, runGroups, snap } from './lib.js';
 
@@ -268,6 +269,37 @@ async function security() {
   }
 }
 
+/**
+ * The list arrives (17 Dec): QA sends AquaSeal their list (a service call as QA, as the Overview's Send does), then the
+ * crew lead opens the list request in the portal at 390 px: every open item with its next step and held money, when it
+ * was sent, and each row opening that item's own repair request. Portal calls only.
+ */
+async function list() {
+  const { context, page, errors } = await openPage(browser, '?mock&reset&portal&role=qa', '[data-testid="dashboard"]', { width: 390, height: 844, name: 'crew-list-390' });
+  try {
+    const pv = await call(page, 'getContractorList', { company: 'AquaSeal Contractors' });
+    const sent = pv.ok ? await call(page, 'sendContractorList', { company: 'AquaSeal Contractors', sig: pv.data.sig }) : pv;
+    await chk(page, sent.ok, `contractor list: QA sends AquaSeal their list (${sent.ok ? sent.data.items.length : sent.error.message})`);
+    await page.evaluate(() => { window.__hlCalls = []; });
+    await go(page, `?mock&view=portal&request=${sent.data.listUrl.split('/').pop()}`);
+    await page.getByTestId('crew-list').waitFor();
+    const rows = await page.evaluate(() => [...document.querySelectorAll('[data-testid^="crew-list-HL-"]')].map((r) => r.getAttribute('data-testid').slice(10)));
+    await chk(page, rows.join() === sent.data.items.map((i) => i.issueKey).join(), `contractor list: the list arrives in the portal, item for item (${rows.join(', ')})`);
+    await chk(page, /^Sent Dec \d+ by /.test(await text(page, '[data-testid="crew-list-sent"]')), 'contractor list: it says when it was sent');
+    await chk(page, /Step 6 of 8/.test(await text(page, '[data-testid="crew-list-HL-19"]')) && /\$650 waits for the step 6 photo/.test(await text(page, '[data-testid="crew-list-HL-19"]')), 'contractor list: HL-19 shows its next step and the $650 it holds');
+    const rule = await surfaceRule(page, 'portalListView', { moduleKey: 'hl-portal-step', accountType: 'customer' });
+    const made = await callsMade(page);
+    await chk(page, rule.may === true && made.every((n) => rule.portalCalls.includes(n)), `contractor list: the list screen makes portal calls only (${[...new Set(made)].join(', ')})`);
+    await page.locator('[data-testid="crew-list-HL-19"] a').click();
+    await page.getByTestId('portal-step').waitFor({ timeout: 15000 });
+    await chk(page, /HL-19/.test(await text(page, '[data-testid="portal-step"]')), 'contractor list: the HL-19 row opens its repair steps');
+    await screenOk(page, errors, 'contractor list', { shift: true });
+  } finally {
+    await snap(page, 'contractor-list-end');
+    await context.close();
+  }
+}
+
 /** The same day on a 390 px phone: the queue, a step, the evidence ask and the portal replay. */
 async function phone() {
   const { context, page, errors } = await openPage(browser, `?mock&reset${QUEUE.slice(5)}`, '[data-testid="contractor-queue"]', { width: 390, height: 844, name: 'crew-queue-390' });
@@ -292,5 +324,5 @@ async function phone() {
 }
 
 export default async function () {
-  await runGroups({ day, security, phone });
+  await runGroups({ day, security, list, phone });
 }
