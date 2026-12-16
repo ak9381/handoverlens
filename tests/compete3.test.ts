@@ -86,3 +86,20 @@ describe('2. the comeback headline says what the gate checked when each item clo
     expect(step8).toMatchObject({ evidence: 'Photo of the finished area', photoOnly: true });
   });
 });
+
+describe('3. one demo clock and a late ask', () => {
+  it('the seed asks for the first missing step photo five working days back: late after a reset, no money moved', async () => {
+    const m = await demo();
+    await m.svc.setActingRole(me, { role: 'approver' });
+    const s = await m.svc.runningBillSheet(me, { woId: 'WO-113', billNo: 'RA-1' });
+    if (!s.ok) throw new Error(JSON.stringify(s));
+    const p = s.data.money.units.flatMap((u) => u.pieces).find((x) => x.reason === 'proof_missing')!;
+    // The test clock is Sun Dec 6, 2026: five working days back is Mon Nov 30, due two working days later.
+    expect(p).toMatchObject({ issueKey: 'HL-19', seq: 6, askedOn: '2026-11-30', askDue: '2026-12-02', askLate: true, askedBy: expect.stringMatching(/\(approver\)$/) });
+    // The pay app came in that day too, after the work it bills and before the ask.
+    expect(s.data.importedAt.slice(0, 10)).toBe('2026-11-30');
+    expect(s.data.money.certified).toBe(694);
+    const v = await m.svc.getVpSummary(me, {});
+    expect(v.ok && v.data.timeZone).toBeTruthy();
+  });
+});

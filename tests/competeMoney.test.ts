@@ -35,7 +35,8 @@ describe('1. each crew step shows the dollars on the open pay app', () => {
     expect(jobs['HL-10'].pieces.map((p) => [p.reason, p.amount])).toEqual([['not_seen', 640], ['over_allowance', 320]]);
     expect(jobs['HL-14'].pieces[0]).toMatchObject({ reason: 'came_back', amount: 450, opens: 'HL-19' });
     // The words on the job and on the step.
-    expect(jobLine(jobs['HL-19'])).toBe('$650 waits for the step 6 photo.');
+    // The demo's seeded ask for this photo is late (compete review B: one demo clock, red when late).
+    expect(jobLine(jobs['HL-19'])).toBe('$650 waits for the step 6 photo, late, was due Dec 2.');
     expect(jobLine(jobs['HL-10'])).toBe('$640 waits for QA to check your crew photos, and $320 more.');
     expect(jobLine(jobs['HL-14'])).toBe('$450 waits for HL-19 to be proven.');
     expect(stepLine(jobs['HL-19'], 6)).toBe('$650 of Pay app #1 waits for this photo and the sign-off.');
@@ -91,7 +92,8 @@ describe('2. held money ends in an ask for the proof', () => {
     expect(after.data.sheet.totals).toEqual(before.data.sheet.totals);
     expect(after.data.money.units.flatMap((u) => u.pieces).find((p) => p.issueKey === 'HL-19')?.askedOn).toBe('2026-12-06');
     const audit = await m.store.listAudit('HL-19');
-    expect(audit.filter((a) => a.action === 'proof_asked')).toHaveLength(1);
+    // The seed's late ask, five working days back, and this one.
+    expect(audit.filter((a) => a.action === 'proof_asked')).toHaveLength(2);
     expect(JSON.stringify(itemThread(audit, [], () => 'Ray', () => undefined))).toContain('Asked AquaSeal Contractors for the step 6 photo; no money moved');
     // The next day it can be asked again.
     m.wait(24 * 3600_000);

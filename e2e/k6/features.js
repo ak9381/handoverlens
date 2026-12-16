@@ -665,6 +665,10 @@ export async function vp() {
     const api = await call(page, 'getVpSummary', {});
     ok(head === '5 of 8 closed items came back so far. All 5 were closed with every step proven. Rework cost $1,100 in Plumbing.', `vp headline: under 30 closed the reopen rate is a count, said "so far", the gate at close from the items' history, the rework dollars by trade (${head})`);
     ok(api.ok && api.data.rework.gate.full.join() === 'HL-9,HL-14,HL-16,HL-21,HL-22' && !api.data.rework.gate.weak.length, `vp headline: the five that came back all closed with every step proven, from their own history (${api.ok ? JSON.stringify(api.data.rework.gate) : ''})`);
+    // One demo clock: "as of" is today in the site's zone, the same day the asks, the headcount and the bills use.
+    const asOf = (await text(page, '.hl-vp .asof, [data-testid="vp-view"] .asof')).trim();
+    const siteToday = api.ok ? await page.evaluate(([at, timeZone]) => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone }), [api.data.asOf, api.data.timeZone]) : '?';
+    ok(api.ok && !!api.data.timeZone && asOf === `as of ${siteToday}`, `vp: "as of" is the site's today (${asOf}; site ${siteToday}, ${api.ok ? api.data.timeZone : ''})`);
     const proof = await text(page, '[data-testid="vp-cause-proof"]');
     ok(proof === 'Its only proof is a photo of the finished area.', `vp cause: the step 8 proof is said plainly, one photo and no witness or test (${proof})`);
     ok(api.ok && api.data.rework.rate === '5 of 8' && api.data.rework.reopened.text === '5 of 8' && api.data.rework.byTrade.map((t) => `${t.text} ${t.trade}`).join() === '$1,100 Plumbing', `vp headline: the numbers are the service's own (${api.ok ? JSON.stringify([api.data.rework.rate, api.data.rework.reopened.text, api.data.rework.total.text]) : api.error.message})`);

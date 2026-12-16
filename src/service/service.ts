@@ -4961,9 +4961,15 @@ export class HandoverService {
     if (!rec || !variance) return this.billing.refreshAll();
     const dayOf = this.billing.dayOf(s);
     const ra = await this.raPeriods(keys, rec.recordedAt);
-    await this.billing.seedRunningBill(ra1Csv(keys, dayOf(rec.recordedAt)), 'WO-113', ra.ra1.from, ra.ra1.to, SEED_ACTORS.approver);
+    // One demo clock: RA-1 came in, and its missing step photo was asked for, five working days before today, so the
+    // ask's due day (two working days) has passed and "late" is on screen after a reset. Both dates are before today.
+    const asked = new Date(Date.parse(this.now()) - workingDaysBackMs(dayOf(this.now()), 5)).toISOString();
+    await this.billing.seedRunningBill(ra1Csv(keys, dayOf(rec.recordedAt)), 'WO-113', ra.ra1.from, ra.ra1.to, SEED_ACTORS.approver, asked < `${ra.ra1.to}T23:59:59Z` ? this.now() : asked);
     await this.billing.seedBoqBill(DEMO_RA2_CSV, 'WO-113', ra.ra2.from, ra.ra2.to, SEED_ACTORS.approver);
     await this.billing.refreshAll();
+    // HL-19's return visit: its first step without proof is the one after the steps the seed recorded.
+    const back = SEED_SNAGS.findIndex((sn) => sn.comebackOf !== undefined);
+    if (asked >= `${ra.ra1.to}T23:59:59Z` && keys[back]) await this.billing.seedLateAsk({ woId: 'WO-113', company: findWorkOrder(WORK_ORDERS, unitOf(SEED_SNAGS[back].unitId), SEED_SNAGS[back].discipline)?.contractorName ?? 'the contractor', billNo: 'RA-1', issueKey: keys[back], seq: (SEED_SNAGS[back].recorded ?? 0) + 1, by: SEED_ACTORS.approver, at: asked, day: dayOf(asked) });
   }
 
   /** Jira issues for the seed items from `from` to the end of the seed, in seed order. */
@@ -5132,6 +5138,18 @@ function seededSeen(keys: string[]): Map<string, { seq: number; crew: number; se
     if (sn.claim?.seen !== undefined && sn.claim.crew !== undefined) seen.set(keys[i], { seq: sn.claim.seq, crew: sn.claim.crew, seen: sn.claim.seen });
   });
   return seen;
+}
+
+/** Milliseconds back from `day` to the day n working days before it (weekends skipped). */
+function workingDaysBackMs(day: string, n: number): number {
+  const d = new Date(`${day}T12:00:00Z`);
+  let back = 0;
+  while (n > 0) {
+    d.setUTCDate(d.getUTCDate() - 1);
+    back++;
+    if (d.getUTCDay() !== 0 && d.getUTCDay() !== 6) n--;
+  }
+  return back * 24 * 3_600_000;
 }
 
 /** AquaSeal's fictional RA-1 with the demo's keys filled in; day is the site date of HL-10 step 6. */

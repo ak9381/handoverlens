@@ -140,6 +140,7 @@ export class VpDesk {
     const rulePrices = Object.fromEntries((await this.h.store.listMeta<LedgerEntry>('ledger:')).filter((m) => m.value?.amount).map((m) => [m.value.issueKey, m.value.amount!]));
     return {
       asOf: g.input.now,
+      ...(g.input.timeZone ? { timeZone: g.input.timeZone } : {}),
       week: { from: g.input.weekFrom, to: g.input.weekTo },
       currency: g.input.currency,
       numbers: vpNumbers(g.input),

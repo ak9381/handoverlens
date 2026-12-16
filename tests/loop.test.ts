@@ -163,7 +163,10 @@ describe('decision thread', () => {
       'stage_verified', 'stage_verified', 'stage_verified', 'stage_verified', 'stage_witness_pending', 'stage_witnessed',
       // The seeded refused close once step 5 was witnessed (steps 6 to 8 still to do).
       'close_refused',
+      // The billing engineer's ask for the step 6 photo, five working days back and now late (compete review B).
+      'proof_asked',
     ]);
+    expect(rows.at(-1)).toMatchObject({ words: 'Asked AquaSeal Contractors for the step 6 photo; no money moved', actor: SEED_NAMES[SEED_ACTORS.approver] });
     expect(rows[0]).toMatchObject({ words: 'Came back after HL-14', actor: SEED_NAMES[SEED_ACTORS.qa] });
     expect(rows[1]).toMatchObject({ words: 'Marked step 8 as failed', evidence: { cite: 'MS-WP-03, step 8' } });
     expect(rows[2].actor).toBe(SEED_NAMES[SEED_ACTORS.contractor]);

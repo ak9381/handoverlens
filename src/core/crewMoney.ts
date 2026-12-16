@@ -41,7 +41,7 @@ export function jobsMoney(map: MoneyMap, label: string, currency = 'USD'): Recor
 export function heldSentence(p: CrewPiece, currency = 'USD'): string {
   const m = money(p.amount, currency);
   switch (p.reason) {
-    case 'proof_missing': return p.seq ? `${m} waits for the step ${p.seq} photo${p.askDue ? `, due ${shortDay(p.askDue)}` : ''}` : `${m} waits for proof of the work`;
+    case 'proof_missing': return p.seq ? `${m} waits for the step ${p.seq} photo${p.askDue ? `, ${p.askLate ? 'late, was due' : 'due'} ${shortDay(p.askDue)}` : ''}` : `${m} waits for proof of the work`;
     case 'not_seen': return p.evidence === 'waiting' ? `${m} waits for QA to check your crew photos` : `${m} waits for photos of the crew not seen`;
     case 'over_allowance': return `${m} is over the step's allowance`;
     case 'came_back': return `${m} waits for ${p.opens ?? 'the comeback'} to be proven`;

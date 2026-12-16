@@ -107,7 +107,7 @@ export function VpStrip({ s, onKey }: { s: Summary; onKey: (k: string) => void }
 export function VpHeadline({ s }: { s: Summary }) {
   const r = s.rework;
   // Did the gate check every step when these closed? Read from each item's history, so a comeback never reads as the gate failing unseen.
-  const split = r.reopened.n ? gateLine(r.gate, (iso) => dayDate(iso)) : null;
+  const split = r.reopened.n ? gateLine(r.gate, (iso) => dayDate(iso, s.timeZone)) : null;
   return (
     <p className="hl-vp-headline" data-testid="vp-headline">
       <b data-testid="vp-reopen">{r.rate}</b> {r.closed ? <>{/%$/.test(r.rate) ? <>of closed items came back ({r.reopened.text}).</> : <>closed items came back so far.</>}</> : <>so no reopen rate yet.</>}
@@ -307,7 +307,7 @@ export default function VpView({ refreshKey, role, units = [], can3d = false, on
         <select id={selectId} className="hl-select" value={project ?? s.projects[0]?.key ?? ''} onChange={(e) => setProject(e.target.value)} data-testid="vp-project">
           {s.projects.map((p) => <option key={p.key} value={p.key}>{p.name} ({p.key})</option>)}
         </select>
-        <span className="sub asof">as of {dayDate(s.asOf)}</span>
+        <span className="sub asof">as of {dayDate(s.asOf, s.timeZone)}</span>
       </div>
       {empty ? (
         <p className="hl-empty" data-testid="vp-empty">{EMPTY}</p>

@@ -243,17 +243,21 @@ async function askProof() {
   try {
     await page.getByTestId('money-piece-1302-proof_missing').click();
     await page.getByTestId('money-ask').waitFor();
-    ok((await text(page, '[data-testid="money-ask"]')).trim() === 'Ask AquaSeal for the step 6 photo', 'ask: the held piece offers to ask AquaSeal for the step 6 photo');
-    ok((await count(page, '[data-testid="money-asked"]')) === 0, 'ask: nobody was asked yet');
+    // Compete review B 17 Dec (one demo clock): the seed's ask, five working days back, is late and red after a reset.
+    const late = (await text(page, '[data-testid="money-asked"]')).trim();
+    ok(/^[A-Z][a-z]+ [A-Z][a-z]+ \(approver\) asked AquaSeal [A-Z][a-z]{2} \d{1,2}\. Late: was due [A-Z][a-z]{2} \d{1,2}\.$/.test(late) && (await count(page, '[data-testid="money-asked"].late')) === 1, `ask: the seeded ask is past its due day and shows late (${late})`);
+    const lateColor = await page.evaluate(() => getComputedStyle(document.querySelector('[data-testid="money-asked"]')).color);
+    ok(/^rgb\((1[2-9]\d|2\d\d), \d{1,2}, \d{1,2}\)$/.test(lateColor), `ask: late reads red (${lateColor})`);
+    ok((await text(page, '[data-testid="money-ask"]')).trim() === 'Ask again', 'ask: the held piece offers to ask again');
     // A double tap sends one ask.
-    await timed('money-ask', () => page.evaluate(() => { const b = document.querySelector('[data-testid="money-ask"]'); b.click(); b.click(); }), visible(page, '[data-testid="money-asked"]'));
+    await timed('money-ask', () => page.evaluate(() => { const b = document.querySelector('[data-testid="money-ask"]'); b.click(); b.click(); }), () => until(page, () => / Due /.test(document.querySelector('[data-testid="money-asked"]')?.textContent || '')));
     const asked = (await text(page, '[data-testid="money-asked"]')).trim();
     ok(/^[A-Z][a-z]+ [A-Z][a-z]+ \(\w+\) asked AquaSeal [A-Z][a-z]{2} \d{1,2}\. Due [A-Z][a-z]{2} \d{1,2}\.$/.test(asked) && (await count(page, '[data-testid="money-asked"].late')) === 0, `ask: the piece says who asked, when, and the due day by the rule (${asked})`);
     ok(/Asked AquaSeal Contractors for the step 6 photo\. No money moved\./.test(await text(page, '[data-testid="money-msg"]')), 'ask: the answer says who was asked and that no money moved');
     ok(/\$694 is proven and \$2,060 is held/.test(await text(page, '[data-testid="money-headline"]')) && (await text(page, CERTIFY)).trim() === 'Certify $694', 'ask: the amounts do not move');
     const thread = await call(page, 'getItemThread', { issueKey: 'HL-19' });
     const rows = thread.ok ? JSON.stringify(thread.data).match(/Asked AquaSeal Contractors for the step 6 photo/g) ?? [] : [];
-    ok(rows.length === 1, `ask: the item's thread records it once (${rows.length})`);
+    ok(rows.length === 2, `ask: the item's thread records the seeded ask and this one (${rows.length})`);
     // The same day again: nothing is sent twice.
     await page.getByTestId('money-ask').click();
     ok(await until(page, () => /already asked today/.test(document.querySelector('[data-testid="money-msg"]')?.textContent || '')), 'ask: asking again the same day sends nothing');

@@ -1177,7 +1177,8 @@ async function crewPay() {
   try {
     await page.getByTestId('qmoney-HL-19').waitFor({ timeout: 15000 });
     const q19 = (await text(page, '[data-testid="qmoney-HL-19"]')).trim();
-    await chk(page, q19 === '$650 waits for the step 6 photo.', `crewPay: held money sits on its job (${q19})`);
+    // Compete review B: the seeded ask for this photo is past its due day, and the crew reads that it is late.
+    await chk(page, /^\$650 waits for the step 6 photo, late, was due [A-Z][a-z]{2} \d{1,2}\.$/.test(q19), `crewPay: held money sits on its job, and the late ask says so (${q19})`);
     await page.getByTestId('queue-waiting-show').click();
     const q10 = (await text(page, '[data-testid="qmoney-HL-10"]')).trim();
     await chk(page, q10 === '$640 waits for QA to check your crew photos, and $320 more.', `crewPay: the claim job says what its crew money waits for (${q10})`);
