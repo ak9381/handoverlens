@@ -350,3 +350,8 @@
 #dash-panel .hl-wait-team > summary h2 { margin: 0; }
 .hl-wait-team > summary::-webkit-details-marker { display: none; }
 .hl-wait-team > summary:focus-visible { outline: 2px solid var(--hl-focus); outline-offset: 2px; }
+/* 17 Dec: one filled button in the queue, on the most overdue job (Fieldwire's list gives every task the same weight). */
+.hl-qcard.hl-qrow .hl-qgo.primary, .hl-qcard.hl-qrow:hover .hl-qgo.primary { background: var(--hl-primary); border-color: transparent; color: var(--hl-on-primary); }
+.hl-qcard.hl-qrow:hover .hl-qgo.primary { background: var(--hl-primary-hover); }
+/* A job's crew evidence ask sits right under the job, not in a box under the list. */
+.hl-cq-group .hl-lab-asks { margin: 0 0 var(--hl-s-150); }
