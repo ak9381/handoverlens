@@ -114,7 +114,7 @@ export function VpHeadline({ s }: { s: Summary }) {
   );
 }
 
-/** The cause line and its one action: Ask Rovo why (in Jira it opens Rovo chat with the question; here it shows it to copy). */
+/** The cause line and its one action: Ask Rovo now (in Jira it opens Rovo chat and sends the question; here it shows it to copy). */
 function VpCause({ s }: { s: Summary }) {
   const c = causeOf(s);
   const [shown, setShown] = useState<'mock' | 'unavailable' | null>(null);
@@ -134,10 +134,10 @@ function VpCause({ s }: { s: Summary }) {
   };
   return (
     <div className="hl-vp-cause" data-testid="vp-cause">
-      <p>{c.text} <button type="button" className="hl-link" onClick={ask} data-testid="vp-cause-ask">Ask Rovo why</button></p>
+      <p>{c.text} <button type="button" className="hl-link" onClick={ask} data-testid="vp-cause-ask">{c.button}</button></p>
       {shown && (
         <div className="hl-agent rules hl-vp-reply" role="status" data-testid="vp-cause-reply">
-          <p>{shown === 'mock' ? 'In Jira this opens Rovo chat with the question written. Copy it:' : 'Rovo is not on for this site. Ask the SmartSnagFix agent:'}</p>
+          <p>{shown === 'mock' ? 'In Jira this opens Rovo chat and asks this question at once. Copy it:' : 'Rovo is not on for this site. Ask the SmartSnagFix agent:'}</p>
           <q data-testid="vp-cause-prompt">{c.ask}</q>
           <button type="button" className="hl-btn subtle" onClick={copy} data-testid="vp-cause-copy">{copied ? 'Copied' : 'Copy the question'}</button>
         </div>
