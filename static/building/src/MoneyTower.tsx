@@ -12,7 +12,7 @@ import type { MoneyPiece, MoneyReason } from '@app/core/moneyMap';
 import { fmtDate } from '@app/core/rera';
 import type { Role } from '@app/core/types';
 import { call } from './api';
-import BillCheck, { billOrder } from './BillCheck';
+import BillCheck, { billOrder, woClear } from './BillCheck';
 import { Icon } from './icons';
 import { LaborTrail } from './LaborEvidence';
 import RowThumb, { usePhone } from './Rows';
@@ -137,8 +137,12 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
   const [noBills, setNoBills] = useState<Set<string>>(() => new Set());
   const woId = woPick ?? wos.find((w) => !noBills.has(w.woId))?.woId ?? wos[0]?.woId ?? null;
   const statement = wos.find((s) => s.woId === woId);
-  // Every work order with a pay application stays one switch away, cleared or not (a cleared one can still hold money).
-  const offered = wos.filter((w) => !noBills.has(w.woId) || w.woId === woId);
+  // Work orders seen to have a pay application: one stays on the switch once its step claims are clear (it can still hold money).
+  const [hasBills, setHasBills] = useState<Set<string>>(() => new Set());
+  // The switch offers the work orders that need a look and every one known to have a pay application; on a work order
+  // with none, every other one that may have one.
+  const bare = !!list && list.woId === woId && !list.bills.length;
+  const offered = wos.filter((w) => w.woId === woId || hasBills.has(w.woId) || ((bare || !woClear(w)) && !noBills.has(w.woId)));
   useEffect(() => {
     if (!st) return;
     if (!woId) return setLoaded(true);
@@ -149,6 +153,7 @@ function MoneyTower({ refreshKey, rules, units, role, can3d, onOpenSnag, onRevie
         setNoBills((n) => new Set(n).add(woId));
         return;
       }
+      if (r.data.bills.length) setHasBills((h) => (h.has(woId) ? h : new Set(h).add(woId)));
       setList(r.data);
       // The pay application that still needs the decision leads, as on the line table.
       const first = r.data.bills.find((b) => b.status !== 'certified')?.billNo ?? r.data.bills[r.data.bills.length - 1]?.billNo ?? null;
