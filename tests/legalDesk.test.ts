@@ -193,6 +193,16 @@ describe('a procedure page edited in Confluence', () => {
     expect(l.ok && l.data.flags.map((f) => f.closed?.why)).toEqual(['restored', 'restored']);
   });
 
+  it('an item planned before the edit keeps its pinned steps: the panel reads 24 h and the edit does not hold it', async () => {
+    const m = await site();
+    await pin(m, DEMO_SUBCONTRACT, DEMO_SUBCONTRACT_TITLE);
+    await editPonding(m, '10 min', 'u9');
+    const p = await m.svc.getIssuePanel(ME, { issueKey: 'HL-3' });
+    const legal = p.ok ? (p.data as { legal?: { steps: Record<number, { line: string }[]> } }).legal : undefined;
+    expect(legal?.steps[7]?.map((f) => f.line).join(' ')).toMatch(/This step holds 24 h\./);
+    expect((await m.svc.validateClose('HL-3')).errorMessage ?? '').not.toMatch(/11\.3/);
+  });
+
   it('the issue panel carries each step\'s findings; the IPC line on step 7 reads as the plan says', async () => {
     const m = await site();
     const p = await m.svc.getIssuePanel(ME, { issueKey: 'HL-3' });

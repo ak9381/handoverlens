@@ -104,14 +104,13 @@ async function siteQa() {
   for (const [w, h] of WIDTHS) {
     const { context, page, errors } = await openPage(browser, '?mock&reset&view=panel&issue=HL-3&role=qa', '[data-testid="chain"]', { width: w, height: h, name: `legal-qa-${w}` });
     try {
-      // Step 7 meets IPC §312.9 on the server; the line shows the step's worst finding (a not-checked edition note ranks
-      // above meets in legalMath.worst), so the meets line is read from the panel's own data.
+      // Step 7 meets IPC §312.9 on the server, and a checked meets outranks the unchecked edition note on screen.
       const panel = await call(page, 'getIssuePanel', { issueKey: 'HL-3' });
       const f7 = panel.ok ? (panel.data.legal?.steps?.[7] ?? []).map((f) => f.line) : [];
       await chk(page, f7.some((l) => /^Meets IPC §312\.9 \(shower liners\): hold at least 15 min\. This step holds 24 h\.$/.test(l)), `${w}px qa: step 7 meets IPC §312.9 (shower liners) (${f7.length} findings)`);
       await page.locator('[data-testid="step-row-7"] button').click();
       const l7 = (await text(page, '[data-testid="step-detail"] [data-testid="legal-line"]')).trim();
-      await chk(page, l7.length > 0 && f7.includes(l7), `${w}px qa: step 7 shows one of its findings as its line ("${l7}")`);
+      await chk(page, /^Meets IPC §312\.9 \(shower liners\)/.test(l7), `${w}px qa: step 7's line on screen is the meets line ("${l7}")`);
       // Step 2 (recorded): the silica rule, linked to its source, in the step's proof fold.
       await page.locator('[data-testid="step-row-2"] button').click();
       await page.locator('[data-testid="step-detail"] details.hl-proof-more > summary').click();

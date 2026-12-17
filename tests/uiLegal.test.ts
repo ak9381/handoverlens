@@ -49,9 +49,9 @@ const flag = (over: Partial<FlagView> = {}): FlagView => ({
 });
 
 describe('legalMath', () => {
-  it('worst orders deviates (gate) > deviates > cannot_compare > not_checked > exceeds > meets > info', async () => {
+  it('worst orders deviates (gate) > deviates > cannot_compare > exceeds > meets > not_checked > info', async () => {
     const { worst } = await math();
-    const order = [f('deviates', true), f('deviates'), f('cannot_compare'), f('not_checked'), f('exceeds'), f('meets'), f('info')];
+    const order = [f('deviates', true), f('deviates'), f('cannot_compare'), f('exceeds'), f('meets'), f('not_checked'), f('info')];
     for (let i = 0; i < order.length; i++) expect(worst([...order.slice(i)].reverse())).toBe(order[i]);
     expect(worst([])).toBeUndefined();
   });

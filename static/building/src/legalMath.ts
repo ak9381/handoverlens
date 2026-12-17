@@ -4,7 +4,8 @@ import { NO_RULE, type Finding, type FlagView } from '@app/core/legalTypes';
 
 export { LEGAL_LABEL, NO_RULE } from '@app/core/legalTypes';
 
-const RANK = { deviates: 5, cannot_compare: 4, not_checked: 3, exceeds: 2, meets: 1, info: 0 } as const;
+// A checked result outranks an unchecked one: a step that meets IPC §312.9 says so even when an unchecked edition note also matches.
+const RANK = { deviates: 5, cannot_compare: 4, exceeds: 3, meets: 2, not_checked: 1, info: 0 } as const;
 const rank = (f: Finding) => RANK[f.status] * 2 + (f.status === 'deviates' && f.gate ? 1 : 0);
 
 /** The finding to show first: deviates (gate) > deviates > cannot_compare > not_checked > exceeds > meets > info. */

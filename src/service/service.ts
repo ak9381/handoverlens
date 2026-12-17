@@ -637,6 +637,17 @@ export class HandoverService {
   }
 
   // ---------- procedures ----------
+  /** Seed work in progress: it rewrites its own pages and re-plans its items, so replaced versions are not kept. */
+  private seeding = 0;
+
+  /** Caches a procedure; when the page moved on, keeps the version it replaces so plans pinned to it keep their steps. */
+  private async cacheProcedure(p: Procedure): Promise<void> {
+    if (this.seeding) return this.store.putProcedureCache(p);
+    const prev = await this.store.getProcedureCache(p.pageId);
+    if (prev && String(prev.version) !== String(p.version)) await this.store.putMeta(`procedure:${p.pageId}:v${prev.version}`, prev);
+    await this.store.putProcedureCache(p);
+  }
+
   private async loadProcedure(pageId: string, live = false): Promise<{ procedure?: Procedure; source: 'live' | 'cache'; error?: string }> {
     if (live && !pageId.startsWith('local-')) {
       try {
@@ -649,7 +660,7 @@ export class HandoverService {
           if (!allowed || page.spaceId !== allowed) return { source: 'live', error: 'that page is not in the procedures space set in SmartSnagFix setup' };
           const parsed = parseProcedurePage(page.body, { pageId: page.pageId, title: page.title, version: page.version, url: page.url });
           if (!parsed.ok) return { source: 'live', error: parsed.error };
-          await this.store.putProcedureCache(parsed.procedure);
+          await this.cacheProcedure(parsed.procedure);
           // A page edited in Confluence is read back here only: its steps against the checked rules (never throws).
           await this.legal.procedureRead(parsed.procedure, page);
           return { procedure: parsed.procedure, source: 'live' };
@@ -692,7 +703,7 @@ export class HandoverService {
           const parsed = parseProcedurePage(page.body, { pageId: page.pageId, title: page.title, version: page.version, url: page.url });
           if (parsed.ok) procs.push(parsed.procedure);
         }
-        await Promise.all(procs.map((pr) => this.store.putProcedureCache(pr)));
+        await Promise.all(procs.map((pr) => this.cacheProcedure(pr)));
         if (pages.length === 0) throw new Error('no pages');
       } catch {
         source = 'cache';
@@ -3559,7 +3570,9 @@ export class HandoverService {
   /** An open "must" flag on a planned step, on the procedure version this plan pinned or earlier: who can lift it, with the cite. */
   private async legalHold(c: Chain): Promise<string | undefined> {
     if (!c.plan || !c.procedure) return undefined;
-    const version = Number(c.plan.pageVersion);
+    // The version the item actually runs on: a plan whose pinned copy was never kept reads the latest page, so the
+    // latest page's flags hold it too.
+    const version = Number(c.procedure.version ?? c.plan.pageVersion);
     for (const st of c.plan.stages) {
       const step = c.procedure.steps.find((x) => x.stepId === st.stepId);
       const words = step ? await this.legal.held({ kind: 'procedure', procedureId: c.procedure.procedureId, stepNo: step.stepNo, version }) : undefined;
@@ -5161,7 +5174,7 @@ export class HandoverService {
         }
         if (!parsedOk) {
           const parsed = parseProcedurePage(body, meta);
-          if (parsed.ok) await this.store.putProcedureCache(parsed.procedure);
+          if (parsed.ok) await this.store.putProcedureCache(parsed.procedure); // the seed rewrites its pages and re-plans its items: nothing to keep
         }
         pageIds[def.procedureId] = meta.pageId;
       }));
@@ -5275,6 +5288,19 @@ export class HandoverService {
       : [];
     await this.store.putLegal({ pins, flags });
   }
+}
+
+// Seed entry points mark their work, so a demo load or reset does not keep a copy of every page version it rewrites.
+for (const k of ['setupDemoDev', 'resetDemo', 'seedDemo'] as const) {
+  const f = HandoverService.prototype[k] as (...a: unknown[]) => Promise<unknown>;
+  (HandoverService.prototype as unknown as Record<string, unknown>)[k] = async function (this: { seeding: number }, ...a: unknown[]) {
+    this.seeding++;
+    try {
+      return await f.apply(this, a);
+    } finally {
+      this.seeding--;
+    }
+  };
 }
 
 // ---------- helpers ----------
