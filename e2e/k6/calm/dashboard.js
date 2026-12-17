@@ -288,4 +288,37 @@ async function raiseSearch() {
   }
 }
 
-export const groups = { calmSite, oneOpenCount, calmSidebar, lenses, calmWitness, raiseFromTower, raiseSearch };
+/**
+ * Live 17 Dec (spatial, not dashboards: Procore and Fieldwire open on stat tiles): the Overview has no stat boxes. One
+ * sentence carries the four counts, and its link opens the tower, which shows the same counts on the units.
+ */
+async function overviewLine() {
+  for (const [w, h] of [[390, 844], [1470, 703]]) {
+    const { context, page, errors } = await openPage(browser, '?mock&reset&role=qa&tab=overview', '[data-testid="kpis"]', { width: w, height: h, name: 'overview' });
+    try {
+      await page.waitForTimeout(600);
+      const r = await page.evaluate(() => {
+        const line = document.querySelector('[data-testid="kpis"]');
+        const cs = getComputedStyle(line);
+        const first = [...document.querySelector('#dash-panel').children].filter((e) => e.getClientRects().length)[0];
+        return {
+          boxes: document.querySelectorAll('#dash-panel .hl-kpi, #dash-panel .hl-kpis').length, tag: line.tagName, text: line.innerText.replace(/\s+/g, ' ').trim(),
+          plain: cs.borderTopWidth === '0px' && /rgba\(0, 0, 0, 0\)|transparent/.test(cs.backgroundColor), first: first === line,
+          fits: line.getBoundingClientRect().right <= innerWidth && line.getBoundingClientRect().bottom <= innerHeight, sideways: document.scrollingElement.scrollWidth - innerWidth,
+        };
+      });
+      ok(r.boxes === 0 && r.tag === 'P' && r.plain, `${w}px overview: no stat boxes, the counts are one plain line (${r.boxes} boxes, <${r.tag}>)`);
+      ok(/^\d+ open, \d+ being fixed and \d+ proven(, \d+ overdue)?\. See them on the tower$/.test(r.text), `${w}px overview: one sentence with the four counts and the way to the tower ("${r.text}")`);
+      ok(r.first && r.fits && r.sideways <= 0, `${w}px overview: the sentence leads the tab on the first screen, nothing sideways (${JSON.stringify(r)})`);
+      await page.evaluate(() => document.querySelector('[data-testid="overview-tower"]').focus());
+      await page.keyboard.press('Enter');
+      ok(await until(page, () => document.querySelector('[data-testid="dashboard"]')?.getAttribute('data-view') === 'tower'), `${w}px overview: Enter on "See them on the tower" opens the tower`);
+      const e = await errors();
+      ok(e.length === 0, `${w}px overview: no console errors (${e.join(' | ')})`);
+    } finally {
+      await context.close();
+    }
+  }
+}
+
+export const groups = { calmSite, oneOpenCount, calmSidebar, lenses, calmWitness, raiseFromTower, raiseSearch, overviewLine };

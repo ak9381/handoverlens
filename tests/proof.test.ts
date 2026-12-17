@@ -81,6 +81,10 @@ describe('door codes', () => {
     await m.svc.setActingRole(me, { role: 'qa' });
     const sheet = await m.svc.doorCodes(me);
     expect(sheet.ok && sheet.data.codes.find((c) => c.unitId === 'A-12-1204')?.code).toMatch(/^[A-Z2-9]{6}$/);
+    // The sheet prints in unit order (live 17 Dec: 0103, 0104, 0102, 0101).
+    const ids = sheet.ok ? sheet.data.codes.map((c) => c.unitId) : [];
+    expect(ids).toEqual([...ids].sort((a, b) => a.localeCompare(b, 'en', { numeric: true })));
+    expect(ids.slice(0, 3)).toEqual(['A-01-0101', 'A-01-0102', 'A-01-0103']);
     await m.svc.setActingRole(me, { role: 'contractor', issueKey: 'HL-3' });
     expect((await m.svc.doorCodes(me)).ok).toBe(false);
   });

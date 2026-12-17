@@ -231,15 +231,8 @@ const Legend = () => (
   </p>
 );
 
-/** One cell of the stat strip: the count over its label. The mark carries the state; the number stays ink. */
-function Kpi({ shape, icon, n, label, tone, testid }: { shape?: StatusShape; icon?: IconName; n: number; label: string; tone: string; testid: string }) {
-  return (
-    <div className={`hl-kpi ${tone}`}>
-      <b data-testid={testid}>{n}</b>
-      <span>{shape ? <StatusGlyph shape={shape} /> : icon ? <Icon name={icon} size={12} /> : null}{label}</span>
-    </div>
-  );
-}
+/** A count inside the overview's sentence. The test id stays on the number. */
+const N = ({ n, testid }: { n: number; testid: string }) => <b data-testid={testid}>{n}</b>;
 
 /** What is late, as one red line at the foot of the waiting card. Late items wait on contractors, not on the team,
  * so they need a glance: Show opens the same rows. */
@@ -561,12 +554,11 @@ export default function Dashboard({ onOpenSnag, onOpenFlat, onRaised, onRaiseFro
         {tab === 'agent' && <AgentActivity refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />}
 
         {tab === 'overview' && (<>
-        <div className="hl-kpis strip" data-testid="kpis">
-          <Kpi shape="open" n={d.stats.open} label="Open" tone="open" testid="kpi-open" />
-          <Kpi shape="fixing" n={d.stats.fixing} label="Being fixed" tone="fixing" testid="kpi-fixing" />
-          <Kpi shape="verified" n={d.stats.verified} label="Proven" tone="verified" testid="kpi-verified" />
-          <Kpi icon="clock" n={d.stats.overdue} label="Overdue" tone={d.stats.overdue ? 'late' : ''} testid="kpi-overdue" />
-        </div>
+        {/* One sentence, no stat boxes (live 17 Dec): the tower is the picture of these counts, one tap away. */}
+        <p className="hl-overview-line" data-testid="kpis">
+          <N n={d.stats.open} testid="kpi-open" /> open, <N n={d.stats.fixing} testid="kpi-fixing" /> being fixed and <N n={d.stats.verified} testid="kpi-verified" /> proven{d.stats.overdue ? <>, <span className="late"><N n={d.stats.overdue} testid="kpi-overdue" /> overdue</span></> : <span className="hl-sr">, <N n={0} testid="kpi-overdue" /> overdue</span>}.
+          {onView && <> <button type="button" className="hl-link" data-testid="overview-tower" onClick={() => onView('tower')}>See them on the tower</button></>}
+        </p>
         <Breakdown byTrade={byTrade} byContractor={d.byContractor} refreshKey={refreshKey} onOpenSnag={(k, u) => onOpenSnag(k, u)} />
 
         <section className="hl-dcard wide" data-testid="flats">

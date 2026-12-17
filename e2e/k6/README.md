@@ -45,7 +45,7 @@ HL_ONLY=day k6 run e2e/k6/persona-contractor.js # day, security, list, phone, do
 HL_ONLY=day k6 run e2e/k6/persona-vp.js         # day, phone
 HL_ONLY=day k6 run e2e/k6/persona-costing.js    # day, phone
 HL_ONLY=day k6 run e2e/k6/persona-site-qa.js    # day, warranty, phone
-HL_ONLY=day k6 run e2e/k6/persona-resident.js   # day, phone
+HL_ONLY=day k6 run e2e/k6/persona-resident.js   # day, phone, shortScreen
 HL_ONLY=fixer k6 run e2e/k6/persona-public.js   # fixer (1440), phone (390)
 HL_FINDINGS=<folder> ...                       # keeps a screenshot of each FINDING (HL_SHOTS does too)
 # Compete pass A (16 Dec): redesign-calm.js oneScreen (every panel state at 1440 x 900 ends inside the screen and leads
@@ -67,6 +67,12 @@ HL_FINDINGS=<folder> ...                       # keeps a screenshot of each FIND
 # ask is late and red); persona-resident.js phone (the target date under the step bar, the slider at 50%);
 # persona-contractor.js door (QR door sign read by BarcodeDetector, Scan the code, hint above the save bar at 390);
 # features.js activity and calm/lists.js calmActivity (one tap from the panel, the period's totals and QA's kept trades).
+# Live check 12 (17 Dec): redesign-calm.js overviewLine (the Overview's counts are one sentence, no stat boxes, with
+# the way to the tower) and narrowColumn (Jira's right column, &entry=context at 360 x 573: the next step line and the
+# one action on the first screen, the card's photo behind the fold); features.js photoLabels (the slider's two names
+# are plain text under the photo; "AI sample" never touches a ring) and doorSheet (centred in the app frame at every
+# width, Close in sight, cards in unit order); persona-resident.js shortScreen (the step count and the target date on
+# the first screen of a short desktop window, the photo beside them).
 HL_DEBUG=1 ...                                 # print each timed action as it runs
 HL_URL=http://127.0.0.1:5180/ ...              # another preview
 ```

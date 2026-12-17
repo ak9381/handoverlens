@@ -210,6 +210,8 @@ function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; rules?: 
       ) : s.photo ? (
         <div className="hl-tproof" data-testid={`tproof-${s.ref}`}><OnePhoto photo={s.photo} /></div>
       ) : null}
+      {/* The words in one box: on a short desktop screen they sit beside the photo, so the step count and the date stay on the first screen. */}
+      <div className="hl-ps-body">
       <div className="hl-ps-head">
         <h3 className="room">{s.room}</h3>
         <span className={`hl-tag ${chip.tone}`}><StatusGlyph shape={chip.shape} />{chip.word}</span>
@@ -236,7 +238,8 @@ function TenantSnagCard({ s, rules, ask, onAnswered }: { s: TenantSnag; rules?: 
       <div className="hl-ps-foot">
         <button className="hl-btn subtle hl-ps-more" onClick={() => setOpenHist(!openHist)} aria-expanded={openHist} aria-controls={histId} data-testid={`tmore-${s.ref}`}>{openHist ? 'Hide history' : 'What happened'}</button>
       </div>
-      <div id={histId} hidden={!openHist}>
+      </div>
+      <div id={histId} className="hl-ps-hist" hidden={!openHist}>
         {openHist && (
           <>
             {shown && <p className="desc">{s.description}</p>}

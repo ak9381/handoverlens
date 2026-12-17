@@ -43,7 +43,7 @@ import type { NearbyContractor } from '@app/core/nearby';
 import { findWorkOrder, TRADE_NAMES } from '@app/core/scope';
 import { FieldFixes, RecheckCard } from './Recheck';
 import { ClipPlay, Ringed } from './Clip';
-import type { Spot } from './spot';
+import { labelCorner, type Spot } from './spot';
 import { ItemBeforeAfter } from './BeforeAfter';
 import { DamageCard, DamageLinks } from './Damage';
 import { DisputeDecide, DisputeLine } from './Dispute';
@@ -98,7 +98,7 @@ function PhotoThumb({ photoKey, hint, big, mini, tile, spot }: { photoKey?: stri
     return (
       <span className={`hl-illus${size}${sample ? ' ai' : ''}`} data-testid="illustration">
         <Ringed spot={sample ? spot : undefined}><img className={cls} src={sample ?? illustrationUrl(hint)} alt={`${sample ? 'AI-generated sample photo' : 'Illustration'}${hint ? `: ${hint}` : ''}`} /></Ringed>
-        {sample && !tile && <span className="hl-illus-tag" aria-hidden="true">AI sample</span>}
+        {sample && !tile && <span className="hl-illus-tag" aria-hidden="true" style={labelCorner(spot)}>AI sample</span>}
       </span>
     );
   }

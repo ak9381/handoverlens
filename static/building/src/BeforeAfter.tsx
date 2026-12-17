@@ -55,8 +55,6 @@ function Layer({ side, to, which, read, ring }: { side: Side; to?: Spot; which: 
  * The slider. Drag anywhere on the photo (mouse or touch), or focus the handle and use the arrow keys (Home, End,
  * Page Up and Page Down too). split: how much of the frame shows the before photo, 0..100.
  */
-/** A label's edge to the handle's middle: the frame inset (8 px), half the handle (22 px) and a little air. */
-const TAG_CLEAR = 34;
 
 /** middle: open near the middle so both photos show (the owner's card); only as far right as the ringed defect needs. */
 export function CompareSlider({ before, after, read, testid = 'ba-slider', middle }: { before: Side; after: Side; read?: PhotoReader; testid?: string; middle?: boolean }) {
@@ -86,7 +84,6 @@ export function CompareSlider({ before, after, read, testid = 'ba-slider', middl
   return (
     <>
     <div
-      ref={frame}
       className="hl-ba"
       data-testid={testid}
       data-split={split}
@@ -96,14 +93,12 @@ export function CompareSlider({ before, after, read, testid = 'ba-slider', middl
       onPointerUp={() => (dragging.current = false)}
       onPointerCancel={() => (dragging.current = false)}
     >
+    <div ref={frame} className="hl-ba-frame">
       <Layer side={after} to={to} which="after" read={read} ring={false} />
       {/* The before photo on top, cut at the handle: left of it is before, right of it is after. */}
       <div className="hl-ba-clip" style={{ clipPath: `inset(0 ${100 - split}% 0 0)` }}>
         <Layer side={before} to={to} which="before" read={read} ring />
       </div>
-      {/* Each label stays on its own side of the handle (live 17 Dec: the divider ran through "Work in progress"). */}
-      <span className="hl-ba-tag before" aria-hidden="true" style={{ maxWidth: `calc(${split}% - ${TAG_CLEAR}px)` }} hidden={split < 22}>{before.label}</span>
-      <span className="hl-ba-tag after" aria-hidden="true" style={{ maxWidth: `calc(${100 - split}% - ${TAG_CLEAR}px)` }} hidden={split > 78}>{after.label}</span>
       <div
         className="hl-ba-handle"
         role="slider"
@@ -120,6 +115,12 @@ export function CompareSlider({ before, after, read, testid = 'ba-slider', middl
       >
         <span className="hl-ba-grip" aria-hidden="true" />
       </div>
+    </div>
+    {/* The names of the two photos, as plain text under the frame (live 17 Dec: on the photo they read as pills). */}
+    <p className="hl-ba-caps" aria-hidden="true">
+      <span className="hl-ba-tag before">{before.label}</span>
+      <span className="hl-ba-tag after">{after.label}</span>
+    </p>
     </div>
     {sample && <p className="hl-ba-note" data-testid={`${testid}-sample`}>AI sample photos stand in for site photos in this demo.</p>}
     </>

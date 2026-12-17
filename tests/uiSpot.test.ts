@@ -19,3 +19,12 @@ describe('the ring on a cropped photo', () => {
     expect(coverSpot({ w: 0, h: 0 }, { w: 64, h: 64 }, { x: 0.4, y: 1.3 })).toEqual({ x: 0.4, y: 1 });
   });
 });
+
+describe('a label on a ringed photo', () => {
+  it('goes to the corner across from the spot', async () => {
+    const { labelCorner } = await import('../static/building/src/spot');
+    expect(labelCorner(undefined)).toBeUndefined();
+    expect(labelCorner({ x: 0.62, y: 0.55 })).toEqual({ top: 4, bottom: 'auto', left: 4, right: 'auto' });
+    expect(labelCorner({ x: 0.2, y: 0.2 }, 6)).toEqual({ top: 'auto', bottom: 6, left: 'auto', right: 6 });
+  });
+});

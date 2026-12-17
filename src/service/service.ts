@@ -2943,6 +2943,8 @@ export class HandoverService {
       const settings = await this.store.getSettings();
       const units = await this.store.listUnits();
       const codes = await Promise.all(units.map(async (u) => ({ unitId: u.unitId, label: u.typeId === 'common' || !/^\d/.test(u.flat) ? u.flat : `Unit ${u.flat}`, code: await this.doorCodeOf(u.unitId) })));
+      // The printed sheet reads in unit order (0101, 0102, ...), whatever order the store lists units in.
+      codes.sort((a, b) => a.unitId.localeCompare(b.unitId, 'en', { numeric: true }));
       return ok({ on: !!settings.doorCodes, codes });
     });
   }

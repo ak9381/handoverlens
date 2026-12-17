@@ -15,3 +15,14 @@ export function coverSpot(photo: { w: number; h: number }, frame: { w: number; h
   const y = (frame.h - photo.h * s) / 2 + spot.y * photo.h * s;
   return { x: clamp01(x / frame.w), y: clamp01(y / frame.h) };
 }
+
+/**
+ * Where a small label on a photo ("AI sample") goes so it never sits on the ring: the corner across from the spot.
+ * No spot: undefined, and the stylesheet's own corner stands. inset: px from the photo's edges.
+ */
+export function labelCorner(spot: Spot | undefined, inset = 4): { top: number | 'auto'; bottom: number | 'auto'; left: number | 'auto'; right: number | 'auto' } | undefined {
+  if (!spot) return undefined;
+  const up = spot.y > 0.5;
+  const lf = spot.x > 0.5;
+  return { top: up ? inset : 'auto', bottom: up ? 'auto' : inset, left: lf ? inset : 'auto', right: lf ? 'auto' : inset };
+}

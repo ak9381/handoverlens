@@ -179,7 +179,18 @@
 }
 @media (max-width: 760px) {
   /* A wider, shorter slider on a phone so "Is it fixed?" and both answers stay above the Report bar (17 Dec). */
-  .hl-tproof .hl-ba { aspect-ratio: 16 / 10; }
+  /* 16:9 since the two photo names moved under the frame (17 Dec): their line is paid for by the frame. */
+  .hl-tproof .hl-ba-frame { aspect-ratio: 16 / 9; }
   .hl-home-head > .hl-home-plan .hl-planimg img { max-height: 64px; }
   .hl-home-sect { margin-top: var(--hl-s-150); }
+}
+
+/* A short desktop screen (live 17 Dec, 1470 x 703: the date sat under the fold): the plan is smaller and the photo sits
+   beside the words, so "2 of 8 steps done" and "We aim to fix it by" are on the first screen. The photo keeps 4:3. */
+@media (min-width: 761px) and (max-height: 800px) {
+  .hl-tenant-col { padding-top: var(--hl-s-200); }
+  .hl-home-plan .hl-planimg img { max-height: 132px; }
+  .hl-tcard.snag:has(> .hl-tproof) { display: grid; grid-template-columns: minmax(0, 248px) minmax(0, 1fr); column-gap: var(--hl-s-200); align-items: start; }
+  .hl-tcard.snag > .hl-tproof { margin: 0; }
+  .hl-tcard.snag > .hl-ps-hist { grid-column: 1 / -1; }
 }
